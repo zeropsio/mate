@@ -48,7 +48,7 @@ import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import { TaskOutcomeLine, useHolderMood, useTaskLife } from "../board/TaskLine";
 import { sheetFacts } from "../board/taskLife.logic";
 import { ChangeCardExpanded, WorkPath } from "../process/ChangeCard";
-import { ProcessLine } from "../process/ProcessBlock";
+import { ProcessLine } from "../process/ProcessLine";
 import { ReviewSection, useReviewFold } from "../review/ZeropsReviewSurface";
 import {
   useReviewWide,

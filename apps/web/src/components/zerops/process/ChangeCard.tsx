@@ -193,7 +193,12 @@ function CardWords({
       {words.said === undefined ? null : (
         <span className="inline-flex min-w-0 items-center gap-1.5">
           {words.working === true ? (
-            <MateFace shape={mate.shape} size={16} state="working" tint={mate.tint} />
+            <MateFace
+              shape={(words.face ?? mate).shape}
+              size={16}
+              state="working"
+              tint={(words.face ?? mate).tint}
+            />
           ) : null}
           <span className="min-w-0 truncate">{words.said}</span>
           {words.working === true && onLatest !== undefined ? (

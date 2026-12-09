@@ -4,7 +4,7 @@
  * this version's steps — then the folds: Description, Files, Checks, Versions, Brief for a change;
  * Description, Pieces, Brief, History for a task with no Draft; it scrolls as one. A crew piece's
  * (`WorkSheet`): its title with its own presses (··· with what ends it, Expand, ×), who builds it,
- * then Now — the process block — and under it the folds; its title and Now stay put while the
+ * then Now — its steps — and under it the folds; its title and Now stay put while the
  * folds scroll under them.
  *
  * Wide, either stands over the whole conversation with its column beside what `aside` holds (the
@@ -191,7 +191,7 @@ export interface WorkSheetProps {
   /** Opens it wide, or back to the side. */
   readonly onExpand?: (() => void) | undefined;
   readonly onClose?: (() => void) | undefined;
-  /** Now: the work's process block, or a task's Take. */
+  /** Now: the work's steps, or a task's Take. */
   readonly now?: ReactNode;
   /** Said under Now: a refusal, a Drop to confirm. */
   readonly nowFoot?: ReactNode;

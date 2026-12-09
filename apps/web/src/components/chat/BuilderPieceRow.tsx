@@ -1,17 +1,16 @@
 /**
  * A builder's piece in its own conversation, read from the crew's board the conversation carries
- * (`CrewTimelineContext`). Its Work counts the seconds while it builds.
+ * (`CrewTimelineContext`). Its time counts the seconds while it builds.
  *
- * - One the person's message opened (`builderPieceProcess`) stands under the turn that message
- *   began: Work by the builder, its check on the builder's part, then Open a Draft by the Mate — a
- *   builder opens no Draft. Its ··· holds Drop it (the crew's `discard`) until it lands, for a
- *   reader the crew's door lets. Once the Mate's open Draft carries it (`pieceDraft`), that Draft
- *   is its card (`ChangeWorkCard`): numbered, its Accept, the Draft's site and "Ask <builder> to
- *   change it" there.
- * - One it was handed (`handedPieceProcess`) stands at its chapter's foot as its own card: Work by
- *   the builder, then the person's Review. Its title opens its sheet; Accept adds it to the task's
- *   work (`land`), Open its site opens its sheet, and Ask <builder> to change it leaves the piece
- *   named in this conversation's composer.
+ * - One the person's message opened (`builderPieceProcess`) is the Mate's work, so it is the change
+ *   card (`ChangeCard`) under the turn that message began: In progress with a dashed `#–`, its line
+ *   the builder at work, its check on the builder's part, then the Mate opening its Draft; its
+ *   head opens the piece's sheet. Once the Mate's open Draft carries it (`pieceDraft`), that Draft
+ *   is its card (`ChangeWorkCard`), named after its builder.
+ * - One it was handed (`handedPieceProcess`) is a piece of its crew's run: at its chapter's foot,
+ *   the conversation's card with its builder's face, its title (which opens its sheet), one line of
+ *   where it stands, and Accept, which adds it to the task's work (`land`), where it waits on a
+ *   reader who may run the crew.
  */
 import {
   builderPieceBuilds,
@@ -20,23 +19,28 @@ import {
   handedPieceProcess,
   pieceDraft,
 } from "@t3tools/client-runtime/zerops/crew/builderWork";
-import {
-  CREW_PROCESS_WORDS,
-  CREW_ROW_VERBS,
-  crewTaskName,
-} from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { ProcessPress, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { CREW_PROCESS_WORDS, crewTaskName } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import type {
+  PieceProcess,
+  ProcessReader,
+  WorkProcess,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
 import { workReading, type WorkReading } from "@t3tools/client-runtime/data/projections/work";
-import { CREW_FINISHED_TASK_STATES, type CrewCommand } from "@t3tools/contracts";
+import { elapsedWords } from "@t3tools/shared/timeWords";
 import { Atom } from "effect/reactivity";
 import { use, useMemo, useState } from "react";
 
-import { useComposerDraftStore } from "../../composerDraftStore";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
+import { useProjectName } from "../../zerops/projectDoor";
 import { useOpenReview } from "../../zerops/review";
-import { askedDraft } from "../../zerops/useAskMate";
-import { useHqPersonNames } from "../../zerops/useZeropsMateOwners";
+import { useEnvironmentProjectRef } from "../../zerops/useZeropsFeeds";
+import {
+  useHqPersonNames,
+  useHqProjectPerson,
+  zeropsMateOwnerOf,
+} from "../../zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { zeropsMateAt } from "../../zerops/mateIdentities";
 import { useZeropsMateDirectory } from "../../zerops/useZeropsMates";
@@ -45,8 +49,13 @@ import { useCrewAccess } from "../../zerops/crew/useCrewAccess";
 import { useCrewCommand } from "../../zerops/crew/useCrewCommand";
 import { useHeldHqAppDetail } from "../../zerops/useHqAppDetail";
 import { useSecondsNowMs } from "../../zerops/useNowMs";
+import { ConversationCard } from "../ask/AskCard";
+import { Button, InlineButton } from "../ui/button";
+import { Text } from "../ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewTimelineContext } from "../zerops/crew/CrewTaskCard";
-import { WorkCard, type WorkCardMenuItem } from "../zerops/process/WorkCard";
+import { MateFace } from "../zerops/primitives";
+import { ChangeCard } from "../zerops/process/ChangeCard";
 import { crewLandCommand } from "../zerops/review/ZeropsReview.logic";
 import { ChangeWorkCard } from "./ChangeWorkCard";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
@@ -93,7 +102,6 @@ export function BuilderPieceRow({
   const builder = crew?.crewmate.profile ?? null;
   // Work's time moves on by the second while the piece builds.
   const nowMs = useSecondsNowMs(task !== undefined && builderPieceBuilds(task));
-  const open = task !== undefined && !CREW_FINISHED_TASK_STATES.has(task.state);
   const { snapshot } = useCrewValue(environmentId);
   const door = useCrewAccess(environmentId, snapshot);
   // The Mate's open Draft that carries its own piece, as the conversation holds its application.
@@ -151,49 +159,32 @@ export function BuilderPieceRow({
     () => (piecePart === null ? undefined : { part: piecePart.part }),
     [piecePart],
   );
-  if (task === undefined || builder === null) return null;
+  const appName = useProjectName(groupId);
+  // The Mate's owner, whose Accept a piece waits for where this reader reads along.
+  const project = useEnvironmentProjectRef(environmentId);
+  const owner = zeropsMateOwnerOf(useHqProjectPerson(project?.projectId ?? "")?.owner, userId);
+  if (task === undefined || builder === null || environmentId === null) return null;
+  const openSheet = () => openReview({ kind: "crew-task", environmentId, taskId: task.id });
   if (handed) {
-    const openSheet = () => {
-      if (environmentId !== null) openReview({ kind: "crew-task", environmentId, taskId: task.id });
-    };
-    const onPress = (press: ProcessPress) => {
-      switch (press.act) {
-        case "accept-piece":
-          void commands.send(crewLandCommand(task));
-          return;
-        case "open-piece-site":
-          openSheet();
-          return;
-        case "ask-to-change": {
-          const threadRef = row?.threadRef ?? null;
-          if (threadRef === null) return;
-          const drafts = useComposerDraftStore.getState();
-          drafts.setPrompt(
-            threadRef,
-            askedDraft(
-              drafts.getComposerDraft(threadRef)?.prompt,
-              CREW_PROCESS_WORDS.changeAbout(task.title),
-            ),
-          );
-          return;
-        }
-        default:
-          return;
-      }
-    };
-    const card = {
-      // Named as the Mate's card names the piece.
-      title: crewTaskName(task.title),
-      process: handedPieceProcess({
-        task,
-        builder: { id: builder.handle, name: builder.displayName, tint: builder.tint },
-        owner: you,
-        nowMs,
-      }),
-    };
+    // Whoever may run the crew accepts its pieces; one who reads along watches.
+    const land = crewLandCommand(task);
+    const acts = !door.reading && door.command(land) === null;
     return (
       <div className={TEXT_EDGE_OUT}>
-        <WorkCard card={card} onOpen={openSheet} onPress={onPress} reader={reader} />
+        <HandedPieceCard
+          acts={acts}
+          onAccept={() => void commands.send(land)}
+          onOpen={openSheet}
+          process={handedPieceProcess({
+            task,
+            builder: { id: builder.handle, name: builder.displayName, tint: builder.tint },
+            owner: you,
+            nowMs,
+          })}
+          owner={owner?.name ?? null}
+          // Named as the Mate's card names the piece.
+          title={crewTaskName(task.title)}
+        />
       </div>
     );
   }
@@ -204,19 +195,121 @@ export function BuilderPieceRow({
         <ChangeWorkCard change={drafted} folded={false} mateProjectId={projectId} piece={carried} />
       </div>
     );
-  const drop: CrewCommand = { _tag: "discard", taskId: task.id };
-  const menu: ReadonlyArray<WorkCardMenuItem> =
-    open && !door.reading && door.command(drop) === null
-      ? [{ label: CREW_ROW_VERBS.dropIt, onSelect: () => void commands.send(drop) }]
-      : [];
-  const card = {
-    place: "chat" as const,
-    title: task.title,
-    process: builderPieceProcess({ task, builder, mate: mateOf, owner: you, nowMs }),
-  };
   return (
     <div className={TEXT_EDGE_OUT}>
-      <WorkCard card={card} menu={menu} reader={reader} />
+      <OwnPieceCard
+        app={appName ?? ""}
+        onOpen={openSheet}
+        process={builderPieceProcess({ task, builder, mate: mateOf, owner: you, nowMs })}
+        reader={reader}
+        title={task.title}
+      />
     </div>
+  );
+}
+
+const NO_PRESS = () => {};
+
+/** A builder's own piece before a Draft carries it: the change card, unnumbered, minimised by hand. */
+export function OwnPieceCard({
+  process,
+  reader,
+  title,
+  app,
+  onOpen,
+}: {
+  readonly process: WorkProcess;
+  readonly reader: ProcessReader;
+  readonly title: string;
+  readonly app: string;
+  readonly onOpen: () => void;
+}) {
+  const [minimised, setMinimised] = useState(false);
+  const facts = useMemo(() => ({ number: undefined, app, production: undefined }), [app]);
+  return (
+    <ChangeCard
+      facts={facts}
+      minimised={minimised}
+      number={undefined}
+      onMinimised={setMinimised}
+      onOpen={onOpen}
+      onPress={NO_PRESS}
+      process={process}
+      reader={reader}
+      title={title}
+    />
+  );
+}
+
+/**
+ * A piece the builder was handed, as one card of its crew's run: its builder's face (at work while
+ * it builds), its title, where it stands in one line, and Accept where it waits on this reader.
+ */
+export function HandedPieceCard({
+  process,
+  title,
+  acts,
+  owner,
+  onOpen,
+  onAccept,
+}: {
+  readonly process: PieceProcess;
+  readonly title: string;
+  /** This reader may run the crew: the piece's Accept is theirs. */
+  readonly acts: boolean;
+  /** The Mate's owner by name, whose Accept it waits for where the reader reads along. */
+  readonly owner: string | null;
+  readonly onOpen: () => void;
+  readonly onAccept: () => void;
+}) {
+  const { at, builder } = process;
+  const waits = acts && at === "review";
+  const took =
+    process.tookMs === undefined ? null : elapsedWords(process.tookMs, { style: "compact" });
+  const words =
+    at === "building"
+      ? CREW_PROCESS_WORDS.pieceBuilding(builder.name)
+      : at === "review"
+        ? CREW_PROCESS_WORDS.pieceBuilt(acts ? "you" : (owner ?? "its owner"))
+        : CREW_PROCESS_WORDS.pieceAdded;
+  return (
+    <ConversationCard
+      end={
+        waits ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={<Button className="@max-md:flex-1" onClick={onAccept} size="md" />}
+            >
+              {WORK_PRESS_WORDS.accept}
+            </TooltipTrigger>
+            <TooltipPopup className="max-w-xs">
+              {CREW_PROCESS_WORDS.acceptPieceTip(builder.name)}
+            </TooltipPopup>
+          </Tooltip>
+        ) : null
+      }
+      mark={
+        <MateFace
+          shape={builder.shape}
+          size={20}
+          state={at === "building" ? "working" : "idle"}
+          tint={builder.tint}
+        />
+      }
+      marks={{ role: "group", "aria-label": title }}
+      onGround={onOpen}
+      title={
+        <InlineButton onClick={onOpen} tone="plain">
+          {title}
+        </InlineButton>
+      }
+      told={false}
+      waits={waits}
+    >
+      <Text render={<p />} variant="remark">
+        {words}
+        {took === null ? null : <span className="tabular-nums">{` · ${took}`}</span>}
+      </Text>
+    </ConversationCard>
   );
 }

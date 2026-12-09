@@ -875,9 +875,9 @@ type MessagesTimelineRowBody =
   | { kind: "up-next"; id: string; createdAt: string; task: UpNextTask }
   /**
    * A crew's run that reports here as a card of its own (`crewRunsIn`): at its task's chapter's
-   * foot, `inChapter`, else where it started.
+   * foot, else where it started.
    */
-  | { kind: "crew-run"; id: string; createdAt: string; run: CrewRunHere; inChapter: boolean }
+  | { kind: "crew-run"; id: string; createdAt: string; run: CrewRunHere }
   | {
       kind: "queued-message";
       id: string;
@@ -3136,7 +3136,6 @@ function placeCrewRuns(
       id: `crew-run:${run.runId}`,
       createdAt: run.startedAt,
       run,
-      inChapter: head >= 0,
     });
     cardRanges.forEach(([start, end], index) => {
       if (start >= at) cardRanges[index] = [start + 1, end + 1];

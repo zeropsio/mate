@@ -1,24 +1,15 @@
 import type { MateTaskSource } from "@t3tools/contracts";
-import type { ProcessPiece } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { PieceProcess, WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { ReactElement } from "react";
 
+import { HandedPieceCard } from "~/components/chat/BuilderPieceRow";
 import { DraftlessLeftLine } from "~/components/chat/DraftlessWorkRow";
 import { TaskChapterView } from "~/components/zerops/MateTaskCard";
 import { ChangeCard } from "~/components/zerops/process/ChangeCard";
-import { UpNextRow, WorkCard } from "~/components/zerops/process/WorkCard";
+import { UpNextRow } from "~/components/zerops/process/UpNextRow";
 
-import {
-  at,
-  crew,
-  dana,
-  eddaMate,
-  hqStep,
-  lark,
-  pax,
-  readerAt,
-  theo,
-} from "./process-block.fixtures";
+import { at, crew, dana, hqStep, lark, pax, readerAt } from "./work.fixtures";
 
 /** One state's column: the chapter heads, cards and folded rows it stands, top to bottom. */
 export interface WorkCardColumn {
@@ -27,23 +18,44 @@ export interface WorkCardColumn {
 
 /** Dana reads every state at 16:40, so waits read the same on every look. */
 const reader = readerAt("16:40");
-const edda = eddaMate;
 const work = { process: "work", mate: lark, owner: dana } as const;
 
 const nothing = () => {};
-const drop = [{ label: "Drop it…", onSelect: nothing }];
-/** A crew's run: its ··· holds Stop, what ends the run. */
-const stop = [{ label: "Stop", onSelect: nothing }];
-/** A crew's run with every piece in: Finish above Stop, should its lead not finish it. */
-const finishOrStop = [{ label: "Finish", onSelect: nothing }, ...stop];
-/** Work no Draft holds yet: no ···, its Mate is asked in words to drop it. */
-const noMenu: Array<{ label: string; onSelect: () => void }> = [];
 
-function card(key: string, input: WorkCardInput, menu = drop) {
+/** A piece of work's change card, open, as the conversation draws it. */
+function card(key: string, input: WorkCardInput) {
   return {
     key,
     element: (
-      <WorkCard card={input} menu={menu} onOpen={nothing} onPress={nothing} reader={reader} />
+      <ChangeCard
+        facts={{ number: input.draft, app: "plant-shop", production: undefined }}
+        minimised={false}
+        number={input.draft}
+        onMinimised={nothing}
+        onOpen={nothing}
+        onPress={nothing}
+        process={input.process}
+        reader={reader}
+        title={input.title}
+        waits={"step" in input.process && input.process.step.waits}
+      />
+    ),
+  };
+}
+
+/** A piece the builder was handed, in the builder's conversation. */
+function handed(key: string, title: string, process: PieceProcess, acts: boolean) {
+  return {
+    key,
+    element: (
+      <HandedPieceCard
+        acts={acts}
+        onAccept={nothing}
+        onOpen={nothing}
+        owner="Dana Novak"
+        process={process}
+        title={title}
+      />
     ),
   };
 }
@@ -112,36 +124,24 @@ const building = (title: string, tookMs: number): WorkCardInput => ({
   process: { ...work, at: "building", tookMs },
 });
 
-const fee: ProcessPiece = {
-  id: "fee",
-  title: "$4 fee in the order total",
-  builder: pax,
-  state: "asks",
-  since: at("16:31"),
-  questions: [
-    {
-      id: "fee-scope",
-      text: "Does the $4 fee apply per plant or per order?",
-      choices: ["Per plant", "Per order"],
-    },
-  ],
-};
+/** Pax builds a piece on the storefront in his own conversation, its check his part's. */
+const potSize = "Pot size on plant cards";
+const ownPiece = (check: "waiting" | "done" | "failed", tookMs: number): WorkProcess => ({
+  ...work,
+  part: { builder: pax, place: "storefront", check },
+  ...(check === "done" ? { at: "opening" as const } : { at: "building" as const }),
+  tookMs,
+});
 
-const crewBuilding = (feePiece: ProcessPiece): WorkCardInput => ({
-  place: "chapter",
-  title: "Offer gift wrapping at checkout",
-  process: {
-    ...work,
-    crew,
-    at: "building",
-    plan: { at: at("14:04") },
-    pieces: [
-      { id: "wrap", title: "Wrap option in the cart", builder: theo, state: "running" },
-      { id: "slip", title: "Wrapped mark on the packing slip", builder: edda, state: "running" },
-      feePiece,
-      { id: "tests", title: "Checkout tests for wrapping", builder: theo, state: "queued" },
-    ],
-  },
+/** A piece Pax was handed by the crew's lead, for Dana to accept. */
+const wrapSlip = "Wrapped mark on the packing slip";
+const handedPiece = (at: PieceProcess["at"], tookMs: number): PieceProcess => ({
+  process: "piece",
+  id: "slip",
+  builder: pax,
+  owner: dana,
+  at,
+  tookMs,
 });
 
 /**
@@ -171,8 +171,9 @@ const draft = {
   at: "draft",
   site: "open-draft-site",
 } as const;
+
 export const workCardStates = {
-  "p2-asked": { rows: [card("footer", building(footer, 40_000), noMenu)] },
+  "p2-asked": { rows: [card("footer", building(footer, 40_000))] },
   "p7-taken": {
     rows: [
       chapter("Show opening hours", "working"),
@@ -205,37 +206,6 @@ export const workCardStates = {
       }),
     ],
   },
-  // The Mate worked a task that Dana also gave its crew: the chapter holds both, the Mate's own
-  // Draft and the crew's run, each its own card; the crew's plan waits on Dana's Accept, its ···
-  // holds Stop.
-  "crew-beside-own": {
-    rows: [
-      chapter("Show opening hours", "working"),
-      card("hours", {
-        place: "chapter",
-        title: "Show opening hours",
-        draft: 14,
-        process: { ...draft, tookMs: 9 * 60_000, draft: 14 },
-      }),
-      card(
-        "hours-crew",
-        {
-          place: "chapter",
-          title: "Show opening hours",
-          process: {
-            ...work,
-            crew,
-            at: "plan",
-            pieces: [
-              { id: "hours-data", title: "Opening hours in the shop's settings", builder: theo },
-              { id: "hours-footer", title: "Opening hours in the footer", builder: pax },
-            ],
-          },
-        },
-        stop,
-      ),
-    ],
-  },
   // Pax built the pot size on the storefront; Lark opened #15 for it, Dana's to accept.
   "p52-draft": {
     rows: [
@@ -250,26 +220,6 @@ export const workCardStates = {
           part: { builder: pax, place: "storefront", check: "done" },
         },
       }),
-    ],
-  },
-  "crew-all-in": {
-    rows: [
-      card(
-        "wrap",
-        {
-          place: "chapter",
-          title: "Offer gift wrapping at checkout",
-          process: { ...work, crew, at: "opening", plan: { at: at("14:04") }, finish: "lead" },
-        },
-        finishOrStop,
-      ),
-    ],
-  },
-  "p74-crew-asks": {
-    rows: [
-      card("wrap", crewBuilding(fee), stop),
-      upNext("Remember the last address at checkout"),
-      upNext("Show the pot size in the cart"),
     ],
   },
   "p76-folded": {
@@ -317,44 +267,28 @@ export const workCardStates = {
     ],
   },
   "p79-chat-while-crew": {
-    rows: [card("button", building("Use the new button on three pages", 25_000), noMenu)],
+    rows: [card("button", building("Use the new button on three pages", 25_000))],
   },
+  // The Mate builds one request while a task taken after it waits its turn.
   "p32-up-next": {
     rows: [
-      card(
-        "wrap",
-        crewBuilding({
-          id: "fee",
-          title: "$4 fee in the order total",
-          builder: pax,
-          state: "running",
-        }),
-        stop,
-      ),
+      card("button", building("Use the new button on three pages", 25_000)),
       upNext("Remember the last address at checkout"),
     ],
   },
-  // A Mate of several crews whose leads look alike: each card in the chat names its crew.
-  "crew-in-chat": {
-    rows: [
-      card(
-        "wrap",
-        {
-          ...crewBuilding({ ...fee, state: "running" }),
-          place: "chat",
-          title: "Offer gift wrapping at checkout",
-        },
-        stop,
-      ),
-      card(
-        "long",
-        {
-          ...crewBuilding({ ...fee, state: "running" }),
-          place: "chat",
-          title: "Let readers mark a book as finished and keep that list for a month",
-        },
-        stop,
-      ),
-    ],
+  // Pax's own piece in his conversation: the change card before any Draft, his part's check.
+  "own-piece-building": {
+    rows: [card("pot", { place: "chat", title: potSize, process: ownPiece("waiting", 125_000) })],
   },
+  "own-piece-built": {
+    rows: [card("pot", { place: "chat", title: potSize, process: ownPiece("done", 365_000) })],
+  },
+  "own-piece-failed": {
+    rows: [card("pot", { place: "chat", title: potSize, process: ownPiece("failed", 240_000) })],
+  },
+  // A piece the lead handed Pax: one card of the run, Accept where it waits on the reader.
+  "handed-building": { rows: [handed("slip", wrapSlip, handedPiece("building", 95_000), true)] },
+  "handed-review": { rows: [handed("slip", wrapSlip, handedPiece("review", 410_000), true)] },
+  "handed-watcher": { rows: [handed("slip", wrapSlip, handedPiece("review", 410_000), false)] },
+  "handed-added": { rows: [handed("slip", wrapSlip, handedPiece("done", 410_000), true)] },
 } satisfies Record<string, WorkCardColumn>;

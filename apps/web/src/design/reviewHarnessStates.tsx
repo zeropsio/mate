@@ -67,9 +67,7 @@ import { takeMenu } from "~/components/zerops/projectAutomation/takeMenu.logic";
 import {
   boardRows,
   LiveTaskSheet,
-  TaskSheet,
   TaskSheetBesideView,
-  type TaskSheetWork,
 } from "~/components/zerops/projectAutomation/TaskSheet";
 import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
 import { ProjectAutomationView } from "~/components/zerops/projectAutomation/ProjectAutomation";
@@ -3275,11 +3273,9 @@ function sheetBoard(
 
 function SheetTask({
   task,
-  work,
   released,
 }: {
   readonly task: HqAppTask;
-  readonly work?: TaskSheetWork | undefined;
   readonly released?: ReleaseStanding | undefined;
 }) {
   const board = sheetBoard(task, released);
@@ -3287,11 +3283,7 @@ function SheetTask({
   const row = rows.get(task.id);
   return row === undefined ? null : (
     <HarnessSheetCard label={row.title}>
-      {work === undefined ? (
-        <LiveTaskSheet board={board} onClose={noop} row={row} rows={rows} />
-      ) : (
-        <TaskSheet board={board} onClose={noop} row={row} rows={rows} work={work} />
-      )}
+      <LiveTaskSheet board={board} onClose={noop} row={row} rows={rows} />
     </HarnessSheetCard>
   );
 }
@@ -3678,14 +3670,7 @@ const REVIEWS_WORK: SheetWork = {
  * One step's sheet at its own place over the page: a change's Draft (beside, wide, walked with
  * another), a Backlog task with its Take, a task a crew builds, a piece waiting on the reader.
  */
-export function WorkSheetState({
-  step,
-  work,
-}: {
-  readonly step: WorkSheetStep;
-  /** The work's steps where its card in the chat draws them (`ProcessBlock`'s fixtures). */
-  readonly work?: TaskSheetWork | undefined;
-}) {
+export function WorkSheetState({ step }: { readonly step: WorkSheetStep }) {
   switch (step) {
     case "p4-draft-ready":
       return (
@@ -3830,7 +3815,6 @@ export function WorkSheetState({
             // Its crew waits on Dana's answer, as its Mate told HQ.
             progress: { state: "waiting", done: 0, total: 4, at: minutesAgo(9) },
           })}
-          work={work}
         />
       );
     case "taken-with-draft":

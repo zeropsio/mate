@@ -4,7 +4,7 @@ import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSte
 import { ChangeCard } from "~/components/zerops/process/ChangeCard";
 
 import { defineFlow } from "./mount";
-import { at, crew, dana, hqStep, lark, readerAt } from "./process-block.fixtures";
+import { at, crew, dana, hqStep, lark, readerAt } from "./work.fixtures";
 import states from "./change-card.states";
 
 /** Dana reads every state at 16:40, so its clock reads the same on every look. */

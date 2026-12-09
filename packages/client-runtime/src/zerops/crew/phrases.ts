@@ -473,21 +473,32 @@ export const CREW_GIVE_REFUSED = {
     `${crewPossessive(mate)} main conversation hasn't loaded yet. Try again in a moment.`,
 } as const;
 
-/** A crew in the process block: its set-up's steps and what its presses do on click. */
+/** A crew's steps: its set-up's, its run's, and what their presses do on click. */
 export const CREW_PROCESS_WORDS = {
   created: "Crew created",
   setUp: "Set up",
+  /** A builder's copy that failed, as its set-up's step says it. */
+  copyFailed: (builder: string, reason: string | undefined) =>
+    reason === undefined || reason.trim() === ""
+      ? `${builder}'s copy failed.`
+      : `${builder}'s copy: ${reason.trim()}`,
   giveTask: "Give it a task",
   acceptPlanTip: "The crew starts building from this plan.",
   acceptPieceTip: (builder: string) =>
     `Adds this piece to the task's work. ${builder} moves to the next piece.`,
   changePieceTip: (builder: string) => `Write what to change. ${builder} keeps working on it.`,
-  /** A question the crew's lead asks the person, as its row in the process block. */
+  /** A question the crew's lead asks the person. */
   leadAsks: (lead: string) => `${lead} asks`,
   /** The field a written answer goes in. */
   answerField: "Your answer",
   /** What Ask <builder> to change it leaves in that crewmate's composer, for the person to finish. */
   changeAbout: (piece: string) => `In "${piece}", change: `,
+  /** A handed piece's line in its builder's conversation, by where it stands. */
+  pieceBuilding: (builder: string) => `${builder} is building it`,
+  /** Built: it waits for its owner's Accept, the reader's ("you") or another's by name. */
+  pieceBuilt: (owner: string) =>
+    `Built, waits for ${owner === "you" ? "your" : `${owner}'s`} Accept`,
+  pieceAdded: "Added to the task's work",
   /** Ends a run whose pieces are all in: its lead's own act, the person's where it has none. */
   finishRun: "Finish",
   finishRunTip: (mate: string) => `Ends the crew's run with every piece in. ${mate} opens a Draft.`,

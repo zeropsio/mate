@@ -85,13 +85,13 @@ it("CS9: A crew's run given a Board task stands as its own card at the foot of t
   });
   const placed = rows.map((row) =>
     row.kind === "crew-run"
-      ? `crew-run:${row.run.taskId ?? ""}:${row.inChapter ? "in-chapter" : "alone"}`
+      ? `crew-run:${row.run.taskId ?? ""}`
       : (headedTask(row)?.taskId ?? (row.kind === "message" ? row.id : null)),
   );
   expect(placed.filter((key) => key !== null)).toEqual([
     "t-hours",
     "answer-hours",
-    "crew-run:t-hours:in-chapter",
+    "crew-run:t-hours",
     "t-tips",
     "answer-tips",
   ]);

@@ -28,7 +28,6 @@ import { taskBeside } from "../zerops/board/boardAsk.logic";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { InlineButton } from "../ui/button";
 import { CrewRunCardView, useCrewRunCard } from "./CrewRunCard";
-import { CrewWorkCard, useCrewWork } from "./CrewWorkCard";
 import { type CrewDraftLine, crewDraftLine } from "./crewAsk.logic";
 import {
   type CrewRunAsk,
@@ -123,20 +122,6 @@ function CrewRunAskCard({
       after: crewRunTell(ask),
     },
   });
-  // While its crew plans and builds, the task's own card holds the run's steps.
-  const work = useCrewWork({
-    threadRef,
-    ask: ask.key,
-    title: chapter?.title ?? ask.title,
-    place: chapter === null ? "chat" : "chapter",
-  });
-  if (work.card !== null)
-    return (
-      <>
-        <CrewWorkCard card={work.card} work={work} />
-        {dialog}
-      </>
-    );
   if (card === null) return null;
   return (
     <>

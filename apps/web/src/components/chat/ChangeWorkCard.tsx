@@ -7,23 +7,21 @@
  * stands at, with the crew that built it; a press runs where the review sheet
  * runs it: Accept and Merge through HQ (`useChangeReviewPress`), Stop as the Preview build's stop,
  * Close and Drop on the review's confirmation, "Ask <Mate> to change it" written into this
- * conversation's composer, unsent, and Reconnect GitHub to where the sheet's own goes. A Draft that carries a builder's own piece stands
- * in the builder's conversation as the piece's card (`piece`): Built by the builder, its check on
- * the builder's part, Draft opened by the Mate, then the Draft's moment.
+ * conversation's composer, unsent, and Reconnect GitHub to where the sheet's own goes. A Draft
+ * that carries a builder's own piece stands in the builder's conversation as the same card
+ * (`piece`), named after the builder who built it, its steps in its side panel.
  */
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
 import { changeReviewActions, reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
-import {
-  draftSiteAct,
-  type ProcessPart,
-  type ProcessPress,
-  type ProcessReader,
+import type {
+  ProcessPart,
+  ProcessPress,
+  ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { mergePressed, type WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
-import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
 import { changeUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
@@ -46,7 +44,6 @@ import { changeCardId } from "../ask/askReveal";
 import { SightedCard } from "../ask/SightedCard";
 import { githubConnectLocation } from "../zerops/gitMirror.logic";
 import { ChangeCard } from "../zerops/process/ChangeCard";
-import { WorkCard, type WorkCardMenuItem } from "../zerops/process/WorkCard";
 import { useChangeReviewRead } from "../zerops/review/reviewReads";
 import { useProjectName } from "../../zerops/projectDoor";
 import { useApplicationAddresses } from "../zerops/system/useApplicationAddresses";
@@ -61,13 +58,6 @@ type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 const NOT_WAITING = Atom.make(false);
 
 type PressMap = Partial<Record<ProcessPress["act"], ReadonlyArray<HqChangePress>>>;
-
-/** What a work card's press runs for each act HQ answers: the first of HQ's presses it offers. */
-const HQ_PRESSES: PressMap = {
-  "accept-draft": ["accept", "accept-merge"],
-  "accept-merge": ["accept-merge"],
-  merge: ["merge"],
-};
 
 /** A change card's: its Accept is HQ's plain Accept, its Merge on a Draft HQ's Accept and merge. */
 const CARD_PRESSES: PressMap = {
@@ -131,23 +121,15 @@ export function ChangeWorkCard({
   // A Draft another holds draws no card of its own: its holder's says it includes it.
   if (card === null || (card.process.at === "draft" && card.process.heldBy !== undefined))
     return null;
-  const open =
-    card.process.at === "draft" || card.process.at === "checking" || card.process.at === "checked";
   const props = { card, change, mateProjectId, reader };
-  // Its presses act through the Zerops session; outside one (a harness) they open its sheet. A
-  // builder's piece keeps its work card: its builder and its part's check are the card's facts.
-  const drawn =
-    piece === undefined ? (
-      <ChatChangeCard
-        {...props}
-        askedSince={askedSince ?? (folded ? OLDER_CHAPTER : undefined)}
-        session={session !== null}
-      />
-    ) : open && session !== null ? (
-      <PressingWorkCard {...props} />
-    ) : (
-      <SettledWorkCard {...props} />
-    );
+  // Its presses act through the Zerops session; outside one (a harness) they open its sheet.
+  const drawn = (
+    <ChatChangeCard
+      {...props}
+      askedSince={askedSince ?? (folded ? OLDER_CHAPTER : undefined)}
+      session={session !== null}
+    />
+  );
   if (folded) return drawn;
   return (
     <SightedCard
@@ -175,33 +157,18 @@ function targetOf(change: ChangeOfRow): ChangeTarget {
   };
 }
 
-/** A merged or live change, or one outside a session: its presses open its release or its sheet. */
-function SettledWorkCard({ card, change, reader }: CardProps) {
-  const openReview = useOpenReview();
-  const target = targetOf(change);
-  const onPress = (press: ProcessPress) => {
-    if (press.act === "open-release") openReview({ kind: "release", groupId: target.groupId });
-    else if (press.act === "what-changed") openReview(target, { openFold: "what-changed" });
-    else openReview(target);
-  };
-  const onOpen = () => openReview(target);
-  return <WorkCard card={card} named onOpen={onOpen} onPress={onPress} reader={reader} />;
-}
-
 /**
- * An open change's presses, as its review sheet acts: Accept and Merge through HQ (`presses` maps
- * each act to HQ's), Stop, Drop, "Ask <Mate> to change it", its sites and Reconnect GitHub.
+ * An open change's presses, as its review sheet acts: Accept and Merge through HQ (`CARD_PRESSES`
+ * maps each act to HQ's), Stop, Drop, "Ask <Mate> to change it", its sites and Reconnect GitHub.
  */
 function useChangePresses({
   card,
   change,
   mateProjectId,
-  presses,
 }: {
   readonly card: WorkCardInput;
   readonly change: ChangeOfRow;
   readonly mateProjectId: string | undefined;
-  readonly presses: PressMap;
 }) {
   const { link } = change;
   const target = targetOf(change);
@@ -228,14 +195,12 @@ function useChangePresses({
   }, [addresses, detail, work]);
   const conversation = timeline?.threadRef;
   const draft = reviewed?.sites.draft;
-  const preview = reviewed?.sites.preview;
   const live = reviewed?.sites.live;
   const openSite = (site: { readonly url: string } | undefined) =>
     conversation == null || site === undefined
       ? undefined
       : () => openSiteInPanel(conversation, site.url);
   const openDraftSite = openSite(draft);
-  const openPreviewSite = openSite(preview);
   const write = (offered: ReadonlyArray<HqChangePress>) => {
     const action = reviewed?.actions.find(
       (candidate) => offered.includes(candidate.press as HqChangePress) && "write" in candidate,
@@ -260,7 +225,7 @@ function useChangePresses({
   const hold = "hold" in card.process ? card.process.hold : undefined;
   const pin = change.status.stop;
   const onAct = (act: ProcessPress["act"]) => {
-    const offered = presses[act];
+    const offered = CARD_PRESSES[act];
     if (offered !== undefined) return write(offered);
     switch (act) {
       case "stop-check":
@@ -288,52 +253,9 @@ function useChangePresses({
     pressing,
     // HQ offers the reader Drop.
     mayDrop: reviewed?.actions.some((action) => action.press === "drop") === true,
-    // Its review is still being read: where its sites stand is not known yet.
-    sites: {
-      draft,
-      preview,
-      openDraftSite,
-      openPreviewSite,
-      reading: review.read.kind === "reading",
-    },
     onAct,
     canStop: stop !== undefined && pin !== undefined,
   };
-}
-
-/** An open change: Accept, Merge, Stop and Drop act on it here, as its review sheet acts. */
-function PressingWorkCard({ card, change, mateProjectId, reader }: CardProps) {
-  const target = targetOf(change);
-  const openReview = useOpenReview();
-  const { pressing, mayDrop, sites, onAct } = useChangePresses({
-    card,
-    change,
-    mateProjectId,
-    presses: HQ_PRESSES,
-  });
-  const hasDraftSite = sites.openDraftSite !== undefined;
-  const shown = useMemo(() => {
-    const process = mergePressed(card.process, pressing);
-    return {
-      ...card,
-      process:
-        process.at === "draft"
-          ? { ...process, site: draftSiteAct(hasDraftSite) }
-          : // Its live site opens, or its review where that site is not known (`openLiveSite`).
-            process.at === "live"
-            ? { ...process, site: true as const }
-            : process,
-    };
-  }, [card, pressing, hasDraftSite]);
-  const onPress = (press: ProcessPress) => onAct(press.act);
-  const onOpen = () => openReview(target);
-  // Drop where HQ offers it this reader.
-  const menu: ReadonlyArray<WorkCardMenuItem> = mayDrop
-    ? [{ label: `${DROP_WORK}…`, onSelect: () => openReview(target, { confirmDrop: true }) }]
-    : [];
-  return (
-    <WorkCard card={shown} menu={menu} named onOpen={onOpen} onPress={onPress} reader={reader} />
-  );
 }
 
 /** An older chapter's chat card minimises as one asked past: no newer request names it. */
@@ -456,12 +378,7 @@ function PressingChatChangeCard({
   const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   const { copyToClipboard } = useCopyToClipboard({ target: "link" });
-  const { pressing, mayDrop, onAct, canStop } = useChangePresses({
-    card,
-    change,
-    mateProjectId,
-    presses: CARD_PRESSES,
-  });
+  const { pressing, mayDrop, onAct, canStop } = useChangePresses({ card, change, mateProjectId });
   const process = useMemo(() => mergePressed(card.process, pressing), [card.process, pressing]);
   const facts = useChangeCardFacts(change);
   const jumpToLatest = use(JumpToLatestContext) ?? undefined;

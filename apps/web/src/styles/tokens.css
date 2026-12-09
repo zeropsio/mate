@@ -72,9 +72,6 @@
   --zerops-block-failed-edge: color-mix(in oklab, var(--zerops-status-failed) 62%, transparent);
   --zerops-block-ask: color-mix(in oklab, var(--zerops-status-attention) 22%, var(--color-card));
   --zerops-block-ask-edge: color-mix(in oklab, var(--zerops-status-attention) 72%, transparent);
-  /* The ring of the block the indicator above the composer names: its own colour, whole. */
-  --zerops-block-failed-named: var(--zerops-status-failed);
-  --zerops-block-ask-named: var(--zerops-status-attention);
   /* A skeleton's sweeping highlight: bright on light grey, a breath on dark. */
   --zerops-shimmer: rgb(255 255 255 / 64%);
   /* A lift's shadow: a surface held off the page (a drawer or strip hanging under the composer,

@@ -124,7 +124,7 @@ import { RunningClock } from "../system/RunningLine";
 import { ChangeCardExpanded, NumberChip } from "../process/ChangeCard";
 import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
-import { ProcessLine } from "../process/ProcessBlock";
+import { ProcessLine } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
 import { mirrorDivergedSince } from "../gitMirror.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
@@ -1969,13 +1969,7 @@ function reviewCheckRows(
       glyph: CHECK_GLYPH[step.state],
       title: step.name,
       open: step.reason !== undefined,
-      body:
-        step.reason === undefined
-          ? undefined
-          : {
-              tone: "failed",
-              items: [{ kind: "said", key: "reason", text: step.reason, muted: true }],
-            },
+      body: step.reason === undefined ? undefined : { text: step.reason },
     })),
     ...(github === undefined
       ? []

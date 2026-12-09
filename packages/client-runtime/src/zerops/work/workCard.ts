@@ -1,7 +1,7 @@
 /**
  * A piece of work's card in its Mate's conversation: what leads it, what it is called, its Draft's
  * number, and where no chapter head says them the line and the card's word. One derivation for
- * every card; the process block under the head is `processSteps`'.
+ * every card; the steps under the head are `processSteps`'.
  *
  * A conversation becomes a work only once its Mate changes code (`draftlessWorkCards`): talk makes no
  * card. A change HQ reports stands at the moment its facts say (`workMoment`), assembled once from

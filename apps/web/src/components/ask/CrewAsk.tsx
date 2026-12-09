@@ -80,7 +80,7 @@ import { Text } from "../ui/text";
 import { CrewLineUp, FaceCluster } from "../zerops/primitives";
 import { CREW_DEFAULT_LOGIN, crewDevHosts } from "../zerops/crew/CrewEditors.logic";
 import { CrewTaskLimits, type CrewValuesRow } from "../zerops/crew/CrewTaskLimits";
-import { ProcessBlock } from "../zerops/process/ProcessBlock";
+import { ProcessLine } from "../zerops/process/ProcessLine";
 import { crewProcessReader, crewSetupProcess } from "../zerops/crew/CrewSetupProcess.logic";
 import { AskGlyph, ConversationCard, NotNowMenu } from "./AskCard";
 import {
@@ -106,7 +106,6 @@ import {
 } from "./crewCard.logic";
 import { crewRunBrief } from "./crewRunAsk.logic";
 import { CrewRunCardView, useCrewRunCard } from "./CrewRunCard";
-import { CrewWorkCard, useCrewWork } from "./CrewWorkCard";
 
 const NO_PROVIDERS: ReadonlyArray<ServerProvider> = [];
 
@@ -217,8 +216,6 @@ function CrewAskCard({
       after: null,
     },
   });
-  // While its crew plans and builds, the task's own card holds the run's steps.
-  const work = useCrewWork({ threadRef, ask: ask.key, title: ask.title, place: "chat" });
   const commands = useCrewCommand(environmentId, mate?.tint, crewId);
   const home = useCrewHome(commands);
   const access = useCrewAccess(environmentId, snapshot);
@@ -415,9 +412,10 @@ function CrewAskCard({
                 threadRef={threadRef}
               />
             ) : (
-              <ProcessBlock
+              <ProcessLine
                 process={setup}
                 reader={crewProcessReader(reader, now, timestampFormat)}
+                yours={null}
               />
             )
           ) : null
@@ -434,11 +432,7 @@ function CrewAskCard({
       />
       {step.kind === "created" && run !== null ? (
         <>
-          {work.card === null ? (
-            <CrewRunCardView {...runActions} card={run} title={ask.title} />
-          ) : (
-            <CrewWorkCard card={work.card} work={work} />
-          )}
+          <CrewRunCardView {...runActions} card={run} title={ask.title} />
           {dialog}
         </>
       ) : null}
@@ -487,7 +481,7 @@ function CrewCardSetupFix({
       if (result._tag === "Failure") onRefused(crewAskRefused(mateName));
     });
   };
-  return <ProcessBlock onPress={onPress} process={process} reader={reader} />;
+  return <ProcessLine onPress={onPress} process={process} reader={reader} yours={null} />;
 }
 
 /** Cards the person put off with Not now, by Mate and card, while the page stays. */

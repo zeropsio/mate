@@ -1,14 +1,6 @@
 export { MicroLabel } from "./MicroLabel";
 export { formatStepDuration, ProcessSteps } from "./ProcessSteps";
-export type {
-  ProcessBlockActor,
-  ProcessBlockItem,
-  ProcessBlockMark,
-  ProcessBodyItem,
-  ProcessStep,
-  ProcessStepState,
-  ProcessSubRow,
-} from "./ProcessSteps";
+export type { ProcessStep, ProcessStepState, ProcessSubRow } from "./ProcessSteps";
 export { PersonAvatar, PersonAvatarStack } from "./PersonAvatar";
 export type { PersonAvatarSize, PersonAvatarStackSize } from "./PersonAvatar";
 export { CrewLineUp } from "./CrewLineUp";

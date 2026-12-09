@@ -1,7 +1,7 @@
 /**
  * What happens in production before the release's steps: the values the release reads that
  * production's vault lacks, each a step the person takes in place before anything deploys. The
- * steps themselves are the process block's (`ProcessBlock`). Props only: the review hands every
+ * steps themselves are the sheet's step list (`ProcessLine`). Props only: the review hands every
  * read in.
  */
 import type { DeployLogTarget } from "@t3tools/client-runtime/zerops/hq";

@@ -76,7 +76,7 @@ import {
   releaseStepFacts,
   type ReleaseStepFact,
 } from "@t3tools/client-runtime/zerops/work/releaseSteps";
-import { ProcessLine, StepPress } from "../process/ProcessBlock";
+import { ProcessLine, StepPress } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkSheetMenuItem } from "./WorkSheet";
 import { MateFace } from "../primitives";
 import { GitHubIcon } from "~/components/Icons";

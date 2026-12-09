@@ -15,7 +15,9 @@ import {
   whoIsReader,
   type ProcessAct,
   type ProcessHold,
+  type ProcessMate,
   type ProcessNamedDraft,
+  type ProcessPart,
   type ProcessReader,
   type WorkProcess,
 } from "./processSteps.ts";
@@ -45,6 +47,8 @@ export interface ChangeCardWords {
   readonly said?: string | undefined;
   /** Its Mate works on it now: its face, working, leads `said`. */
   readonly working?: true | undefined;
+  /** Who works on it, where it is not its Mate: a builder at its own piece. */
+  readonly face?: ProcessMate | undefined;
 }
 
 /** A Draft this one includes, or the unmerged one it is built on: a note under its line. */
@@ -86,7 +90,10 @@ export interface ChangeCardModel {
   /** The same, short, beside the title on its folded row; none where the press says it. */
   readonly word?: ChangeCardWords | undefined;
   readonly relation?: ChangeCardRelation | undefined;
-  /** The crew whose work it is, named after the title (`crewNameOf`). */
+  /**
+   * Who built it, named after the title: the crew whose work it is (`crewNameOf`), or the builder
+   * whose own piece it carries.
+   */
   readonly crewName?: string | undefined;
   readonly presses: ReadonlyArray<ChangeCardPress>;
   /** The folded row's one press, where the step is the reader's: the card's first, filled. */
@@ -137,6 +144,23 @@ export const CHANGE_CARD_WORDS = {
   checkStep: (part: string, index: number, total: number) =>
     `Building ${part} · ${String(index + 1)} of ${String(total)}`,
   changing: (mate: string) => ({ line: `${mate} is changing it.`, word: `${mate} is changing it` }),
+  /** A builder's own piece before its Draft: built on its part, checked there, then its Mate's Draft. */
+  pieceBuilding: (builder: string) => ({
+    line: `${builder} is building it.`,
+    word: `${builder} is building it`,
+  }),
+  pieceChecking: (part: string) => ({
+    line: `Its check runs on ${part}.`,
+    word: `Checking on ${part}`,
+  }),
+  pieceFailed: (part: string) => ({
+    line: `Its check on ${part} failed.`,
+    word: `Check failed on ${part}`,
+  }),
+  pieceBuilt: (mate: string) => ({
+    line: `Built and checked: ${mate} opens its Draft.`,
+    word: `${mate} opens its Draft`,
+  }),
   unsaved: (mate: string) => ({
     line: `Not a Draft yet: it gets its number once ${mate} saves it.`,
     word: "Not a Draft yet",
@@ -302,9 +326,10 @@ function draftPresses(
       look: "secondary",
       tip: CHANGE_CARD_WORDS.tipTryAgain,
     });
+  // A builder's piece is asked of its builder, in whose conversation its card stands.
   presses.push({
     act: "ask-to-change",
-    label: PROCESS_PRESS_WORDS.askToChangeDraft(process.mate.name).label,
+    label: PROCESS_PRESS_WORDS.askToChangeDraft((process.part?.builder ?? process.mate).name).label,
     look: "quiet",
     tip: CHANGE_CARD_WORDS.tipAsk(process.draft),
   });
@@ -324,7 +349,7 @@ export function changeCard(
 ): ChangeCardModel {
   const standing = cardStanding(process, reader);
   const at = Math.min(3, Math.max(0, standing.stop - 1)) as PathStop;
-  const crewName = crewNameOf(process);
+  const crewName = crewNameOf(process) ?? process.part?.builder.name;
   const mate = process.mate.name;
   // Where the card has nothing of its own to say, HQ's step says it, unless it only names the stop.
   const stepWords: ChangeCardWords | undefined =
@@ -356,6 +381,7 @@ export function changeCard(
       case "plan":
       case "building":
       case "opening": {
+        if (process.part !== undefined) return pieceModel(own, process.part, mate);
         const words = CHANGE_CARD_WORDS.unsaved(mate);
         return own(said(words.line, words.word), { pulse: true });
       }
@@ -467,6 +493,45 @@ export function changeCard(
     tips: phaseTips(process, at, facts, model.presses),
     mateAtIt: process.at === "draft" && process.changing === true && process.hold === undefined,
   };
+}
+
+/**
+ * A builder's own piece before its Draft, by where its check on the builder's part stands: the
+ * builder at work on it, its face leading the words; the check running; the check failed, its
+ * cause; checked, its Mate opening the Draft.
+ */
+function pieceModel(
+  own: (
+    words: { readonly line?: ChangeCardWords; readonly word?: ChangeCardWords },
+    extra?: Partial<CardState>,
+  ) => CardState,
+  part: ProcessPart,
+  mate: string,
+): CardState {
+  switch (part.check) {
+    case "waiting": {
+      const words = CHANGE_CARD_WORDS.pieceBuilding(part.builder.name);
+      return own(
+        {
+          line: { said: words.line, working: true, face: part.builder },
+          word: { said: words.word, working: true, face: part.builder },
+        },
+        { pulse: true },
+      );
+    }
+    case "running": {
+      const words = CHANGE_CARD_WORDS.pieceChecking(part.place);
+      return own(said(words.line, words.word), { pulse: true });
+    }
+    case "failed": {
+      const words = CHANGE_CARD_WORDS.pieceFailed(part.place);
+      return own({ line: { cause: words.line }, word: { cause: words.word } }, { tone: "failed" });
+    }
+    case "done": {
+      const words = CHANGE_CARD_WORDS.pieceBuilt(mate);
+      return own(said(words.line, words.word), { pulse: true });
+    }
+  }
 }
 
 /**

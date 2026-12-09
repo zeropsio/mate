@@ -200,7 +200,7 @@ export function rollbackOnItsWay(input: {
 /**
  * Where the tag it made stands: on its way, live, failed or stalled with HQ's words
  * (`releaseFailure`) — `offered` before it was made. Its steps are the release's own
- * (`releaseStepFacts`), drawn by its sheet's process block, never said here.
+ * (`releaseStepFacts`), drawn by its sheet's steps, never said here.
  */
 export function releaseOutcomeOf(input: {
   readonly tagged: FlowReleaseRow | undefined;

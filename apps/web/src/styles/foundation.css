@@ -546,8 +546,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-block-failed-edge: var(--zerops-block-failed-edge);
   --color-block-ask: var(--zerops-block-ask);
   --color-block-ask-edge: var(--zerops-block-ask-edge);
-  --color-block-failed-named: var(--zerops-block-failed-named);
-  --color-block-ask-named: var(--zerops-block-ask-named);
   --color-tooltip: var(--zerops-tooltip);
   --color-tooltip-foreground: var(--zerops-tooltip-foreground);
   --color-shimmer: var(--zerops-shimmer);

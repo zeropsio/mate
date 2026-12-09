@@ -1,6 +1,6 @@
 /**
  * What a release's sheet says: its title and marks, the values production lacks, and the facts its
- * process block draws (`releaseProcessOf`) — the plan before the press and HQ's jobs after it, as
+ * steps draw (`releaseProcessOf`) — the plan before the press and HQ's jobs after it, as
  * `releaseStepFacts` reads them.
  *
  * Pure: no DOM, no clock.
@@ -247,7 +247,7 @@ export function releaseProgressJobs(
 }
 
 /**
- * The release as its sheet's process block reads it: offered, on its way, live or stopped, who
+ * The release as its sheet's steps read it: offered, on its way, live or stopped, who
  * pressed it, and its steps (`releaseStepFacts`). A release that stopped with no step failed —
  * HQ ended it, or could not tell how it ended — stops on its first step not done, in HQ's words.
  */

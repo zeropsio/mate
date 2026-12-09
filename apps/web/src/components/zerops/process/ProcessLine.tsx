@@ -1,71 +1,45 @@
 /**
- * A piece of work's process block, drawn from `processSteps`: the one way a task's sheet, the
- * release sheet and a crew's set-up show the steps of the stop it stands at. A change's sheet
- * draws the same steps as its card's line grown into them (`ProcessLine`). Both turn the
- * derivation's actors into faces and its presses into the kit's buttons, each with its sentence;
- * what a press does is the caller's (`onPress`, by its act and target).
+ * A piece of work's steps, drawn from `processSteps`: the one way a change's or a task's sheet,
+ * the release sheet, a crew piece's sheet and a crew's set-up show the steps of the stop it stands
+ * at, one line each with who and when. It turns the derivation's actors into faces and its presses
+ * into the kit's buttons, each with its sentence; what a press does is the caller's (`onPress`, by
+ * its act and target).
  */
 import {
   processSteps,
   type ProcessActor,
-  type ProcessBodyLine,
   type ProcessInput,
   type ProcessPerson,
   type ProcessPress,
   type ProcessReader,
-  type ProcessRow,
-  type ProcessSaid,
   type ProcessStepMark,
   type ProcessStepView,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { PROCESS_STEP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { CREW_PROCESS_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   CHANGE_CARD_WORDS,
   type ChangeCardRun,
 } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { ChevronRightIcon, GlobeIcon, SquareIcon, XIcon } from "lucide-react";
-import { createContext, use, useId, useMemo, useState, type ReactNode } from "react";
+import { createContext, use, useId, useMemo, type ReactNode } from "react";
 
 import { GitHubIcon } from "~/components/Icons";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Chip } from "~/components/ui/chip";
-import { Input } from "~/components/ui/input";
 import { Progress } from "~/components/ui/progress";
 import { StepNumber } from "~/components/ui/step-number";
 import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
-import {
-  MateFace,
-  PersonAvatar,
-  ProcessSteps,
-  type ProcessBlockItem,
-  type ProcessBodyItem,
-  type ProcessSubRow,
-} from "../primitives";
+import { MateFace, PersonAvatar } from "../primitives";
 
-export interface ProcessBlockProps {
-  readonly process: ProcessInput;
-  readonly reader: ProcessReader;
-  /** Who the surface's head already names: their steps drop their actor line. */
-  readonly said?: ProcessSaid | undefined;
-  /** The block stands in the work's sheet: no step offers its Description, the sheet's own section. */
-  readonly sheet?: boolean | undefined;
-  /** Where the work stands, as the surface's head already says it (`processSteps`' `standing`). */
-  readonly standing?: string | undefined;
-  /** Runs a press; `press.target` names the row it acts on, `press.choice` an answer. */
-  readonly onPress?: ((press: ProcessPress) => void) | undefined;
-  /** The indicator above the composer counts this work: what waits is drawn named. */
-  readonly named?: boolean | undefined;
-  /** A write of the surface's is on its way: its acts wait, drawn disabled; a site still opens. */
-  readonly writing?: boolean | undefined;
-}
+/** Runs a press; `press.target` names what it acts on. */
+type OnPress = ((press: ProcessPress) => void) | undefined;
 
 /** What a press's look says it does: the work's own acts are the filled and outlined ones. */
 const ACTS: ReadonlySet<ProcessPress["look"]> = new Set(["primary", "secondary"]);
-/** The block's `writing`, read by each press however deep the step that holds it. */
+/** The line's `writing`, read by each press however deep the step that holds it. */
 const Writing = createContext(false);
 
 function Avatar({ person, size }: { readonly person: ProcessPerson; readonly size: 16 | 24 }) {
@@ -111,13 +85,7 @@ const PRESS_LOOK = {
   more: { variant: "ghost-aside", size: "xs" },
 } as const;
 
-function Press({
-  press,
-  onPress,
-}: {
-  readonly press: ProcessPress;
-  readonly onPress: ProcessBlockProps["onPress"];
-}) {
+function Press({ press, onPress }: { readonly press: ProcessPress; readonly onPress: OnPress }) {
   const look = PRESS_LOOK[press.look];
   const writing = use(Writing);
   const tipId = useId();
@@ -147,52 +115,7 @@ function Press({
 }
 export { Press as StepPress };
 
-/**
- * A question answered in the person's own words: the field and its press, which sends what was
- * written as the press's `choice`. Enter sends too; an empty answer sends nothing.
- */
-function Reply({
-  press,
-  onPress,
-}: {
-  readonly press: ProcessPress;
-  readonly onPress: ProcessBlockProps["onPress"];
-}) {
-  const [text, setText] = useState("");
-  const send = () => {
-    const answer = text.trim();
-    if (answer.length === 0) return;
-    onPress?.({ ...press, choice: answer });
-    setText("");
-  };
-  return (
-    <form
-      className="flex min-w-0 flex-1 items-center gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        send();
-      }}
-    >
-      <span className="flex min-w-0 flex-1">
-        <Input
-          aria-label={CREW_PROCESS_WORDS.answerField}
-          onChange={(event) => setText(event.target.value)}
-          placeholder={CREW_PROCESS_WORDS.answerField}
-          size="sm"
-          value={text}
-        />
-      </span>
-      <Button disabled={text.trim().length === 0} size="sm" type="submit" variant="primary">
-        {press.label}
-      </Button>
-    </form>
-  );
-}
-
-function presses(
-  list: ReadonlyArray<ProcessPress>,
-  onPress: ProcessBlockProps["onPress"],
-): ReactNode {
+function presses(list: ReadonlyArray<ProcessPress>, onPress: OnPress): ReactNode {
   return list.length === 0 ? undefined : (
     <>
       {list.map((press) => (
@@ -206,193 +129,9 @@ function presses(
   );
 }
 
-function bodyItem(line: ProcessBodyLine, onPress: ProcessBlockProps["onPress"]): ProcessBodyItem {
-  switch (line.kind) {
-    case "answered":
-      return {
-        kind: "answered",
-        key: line.key,
-        text: line.question,
-        answer: (
-          <>
-            <span className="text-foreground">{line.choice}</span>
-            <Avatar person={line.by} size={16} />
-          </>
-        ),
-        time: line.at,
-      };
-    case "said":
-      return { kind: "said", key: line.key, text: line.text, muted: line.muted };
-    case "reply":
-      return {
-        kind: "presses",
-        key: line.key,
-        presses: <Reply onPress={onPress} press={line.press} />,
-      };
-    case "presses":
-      return {
-        kind: "presses",
-        key: line.key,
-        presses: presses(line.presses, onPress),
-        quiet: presses(line.quiet ?? [], onPress),
-      };
-  }
-}
-
-/** A row's face, a press where it opens its crewmate's own conversation. */
-function RowFace({
-  actor,
-  press,
-  onPress,
-}: {
-  readonly actor: ProcessActor;
-  readonly press: ProcessPress | undefined;
-  readonly onPress: ProcessBlockProps["onPress"];
-}) {
-  if (press === undefined || onPress === undefined) return <ActorFace actor={actor} />;
-  return (
-    <Button
-      aria-label={press.label}
-      onClick={(event) => {
-        // The row opens and closes on a click; its face goes elsewhere.
-        event.stopPropagation();
-        onPress(press);
-      }}
-      variant="bare"
-    >
-      <ActorFace actor={actor} />
-    </Button>
-  );
-}
-
-function subRow(row: ProcessRow, onPress: ProcessBlockProps["onPress"]): ProcessSubRow {
-  const { titlePress } = row;
-  return {
-    id: row.key,
-    glyph: row.glyph,
-    face:
-      row.actor === undefined ? undefined : (
-        <RowFace actor={row.actor} onPress={onPress} press={row.facePress} />
-      ),
-    title: row.title,
-    onTitle: titlePress === undefined ? undefined : () => onPress?.(titlePress),
-    record:
-      row.record === undefined ? undefined : (
-        <>
-          <span>{row.record.choice}</span>
-          <Avatar person={row.record.by} size={16} />
-        </>
-      ),
-    need: row.need,
-    time: row.time,
-    body:
-      row.body === undefined
-        ? undefined
-        : {
-            tone: row.body.tone,
-            head:
-              row.body.head === undefined
-                ? undefined
-                : {
-                    avatar: <Avatar person={row.body.head.person} size={24} />,
-                    title: row.body.head.title,
-                  },
-            items: row.body.lines.map((line) => bodyItem(line, onPress)),
-          },
-    open: row.open,
-  };
-}
-
-function blockItem(item: ProcessStepView, onPress: ProcessBlockProps["onPress"]): ProcessBlockItem {
-  switch (item.kind) {
-    case "step":
-      return {
-        kind: "step",
-        id: item.key,
-        mark: item.mark,
-        title: item.act,
-        actor:
-          item.actor === undefined
-            ? undefined
-            : { face: <ActorFace actor={item.actor} />, name: item.actor.name },
-        meter: item.meter,
-        tag: item.tag,
-        figure: item.figure,
-        // A step's own presses: Description › and Stop before its time, a site after it.
-        trailing: presses(
-          item.presses.filter(({ look }) => look === "more" || look === "quiet"),
-          onPress,
-        ),
-        time: item.time,
-        end: presses(
-          item.presses.filter(({ look }) => look !== "more" && look !== "quiet"),
-          onPress,
-        ),
-        word: item.word,
-        rows: item.rows?.map((row) => subRow(row, onPress)),
-      };
-    case "person": {
-      const { opens } = item;
-      return {
-        kind: "person",
-        id: item.key,
-        title: item.title,
-        avatar: <Avatar person={item.person} size={24} />,
-        tone: item.tone,
-        cause: item.cause,
-        rows: item.rows?.map((row) => subRow(row, onPress)),
-        presses: presses(item.presses, onPress),
-        quiet: presses(item.quiet ?? [], onPress),
-        onOpen: opens === undefined ? undefined : () => onPress?.(opens),
-      };
-    }
-    case "link": {
-      const { press } = item;
-      return {
-        kind: "link",
-        id: item.key,
-        title: item.title,
-        meter: item.meter,
-        word: item.word,
-        onPress: () => onPress?.(press),
-      };
-    }
-  }
-}
-
-/** The steps `processSteps` derives for a block or a line, read again only when what it reads changes. */
-function useProcessView(
-  process: ProcessInput,
-  reader: ProcessReader,
-  { said, sheet, standing }: Pick<ProcessBlockProps, "said" | "sheet" | "standing">,
-) {
-  return useMemo(
-    () => processSteps(process, reader, { said, sheet, standing }),
-    [process, reader, said, sheet, standing],
-  );
-}
-
-export function ProcessBlock({
-  process,
-  reader,
-  said,
-  sheet,
-  standing,
-  onPress,
-  named = false,
-  writing = false,
-}: ProcessBlockProps) {
-  const view = useProcessView(process, reader, { said, sheet, standing });
-  return (
-    <Writing value={writing}>
-      <ProcessSteps
-        current={view.current}
-        density="block"
-        named={named}
-        steps={view.steps.map((item) => blockItem(item, onPress))}
-      />
-    </Writing>
-  );
+/** The steps `processSteps` derives for the line, read again only when what it reads changes. */
+function useProcessView(process: ProcessInput, reader: ProcessReader) {
+  return useMemo(() => processSteps(process, reader, { sheet: true }), [process, reader]);
 }
 
 export interface ProcessLineProps {
@@ -635,6 +374,11 @@ function LineStep({
             {item.actor === undefined ? null : (
               <LineWho actor={item.actor} marked={item.mark === "running"} />
             )}
+            {item.cause === undefined ? null : (
+              <Text render={<span />} variant="remark">
+                {item.cause}
+              </Text>
+            )}
           </span>
           {item.meter === undefined &&
           item.figure === undefined &&
@@ -678,7 +422,7 @@ export function ProcessLine({
   yours,
   writing = false,
 }: ProcessLineProps) {
-  const view = useProcessView(process, reader, { sheet: true });
+  const view = useProcessView(process, reader);
   return (
     <Writing value={writing}>
       <ol aria-label="Steps" className="m-0 grid min-w-0 list-none p-0" data-process-line="">

@@ -1,9 +1,9 @@
 /**
  * A crew piece's sheet: the one sheet of its work (`WorkSheet`) with no five-stop line of its own —
  * its holders row names it (its builder's face, "Piece 2/4", the lead who handed it out) — then
- * Now: the process block's piece steps (Built with how long it took, then the reader's Review
- * with Accept), and its folds: Checks, Brief, History (P41); ··· holds Drop it. Accept adds it to the Mate's code as one commit, nothing shipped until the
- * Mate ships it. A verdict the block draws no step for (a clash, a failing check, work on its way
+ * Now: the piece's steps (Built with how long it took, then the reader's Review with Accept), and
+ * its folds: Checks, Brief, History (P41); ··· holds Drop it. Accept adds it to the Mate's code as
+ * one commit, nothing shipped until the Mate ships it. A verdict the block draws no step for (a clash, a failing check, work on its way
  * in) says itself under Now, its own press with it: a clash or a failing check is the crewmate's
  * to fix, and the press hands it over with the crew's own ask.
  *
@@ -22,10 +22,12 @@ import type {
 import type { CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import { crewPieceStory } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
+  CREW_PROCESS_WORDS,
   CREW_ROW_VERBS,
   crewLockWords,
   crewRowVerbLine,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   CREW_FINISHED_TASK_STATES,
   type CrewCommand,
@@ -55,7 +57,7 @@ import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import { crewmateFace } from "../crew/CrewLeadPlan.logic";
 import { MateFace, STATUS_BADGE_TONE } from "../primitives";
-import { ProcessBlock } from "../process/ProcessBlock";
+import { ProcessLine, StepPress } from "../process/ProcessLine";
 import { useReviewWide, WorkSheet, WorkSheetChecksPassed, WorkSheetHistory } from "./WorkSheet";
 import { crewLandCommand } from "./ZeropsReview.logic";
 import { ReviewSection, useReviewFold } from "./ZeropsReviewSurface";
@@ -304,7 +306,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
             </Text>
           </Card>
         ) : (
-          <ProcessBlock
+          <ProcessLine
             onPress={onPress}
             process={{
               process: "piece",
@@ -315,6 +317,22 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
               tookMs: props.builtMs,
             }}
             reader={props.reader}
+            writing={press.kind === "running"}
+            // The reader's Review offers Accept where the piece is theirs to add.
+            yours={
+              at === "review" && primary !== undefined ? (
+                <StepPress
+                  onPress={onPress}
+                  press={{
+                    act: "accept-piece",
+                    label: WORK_PRESS_WORDS.accept,
+                    tip: CREW_PROCESS_WORDS.acceptPieceTip(face.name),
+                    look: "primary",
+                    target: task.id,
+                  }}
+                />
+              ) : null
+            }
           />
         )
       }

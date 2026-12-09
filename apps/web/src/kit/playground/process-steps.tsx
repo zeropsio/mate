@@ -57,7 +57,7 @@ const ROW_GLYPH = {
   failed: "failed",
 } as const satisfies Record<ProcessStep["state"], ProcessSubRow["glyph"]>;
 
-/** The same steps as the block's rows on their own (`density="rows"`): a sheet's Checks fold. */
+/** The same steps as a list of results on its own (`density="rows"`): a sheet's Checks fold. */
 function rowOf(step: ProcessStep): ProcessSubRow {
   return {
     id: step.id,
@@ -128,7 +128,7 @@ export default definePlayground({
   usage: {
     do: [
       "Show a Zerops process's steps as Zerops runs them, each with its own words and time.",
-      "Use rows for a list of results in a sheet's fold, so it reads as the block's own rows.",
+      "Use rows for a list of results in a sheet's fold.",
       "Carry the source's note beside the step it belongs to, as exit 1 is.",
     ],
     dont: [

@@ -57,7 +57,7 @@ import {
 import { cn } from "~/lib/utils";
 
 import { TEXT_EDGE, TEXT_EDGE_OUT } from "../chat/runTray";
-import { UpNextRow } from "./process/WorkCard";
+import { UpNextRow } from "./process/UpNextRow";
 import type { UpNextTask } from "../chat/MessagesTimeline.logic";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import { Collapsible, CollapsiblePanel } from "../ui/collapsible";

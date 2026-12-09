@@ -1,6 +1,6 @@
 /**
  * A release's steps in production, the one derivation every surface of a release reads: the
- * release sheet's process block, the app bar's Release slot and a merged change's "Goes out in"
+ * release sheet's steps, the app bar's Release slot and a merged change's "Goes out in"
  * line. Each step is a service the release creates, a deploy per service, then production
  * answering; each stands as HQ's newest job of it there stands. The meter counts the press and
  * every step before production answers.

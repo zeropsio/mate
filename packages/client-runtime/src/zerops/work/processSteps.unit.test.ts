@@ -270,8 +270,8 @@ it("WSA102: A failed release asks the person who pressed Release to release agai
   expect(bystander).toMatchObject({ kind: "step", mark: "failed", presses: [] });
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |         ...(ready && failed === undefined →         ...(false && failed === undefined
-it("WSA121: A crew's set-up shows a row per builder while its copies are made and folds to one row, the copies' time together, once every copy stands; breaks: a finished set-up keeps its builders' rows open, or names no time", () => {
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |       meter: failed || ready ? undefined : { done, total: setup.builders.length }, →       meter: failed ? undefined : { done, total: setup.builders.length },
+it("WSA121: A crew's set-up counts its copies while they are made and, once every copy stands, names the copies' time together in the count's place; breaks: a finished set-up keeps counting, or names no time", () => {
   const setUp = (builders: CrewSetupProcess["builders"]) =>
     processSteps(
       {
@@ -288,19 +288,16 @@ it("WSA121: A crew's set-up shows a row per builder while its copies are made an
     { mate: theo, state: "done", tookMs: 38_000 },
     { mate: pax, state: "running" },
   ]);
-  expect(making?.kind === "step" ? making.rows?.map(({ key }) => key) : []).toEqual([
-    "theo",
-    "pax",
-  ]);
+  expect(making).toMatchObject({ kind: "step", meter: { done: 1, total: 2 } });
   const stands = setUp([
     { mate: theo, state: "done", tookMs: 38_000 },
     { mate: pax, state: "done", tookMs: 95_000 },
   ]);
   expect(stands).toMatchObject({ kind: "step", mark: "done", time: "2m 13s" });
-  expect(stands?.kind === "step" ? stands.rows : []).toBeUndefined();
+  expect(stands?.kind === "step" ? stands.meter : "no step").toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |           ? { time: took === undefined || took < 1000 ? undefined : processTook(took) } →           ? { time: took === undefined ? undefined : processTook(took) }
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |       time: ready && took !== undefined && took >= 1000 ? processTook(took) : undefined, →       time: ready && took !== undefined ? processTook(took) : undefined,
 it("WSA141: A crew's set-up that stands names no time where a copy's time was not recorded or its copies already stood; breaks: a crew set up hours ago reads as set up now", () => {
   const time = (builders: CrewSetupProcess["builders"]) => {
     const step = processSteps(
@@ -332,8 +329,8 @@ it("WSA141: A crew's set-up that stands names no time where a copy's time was no
   ]).toEqual([undefined, undefined, "2m 13s"]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |                         builder.gone === true →                         false
-it("WSA120: A crew's set-up offers its creator, for a builder's copy that was made and is gone since, Rebuild its copy, which has the crew make it again, and for a copy that could not be made, Ask the Mate to fix it; breaks: a gone copy sends the Mate off to remake it by hand where the crew never sees it, and the set-up stays failed", () => {
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const gone = failures.find((builder) => builder.gone === true); →   const gone = failures.find((builder) => false);
+it("WSA120: A crew's set-up offers its creator, for a builder's copy that was made and is gone since, Rebuild its copy, which has the crew make it again, and for a copy that could not be made, Ask the Mate to fix it, each for its own copy; breaks: a gone copy sends the Mate off to remake it by hand where the crew never sees it, and the set-up stays failed", () => {
   const step = processSteps(
     {
       process: "crew-setup",
@@ -348,17 +345,15 @@ it("WSA120: A crew's set-up offers its creator, for a builder's copy that was ma
     },
     reader(dana),
   ).steps.find(({ key }) => key === "set-up");
-  const rows = step?.kind === "step" ? (step.rows ?? []) : [];
   expect(
-    rows.map((row) => [
-      row.key,
-      (row.body?.lines ?? []).flatMap((line) =>
-        line.kind === "presses" ? line.presses.map((press) => [press.act, press.label]) : [],
-      ),
+    (step?.kind === "step" ? step.presses : []).map((press) => [
+      press.act,
+      press.label,
+      press.target,
     ]),
   ).toEqual([
-    ["theo", [["ask-to-fix", "Ask Lark to fix it"]]],
-    ["pax", [["rebuild-copy", "Rebuild its copy"]]],
+    ["ask-to-fix", "Ask Lark to fix it", "theo"],
+    ["rebuild-copy", "Rebuild its copy", "pax"],
   ]);
 });
 

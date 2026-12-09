@@ -224,7 +224,7 @@ export const NEED_WORDS = {
 } as const;
 
 /**
- * A piece of work's process block: its steps by their act, done steps in the past where the
+ * A piece of work's steps by their act, done steps in the past where the
  * step's name is the act. Merge and Accept as presses are `changePressWords`'.
  */
 export const PROCESS_STEP_WORDS = {
@@ -297,7 +297,7 @@ export const PROCESS_NEED_WORDS = {
   fix: NEED_WORDS.fix,
 } as const;
 
-/** The process block's own presses, each with what happens on click. */
+/** The steps' own presses, each with what happens on click. */
 export const PROCESS_PRESS_WORDS = {
   openDraftSite: { label: "Open the Draft's site", tip: "Opens the Draft's own site." },
   openSite: { label: "Open its site", tip: "Opens its site." },

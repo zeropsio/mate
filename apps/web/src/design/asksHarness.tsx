@@ -50,7 +50,7 @@ import {
   crewProposalSeats,
   type CrewCardStep,
 } from "~/components/ask/crewCard.logic";
-import { ProcessBlock } from "~/components/zerops/process/ProcessBlock";
+import { ProcessLine } from "~/components/zerops/process/ProcessLine";
 import { crewRunCardLine } from "~/components/ask/CrewRunAsk";
 import { type CrewRunCardActions, CrewRunCardView } from "~/components/ask/CrewRunCard";
 import { type CrewRunCardInput, crewRunCard } from "~/components/ask/crewRunCard.logic";
@@ -1360,7 +1360,11 @@ function CrewSetUp() {
             seats={seats}
             setup={
               state === "setup" || state === "setupFailed" ? (
-                <ProcessBlock process={crewSetup(state === "setupFailed")} reader={CREW_READER} />
+                <ProcessLine
+                  process={crewSetup(state === "setupFailed")}
+                  reader={CREW_READER}
+                  yours={null}
+                />
               ) : null
             }
             signIns={state === "signIn" ? [{ agentId: "codex", name: "Codex" }] : []}

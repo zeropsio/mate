@@ -1,8 +1,8 @@
 /**
- * The process block's one derivation: the steps of the stop a piece of work stands at, each with
+ * The one derivation of a piece of work's steps: the steps of the stop a piece of work stands at, each with
  * its mark, its act, who does it, how long it took, its rows and, on the reader's own step, its
  * presses. One function feeds a work's card, its sheet's Now, the release sheet and a crew's
- * set-up; surfaces draw its answer (`ProcessSteps density="block"`) and never pick a step, a press
+ * set-up; surfaces draw its answer (`ProcessLine`, `ChangeCard`) and never pick a step, a press
  * or an open row of their own.
  *
  * Its input is what the work's readers already know, said once per moment: a work in progress,
@@ -548,6 +548,8 @@ export type ProcessStepView =
       readonly figure?: string | undefined;
       readonly time?: string | undefined;
       readonly word?: string | undefined;
+      /** What went wrong at a failed step, after who does it. */
+      readonly cause?: string | undefined;
       readonly presses: ReadonlyArray<ProcessPress>;
       readonly rows?: ReadonlyArray<ProcessRow> | undefined;
     }
@@ -1520,61 +1522,41 @@ function crewSetupSteps(
   setup: CrewSetupProcess,
   reader: ProcessReader,
 ): ReadonlyArray<ProcessStepView> {
-  const failed = setup.builders.find(({ state }) => state === "failed");
+  const failures = setup.builders.filter(({ state }) => state === "failed");
+  const failed = failures.length > 0;
   const done = doneCount(setup.builders);
   const ready = done === setup.builders.length;
-  const fix = PROCESS_PRESS.askToFix(setup.mate.name);
   const by = setup.created.by;
   const mine = by !== undefined && by.id === reader.person.id;
-  const rows = setup.builders.map((builder): ProcessRow =>
-    builder.state === "failed"
-      ? {
-          key: builder.mate.id,
-          glyph: "failed",
-          actor: mateActor(builder.mate, "needs"),
-          title: builder.mate.name,
-          need: PROCESS_NEED.fix,
-          open: builder === failed,
-          body: {
-            tone: "failed",
-            lines: [
-              { kind: "said", key: "reason", text: builder.reason ?? "", muted: true },
-              ...(mine
-                ? [
-                    {
-                      kind: "presses" as const,
-                      key: "presses",
-                      presses: [
-                        builder.gone === true
-                          ? {
-                              act: "rebuild-copy" as const,
-                              label: CREW_ROW_VERBS.rebuildCopy,
-                              tip: crewRowVerbLine("rebuildCopy", setup.mate.name),
-                              look: "primary" as const,
-                              target: builder.mate.id,
-                            }
-                          : {
-                              act: "ask-to-fix" as const,
-                              ...fix,
-                              look: "primary" as const,
-                              target: builder.mate.id,
-                            },
-                      ],
-                    },
-                  ]
-                : []),
-            ],
-          },
-        }
-      : {
-          key: builder.mate.id,
-          glyph: builder.state === "queued" ? "waiting" : builder.state,
-          actor: mateActor(builder.mate, builder.state === "running" ? "working" : "idle"),
-          title: builder.mate.name,
-          time: builder.tookMs === undefined ? undefined : processTook(builder.tookMs),
-          open: false,
-        },
-  );
+  // A copy that could not be made is the Mate's to fix; one made and gone since, the crew's to make
+  // again. Each is offered once, for the first copy it is for, to whoever created the crew.
+  const gone = failures.find((builder) => builder.gone === true);
+  const unmade = failures.find((builder) => builder.gone !== true);
+  const fixes: ReadonlyArray<ProcessPress> = !mine
+    ? []
+    : [
+        ...(unmade === undefined
+          ? []
+          : [
+              {
+                act: "ask-to-fix" as const,
+                ...PROCESS_PRESS.askToFix(setup.mate.name),
+                look: "primary" as const,
+                target: unmade.mate.id,
+              },
+            ]),
+        ...(gone === undefined
+          ? []
+          : [
+              {
+                act: "rebuild-copy" as const,
+                label: CREW_ROW_VERBS.rebuildCopy,
+                tip: crewRowVerbLine("rebuildCopy", setup.mate.name),
+                look: unmade === undefined ? ("primary" as const) : ("secondary" as const),
+                target: gone.mate.id,
+              },
+            ]),
+      ];
   // The Mate makes the copies one after another, so the set-up took their times together.
   const took = setup.builders.every(({ tookMs }) => tookMs !== undefined)
     ? setup.builders.reduce((sum, { tookMs }) => sum + (tookMs ?? 0), 0)
@@ -1592,21 +1574,20 @@ function crewSetupSteps(
       actor: by === undefined ? undefined : personActor(by, reader),
       time: setup.created.at === undefined ? undefined : reader.clock(setup.created.at),
     }),
-    step(
-      "set-up",
-      failed !== undefined ? "failed" : ready ? "done" : "running",
-      CREW_PROCESS_WORDS.setUp,
-      {
-        actor: mateActor(setup.mate, ready || failed !== undefined ? "idle" : "working"),
-        meter: failed !== undefined || ready ? undefined : { done, total: setup.builders.length },
-        word: failed === undefined ? undefined : statusLabel("failed"),
-        // Every copy stands: one row, how long it took; until then a row per builder. A time not
-        // recorded, or copies that already stood, say none: no word reads as when it happened.
-        ...(ready && failed === undefined
-          ? { time: took === undefined || took < 1000 ? undefined : processTook(took) }
-          : { rows }),
-      },
-    ),
+    step("set-up", failed ? "failed" : ready ? "done" : "running", CREW_PROCESS_WORDS.setUp, {
+      actor: mateActor(setup.mate, ready || failed ? "idle" : "working"),
+      // How many copies stand while they are made; once every one stands, how long it took. A time
+      // not recorded, or copies that already stood, say none: no word reads as when it happened.
+      meter: failed || ready ? undefined : { done, total: setup.builders.length },
+      word: failed ? statusLabel("failed") : undefined,
+      cause: failed
+        ? failures
+            .map((builder) => CREW_PROCESS_WORDS.copyFailed(builder.mate.name, builder.reason))
+            .join(" ")
+        : undefined,
+      presses: fixes,
+      time: ready && took !== undefined && took >= 1000 ? processTook(took) : undefined,
+    }),
     next,
   ];
 }
