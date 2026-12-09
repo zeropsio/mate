@@ -2041,7 +2041,8 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         "--no-build leaves build web client, kit render and pack server to the landing.\n" +
         "--item is a whole's part checking its items: sentences, touched files, owner map, typecheck of the\n" +
         "touched packages and T1's cases of the units the diff touches; the landing gate checks the rest.\n" +
-        "--full reuses no passed stage, from the worktree receipt or the shared cache; the landing passes it.\n" +
+        "--full reuses no passed stage, from the worktree receipt or the shared cache; the landing passes it\n" +
+        "unless the board's runner passed the change.\n" +
         "--landing judges the tree as a landing's numbered tip: the sentences stage applies the landing rule\n" +
         "instead of the branch rule; only scripts/land.ts passes it, after judging each branch by the branch\n" +
         "rule before numbering it.\n" +

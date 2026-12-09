@@ -129,9 +129,16 @@ it("GA31: Both landing gates reserve the gate's measured five-core share through
   const gate = process.execPath;
   for (const passed of [undefined, "verified"]) {
     expect(
-      landingGateCommand("/checkout", "base", passed, true).slice(0, admission.length),
+      landingGateCommand("/checkout", "base", passed, true, false).slice(0, admission.length),
     ).toEqual(admission);
-    expect(landingGateCommand("/checkout", "base", passed, false)).not.toContain("zboard");
+    expect(landingGateCommand("/checkout", "base", passed, false, false)).not.toContain("zboard");
   }
-  expect(landingGateCommand("/checkout", "base", "verified", false)[0]).toBe(gate);
+  expect(landingGateCommand("/checkout", "base", "verified", false, false)[0]).toBe(gate);
+});
+
+// witness: scripts/land.ts |     ...(passed === undefined && reused ? [] : ["--full"]), →     ...(reused ? [] : ["--full"]),
+it("GA+1: A landing's gate reuses passed stages only before the lock and only when the board passed the change; the gate under the lock and every other landing run --full; breaks: a hand landing or the gate under the lock takes a stage's verdict from a cache", () => {
+  expect(landingGateCommand("/checkout", "base", undefined, false, true)).not.toContain("--full");
+  expect(landingGateCommand("/checkout", "base", undefined, false, false)).toContain("--full");
+  expect(landingGateCommand("/checkout", "base", "verified", false, true)).toContain("--full");
 });

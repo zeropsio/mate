@@ -14,7 +14,10 @@ How mate reaches users. Each step names the file that owns its detail.
 - **Landing.** `node scripts/land.ts` lands the commit checked out when it starts on `main`.
   Before it takes the landing lock, it fetches, rebases onto `origin/main`, checks the sentence delta and
   that the fetched mate-hq `main` contains `.mate-hq-ref`, numbers the branch's sentences and runs
-  `scripts/gate-changed.ts --full` under `nice`: every refusal those steps give (`conflict`,
+  `scripts/gate-changed.ts --full` under `nice` (without `--full` when the board's runner passed
+  this change, `ZBOARD_GATE_PASSED` naming a head that changes the same files to the same
+  contents: then stage fingerprints reuse what the board's gate cache holds, and the builds and kit
+  render still run): every refusal those steps give (`conflict`,
   `sentences`, `pin`, `env`, `gate`) comes without the lock. Then it queues for a lock shared by
   every worktree. Holding it, it fetches again: when `origin/main` has not moved it pushes the
   tree it gated; otherwise it rebases, repeats the checks and the numbering, and gates again with
