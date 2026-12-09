@@ -164,6 +164,23 @@ jobs:
           key: &pnpm_store_key vite-plus-${{ runner.os }}-${{ steps.paths.outputs.arch }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
           lookup-only: true
 
+      # The installed dependencies Check, Check Types, Check Build and T1 share; this job only prunes
+      # superseded keys, the first of those jobs to miss saves the new one.
+      - name: Look up installed dependencies
+        id: installed
+        uses: actions/cache/restore@v4
+        with:
+          path: &installed_dependencies |
+            node_modules
+            apps/*/node_modules
+            infra/*/node_modules
+            oxlint-plugin-t3code/node_modules
+            packages/*/node_modules
+            scripts/node_modules
+          # pnpm-lock.yaml holds every importer's dependencies; package.json holds the Node range.
+          key: &installed_dependencies_key installed-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', 'package.json') }}
+          lookup-only: true
+
       - name: Look up pnpm metadata
         id: metadata
         uses: actions/cache/restore@v4
@@ -251,6 +268,7 @@ jobs:
           CACHE_KEYS: |
             ${{ steps.store.outputs.cache-primary-key }}
             ${{ steps.metadata.outputs.cache-primary-key }}
+            ${{ steps.installed.outputs.cache-primary-key }}
         run: |
           set -euo pipefail
           caches=$(gh api "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=100" --paginate --slurp)
@@ -284,15 +302,35 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Vite+ and install dependencies
+      # One install for Check, Check Types, Check Build and T1: the first job to miss saves it.
+      - &restore_dependencies
+        name: Restore installed dependencies
+        id: dependencies
+        uses: actions/cache/restore@v4
+        with:
+          path: *installed_dependencies
+          key: *installed_dependencies_key
+
+      - &install_dependencies
+        name: Setup Vite+ and install dependencies on a miss
         uses: voidzero-dev/setup-vp@v1
         env:
           PNPM_CONFIG_FROZEN_LOCKFILE: "true"
           PNPM_CONFIG_TRUST_LOCKFILE: "true"
         with:
           node-version-file: package.json
-          cache: true
-          run-install: true
+          cache: ${{ steps.dependencies.outputs.cache-hit != 'true' }}
+          run-install: ${{ steps.dependencies.outputs.cache-hit != 'true' }}
+
+      # Saved straight after the install, before any step writes into node_modules.
+      - &save_dependencies
+        name: Save installed dependencies
+        if: steps.dependencies.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: *installed_dependencies
+          key: *installed_dependencies_key
 
       - name: Check lockfile policy
         run: node scripts/gate-changed.ts --stage lockfile-policy
@@ -400,15 +438,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Vite+ and install dependencies
-        uses: voidzero-dev/setup-vp@v1
-        env:
-          PNPM_CONFIG_FROZEN_LOCKFILE: "true"
-          PNPM_CONFIG_TRUST_LOCKFILE: "true"
-        with:
-          node-version-file: package.json
-          cache: true
-          run-install: true
+      - *restore_dependencies
+
+      - *install_dependencies
+
+      - *save_dependencies
 
       - name: Typecheck
         run: node scripts/gate-changed.ts --stage typecheck
@@ -434,15 +468,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Vite+ and install dependencies
-        uses: voidzero-dev/setup-vp@v1
-        env:
-          PNPM_CONFIG_FROZEN_LOCKFILE: "true"
-          PNPM_CONFIG_TRUST_LOCKFILE: "true"
-        with:
-          node-version-file: package.json
-          cache: true
-          run-install: true
+      - *restore_dependencies
+
+      - *install_dependencies
+
+      - *save_dependencies
 
       - name: Build server bundle
         run: node scripts/gate-changed.ts --stage server-build
@@ -835,15 +865,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Vite+ and install dependencies
-        uses: voidzero-dev/setup-vp@v1
-        env:
-          PNPM_CONFIG_FROZEN_LOCKFILE: "true"
-          PNPM_CONFIG_TRUST_LOCKFILE: "true"
-        with:
-          node-version-file: package.json
-          cache: true
-          run-install: true
+      - *restore_dependencies
+
+      - *install_dependencies
+
+      - *save_dependencies
 
       - name: Sentences
         env:
