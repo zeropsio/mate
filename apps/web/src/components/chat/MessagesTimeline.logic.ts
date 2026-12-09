@@ -558,11 +558,6 @@ type MessagesTimelineRowBody =
       chapterTask?: ChapterTask;
       /** Its chapter is followed by a newer one: the work cards it left fold to one row. */
       olderChapter?: true;
-      /**
-       * The person's last request, asked after it: the change cards it left minimise by
-       * themselves, again at each newer request.
-       */
-      askedSince?: string;
     }
   | ({
       /**
@@ -4048,6 +4043,7 @@ export function deriveMessagesTimelineRows(input: {
                 : engineCardEffort(engineCard.runs),
             later: turnsAfter(structure, turn.key),
             cards: placement.cards.get(turn.key),
+            again: placement.again,
             ...(unheld ? { unheld } : {}),
           });
     // What the result draws under the line: an outcome of what its calls came
@@ -4764,12 +4760,6 @@ export function deriveMessagesTimelineRows(input: {
   const chapters = new Map<number, ChapterTask>();
   const older = new Set<number>();
   const lastHeading = rows.findLastIndex((row) => headedTask(row) !== null);
-  // The person's last request: every answer above it was asked past.
-  const lastAsk = rows.findLastIndex(
-    (row) => row.kind === "message" && row.message.role === "user",
-  );
-  const lastAskRow = rows[lastAsk];
-  const askedSince = lastAskRow?.kind === "message" ? String(lastAskRow.message.id) : undefined;
   // Work with no Draft yet under a task's heading is that task's.
   const taskWork = new Map<number, string>();
   rowChapters(rows).forEach((chapter, index) => {
@@ -4804,7 +4794,6 @@ export function deriveMessagesTimelineRows(input: {
         ...(underTask.has(index) ? { underTask: true as const } : {}),
         ...(chapters.has(index) ? { chapterTask: chapters.get(index)! } : {}),
         ...(older.has(index) ? { olderChapter: true as const } : {}),
-        ...(index < lastAsk && askedSince !== undefined ? { askedSince } : {}),
       };
     }
     return {
@@ -4822,9 +4811,6 @@ export function deriveMessagesTimelineRows(input: {
         ? { chapterTask: chapters.get(index)! }
         : {}),
       ...(older.has(index) && row.kind === "message" ? { olderChapter: true as const } : {}),
-      ...(index < lastAsk && askedSince !== undefined && isMateProse(row) && row.kind === "message"
-        ? { askedSince }
-        : {}),
       ...(row.kind === "crew-card" && toldByRunCard.has(index)
         ? { toldByRunCard: true as const }
         : {}),
@@ -4920,7 +4906,6 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.change?.number === bm.change?.number &&
         a.underTask === bm.underTask &&
         a.olderChapter === bm.olderChapter &&
-        a.askedSince === bm.askedSince &&
         a.chapterTask?.taskId === bm.chapterTask?.taskId &&
         a.chapterTask?.title === bm.chapterTask?.title &&
         sameValue(a.report, bm.report)

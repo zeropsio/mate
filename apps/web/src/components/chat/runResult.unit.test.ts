@@ -145,20 +145,21 @@ it("CS20: A reader HQ offers a Draft's Accept who did not author it gets the Acc
   }).toMatchObject({ kind: "person", filled: [{ act: "accept-draft" }], waits: true });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeWork.ts |     accepts: draftAccepts(presses, { →     accepts: draftAccepts(presses.filter((press) => press !== "accept-merge"), {
-it("CS31: A Draft's card in the conversation offers the reader the Accepts its sheet offers on the same HQ record, Accept and Accept and merge where HQ offers both, in the sheet's order and words, HQ's first filled; breaks: the card drops the Accept and merge the sheet offers, so the person must open the sheet to accept and merge in one press", () => {
-  /** The Accepts Ada's card and her sheet offer on one HQ record, in the order each draws them. */
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     .sort((a, b) => a.toward - b.toward); →     .sort(() => 0);
+it("CS31: A Draft's card in the conversation offers the reader the Accepts its sheet offers on the same HQ record, in the sheet's words, its main press the nearest stop (Accept) and Accept and merge under its ▾, whatever order HQ gives them; breaks: a reader whose mode merges by itself gets Accept and merge as the card's main press, sending work to main they meant only to check", () => {
+  /** The Accepts Ada's card and her sheet offer on one HQ record: the card's main press first. */
   const offers = (answer: Parameters<typeof navigationStandingLiteral>[2]) => {
     const record = { ...navigationStandingLiteral(32, "Phone taps", answer), authorUserId: "ada" };
     const work = chatStandingRow(record, "app", reader)?.change?.work;
     if (work === undefined) throw new Error("no work card");
     const process = work.process;
     if (process === null) throw new Error("no moment");
-    const card = changeCard(
-      process,
-      { person: work.reader, now: 0, clock: () => "15:19" },
-      { number: 32, app: "web", production: true, stage: false },
-    ).presses.filter(({ act }) => act === "accept-draft" || act === "accept-merge");
+    const card =
+      changeCard(
+        process,
+        { person: work.reader, now: 0, clock: () => "15:19" },
+        { number: 32, app: "web", production: true, stage: false, again: false },
+      ).press?.destinations ?? [];
     // The sheet accepts the Draft's described revision: HQ answers it on the detail record.
     const detail = {
       ...changeDetailLiteral(record),
@@ -168,38 +169,30 @@ it("CS31: A Draft's card in the conversation offers the reader the Accepts its s
       mateName: "Opal",
       nameOf: () => undefined,
     }).writes.filter(({ press }) => press === "accept" || press === "accept-merge");
+    const sheetWords = Object.fromEntries(sheet.map(({ press, label }) => [press, label]));
     return {
-      card: card.map(({ act, look }) => [act, look]),
-      sheet: sheet.map(({ press }) => press),
-      words: card.map(({ label }) => label),
-      sheetWords: sheet.map(({ label }) => label),
+      card: card.map(({ act }) => act),
+      words: card.map(({ act, label }) => [
+        label,
+        sheetWords[act === "accept-draft" ? "accept" : act],
+      ]),
     };
   };
   const stepByStep = offers(standingLiterals.readyAcceptFirst);
   const mergesByItself = offers(standingLiterals.readyMergeFirst);
-  expect([stepByStep, mergesByItself]).toEqual([
-    {
-      card: [
-        ["accept-draft", "primary"],
-        ["accept-merge", "secondary"],
-      ],
-      sheet: ["accept", "accept-merge"],
-      words: stepByStep.sheetWords,
-      sheetWords: stepByStep.sheetWords,
-    },
-    {
-      card: [
-        ["accept-merge", "primary"],
-        ["accept-draft", "secondary"],
-      ],
-      sheet: ["accept-merge", "accept"],
-      words: mergesByItself.sheetWords,
-      sheetWords: mergesByItself.sheetWords,
-    },
-  ]);
+  const same = (words: ReadonlyArray<ReadonlyArray<string | undefined>>) =>
+    words.every(([card, sheet]) => card === sheet);
+  expect({
+    stepByStep: stepByStep.card,
+    mergesByItself: mergesByItself.card,
+    sameWords: same(stepByStep.words) && same(mergesByItself.words),
+  }).toEqual({
+    stepByStep: ["accept-draft", "accept-merge"],
+    mergesByItself: ["accept-draft", "accept-merge"],
+    sameWords: true,
+  });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |   return rows.some((row) => row.change !== undefined) →   return rows.some((row) => row.change === undefined)
 it("CS30: A reply whose run left a change draws no page its run checked under its words, only the files the Mate looked at: the change's card under it carries the site's one picture; breaks: the reply draws a small picture of the Draft's site and the card right under it draws the same site again", () => {
   const draft = chatStandingRow(
     navigationStandingLiteral(2, "Weather dashboard", standingLiterals.ready),

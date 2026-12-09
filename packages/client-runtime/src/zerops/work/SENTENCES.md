@@ -1,5 +1,7 @@
 next: WSA166
 
+- WSA+1 — A change an earlier turn left too is placed as left again, one only its own turn left is not: its card under a later version is no first version; breaks: a Draft the person has tuned ten times opens as the whole card under every new version, or its first version shows as one quiet row nobody looks at
+- WSA+2 — A change's card is whole for a first version, a passed check that waits on the reader and a failed check, one row while it is tuned, checked or merged, and a receipt once live, with its main press the nearest stop: Accept on a Draft, Merge once checked, none while it checks; breaks: a card the person is not on turn for fills the conversation at every version, or a card that waits on them hides as one row
 - WSA144 — A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
 - WSA3 — T1 keeps a queued assignment in its Mate’s composer

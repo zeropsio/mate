@@ -2380,6 +2380,8 @@ export interface OutcomeModel {
   readonly workedMs?: number;
   /** The changes whose work cards stand under it (`conversationWorkPlacement`). */
   readonly cards?: ReadonlyArray<ZeropsOperationPullRequest>;
+  /** Those of them an earlier turn left too, by `turnChangeKey`: their card is not a first version. */
+  readonly again?: ReadonlyArray<string>;
   /** The values it asked the person for (`zerops_env action=request`): each answer is a row. */
   readonly asks?: ReadonlyArray<VaultAsk>;
 }
@@ -2697,6 +2699,8 @@ export function conversationWorkPlacement(
   /** For each turn holding cards, the turn the earliest of their works began: what they took. */
   readonly since: ReadonlyMap<string, string>;
   readonly draftless: string | null;
+  /** The changes an earlier turn left too (`placeWork`), by `turnChangeKey`. */
+  readonly again: ReadonlySet<string>;
 } {
   const left = turns.map((turn) => turnChanges(turn));
   const placed = placeWork(
@@ -2721,7 +2725,7 @@ export function conversationWorkPlacement(
     const held = since.get(turnKey);
     if (held === undefined || order.get(began)! < order.get(held)!) since.set(turnKey, began);
   }
-  return { cards, since, draftless: placed.draftless };
+  return { cards, since, draftless: placed.draftless, again: placed.again };
 }
 
 /** The steps its plan still had open when the run ended: its last plan's. */
@@ -2834,6 +2838,8 @@ export function deriveOutcome(input: {
   readonly later?: ReadonlyArray<ConversationTurn>;
   /** The changes whose work cards stand at it (`conversationWorkPlacement`). */
   readonly cards?: ReadonlyArray<ZeropsOperationPullRequest> | undefined;
+  /** Those of them an earlier turn left too (`conversationWorkPlacement`'s `again`). */
+  readonly again?: ReadonlySet<string> | undefined;
   /**
    * Its work is not all held (an engine run read for its closed card alone): its effort is
    * counted elsewhere (`withPagedEffort`), so it has an outcome however little is held.
@@ -3021,7 +3027,12 @@ export function deriveOutcome(input: {
     crewTask: crewTaskOf(turn),
     activity: input.activity ?? [],
     later: laterClaims(input.later ?? []),
-    ...(input.cards === undefined || input.cards.length === 0 ? {} : { cards: input.cards }),
+    ...(input.cards === undefined || input.cards.length === 0
+      ? {}
+      : {
+          cards: input.cards,
+          again: input.cards.map(turnChangeKey).filter((key) => input.again?.has(key) === true),
+        }),
     ...asksOf(settled),
   };
   return outcome.activity.length === 0 && !outcomeDraws(outcome) && input.unheld !== true

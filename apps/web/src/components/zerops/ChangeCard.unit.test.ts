@@ -56,9 +56,9 @@ it("MN545: A pointer on a ready Draft's Accept moves nothing on its card: the ca
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   try {
-    await act(() => root.render(stateElement(changeCardFlow, "ready")));
+    await act(() => root.render(stateElement(changeCardFlow, "first-build")));
     const card = container.querySelector("[data-change-card]");
-    if (card === null) throw new Error("the ready state draws no card");
+    if (card === null) throw new Error("the first version draws no card");
     const accept = [...card.querySelectorAll("button")].find(
       (press) => press.textContent.trim() === "Accept",
     );

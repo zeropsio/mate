@@ -150,6 +150,8 @@ export interface ProcessWorkStep {
   readonly tone: "busy" | "failed" | "quiet";
   /** Its step is the reader's turn. */
   readonly waits: boolean;
+  /** A described Draft HQ stands ready to accept (`workStep`); absent, its Mate is still changing it. */
+  readonly readyDraft?: true | undefined;
 }
 
 type WorkMoment =

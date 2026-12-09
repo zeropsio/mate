@@ -167,14 +167,11 @@ export function AnswerWork({
   outcome,
   underTask,
   folded,
-  askedSince,
   className,
 }: {
   readonly outcome: OutcomeModel;
   readonly underTask: boolean;
   readonly folded: boolean;
-  /** The person's request asked after its answer: a chat's change cards minimise by themselves. */
-  readonly askedSince: string | undefined;
   /** Its room under the answer. */
   readonly className?: string;
 }) {
@@ -182,7 +179,6 @@ export function AnswerWork({
   return (
     <div className={cn(TEXT_EDGE_OUT, "empty:hidden", className)} data-answer-work="">
       <TurnReport
-        askedSince={askedSince}
         folded={folded}
         onOpenImage={ctx.onImageExpand}
         outcome={outcome}

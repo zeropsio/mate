@@ -6,6 +6,7 @@
  * Draft yet stands at the latest turn: the work stays open there until a Draft holds it or it is
  * dropped. A change's work began at the earliest turn that changed files after the previous
  * change's began, from the latest task's opening on: its Worked time counts from there.
+ * A change more than one turn left has its card under a later version than its first (`again`).
  * Whether a card exists is HQ's to say; placing only says where.
  */
 
@@ -27,6 +28,8 @@ export interface WorkPlacement {
   readonly began: ReadonlyMap<string, string>;
   /** The turn that holds the card of work with no Draft yet; null with no turns. */
   readonly draftless: string | null;
+  /** The changes an earlier turn left too: their card stands under a version after their first. */
+  readonly again: ReadonlySet<string>;
 }
 
 export function placeWork(turns: ReadonlyArray<PlacementTurn>): WorkPlacement {
@@ -55,5 +58,8 @@ export function placeWork(turns: ReadonlyArray<PlacementTurn>): WorkPlacement {
     began.set(key, turns[start]!.key);
     previous = Math.max(previous, start);
   }
-  return { changes, began, draftless: turns.at(-1)?.key ?? null };
+  const again = new Set(
+    [...firstLeft].filter(([key, first]) => lastLeft.get(key)! > first).map(([key]) => key),
+  );
+  return { changes, began, draftless: turns.at(-1)?.key ?? null, again };
 }
