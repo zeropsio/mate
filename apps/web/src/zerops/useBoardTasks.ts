@@ -16,7 +16,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { findCandidate, heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, type ScopedThreadRef, type ThreadId } from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { useRouter } from "@tanstack/react-router";
 import * as Option from "effect/Option";
@@ -26,6 +26,7 @@ import { useCallback, useContext, useMemo } from "react";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
 import { hqPlacementsAtom } from "../state/zerops";
+import { useRightPanelStore } from "../rightPanelStore";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useAccountOrgId, useProjection } from "./accountData";
 import { matesWorkingAtom } from "./mateActivityAtoms";
@@ -209,18 +210,28 @@ export function useMatesWorking(
   }, [working]);
 }
 
+/**
+ * Opens a task: its sheet beside the conversation `beside` names, as a Draft's row opens its side
+ * panel; with none, the task on its project's Board.
+ */
 export function useOpenAskedTask() {
   const placements = useAtomValue(hqPlacementsAtom);
   const router = useRouter();
   return useCallback(
     (
-      task: { readonly taskId: string } & (
+      task: { readonly taskId: string; readonly beside?: ScopedThreadRef | null | undefined } & (
         | { readonly projectId: string }
         | { readonly appId: string }
       ),
     ) => {
       const appId = "appId" in task ? task.appId : placements?.get(task.projectId)?.appId;
       if (appId == null) return;
+      if (task.beside != null) {
+        useRightPanelStore
+          .getState()
+          .openTask(task.beside, { groupId: appId, taskId: task.taskId });
+        return;
+      }
       void router.navigate({
         to: "/group/$groupId/board",
         params: { groupId: appId },

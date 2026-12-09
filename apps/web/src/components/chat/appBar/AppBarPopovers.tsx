@@ -23,7 +23,7 @@ import {
   type MateBarRow,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import { WORK_CARD_WORDS, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { ArrowUpRightIcon, ChevronRightIcon, UsersIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronRightIcon, SquareKanbanIcon, UsersIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -46,6 +46,8 @@ export type MatePopoverRow = Pick<
   readonly words: ReactNode;
   /** Goes where the row opens (`MateBarOpen`): a Draft's side panel, the task, the crew's run. */
   readonly onOpen: () => void;
+  /** A task with no Draft yet: its row leads with the Board's glyph where a Draft's #N stands. */
+  readonly onBoard?: true;
 };
 
 export interface MatePopoverGroup {
@@ -87,11 +89,13 @@ export function WorkRowWords({ words }: { readonly words: string | null }) {
 function WorkRow({ row }: { readonly row: MatePopoverRow }) {
   const tone = row.failed === true ? "failed" : "own";
   const chip =
-    row.number === undefined ? null : (
+    row.number !== undefined ? (
       <Chip form="change" ink={{ stop: row.stop, tone }}>
         {WORK_CARD_WORDS.number(row.number)}
       </Chip>
-    );
+    ) : row.onBoard === true ? (
+      <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+    ) : null;
   return (
     <PopoverClose
       onClick={row.onOpen}
@@ -102,7 +106,11 @@ function WorkRow({ row }: { readonly row: MatePopoverRow }) {
         <Text render={<span />} truncate variant="heading">
           {row.title}
         </Text>
-        {row.words}
+        {row.onBoard === true && row.words === null ? (
+          <WorkRowWords words={MATE_BAR_WORDS.noDraft} />
+        ) : (
+          row.words
+        )}
       </span>
     </PopoverClose>
   );
@@ -121,7 +129,8 @@ export function MatePopover({
       aria-label={MATE_BAR_WORDS.mateSaid(mateName)}
       className={cn(
         "grid max-w-full min-w-0 gap-2.5 py-2 [--mark-ground:var(--color-popover)]",
-        anyRow && "w-140",
+        // As wide as its rows ask, up to the width a long title truncates at.
+        anyRow && "w-max min-w-72 max-w-140",
       )}
     >
       {groups.map((group) => {

@@ -480,6 +480,8 @@ const plural = (count: number, one: string, many: string) =>
 /** The app bar's own words; the stops' names are `WORK_PHASE_WORDS`'. */
 export const MATE_BAR_WORDS = {
   board: "Board",
+  /** A task's row in the work list while no Draft holds its work: the task stands on the Board. */
+  noDraft: "No Draft yet",
   /** Where Board's press leads, past its word: the project's tasks, and how many nobody has taken. */
   boardSaid: (count: number) =>
     `Board: all tasks of this project${count === 0 ? "" : `, ${String(count)} nobody has taken`}`,

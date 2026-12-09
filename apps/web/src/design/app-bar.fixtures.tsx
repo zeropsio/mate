@@ -272,8 +272,12 @@ const groupsOf = (
     waits: row.waits,
     ...(row.failed === undefined ? {} : { failed: row.failed }),
     ...(row.number === undefined ? {} : { number: row.number }),
-    words: <WorkRowWords words={words[row.key] ?? null} />,
+    words: (() => {
+      const said = words[row.key];
+      return said === undefined ? null : <WorkRowWords words={said} />;
+    })(),
     onOpen: nothing,
+    ...(row.open.kind === "task" ? { onBoard: true as const } : {}),
   });
   return [
     { stop: 1, rows: (bar.inProgress ?? []).map(rowOf) },
