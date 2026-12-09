@@ -2,8 +2,6 @@ import { NEEDS_YOU_WORD, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops
 import { changeWaitsOnYou, makeAccountStore } from "@t3tools/client-runtime/data";
 import { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import { mateBar, type MateBarInput } from "@t3tools/client-runtime/zerops/mateBar";
-import { mateStateChip } from "@t3tools/client-runtime/data/mateStatus";
-import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqCurrentWork } from "@t3tools/shared/hqStream";
 import { AtomRegistry } from "effect/reactivity";
@@ -12,7 +10,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import { matePlacement, projectApp, projectEvidence } from "../../design/project-page.fixtures.ts";
-import { MateRowMark } from "../settingsNext/mates/MatesView.tsx";
 import { StopGlyph } from "../ui/stops.tsx";
 import { taskLife } from "./board/taskLife.logic.ts";
 import { boardOf, LANES, rowLook } from "./projectAutomation/taskBoard.logic.ts";
@@ -130,39 +127,26 @@ function marked(work: HqCurrentWork) {
           },
           age: "3h",
         }).asks;
-  const mates = mateStateChip({
-    name: "Ugo",
-    operation: undefined,
-    stop: undefined,
-    running: true,
-    working: false,
-    needsInput: false,
-    signIn: UNKNOWN_MATE_SIGN_IN,
-    work: line,
-  }).row?.mark;
   const card = cardWaits(work);
   const pill = mateBar(bar(work, asked ? ASK : null)).inProgress?.some((each) => each.waits);
-  // The one mark, as the glyph every surface draws (`StopGlyph`) and the Mates row's own draw it.
-  const drawn = [
+  // The one mark, as the glyph every surface draws (`StopGlyph`).
+  const drawn =
     renderToStaticMarkup(
       createElement(StopGlyph, { label: WORK_PHASE_WORDS[1], stop: 1, waits: line?.asks === true }),
-    ),
-    mates === undefined ? "" : renderToStaticMarkup(createElement(MateRowMark, { mark: mates })),
-  ].map((markup) => markup.split(`aria-label="${NEEDS_YOU_WORD}"`).length - 1);
+    ).split(`aria-label="${NEEDS_YOU_WORD}"`).length - 1;
   return {
     menu: line?.asks,
     pill,
     board,
     card,
-    mates: mates?.kind === "change" ? mates.waits : undefined,
     drawn,
   };
 }
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     asks: item.need !== undefined || life.yours, →     asks: life.yours,
-it("MN548: Where HQ asks the reader for a change's next step, every surface that draws the change's phase — the menu row, the pill, the Board row, the chat card's stop and the Mates row — puts the one waits-on-you mark on its phase glyph, from HQ's ask alone; the same change waiting on someone else wears no mark; breaks: a surface draws the reader's turn without the mark, as the Board's Ready to accept row did, or marks a change HQ asks someone else about", () => {
+it("MN548: Where HQ asks the reader for a change's next step, every surface that draws the change's phase — the menu row, the pill, the Board row and the chat card's stop — puts the one waits-on-you mark on its phase glyph, from HQ's ask alone; the same change waiting on someone else wears no mark; breaks: a surface draws the reader's turn without the mark, as the Board's Ready to accept row did, or marks a change HQ asks someone else about", () => {
   expect({ ugo: marked(ugo), rw: marked(rw) }).toEqual({
-    ugo: { menu: true, pill: true, board: true, card: true, mates: true, drawn: [1, 1] },
-    rw: { menu: false, pill: false, board: false, card: false, mates: false, drawn: [0, 0] },
+    ugo: { menu: true, pill: true, board: true, card: true, drawn: 1 },
+    rw: { menu: false, pill: false, board: false, card: false, drawn: 0 },
   });
 });

@@ -14,16 +14,10 @@ import type { ZeropsAgentActivity } from "./agentActivity.ts";
 import { admissionRefusalWords } from "../agentAdmission.ts";
 import { projectLimitError } from "../mateLimit.ts";
 import type { AgentAdmissionAttention } from "../../../zerops/agentAdmissionAttention.ts";
-import type { currentWorkLine } from "../../../zerops/mateLine.ts";
 import { mateStartQuestion } from "../../../zerops/mateNextStep.ts";
 import { mateNoAgentSignedIn, type MateSignInStanding } from "../../../zerops/mateSignIn.ts";
 import type { MateStopStanding } from "./index.ts";
-import {
-  DROPPED_WORD,
-  NEEDS_YOU_WORD,
-  showsWorkNumber,
-  type WorkStop,
-} from "../../../zerops/phaseWords.ts";
+import { NEEDS_YOU_WORD } from "../../../zerops/phaseWords.ts";
 import { statusLabel } from "../../../zerops/statusWords.ts";
 
 /** How the reader's settings say a time; the surface that knows its format hands it in. */
@@ -236,26 +230,14 @@ export type MateChip = {
    * its work broke off. A Mate that waits for an answer, or whose change waits, still can.
    */
   readonly cannotWork?: true;
-  /** The Mates list's one ranked line; absent while the Mate is calm with no Work. */
+  /** The Mates list's one ranked line; absent while the Mate is calm. */
   readonly row?: MateListLine;
 };
 
-type MateListMark =
-  | { readonly kind: "dot"; readonly tone: "warning" | "danger" | "neutral" }
-  | {
-      readonly kind: "change";
-      readonly stop: WorkStop | null;
-      readonly tone: "own" | "failed";
-      readonly dropped: boolean;
-      /** HQ asks the reader for its next step: its glyph wears their mark (`WaitsOnYou`). */
-      readonly waits: boolean;
-    };
-
 export interface MateListLine {
   readonly text: string;
-  /** The same standing without its change's number, for a row whose title already shows the `#N` chip (the menu's Mate row). Absent where `text` names no change number. */
-  readonly unnumbered?: string;
-  readonly mark?: MateListMark;
+  /** Its state's attention dot (`mateStateMark`). */
+  readonly mark?: { readonly kind: "dot"; readonly tone: "warning" | "danger" | "neutral" };
 }
 
 export type MateConnection = "connecting" | "not-answering" | "online" | "updating";
@@ -348,63 +330,8 @@ export function mateComingChip(stopped: boolean, line: string | undefined): Mate
 }
 
 /**
- * The Work HQ selected for a Mate, as its row's line: a change by its number and mark, a task by
- * its title, which is all HQ's Work says of it.
- */
-function mateWorkChip(
-  work: NonNullable<ReturnType<typeof currentWorkLine>>,
-  waitsOnViewer: boolean,
-): MateChip {
-  const failed = work.tone === "failed";
-  const busy = work.tone === "busy";
-  const waits = work.asks && !busy;
-  const { stop, number } = work;
-  const phase = work.phase.charAt(0).toUpperCase() + work.phase.slice(1);
-  const workingOn = stop === 1 && work.tone === "quiet" && !work.readyDraft && !waits;
-  const text = workingOn
-    ? `Working on ${number === undefined ? work.title : `#${number}`}`
-    : number === undefined
-      ? `${phase} · ${work.title}`
-      : showsWorkNumber(stop)
-        ? `#${number} ${work.phase}`
-        : phase;
-  // Where the row's title says `#N` (`showsWorkNumber`), its line says the rest: what it works on
-  // by title, else its phase.
-  const unnumbered =
-    number === undefined || !showsWorkNumber(stop)
-      ? undefined
-      : workingOn
-        ? `Working on ${work.title}`
-        : phase;
-  const mark: MateListMark | undefined =
-    number !== undefined
-      ? {
-          kind: "change",
-          stop,
-          tone: failed ? "failed" : "own",
-          dropped: work.phase === DROPPED_WORD,
-          waits: work.asks,
-        }
-      : failed
-        ? { kind: "dot", tone: "danger" }
-        : waits && waitsOnViewer
-          ? { kind: "dot", tone: "warning" }
-          : undefined;
-  return {
-    label: work.phase,
-    tone: failed ? "danger" : busy ? "info" : waits || work.readyDraft ? "warning" : "neutral",
-    row: {
-      text,
-      ...(unnumbered !== undefined && { unnumbered }),
-      ...(mark !== undefined && { mark }),
-    },
-    ...((failed || waits) && { needsAttention: true }),
-  };
-}
-
-/**
  * A placed Mate's state on its rows and its page: one word, its tone and its row's line, and
- * `canWork`, whether it can work as its Mates row says it: its state with no Work, ask or run of
+ * `canWork`, whether it can work as its Mates row says it: its state with no ask or run of
  * its own (Running, Stopped, Not answering, Work stopped · out of credit), and No agent signed in
  * where a calm Mate has none.
  */
@@ -413,7 +340,6 @@ export function mateStateChip(
 ): MateChip & { readonly canWork: MateChip } {
   const calm = placedStateChip({
     ...facts,
-    work: undefined,
     working: false,
     needsInput: false,
     workFailures: undefined,
@@ -440,7 +366,6 @@ function placedStateChip({
   connection,
   running,
   signIn,
-  work,
   working,
   needsInput,
   waitsOnViewer,
@@ -458,7 +383,6 @@ function placedStateChip({
   readonly connection?: MateConnection | undefined;
   readonly running: boolean;
   readonly signIn: MateSignInStanding;
-  readonly work?: ReturnType<typeof currentWorkLine>;
   readonly working: boolean;
   readonly needsInput: boolean;
   readonly waitsOnViewer?: boolean | undefined;
@@ -553,9 +477,6 @@ function placedStateChip({
       needsAttention: true,
       cannotWork: true,
     });
-  }
-  if (work !== undefined && work.phase !== "" && (failedRun === undefined || work.readyDraft)) {
-    return mateWorkChip(work, waitsOnViewer === true);
   }
   if (failedRun !== undefined) {
     const reportedError = failedRun.errorLine;

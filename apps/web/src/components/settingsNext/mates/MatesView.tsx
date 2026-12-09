@@ -12,11 +12,9 @@ import { PageHeader } from "~/components/ui/page-header";
 import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
-import { stopInk, WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
 import type { ZeropsMenuAction } from "~/components/zerops/ZeropsProjectMenu";
-import { ChangeGlyph } from "~/components/zerops/board/ChangeGlyph";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 import { cn } from "~/lib/utils";
@@ -26,20 +24,8 @@ import { matePageHeading, type matePageOffers } from "./mates.logic";
 
 export type MateFaceReading = Pick<ComponentProps<typeof MateFace>, "tint" | "shape" | "state">;
 
-export function MateRowMark({ mark }: { readonly mark: NonNullable<MateListLine["mark"]> }) {
-  if (mark.kind === "dot") {
-    return mark.tone === "neutral" ? <Dot hollow size="sm" /> : <Dot size="sm" tone={mark.tone} />;
-  }
-  const glyph = (
-    <ChangeGlyph
-      state={mark.dropped ? "dropped" : mark.stop === 3 || mark.stop === 4 ? "merged" : "open"}
-      className={cn(
-        "size-3.5",
-        mark.stop === null ? "text-muted-foreground" : stopInk(mark.stop, mark.tone),
-      )}
-    />
-  );
-  return mark.waits ? <WaitsOnYou>{glyph}</WaitsOnYou> : glyph;
+function MateRowMark({ mark }: { readonly mark: NonNullable<MateListLine["mark"]> }) {
+  return mark.tone === "neutral" ? <Dot hollow size="sm" /> : <Dot size="sm" tone={mark.tone} />;
 }
 
 /**

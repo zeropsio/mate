@@ -2483,7 +2483,6 @@ function GroupRowWords<T extends RosterCandidate>({
               <MateSecondLine
                 projectId={lead.candidate.project.id}
                 groupId={lead.groupId}
-                titleNamesNumber={false}
                 candidate={lead.candidate}
                 askChanged={state.askChanged}
                 askLine={state.askLine}
@@ -2887,7 +2886,6 @@ export function MenuMateLine<T extends RosterCandidate>({
       <MateSecondLine
         projectId={candidate.project.id}
         groupId={undefined}
-        titleNamesNumber={false}
         candidate={candidate}
         askChanged={askChanged}
         askLine={askLine}
@@ -3309,7 +3307,6 @@ function MateRowView<T extends RosterCandidate>({
               <MateSecondLine
                 projectId={candidate.project.id}
                 groupId={settingsGroupId}
-                titleNamesNumber={true}
                 candidate={candidate}
                 askChanged={askChanged}
                 askLine={askLine}
@@ -3421,23 +3418,20 @@ function withProjectParts(
 }
 
 /**
- * The one line under a Mate's name: its ranked line (`mate.line`) in the words its Overview card says
- * (`MateRowStateLine`); where its state ranks none, as `mateLineOf` chose it — at rest, its last
- * message. A Mate still coming up says only that.
+ * The one line under a Mate's name: its main conversation's last message, as `mateLineOf` chose it,
+ * and only where the Mate cannot answer at all, that state's words (`MateRowStateLine`). A Mate still
+ * coming up says only that.
  */
 function MateSecondLine({
   projectId,
   groupId,
   candidate,
-  titleNamesNumber,
   ...last
 }: {
   readonly projectId: string;
   /** HQ's application that lists it (`settingsGroupId`); none: only its last message. */
   readonly groupId: string | undefined;
   readonly candidate: RosterCandidate;
-  /** The row's title shows its change's `#N` chip (the Mate's own row): the line leaves it out. */
-  readonly titleNamesNumber: boolean;
 } & Parameters<typeof MateLastLine>[0]) {
   const rest = <MateLastLine {...last} />;
   if (last.second.kind === "coming") return rest;
@@ -3451,21 +3445,18 @@ function MateSecondLine({
         <span
           className={cn(
             "block text-body leading-5.5 truncate",
-            (line.mark?.kind === "dot" && line.mark.tone === "danger") ||
-              (line.mark?.kind === "change" && line.mark.tone === "failed")
-              ? "text-status-failed-text"
-              : "text-muted-foreground",
+            line.mark?.tone === "danger" ? "text-status-failed-text" : "text-muted-foreground",
           )}
           data-zerops-surface="sidebar-mate-state"
         >
-          {titleNamesNumber ? (line.unnumbered ?? line.text) : line.text}
+          {line.text}
         </span>
       )}
     />
   );
 }
 
-/** The line under a Mate's name where its state ranks none, as `mateLineOf` chose it. */
+/** The line under a Mate's name, as `mateLineOf` chose it: at rest, its last message. */
 function MateLastLine({
   second,
   view,

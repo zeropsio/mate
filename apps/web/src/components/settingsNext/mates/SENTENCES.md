@@ -5,15 +5,11 @@ next: SNM36
 - SNM5 — A project move waiting for Continue shows a stopped state and its reason on the Mate, while an active move shows progress.
 - SNM6 — A Mate whose work stopped shows a reason in its row, and an automated Mate keeps the reported model error on its page.
 - SNM8 — A watcher can open the Mate's conversation without being offered write controls, and those controls and the conversation are disabled during deletion.
-- SNM11 — A ready Draft names HQ's selected change on the menu's Mate row.
-- SNM12 — A change being checked shows that phase on the menu's Mate row.
-- SNM13 — A change ready to merge shows that phase on the menu's Mate row.
-- SNM14 — A merged change shows that it is in main on the menu's Mate row.
 - SNM15 — A Live change keeps its proved release tag even with an older ready standing.
 - SNM16 — The head of a Mate's chat popover opens that Mate's page on its project's Mates tab, naming it by the key the project's Mates list gives it, its birth's id while it has one; breaks: the head opens the Mates tab with no Mate on it.
 - SNM17 — A saved Mate settings link follows a move only when the Mate opens for that viewer in its new project.
 - SNM18 — A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting… or Updating…, which the Mate's own page says from this tab's link; breaks: a Mate this tab is not yet linked to, or sees updating, reads Connecting… or Updating… on its row instead of Running.
-- SNM19 — A Mate waiting for the reader keeps that action ahead of pause, failure and change, and a colleague sees a wait without an attention mark.
+- SNM19 — A Mate waiting for the reader keeps that action ahead of pause and failure, and a colleague sees a wait without an attention mark.
 - SNM21 — Only a Mate HQ lists without read access loses its settings door, line and owner, one not yet judged keeps them, and the viewer's own Mate reads as theirs, never as a colleague's.
 - SNM22 — Mate settings answers each update action in the version row with its own retry
 - SNM25 — The Tools summary names enabled tools the Mate's person added, excluding built-in, repository and disabled tools.
@@ -22,6 +18,6 @@ next: SNM36
 - SNM29 — A running Mate's Mates row says its state beside its name even when calm, and under it whose it is and its version, in that order; breaks: a calm Mate's row stands as a bare name.
 - SNM30 — A stopped Mate's Mates row says the menu's stopped words beside its name even while its last activity still says it works, and keeps its owner and recorded version under it; breaks: a stopped Mate reads Working on its Mates row.
 - SNM31 — An automated Mate's Mates row carries the automated mark and says its state beside its name, and under it that it is automated and its version, never a person as its owner; breaks: an automated Mate's row names whose it is.
-- SNM33 — A Mate whose change waits on the reader to reconnect GitHub carries the waiting mark its menu row wears on its Overview heading, whoever its agent waits on, while its change mark keeps its stop's phase ink; a reader HQ does not ask sees no waiting mark; breaks: the Overview reads a change blocked by a disconnected GitHub without the amber the menu shows
 - SNM34 — A Mates row says only whether its Mate can work: one on a change, asked for an answer, working or with failed Work reads Running, a calm one with no agent signed in reads No agent signed in, and Not answering, Stopped and Work stopped · out of credit stand as on its menu row; breaks: a Mates row reads a change's phase, Needs you or Working.
 - SNM35 — A colleague's Mate named as its owner is called says its owner under its name on neither its Mates row nor its page, while one named otherwise says whose it is on both; breaks: a row names its Mate twice, as Jonah over Jonah’s.
+- SNM+1 — A Mate's menu row says its state in place of its last message only where the Mate cannot answer at all — not answering, stopped, signed out, at its usage limit, its run broken off — and its last message wherever it can, on a change, asked for an answer, working or with failed Work; breaks: a Mate's menu row reads its change's step, Live in v0.1.0, Needs you or Working instead of what was last said

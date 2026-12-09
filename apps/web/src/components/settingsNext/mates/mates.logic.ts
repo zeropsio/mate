@@ -139,9 +139,11 @@ function mateRowOwner(
 
 /**
  * A Mates row: beside its name whether it can work (`mateStateChip`'s `canWork`, in its ranked line's words,
- * else its one word), under it whose it is (`mateRowOwner`) and its version. `line` is the Mate's
- * ranked line with its Work, which its menu row says. `cannotWork` is that same `canWork`'s
- * (`MateChip.cannotWork`) where the row opens: the Overview's Mates door counts it.
+ * else its one word), under it whose it is (`mateRowOwner`) and its version. `cannotWork` is that
+ * same `canWork`'s (`MateChip.cannotWork`) where the row opens: the Overview's Mates door counts it.
+ * `line` is what the Mate's menu row says in place of its last message: that state's words where
+ * the Mate cannot answer at all (stopped, not answering, signed out, at its limit, its run broken
+ * off), else nothing — its Work, a wait on the reader and its work under way are never that line.
  */
 export function settingsMateRowReading(
   chip: MateChip,
@@ -170,6 +172,8 @@ export function settingsMateRowReading(
     return { opens, automated, line, state: line, meta: undefined, cannotWork: false };
   }
   const { canWork = chip, version, name } = facts;
+  const state = canWork.row ?? { text: canWork.label };
+  const cannotWork = canWork.cannotWork === true;
   const meta = [
     mateRowOwner(owner, automated, name),
     version === undefined || version.startsWith("v") ? version : `v${version}`,
@@ -177,10 +181,10 @@ export function settingsMateRowReading(
   return {
     opens,
     automated,
-    line: chip.row,
-    state: canWork.row ?? { text: canWork.label },
+    line: cannotWork ? state : undefined,
+    state,
     meta: meta.length === 0 ? undefined : meta.join(" · "),
-    cannotWork: canWork.cannotWork === true,
+    cannotWork,
   };
 }
 

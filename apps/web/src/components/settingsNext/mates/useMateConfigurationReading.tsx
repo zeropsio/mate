@@ -6,12 +6,10 @@ import {
   mateRestartOf,
   menuFaceOf,
   projectMoveOf,
-  shownHqAppChangesAtom,
   shownHqMateDirectoryAtom,
 } from "@t3tools/client-runtime/data";
 import { useMateRow } from "~/zerops/useMateRow";
 import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
-import { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
 import {
@@ -22,7 +20,7 @@ import {
 } from "@t3tools/client-runtime/data/mateStatus";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { useMemo, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import {
   mateDeletionLine,
@@ -39,15 +37,13 @@ import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { comingMember } from "~/zerops/menuRows";
 import { sharedBirthPresentation, useSharedBirths } from "~/zerops/sharedBirths";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
-import { useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { useMateUpdating } from "~/zerops/useMateMoments";
 import {
   useMateAwayNow,
   useMateHqOfflineSince,
   useMateOfflineSince,
 } from "~/zerops/useMenuMateReadings";
-import { useHqProjectPerson, usePersonNames } from "~/zerops/useZeropsMateOwners";
-import { useZeropsSessionOptional } from "~/zerops/sessionContext";
+import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import { useHeldZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
 
 import { isComingMate, settingsMateRowReading } from "./mates.logic";
@@ -58,8 +54,6 @@ type ConfigurationStatus = {
   readonly up: boolean;
   readonly updateFailed: boolean;
   readonly pauseTime: string | undefined;
-  /** The Mate's own page: its state alone, and its link as this tab sees it. */
-  readonly page: boolean;
 };
 
 export function useComingMateReading(member: ProjectMate) {
@@ -82,10 +76,7 @@ export function useComingMateReading(member: ProjectMate) {
   };
 }
 
-/**
- * The Mate's state: on its page alone; on the menu's row also its selected Work (`chip`); on its
- * Mates row only whether it can work (its `canWork`).
- */
+/** The Mate's state, on its page and on its rows: never its Work, which its rows' marks say. */
 export function useSettingsMateState(
   projectId: string,
   candidate: ZeropsCandidate | undefined,
@@ -97,33 +88,7 @@ export function useSettingsMateState(
     shownHqMateDirectoryAtom,
     (directory) => directory.mates[projectId],
   );
-  const appId = placement?.appId;
   const current = placement?.mate?.work;
-  const showsWork = configuration?.page !== true && current != null;
-  const changes = useAtomValue(shownHqAppChangesAtom, (apps) =>
-    appId == null || !showsWork ? undefined : apps[appId],
-  );
-  // Its Work asks of the reader as Needs you holds them for it.
-  const waits = useNeedsYouByMate()[projectId]?.items;
-  const asks = useMemo(
-    () =>
-      waits === undefined
-        ? undefined
-        : Object.fromEntries(
-            waits.flatMap((item) => (item.kind === "work" ? [[item.sourceKey, item.ask]] : [])),
-          ),
-    [waits],
-  );
-  const userId = useZeropsSessionOptional()?.user?.id;
-  const person = usePersonNames(useAccountOrgId() ?? undefined);
-  const work = !showsWork
-    ? undefined
-    : currentWorkLine(placement?.mate, changes, asks, {
-        mateName: name,
-        projectId,
-        userId,
-        person,
-      });
   const personFacts = useHqProjectPerson(projectId);
   const activity = mateActivityAtom(projectId);
   const activityKind = useAtomValue(activity, (reading) => reading?.kind);
@@ -161,7 +126,6 @@ export function useSettingsMateState(
     connection: configuration?.connection,
     pauseTime: configuration?.pauseTime,
     signIn,
-    work,
     working: activityKind === "working",
     needsInput: activityKind === "input" || activityKind === "approval",
     waitsOnViewer: personFacts?.waitsOnViewer,
@@ -220,7 +184,6 @@ export function useMateConfigurationReading(
     up,
     updateFailed: row.updateFailed,
     pauseTime,
-    page,
   });
   return {
     orgId,
@@ -236,8 +199,8 @@ export function useMateConfigurationReading(
 }
 
 /**
- * A Mate's Mates row: whether it can work, its one ranked line for the menu's row, and under its
- * name its owner and the version HQ last heard (`mateRow`). The Overview's Mates door reads its
+ * A Mate's Mates row: whether it can work, what its menu row says where it cannot answer, and under
+ * its name its owner and the version HQ last heard (`mateRow`). The Overview's Mates door reads its
  * face and whether it can work.
  */
 export function useSettingsMateRowReading(
@@ -327,16 +290,16 @@ interface MateRowStateLineProps {
   /** HQ's application that lists it; none for a Mate in no application, which says only `rest`. */
   readonly groupId: string | undefined;
   readonly candidate: Parameters<typeof useSettingsMateRowReading>[2];
-  /** Draws the ranked line in the list's own type. */
+  /** Draws the state's words in the list's own type. */
   readonly render: (line: NonNullable<RowReading["line"]>) => ReactNode;
-  /** What the list says where the Mate's state ranks no line: at rest, its last message. */
+  /** What the list says wherever the Mate can answer: its main conversation's last message. */
   readonly rest: ReactNode;
 }
 
 /**
- * A Mate's ranked line (`mate.line`) on a list other than its Mates tab — the menu's row and its
- * group's lead: its Mates row reading's `line` (`useSettingsMateRowReading`), drawn by
- * `render`; where its state ranks none, `rest`. A Mate its application's list does not hold says `rest`.
+ * The menu's line of a Mate — its row and its group's lead: its last message (`rest`), and only
+ * where the Mate cannot answer at all, that state's words (`settingsMateRowReading`'s `line`),
+ * drawn by `render`. A Mate its application's list does not hold says `rest`.
  */
 export function MateRowStateLine({ projectId, groupId, ...line }: MateRowStateLineProps) {
   const orgId = useAccountOrgId();

@@ -199,7 +199,7 @@ export function mateLineOf(input: {
       ? mateLastMessage({ ...input, restLine })
       : mateAutomatedSecond({ ...input, automated, restLine });
   // Its Work never takes this line: where it is broken or asks the reader, the row's accessible
-  // name says so (`mateRowDotLabel`); the menu draws it once, in its ranked line's words.
+  // name says so (`mateRowDotLabel`).
   return change === undefined || mateDot(change, false) === undefined || line.kind === "paused"
     ? line
     : { ...line, dotStanding: change };
