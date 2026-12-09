@@ -78,7 +78,7 @@ it("SNM15: A Live change keeps its proved release tag even with an older ready s
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | line: cannotWork ? state : undefined, → line: chip.row,
-it("SNM+1: A Mate's menu row says its state in place of its last message only where the Mate cannot answer at all — not answering, stopped, signed out, at its usage limit, its run broken off — and its last message wherever it can, on a change, asked for an answer, working or with failed Work; breaks: a Mate's menu row reads its change's step, Live in v0.1.0, Needs you or Working instead of what was last said", () => {
+it("SNM36: A Mate's menu row says its state in place of its last message only where the Mate cannot answer at all — not answering, stopped, signed out, at its usage limit, its run broken off — and its last message wherever it can, on a change, asked for an answer, working or with failed Work; breaks: a Mate's menu row reads its change's step, Live in v0.1.0, Needs you or Working instead of what was last said", () => {
   const signIn = (kind: "signing-in" | "needs-sign-in") =>
     ({ kind, need: "first-sign-in", canSignIn: true, waitsOnViewer: true, line: "" }) as const;
   const menuLine = (facts: Parameters<typeof mateStateChip>[0]) => {

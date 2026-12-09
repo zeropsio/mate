@@ -157,7 +157,7 @@ export function mateLineOf(input: {
   readonly asks?: boolean;
   /**
    * The Work HQ selected for it (`currentWorkLine`): never said on this line; where it is broken
-   * or asks the reader (`mateDot`), it names the row in its accessible name.
+   * or asks the reader (`mateDot`), it marks the row's dot and names it in its accessible name.
    */
   readonly change?: MateLineStanding | undefined;
   /**
@@ -198,8 +198,8 @@ export function mateLineOf(input: {
     automated === undefined
       ? mateLastMessage({ ...input, restLine })
       : mateAutomatedSecond({ ...input, automated, restLine });
-  // Its Work never takes this line: where it is broken or asks the reader, the row's accessible
-  // name says so (`mateRowDotLabel`).
+  // Its Work never takes this line: where it is broken or asks the reader, the row's dot says so
+  // (`mateDot`), and its accessible name (`mateRowDotLabel`).
   return change === undefined || mateDot(change, false) === undefined || line.kind === "paused"
     ? line
     : { ...line, dotStanding: change };
