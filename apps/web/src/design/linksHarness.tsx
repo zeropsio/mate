@@ -182,11 +182,15 @@ function AddressAnswer({ state }: { state: string }) {
 
 /** Five open changes at their stops, as a Mate's answer names them. */
 const tokens = [
-  changeTokenFace(45, { state: "making", title: "Make the call button follow the pointer" }),
-  changeTokenFace(46, { state: "checked", title: "Markdown timing in long answers" }),
-  changeTokenFace(42, { state: "merged", title: "Guestbook entries keep their order" }),
-  changeTokenFace(43, { state: "notStarted", title: "Contact page" }),
-  changeTokenFace(44, { state: "live", title: "Footer links open in a new tab" }),
+  changeTokenFace(
+    45,
+    { state: "making", title: "Make the call button follow the pointer" },
+    undefined,
+  ),
+  changeTokenFace(46, { state: "checked", title: "Markdown timing in long answers" }, undefined),
+  changeTokenFace(42, { state: "merged", title: "Guestbook entries keep their order" }, undefined),
+  changeTokenFace(43, { state: "notStarted", title: "Contact page" }, undefined),
+  changeTokenFace(44, { state: "live", title: "Footer links open in a new tab" }, undefined),
 ].map((face) => (
   <ChangeTokenView
     face={face}

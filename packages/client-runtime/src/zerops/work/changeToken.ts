@@ -2,8 +2,10 @@
  * A change's one face wherever its conversation names it (a reply's `#N`, a link to its Draft's
  * address, its card, its side-panel tab and header): the glyph of the stop HQ's Work stands it at,
  * its number in that stop's ink and its title. It is read from HQ's Work verdict on the change's own
- * record, so every place recolours together as the work moves. A finite set: `reading` before HQ
- * answers, `phase` at one of the stops, `failed` at its stop, `ended` once it ended off the ladder.
+ * record, so every place recolours together as the work moves, and it is failed only where its card
+ * stands failed (`draftMark`, `cardStanding`): one verdict for the token and the card, never HQ's
+ * Work list of failures read a second way. A finite set: `reading` before HQ answers, `phase` at
+ * one of the stops, `failed` at its stop, `ended` once it ended off the ladder.
  */
 import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
 
@@ -14,6 +16,7 @@ import {
   WORK_PHASE_WORDS,
   type WorkStop,
 } from "../phaseWords.ts";
+import type { WorkStanding } from "./workCard.ts";
 
 export type ChangeTokenState = "reading" | "phase" | "failed" | "ended";
 
@@ -32,14 +35,16 @@ const READING_WORD = "Reading";
 
 export function changeTokenFace(
   number: number,
-  work: Pick<HqWorkVerdict, "state" | "title" | "failed"> | undefined,
+  work: Pick<HqWorkVerdict, "state" | "title"> | undefined,
+  /** Where its card stands, once its Mate's reading of it is read; none before. */
+  card: Pick<WorkStanding, "tone"> | undefined,
 ): ChangeTokenFace {
   if (work === undefined || work.state === "unknown")
     return { state: "reading", stop: 0, number, title: undefined, said: READING_WORD };
   const stop = WORK_PHASE[work.state];
   if (stop === null)
     return { state: "ended", stop: 0, number, title: work.title, said: WORK_ENDED_WORD };
-  if ((work.failed?.length ?? 0) > 0)
+  if (card?.tone === "failed")
     return { state: "failed", stop, number, title: work.title, said: FAILED_WORD };
   return { state: "phase", stop, number, title: work.title, said: WORK_PHASE_WORDS[stop] };
 }

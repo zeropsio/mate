@@ -146,7 +146,11 @@ export function DraftLookStage() {
       {panes.map((face) => (
         <div className="min-h-36 overflow-hidden border" key={face.line ?? face.frame}>
           <DraftPaneView
-            change={changeTokenFace(KIT_LINK.number, { state: "making", title: "Colours" })}
+            change={changeTokenFace(
+              KIT_LINK.number,
+              { state: "making", title: "Colours" },
+              undefined,
+            )}
             face={{
               frame: face.frame,
               line: face.line,
