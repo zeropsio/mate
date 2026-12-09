@@ -1,5 +1,6 @@
 "use client";
 
+import { Button as BaseButton } from "@base-ui/react/button";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
@@ -180,10 +181,13 @@ const inlineButtonVariants = cva(
         plain: "text-foreground",
         /**
          * A change's token in a line of text (`ChangeTokenView`): its mark and title on a quiet
-         * ground that marks it as one name; a long title wraps inside it.
+         * ground that marks it as one name. It is inline text, like inline code: its words sit on
+         * the sentence's baseline, its ground fits inside the line's height, and a long title wraps
+         * like the words around it, each piece keeping its ground and its ends. Its glyph is the
+         * words' size, centred on their capitals.
          */
         token:
-          "max-w-full gap-1 rounded-mark bg-foreground/6 px-1 align-baseline whitespace-normal text-foreground hover:bg-foreground/10 hover:no-underline",
+          "inline rounded-mark bg-foreground/6 px-1 whitespace-normal text-foreground box-decoration-clone hover:bg-foreground/10 hover:no-underline [&_svg]:inline [&_svg]:size-[1em] [&_svg]:align-[-0.14em]",
         destructive: "text-destructive/80 hover:text-destructive",
         /** Opens a menu from inside a sentence; the dotted underline marks it as a choice. */
         picker:
@@ -205,14 +209,18 @@ export function InlineButton({
   render,
   ...props
 }: useRender.ComponentProps<"button"> & VariantProps<typeof inlineButtonVariants>) {
+  const element = render ?? (tone === "token" ? wrappingPress : undefined);
   const defaultProps = {
     className: cn(inlineButtonVariants({ tone }), className),
     "data-slot": "inline-button",
-    type: render ? undefined : ("button" as const),
+    type: element ? undefined : ("button" as const),
   };
   return useRender({
     defaultTagName: "button",
     props: mergeProps<"button">(defaultProps, props),
-    render,
+    render: element,
   });
 }
+
+/** A token wraps with its sentence; a `<button>` is always one unbreakable box, so it is a span that presses like one. */
+const wrappingPress = <BaseButton nativeButton={false} render={<span />} />;

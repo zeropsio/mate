@@ -50,29 +50,14 @@ export function ChangeNumberInk({ face }: { readonly face: ChangeTokenFace }) {
   );
 }
 
-/** Its glyph and `#N` in its stop's ink: where its title stands beside it as a heading. */
-export function ChangeMark({
-  face,
-  waits = false,
-  className,
-}: {
-  readonly face: ChangeTokenFace;
-  readonly waits?: boolean;
-  readonly className?: string | undefined;
-}) {
-  return (
-    <span className={cn("inline-flex shrink-0 items-center gap-1", className)}>
-      <ChangeStopGlyph face={face} waits={waits} />
-      <ChangeNumberInk face={face} />
-    </span>
-  );
-}
-
-/** Its mark and title on one line that cuts its title: a panel's header names its work so. */
+/** Its glyph, `#N` and title on one line that cuts its title: a panel's header names its work so. */
 export function ChangeName({ face }: { readonly face: ChangeTokenFace }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <ChangeMark face={face} />
+      <span className="inline-flex shrink-0 items-center gap-1">
+        <ChangeStopGlyph face={face} />
+        <ChangeNumberInk face={face} />
+      </span>
       {face.title === undefined ? null : (
         <span className="truncate font-medium text-foreground">{face.title}</span>
       )}
@@ -94,8 +79,13 @@ export function ChangeTokenView({
       data-change-token={face.state}
       tone="token"
     >
-      <ChangeMark face={face} />
-      {face.title === undefined ? null : <span className="font-medium">{face.title}</span>}
+      {/* Its glyph and number never part; the title wraps like the sentence around it. A line
+          may break before a picture, so a word joiner keeps the glyph with an opening "(". */}
+      <span className="whitespace-nowrap">
+        {"\u2060"}
+        <ChangeStopGlyph face={face} /> <ChangeNumberInk face={face} />
+      </span>
+      {face.title === undefined ? null : <> {face.title}</>}
     </InlineButton>
   );
 }
