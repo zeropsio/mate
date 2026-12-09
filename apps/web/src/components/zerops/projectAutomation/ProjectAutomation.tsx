@@ -551,6 +551,12 @@ function useTaskBoard(
             onDone: (taskId) => {
               void writes?.done(taskId);
             },
+            onApprove: (taskId) => {
+              void writes?.approve(taskId);
+            },
+            onDismiss: (taskId) => {
+              void writes?.dismiss(taskId);
+            },
             onRetry: (taskId) => {
               void writes?.retry(taskId);
             },

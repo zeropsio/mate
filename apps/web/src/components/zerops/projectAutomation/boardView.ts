@@ -30,6 +30,10 @@ export interface BoardVerbs {
   readonly onGive: (taskId: string, mateProjectId: string, crewId: string) => void;
   readonly onRelease: (taskId: string) => void;
   readonly onDone: (taskId: string) => void;
+  /** Accepts a task held for approval onto the queue, on HQ's `approve` ask (`approveAppTask`). */
+  readonly onApprove: (taskId: string) => void;
+  /** Dismisses a task held for approval: it ends stopped (`dismissAppTask`). */
+  readonly onDismiss: (taskId: string) => void;
   /** Lets a failed standalone task's Mate try it again, on HQ's `retry` ask (`retryAppTask`). */
   readonly onRetry: (taskId: string) => void;
   /** Drops one of a held task's needs that broke (`dropNeed`). */

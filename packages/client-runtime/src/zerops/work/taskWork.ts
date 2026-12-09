@@ -28,6 +28,7 @@ export function taskWorkStep(
         ? "making"
         : (said ?? recordedTaskWorkState(status));
   const run =
+    status === "approval" ||
     status === "starting" ||
     status === "stopping" ||
     status === "done" ||
@@ -129,6 +130,7 @@ export function taskWorkWord(step: ReturnType<typeof taskWorkStep>): string {
 function recordedTaskWorkState(status: TaskStatus): WorkState {
   switch (status) {
     case "held":
+    case "approval":
     case "queued":
       return "notStarted";
     case "unreleased":

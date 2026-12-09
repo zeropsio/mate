@@ -182,6 +182,13 @@ export function TaskSheet({
           {row.why}
         </Text>
       </Card>
+    ) : can.dismiss ? (
+      <Card size="sm" tone="attention" variant="wash">
+        <Text render={<p />} variant="description">
+          <span className="text-foreground">{`It came from outside the team: ${row.origin.full}.`}</span>{" "}
+          Accept puts it in line for a Mate; Dismiss stops it.
+        </Text>
+      </Card>
     ) : row.broken.length > 0 ? (
       <Card size="sm" tone="attention" variant="wash">
         <Text render={<p />} variant="description">
@@ -762,6 +769,17 @@ function Presses({
         {verbs === undefined || primary === null ? null : (
           <VerbPress board={board} row={row} variant="primary" verb={primary} verbs={verbs} />
         )}
+        {verbs !== undefined && can.dismiss ? (
+          <Button
+            onClick={() => {
+              verbs.onDismiss(row.id);
+            }}
+            size="sm"
+            variant="secondary"
+          >
+            Dismiss
+          </Button>
+        ) : null}
         {edit}
         {verbs !== undefined && quiet ? (
           <Menu>

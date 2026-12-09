@@ -274,7 +274,7 @@ it("AD141: An application's Board demanded again at the Board revision its held 
   }
 });
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}?with=review`, → `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}`,
+// witness: packages/client-runtime/src/zerops/hq/client.ts | const HQ_TASK_READ = "with=review&with=approval"; → const HQ_TASK_READ = "with=approval";
 it("AD145: A chapter naming a task the Board's read does not hold reads that task's own record once, never the whole Board again, and a done task whose change is still open reads In review; breaks: each chapter of an older task reads the whole Board a second time, or shows Done while its change waits for review", async () => {
   const store = makeAccountStore(AtomRegistry.make());
   /** What HQ was asked, as its paths and queries. */
@@ -336,8 +336,8 @@ it("AD145: A chapter naming a task the Board's read does not hold reads that tas
     );
     expect(asked.filter((path) => path.startsWith(`/api/apps/${APP.appId}/tasks/`)).sort()).toEqual(
       [
-        `/api/apps/${APP.appId}/tasks/gone?with=review`,
-        `/api/apps/${APP.appId}/tasks/old?with=review`,
+        `/api/apps/${APP.appId}/tasks/gone?with=review&with=approval`,
+        `/api/apps/${APP.appId}/tasks/old?with=review&with=approval`,
       ],
     );
     named();

@@ -442,6 +442,8 @@ const VERBS: BoardVerbs = {
   onGive: nothing,
   onRelease: nothing,
   onDone: nothing,
+  onApprove: nothing,
+  onDismiss: nothing,
   onRetry: nothing,
   onDropNeed: nothing,
   wordsOf: () => ({ kind: "reading" }),

@@ -15,6 +15,7 @@ import type {
   HqPlanTasksRequest,
   HqPutTaskRequest,
   HqScheduleRequest,
+  HqTaskApproval,
   HqTaskLimitsRequest,
 } from "@t3tools/shared/hqIntake";
 import type { TaskSourceSetting } from "../families/hqTaskSources.ts";
@@ -28,10 +29,12 @@ export type TaskSourceWrite =
   /** The bot token goes to the executor alone; the id and the public key are not secret. */
   | { readonly kind: "discord-connect"; readonly applicationId: string; readonly publicKey: string }
   | { readonly kind: "discord-disconnect" }
+  /** An application's channel; Discord's with which of its tasks wait for approval, absent keeping its own. */
   | {
       readonly kind: "channel";
       readonly source: "slack" | "discord";
       readonly channelId: string;
+      readonly approval?: HqTaskApproval;
     }
   | { readonly kind: "channel-stop"; readonly source: "slack" | "discord" }
   | { readonly kind: "webhook-make"; readonly name: string }
@@ -73,6 +76,10 @@ export type TaskSourceWrite =
   | { readonly kind: "task-release"; readonly taskId: string }
   /** A taken task marked done by its taker. */
   | { readonly kind: "task-done"; readonly taskId: string }
+  /** A task held for approval accepted by an Owner or Admin (HQ's `approve` ask): it is queued. */
+  | { readonly kind: "task-approve"; readonly taskId: string }
+  /** A task held for approval dismissed by an Owner or Admin: it ends stopped. */
+  | { readonly kind: "task-dismiss"; readonly taskId: string }
   /** A failed standalone task's Mate asked by its putter to try it again (HQ's `retry` ask). */
   | { readonly kind: "task-retry"; readonly taskId: string }
   /** The reader's answer to an open task question HQ addresses to them (an `answer` in `asks`). */
@@ -140,6 +147,8 @@ export function taskSourceWriteSetting(write: TaskSourceWrite): TaskSourceSettin
     case "task-take":
     case "task-release":
     case "task-done":
+    case "task-approve":
+    case "task-dismiss":
     case "task-retry":
     case "task-message":
       return "hqAppTasks";

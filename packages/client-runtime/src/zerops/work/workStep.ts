@@ -51,6 +51,12 @@ export const WORK_ASK_PRESSES = {
     label: () => "Drop the need",
     phrase: (what: string) => `Drop the need of ${what}`,
   },
+  // A task from outside the team: an Owner or Admin accepts it onto the queue, or dismisses it.
+  approve: {
+    word: NEED_WORDS.accept,
+    label: () => NEED_WORDS.accept,
+    phrase: (what: string) => `Accept ${what}`,
+  },
   accept: {
     word: NEED_WORDS.accept,
     label: () => changePressWords("accept").label,
@@ -209,7 +215,8 @@ type TaskStanding = {
   readonly slot?:
     | { readonly repo: string; readonly open: ReadonlyArray<WorkStepPress> }
     | undefined;
-  readonly run?: "starting" | "stopping" | "done" | "closed" | "stopped" | undefined;
+  /** `approval`: it came from outside the team and waits for an Owner's or Admin's Accept. */
+  readonly run?: "approval" | "starting" | "stopping" | "done" | "closed" | "stopped" | undefined;
 };
 
 export type WorkChangeEvidence = {
@@ -493,6 +500,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     if (
       ask === "answer" ||
       ask === "broken-need" ||
+      ask === "approve" ||
       ask === "retry" ||
       (state === "making" && failed.includes("task")) ||
       state === "notStarted" ||
@@ -637,6 +645,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       press("done", "Mark done"),
     ].filter((value) => value !== undefined);
     if (task?.run === "stopping") return cell("T14");
+    if (task?.run === "approval" || ask === "approve") return cell("T3", {}, { composer: "none" });
     if (state === "notStarted") {
       if (row.mate != null || task?.position !== undefined)
         return cell("T1", { count: task?.position }, { menu });

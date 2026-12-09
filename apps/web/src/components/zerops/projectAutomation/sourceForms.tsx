@@ -13,6 +13,7 @@ import type {
 import type { ProjectIntakeDown } from "@t3tools/client-runtime/data/projections/project";
 import type {
   HqChannelView,
+  HqDiscordChannelView,
   HqIntakeView,
   HqScheduleRequest,
   HqScheduleRule,
@@ -48,6 +49,7 @@ import {
   sourceDownLine,
 } from "../../settings/automatedMatesSettings.logic";
 import {
+  APPROVAL_CHOICES,
   channelLine,
   scheduleLine,
   scheduleNextLine,
@@ -260,6 +262,7 @@ export function AppChannelView({
   const [picked, setPicked] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
   const pickerId = useId();
+  const approvalId = useId();
   const setting = read.setting;
   if (setting.state !== "known")
     return (
@@ -268,7 +271,7 @@ export function AppChannelView({
         <Problem read={read} />
       </>
     );
-  const held: HqChannelView | null = setting.held.channel;
+  const held: HqChannelView | HqDiscordChannelView | null = setting.held.channel;
   const form =
     choices === undefined
       ? ({ kind: "type", invite: null } as const)
@@ -296,6 +299,41 @@ export function AppChannelView({
               {pressWords(read.action, ["channel-stop"], "Stop")}
             </Button>
           </div>
+          {"approval" in held ? (
+            <div className="grid w-96 gap-1.5">
+              <Label htmlFor={approvalId}>Tasks from outside the team</Label>
+              <Select
+                disabled={busy}
+                onValueChange={(next) => {
+                  const choice = APPROVAL_CHOICES.find(({ value }) => value === next);
+                  if (choice === undefined || choice.value === held.approval) return;
+                  write({
+                    kind: "channel",
+                    source,
+                    channelId: held.channelId,
+                    approval: choice.value,
+                  });
+                }}
+                value={held.approval}
+              >
+                <SelectTrigger id={approvalId} size="sm">
+                  <SelectValue>
+                    {APPROVAL_CHOICES.find(({ value }) => value === held.approval)?.label}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup>
+                  {APPROVAL_CHOICES.map((choice) => (
+                    <SelectItem key={choice.value} value={choice.value}>
+                      {choice.label}
+                    </SelectItem>
+                  ))}
+                </SelectPopup>
+              </Select>
+              <Text render={<p />} variant="note">
+                A held task waits in Backlog until an owner or admin accepts or dismisses it.
+              </Text>
+            </div>
+          ) : null}
         </IntakeRoom>
       ) : form.kind === "type" ? (
         <div className="grid gap-2">

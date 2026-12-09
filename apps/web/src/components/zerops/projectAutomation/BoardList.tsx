@@ -407,6 +407,19 @@ export function VerbPress({
   readonly variant: "primary" | "secondary";
 }) {
   switch (verb) {
+    case "approve":
+      return (
+        <Button
+          aria-label={`Accept “${row.title}”`}
+          onClick={() => {
+            verbs.onApprove(row.id);
+          }}
+          size={size}
+          variant={variant}
+        >
+          {WORK_ASK_PRESSES.approve.label()}
+        </Button>
+      );
     case "drop":
       return <DropNeedPress row={row} size={size} variant={variant} verbs={verbs} />;
     case "take":
@@ -667,11 +680,11 @@ function HolderFace({
 }
 
 /**
- * The presses a row offers: Take, and Let its Mate try again on HQ's `retry` ask, as a change's
+ * The presses a row offers: Accept on HQ's `approve` ask, Take, and Let its Mate try again on HQ's `retry` ask, as a change's
  * row does. Every other move of the reader's is said by the row's word and pressed in the task's
  * panel or the change's review, which the row opens.
  */
-const ROW_VERBS: ReadonlySet<TaskVerb> = new Set(["take", "retry"]);
+const ROW_VERBS: ReadonlySet<TaskVerb> = new Set(["approve", "take", "retry"]);
 
 /**
  * What leads a task's row wherever the Board's rows stand (its lanes, a project's Overview card):

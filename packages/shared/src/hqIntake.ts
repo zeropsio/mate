@@ -148,11 +148,34 @@ export const HqSourceHealth = Schema.Struct({
 export type HqSourceHealth = typeof HqSourceHealth.Type;
 
 /**
+ * Which of a source's tasks wait for an Owner's or Admin's Accept before a Mate takes one: `all`,
+ * every task; `outside`, a task from someone outside the application's team; `none`, none, and
+ * nobody outside the team may ask (`mate-hq spec/protocol.md` § Approval).
+ */
+export const HqTaskApproval = Schema.Literals(["all", "outside", "none"]);
+export type HqTaskApproval = typeof HqTaskApproval.Type;
+
+/** An application's Discord channel, set with its approval; absent, the channel keeps its own. */
+export const HqDiscordChannelRequest = Schema.Struct({
+  channelId: TrimmedNonEmptyString,
+  approval: Schema.optionalKey(HqTaskApproval),
+});
+export type HqDiscordChannelRequest = typeof HqDiscordChannelRequest.Type;
+
+/** An application's Discord channel, and which of its tasks wait for approval. */
+export const HqDiscordChannelView = Schema.Struct({
+  ...HqChannelView.fields,
+  approval: HqTaskApproval,
+});
+export type HqDiscordChannelView = typeof HqDiscordChannelView.Type;
+
+/**
  * Discord (`/api/org/discord`, Owner/Admin): the organization connects a Discord application by its
  * id, public key and bot token (sealed). HQ registers `/mate` and answers Discord's interactions at
  * `interactionsUrl`; `inviteUrl` adds the bot to a server. Only a Discord user who linked their account to a
- * person (`/mate link`) may start or steer a task (`mate-hq spec/protocol.md` § Slack, Discord and the GitHub
- * webhook). An application takes tasks from one channel (`PUT /api/apps/:appId/discord`).
+ * person (`/mate link`) may start or steer a task, unless the channel's approval holds an outsider's task
+ * for an Owner or Admin (`mate-hq spec/protocol.md` § Slack, Discord and the GitHub webhook). An
+ * application takes tasks from one channel (`PUT /api/apps/:appId/discord`).
  */
 export const HqDiscordConnectRequest = Schema.Struct({
   applicationId: TrimmedNonEmptyString,
@@ -346,12 +369,15 @@ export const HqAppTask = Schema.Struct({
   url: Schema.NullOr(Schema.String),
   /**
    * Where it stands: `held` waits for the tasks it needs (`needs`), handed out and taken by nobody;
+   * `approval` came from outside the team and waits for an Owner's or Admin's Accept or Dismiss,
+   * handed out and taken by nobody (answered only to a read that opts in, `HQ_BOARD_READ`);
    * `stopping` is live with a person's stop taken, until its Mate stops; `review` is done or taken
    * while a change linked to it is open (answered only to a read that opts in, `HQ_BOARD_READ`);
    * `merged` and `closed` are done with its change merged or closed unmerged.
    */
   state: Schema.Literals([
     "held",
+    "approval",
     "queued",
     "taken",
     "assigned",

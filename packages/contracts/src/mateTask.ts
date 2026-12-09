@@ -55,6 +55,7 @@ export const DiscordThreadSource = Schema.Struct({
   /** The thread's link. */
   url: TrimmedNonEmptyString,
   title: SourceTitle,
+  /** The name Discord shows for its asker, so an approver knows who asked; none known. */
   author: Schema.NullOr(TrimmedNonEmptyString),
 });
 export type DiscordThreadSource = typeof DiscordThreadSource.Type;

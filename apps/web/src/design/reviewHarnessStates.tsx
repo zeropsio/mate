@@ -3220,6 +3220,8 @@ function sheetBoard(
       onGive: noop,
       onRelease: noop,
       onDone: noop,
+      onApprove: noop,
+      onDismiss: noop,
       onRetry: noop,
       onDropNeed: noop,
       wordsOf: () => ({ kind: "reading" }),

@@ -11,6 +11,7 @@
 import type {
   HqAppTask,
   HqChannelView,
+  HqDiscordChannelView,
   HqSnooze,
   HqDiscordView,
   HqScheduleView,
@@ -40,7 +41,7 @@ declare module "../model.ts" {
     /** The organization's GitHub app: where it is installed, never its key. */
     readonly hqGithub: HqGithubView;
     readonly hqAppSlack: { readonly channel: HqChannelView | null };
-    readonly hqAppDiscord: { readonly channel: HqChannelView | null };
+    readonly hqAppDiscord: { readonly channel: HqDiscordChannelView | null };
     /** Never with a secret: HQ shows one only as the webhook is made. */
     readonly hqAppWebhooks: ReadonlyArray<HqWebhookView>;
     readonly hqAppSchedules: ReadonlyArray<HqScheduleView>;

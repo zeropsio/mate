@@ -118,6 +118,7 @@ import type { HqOutsideTarget } from "@t3tools/shared/hqEnvironment";
 import {
   HqAiKeyView,
   HqChannelView,
+  HqDiscordChannelView,
   HqDiscordView,
   HqIntakeView,
   HqScheduleView,
@@ -139,6 +140,7 @@ import {
   type HqAppTask,
   type HqAiKeyRequest,
   type HqChannelRequest,
+  type HqDiscordChannelRequest,
   type HqDiscordConnectRequest,
   type HqIntakeRequest,
   type HqScheduleRequest,
@@ -1036,19 +1038,18 @@ export interface HqApi {
   /** Connects the organization's Discord application; its bot token is sealed. */
   readonly connectDiscord: (request: HqDiscordConnectRequest) => Promise<HqDiscordView>;
   readonly disconnectDiscord: () => Promise<void>;
+  /** The channel an application takes tasks from on Slack (`GET /api/apps/:appId/slack`), `null` for none. */
+  readonly appSlackChannel: (appId: string) => Promise<HqChannelView | null>;
+  readonly setAppSlackChannel: (appId: string, request: HqChannelRequest) => Promise<HqChannelView>;
   /**
-   * The channel an application takes tasks from on Slack or Discord (`GET
-   * /api/apps/:appId/{slack,discord}`), `null` for none.
+   * The channel an application takes tasks from on Discord, with which of its tasks wait for
+   * approval (`GET /api/apps/:appId/discord`), `null` for none.
    */
-  readonly appChannel: (
+  readonly appDiscordChannel: (appId: string) => Promise<HqDiscordChannelView | null>;
+  readonly setAppDiscordChannel: (
     appId: string,
-    source: "slack" | "discord",
-  ) => Promise<HqChannelView | null>;
-  readonly setAppChannel: (
-    appId: string,
-    source: "slack" | "discord",
-    request: HqChannelRequest,
-  ) => Promise<HqChannelView>;
+    request: HqDiscordChannelRequest,
+  ) => Promise<HqDiscordChannelView>;
   readonly stopAppChannel: (appId: string, source: "slack" | "discord") => Promise<void>;
   /** An application's signed webhooks, never their secrets (`GET /api/apps/:appId/webhooks`). */
   readonly webhooks: (appId: string) => Promise<ReadonlyArray<HqWebhookView>>;
@@ -1065,8 +1066,8 @@ export interface HqApi {
    */
   readonly appTasks: (appId: string, signal?: AbortSignal) => Promise<ReadonlyArray<HqAppTask>>;
   /**
-   * One of its tasks by its id, as the Board reads it, the `review` state included (`GET
-   * /api/apps/:appId/tasks/:taskId?with=review`); `null` where HQ answers that the application holds
+   * One of its tasks by its id, as the Board reads it, the `review` and `approval` states included
+   * (`GET /api/apps/:appId/tasks/:taskId?with=review&with=approval`); `null` where HQ answers that the application holds
    * no such task (`not_found/task_not_found`).
    */
   readonly appTask: (
@@ -1109,6 +1110,10 @@ export interface HqApi {
   readonly releaseAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
   /** A taken task marked done by its taker (`POST …/tasks/:taskId/done`). */
   readonly doneAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
+  /** A task held for approval accepted by an Owner or Admin (`POST …/tasks/:taskId/approve`): queued. */
+  readonly approveAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
+  /** A task held for approval dismissed by an Owner or Admin (`POST …/tasks/:taskId/dismiss`): stopped. */
+  readonly dismissAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
   /**
    * A failed standalone task's Mate asked by its putter to try it again (`POST
    * …/tasks/:taskId/retry`): HQ keeps the retry and answers with nothing more.
@@ -1636,6 +1641,11 @@ const readSlackChannels = decoded(HqSlackChannels, "the Slack app's channels");
 const readDiscord = decoded(HqDiscordView, "the Discord application");
 const readChannel = decoded(HqChannelView, "a project's channel");
 const readAppChannel = decoded(Schema.NullOr(HqChannelView), "a project's channel");
+const readDiscordChannel = decoded(HqDiscordChannelView, "a project's Discord channel");
+const readAppDiscordChannel = decoded(
+  Schema.NullOr(HqDiscordChannelView),
+  "a project's Discord channel",
+);
 const readWebhook = decoded(HqWebhookView, "a webhook");
 /** HQ answers an application's lists wrapped: `{ webhooks }`, `{ schedules }`. */
 const readWebhooks = decoded(
@@ -1656,11 +1666,14 @@ const readSnoozes = decoded(HqSnoozesView, "what you set aside");
  * The Board's opt-in on a read of an application's tasks: an HQ that knows the Board answers its
  * fields (`HqAppTask.source`, `taker`, `takenAt`, `changes`, the `taken` state) only to a read that
  * asks for them, the tasks put on the Board directly (source `board`) only to one that also asks
- * for those, its needs (`HqAppTask.needs`, the `held` state), its history (`HqAppTask.history`)
- * and the `review` state only to one that asks for each. The Board asks for all five, each in its
- * own `with` parameter.
+ * for those, its needs (`HqAppTask.needs`, the `held` state), its history (`HqAppTask.history`),
+ * the `review` state and the tasks held for approval (the `approval` state) only to one that asks
+ * for each. The Board asks for all six, each in its own `with` parameter.
  */
-export const HQ_BOARD_READ = "with=board&with=board-source&with=needs&with=history&with=review";
+export const HQ_BOARD_READ =
+  "with=board&with=board-source&with=needs&with=history&with=review&with=approval";
+/** The Board's opt-in on one task's own record: its `review` and `approval` states. */
+const HQ_TASK_READ = "with=review&with=approval";
 const readTaskLimits = decoded(HqTaskLimitsView, "the limits per task");
 const readCreatedBirth = decoded(
   Schema.Struct({ ...HqRecordedBirth.fields, appId: Schema.String }),
@@ -2731,15 +2744,28 @@ export function makeHqApi(input: {
     disconnectDiscord: async () => {
       await authorized("/api/org/discord", { method: "DELETE", body: JSON.stringify({}) }, true);
     },
-    appChannel: async (appId, source) =>
-      readAppChannel(await authorized(`/api/apps/${encodeURIComponent(appId)}/${source}`)),
-    setAppChannel: async (appId, source, request) =>
+    appSlackChannel: async (appId) =>
+      readAppChannel(await authorized(`/api/apps/${encodeURIComponent(appId)}/slack`)),
+    setAppSlackChannel: async (appId, request) =>
       readChannel(
         await authorized(
-          `/api/apps/${encodeURIComponent(appId)}/${source}`,
+          `/api/apps/${encodeURIComponent(appId)}/slack`,
           {
             method: "PUT",
             body: JSON.stringify(request satisfies HqChannelRequest),
+          },
+          true,
+        ),
+      ),
+    appDiscordChannel: async (appId) =>
+      readAppDiscordChannel(await authorized(`/api/apps/${encodeURIComponent(appId)}/discord`)),
+    setAppDiscordChannel: async (appId, request) =>
+      readDiscordChannel(
+        await authorized(
+          `/api/apps/${encodeURIComponent(appId)}/discord`,
+          {
+            method: "PUT",
+            body: JSON.stringify(request satisfies HqDiscordChannelRequest),
           },
           true,
         ),
@@ -2804,7 +2830,7 @@ export function makeHqApi(input: {
       ).tasks,
     appTask: (appId, taskId, signal) =>
       authorized(
-        `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}?with=review`,
+        `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}?${HQ_TASK_READ}`,
         detailReadInit(signal),
       )
         .then(readTaskAnswer)
@@ -2902,6 +2928,26 @@ export function makeHqApi(input: {
         await readTaskAnswer(
           await authorized(
             `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/done`,
+            { method: "POST", body: JSON.stringify({}) },
+            true,
+          ),
+        )
+      ).task,
+    approveAppTask: async (appId, taskId) =>
+      (
+        await readTaskAnswer(
+          await authorized(
+            `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/approve`,
+            { method: "POST", body: JSON.stringify({}) },
+            true,
+          ),
+        )
+      ).task,
+    dismissAppTask: async (appId, taskId) =>
+      (
+        await readTaskAnswer(
+          await authorized(
+            `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/dismiss`,
             { method: "POST", body: JSON.stringify({}) },
             true,
           ),

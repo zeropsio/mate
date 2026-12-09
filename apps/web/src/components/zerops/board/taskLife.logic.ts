@@ -32,6 +32,15 @@ const A_PERSON = "a person";
 const WAITS_FOR_OTHERS = "Waits for other tasks";
 
 /**
+ * A task from outside the team, held for approval: to an Owner or Admin HQ asks (`approve`), theirs
+ * to accept or dismiss; to anyone else, its wait.
+ */
+export const APPROVAL_WORDS = {
+  yours: "Waits on you to approve",
+  others: "Waits for approval",
+} as const;
+
+/**
  * What a task's line says over its stop's phase ink (`StopsTone`): red where it failed; otherwise
  * its stop wears its phase ink, also where it waits on the reader (its words say that).
  */
@@ -332,6 +341,16 @@ function standingOf(
           waiting.length === 0
             ? null
             : `After ${listed(waiting.map((need) => quoted(need.title)))}`,
+      };
+    }
+    case "approval": {
+      const yours = row.need === "approve";
+      return {
+        words: yours ? APPROVAL_WORDS.yours : APPROVAL_WORDS.others,
+        tone: "neutral",
+        yours,
+        waiting: yours,
+        fact: row.origin.full === "" ? null : row.origin.full,
       };
     }
     case "queued":

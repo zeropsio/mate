@@ -485,17 +485,20 @@ function personWords(userId: string, context: BoardContext): string {
  */
 export function originOf(task: HqAppTask, context: BoardContext): BoardOrigin {
   const source = task.source;
-  if (source?.kind !== "conversation" && source?.kind !== "board")
+  if (source?.kind !== "conversation" && source?.kind !== "board") {
+    // Who asked, where the source names them (a Discord asker an approver judges).
+    const author = source !== undefined && "author" in source ? source.author : null;
     return {
       kind: source?.kind ?? null,
       words: task.label,
       putBy: null,
       putter: null,
       chat: null,
-      full: task.label,
+      full: author === null ? task.label : `${task.label}, asked by ${author}`,
       url: task.url,
       conversation: null,
     };
+  }
   return putOrigin(source, context);
 }
 
@@ -594,6 +597,8 @@ function stateOf(
     case "done":
     case "failed":
     case "stopped":
+      return word;
+    case "approval":
       return word;
     case "held":
     case "queued":
@@ -1469,11 +1474,12 @@ export const TAKEN_TASK_PRESSES = {
 } as const;
 
 /** A press the reader makes on a task. */
-export type TaskVerb = "drop" | "take" | "review" | "done" | "answer" | "retry";
+export type TaskVerb = "approve" | "drop" | "take" | "review" | "done" | "answer" | "retry";
 
 /**
  * What the reader may do with a task, as its row and its panel offer it: the one press that is
- * their next act (`primary`) — Let its Mate try a failed run again where HQ asks the reader that,
+ * their next act (`primary`) — Accept a task held for approval where HQ asks the reader that (and
+ * beside it in the panel, Dismiss), Let its Mate try a failed run again where HQ asks the reader that,
  * Drop a need that broke, Take, Review its change, Mark done, Answer its Mate — and beside it in
  * the panel, the rest the rules let them: Put back, Mark done, Stop. A write under way offers
  * nothing until it lands.
@@ -1488,13 +1494,18 @@ export function taskVerbs(input: {
   readonly release: boolean;
   readonly done: boolean;
   readonly stop: boolean;
+  /** Dismiss a task held for approval, beside its Accept. */
+  readonly dismiss: boolean;
 } {
   const { row, offer, press } = input;
   if (offer === undefined || press.kind === "working")
-    return { primary: null, release: false, done: false, stop: false };
+    return { primary: null, release: false, done: false, stop: false, dismiss: false };
   const answersOnBoard = row.answer !== undefined && row.question !== null;
-  const primary: TaskVerb | null =
-    row.status === "failed" && row.need === "retry"
+  // Only HQ's ask says who may accept a task from outside the team.
+  const approves = row.status === "approval" && row.need === "approve";
+  const primary: TaskVerb | null = approves
+    ? "approve"
+    : row.status === "failed" && row.need === "retry"
       ? "retry"
       : offer.dropNeed && row.broken.length > 0
         ? "drop"
@@ -1512,6 +1523,7 @@ export function taskVerbs(input: {
     release: offer.release,
     done: offer.done && primary !== "done",
     stop: offer.stop && row.status !== "stopping",
+    dismiss: approves,
   };
 }
 
@@ -1624,6 +1636,8 @@ const UNDER_WAY: Readonly<Partial<Record<TaskSourceWrite["kind"], string>>> = {
   "task-take": "Taking it…",
   "task-release": "Releasing…",
   "task-done": "Marking it done…",
+  "task-approve": "Accepting…",
+  "task-dismiss": "Dismissing…",
   "task-retry": "Asking it to try again…",
 };
 

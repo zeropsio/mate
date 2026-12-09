@@ -62,7 +62,8 @@ type TaskSourceApi = TaskSourceWrites &
     | "slackChannels"
     | "discord"
     | "taskLimits"
-    | "appChannel"
+    | "appSlackChannel"
+    | "appDiscordChannel"
     | "webhooks"
     | "schedules"
     | "appTasks"
@@ -95,6 +96,8 @@ function requestRecordOf(
       change.kind === "task-take" ||
       change.kind === "task-release" ||
       change.kind === "task-done" ||
+      change.kind === "task-approve" ||
+      change.kind === "task-dismiss" ||
       change.kind === "task-retry"
     )
       return {
@@ -148,9 +151,9 @@ export function makeTaskSourceSettings(options: {
         case "hqSnoozes":
           return api.snoozes();
         case "hqAppSlack":
-          return api.appChannel(appId, "slack").then((channel) => ({ channel }));
+          return api.appSlackChannel(appId).then((channel) => ({ channel }));
         case "hqAppDiscord":
-          return api.appChannel(appId, "discord").then((channel) => ({ channel }));
+          return api.appDiscordChannel(appId).then((channel) => ({ channel }));
         case "hqAppWebhooks":
           return api.webhooks(appId).then((list) => list.map(withoutSecret));
         case "hqAppSchedules":
@@ -478,7 +481,15 @@ export function makeTaskSourceSettings(options: {
     key: AppSettingKey,
     change: Extract<
       TaskSourceWrite,
-      { readonly kind: "task-put" | "task-done" | "task-need-drop" | "task-edit" }
+      {
+        readonly kind:
+          | "task-put"
+          | "task-done"
+          | "task-approve"
+          | "task-dismiss"
+          | "task-need-drop"
+          | "task-edit";
+      }
     >,
   ): Promise<HqAppTask | null> => {
     const requestId = await write(key, change);
@@ -546,6 +557,12 @@ export function makeTaskSourceSettings(options: {
     releaseTask: (key: AppSettingKey, taskId: string) =>
       taskAnswer(key, { kind: "task-release", taskId }),
     doneTask: (key: AppSettingKey, taskId: string) => taskWrite(key, { kind: "task-done", taskId }),
+    /** Accepts a task held for approval: the task queued, or `null`. */
+    approveTask: (key: AppSettingKey, taskId: string) =>
+      taskWrite(key, { kind: "task-approve", taskId }),
+    /** Dismisses a task held for approval: the task stopped, or `null`. */
+    dismissTask: (key: AppSettingKey, taskId: string) =>
+      taskWrite(key, { kind: "task-dismiss", taskId }),
     /** Asks a failed standalone task's Mate to try it again: HQ keeps the retry, or refuses it. */
     retryTask: (key: AppSettingKey, taskId: string) => write(key, { kind: "task-retry", taskId }),
     /** Stops a task and returns this stop's receipt. */

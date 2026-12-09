@@ -292,6 +292,10 @@ export interface BoardTaskWrites {
   /** Puts a taken task back on the Board's queue, for another. */
   readonly release: (taskId: string) => Promise<TaskWriteAnswer>;
   readonly done: (taskId: string) => Promise<HqAppTask | null>;
+  /** Accepts a task held for approval onto the queue, on HQ's `approve` ask. */
+  readonly approve: (taskId: string) => Promise<HqAppTask | null>;
+  /** Dismisses a task held for approval: it ends stopped. */
+  readonly dismiss: (taskId: string) => Promise<HqAppTask | null>;
   /** Asks a failed standalone task's Mate to try it again, on HQ's `retry` ask. */
   readonly retry: (taskId: string) => Promise<unknown>;
 }
@@ -313,6 +317,8 @@ export function useBoardTaskWrites(appId: string | null): BoardTaskWrites | null
       take: (taskId, mateProjectId) => host.takeTask(key, taskId, mateProjectId),
       release: (taskId) => host.releaseTask(key, taskId),
       done: (taskId) => host.doneTask(key, taskId),
+      approve: (taskId) => host.approveTask(key, taskId),
+      dismiss: (taskId) => host.dismissTask(key, taskId),
       retry: (taskId) => host.retryTask(key, taskId),
     };
   }, [host, key]);

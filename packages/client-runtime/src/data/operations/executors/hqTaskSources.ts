@@ -18,7 +18,8 @@ export type TaskSourceWrites = Pick<
   | "disconnectSlack"
   | "connectDiscord"
   | "disconnectDiscord"
-  | "setAppChannel"
+  | "setAppSlackChannel"
+  | "setAppDiscordChannel"
   | "stopAppChannel"
   | "makeWebhook"
   | "deleteWebhook"
@@ -34,6 +35,8 @@ export type TaskSourceWrites = Pick<
   | "takeAppTask"
   | "releaseAppTask"
   | "doneAppTask"
+  | "approveAppTask"
+  | "dismissAppTask"
   | "retryAppTask"
   | "messageAppTask"
   | "githubManifest"
@@ -107,6 +110,9 @@ function boardRefusal(cause: HqError, write: TaskSourceWrite["kind"]): string | 
       : "This Mate is no longer in the project, so it cannot put work on its Board.";
   if (cause.reason === "need_not_found") return "That task no longer waits for it.";
   if (cause.reason === "task_not_held") return "This task waits for no other task now.";
+  if (cause.reason === "task_not_awaiting") return "This task no longer waits for approval.";
+  if (cause.reason === "not_owner_or_admin")
+    return "Only an owner or admin accepts or dismisses a task from outside the team.";
   if (cause.reason === "not_need_dropper")
     return "Only the person who put this task on the Board, or an owner or admin, drops what it waits for.";
   // The permission's own words (`hq/refusals`), before a conflict's general ones.
@@ -210,7 +216,12 @@ export function makeTaskSourceExecutor(options: {
             case "discord-disconnect":
               return api.disconnectDiscord();
             case "channel":
-              return api.setAppChannel(appId, write.source, { channelId: write.channelId });
+              return write.source === "slack"
+                ? api.setAppSlackChannel(appId, { channelId: write.channelId })
+                : api.setAppDiscordChannel(appId, {
+                    channelId: write.channelId,
+                    ...(write.approval === undefined ? {} : { approval: write.approval }),
+                  });
             case "channel-stop":
               return api.stopAppChannel(appId, write.source);
             case "webhook-make":
@@ -302,6 +313,14 @@ export function makeTaskSourceExecutor(options: {
               return api.doneAppTask(appId, write.taskId).then((task) => {
                 options.answeredTask(requestId, task);
               });
+            case "task-approve":
+              return api.approveAppTask(appId, write.taskId).then((task) => {
+                options.answeredTask(requestId, task);
+              });
+            case "task-dismiss":
+              return api.dismissAppTask(appId, write.taskId).then((task) => {
+                options.answeredTask(requestId, task);
+              });
             case "task-retry":
               return api.retryAppTask(appId, write.taskId);
             case "task-message":
@@ -351,6 +370,8 @@ export function makeTaskSourceExecutor(options: {
                           write.kind === "task-take" ||
                           write.kind === "task-release" ||
                           write.kind === "task-done" ||
+                          write.kind === "task-approve" ||
+                          write.kind === "task-dismiss" ||
                           write.kind === "task-retry" ||
                           write.kind === "task-message"
                         ? boardRefusal(cause, write.kind)

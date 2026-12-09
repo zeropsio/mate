@@ -25,7 +25,7 @@ import {
 import { poolMateMark, type RowPress } from "./projectAutomation/projectAutomation.logic.ts";
 import { takeMenu } from "./projectAutomation/takeMenu.logic.ts";
 import type { TakeCrew } from "../../zerops/crew/useBoardCrewGive.ts";
-import { sheetFacts, taskLife } from "./board/taskLife.logic.ts";
+import { APPROVAL_WORDS, sheetFacts, taskLife } from "./board/taskLife.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
 import { taskBeside } from "./board/boardAsk.logic.ts";
 import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
@@ -1047,6 +1047,65 @@ it("MN499: A failed task that made no change offers its putter Let its Mate try 
     retrying: primary(asked, { kind: "working", words: "Asking it to try again…" }),
     pending: primary(new Map(), { kind: "idle" }),
   }).toEqual({ asked: "retry", retrying: null, pending: null });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const approves = row.status === "approval" && row.need === "approve"; → const approves = row.status === "approval";
+it("MN+1: A task from outside the team held for approval stands in Backlog and, to a reader HQ asks to approve it, reads Waits on you to approve with Accept in its row and Dismiss beside it in its panel; to anyone else it reads Waits for approval with no press; breaks: a developer is offered an Accept HQ refuses, or an Owner never sees the outsider's task waiting on them", () => {
+  const offer = {
+    takeInto: [],
+    release: false,
+    done: false,
+    stop: false,
+    dropNeed: false,
+    words: "none" as const,
+  };
+  const held = task({
+    id: "9",
+    state: "approval",
+    label: "#help on Discord",
+    source: {
+      kind: "discord-thread",
+      server: "Shop",
+      channel: "help",
+      url: "https://discord.com/channels/1/2/3",
+      title: "Task 9",
+      author: "Wren",
+    },
+  });
+  const seen = (asks: BoardContext["asks"]) => {
+    const { lanes } = boardOf([held], NOW, { appId: "shop", asks });
+    const row = lanes.queued.find((each) => each.id === held.id);
+    if (row === undefined) throw new Error("Missing held task in Backlog");
+    const { primary, dismiss } = taskVerbs({ row, offer, press: { kind: "idle" } });
+    const life = taskLife({ proposal: null, row, holder: null, mood: null });
+    // The approver judges who asked: the source's author stands in its fact.
+    return {
+      primary,
+      dismiss,
+      words: life.words,
+      yours: life.yours,
+      asker: life.fact?.includes("Wren"),
+    };
+  };
+  expect({
+    owner: seen(new Map([["t:9", { kind: "approve" as const, since: NOW_ISO }]])),
+    developer: seen(new Map()),
+  }).toEqual({
+    owner: {
+      primary: "approve",
+      dismiss: true,
+      words: APPROVAL_WORDS.yours,
+      yours: true,
+      asker: true,
+    },
+    developer: {
+      primary: null,
+      dismiss: false,
+      words: APPROVAL_WORDS.others,
+      yours: false,
+      asker: true,
+    },
+  });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardHead.logic.ts | current === undefined → true
