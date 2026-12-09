@@ -31,11 +31,9 @@ import {
   type VcsStatusResult,
   type WorktreeSubmodules,
 } from "@t3tools/contracts";
-import {
-  makeGitVcsDriverCore,
-  PATCH_RENDER_PREFIX_ARGS,
-  splitNullSeparatedGitStdoutPaths,
-} from "./GitVcsDriverCore.ts";
+import { makeGitVcsDriverCore } from "./GitVcsDriverCore.ts";
+import { PATCH_RENDER_PREFIX_ARGS } from "./gitDriverLimits.ts";
+import { splitNullSeparatedGitStdoutPaths } from "./gitOutputParsing.ts";
 import * as VcsDriver from "./VcsDriver.ts";
 import * as VcsProcess from "./VcsProcess.ts";
 import { zeropsPolicy } from "../zerops/ZeropsPolicy.ts";
