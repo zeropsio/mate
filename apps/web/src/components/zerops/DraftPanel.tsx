@@ -141,9 +141,7 @@ function DraftPanel({
     number: surface.number,
   });
   if (pull === undefined) return <DraftPaneView change={token} face={unheldDraftFace(read)} />;
-  return (
-<LoadedDraft addresses={addresses} pull={pull} surface={surface} token={token} />
-  );
+  return <LoadedDraft addresses={addresses} pull={pull} surface={surface} token={token} />;
 }
 
 /** Kept mounted across tab switches, so a draft and its in-flight opening remain one pane. */
