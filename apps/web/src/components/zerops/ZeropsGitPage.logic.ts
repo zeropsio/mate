@@ -31,12 +31,6 @@ export function repositoryWhere(facts: GitRepositoryFacts | undefined): string |
   return `${facts.remote == null ? "Follows " : ""}${hostWords(address)} ${path}`;
 }
 
-/** The page of the remote or followed repository on its host, where HQ has named one. */
-export function repositoryHref(facts: GitRepositoryFacts | undefined): string | undefined {
-  const address = facts?.remote?.url ?? facts?.follows;
-  return address === undefined ? undefined : remoteDestination(address).href;
-}
-
 /** One application, as the page asks about it. */
 export interface GitPageApp {
   readonly appId: string;

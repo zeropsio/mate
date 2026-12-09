@@ -36,6 +36,16 @@ export function remoteDestination(url: string): { readonly label: string; readon
   };
 }
 
+/** The page of a repository's remote, else of what it follows, on its host; none while in Mate alone. */
+export function remotePageOf(
+  repo:
+    | { readonly remote?: { readonly url: string } | null; readonly follows?: string }
+    | undefined,
+): string | undefined {
+  const address = repo?.remote?.url ?? repo?.follows;
+  return address === undefined ? undefined : remoteDestination(address).href;
+}
+
 /**
  * The org app a remote goes through, by its GitHub app id; `null` for a token or an app HQ no
  * longer holds.
