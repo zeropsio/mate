@@ -128,13 +128,16 @@ export default defineFlow(states, {
   view: ChangeCardView,
   frame: "conversation",
   states: {
-    ready: { process: ready },
+    ready: { process: ready, facts: facts({ opens: "dev" }) },
     "ready-no-merge": {
       process: { ...ready, accepts: [{ act: "accept-draft", label: "Accept" }] },
     },
     "ready-long-name": { process: { ...ready, mate: { ...lark, name: "Bartholomew-Maximilian" } } },
     "crew-draft": { process: { ...ready, crew } },
-    "changed-after-accept": { process: { ...ready, changedSinceAccept: { by: dana } } },
+    "changed-after-accept": {
+      process: { ...ready, changedSinceAccept: { by: dana } },
+      facts: facts({ opens: "dev" }),
+    },
     includes: { process: { ...ready, includes: [OTHER] } },
     changing: {
       process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
@@ -155,7 +158,7 @@ export default defineFlow(states, {
         ],
       },
     },
-    checked: { process: checked },
+    checked: { process: checked, facts: facts({ opens: "preview" }) },
     "built-on": {
       process: {
         ...checked,

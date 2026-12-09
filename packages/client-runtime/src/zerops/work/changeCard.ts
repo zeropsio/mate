@@ -106,6 +106,11 @@ export interface ChangeCardFacts {
   readonly app: string;
   /** The application has a Production; unknown before its Draft. */
   readonly production: boolean | undefined;
+  /**
+   * Where its one Open goes (`changeOpen`): its Draft's dev version before Accept, its Preview
+   * after; absent where neither serves it.
+   */
+  readonly opens?: "dev" | "preview" | undefined;
 }
 
 const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>
@@ -176,6 +181,9 @@ export const CHANGE_CARD_WORDS = {
   tipAcceptMerge: "Checks it, then adds it to the code by itself",
   tipMerge: "Adds it to the code; your users get it with the next release",
   tipAsk: (number: number) => `Aims your next message at #${String(number)}`,
+  openIt: "Open",
+  tipOpenDev: (mate: string) => `Opens the Draft as ${mate} left it, beside the chat`,
+  tipOpenPreview: "Opens the version you accepted, built as it will run, beside the chat",
   /** The ▾ beside the main Accept, and the head of its list. */
   howFar: (number: number) => `How far #${String(number)} goes`,
   /** Its rule stopped its automatic Accept: no failure, the Accepts stay the reader's. */
@@ -453,12 +461,35 @@ export function changeCard(
         return base;
     }
   })();
-  const rowPress = model.presses.find((press) => press.look === "primary");
+  // Its one Open until it is merged, after what moves it and before what asks its Mate.
+  const presses =
+    facts.opens === undefined || at >= 2
+      ? model.presses
+      : withOpen(model.presses, facts.opens, mate);
+  const rowPress = presses.find((press) => press.look === "primary");
   return {
     ...model,
+    presses,
     ...(rowPress === undefined ? {} : { rowPress }),
-    tips: phaseTips(process, at, facts, model.presses),
+    tips: phaseTips(process, at, facts, presses),
   };
+}
+
+function withOpen(
+  presses: ReadonlyArray<ChangeCardPress>,
+  opens: "dev" | "preview",
+  mate: string,
+): ReadonlyArray<ChangeCardPress> {
+  const open: ChangeCardPress = {
+    act: "open-change",
+    label: CHANGE_CARD_WORDS.openIt,
+    look: "secondary",
+    tip: opens === "dev" ? CHANGE_CARD_WORDS.tipOpenDev(mate) : CHANGE_CARD_WORDS.tipOpenPreview,
+  };
+  const quiet = presses.findIndex((press) => press.look === "quiet");
+  return quiet === -1
+    ? [...presses, open]
+    : [...presses.slice(0, quiet), open, ...presses.slice(quiet)];
 }
 
 /**

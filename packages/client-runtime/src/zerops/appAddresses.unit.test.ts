@@ -377,6 +377,7 @@ it("ZV434: A first version offers its Draft site only while it is offered, and n
     draft: expect.objectContaining({ host: draftHost }),
     preview: undefined,
     live: undefined,
+    open: { slot: "dev", address: expect.objectContaining({ host: draftHost }) },
   });
 
   const refused = addresses.map((address) => ({
@@ -388,6 +389,7 @@ it("ZV434: A first version offers its Draft site only while it is offered, and n
     draft: undefined,
     preview: undefined,
     live: undefined,
+    open: undefined,
   });
 });
 

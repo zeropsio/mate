@@ -294,7 +294,8 @@ export function changeSheetVerdict(
       };
     });
   const notice = changeNoticeWords(look.row?.notice, mateName);
-  const { draft: draftSite, live } = reviewAddresses(addresses, change, look);
+  // Its one Open, as its card's: the Draft's dev version before Accept, its Preview after.
+  const { open } = reviewAddresses(addresses, change, look);
   const sheet = (words: Omit<ReviewSheetWords, "title">, offeredBases = basePresses) => ({
     ...words,
     title,
@@ -312,8 +313,7 @@ export function changeSheetVerdict(
     writes,
     reconnect: reconnect === "reconnect" ? githubConnectLocation(change.appId, repo) : undefined,
     firstAccept,
-    draftSite,
-    live,
+    open,
     chatWorking: firstAccept === undefined ? undefined : readerWords.chatWorking,
   });
   const acceptedAt = change.acceptedVersion?.acceptedAt;

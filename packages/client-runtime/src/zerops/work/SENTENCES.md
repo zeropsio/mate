@@ -1,4 +1,4 @@
-next: WSA171
+next: WSA172
 
 - WSA144 — A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
@@ -121,3 +121,4 @@ next: WSA171
 - WSA164 — A change's token, which its reply's #N, its Draft's link, its card and its side-panel tab all wear, stands at the stop HQ's Work state lights, failed where HQ's Work lists a failure, and with no title and no stop lit before HQ answers; breaks: a reply's #N wears In progress ink while its check has failed, or names "Change #2" beside its own #2
 - WSA168 — A live change's step offers Open its site only where its host can open that site; breaks: the step shows Open its site and pressing it does nothing
 - WSA170 — A Draft whose check failed reads that its Mate is fixing it, its face at work and no press, while its Mate pushes to it again, whether or not it took the notice; breaks: the card says its Mate knows and is on it, or offers to ask it for the fix, while it is already pushing the fix
+- WSA171 — A change's card offers one Open until it is merged, after the press that moves it and before asking its Mate: its Draft's dev version while it waits for an Accept, its accepted version's Preview after; breaks: a card offers the Draft and its Preview side by side, or Open on a merged change
