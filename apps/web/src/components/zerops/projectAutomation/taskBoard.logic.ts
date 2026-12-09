@@ -888,7 +888,8 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  *
  * Live holds every change HQ's Work answers live. With a version picked (`version`), it holds what
  * HQ says that release brought live (`stands.since`), whole: its changes and the tasks they came
- * from; one that brought none the Board lists says so.
+ * from; one that brought none the Board lists says so. `brought` counts, by version, the rows Live
+ * holds with that version picked, for the picker to show beside each.
  */
 export function boardLanes(
   read: BoardView["read"],
@@ -963,6 +964,7 @@ export function boardLanes(
       },
     ];
   });
+  const brought = new Map<string, number>();
   const listed = LANES.flatMap((lane) => {
     const tasks = taskItems.filter((row) => row.lane === lane.id);
     const landed = merged.filter((change) => change.lane === lane.id);
@@ -974,8 +976,12 @@ export function boardLanes(
             .map(({ item }) => item);
     const changes = lane.id === "progress" ? progress : lane.id === "review" ? review : [];
     const picked = lane.id === "live" && version !== "reading" ? version : undefined;
-    const items = [...changes, ...tasksInLane].filter(
-      (item) => picked === undefined || broughtLiveBy(picked, item, since),
+    const all = [...changes, ...tasksInLane];
+    if (lane.id === "live")
+      for (const item of all)
+        for (const tag of broughtLiveBy(item, since)) brought.set(tag, (brought.get(tag) ?? 0) + 1);
+    const items = all.filter(
+      (item) => picked === undefined || broughtLiveBy(item, since).has(picked.tag),
     );
     if (!known) {
       const placeholders =
@@ -1052,7 +1058,7 @@ export function boardLanes(
       },
     ];
   });
-  return { lanes: listed, known };
+  return { lanes: listed, known, brought: brought as ReadonlyMap<string, number> };
 }
 
 /**
@@ -1085,20 +1091,19 @@ export function livePick(
 }
 
 /**
- * Whether `item` went live with the picked version, by HQ's Work answer (`stands.since`): its
- * change did (`since` by `lineChangeKey`), or its task's own Work did, or one of its changes the
- * Board lists did. A change HQ attributes to no release runs on Production under no version.
+ * The versions `item` went live with, by HQ's Work answer (`stands.since`): its change's
+ * (`since` by `lineChangeKey`), or its task's own Work's and those of its changes the Board lists.
+ * A change HQ attributes to no release runs on Production under no version.
  */
 function broughtLiveBy(
-  version: PickedVersion,
   item: BoardItem,
   since: ReadonlyMap<string, string | null>,
-): boolean {
-  if (item.kind === "change") return since.get(item.key) === version.tag;
-  return (
-    item.row.liveSince === version.tag ||
-    (item.row.changeKeys ?? []).some((key) => since.get(key) === version.tag)
-  );
+): ReadonlySet<string> {
+  const tags =
+    item.kind === "change"
+      ? [since.get(item.key)]
+      : [item.row.liveSince, ...(item.row.changeKeys ?? []).map((key) => since.get(key))];
+  return new Set(tags.filter((tag): tag is string => typeof tag === "string"));
 }
 
 /** A task's own mark, where no face carries its state. */

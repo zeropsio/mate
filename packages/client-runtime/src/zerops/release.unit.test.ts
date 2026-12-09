@@ -61,34 +61,18 @@ it("ZV145: A release row compares full commits, never short ones, names every fa
 });
 
 // witness: packages/client-runtime/src/zerops/release.ts |   return ran.slice(Math.max(0, live)).map((release) => { →   return ran.map((release) => {
-it("ZV534: The Board's Live lane offers the version production runs and every release before it, newest first, each with the changes it carried and production's marked, leaving out a release newer than production's, one HQ refused and one whose deploy failed; where nothing says which runs, every release that ran is offered; breaks: the reader picks a release that never reached production and reads its changes as live", () => {
+it("ZV534: The Board's Live lane offers the version production runs and every release before it, newest first, production's marked, leaving out a release newer than production's, one HQ refused and one whose deploy failed; where nothing says which runs, every release that ran is offered; breaks: the reader picks a release that never reached production and reads its changes as live", () => {
   const at = "2026-11-01T08:00:00Z";
-  const carried = (...numbers: ReadonlyArray<number>) => ({
-    ranges: [],
-    changes: numbers.map((number) => ({ repo: "shop", number, title: `#${String(number)}` })),
-    commitCount: numbers.length,
-    outsideCommitCount: 0,
-  });
   const releases = [
-    { tag: "v0.5.0", verdict: "approved", standing: undefined, taggedAt: at, history: carried(73) },
+    { tag: "v0.5.0", verdict: "approved", standing: undefined, taggedAt: at },
     { tag: "v0.4.3", verdict: "refused", standing: undefined, taggedAt: at },
-    {
-      tag: "v0.4.2",
-      verdict: "approved",
-      standing: "live",
-      taggedAt: at,
-      history: carried(70, 71),
-    },
+    { tag: "v0.4.2", verdict: "approved", standing: "live", taggedAt: at },
     { tag: "v0.4.1", verdict: "approved", standing: "deploy-failed", taggedAt: at },
-    { tag: "v0.4.0", verdict: "approved", standing: undefined, taggedAt: at, history: carried(60) },
+    { tag: "v0.4.0", verdict: "approved", standing: undefined, taggedAt: at },
     { tag: "v0.3.9", verdict: "approved", standing: undefined, taggedAt: at },
   ] as const;
   const offered = (rows: Parameters<typeof liveVersions>[0]) =>
-    liveVersions(rows, Date.parse(at)).map(({ tag, live, carried }) => [
-      tag,
-      live,
-      carried?.map(({ number }) => number),
-    ]);
+    liveVersions(rows, Date.parse(at)).map(({ tag, live }) => [tag, live]);
   expect({
     known: offered(releases),
     unknown: offered(
@@ -99,15 +83,15 @@ it("ZV534: The Board's Live lane offers the version production runs and every re
     ),
   }).toEqual({
     known: [
-      ["v0.4.2", true, [70, 71]],
-      ["v0.4.0", false, [60]],
-      ["v0.3.9", false, undefined],
+      ["v0.4.2", true],
+      ["v0.4.0", false],
+      ["v0.3.9", false],
     ],
     unknown: [
-      ["v0.5.0", false, [73]],
-      ["v0.4.2", false, [70, 71]],
-      ["v0.4.0", false, [60]],
-      ["v0.3.9", false, undefined],
+      ["v0.5.0", false],
+      ["v0.4.2", false],
+      ["v0.4.0", false],
+      ["v0.3.9", false],
     ],
   });
 });

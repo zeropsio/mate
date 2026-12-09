@@ -433,7 +433,7 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
   expect(board.lanes.review.map((row) => row.id)).toEqual(["layout-task", "other-repo"]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const items = [...changes, ...tasksInLane].filter( → const items = [...tasksInLane, ...changes].filter(
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const all = [...changes, ...tasksInLane]; → const all = [...tasksInLane, ...changes];
 it("MN337: Drafts lead the progress lane and accepted changes lead the review lane newest first", () => {
   const sections = read(literals.legend);
   const task = {
@@ -538,7 +538,7 @@ it("MN299: The Board's open lanes hold only the open changes HQ's Work lists, so
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return tag !== null && versions.some((each) => each.tag === tag) ? { tag } : undefined; → return versions.find((each) => each.tag === tag) ?? versions[0];
-it("MN+1: A change on Production with no release attribution is listed under Live: Live holds every change HQ's Work answers live until the reader picks a version, and a picked version holds the changes HQ says it brought live; breaks: a Board whose live release has no recorded history shows only that nothing is known of what it carried and none of the changes running on Production", () => {
+it("MN550: A change on Production with no release attribution is listed under Live: Live holds every change HQ's Work answers live until the reader picks a version, and a picked version holds the changes HQ says it brought live; breaks: a Board whose live release has no recorded history shows only that nothing is known of what it carried and none of the changes running on Production", () => {
   const [, change] = literals.author;
   const mergedAt = "2026-12-01T10:00:00Z";
   const live = (number: number, since: string | null) => ({
@@ -566,8 +566,8 @@ it("MN+1: A change on Production with no release attribution is listed under Liv
   expect(liveLane("v0.1.29")).toEqual([{ keys: [`${change.repo}#12`], note: undefined }]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | item.row.liveSince === version.tag || → false ||
-it("MN+2: A live task whose change the Board does not list goes with the version its own Work says brought it live: a picked version holds the tasks HQ's Work on the task attributes to it; breaks: picking v0.4.2 over a Live lane of tasks says nothing on the Board went live with v0.4.2 although those tasks did", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | : [item.row.liveSince, ...(item.row.changeKeys ?? []).map((key) => since.get(key))]; → : [...(item.row.changeKeys ?? []).map((key) => since.get(key))];
+it("MN551: A live task whose change the Board does not list goes with the version its own Work says brought it live: a picked version holds the tasks HQ's Work on the task attributes to it; breaks: picking v0.4.2 over a Live lane of tasks says nothing on the Board went live with v0.4.2 although those tasks did", () => {
   const mergedAt = "2026-12-01T10:00:00Z";
   const live = (id: string, number: number, since: string | null): HqAppTask => ({
     ...boardStageEvidence.stageTask,
@@ -599,6 +599,45 @@ it("MN+2: A live task whose change the Board does not list goes with the version
   expect(liveLane(null)).toEqual([{ keys: ["70", "69", "68"], note: undefined }]);
   expect(liveLane("v0.4.2")).toEqual([{ keys: ["70"], note: undefined }]);
   expect(liveLane("v0.4.1")).toEqual([{ keys: ["69"], note: undefined }]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | for (const tag of broughtLiveBy(item, since)) brought.set(tag, (brought.get(tag) ?? 0) + 1); → for (const tag of broughtLiveBy(item, since)) brought.set(tag, 1);
+it("MN552: Each version Live offers counts the rows Live holds once it is picked, by the same Work answer (`stands.since`) the pick reads; breaks: a version's count says 5 and picking it says nothing on the Board went live with it", () => {
+  const [, change] = literals.author;
+  const mergedAt = "2026-12-01T10:00:00Z";
+  const live = (number: number, since: string | null) => ({
+    ...flowChange({ ...change, number, mergedAt, state: "merged" as const }, "https://hq.example"),
+    work: {
+      key: `c:${change.repo}:${String(number)}`,
+      title: "Work title",
+      state: "live" as const,
+      stands: { stage: true, release: null, reason: null, liveIn: "v0.1.31", since },
+    },
+  });
+  const sections = overviewSections({
+    changes: [live(37, null), live(13, "v0.1.30"), live(12, "v0.1.30"), live(11, "v0.1.29")],
+    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+  });
+  const board = { state: "known", board: boardOf([], 0, {}) } as const;
+  const versions = [{ tag: "v0.1.31" }, { tag: "v0.1.30" }, { tag: "v0.1.29" }];
+  const read = (tag: string | null) =>
+    boardLanes(
+      board,
+      sections,
+      new Set(),
+      Date.parse(mergedAt),
+      undefined,
+      livePick(versions, tag),
+    );
+  const counts = Object.fromEntries(read(null).brought);
+  const held = Object.fromEntries(
+    versions.map(({ tag }) => [
+      tag,
+      read(tag).lanes.find(({ id }) => id === "live")?.items.length ?? 0,
+    ]),
+  );
+  expect(counts).toEqual({ "v0.1.30": 2, "v0.1.29": 1 });
+  expect(held).toEqual({ "v0.1.31": 0, ...counts });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | (repositories.get(row.pull.number)?.size ?? 0) > 1 → (repositories.get(row.pull.number)?.size ?? 0) > 2

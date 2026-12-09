@@ -1006,15 +1006,17 @@ const ALL_VERSIONS = "All versions";
 
 /**
  * Live's version, beside its count: the one whose changes the lane holds, else all of them,
- * opening every version production ran, newest first, each with how many changes it carried;
- * production's own is marked, and each says when it was released on hover.
+ * opening every version production ran, newest first, each with how many rows Live holds once it
+ * is picked (`brought`); production's own is marked, and each says when it was released on hover.
  */
 function LiveVersionPicker({
   versions,
+  brought,
   picked,
   onPick,
 }: {
   readonly versions: ReadonlyArray<LiveVersion>;
+  readonly brought: ReadonlyMap<string, number>;
   /** `null`: none picked, Live holds every change that is live. */
   readonly picked: string | null;
   readonly onPick: (tag: string | null) => void;
@@ -1055,9 +1057,9 @@ function LiveVersionPicker({
                     <span aria-hidden="true" className="size-2" />
                   )}
                   <span className="min-w-0 flex-1">{version.tag}</span>
-                  {version.carried === undefined ? null : (
-                    <Badge count>{version.carried.length}</Badge>
-                  )}
+                  {brought.has(version.tag) ? (
+                    <Badge count>{brought.get(version.tag)}</Badge>
+                  ) : null}
                 </span>
               </TooltipTrigger>
               <TooltipPopup side="right">{version.when}</TooltipPopup>
@@ -1181,7 +1183,7 @@ export function BoardLanes({
   const [pickedTag, setPickedTag] = useState<string | null>(null);
   const versions = board.versions === "reading" ? NO_VERSIONS : (board.versions ?? NO_VERSIONS);
   const version = useMemo(() => livePick(versions, pickedTag), [versions, pickedTag]);
-  const { lanes, known } = boardLanes(
+  const { lanes, known, brought } = boardLanes(
     read,
     changes?.sections,
     opened,
@@ -1295,6 +1297,7 @@ export function BoardLanes({
                   <ReleaseOfferPress offer={board.release} />
                 ) : lane.id === "live" && versions.length > 0 ? (
                   <LiveVersionPicker
+                    brought={brought}
                     onPick={setPickedTag}
                     picked={version?.tag ?? null}
                     versions={versions}

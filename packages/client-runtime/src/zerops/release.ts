@@ -571,13 +571,6 @@ export interface LiveVersion {
   readonly tag: string;
   /** Production runs it now. */
   readonly live: boolean;
-  /**
-   * The changes it carried, by repository, number and title, where HQ recorded them
-   * (`Release.history`); `undefined` for a release from before HQ kept them.
-   */
-  readonly carried:
-    | ReadonlyArray<{ readonly repo: string; readonly number: number; readonly title: string }>
-    | undefined;
   /** When it was released, in words (`taggedAt`, the one time HQ keeps): its tooltip. */
   readonly when: string;
   /** When it was released (`taggedAt`). */
@@ -586,14 +579,12 @@ export interface LiveVersion {
 
 /**
  * The versions the Board's Live lane offers, newest first: the one production runs and every
- * approved release before it, each with what it carried and when it was released. A release newer
+ * approved release before it, each with when it was released. A release newer
  * than production's is on its way, not live, and one HQ refused or whose deploy failed never
  * ran there: none of them is offered. Where nothing says which one production runs, every approved release is.
  */
 export function liveVersions(
-  releases: ReadonlyArray<
-    Pick<FlowReleaseRow, "tag" | "verdict" | "standing" | "taggedAt" | "history">
-  >,
+  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "verdict" | "standing" | "taggedAt">>,
   nowMs: number,
 ): ReadonlyArray<LiveVersion> {
   const ran = releases.filter(
@@ -607,7 +598,6 @@ export function liveVersions(
     return {
       tag: release.tag,
       live: runs,
-      carried: release.history?.changes.map(({ repo, number, title }) => ({ repo, number, title })),
       when: runs ? `Production runs it, ${released}` : `R${released.slice(1)}`,
       at: release.taggedAt,
     };

@@ -87,8 +87,9 @@ export interface BoardView {
    */
   readonly release?: ReleaseOffer | undefined;
   /**
-   * The versions Live offers to pick, newest first (`liveVersions`); Live holds what HQ says the picked
-   * one brought live, and every live change while none is picked. Absent: no release is known, or the view offers none (the
+   * The versions Live offers to pick, newest first (`liveVersions`); Live holds what HQ says the
+   * picked one brought live, and every live change while none is picked. Absent: no release is
+   * known, or the view offers none (the
    * project page's short Board), and Live holds the week's like Merged. `"reading"`: HQ has not
    * said the application yet, so neither what production runs, what goes next, nor where its work
    * ends is known, and the Board stands read only once it has (`boardRead`).

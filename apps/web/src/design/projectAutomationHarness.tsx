@@ -957,8 +957,6 @@ const releaseStandings = (released: boolean) =>
       ? { 69: "live", 70: "live", 71: "live", 72: "live" }
       : { 69: "live", 70: "waiting", 71: "waiting", 72: "waiting" },
   );
-const changes = (...numbers: ReadonlyArray<number>) =>
-  numbers.map((number) => ({ repo: "shop", number, title: `#${String(number)}` }));
 /** The versions production ran, newest first, as `liveVersions` reads them from the release history. */
 const releaseVersions = (released: boolean): ReadonlyArray<LiveVersion> => [
   ...(released
@@ -966,7 +964,6 @@ const releaseVersions = (released: boolean): ReadonlyArray<LiveVersion> => [
         {
           tag: "v0.4.2",
           live: true,
-          carried: changes(70, 71, 72),
           when: "Production runs it, released an hour ago",
           at: "2026-12-03T10:00:00Z",
         },
@@ -975,14 +972,12 @@ const releaseVersions = (released: boolean): ReadonlyArray<LiveVersion> => [
   {
     tag: "v0.4.1",
     live: !released,
-    carried: changes(69),
     when: released ? "Released 2 days ago" : "Production runs it, released 2 days ago",
     at: "2026-12-01T10:00:00Z",
   },
   {
     tag: "v0.4.0",
     live: false,
-    carried: changes(60, 61, 62, 63),
     when: "Released 5 days ago",
     at: "2026-11-28T10:00:00Z",
   },
@@ -2270,21 +2265,18 @@ const loadVersions: ReadonlyArray<LiveVersion> = [
   {
     tag: "v0.4.1",
     live: true,
-    carried: changes(72, 73, 74, 75),
     when: "Production runs it, released a day ago",
     at: ago(DAY),
   },
   {
     tag: "v0.4.0",
     live: false,
-    carried: changes(66, 67, 68, 69, 70, 71),
     when: "Released 3 days ago",
     at: ago(3 * DAY),
   },
   {
     tag: "v0.3.9",
     live: false,
-    carried: changes(60, 61, 62, 63, 64, 65),
     when: "Released 5 days ago",
     at: ago(5 * DAY),
   },
@@ -2631,7 +2623,7 @@ const PAGE_STATES: ReadonlyArray<{
   {
     id: "page-versions",
     title:
-      "Live's version pressed: All versions, then the versions production ran, newest first, each with its count, production's marked",
+      "Live's version pressed: All versions, then the versions production ran, newest first, each with how many it brought live, production's marked",
     view: (
       <OpenVersions>
         <BoardPageAt open={null} view={releaseBoard(true)} />
