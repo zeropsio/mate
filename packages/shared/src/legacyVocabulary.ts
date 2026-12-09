@@ -43,7 +43,7 @@ export const LEGACY_VOCABULARY_PATTERNS = [
   },
   { name: "recipe", pattern: /\brecipes?\b/iu, say: "setup, or setup files" },
   { name: "import files", pattern: /\bimport files?\b/iu, say: "setup files" },
-  { name: "zcp", pattern: /\bzcp\b/iu, say: "Zerops Control Plane" },
+  { name: "zcp", pattern: /\bzcp\b/iu, say: "Mate computer" },
   {
     name: "sign in an agent",
     pattern: /\bsign in (?:a|an|the|your) (?:coding )?agents?\b/iu,

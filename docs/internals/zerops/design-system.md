@@ -8,14 +8,20 @@ Shared principles and words for every client surface. Domain meanings live in [t
 - A list has an explicit order. Background arrivals do not rearrange the order the person chose.
 - Related words share a text edge; related actions share an end edge.
 - Say a state once in a row. Its mark and words belong together.
+- Space goes to what matters: nothing shows twice on a screen, nothing shows where it cannot work,
+  and what matters less recedes; the layout follows the visual hierarchy (d_7ea75c07).
 - Draw a fact before writing it: who is a face or an avatar, how much a `Meter` with its figures,
   where work stands its place on its line, what is going on its mark's tone and motion. Words stay
   for what cannot be drawn: a name, a title, someone's own words, a cause, a press's label, the one
   word of a state beside its mark.
 - A row does not string facts together with separators. A fact with no mark or seat of its own on
   the row waits in its tooltip or in the view the row opens.
-- The interface does not explain itself in sentences. A control's label says what it does; anything
-  more is its tooltip. An empty place says what goes there and offers the press that fills it.
+- The interface does not explain itself in sentences. A press says by its own name what it does;
+  one line saying what follows stands beside it only where the name cannot carry it (d_19188bbf),
+  and anything more is its tooltip. An empty place says what goes there and offers the press that
+  fills it.
+- Help sits on a press or in its tooltip, or the design needs none: no first-time hint, no mode and
+  no record of what a person has done or seen (d_c20c1863).
 - A tooltip says where its press leads or what it does, or its key; never the press's label again
   (`t3code/no-tooltip-repeat`). A press whose label says it all has none. Words cut or folded away
   where they stand are said whole by `TooltipWhole`, only while they are.
@@ -79,7 +85,9 @@ One word for each thing:
 - **#N** — a change's number, from its first Draft through Live wherever one change is named (`showsWorkNumber`);
   Production names its release's version and lists the #N it carries ([primer](primer.md#task-and-change-vocabulary)).
 - **Needs you** — the one name of what blocks the person: asks, and a release they pressed that failed. An offer
-  (a ready release, a merge another merger may do) is never in it.
+  (a ready release, a merge another merger may do) is never in it: a release that is only possible is a press on
+  Merged and a quiet tag in the menu, never counted as waiting, and a failed release asks whoever pressed it
+  (d_bd08dfe7).
 - **Accept** is the one yes, for a plan, a piece and a Draft; **Ask {maker} to change it** the one not-yet;
   **Open its site** the one look. **Open the Draft's site** shows the Draft's address in the side panel's
   browser. **Drop** lives in the work's ··· menu.
@@ -119,7 +127,8 @@ One word for each thing:
 - **Put it on your domain** — the first own domain, everywhere it is offered; **Manage addresses** once
   there is one.
 - **page** — what the side panel opens; never surface.
-- **Zerops Control Plane** — never zcp.
+- **Mate computer** — a Mate's zcp service, led by the Mate logo; its hostname `zcp` and Zerops Control Plane
+  stand only as a quiet addition or in its tooltip (d_899b1717).
 
 Source words and the product words that replace them:
 
@@ -137,7 +146,7 @@ Source words and the product words that replace them:
 - worktree, Local checkout, lane → **its own copy of {Mate}'s code**
 - T3 Connect, Tailscale, T3 Code → **omit**
 - Open in editor → **Cloud IDE**
-- zcp → **Zerops Control Plane**
+- zcp, Zerops Control Plane (a Mate's service, as its name) → **Mate computer**
 - project-level variables → **Shared vault**, "accessible to every app"; an app's own → **{app} vault**, "only {app} can read";
   the apps' own vaults together, under the shared one → **Each app's own**; the variables of a Mate's own computer →
   **{Mate}'s vault**, "only {Mate} can read", a name never said of Shared or of an app's vault
@@ -498,3 +507,27 @@ shows the change the moment it lands.
   too; never beside product code.
 - **Check the look at its key state's address** in the light appearance before landing and repeat it
   in the dark appearance only when the change touches a colour, a token or a theme-sensitive style.
+
+## 8. Surfaces
+
+- **The base is the earlier surface.** Each surface keeps its earlier look and behaviour as its
+  base; the changes on it are bug fixes, the Mate bar, work in the side panel, hiding repeated
+  addresses and states, and a card's guidance by its phase (d_993e958d).
+- **One work flow.** One person and a team work in one model of the flow; the steps a team needs
+  appear by its settings, never as a separate mode (d_8df63467). Whose work it is (mine, ours)
+  frames the flow's design and never becomes words on screen; one Mate serves one person and a
+  team alike, and a change to the flow starts from its model and the canvases of its flows before
+  any build (d_1ee11c36).
+- **Every event of the flow is drawn once per surface.** Each event from Draft to Production has
+  one defined display on every key surface: the menu, the chat, the pills, the dropdowns, review,
+  the detail and the Board (d_2d52cda9).
+- **Every version has its address.** Each version of a change a person can open has its own URL;
+  with several Drafts open, each says what it builds on (d_4713c8a1).
+- **The Board** keeps its waiting box, draws no beads and no Mates lane, and its strip puts the
+  title first (d_99f652f3).
+- **The menu.** A row says a Mate's state in words only, never with a lit icon; a Mate's own press
+  opens that Mate's settings, for one Mate and in a group (d_02c24b58). A row keeps its marks (a
+  Mate's settings, its project's page) as drawn for a group and for one Mate, on its title line
+  (d_7e73bd10).
+- **Places** draws no grey inset block: a Mate's services read as plain rows, with few labels and
+  headers and no figure repeated (d_f54a8f5e).
