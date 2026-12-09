@@ -58,9 +58,9 @@ One word for each thing:
   hq.zerops.io (billing, top-ups, tokens) is HQ too. Copy never says "Zerops" as a place: the
   products are Platform (app.zerops.io), Box, Mate and HQ.
 - **project** — what the menu lists. Source words: environment (a server connection), application, an HQ application.
-  A Zerops project beside an application is called by its name. A Zerops-level part of a project is a Stage,
-  Production, a Mate's workspace, or a Zerops project running no Mate that is neither Stage nor Production, called
-  by its name.
+  A Zerops project beside an application is called by its name. A Zerops-level part of a project is Dev (a Mate's
+  project), a Stage, Production, or a Zerops project running no Mate that is neither Stage nor Production, called by
+  its name.
 - **Mate** — a colleague, always by name; the organization-wide one is the Chief. "A Mate is a coding agent with a
   workspace of its own and one conversation you come back to." Never "the agent" for a Mate.
 - **coding agent** — Claude, Codex and the others, only where a Mate is signed in. Source: provider, agent. Say
@@ -70,10 +70,12 @@ One word for each thing:
 - **persona** — how a Mate works and talks in every chat: a name and instructions its coding agents follow.
   It starts from a template, **from Zerops** or **{organization}'s**, or is written by hand. Persona is the chat's
   own control beside the model picker, never in its menu (d_89187f1d).
-- **workspace** — a Mate's own place to build (the engine's dev service, `appdev`).
-- **Draft** — a private working revision and its working copy. A successful Accept ends the Draft for that revision.
-- **Preview** — a Mate's shareable address on its stage half (`appstage`). It shows the latest accepted version
-  when that version is running there.
+- **Dev** — the personal phase: each Mate's own project with its Drafts and its Preview. Phases read Dev → Stage →
+  Production.
+- **Draft** — its author's working revision, running at its own address, which anyone with access may open; only its
+  author writes in its conversation and accepts it. A successful Accept ends the Draft for that revision.
+- **Preview** — a Mate's shareable address on its stage half (`appstage`). It runs the latest accepted version, or a
+  working version its Mate put there to check; it says which. Copy is written for the accepted case.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
 - **sign in**, **signed in**, **sign out** — never log in, logged in or log out.
 - **change** — a Draft becomes a change for review when its first version passes Accept. Name a change by its title.
@@ -155,7 +157,6 @@ Source words and the product words that replace them:
 - environment variables, Plain / Sensitive → **vault values**; sensitive: **hidden**
 - control plane (product name) → **Zerops Mate**
 - stage half of a dev/stage pair, appstage → **{Mate}'s Preview**
-- dev service, appdev → **{Mate}'s workspace**
 - deploying a crewmate's work → **Deploy to {host}**
 - group stage project → **Stage**
 - a Mate's recipe proposal, recipe, import files → **setup files**
