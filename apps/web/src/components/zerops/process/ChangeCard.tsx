@@ -124,19 +124,50 @@ type DrawnProps = Omit<ChangeCardProps, "process" | "reader" | "facts"> & {
 };
 
 /** Its number, a dashed `#–` until its Mate saves it. */
-function CardNumber({
-  number,
-  onOpen,
-}: {
-  readonly number: number | undefined;
-  readonly onOpen: () => void;
-}) {
+function CardNumber({ number }: { readonly number: number | undefined }) {
   return number === undefined ? (
     <Chip form="unnumbered" muted>
       {CHANGE_CARD_WORDS.unnumbered}
     </Chip>
   ) : (
-    <NumberChip number={number} onOpen={onOpen} />
+    <NumberChip number={number} />
+  );
+}
+
+/**
+ * The card's number and title as one press that opens its side panel: the whole head, never the
+ * chip alone. `align` is the row's: the open card's title may wrap, the folded row's is one line.
+ */
+function HeadPress({
+  number,
+  onOpen,
+  align,
+  children,
+}: {
+  /** Absent: the card's number is not saved yet. */
+  readonly number: number | undefined;
+  readonly onOpen: () => void;
+  readonly align: "start" | "center";
+  readonly children: ReactNode;
+}) {
+  return (
+    <Button className="min-w-0 flex-1" onClick={onOpen} variant="bare">
+      <span
+        className={cn(
+          "flex min-w-0 gap-2 text-start",
+          align === "start" ? "items-start" : "items-center",
+        )}
+      >
+        {align === "start" ? (
+          <span className="flex h-6 shrink-0 items-center">
+            <CardNumber number={number} />
+          </span>
+        ) : (
+          <CardNumber number={number} />
+        )}
+        {children}
+      </span>
+    </Button>
   );
 }
 
@@ -214,10 +245,11 @@ function MinimisedCard({
             waits={waits === true}
           />
         </span>
-        <CardNumber number={number} onOpen={onOpen} />
-        <Text className="min-w-0 flex-1" truncate variant="heading">
-          {title}
-        </Text>
+        <HeadPress align="center" number={number} onOpen={onOpen}>
+          <Text className="min-w-0 flex-1" truncate variant="heading">
+            {title}
+          </Text>
+        </HeadPress>
         {model.word === undefined ? null : (
           <Text
             className="hidden max-w-[45%] min-w-0 shrink-0 items-center gap-1.5 overflow-hidden sm:flex"
@@ -264,40 +296,15 @@ function MinimisedCard({
   );
 }
 
-/**
- * The change's `#N`: on the card a press that opens its sheet; at the head of the sheet itself
- * (`size="sheet"`), larger and pressing nothing.
- */
+/** The change's `#N`: on the card inside its head's press; at the head of its sheet, larger. */
 export function NumberChip({
   number,
-  onOpen,
   size = "card",
 }: {
   readonly number: number;
-  readonly onOpen?: (() => void) | undefined;
   readonly size?: PathSize;
 }) {
-  const chip = (
-    <Chip form="change" size={size === "sheet" ? "lg" : "md"}>{`#${String(number)}`}</Chip>
-  );
-  if (onOpen === undefined) return chip;
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            aria-label={CHANGE_CARD_WORDS.open(number)}
-            className="shrink-0"
-            onClick={onOpen}
-            variant="bare"
-          />
-        }
-      >
-        {chip}
-      </TooltipTrigger>
-      <TooltipPopup>{CHANGE_CARD_WORDS.open(number)}</TooltipPopup>
-    </Tooltip>
-  );
+  return <Chip form="change" size={size === "sheet" ? "lg" : "md"}>{`#${String(number)}`}</Chip>;
 }
 
 /** The Draft it includes or waits on, in main's relation words; each opens that Draft. */
@@ -353,42 +360,52 @@ function OpenCard({
   const [hovered, setHovered] = useState<ChangeCardPress | undefined>(undefined);
   const shown = pressing ? undefined : hovered;
   const run = model.run;
+  const hasNext =
+    (model.line !== undefined && run === undefined) ||
+    model.relation !== undefined ||
+    run !== undefined ||
+    model.presses.length > 0;
   return (
     <Card className="@container" data-change-card={model.at} picked={picked} variant="default">
-      <div className="grid min-w-0 gap-3 px-3 py-3.5 sm:px-4">
-        <div className="flex min-w-0 items-start gap-2">
-          <span className="flex h-6 items-center">
-            <CardNumber number={number} onOpen={onOpen} />
-          </span>
-          <Text className="line-clamp-2 min-w-0 flex-1" render={<h3 />} variant="headline">
-            {title}
-            {model.crewName === undefined ? null : (
-              <>
-                {" "}
-                <span className="font-normal whitespace-nowrap text-muted-foreground">{`· ${model.crewName}`}</span>
-              </>
-            )}
-          </Text>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  aria-label={CHANGE_CARD_WORDS.minimise}
-                  onClick={() => onMinimised(true)}
-                  size="icon-sm"
-                  variant="ghost"
-                />
-              }
-            >
-              <ChevronsDownUpIcon />
-            </TooltipTrigger>
-            <TooltipPopup>{CHANGE_CARD_WORDS.minimise}</TooltipPopup>
-          </Tooltip>
-          {number === undefined ? null : (
-            <CardMenu number={number} onClose={onClose} onCopyLink={onCopyLink} />
-          )}
-        </div>
-        <div className="grid min-w-0 content-start gap-2.5">
+      <div className="grid min-w-0 gap-5 px-3 py-4 sm:px-4">
+        {/* What it is and where it stands: the stops hug the title. */}
+        <div className="grid min-w-0 gap-2.5">
+          <div className="flex min-w-0 items-start gap-2">
+            <Text className="flex min-w-0 flex-1" render={<h3 />} variant="headline">
+              <HeadPress align="start" number={number} onOpen={onOpen}>
+                <span className="line-clamp-2 min-w-0">
+                  {title}
+                  {model.crewName === undefined ? null : (
+                    <>
+                      {" "}
+                      <span className="font-normal whitespace-nowrap text-muted-foreground">{`· ${model.crewName}`}</span>
+                    </>
+                  )}
+                </span>
+              </HeadPress>
+            </Text>
+            {/* Its presses keep to the title's first line: they never make the head taller. */}
+            <div className="-my-0.5 flex shrink-0 items-center gap-0.5">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      aria-label={CHANGE_CARD_WORDS.minimise}
+                      onClick={() => onMinimised(true)}
+                      size="icon-sm"
+                      variant="ghost"
+                    />
+                  }
+                >
+                  <ChevronsDownUpIcon />
+                </TooltipTrigger>
+                <TooltipPopup>{CHANGE_CARD_WORDS.minimise}</TooltipPopup>
+              </Tooltip>
+              {number === undefined ? null : (
+                <CardMenu number={number} onClose={onClose} onCopyLink={onCopyLink} />
+              )}
+            </div>
+          </div>
           <Path
             at={model.at}
             pulse={model.pulse || pressing}
@@ -397,53 +414,58 @@ function OpenCard({
             toward={shown?.toward}
             waits={waits}
           />
-          {model.line === undefined || run !== undefined ? null : (
-            <Text
-              className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5"
-              render={<div />}
-              variant="remark"
-            >
-              <CardWords mate={mate} onLatest={onLatest} words={model.line} />
-            </Text>
-          )}
-          {model.relation === undefined ? null : (
-            <RelationNote onRelated={onRelated} relation={model.relation} />
-          )}
-          {run === undefined ? null : (
-            <div className="flex min-w-0 items-start gap-3">
-              <Progress
-                at={run.at}
-                className="min-w-0 flex-1"
-                identity={run.label}
-                label={run.label}
-                nowMs={nowMs}
-                size="sm"
-                startedAtMs={run.startedAt === undefined ? null : Date.parse(run.startedAt)}
-                steps={run.steps}
-              />
-              {onStop === undefined || !model.stoppable ? null : (
-                <Text className="flex min-h-5 items-center" render={<span />} variant="remark">
-                  <InlineButton onClick={onStop} tone="muted">
-                    <SquareIcon /> {CHANGE_CARD_WORDS.stop}
-                  </InlineButton>
-                </Text>
-              )}
-            </div>
-          )}
-          {model.presses.length === 0 ? null : (
-            <div className="flex flex-wrap gap-2">
-              <CardPresses
-                at={model.at}
-                names={model.tips.map((tip) => tip.name)}
-                disabled={pressing}
-                number={number}
-                onHover={setHovered}
-                onPress={(press) => onPress(press.act)}
-                presses={model.presses}
-              />
-            </div>
-          )}
         </div>
+        {/* What happens next, a group of its own. */}
+        {!hasNext ? null : (
+          <div className="grid min-w-0 content-start gap-2.5">
+            {model.line === undefined || run !== undefined ? null : (
+              <Text
+                className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5"
+                render={<div />}
+                variant="remark"
+              >
+                <CardWords mate={mate} onLatest={onLatest} words={model.line} />
+              </Text>
+            )}
+            {model.relation === undefined ? null : (
+              <RelationNote onRelated={onRelated} relation={model.relation} />
+            )}
+            {run === undefined ? null : (
+              <div className="flex min-w-0 items-start gap-3">
+                <Progress
+                  at={run.at}
+                  className="min-w-0 flex-1"
+                  identity={run.label}
+                  label={run.label}
+                  nowMs={nowMs}
+                  size="sm"
+                  startedAtMs={run.startedAt === undefined ? null : Date.parse(run.startedAt)}
+                  steps={run.steps}
+                />
+                {onStop === undefined || !model.stoppable ? null : (
+                  <Text className="flex min-h-5 items-center" render={<span />} variant="remark">
+                    <InlineButton onClick={onStop} tone="muted">
+                      <SquareIcon /> {CHANGE_CARD_WORDS.stop}
+                    </InlineButton>
+                  </Text>
+                )}
+              </div>
+            )}
+            {model.presses.length === 0 ? null : (
+              <div className="flex flex-wrap gap-2">
+                <CardPresses
+                  at={model.at}
+                  names={model.tips.map((tip) => tip.name)}
+                  disabled={pressing}
+                  number={number}
+                  onHover={setHovered}
+                  onPress={(press) => onPress(press.act)}
+                  presses={model.presses}
+                />
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </Card>
   );
@@ -674,7 +696,8 @@ function PathPress({
           {press.tip}
         </span>
       )}
-      <TooltipPopup>{press.tip}</TooltipPopup>
+      {/* Below: above it would cover the stops its hover lights. */}
+      <TooltipPopup side="bottom">{press.tip}</TooltipPopup>
     </Tooltip>
   );
 }

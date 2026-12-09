@@ -112,7 +112,6 @@ const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>
   drafts.map(({ number }) => `#${String(number)}`).join(", ");
 
 export const CHANGE_CARD_WORDS = {
-  open: (number: number) => `Open #${String(number)}: what changed, every version`,
   openBeside: "Opens beside the chat",
   more: "More",
   /** Beside "<Mate> is changing it": goes down to the turn doing it. */
