@@ -1472,12 +1472,10 @@ export function ChangeReviewView({
   // Where the block draws GitHub's lost connection (C13), its hold carries Reconnect GitHub.
   const footReconnect = process !== undefined && hqStep.cell === "C13" ? undefined : reconnect;
   const speaks = unmapped || (!moved && copy.speaks);
-  // A change brought over before the Preview existed: its hold step already says "Not on the
-  // Preview yet" and whom it waits on, so under the steps stands only why.
-  const heading =
-    copy.cell === "C10-not-yet" && steps.some((item) => item.key === "hold")
-      ? undefined
-      : copy.title;
+  // A hold step says the standing's own word and whom it waits on ("No longer builds on main",
+  // "Not on the Preview yet", a clash, GitHub's lost connection), so under the steps stands only
+  // why.
+  const heading = steps.some((item) => item.key === "hold") ? undefined : copy.title;
   // The block's person step holds the Accepts, Merge and Stop; under it stands nothing they do.
   const extraPresses = writes.filter(
     (action) =>
