@@ -122,8 +122,14 @@ function Row({
   );
 }
 
-/** What a row reads off a step: a readout's, or the one a settled result names as failed. */
-export type PipelineStepRow = Pick<PipelineReadoutStep, "id" | "state" | "sentence"> &
+/**
+ * What a row reads off a step: a readout's, the one a settled result names as failed, or a step of
+ * another pipeline kind (an import's service, a git push), by its own id.
+ */
+export type PipelineStepRow = { readonly id: string } & Pick<
+  PipelineReadoutStep,
+  "state" | "sentence"
+> &
   Partial<Pick<PipelineReadoutStep, "note" | "durationMs">>;
 
 export function PipelineStepList({

@@ -17,7 +17,7 @@ import { RealName } from "~/components/ui/real-name";
  * service, and how long, the pipeline's own time once it read one. Under
  * it, one dense body per kind — a browser check's thumbnail beside its
  * figures, a deploy's pipeline as one row per step in the Zerops GUI's
- * words, an import's as one segmented row, a verify's checks as one row of
+ * words, an import's services in the same list, a verify's checks as one row of
  * chips — then one quiet row with the result, the version and the links.
  *
  * Under the line that already names it — its status bar in the Mate at
@@ -72,7 +72,7 @@ import { ZeropsMark } from "../ZeropsMark";
 import { drawnSteps } from "./operation/drawnSteps";
 import { ExplanationBlock } from "./operation/ExplanationBlock";
 import { BatchServiceRows, type BatchServiceRow } from "./operation/BatchServiceRows";
-import { CheckChips, PipelineSegments } from "./operation/OperationStepRow";
+import { CheckChips } from "./operation/OperationStepRow";
 import {
   PipelineCalculating,
   PipelineStepList,
@@ -104,11 +104,22 @@ export interface ObservedRegion {
   readonly log?: ReactNode;
 }
 
-/** The kinds whose steps are one segmented row, the slots reserved from birth: an import, a batch deploy. */
+/**
+ * The kinds whose steps read as a pipeline's (an import's services, a batch deploy's or a git
+ * push's steps): the deploy pipeline's own list, every step from birth, its mark the progress.
+ */
 const PIPELINE_KINDS: ReadonlySet<ZeropsOperationKind> = new Set<ZeropsOperationKind>([
   "deploy",
   "import",
 ]);
+
+/** A step's state as the pipeline's list says it. */
+const PIPELINE_STATE: Readonly<Record<ProcessStep["state"], PipelineStepRow["state"]>> = {
+  queued: "waiting",
+  running: "running",
+  done: "finished",
+  failed: "failed",
+};
 
 /** The glyph that leads a card's header; a kind without its own leads with the mark. */
 const KIND_GLYPH: Partial<Record<ZeropsOperationKind, LucideIcon>> = {
@@ -713,7 +724,15 @@ function StepsBody({
           services={observed.services}
         />
       ) : steps.length === 0 ? null : PIPELINE_KINDS.has(operation.kind) ? (
-        <PipelineSegments aria-label={`${operation.kicker} progress`} steps={steps} />
+        <PipelineStepList
+          aria-label={`${operation.kicker} progress`}
+          steps={steps.map((step) => ({
+            id: step.id,
+            state: PIPELINE_STATE[step.state],
+            sentence: step.label,
+            ...(step.durationMs === undefined ? {} : { durationMs: step.durationMs }),
+          }))}
+        />
       ) : operation.kind === "verify" ? (
         <CheckChips aria-label={`${operation.kicker} progress`} steps={steps} />
       ) : (
