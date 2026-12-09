@@ -81,10 +81,15 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
     environmentInputs: [
       {
         tier: "production" as const,
-        services: [web, api].map((job) => ({
-          hostname: job.service ?? "",
-          deploy: { latest: job, live: null },
-        })),
+        release: {
+          id: "rollout-1",
+          tag,
+          planned: true,
+          ended: true,
+          endedAt: api.endedAt,
+          leftOut: [],
+          failed: [{ service: "api", sha, job: api.id, state: "failed" as const, reason: words }],
+        },
       },
     ],
     stalled: undefined,

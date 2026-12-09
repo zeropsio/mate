@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import type { FlowReleaseRow } from "./release.ts";
-import { releaseFollows, releaseOutcomeOf } from "./releaseFacts.ts";
+import { releaseFailure, releaseFollows, releaseOutcomeOf } from "./releaseFacts.ts";
 
 const TAGGED = "2026-11-01T08:00:00Z";
 
@@ -78,4 +78,47 @@ it("ZV148: A release HQ stopped following without landing reads unknown with its
   const refused = follow(row("v0.1.2", undefined, "refused"), undefined);
   expect(refused.superseded).toBeUndefined();
   expect(refused.ticking).toBe(true);
+});
+
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts | [entries.length === 1 ? reason : `${service}: ${reason}`] → [reason]
+it("ZV584: A release whose deploys failed says each failed service's reason as its production rollout recorded it, whatever job the service ran since; breaks: Production says the release didn't go live with no Zerops error", () => {
+  const sha = "b".repeat(40);
+  const release: FlowReleaseRow = {
+    ...row("v1.0.7", "deploy-failed"),
+    entries: [
+      { service: "api", commit: sha },
+      { service: "web", commit: sha },
+    ],
+    failedEntries: [
+      { service: "api", commit: sha },
+      { service: "web", commit: sha },
+    ],
+  };
+  const failure = releaseFailure(release, {
+    environmentInputs: [
+      {
+        tier: "production",
+        release: {
+          id: "rollout-7",
+          tag: "v1.0.7",
+          planned: true,
+          ended: true,
+          endedAt: "2026-12-09T10:05:00Z",
+          leftOut: [],
+          failed: [
+            { service: "api", sha, job: "41", state: "failed", reason: "build: npm ci exited 1" },
+            { service: "web", sha, job: "42", state: "failed", reason: "deploy: port 3000 closed" },
+          ],
+        },
+      },
+    ],
+    stalled: undefined,
+  });
+  expect(failure).toEqual({
+    tag: "v1.0.7",
+    kind: "deploy-failed",
+    at: "2026-12-09T10:05:00Z",
+    error: "api: build: npm ci exited 1; web: deploy: port 3000 closed",
+    services: ["api", "web"],
+  });
 });

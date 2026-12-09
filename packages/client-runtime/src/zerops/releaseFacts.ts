@@ -14,8 +14,9 @@
  * @module releaseFacts
  */
 
+import type { ReleaseRollout } from "@t3tools/shared/hqRelease";
+
 import type { GroupEnvironmentRowInput } from "./groupDeploys.ts";
-import { type HqJob, jobFailed } from "./hq/environments.ts";
 import { serviceNames } from "./projectAttention.ts";
 import { formatRunClock } from "./runClock.ts";
 import type { FlowReleaseRow, ReleaseComparison, ReleaseStall } from "./release.ts";
@@ -281,20 +282,24 @@ export function releaseOutcomeOf(input: {
 export interface ReleaseFailure {
   readonly tag: string;
   readonly kind: "deploy-failed" | "refused" | "stalled";
-  /** When: the failed deploy's or the stall's end, as HQ records it, or the refused tag's; `undefined` where unread. */
+  /** When: its production rollout's or the stall's end, as HQ records it, or the refused tag's; `undefined` where unread. */
   readonly at: string | undefined;
   /**
-   * HQ's words for it: the failed deploy's message, the broker's recorded refusal reason, the
-   * stall's reasons. None for a stall where HQ could not tell how its deploy ended: unknown.
+   * HQ's words for it: the failed deploy's reason (`ReleaseRollout.failed`) — each prefixed with
+   * its service where several failed — the broker's recorded refusal reason, the stall's reasons.
+   * None for a stall where HQ could not tell how its deploy ended: unknown.
    */
   readonly error: string | undefined;
   /** The services whose deploys failed, by the order the release lists them. */
   readonly services: ReadonlyArray<string>;
 }
 
-/** What a release's failure is read from: production's jobs, and the newest release's stall. */
+/**
+ * What a release's failure is read from: production's newest release rollout, with its failed
+ * deploys and their reasons (`ReleaseRollout.failed`), and the newest release's stall.
+ */
 export interface ReleaseFailureReads {
-  readonly environmentInputs: ReadonlyArray<Pick<GroupEnvironmentRowInput, "tier" | "services">>;
+  readonly environmentInputs: ReadonlyArray<Pick<GroupEnvironmentRowInput, "tier" | "release">>;
   /** The newest release HQ ended with some of it not live (`ZeropsProjectFlow.release.stalled`). */
   readonly stalled: ReleaseStall | undefined;
 }
@@ -317,19 +322,18 @@ export function releaseFailure(
     };
   if (release.standing === "deploy-failed") {
     const entries = release.failedEntries;
-    // One failed deploy's words and time are the release's; several each keep their own, said
-    // where each service is.
-    const [entry] = entries;
-    const failed =
-      entry === undefined || entries.length > 1
-        ? undefined
-        : failedDeploy(reads.environmentInputs, entry);
+    const rollout = rolloutOf(reads.environmentInputs, release.tag);
+    // One failed deploy's words are the release's; several each say their service's.
+    const words = entries.flatMap(({ service, commit }) => {
+      const reason = failedReason(rollout, service, commit);
+      return reason === undefined ? [] : [entries.length === 1 ? reason : `${service}: ${reason}`];
+    });
     return {
       tag: release.tag,
       kind: "deploy-failed",
-      at: failed === undefined ? undefined : (failed.endedAt ?? failed.at),
-      error: wordsOf(failed?.reason ?? undefined),
-      services: entries.map((failedEntry) => failedEntry.service),
+      at: rollout?.endedAt ?? undefined,
+      error: wordsOf(words.join("; ")),
+      services: release.failedEntries.map((failedEntry) => failedEntry.service),
     };
   }
   const { stalled } = reads;
@@ -377,23 +381,29 @@ const wordsOf = (text: string | undefined): string | undefined => {
   return trimmed === undefined || trimmed.length === 0 ? undefined : trimmed;
 };
 
+/** Production's newest release rollout, where it is of `tag` (`HqEnvironment.release`). */
+function rolloutOf(
+  environments: ReadonlyArray<Pick<GroupEnvironmentRowInput, "tier" | "release">>,
+  tag: string,
+): ReleaseRollout | undefined {
+  const rollout = environments.find((environment) => environment.tier === "production")?.release;
+  return rollout?.tag === tag ? rollout : undefined;
+}
+
 /**
- * HQ's job of one service's production deploy of one commit that ended deploying nothing — the
- * build's own failure, or HQ's refusal — while it is the newest.
+ * Why the rollout's deploy of `commit` to `service` ended without going live, in the words its
+ * job recorded (`ReleaseRollout.failed`), whatever job the service ran since. HQ lists a service's
+ * jobs oldest first: the newest failed one says why.
  */
-function failedDeploy(
-  environments: ReadonlyArray<Pick<GroupEnvironmentRowInput, "tier" | "services">>,
-  entry: { readonly service: string; readonly commit: string },
-): HqJob | undefined {
-  const production = environments.find((environment) => environment.tier === "production");
-  const latest = production?.services.find((service) => service.hostname === entry.service)?.deploy
-    ?.latest;
-  return latest !== undefined &&
-    latest.sha !== null &&
-    jobFailed(latest) &&
-    sameCommit(entry.commit, latest.sha)
-    ? latest
-    : undefined;
+function failedReason(
+  rollout: ReleaseRollout | undefined,
+  service: string,
+  commit: string,
+): string | undefined {
+  const job = rollout?.failed
+    ?.filter((entry) => entry.service === service && sameCommit(commit, entry.sha))
+    .at(-1);
+  return wordsOf(job?.reason ?? undefined);
 }
 
 /**

@@ -1,4 +1,4 @@
-next: ZV584
+next: ZV585
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -401,3 +401,4 @@ next: ZV584
 - ZV575 — A Mate's app bar lists at In progress only the work HQ holds as that Mate's: a task HQ holds in progress with no Draft yet stands waiting on the reader where HQ asks them, failed or not and whatever the task's own state, while another Mate's task stands nowhere; breaks: the pill drops a failed task HQ keeps in progress with a retry asked of the reader, or counts another Mate's work as its own
 - ZV576 — A change keeps its number from its first push through In review, Merged and Live, and a Backlog task or an ended one has none; breaks: a live change's row drops its #N, so the person loses which change went from Draft to production
 - ZV579 — A Stage that delivers to a Git branch stands with the version it serves wherever the application's places stand, like any Stage; breaks: the Browser, the pill and the panel skip a Git Stage that Places lists
+- ZV584 — A release whose deploys failed says each failed service's reason as its production rollout recorded it, whatever job the service ran since; breaks: Production says the release didn't go live with no Zerops error

@@ -180,6 +180,23 @@ export const ReleaseRollout = Schema.Struct({
       stopped: Schema.optionalKey(Schema.Struct({ rollbackTo: Schema.NullOr(Schema.String) })),
     }),
   ),
+  /**
+   * Each of its deploys there that ended without going live, by service then job, whatever job
+   * the service ran since, with the reason the job recorded: Zerops' own words for a build or
+   * deploy it failed, HQ's for its refusal, `null` where it recorded none. Absent from a Core
+   * before it said so: not known.
+   */
+  failed: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        service: Schema.String,
+        sha: Schema.String,
+        job: Schema.String,
+        state: Schema.Literals(["failed", "refused", "unresolved"]),
+        reason: Schema.NullOr(Schema.String),
+      }),
+    ),
+  ),
 }).check(Schema.makeFilter((value) => releaseTargetMatches({ ...value, entries: [] })));
 export type ReleaseRollout = typeof ReleaseRollout.Type;
 
