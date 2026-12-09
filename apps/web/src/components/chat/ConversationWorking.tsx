@@ -27,7 +27,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { ChevronDownIcon, ChevronRightIcon, TerminalIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
@@ -223,27 +223,23 @@ function OperationRow({
 
 /**
  * The background tasks' band, as one line:
- * its mark says how it stands, then what it names it by — a count where there
- * are several, the background's glyph — the title of the one in focus, the
+ * its mark says how it stands, then the title of the one in focus, the
  * others in words, and its time. One line in every state, so nothing shifts
  * as work starts and ends; a new title eases in, only once the person watched
  * the old one.
  */
 function Band({
   line,
-  glyph = null,
   open = false,
   onToggle = null,
 }: {
   readonly line: BandLine;
-  readonly glyph?: ReactNode;
   readonly open?: boolean;
   readonly onToggle?: (() => void) | null;
 }) {
   const changed = useChangedSinceShown(line.title);
   const title = (
     <span className="flex min-w-0 items-center gap-2">
-      {glyph}
       <span
         key={line.title}
         className={cn(
@@ -846,12 +842,6 @@ function Instruments({
       {background !== null ? (
         <Arriving>
           <Band
-            glyph={
-              <TerminalIcon
-                aria-hidden="true"
-                className="size-3.5 shrink-0 text-muted-foreground"
-              />
-            }
             line={backgroundBand(background)}
             onToggle={backgroundOpens ? () => toggle("background") : null}
             open={backgroundShown}
