@@ -10,7 +10,11 @@ import {
   type WorkProcess,
 } from "./processSteps.ts";
 import type { MateWorkLine } from "../mateWork.ts";
-import { navigationStandingLiteral, standingLiterals } from "../standingLiterals.ts";
+import {
+  cutoverChangeLiterals,
+  navigationStandingLiteral,
+  standingLiterals,
+} from "../standingLiterals.ts";
 import {
   chapterStanding,
   workMoment,
@@ -27,6 +31,7 @@ import {
   previewCheck,
 } from "./workCard.ts";
 import { changeCard } from "./changeCard.ts";
+import { changeWorkProcess } from "./changeWork.ts";
 import { changeWorkStep } from "./workStep.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
@@ -160,7 +165,7 @@ const brokenOnMain = (ask: "fix" | null) => ({
   },
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | if (!failed && act !== "ask-to-fix") return undefined; → return undefined;
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | if (!failed && act !== "ask-to-fix" && step.cell !== "C10-not-yet") return undefined; → return undefined;
 it("WSA125: An accepted change HQ says no longer builds on main stops at its failed check and is its author's step, with HQ's Work ask as the press, on its card, its folded row and its steps alike; breaks: a check reads running forever with Stop while HQ asks the author to have the Mate fix it", () => {
   const cases = [
     {
@@ -895,5 +900,46 @@ it("WSA170: A Draft whose check failed reads that its Mate is fixing it, its fac
       word: { cause: "Check failed: 2 tests failed" },
       presses: ["Ask Lark to fix it"],
     },
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |         ...(record.standing?.change?.kind === "rebuild-failed" ? { checkNotPassed: true } : {}), →         ...(record.standing?.change?.kind === "rebuilding" ? { checkNotPassed: true } : {}),
+it('WSA+2: An accepted change HQ never checked on the Preview, brought over before the Preview existed, stands for a colleague at its Check, not done, then at what holds it short of its merge; breaks: a colleague reads Accepted · Checked · Merge beside "Not on the Preview yet"', () => {
+  // HQ asks a colleague nothing and names the author's Accept next.
+  const change = {
+    ...cutoverChangeLiterals.colleague,
+    ...navigationStandingLiteral(1, "Colours", {
+      ...standingLiterals.rebuildFailedReader,
+      next: { who: ["rhea"], move: "accept" },
+    }),
+    authorUserId: "rhea",
+  };
+  const standingReader = {
+    mateName: "Opal",
+    userId: "dana",
+    person: (id: string) => (id === "rhea" ? "Rhea" : "Dana"),
+  };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: false, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const { process } = changeWorkProcess(
+    change,
+    { step, people, presses: [] },
+    { ...standingReader, mate: lark },
+  );
+  if (process === null) throw new Error("no moment");
+  expect(
+    processSteps(process, reader(people.reader)).steps.map((item) => [
+      item.key,
+      item.kind === "step" ? item.mark : item.kind,
+    ]),
+  ).toEqual([
+    ["accepted", "done"],
+    ["check", "stopped"],
+    ["hold", "waiting"],
+    ["merge", "waiting"],
   ]);
 });

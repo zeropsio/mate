@@ -337,8 +337,8 @@ const ASK_ACTS: Partial<Record<HqWorkAsk["kind"], ProcessPress["act"]>> = {
 /**
  * What stops an accepted change short of its merge, from HQ's record: its standing line's step
  * (`changeWorkStep`, the step the strip and Needs you read) where that is a failure, a merge
- * GitHub's lost connection holds (C13), or a turn of the reader's with a press its moment does not
- * have, and HQ's Work ask as that turn's press. On C13 the press is the step's own Reconnect
+ * GitHub's lost connection holds (C13), a change brought over before the Preview existed
+ * (C10-not-yet), or a turn of the reader's with a press its moment does not have, and HQ's Work ask as that turn's press. On C13 the press is the step's own Reconnect
  * GitHub, offered only to a reader HQ asks to reconnect. `who` is whose step it is: the reader
  * where HQ gives them the turn (`changeWorkPeople`). None where the moment says it all (a check
  * that runs, a merge to press).
@@ -375,7 +375,9 @@ export function workHold(
   const act = ask == null || !step.waits ? undefined : ASK_ACTS[ask.kind];
   // Its rule stopping its automatic Accept (D7) is no failure: its Accepts stay the reader's.
   const failed = step.tone === "failed" && step.cell !== "D7";
-  if (!failed && act !== "ask-to-fix") return undefined;
+  // Brought over before the Preview existed (C10-not-yet), it never ran there: nothing failed, yet
+  // it holds the change short of its merge until an Accept puts it there.
+  if (!failed && act !== "ask-to-fix" && step.cell !== "C10-not-yet") return undefined;
   return {
     word,
     failed,
@@ -776,6 +778,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         accepted: accepted ?? {},
         ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
         checkParts: change.check.length,
+        ...(record.standing?.change?.kind === "rebuild-failed" ? { checkNotPassed: true } : {}),
         merger: change.merger,
         mergeSays: change.mergeSays,
         // A merge under way is what holds it now; a hold returns if the merge does not go through.

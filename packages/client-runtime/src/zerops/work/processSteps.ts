@@ -247,6 +247,12 @@ type WorkMoment =
       readonly pullRequest?: ProcessPullRequest | undefined;
       readonly checkTookMs?: number | undefined;
       readonly checkParts: number;
+      /**
+       * HQ's latest check of its accepted version did not pass (`rebuild-failed`): it failed, the
+       * build service did not answer, or it was brought over before the Preview existed and never
+       * ran there. Its Check step stands where its hold says, never done.
+       */
+      readonly checkNotPassed?: true | undefined;
       readonly merger: ProcessWho;
       /** What Merge does here, where HQ's delivery says more than the plain words (Stage follows). */
       readonly mergeSays?: string | undefined;
@@ -1301,7 +1307,11 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
                   ? checkRows(work.check)
                   : [],
               })
-            : checked(work.checkParts, work.checkTookMs),
+            : work.checkNotPassed === true
+              ? step("check", hold.failed ? "failed" : "stopped", PROCESS_STEP.check, {
+                  actor: place(PLACE_WORDS.preview),
+                })
+              : checked(work.checkParts, work.checkTookMs),
           whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
             title: holdTitle(hold),
             tone: hold.failed ? "failed" : "attention",
