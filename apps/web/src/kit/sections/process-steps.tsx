@@ -136,16 +136,13 @@ export default defineKitSection({
   id: "process-steps",
   title: "ProcessSteps",
   purpose:
-    "A Zerops process's steps as Zerops runs them: each step's glyph and words, its time at the end; compact inside a card of results; a piece of work's process block, who does each step and the person's own; the block's rows on their own.",
+    "A Zerops process's steps as Zerops runs them: each step's mark and words, its time at the end; a piece of work's process block, who does each step and the person's own; the block's rows on their own.",
   group: "Chosen",
   kind: "Feedback",
   source: "apps/web/src/components/zerops/primitives/ProcessSteps.tsx",
   render: () => (
     <Specimens>
-      <SpecimenBlock
-        note="Each step's glyph and words, its time at the end."
-        title="Under way, failed and compact"
-      >
+      <SpecimenBlock note="Each step's mark and words, its time at the end." title="Steps">
         <SpecimenGrid size="lg">
           <Specimen label="steps" note="Steps under way">
             <div className="w-full max-w-[28rem]">
@@ -155,11 +152,6 @@ export default defineKitSection({
           <Specimen label="steps" note="A step that failed">
             <div className="w-full max-w-[28rem]">
               <ProcessSteps steps={FAILED} />
-            </div>
-          </Specimen>
-          <Specimen label='density="compact" steps' note="Inside a card of results">
-            <div className="w-full max-w-[28rem]">
-              <ProcessSteps density="compact" steps={STEPS} />
             </div>
           </Specimen>
         </SpecimenGrid>

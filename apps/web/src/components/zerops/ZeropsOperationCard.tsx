@@ -645,7 +645,7 @@ function BrowserCard({
           </Text>
         ) : null}
         {summary?.failedStep !== undefined ? (
-          <ProcessSteps aria-label="Failed step" density="compact" steps={[summary.failedStep]} />
+          <ProcessSteps aria-label="Failed step" steps={[summary.failedStep]} />
         ) : null}
         {visibleSteps.length > 0 ? (
           <details data-zerops-browser-steps-expander>
@@ -653,11 +653,7 @@ function BrowserCard({
               Show steps
             </summary>
             <div className="mt-1.5">
-              <ProcessSteps
-                aria-label={`${operation.kicker} steps`}
-                density="compact"
-                steps={visibleSteps}
-              />
+              <ProcessSteps aria-label={`${operation.kicker} steps`} steps={visibleSteps} />
             </div>
           </details>
         ) : null}
@@ -732,10 +728,10 @@ function StepsBody({
           }))}
         />
       ) : (
-        <ProcessSteps aria-label={`${operation.kicker} progress`} density="compact" steps={steps} />
+        <ProcessSteps aria-label={`${operation.kicker} progress`} steps={steps} />
       )}
       {observed?.chips !== undefined && observed.chips.length > 0 ? (
-        <ProcessSteps aria-label="Other activity" density="compact" steps={observed.chips} />
+        <ProcessSteps aria-label="Other activity" steps={observed.chips} />
       ) : null}
       {/* A pipeline draws its log under its build step; without one, here. */}
       {readsPipeline(operation) && pipelineListed(observed?.pipeline)

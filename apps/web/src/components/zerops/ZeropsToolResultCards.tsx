@@ -172,9 +172,7 @@ function ProcessBody({
   if (readResult.pending) {
     return <Placeholder className="w-2/3" />;
   }
-  return steps.length > 0 ? (
-    <ProcessSteps aria-label="Processes" density="compact" steps={steps} />
-  ) : null;
+  return steps.length > 0 ? <ProcessSteps aria-label="Processes" steps={steps} /> : null;
 }
 
 export function ZeropsReadResultBody({

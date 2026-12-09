@@ -1877,9 +1877,7 @@ function ReviewPreviewProgress({
 }: NonNullable<ReturnType<typeof changeSheetVerdict>["previewProgress"]>) {
   return (
     <div className="grid gap-2">
-      {steps.length === 0 ? null : (
-        <ProcessSteps aria-label="Preview steps" density="compact" steps={steps} />
-      )}
+      {steps.length === 0 ? null : <ProcessSteps aria-label="Preview steps" steps={steps} />}
       <Text render={<p />} variant="meta">
         {count === "" ? null : `${count} · `}
         {since === undefined ? null : (

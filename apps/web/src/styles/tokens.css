@@ -121,8 +121,6 @@
      pill tint and the connected/authorized dots — never the status
      palette's amber "attention" (design-system.md, 2026-09-09). */
   --zerops-update-role: #0f8f83;
-  --zerops-process-step-column: 30px;
-  --zerops-process-step-glyph-size: 17px;
   /* The composer's corners (base.css draws its shell with them): the conversation's other box, a
      run's card, wears them too, in every state. */
   --composer-radius: var(--radius-sheet);
@@ -229,8 +227,6 @@
     --zerops-mate-face-ink: #f4efe6;
     --zerops-mate-mark-side: #8ad4cb;
     --zerops-update-role: #5cd6cb;
-    --zerops-process-step-column: 30px;
-    --zerops-process-step-glyph-size: 17px;
   }
   /* The motion scale (brand.ts MOTION) for hand-written CSS: `var(--duration-base)`. */
   /* generated:motion-tokens start */
