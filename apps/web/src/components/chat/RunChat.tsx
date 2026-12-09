@@ -16,7 +16,8 @@
  * - what it did: compact 13 px rows in a light outline, a run of calls one
  *   card with hairlines between, a command titled by its words or, with none,
  *   by the command itself (K4);
- * - what it thought: the quietest, 13 px faint italics, two lines of it.
+ * - what it thought: the quietest, 13 px faint italics, two lines of it under
+ *   its name, "Working notes": the model's own, in the language it reasons in.
  * What went wrong wears a red mark while it is still broken, and turns quiet
  * once a later step undid it, or once its run ended well — never a pink row
  * (K9); what merely happened (a context condensed, a change landed) a caption

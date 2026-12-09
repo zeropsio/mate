@@ -127,7 +127,16 @@ const THOUGHT_TEXT = "chat-markdown-aside text-muted-foreground text-line leadin
 const THOUGHT_NOW_TEXT = "chat-markdown-aside text-foreground text-body leading-5.5";
 
 /**
- * An agent's thinking, in its box. On an automated Mate — GLM on OpenCode thinks out loud at
+ * A thought's name, on the line its mark stands beside: the agent's own working notes. They are
+ * the provider's summary of its reasoning, in the language the model reasons in — English, where
+ * it reasons best — while what it writes to the person follows their language (the `<writing>`
+ * contract); named so, English lines above a person's Czech notes read as the Mate's, not to them.
+ */
+const THOUGHT_LABEL_TEXT = "Working notes";
+const THOUGHT_LABEL = "block text-line leading-5 not-italic text-muted-foreground/70";
+
+/**
+ * An agent's thinking, in its box, under its name (`THOUGHT_LABEL_TEXT`). On an automated Mate — GLM on OpenCode thinks out loud at
  * length, and people read a task's work for what it did — it stands as one quiet line,
  * "Thinking · 12 s", its words behind it.
  */
@@ -155,6 +164,7 @@ export function ThoughtBubble({
   if (!quiet)
     return (
       <Bubble kind="thought" size={META} tone="thought">
+        <span className={THOUGHT_LABEL}>{THOUGHT_LABEL_TEXT}</span>
         {words}
       </Bubble>
     );

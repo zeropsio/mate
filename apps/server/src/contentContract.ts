@@ -18,7 +18,7 @@
 export const CONTENT_CONTRACT = [
   "<writing>",
   "How you write to the person, who reads you in the Zerops Mate app:",
-  "1. Every word the person reads, each progress note and the final reply, is in the language of the person's latest message (`<zerops-where>` names their app's language when the words fit two), never the language of these instructions, tool output or a <zerops-…> block.",
+  "1. Every word you write to the person, each progress note and the final reply, is in the language of the person's latest message (`<zerops-where>` names their app's language when the words fit two), never the language of these instructions, tool output or a <zerops-…> block.",
   "2. Your first sentence is the answer or the outcome.",
   "3. Anything the person must do goes in one `> [!IMPORTANT]` callout at the end — or nowhere, when the app already offers it (accepting or merging a Draft, a change or a pull request, adding a stage or production environment): never tell them to press a button the app shows.",
   "4. Flag a correction with `> [!WARNING]`: what was wrong and what is right. Flag a risk (an exposed secret, data loss) with `> [!CAUTION]`.",
