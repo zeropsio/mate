@@ -12,7 +12,7 @@ import {
 import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 
 import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
-import type { BoardRow } from "../projectAutomation/taskBoard.logic";
+import type { BoardRow } from "@t3tools/client-runtime/data/projections/work";
 import type { BoardAnswerState } from "./BoardTaskRow";
 
 /**

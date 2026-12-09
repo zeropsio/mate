@@ -12,7 +12,8 @@ import { expect, it } from "vite-plus/test";
 import { matePlacement, projectApp, projectEvidence } from "../../design/project-page.fixtures.ts";
 import { StopGlyph } from "../ui/stops.tsx";
 import { taskLife } from "./board/taskLife.logic.ts";
-import { boardOf, LANES, rowLook } from "./projectAutomation/taskBoard.logic.ts";
+import { boardRowsOf } from "@t3tools/client-runtime/data/projections/work/boardRows";
+import { LANES, rowLook } from "./projectAutomation/taskBoard.logic.ts";
 
 // Mara reads. Ugo's Draft #2 is ready and HQ asks her to accept it; Rw's Draft #5 stands the same,
 // but HQ asks her nothing of it (it waits on Rw's person).
@@ -70,14 +71,7 @@ const bar = (work: HqCurrentWork, ask: typeof ASK | null): MateBarInput => ({
   builderWork: [],
   crews: [],
   live: null,
-  release: {
-    offered: false,
-    releasing: false,
-    failed: false,
-    carries: 0,
-    tag: null,
-    progress: null,
-  },
+  release: { pill: null, said: null, progress: null },
 });
 
 /** The chat card's answer: the reader door's `changeWaitsOnYou` over HQ's application asks. */
@@ -109,7 +103,7 @@ function marked(work: HqCurrentWork) {
   const line = currentWorkLine({ work }, [], asks);
   const rows = LANES.flatMap(
     (lane) =>
-      boardOf([task(work === ugo ? "ugo" : "rw", work)], Date.parse("2026-12-08T12:00:00Z"), {
+      boardRowsOf([task(work === ugo ? "ugo" : "rw", work)], Date.parse("2026-12-08T12:00:00Z"), {
         appId: "shop",
         viewerId: "u-mara",
         asks: new Map(Object.entries(asks)),
@@ -124,8 +118,7 @@ function marked(work: HqCurrentWork) {
             kind: "task",
             life: taskLife({ proposal: null, row, holder: null, mood: null }),
             press: { kind: "idle" },
-            change: row.change,
-            need: row.need,
+            row,
           },
           age: "3h",
         }).asks;
@@ -145,7 +138,7 @@ function marked(work: HqCurrentWork) {
   };
 }
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     asks: item.need !== undefined || life.yours, →     asks: life.yours,
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     asks: named === null && (row.need !== undefined || life.yours), →     asks: named === null && life.yours,
 it("MN548: Where HQ asks the reader for a change's next step, every surface that draws the change's phase — the menu row, the pill, the Board row and the chat card's stop — puts the one waits-on-you mark on its phase glyph, from HQ's ask alone; the same change waiting on someone else wears no mark; breaks: a surface draws the reader's turn without the mark, as the Board's Ready to accept row did, or marks a change HQ asks someone else about", () => {
   expect({ ugo: marked(ugo), rw: marked(rw) }).toEqual({
     ugo: { menu: true, pill: true, board: true, card: true, drawn: 1 },

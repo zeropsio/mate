@@ -3,9 +3,9 @@
  * read again by the data layer as HQ's navigation says their tasks moved (`hqTaskBoardRefresh`),
  * and at its foot the sources its tasks come from — GitHub issues by label, a Slack or Discord
  * channel, webhooks, schedules — one row each, which opens its form, and *Add* to take tasks from
- * one more. Its head names its pool (`PoolLine`): the automated Mates, which are free, and the
- * organization's spend this month against its budget; the Mates themselves, and adding one, are
- * the project page's, with its other Mates. Project Settings shares the task source forms.
+ * one more. Its head is the team line (`TeamLine`), and over its task sources the organization's
+ * spend this month against its budget; the Mates themselves, and adding one, are the project
+ * page's, with its other Mates. Project Settings shares the task source forms.
  *
  * An Owner or Admin sets up task sources. Other readers see the GitHub source.
  */
@@ -13,16 +13,9 @@ import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { appName } from "@t3tools/shared/hqGithub";
-import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
-import { changeStandingLine } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import {
-  monthSpend,
-  shownMateVisibilitiesAtom,
-  workReference,
-  type NeedsYouItem,
-} from "@t3tools/client-runtime/data";
+import { monthSpend } from "@t3tools/client-runtime/data";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
@@ -31,31 +24,21 @@ import {
   useAppTaskSource,
   useAppTaskStops,
   useBoardTaskWrites,
-  useBoardWaits,
   useGithubApp,
   useOrgTaskSource,
 } from "~/zerops/useTaskSourceSettings";
-import { useReleaseStanding, useStageStanding } from "~/zerops/useAppWork";
-import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
 import {
   useBoardOffers,
   useMateFaces,
-  useMatesWorking,
   useOpenTaskConversation,
   takenConversationsAtom,
   type BoardFace,
 } from "~/zerops/useBoardTasks";
-import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
-import { useHqAppDetail } from "~/zerops/useHqAppDetail";
-import { useBoardNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useBoardCrewGive, useBoardTakeCrews } from "~/zerops/crew/useBoardCrewGive";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
-import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
-import { hqPlacementsAtom } from "~/state/zerops";
-import { useNowMs } from "~/zerops/useNowMs";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { orgMateRows, projectMates } from "@t3tools/client-runtime/data/projections/mate";
 import { projectIntakeDown } from "@t3tools/client-runtime/data/projections/project";
@@ -65,23 +48,17 @@ import { useAtomValue } from "@effect/atom-react";
 import { Button } from "../../ui/button";
 import { Loading } from "../../ui/loading";
 import { appReaching } from "../../settings/automationSettings.logic";
-import { MateFace } from "../primitives";
-import { lineChangeKey } from "../system/projectLine.logic";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
 import { BoardLanes } from "./BoardList";
 import { TaskSourcesView } from "./TaskSourcesPage";
 import type { BoardChangesView, BoardView } from "./boardView";
-import {
-  connectionMissing,
-  poolMateLine,
-  poolMateMark,
-  sourceRows,
-  type SourceKind,
-} from "./projectAutomation.logic";
+import { connectionMissing, sourceRows, type SourceKind } from "./projectAutomation.logic";
 import { AppChannelView, AppIntakeView, AppSchedulesView, AppWebhooksView } from "./sourceForms";
-import { SpendMeterLine } from "./SpendMeterLine";
 import { takeMenu, takeWriteOf } from "./takeMenu.logic";
-import { boardOf, taskRowPress, taskWordsPress, type BoardRow } from "./taskBoard.logic";
+import { taskRowPress, taskWordsPress } from "./taskBoard.logic";
+import type { Board, BoardRow } from "@t3tools/client-runtime/data/projections/work";
+import { takenConversationRoute } from "@t3tools/client-runtime/zerops/work/taskStatus";
+import { useBoardRows } from "~/zerops/useBoardRows";
 
 /** Where the organization's connections are set: Settings › Automation. */
 const AUTOMATION_SETTINGS = "/settings/automation" as const;
@@ -97,26 +74,18 @@ export interface PoolMate {
 }
 
 /**
- * An application's Board and its pool, as both its pages read them: HQ's tasks of it, the pool of
- * its automated Mates and what each is on — `poolKnown` once the listing is read whole, so a pool
- * of none is known to be none — and the way into a pool Mate.
+ * An application's Board, as both its pages read them: HQ's tasks of it with what its automated
+ * Mates are on, and the way into a Mate.
  */
 export function useAppBoard(groupId: string): {
   readonly board: BoardView;
-  readonly waits: ReadonlyArray<NeedsYouItem>;
-  readonly pool: ReadonlyArray<PoolMate>;
-  readonly poolKnown: boolean;
   readonly onOpenMate: (projectId: string) => void;
 } {
-  const { pool, live, complete } = usePool(groupId);
+  const { pool } = usePool(groupId);
   const openMate = useOpenMate();
-  const waits = useBoardNeedsYou(groupId);
-  const board = useTaskBoard(groupId, live, pool, waits);
+  const board = useTaskBoard(groupId, pool);
   return {
     board,
-    waits,
-    pool,
-    poolKnown: pool.length > 0 || complete,
     onOpenMate: (projectId) => {
       openMate({ projectId });
     },
@@ -136,34 +105,14 @@ export interface BoardGlance {
   readonly faceOf: (projectId: string) => BoardFace | undefined;
 }
 
-/** HQ's tasks of an application, as the Board reads them (`boardOf`). */
-export type BoardTasks = Parameters<typeof boardOf>[0];
-
-export function useBoardGlance(groupId: string, tasks: BoardTasks): BoardGlance {
-  const { pool, live } = usePool(groupId);
+export function useBoardGlance(groupId: string): BoardGlance {
+  const { pool } = usePool(groupId);
   const faces = useMateFaces();
-  const { user, activeOrganization } = useZeropsSession();
-  const personName = useHqPersonNames(activeOrganization?.id);
-  const nowMs = useNowMs();
-  const working = useMatesWorking(tasks, faces);
-  const viewerId = user?.id;
-  const inLine = pool.length > 0;
-  const { lanes } = useMemo(
-    () =>
-      boardOf(tasks, nowMs, {
-        appId: groupId,
-        inLine,
-        live,
-        viewerId,
-        personName,
-        mateName: (projectId) => faces.get(projectId)?.name,
-        working,
-      }),
-    [tasks, nowMs, groupId, inLine, live, viewerId, personName, faces, working],
-  );
+  const { rows } = useBoardRows(groupId);
+  const lanes = rows.state === "known" ? rows.board.lanes : null;
   return {
-    progress: lanes.progress,
-    queued: lanes.queued,
+    progress: lanes?.progress ?? [],
+    queued: lanes?.queued ?? [],
     faceOf: (projectId) => {
       const mate = pool.find((each) => each.projectId === projectId);
       return mate ?? faces.get(projectId);
@@ -271,7 +220,6 @@ const NO_INTAKE_DOWN = Atom.make<ReturnType<typeof projectIntakeDown.derive>>(nu
  */
 function usePool(groupId: string): {
   readonly pool: ReadonlyArray<PoolMate>;
-  readonly live: ReadonlyMap<string, HqNavigationMateTask>;
   readonly complete: boolean;
 } {
   const { listing } = useZeropsCandidates();
@@ -304,18 +252,7 @@ function usePool(groupId: string): {
       automation: mateAutomation(candidate.project.hq?.mate, key) ?? { task: null },
     };
   });
-  // One map while the listing holds the same: the board's rows are made again only as it moves.
-  const live = useMemo(
-    () =>
-      new Map(
-        automated.flatMap((candidate) => {
-          const task = candidate.project.hq?.mate?.task;
-          return task == null ? [] : [[task.id, task] as const];
-        }),
-      ),
-    [automated],
-  );
-  return { pool, live, complete: held.complete && members !== undefined };
+  return { pool, complete: held.complete && members !== undefined };
 }
 
 /**
@@ -326,45 +263,10 @@ function usePool(groupId: string): {
  * its panel first) — each task's writes its own record (`appTaskWrites`), the one its conversation
  * reads too.
  */
-function useTaskBoard(
-  groupId: string,
-  live: ReadonlyMap<string, HqNavigationMateTask>,
-  pool: ReadonlyArray<PoolMate>,
-  waits: ReadonlyArray<NeedsYouItem>,
-): BoardView {
-  const tasks = useAppTaskSource("hqAppTasks", groupId);
-  const { answers } = useBoardWaits(groupId);
-  const waitingTasks = useMemo(
-    () =>
-      new Set(
-        waits.flatMap((item) => {
-          if (item.kind !== "work") return [];
-          const { task } = workReference(item.sourceKey);
-          return task === null ? [] : [task];
-        }),
-      ),
-    [waits],
-  );
-  const asks = useMemo(() => workAsksOf(waits), [waits]);
-  const { changes } = useHqAppDetail(groupId);
-  const changeLabels = useMemo(
-    () =>
-      new Map(
-        changes?.map((change) => [
-          lineChangeKey({ repository: change.repo, number: change.number }),
-          changeStandingLine(change)?.numberLabel ?? `#${change.number}`,
-        ]),
-      ),
-    [changes],
-  );
-  const released = useReleaseStanding(groupId);
-  const onStage = useStageStanding(groupId);
+function useTaskBoard(groupId: string, pool: ReadonlyArray<PoolMate>): BoardView {
+  const { rows, again } = useBoardRows(groupId);
   const limits = useOrgTaskSource("hqTaskLimits");
-  const nowMs = useNowMs();
   const navigate = useNavigate();
-  const viewerId = useZeropsSession().user?.id;
-  const { activeOrganization } = useZeropsSession();
-  const personName = useHqPersonNames(activeOrganization?.id);
   const faces = useMateFaces();
   const offers = useBoardOffers(groupId);
   const writes = useBoardTaskWrites(groupId);
@@ -384,91 +286,51 @@ function useTaskBoard(
     readonly kind: "editing" | "telling";
     readonly sent: boolean;
   } | null>(null);
-  const setting = tasks.read.setting;
-  const held = setting.state === "known" ? setting.held : null;
+  const known = rows.state === "known" ? rows.board : null;
+  const all = useMemo(() => (known === null ? [] : Object.values(known.lanes).flat()), [known]);
   // Where the Board's taken tasks' conversations open, from the Mates its own rows name.
   const takenConversations = useAtomValue(
     takenConversationsAtom(
       [
         ...new Set(
-          held?.flatMap((task) =>
-            task.taker?.kind === "person" ? [task.taker.mateProjectId] : [],
-          ),
+          all.flatMap((row) => (row.holder?.kind === "person" ? [row.holder.projectId] : [])),
         ),
       ]
         .sort()
         .join(","),
     ),
   );
-  const working = useMatesWorking(held, faces);
-  // Whether each Mate a taken task's crew works in opens for the reader, as HQ says it.
-  const crewMates = useMemo(
-    () =>
-      [
-        ...new Set(
-          held?.flatMap((task) =>
-            task.taker?.kind === "person" && task.progress != null
-              ? [task.taker.mateProjectId]
-              : [],
-          ),
-        ),
-      ]
-        .sort()
-        .join(","),
-    [held],
-  );
-  const crewOpens = useAtomValue(shownMateVisibilitiesAtom(crewMates));
   const openMate = useOpenMate();
   // The Board's first paint waits until HQ said where each merged task's change stands, so no row
   // moves lanes as that lands; a task that merges later stands merged until HQ answers for it.
   const [paintedFor, setPaintedFor] = useState<string | null>(null);
-  const placed =
-    held !== null &&
-    (paintedFor === groupId ||
-      held.every((task) => task.state !== "merged" || released(task) !== undefined));
+  const placed = rows.state === "known" && (paintedFor === groupId || rows.placed);
   if (placed && paintedFor !== groupId) setPaintedFor(groupId);
   const board = useMemo(() => {
-    if (held === null || !placed) return null;
-    return boardOf(held, nowMs, {
-      appId: groupId,
-      inLine: pool.length > 0,
-      live,
-      answers,
-      waitingTasks,
-      asks,
-      changeLabels,
-      released,
-      onStage,
-      viewerId,
-      personName,
-      mateName: (projectId) => faces.get(projectId)?.name,
-      working,
-      mayMarkDone: (taskId) => offers?.tasks?.[taskId]?.done === true,
-      takenConversation: (taskId) => takenConversations.get(taskId),
-      mateOpens: (projectId) => crewOpens[projectId] === "open",
-    });
-  }, [
-    held,
-    placed,
-    nowMs,
-    groupId,
-    live,
-    answers,
-    waitingTasks,
-    asks,
-    changeLabels,
-    released,
-    onStage,
-    viewerId,
-    personName,
-    faces,
-    working,
-    offers,
-    takenConversations,
-    crewOpens,
-    pool.length,
-  ]);
-  const shownIds = useMemo(() => (held === null ? [] : held.map((task) => task.id)), [held]);
+    if (known === null || !placed) return null;
+    // A task a person took opens at its card in the conversation this page holds it in.
+    const opened = (laneRows: ReadonlyArray<BoardRow>) =>
+      laneRows.map((row) => {
+        const carried = takenConversations.get(row.id);
+        return carried === undefined || row.holder?.kind !== "person"
+          ? row
+          : {
+              ...row,
+              route: takenConversationRoute(row.id, carried),
+              conversationId: carried.conversationId,
+            };
+      });
+    const lanes: Board["lanes"] = {
+      queued: opened(known.lanes.queued),
+      progress: opened(known.lanes.progress),
+      review: opened(known.lanes.review),
+      merged: opened(known.lanes.merged),
+      live: opened(known.lanes.live),
+      history: opened(known.lanes.history),
+    };
+    return { ...known, lanes };
+  }, [known, placed, takenConversations]);
+  const shownIds = useMemo(() => all.map((row) => row.id), [all]);
   const stops = useAppTaskStops(groupId, shownIds);
   const poolFaces = useMemo(
     () => new Map(pool.map((mate) => [mate.projectId, mate] as const)),
@@ -486,13 +348,13 @@ function useTaskBoard(
     read:
       board !== null
         ? { state: "known", board }
-        : setting.state === "failed"
-          ? { state: "failed", words: couldntRead("its tasks", setting.words) }
-          : setting.state === "withheld"
+        : rows.state === "failed"
+          ? { state: "failed", words: couldntRead("its tasks", rows.words) }
+          : rows.state === "none"
             ? { state: "none" }
             : { state: "reading" },
     spend: limits.read.setting.state === "known" ? monthSpend(limits.read.setting.held) : null,
-    onReadAgain: tasks.again,
+    onReadAgain: again,
     onOpen: (route) => {
       void navigate({ href: route });
     },
@@ -713,108 +575,6 @@ function AdminSources({
       sources={sources}
     />
   );
-}
-
-/** A pool Mate's face in the Board's head (`poolMateMark`), its activity read live. */
-function PoolFace({
-  mate,
-  onOpen,
-}: {
-  readonly mate: PoolMate;
-  readonly onOpen: (projectId: string) => void;
-}) {
-  const activity = useAtomValue(mateActivityAtom(mate.projectId));
-  const placement = useAtomValue(hqPlacementsAtom, (placements) => placements?.get(mate.projectId));
-  const linkedStanding = useMateTaskChangeStanding(placement?.appId ?? null, placement?.mate?.task);
-  const { task } = mate.automation;
-  const automation =
-    task === null ? mate.automation : { ...mate.automation, task: { ...task, linkedStanding } };
-  return (
-    <PoolFaceView
-      mate={{ ...mate, automation }}
-      onOpen={onOpen}
-      working={activity?.kind === "working"}
-    />
-  );
-}
-
-/** Its face opens it; its name and what it is on are its tooltip. */
-function PoolFaceView({
-  mate,
-  working,
-  onOpen,
-}: {
-  readonly mate: PoolMate;
-  readonly working: boolean;
-  readonly onOpen: (projectId: string) => void;
-}) {
-  return (
-    <Button
-      aria-label={`${mate.name}: ${poolMateLine(mate.automation, working)}`}
-      data-zerops-surface="project-automation-mate"
-      onClick={() => {
-        onOpen(mate.projectId);
-      }}
-      shape="round"
-      size="icon-xs"
-      variant="ghost"
-    >
-      <MateFace
-        shape={mate.shape}
-        size={20}
-        state={poolMateMark({ working, task: mate.automation.task })}
-        tint={mate.tint}
-      />
-    </Button>
-  );
-}
-
-/**
- * The Board's pool, under its title: its automated Mates' faces, each opening its Mate and saying
- * whether it is free (`poolMateMark`), then the organization's spend this month as a meter
- * (`SpendMeterLine`). A Board with none has no line under its title.
- */
-export function PoolLine({
-  pool,
-  board,
-  onOpenMate,
-  workingOf,
-}: {
-  readonly pool: ReadonlyArray<PoolMate>;
-  readonly board: BoardView;
-  readonly onOpenMate: (projectId: string) => void;
-  /** Which pool Mates work, supplied by the harness. */
-  readonly workingOf?: ((projectId: string) => boolean) | undefined;
-}) {
-  // No automated Mate works the Board: its head is its title and New task alone.
-  if (pool.length === 0) return null;
-  return (
-    <span className={POOL_LINE} data-zerops-surface="board-pool">
-      <span className="-ms-1 flex flex-none">
-        {pool.map((mate) =>
-          workingOf === undefined ? (
-            <PoolFace key={mate.projectId} mate={mate} onOpen={onOpenMate} />
-          ) : (
-            <PoolFaceView
-              key={mate.projectId}
-              mate={mate}
-              onOpen={onOpenMate}
-              working={workingOf(mate.projectId)}
-            />
-          ),
-        )}
-      </span>
-      {board.spend === null ? null : <SpendMeterLine spend={board.spend} />}
-    </span>
-  );
-}
-
-/** The pool line's box: as tall as a face's press, so its words never move the page as it lands. */
-const POOL_LINE = "flex min-h-6 min-w-0 items-center gap-2";
-
-/** The pool line's room, held while the pool or the lanes are read: nothing it would take back. */
-export function PoolLineHeld() {
-  return <span aria-hidden="true" className={POOL_LINE} data-zerops-surface="board-pool-held" />;
 }
 
 /**

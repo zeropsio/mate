@@ -17,6 +17,7 @@
  * in HQ's words over them.
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import { boardRowsById } from "~/zerops/useBoardRows";
 import type {
   ProcessInput,
   ProcessCrew,
@@ -41,6 +42,7 @@ import { Loading } from "../../ui/loading";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { Spinner } from "../../ui/spinner";
+import { StateWord } from "../../ui/state-word";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
@@ -63,15 +65,16 @@ import { faceOfRow, holderName, TaskLead, VerbPress } from "./BoardList";
 import { useTaskSheetWork } from "./useTaskSheetWork";
 import { useAppBoard } from "./ProjectAutomation";
 import type { RowPress } from "./projectAutomation.logic";
+import type {
+  BoardNeed,
+  BoardRow,
+  BoardTaskRef,
+} from "@t3tools/client-runtime/data/projections/work";
 import {
   brokenWords,
   refLead,
   taskVerbs,
-  type BoardNeed,
-  type BoardRow,
-  type BoardTaskRef,
   TAKEN_TASK_PRESSES,
-  LANES,
   taskSheetChange,
   type TaskVerb,
   type WordsPress,
@@ -80,13 +83,6 @@ import {
 const RESTS: RowPress = { kind: "idle" };
 const WHAT_CHANGED = PROCESS_PRESS_WORDS.whatChanged.label;
 const READING: WordsPress = { kind: "reading" };
-
-/** Every row of the Board, by its task. */
-export function boardRows(board: BoardView): ReadonlyMap<string, BoardRow> {
-  if (board.read.state !== "known") return new Map();
-  const { lanes } = board.read.board;
-  return new Map(LANES.flatMap((lane) => lanes[lane.id].map((row) => [row.id, row] as const)));
-}
 
 /** The work's steps, where its host knows them: the same steps its card in the chat draws. */
 export interface TaskSheetWork {
@@ -251,11 +247,19 @@ export function TaskSheet({
             ? [{ label: "Stop…", destructive: true, onPress: () => verbs.onAsk(row.id) }]
             : []),
         ];
-  // Under its path: where it stands where the path does not say it, and its facts.
+  // Under its path: how it ended, else its named state as its row says it, else where it stands
+  // where the path does not say it; then its facts.
   const note = (
     <div className="grid min-w-0 gap-2">
       {life.outcome !== null ? (
         <TaskOutcomeLine outcome={life.outcome} />
+      ) : row.view?.word != null ? (
+        // Its named state, in the words and ink its row says it (`BoardRow.view`).
+        <Text render={<p />} variant="description">
+          <StateWord pulse={row.view.pulse} tone={row.view.tone}>
+            {row.view.word}
+          </StateWord>
+        </Text>
       ) : life.phase === 0 || row.status === "failed" ? (
         <Text render={<p />} variant={row.status === "failed" ? "error" : "description"}>
           {life.words}
@@ -540,7 +544,7 @@ export function TaskSheetBesideView({
   readonly changeSheet?: ChangeSheet | undefined;
 }) {
   const view: BoardView = { ...board, selected: taskId };
-  const rows = boardRows(view);
+  const rows = boardRowsById(view.read.state === "known" ? view.read.board : null);
   const row = rows.get(taskId);
   if (row !== undefined)
     return (

@@ -128,7 +128,7 @@ export function workNeedPhrase(kind: HqWorkAsk["kind"], what: string): string {
  * What holds a work where its ask's one press frees every work the same ask holds in its
  * repository (the ask's `cause`, GitHub's lost connection): the ask, the cause in its few words,
  * the press, and the repository it frees. Works whose holds are the same (`sameHold`) wait for one
- * press; a Board's lane and Needs you each say such a hold once.
+ * press; Needs you says such a hold once, and the Board's blocker band GitHub's (`boardBlockers`).
  */
 export interface SharedHold {
   readonly need: HqWorkAsk["kind"];

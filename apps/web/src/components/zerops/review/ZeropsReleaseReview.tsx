@@ -81,15 +81,9 @@ import {
 } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { ProcessLine, StepPress } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkSheetMenuItem } from "./WorkSheet";
-import { MateFace } from "../primitives";
-import { GitHubIcon } from "~/components/Icons";
-import { Chip } from "~/components/ui/chip";
-import { cn } from "~/lib/utils";
 import {
-  PLACE_STOP,
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
-  WORK_CARD_WORDS,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { DeployLogDetails } from "../ZeropsDeployLog";
 import { Loading } from "~/components/ui/loading";
@@ -158,11 +152,10 @@ import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import {
   productionBefore,
   releaseChangeRows,
-  releaseOfferRows,
+  releaseSheetRows,
   outsideCommitsWords,
   rollbackListNote,
   type ReleaseChangeRow,
-  type ReleaseStageMark,
   type RollbackSide,
   changeTitles,
 } from "./ZeropsReview.logic";
@@ -186,15 +179,23 @@ import { PressWithSentence } from "../PressWithSentence";
 import { useDeployAnswerFollowing } from "~/zerops/activity/useDeployAnswerFollowing";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
-import {
-  GitBrowserLink,
-  gitCodeLink,
-  gitCommitLink,
-  useGitLinkProps,
-  type GitLink,
-} from "../gitBrowser/GitBrowserLink";
+import { GitBrowserLink, gitCodeLink } from "../gitBrowser/GitBrowserLink";
 import { Text } from "~/components/ui/text";
-import { useProjectRelease } from "~/zerops/projectDoor";
+import { useProjectRelease, useReleaseSheet } from "~/zerops/projectDoor";
+import {
+  RELEASE_SHEET_CHOICE_WORDS,
+  releaseSelection,
+  type ReleaseChoice,
+  type ReleaseStageMark,
+} from "@t3tools/client-runtime/zerops/work/releaseSheet";
+import {
+  RELEASE_ROWS,
+  RELEASE_ROW,
+  RELEASE_ROWS_SHOWN,
+  ReleaseChangeRows,
+  ReleaseSheet as ReleaseChangeSheet,
+  type ReleaseSheetChoosing,
+} from "../board/ReleaseSheet";
 
 type ReleaseTarget = Extract<ReviewTarget, { readonly kind: "release" | "rollback" }>;
 
@@ -374,7 +375,7 @@ function ReleaseData({
     refused: askRefused,
     onAsk: () => {
       setAskRefused(undefined);
-      void verbs.askRelease(flow).then((answer) => {
+      void verbs.askRelease(flow.groupId).then((answer) => {
         if (!answer.ok) setAskRefused(answer.reason);
       });
     },
@@ -382,7 +383,11 @@ function ReleaseData({
   const releaseAnswer = work.answer?.release;
   const candidate = releaseAnswer?.candidate ?? undefined;
   const suggestion = releaseAnswer?.tag ?? flow.release.suggestion;
-  const currentRows = useMemo(() => releaseOfferRows(work), [work]);
+  // Every change HQ lists, and what goes where the person releases only part of main (G1).
+  const sheet = useReleaseSheet(flow.groupId);
+  const currentRows = useMemo(() => releaseSheetRows(sheet), [sheet]);
+  const [choice, setChoice] = useState<ReleaseChoice>({ c: "all" });
+  const selection = releaseSelection(sheet, choice);
   const [submittedRows, setSubmittedRows] = useState<ReadonlyArray<ReleaseChangeRow>>();
 
   const mateNames = useMateNames();
@@ -563,6 +568,8 @@ function ReleaseData({
     chosen.error === undefined ? chosen.tag : undefined,
     reviewing && offered,
     candidate,
+    undefined,
+    selection,
   );
   const reviewedPlan = plan.required && plan.view.kind === "ready" ? plan.view.plan : undefined;
   // The read's own deadline passed is HQ slow, not HQ's answer: the data layer asks it again by
@@ -596,11 +603,13 @@ function ReleaseData({
         allowed: false as const,
         reason: flow.release.gate.allowed ? "Release is unavailable" : flow.release.gate.reason,
       }
-    : "refused" in reviewedRequest
-      ? { allowed: false as const, reason: reviewedRequest.refused }
-      : planFailure !== undefined
-        ? { allowed: false as const, reason: planFailure }
-        : { allowed: true as const };
+    : selection?.length === 0
+      ? { allowed: false as const, reason: RELEASE_SHEET_CHOICE_WORDS.goes(0, 0) }
+      : "refused" in reviewedRequest
+        ? { allowed: false as const, reason: reviewedRequest.refused }
+        : planFailure !== undefined
+          ? { allowed: false as const, reason: planFailure }
+          : { allowed: true as const };
 
   const productionProjectId = productionProjectOf(flow.environments);
 
@@ -690,7 +699,11 @@ function ReleaseData({
     if (plan.required && reviewedPlan === undefined) return;
     // Capture the offer in the press. HQ's stream may change it before React draws "running".
     setHeldPlan(reviewedPlan);
-    setSubmittedRows(currentRows);
+    setSubmittedRows(
+      selection === undefined
+        ? currentRows
+        : currentRows?.filter((row) => selection.includes(row.key)),
+    );
     setHeld({ ...facts, tag: chosen.tag });
     setMade(chosen.tag);
     setPress({ kind: "running" });
@@ -831,6 +844,15 @@ function ReleaseData({
               }
         }
         changesPending={!contentsKnown}
+        choosing={
+          reviewing &&
+          offered &&
+          flow.release.git === undefined &&
+          sheet.s === "known" &&
+          sheet.choosable
+            ? { sheet, choice, onChoice: setChoice }
+            : undefined
+        }
         comparisonFailure={flow.release.comparisonFailure}
         fixer={fixer?.name}
         gate={releaseGate}
@@ -1100,6 +1122,8 @@ export interface ReleaseReviewViewProps {
   readonly git?: ZeropsProjectFlow["release"]["git"];
   /** HQ has not said what the release carries: its rows hold their places. */
   readonly changesPending?: boolean | undefined;
+  /** Releasing only part of main, where HQ can cut it: the sheet's `choosing` state. */
+  readonly choosing?: ReleaseSheetChoosing | undefined;
   /** The commits no change landed, once the offer counts them. */
   readonly outside?: OutsideCommits | undefined;
   readonly comparisonFailure?:
@@ -1159,9 +1183,6 @@ export interface ReleaseReviewViewProps {
   readonly onOpenChange?: ((row: ReviewReleaseRow) => void) | undefined;
   readonly onClose: () => void;
 }
-
-/** How many changes stand before "Show N more". */
-const ROWS_SHOWN = 6;
 
 /**
  * A release, or a roll back, before its project is read: its sheet in the size it has once ready —
@@ -1256,10 +1277,10 @@ function ReleaseStepsSkeleton() {
 /** The changes' places while HQ has not listed them: as many rows as it counted, in their size. */
 function ReleaseRowsSkeleton({ count }: { readonly count: number }) {
   return (
-    <ul aria-busy="true" className={ROWS}>
-      {Array.from({ length: Math.max(1, Math.min(count, ROWS_SHOWN)) }, (_, index) => (
+    <ul aria-busy="true" className={RELEASE_ROWS}>
+      {Array.from({ length: Math.max(1, Math.min(count, RELEASE_ROWS_SHOWN)) }, (_, index) => (
         // oxlint-disable-next-line react/no-array-index-key -- Places, alike and never reordered.
-        <li className={ROW} key={index}>
+        <li className={RELEASE_ROW} key={index}>
           <Skeleton className="h-4.5 w-7" shape="pill" surface="card" />
           <Skeleton
             className={index % 2 === 0 ? "h-2.5 w-64" : "h-2.5 w-48"}
@@ -1270,144 +1291,6 @@ function ReleaseRowsSkeleton({ count }: { readonly count: number }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-/** The rows' one grid: each title on one edge, whatever leads its row. */
-const ROWS = "-mx-2.5 m-0 grid list-none grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 p-0";
-const ROW =
-  "col-span-full grid min-h-10 grid-cols-subgrid items-center rounded-control px-2.5 transition-colors duration-150 ease-out-strong";
-
-const STAGE_WORDS: Record<ReviewReleaseRow["stage"], string | undefined> = {
-  "on-stage": undefined,
-  "deploying-on-stage": "deploying on stage",
-  "failed-on-stage": "failed on stage",
-  none: undefined,
-};
-
-/**
- * What goes out, in the Board's and the pill's row: its `#N` in Merged's ink, its title, and at
- * its end who made it (its Mate's face; GitHub's mark for a change no Mate made) — or where it
- * stands on Stage, where that stands out. Who made it and when it merged is its tooltip. A change
- * opens its sheet in place; a commit no change landed opens its page in the Git browser.
- */
-function ReleaseChangeRows({
-  rows,
-  onOpen,
-  appId,
-}: {
-  readonly rows: ReadonlyArray<ReviewReleaseRow>;
-  readonly onOpen?: ((row: ReviewReleaseRow) => void) | undefined;
-  readonly appId?: string | undefined;
-}) {
-  return (
-    <ul className={ROWS}>
-      {rows.map((row) => (
-        <li className="col-span-full grid grid-cols-subgrid" key={row.key}>
-          <ReleaseChangeRow appId={appId} onOpen={onOpen} row={row} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function ReleaseChangeRow({
-  row,
-  onOpen,
-  appId,
-}: {
-  readonly row: ReviewReleaseRow;
-  readonly onOpen: ((row: ReviewReleaseRow) => void) | undefined;
-  readonly appId: string | undefined;
-}) {
-  const stage = STAGE_WORDS[row.stage];
-  const maker =
-    row.face === undefined ? (
-      row.change === undefined ? null : (
-        <GitHubIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-      )
-    ) : (
-      <MateFace
-        shape={row.face.shape}
-        size={16}
-        state={row.face.state ?? "idle"}
-        tint={row.face.tint}
-      />
-    );
-  const end =
-    stage === undefined ? (
-      maker === null || row.sub === "" ? (
-        maker
-      ) : (
-        <Tooltip>
-          <TooltipTrigger render={<span className="flex" />}>{maker}</TooltipTrigger>
-          <TooltipPopup>{row.sub}</TooltipPopup>
-        </Tooltip>
-      )
-    ) : (
-      <Text render={<span />} variant={row.stage === "failed-on-stage" ? "error" : "meta"}>
-        {stage}
-      </Text>
-    );
-  const parts = (
-    <span className={cn(ROW, "pointer-fine:group-hover/row:bg-item-hover")}>
-      {row.change === undefined ? (
-        <span />
-      ) : (
-        <Chip form="change" ink={{ stop: PLACE_STOP.stage }}>
-          {WORK_CARD_WORDS.number(row.change.number)}
-        </Chip>
-      )}
-      <Text render={<span />} truncate variant="heading">
-        {row.title}
-      </Text>
-      <span className="flex justify-end">{end}</span>
-    </span>
-  );
-  if (onOpen === undefined)
-    return <span className="col-span-full grid grid-cols-subgrid">{parts}</span>;
-  if (row.change === undefined)
-    return appId === undefined || row.commit === undefined ? (
-      <span className="col-span-full grid grid-cols-subgrid">{parts}</span>
-    ) : (
-      <ReleaseCommitRow
-        rowKey={row.key}
-        to={gitCommitLink({ appId, repo: row.commit.repository }, row.commit.sha)}
-      >
-        {parts}
-      </ReleaseCommitRow>
-    );
-  return (
-    <Button
-      className="group/row col-span-full grid grid-cols-subgrid text-start"
-      data-release-row={row.key}
-      onClick={() => onOpen(row)}
-      variant="bare"
-    >
-      {parts}
-    </Button>
-  );
-}
-
-/** A commit nobody reviewed, the whole row a link to its page in the Git browser. */
-function ReleaseCommitRow({
-  rowKey,
-  to,
-  children,
-}: {
-  readonly rowKey: string;
-  readonly to: GitLink;
-  readonly children: ReactNode;
-}) {
-  return (
-    <Button
-      className="group/row col-span-full grid grid-cols-subgrid text-start"
-      data-release-row={rowKey}
-      render={<a {...useGitLinkProps(to)} />}
-      variant="bare"
-    >
-      {children}
-    </Button>
   );
 }
 
@@ -1783,18 +1666,23 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     props.version === undefined || !offered
       ? undefined
       : releaseVersionField(props.version.value, props.version.tags);
-  const [allRows, setAllRows] = useState(false);
   const [logShown, setLogShown] = useState<string>();
   const [changing, setChanging] = useState(false);
+  // A release of part of main counts only what goes.
+  const choice = props.choosing?.choice;
+  const going =
+    choice === undefined || choice.c === "all"
+      ? rows
+      : rows.filter((row) => choice.goes.has(row.key));
   const model = releaseReview({
     tag,
     git: undefined,
     gate: props.gate,
     permission: props.permission,
-    changes: props.changesPending === true ? undefined : rows.length,
+    changes: props.changesPending === true ? undefined : going.length,
     onStage:
       props.hasStage && props.changesPending !== true
-        ? { total: rows.length, running: rows.filter((row) => row.stage === "on-stage").length }
+        ? { total: going.length, running: going.filter((row) => row.stage === "on-stage").length }
         : undefined,
     services: props.services,
     replaces: props.replaces,
@@ -1940,7 +1828,6 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     reasonGone: renewal.kind === "renewed",
     environmentName: props.environmentName,
   });
-  const shown = allRows ? rows : rows.slice(0, ROWS_SHOWN);
   const deployed = new Set([
     ...releasePlanned(plan, services),
     ...(props.progress?.deploys ?? []).map((deploy) => deploy.service),
@@ -2072,14 +1959,14 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
             offered ? (
               <ReleaseRowsSkeleton count={props.expected ?? 1} />
             ) : null
-          ) : rows.length === 0 ? null : (
-            <ReleaseChangeRows appId={props.appId} onOpen={props.onOpenChange} rows={shown} />
+          ) : (
+            <ReleaseChangeSheet
+              appId={props.appId}
+              choosing={offered ? props.choosing : undefined}
+              onOpen={props.onOpenChange}
+              rows={rows}
+            />
           )}
-          {rows.length > shown.length ? (
-            <Button onClick={() => setAllRows(true)} size="sm" variant="ghost">
-              Show {rows.length - shown.length} more
-            </Button>
-          ) : null}
           {props.outside === undefined ? null : (
             <OutsideCommitsList
               appId={props.appId}

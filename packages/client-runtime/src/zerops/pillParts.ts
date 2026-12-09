@@ -43,7 +43,6 @@ export type PillSlotId =
   | "project-name"
   | "version"
   | "release-word"
-  | "release-count"
   | "release-steps";
 
 export interface PillSlot {
@@ -114,29 +113,13 @@ function projectSlots(name: string, bar: MateBar): ReadonlyArray<PillSlot> {
   return [mark, named, slot("version", bar.version, "version")];
 }
 
-/** Release: its word and count while merged changes wait, its steps while it runs, its failure. */
+/** Release: the Merged gate's word for its state, and its steps while a release runs. */
 function releaseSlots(release: MateBarRelease): ReadonlyArray<PillSlot> {
-  switch (release.kind) {
-    case "none":
-      return [];
-    case "ready":
-      return [
-        slot("release-word", MATE_BAR_WORDS.release, "release-word"),
-        slot("release-count", String(release.count), null),
-      ];
-    case "failed":
-      return [slot("release-word", MATE_BAR_WORDS.releaseFailed, "release-word")];
-    case "releasing":
-      return release.progress === null
-        ? []
-        : [
-            slot(
-              "release-steps",
-              `${String(release.progress.done)}/${String(release.progress.total)}`,
-              null,
-            ),
-          ];
-  }
+  if (release.pill === null) return [];
+  const word = slot("release-word", release.pill.word, "release-word");
+  if (!release.pill.pulse || release.progress === null) return [word];
+  const { done, total } = release.progress;
+  return [word, slot("release-steps", `${String(done)}/${String(total)}`, null)];
 }
 
 export function pillParts(input: {

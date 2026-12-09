@@ -8,9 +8,10 @@ import {
   mateAwaySettling,
   mateUnreachableWords,
 } from "../../zerops/lastKnownMate.logic";
-import { pullRequestName, type AutomatedKeyState } from "../../zerops/automatedMate.logic";
+import { pullRequestName } from "@t3tools/client-runtime/zerops/phaseWords";
+import type { AutomatedKeyState } from "../../zerops/automatedMate.logic";
 import type { WorkState } from "@t3tools/client-runtime/zerops";
-import { taskStatusWords, type TaskStatus } from "../../zerops/taskStatus";
+import { taskStatusWords, type TaskStatus } from "@t3tools/client-runtime/zerops/work/taskStatus";
 import {
   MATE_STOP_WORDS,
   mateFailureWords,

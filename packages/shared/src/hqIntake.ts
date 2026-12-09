@@ -125,14 +125,6 @@ export type HqSlackChannels = typeof HqSlackChannels.Type;
 export const HqChannelRequest = Schema.Struct({ channelId: TrimmedNonEmptyString });
 export type HqChannelRequest = typeof HqChannelRequest.Type;
 
-export const HqChannelView = Schema.Struct({
-  appId: Schema.String,
-  channelId: Schema.String,
-  /** The channel's name, without `#`. */
-  channel: Schema.String,
-});
-export type HqChannelView = typeof HqChannelView.Type;
-
 /**
  * A task source's health from its last delivery attempt (`SourceHealth`, mate-hq
  * spec/protocol.md): `since` is the attempt that moved it to its state and cause, `cause` is
@@ -146,6 +138,19 @@ export const HqSourceHealth = Schema.Struct({
   ),
 });
 export type HqSourceHealth = typeof HqSourceHealth.Type;
+
+export const HqChannelView = Schema.Struct({
+  appId: Schema.String,
+  channelId: Schema.String,
+  /** The channel's name, without `#`. */
+  channel: Schema.String,
+  /**
+   * Discord's channel only (`DiscordChannelView`): its source's health; `null` before any delivery
+   * attempt and after another channel is set. Slack's channel carries none.
+   */
+  health: Schema.optional(Schema.NullOr(HqSourceHealth)),
+});
+export type HqChannelView = typeof HqChannelView.Type;
 
 /**
  * Which of a source's tasks wait for an Owner's or Admin's Accept before a Mate takes one: `all`,

@@ -44,6 +44,8 @@ const release = {
   suggestion: "v0.1.5",
   failed: null,
   says: null,
+  releasers: null,
+  asked: null,
 } as const;
 
 const waitingTask = {

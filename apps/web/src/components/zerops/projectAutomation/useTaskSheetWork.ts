@@ -19,7 +19,7 @@ import { useProjectName } from "~/zerops/projectDoor";
 import { useChatDraftlessWork } from "../../chat/runResultFacts";
 import { holderName } from "./BoardList";
 import type { TaskSheetWork } from "./TaskSheet";
-import type { BoardRow } from "./taskBoard.logic";
+import type { BoardRow } from "@t3tools/client-runtime/data/projections/work";
 
 /** Who builds a task nobody has taken yet, as its path's tips name them. */
 const WHOEVER_TAKES_IT = "a Mate";

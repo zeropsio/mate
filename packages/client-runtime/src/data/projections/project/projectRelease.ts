@@ -6,6 +6,7 @@
  *
  * @module data/projections/project/projectRelease
  */
+import type { HqReleaseAsk } from "@t3tools/shared/hqRelease";
 import { hqAppsScope } from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { lastReleaseFailed } from "../boardWaits.ts";
@@ -31,6 +32,13 @@ export interface ProjectReleaseRead {
    * (a release taking all of main); `null` where it said none.
    */
   readonly says: string | null;
+  /**
+   * Who may release now where the application limits who merges and releases (HQ's `releasers`,
+   * Zerops user ids); `[]`: nobody; `null`: HQ names nobody, as no limit holds.
+   */
+  readonly releasers: ReadonlyArray<string> | null;
+  /** A person's ask that the releasers release this candidate, the same to every reader. */
+  readonly asked: HqReleaseAsk | null;
 }
 
 const UNREAD: ProjectReleaseRead = {
@@ -42,6 +50,8 @@ const UNREAD: ProjectReleaseRead = {
   suggestion: null,
   failed: null,
   says: null,
+  releasers: null,
+  asked: null,
 };
 
 function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
@@ -60,6 +70,8 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     suggestion: offer.suggestion,
     failed,
     says: offer.gate.reason ?? null,
+    releasers: offer.releasers ?? null,
+    asked: offer.asked ?? null,
   };
 }
 

@@ -1,8 +1,8 @@
 /**
  * An application's Board on its own page, `/group/$groupId/board`: the project's pill standing on
  * the Board over it (`boardHead`), then the head, which, like the project page's, repeats neither
- * the way up nor the name the pill already gives: the pool where an automated Mate works it
- * (`PoolLine`) and Task sources and New task at its end. Task sources is a toggle in that place, a
+ * the way up nor the name the pill already gives: the team line (`TeamLine`), or the spend over
+ * the task sources, and Task sources at its end. Task sources is a toggle in that place, a
  * segment that stands in the ink while pressed over its page (`?sub=sources`), where a second
  * press or Esc gives the lanes back (`sourcesToggle`). Then the whole Board (`ProjectAutomation`). The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
  * `c:<repo>:<n>` once it made a change in Mate) opens in its one sheet over the page (`WorkSheet`), which never moves for it:
@@ -12,7 +12,21 @@
  * its row.
  */
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
-import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
+import {
+  boardRowsById,
+  useBoardBlockers,
+  useBoardHeadings,
+  useBoardNeeds,
+  useBoardTeam,
+  useBoardWhose,
+} from "~/zerops/useBoardRows";
+import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
+import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
+import { hqCreditUrl } from "~/zerops/hqCredit";
+import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
+import type { Board, BoardChanges } from "@t3tools/client-runtime/data/projections/work";
+import { UNREAD_REPOSITORIES, useMergedGate } from "~/zerops/projectDoor";
+import { mergedGateView } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
@@ -33,14 +47,19 @@ import { githubConnectLocation } from "../gitMirror.logic";
 import { useCurrentMate } from "../useCurrentMate";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
-import { NewBoardTask } from "./NewBoardTask";
-import { ProjectAutomation, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
+import { ProjectAutomation, useAppBoard } from "./ProjectAutomation";
+import { SpendMeterLine } from "./SpendMeterLine";
+import { ShowingLine, TeamLine } from "../board/TeamLine";
+import { BoardNeeds } from "../board/BoardNeeds";
+import { AcceptAllDialog } from "../board/AcceptAllDialog";
+import { useAcceptAll } from "~/zerops/useAcceptAll";
+import { BoardBlockers } from "../board/BoardBlockers";
 import { SOURCES_WORDS } from "./projectAutomation.logic";
 import { sourcesToggle, type SourcesAt } from "./boardSearch";
 import { useWorkSheetWide, WorkSheetCard, type ReviewWide } from "../review/WorkSheet";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
-import { boardRows, TaskWorkSheet, type BoardChangeRef, type ChangeSheet } from "./TaskSheet";
-import { boardRead, taskSheetChange } from "./taskBoard.logic";
+import { TaskWorkSheet, type BoardChangeRef, type ChangeSheet } from "./TaskSheet";
+import { taskSheetChange } from "./taskBoard.logic";
 import { boardHead } from "./boardHead.logic";
 import { useAppChanges } from "./useAppChanges";
 import { useProjectName } from "~/zerops/projectDoor";
@@ -55,6 +74,8 @@ export function BoardPage({
   groupId,
   work,
   onWork,
+  who,
+  onWho,
   sources,
   onSources,
 }: {
@@ -63,6 +84,10 @@ export function BoardPage({
   readonly work: string | null;
   /** Picks a work, by its Work key, or none, in the address. */
   readonly onWork: (work: string | null) => void;
+  /** The person whose rows the Board shows, by Zerops user id, from the address; `null`: everyone's. */
+  readonly who: string | null;
+  /** Shows one person's rows, or everyone's again (`null`), in the address. */
+  readonly onWho: (who: string | null) => void;
   /** The Task sources page from the address, its form open for one kind; `null`: the Board. */
   readonly sources: SourcesAt;
   /** Opens the Task sources page, one kind's form on it, or the Board again (`null`). */
@@ -80,9 +105,25 @@ export function BoardPage({
     orgId === null ? null : { orgId, appId: groupId },
     UNREAD_REPOSITORIES,
   );
-  const { board, waits, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
-  // The Merged lane's heading offers the next release while one waits or is on its way, or says
-  // in HQ's words why none is offered.
+  const { board, onOpenMate } = useAppBoard(groupId);
+  const team = useBoardTeam(groupId);
+  const whose = useBoardWhose(groupId, who);
+  const needs = useBoardNeeds(groupId);
+  // What the reader may do about the organization: its billing and its task sources.
+  const session = useZeropsSession();
+  const blockers = useBoardBlockers(
+    groupId,
+    mayReadBilling(session.activeOrganization?.roleCode),
+    viewerOffers(session).automation,
+  );
+  // Each phase's heading; the Backlog's offers to add an automated Mate where the reader may, and
+  // a phase's Accept all N… asks before it accepts the Drafts waiting on the reader.
+  const acceptAll = useAcceptAll();
+  const headings = useBoardHeadings(groupId, acceptAll.onPress);
+  // One person's rows, while the address names one and their rows are in hand.
+  const only = whose === null || whose === "reading" ? null : new Set(whose.keys);
+  // The Merged gate's state, and the release's review and Put it live its presses open.
+  const gate = mergedGateView(useMergedGate(groupId));
   const release = useReleaseOffer(groupId, flow?.productionRelease);
   // Live's heading picks among the versions production ran, from the release history.
   const releases = flow?.releases;
@@ -94,11 +135,11 @@ export function BoardPage({
   const detail = useHqAppDetail(groupId);
   const openReview = useOpenReview();
   const navigate = useNavigate();
-  const { sections, stages, mateOf } = useAppChanges(groupId, detail, waits, board.faceOf);
+  const { sections, stages, mateOf } = useAppChanges(groupId, detail, board.faceOf);
   const picked = work === null ? null : workReference(work);
   // The picked work's sheet, over the page: each work opens at the right edge.
   const wide = useWorkSheetWide(work);
-  const rows = boardRows(board);
+  const rows = boardRowsById(board.read.state === "known" ? board.read.board : null);
   // A change's key names the task that made it, where one did.
   const task =
     picked?.task ??
@@ -118,7 +159,21 @@ export function BoardPage({
       const made = row === undefined ? undefined : taskSheetChange(row);
       onWork(made === undefined ? taskWorkKey(id) : changeWorkKey(made.repo, made.number));
     },
-    ...(release.offered || release.releasing || release.reason !== undefined ? { release } : {}),
+    headings,
+    ...(gate === null
+      ? {}
+      : {
+          gate: {
+            view: gate,
+            ask: release.ask,
+            acts: {
+              release: release.onReview,
+              log: release.onReview,
+              ...(release.onAsk === undefined ? {} : { ask: release.onAsk }),
+              ...(release.onPutLive === undefined ? {} : { setUp: release.onPutLive }),
+            },
+          },
+        }),
     // Until HQ's navigation says the application, its releases and where its work ends are read.
     ...(flow === undefined && !groupsRead
       ? { versions: "reading" as const }
@@ -133,7 +188,6 @@ export function BoardPage({
     mateOf,
     onOpenChange: ({ repository, number }, from) =>
       openReview({ kind: "change", groupId, repository, number }, { from }),
-    onReconnectGithub: (repo) => void navigate(githubConnectLocation(groupId, repo)),
   };
   return (
     <ZeropsHostedFrame
@@ -156,21 +210,35 @@ export function BoardPage({
       <BoardPageView
         board={view}
         wide={wide}
-        pool={
-          // Its room is held until the pool and the lanes are read: which Mates are free is said
-          // once, never taken back. Where no automated Mate works the Board, nothing stands there,
-          // read or not.
-          poolKnown && pool.length === 0 ? undefined : !poolKnown ||
-            !boardRead(view.read, sections, view.versions) ? (
-            <PoolLineHeld />
+        line={
+          // Over its task sources the head says the organization's spend; over the lanes, the team.
+          sources !== null ? (
+            view.spend === null ? undefined : (
+              <SpendMeterLine spend={view.spend} />
+            )
           ) : (
-            <PoolLine board={view} onOpenMate={onOpenMate} pool={pool} />
+            <span className="flex min-w-0 flex-col gap-1">
+              <TeamLine
+                faceOf={view.faceOf}
+                onOpenMate={onOpenMate}
+                onWho={onWho}
+                team={team}
+                who={who}
+              />
+              {whose === null || whose === "reading" ? null : (
+                <ShowingLine onShowAll={() => onWho(null)} whose={whose} />
+              )}
+            </span>
           )
         }
         list={
           <ProjectAutomation
-            board={view}
-            changes={changes}
+            board={only === null ? view : { ...view, read: onlyRows(view.read, only) }}
+            changes={
+              only === null
+                ? changes
+                : { ...changes, sections: onlyChanges(changes.sections, only) }
+            }
             groupId={groupId}
             name={name}
             onGithub={onGithub}
@@ -185,7 +253,35 @@ export function BoardPage({
             }
           />
         }
-        newTask={
+        blockers={
+          sources === null ? (
+            <BoardBlockers
+              blockers={blockers}
+              onAct={(act, target) => {
+                if (act === "billing" && orgId !== null)
+                  window.open(hqCreditUrl(orgId), "_blank", "noopener");
+                else if (act === "sources") onSources({ kind: "discord" });
+                else if (act === "github" && target.repo !== undefined)
+                  void navigate(githubConnectLocation(groupId, target.repo));
+                else if (act === "signin" && target.projectId !== undefined)
+                  onOpenMate(target.projectId);
+              }}
+            />
+          ) : undefined
+        }
+        needs={
+          sources === null ? (
+            <>
+              <BoardNeeds needs={needs} onOpen={onWork} />
+              <AcceptAllDialog
+                onClose={acceptAll.onClose}
+                onConfirm={acceptAll.onConfirm}
+                state={acceptAll.state}
+              />
+            </>
+          ) : undefined
+        }
+        actions={
           <span className="flex items-center gap-2">
             {/* A lone segment on its track; pressed, it stands in the ink,
                 so the open sources page reads as the chosen one at a glance. */}
@@ -197,8 +293,6 @@ export function BoardPage({
             >
               <Toggle value={SOURCES_VALUE}>{SOURCES_WORDS.name}</Toggle>
             </ToggleGroup>
-            {/* Keyed by the application: no draft follows the person to another one. */}
-            <NewBoardTask appId={groupId} key={groupId} />
           </span>
         }
         change={task === null && picked?.change != null ? picked.change : undefined}
@@ -225,8 +319,10 @@ export function BoardPage({
 
 /** The page drawn: its head, the list, and the picked work's sheet over it. */
 export function BoardPageView({
-  newTask,
-  pool,
+  actions,
+  line,
+  blockers,
+  needs,
   list,
   board,
   change,
@@ -234,10 +330,14 @@ export function BoardPageView({
   wide,
   onClose,
 }: {
-  /** The head's actions: Task sources and New task (`NewBoardTask`). */
-  readonly newTask: ReactNode;
-  /** The head's line: the Board's pool (`PoolLine`). */
-  readonly pool?: ReactNode;
+  /** The head's action: Task sources. New tasks are put from a Mate's chat. */
+  readonly actions: ReactNode;
+  /** The head's line: the team (`TeamLine`), or the spend over the task sources. */
+  readonly line?: ReactNode;
+  /** What stops the project's work (`BoardBlockers`), between the head and Needs you. */
+  readonly blockers?: ReactNode;
+  /** What waits on the reader here (`BoardNeeds`), between the blockers and the lanes. */
+  readonly needs?: ReactNode;
   /** The Board's list with its task sources. */
   readonly list: ReactNode;
   readonly board: BoardView;
@@ -252,7 +352,7 @@ export function BoardPageView({
   readonly wide: ReviewWide;
   readonly onClose: () => void;
 }) {
-  const rows = boardRows(board);
+  const rows = boardRowsById(board.read.state === "known" ? board.read.board : null);
   const row = board.selected == null ? undefined : rows.get(board.selected);
   const body = useRef<HTMLDivElement | null>(null);
   const heading = useRef<HTMLHeadingElement | null>(null);
@@ -308,7 +408,9 @@ export function BoardPageView({
       }}
     >
       <div className={`mx-auto flex w-full min-w-0 flex-col gap-6 ${COLUMN}`}>
-        <BoardPageHead actions={newTask} pool={pool} />
+        <BoardPageHead actions={actions} line={line} />
+        {blockers}
+        {needs}
         <div className="flex min-w-0 flex-col" ref={body}>
           {list}
         </div>
@@ -319,22 +421,22 @@ export function BoardPageView({
 }
 
 /**
- * The Board's head under its pill: the pool, then the Board's actions at the line's end. No trail
+ * The Board's head under its pill: the team line, then the Board's actions at the line's end. No trail
  * and no title: the pill names the project and the Board, and its project part is the way up.
  */
 export function BoardPageHead({
-  pool,
+  line,
   actions,
 }: {
-  /** The Board's pool (`PoolLine`); absent where no automated Mate works the Board. */
-  readonly pool?: ReactNode;
-  /** Task sources and New task (`NewBoardTask`). */
+  /** The team line (`TeamLine`), or the spend over the task sources. */
+  readonly line?: ReactNode;
+  /** Task sources. */
   readonly actions: ReactNode;
 }) {
   return (
     <div className="flex min-h-8 min-w-0 items-start gap-3">
       <Text className="min-w-0 flex-1" render={<div />} variant="description">
-        {pool}
+        {line}
       </Text>
       <div className="flex min-h-8 shrink-0 items-center gap-2">{actions}</div>
     </div>
@@ -351,4 +453,29 @@ function useRevealPicked(element: React.RefObject<HTMLElement | null>, id: strin
       ?.querySelector<HTMLElement>(`[data-zerops-task="${CSS.escape(id)}"]`)
       ?.scrollIntoView({ block: "nearest" });
   }, [element, id]);
+}
+
+/** The Board's task rows `keys` names by their Work key: one person's (`boardWhose`). */
+function onlyRows(read: BoardView["read"], keys: ReadonlySet<string>): BoardView["read"] {
+  if (read.state !== "known") return read;
+  const lanes = { ...read.board.lanes } as Record<keyof Board["lanes"], Board["lanes"]["queued"]>;
+  for (const lane of Object.keys(lanes) as Array<keyof Board["lanes"]>)
+    lanes[lane] = lanes[lane].filter((row) => keys.has(taskWorkKey(row.id)));
+  return { state: "known", board: { ...read.board, lanes } };
+}
+
+/** The Board's change rows `keys` names by their Work key: one person's (`boardWhose`). */
+function onlyChanges(
+  sections: BoardChanges | "reading",
+  keys: ReadonlySet<string>,
+): BoardChanges | "reading" {
+  if (sections === "reading") return sections;
+  const theirs = (row: {
+    readonly pull: { readonly repository: string; readonly number: number };
+  }) => keys.has(changeWorkKey(row.pull.repository, row.pull.number));
+  return {
+    inProgress: sections.inProgress.filter(theirs),
+    inReview: sections.inReview.filter(theirs),
+    merged: sections.merged.filter(theirs),
+  };
 }

@@ -1,60 +1,51 @@
-import type { NeedsYouItem } from "@t3tools/client-runtime/data";
-import { useAtomValue } from "@effect/atom-react";
 import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
-import { flowChange } from "@t3tools/client-runtime/zerops";
+import type { BoardChangesRead } from "@t3tools/client-runtime/data/projections/work";
+import { boardChanges } from "@t3tools/client-runtime/data/projections/work/boardProjections";
 import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
-import { draftMarks, type DraftMark } from "@t3tools/client-runtime/data/projections/work";
-import { Atom } from "effect/reactivity";
-import { useProjection } from "~/zerops/accountData";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";
+import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
-import { useClientSettings } from "~/hooks/useSettings";
-import { formatShortTimestamp } from "~/timestampFormat";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useChangePlacement, useHqAddress } from "~/zerops/projectFlows";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
-import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
-import { workAsksOf } from "~/zerops/useNeedsYou";
 import { useHeldAppWork } from "~/zerops/useAppWork";
 
-import { applicationChangeStandings } from "../SidebarProjectReview.logic";
-import { overviewSections } from "./boardChanges.logic";
-import type { BoardView } from "./boardView";
+import type { BoardChangeMateOf, BoardView } from "./boardView";
 import { boardStagesOf } from "./taskBoard.logic";
 
-const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
+const READING_CHANGES = Atom.make<BoardChangesRead>("reading");
 
 /**
- * The application's changes for this reader, as the Board draws them: HQ's standing of each
- * (`sections`, `"reading"` until HQ said the changes and the Work they stand in) and the Mate each
- * is by (`mateOf`).
+ * The application's changes for this reader, as the Board draws them: their rows (`boardChanges`,
+ * `"reading"` until HQ said the changes and the Work they stand in), where Stage stands with
+ * each, and the face of the Mate each is by (`mateOf`).
  */
 export function useAppChanges(
   groupId: string,
   detail: HqAppDetailRead,
-  waits: ReadonlyArray<NeedsYouItem>,
   faceOf?: BoardView["faceOf"],
 ) {
-  const address = useHqAddress();
+  const orgId = useAccountOrgId();
+  const hqAddress = useHqAddress();
+  const sections = useProjection(
+    boardChanges,
+    useMemo(
+      () => (orgId === null ? null : { orgId, appId: groupId, hqAddress }),
+      [orgId, groupId, hqAddress],
+    ),
+    READING_CHANGES,
+  );
   const placement = useChangePlacement(groupId);
-  const { user, activeOrganization } = useZeropsSession();
-  const person = useHqPersonNames(activeOrganization?.id);
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const { activeOrganization } = useZeropsSession();
   const members = useAtomValue(
     menuTreeAtom,
     (tree) => tree.groups.find(({ id }) => id === groupId)?.members,
   );
   const mateRows = useProjection(orgMateRows, activeOrganization?.id ?? null, NO_MATE_ROWS);
-  // Where each open Draft's card stands: its row stands as its card does.
-  const marks = useProjection(
-    draftMarks,
-    activeOrganization === null || activeOrganization === undefined
-      ? null
-      : { orgId: activeOrganization.id, appId: groupId },
-    NO_MARKS,
-  );
-  const mateOf = useMemo(() => {
+  const mateOf: BoardChangeMateOf = useMemo(() => {
     const mates = new Map(
       members?.flatMap((member) => {
         if (member.kind !== "mate" || member.projectId === null || member.placement?.mate == null)
@@ -69,7 +60,6 @@ export function useAppChanges(
               name: face?.name ?? rowName(mateRows, member.projectId),
               tint: face?.tint,
               shape: face?.shape,
-              mine: member.placement.person?.mine,
               automated: member.placement.mate.automated === true,
             },
           ] as const,
@@ -81,55 +71,10 @@ export function useAppChanges(
   const changes = detail.changes;
   // The Board's own read holds the application's Work (`useTaskBoard`): its rows say which build
   // of a change runs or failed.
-  const work = useHeldAppWork(groupId);
-  const workRows = work.rows;
-  // HQ's open Work: an open change it does not list (a Draft another Draft holds) is in no lane.
-  const phases = work.answer?.phases;
-  const listed = useMemo(
-    () => (phases === undefined ? undefined : new Set([...phases.making, ...phases.checked])),
-    [phases],
-  );
+  const workRows = useHeldAppWork(groupId).rows;
   const stages = useMemo(
     () => boardStagesOf(changes, placement, workRows),
     [changes, placement, workRows],
-  );
-  const reading =
-    (detail.read !== "read" && detail.failure === null) ||
-    (work.answer === undefined && !work.unavailable);
-  const sections = useMemo(
-    () =>
-      reading
-        ? ("reading" as const)
-        : overviewSections({
-            changes: applicationChangeStandings(changes)?.map((change) =>
-              flowChange(change, address),
-            ),
-            workAsks: workAsksOf(waits),
-            workRows,
-            listed,
-            marks,
-            mateOf,
-            ladder: placement.ladder,
-            reader: {
-              userId: user?.id,
-              person,
-              clock: (at) => formatShortTimestamp(at, timestampFormat),
-            },
-          }),
-    [
-      address,
-      changes,
-      mateOf,
-      person,
-      placement.ladder,
-      reading,
-      timestampFormat,
-      user?.id,
-      waits,
-      workRows,
-      listed,
-      marks,
-    ],
   );
   return { sections, stages, mateOf };
 }

@@ -3,6 +3,8 @@
  * it names a project to read or the account store answers: nothing read, nothing offered. Each is
  * the door's own unread answer; a screen hands it to `useProjection` as the door's fallback.
  */
+import type { ReleaseSheetRead } from "@t3tools/client-runtime/zerops/work/releaseSheet";
+import type { MergedGateState } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { Atom } from "effect/reactivity";
 
 export const UNREAD_PROJECT_LIST = Atom.make({
@@ -21,6 +23,12 @@ export const UNREAD_PROJECT_OFFERS = Atom.make({
   readOnly: false,
 });
 
+/** The Merged gate before HQ said of the application's release (`mergedGate`). */
+export const UNREAD_MERGED_GATE = Atom.make<MergedGateState>({ g: "unread" });
+
+/** The release sheet before HQ listed what a release carries (`releaseSheet`). */
+export const UNREAD_RELEASE_SHEET = Atom.make<ReleaseSheetRead>({ s: "reading" });
+
 export const UNREAD_PROJECT_RELEASE = Atom.make({
   known: false,
   offered: false,
@@ -30,4 +38,6 @@ export const UNREAD_PROJECT_RELEASE = Atom.make({
   suggestion: null,
   failed: null,
   says: null,
+  releasers: null,
+  asked: null,
 });

@@ -1,30 +1,21 @@
-import {
-  changeWorkKey,
-  workReleaseStanding,
-  type AppWorkRow,
-  type ReleaseStanding,
-} from "@t3tools/client-runtime/data";
-import type { WorkRungTone } from "@t3tools/client-runtime/zerops/work/workLadder";
-import { withWorkBuilds } from "@t3tools/client-runtime/zerops/work/workStep";
-import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import {
-  changeNextWords,
-  changeWorkStatus,
-  flowStandingLine,
-  type ChangePlacement,
-  type ChangeStandingLine,
-  type ChangeStatus,
-  type FlowPullRequest,
-  type StandingReader,
-  type WorkState,
-  unnamedStandingReader,
-} from "@t3tools/client-runtime/zerops";
-import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
-import type { DraftMark } from "@t3tools/client-runtime/data/projections/work";
-import type { ProcessWho } from "@t3tools/client-runtime/zerops/work/processSteps";
+/**
+ * The Board's change rows (docs/architecture/project-board.md §2): each of an application's open
+ * changes in the lane its Work stands in, with its named state, and each merged one with where it
+ * stands in production, from HQ's standing of each. The work door's `boardChanges` reads those
+ * facts from their owners.
+ */
+import { changeWorkKey, type HqWorkAsk } from "@t3tools/shared/hqWork";
 
-import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import type { HqWorkAsk } from "@t3tools/shared/hqWork";
+import { changeWorkStatus, type ChangePlacement } from "../../../zerops/changeStatus.ts";
+import { flowStandingLine } from "../../../zerops/mateNextStep.ts";
+import type { FlowPullRequest } from "../../../zerops/projectFlow.ts";
+import { unnamedStandingReader, type StandingReader } from "../../../zerops/standingReader.ts";
+import type { ProcessWho } from "../../../zerops/work/processSteps.ts";
+import { changeRowState, rowStateView } from "../../../zerops/work/rowState.ts";
+import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
+import { withWorkBuilds } from "../../../zerops/work/workStep.ts";
+import { workReleaseStanding, type WorkRows } from "../appWork.ts";
+import type { BoardChangeRow, BoardChanges, DraftMark, LandedChangeRow } from "./index.ts";
 
 /** Its line's holder (`changeWorkPeople`) as a row's lead draws them: the reader as "you". */
 export function changeRowHolder(
@@ -43,53 +34,10 @@ export function changeRowHolder(
   }
 }
 
-export interface BoardChangeRow {
-  readonly pull: FlowPullRequest;
-  /** Its Work title (`workTitleOf`), which its row is titled by. */
-  readonly title: string;
-  /** The Work section HQ stands it in: the lane it stands in. */
-  readonly state: WorkState;
-  /**
-   * Who holds its move now, its row's lead: a person (the reader, `name` "you"), its Mate, or
-   * nobody — work that merged, went live or ended, or a move a role holds (`words`).
-   */
-  readonly holder:
-    | { readonly kind: "person"; readonly userId: string; readonly name: string }
-    | { readonly kind: "mate" }
-    | { readonly kind: "nobody"; readonly words?: string };
-  readonly who: string;
-  /**
-   * Its number as every lane says it: "#8", or "docs #8" where another row of the Board has the
-   * same number in another repository (`boardNumberLabels`).
-   */
-  readonly numberLabel: string;
-  readonly status: ChangeStatus;
-  /** The next move HQ names, where the status has not already said it. */
-  readonly next: string | undefined;
-  readonly waitsOnAuthor?: string | undefined;
-  /** HQ's Work ask of the reader: their row ends in the act it needs (`workNeedWord`). */
-  readonly need?: HqWorkAsk["kind"];
-  /** The reader's one press, where the move is theirs: their row says what it asks. */
-  readonly button: ChangeStandingLine["button"];
-  /**
-   * Where its Work stands: an open Draft as its card stands it (its mark's rung),
-   * a merged change as its card stands its step (`stepInks`): failed, the reader's turn, busy, or quiet.
-   */
-  readonly tone: WorkRungTone;
-}
-
-interface LandedBoardRow extends BoardChangeRow {
-  readonly release: ReleaseStanding;
-}
-
-/** HQ's `app-work` rows by Work key (`changeWorkKey`), as far as the open application holds them. */
-export type WorkRows = ReadonlyMap<string, Pick<AppWorkRow, "busy" | "failed">>;
-
-export type BoardChangeMateOf = (projectId: string) =>
+/** A change's Mate as its row names it: by name, the reader's own, or automated. */
+export type BoardChangeMates = (projectId: string) =>
   | {
       readonly name: string;
-      readonly tint?: MateTintId | undefined;
-      readonly shape?: MateShapeId | undefined;
       readonly mine?: boolean | undefined;
       /** An automated Mate: its rows name it, not a person. */
       readonly automated?: boolean | undefined;
@@ -101,13 +49,12 @@ export type BoardChangeMateOf = (projectId: string) =>
  * one is read: open Drafts in `inProgress` and accepted changes in `inReview`, newest first in
  * each, the ones that ask the reader among them. A change merged or dropped is in neither, nor is
  * an open change HQ's Work does not list (`listed`): a Draft another Draft holds moves with its
- * holder. Merged changes
- * carry their production position for the ended lanes, where their Stage or release build stands
- * by their `app-work` row (`workRows`), and HQ's ask of the reader.
+ * holder. Merged changes carry their production position for the ended lanes, where their Stage or
+ * release build stands by their `app-work` row (`workRows`), and HQ's ask of the reader.
  */
-export function overviewSections(input: {
+export function boardChangesOf(input: {
   readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
-  readonly mateOf?: BoardChangeMateOf;
+  readonly mateOf?: BoardChangeMates;
   readonly reader: Omit<StandingReader, "mateName">;
   readonly ladder?: ChangePlacement["ladder"];
   readonly workAsks?: ReadonlyMap<string, HqWorkAsk>;
@@ -116,7 +63,7 @@ export function overviewSections(input: {
   readonly listed?: ReadonlySet<string> | undefined;
   /** Where each open Draft's card stands (`draftMarks`), by Work key: its row's ink and turn. */
   readonly marks?: Readonly<Record<string, DraftMark>> | undefined;
-}) {
+}): BoardChanges {
   const active = (input.changes ?? []).flatMap((pull) => {
     if (pull.merged) return [];
     const key = changeWorkKey(pull.repository, pull.number);
@@ -149,14 +96,6 @@ export function overviewSections(input: {
       const asks = ask !== undefined;
       const author = pull.authorUserId ?? undefined;
       const authorName = author === undefined ? undefined : reader.person(author);
-      const waitsOnAuthor =
-        author !== undefined &&
-        author !== reader.userId &&
-        (pull.next?.move === "accept" ||
-          pull.next?.move === "accept-merge" ||
-          pull.next?.move === "merge")
-          ? WORK_CARD_WORDS.waitsOn(authorName ?? "the author")
-          : undefined;
       const who =
         mate?.automated === true
           ? mate.name
@@ -174,6 +113,7 @@ export function overviewSections(input: {
       const changing = step.state === "making" && mark?.atWork === true ? mark : undefined;
       if (changing?.word !== undefined) {
         const word = changing.word;
+        const working = { s: "working" } as const;
         drafts.push({
           pull,
           title: changeWorkTitle(pull),
@@ -188,13 +128,22 @@ export function overviewSections(input: {
             summary: word,
             sentence: `"${changeWorkTitle(pull)}" · ${word}`,
           },
-          waitsOnAuthor: undefined,
-          next: undefined,
+          rowState: working,
+          view: rowStateView(working, reader.userId),
           button: undefined,
           tone: changing.rung,
         });
         continue;
       }
+      const named = changeRowState(
+        line,
+        pull.standing,
+        {
+          may: pull.may,
+          ...(pull.work?.acceptedBy === undefined ? {} : { acceptedBy: pull.work.acceptedBy }),
+        },
+        reader,
+      );
       const row: BoardChangeRow = {
         pull,
         title: changeWorkTitle(pull),
@@ -203,14 +152,8 @@ export function overviewSections(input: {
         who,
         numberLabel: `#${pull.number}`,
         status: line.status,
-        waitsOnAuthor,
-        next:
-          asks ||
-          (pull.standing?.change?.kind === "mergeable" &&
-            (line.status.place === "preview" || line.status.previewNote === undefined) &&
-            pull.next?.move === "merge")
-            ? undefined
-            : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
+        rowState: named,
+        view: rowStateView(named, reader.userId),
         button: asks ? line.button : undefined,
         tone: mark?.rung ?? "unknown",
         ...(ask === undefined ? {} : { need: ask.kind }),
@@ -219,7 +162,7 @@ export function overviewSections(input: {
       else drafts.push(row);
     }
   }
-  const merged: LandedBoardRow[] = (input.changes ?? []).flatMap((pull) => {
+  const merged: LandedChangeRow[] = (input.changes ?? []).flatMap((pull) => {
     if (!pull.merged) return [];
     const release = workReleaseStanding(pull.work);
     if (release === undefined) return [];
@@ -247,7 +190,6 @@ export function overviewSections(input: {
         who: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
         numberLabel: `#${pull.number}`,
         status,
-        next: undefined,
         button: undefined,
         tone: status.rung,
         ...(ask === undefined ? {} : { need: ask.kind }),
@@ -283,5 +225,3 @@ function boardNumberLabels(rows: ReadonlyArray<BoardChangeRow>) {
         : row,
     );
 }
-
-export type BoardChangeOverview = ReturnType<typeof overviewSections>;

@@ -159,6 +159,42 @@
       "types": "./src/zerops/work/changeCard.ts",
       "default": "./src/zerops/work/changeCard.ts"
     },
+    "./zerops/work/releaseSheet": {
+      "types": "./src/zerops/work/releaseSheet.ts",
+      "default": "./src/zerops/work/releaseSheet.ts"
+    },
+    "./zerops/work/mergedGate": {
+      "types": "./src/zerops/work/mergedGate.ts",
+      "default": "./src/zerops/work/mergedGate.ts"
+    },
+    "./zerops/work/taskStatus": {
+      "types": "./src/zerops/work/taskStatus.ts",
+      "default": "./src/zerops/work/taskStatus.ts"
+    },
+    "./zerops/work/boardLane": {
+      "types": "./src/zerops/work/boardLane.ts",
+      "default": "./src/zerops/work/boardLane.ts"
+    },
+    "./zerops/work/boardOrigin": {
+      "types": "./src/zerops/work/boardOrigin.ts",
+      "default": "./src/zerops/work/boardOrigin.ts"
+    },
+    "./data/projections/work/boardChanges": {
+      "types": "./src/data/projections/work/boardChanges.ts",
+      "default": "./src/data/projections/work/boardChanges.ts"
+    },
+    "./data/projections/work/boardProjections": {
+      "types": "./src/data/projections/work/boardProjections.ts",
+      "default": "./src/data/projections/work/boardProjections.ts"
+    },
+    "./data/projections/work/boardRows": {
+      "types": "./src/data/projections/work/boardRows.ts",
+      "default": "./src/data/projections/work/boardRows.ts"
+    },
+    "./zerops/work/rowState": {
+      "types": "./src/zerops/work/rowState.ts",
+      "default": "./src/zerops/work/rowState.ts"
+    },
     "./zerops/work/changeToken": {
       "types": "./src/zerops/work/changeToken.ts",
       "default": "./src/zerops/work/changeToken.ts"

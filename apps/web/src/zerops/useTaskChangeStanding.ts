@@ -1,6 +1,6 @@
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 
-import { taskWorkStanding } from "./taskStatus";
+import { taskWorkStanding } from "@t3tools/client-runtime/zerops/work/taskStatus";
 import { useTaskRecord } from "./useTaskSourceSettings";
 
 /** Navigation names the task. Its own record carries HQ's Work verdict on it. */

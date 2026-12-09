@@ -18,45 +18,49 @@ const PLACES = { draft: "Draft", preview: "Preview", stage: "Stage", production:
  * route imports this module.
  */
 import { type AppIntakeRead, type TaskSourceSettingValue } from "@t3tools/client-runtime/data";
-import {
-  changeNextWords,
-  type ChangeStatus,
-  type LiveVersion,
-} from "@t3tools/client-runtime/zerops";
+import { type ChangeStatus, type LiveVersion } from "@t3tools/client-runtime/zerops";
 import type { MateTaskSource } from "@t3tools/contracts";
 import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { TaskChapterView } from "~/components/zerops/MateTaskCard";
 import {
-  PoolLine,
-  PoolLineHeld,
   ProjectAutomationView,
   type PoolMate,
 } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import { TaskSourcesView } from "~/components/zerops/projectAutomation/TaskSourcesPage";
 import type { SourceControls } from "~/components/zerops/projectAutomation/boardView";
-import { PlusIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
-import { Dialog } from "~/components/ui/dialog";
-import {
-  changeRowHolder,
-  type BoardChangeRow,
-} from "~/components/zerops/projectAutomation/boardChanges.logic";
+import { changeRowHolder } from "@t3tools/client-runtime/data/projections/work/boardChanges";
+import type { BoardChangeRow, TeamEntry } from "@t3tools/client-runtime/data/projections/work";
 import { changeWorkPeople } from "@t3tools/client-runtime/zerops/work/workCard";
 import type {
   BoardChangesView,
   BoardVerbs,
   BoardView,
 } from "~/components/zerops/projectAutomation/boardView";
-import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
+import {
+  mergedGateView,
+  type MergedGateState,
+} from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { BoardPageHead, BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
+import { BoardBlockers } from "~/components/zerops/board/BoardBlockers";
+import { AcceptAllDialog } from "~/components/zerops/board/AcceptAllDialog";
+import type { AcceptAllState } from "~/zerops/useAcceptAll";
+import type { MergedGateAsk } from "~/components/zerops/board/MergedGate";
+import {
+  acceptAllHeadings,
+  blockedBoard,
+  blockedHeadings,
+  freeHeadings,
+} from "@t3tools/client-runtime/data/fixtures";
+import { TeamLine } from "~/components/zerops/board/TeamLine";
 import { useWorkSheetWide } from "~/components/zerops/review/WorkSheet";
 import { Page } from "~/components/ui/page";
-import { boardOf, type BoardContext } from "~/components/zerops/projectAutomation/taskBoard.logic";
-import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
-import { useComposerDraftStore } from "~/composerDraftStore";
-import { DraftId } from "~/composerDraftId";
+import {
+  boardRowsOf,
+  type BoardFacts,
+} from "@t3tools/client-runtime/data/projections/work/boardRows";
 import {
   makeAccountStore,
   pictureId,
@@ -66,8 +70,6 @@ import {
 import { taskPictureMarkdown, taskPicturePath } from "@t3tools/shared/taskPictures";
 import { AtomRegistry } from "effect/reactivity";
 import { RegistryContext } from "@effect/atom-react";
-import { INLINE_PICTURE_PLACEHOLDER } from "~/lib/composerPictures";
-import { randomUUID } from "~/lib/utils";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import { boardTaskOffer, monthSpend, type BoardTaskOffer } from "@t3tools/client-runtime/data";
 import { boardTaskOf, type HqAppTask, type HqTaskProgressState } from "@t3tools/shared/hqIntake";
@@ -457,6 +459,20 @@ function spendOf(words: string) {
   return monthSpend({ spentThisMonthUsd: spent ?? 0, monthlyBudgetUsd: budget ?? null });
 }
 
+/** The Board's gate for a state, its presses doing nothing in the harness; `ask`: where Ask stands. */
+function gateOf(gate: MergedGateState, ask?: MergedGateAsk): Pick<BoardView, "gate"> {
+  const view = mergedGateView(gate);
+  return view === null
+    ? {}
+    : {
+        gate: {
+          view,
+          acts: { release: nothing, log: nothing, setUp: nothing, ask: nothing },
+          ...(ask === undefined ? {} : { ask }),
+        },
+      };
+}
+
 function board(
   tasks: ReadonlyArray<HqAppTask>,
   spend: string,
@@ -464,17 +480,19 @@ function board(
     readonly pressOf?: BoardVerbs["pressOf"];
     /** Where each task's words stand in its panel: read by default. */
     readonly wordsOf?: BoardVerbs["wordsOf"];
-    readonly live?: BoardContext["live"];
+    readonly live?: BoardFacts["live"];
     /** Where a merged task's change stands in production; the shop's standings by default. */
-    readonly released?: BoardContext["released"];
+    readonly released?: BoardFacts["released"];
     /** Mara's role in the organization: what the rules offer her. */
     readonly role?: string;
     /** The application's Mates, whose each and what its server reads: where Mara's Take opens. */
     readonly mates?: ReadonlyArray<BoardMate>;
     /** Tasks Mara took whose brief waits in her Mate's main conversation behind its turn: HQ has heard no start. */
     readonly queued?: ReadonlyArray<string>;
-    /** What goes to production next, which the Merged lane's heading offers (the Board's page only). */
-    readonly release?: ReleaseOffer;
+    /** The Merged gate's state, drawn first in Merged (the Board's page only). */
+    readonly gate?: MergedGateState;
+    /** Where Mara's ask to release stands: not pressed by default. */
+    readonly gateAsk?: MergedGateAsk;
     /**
      * The tasks that wait on Mara, as HQ's Work says. By default, as HQ says it: the questions
      * their Mates ask her, the tasks she put.
@@ -488,10 +506,10 @@ function board(
 ): BoardView {
   const offerOf = offers(tasks, more.role ?? "OWNER", more.mates);
   return {
-    ...(more.release === undefined ? {} : { release: more.release }),
+    ...(more.gate === undefined ? {} : gateOf(more.gate, more.gateAsk)),
     read: {
       state: "known",
-      board: boardOf(
+      board: boardRowsOf(
         tasks.map((each) => {
           const task =
             more.queued?.includes(each.id) === true ? { ...each, startedAt: null } : each;
@@ -518,10 +536,6 @@ function board(
           viewerId: ME,
           personName: (userId) => PEOPLE[userId],
           mateName: (projectId) => OWN_MATES[projectId]?.name,
-          takenConversation: (taskId) =>
-            more.queued?.includes(taskId) === true
-              ? { environmentId: "env-lark", conversationId: "c-main" }
-              : undefined,
           mateOpens: (projectId) => OPENS_FOR_ME.has(projectId),
         },
       ),
@@ -867,31 +881,62 @@ const DISCONNECTED = sourceRows({
 
 const BUSY_POOL = [on(SOL, DATES.title), on(PIM, ROUNDING.title, true)];
 
-/** The next release as the Board's page reads it (`useReleaseOffer`). */
-const offer = (patch: Partial<ReleaseOffer>): ReleaseOffer => ({
-  offered: true,
-  releasing: false,
-  failed: undefined,
-  tag: "v0.4.2",
-  reason: undefined,
-  onReview: nothing,
-  ...patch,
-});
-const RELEASE_READY = offer({ carries: 3 });
-const RELEASE_GOING = offer({ offered: false, releasing: true, inFlight: "v0.4.2" });
+/** The Merged gate's state as the Board's page reads it (`mergedGate`). */
+const RELEASE_READY: MergedGateState = {
+  g: "ready",
+  next: "v0.4.2",
+  count: 3,
+  runs: "v0.4.1",
+  says: null,
+  asked: null,
+};
+const RELEASE_GOING: MergedGateState = { g: "releasing", version: "v0.4.2", count: 3 };
 /** HQ's words on its gate, as it writes them (`gateOf`): open, and closed. */
-const RELEASE_FROM_ROOT = offer({
-  carries: 19,
-  tag: "v0.1.31",
-  note: "Mate can't tell which of these Production already has · a release takes all of main",
-});
-const RELEASE_NOT_RUN = offer({
-  offered: false,
-  reason:
-    "Production runs only dakar · the merged changes are in firma, medusa and nextstore, which it does not run.",
-});
+const RELEASE_FROM_ROOT: MergedGateState = {
+  g: "ready",
+  next: "v0.1.31",
+  count: 19,
+  runs: null,
+  says: "Mate can't tell which of these Production already has · a release takes all of main",
+  asked: null,
+};
+const RELEASE_NOT_RUN: MergedGateState = {
+  g: "noRelease",
+  count: 3,
+  says: "Production runs only dakar · the merged changes are in firma, medusa and nextstore, which it does not run.",
+  releasers: null,
+};
+/** Who may release under the shop's limit on who merges: Ben and Ana. */
+const RELEASERS = [
+  { id: "u-ben", name: "Ben", you: false },
+  { id: "u-ana", name: "Ana", you: false },
+];
+/** HQ's gate refuses Mara, who develops in the shop: she may ask Ben or Ana. */
+const RELEASE_ASK: MergedGateState = {
+  g: "ask",
+  count: 3,
+  says: "Only Ben and Ana release here.",
+  releasers: RELEASERS,
+};
+/** Mara asked: every reader sees the ask until a new candidate ends it. */
+const RELEASE_ASKED: MergedGateState = {
+  g: "asked",
+  count: 3,
+  by: { id: "u-mara", name: "Mara", you: true },
+  releasers: RELEASERS,
+};
+/** The limit names nobody who may release now. */
+const RELEASE_NO_RELEASER: MergedGateState = { g: "noReleaser", count: 3 };
 /** No Production yet: HQ's gate is closed, and the reader may set Production up. */
-const RELEASE_NO_PRODUCTION = offer({ offered: false, onPutLive: () => undefined });
+const RELEASE_NO_PRODUCTION: MergedGateState = { g: "noProduction", count: 3 };
+/** Production's last release ended without landing, and the reader may release again. */
+const RELEASE_FAILED: MergedGateState = {
+  g: "failed",
+  version: "v0.4.2",
+  runs: "v0.4.1",
+  next: "v0.4.3",
+  count: 3,
+};
 const BUSY_TASKS = [...QUEUE, DATES, ROUNDING, SORT, IMAGES, GUIDES];
 
 /**
@@ -984,11 +1029,11 @@ const releaseVersions = (released: boolean): ReadonlyArray<LiveVersion> => [
     at: "2026-11-28T10:00:00Z",
   },
 ];
-const releaseBoard = (released: boolean, release?: ReleaseOffer): BoardView => ({
+const releaseBoard = (released: boolean, gate?: MergedGateState): BoardView => ({
   ...board(releaseBoardTasks(released), "$9.12 of $50", {
     live: new Map(),
     released: releaseStandings(released),
-    ...(release === undefined ? {} : { release }),
+    ...(gate === undefined ? {} : { gate }),
   }),
   versions: releaseVersions(released),
 });
@@ -1028,11 +1073,30 @@ const working = (...mates: ReadonlyArray<PoolMate>) => {
   const ids = new Set(mates.map((mate) => mate.projectId));
   return (projectId: string) => ids.has(projectId);
 };
+/** The pool as the team line says it (`boardTeam`'s answer): each automated Mate on its task, or free. */
+const teamOf = (
+  pool: ReadonlyArray<PoolMate>,
+  at: (projectId: string) => boolean,
+): ReadonlyArray<TeamEntry> =>
+  pool.map(({ projectId, name, automation }) => ({
+    kind: "mate",
+    projectId,
+    name,
+    words: automation.task === null ? "free" : `on “${automation.task.title}”`,
+    tone: "neutral",
+    busy: automation.task !== null || at(projectId),
+  }));
+/** Each pool Mate's face, by its project. */
+const faceIn =
+  (pool: ReadonlyArray<PoolMate>) =>
+  (projectId: string): BoardFace | undefined => {
+    const mate = pool.find((one) => one.projectId === projectId);
+    return mate === undefined ? undefined : { name: mate.name, tint: mate.tint, shape: mate.shape };
+  };
 
 // ---------------------------------------------------------------------------
-// A task brief's pictures as the harness's HQ hands them over, and a New task's pictures as a
-// person pastes them: drawn here, never fetched. A brief's picture is read after a moment; one
-// whose id names no drawing fails as a picture HQ no longer has does.
+// A task brief's pictures as the harness's HQ hands them over: drawn here, never fetched. A brief's
+// picture is read after a moment; one whose id names no drawing fails as a picture HQ no longer has.
 // ---------------------------------------------------------------------------
 
 /** The harness's application, as HQ names one: a lowercase UUID. */
@@ -1171,67 +1235,6 @@ function BriefPicturesAccount({
   );
 }
 
-/** A drawing as a file a person pastes. */
-const pasted = async (drawing: string, name: string, width: number, height: number) => {
-  const image = new Image(width, height);
-  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawing)}`;
-  await image.decode();
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  canvas.getContext("2d")?.drawImage(image, 0, 0, width, height);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  return new File([blob ?? new Blob()], name, { type: "image/png" });
-};
-
-/**
- * A New task's draft `draft` holding the cart and the slip where `brief`'s two picture places
- * stand, as two pastes leave it; the dialog fits them as the composer does.
- */
-function usePastedPictures(draft: DraftId, brief: string, enabled: boolean) {
-  useEffect(() => {
-    if (!enabled) return;
-    let current = true;
-    void (async () => {
-      const files = [
-        await pasted(cart(), "cart.png", 1280, 800),
-        await pasted(slip(), "packing-slip.png", 600, 840),
-      ];
-      if (!current) return;
-      const store = useComposerDraftStore.getState();
-      store.clearComposerContent(draft);
-      files.forEach((file, index) => {
-        store.insertImage(
-          draft,
-          brief,
-          {
-            type: "image",
-            id: randomUUID(),
-            name: file.name,
-            mimeType: file.type,
-            sizeBytes: file.size,
-            previewUrl: URL.createObjectURL(file),
-            file,
-          },
-          index,
-        );
-      });
-    })();
-    return () => {
-      current = false;
-    };
-  }, [brief, draft, enabled]);
-}
-
-/** A brief's words with two picture places, as the composer holds them once two are pasted. */
-const PASTED_BRIEF = [
-  "Let a shopper add gift wrapping to any plant at checkout, for a flat fee of $4. The cart should read like this:",
-  INLINE_PICTURE_PLACEHOLDER,
-  "and the packing slip marks each wrapped plant:",
-  INLINE_PICTURE_PLACEHOLDER,
-  "It's done when the fee is in the order total.",
-].join("\n");
-
 /**
  * The section's states, by the name `?state=` draws one alone under: the six the design board
  * draws first, then what a read, a press and a refusal make of it.
@@ -1270,37 +1273,10 @@ const STATES: ReadonlyArray<{
     ),
   },
   {
-    id: "new-task",
-    title: "An empty Board: New task in its head, no automated Mate, then where tasks come from",
+    id: "board-empty",
+    title: "An empty Board: no task yet, where tasks come from, no automated Mate",
     view: <Automation board={board([], "$0.00 of $50")} pool={[]} />,
   },
-  ...(
-    [
-      "open",
-      "writing",
-      "too-long",
-      "putting",
-      "refused",
-      "pictures",
-      "pictures-too-long",
-      "picture-refused",
-    ] as const
-  ).map((state) => ({
-    id: `new-task-${state}`,
-    title: {
-      open: "New task pressed: a composer for the task, its title over its brief, over the Board",
-      writing:
-        "New task written: a long brief in markdown, the editor grown and scrolling in itself",
-      "too-long": "New task too long: the brief past what HQ keeps, said in the footer, Put held",
-      putting: "New task put: HQ asked, the dialog held until the Board holds the task",
-      refused: "New task refused: said in place, the draft kept",
-      pictures: "New task with two pictures pasted where its words point at them",
-      "pictures-too-long":
-        "New task too long with its pictures: what each picture takes of the brief is said",
-      "picture-refused": "New task whose second picture was not kept: said in place, nothing put",
-    }[state],
-    view: <NewTask state={state} />,
-  })),
   {
     id: "board",
     title: "The Board: put from conversations, taken by people, every lane (Mara, an Owner, reads)",
@@ -1337,47 +1313,84 @@ const STATES: ReadonlyArray<{
     [
       [
         "board-release",
-        "The next release waiting: Release v0.4.2 after the Merged lane's heading, over its tasks",
+        "The next release waiting: the gate first in Merged, You can release v0.4.2 with its press",
         RELEASE_READY,
       ],
       [
         "board-release-going",
-        "The release on its way: Releasing… after the Merged lane's heading",
+        "The release on its way: the gate says v0.4.2 is going to Production, with its log",
         RELEASE_GOING,
       ],
       [
         "board-release-none",
-        "Every change of main live: no release waits, so the Merged lane's heading offers none",
+        "Every change of main live: no release waits, so Merged draws no gate",
         undefined,
       ],
       [
         "board-release-unknown",
-        "Production's content unknown: HQ's words beside Release v0.1.31, a release takes all of main",
+        "Production's content unknown: HQ's words under You can release v0.1.31, a release takes all of main",
         RELEASE_FROM_ROOT,
       ],
       [
         "board-release-not-run",
-        "Merges only in parts Production does not run: HQ's words in Release's place, naming the parts",
+        "Merges only in parts Production does not run: the gate gives HQ's words, naming the parts",
         RELEASE_NOT_RUN,
       ],
       [
+        "board-release-ask",
+        "Not Mara's release to make: the gate says Ben or Ana can release, with a quiet Ask Ben or Ana",
+        RELEASE_ASK,
+      ],
+      [
+        "board-release-asked",
+        "Mara asked: the gate says You asked Ben or Ana to release, with no press",
+        RELEASE_ASKED,
+      ],
+      [
+        "board-release-no-releaser",
+        "Nobody may release under the limit: the gate says so, and who can change it",
+        RELEASE_NO_RELEASER,
+      ],
+      [
         "board-release-no-production",
-        "No Production yet: Put it live in Release's place, never HQ's closed gate in words",
+        "No Production yet: the gate says so and offers Set up Production",
         RELEASE_NO_PRODUCTION,
       ],
+      [
+        "board-release-failed",
+        "The last release didn't go live: the gate says so in red, with See why and Release again",
+        RELEASE_FAILED,
+      ],
     ] as const
-  ).map(([id, title, release]) => ({
+  ).map(([id, title, gate]) => ({
     id,
     title,
     view: (
       <Automation
         board={board(BOARD_TASKS, "$9.12 of $50", {
           live: BOARD_LIVE,
-          ...(release === undefined ? {} : { release }),
+          ...(gate === undefined ? {} : { gate }),
         })}
       />
     ),
   })),
+  {
+    id: "board-release-ask-refused",
+    title: "Mara's ask refused: HQ's words under the gate, Ask Ben or Ana still there",
+    view: (
+      <Automation
+        board={board(BOARD_TASKS, "$9.12 of $50", {
+          live: BOARD_LIVE,
+          gate: RELEASE_ASK,
+          gateAsk: {
+            s: "refused",
+            words:
+              "Nobody can release this now. An Owner or Admin can change who merges and releases here.",
+          },
+        })}
+      />
+    ),
+  },
   {
     id: "board-live",
     title:
@@ -1831,7 +1844,6 @@ const waitingChange = (
     word: short,
     sentence: `${title} · ${PLACES[place]} · ${short}`,
   },
-  next: undefined,
   button: "Review",
   tone: stuck ? "failed" : "your-turn",
   ...(move === undefined ? {} : { move }),
@@ -1870,7 +1882,6 @@ const WAITING_CHANGES = {
     return face === undefined ? undefined : { name: face.name, tint: face.tint, shape: face.shape };
   },
   onOpenChange: nothing,
-  onReconnectGithub: nothing,
 };
 
 /**
@@ -1961,7 +1972,7 @@ const grammarChange = (input: {
     },
     title: input.title,
     state: input.state,
-    // Merged and live work holds nobody, as the Board's landed rows say (`overviewSections`).
+    // Merged and live work holds nobody, as the Board's landed rows say (`boardChangesOf`).
     holder: merged
       ? { kind: "nobody" }
       : changeRowHolder(
@@ -1980,14 +1991,6 @@ const grammarChange = (input: {
       word: input.word,
       sentence: `${input.title} · ${PLACES[input.place]} · ${input.word}`,
     },
-    next:
-      input.asks === undefined
-        ? changeNextWords(
-            { repo: "shop", next: input.next },
-            { userId: ME, person: (id) => PEOPLE[id], mateName: faceOf(input.mate)?.name ?? "" },
-            input.who,
-          )
-        : undefined,
     button: input.asks === undefined ? undefined : "Review",
     tone:
       input.stuck === true
@@ -2090,7 +2093,6 @@ const GRAMMAR_CHANGES: BoardChangesView = {
     return face === undefined ? undefined : { name: face.name, tint: face.tint, shape: face.shape };
   },
   onOpenChange: nothing,
-  onReconnectGithub: nothing,
 };
 /** The tasks of the Board in one grammar: one in every lane but the merged ones, which are changes. */
 const GRAMMAR_TASKS: ReadonlyArray<HqAppTask> = [
@@ -2327,7 +2329,7 @@ function loadedBoard(step: number): {
   const known = board(LOAD_TASKS, "$9.12 of $50", {
     live: new Map(),
     released: standingOf({ 80: "waiting", 70: "live" }),
-    ...(navigation ? { release: offer({ tag: "v0.4.2", carries: 3 }) } : {}),
+    ...(navigation ? { gate: RELEASE_READY } : {}),
   });
   const view: BoardView = {
     ...known,
@@ -2399,6 +2401,50 @@ const PAGE_STATES: ReadonlyArray<{
     view: (
       <BoardPageAt open={open} view={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE })} />
     ),
+  })),
+  {
+    id: "page-blocked",
+    title:
+      "The Board's page blocked, every blocker at once, the worst first: out of credit, the Discord source down, GitHub disconnected, the reader's Mate signed out",
+    view: (
+      <BoardPageAt
+        blockers={<BoardBlockers blockers={blockedBoard} onAct={nothing} />}
+        changes={GRAMMAR_CHANGES}
+        open={null}
+        view={{
+          ...board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE }),
+          headings: { views: blockedHeadings, onAct: nothing },
+        }}
+      />
+    ),
+  },
+  {
+    id: "page-free",
+    title:
+      "The Board's page with tasks waiting and nothing in progress: nobody takes them by themselves, Add an automated Mate, and the reader's Mate is free",
+    view: (
+      <BoardPageAt
+        open={null}
+        view={{
+          ...board(
+            BOARD_TASKS.filter((task) => task.state === "queued"),
+            "$9.12 of $50",
+            { live: new Map() },
+          ),
+          headings: { views: freeHeadings, onAct: nothing },
+        }}
+      />
+    ),
+  },
+  ...(
+    [
+      ["page-accept-all", "with three Drafts waiting on the reader's Accept: Accept all 3…", false],
+      ["page-accept-all-confirm", "asking before Accept all 3 accepts them", true],
+    ] as const
+  ).map(([id, what, asking]) => ({
+    id,
+    title: `The Board's page ${what}`,
+    view: <AcceptAllAt asking={asking} />,
   })),
   {
     id: "page-grammar",
@@ -2897,8 +2943,8 @@ function SourceFormFor({ kind }: { readonly kind: SourceKind }) {
 }
 
 /**
- * The Board's head as its page draws it: its crew, then New task — with no crew, New task alone —
- * its room held while the lanes read.
+ * The Board's head as its page draws it: its crew, its room held while the lanes read. Tasks are
+ * put from a Mate's chat, so it offers no New task.
  */
 function BoardHead({
   board,
@@ -2911,17 +2957,16 @@ function BoardHead({
 }) {
   return (
     <BoardPageHead
-      actions={
-        <Button size="sm" variant="secondary">
-          <PlusIcon aria-hidden="true" />
-          New task
-        </Button>
-      }
-      pool={
-        pool.length === 0 ? undefined : board.read.state === "reading" ? (
-          <PoolLineHeld />
-        ) : (
-          <PoolLine board={board} onOpenMate={nothing} pool={pool} workingOf={at} />
+      actions={null}
+      line={
+        pool.length === 0 ? undefined : (
+          <TeamLine
+            faceOf={faceIn(pool)}
+            onOpenMate={nothing}
+            onWho={nothing}
+            team={board.read.state === "reading" ? "reading" : teamOf(pool, at)}
+            who={null}
+          />
         )
       }
     />
@@ -2942,6 +2987,40 @@ function Automation({
 }
 
 /**
+ * The Board's page with In progress's Accept all 3… (`acceptAllHeadings`); `asking`: its
+ * confirmation open, as the press opens it. Confirming here closes it.
+ */
+function AcceptAllAt({ asking }: { readonly asking: boolean }) {
+  const press = acceptAllHeadings.progress?.press;
+  const accepts = press?.act === "acceptAll" ? press.accepts : [];
+  const [state, setState] = useState<AcceptAllState>(
+    asking ? { kind: "confirming", accepts } : { kind: "idle" },
+  );
+  return (
+    <>
+      <BoardPageAt
+        changes={GRAMMAR_CHANGES}
+        open={null}
+        view={{
+          ...board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE }),
+          headings: {
+            views: acceptAllHeadings,
+            onAct: (next) => {
+              if (next.act === "acceptAll") setState({ kind: "confirming", accepts: next.accepts });
+            },
+          },
+        }}
+      />
+      <AcceptAllDialog
+        onClose={() => setState({ kind: "idle" })}
+        onConfirm={() => setState({ kind: "idle" })}
+        state={state}
+      />
+    </>
+  );
+}
+
+/**
  * The Board's page as the product draws it beside the menu (a stand-in at its 435 px): its head,
  * the whole Board, and the task `open` in its panel; a row's press opens another, Esc or ✕ none.
  */
@@ -2950,8 +3029,11 @@ function BoardPageAt({
   open,
   changes,
   aside,
+  blockers,
 }: {
   readonly view: BoardView;
+  /** The blocker band between the head and the lanes (`BoardBlockers`). */
+  readonly blockers?: ReactNode;
   /** What stands in the menu's place: a harness's own controls. */
   readonly aside?: ReactNode;
   readonly open: string | null;
@@ -2973,21 +3055,18 @@ function BoardPageAt({
           <BoardPageView
             board={board}
             wide={wide}
-            pool={
-              <PoolLine
-                board={board}
+            line={
+              <TeamLine
+                faceOf={faceIn(BUSY_POOL)}
                 onOpenMate={nothing}
-                pool={BUSY_POOL}
-                workingOf={working(SOL)}
+                onWho={nothing}
+                team={teamOf(BUSY_POOL, working(SOL))}
+                who={null}
               />
             }
             list={<ProjectAutomationView board={board} changes={changes} />}
-            newTask={
-              <Button size="sm" variant="secondary">
-                <PlusIcon aria-hidden="true" />
-                New task
-              </Button>
-            }
+            blockers={blockers}
+            actions={null}
             onClose={() => {
               setSelected(null);
             }}
@@ -2995,94 +3074,6 @@ function BoardPageAt({
         </Page>
       </div>
     </div>
-  );
-}
-
-/** A brief long enough to grow the editor to its tallest, written in markdown. */
-const LONG_BRIEF = [
-  "Let a shopper choose **pick-up at the greenhouse** at checkout, with no delivery fee.",
-  "",
-  "## How",
-  "",
-  "- Add a `pickup` delivery option beside the courier ones, priced at zero.",
-  "- Show the greenhouse's address and opening hours under it once it is chosen.",
-  "- Skip the address step for a pick-up order; keep the phone number, we call when it is ready.",
-  "- Mark pick-up orders in the order export with a `PICKUP` column, so the packing list sorts them.",
-  "",
-  "## Done when",
-  "",
-  "1. The choice shows under the delivery options on desktop and on a phone.",
-  "2. The order confirmation names the greenhouse's address and opening hours.",
-  "3. The order export marks pick-up orders, and an existing courier order exports as before.",
-  "4. A test covers the zero fee and the skipped address step.",
-  "",
-  "> Opening hours live in the shop settings; read them from there, never hard-code them.",
-  "",
-  "Ask in the task if the greenhouse needs a second address for weekends.",
-].join("\n");
-
-const PICKUP_TITLE = "Let people pick their order up at the greenhouse";
-
-/** New task pressed, in each state it is looked at in: its dialog over an empty Board, writable. */
-type NewTaskState =
-  | "open"
-  | "writing"
-  | "too-long"
-  | "putting"
-  | "refused"
-  | "pictures"
-  | "pictures-too-long"
-  | "picture-refused";
-const WITH_PICTURES: ReadonlySet<NewTaskState> = new Set([
-  "pictures",
-  "pictures-too-long",
-  "picture-refused",
-]);
-function NewTask({ state }: { readonly state: NewTaskState }) {
-  const pictures = WITH_PICTURES.has(state);
-  const [title, setTitle] = useState(
-    state === "open" ? "" : pictures ? "Offer gift wrapping at checkout" : PICKUP_TITLE,
-  );
-  const [brief, setBrief] = useState(
-    state === "open"
-      ? ""
-      : state === "writing"
-        ? LONG_BRIEF
-        : state === "too-long"
-          ? `${LONG_BRIEF}\n\n${"Keep the old checkout working while the new option ships. ".repeat(140)}`
-          : state === "pictures-too-long"
-            ? `${PASTED_BRIEF}\n\n${"Keep the old checkout working while the new option ships. ".repeat(132)}`
-            : pictures
-              ? PASTED_BRIEF
-              : "Let a shopper choose pick-up at the greenhouse at checkout, with no delivery fee.\n\nIt's done when the choice shows under the delivery options, the order confirmation names the greenhouse's address and opening hours, and the order export marks pick-up orders.",
-  );
-  const [draft] = useState(() => DraftId.make(`harness-new-task:${state}`));
-  const [seed] = useState(brief);
-  usePastedPictures(draft, seed, pictures);
-  return (
-    <>
-      <Automation board={board([], "$0.00 of $50")} pool={[]} />
-      <Dialog onOpenChange={nothing} open>
-        <NewBoardTaskView
-          brief={brief}
-          onBrief={setBrief}
-          onCancel={nothing}
-          onPut={nothing}
-          onTitle={setTitle}
-          pictures={draft}
-          put={
-            state === "putting"
-              ? { kind: "working", verb: "task-put" }
-              : state === "refused"
-                ? { kind: "failed", words: "HQ is not answering right now." }
-                : state === "picture-refused"
-                  ? { kind: "failed", words: "Picture 2 is too large to keep: 20 MB at most." }
-                  : { kind: "idle" }
-          }
-          title={title}
-        />
-      </Dialog>
-    </>
   );
 }
 

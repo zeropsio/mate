@@ -38,7 +38,8 @@ import {
   boardPlanState,
   planNeedsWords,
 } from "~/components/zerops/board/boardAsk.logic";
-import { boardOf, type BoardRow } from "~/components/zerops/projectAutomation/taskBoard.logic";
+import { boardRowsOf } from "@t3tools/client-runtime/data/projections/work/boardRows";
+import type { BoardRow } from "@t3tools/client-runtime/data/projections/work";
 import type { TaskSession } from "~/zerops/taskSession.logic";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import "../index.css";
@@ -101,7 +102,7 @@ const CHANGE_WORK: Readonly<Record<number, HqAppTask["work"]>> = {
 function rowOf(given: HqAppTask, waiting = false, released?: "unreleased" | "live"): BoardRow {
   const work = given.change == null ? undefined : CHANGE_WORK[given.change.number];
   const record = given.work !== undefined || work === undefined ? given : { ...given, work };
-  const lanes = boardOf([record], NOW, {
+  const lanes = boardRowsOf([record], NOW, {
     ...(released === undefined
       ? {}
       : { released: () => (released === "live" ? ("live" as const) : ("waiting" as const)) }),
@@ -615,7 +616,7 @@ const PLAN_LATER = [
 
 /** The plan's tasks as the card follows them, read from the whole Board as the card reads it. */
 function planRows(records: ReadonlyArray<HqAppTask>): ReadonlyArray<BoardRow> {
-  const lanes = boardOf(records, NOW, {
+  const lanes = boardRowsOf(records, NOW, {
     viewerId: ME,
     personName: (userId) => PEOPLE[userId],
     mateName: (projectId) => FACES[projectId]?.name,

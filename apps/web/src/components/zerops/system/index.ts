@@ -14,7 +14,6 @@ export {
 export { PlaceLine } from "./PlaceLine";
 export { ProjectLine } from "./ProjectLine";
 export {
-  lineChangeKey,
   lineMarkOf,
   projectLine,
   type LineCaption,

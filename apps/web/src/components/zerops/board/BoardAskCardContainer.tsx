@@ -16,32 +16,23 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
-import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { ArrowUpRightIcon } from "lucide-react";
 
 import { useRightPanelStore } from "~/rightPanelStore";
-import { hqPlacementsAtom } from "~/state/zerops";
 import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useBoardOffers, useMateFaces } from "~/zerops/useBoardTasks";
-import { useNowMs } from "~/zerops/useNowMs";
-import {
-  useAppTaskPut,
-  useAppTaskSource,
-  useBoardTaskWrites,
-} from "~/zerops/useTaskSourceSettings";
+import { useAppTaskPut, useBoardTaskWrites } from "~/zerops/useTaskSourceSettings";
 import { useKnownMate } from "~/zerops/useZeropsMates";
-import { useHqPersonNames, usePersonNames } from "~/zerops/useZeropsMateOwners";
+import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useAnsweredAt } from "../../ask/answeredAt";
-import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useMateRow } from "~/zerops/useMateRow";
-import { useReleaseStanding } from "~/zerops/useAppWork";
-import { boardOf, type BoardRow } from "../projectAutomation/taskBoard.logic";
+import type { BoardRow } from "@t3tools/client-runtime/data/projections/work";
+import { useBoardRows } from "~/zerops/useBoardRows";
 import { TaskAskHead, type TaskHeadOf } from "../MateTaskCard";
 import { Button } from "../../ui/button";
 import { BoardAskCardView } from "./BoardAskCard";
@@ -440,39 +431,18 @@ function useFollowedTasks(
   /** The conversation the plan's card stands in: each task's title opens it beside it. */
   threadRef: ScopedThreadRef,
 ) {
-  const board = useAppTaskSource("hqAppTasks", taskIds === null ? null : appId);
-  const released = useReleaseStanding(taskIds === null ? null : appId);
-  const setting = board.read.setting;
-  const session = useZeropsSessionOptional();
-  const personName = useHqPersonNames(session?.activeOrganization?.id);
+  // The whole Board, so each task's needs are named by the tasks they wait for.
+  const { rows } = useBoardRows(taskIds === null ? null : appId);
   const faces = useMateFaces();
-  const nowMs = useNowMs(setting.state === "known");
   const { answers } = useBoardWaits(appId ?? undefined);
-  const placements = useAtomValue(hqPlacementsAtom);
   return useMemo(() => {
     const followed = new Map<
       string,
       Parameters<typeof BoardPlanCardView>[0]["tasks"][number]["task"] & {}
     >();
-    if (taskIds === null || setting.state !== "known") return followed;
+    if (taskIds === null || rows.state !== "known") return followed;
     const wanted = new Set(taskIds);
-    // What navigation says of each now, while a pool Mate is on it: its question, its stop.
-    const live = new Map<string, HqNavigationMateTask>();
-    if (placements !== null)
-      for (const placement of placements.values()) {
-        const task = placement.mate?.task;
-        if (task != null && wanted.has(task.id)) live.set(task.id, task);
-      }
-    // The whole read, so each task's needs are named by the tasks they wait for.
-    const { lanes } = boardOf(setting.held, nowMs, {
-      ...(appId === null ? {} : { appId }),
-      live,
-      released,
-      viewerId: session?.user?.id,
-      personName,
-      mateName: (projectId) => faces.get(projectId)?.name,
-    });
-    for (const row of Object.values(lanes).flat()) {
+    for (const row of Object.values(rows.board.lanes).flat()) {
       if (!wanted.has(row.id)) continue;
       // A Mate's question on it, with the field its putter answers it in (the one rule).
       const opens = taskBeside(appId, row.id);
@@ -485,19 +455,7 @@ function useFollowedTasks(
       });
     }
     return followed;
-  }, [
-    answers,
-    appId,
-    faces,
-    nowMs,
-    personName,
-    placements,
-    released,
-    session?.user?.id,
-    setting,
-    taskIds,
-    threadRef,
-  ]);
+  }, [answers, appId, faces, rows, taskIds, threadRef]);
 }
 
 /**
@@ -506,36 +464,15 @@ function useFollowedTasks(
  * named, or the Board has not answered it.
  */
 function useFollowedTask(appId: string | null, taskId: string | null) {
-  const board = useAppTaskSource("hqAppTasks", taskId === null ? null : appId);
-  const released = useReleaseStanding(taskId === null ? null : appId);
-  const setting = board.read.setting;
-  const record =
-    taskId === null || setting.state !== "known"
-      ? undefined
-      : setting.held.find((each) => each.id === taskId);
-  const session = useZeropsSessionOptional();
-  const personName = useHqPersonNames(session?.activeOrganization?.id);
-  const faces = useMateFaces();
-  const placements = useAtomValue(hqPlacementsAtom);
-  const nowMs = useNowMs(record !== undefined);
+  const { rows } = useBoardRows(taskId === null ? null : appId);
   const { answers } = useBoardWaits(appId ?? undefined);
   const navigate = useNavigate();
-  // What navigation says of it now, while a pool Mate is on it: its question, its stop.
-  let live: HqNavigationMateTask | undefined;
-  if (placements !== null)
-    for (const placement of placements.values())
-      if (placement.mate?.task?.id === taskId) live = placement.mate.task ?? undefined;
-  if (record === undefined || taskId === null) return null;
-  const row = boardOf([record], nowMs, {
-    ...(appId === null ? {} : { appId }),
-    live: live === undefined ? new Map() : new Map([[taskId, live]]),
-    released,
-    viewerId: session?.user?.id,
-    personName,
-    mateName: (projectId) => faces.get(projectId)?.name,
-  }).lanes;
-  // Its one record stands in one lane, whichever it is.
-  const shown = Object.values(row).flat()[0];
+  const shown =
+    taskId === null || rows.state !== "known"
+      ? undefined
+      : Object.values(rows.board.lanes)
+          .flat()
+          .find((row) => row.id === taskId);
   if (shown === undefined) return null;
   return {
     row: shown,

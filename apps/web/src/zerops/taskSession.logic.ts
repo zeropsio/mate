@@ -29,7 +29,7 @@ import {
   taskWorkChange,
   taskWorkStanding,
   type TaskStatus,
-} from "./taskStatus";
+} from "@t3tools/client-runtime/zerops/work/taskStatus";
 
 export interface TaskSessionInput {
   /** The task the conversation's first message brought. */

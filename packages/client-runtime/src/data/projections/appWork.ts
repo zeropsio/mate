@@ -6,6 +6,7 @@ import type { HqAppTask } from "@t3tools/shared/hqIntake";
 
 import { changePastActor, stageWorkStatus } from "../../zerops/changeStatus.ts";
 import type { FlowPullRequest } from "../../zerops/projectFlow.ts";
+import type { ReleaseStanding } from "../../zerops/work/taskStatus.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { changeReadOwner } from "../families/hqChangeRead.ts";
 import { hqProtocolOf } from "../families/hqProtocol.ts";
@@ -71,7 +72,7 @@ export const EMPTY_APP_WORK: AppWorkRead = {
 };
 
 type TaskChanges = Pick<HqAppTask, "change" | "changes" | "work">;
-export type ReleaseStanding = "live" | "waiting" | "final" | "merged";
+export type { ReleaseStanding };
 export type ReleaseStandingOf = (task: TaskChanges) => ReleaseStanding | undefined;
 
 /** What a release standing reads of a Work: a listed `app-work` row, or a change's own verdict. */
@@ -147,6 +148,9 @@ export function taskStageStanding(workOf: WorkOf, task: TaskChanges): boolean {
 export function appWorkIsReading(work: AppWorkRead): boolean {
   return work.answer === undefined && !work.unavailable;
 }
+
+/** HQ's `app-work` rows by Work key (`changeWorkKey`), as far as the open application holds them. */
+export type WorkRows = ReadonlyMap<string, Pick<AppWorkRow, "busy" | "failed">>;
 
 export function appWorkRows(
   work: AppWorkRead,

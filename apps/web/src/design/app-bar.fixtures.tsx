@@ -1,6 +1,7 @@
 import type {
   MateBar,
   MateBarCrewInput,
+  MateBarRelease,
   MateBarRow,
   MateBarSeat,
 } from "@t3tools/client-runtime/zerops/mateBar";
@@ -14,6 +15,31 @@ import {
 } from "~/components/chat/appBar/AppBarPopovers";
 
 import { SurfaceMenuItems, SurfaceSheetRows, surfaceActions } from "~/components/RightPanelTabs";
+const NO_RELEASE: MateBarRelease = { pill: null, said: null, progress: null };
+
+/** The pill's Release segment where the reader may release `next` (the gate's `ready`). */
+const readyRelease = (count: number, next: string): MateBarRelease => ({
+  pill: { word: `Release ${next}`, tone: "neutral", pulse: false, press: "release" },
+  said: `You can release ${next} · ${String(count)} ${count === 1 ? "change" : "changes"}`,
+  progress: null,
+});
+
+/** A release on its way (the gate's `releasing`), its steps as they stand. */
+const releasingRelease = (
+  version: string,
+  progress: { readonly done: number; readonly total: number },
+): MateBarRelease => ({
+  pill: { word: `Releasing ${version}`, tone: "info", pulse: true, press: "log" },
+  said: `${version} is going to Production`,
+  progress,
+});
+
+/** Production's last release ended without landing (the gate's `failed`). */
+const failedRelease = (version: string): MateBarRelease => ({
+  pill: { word: `${version} failed`, tone: "danger", pulse: false, press: "log" },
+  said: `${version} didn't go live`,
+  progress: null,
+});
 
 /** Lark, the Mate of a made-up plant shop, and its Feature crew building gift wrapping. */
 const nothing = () => undefined;
@@ -173,7 +199,7 @@ const QUIET_BAR: MateBar = {
   queued: 0,
   crew: null,
   version: "v0.4.1",
-  release: { kind: "none" },
+  release: NO_RELEASE,
 };
 
 /**
@@ -207,7 +233,7 @@ const BAR: MateBar = {
   inReview: [TIPS_ROW],
   queued: 2,
   crew: THREE_CREWS,
-  release: { kind: "ready", count: 1, tag: "v0.4.2" },
+  release: readyRelease(1, "v0.4.2"),
 };
 
 /** P72: the crew's task alone, before any Draft and with nothing to release. */
@@ -543,13 +569,13 @@ const WREN_OPENS: MateBar = {
   queued: 0,
   crew: null,
   version: null,
-  release: { kind: "none" },
+  release: NO_RELEASE,
 };
 const WREN_TASKS: MateBar = { ...WREN_OPENS, board: 1 };
 const WREN_HQ: MateBar = {
   ...WREN_TASKS,
   version: "v1.2.0",
-  release: { kind: "ready", count: 2, tag: "v1.3.0" },
+  release: readyRelease(2, "v1.3.0"),
 };
 const WREN_WHOLE: MateBar = {
   ...WREN_HQ,
@@ -631,7 +657,7 @@ const OPAL_BAR: MateBar = {
   queued: 0,
   crew: crewsOf(opalCrews()),
   version: "v0.1.12",
-  release: { kind: "ready", count: 3, tag: "v0.1.13" },
+  release: readyRelease(3, "v0.1.13"),
 };
 /** Guestbook crew at its heart button, Mira asking; Docs crew's README up next. */
 const OPAL_AT_WORK: MateBar = {
@@ -731,7 +757,7 @@ export const appBarFixtures = {
       key: `task:${String(index)}`,
     })),
   }),
-  "p123-no-release": opalStage({ ...OPAL_BAR, release: { kind: "none" } }),
+  "p123-no-release": opalStage({ ...OPAL_BAR, release: NO_RELEASE }),
   // On the project's page with no current Mate: Board, the project and Release in their places.
   "p124-no-mate": stage(WIDE, BAR, { mate: null, here: "project", panelMenu: null }),
   "p80-parts": stage(WIDE, BAR),
@@ -774,16 +800,16 @@ export const appBarFixtures = {
   "p102-360": stage(PHONE, BAR, { panelOpen: true }),
   "p103-360-releasing": stage(PHONE, {
     ...BAR,
-    release: { kind: "releasing", tag: "v0.4.2", progress: { done: 2, total: 3 } },
+    release: releasingRelease("v0.4.2", { done: 2, total: 3 }),
   }),
   "p84-panel-sheet": stage(onPhone(390), BAR, {
     open: "panel",
     panelSheet: (close) => <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} />,
   }),
-  "p104-360-failed": stage(PHONE, { ...BAR, release: { kind: "failed", tag: "v0.4.2" } }),
+  "p104-360-failed": stage(PHONE, { ...BAR, release: failedRelease("v0.4.2") }),
   "p66-releasing": stage(WIDE, {
     ...BAR,
-    release: { kind: "releasing", tag: "v0.4.2", progress: { done: 2, total: 3 } },
+    release: releasingRelease("v0.4.2", { done: 2, total: 3 }),
   }),
-  "p98-failed": stage(WIDE, { ...BAR, release: { kind: "failed", tag: "v0.4.2" } }),
+  "p98-failed": stage(WIDE, { ...BAR, release: failedRelease("v0.4.2") }),
 };

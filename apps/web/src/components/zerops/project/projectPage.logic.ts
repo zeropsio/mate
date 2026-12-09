@@ -8,7 +8,7 @@ import { type GroupFlow } from "@t3tools/client-runtime/zerops";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
-import { costWords } from "../projectAutomation/taskBoard.logic";
+import { costWords } from "@t3tools/client-runtime/zerops/work/taskStatus";
 import { cardChanges, type CardChange } from "../projects/projectCard.logic";
 
 /** How many recent changes the page holds for *All changes*. */

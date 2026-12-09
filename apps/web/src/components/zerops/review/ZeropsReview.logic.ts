@@ -1,4 +1,7 @@
-import { appWorkRows, workStageMark, type AppWorkRead } from "@t3tools/client-runtime/data";
+import type {
+  ReleaseSheetRead,
+  ReleaseStageMark,
+} from "@t3tools/client-runtime/zerops/work/releaseSheet";
 /**
  * The review's own decisions that are about drawing it, not about the change:
  * its kind line, where it opens from, which key presses it, whose words say
@@ -284,9 +287,6 @@ export function changeFileLetter(status: string): "A" | "M" | "D" | "R" | "C" {
 /** A folded row's count where HQ has not recorded what it counts: never a 0 that reads as none. */
 export const NOT_RECORDED_ASIDE = "Not known yet";
 
-/** Where a change a release carries stands on the stage (`stageMarks`). */
-export type ReleaseStageMark = "on-stage" | "deploying-on-stage" | "failed-on-stage" | "none";
-
 export interface ReleaseChangeRow {
   readonly key: string;
   /** The change's Work title, or the commit's subject without GitHub's squash `(#n)`. */
@@ -300,19 +300,21 @@ export interface ReleaseChangeRow {
   readonly stage: ReleaseStageMark;
 }
 
-/** Rows for HQ's current offer, before the release has a recorded history. */
-export function releaseOfferRows(work: AppWorkRead): ReadonlyArray<ReleaseChangeRow> | undefined {
-  const carries = work.answer?.release.carries;
-  if (carries == null) return undefined;
-  return appWorkRows(work, carries).map((row) => ({
-    key: row.key,
-    title: row.title,
-    change:
-      row.change === null ? undefined : { repository: row.change.repo, number: row.change.number },
-    mateProjectId: row.mate ?? undefined,
-    mergedAt: row.updatedAt,
-    stage: workStageMark(row),
-  }));
+/** Rows for every change HQ's current offer carries (`releaseSheet`); none while HQ lists them. */
+export function releaseSheetRows(
+  sheet: ReleaseSheetRead,
+): ReadonlyArray<ReleaseChangeRow> | undefined {
+  if (sheet.s !== "known") return undefined;
+  return sheet.repos.flatMap((repo) =>
+    repo.changes.map((change) => ({
+      key: change.key,
+      title: change.title,
+      change: { repository: change.repo, number: change.number },
+      mateProjectId: change.mate ?? undefined,
+      mergedAt: change.mergedAt,
+      stage: change.stage,
+    })),
+  );
 }
 
 /**

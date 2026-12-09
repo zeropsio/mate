@@ -1,4 +1,3 @@
-import type { HqChangeNext } from "@t3tools/shared/hqChanges";
 import { HqWorkState, type HqWork } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
 
@@ -178,23 +177,6 @@ export const WORK_CARD_WORDS = {
       .join(" and "),
   leftWhere: (mate: string) => ` in ${mate}’s copy, not in a Draft`,
 } as const;
-
-/**
- * Where a change stands while a colleague holds its move, in the work card's words: its Accept
- * waits on its author; its Merge leaves it In review, since Ready to merge is only its merger's
- * word, which HQ's ask gives them; none for any other move.
- */
-export function heldMoveStanding(move: HqChangeNext["move"] | undefined): string | undefined {
-  switch (move) {
-    case "accept":
-    case "accept-merge":
-      return WORK_CARD_WORDS.readyToAccept;
-    case "merge":
-      return WORK_PHASE_WORDS[2];
-    default:
-      return undefined;
-  }
-}
 
 export const WORK_BATCH_WORDS = {
   accept: { press: "Accept all", completed: "accepted" },
@@ -595,4 +577,12 @@ export const WORK_CELLS = {
 export type WorkCellId = keyof typeof WORK_CELLS;
 export function workCellText(id: WorkCellId, evidence: CellEvidence): CellText {
   return WORK_CELLS[id](evidence);
+}
+
+/**
+ * What a pull request on GitHub is called on every surface: "PR #14", GitHub's own name for it.
+ * One place, so the word is changed in one place (design-system.md §2 says "change" for Mate's own).
+ */
+export function pullRequestName(pullRequest: { readonly number: number }): string {
+  return `PR #${String(pullRequest.number)}`;
 }

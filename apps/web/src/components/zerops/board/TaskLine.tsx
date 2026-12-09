@@ -31,7 +31,8 @@ import { StopGlyph, stopInk, Stops } from "../../ui/stops";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { MateFace, PersonAvatar } from "../primitives";
-import type { BoardOrigin, BoardRow, RowLead } from "../projectAutomation/taskBoard.logic";
+import type { BoardOrigin, BoardRow } from "@t3tools/client-runtime/data/projections/work";
+import { type RowLead } from "../projectAutomation/taskBoard.logic";
 import { rowLead } from "../projectAutomation/taskBoard.logic";
 import { TaskGlyph } from "./TaskGlyph";
 import {
@@ -106,7 +107,7 @@ function SourceMark({ kind }: { readonly kind: BoardOrigin["kind"] }) {
  * A person's face, by their user id: as the member list names them, else by the name the Board
  * says (its letter); nobody's seat while neither names them.
  */
-export function BoardPersonMark({
+function BoardPersonMark({
   userId,
   named,
 }: {

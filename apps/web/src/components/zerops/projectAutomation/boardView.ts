@@ -8,11 +8,19 @@ import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import type { OpenLineChange } from "../system/ProjectLineParts";
-import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
-import type { ReleaseOffer } from "../ZeropsReleaseVerb";
+import type { MergedGateView } from "@t3tools/client-runtime/zerops/work/mergedGate";
+import type { MergedGateActs, MergedGateAsk } from "../board/MergedGate";
 import type { TakeMenu } from "./takeMenu.logic";
-import type { Board, BoardRow, BoardStages, WordsPress } from "./taskBoard.logic";
+import type {
+  Board,
+  BoardChanges,
+  BoardHeadingsRead,
+  BoardRow,
+  HeadingPress,
+} from "@t3tools/client-runtime/data/projections/work";
+import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import { type BoardStages, type WordsPress } from "./taskBoard.logic";
 
 /** What the reader may do with each task on the Board, and the presses; absent: a reader only. */
 export interface BoardVerbs {
@@ -85,11 +93,24 @@ export interface BoardView {
   /** Where picking a task leads, for a press opened elsewhere (a new tab); absent: in place only. */
   readonly pickHref?: ((taskId: string) => string) | undefined;
   /**
-   * What goes to production next (`useReleaseOffer`), which the Merged lane's heading offers with
-   * its tag, opening the release's review, or why HQ offers none. Absent: HQ said nothing of it, or
-   * the view offers none (the project page's short Board).
+   * The Merged gate (`mergedGate`) and what its presses do here: Merged's first block. Absent: the
+   * view draws no gate (the project page's short Board).
    */
-  readonly release?: ReleaseOffer | undefined;
+  readonly gate?:
+    | {
+        readonly view: MergedGateView;
+        readonly acts: MergedGateActs;
+        /** Where the reader's ask to release stands; absent: not pressed. */
+        readonly ask?: MergedGateAsk | undefined;
+      }
+    | undefined;
+  /**
+   * Each phase's heading line (`boardHeadings`) and what its press does here. Absent: the view
+   * draws its phases' names and counts only (the project page's short Board).
+   */
+  readonly headings?:
+    | { readonly views: BoardHeadingsRead; readonly onAct: (press: HeadingPress) => void }
+    | undefined;
   /**
    * The versions Live offers to pick, newest first (`liveVersions`); Live holds what HQ says the
    * picked one brought live, and every live change while none is picked. Absent: no release is
@@ -111,6 +132,16 @@ export interface SourceControls {
   readonly onOpenSettings: () => void;
 }
 
+/** A change's Mate as its row's face draws it; an automated Mate's rows name it, not a person. */
+export type BoardChangeMateOf = (projectId: string) =>
+  | {
+      readonly name: string;
+      readonly tint?: MateTintId | undefined;
+      readonly shape?: MateShapeId | undefined;
+      readonly automated?: boolean | undefined;
+    }
+  | undefined;
+
 /**
  * The application's open changes as the Board draws them, beside its tasks: HQ's standing of each
  * (`sections`: the ones that ask the reader, the rest open), the Mate each is by (`mateOf`, its
@@ -118,12 +149,10 @@ export interface SourceControls {
  */
 export interface BoardChangesView {
   /** `"reading"` until HQ said the application's changes and the Work they stand in. */
-  readonly sections: BoardChangeOverview | "reading";
+  readonly sections: BoardChanges | "reading";
   readonly stages?: BoardStages;
   /** HQ's words where the changes could not be read. */
   readonly failure?: string | undefined;
   readonly mateOf: BoardChangeMateOf;
   readonly onOpenChange: OpenLineChange;
-  /** Opens where GitHub is connected again for a repository (`laneHold`'s press). */
-  readonly onReconnectGithub: (repo: string) => void;
 }

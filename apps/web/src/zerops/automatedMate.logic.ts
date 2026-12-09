@@ -6,6 +6,7 @@
  */
 import type { OrgAiKeysRead } from "@t3tools/client-runtime/data";
 import { agentIdForDriverKind, MATE_TASK_TITLE_MAX, type MateTaskSource } from "@t3tools/contracts";
+import { pullRequestName } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import {
@@ -129,14 +130,6 @@ export function conversationTasks(
     byKey.set(key, task);
   }
   return [...byKey.values()];
-}
-
-/**
- * What a pull request on GitHub is called on every surface: "PR #14", GitHub's own name for it.
- * One place, so the word is changed in one place (design-system.md §2 says "change" for Mate's own).
- */
-export function pullRequestName(pullRequest: { readonly number: number }): string {
-  return `PR #${String(pullRequest.number)}`;
 }
 
 /** The link to a change's pull request: "PR #14 on GitHub · open · checks passing". */

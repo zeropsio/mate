@@ -56,6 +56,8 @@ export {
   projectOffers,
   projectRelease,
   releaseFailures,
+  mergedGate,
+  releaseSheet,
   releaseOffers,
   type ProjectListRead,
   type ProjectOffersRead,
@@ -119,7 +121,6 @@ export {
 export type { DetailDemand } from "./demand.ts";
 export {
   appWork,
-  appWorkRows,
   appWorkActiveRows,
   appWorkIsReading,
   changeWorkKey,
@@ -135,6 +136,7 @@ export {
   type NamedWork,
   type NamedWorkRead,
   type WorkOf,
+  type WorkRows,
   type ReleaseStanding,
   type ReleaseStandingOf,
 } from "./projections/appWork.ts";

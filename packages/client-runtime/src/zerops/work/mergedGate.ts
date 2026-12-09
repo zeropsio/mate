@@ -1,0 +1,326 @@
+/**
+ * The Merged gate (docs/architecture/project-board.md §3.9): one named state of an application's
+ * way to Production, from HQ's release offer (`projectRelease`) and its Work answer's release
+ * (`appWork`), and the one rule from that state to what the gate and the pill draw of it.
+ *
+ * @module zerops/work/mergedGate
+ */
+import type { HqReleaseAsk } from "@t3tools/shared/hqRelease";
+import type { HqWork } from "@t3tools/shared/hqWork";
+
+/** HQ's release offer for the reader, as `projectRelease` reads it. */
+export interface MergedGateRelease {
+  readonly known: boolean;
+  readonly offered: boolean;
+  readonly refused: boolean;
+  readonly count: number;
+  readonly inFlight: string | null;
+  readonly suggestion: string | null;
+  readonly failed: string | null;
+  readonly says: string | null;
+  /** Who may release now under the application's limit, by Zerops user id; `null`: HQ names nobody. */
+  readonly releasers: ReadonlyArray<string> | null;
+  /** The ask that the releasers release this candidate. */
+  readonly asked: HqReleaseAsk | null;
+}
+
+/** A person the gate names, by their Zerops user id and name; `you`: the reader. */
+export interface GatePerson {
+  readonly id: string;
+  readonly name: string;
+  readonly you: boolean;
+}
+
+/**
+ * The reader of the gate: their Zerops user id, what each person is called, and whether they
+ * develop in the application (its `merge_change` offer is theirs, or refused only by the limit on
+ * who merges) — HQ takes an ask to release from a developer its release permission refuses.
+ */
+export interface MergedGateReader {
+  readonly id: string | undefined;
+  readonly nameOf: (userId: string) => string | undefined;
+  readonly develops: boolean;
+}
+
+const NO_READER: MergedGateReader = { id: undefined, nameOf: () => undefined, develops: false };
+
+/** The gate's one state. Facts only; no words. */
+export type MergedGateState =
+  /** HQ has not said of the application's next release. */
+  | { readonly g: "unread" }
+  /** Nothing merged that Production lacks. `runs`: Production's version, where HQ names it. */
+  | { readonly g: "nothing"; readonly runs: string | null }
+  /**
+   * The reader may release `next` now; `says`: HQ's words on its open gate; `asked`: who asked for
+   * this release.
+   */
+  | {
+      readonly g: "ready";
+      readonly next: string | null;
+      readonly count: number;
+      readonly runs: string | null;
+      readonly says: string | null;
+      readonly asked: GatePerson | null;
+    }
+  /**
+   * Merged work waits for a release that is not the reader's to make, nor theirs to ask for;
+   * `says`: HQ's why; `releasers`: who may release it, where HQ names them.
+   */
+  | {
+      readonly g: "noRelease";
+      readonly count: number;
+      readonly says: string | null;
+      readonly releasers: ReadonlyArray<GatePerson> | null;
+    }
+  /** As `noRelease`, and the reader may ask the releasers to release it. */
+  | {
+      readonly g: "ask";
+      readonly count: number;
+      readonly says: string | null;
+      readonly releasers: ReadonlyArray<GatePerson> | null;
+    }
+  /** `by` asked the releasers to release this candidate; every reader sees it. */
+  | {
+      readonly g: "asked";
+      readonly count: number;
+      readonly by: GatePerson;
+      readonly releasers: ReadonlyArray<GatePerson> | null;
+    }
+  /** Merged work waits, and the limit on who releases names nobody who may release now. */
+  | { readonly g: "noReleaser"; readonly count: number }
+  /** `version` is on its way to Production. */
+  | { readonly g: "releasing"; readonly version: string; readonly count: number }
+  /** Production's last release, `version`, ended without landing; `next` where the reader may release again. */
+  | {
+      readonly g: "failed";
+      readonly version: string;
+      readonly runs: string | null;
+      readonly next: string | null;
+      readonly count: number;
+    }
+  /** The application has no Production yet. */
+  | { readonly g: "noProduction"; readonly count: number }
+  /** Production is deployed outside Mate. */
+  | { readonly g: "outside" };
+
+/**
+ * The gate's state from HQ's release offer for the reader and its Work answer's release: a release
+ * on its way first, then a failed one, then where Production is, then whether the reader may go and,
+ * where not, whom to ask and whether someone asked.
+ */
+export function mergedGateOf(
+  release: MergedGateRelease,
+  work: Pick<HqWork, "release" | "live"> | undefined,
+  reader: MergedGateReader = NO_READER,
+): MergedGateState {
+  const person = (id: string): GatePerson => ({
+    id,
+    name: reader.nameOf(id) ?? "Someone",
+    you: id === reader.id,
+  });
+  const asked = release.asked === null ? null : person(release.asked.by);
+  if (!release.known && work === undefined && release.failed === null) return { g: "unread" };
+  const count = release.count;
+  const runs = work?.live?.tag ?? null;
+  const inFlight = release.inFlight ?? work?.release.inFlight ?? null;
+  if (inFlight !== null) return { g: "releasing", version: inFlight, count };
+  if (release.failed !== null)
+    return {
+      g: "failed",
+      version: release.failed,
+      runs,
+      next: release.offered ? release.suggestion : null,
+      count,
+    };
+  switch (work?.release.reason) {
+    case "first-setup":
+      return { g: "noProduction", count };
+    case "outside-production":
+      return { g: "outside" };
+    case "nothing-merged":
+    case "nothing-new":
+      return { g: "nothing", runs };
+    default:
+      break;
+  }
+  if (release.offered)
+    return { g: "ready", next: release.suggestion, count, runs, says: release.says, asked };
+  if (!release.refused || count === 0) return { g: "nothing", runs };
+  const releasers = release.releasers?.map(person) ?? null;
+  if (releasers?.length === 0) return { g: "noReleaser", count };
+  if (asked !== null) return { g: "asked", count, by: asked, releasers };
+  return { g: reader.develops ? "ask" : "noRelease", count, says: release.says, releasers };
+}
+
+/** What the gate offers: the release's sheet, its log, setting up Production, or asking for a release. */
+export type MergedGatePress = "release" | "log" | "setUp" | "ask";
+
+/**
+ * The pill's Release segment: the gate's word for its state, its ink, whether it breathes while a
+ * release runs, and what pressing it opens (the release's review, its log); `null`: a word only.
+ */
+export interface MergedGatePill {
+  readonly word: string;
+  readonly tone: "neutral" | "info" | "danger";
+  readonly pulse: boolean;
+  readonly press: Exclude<MergedGatePress, "setUp" | "ask"> | null;
+}
+
+/**
+ * How a gate state reads: one heading line, one detail line, its ink, its presses in order, and
+ * its word in the pill.
+ */
+export interface MergedGateView {
+  readonly head: string;
+  readonly detail: string | null;
+  readonly tone: "neutral" | "info" | "danger";
+  readonly pill: MergedGatePill;
+  readonly presses: ReadonlyArray<{
+    readonly press: MergedGatePress;
+    readonly label: string;
+    readonly primary: boolean;
+  }>;
+}
+
+const quiet = (word: string): MergedGatePill => ({
+  word,
+  tone: "neutral",
+  pulse: false,
+  press: null,
+});
+
+const changes = (count: number): string => (count === 1 ? "1 change" : `${String(count)} changes`);
+
+const toProduction = (runs: string | null): string | null =>
+  runs === null ? null : `to Production, which runs ${runs}`;
+
+/** “A”, “A or B”, “A, B or C”. */
+const either = (names: ReadonlyArray<string>): string =>
+  names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names.at(-1) ?? ""}`;
+
+/** Who may release, by name: “Ben or Ana”; `null` where HQ names nobody. */
+const named = (people: ReadonlyArray<GatePerson> | null): string | null =>
+  people === null || people.length === 0 ? null : either(people.map(({ name }) => name));
+
+/** What merged work waiting for someone else's release says. */
+const waiting = (count: number): string => `${changes(count)} in main wait for a release`;
+
+/** A gate state as the Merged gate draws it; `null` while HQ has said nothing of it. */
+export function mergedGateView(gate: MergedGateState): MergedGateView | null {
+  const who = (person: GatePerson, you: string): string => (person.you ? you : person.name);
+  switch (gate.g) {
+    case "unread":
+      return null;
+    case "nothing":
+      return {
+        head:
+          gate.runs === null
+            ? "Nothing new to release"
+            : `Production runs ${gate.runs} · nothing new to release`,
+        detail: null,
+        tone: "neutral",
+        pill: quiet("Release"),
+        presses: [],
+      };
+    case "ready": {
+      const next = gate.next ?? "the next version";
+      return {
+        head: `You can release ${next} · ${changes(gate.count)}`,
+        detail:
+          gate.asked === null
+            ? (gate.says ?? toProduction(gate.runs))
+            : `${who(gate.asked, "You")} asked for this release`,
+        tone: "neutral",
+        pill: { word: `Release ${next}`, tone: "neutral", pulse: false, press: "release" },
+        presses: [{ press: "release", label: `Release ${next}…`, primary: true }],
+      };
+    }
+    case "noRelease":
+    case "ask": {
+      const releasers = named(gate.releasers);
+      return {
+        head: waiting(gate.count),
+        detail: releasers === null ? gate.says : `${releasers} can release`,
+        tone: "neutral",
+        pill: quiet("Release"),
+        presses:
+          gate.g === "ask"
+            ? [
+                {
+                  press: "ask",
+                  label: releasers === null ? "Ask to release" : `Ask ${releasers}`,
+                  primary: false,
+                },
+              ]
+            : [],
+      };
+    }
+    case "asked": {
+      const releasers = named(gate.releasers);
+      return {
+        head: waiting(gate.count),
+        detail:
+          releasers === null
+            ? `${who(gate.by, "You")} asked for a release`
+            : `${who(gate.by, "You")} asked ${releasers} to release`,
+        tone: "neutral",
+        pill: quiet("Release asked"),
+        presses: [],
+      };
+    }
+    case "noReleaser":
+      return {
+        head: waiting(gate.count),
+        detail: "Nobody can release this now · an Owner or Admin can change who releases here",
+        tone: "neutral",
+        pill: quiet("Release"),
+        presses: [],
+      };
+    case "releasing":
+      return {
+        head: `${gate.version} is going to Production · ${changes(gate.count)}`,
+        detail: "Production keeps its version until every step passes",
+        tone: "info",
+        pill: { word: `Releasing ${gate.version}`, tone: "info", pulse: true, press: "log" },
+        presses: [{ press: "log", label: "Show the log", primary: false }],
+      };
+    case "failed":
+      return {
+        head:
+          gate.runs === null
+            ? `${gate.version} didn't go live`
+            : `${gate.version} didn't go live · Production still runs ${gate.runs}`,
+        detail:
+          gate.next === null
+            ? null
+            : `You can release ${gate.next} once it's fixed · ${changes(gate.count)}`,
+        tone: "danger",
+        pill: { word: `${gate.version} failed`, tone: "danger", pulse: false, press: "log" },
+        presses: [
+          { press: "log", label: "See why", primary: false },
+          ...(gate.next === null
+            ? []
+            : [{ press: "release" as const, label: `Release ${gate.next}…`, primary: true }]),
+        ],
+      };
+    case "noProduction":
+      return {
+        head:
+          gate.count === 0
+            ? "No Production yet"
+            : `No Production yet · ${changes(gate.count)} in main`,
+        detail: "Production is made once, then each release goes there",
+        tone: "neutral",
+        pill: quiet("No Production"),
+        presses: [{ press: "setUp", label: "Set up Production", primary: true }],
+      };
+    case "outside":
+      return {
+        head: "Production runs outside Mate",
+        detail: "Your own deploy takes these out; the Board can't say what Production runs",
+        tone: "neutral",
+        pill: quiet("Production outside Mate"),
+        presses: [],
+      };
+  }
+}

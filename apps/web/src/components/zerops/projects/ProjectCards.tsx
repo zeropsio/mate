@@ -973,7 +973,7 @@ function ProjectCard<T>({
               />
             ) : null}
             {boardTasks === null ? null : (
-              <CardBoard groupId={group.groupId} project={group.name} tasks={boardTasks} />
+              <CardBoard groupId={group.groupId} project={group.name} />
             )}
             <CardMates
               addWhy={addMate?.why ?? null}

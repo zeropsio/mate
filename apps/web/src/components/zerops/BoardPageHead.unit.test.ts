@@ -23,7 +23,7 @@ afterAll(() => {
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardSearch.ts |   return at === null ? { pressed: false, next: { kind: null } } : { pressed: true, next: null }; →   return at === null ? { pressed: false, next: { kind: null } } : { pressed: true, next: { kind: null } };
-it("MN524: The Board's head under its pill draws no trail and no title, and offers Task sources and New task, Task sources a toggle in its place: pressed over the sources page, whether its list or one source's form shows, a second press gives the Board's lanes back: the pill already names the project and the Board, and its project part is the way up; breaks: the Board says its way up and its name again under the pill, its head loses the way to its task sources or to a new task, or Task sources once pressed leaves only the browser's Back to the lanes", async () => {
+it("MN560: The Board's head under its pill draws no trail, no title and no New task, only Task sources, a toggle: pressed over the sources page, whether its list or one source's form shows, a second press gives the Board's lanes back: the pill already names the project and the Board, and tasks are put from a Mate's chat; breaks: the Board says its way up and its name again under the pill, offers a second way to put a task, loses the way to its task sources, or Task sources once pressed leaves only the browser's Back to the lanes", async () => {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   try {
@@ -39,7 +39,7 @@ it("MN524: The Board's head under its pill draws no trail and no title, and offe
     }).toEqual({
       title: 0,
       trail: 0,
-      presses: [SOURCES_WORDS.name, "New task"],
+      presses: [SOURCES_WORDS.name],
       pressed: "false",
     });
     await act(() => root.render(stateElement(projectBoard, "sources-admin")));

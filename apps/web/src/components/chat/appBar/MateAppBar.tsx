@@ -54,6 +54,7 @@ import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
 import { useProjectMarkFaces } from "~/components/zerops/useProjectMarkFaces";
 import type { MateFaceProps } from "~/components/zerops/primitives";
 import { panelDraws, panelLaunches } from "~/components/zerops/panelDoors.logic";
+import { mergedGateView } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { useReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import {
   SurfaceMenuItems,
@@ -92,7 +93,7 @@ import {
   type CrewPopoverCrewmate,
   type MatePopoverGroup,
 } from "./AppBarPopovers";
-import { useProjectName } from "~/zerops/projectDoor";
+import { useMergedGate, useProjectName } from "~/zerops/projectDoor";
 
 /**
  * Where a Mate's pill stands in its header: centred on the header's whole width. Below md the
@@ -334,7 +335,10 @@ function useProjectParts(groupId: string | null) {
     const { making, checked } = appWorkActiveRows(work);
     return [...making, ...checked];
   }, [groupId, work]);
-  const offer = useReleaseOffer(groupId ?? "");
+  // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
+  const gate = useMergedGate(groupId ?? "");
+  const gateView = mergedGateView(gate);
+  const { onReview } = useReleaseOffer(groupId ?? "");
   const orgId = useAccountOrgId();
   const production = useProjection(
     productionPlace,
@@ -353,12 +357,11 @@ function useProjectParts(groupId: string | null) {
     marks,
     live: answer?.live?.tag ?? null,
     release: {
-      offered: offer.offered,
-      releasing: offer.releasing,
-      failed: offer.failed !== undefined,
-      carries: offer.carries ?? 0,
-      tag: offer.inFlight ?? offer.tag ?? null,
-      progress: releaseMeter(rolloutStepsOf(production?.release, offer.inFlight)),
+      pill: gateView?.pill ?? null,
+      said: gateView?.head ?? null,
+      progress: releaseMeter(
+        rolloutStepsOf(production?.release, gate.g === "releasing" ? gate.version : null),
+      ),
     },
     onBoard: () => {
       if (groupId === null) return;
@@ -368,7 +371,7 @@ function useProjectParts(groupId: string | null) {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/settings", params: { groupId } });
     },
-    onRelease: offer.onReview,
+    onRelease: onReview,
   };
 }
 

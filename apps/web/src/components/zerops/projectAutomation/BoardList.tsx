@@ -8,14 +8,13 @@
  * stop's lane; Needs you is the menu's list. The keyboard walks every row (↑ ↓ or j k): Enter opens
  * a task's panel or a change's review.
  */
-import { environmentDoorLabel } from "~/zerops/putLive.logic";
-import { changePressWords, flowVerbLabel, type LiveVersion } from "@t3tools/client-runtime/zerops";
+import type { LiveVersion } from "@t3tools/client-runtime/zerops";
 import {
   PLACE_STOP,
   WORK_PHASE_WORDS,
   type WorkStop,
 } from "@t3tools/client-runtime/zerops/phaseWords";
-import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
+import { WORK_ASK_PRESSES } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import {
   CREW_WORDS,
@@ -61,24 +60,20 @@ import {
 import { Row } from "../../ui/row";
 import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../../ui/tooltip";
+import { StateWord } from "../../ui/state-word";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { Chip } from "../../ui/chip";
 import { StopGlyph, stopInk, WaitsOnYou } from "../../ui/stops";
-import { TaskGlyph } from "../board/TaskGlyph";
-import {
-  BoardPersonMark,
-  CrewMeter,
-  HolderMark,
-  useHolderMood,
-  useTaskLife,
-} from "../board/TaskLine";
+import { CrewMeter, HolderMark, useHolderMood, useTaskLife } from "../board/TaskLine";
 import { holderWords, type NamedHolder } from "../board/taskLife.logic";
 import { MateFace } from "../primitives";
-import type { ReleaseOffer } from "../ZeropsReleaseVerb";
+import { MergedGate } from "../board/MergedGate";
 import { useRowMotion } from "./useRowMotion";
+import type { HeadingLineView } from "@t3tools/client-runtime/data/projections/work";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import type { TakeMenu } from "./takeMenu.logic";
+import type { BoardRow, HeadingPress, Lane } from "@t3tools/client-runtime/data/projections/work";
 import {
   NO_TASKS_WORDS,
   activeTask,
@@ -92,9 +87,7 @@ import {
   taskVerbs,
   type BoardChangeItem,
   type BoardItem,
-  type BoardRow,
   type BoardStages,
-  type Lane,
   type RowLead,
   type RowLook,
   type TaskVerb,
@@ -145,7 +138,7 @@ export function holderName(row: Pick<BoardRow, "holder">, face: BoardFace | unde
  * its recorded details on hover. Nothing here is a press.
  */
 export function WorkStateLine({ look, mark }: { readonly look: RowLook; readonly mark: boolean }) {
-  const { word, waits, phase, ink, number, reason, asks } = look;
+  const { word, phase, ink, number, reason, asks, state } = look;
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="flex min-w-0 items-center gap-2" />}>
@@ -158,15 +151,10 @@ export function WorkStateLine({ look, mark }: { readonly look: RowLook; readonly
           </span>
         )}
         <CrewMeter life={look} />
-        {/* The colleague it waits on, a mark and never words. */}
-        {waits === null ? null : (
-          <span aria-label={waits.said} className="flex shrink-0" role="img">
-            {/* Nobody's seat where HQ names no one. */}
-            <BoardPersonMark
-              named={waits.userId === null ? null : waits.name}
-              userId={waits.userId}
-            />
-          </span>
+        {state === null || state.word === null ? null : (
+          <StateWord pulse={state.pulse} tone={state.tone}>
+            {state.word}
+          </StateWord>
         )}
         {word === null ? null : (
           <span
@@ -620,22 +608,18 @@ function WorkMark({
  * its recorded details on hover. Nothing here presses.
  */
 function RowWords({ look, holder }: { readonly look: RowLook; readonly holder: ReactNode }) {
-  const { word, waits, reason } = look;
+  const { word, reason, state } = look;
   const failed = word?.tone === "failed";
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="flex min-w-0 items-center justify-end gap-2" />}>
         <CrewMeter life={look} />
-        {waits === null ? null : (
-          <span aria-label={waits.said} className="flex shrink-0" role="img">
-            {/* Nobody's seat where HQ names no one. */}
-            <BoardPersonMark
-              named={waits.userId === null ? null : waits.name}
-              userId={waits.userId}
-            />
-          </span>
-        )}
         {holder}
+        {state === null || state.word === null ? null : (
+          <StateWord pulse={state.pulse} tone={state.tone}>
+            {state.word}
+          </StateWord>
+        )}
         {word === null ? null : (
           <Text
             render={<span role={failed ? "alert" : undefined} />}
@@ -763,13 +747,7 @@ function TaskItem({
       </span>
     );
   const look = rowLook({
-    item: {
-      kind: "task",
-      life,
-      press,
-      change: row.change,
-      need: row.need,
-    },
+    item: { kind: "task", life, press, row },
     stage,
     age: row.age,
     heading,
@@ -931,93 +909,6 @@ function AskChangeMate({
   );
 }
 
-/**
- * The next release as the Merged lane's heading offers it: a small quiet press with its tag
- * ("Release v0.4.2"), saying on hover what it puts live, or that it is on its way; either opens the
- * release's review. An offer, never a wait: it asks nothing of the reader. HQ's gate words stand
- * one line beside an open press (`note`) or in place of a closed one (`reason`), as HQ wrote them;
- * where there is no Production yet, Put it live stands in their place.
- */
-function ReleaseOfferPress({ offer }: { readonly offer: ReleaseOffer }) {
-  if (!offer.offered && !offer.releasing) {
-    if (offer.onPutLive !== undefined)
-      return (
-        <Button onClick={offer.onPutLive} size="xs" variant="ghost-muted">
-          {environmentDoorLabel("production", "")}
-        </Button>
-      );
-    return offer.reason === undefined ? null : <ReleaseGateWords words={offer.reason} />;
-  }
-  const words = offer.releasing
-    ? { label: flowVerbLabel("release", true), sentence: undefined }
-    : changePressWords("release", { tag: offer.tag, carries: offer.carries });
-  const press = (
-    <Button
-      onClick={(event) => {
-        offer.onReview(event.currentTarget);
-      }}
-      size="xs"
-      variant="ghost-muted"
-    >
-      {words.label}
-    </Button>
-  );
-  const offered =
-    words.sentence === undefined ? (
-      press
-    ) : (
-      <Tooltip>
-        <TooltipTrigger render={press} />
-        <TooltipPopup>{words.sentence}</TooltipPopup>
-      </Tooltip>
-    );
-  if (offer.releasing || offer.note === undefined) return offered;
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <ReleaseGateWords words={offer.note} />
-      {offered}
-    </span>
-  );
-}
-
-/** HQ's release gate words, one line, its whole sentence on hover where it is cut. */
-function ReleaseGateWords({ words }: { readonly words: string }) {
-  return (
-    <TooltipWhole render={<Text className="min-w-0 truncate" render={<span />} variant="remark" />}>
-      {words}
-    </TooltipWhole>
-  );
-}
-
-/**
- * What holds every waiting row of a lane, said once beside its count (`laneHold`): the cause in its
- * few words and the one press that frees them all.
- */
-function LaneHoldPress({
-  hold,
-  changes,
-}: {
-  readonly hold: SharedHold;
-  readonly changes: BoardChangesView;
-}) {
-  return (
-    <span className="flex items-center gap-2">
-      <Text render={<span />} variant="remark">
-        {hold.cause}
-      </Text>
-      <Button
-        onClick={() => {
-          changes.onReconnectGithub(hold.repo);
-        }}
-        size="xs"
-        variant="secondary"
-      >
-        {hold.press}
-      </Button>
-    </span>
-  );
-}
-
 const ALL_VERSIONS = "All versions";
 
 /**
@@ -1131,6 +1022,7 @@ export function LaneHeading({
   lane,
   name,
   count,
+  line,
   action,
 }: {
   readonly id?: string | undefined;
@@ -1138,6 +1030,8 @@ export function LaneHeading({
   readonly lane?: Lane | undefined;
   readonly name: string;
   readonly count?: string | number | undefined;
+  /** What its phase's heading says of it beside its count (`HeadingLine`). */
+  readonly line?: ReactNode;
   /** Its one action, right after its count (the sources' *Add*). */
   readonly action?: ReactNode;
 }) {
@@ -1145,16 +1039,49 @@ export function LaneHeading({
   return (
     <div className={LANE_HEADING} data-zerops-lane={lane}>
       <Text className="flex h-7 min-w-0 items-center gap-2" id={id} render={<h3 />} variant="meta">
-        {stop !== null ? (
-          <StopGlyph label={name} stop={stop} />
-        ) : lane === "done" || lane === "stopped" ? (
-          <TaskGlyph className="size-3.5" glyph={lane} />
-        ) : null}
+        {stop !== null ? <StopGlyph label={name} stop={stop} /> : null}
         {name}
         {count === undefined ? null : <span>{count}</span>}
       </Text>
+      {line}
       {action}
     </div>
+  );
+}
+
+/**
+ * A phase heading's one line (`boardHeadingView`): its words in the description ink, a problem in
+ * the failed ink with its dot, and its one quiet press where the reader may press it.
+ */
+function HeadingLine({
+  view,
+  onAct,
+}: {
+  readonly view: HeadingLineView;
+  readonly onAct: ((press: HeadingPress) => void) | undefined;
+}) {
+  const { press } = view;
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-3">
+      {view.words === null ? null : view.tone === "danger" ? (
+        <StateWord tone="danger">{view.words}</StateWord>
+      ) : (
+        <Text render={<span />} variant="remark">
+          {view.words}
+        </Text>
+      )}
+      {press === null || onAct === undefined ? null : (
+        <Button
+          onClick={() => {
+            onAct(press);
+          }}
+          size="xs"
+          variant="ghost-muted"
+        >
+          {press.label}
+        </Button>
+      )}
+    </span>
   );
 }
 
@@ -1206,6 +1133,9 @@ export function BoardLanes({
     undefined,
     changes?.stages,
     board.versions === "reading" ? "reading" : version,
+    board.headings === undefined || board.headings.views === "reading"
+      ? undefined
+      : board.headings.views,
   );
   // Primed from the lanes' first paint, placeholders or rows: as the read lands, its rows arrive in
   // their lanes' places and the headings below glide to theirs.
@@ -1307,11 +1237,7 @@ export function BoardLanes({
           >
             <LaneHeading
               action={
-                !known ? undefined : lane.hold !== undefined && changes !== undefined ? (
-                  <LaneHoldPress changes={changes} hold={lane.hold} />
-                ) : lane.id === "merged" && board.release !== undefined ? (
-                  <ReleaseOfferPress offer={board.release} />
-                ) : lane.id === "live" && versions.length > 0 ? (
+                !known ? undefined : lane.id === "live" && versions.length > 0 ? (
                   <LiveVersionPicker
                     brought={brought}
                     onPick={setPickedTag}
@@ -1323,8 +1249,16 @@ export function BoardLanes({
               count={lane.count}
               id={heading}
               lane={lane.id}
+              line={
+                !known || lane.heading === undefined ? undefined : (
+                  <HeadingLine onAct={board.headings?.onAct} view={lane.heading} />
+                )
+              }
               name={lane.name}
             />
+            {lane.id === "merged" && known && board.gate !== undefined ? (
+              <MergedGate acts={board.gate.acts} ask={board.gate.ask} view={board.gate.view} />
+            ) : null}
             {lane.items.length === 0 ? null : (
               <ul aria-labelledby={heading} className={ROWS} role="listbox">
                 {lane.items.map((item) => itemRow(item, lane.name))}
@@ -1422,8 +1356,12 @@ const PRESS = "col-span-full row-start-1 grid grid-cols-subgrid items-center";
  */
 const LEAD = "col-start-1 row-start-1 me-2.5 flex h-5 items-center";
 const TITLE = "col-start-2 row-start-1 min-w-0";
-/** The card's words at the row's end, right-aligned; a press after them keeps its own column. */
-const WORDS = "col-start-3 row-start-1 ms-4 flex min-w-0 max-w-72 justify-end";
+/**
+ * The card's words at the row's end, right-aligned; a press after them keeps its own column. The
+ * column runs down the lane, so its widest words never take more than two fifths of the lanes'
+ * width: on a phone one long failure would otherwise cut every title above and below it.
+ */
+const WORDS = "col-start-3 row-start-1 ms-4 flex min-w-0 max-w-[min(18rem,40cqi)] justify-end";
 
 /** The row's end, inside its ground: the reader's press. */
 const SEAT = "z-1 col-start-4 row-start-1 ms-3 me-2.5 self-center justify-self-end";
@@ -1436,7 +1374,7 @@ const LANES_CLASS = "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] 
 /** A lane, on the page's edge: its head's glyph and its rows' `#N` stand on one edge. */
 const LANE = "grid min-w-0 gap-0.5";
 /** A lane's head on the page's edge, hugging its first row. */
-const LANE_HEADING = "flex min-w-0 items-center gap-3";
+const LANE_HEADING = "flex min-w-0 flex-wrap items-center gap-x-3";
 
 /** A row's quiet words on the Overview's card and the Board's other lists. */
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";

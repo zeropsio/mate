@@ -1,6 +1,6 @@
 /**
- * A project's Automation section, in words: its pool of automated Mates — each with what it is
- * on — and the sources its tasks come from, one row each, from what is read of them.
+ * A project's Automation section, in words: the sources its tasks come from, one row each, from
+ * what is read of them.
  */
 import type { SettingValue } from "@t3tools/client-runtime/data";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
@@ -10,33 +10,9 @@ import type {
   HqScheduleView,
   HqSlackChannels,
 } from "@t3tools/shared/hqIntake";
-import type { MateMarkState } from "@t3tools/shared/brand";
 import type { HqNavigationIntake } from "@t3tools/shared/hqStream";
 
 import { slackChannelChoices } from "../../settings/taskSourcesSettings.logic";
-import { mateAutomatedLine, type MateAutomationLine } from "../SidebarMateRow.logic";
-
-/**
- * An automated Mate's face in the Board's head, which says whether HQ would hand it the next task:
- * asking while its task waits on a person, awake while it works or is on a task, and idle only
- * when it is free.
- */
-export function poolMateMark(input: {
-  readonly working: boolean;
-  readonly task: {
-    readonly waiting?: boolean | undefined;
-    readonly done?: true | undefined;
-  } | null;
-}): MateMarkState {
-  if (input.task?.waiting === true && !input.working) return "needs";
-  if (input.working || (input.task !== null && input.task.done !== true)) return "working";
-  return "idle";
-}
-
-/** What an automated Mate of the pool is on, as its row in the menu says it. */
-export function poolMateLine(automation: MateAutomationLine, working: boolean): string {
-  return mateAutomatedLine(automation, working ? "working" : "idle").text;
-}
 
 /** A kind of source a project takes tasks from. */
 export type SourceKind = "github" | "slack" | "discord" | "webhook" | "schedule";
