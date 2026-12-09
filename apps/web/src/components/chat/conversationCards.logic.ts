@@ -9,9 +9,23 @@ import type { ReviewTarget } from "../../zerops/review";
 import { vaultAskAnchor, vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
+const CHANGE_ANCHOR = "change:";
+
 /** A change's work card, as its turn's answer or result row holds it (`OutcomeModel.cards`). */
 export function changeAnchor(repository: string, number: number): string {
-  return `change:${repository}#${String(number)}`;
+  return `${CHANGE_ANCHOR}${repository}#${String(number)}`;
+}
+
+/** The change a work card's anchor names (`changeAnchor`); `null` for any other card's. */
+export function changeOfAnchor(
+  anchor: string,
+): { readonly repo: string; readonly number: number } | null {
+  if (!anchor.startsWith(CHANGE_ANCHOR)) return null;
+  const hash = anchor.lastIndexOf("#");
+  const number = Number(anchor.slice(hash + 1));
+  return hash <= CHANGE_ANCHOR.length || !Number.isInteger(number)
+    ? null
+    : { repo: anchor.slice(CHANGE_ANCHOR.length, hash), number };
 }
 
 /** A task's card in the conversation: its chapter, or the board ask that heads it here. */

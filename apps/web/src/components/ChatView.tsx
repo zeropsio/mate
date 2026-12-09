@@ -185,6 +185,7 @@ import { useThreadOnScreen } from "../zerops/threadOnScreen";
 import { startAskPlaces, startAskPlacesKey } from "./ask/startAsk.logic";
 import { useZeropsMateStanding } from "~/components/zerops/SidebarProjectReview.logic";
 import { ConversationWaitingIndicator } from "./chat/ConversationWaitingIndicator";
+import { OpenWorksRow } from "./chat/OpenWorksRow";
 import { CONVERSATION_END_BAND } from "./ask/askReveal";
 import { arrivalOffer } from "../zerops/mateArrival";
 import { zeropsMateAt } from "../zerops/mateIdentities";
@@ -6307,17 +6308,18 @@ function ConversationView(props: ChatViewProps) {
                       {indicatorShown && admissionMate.kind === "mate" ? (
                         // The top of what stands over the conversation's end, 8 px over the next
                         // part as each part there: never on an ask in the composer, and in the
-                        // room the end keeps for that stack. Only its pill takes the pointer; it
-                        // is held unseen with the composer.
+                        // room the end keeps for that stack. Only its pill and the open works'
+                        // tokens on its line take the pointer; it is held unseen with the composer.
                         <div
                           aria-hidden={zeropsArrivalHoldsComposer ? true : undefined}
                           className={cn(
-                            "pointer-events-none mx-auto w-full max-w-3xl pb-2 transition-opacity duration-200 ease-out-strong empty:hidden",
+                            "pointer-events-none mx-auto flex w-full max-w-3xl items-center gap-2 pb-2 transition-opacity duration-200 ease-out-strong empty:hidden [&>[data-waiting-indicator]]:ms-auto",
                             zeropsArrivalHoldsComposer && "opacity-0",
                           )}
                           data-over-conversation=""
                           inert={zeropsArrivalHoldsComposer}
                         >
+                          <OpenWorksRow threadRef={activeThreadRef} />
                           <ConversationWaitingIndicator
                             mate={admissionMate.mate}
                             mine={colleagueReadOnly === null && !watching}
