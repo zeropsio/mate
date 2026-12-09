@@ -212,8 +212,11 @@ export function cardStanding(process: WorkProcess, reader: ProcessReader): WorkS
   }
 }
 
-/** A step HQ stands: its state's stop, its shortest words, and its ink from its tone and turn. */
-function stepStanding(step: ProcessWorkStep): WorkStanding {
+/**
+ * A step HQ stands: its state's stop, its shortest words, and its ink from its tone and turn. The
+ * work card's head says it, and every surface that stands one work as the card does reads it.
+ */
+export function stepStanding(step: ProcessWorkStep): WorkStanding {
   const stop = WORK_PHASE[step.state];
   const tone: WorkStanding["tone"] =
     step.tone === "failed"

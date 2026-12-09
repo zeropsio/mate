@@ -12,7 +12,13 @@ import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ChangeLiveRelease } from "../../../zerops/changeHistory.ts";
-import type { WorkNextRelease } from "../../../zerops/work/workCard.ts";
+import {
+  stepStanding,
+  type WorkNextRelease,
+  type WorkStanding,
+} from "../../../zerops/work/workCard.ts";
+import { workStep } from "../../../zerops/work/workStep.ts";
+import { workTitleOf } from "../../../zerops/work/workTitle.ts";
 import { releaseMeterOf } from "../../../zerops/work/releaseSteps.ts";
 import { hqAppsScope, placementsScope } from "../../families/hqNavigation.ts";
 import type { Projection } from "../../store.ts";
@@ -23,7 +29,7 @@ import { hqAppDetail } from "../hqAppDetail.ts";
 import { mateRow } from "../mate/index.ts";
 import { productionPlace } from "../place/index.ts";
 import { releasesEnded } from "../releasesEnded.ts";
-import { zeropsPeople } from "../zeropsPeople.ts";
+import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { setupChangeOf, workChangesOf } from "./workReading.ts";
 
 /** A change as its card draws it: a navigation row or, once navigation dropped it, its detail record. */
@@ -174,4 +180,62 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
   // The Work answer is held only while a change is asked: its next release is read for a change.
   demand: (read, { orgId, appId, changes }) =>
     changes.length === 0 ? [] : (nextRelease.demand?.(read, { orgId, appId }) ?? []),
+};
+
+/** An open Draft of the application, as its work card names and stands it. */
+export interface DraftStanding {
+  /** The Mate whose Draft it is: its Zerops project. */
+  readonly mateProjectId: string;
+  readonly repo: string;
+  readonly number: number;
+  /** Its Work title, else its number (`workTitleOf`). */
+  readonly title: string;
+  /** Where its work card stands it (`stepStanding` of `workStep`); none where HQ has not stood it. */
+  readonly standing: WorkStanding | undefined;
+}
+
+/**
+ * `work.state`, `work.ask`, `work.holder`, `work.title` · HQ's detail of the application (its open
+ * changes) and its Work rows, the Mate's row and the organization's people · each open change HQ
+ * lists, in HQ's order, with its Work title and where its work card stands it for the reader;
+ * none while HQ's detail has not listed the application's changes.
+ */
+export const openDrafts: Projection<
+  { readonly orgId: string; readonly appId: string },
+  ReadonlyArray<DraftStanding> | undefined
+> = {
+  name: "openDrafts",
+  keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
+  derive: (read, key) => {
+    const open = hqAppDetail.derive(read, key).openChanges;
+    if (open === undefined) return undefined;
+    const rows = [...appWork.derive(read, key).rows.values()];
+    const people = zeropsPeople(read, key.orgId);
+    const userId = zeropsViewerId(read, key.orgId);
+    return open.map(({ repo, number, mateProjectId }): DraftStanding => {
+      const work = rows.find(({ change }) => change?.repo === repo && change.number === number);
+      const step = workStep(work ?? { change: { repo, number } }, {
+        mateName: mateRow.derive(read, { orgId: key.orgId, projectId: mateProjectId }).name,
+        userId,
+        person: (id) => people.get(id)?.called,
+      });
+      const { state } = step;
+      return {
+        mateProjectId,
+        repo,
+        number,
+        title: workTitleOf(number, work),
+        standing:
+          state === "making" || state === "checked" || state === "merged" || state === "live"
+            ? stepStanding({ ...step, state })
+            : undefined,
+      };
+    });
+  },
+  equals: sameValue,
+  // Held while drawn: HQ's detail lists the open changes, its Work rows stand them.
+  demand: (_read, { appId }) => [
+    { family: "hqAppDetail", ownerId: appId },
+    { family: "hqAppWork", ownerId: appId },
+  ],
 };

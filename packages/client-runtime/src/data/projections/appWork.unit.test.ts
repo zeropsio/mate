@@ -21,6 +21,7 @@ import type { ScopeKey } from "../model.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { appWork, appWorkRows, namedWork } from "./appWork.ts";
+import { openDrafts } from "./work/index.ts";
 import { releaseOffers } from "./project/index.ts";
 import { hqReleaseReview } from "./hqReleaseReview.ts";
 
@@ -502,4 +503,70 @@ it("PJ241: A named change takes its Work title from its own record, the applicat
     [key(1), "Checkout"],
     [key(9), "Export invoices"],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/work/index.ts | ? stepStanding({ ...step, state }) → ? stepStanding({ ...step, state: "making" })
+it("PJ+1: Each open Draft HQ lists stands as its work card stands it, from its Work row, and one HQ has not stood yet has no stop; breaks: the Overview says a Draft stands elsewhere than its card and the menu", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const open = (number: number) =>
+    ({
+      appId,
+      repo: "api",
+      number,
+      mateProjectId: "fern",
+      title: `Branch title ${String(number)}`,
+      body: "",
+      state: "open",
+      head: sha,
+      mergedSha: null,
+      landedHead: null,
+      openedAt: time,
+      mergedAt: null,
+      closedAt: null,
+      updatedAt: time,
+      mergeability: "clean",
+      behind: false,
+      comments: 0,
+      standing: { draft: null, change: null },
+      may: [],
+      asks: false,
+    }) satisfies HqChange;
+  const detailScope = hqAppDetailScope(ORG, appId);
+  start(store, detailScope);
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: detailScope,
+    generation: 1,
+    via: "hq-stream",
+    members: [`${appId}/changes`],
+    rows: [
+      {
+        family: "hqAppDetail",
+        id: `${appId}/changes`,
+        revision: { kind: "hq", incarnation: "test", revision: 1 },
+        value: { kind: "changes", value: [open(1), open(2), open(3)] },
+      },
+    ],
+  });
+  event(store, detailScope, { kind: "baseline-committed" });
+  start(store, workScope);
+  readWork(store, { ...work, phases: { making: [key(1)], checked: [key(2)], live: null } }, [
+    { ...row, title: "Contact page", state: "making", ask: { kind: "accept", since: time } },
+    {
+      ...row,
+      change: { repo: "api", number: 2 },
+      title: "Search",
+      state: "checked",
+      ask: { kind: "merge", since: time },
+    },
+  ]);
+  const drafts = openDrafts.derive(readsOfState(store.state()), { orgId: ORG, appId });
+  expect(
+    drafts?.map(({ number, title, standing }) => [number, title, standing?.stop, standing?.waits]),
+  ).toEqual([
+    [1, "Contact page", 1, true],
+    [2, "Search", 2, true],
+    [3, "Change #3", undefined, undefined],
+  ]);
+  expect(drafts?.[0]?.standing?.word).toBe("Ready to accept");
 });
