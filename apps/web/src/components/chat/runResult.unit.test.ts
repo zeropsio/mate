@@ -10,7 +10,7 @@ import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { changeCard } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { changeReviewWriteOffers } from "@t3tools/client-runtime/zerops/work/changeReviewOffers";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { cardStanding, workCardHead } from "@t3tools/client-runtime/zerops/work/workCard";
+import { cardStanding } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
@@ -70,11 +70,7 @@ function cardStop(changes: NonNullable<ResultFacts["changes"]>, number: number) 
   if (work === undefined) throw new Error("no change row");
   const process = work.process;
   if (process === null) return null;
-  const { stop, stopName } = cardStanding(process, {
-    person: work.reader,
-    now: 0,
-    clock: () => "",
-  });
+  const { stop, stopName } = cardStanding(process);
   return { stop, stopName };
 }
 
@@ -104,7 +100,7 @@ function draftCard(change: HqNavigationChange, authorUserId: string) {
   const process = work.process;
   if (process === null) throw new Error("no moment");
   const cardReader = { person: work.reader, now: 0, clock: () => "15:19" };
-  const head = workCardHead({ place: "chat", title: change.title, process }, cardReader).line;
+  const head = cardStanding(process);
   const accept = processSteps(process, cardReader).steps.at(-1);
   return { head, accept };
 }

@@ -21,12 +21,10 @@ import {
   draftlessWorkCards,
   openedPullRequest,
   previewCheckSteps,
-  workCardHead,
   cardStanding,
   workHold,
   changeWorkPeople,
   draftAccepts,
-  type WorkCardInput,
   type WorkChangeRecord,
   previewCheck,
 } from "./workCard.ts";
@@ -79,7 +77,6 @@ const draftless = (lines: ReadonlyArray<MateWorkLine> | undefined, running: bool
     owner: dana,
     lines,
     conversationId: "chat",
-    place: "chat",
     title: "Tidy the footer links",
     running,
   });
@@ -125,29 +122,6 @@ it("WSA124: A chat's work with no Draft yet is an In progress card per unattache
   ] as const;
   for (const { lines, running, drawn: expected } of cases)
     expect(drawn(draftless(lines, running))).toEqual(expected);
-});
-
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | place: facts.place, → place: "chat",
-it("WSA156: A taken task's work with no Draft yet is its chapter's card, headed by its Mate alone with no line of its own, where a chat request's is headed by the request with its line; breaks: a taken task's card is titled by the first line of its brief and repeats the line its chapter's heading draws", () => {
-  const head = (place: "chat" | "chapter") => {
-    const work = draftlessWorkCards({
-      mate: lark,
-      owner: dana,
-      lines: [line({})],
-      conversationId: "chat",
-      place,
-      title: "Show opening hours",
-      running: true,
-    });
-    if (work?.kind !== "working") throw new Error("no In progress card");
-    const card = work.cards[0]!.card;
-    const { title, line: stands } = workCardHead(card, reader(dana));
-    return { title, stands: stands?.word ?? null };
-  };
-  expect({ chat: head("chat"), chapter: head("chapter") }).toEqual({
-    chat: { title: "Show opening hours", stands: "In progress" },
-    chapter: { title: "Lark", stands: null },
-  });
 });
 
 /** #9 as HQ read it live: accepted, its rebuild on today's main failed, a fix asked of its author. */
@@ -200,13 +174,12 @@ it("WSA125: An accepted change HQ says no longer builds on main stops at its fai
       },
     );
     if (process === null) throw new Error("no moment");
-    const card: WorkCardInput = { place: "chat", title: "Change #9", draft: 9, process };
     // The change card folds to the row that carries the reader's one press.
     const row = changeCard(process, reader(dana), { number: 9, app: "web", production: true });
     const steps = processSteps(process, reader(dana)).steps;
     const checkStep = steps.find((item) => item.key === "check");
     expect({
-      word: workCardHead(card, reader(dana)).line?.word,
+      word: cardStanding(process).word,
       press: row.rowPress?.label,
       check: checkStep?.kind === "step" ? checkStep.mark : undefined,
       stop: steps.some(
@@ -275,7 +248,7 @@ it("WSA163: An accepted Draft whose HQ Work state is still making stands In prog
     },
   );
   if (process === null) throw new Error("no moment");
-  const at = cardStanding(process, reader(dana));
+  const at = cardStanding(process);
   expect([process.at, at.stop, at.stopName, at.word, at.pulse]).toEqual([
     "checking",
     1,
@@ -609,7 +582,7 @@ it("WSA119: A checked change GitHub's lost connection holds draws that hold on i
     );
     expect({
       label,
-      waits: cardStanding(process, reader(named.reader)).waits,
+      waits: cardStanding(process).waits,
       press: hold?.kind === "person" ? hold.presses[0]?.label : undefined,
       actor: hold?.kind === "step" ? hold.actor : undefined,
     }).toEqual({
@@ -676,16 +649,6 @@ it("WSA137: Where HQ offers a Draft's reader both Accept and Accept and merge, t
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |       title: card.title, →       title: card.place === "chat" ? card.title : `Change #${String(card.draft)}`,
-it("WSA139: A numbered work card is headed by the work's title and its number in a task's chapter as in the chat; breaks: a card is named Change #9 beside the pill and Needs you naming it by its title", () => {
-  const title = "Thank each guest by name once they sign";
-  for (const place of ["chat", "chapter"] as const) {
-    const card: WorkCardInput = { place, title, draft: 9, process: { ...draft, draft: 9 } };
-    const head = workCardHead(card, reader(dana));
-    expect([head.title, head.tag]).toEqual([title, "#9"]);
-  }
-});
-
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     : (mergeNamed?.who ?? { kind: "role", words: ROLE_ACTORS.mergers }); →     : (mergeNamed?.who ?? { kind: "person", person: owner });
 it("WSA142: A checked change names as its merger only the reader HQ offers Merge or the person HQ names next to merge; with neither it waits on a merger, never on a merge candidate or its author; breaks: Dana's card reads Waits on Rhea, a person HQ never asked to merge it", () => {
   const merger = (merge: boolean, next: HqChangeNext | null) => {
@@ -730,7 +693,7 @@ it("WSA155: A checked change reads Ready to merge only for the one who merges it
       },
     );
     if (process === null) throw new Error("no moment");
-    const at = cardStanding(process, reader(person));
+    const at = cardStanding(process);
     return [at.stop, at.word, at.waits];
   };
   expect([
@@ -742,7 +705,7 @@ it("WSA155: A checked change reads Ready to merge only for the one who merges it
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const shown = options.sheet === true ? sheetSteps(named) : named; →   const shown = named;
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const shown = options.sheet === true ? sheetSteps(steps) : steps; →   const shown = steps;
 it("WSA144: A work's sheet offers its Description once, as its own section: the steps it stands, drawn from the card's, carry no Description press, and every other press stays; breaks: the sheet shows a Description link a few lines above its Description section", () => {
   const process = workMoment(
     { mate: lark, owner: dana },
@@ -762,26 +725,13 @@ it("WSA144: A work's sheet offers its Description once, as its own section: the 
   expect(acts(inSheet)).toEqual(acts(onCard).filter((act) => act !== "what-changed"));
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts |       crewName: chat ? crewName : undefined, →       crewName: undefined,
-it("WSA145: A crew's work card names its crew after its title while the crew plans and builds, and on its Draft; a chapter whose card is titled by the crew's name names it once; breaks: on a Mate whose three crews share one lead, the card under that lead's face says nothing of which crew is at work", () => {
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   const crewName = crewNameOf(process) ?? process.part?.builder.name; →   const crewName = process.part?.builder.name;
+it("WSA145: A crew's change card names its crew after its title while the crew builds and on its Draft; breaks: on a Mate whose three crews share one lead, the card under that lead's face says nothing of which crew is at work", () => {
   const crew = { name: "Night crew", lead: lark, builders: [] };
-  const building: WorkProcess = { process: "work", mate: lark, owner: dana, crew, at: "planning" };
-  const head = (place: WorkCardInput["place"], process: WorkProcess, number?: number) => {
-    const { title, crewName } = workCardHead(
-      { place, title: "Thank each guest by name", process, draft: number },
-      reader(dana),
-    );
-    return [title, crewName];
-  };
-  expect([
-    head("chat", building),
-    head("chapter", building),
-    head("chapter", { ...draft, crew }, 11),
-  ]).toEqual([
-    ["Thank each guest by name", "Night crew"],
-    ["Night crew", undefined],
-    ["Thank each guest by name", "Night crew"],
-  ]);
+  const building: WorkProcess = { process: "work", mate: lark, owner: dana, crew, at: "building" };
+  const named = (process: WorkProcess, number?: number) =>
+    changeCard(process, reader(dana), { number, app: "web", production: undefined }).crewName;
+  expect([named(building), named({ ...draft, crew }, 11)]).toEqual(["Night crew", "Night crew"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     : (named?.who ?? { kind: "mate" }); →     : (named?.who ?? { kind: "person", person: owner });
@@ -973,7 +923,7 @@ it("WSA175: A ready Draft whose Mate is at work on it reads that its Mate is cha
       app: "web",
       production: false,
     });
-    const { stop, tone, waits } = cardStanding(process, reader(people.reader));
+    const { stop, tone, waits } = cardStanding(process);
     const accepts = (acts: ReadonlyArray<string>) =>
       acts.filter((act) => act === "accept-draft" || act === "accept-merge");
     return {

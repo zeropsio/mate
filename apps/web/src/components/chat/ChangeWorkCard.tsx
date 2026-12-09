@@ -108,7 +108,7 @@ export function ChangeWorkCard({
       ...(crew === undefined ? {} : { crew }),
       ...(piece === undefined ? {} : { part: piece.part }),
     };
-    return { place: "chat", title, draft: link.number, process };
+    return { title, draft: link.number, process };
   }, [crew, link.number, piece, title, work.process]);
   const reader = useMemo<ProcessReader>(
     () => ({

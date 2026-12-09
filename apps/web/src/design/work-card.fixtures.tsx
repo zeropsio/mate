@@ -119,7 +119,6 @@ function chapter(
 
 const footer = "Tidy the footer links";
 const building = (title: string, tookMs: number): WorkCardInput => ({
-  place: "chat",
   title,
   process: { ...work, at: "building", tookMs },
 });
@@ -178,7 +177,6 @@ export const workCardStates = {
     rows: [
       chapter("Show opening hours", "working"),
       card("hours", {
-        place: "chapter",
         title: "Show opening hours",
         process: { ...work, at: "building", tookMs: 40_000 },
       }),
@@ -199,7 +197,6 @@ export const workCardStates = {
       // Its Board lane says In progress; its head stands where its Draft does: Dana's Accept.
       chapter("Offer gift wrapping at checkout", "working"),
       card("wrap", {
-        place: "chapter",
         title: "Offer gift wrapping at checkout",
         draft: 12,
         process: { ...draft, crew, tookMs: 38 * 60_000, draft: 12 },
@@ -210,7 +207,6 @@ export const workCardStates = {
   "p52-draft": {
     rows: [
       card("pot", {
-        place: "chat",
         title: "Pot size on plant cards",
         draft: 15,
         process: {
@@ -226,7 +222,6 @@ export const workCardStates = {
     rows: [
       chapter("Add a plant finder", "merged", "merged"),
       folded("finder", {
-        place: "chapter",
         title: "Add a plant finder",
         draft: 10,
         process: {
@@ -242,7 +237,6 @@ export const workCardStates = {
       }),
       chapter("Show care tips on each plant", "review", "checked"),
       folded("tips", {
-        place: "chapter",
         title: "Show care tips on each plant",
         draft: 9,
         process: {
@@ -261,10 +255,7 @@ export const workCardStates = {
     ],
   },
   "hq-broken-on-main": {
-    rows: [
-      chapter(theme, "review"),
-      folded("theme", { place: "chapter", title: theme, draft: 9, ...brokenOnMain }),
-    ],
+    rows: [chapter(theme, "review"), folded("theme", { title: theme, draft: 9, ...brokenOnMain })],
   },
   "p79-chat-while-crew": {
     rows: [card("button", building("Use the new button on three pages", 25_000))],
@@ -278,13 +269,13 @@ export const workCardStates = {
   },
   // Pax's own piece in his conversation: the change card before any Draft, his part's check.
   "own-piece-building": {
-    rows: [card("pot", { place: "chat", title: potSize, process: ownPiece("waiting", 125_000) })],
+    rows: [card("pot", { title: potSize, process: ownPiece("waiting", 125_000) })],
   },
   "own-piece-built": {
-    rows: [card("pot", { place: "chat", title: potSize, process: ownPiece("done", 365_000) })],
+    rows: [card("pot", { title: potSize, process: ownPiece("done", 365_000) })],
   },
   "own-piece-failed": {
-    rows: [card("pot", { place: "chat", title: potSize, process: ownPiece("failed", 240_000) })],
+    rows: [card("pot", { title: potSize, process: ownPiece("failed", 240_000) })],
   },
   // A piece the lead handed Pax: one card of the run, Accept where it waits on the reader.
   "handed-building": { rows: [handed("slip", wrapSlip, handedPiece("building", 95_000), true)] },

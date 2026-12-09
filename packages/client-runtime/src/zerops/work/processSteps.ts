@@ -1,6 +1,6 @@
 /**
  * The one derivation of a piece of work's steps: the steps of the stop a piece of work stands at, each with
- * its mark, its act, who does it, how long it took, its rows and, on the reader's own step, its
+ * its mark, its act, who does it, how long it took and, on the reader's own step, its
  * presses. One function feeds a work's card, its sheet's Now, the release sheet and a crew's
  * set-up; surfaces draw its answer (`ProcessLine`, `ChangeCard`) and never pick a step, a press
  * or an open row of their own.
@@ -16,11 +16,9 @@ import { changePressWords } from "../applicationLadder.ts";
 import { baseNote, baseNoteSummary } from "../baseNote.ts";
 import { statusLabel } from "../statusPresentation.ts";
 import type { ReleaseStepFact } from "./releaseSteps.ts";
-import { crewPiecesCounted } from "../crew/crewRunStanding.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
   PLACE_WORDS,
-  PROCESS_NEED_WORDS as PROCESS_NEED,
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
   WORK_PRESS_WORDS,
@@ -65,61 +63,6 @@ export interface ProcessReader {
   readonly clock: (iso: string) => string;
 }
 
-export interface ProcessQuestion {
-  readonly id: string;
-  readonly text: string;
-  /** What the asker offers to pick from; none: the person writes the answer. */
-  readonly choices: ReadonlyArray<string>;
-  readonly answer?: { readonly choice: string; readonly at: string } | undefined;
-}
-
-/** A crew's piece of a task, by where its builder stands with it. */
-export type ProcessPiece = {
-  readonly id: string;
-  readonly title: string;
-  readonly builder: ProcessMate;
-  /** What the person already answered about it; a running piece shows the latest at its end. */
-  readonly questions?: ReadonlyArray<ProcessQuestion> | undefined;
-} & (
-  | { readonly state: "queued" | "running" }
-  /** In the Mate's code; how long it took where that is known. */
-  | { readonly state: "done"; readonly tookMs?: number | undefined }
-  /** It waits on the person since `since`: a question, or a finished piece to accept. */
-  | { readonly state: "asks" | "review"; readonly since: string }
-  /**
-   * It stopped, since `since`: `word` says what happened at its row's end ("Check failed",
-   * "Stopped mid-way"), `reason` what explains it in its open box; `null` where the word says it all.
-   */
-  | {
-      readonly state: "failed";
-      readonly since: string;
-      readonly word: string;
-      readonly reason: string | null;
-    }
-);
-
-/**
- * A need that is no piece's: it stands at the top of its step. A value the step needs, asked by the
- * Mate, or a question the crew's lead asks the person, each led by its asker's face.
- */
-export type ProcessNeed =
-  | {
-      readonly kind: "value";
-      readonly id: string;
-      readonly title: string;
-      readonly text: string;
-      readonly vault: string;
-      readonly key: string;
-      readonly since: string;
-    }
-  | {
-      readonly kind: "question";
-      readonly id: string;
-      readonly asker: ProcessMate;
-      readonly question: ProcessQuestion;
-      readonly since: string;
-    };
-
 export interface ProcessCheckPart {
   readonly name: string;
   readonly state: "queued" | "running" | "done" | "failed";
@@ -133,11 +76,6 @@ export type ProcessStage = "running" | "done" | "failed";
 export interface ProcessPullRequest {
   readonly number: number;
   readonly at?: string | undefined;
-}
-
-/** The plan a crew's lead made, at `at`: once accepted it stands as Plan's done row. */
-export interface ProcessAcceptedPlan {
-  readonly at: string;
 }
 
 /**
@@ -156,41 +94,12 @@ export interface ProcessWorkStep {
 }
 
 type WorkMoment =
-  /** The crew's lead writes its plan; a question it asks the person stands under Plan. */
-  | { readonly at: "planning"; readonly needs?: ReadonlyArray<ProcessNeed> | undefined }
-  /**
-   * The crew's lead proposed a plan: the person accepts it. Proposed while the crew already
-   * builds, Work runs under it with the pieces under way (`built`).
-   */
-  | {
-      readonly at: "plan";
-      readonly pieces: ReadonlyArray<{
-        readonly id: string;
-        readonly title: string;
-        readonly builder: ProcessMate;
-      }>;
-      readonly built?: ReadonlyArray<ProcessPiece> | undefined;
-      readonly needs?: ReadonlyArray<ProcessNeed> | undefined;
-    }
-  /** Being built: by the Mate, or by a crew piece by piece. */
-  | {
-      readonly at: "building";
-      readonly plan?: ProcessAcceptedPlan | undefined;
-      readonly tookMs?: number | undefined;
-      readonly pieces?: ReadonlyArray<ProcessPiece> | undefined;
-      readonly needs?: ReadonlyArray<ProcessNeed> | undefined;
-    }
-  /**
-   * Worked; the Mate is opening its Draft. A crew's run whose pieces are all in waits for its finish
-   * first: by its lead (`lead`), the person's Finish behind ··· only a fallback; with no lead, the
-   * person's step (`person`). A crew run already finishing names none.
-   */
-  | {
-      readonly at: "opening";
-      readonly tookMs?: number | undefined;
-      readonly plan?: ProcessAcceptedPlan | undefined;
-      readonly finish?: "lead" | "person" | undefined;
-    }
+  /** Not begun: its Mate (or its crew's lead) has yet to start building. */
+  | { readonly at: "planning" }
+  /** Being built, by the Mate or by a crew. */
+  | { readonly at: "building"; readonly tookMs?: number | undefined }
+  /** Worked; the Mate is opening its Draft. */
+  | { readonly at: "opening"; readonly tookMs?: number | undefined }
   /** A Draft that waits for the person's Accept. */
   | {
       readonly at: "draft";
@@ -395,11 +304,6 @@ export interface PieceProcess {
 
 export type ProcessInput = WorkProcess | ReleaseProcess | CrewSetupProcess | PieceProcess;
 
-/** Who the surface's head already names: its steps drop their actor line. */
-export type ProcessSaid =
-  | { readonly kind: "crew" }
-  | { readonly kind: "mate"; readonly id: string };
-
 /* ------------------------------------------------------------ answer */
 
 export type ProcessActor =
@@ -452,15 +356,10 @@ export type ProcessAct =
   | "open-draft-site"
   | "ask-to-change"
   | "drop"
-  | "accept-plan"
-  | "answer"
   | "ask-to-fix"
   | "try-again"
   | "accept-piece"
   | "open-piece-site"
-  | "open-piece"
-  | "add-value"
-  | "open-conversation"
   | "merge"
   | "open-site"
   | "stop-check"
@@ -470,8 +369,7 @@ export type ProcessAct =
   | "open-log"
   | "open-release"
   | "reconnect-github"
-  | "rebuild-copy"
-  | "finish-run";
+  | "rebuild-copy";
 
 type DraftSiteAct = "open-draft-site";
 
@@ -487,51 +385,6 @@ export interface ProcessPress {
   readonly look: "primary" | "secondary" | "site" | "quiet" | "more";
   readonly target?: string | undefined;
   readonly choice?: string | undefined;
-}
-
-export type ProcessBodyLine =
-  /** A question the person answers in their own words: the written answer goes as `press.choice`. */
-  | { readonly kind: "reply"; readonly key: string; readonly press: ProcessPress }
-  | {
-      readonly kind: "answered";
-      readonly key: string;
-      readonly question: string;
-      readonly choice: string;
-      readonly by: ProcessPerson;
-      readonly at: string;
-    }
-  | { readonly kind: "said"; readonly key: string; readonly text: string; readonly muted: boolean }
-  | {
-      readonly kind: "presses";
-      readonly key: string;
-      readonly presses: ReadonlyArray<ProcessPress>;
-      readonly quiet?: ReadonlyArray<ProcessPress> | undefined;
-    };
-
-export interface ProcessRow {
-  readonly key: string;
-  /** None on a plan's pieces before they are built. */
-  readonly glyph?: "waiting" | "running" | "waits" | "done" | "failed" | undefined;
-  readonly actor?: ProcessActor | undefined;
-  /** The actor's face opens its own conversation (a crewmate's). */
-  readonly facePress?: ProcessPress | undefined;
-  readonly title: string;
-  /** The title opens the row's own sheet. */
-  readonly titlePress?: ProcessPress | undefined;
-  /** An answer at the row's end, with who gave it. */
-  readonly record?: { readonly choice: string; readonly by: ProcessPerson } | undefined;
-  readonly need?: string | undefined;
-  readonly time?: string | undefined;
-  readonly body?:
-    | {
-        readonly tone: "attention" | "failed";
-        readonly lines: ReadonlyArray<ProcessBodyLine>;
-        /** The box is the reader's step: their face and "You" head it, as the person's step's do. */
-        readonly head?: { readonly person: ProcessPerson; readonly title: string } | undefined;
-      }
-    | undefined;
-  /** The one row of its step that opens in place. */
-  readonly open: boolean;
 }
 
 export type ProcessStepMark = "done" | "running" | "waiting" | "yours" | "failed" | "stopped";
@@ -551,7 +404,6 @@ export type ProcessStepView =
       /** What went wrong at a failed step, after who does it. */
       readonly cause?: string | undefined;
       readonly presses: ReadonlyArray<ProcessPress>;
-      readonly rows?: ReadonlyArray<ProcessRow> | undefined;
     }
   | {
       /**
@@ -564,7 +416,6 @@ export type ProcessStepView =
       readonly person: ProcessPerson;
       readonly tone: "attention" | "failed";
       readonly cause?: string | undefined;
-      readonly rows?: ReadonlyArray<ProcessRow> | undefined;
       readonly presses: ReadonlyArray<ProcessPress>;
       /** Its quiet presses, in order, at the line's end after `presses`. */
       readonly quiet?: ReadonlyArray<ProcessPress> | undefined;
@@ -600,11 +451,6 @@ function processTook(ms: number | undefined): string | undefined {
 /** How long a step took, where something recorded it. */
 function tookOf(ms: number | undefined): string | undefined {
   return ms === undefined ? undefined : processTook(ms);
-}
-
-/** How long a row has waited on the person, in whole minutes (`9m`), never under one. */
-function processWaited(ms: number): string {
-  return elapsedWords(Math.max(ms, 60_000), { style: "compact", precision: "minute" });
 }
 
 const you = (reader: ProcessReader): ProcessActor => ({
@@ -649,288 +495,6 @@ function step(
   rest: Partial<Omit<StepOf<"step">, "kind" | "key" | "mark" | "act">> = {},
 ): StepOf<"step"> {
   return { kind: "step", key, mark, act, presses: [], ...rest };
-}
-
-/** Rows that wait on the person, by when they began to. */
-function waitingSince(row: ProcessPiece | ProcessNeed): string | undefined {
-  if ("state" in row)
-    return row.state === "asks" || row.state === "review" || row.state === "failed"
-      ? row.since
-      : undefined;
-  return row.since;
-}
-
-/** Of a step's waiting rows only one opens: the one the person began answering, else the one waiting longest. */
-function openRowKey(
-  pieces: ReadonlyArray<ProcessPiece>,
-  needs: ReadonlyArray<ProcessNeed>,
-): string | undefined {
-  const begun = pieces.find(
-    (piece) =>
-      piece.state === "asks" &&
-      piece.questions?.some(({ answer }) => answer !== undefined) === true &&
-      piece.questions.some(({ answer }) => answer === undefined),
-  );
-  if (begun !== undefined) return begun.id;
-  let oldest: { readonly key: string; readonly since: number } | undefined;
-  for (const row of [...needs, ...pieces]) {
-    const since = waitingSince(row);
-    if (since === undefined) continue;
-    const at = Date.parse(since);
-    if (oldest === undefined || at < oldest.since) oldest = { key: row.id, since: at };
-  }
-  return oldest?.key;
-}
-
-/** A crewmate's face opens its own conversation. */
-const conversationOf = (mate: ProcessMate): ProcessPress => ({
-  act: "open-conversation",
-  label: mate.name,
-  look: "quiet",
-  target: mate.id,
-});
-
-/**
- * An open body's questions: those answered, muted with the answer at their end, then each open
- * one with its choices, or a field for the person's own words where it offers none.
- */
-function questionLines(
-  questions: ReadonlyArray<ProcessQuestion>,
-  reader: ProcessReader,
-  mine: boolean,
-): ReadonlyArray<ProcessBodyLine> {
-  const answered = questions.filter(
-    (
-      question,
-    ): question is ProcessQuestion & { readonly answer: NonNullable<ProcessQuestion["answer"]> } =>
-      question.answer !== undefined,
-  );
-  const open = questions.filter(({ answer }) => answer === undefined);
-  return [
-    ...answered.map((question): ProcessBodyLine => ({
-      kind: "answered",
-      key: question.id,
-      question: question.text,
-      choice: question.answer.choice,
-      by: reader.person,
-      at: reader.clock(question.answer.at),
-    })),
-    ...open.flatMap((question): ReadonlyArray<ProcessBodyLine> => [
-      { kind: "said", key: question.id, text: question.text, muted: false },
-      ...(!mine
-        ? []
-        : question.choices.length > 0
-          ? [
-              {
-                kind: "presses" as const,
-                key: `${question.id}:choices`,
-                presses: question.choices.map((choice): ProcessPress => ({
-                  act: "answer",
-                  label: choice,
-                  look: "secondary",
-                  target: question.id,
-                  choice,
-                })),
-              },
-            ]
-          : [
-              {
-                kind: "reply" as const,
-                key: `${question.id}:reply`,
-                press: {
-                  act: "answer" as const,
-                  label: PROCESS_NEED.answer,
-                  look: "primary" as const,
-                  target: question.id,
-                },
-              },
-            ]),
-    ]),
-  ];
-}
-
-function pieceRow(
-  piece: ProcessPiece,
-  reader: ProcessReader,
-  mine: boolean,
-  open: boolean,
-): ProcessRow {
-  const questions = piece.questions ?? [];
-  const answered = questions.filter(({ answer }) => answer !== undefined);
-  const base = {
-    key: piece.id,
-    actor: mateActor(
-      piece.builder,
-      piece.state === "running"
-        ? "working"
-        : piece.state === "queued" || piece.state === "done"
-          ? "idle"
-          : "needs",
-    ),
-    facePress: conversationOf(piece.builder),
-    title: piece.title,
-    open,
-  };
-  const waited = (since: string) => processWaited(reader.now - Date.parse(since));
-  switch (piece.state) {
-    case "queued":
-      return { ...base, glyph: "waiting" };
-    case "running": {
-      const last = answered.at(-1)?.answer;
-      return {
-        ...base,
-        glyph: "running",
-        record: last === undefined ? undefined : { choice: last.choice, by: reader.person },
-      };
-    }
-    case "done":
-      return { ...base, glyph: "done", time: processTook(piece.tookMs) };
-    case "asks": {
-      const waiting = questions.filter(({ answer }) => answer === undefined).length;
-      return {
-        ...base,
-        glyph: "waits",
-        need: waiting > 1 ? PROCESS_NEED.questions(waiting) : PROCESS_NEED.answer,
-        time: waited(piece.since),
-        body: { tone: "attention", lines: questionLines(questions, reader, mine) },
-      };
-    }
-    case "review": {
-      const accept = {
-        label: WORK_PRESS_WORDS.accept,
-        tip: CREW_PROCESS_WORDS.acceptPieceTip(piece.builder.name),
-      };
-      const change = {
-        label: WORK_PRESS_WORDS.change(piece.builder.name),
-        tip: CREW_PROCESS_WORDS.changePieceTip(piece.builder.name),
-      };
-      return {
-        ...base,
-        glyph: "waits",
-        titlePress: { act: "open-piece", label: piece.title, look: "quiet", target: piece.id },
-        need: PROCESS_NEED.accept,
-        time: waited(piece.since),
-        body: {
-          tone: "attention",
-          head: mine ? { person: reader.person, title: PROCESS_STEP.you } : undefined,
-          lines: mine
-            ? [
-                {
-                  kind: "presses",
-                  key: "presses",
-                  presses: [
-                    { act: "accept-piece", ...accept, look: "primary", target: piece.id },
-                    {
-                      act: "open-piece-site",
-                      ...PROCESS_PRESS.openSite,
-                      look: "site",
-                      target: piece.id,
-                    },
-                  ],
-                  quiet: [{ act: "ask-to-change", ...change, look: "quiet", target: piece.id }],
-                },
-              ]
-            : [],
-        },
-      };
-    }
-    case "failed": {
-      const fix = PROCESS_PRESS.askToFix(piece.builder.name);
-      return {
-        ...base,
-        glyph: "failed",
-        need: piece.word,
-        time: waited(piece.since),
-        body: {
-          tone: "failed",
-          lines: [
-            ...(piece.reason === null
-              ? []
-              : [{ kind: "said" as const, key: "reason", text: piece.reason, muted: true }]),
-            ...(mine
-              ? [
-                  {
-                    kind: "presses" as const,
-                    key: "presses",
-                    presses: [
-                      {
-                        act: "ask-to-fix" as const,
-                        ...fix,
-                        look: "primary" as const,
-                        target: piece.id,
-                      },
-                    ],
-                  },
-                ]
-              : []),
-          ],
-        },
-      };
-    }
-  }
-}
-
-function needRow(
-  need: ProcessNeed,
-  mate: ProcessMate,
-  reader: ProcessReader,
-  mine: boolean,
-  open: boolean,
-): ProcessRow {
-  const waited = processWaited(reader.now - Date.parse(need.since));
-  if (need.kind === "question")
-    return {
-      key: need.id,
-      glyph: "waits",
-      actor: mateActor(need.asker, "needs"),
-      facePress: conversationOf(need.asker),
-      title: CREW_PROCESS_WORDS.leadAsks(need.asker.name),
-      need: PROCESS_NEED.answer,
-      time: waited,
-      open,
-      body: { tone: "attention", lines: questionLines([need.question], reader, mine) },
-    };
-  return {
-    key: need.id,
-    glyph: "waits",
-    actor: mateActor(mate, "needs"),
-    title: need.title,
-    need: PROCESS_NEED.add,
-    time: waited,
-    open,
-    body: {
-      tone: "attention",
-      lines: [
-        { kind: "said", key: "text", text: need.text, muted: false },
-        ...(mine
-          ? [
-              {
-                kind: "presses" as const,
-                key: "presses",
-                presses: [
-                  {
-                    act: "add-value" as const,
-                    ...PROCESS_PRESS.addValue(need.vault, need.key),
-                    look: "primary" as const,
-                    target: need.id,
-                  },
-                ],
-              },
-            ]
-          : []),
-      ],
-    },
-  };
-}
-
-function checkRows(parts: ReadonlyArray<ProcessCheckPart>): ReadonlyArray<ProcessRow> {
-  return parts.map((part) => ({
-    key: part.name,
-    glyph: part.state === "queued" ? "waiting" : part.state,
-    title: part.name,
-    time: part.tookMs === undefined ? undefined : processTook(part.tookMs),
-    open: false,
-  }));
 }
 
 const doneCount = (parts: ReadonlyArray<{ readonly state: string }>) =>
@@ -993,7 +557,6 @@ function personsStep(
   if (owner.id !== reader.person.id)
     return step(key, block.tone === "failed" ? "failed" : "waiting", block.title ?? act, {
       actor: personActor(owner, reader),
-      rows: block.rows,
     });
   const { title = PROCESS_STEP.you, tone = "attention", ...rest } = block;
   return { kind: "person", key, title, person: reader.person, tone, ...rest };
@@ -1011,7 +574,6 @@ function whoseStep(
   if (who.kind === "person") return personsStep(key, title, who.person, reader, block);
   return step(key, block.tone === "failed" ? "failed" : "waiting", title, {
     actor: whoActor(who, mate, reader),
-    rows: block.rows,
   });
 }
 
@@ -1164,111 +726,33 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
     work.crew === undefined
       ? mateActor(work.mate, "working")
       : { kind: "crew", name: work.crew.name, crew: work.crew };
-  const mine = work.owner.id === reader.person.id;
   const openDraft = (mark: "waiting" | "running" = "waiting") =>
     step("open-draft", mark, PROCESS_STEP.openDraft, {
       actor: mateActor(work.mate, mark === "running" ? "working" : "idle"),
     });
-  const planDone = (plan: ProcessAcceptedPlan | undefined): ReadonlyArray<ProcessStepView> =>
-    plan === undefined || work.crew?.lead === undefined
-      ? []
-      : [
-          step("plan", "done", PROCESS_STEP.plan, {
-            actor: mateActor(work.crew.lead),
-            time: reader.clock(plan.at),
-          }),
-        ];
-  /** Work's rows: the needs no piece holds first, then the pieces; of them only one opens. */
-  const buildRows = (
-    pieces: ReadonlyArray<ProcessPiece>,
-    needs: ReadonlyArray<ProcessNeed>,
-  ): { readonly rows: ReadonlyArray<ProcessRow>; readonly waits: boolean } => {
-    const openKey = openRowKey(pieces, needs);
-    return {
-      rows: [
-        ...needs.map((need) => needRow(need, work.mate, reader, mine, need.id === openKey)),
-        ...pieces.map((piece) => pieceRow(piece, reader, mine, piece.id === openKey)),
-      ],
-      waits: openKey !== undefined && mine,
-    };
-  };
-  const buildStep = (
-    pieces: ReadonlyArray<ProcessPiece>,
-    needs: ReadonlyArray<ProcessNeed>,
-    tookMs?: number,
-  ) => {
-    const { rows, waits } = buildRows(pieces, needs);
-    const meter = crewPiecesCounted(doneCount(pieces), pieces.length);
-    return step("build", waits ? "yours" : "running", PROCESS_STEP.build, {
-      actor: builder,
-      ...(meter === null ? { time: processTook(tookMs) } : { meter }),
-      rows: rows.length === 0 ? undefined : rows,
-    });
-  };
   switch (work.at) {
     case "planning": {
       const lead = work.crew?.lead;
-      const { rows, waits } = buildRows([], work.needs ?? []);
       return [
-        step("plan", waits ? "yours" : "running", PROCESS_STEP.plan, {
-          actor: lead === undefined ? undefined : mateActor(lead, waits ? "needs" : "working"),
-          rows: rows.length === 0 ? undefined : rows,
+        step("plan", "running", PROCESS_STEP.plan, {
+          actor: lead === undefined ? undefined : mateActor(lead, "working"),
         }),
         step("build", "waiting", PROCESS_STEP.build, { actor: builder }),
         openDraft(),
       ];
     }
-    case "plan": {
-      const built = work.built ?? [];
-      return [
-        personsStep("plan", PROCESS_STEP.plan, work.owner, reader, {
-          rows: work.pieces.map((piece) => ({
-            key: piece.id,
-            actor: mateActor(piece.builder),
-            facePress: conversationOf(piece.builder),
-            title: piece.title,
-            open: false,
-          })),
-          presses: [
-            {
-              act: "accept-plan",
-              label: WORK_PRESS_WORDS.accept,
-              tip: CREW_PROCESS_WORDS.acceptPlanTip,
-              look: "primary",
-            },
-          ],
-        }),
-        built.length > 0 || (work.needs ?? []).length > 0
-          ? buildStep(built, work.needs ?? [])
-          : step("build", "waiting", PROCESS_STEP.build, { actor: builder }),
-        openDraft(),
-      ];
-    }
     case "building":
       return [
-        ...planDone(work.plan),
-        buildStep(work.pieces ?? [], work.needs ?? [], work.tookMs),
+        step("build", "running", PROCESS_STEP.build, {
+          actor: builder,
+          time: processTook(work.tookMs),
+        }),
         openDraft(),
       ];
     case "opening":
       return [
-        ...planDone(work.plan),
-        step("build", "done", PROCESS_STEP.built, {
-          actor: builder,
-          time: tookOf(work.tookMs),
-        }),
-        work.finish === "person"
-          ? personsStep("open-draft", PROCESS_STEP.openDraft, work.owner, reader, {
-              presses: [
-                {
-                  act: "finish-run",
-                  label: CREW_PROCESS_WORDS.finishRun,
-                  tip: CREW_PROCESS_WORDS.finishRunTip(work.mate.name),
-                  look: "primary",
-                },
-              ],
-            })
-          : openDraft("running"),
+        step("build", "done", PROCESS_STEP.built, { actor: builder, time: tookOf(work.tookMs) }),
+        openDraft("running"),
       ];
     case "draft":
       // Its Mate is at it again: its Work runs, and its Accept waits with no press until it stops.
@@ -1314,10 +798,6 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           work.at === "checking"
             ? step("check", hold.failed ? "failed" : "stopped", PROCESS_STEP.check, {
                 actor: place(PLACE_WORDS.preview),
-                // Held before any part ran, it has no parts to list: its place is already said.
-                rows: work.check.some(({ state }) => state !== "queued")
-                  ? checkRows(work.check)
-                  : [],
               })
             : work.checkNotPassed === true
               ? step("check", hold.failed ? "failed" : "stopped", PROCESS_STEP.check, {
@@ -1351,7 +831,6 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
               total: work.check.length,
             },
             presses: [{ act: "stop-check", label: stop.label, tip: stop.sentence, look: "quiet" }],
-            rows: checkRows(work.check),
           }),
           step("merge", "waiting", merge.label, { actor: personActor(work.owner, reader) }),
         ];
@@ -1391,7 +870,6 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
         step("github-checks", "running", PROCESS_STEP.githubChecks, {
           actor: GITHUB,
           meter: { done: doneCount(work.githubChecks), total: work.githubChecks.length },
-          rows: checkRows(work.githubChecks),
         }),
         step("into-main", "waiting", PROCESS_STEP.intoMain, { actor: GITHUB }),
       ];
@@ -1651,28 +1129,12 @@ function currentOf(steps: ReadonlyArray<ProcessStepView>): number {
   return ahead >= 0 ? ahead : steps.length - 1;
 }
 
-/** Drops the actor line of steps by whoever the surface's head already names. */
-function unsaid(item: ProcessStepView, said: ProcessSaid | undefined): ProcessStepView {
-  if (said === undefined || item.kind !== "step" || item.actor === undefined) return item;
-  const same =
-    said.kind === "crew"
-      ? item.actor.kind === "crew"
-      : item.actor.kind === "mate" && item.actor.mate.id === said.id;
-  return same ? { ...item, actor: undefined } : item;
-}
-
 export function processSteps(
   process: ProcessInput,
   reader: ProcessReader,
   options: {
-    readonly said?: ProcessSaid | undefined;
     /** The steps stand in the work's sheet, which holds its Description as a section of its own. */
     readonly sheet?: boolean | undefined;
-    /**
-     * Where the work stands, in the words the surface's head already says: the reader's step
-     * titled with the same words says You instead, as their step does everywhere else.
-     */
-    readonly standing?: string | undefined;
   } = {},
 ): ProcessView {
   const steps =
@@ -1683,12 +1145,6 @@ export function processSteps(
         : process.process === "piece"
           ? pieceSteps(process, reader)
           : crewSetupSteps(process, reader);
-  const named = steps.map((item) => {
-    const step = unsaid(item, options.said);
-    return step.kind === "person" && step.title === options.standing
-      ? { ...step, title: PROCESS_STEP.you }
-      : step;
-  });
-  const shown = options.sheet === true ? sheetSteps(named) : named;
+  const shown = options.sheet === true ? sheetSteps(steps) : steps;
   return { steps: shown, current: currentOf(shown) };
 }

@@ -47,7 +47,7 @@ export function draftMarkOf(
   if (process === null) return undefined;
   // Neither the card's standing nor an open card's word reads the time.
   const cardReader = { person: line.people.reader, now: 0, clock: UNTOLD };
-  const standing = cardStanding(process, cardReader);
+  const standing = cardStanding(process);
   const { stop, tone, waits } = standing;
   const open = stop === 1 || stop === 2;
   // The card's word reads none of what the application offers once it is merged.

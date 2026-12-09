@@ -12,7 +12,7 @@
  * file's parts.
  */
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
-import { PROCESS_NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { crewRunOfCard, crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_PROCESS_WORDS, CREW_SETUP_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewCommand, EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
@@ -192,7 +192,7 @@ function Reply({
         />
       </span>
       <Button disabled={disabled || answer.length === 0} size="md" type="submit">
-        {PROCESS_NEED_WORDS.answer}
+        {NEED_WORDS.answer}
       </Button>
     </form>
   );

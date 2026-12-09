@@ -61,11 +61,10 @@ export function DraftlessWorkRow({
             owner: you,
             lines,
             conversationId: threadId,
-            place: draftless.chapterTitle === undefined ? "chat" : "chapter",
             title,
             running: draftless.running,
           }),
-    [draftless.chapterTitle, draftless.running, lines, projectId, speaker, threadId, title, you],
+    [draftless.running, lines, projectId, speaker, threadId, title, you],
   );
   const reader = useMemo<ProcessReader>(
     () => ({ person: you, now, clock: (iso) => formatDayAwareTimestamp(iso, timestampFormat) }),

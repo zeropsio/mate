@@ -6,7 +6,6 @@ import {
   type ProcessMate,
   type ProcessPerson,
   type ProcessReader,
-  type ProcessStepView,
   type WorkProcess,
 } from "./processSteps.ts";
 
@@ -16,8 +15,6 @@ const lark: ProcessMate = { id: "lark", name: "Lark", tint: "violet" };
 const nell: ProcessMate = { id: "nell", name: "Nell", tint: "olive" };
 const theo: ProcessMate = { id: "theo", name: "Theo", tint: "sky" };
 const pax: ProcessMate = { id: "pax", name: "Pax", tint: "coral" };
-const edda: ProcessMate = { id: "edda", name: "Edda", tint: "amber" };
-const crew = { name: "Feature crew", lead: nell, builders: [theo, pax, edda] };
 
 const now = Date.parse("2026-12-06T14:40:00Z");
 const reader = (person: ProcessPerson): ProcessReader => ({
@@ -37,27 +34,6 @@ const draft: WorkProcess = {
   at: "draft",
   tookMs: 380_000,
   draft: 11,
-};
-
-function building(
-  pieces: Extract<WorkProcess, { at: "building" }>["pieces"],
-): Extract<WorkProcess, { at: "building" }> {
-  return {
-    process: "work",
-    mate: lark,
-    owner: dana,
-    crew,
-    at: "building",
-    plan: { at: "2026-12-06T14:04:00Z" },
-    tookMs: 0,
-    pieces,
-  };
-}
-
-const buildStep = (steps: ReadonlyArray<ProcessStepView>) => {
-  const found = steps.find((item) => item.key === "build");
-  if (found?.kind !== "step") throw new Error("no Build step");
-  return found;
 };
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | look: index === 0 ? "primary" : "secondary", → look: index === 0 ? "secondary" : "primary",
@@ -106,103 +82,6 @@ it("WSA98: Someone else's Draft is a waiting step naming who it waits on, with n
     kind: "person",
     person: dana,
   });
-});
-
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (oldest === undefined || at < oldest.since) oldest = { key: row.id, since: at }; → if (oldest === undefined || at > oldest.since) oldest = { key: row.id, since: at };
-it("WSA99: Of a step's waiting rows only one opens: the piece the person began answering, else the one waiting longest; breaks: a newer ask jumps ahead of an older one, or a half-answered piece folds away", () => {
-  const cases = [
-    {
-      pieces: [
-        { id: "wrap", title: "Wrap option", builder: theo, state: "review", since: minutesAgo(3) },
-        {
-          id: "fee",
-          title: "$4 fee",
-          builder: pax,
-          state: "asks",
-          since: minutesAgo(9),
-          questions: [
-            { id: "q1", text: "Per plant or per order?", choices: ["Per plant", "Per order"] },
-          ],
-        },
-        { id: "tests", title: "Tests", builder: edda, state: "queued" },
-      ],
-      opens: "fee",
-    },
-    {
-      pieces: [
-        { id: "wrap", title: "Wrap option", builder: theo, state: "review", since: minutesAgo(5) },
-        {
-          id: "fee",
-          title: "$4 fee",
-          builder: pax,
-          state: "asks",
-          since: minutesAgo(2),
-          questions: [
-            {
-              id: "q1",
-              text: "Per plant or per order?",
-              choices: ["Per plant", "Per order"],
-              answer: { choice: "Per order", at: minutesAgo(9) },
-            },
-            {
-              id: "q2",
-              text: "On the line or in the total?",
-              choices: ["On the line", "Only in the total"],
-            },
-          ],
-        },
-      ],
-      opens: "fee",
-    },
-    {
-      pieces: [
-        { id: "wrap", title: "Wrap option", builder: theo, state: "review", since: minutesAgo(5) },
-        {
-          id: "fee",
-          title: "$4 fee",
-          builder: pax,
-          state: "asks",
-          since: minutesAgo(2),
-          questions: [
-            { id: "q1", text: "Per plant or per order?", choices: ["Per plant", "Per order"] },
-          ],
-        },
-      ],
-      opens: "wrap",
-    },
-  ] as const;
-  for (const { pieces, opens } of cases) {
-    const rows = buildStep(processSteps(building(pieces), reader(dana)).steps).rows ?? [];
-    expect(rows.filter(({ open }) => open).map(({ key }) => key)).toEqual([opens]);
-  }
-});
-
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | waits: openKey !== undefined && mine, → waits: openKey === undefined && mine,
-it("WSA100: A failed check opens under its piece with a press asking its builder to fix it, and its step becomes the reader's; breaks: a failure waits unseen in a closed row", () => {
-  const { steps, current } = processSteps(
-    building([
-      {
-        id: "wrap",
-        title: "Wrap option",
-        builder: theo,
-        state: "failed",
-        since: minutesAgo(4),
-        word: "Check failed",
-        reason: "The cart shows the fee twice.",
-      },
-      { id: "slip", title: "Packing slip", builder: edda, state: "running" },
-    ]),
-    reader(dana),
-  );
-  const build = buildStep(steps);
-  expect(build.mark).toBe("yours");
-  expect(steps[current]?.key).toBe("build");
-  const failed = build.rows?.find(({ key }) => key === "wrap");
-  expect(failed).toMatchObject({ open: true, glyph: "failed", body: { tone: "failed" } });
-  const presses = failed?.body?.lines.flatMap((line) =>
-    line.kind === "presses" ? line.presses : [],
-  );
-  expect(presses?.map(({ act, target }) => [act, target])).toEqual([["ask-to-fix", "wrap"]]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | release.state === "running" && release.total !== undefined → release.state === "ready" && release.total !== undefined
@@ -355,79 +234,6 @@ it("WSA120: A crew's set-up offers its creator, for a builder's copy that was ma
     ["ask-to-fix", "Ask Lark to fix it", "theo"],
     ["rebuild-copy", "Rebuild its copy", "pax"],
   ]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |         : question.choices.length > 0 →         : question.choices.length < 0
-it("WSA122: A crewmate's question offers a press per choice where it has choices, else a field for the person's own answer; breaks: a question's choices go missing, or a question without choices cannot be answered", () => {
-  const asks = (choices: ReadonlyArray<string>) =>
-    building([
-      {
-        id: "fee",
-        title: "$4 fee",
-        builder: pax,
-        state: "asks",
-        since: minutesAgo(9),
-        questions: [{ id: "q1", text: "Per plant or per order?", choices }],
-      },
-    ]);
-  const bodyKinds = (choices: ReadonlyArray<string>) =>
-    buildStep(processSteps(asks(choices), reader(dana)).steps).rows?.[0]?.body?.lines.map(
-      ({ kind }) => kind,
-    ) ?? [];
-  expect(bodyKinds([])).toEqual(["said", "reply"]);
-  expect(bodyKinds(["Per plant", "Per order"])).toEqual(["said", "presses"]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |                 rows: work.check.some(({ state }) => state !== "queued") →                 rows: work.check.some(({ state }) => state !== "never")
-it("WSA147: A check HQ holds lists the parts that ran, and none where it was held before any part ran; breaks: a failed check stands over a waiting part named for the place the step already names", () => {
-  const held = (check: ReadonlyArray<{ name: string; state: "queued" | "failed" }>) => {
-    const { steps } = processSteps(
-      {
-        process: "work",
-        mate: lark,
-        owner: dana,
-        step: { state: "making", word: "", tone: "quiet", waits: false },
-        at: "checking",
-        accepted: { by: dana, at: minutesAgo(30) },
-        check,
-        hold: {
-          word: "No longer builds on main",
-          failed: true,
-          who: { kind: "person", person: dana },
-        },
-      },
-      reader(dana),
-    );
-    const found = steps.find((item) => item.key === "check");
-    if (found?.kind !== "step") throw new Error("no Check step");
-    return (found.rows ?? []).map((row) => row.title);
-  };
-  expect(held([{ name: "Preview", state: "queued" }])).toEqual([]);
-  expect(held([{ name: "app", state: "failed" }])).toEqual(["app"]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |     return step.kind === "person" && step.title === options.standing →     return step.kind === "person" && step.title === undefined
-it("WSA148: The reader's step is titled You where the surface's head already says where the work stands in the same words, and keeps those words where no head says them; breaks: a held change's card says \"Can't merge\" in its head and again as the title of the box under it", () => {
-  const word = "Can’t merge · GitHub disconnected";
-  const titleOf = (standing: string | undefined) => {
-    const { steps } = processSteps(
-      {
-        process: "work",
-        mate: lark,
-        owner: dana,
-        step: { state: "making", word: "", tone: "quiet", waits: false },
-        at: "checking",
-        accepted: { by: dana, at: minutesAgo(30) },
-        check: [{ name: "app", state: "done" }],
-        hold: { word, failed: false, who: { kind: "person", person: dana } },
-      },
-      reader(dana),
-      { standing },
-    );
-    return steps.find((item) => item.kind === "person")?.title;
-  };
-  expect(titleOf(word)).toBe("You");
-  expect(titleOf(undefined)).toBe(word);
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | work.site === true → work.site !== false

@@ -62,7 +62,6 @@ export function useTaskSheetWork(
             owner,
             lines,
             conversationId,
-            place: "chapter",
             title: row.title,
             running: row.atWork,
           });

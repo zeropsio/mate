@@ -21,7 +21,6 @@ import type {
   ProcessInput,
   ProcessCrew,
   ProcessMate,
-  ProcessPiece,
   ProcessPress,
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -58,7 +57,6 @@ import {
 } from "../review/WorkSheet";
 import { WorkSheetFacts } from "../review/WorkSheetFacts";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
-import { MateFace } from "../primitives";
 import { TaskBrief } from "../TaskBrief";
 import type { BoardVerbs, BoardView } from "./boardView";
 import { faceOfRow, holderName, TaskLead, VerbPress } from "./BoardList";
@@ -137,7 +135,6 @@ export function TaskSheet({
   // Nobody has it yet: its brief is what it says, open.
   const briefFold = useReviewFold(row.holder === null);
   const historyFold = useReviewFold();
-  const piecesFold = useReviewFold();
   const primary = can.primary === "answer" ? null : can.primary;
   const quiet = verbs !== undefined && (can.release || can.done || can.stop);
   const editable = verbs !== undefined && offer?.words === "edit";
@@ -232,8 +229,6 @@ export function TaskSheet({
   const untaken = row.holder === null;
   const process = work.process?.process === "work" ? work.process : undefined;
   const crew = process?.crew;
-  // Its crew's pieces, from the same steps its card draws.
-  const pieces = process?.at === "building" ? (process.pieces ?? []) : [];
   // What ends or hands back the work, in the head's ···.
   const menu =
     verbs === undefined
@@ -368,8 +363,6 @@ export function TaskSheet({
             ? undefined
             : { moments: history, count: row.history.length, fold: historyFold }
         }
-        pieces={pieces}
-        piecesFold={piecesFold}
         related={untaken ? null : related}
       />
     </WorkCardSheet>
@@ -378,19 +371,13 @@ export function TaskSheet({
 
 const NO_PRESS = () => {};
 
-/** A crew's piece of the task, as its Pieces fold lists it: its builder's face and its title. */
-type TaskPiece = Pick<ProcessPiece, "id" | "title" | "builder">;
-
-/** A task's own folds under its work's: Pieces (its crew's), Brief and, where given, History. */
+/** A task's own folds under its work's: Brief and, where given, History. */
 export function TaskFolds({
-  pieces,
   brief,
   related,
   history,
-  piecesFold,
   briefFold,
 }: {
-  readonly pieces: ReadonlyArray<TaskPiece>;
   readonly brief: ReactNode;
   readonly related: ReactNode;
   readonly history?:
@@ -400,28 +387,10 @@ export function TaskFolds({
         readonly fold: ReturnType<typeof useReviewFold>;
       }
     | undefined;
-  readonly piecesFold: ReturnType<typeof useReviewFold>;
   readonly briefFold: ReturnType<typeof useReviewFold>;
 }) {
   return (
     <>
-      {pieces.length === 0 ? null : (
-        <ReviewSection count={String(pieces.length)} fold={piecesFold} title="Pieces">
-          <ul className="m-0 grid list-none gap-1.5 p-0">
-            {pieces.map((piece) => (
-              <li className="flex min-w-0 items-center gap-2 text-line leading-5" key={piece.id}>
-                <MateFace
-                  shape={piece.builder.shape}
-                  size={16}
-                  state="idle"
-                  tint={piece.builder.tint}
-                />
-                <span className="min-w-0 truncate text-foreground">{piece.title}</span>
-              </li>
-            ))}
-          </ul>
-        </ReviewSection>
-      )}
       {brief === null && related === null ? null : (
         <ReviewSection fold={briefFold} title="Brief">
           {brief}

@@ -491,8 +491,6 @@ export const CREW_PROCESS_WORDS = {
   leadAsks: (lead: string) => `${lead} asks`,
   /** The field a written answer goes in. */
   answerField: "Your answer",
-  /** What Ask <builder> to change it leaves in that crewmate's composer, for the person to finish. */
-  changeAbout: (piece: string) => `In "${piece}", change: `,
   /** A handed piece's line in its builder's conversation, by where it stands. */
   pieceBuilding: (builder: string) => `${builder} is building it`,
   /** Built: it waits for its owner's Accept, the reader's ("you") or another's by name. */

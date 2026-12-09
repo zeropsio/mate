@@ -347,7 +347,7 @@ export function changeCard(
   reader: ProcessReader,
   facts: ChangeCardFacts,
 ): ChangeCardModel {
-  const standing = cardStanding(process, reader);
+  const standing = cardStanding(process);
   const at = Math.min(3, Math.max(0, standing.stop - 1)) as PathStop;
   const crewName = crewNameOf(process) ?? process.part?.builder.name;
   const mate = process.mate.name;
@@ -378,7 +378,6 @@ export function changeCard(
   const model = ((): CardState => {
     switch (process.at) {
       case "planning":
-      case "plan":
       case "building":
       case "opening": {
         if (process.part !== undefined) return pieceModel(own, process.part, mate);

@@ -20,7 +20,6 @@ import { WORK_ASK_PRESSES, workBuildFailed, type WorkStep } from "./workStep.ts"
 
 import {
   FAILED_WORD,
-  NEEDS_YOU_WORD,
   PLACE_WORDS,
   PROCESS_STEP_WORDS,
   WORK_PHASE,
@@ -47,33 +46,18 @@ import {
   type ProcessWho,
   type ProcessPress,
   type ProcessReader,
-  type ProcessSaid,
-  type PieceProcess,
   type ProcessWorkStep,
   type WorkProcess,
 } from "./processSteps.ts";
 
 export type { WorkStop } from "../phaseWords.ts";
 
-/** Where the card stands: under a chat request, or in a taken task's chapter, whose head names it. */
-export type WorkCardPlace = "chat" | "chapter";
-
 export interface WorkCardInput {
-  readonly place: WorkCardPlace;
   /** The request's words (a chat card) or the task's title (a chapter's card). */
   readonly title: string;
   /** The Draft's number, once its Mate opened one. */
   readonly draft?: number | undefined;
   readonly process: WorkProcess;
-}
-
-/**
- * A crew piece's card in its builder's own conversation: the piece by its title, its builder's
- * Work and the owner's Review (`PieceProcess`). It is one piece of a task, so it has no line.
- */
-export interface PieceCardInput {
-  readonly title: string;
-  readonly process: PieceProcess;
 }
 
 /** Where the work stands, as its line and word say it. */
@@ -86,44 +70,6 @@ export interface WorkStanding {
   readonly pulse: boolean;
   /** Its step is the reader's. */
   readonly waits: boolean;
-}
-
-/**
- * A stop glyph's ink: its stop's own, or the failed ink where it failed. A step that is the
- * reader's keeps its stop's own ink; its words say it waits (`WorkStanding.waits`).
- */
-export type WorkGlyphTone = "own" | "failed";
-
-export type WorkCardLead =
-  /** Before a Draft, the Mate that builds it leads its card, working while it builds. */
-  | { readonly kind: "mate"; readonly mate: ProcessMate; readonly state: "working" | "idle" }
-  /** A crew's card is headed by the crew: its lead's face and its name. */
-  | { readonly kind: "crew"; readonly crew: ProcessCrew }
-  /** Once a Draft exists, the work's stop glyph. */
-  | {
-      readonly kind: "glyph";
-      readonly stop: WorkStop;
-      readonly label: string;
-      readonly tone: WorkGlyphTone;
-    };
-
-export interface WorkCardHead {
-  readonly lead: WorkCardLead;
-  readonly title: string;
-  /** `#N` beside the title once a Draft exists. */
-  readonly tag?: string | undefined;
-  /**
-   * The line and the card's word: a chat card's, and a chapter's once its Draft is numbered (its
-   * head may stand a screen above it).
-   */
-  readonly line?: WorkStanding | undefined;
-  /** Whom the head names: their steps drop their actor line (`processSteps`' `said`). */
-  readonly said?: ProcessSaid | undefined;
-  /**
-   * The crew whose work it is, quiet after the title, where the title is not its name: on a Mate
-   * of several crews, the same lead may lead each.
-   */
-  readonly crewName?: string | undefined;
 }
 
 /** A task taken into the Mate that waits its turn: its folded row's stop, title and word. */
@@ -152,40 +98,19 @@ function standing(
   };
 }
 
-const owns = (person: ProcessPerson, reader: ProcessReader) => person.id === reader.person.id;
-
 /**
- * Where the work stands for this reader. Once HQ stands it: the stop its Work state lights (the
+ * Where the work stands. Once HQ stands it: the stop its Work state lights (the
  * one `WORK_PHASE` that `workLine` lights) and its Work step's word, ink and turn (`workStep`), a
  * merge this tab pressed running in place until HQ's step says so, a Draft its Mate is at again
  * (`changing`) In progress and busy, whatever turn HQ gives. Before HQ stands it, work its
  * Mate still builds or left short of a Draft stands In progress in the conversation's own words.
  */
-export function cardStanding(process: WorkProcess, reader: ProcessReader): WorkStanding {
-  const mine = owns(process.owner, reader);
-  const yours = (word: string) =>
-    mine
-      ? standing(1, word, "attention", { waits: true })
-      : standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true });
+export function cardStanding(process: WorkProcess): WorkStanding {
   switch (process.at) {
     case "planning":
-      return (process.needs ?? []).length > 0
-        ? yours(NEEDS_YOU_WORD)
-        : standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true });
-    case "plan":
-      return yours(WORK_CARD_WORDS.planToAccept);
-    case "building": {
-      const asks =
-        (process.needs ?? []).length > 0 ||
-        (process.pieces ?? []).some((piece) => ["asks", "review", "failed"].includes(piece.state));
-      return asks
-        ? yours(NEEDS_YOU_WORD)
-        : standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true });
-    }
+    case "building":
     case "opening":
-      return process.finish === "person"
-        ? yours(NEEDS_YOU_WORD)
-        : standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true });
+      return standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true });
     // Its Mate at it again: In progress and busy, nobody's turn until it stops.
     case "draft":
       return process.changing === true && process.hold === undefined
@@ -351,7 +276,7 @@ export function chapterStanding(
     process !== null &&
     (record === null || (record.stop !== null && record.tone !== "failed"))
   )
-    return { ...cardStanding(process, change.reader), liveStop: process.liveStop === true };
+    return { ...cardStanding(process), liveStop: process.liveStop === true };
   return record === null
     ? null
     : { ...record, liveStop: workLiveStop(record.stop === 4 ? "live" : undefined, task.reach) };
@@ -541,80 +466,9 @@ export function changeWorkPeople(
 
 /* ------------------------------------------------------------ the head */
 
-function glyphOf(at: WorkStanding): WorkCardLead {
-  return {
-    kind: "glyph",
-    stop: at.stop,
-    label: at.stopName,
-    tone: at.tone === "failed" ? "failed" : "own",
-  };
-}
-
 /** The crew a work's card names after its title, where it has a named one. */
 export const crewNameOf = (process: WorkProcess): string | undefined =>
   process.crew === undefined || process.crew.name === "" ? undefined : process.crew.name;
-
-/** The head of a work's card: who leads it, its title, its number, its line with its word. */
-export function workCardHead(card: WorkCardInput, reader: ProcessReader): WorkCardHead {
-  const at = cardStanding(card.process, reader);
-  const chat = card.place === "chat";
-  // A numbered card says where it stands wherever it is: a chapter's head may be a screen above.
-  const line = chat || card.draft !== undefined ? at : undefined;
-  const { crew, mate } = card.process;
-  const crewName = crewNameOf(card.process);
-  const said = workSaid(card.process, card.draft !== undefined);
-  if (card.draft !== undefined)
-    return {
-      lead: glyphOf(at),
-      title: card.title,
-      tag: WORK_CARD_WORDS.number(card.draft),
-      line,
-      ...(crewName === undefined ? {} : { crewName }),
-      ...(said === undefined ? {} : { said }),
-    };
-  if (crew !== undefined)
-    return {
-      lead: { kind: "crew", crew },
-      title: chat ? card.title : crew.name,
-      line,
-      said,
-      crewName: chat ? crewName : undefined,
-    };
-  const building =
-    card.process.at === "planning" ||
-    card.process.at === "building" ||
-    card.process.at === "opening";
-  // A builder's own piece is led by its builder, whose face its conversation already wears.
-  const leader = card.process.part?.builder ?? mate;
-  return {
-    lead: { kind: "mate", mate: leader, state: building ? "working" : "idle" },
-    title: chat ? card.title : leader.name,
-    line,
-    said,
-  };
-}
-
-/**
- * Who a work's card names in its head, so its steps drop their line of it: the crew whose work it
- * is, where the head names one; before a Draft, the Mate that leads the card (a builder's own
- * piece: its builder). The work's sheet draws the same steps under its own head, so it reads it too.
- */
-export function workSaid(process: WorkProcess, draft: boolean): ProcessSaid | undefined {
-  const { crew } = process;
-  if (draft) return crew === undefined || crew.name === "" ? undefined : { kind: "crew" };
-  if (crew !== undefined) return { kind: "crew" };
-  return { kind: "mate", id: (process.part?.builder ?? process.mate).id };
-}
-
-/** The head of a piece's card: its builder, working while it builds, and the piece's title. */
-export function pieceCardHead(card: PieceCardInput): WorkCardHead {
-  const { builder, at } = card.process;
-  return {
-    lead: { kind: "mate", mate: builder, state: at === "building" ? "working" : "idle" },
-    title: card.title,
-    said: { kind: "mate", id: builder.id },
-  };
-}
 
 /* ------------------------------------------------------------ up next */
 
@@ -1020,8 +874,6 @@ export interface DraftlessFacts extends WorkFrame {
   /** HQ's lines of the Mate's work (`HqMateWork["lines"]`). */
   readonly lines: ReadonlyArray<MateWorkLine> | undefined;
   readonly conversationId: string;
-  /** Under a chat request, or in the chapter of the taken task it is the work of. */
-  readonly place: WorkCardPlace;
   /** The request heading the turn the card stands at, or its chapter's task: its title. */
   readonly title: string;
   /** The Mate's turn runs. */
@@ -1062,7 +914,6 @@ export function draftlessWorkCards(facts: DraftlessFacts): DraftlessWork | null 
     cards: lines.map((line) => ({
       line,
       card: {
-        place: facts.place,
         title,
         process: { process: "work", mate, owner, crew, at: "building", tookMs: workedMs },
       },

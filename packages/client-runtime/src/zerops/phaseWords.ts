@@ -144,7 +144,6 @@ export const WORK_CARD_WORDS = {
   readyToAccept: "Ready to accept",
   readyToMerge: "Ready to merge",
   waitsOn: (name: string) => `Waits on ${name}`,
-  planToAccept: "Plan to accept",
   /** A taken task waiting its turn behind the work under way. */
   upNext: "Up next",
   /**
@@ -287,16 +286,6 @@ export const PROCESS_STEP_WORDS = {
           : `Deploy ${service}`,
 } as const;
 
-/** What a step's row waits on the person for, as the press they would make. */
-export const PROCESS_NEED_WORDS = {
-  answer: NEED_WORDS.answer,
-  /** A row holding several questions to answer: their count. */
-  questions: (count: number) => `${String(count)} questions`,
-  accept: NEED_WORDS.accept,
-  add: NEED_WORDS.add,
-  fix: NEED_WORDS.fix,
-} as const;
-
 /** The steps' own presses, each with what happens on click. */
 export const PROCESS_PRESS_WORDS = {
   openDraftSite: { label: "Open the Draft's site", tip: "Opens the Draft's own site." },
@@ -312,10 +301,6 @@ export const PROCESS_PRESS_WORDS = {
   askToFix: (who: string) => ({
     label: WORK_PRESS_WORDS.fix(who),
     tip: `Sends ${who} what failed.`,
-  }),
-  addValue: (vault: string, key: string) => ({
-    label: "Add the value",
-    tip: `Opens the ${vault} vault at ${key}. Only the app reads it.`,
   }),
   releaseAgain: { label: NEED_WORDS.releaseAgain, tip: "Runs the same release again." },
   openLog: { label: "Open the log", tip: "Opens the deploy's log." },
