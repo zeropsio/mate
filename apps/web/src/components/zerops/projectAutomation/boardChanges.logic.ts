@@ -72,8 +72,8 @@ export interface BoardChangeRow {
   /** The reader's one press, where the move is theirs: their row says what it asks. */
   readonly button: ChangeStandingLine["button"];
   /**
-   * Where its Work stands, as every surface of a change inks it (`workRungTone`): failed (it
-   * conflicts with main, its checks or a build failed), the reader's turn, busy, or quiet.
+   * Where its Work stands: an open Draft as its card stands it (its mark's rung),
+   * a merged change as its step does (`workRungTone`): failed, the reader's turn, busy, or quiet.
    */
   readonly tone: WorkRungTone;
 }
@@ -128,8 +128,8 @@ export function overviewSections(input: {
   readonly workRows?: WorkRows;
   /** HQ's open Work keys (`app-work` In progress and In review); none where HQ's Work is unread. */
   readonly listed?: ReadonlySet<string> | undefined;
-  /** The Drafts whose Mate is at work on them, with their cards' marks (`draftsAtWork`), by Work key. */
-  readonly atWork?: Readonly<Record<string, DraftMark>> | undefined;
+  /** Where each open Draft's card stands (`draftMarks`), by Work key: its row's ink and turn. */
+  readonly marks?: Readonly<Record<string, DraftMark>> | undefined;
 }) {
   const active = (input.changes ?? []).flatMap((pull) => {
     if (pull.merged) return [];
@@ -181,9 +181,11 @@ export function overviewSections(input: {
             : author === reader.userId
               ? "You"
               : (authorName ?? "The author");
-      // A Draft its Mate is at work on stands as its card does (`draftsAtWork`): its Mate's, in the
-      // card's word, nobody's turn and no press, until it stops.
-      const changing = step.state === "making" ? input.atWork?.[key] : undefined;
+      // Its row stands as its card does (`draftMark`): failed only where the card stands failed.
+      const mark = input.marks?.[key];
+      // A Draft its Mate is at work on is its Mate's, in the card's word, with no press, until it
+      // stops.
+      const changing = step.state === "making" && mark?.atWork === true ? mark : undefined;
       if (changing?.word !== undefined) {
         const word = changing.word;
         drafts.push({
@@ -203,7 +205,7 @@ export function overviewSections(input: {
           waitsOnAuthor: undefined,
           next: undefined,
           button: undefined,
-          tone: changing.tone === "failed" ? "failed" : "busy",
+          tone: changing.rung,
         });
         continue;
       }
@@ -224,7 +226,7 @@ export function overviewSections(input: {
             ? undefined
             : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
         button: asks ? line.button : undefined,
-        tone: workRungTone(step),
+        tone: mark?.rung ?? "unknown",
         ...(ask === undefined ? {} : { need: ask.kind }),
       };
       if (step.state === "checked") open.push(row);

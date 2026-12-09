@@ -11,6 +11,7 @@ import { crewTaskReviewable } from "../../../zerops/crew/crewAccess.ts";
 import { crewRunStanding } from "../../../zerops/crew/crewRunStanding.ts";
 import { mateSignInNeeded, type MateSignInStanding } from "../../../zerops/mateSignIn.ts";
 import { knownWorkState } from "../../../zerops/phaseWords.ts";
+import { workStep, type WorkStepRow } from "../../../zerops/work/workStep.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../../families/hqAppWork.ts";
 import { hqMatesScope } from "../../families/hqMate.ts";
 import { hqAppsScope, placementsScope } from "../../families/hqNavigation.ts";
@@ -22,7 +23,7 @@ import { hqMateOverview } from "../hqMates.ts";
 import { matesAttention } from "../mateAttention.ts";
 import { mateSignIn } from "../mate/mateSignIn.ts";
 import { zeropsViewerId } from "../zeropsPeople.ts";
-import { appDraftsAtWork } from "../work/atWork.ts";
+import { draftMark, type DraftMark } from "../work/index.ts";
 
 type CrewWait = {
   readonly kind: "crew";
@@ -42,6 +43,7 @@ type CrewWait = {
 export interface NeedsYouStand {
   readonly state: HqWorkState;
   readonly number?: number | undefined;
+  /** It failed where its card stands failed (`draftMark`): never HQ's list of failures read alone. */
   readonly failed?: boolean | undefined;
 }
 
@@ -139,6 +141,9 @@ function crewWaits(
   );
 }
 
+/** A step's ink names nobody: whether it failed reads no name. */
+const STEP_READER = { mateName: "", userId: undefined, person: () => undefined };
+
 /** The current viewer's waits in one organization, indexed by the keys the owners publish. */
 export const needsOfViewer: Projection<string, NeedsYouRead> = {
   name: "needsYou",
@@ -183,6 +188,18 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         items.push({ kind: "sign-in", projectId, sourceKey: projectId, need: signIn.need });
     }
 
+    // Whether the waiting work failed: where its card stands (`draftMark`) once its Work verdict is
+    // read, the one verdict its card, token and pill read; before then, or for a task, its step
+    // over the Work HQ says of it with navigation's own record of the change, as the card's step
+    // reads it.
+    const failedOf = (
+      mark: DraftMark | undefined,
+      work: WorkStepRow | null | undefined,
+      told: HqNavigationChange | undefined,
+    ) =>
+      mark === undefined
+        ? work != null && workStep({ ...work, changeEvidence: told }, STEP_READER).tone === "failed"
+        : mark.tone === "failed";
     // Which Mate the waiting work is with and where it stands: from its Work row while the open
     // application's surfaces hold its `app-work` (with its card; a released scope's kept rows go
     // stale), else from navigation, which says it for every application: the Mate whose current
@@ -191,7 +208,8 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
     const workOf = (
       appId: string,
       key: string,
-      told?: Pick<HqNavigationChange, "mateProjectId">,
+      mark: DraftMark | undefined,
+      told: HqNavigationChange | undefined,
     ) => {
       const rowId = appWorkRecordId(appId, `work:${key}`);
       const fact = read.stream(hqAppWorkScope(orgId, appId)).demanded
@@ -208,18 +226,19 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           stand: {
             state: row.state,
             number: row.change?.number,
-            ...(row.failed?.length ? { failed: true } : {}),
+            ...(failedOf(mark, row, told) ? { failed: true } : {}),
           },
           card: { title: row.title, conversations: row.conversations },
         };
       const state = knownWorkState(current?.work.state);
-      if (state === undefined) return { projectId };
+      if (state === undefined || current === undefined) return { projectId };
+      const work = { ...current.work, state, liveTag: current.work.liveTag ?? undefined };
       return {
         projectId,
         stand: {
           state,
           number: workReference(key).change?.number,
-          ...(current?.work.failed?.length ? { failed: true } : {}),
+          ...(failedOf(mark, work, told) ? { failed: true } : {}),
         },
       };
     };
@@ -227,19 +246,25 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       const fact = read.fact("hqApp", appId);
       if (fact.kind !== "known") continue;
       const app = fact.value;
-      const asks = Object.entries(app.asks ?? {});
-      // A Draft its Mate is at work on asks nobody yet: its card holds its Accept until it stops.
-      const atWork = asks.length === 0 ? null : appDraftsAtWork(read, { orgId, appId });
-      for (const [sourceKey, ask] of asks) {
-        if (atWork?.has(sourceKey) === true) continue;
+      for (const [sourceKey, ask] of Object.entries(app.asks ?? {})) {
         const change = workReference(sourceKey).change;
+        const mark =
+          change === null ? undefined : draftMark.derive(read, { orgId, appId, ...change });
+        // A Draft its Mate is at work on asks nobody yet: its card holds its Accept until it stops.
+        if (mark?.atWork === true) continue;
         const told =
           change === null
             ? undefined
             : app.changes?.find(
                 (each) => each.repo === change.repo && each.number === change.number,
               );
-        items.push({ kind: "work", appId, sourceKey, ask, ...workOf(appId, sourceKey, told) });
+        items.push({
+          kind: "work",
+          appId,
+          sourceKey,
+          ask,
+          ...workOf(appId, sourceKey, mark, told),
+        });
       }
 
       const failed = viewer === undefined ? undefined : failedRelease(app, appId, viewer);

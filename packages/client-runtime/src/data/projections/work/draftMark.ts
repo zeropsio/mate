@@ -10,6 +10,7 @@ import { changeStandingLine } from "../../../zerops/mateNextStep.ts";
 import { changeCard } from "../../../zerops/work/changeCard.ts";
 import { changeWorkProcess } from "../../../zerops/work/changeWork.ts";
 import { cardStanding } from "../../../zerops/work/workCard.ts";
+import { standingRungTone } from "../../../zerops/work/workLadder.ts";
 import type { DraftMark, WorkReading } from "./index.ts";
 
 /**
@@ -46,7 +47,8 @@ export function draftMarkOf(
   if (process === null) return undefined;
   // Neither the card's standing nor an open card's word reads the time.
   const cardReader = { person: line.people.reader, now: 0, clock: UNTOLD };
-  const { stop, tone, waits } = cardStanding(process, cardReader);
+  const standing = cardStanding(process, cardReader);
+  const { stop, tone, waits } = standing;
   const open = stop === 1 || stop === 2;
   // The card's word reads none of what the application offers once it is merged.
   const words = open
@@ -57,5 +59,13 @@ export function draftMarkOf(
       }).word
     : undefined;
   const word = [words?.cause, words?.said].filter((part) => part !== undefined).join(" ");
-  return { title: line.title, stop, tone, waits, ...(word === "" ? {} : { word }) };
+  return {
+    title: line.title,
+    stop,
+    tone,
+    rung: standingRungTone(standing),
+    waits,
+    ...(word === "" ? {} : { word }),
+    ...(change.atWork === true ? { atWork: true as const } : {}),
+  };
 }

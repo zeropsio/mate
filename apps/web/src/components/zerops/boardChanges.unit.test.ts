@@ -6,6 +6,7 @@ import {
   workCellText,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
+  changeDetailLiteral,
   navigationStandingLiteral,
   overviewStandingLiterals as literals,
   standingLiterals,
@@ -36,6 +37,7 @@ import {
 } from "./projectAutomation/taskBoard.logic";
 import { boardPreviewChanges, boardStageEvidence } from "../../design/project-board.fixtures";
 import { taskLife } from "./board/taskLife.logic";
+import { handedMarks } from "@t3tools/client-runtime/data/projections/work/__fixtures__/handedWork";
 
 const { mates } = literals;
 const withWork = (change: HqChange): HqChange => ({
@@ -44,9 +46,18 @@ const withWork = (change: HqChange): HqChange => ({
     ? { work: navigationStandingLiteral(change.number, change.title, change).work! }
     : {}),
 });
+/** Each open change's card mark (`draftMarks`), as the Board reads them. */
+const marksOf = (changes: ReadonlyArray<HqChange>, userId: string) =>
+  handedMarks({
+    rows: changes.map((change) => ({ ...withWork(change), hasHead: true })),
+    ended: changes.map(withWork),
+    mate: { id: "mate", name: "Its Mate", tint: "violet" },
+    userId,
+  });
 const read = (changes: ReadonlyArray<HqChange> | undefined, userId = "dana") =>
   overviewSections({
     changes: changes?.map((change) => flowChange(withWork(change), "https://hq.example")),
+    marks: changes === undefined ? undefined : marksOf(changes, userId),
     workAsks: new Map(
       changes?.flatMap((change) =>
         change.asks === true
@@ -923,20 +934,22 @@ function atWorkDrafts() {
   const ask = { kind: "accept", since: "2026-01-15T08:15:00.000Z" } as const;
   const drafts = [literals.drafts[1], { ...literals.drafts[2], mateProjectId: "wren" }];
   const keys = drafts.map((change) => changeWorkKey(change.repo, change.number));
-  // Its card's mark while Wren works on it (`draftsAtWork`).
-  const atWork = {
+  // Its card's mark while Wren works on it (`draftMarks`).
+  const marks = {
     [keys[0]!]: {
       title: drafts[0]!.title,
       stop: 1,
       tone: "busy",
+      rung: "busy",
       waits: false,
       word: "Wren is changing it",
+      atWork: true,
     },
   } as const;
   const sections = overviewSections({
     changes: drafts.map((change) => flowChange(withWork(change), "https://hq.example")),
     workAsks: new Map(keys.map((key) => [key, ask])),
-    atWork,
+    marks,
     mateOf: () => ({ name: "Wren", mine: true }),
     reader: { userId: "dana", person: () => undefined, clock: (at) => at },
   });
@@ -954,7 +967,7 @@ function atWorkDrafts() {
       mate: "wren",
       failed: [],
     })),
-    atWork,
+    marks,
     builderWork: [],
     crews: [],
     live: null,
@@ -977,10 +990,25 @@ function atWorkDrafts() {
   };
 }
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | step.state === "making" ? input.atWork?.[key] : undefined; → undefined;
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | step.state === "making" && mark?.atWork === true ? mark : undefined; → undefined;
 it("MN554: A ready Draft its Mate is at work on asks nobody: its Board row says its Mate is changing it, with no press, and its pill row carries no ask mark, while the Draft beside it still asks; breaks: the Board and the pill ask the reader to accept a Draft its Mate is still changing", () => {
   const { board, pill } = atWorkDrafts();
   expect(board[0]).toEqual({ word: "Wren is changing it", asks: false, tone: "busy" });
   expect(board[1]?.asks).toBe(true);
   expect(pill).toEqual([false, true]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |         tone: mark?.rung ?? "unknown", →         tone: workRungTone(step),
+it("MN+1: An open change's Board row stands in the ink its card stands it (its mark), failed only where its card stands failed; breaks: the Board inks a change red that clashes with main for a reader it does not ask, while its card, its token and its pill row stand it In review", () => {
+  const clash = changeDetailLiteral(
+    navigationStandingLiteral(5, "Footer links", standingLiterals.conflictReader),
+  );
+  const failed = changeDetailLiteral(
+    navigationStandingLiteral(6, "Contact form", standingLiterals.rebuildFailedReader),
+  );
+  const { inReview } = read([clash, failed], "lee");
+  expect(inReview.map(({ pull, tone }) => [pull.number, tone])).toEqual([
+    [6, "failed"],
+    [5, "quiet"],
+  ]);
 });

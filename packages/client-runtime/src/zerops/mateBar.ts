@@ -24,6 +24,11 @@ import {
 } from "./crew/crewLineUp.ts";
 import { WORK_CARD_WORDS } from "./phaseWords.ts";
 import { answeredByItsMate, recordStatus, taskInHand, taskNotStarted } from "./work/taskWork.ts";
+import type { WorkStanding } from "./work/workCard.ts";
+import { workStep, type WorkStepRow } from "./work/workStep.ts";
+
+/** A step's ink names nobody: whether a task's row failed reads no name. */
+const STEP_READER = { mateName: "", userId: undefined, person: () => undefined };
 
 /** The two stops a Mate's own work stands at on the pill: In progress (1) and In review (2). */
 export type BarStop = 1 | 2;
@@ -36,12 +41,14 @@ export type MateBarTask = Pick<
 
 /**
  * One of the application's open Works as HQ holds it (`app-work`'s In progress and In review
- * rows): its stop is its state, `ask` what it asks of the reader, `mate` the Mate it belongs to.
+ * rows): its stop is its state, `ask` what it asks of the reader, `mate` the Mate it belongs to;
+ * a task's row fails as its step says (`workStep`), a Draft's as its card's mark does
+ * (`MateBarInput.marks`).
  */
-export type MateBarHqWork = Pick<
-  HqWorkRow,
-  "task" | "change" | "title" | "ask" | "mate" | "failed"
-> & { readonly state: HqWorkRow["state"] | "unknown" };
+export type MateBarHqWork = WorkStepRow &
+  Pick<HqWorkRow, "task" | "change" | "title" | "ask"> & {
+    readonly state: HqWorkRow["state"] | "unknown";
+  };
 
 /** A crewmate in its seat, as the crews' popover and a work's row draw it. */
 export interface MateBarSeat {
@@ -122,10 +129,13 @@ export interface MateBarInput {
    */
   readonly openWork: ReadonlyArray<MateBarHqWork> | null;
   /**
-   * The Drafts whose Mate is at work on them (`draftsAtWork`), by Work key: HQ's ask of the reader
-   * marks none of them until it stops, as their cards hold their Accepts.
+   * Where each open Draft's card stands (`draftMarks`), by Work key: the one answer to whether its
+   * row failed, and whether its Mate is at work on it, when HQ's ask of the reader marks it not
+   * until it stops, as its card holds its Accept. A Draft not yet marked has not failed.
    */
-  readonly atWork?: Readonly<Record<string, unknown>> | undefined;
+  readonly marks?:
+    | Readonly<Record<string, Pick<WorkStanding, "tone"> & { readonly atWork?: true }>>
+    | undefined;
   /** Its builders' own pieces on their way to a Draft and those its open Drafts carry. */
   readonly builderWork: ReadonlyArray<MateBarBuilderPiece>;
   /** The Mate's crews in the order they were made; `null` until each one's feed is read. */
@@ -381,9 +391,9 @@ export function mateBar(input: MateBarInput): MateBar {
     const stop = STOP_OF[work.state];
     const change = work.change;
     if (stop === undefined || change === null || work.mate !== mateProjectId) return [];
-    const failed = work.failed.length > 0;
-    const waits =
-      work.ask !== null && input.atWork?.[changeWorkKey(change.repo, change.number)] === undefined;
+    const mark = input.marks?.[changeWorkKey(change.repo, change.number)];
+    const failed = mark?.tone === "failed";
+    const waits = work.ask != null && mark?.atWork !== true;
     const row = {
       key: keyOf(change),
       title: work.title,
@@ -408,7 +418,8 @@ export function mateBar(input: MateBarInput): MateBar {
     const taskId = work.task;
     if (stop === undefined || taskId === null || work.change !== null) return [];
     if (work.mate !== mateProjectId || waitingTurn.has(taskId)) return [];
-    const failed = work.failed.length > 0;
+    const step = workStep(work, STEP_READER);
+    const failed = step.tone === "failed";
     const task = mine.find((each) => each.id === taskId);
     const answered =
       task === undefined
@@ -422,7 +433,7 @@ export function mateBar(input: MateBarInput): MateBar {
             crew: task.progress?.state,
             mayMarkDone: input.mayMarkDone(taskId),
           });
-    const asks = work.ask !== null || answered?.yours === true;
+    const asks = work.ask != null || answered?.yours === true;
     const row = {
       key: `task:${taskId}`,
       title: work.title,

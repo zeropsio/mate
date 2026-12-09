@@ -31,7 +31,7 @@ import {
 import { releaseMeterOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import {
   draftMark,
-  draftsAtWork,
+  draftMarks,
   type DraftMark,
 } from "@t3tools/client-runtime/data/projections/work";
 import type { PillHere } from "@t3tools/client-runtime/zerops/pillParts";
@@ -151,7 +151,7 @@ export interface AppBarSidePanel {
 }
 
 const NO_PRODUCTION = Atom.make<ProductionPlace | undefined>(undefined);
-const NONE_AT_WORK = Atom.make<Readonly<Record<string, DraftMark>>>({});
+const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
 
 /** A crew run that works now, or is getting ready to: its faces stand on the pill. */
 const AT_WORK = new Set([
@@ -341,16 +341,16 @@ function useProjectParts(groupId: string | null) {
     orgId === null || groupId === null ? null : { orgId, appId: groupId },
     NO_PRODUCTION,
   );
-  // The Drafts whose Mate is at work on them: their rows mark no ask of the reader until it stops.
-  const atWork = useProjection(
-    draftsAtWork,
+  // Where each open Draft's card stands: whether its row failed or waits on the reader.
+  const marks = useProjection(
+    draftMarks,
     orgId === null || groupId === null ? null : { orgId, appId: groupId },
-    NONE_AT_WORK,
+    NO_MARKS,
   );
   return {
     tasks,
     openWork,
-    atWork,
+    marks,
     live: answer?.live?.tag ?? null,
     release: {
       offered: offer.offered,
@@ -393,7 +393,7 @@ export function ProjectAppBar({
     working: false,
     mayMarkDone: NOBODY_MARKS_DONE,
     openWork: parts.openWork,
-    atWork: parts.atWork,
+    marks: parts.marks,
     builderWork: [],
     crews: [],
     live: parts.live,
@@ -554,7 +554,7 @@ export function MateAppBar({
     // along in a colleague's Mate.
     mayMarkDone: watching ? NOBODY_MARKS_DONE : ANY_TAKEN_HERE,
     openWork: projectParts.openWork,
-    atWork: projectParts.atWork,
+    marks: projectParts.marks,
     builderWork: pieces,
     crews: crewsInput,
     live: projectParts.live,

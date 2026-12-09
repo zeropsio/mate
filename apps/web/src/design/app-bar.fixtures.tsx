@@ -717,7 +717,7 @@ const draftsStage = (bar: MateBar, words: Readonly<Record<string, string>>, open
   });
 
 /**
- * Two ready Drafts HQ asks the reader to accept: Lark is at work on #16 again (`draftsAtWork`), which
+ * Two ready Drafts HQ asks the reader to accept: Lark is at work on #16 again (its mark, `draftMarks`), which
  * marks no ask until it stops, as its card holds its Accept; #14 still asks.
  */
 const AT_WORK_BAR: MateBar = { ...QUIET_BAR, inProgress: [HOURS_ROW, quiet(DATE_ROW)] };

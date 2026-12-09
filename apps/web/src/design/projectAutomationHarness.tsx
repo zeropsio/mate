@@ -2182,7 +2182,7 @@ const ROW_ENDS_CHANGES: BoardChangesView = {
   },
 };
 
-/** Two ready Drafts asking the reader to accept them; Lark is at work on #66 again (`draftsAtWork`). */
+/** Two ready Drafts asking the reader to accept them; Lark is at work on #66 again (its mark, `draftMarks`). */
 const AT_WORK_CHANGES: BoardChangesView = {
   ...GRAMMAR_CHANGES,
   sections: {

@@ -34,7 +34,13 @@ const reading = { nowMs: 0, liveStepWords: (step: ThreadLiveStep) => ({ words: s
 
 // witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (askLine !== undefined) return { kind: "ask" }; → if (askLine !== undefined && reply?.kind !== "live") return { kind: "ask" };
 it("MN462: A Mate's menu line is its main conversation's last message — the Mate's words when it wrote last, the person's when they did — never its Work's standing, a step or a cue to the reader, and only a Mate that cannot answer at all, such as one waiting for its sign-in or at its usage limit, says that instead; breaks: a working Mate's row reads its step, or a change's title and state, instead of what was last said", () => {
-  const change = { title: "Colours", word: "Ready to accept", tone: "quiet", asks: true } as const;
+  const change = {
+    title: "Colours",
+    word: "Ready to accept",
+    tone: "quiet",
+    asks: true,
+    failed: false,
+  } as const;
   const row = { outsideHq: false, noContainer: false, mine: true, change } as const;
   const words = (tone: "muted" | "ink" | "failed") =>
     ({ kind: "words", text: "Here is what I found.", tone }) as const;
@@ -323,6 +329,7 @@ it("MN475: The Mate's dot names its Work step and title when Work drives it, a p
     word: "Build failed",
     tone: "failed",
     asks: false,
+    failed: true,
   } as const;
   expect([
     mateRowDotLabel({ dot: "failed", standing, limit: false }),

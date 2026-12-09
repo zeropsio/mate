@@ -11,9 +11,16 @@ import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it, onTestFinished } from "vite-plus/test";
 
-import { navigationStandingLiteral, standingLiterals } from "../../zerops/standingLiterals.ts";
+import {
+  changeDetailLiteral,
+  cutoverPreviewBuild,
+  navigationStandingLiteral,
+  standingLiterals,
+} from "../../zerops/standingLiterals.ts";
+import { currentWorkLine } from "../../zerops/mateLine.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
+import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { engineRowsScope, engineFactId } from "../families/mateEngine.ts";
 import { engineRow } from "../__fixtures__/mateEngine.ts";
@@ -27,8 +34,9 @@ import {
 import type { ScopeKey } from "../model.ts";
 import type { Row } from "../reducer.ts";
 import { scopeOf } from "../families/spec.ts";
-import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
+import { makeAccountStore, readsOfState, type AccountStore, type Projection } from "../store.ts";
 import { needsYou } from "./viewer/index.ts";
+import { draftMark, draftMarks, mateWorkMarks } from "./work/index.ts";
 
 const orgId = "org";
 const appId = "shop";
@@ -52,7 +60,7 @@ function account() {
     const { whole: _whole, ...list } = registry.get(waits);
     return list;
   };
-  return { store, read, whole: () => registry.get(waits).whole };
+  return { store, read, registry, whole: () => registry.get(waits).whole };
 }
 
 function baseline(store: AccountStore, scope: ScopeKey, rows: ReadonlyArray<Row>) {
@@ -87,7 +95,7 @@ const person = {
   waitsOnViewer: true,
 } as const;
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const asks = Object.entries(app.asks ?? {}); → const asks = Object.entries({ ...Object.fromEntries((app.changes ?? []).filter((change) => change.asks).map((change) => [`c:${change.repo}:${change.number}`, { kind: "review", since: change.updatedAt } as const])), ...app.asks });
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | for (const [sourceKey, ask] of Object.entries(app.asks ?? {})) { → for (const [sourceKey, ask] of Object.entries({ ...Object.fromEntries((app.changes ?? []).filter((change) => change.asks).map((change) => [`c:${change.repo}:${change.number}`, { kind: "review", since: change.updatedAt } as const])), ...app.asks })) {
 it("PJ204: Needs you follows navigation Work asks even when another Work has review standing and a null ask", () => {
   const { store, read } = account();
   const pulled = {
@@ -490,7 +498,7 @@ it("PJ233: Needs you lists a waiting change that is not its Mate's current Work 
   expect(read().byMate[projectId]).toEqual({ items: [item], count: 1 });
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (atWork?.has(sourceKey) === true) continue; → if (atWork === null) continue;
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |         if (mark?.atWork === true) continue; →         if (mark !== undefined) continue;
 it("PJ307: Needs you leaves out a Draft while its Mate's turn is at work on it and lists it again once the turn stops; breaks: the menu counts a Draft for the reader to accept while its card says its Mate is changing it", () => {
   const { store, read } = account();
   const environmentId = EnvironmentId.make("wren-environment");
@@ -597,4 +605,92 @@ it("PJ307: Needs you leaves out a Draft while its Mate's turn is at work on it a
   expect(waiting()).toEqual(["c:api:4"]);
   turn({ kind: "idle" }, 2);
   expect(waiting()).toEqual(["c:api:3", "c:api:4"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |         : mark.tone === "failed"; →         : work != null && workStep(work, STEP_READER).tone === "failed";
+it("PJ+1: A change brought over before the Preview existed, which HQ's Work lists as failed on the Preview, is failed on no surface: Needs you, the menu's mark of its Mate, the pill's and the Board's marks and its card's mark all stand it as its card does; breaks: Needs you or the pill count it failed while its card, its sheet and its token stand it In review", () => {
+  const { store, read, registry } = account();
+  const ask = { kind: "accept", since: at } as const;
+  const literal = navigationStandingLiteral(
+    44,
+    "Contact page",
+    standingLiterals.rebuildFailedAcceptAgain,
+  );
+  const brought = {
+    ...literal,
+    repo: "shop",
+    mateProjectId: projectId,
+    previewBuild: { ...cutoverPreviewBuild, repo: "shop", number: 44 },
+    // HQ's Work lists its Preview failed: it never ran there.
+    work: {
+      key: "c:shop:44",
+      title: "Contact page",
+      state: "checked",
+      stands: null,
+      ask,
+      failed: ["preview"],
+    },
+  } as const;
+  const { work: _work, ...listed } = brought;
+  const placed = {
+    key: "c:shop:44",
+    state: "checked",
+    standing: brought.standing,
+    title: "Contact page",
+    liveTag: null,
+    busy: [],
+    failed: ["preview"],
+  } as const;
+  app(store, { asks: { "c:shop:44": ask }, changes: [listed] });
+  baseline(store, placementsScope(orgId), [
+    {
+      family: "placement",
+      id: projectId,
+      revision,
+      value: {
+        projectId,
+        appId,
+        kind: "mate",
+        mate: { face: "wren", work: placed },
+      },
+    },
+  ]);
+  const project = <Key, Value>(projection: Projection<Key, Value>, key: Key) =>
+    registry.get(store.data.project(projection, key));
+  // Needs you and the menu hold no detail; its card, the pill and the Board hold it.
+  const needs = read().items.flatMap((item) => (item.kind === "work" ? [item.stand?.failed] : []));
+  // The menu's row of its Mate: its selected Work, failed where its card's mark says, once read.
+  const menu = () =>
+    currentWorkLine(
+      { work: placed },
+      [listed],
+      { "c:shop:44": ask },
+      {
+        mark: project(mateWorkMarks, orgId)[projectId],
+      },
+    )?.failed;
+  const unheld = menu();
+  baseline(store, hqAppDetailScope(orgId, appId), [
+    {
+      family: "hqAppDetail",
+      id: `${appId}/changes`,
+      revision,
+      value: { kind: "changes", value: [changeDetailLiteral(brought, appId)] },
+    },
+  ]);
+  const card = project(draftMark, { orgId, appId, repo: "shop", number: 44 });
+  expect({
+    needsYou: [
+      ...needs,
+      ...read().items.flatMap((item) => (item.kind === "work" ? [item.stand?.failed] : [])),
+    ],
+    card: card?.tone,
+    board: project(draftMarks, { orgId, appId })["c:shop:44"]?.tone,
+    menu: [unheld, menu()],
+  }).toEqual({
+    needsYou: [undefined, undefined],
+    card: "attention",
+    board: "attention",
+    menu: [false, false],
+  });
 });

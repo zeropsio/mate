@@ -6,12 +6,14 @@
  */
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import { changeWorkKey } from "@t3tools/shared/hqWork";
 
 import type { ChangePlacement } from "../../../../zerops/changeStatus.ts";
 import type { ReleaseEndedEvent } from "../../../../zerops/projectFlow.ts";
 import type { ProcessMate } from "../../../../zerops/work/processSteps.ts";
 import type { WorkNextRelease } from "../../../../zerops/work/workCard.ts";
-import type { WorkReading } from "../index.ts";
+import { draftMarkOf } from "../draftMark.ts";
+import type { DraftMark, WorkReading } from "../index.ts";
 import { setupChangeOf, workChangesOf } from "../workReading.ts";
 
 /** What HQ says of a Mate's changes in a state: its navigation rows, its detail and its releases. */
@@ -51,4 +53,15 @@ export function handedReading(work: HandedWork): WorkReading {
     people: work.people ?? {},
     pictures: {},
   };
+}
+
+/** Each listed change's card mark, by Work key, as the work door's `draftMarks` reads them. */
+export function handedMarks(work: HandedWork): Readonly<Record<string, DraftMark>> {
+  const reading = handedReading(work);
+  return Object.fromEntries(
+    reading.changes.flatMap((change) => {
+      const mark = draftMarkOf(reading, change);
+      return mark === undefined ? [] : [[changeWorkKey(change.repo, change.number), mark]];
+    }),
+  );
 }

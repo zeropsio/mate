@@ -10,8 +10,9 @@ export type MateLineStanding = Pick<WorkStep, "word" | "tone"> & {
   readonly number?: number;
   readonly stop?: WorkStop | null | undefined;
   readonly asks: boolean;
-  readonly reportedFailure?: true;
-  /** HQ's Work row says the release carrying it failed (its `failed` holds `release`). */
+  /** It failed, as its Mate's mark says (`mateWorkMarks`); before that is read, as its step does. */
+  readonly failed: boolean;
+  /** The release carrying it failed, as its step says (M14b). */
   readonly releaseFailed?: true;
 };
 
@@ -25,11 +26,14 @@ export function currentWorkLine(
     person = () => undefined,
     projectId,
     userId,
+    mark,
   }: {
     readonly mateName?: string;
     readonly person?: WorkStepReader["person"];
     readonly projectId?: string;
     readonly userId?: string | undefined;
+    /** Whether the selected Work failed, as the Mate's mark says it (`mateWorkMarks`); none before. */
+    readonly mark?: { readonly failed: boolean } | undefined;
   } = {},
 ) {
   const work = mate?.work;
@@ -43,18 +47,15 @@ export function currentWorkLine(
       ? undefined
       : changes?.find(({ repo, number }) => repo === link.repo && number === link.number);
   const row = {
+    ...work,
     ...ref,
-    title,
     changeEvidence: change,
-    standing: work.standing,
     state: knownWorkState(work.state) ?? "unknown",
     ask: asks?.[work.key] ?? null,
-    busy: work.busy,
-    failed: work.failed,
     liveTag: work.liveTag ?? undefined,
     mate: projectId,
   } satisfies WorkStepRow;
-  const { state, word, tone } = workStep(row, reader);
+  const { state, word, tone, cell } = workStep(row, reader);
   return {
     ...link,
     stop: state === undefined || state === "unknown" ? null : WORK_PHASE[state],
@@ -62,13 +63,13 @@ export function currentWorkLine(
     word,
     tone,
     asks: row.ask !== null,
-    ...(tone === "failed" && work.failed.length > 0 ? { reportedFailure: true } : {}),
-    ...(work.failed.includes("release") ? { releaseFailed: true } : {}),
+    failed: mark === undefined ? tone === "failed" : mark.failed,
+    ...(cell === "M14b" ? { releaseFailed: true } : {}),
   } satisfies MateLineStanding;
 }
 
-export function standingBroke(standing: Pick<MateLineStanding, "tone">): boolean {
-  return standing.tone === "failed";
+export function standingBroke(standing: Pick<MateLineStanding, "failed">): boolean {
+  return standing.failed;
 }
 
 /** Ink for the selected Work, or an unread dot. */

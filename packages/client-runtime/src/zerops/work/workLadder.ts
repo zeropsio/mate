@@ -1,6 +1,7 @@
 import type { HqWorkReach } from "@t3tools/shared/hqWork";
 
 import { STOP_WORDS, WORK_PHASE, type WorkState } from "../phaseWords.ts";
+import type { WorkStanding } from "./workCard.ts";
 import type { WorkStep } from "./workStep.ts";
 
 const rungNames = {
@@ -25,6 +26,19 @@ export function workRungTone(row: WorkStep): WorkRungTone {
   if (row.tone !== "quiet") return row.tone;
   if (row.cell === "C8" || row.cell === "M14b") return "failed";
   return row.waits ? "your-turn" : "quiet";
+}
+
+/**
+ * The rung ink of a work as its card stands it (`cardStanding`, a Draft's mark): failed only where
+ * its card stands failed, the reader's turn where its step is theirs, busy while work runs at its
+ * stop, else quiet. A row that stands a Draft beside its card reads this, never its step's rung.
+ */
+export function standingRungTone(
+  standing: Pick<WorkStanding, "tone" | "pulse" | "waits">,
+): WorkRungTone {
+  if (standing.tone === "failed") return "failed";
+  if (standing.waits) return "your-turn";
+  return standing.pulse ? "busy" : "quiet";
 }
 
 /**

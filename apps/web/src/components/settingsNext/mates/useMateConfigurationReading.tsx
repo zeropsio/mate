@@ -10,6 +10,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { useMateRow } from "~/zerops/useMateRow";
 import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
+import { mateWorkMarks, type MateWorkMark } from "@t3tools/client-runtime/data/projections/work";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
 import {
@@ -76,6 +77,8 @@ export function useComingMateReading(member: ProjectMate) {
   };
 }
 
+const NO_WORK_MARKS = Atom.make<Readonly<Record<string, MateWorkMark>>>({});
+
 /** The Mate's state, on its page and on its rows: never its Work, which its rows' marks say. */
 export function useSettingsMateState(
   projectId: string,
@@ -89,6 +92,10 @@ export function useSettingsMateState(
     (directory) => directory.mates[projectId],
   );
   const current = placement?.mate?.work;
+  // Its current Work stops it only where that failed, as its card and its menu row stand it.
+  const orgId = useAccountOrgId();
+  const workMarks = useProjection(mateWorkMarks, orgId, NO_WORK_MARKS);
+  const workFailed = workMarks[projectId]?.failed === true;
   const personFacts = useHqProjectPerson(projectId);
   const activity = mateActivityAtom(projectId);
   const activityKind = useAtomValue(activity, (reading) => reading?.kind);
@@ -132,7 +139,8 @@ export function useSettingsMateState(
     owner: personFacts?.owner?.called,
     paused,
     failedRun,
-    workFailures: current?.failed,
+    // Which of its builds failed names why, once its Work failed.
+    workFailures: workFailed ? current?.failed : undefined,
   });
   return {
     chip,

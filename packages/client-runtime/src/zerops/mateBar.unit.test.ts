@@ -244,6 +244,38 @@ describe("mateBar", () => {
     }).toEqual({ inProgress: [["Menu", false]], inReview: [["FAQ", true]] });
   });
 
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |     const failed = mark?.tone === "failed"; →     const failed = (work.failed?.length ?? 0) > 0;
+  it("ZV+1: A Draft's row on a Mate's app bar is failed only where its card stands failed (its mark), whatever HQ's Work lists as failed; breaks: a change brought over before the Preview existed, which HQ's Work lists as failed on the Preview, wears a failed row on the pill while its card stands it In review", () => {
+    const bar = mateBar(
+      input({
+        openWork: [
+          // Brought over before the Preview existed: HQ lists its Preview failed, it never ran there.
+          held("contact", {
+            change: { repo: "shop", number: 44 },
+            title: "Contact page",
+            state: "checked",
+            failed: ["preview"],
+          }),
+          held("menu", {
+            change: { repo: "shop", number: 45 },
+            title: "Menu",
+            failed: ["preview"],
+          }),
+        ],
+        marks: { "c:shop:44": { tone: "busy" }, "c:shop:45": { tone: "failed" } },
+      }),
+    );
+    expect(
+      [...(bar.inProgress ?? []), ...(bar.inReview ?? [])].map(({ title, failed }) => [
+        title,
+        failed === true,
+      ]),
+    ).toEqual([
+      ["Menu", true],
+      ["Contact page", false],
+    ]);
+  });
+
   // witness: packages/client-runtime/src/zerops/mateBar.ts |       .sort((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]) →       .sort(() => 0)
   it("ZV546: A Mate's app bar lists its crews in the order they were made whatever each does, each crewmate in seat order (lead, builders, reviewers) and working where its crew's run or its own piece works, and stands them all as one cluster, the first crew's lead first and each crewmate once, its corner asking over working; breaks: the crew at work jumps to the top of the popover, a reviewer stands before the lead, a crewmate seated in two crews takes two faces, or a builder at its own piece rests on the pill", () => {
     const bar = mateBar(

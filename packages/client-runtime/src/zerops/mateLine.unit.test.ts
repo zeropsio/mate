@@ -66,7 +66,7 @@ it("ZV512: A Mate's menu uses the title and proved release tag of HQ's selected 
   expect(words).toContain(work.liveTag);
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | standing: work.standing, → standing: undefined,
+// witness: packages/client-runtime/src/zerops/mateLine.ts | ...work, → ...work, standing: undefined,
 it("ZV418: A change that is being rebuilt keeps a progress line in its Mate's menu", () => {
   const answer = selectedWorkLine(titled(standing.rebuilding));
   expect(answer).toMatchObject({ tone: "busy", asks: false });
@@ -132,6 +132,38 @@ it("ZV315: A failed Draft gives a red dot to the author and a colleague even wit
   for (const answer of [standing.failed, menuStandingLiterals.colleague.failed]) {
     expect(mateDot(selectedWorkLine(titled(answer)), true)).toBe("failed");
   }
+});
+
+// witness: packages/client-runtime/src/zerops/mateLine.ts |     failed: mark === undefined ? tone === "failed" : mark.failed, →     failed: tone === "failed",
+it("ZV+2: A Mate's menu row marks its selected change failed only where that change's card stands failed (its mark), once the mark is read; breaks: the row wears a red dot over a Draft whose card says its Mate is fixing it, or one brought over before the Preview existed that its card stands In review", () => {
+  const [change] = titled(standing.failed);
+  if (change === undefined) throw new Error("Missing the failed Draft");
+  const key = `c:${change.repo}:${change.number}`;
+  const dot = (mark?: { readonly failed: boolean }) =>
+    mateDot(
+      currentWorkLine(
+        {
+          work: {
+            key,
+            state: "making",
+            standing: change.standing,
+            title: workTitle,
+            liveTag: null,
+            busy: [],
+            failed: ["preview"],
+          },
+        },
+        [{ ...change, hasHead: true }],
+        {},
+        mark === undefined ? undefined : { mark },
+      ),
+      false,
+    );
+  expect([dot({ failed: false }), dot({ failed: true }), dot()]).toEqual([
+    undefined,
+    "failed",
+    "failed",
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | if (line?.asks === true) return "attention"; → if (line?.asks === false) return "attention";

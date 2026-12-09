@@ -12,7 +12,7 @@ import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import type { MateMessageAbout } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { workReference } from "@t3tools/shared/hqWork";
+import { changeWorkKey, workReference } from "@t3tools/shared/hqWork";
 import type { ChangeLiveRelease } from "../../../zerops/changeHistory.ts";
 import {
   stepStanding,
@@ -22,6 +22,7 @@ import {
 import { workStep } from "../../../zerops/work/workStep.ts";
 import { workTitleOf } from "../../../zerops/work/workTitle.ts";
 import { draftAtWork } from "../../../zerops/work/turnSubject.ts";
+import type { WorkRungTone } from "../../../zerops/work/workLadder.ts";
 import { releaseMeterOf } from "../../../zerops/work/releaseSteps.ts";
 import { hqAppsScope, placementsScope } from "../../families/hqNavigation.ts";
 import type { Projection } from "../../store.ts";
@@ -33,8 +34,8 @@ import { mateRow } from "../mate/index.ts";
 import { productionPlace } from "../place/index.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
-import type { WorkStop } from "../../../zerops/phaseWords.ts";
-import { appDraftsAtWork, mateTurnsAtWork } from "./atWork.ts";
+import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
+import { mateTurnsAtWork } from "./atWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
 import { setupChangeOf, workChangesOf } from "./workReading.ts";
@@ -300,12 +301,16 @@ export interface DraftMark {
   readonly title: string;
   /** Its card's stop: 1 In progress, 2 In review, 3 Merged, 4 Live. */
   readonly stop: WorkStop;
-  /** Its phase's ink, failed included. */
+  /** Its phase's ink, failed included: the one answer to whether it failed, wherever it is drawn. */
   readonly tone: WorkStanding["tone"];
-  /** Its step is the reader's. */
+  /** Its row's ink on a ladder of rows (the Board): failed, the reader's turn, busy or quiet. */
+  readonly rung: WorkRungTone;
+  /** Its step is the reader's: the one answer to whether it waits on them. */
   readonly waits: boolean;
   /** Its card's short word while it is open (In progress, In review); none once it is merged. */
   readonly word?: string;
+  /** Its Mate is at work on it (`draftAtWork`): its card holds its Accept until the turn stops. */
+  readonly atWork?: true;
 }
 
 /**
@@ -343,29 +348,114 @@ export const draftMark: Projection<DraftKey, DraftMark | undefined> = {
 };
 
 /**
- * HQ's navigation of the application, its Mates' overviews and reports of their work, the rows and
- * held records of their conversations · each Draft of the application whose Mate is at work on it
- * (`draftAtWork`) and whose card HQ stands, by Work key, with its card's mark (`draftMark`): the
- * Board's row of it and its pill row stand as its card does, asking nobody, until the turn stops.
+ * HQ's navigation of the application and its detail, its Mates' overviews and reports of their
+ * work, the rows and held records of their conversations and the organization's people · each
+ * open change navigation lists in the application, by Work key, with its card's mark
+ * (`draftMark`): what the pill's rows and the Board's rows read of whether it failed, waits on the
+ * reader or is at its Mate's hands, as its card does. Holds the application's detail and Work while
+ * drawn: a change's Work verdict, its ask included, is its detail record's.
  */
-export const draftsAtWork: Projection<
+export const draftMarks: Projection<
   { readonly orgId: string; readonly appId: string },
   Readonly<Record<string, DraftMark>>
 > = {
-  name: "draftsAtWork",
+  name: "draftMarks",
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, { orgId, appId }) => {
     const marks: Record<string, DraftMark> = {};
-    for (const key of appDraftsAtWork(read, { orgId, appId })) {
-      const change = workReference(key).change;
-      const mark =
-        change === null ? undefined : draftMark.derive(read, { orgId, appId, ...change });
-      if (mark !== undefined) marks[key] = mark;
+    if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return marks;
+    const app = read.fact("hqApp", appId);
+    if (app.kind !== "known" || app.value.changes === undefined) return marks;
+    // One reading per Mate, of all its changes the application lists.
+    const byMate = new Map<string, Array<{ readonly repo: string; readonly number: number }>>();
+    for (const { repo, number, mateProjectId } of app.value.changes) {
+      const changes = byMate.get(mateProjectId) ?? [];
+      changes.push({ repo, number });
+      byMate.set(mateProjectId, changes);
+    }
+    const userId = zeropsViewerId(read, orgId);
+    for (const [mateProjectId, changes] of byMate) {
+      const reading = workReading.derive(read, {
+        orgId,
+        appId,
+        mateProjectId,
+        changes,
+        userId,
+        viewer: undefined,
+      });
+      if (reading === undefined) continue;
+      for (const change of changes) {
+        const mark = draftMarkOf(reading, change);
+        if (mark !== undefined) marks[changeWorkKey(change.repo, change.number)] = mark;
+      }
     }
     return marks;
   },
   equals: sameValue,
-  demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],
+  demand: (read, { orgId, appId }) => [
+    { family: "hqAppDetail", ownerId: appId },
+    ...(nextRelease.demand?.(read, { orgId, appId }) ?? []),
+  ],
+};
+
+/** Whether a Mate's current Work (HQ's selection) failed, as every surface of the Mate says it. */
+export interface MateWorkMark {
+  /** It failed: where its card stands failed (`draftMark`), the one verdict its card reads. */
+  readonly failed: boolean;
+}
+
+/** A step's ink names nobody: whether a work failed reads no name. */
+const STEP_READER = { mateName: "", userId: undefined, person: () => undefined };
+
+/**
+ * HQ's navigation of every application, each placed Mate's current Work (HQ's selection), its
+ * application's held detail and the Mate's conversations · each placed Mate whose current Work HQ
+ * names, by its project, with whether that Work failed: where a change's card stands failed
+ * (`draftMark`) once its Work verdict is read, else where its step over HQ's selection and
+ * navigation's record of the change stands failed, as the card's step reads them. The menu's row
+ * of the Mate and its page read it. Holds nothing: the menu holds no application's Work.
+ */
+export const mateWorkMarks: Projection<string, Readonly<Record<string, MateWorkMark>>> = {
+  name: "mateWorkMarks",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => {
+    const marks: Record<string, MateWorkMark> = {};
+    const apps = read.members(hqAppsScope(orgId)).ids;
+    for (const projectId of read.members(placementsScope(orgId)).ids) {
+      const placement = read.fact("placement", projectId);
+      if (placement.kind !== "known") continue;
+      const { appId, mate } = placement.value;
+      const work = mate?.work;
+      if (appId == null || work == null) continue;
+      const change = workReference(work.key).change;
+      const card =
+        change === null ? undefined : draftMark.derive(read, { orgId, appId, ...change });
+      if (card !== undefined) {
+        marks[projectId] = { failed: card.tone === "failed" };
+        continue;
+      }
+      const app = apps.includes(appId) ? read.fact("hqApp", appId) : undefined;
+      const told =
+        change === null || app?.kind !== "known"
+          ? undefined
+          : app.value.changes?.find(
+              ({ repo, number }) => repo === change.repo && number === change.number,
+            );
+      const step = workStep(
+        {
+          ...work,
+          ...workReference(work.key),
+          state: knownWorkState(work.state) ?? "unknown",
+          liveTag: work.liveTag ?? undefined,
+          changeEvidence: told,
+        },
+        STEP_READER,
+      );
+      marks[projectId] = { failed: step.tone === "failed" };
+    }
+    return marks;
+  },
+  equals: sameValue,
 };
 
 /** A notice HQ sent a Mate about one of its Drafts, in the organization it was sent in. */

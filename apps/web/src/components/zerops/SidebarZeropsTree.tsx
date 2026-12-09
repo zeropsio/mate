@@ -12,6 +12,7 @@ import { useMateRow } from "~/zerops/useMateRow";
 import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 import type { ProjectSitesRead, SitesWork } from "@t3tools/client-runtime/data/projections/project";
+import { mateWorkMarks, type MateWorkMark } from "@t3tools/client-runtime/data/projections/work";
 import { KeptGitQuestions } from "./KeptGitQuestions";
 import { chipWords, menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
@@ -613,6 +614,7 @@ export const SidebarZeropsTree = memo(SidebarZeropsTreeView) as typeof SidebarZe
 
 const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
 const NO_MATE_ORDER = Atom.make<ReturnType<typeof orgMateOrder.derive>>(undefined);
+const NO_WORK_MARKS = Atom.make<Readonly<Record<string, MateWorkMark>>>({});
 
 function SidebarZeropsTreeView<T extends RosterCandidate>({
   candidates,
@@ -748,6 +750,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   );
   // Each application's Mates in the order its lists draw them, its Mates tab's too.
   const appMateOrder = useProjection(orgMateOrder, accountOrgId, NO_MATE_ORDER);
+  // Whether each Mate's selected Work failed, as its card stands it: its row's dot says no other.
+  const workMarks = useProjection(mateWorkMarks, accountOrgId, NO_WORK_MARKS);
   // The Platform projects' rows moving under their line, as a project's Mates under its row.
   const [platformMotion, setPlatformMotion] = useState<ProjectFoldMotion | undefined>(undefined);
   const projectFolds = useMenuFolds((state) => state.folds);
@@ -1523,6 +1527,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         mateName: rowName(mateFacts, item.project.id),
         person,
         projectId: item.project.id,
+        mark: workMarks[item.project.id],
       });
     const drawMateRow = (item: T, at: "solo" | "kid" | "alone") => {
       const mateKey = mateKeyOf(item);
