@@ -100,11 +100,20 @@ export function isProduction(where: AskWhere): boolean {
 
 /**
  * An ask on production says so once, in words before its why, never as a chip: "In production
- * on api." None where its title already says production, nor for any other place.
+ * on api.", or "In production." where its title already names the place ("…for every app"). None
+ * where its title already says production, nor for any other place.
  */
 export function productionWords(where: AskWhere | null, title: string): string | null {
   if (where === null || !isProduction(where) || /\bproduction\b/iu.test(title)) return null;
-  return where.detail === null ? "In production." : `In production on ${where.detail}.`;
+  return where.detail === null || saysWord(title, where.detail)
+    ? "In production."
+    : `In production on ${where.detail}.`;
+}
+
+/** Whether `text` holds `words` whole, in any case: "api" in "Restart api", never in "rapid". */
+function saysWord(text: string, words: string): boolean {
+  const escaped = words.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  return new RegExp(`(^|\\W)${escaped}(\\W|$)`, "iu").test(text);
 }
 
 /** "Petr", "Petr and Jana", "Petr, Jana and Ota". */
