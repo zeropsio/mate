@@ -4,7 +4,8 @@
  * Stage deploy or release that failed; a push that needs attention or runs; a release going out or
  * Production deploying; a place coming up; a Stage deploy after a merge; a setup HQ runs. What this
  * tab watched land is the tab's own (`headingLanding`) and speaks only where the tag is calm. A
- * row whose own Work is a merged change leaves that change's Stage deploys to the Work's line.
+ * row whose own Work is a merged change leaves that change's Stage deploys to the Work's line, and
+ * Production's failed release where HQ says that release carries the Work (`sitesBesideWork`).
  *
  * @module data/projections/project/projectSites
  */
@@ -82,12 +83,25 @@ export interface SitesChange {
   readonly title: string;
 }
 
+/**
+ * A row's own Work as the tag leaves it to its line: its change, and whether HQ's Work row says the
+ * release carrying it failed (its `failed` holds `release`).
+ */
+export interface SitesWork extends SitesChange {
+  readonly releaseFailed: boolean;
+}
+
 /** What the tag says of the places. */
 export interface SitesAnswer {
   /** The tag every device says; `undefined` while every place is calm or the release speaks. */
   readonly tag: SitesTag | undefined;
   /** Nothing is to be said of the places: what this tab watched land may say itself. */
   readonly calm: boolean;
+  /**
+   * The answer where the tag says Production's last release failed and the row's own Work is
+   * carried by that release: its line says the failure; the other places still speak.
+   */
+  readonly besideRelease?: Omit<SitesAnswer, "besideRelease"> | undefined;
 }
 
 export interface ProjectSitesRead extends SitesAnswer {
@@ -102,6 +116,8 @@ export interface ProjectSitesRead extends SitesAnswer {
 /** A tag and the place it speaks of: `production`, or a Stage by its word. */
 interface PlaceTag extends SitesTag {
   readonly section: string;
+  /** It says Production's last release failed. */
+  readonly failedRelease?: true;
 }
 
 const PRODUCTION = "production";
@@ -182,6 +198,8 @@ function placesTag(input: {
   readonly deploys: ReadonlyArray<StageDeploys>;
   readonly setup: HqOperation | null;
   readonly leave: SitesChange | undefined;
+  /** Production's failed release is the row's Work's to say. */
+  readonly leaveRelease: boolean;
 }): PlaceTag | undefined {
   const { production, stages } = input.line;
   const prodChip = input.lines.production;
@@ -198,13 +216,13 @@ function placesTag(input: {
     const fact = sentenceOf(`${stage.word} didn’t come up`, stage.coming.reason);
     return tagOf("amber", "Didn’t come up", fact, stageKey(stage.word));
   }
-  if (prodChip?.git === undefined && prodChip?.state === "failed") {
+  if (!input.leaveRelease && prodChip?.git === undefined && prodChip?.state === "failed") {
     const standing = productionStanding({ chip: prodChip });
     const words =
       prodChip.version === undefined
         ? standing.text
         : `${standing.text} · still runs ${prodChip.version}`;
-    return tagOf("amber", PRODUCTION_FAILED, words, PRODUCTION);
+    return { ...tagOf("amber", PRODUCTION_FAILED, words, PRODUCTION), failedRelease: true };
   }
   if (git !== undefined) {
     const section = prodChip?.git !== undefined ? PRODUCTION : stageKey("Stage");
@@ -304,28 +322,54 @@ export function applicationSites(input: {
     const jobs = input.jobsOf(stop.id)?.filter((job): job is HqJob => job.kind !== "push") ?? [];
     return jobs.length === 0 ? [] : [{ tier: "stage", name, jobs }];
   });
-  const answerOf = (leave: SitesChange | undefined): SitesAnswer => {
-    const found = placesTag({ lines, line, deploys, setup: input.setup, leave });
+  const tagOnly = (leave: SitesChange | undefined, leaveRelease: boolean) => {
+    const found = placesTag({ lines, line, deploys, setup: input.setup, leave, leaveRelease });
     const held = input.releasing && found?.tone === "busy" && found.section === PRODUCTION;
     return {
-      tag:
-        found === undefined || held
-          ? undefined
-          : { tone: found.tone, word: found.word, sentence: found.sentence },
-      calm: found === undefined,
+      found,
+      answer: {
+        tag:
+          found === undefined || held
+            ? undefined
+            : { tone: found.tone, word: found.word, sentence: found.sentence },
+        calm: found === undefined,
+      },
     };
+  };
+  const answerOf = (leave: SitesChange | undefined): SitesAnswer => {
+    const { found, answer } = tagOnly(leave, false);
+    return found?.failedRelease === true
+      ? { ...answer, besideRelease: tagOnly(leave, true).answer }
+      : answer;
   };
   const answer = answerOf(undefined);
   const besideWork = mergedChanges(deploys).flatMap((change) => {
     const beside = answerOf(change);
-    const same =
-      beside.calm === answer.calm &&
-      beside.tag?.tone === answer.tag?.tone &&
-      beside.tag?.word === answer.tag?.word &&
-      beside.tag?.sentence === answer.tag?.sentence;
-    return same ? [] : [{ ...beside, change }];
+    return sameAnswer(beside, answer) ? [] : [{ ...beside, change }];
   });
   return { ...answer, besideWork, line };
+}
+
+const sameAnswer = (one: SitesAnswer | undefined, other: SitesAnswer | undefined): boolean =>
+  one === undefined || other === undefined
+    ? one === other
+    : one.calm === other.calm &&
+      one.tag?.tone === other.tag?.tone &&
+      one.tag?.word === other.tag?.word &&
+      one.tag?.sentence === other.tag?.sentence &&
+      sameAnswer(one.besideRelease, other.besideRelease);
+
+/**
+ * What the tag says on a row whose own Work is `work`: the answer beside its change, and beside the
+ * failed release HQ says carries it. Elsewhere (no Work, or one no place speaks of) the tag's own.
+ */
+export function sitesBesideWork(
+  sites: ProjectSitesRead,
+  work: SitesWork | undefined,
+): Omit<SitesAnswer, "besideRelease"> {
+  if (work === undefined) return sites;
+  const answer = sites.besideWork.find(({ change }) => sameChange(change, work)) ?? sites;
+  return work.releaseFailed ? (answer.besideRelease ?? answer) : answer;
 }
 
 /**

@@ -1,16 +1,17 @@
 /**
  * What a project row's places tag draws: the tag every device says (`projectSites`), on a row
- * whose own Work is a merged change the answer beside that Work, and where it is calm, what this
+ * whose own Work is a merged change the answer beside that Work (`sitesBesideWork`), and where it is calm, what this
  * tab watched land (`headingLanding`) for `LANDING_MS`.
  *
  * Pure: no clock of its own, no platform globals.
  */
-import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { sitesBesideWork } from "@t3tools/client-runtime/data";
 import type {
   ProjectSitesRead,
-  SitesChange,
   SitesTag,
+  SitesWork,
 } from "@t3tools/client-runtime/data/projections/project";
+import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 
 import type { HeadingLanding } from "./SidebarHeadingLine.logic";
 
@@ -18,12 +19,9 @@ import type { HeadingLanding } from "./SidebarHeadingLine.logic";
 export function shownSitesTag(
   sites: ProjectSitesRead,
   landing: HeadingLanding | undefined,
-  rowChange: SitesChange | undefined,
+  rowChange: SitesWork | undefined,
 ): SitesTag | undefined {
-  const answer =
-    sites.besideWork.find(
-      ({ change }) => change.number === rowChange?.number && change.title === rowChange.title,
-    ) ?? sites;
+  const answer = sitesBesideWork(sites, rowChange);
   if (!answer.calm || landing === undefined) return answer.tag;
   if (landing.kind === "live") {
     const { text } = productionStanding({ chip: { state: "ok", version: landing.version } });

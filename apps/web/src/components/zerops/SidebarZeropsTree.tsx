@@ -11,10 +11,7 @@ import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { useMateRow } from "~/zerops/useMateRow";
 import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
-import type {
-  ProjectSitesRead,
-  SitesChange,
-} from "@t3tools/client-runtime/data/projections/project";
+import type { ProjectSitesRead, SitesWork } from "@t3tools/client-runtime/data/projections/project";
 import { KeptGitQuestions } from "./KeptGitQuestions";
 import { chipWords, menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
@@ -3393,7 +3390,13 @@ function MateRowView<T extends RosterCandidate>({
   return withProjectParts(
     noAccess || outsideHq ? undefined : sites,
     body,
-    change?.number === undefined ? undefined : { number: change.number, title: change.title },
+    change?.number === undefined
+      ? undefined
+      : {
+          number: change.number,
+          title: change.title,
+          releaseFailed: change.releaseFailed === true,
+        },
   );
 }
 
@@ -3406,7 +3409,7 @@ function MateRowView<T extends RosterCandidate>({
 function withProjectParts(
   sites: ProjectSitesInput | undefined,
   body: (tags: ReactNode) => ReactNode,
-  rowChange?: SitesChange,
+  rowChange?: SitesWork,
 ): ReactNode {
   return sites === undefined ? (
     body(undefined)

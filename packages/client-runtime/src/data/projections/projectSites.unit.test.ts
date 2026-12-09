@@ -3,8 +3,9 @@ import { expect, it } from "vite-plus/test";
 import type { GroupFlowStop } from "../../zerops/groupFlow.ts";
 import type { HqOperation } from "../../zerops/hq/client.ts";
 import type { HqJob } from "../../zerops/hq/environments.ts";
+import { PRODUCTION_FAILED } from "../../zerops/work/placeLine.ts";
 import type { PlaceLineRead } from "./place/placeLine.ts";
-import { applicationSites } from "./project/projectSites.ts";
+import { applicationSites, sitesBesideWork } from "./project/projectSites.ts";
 
 const AT = "2026-11-23T10:00:00.000Z";
 const MERGED = "2".repeat(40);
@@ -59,6 +60,7 @@ const mergeJob = (more: Partial<HqJob>): HqJob =>
 
 /** The places tag of an application whose places' projects are not read: only HQ's word speaks. */
 const sites = (input: {
+  readonly lines?: PlaceLineRead;
   readonly production?: GroupFlowStop;
   readonly stages?: ReadonlyArray<GroupFlowStop>;
   readonly jobs?: Readonly<Record<string, ReadonlyArray<HqJob>>>;
@@ -74,7 +76,7 @@ const sites = (input: {
           : { kind: "live", stop: input.production, line: "" },
       stages: input.stages ?? [],
     },
-    lines: NO_LINES,
+    lines: input.lines ?? NO_LINES,
     itemOf: () => undefined,
     buildingOf: () => input.building === true,
     jobsOf: (stopId) => input.jobs?.[stopId],
@@ -161,5 +163,33 @@ it("PJ300: A project's row's places tag leaves a merged change's Stage deploy to
     ownBuilding: undefined,
     otherFailed: undefined,
     noWork: "amber",
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | return work.releaseFailed ? (answer.besideRelease ?? answer) : answer; → return answer;
+it("PJ301: A project's row's places tag leaves Production's failed release to the row's own Work when HQ says that release carries it, and still says it beside a Work it does not carry; breaks: a project's only Mate's row says its change's failed release twice, in its line and in a Release failed tag", () => {
+  const failedProduction: PlaceLineRead = {
+    ...NO_LINES,
+    production: { label: "prod", state: "failed" },
+  };
+  // p2-red: Stage did not take change #7, and the release carrying it failed on Production.
+  const read = sites({
+    lines: failedProduction,
+    production: stop("prod", "Production"),
+    stages: [qa],
+    jobs: { qa: [mergeJob({ state: "failed", reason: "exit 1", endedAt: AT })] },
+  });
+  const beside = (number: number, releaseFailed: boolean) =>
+    sitesBesideWork(read, { number, title: TITLE, releaseFailed });
+  expect({
+    carried: beside(7, true),
+    notCarried: beside(7, false).tag?.word,
+    otherWork: beside(8, true).tag?.sentence.includes(TITLE),
+    noWork: sitesBesideWork(read, undefined).tag?.sentence.includes(TITLE),
+  }).toEqual({
+    carried: { tag: undefined, calm: true },
+    notCarried: PRODUCTION_FAILED,
+    otherWork: true,
+    noWork: true,
   });
 });

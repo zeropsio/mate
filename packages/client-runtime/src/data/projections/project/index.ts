@@ -40,7 +40,14 @@ import {
 } from "./projectRelease.ts";
 
 export type { ProjectListRead, ProjectOffersRead, ProjectReleaseRead, ProjectSitesRead };
-export type { SitesAnswer, SitesChange, SitesLine, SitesTag, SitesTone } from "./projectSites.ts";
+export type {
+  SitesAnswer,
+  SitesChange,
+  SitesLine,
+  SitesTag,
+  SitesTone,
+  SitesWork,
+} from "./projectSites.ts";
 
 /** Which applications the reader reaches and what each is called (`project.list`, `project.name`). */
 export const projectList: Projection<string, ProjectListRead> = listOfProjects;

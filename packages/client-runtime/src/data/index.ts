@@ -178,7 +178,7 @@ export {
 } from "./projections/place/applicationPlaces.ts";
 // The place lines' and places tag's rules over a flow the caller holds (the design harness draws its fixtures by them), and a chip in one sentence.
 export { applicationPlaceFacts, chipWords } from "./projections/place/placeLine.ts";
-export { applicationSites } from "./projections/project/projectSites.ts";
+export { applicationSites, sitesBesideWork } from "./projections/project/projectSites.ts";
 // An application's address list over the Mate facts its hook holds: the Browser, the pill, the
 // panel and the Draft pane read it (`useAppAddresses`).
 export {

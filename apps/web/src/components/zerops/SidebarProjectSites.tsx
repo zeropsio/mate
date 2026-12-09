@@ -8,8 +8,8 @@ import type { ReactNode } from "react";
 
 import type {
   ProjectSitesRead,
-  SitesChange,
   SitesTone,
+  SitesWork,
 } from "@t3tools/client-runtime/data/projections/project";
 
 import { Badge } from "../ui/badge";
@@ -30,7 +30,7 @@ export interface ProjectSitesInput {
 export function ProjectSites(
   props: ProjectSitesInput & {
     /** The change its row's own Work says (`MateRow`'s line): the tag leaves that change to it. */
-    readonly rowChange?: SitesChange | undefined;
+    readonly rowChange?: SitesWork | undefined;
     readonly children: (parts: { readonly tag: ReactNode }) => ReactNode;
   },
 ): ReactNode {

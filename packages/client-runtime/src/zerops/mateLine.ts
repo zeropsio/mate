@@ -11,6 +11,8 @@ export type MateLineStanding = Pick<WorkStep, "word" | "tone"> & {
   readonly stop?: WorkStop | null | undefined;
   readonly asks: boolean;
   readonly reportedFailure?: true;
+  /** HQ's Work row says the release carrying it failed (its `failed` holds `release`). */
+  readonly releaseFailed?: true;
 };
 
 /** The row and dot speak about the same Work key selected by HQ. */
@@ -63,6 +65,7 @@ export function currentWorkLine(
     readyDraft,
     asks: row.ask !== null,
     ...(tone === "failed" && work.failed.length > 0 ? { reportedFailure: true } : {}),
+    ...(work.failed.includes("release") ? { releaseFailed: true } : {}),
   } satisfies MateLineStanding & { readonly phase: string; readonly readyDraft: true | undefined };
 }
 
