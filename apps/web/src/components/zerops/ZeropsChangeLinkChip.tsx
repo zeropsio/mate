@@ -19,11 +19,7 @@
  * application, repository and number are in it — and takes its word from the
  * flow, or from HQ for one the flow does not carry (`useLinkedChange`).
  */
-import {
-  workChangeTone,
-  flowStandingLine,
-  type FlowPullRequest,
-} from "@t3tools/client-runtime/zerops";
+import { flowStandingLine, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import { parseChangeUrl } from "@t3tools/shared/hqChanges";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
@@ -126,10 +122,7 @@ export function ZeropsChangeLinkChip({
   const work = row?.step.state;
   const kind =
     work === "merged" || work === "live" ? "landed" : work === "ended" ? "closed" : "open";
-  const state =
-    row?.words === undefined
-      ? undefined
-      : { word: row.words, tone: workChangeTone(row.step), kind };
+  const state = row?.words === undefined ? undefined : { word: row.words, tone: row.ink, kind };
   const landedSince =
     pull?.merged === true &&
     writtenAt !== null &&

@@ -4,13 +4,12 @@ import {
   type AppWorkRow,
   type ReleaseStanding,
 } from "@t3tools/client-runtime/data";
-import { workRungTone, type WorkRungTone } from "@t3tools/client-runtime/zerops/work/workLadder";
+import type { WorkRungTone } from "@t3tools/client-runtime/zerops/work/workLadder";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   changeNextWords,
   changeWorkStatus,
   flowStandingLine,
-  flowWorkStep,
   type ChangePlacement,
   type ChangeStandingLine,
   type ChangeStatus,
@@ -73,7 +72,7 @@ export interface BoardChangeRow {
   readonly button: ChangeStandingLine["button"];
   /**
    * Where its Work stands: an open Draft as its card stands it (its mark's rung),
-   * a merged change as its step does (`workRungTone`): failed, the reader's turn, busy, or quiet.
+   * a merged change as its card stands its step (`stepInks`): failed, the reader's turn, busy, or quiet.
    */
   readonly tone: WorkRungTone;
 }
@@ -240,6 +239,18 @@ export function overviewSections(input: {
     const key = changeWorkKey(pull.repository, pull.number);
     const work = withWorkBuilds(pull.work, input.workRows?.get(key));
     const ask = input.workAsks?.get(key);
+    const status = changeWorkStatus(
+      {
+        repo: pull.repository,
+        number: pull.number,
+        title: pull.title,
+        state: "merged",
+        standing: pull.standing,
+        work,
+      },
+      unnamedStandingReader,
+      { ladder: input.ladder },
+    );
     return [
       {
         pull,
@@ -248,21 +259,10 @@ export function overviewSections(input: {
         holder: { kind: "nobody" } as const,
         who: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
         numberLabel: `#${pull.number}`,
-        status: changeWorkStatus(
-          {
-            repo: pull.repository,
-            number: pull.number,
-            title: pull.title,
-            state: "merged",
-            standing: pull.standing,
-            work,
-          },
-          unnamedStandingReader,
-          { ladder: input.ladder },
-        ),
+        status,
         next: undefined,
         button: undefined,
-        tone: workRungTone(flowWorkStep({ ...pull, work })),
+        tone: status.rung,
         ...(ask === undefined ? {} : { need: ask.kind }),
         release,
       },

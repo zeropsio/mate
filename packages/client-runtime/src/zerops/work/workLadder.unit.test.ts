@@ -2,14 +2,14 @@ import { expect, it } from "vite-plus/test";
 
 import { STOP_WORDS } from "../phaseWords.ts";
 import { currentWorkLine, mateDot } from "../mateLine.ts";
-import { workChangeTone } from "../mateNextStep.ts";
-import { workLine, workRungTone } from "./workLadder.ts";
+import { stepInks } from "./workCard.ts";
+import { workLine } from "./workLadder.ts";
 import { workStep } from "./workStep.ts";
 
 const reader = { mateName: "Wren", person: () => undefined };
 const at = "2026-12-03T08:00:00Z";
 
-// witness: packages/client-runtime/src/zerops/work/workLadder.ts | if (row.cell === "C8" || row.cell === "M14b") return "failed"; → if (row.cell === "C8" || row.cell === "C13" || row.cell === "M14b") return "failed";
+// witness: packages/client-runtime/src/zerops/work/workLadder.ts |   if (standing.waits) return "your-turn"; →   if (standing.waits) return "failed";
 it("WSA160: A change a disconnected GitHub blocks waits on the reader HQ asks to reconnect on the menu, the pill, the Board and compact change rows alike, and on nobody else, never failed; breaks: the Board paints it red while the menu and the pill say it waits on you", () => {
   const key = "c:web:25";
   const standing = {
@@ -31,16 +31,14 @@ it("WSA160: A change a disconnected GitHub blocks waits on the reader HQ asks to
   const asked = workStep({ ...row, ask: reconnect }, reader);
   expect(asked).toMatchObject({ cell: "C13", waits: true });
   expect(asked.tone).not.toBe("failed");
-  expect(workRungTone(asked)).toBe("your-turn");
-  expect(workChangeTone(asked)).toBe("attention");
+  expect(stepInks(asked)).toEqual({ ink: "attention", rung: "your-turn" });
   expect(mateDot(currentWorkLine({ work: nav }, [], { [key]: reconnect }), false)).toBe(
     "attention",
   );
 
   const unasked = workStep({ ...row, ask: null }, reader);
   expect(unasked).toMatchObject({ cell: "C13", waits: false });
-  expect(workRungTone(unasked)).toBe("quiet");
-  expect(workChangeTone(unasked)).toBe("off");
+  expect(stepInks(unasked)).toEqual({ ink: "off", rung: "quiet" });
   expect(mateDot(currentWorkLine({ work: nav }, [], {}), false)).toBeUndefined();
 });
 

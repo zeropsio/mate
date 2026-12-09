@@ -16,19 +16,6 @@ const rungOrder = Object.keys(rungNames) as ReadonlyArray<keyof typeof rungNames
 export type WorkRungTone = WorkStep["tone"] | "your-turn" | "unknown";
 
 /**
- * The signal for Work's current position, also used in compact change summaries. A change GitHub's
- * lost connection blocks (C13) failed nothing: it waits on whoever HQ asks to reconnect, as the
- * menu and the pill read the same step.
- */
-export function workRungTone(row: WorkStep): WorkRungTone {
-  if (row.cell === "unknown" || row.cell === "L3" || row.cell === "M10" || row.cell === "M16")
-    return "unknown";
-  if (row.tone !== "quiet") return row.tone;
-  if (row.cell === "C8" || row.cell === "M14b") return "failed";
-  return row.waits ? "your-turn" : "quiet";
-}
-
-/**
  * The rung ink of a work as its card stands it (`cardStanding`, a Draft's mark): failed only where
  * its card stands failed, the reader's turn where its step is theirs, busy while work runs at its
  * stop, else quiet. A row that stands a Draft beside its card reads this, never its step's rung.

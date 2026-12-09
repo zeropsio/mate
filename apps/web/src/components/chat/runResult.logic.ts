@@ -22,10 +22,10 @@
  * facts from outside it, each undefined while unread — a row stays as the run
  * left it until its fact is known.
  */
+import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import {
   changeStandingLine,
   type ChangeStandingLine,
-  workChangeTone,
   type ChangePlacement,
   type ChangeStatus,
   type StandingReader,
@@ -575,7 +575,7 @@ const CHANGE_RESULT_TONES = {
   attention: "failed",
   failed: "failed",
   off: "muted",
-} as const satisfies Record<ReturnType<typeof workChangeTone>, ResultTone>;
+} as const satisfies Record<ServiceStatusToneId, ResultTone>;
 
 /** The change row as HQ reads it for this conversation's reader. */
 export function chatStandingRow(
@@ -590,7 +590,7 @@ export function chatStandingRow(
   const { live, ...facts } = change;
   const line = changeStandingLine({ ...facts, liveTag: live?.tag }, reader, placement);
   if (line === undefined) return null;
-  const { step, status, number, title, button, repository, askToMerge } = line;
+  const { step, ink, status, number, title, button, repository, askToMerge } = line;
   const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button);
   const review = status.press === "Review";
   // Ended, a change keeps its box: its line says where it went; nothing is left to press.
@@ -599,12 +599,7 @@ export function chatStandingRow(
     key: `change:${turnChangeKey(line)}`,
     group: step.waits ? "waiting" : "running",
     mark: "change",
-    tone:
-      status.kind === "failed"
-        ? "failed"
-        : step.waits
-          ? "asks"
-          : CHANGE_RESULT_TONES[workChangeTone(step)],
+    tone: status.kind === "failed" ? "failed" : step.waits ? "asks" : CHANGE_RESULT_TONES[ink],
     title: `${title} #${number}`,
     change: {
       numberLabel: `#${number}`,

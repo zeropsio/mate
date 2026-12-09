@@ -8,6 +8,7 @@
  * HQ's record (`changeWorkProcess`, `changeWork.ts`).
  */
 import type { HqChange, HqChangeNext, HqChangePress } from "@t3tools/shared/hqChanges";
+import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import type { HqWork, HqWorkAsk, HqWorkReach } from "@t3tools/shared/hqWork";
 
 import type { PressContext } from "../applicationLadder.ts";
@@ -32,7 +33,7 @@ import {
   workWordWithoutTurn,
 } from "../phaseWords.ts";
 import { BUILD_PHASE_WORDS } from "../buildWords.ts";
-import { workLiveStop } from "./workLadder.ts";
+import { standingRungTone, workLiveStop, type WorkRungTone } from "./workLadder.ts";
 import {
   type ProcessAccept,
   type ProcessCheckPart,
@@ -222,6 +223,31 @@ export function stepStanding(step: ProcessWorkStep): WorkStanding {
     pulse: step.tone === "busy",
     waits: step.waits,
   });
+}
+
+/**
+ * A step's inks as its card stands it (`stepStanding`), for rows that draw a change beside its
+ * card. A compact row's ink (a git row, a chip, a project card's change line): failed or the
+ * reader's turn in amber, busy while work runs at its stop, ok once merged. A ladder row's rung
+ * (`standingRungTone`). A step with no stop (ended, not read) has no standing: off, rung unknown.
+ */
+export function stepInks(step: WorkStep): {
+  readonly ink: ServiceStatusToneId;
+  readonly rung: WorkRungTone;
+} {
+  const { state } = step;
+  if (state !== "making" && state !== "checked" && state !== "merged" && state !== "live")
+    return { ink: "off", rung: "unknown" };
+  const card = stepStanding({ ...step, state });
+  const ink =
+    card.tone === "failed" || card.waits
+      ? "attention"
+      : card.pulse
+        ? "busy"
+        : card.stop >= 3
+          ? "ok"
+          : "off";
+  return { ink, rung: standingRungTone(card) };
 }
 
 /**

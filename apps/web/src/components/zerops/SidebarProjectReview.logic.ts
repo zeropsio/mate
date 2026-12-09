@@ -18,7 +18,6 @@ import {
   type ChangePlacement,
   type ChangeStatus,
   changeReference,
-  workChangeTone,
 } from "@t3tools/client-runtime/zerops";
 import { workNeedWord, type WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
@@ -145,7 +144,7 @@ export function mateStandingRows(
       reader.relatedChange?.(change.repo, number)?.title ??
       changes.find((other) => other.repo === change.repo && other.number === number)?.title;
     const viewBase = row.basePresses?.find((press) => press.kind === "view-base");
-    const inked = workChangeTone(step);
+    const inked = row.ink;
     const line: MateStandingLine = {
       repository: change.repo,
       number: change.number,

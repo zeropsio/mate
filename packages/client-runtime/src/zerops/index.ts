@@ -192,7 +192,6 @@ export {
   type VaultServiceKind,
 } from "./serviceTypeWords.ts";
 export {
-  workChangeTone,
   changeNextWords,
   changeNoticeWords,
   changeStandingLine,

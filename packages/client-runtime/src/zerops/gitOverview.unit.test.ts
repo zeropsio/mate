@@ -12,7 +12,7 @@ import { flowStandingLine } from "./mateNextStep.ts";
 import { standingLiterals } from "./standingLiterals.ts";
 import { codeStanding, type CodeStanding } from "./codeStanding.ts";
 
-const pull = (repository: string, number: number, conflict = false): FlowPullRequest => ({
+const pull = (repository: string, number: number, failed = false): FlowPullRequest => ({
   repository,
   number,
   title: "Change",
@@ -26,7 +26,7 @@ const pull = (repository: string, number: number, conflict = false): FlowPullReq
   baseBranch: "main",
   line: "",
   updatedAt: `2026-11-2${number}T00:00:00Z`,
-  ...(conflict ? standingLiterals.conflictAuthor : standingLiterals.mergeableAuthor),
+  ...(failed ? standingLiterals.rebuildFailedAuthor : standingLiterals.mergeableAuthor),
 });
 const repo = (name: string) => ({ name, updatedAt: "2026-11-20T00:00:00Z" });
 const standingOf = (id: string): CodeStanding =>
@@ -148,8 +148,8 @@ it("ZV183: The Git overview lists each project once with its code repositories a
   ]).toEqual([7, 5, 3, 4]);
 });
 
-// witness: packages/client-runtime/src/zerops/gitOverview.ts | open.some(({ standing }) => workChangeTone(standing?.step) === tone) → workChangeTone(open[0]?.standing?.step) === tone
-it("ZV184: A repository's open changes are said as their count, each status with how many hold it, and the tone of the worst of them, and nothing where none is open; breaks: a repository with a conflicting change among ready ones reads as calm as one ready to merge", () => {
+// witness: packages/client-runtime/src/zerops/gitOverview.ts | open.some(({ standing }) => (standing?.ink ?? "off") === tone) → (open[0]?.standing?.ink ?? "off") === tone
+it("ZV184: A repository's open changes are said as their count, each status with how many hold it, and the tone of the worst of them, and nothing where none is open; breaks: a repository with a failed change among ready ones reads as calm as one ready to merge", () => {
   const row = (change: FlowPullRequest) => ({
     pull: change,
     line: "",
@@ -173,7 +173,7 @@ it("ZV184: A repository's open changes are said as their count, each status with
     gitChangesStatus([row(pull("app", 3)), row(pull("app", 2)), row(pull("app", 1, true))]),
   ).toEqual({
     open: 3,
-    words: "2 ready to merge, 1 clashes with main",
+    words: "2 ready to merge, 1 no longer builds on main",
     tone: "attention",
   });
 });

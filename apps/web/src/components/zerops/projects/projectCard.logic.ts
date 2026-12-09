@@ -9,12 +9,12 @@ import { mergedWorkPlace } from "@t3tools/client-runtime/data";
  *
  * Pure: no React, no clock of its own.
  */
+import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import {
   addressComing,
   type AppAddress,
   flowStandingLine,
   flowWorkStep,
-  workChangeTone,
   mateStartQuestion,
   type ChangeStandingLine,
   type FlowPullRequest,
@@ -654,7 +654,7 @@ export interface CardChange {
    */
   readonly words: string;
   /** Its words' tone: the change state's for an open one; quiet for a merged one. */
-  readonly tone: ReturnType<typeof workChangeTone>;
+  readonly tone: ServiceStatusToneId;
   /** When it last moved: updated while open, merged once landed. */
   readonly at: string | undefined;
   /** Where a merged one went, which its `words` say (`mergedChangeWords`). */
@@ -707,7 +707,7 @@ export function cardChanges(input: {
         pull,
         open: true,
         words: setup ? setupChangeWords(undefined) : (standing?.words ?? "Open"),
-        tone: workChangeTone(standing?.step),
+        tone: standing?.ink ?? "off",
         at: pull.updatedAt,
         ...(setup ? { setup: true as const } : {}),
         standing,

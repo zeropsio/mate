@@ -50,7 +50,7 @@ import { leaseMayBeOf, repoOfUrl } from "@t3tools/shared/hqChanges";
 import type { GroupEnvironment } from "./groupEnvironments.ts";
 import { isPoolOrSandboxServiceType } from "./infrastructureType.ts";
 import type { Known } from "./knowledge/index.ts";
-import { flowStandingLine, workChangeTone, type ChangeStandingLine } from "./mateNextStep.ts";
+import { flowStandingLine, type ChangeStandingLine } from "./mateNextStep.ts";
 import { branchLabel } from "./mateIdentity.ts";
 import type { FlowPullRequest } from "./projectFlow.ts";
 import { poolPairsIn, servicePairs, type PoolPair } from "./servicePairs.ts";
@@ -367,7 +367,7 @@ function gitVerdict(input: {
       const { row } = input;
       if (row?.words === undefined) return undefined;
       return {
-        tone: workChangeTone(row.step),
+        tone: row.ink,
         text: row.words,
         ask:
           row.step.cell === "C8" && row.step.waits

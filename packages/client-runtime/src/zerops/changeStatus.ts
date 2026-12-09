@@ -8,6 +8,7 @@ import type { HqDeliveryEnvironment } from "./hq/environments.ts";
 import { changeWorkStep, MERGEABLE_CELLS, type WorkStep } from "./work/workStep.ts";
 import { CHECKING_WORD } from "./phaseWords.ts";
 import { changeWorkTitle } from "./work/workTitle.ts";
+import { stepInks } from "./work/workCard.ts";
 import { changeOnStage } from "./stageMarks.ts";
 import { standingFacts, type StandingFacts } from "./standingTable.ts";
 
@@ -328,6 +329,15 @@ export function changeWorkStatus(
   change: ChangeFacts,
   reader: StandingReader = unnamedStandingReader,
   placement: ChangePlacement = {},
+): ChangeStatus & { readonly step: WorkStep } & ReturnType<typeof stepInks> {
+  const status = workStatus(change, reader, placement);
+  return { ...status, ...stepInks(status.step) };
+}
+
+function workStatus(
+  change: ChangeFacts,
+  reader: StandingReader,
+  placement: ChangePlacement,
 ): ChangeStatus & { readonly step: WorkStep } {
   const title = changeWorkTitle(change);
   const facts = standingFacts(change);

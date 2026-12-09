@@ -4,6 +4,7 @@
  * @module mateNextStep
  */
 
+import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import type { OrchestrationThreadShell } from "@t3tools/contracts";
 import {
   isActiveChange,
@@ -13,7 +14,6 @@ import {
 } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import { blockingHolds, changeReference } from "./baseNote.ts";
 import { failureWords } from "./buildWords.ts";
@@ -47,7 +47,7 @@ import {
   type StandingFacts,
 } from "./standingTable.ts";
 import { changeWorkStep, type WorkStep } from "./work/workStep.ts";
-import { workRungTone } from "./work/workLadder.ts";
+import type { WorkRungTone } from "./work/workLadder.ts";
 
 type GitHubLink = Pick<HqPullRequest, "number" | "url">;
 type StandingDetail = string | { readonly github: GitHubLink; readonly after?: string };
@@ -101,6 +101,9 @@ export interface ChangeStandingLine extends StandingFacts {
   readonly title: string;
   readonly status: ChangeStatus;
   readonly step: WorkStep;
+  /** Its ink on a compact row and its rung on a ladder row, as its card stands its step (`stepInks`). */
+  readonly ink: ServiceStatusToneId;
+  readonly rung: WorkRungTone;
   /** Named review instructions and the button's pinned-change context. */
   readonly review: StandingSheetWords | undefined;
   readonly draftLabel: "Draft" | undefined;
@@ -276,7 +279,7 @@ export function changeStandingLine(
 ): ChangeStandingLine | undefined {
   const row = standingFacts(change);
   if (row === undefined) return undefined;
-  const { step, ...status } = changeWorkStatus(change, reader, placement);
+  const { step, ink, rung, ...status } = changeWorkStatus(change, reader, placement);
   const standing = change.standing;
   const title =
     status.place === "preview" && status.build !== undefined
@@ -315,6 +318,8 @@ export function changeStandingLine(
     title,
     status,
     step,
+    ink,
+    rung,
     review: words,
     draftLabel: readerWords.draftLabel,
     words: said,
@@ -326,16 +331,6 @@ export function changeStandingLine(
     move: move === undefined ? undefined : changePressWords(move, reader).label,
     people,
   };
-}
-
-/** The ink used for Work standing on compact change rows: failed or waiting on the reader, amber. */
-export function workChangeTone(step: WorkStep | undefined): ServiceStatusToneId {
-  if (step === undefined) return "off";
-  const tone = workRungTone(step);
-  if (tone === "failed" || tone === "your-turn") return "attention";
-  if (tone === "busy") return "busy";
-  if (step.state === "merged" || step.state === "live") return "ok";
-  return "off";
 }
 
 export function mateStartQuestion(

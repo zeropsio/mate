@@ -3,7 +3,6 @@
  */
 import {
   GIT_UNREADABLE_LINE,
-  workChangeTone,
   type ChangeStandingLine,
   type FlowPullRequest,
   type GitBlock,
@@ -154,7 +153,7 @@ function openRow(
     kind: "change",
     pull,
     state: row?.words ?? "",
-    tone: workChangeTone(row?.step),
+    tone: row?.ink ?? "off",
     open: true,
     at: pull.updatedAt,
   };
