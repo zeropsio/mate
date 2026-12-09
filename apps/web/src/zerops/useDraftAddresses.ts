@@ -31,9 +31,14 @@ export type DraftAddressLink =
   | {
       readonly kind: "unavailable";
       readonly address?: AppAddress;
+      readonly change?: undefined;
+    }
+  | {
+      readonly kind: "unavailable";
+      readonly address?: AppAddress;
       /** A change it served, which its token still names and opens. */
-      readonly change?: DraftAddressChange;
-      readonly open?: (from: HTMLElement) => void;
+      readonly change: DraftAddressChange;
+      readonly open: (from: HTMLElement) => void;
     };
 
 export type DraftAddressResolver = (url: string) => DraftAddressLink | null;

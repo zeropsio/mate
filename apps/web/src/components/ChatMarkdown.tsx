@@ -2588,16 +2588,14 @@ const CHAT_MARKDOWN_COMPONENTS = {
       : null;
     // A link to the conversation's own Draft is its change's token, never the Draft's host; a
     // copy keeps the address as written.
-    const drafted = addressLink?.change;
-    if (drafted !== undefined) {
-      const open = addressLink?.kind === "live" ? () => addressLink.open() : addressLink?.open;
+    if (addressLink?.change !== undefined) {
+      const { change: drafted, open } = addressLink;
       return (
         <ChangeToken
           appId={drafted.groupId}
           data-markdown-copy={href}
-          disabled={open === undefined}
           number={drafted.number}
-          onClick={(press) => open?.(press.currentTarget)}
+          onClick={(press) => open(press.currentTarget)}
           repo={drafted.repository}
         />
       );
