@@ -27,6 +27,7 @@ const row = (
   noAddress: undefined,
   git: undefined,
   page: undefined,
+  projectId: undefined,
   action: undefined,
   ...fields,
 });

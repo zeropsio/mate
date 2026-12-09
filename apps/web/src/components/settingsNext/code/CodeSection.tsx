@@ -18,7 +18,7 @@ import { Atom } from "effect/reactivity";
 import { ChevronRightIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
@@ -41,6 +41,7 @@ import { useMateNames } from "~/zerops/projectFlows";
 
 import type { RepositoryQuery } from "../settingsNext.logic";
 import { RepositoryPageLink } from "../SettingsSubPage";
+import { RepositoryWords } from "./RepositoryWords";
 import { codeRowLine, codeRowOpens, codeRepositories } from "./code.logic";
 import { SettingsRepositoryPage } from "./SettingsRepositoryPage";
 
@@ -236,14 +237,17 @@ function CodeRow({
     changes: opens.changes,
     readersLine,
   });
+  const words = (
+    <RepositoryWords destination={line?.destination} href={line?.destinationHref} text={text} />
+  );
   return (
-    <li>
+    <li className="relative">
       <Row
         line={
           text === "" ? undefined : tone === undefined ? (
-            text
+            words
           ) : (
-            <StatusMark state={{ word: text, tone }} />
+            <StatusMark state={{ word: words, tone }} />
           )
         }
         lineWraps
@@ -257,12 +261,16 @@ function CodeRow({
             <ChevronRightIcon aria-hidden="true" className="size-4" />
           </>
         }
-        pressable
-        render={<RepositoryPageLink groupId={groupId} query={opens.query} repo={entry.name} />}
         title={
-          <Text render={<span />} variant="code">
-            <MiddleTruncate value={entry.name} />
-          </Text>
+          <InlineButton
+            className="min-w-0 max-w-full after:absolute after:inset-0"
+            render={<RepositoryPageLink groupId={groupId} query={opens.query} repo={entry.name} />}
+            tone="plain"
+          >
+            <Text render={<span />} variant="code">
+              <MiddleTruncate value={entry.name} />
+            </Text>
+          </InlineButton>
         }
       />
     </li>

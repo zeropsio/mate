@@ -6,6 +6,7 @@ import type { GitBrowseView as GitBrowseState } from "@t3tools/client-runtime/da
 import type { GitHome, GitHomeAbout } from "@t3tools/shared/hqGitBrowse/home";
 import type { ReactNode } from "react";
 import {
+  ArrowUpRightIcon,
   Code2Icon,
   FolderGit2Icon,
   GitCompareArrowsIcon,
@@ -140,6 +141,7 @@ export function GitRepoHeading({
   repo,
   actions,
   where,
+  whereHref,
   trail,
 }: {
   readonly appId: string;
@@ -147,6 +149,8 @@ export function GitRepoHeading({
   readonly repo: string;
   readonly actions?: ReactNode;
   readonly where?: string | undefined;
+  /** Where's own page on its host (the GitHub repository), opened beside Mate. */
+  readonly whereHref?: string | undefined;
   /** The way back where the page stands in another column (Settings › Code); else Git's trail. */
   readonly trail?: ReactNode;
 }) {
@@ -163,7 +167,14 @@ export function GitRepoHeading({
         repo === "group" || where !== undefined ? (
           <span className="flex flex-wrap items-center gap-2">
             {repo === "group" ? <Badge>Setup</Badge> : null}
-            {where === undefined ? null : <Badge>{where}</Badge>}
+            {where === undefined ? null : whereHref === undefined ? (
+              <Badge>{where}</Badge>
+            ) : (
+              <Badge render={<a href={whereHref} rel="noreferrer" target="_blank" />}>
+                {where}
+                <ArrowUpRightIcon aria-hidden="true" />
+              </Badge>
+            )}
           </span>
         ) : undefined
       }
@@ -284,6 +295,7 @@ export function GitRepoFrame({
   openChanges,
   banner,
   where,
+  whereHref,
   children,
   onPick,
   onTab,
@@ -301,6 +313,7 @@ export function GitRepoFrame({
   readonly openChanges: number | undefined;
   readonly banner?: ReactNode;
   readonly where?: string | undefined;
+  readonly whereHref?: string | undefined;
   readonly children: ReactNode;
   readonly onPick: (rev: string) => void;
   readonly onTab: (view: GitView) => void;
@@ -321,6 +334,7 @@ export function GitRepoFrame({
             project={project}
             repo={repo}
             where={where}
+            whereHref={whereHref}
             trail={trail}
             actions={
               <div className="flex max-w-36 flex-wrap items-center justify-end gap-2 sm:max-w-none">

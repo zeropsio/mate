@@ -32,7 +32,7 @@ import { usePlaceResources } from "~/zerops/usePlaceResources";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 
 import { PlacePageLink } from "../SettingsSubPage";
-import { SettingsPlatformLink } from "../SettingsPlatformLink";
+import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
 import { vaultCount } from "../values/values.logic";
 import { PlaceServiceList } from "./PlaceServiceList";
 import { bandServiceRows, placeRowOf, type BandServiceRow } from "./places.logic";
@@ -230,7 +230,7 @@ export function PlacePageView({
           {row.state === undefined ? null : <StatePill state={row.state} />}
           {platformHref === undefined ? null : (
             <span className="ms-auto flex shrink-0 items-center">
-              <SettingsPlatformLink href={platformHref} />
+              <PlatformLink href={platformHref} />
             </span>
           )}
         </div>

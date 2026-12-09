@@ -20,6 +20,7 @@ const row = (fields: Partial<PlaceRowRead>): PlaceRowRead => ({
   noAddress: undefined,
   git: undefined,
   page: "production",
+  projectId: undefined,
   action: undefined,
   ...fields,
 });

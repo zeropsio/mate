@@ -16,6 +16,7 @@ const site = (host: string, ownDomain = false) => ({
 const place = (fields: Partial<PlaceRowFacts>): PlaceRowFacts => ({
   environmentId: "env",
   key: "project",
+  projectId: undefined,
   name: "Production",
   chip: { label: "prod", state: "ok" },
   since: "2026-12-02T10:12:00Z",
@@ -40,6 +41,18 @@ const facts = (fields: Partial<PlaceRowsFacts>): PlaceRowsFacts => ({
 
 const rowOf = (read: ReturnType<typeof placeRowsOf>, kind: "stage" | "production") =>
   read.rows.find((row) => row.kind === kind);
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | projectId: facts.projectId, → projectId: undefined,
+it("PJ+1: A Stage's or Production's row names its project on Zerops where the reader reads it there, so the row opens it on Platform; breaks: Settings gives no way from a place to its project on Zerops", () => {
+  const read = placeRowsOf(
+    facts({
+      production: { kind: "place", place: place({ projectId: "prodProject" }) },
+      stages: [place({ environmentId: "stage", name: "Stage", projectId: undefined })],
+    }),
+  );
+  expect(rowOf(read, "production")?.projectId).toBe("prodProject");
+  expect(rowOf(read, "stage")?.projectId).toBeUndefined();
+});
 
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | const version = production ? facts.served : undefined; → const version = facts.served;
 it("PJ309: A running Stage's row names the merged change it runs, never its commit; breaks: a Stage reads as its commit hash", () => {

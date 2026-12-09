@@ -18,7 +18,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { couldntRead, hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import type { GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
-import { githubName, hostWords } from "@t3tools/client-runtime/zerops/repoState";
+import { githubName, hostWords, remoteDestination } from "@t3tools/client-runtime/zerops/repoState";
 
 /** The remote or followed repository's host and path, if HQ has named one. */
 export function repositoryWhere(facts: GitRepositoryFacts | undefined): string | undefined {
@@ -29,6 +29,12 @@ export function repositoryWhere(facts: GitRepositoryFacts | undefined): string |
     githubName(address) ??
     new URL(address).pathname.replace(/^\/+|\/+$/gu, "").replace(/\.git$/u, "");
   return `${facts.remote == null ? "Follows " : ""}${hostWords(address)} ${path}`;
+}
+
+/** The page of the remote or followed repository on its host, where HQ has named one. */
+export function repositoryHref(facts: GitRepositoryFacts | undefined): string | undefined {
+  const address = facts?.remote?.url ?? facts?.follows;
+  return address === undefined ? undefined : remoteDestination(address).href;
 }
 
 /** One application, as the page asks about it. */

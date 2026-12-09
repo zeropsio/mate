@@ -27,7 +27,7 @@ function remoteLabel(url: string): string {
 }
 
 /** Where a remote goes, as a row names it: `acme/tea-shop` on GitHub, else its whole address. */
-function remoteDestination(url: string): { readonly label: string; readonly href: string } {
+export function remoteDestination(url: string): { readonly label: string; readonly href: string } {
   const name = githubName(url);
   const label = name ?? remoteLabel(url);
   return {

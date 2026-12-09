@@ -95,6 +95,8 @@ export interface PlaceRowRead {
   readonly git: { readonly branch: string; readonly line: string } | undefined;
   /** The key of its page (`placeAnswers`): Mate runs it and the reader reaches it. */
   readonly page: string | undefined;
+  /** Its project on Zerops, where the reader reads it there: the row's way to Platform. */
+  readonly projectId: string | undefined;
   readonly action: PlaceRowAction | undefined;
 }
 
@@ -155,6 +157,8 @@ export interface PlaceRowFacts {
   readonly environmentId: string;
   /** Its page's key (`placeAnswers`); none where HQ has not told it. */
   readonly key: string | undefined;
+  /** Its project on Zerops, where the reader reads it there; none on a Git Stage. */
+  readonly projectId: string | undefined;
   /** Its name under the application (`placeLine`). */
   readonly name: string;
   /** Its chip (`placeLine`); `undefined` while it is read. */
@@ -287,6 +291,7 @@ function placeRow(facts: PlaceRowFacts, kind: "stage" | "production"): PlaceRowR
         ? undefined
         : { branch: facts.chip.git.version ?? "", line: facts.chip.git.line },
     page: facts.key,
+    projectId: facts.projectId,
     action: undefined,
   };
 }
@@ -324,6 +329,7 @@ function emptyRow(id: string, kind: PlaceRowRead["kind"]): PlaceRowRead {
     noAddress: undefined,
     git: undefined,
     page: undefined,
+    projectId: undefined,
     action: undefined,
   };
 }
@@ -479,6 +485,7 @@ export function placeRowsOfApplication(
     return {
       environmentId: stop.id,
       key: production ? answers.production?.key : answers.stages[stop.id]?.key,
+      projectId: projectOf(stop.id),
       name: facts?.name ?? stop.name,
       chip: production ? line.production : facts?.chip,
       since: facts?.since,

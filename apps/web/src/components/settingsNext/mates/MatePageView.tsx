@@ -23,6 +23,7 @@ import { Text } from "~/components/ui/text";
 import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
 import { DraftRow, DraftsTogether } from "~/components/zerops/primitives/DraftRow";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
+import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
 import { PreviewRow } from "~/components/zerops/primitives/PreviewRow";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 
@@ -90,6 +91,8 @@ export interface MatePageViewProps {
   /** The reader reads its conversation and may not write in it. */
   readonly readsConversation: boolean;
   readonly openConversation: (() => void) | undefined;
+  /** Its project on Zerops, where the reader's role reads it there. */
+  readonly platformHref?: string | undefined;
   /** The fix the reader may press, beside its cause; none where only another may. */
   readonly fix: MatePagePress | undefined;
   /** Who may fix it, where the reader may not. */
@@ -122,6 +125,7 @@ export function MatePageView(props: MatePageViewProps) {
       <PageHeader
         actions={
           <>
+            {props.platformHref === undefined ? null : <PlatformLink href={props.platformHref} />}
             <Button
               disabled={props.openConversation === undefined}
               onClick={props.openConversation}

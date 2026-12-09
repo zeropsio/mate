@@ -11,6 +11,7 @@ import {
 } from "@t3tools/client-runtime/data/projections/mate";
 import { mateCards } from "@t3tools/client-runtime/data/projections/work";
 import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
+import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -382,6 +383,7 @@ function ExistingMatePage({
   }
   return (
     <MatePageView
+      platformHref={platformAccess ? zeropsProjectUrl(projectId) : undefined}
       agents={
         automatedKey === undefined ? (
           <ZeropsAgentSettings

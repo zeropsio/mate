@@ -22,6 +22,8 @@ import { PersonAvatarStack } from "~/components/zerops/primitives/PersonAvatar";
 import { SpendBars } from "~/components/zerops/projects/ProjectSpend";
 import { cn } from "~/lib/utils";
 
+import { RepositoryWords } from "../code/RepositoryWords";
+
 export function OverviewStandInRow({ lead = false }: { readonly lead?: boolean }) {
   return (
     <Row
@@ -343,9 +345,24 @@ function CodeCard({ code }: { readonly code: RepositoryLinesRead | "unavailable"
             <Row
               line={
                 code.together !== undefined ? undefined : repo.tone === undefined ? (
-                  repo.line
+                  <RepositoryWords
+                    destination={repo.destination}
+                    href={repo.destinationHref}
+                    text={repo.line}
+                  />
                 ) : (
-                  <StatusMark state={{ word: repo.line, tone: repo.tone }} />
+                  <StatusMark
+                    state={{
+                      word: (
+                        <RepositoryWords
+                          destination={repo.destination}
+                          href={repo.destinationHref}
+                          text={repo.line}
+                        />
+                      ),
+                      tone: repo.tone,
+                    }}
+                  />
                 )
               }
               lineWraps

@@ -22,6 +22,8 @@ export interface RepositoryLineParts {
   readonly tone: RepositoryTone | undefined;
   /** Where its code goes, by name; none while it goes nowhere. */
   readonly destination: string | undefined;
+  /** The destination's own page (GitHub's repository page); none while it goes nowhere. */
+  readonly destinationHref: string | undefined;
   /** It goes somewhere and stopped going there. */
   readonly outOfSync: boolean;
   readonly text: string;
@@ -61,10 +63,12 @@ const FIX_WORDS: Readonly<Record<Exclude<RepoFix, null>, string>> = {
 /** A repository's state in a line's parts: Code's row and the Overview's card say the same. */
 export function repositoryLineOf(state: RepoState): RepositoryLineParts {
   const destination = state.destination?.label;
+  const destinationHref = state.destination?.href;
   const tone = state.tone === "warn" ? "warning" : state.tone === "bad" ? "danger" : undefined;
   return {
     tone,
     destination,
+    destinationHref,
     outOfSync: tone !== undefined && destination !== undefined,
     text:
       state.tone === "ok"

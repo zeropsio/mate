@@ -10,7 +10,7 @@ import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { FolderGit2Icon } from "lucide-react";
-import { repositoryWhere } from "./ZeropsGitPage.logic";
+import { repositoryHref, repositoryWhere } from "./ZeropsGitPage.logic";
 import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
 import { repositoryChanges, repositoryPage } from "./ZeropsRepositoryBrowser.logic";
@@ -168,6 +168,7 @@ export function ZeropsRepositoryBrowser({
         openChanges={changesAnswer.kind === "read" ? changesAnswer.open.length : undefined}
         banner={banner}
         where={repositoryWhere(repository?.facts)}
+        whereHref={repositoryHref(repository?.facts)}
         onPick={(next) => onNavigate({ rev: next })}
         onTab={(next) => onNavigate({ ...(rev === undefined ? {} : { rev }), view: next })}
       >

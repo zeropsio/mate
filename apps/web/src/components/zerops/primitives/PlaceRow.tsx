@@ -13,6 +13,9 @@ import { StatusMark } from "~/components/ui/status-mark";
 import { Text } from "~/components/ui/text";
 import { Version } from "~/components/ui/version";
 import { AddressLink } from "~/components/zerops/addresses/AddressLink";
+import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
+
+import { PlatformLink } from "./PlatformLink";
 
 /**
  * One place (Production, a Stage, Dev) in one grammar, the same on Overview and on Places: its
@@ -152,8 +155,15 @@ export function PlaceRow({
         }
         lineWraps
         meta={
-          door === undefined ? undefined : (
-            <ChevronRightIcon aria-hidden="true" className="size-4" />
+          row.projectId === undefined && door === undefined ? undefined : (
+            <>
+              {row.projectId === undefined ? null : (
+                <PlatformLink href={zeropsProjectUrl(row.projectId)} />
+              )}
+              {door === undefined ? null : (
+                <ChevronRightIcon aria-hidden="true" className="size-4" />
+              )}
+            </>
           )
         }
         size="sm"

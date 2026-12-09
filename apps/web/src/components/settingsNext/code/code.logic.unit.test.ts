@@ -54,7 +54,9 @@ it("PCO5: Every Code row leads to its repository in our Git, on Changes while th
   const container = await renderCode();
   try {
     const links = [
-      ...container.querySelectorAll<HTMLAnchorElement>('[data-zerops-surface="project-code"] li a'),
+      ...container.querySelectorAll<HTMLAnchorElement>(
+        '[data-zerops-surface="project-code"] li a:not([target="_blank"])',
+      ),
     ];
     expect(links.length).toBeGreaterThan(0);
     for (const link of links) {
@@ -69,19 +71,36 @@ it("PCO5: Every Code row leads to its repository in our Git, on Changes while th
 });
 
 // witness: apps/web/src/components/settingsNext/code/CodeSection.tsx | render={<RepositoryPageLink groupId={groupId} query={opens.query} repo={entry.name} />} → render={<span />}
-it("PCO7: The Code list draws no press outside a row: each repository row is the one press, opening its repository's page.", async () => {
+it("PCO7: The Code list draws no press outside a row: each repository row is one press opening its repository's page, beside only the link to where its code goes, which leaves Mate.", async () => {
   const container = await renderCode();
   try {
     const rows = [...container.querySelectorAll('[data-zerops-surface="project-code"] li')];
     // In sync, token refused, and kept in Mate: one row for each repository state.
     expect(rows.length).toBe(3);
     for (const row of rows) {
-      const presses = [...row.querySelectorAll("a, button")];
-      expect(presses.length).toBe(1);
-      expect(presses[0]?.tagName).toBe("A");
-      expect(row.children.length).toBe(1);
-      expect(row.firstElementChild).toBe(presses[0]);
+      const presses = [...row.querySelectorAll<HTMLElement>("a, button")];
+      const inside = presses.filter((press) => press.getAttribute("target") !== "_blank");
+      expect(inside.length).toBe(1);
+      expect(inside[0]?.tagName).toBe("A");
+      for (const out of presses.filter((press) => !inside.includes(press))) {
+        expect(out.tagName).toBe("A");
+      }
     }
+  } finally {
+    await unmountCode(container);
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/project/repositoryLines.ts | const destinationHref = state.destination?.href; → const destinationHref = undefined;
+it("PCO12: A Code row whose code also lives on GitHub links that repository's page there, opened beside Mate; breaks: from Code a person cannot reach the GitHub repository its code goes to.", async () => {
+  const container = await renderCode();
+  try {
+    const rows = [...container.querySelectorAll('[data-zerops-surface="project-code"] li')];
+    const synced = rows.find((row) => row.textContent?.includes("harbor-web"));
+    const out = synced?.querySelector<HTMLAnchorElement>('a[target="_blank"]');
+    expect(out?.href).toBe("https://github.com/acme/harbor-web");
+    const kept = rows.find((row) => row.textContent?.includes("Kept in Mate"));
+    expect(kept?.querySelector('a[target="_blank"]')).toBeNull();
   } finally {
     await unmountCode(container);
   }

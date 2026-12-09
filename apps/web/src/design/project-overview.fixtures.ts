@@ -71,6 +71,7 @@ const repo = (name: string, line: string, tone?: RepositoryLine["tone"]): Reposi
   text: line,
   tone,
   destination: undefined,
+  destinationHref: undefined,
   outOfSync: tone !== undefined,
   fix: undefined,
 });
