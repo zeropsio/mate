@@ -74,8 +74,9 @@ when the application has no Production; **Backlog** is a Board lane, never a lad
 place's work stands at one stop (`PLACE_STOP`): Draft at In progress, a change's preview at In
 review, main's preview and Stage at Merged, Production at Live.
 
-- A change keeps its number (**#N**) from its first Draft through In review, Merged and Live,
-  wherever one change is named: a row, a sheet, a card, a menu mark, a browser header. Backlog and
+- A change belongs to its application: its number (**#N**) is the application's, one sequence
+  across all its repositories, so #N alone names it, never a repository beside it. It keeps that
+  number from its first Draft through In review, Merged and Live, wherever one change is named: a row, a sheet, a card, a menu mark, a browser header. Backlog and
   a task without a change have none. Production runs a release, not one change: it names the
   release by its version and lists the #N of the changes it carries. The one rule is
   `showsWorkNumber`, and the one format `WORK_CARD_WORDS.number`, in `phaseWords.ts`. The number
