@@ -24,7 +24,7 @@ import * as Stream from "effect/Stream";
 
 import type { ProviderProbeSnapshot } from "../../spi/providerInstances.ts";
 import type { EngineChat } from "../engineOverview.ts";
-import { heldPreview, parseZcpStatus, type ZcpStatus } from "../zeropsSetupSteps.ts";
+import { heldRuns, parseZcpStatus, type ZcpStatus } from "../zeropsSetupSteps.ts";
 import { mateOverviewFeed } from "./mateOverviewFeed.ts";
 import { emptySummaryOutbox, summaryFrameOf } from "./summaryOutbox.ts";
 import { mateOperatorOf, mateOverviewOf } from "./zeropsHqOverview.ts";
@@ -226,6 +226,36 @@ it.effect(
             : undefined;
         expect(identity, scenario).toStrictEqual({ ...IDENTITY, engine, ...answer });
       }
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/hqOverview/mateOverviewFeed.ts | ...(previews ? { previews: { protocol: MATE_PREVIEWS_PROTOCOL } } : {}), → ...{ previews: { protocol: MATE_PREVIEWS_PROTOCOL } },
+it.effect(
+  "HO+2: The overview says the Mate builds previews at protocol 1 only while its zcp lists the previews capability, and says nothing of previews once it does not; breaks: HQ queues an Accept the Mate's zcp builds onto the old stage, or refuses every Accept of a Mate that builds previews",
+  () =>
+    Effect.gen(function* () {
+      const capable = yield* Ref.make(true);
+      const feed = yield* mateOverviewFeed({
+        environmentId: IDENTITY.environmentId,
+        serverVersion: IDENTITY.serverVersion,
+        chats: Effect.succeed({ threads: [], conversations: [] }),
+        engine: { protocol: 1 },
+        crew: { snapshot: () => Stream.empty },
+        agentAuth: { latest: Effect.succeed(NO_LOGINS), changes: Stream.empty },
+        agentLogin: { latest: Effect.succeed({}), changes: Stream.empty },
+        logins: { latest: Effect.succeed([]), changes: Stream.empty },
+        update: { current: Effect.undefined, changes: Stream.empty },
+        domainEvents: Stream.empty,
+        previews: Ref.get(capable),
+      });
+      const previewsSaid = Effect.map(
+        feed.report,
+        (report) => Option.getOrThrow(report).summary.identity.previews,
+      );
+      const listed = yield* previewsSaid;
+      yield* Ref.set(capable, false);
+      const unlisted = yield* previewsSaid;
+      expect({ listed, unlisted }).toStrictEqual({ listed: { protocol: 1 }, unlisted: undefined });
     }).pipe(Effect.scoped),
 );
 
@@ -963,28 +993,46 @@ it("HO40: HQ receives zcp's stand-up error when one was written, masked and cut 
   });
 });
 
-// witness: apps/server/src/zerops/zeropsSetupSteps.ts | status?.preview ?? held; → status?.preview;
-it("HO43: zcp's status file replaces what the stage halves run with the array it gives, an empty one included, and keeps it where it gives none, gives one it cannot read or cannot be read itself, the rest of the file still read; breaks: a stage that is gone stays in Sites, or a broken entry clears the Preview or loses the stand-up", () => {
+// witness: apps/server/src/zerops/zeropsSetupSteps.ts | ): ReadonlyArray<HqRun> | undefined => status?.runs ?? held; → ): ReadonlyArray<HqRun> | undefined => status?.runs;
+it("HO+1: zcp's status file replaces what runs for the application with the runs array it gives, an empty one included, and keeps the held runs where it gives none, gives one it cannot read or cannot be read itself, the rest of the file still read; breaks: a deleted preview stays open in the change's card, or a broken entry clears every run or loses the stand-up", () => {
   const file = {
     version: 1,
     standup: { state: "done", endedAt: "2026-11-25T20:01:00Z" },
   };
-  const held = [{ repo: "app", part: "appstage", appVersionId: "av-17-1" }];
-  const next = { repo: "app", part: "appstage", appVersionId: "av-17-2" };
+  const main = {
+    slot: "main",
+    repo: "app",
+    part: "appstage",
+    host: "appstage",
+    commit: "a".repeat(40),
+    address: "https://appstage-1df2-3000.prg1.zerops.app",
+    state: "running",
+  } as const;
+  const preview = {
+    slot: "preview",
+    repo: "app",
+    part: "appstage",
+    host: "appc15",
+    change: { repo: "app", number: 15 },
+    role: "changed",
+    commit: "b".repeat(40),
+    state: "building",
+  } as const;
+  const held = [main];
   const cases = [
-    { label: "array", raw: { ...file, preview: [next] }, expected: [next] },
-    { label: "empty array", raw: { ...file, preview: [] }, expected: [] },
+    { label: "array", raw: { ...file, runs: [preview, main] }, expected: [preview, main] },
+    { label: "empty array", raw: { ...file, runs: [] }, expected: [] },
     { label: "absent", raw: file, expected: held },
     {
-      label: "malformed entry",
-      raw: { ...file, preview: [next, { repo: "app", part: "webstage" }] },
+      label: "unknown slot",
+      raw: { ...file, runs: [preview, { ...main, slot: "stage" }] },
       expected: held,
     },
     { label: "unreadable file", raw: undefined, expected: held },
   ];
   for (const { label, raw, expected } of cases) {
     const status = parseZcpStatus(raw);
-    expect(heldPreview(held, status ?? null), label).toEqual(expected);
+    expect(heldRuns(held, status ?? null), label).toEqual(expected);
     if (raw !== undefined) expect(status?.standup?.state, label).toBe("done");
   }
 });

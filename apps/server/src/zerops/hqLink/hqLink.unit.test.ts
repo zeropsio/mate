@@ -15,9 +15,9 @@ import {
   type LinkedMate,
   type MateOperator,
   type MateOverview,
-  type StageHalfRuns,
   type TaskStopAckUp,
 } from "@t3tools/shared/mateLink";
+import type { HqRun } from "@t3tools/shared/hqChanges";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -213,7 +213,7 @@ const rig = (
     readonly observeCredential?: (credential: string | null) => Effect.Effect<boolean>;
     readonly overview?: () => MateOverview;
     readonly operator?: () => MateOperator;
-    readonly preview?: () => StageHalfRuns;
+    readonly runs?: () => ReadonlyArray<HqRun>;
     /** One link's side of the tasks, given its sender of taken stop acknowledgments; none: the Mate works none. */
     readonly tasks?:
       | TaskLink
@@ -281,7 +281,7 @@ const rig = (
         return Option.some({
           summary: options.overview?.() ?? overview("Add a login page"),
           ...(options.operator === undefined ? {} : { operator: options.operator() }),
-          ...(options.preview === undefined ? {} : { preview: options.preview() }),
+          ...(options.runs === undefined ? {} : { runs: options.runs() }),
         });
       }),
       deliveryId: Effect.sync(() => deliveryIdOf(++deliveries)),
@@ -503,13 +503,13 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | .capabilities?.includes("inventory")) return; → .capabilities?.includes("run-version")) return;
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | .capabilities?.includes("inventory")) return; → .capabilities?.includes("previews")) return;
 it.effect(
   "HL25: An older zcp is never asked for inventory and sends no frame; breaks: every run asks an older zcp for an unknown verb",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const { sockets, changes, unknownAsks } = yield* inventoryRig(["run-version"]);
+        const { sockets, changes, unknownAsks } = yield* inventoryRig(["previews"]);
         const socket = yield* linked(sockets, 0);
         yield* PubSub.publish(changes, "settled");
         socket.hear({ type: "ping" });
@@ -860,6 +860,65 @@ it.effect(
           },
           { type: "attention", attention: ATTENTION, version: 1 },
         ]);
+      }),
+    ),
+);
+
+const mainRun: HqRun = {
+  slot: "main",
+  repo: "app",
+  part: "appstage",
+  host: "appstage",
+  commit: "a".repeat(40),
+  address: "https://appstage-1df2-3000.prg1.zerops.app",
+  state: "running",
+};
+const previewRun: HqRun = {
+  slot: "preview",
+  repo: "app",
+  part: "appstage",
+  host: "appc15",
+  change: { repo: "app", number: 15 },
+  role: "changed",
+  commit: "b".repeat(40),
+  state: "building",
+};
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (hq.get("runs") === version) return; → if (hq.get("runs") !== undefined) return;
+it.effect(
+  "HL+1: What runs for the application goes up whole as the runs value after the overview, again with a raised version and a later time when it changes, in no frame while it holds, and on a relink only when HQ does not hold its version; breaks: a change's card opens a preview the Mate deleted, or every relink sends HQ runs it holds",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let runs: ReadonlyArray<HqRun> = [mainRun];
+        const { sockets, changes } = yield* rig({ runs: () => runs });
+        const runsOf = (socket: FakeSocket) => socket.sent.filter(({ type }) => type === "runs");
+        const first = yield* linked(sockets, 0);
+        runs = [previewRun, mainRun];
+        yield* PubSub.publish(changes, undefined);
+        yield* TestClock.adjust(Duration.seconds(1));
+        runs = runs.map((run) => ({ ...run }));
+        yield* PubSub.publish(changes, undefined);
+        yield* TestClock.adjust(Duration.seconds(1));
+        first.emit("close");
+        yield* TestClock.adjust(Duration.millis(30));
+        const second = yield* opened(sockets, 1);
+        admit(second, { summary: 1, runs: 2 });
+        yield* TestClock.adjust(Duration.zero);
+        second.emit("close");
+        yield* TestClock.adjust(Duration.seconds(1));
+        const third = yield* opened(sockets, 2);
+        admit(third, { summary: 1, runs: 1 });
+        yield* TestClock.adjust(Duration.zero);
+        const told = [...runsOf(first), ...runsOf(second), ...runsOf(third)];
+        expect(first.sent[1]?.type).toBe("overview");
+        expect(told.map((frame) => [frame["version"], frame["runs"]])).toEqual([
+          [1, [mainRun]],
+          [2, [previewRun, mainRun]],
+          [2, [previewRun, mainRun]],
+        ]);
+        const times = told.map((frame) => Date.parse(String(frame["at"])));
+        expect(times[0]! < times[1]! && times[1]! < times[2]!).toBe(true);
       }),
     ),
 );
@@ -1511,41 +1570,6 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | return Effect.sync(() => void upUnacked.delete(frame.id)); → return Effect.void;
-it.effect(
-  "HL28: A stage half running another app version than the one last told goes up as a preview-observed delivery, an unchanged one in no frame, and one HQ has not acknowledged again on the next link while an acknowledged one does not; breaks: Sites names the version before the Accept, or every relink tells HQ each stage again",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const half = { repo: "app", part: "appstage" };
-        const other = { repo: "api", part: "apistage", appVersionId: null };
-        let runs: StageHalfRuns = [{ ...half, appVersionId: "av-17-1" }, other];
-        const { sockets, changes } = yield* rig({ preview: () => runs });
-        const first = yield* linked(sockets, 0);
-        const told1 = { type: "preview-observed", delivery: deliveryIdOf(1), ...runs[0] };
-        const toldOther = { type: "preview-observed", delivery: deliveryIdOf(2), ...other };
-        assert.deepStrictEqual(first.sent.slice(2), [told1, toldOther]);
-        first.hear({ type: "delivery-ack", id: deliveryIdOf(2) });
-        runs = [{ ...half, appVersionId: "av-17-2" }, other];
-        yield* PubSub.publish(changes, undefined);
-        yield* TestClock.adjust(Duration.seconds(1));
-        const told2 = { type: "preview-observed", delivery: deliveryIdOf(3), ...runs[0] };
-        assert.deepStrictEqual(first.sent.slice(4), [told2]);
-        runs = runs.map((run) => ({ ...run }));
-        yield* PubSub.publish(changes, undefined);
-        yield* TestClock.adjust(Duration.seconds(1));
-        assert.deepStrictEqual(first.sent.slice(4), [told2]);
-
-        first.emit("close");
-        yield* TestClock.adjust(Duration.millis(30));
-        const second = yield* opened(sockets, 1);
-        admit(second, { summary: 1 });
-        yield* TestClock.adjust(Duration.zero);
-        assert.deepStrictEqual(second.sent, [hello("zk-1"), told2]);
-      }),
-    ),
-);
-
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | id === undefined ? Effect.void : send({ type: "delivery-ack", id }); → Effect.void;
 it.effect(
   "HL32: An automated task's frame HQ sent as a delivery is answered delivery-ack once the Mate worked it, after HQ's welcome; breaks: HQ tells the task again on every link for a day, or takes it as heard before the Mate acted",
@@ -1651,6 +1675,8 @@ const stateFile = () => {
       notLinked: () => Effect.void,
       build: (id: string) => wrote(`build ${id}`),
       merged: (delivery: string) => wrote(`merged ${delivery}`),
+      ended: (delivery: string) => wrote(`ended ${delivery}`),
+      closed: (delivery: string) => wrote(`closed ${delivery}`),
     },
   };
 };
@@ -1769,6 +1795,53 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | return (options.mateState?.ended(frame.delivery) ?? Effect.succeed(true)).pipe( → return (options.mateState?.closed(frame.delivery) ?? Effect.succeed(true)).pipe(
+it.effect(
+  "HL+2: A change HQ delivers as ended is named in state.json's ended and a change's previews HQ delivers as closed in its closed, each by its delivery, then acknowledged, while one the file could not name is not acknowledged; breaks: zcp keeps a merged change's previews running, stops the previews of an accepted change, or HQ takes as told what no file names",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { file, mateState } = stateFile();
+        const { sockets } = yield* rig({ mateState });
+        const socket = yield* linked(sockets, 0);
+        socket.hear({
+          type: "change-ended",
+          repo: "app",
+          number: 15,
+          state: "merged",
+          delivery: deliveryIdOf(7),
+        });
+        socket.hear({
+          type: "preview-closed",
+          repo: "app",
+          number: 16,
+          version: 2,
+          delivery: deliveryIdOf(8),
+        });
+        yield* TestClock.adjust(Duration.zero);
+        file.failing = true;
+        socket.hear({
+          type: "change-ended",
+          repo: "app",
+          number: 17,
+          state: "closed",
+          delivery: deliveryIdOf(9),
+        });
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(
+          { writes: file.writes, acks: acksOf(socket) },
+          {
+            writes: ["linked", `ended ${deliveryIdOf(7)}`, `closed ${deliveryIdOf(8)}`],
+            acks: [
+              { type: "delivery-ack", id: deliveryIdOf(7) },
+              { type: "delivery-ack", id: deliveryIdOf(8) },
+            ],
+          },
+        );
+      }),
+    ),
+);
+
 /** state.json as it stands at `path`, read as zcp reads it. */
 const stateAt = (path: string) =>
   Effect.gen(function* () {
@@ -1800,15 +1873,44 @@ it.effect(
               reason: "starting",
               builds: ["build-1"],
               merged: [deliveryIdOf(2), deliveryIdOf(1)],
+              ended: [],
+              closed: [],
             },
             capped: {
               link: "not-linked",
               reason: "starting",
               builds: ["build-1"],
               merged: Array.from({ length: 32 }, (_, n) => deliveryIdOf(n + 3)),
+              ended: [],
+              closed: [],
             },
           },
         );
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsMateStateFile.ts | ended = named(ended, delivery); → ended = named(closed, delivery);
+it.effect(
+  "HL+3: state.json names each ended change and each closed preview HQ delivered in its own list, the latest last and an id once; breaks: zcp's preview pass deletes the previews of a change that only had newer work, or never hears a change ended",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const dir = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+        const path = `${dir}/state.json`;
+        const file = yield* makeMateStateFile(path);
+        yield* file.ended(deliveryIdOf(1));
+        yield* file.closed(deliveryIdOf(2));
+        yield* file.ended(deliveryIdOf(3));
+        yield* file.ended(deliveryIdOf(1));
+        assert.deepStrictEqual(yield* stateAt(path), {
+          link: "not-linked",
+          reason: "starting",
+          builds: [],
+          merged: [],
+          ended: [deliveryIdOf(3), deliveryIdOf(1)],
+          closed: [deliveryIdOf(2)],
+        });
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
 );
@@ -1828,7 +1930,7 @@ it.effect(
         const up = yield* stateAt(path);
         yield* file.notLinked("closed");
         const down = yield* stateAt(path);
-        const ids = { builds: ["build-1"], merged: [deliveryIdOf(1)] };
+        const ids = { builds: ["build-1"], merged: [deliveryIdOf(1)], ended: [], closed: [] };
         assert.deepStrictEqual(
           { up, down },
           {

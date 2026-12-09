@@ -4,7 +4,6 @@ import {
   ZeropsServiceSnapshot,
   type ZeropsMateCopies,
 } from "@t3tools/contracts";
-import { StageHalfRuns } from "@t3tools/shared/mateLink";
 import * as Schema from "effect/Schema";
 
 import { serviceFamily } from "../../data/families/service.ts";
@@ -19,7 +18,6 @@ const decodeLease = Schema.decodeSync(
 const decodeClassic = Schema.decodeSync(
   Schema.Struct({ ...ZeropsClassicCopy.fields, branch: Schema.String }),
 );
-const decodePreview = Schema.decodeSync(StageHalfRuns);
 const decodeSnapshots = Schema.decodeSync(Schema.Array(ZeropsServiceSnapshot));
 
 const readService = (row: ServiceValue) => {
@@ -186,7 +184,7 @@ const previewRuntime = readService({
 export const previewStageRead = {
   $provenance: {
     producer: "zcp, Mate copies and Zerops service listing",
-    schema: "StageHalfRuns, ZeropsServiceSnapshot and Zerops service row",
+    schema: "ZeropsServiceSnapshot and Zerops service row",
     target: "The stage paired with the production test Mate's Bun pool",
     recordedAt: "2026-12-01",
     command: `${readStatus}; ${readCopies}; ${readRoutes}`,
@@ -199,7 +197,7 @@ export const previewStageRead = {
   project: previewProject,
   runtime: previewRuntime,
   route: derivePublicRoutes(previewProject, [previewRuntime])[0]!,
-  placement: decodePreview([{ repo: "web", part: "web", appVersionId: "deploy-preview" }])[0]!,
+  placement: { repo: "web", part: "web", appVersionId: "deploy-preview" },
   snapshots: decodeSnapshots([
     {
       hostname: "webpool",

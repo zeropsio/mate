@@ -11,6 +11,8 @@ const MateStateDocument = Schema.Struct({
   reason: Schema.optionalKey(Schema.String),
   builds: Schema.Array(Schema.String),
   merged: Schema.Array(Schema.String),
+  ended: Schema.Array(Schema.String),
+  closed: Schema.Array(Schema.String),
 });
 type MateStateDocument = typeof MateStateDocument.Type;
 
@@ -39,13 +41,18 @@ export interface MateStateFile {
   readonly build: (id: string) => Effect.Effect<boolean>;
   /** HQ delivered a merge as `delivery`; whether the file now names it. */
   readonly merged: (delivery: string) => Effect.Effect<boolean>;
+  /** HQ delivered a change leaving `open` as `delivery`; whether the file now names it. */
+  readonly ended: (delivery: string) => Effect.Effect<boolean>;
+  /** HQ delivered a change's previews stopping as `delivery`; whether the file now names it. */
+  readonly closed: (delivery: string) => Effect.Effect<boolean>;
 }
 
 /**
- * How the Mate's link stands and the Preview builds and merges HQ delivered, in the one file zcp
- * reads (zcp `docs/spec-mate.md` §2.8): `{link, reason?, builds, merged}`, replaced whole in one
- * rename, so zcp never reads half of one. zcp asks HQ when `builds` or `merged` names an id it did
- * not ask on; a link's opening or end changes only `link` and `reason`, so it wakes no read. The
+ * How the Mate's link stands and the Preview builds, merges, ended changes and closed previews HQ
+ * delivered, in the one file zcp reads (zcp `docs/spec-mate.md` §2.8): `{link, reason?, builds,
+ * merged, ended, closed}`, replaced whole in one rename, so zcp never reads half of one. zcp asks HQ
+ * when a list names an id it did not ask on; a link's opening or end changes only `link` and
+ * `reason`, so it wakes no read. The
  * file is replaced only when its contents move. A start writes `not-linked`, `starting`; the
  * scope's end writes `stopped`.
  */
@@ -59,11 +66,13 @@ export const makeMateStateFile = (at: string) =>
     };
     let builds: ReadonlyArray<string> = [];
     let merged: ReadonlyArray<string> = [];
+    let ended: ReadonlyArray<string> = [];
+    let closed: ReadonlyArray<string> = [];
     let written: string | undefined;
 
     /** Replaces the file with what it names now unless it names that already; whether it does. */
     const write = Effect.gen(function* () {
-      const json = yield* encodeDocument({ ...link, builds, merged });
+      const json = yield* encodeDocument({ ...link, builds, merged, ended, closed });
       if (json === written) return true;
       yield* writeFileStringAtomically({
         filePath: at,
@@ -105,6 +114,14 @@ export const makeMateStateFile = (at: string) =>
       merged: (delivery) =>
         replace(() => {
           merged = named(merged, delivery);
+        }),
+      ended: (delivery) =>
+        replace(() => {
+          ended = named(ended, delivery);
+        }),
+      closed: (delivery) =>
+        replace(() => {
+          closed = named(closed, delivery);
         }),
     } satisfies MateStateFile;
   });

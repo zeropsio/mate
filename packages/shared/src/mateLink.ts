@@ -18,11 +18,11 @@
  *   the update line, zcp's stand-up state and failed services, and open connections by role with
  *   the Mate's refusals by code; one value, whole at each version.
  * - **Up deliveries**, each told again on each link until HQ's `delivery-ack` names its
- *   `delivery`: the app version a stage half runs, each time it differs from the one told
- *   (`preview-observed`, as zcp's status file gives it), and a sign-in (`signed-in`).
+ *   `delivery`: a sign-in (`signed-in`).
  * - **Up**, beside the overview, the Mate's attention (`attention`, `MateAttention` in
  *   `@t3tools/contracts`): one value with its own revision, whole again at each new revision.
- * - **Up values** (`summary` the overview, `operator`, `health`, `attention`, `inventory`): each frame carries
+ * - **Up values** (`summary` the overview, `operator`, `health`, `attention`, `inventory`, `runs`
+ *   what runs for the application as zcp composed it): each frame carries
  *   a `version` the Mate raises within its server run (`run`, in the hello); HQ's `acked` names, per
  *   kind, the version it holds of this run, and a new link sends only what HQ does not hold.
  * - **Down values** (`owner`, `chief`, `provider-keys`, `git-credential`, `observe-credential`):
@@ -30,7 +30,9 @@
  *   of each, and HQ sends only another one.
  * - **Down deliveries**: an automated task's `task`, `task-message` and `task-stop` carry `delivery`,
  *   which the Mate answers `delivery-ack` once it worked the frame; a `task-stop` once the crews let
- *   go of the task, with its `task-stop-ack`.
+ *   go of the task, with its `task-stop-ack`. A Preview build (`build`), a merge (`merged`), a
+ *   change leaving `open` (`change-ended`) and a change's previews stopping (`preview-closed`) are
+ *   answered once zcp's state file names them.
  * - **Down**, the Mate's own state in HQ: its record, who asked for its stand-up,
  *   and its changes with their outcome (`hqChanges.ts`).
  *
@@ -76,7 +78,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { UsageLinkUp, UsageLinkDown } from "./agentUsage.ts";
-import { MateChanges } from "./hqChanges.ts";
+import { HqRun, MateChanges } from "./hqChanges.ts";
 import { HqAutoUpdatePolicy } from "./mateAutoUpdatePolicy.ts";
 
 /** A down value's version: HQ's, starting at 0. */
@@ -98,7 +100,9 @@ export const DOWN_VALUE_KINDS = [
 ] as const;
 export type DownValueKind = (typeof DOWN_VALUE_KINDS)[number];
 /** The values the Mate holds for HQ, latest by kind. */
-export type UpValueKind = "summary" | "operator" | "health" | "attention" | "inventory";
+export type UpValueKind = "summary" | "operator" | "health" | "attention" | "inventory" | "runs";
+/** The protocol of the previews a Mate builds (`OverviewIdentity.previews`). */
+export const MATE_PREVIEWS_PROTOCOL = 1;
 /** A delivery's id, a UUID: heard once, and acknowledged by `delivery-ack`. */
 export const DeliveryId = Schema.String.check(Schema.isUUID());
 
@@ -165,6 +169,12 @@ export const OverviewIdentity = Schema.Struct({
   messages: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
   /** The Board protocol this Mate reads (`MATE_BOARD_PROTOCOL`). Absent if it reads none. */
   board: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
+  /**
+   * That it builds previews (`MATE_PREVIEWS_PROTOCOL`): its zcp lists the `previews` capability,
+   * and it relays `runs` and writes HQ's `change-ended` and `preview-closed` where zcp reads them.
+   * Absent: HQ queues it no Preview build.
+   */
+  previews: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
 });
 export type OverviewIdentity = typeof OverviewIdentity.Type;
 
@@ -387,21 +397,6 @@ export const OverviewConnections = Schema.Struct({
 });
 export type OverviewConnections = typeof OverviewConnections.Type;
 
-/** A name or id HQ joins on, within what it reads of one. */
-const PreviewName = Schema.String.check(Schema.isMinLength(1), atMost(255));
-
-/** What one stage half of the Mate runs; a null id is a version zcp does not know. */
-export const StageHalfRun = Schema.Struct({
-  repo: PreviewName,
-  part: PreviewName,
-  appVersionId: Schema.NullOr(PreviewName),
-});
-export type StageHalfRun = typeof StageHalfRun.Type;
-
-/** What each stage half of the Mate runs, as zcp wrote it. */
-export const StageHalfRuns = Schema.Array(StageHalfRun);
-export type StageHalfRuns = typeof StageHalfRuns.Type;
-
 /** What only HQ's operator reads of a Mate: never relayed to a browser. */
 export const MateOperator = Schema.Struct({
   /** Its update line. */
@@ -468,6 +463,19 @@ export const InventoryUp = Schema.Struct({
 });
 export type InventoryUp = typeof InventoryUp.Type;
 
+/**
+ * What runs for the Mate's application in its project, whole, as zcp composed it (HQ's protocol,
+ * Runs): an up value, sent after the first overview and again whenever a run is added, changes or
+ * ends; `at` is when the Mate composed it, later than any report before it.
+ */
+export const RunsUp = Schema.Struct({
+  type: Schema.Literal("runs"),
+  version: Schema.optionalKey(LinkVersion),
+  at: IsoDateTime,
+  runs: Schema.Array(HqRun),
+});
+export type RunsUp = typeof RunsUp.Type;
+
 const TaskStopId = Schema.String.check(Schema.isUUID());
 
 /** The Mate ended its hold for the stop HQ sent, or the hold was already gone. */
@@ -505,17 +513,12 @@ export const MateLinkUp = Schema.Union([
     version: Schema.optionalKey(LinkVersion),
   }),
   InventoryUp,
+  RunsUp,
   /** What only HQ's operator reads: an up value. */
   Schema.Struct({
     type: Schema.Literal("operator"),
     operator: MateOperator,
     version: Schema.optionalKey(LinkVersion),
-  }),
-  /** A stage half runs another app version than the one last told: a delivery. */
-  Schema.Struct({
-    type: Schema.Literal("preview-observed"),
-    delivery: DeliveryId,
-    ...StageHalfRun.fields,
   }),
   /** The Mate worked HQ's delivery `id`. */
   Schema.Struct({ type: Schema.Literal("delivery-ack"), id: DeliveryId }),
@@ -869,6 +872,28 @@ export const KeyLinkDown = Schema.Union([
     type: Schema.Literal("merged"),
     repo: Schema.String,
     sha: Schema.String,
+    delivery: DeliveryId,
+  }),
+  /**
+   * A delivery: the Mate's change `repo` #`number` left `open` (`merged` or `closed`); zcp deletes
+   * its previews and releases its dev copies, reading what moved from HQ.
+   */
+  Schema.Struct({
+    type: Schema.Literal("change-ended"),
+    repo: Schema.String,
+    number: Schema.Number,
+    state: Schema.Literals(["merged", "closed"]),
+    delivery: DeliveryId,
+  }),
+  /**
+   * A delivery: the open change `repo` #`number` has newer work than its latest Accepted version
+   * `version`; zcp stops that version's previews and keeps the change's dev copies.
+   */
+  Schema.Struct({
+    type: Schema.Literal("preview-closed"),
+    repo: Schema.String,
+    number: Schema.Number,
+    version: Schema.Number,
     delivery: DeliveryId,
   }),
   Schema.Struct({

@@ -1,9 +1,10 @@
 import type { CrewSnapshot, ModelSelection, ZeropsUserId } from "@t3tools/contracts";
-import type {
-  MateOperator,
-  MateOverview,
-  OverviewIdentity,
-  StageHalfRuns,
+import type { HqRun } from "@t3tools/shared/hqChanges";
+import {
+  MATE_PREVIEWS_PROTOCOL,
+  type MateOperator,
+  type MateOverview,
+  type OverviewIdentity,
 } from "@t3tools/shared/mateLink";
 import {
   loginSeat,
@@ -23,7 +24,7 @@ import { combineAgentAuth, type ZeropsAgentLogin } from "../ZeropsAgentLogin.ts"
 import type { ZeropsConnections } from "../ZeropsConnections.ts";
 import type { ZeropsLogins } from "../ZeropsLogins.ts";
 import type { ZeropsMateUpdate } from "../ZeropsMateUpdate.ts";
-import { heldPreview, type ZcpStatus } from "../zeropsSetupSteps.ts";
+import { heldRuns, type ZcpStatus } from "../zeropsSetupSteps.ts";
 import { mateOperatorOf, mateOverviewOf } from "./zeropsHqOverview.ts";
 
 /** What one look at the Mate gives its link: each part goes up its own way. */
@@ -32,8 +33,8 @@ export interface LinkReport {
   readonly summary: MateOverview;
   /** The `operator` up value; none where nothing feeds it. */
   readonly operator?: MateOperator;
-  /** What each stage half runs, told as `preview-observed`; none before zcp wrote it. */
-  readonly preview?: StageHalfRuns;
+  /** What runs for the application, the `runs` up value; none before zcp wrote it. */
+  readonly runs?: ReadonlyArray<HqRun>;
 }
 
 /** Where a Mate's overview is read from: the services the link's layer finds, by what it reads. */
@@ -84,6 +85,12 @@ export interface OverviewSources {
   readonly messages?: { readonly protocol: number };
   /** The Board frames it reads (`MATE_BOARD_PROTOCOL`). */
   readonly board?: { readonly protocol: number };
+  /**
+   * Whether its zcp lists the `previews` capability, the overview then saying it builds previews
+   * (`MATE_PREVIEWS_PROTOCOL`); none where it relays no runs or writes no deliveries where zcp
+   * reads them.
+   */
+  readonly previews?: Effect.Effect<boolean>;
 }
 
 /**
@@ -101,7 +108,7 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
         Ref.set(crew, snapshot).pipe(Effect.andThen(PubSub.publish(crewMoved, undefined))),
       ),
     );
-    const preview = yield* Ref.make<StageHalfRuns | undefined>(undefined);
+    const runs = yield* Ref.make<ReadonlyArray<HqRun> | undefined>(undefined);
     const report = Effect.gen(function* () {
       const [snapshot, extras, logins] = yield* Effect.all([
         sources.agentAuth.latest,
@@ -109,6 +116,7 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
         sources.agentLogin.latest,
       ]);
       const status = sources.zcpStatus === undefined ? undefined : yield* sources.zcpStatus.read;
+      const previews = sources.previews === undefined ? false : yield* sources.previews;
       let signInAnswer: ReturnType<typeof signInIdentity> = {};
       if (sources.providers !== undefined) {
         const defaultModel = yield* sources.providers.defaultModel;
@@ -130,6 +138,7 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           ...(sources.command === undefined ? {} : { command: sources.command }),
           ...(sources.messages === undefined ? {} : { messages: sources.messages }),
           ...(sources.board === undefined ? {} : { board: sources.board }),
+          ...(previews ? { previews: { protocol: MATE_PREVIEWS_PROTOCOL } } : {}),
           ...signInAnswer,
         },
         ...(yield* sources.chats),
@@ -145,11 +154,11 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           : { connections: yield* sources.connections.counts }),
         ...(status === undefined ? {} : { zcpStatus: status }),
       });
-      const runs = yield* Ref.updateAndGet(preview, (held) => heldPreview(held, status ?? null));
+      const held = yield* Ref.updateAndGet(runs, (last) => heldRuns(last, status ?? null));
       return {
         summary,
         operator,
-        ...(runs === undefined ? {} : { preview: runs }),
+        ...(held === undefined ? {} : { runs: held }),
       } satisfies LinkReport;
     }).pipe(Effect.option);
     return {

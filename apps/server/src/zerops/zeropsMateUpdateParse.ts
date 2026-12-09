@@ -31,6 +31,10 @@ export interface MateStatusResult {
   readonly why?: string | undefined;
 }
 
+/** zcp builds a change's previews in services of its own (spec-mate §2.8e, "Who builds previews"). */
+export const zcpSupportsPreviews = (status: MateStatusResult | undefined): boolean =>
+  status?.capabilities?.includes("previews") === true;
+
 const RawMateStatusResult = Schema.Struct({
   installed: Schema.String,
   latest: Schema.String,

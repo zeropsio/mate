@@ -544,6 +544,28 @@ export const HqPreview = Schema.Struct({
 export type HqPreview = typeof HqPreview.Type;
 
 /**
+ * One thing that runs for a Mate's application in its project, as zcp composes it (HQ's protocol,
+ * Runs; zcp `docs/spec-mate.md` §2.8e): a `dev` copy holding a branch other than `main`, a change's
+ * `preview`, or a part's `main` preview. `part` is the hostname of the part's main's preview,
+ * `host` the copy's alias or dev service or the service it runs in. `branch` is a dev copy's;
+ * `role` a preview's; `change` a preview's own, and in a person's Mate value also a dev copy's
+ * open change. `commit` is `null` where zcp cannot tell; `address` is present while it serves one.
+ */
+export const HqRun = Schema.Struct({
+  slot: Schema.Literals(["dev", "preview", "main"]),
+  repo: RepoName,
+  part: Schema.String.check(Schema.isMinLength(1)),
+  host: Schema.String.check(Schema.isMinLength(1)),
+  branch: Schema.optionalKey(ChangeBranchName),
+  change: Schema.optionalKey(Schema.Struct({ repo: RepoName, number: ChangeNumber })),
+  role: Schema.optionalKey(Schema.Literals(["changed", "caller"])),
+  commit: Schema.NullOr(Sha),
+  address: Schema.optionalKey(Schema.String),
+  state: Schema.Literals(["building", "running", "asleep", "failed", "unknown"]),
+});
+export type HqRun = typeof HqRun.Type;
+
+/**
  * HQ's view of a change for this reader. The working branch and revision are present only
  * when HQ admits the reader to the Draft.
  */

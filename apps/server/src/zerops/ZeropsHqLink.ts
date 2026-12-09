@@ -22,10 +22,11 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   event, the crew's snapshot, a login, the update line — and never on a timer; the Mate's
  *   attention and health (`ZeropsMateAttention`) at each new revision; and the inventory, after
  *   the overview, read from zcp once in the run and at each lease answer. What only HQ's operator
- *   reads (`operator`) goes beside the overview, whole at each new version.
+ *   reads (`operator`) goes beside the overview, whole at each new version; what runs for the
+ *   application (`runs`, zcp's status file's), whole each time it differs, its `at` later than any
+ *   before it in the run.
  * - **Up deliveries,** each told again on each link of the run until HQ answers `delivery-ack`:
- *   what a stage half runs, each time it differs from the last told, as `preview-observed`; a
- *   sign-in this run watched, as `signed-in`. `pong` to each of HQ's pings.
+ *   a sign-in this run watched, as `signed-in`. `pong` to each of HQ's pings.
  * - **Down values:** the Mate's owner (`owner`, handed to `ZeropsMateOwner`), its Chief mark
  *   (`chief`, to `ZeropsChiefRestart`, which rotates every session on a new version), the
  *   credentials and an automated Mate's keys, each held at its version (`ZeropsLinkValues`) once
@@ -38,8 +39,10 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   no word on whether it is automated (`ZeropsAutomation`).
  * - **Down deliveries,** each acted on, then answered `delivery-ack`: a Preview build HQ queued
  *   (`build`), named in the state file, which wakes zcp to take it; a merge that moved `main`
- *   (`merged`), named there by its delivery, which wakes zcp and the conflict notices; a session HQ
- *   ended (`close-session`), whose connections and tickets end.
+ *   (`merged`), named there by its delivery, which wakes zcp and the conflict notices; a change
+ *   that left `open` (`change-ended`) and a change's previews stopping (`preview-closed`), named
+ *   there by their deliveries, which wake zcp's preview pass; a session HQ ended
+ *   (`close-session`), whose connections and tickets end.
  * - **Down:** tickets (`ticket`), each with the role HQ read for
  *   its person at Zerops, kept and answered `ticket-ack`, or not at all when the key it came
  *   under was refused, which closes the link and leaves HQ to answer it; the
@@ -105,7 +108,7 @@ import {
   MATE_OVERVIEW_EVERY_MS,
   MateLinkClosed,
   MateOperator,
-  type StageHalfRuns,
+  RunsUp,
   TicketDown,
 } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
@@ -385,7 +388,10 @@ interface ZeropsHqLinkOptions {
   readonly observeCredential?: (credential: string | null) => Effect.Effect<boolean>;
   /** The fingerprint of the Observe credential held now, read afresh for every dial; HQ mints none while it names a live one. */
   readonly observeFingerprint?: Effect.Effect<Option.Option<string>>;
-  /** Keeps how the link stands and the builds and merges HQ delivered where zcp wakes; none: no file. */
+  /**
+   * Keeps how the link stands and the builds, merges, ended changes and closed previews HQ
+   * delivered where zcp wakes; none: no file.
+   */
   readonly mateState?: MateStateFile;
   /** Hands on HQ's `chief` value at its version: the project its mark names, or none. */
   readonly chief?: (version: number, projectId: string | null) => Effect.Effect<void>;
@@ -485,6 +491,7 @@ const connectLinkSocket: ConnectLinkSocket = (url, headers) => {
 const decodeDown = Schema.decodeUnknownResult(Schema.fromJsonString(KeyLinkDown));
 const encodeUp = Schema.encodeSync(Schema.fromJsonString(KeyLinkUp));
 const encodeOperator = Schema.encodeSync(Schema.fromJsonString(MateOperator));
+const encodeRuns = Schema.encodeSync(Schema.fromJsonString(RunsUp.fields.runs));
 const sameInventoryContents = Schema.toEquivalence(
   Schema.Struct({ lines: InventoryUp.fields.lines, unobserved: InventoryUp.fields.unobserved }),
 );
@@ -493,7 +500,7 @@ const sameInventoryContents = Schema.toEquivalence(
 type HqHolds = Map<UpValueKind, number>;
 
 /** An up delivery: told on each link until HQ answers `delivery-ack` with its `delivery`. */
-type UpDelivery = Extract<KeyLinkUp, { type: "preview-observed" | "signed-in" }>;
+type UpDelivery = Extract<KeyLinkUp, { type: "signed-in" }>;
 
 /**
  * The inventory, kept by this server run: zcp's whole report read once, then again at each lease
@@ -705,8 +712,8 @@ export const makeZeropsHqLink = (
     const summary = emptySummaryOutbox();
     // Each up delivery this run made that HQ has not acknowledged, by its id, in the order made.
     const upUnacked = new Map<string, UpDelivery>();
-    // The last delivery this run made of each stage half, by repo and part.
-    const previewTold = new Map<string, Extract<UpDelivery, { type: "preview-observed" }>>();
+    // When this run last sent `runs`: each report is later than the one before, across links.
+    let runsSentAt = Number.NEGATIVE_INFINITY;
     // Each sign-in this run made a delivery of, by login: when it was; the ones before the run
     // are not told.
     const toldSignIns = new Map(
@@ -893,24 +900,31 @@ export const makeZeropsHqLink = (
           { discard: true },
         ),
       );
-      /** Each stage half running another version than the last told, then every one unacknowledged. */
-      const tellPreview = (runs: StageHalfRuns | undefined) =>
+      /** zcp's runs, whole, unless HQ holds them; a report that cannot fit a frame is not sent. */
+      const offerRuns = (runs: RunsUp["runs"] | undefined) =>
         Effect.gen(function* () {
-          for (const run of runs ?? []) {
-            const half = `${run.repo}\u0000${run.part}`;
-            const last = previewTold.get(half);
-            if (last?.appVersionId === run.appVersionId) continue;
-            // Only the latest version of a half is HQ's to hear.
-            if (last !== undefined) upUnacked.delete(last.delivery);
-            const frame = {
-              type: "preview-observed" as const,
-              delivery: yield* options.deliveryId,
-              ...run,
-            };
-            previewTold.set(half, frame);
-            upUnacked.set(frame.delivery, frame);
+          if (runs === undefined) return;
+          const json = encodeRuns(runs);
+          const last = upSent.get("runs");
+          const version =
+            last !== undefined && last.json === json ? last.version : (last?.version ?? 0) + 1;
+          if (hq.get("runs") === version) return;
+          const at = Math.max(yield* Clock.currentTimeMillis, runsSentAt + 1);
+          const frame: RunsUp = {
+            type: "runs",
+            version,
+            at: DateTime.formatIso(DateTime.makeUnsafe(at)),
+            runs,
+          };
+          const bytes = linkFrameBytes(encodeUp(frame));
+          if (bytes > MATE_LINK_FRAME_MAX) {
+            yield* Effect.logWarning("Mate runs exceed the link's byte limit", bytes);
+            return;
           }
-          yield* tellUnacked;
+          upSent.set("runs", { version, json });
+          hq.set("runs", version);
+          runsSentAt = at;
+          yield* send(frame);
         });
       /** Says HQ's delivery `id` was worked, where it was one. */
       const ackDelivery = (id: string | undefined) =>
@@ -976,7 +990,7 @@ export const makeZeropsHqLink = (
           const report = yield* options.report;
           // Unread, it is read again at the next change.
           if (Option.isNone(report)) return;
-          const { summary: overview, operator, preview } = report.value;
+          const { summary: overview, operator, runs } = report.value;
           const frame = summaryFrameOf(overview, summary, hq.get("summary"));
           if (frame !== undefined) {
             hq.set("summary", frame.version);
@@ -988,7 +1002,7 @@ export const makeZeropsHqLink = (
               operator,
               version,
             }));
-          yield* tellPreview(preview);
+          yield* offerRuns(runs);
           yield* Deferred.succeed(overviewSent, undefined);
           // At most one frame per window: a change inside it waits for its end.
           yield* Effect.sleep(overviewEvery);
@@ -1090,6 +1104,19 @@ export const makeZeropsHqLink = (
             // id, asks, and so does a conflict notice; one the file could not name is told again.
             return (options.mateState?.merged(frame.delivery) ?? Effect.succeed(true)).pipe(
               Effect.tap(() => messages?.standingChanged ?? Effect.void),
+              Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)),
+            );
+          case "change-ended":
+            // Named in the file first: zcp's preview pass, woken by the new id, deletes the change's
+            // previews and releases its copies; one the file could not name is told again.
+            return (options.mateState?.ended(frame.delivery) ?? Effect.succeed(true)).pipe(
+              Effect.tap(() => messages?.standingChanged ?? Effect.void),
+              Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)),
+            );
+          case "preview-closed":
+            // Named in the file first: zcp's preview pass, woken by the new id, stops the change's
+            // previews; one the file could not name is told again.
+            return (options.mateState?.closed(frame.delivery) ?? Effect.succeed(true)).pipe(
               Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)),
             );
           case "acked":
@@ -1475,6 +1502,12 @@ export const layer = (
       );
       const descriptor = yield* (yield* ServerEnvironment).getDescriptor;
       const statusFile = zerops.statusFile;
+      const update = yield* ZeropsMateUpdate;
+      const mateState =
+        zerops.mateStateFile === undefined
+          ? undefined
+          : yield* makeMateStateFile(zerops.mateStateFile);
+      const relaysRuns = statusFile !== undefined && statusFile.length > 0;
       const feed = yield* mateOverviewFeed({
         providers: {
           probes: providers.probes,
@@ -1497,11 +1530,11 @@ export const layer = (
         lastSigners: signIns.lastSigners,
         signedAt: signIns.signedAt,
         logins: yield* ZeropsLogins,
-        update: yield* ZeropsMateUpdate,
+        update,
         domainEvents: chats.domainEvents,
         connections,
         engine: chats.engine,
-        ...(statusFile === undefined || statusFile.length === 0
+        ...(!relaysRuns
           ? {}
           : {
               zcpStatus: {
@@ -1519,11 +1552,11 @@ export const layer = (
         command: { protocol: LINK_COMMAND_PROTOCOL },
         messages: { protocol: MATE_MESSAGES_PROTOCOL },
         board: { protocol: MATE_BOARD_PROTOCOL },
+        // Previews only while zcp reads HQ's deliveries from the state file and its runs go up.
+        ...(mateState === undefined || !relaysRuns
+          ? {}
+          : { previews: Effect.map(update.observation, ({ previews }) => previews) }),
       });
-      const mateState =
-        zerops.mateStateFile === undefined
-          ? undefined
-          : yield* makeMateStateFile(zerops.mateStateFile);
       return yield* makeZeropsHqLink({
         hqOrigin: zerops.hqOrigin,
         serviceId: zerops.serviceId ?? zerops.hostname ?? "",

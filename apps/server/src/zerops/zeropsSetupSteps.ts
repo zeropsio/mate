@@ -29,7 +29,7 @@ import * as Hash from "effect/Hash";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { StageHalfRuns } from "@t3tools/shared/mateLink";
+import { HqRun } from "@t3tools/shared/hqChanges";
 import { turnRefusal } from "@t3tools/shared/zeropsAgentAuth";
 
 import type { HqStanding } from "./ZeropsHqLink.ts";
@@ -147,8 +147,11 @@ export interface ZcpProcess {
 export interface ZcpStatus {
   /** The copy sets zcp has read, independent of any conversation. */
   readonly copies?: ZeropsCopyStatus | undefined;
-  /** What each stage half runs; `undefined` where zcp has not said, or said it unreadably. */
-  readonly preview?: StageHalfRuns | undefined;
+  /**
+   * What runs for the Mate's application, as zcp composed it (spec-mate §1.0a, §2.8e);
+   * `undefined` where zcp has not said, or said it unreadably.
+   */
+  readonly runs?: ReadonlyArray<HqRun> | undefined;
   readonly runtimes:
     | {
         /** A state this build does not know reads as `undefined`. */
@@ -267,13 +270,13 @@ const readProcess = (value: unknown): ZcpProcess | undefined => {
 };
 
 const decodeCopyStatus = Schema.decodeUnknownOption(ZeropsCopyStatus);
-const decodePreview = Schema.decodeUnknownOption(StageHalfRuns);
+const decodeRuns = Schema.decodeUnknownOption(Schema.Array(HqRun));
 
-/** zcp's preview set once `status` was read: the one it gives, else the one `held` (spec-mate §1.0a). */
-export const heldPreview = (
-  held: StageHalfRuns | undefined,
+/** zcp's runs once `status` was read: the ones it gives, else the ones `held` (spec-mate §1.0a). */
+export const heldRuns = (
+  held: ReadonlyArray<HqRun> | undefined,
   status: ZcpStatus | null,
-): StageHalfRuns | undefined => status?.preview ?? held;
+): ReadonlyArray<HqRun> | undefined => status?.runs ?? held;
 
 /**
  * zcp's status file, tolerantly: unknown fields are ignored, and a file of
@@ -287,7 +290,7 @@ export const parseZcpStatus = (raw: unknown): ZcpStatus | undefined => {
   const standup = record(file["standup"]);
   return {
     copies: Option.getOrUndefined(decodeCopyStatus(file["copies"])),
-    preview: Option.getOrUndefined(decodePreview(file["preview"])),
+    runs: Option.getOrUndefined(decodeRuns(file["runs"])),
     runtimes:
       runtimes === undefined
         ? undefined
