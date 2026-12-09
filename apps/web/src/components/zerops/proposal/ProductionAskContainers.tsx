@@ -25,19 +25,14 @@ import { useAppOfProject, useAppReleaseEnded } from "~/zerops/useZeropsChangeLan
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
-import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
-import { MateFace } from "../primitives";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { releaseOfferView } from "./productionAsk.logic";
-import { ReleaseOfferAskCard, type ReleaseOfferChange } from "./ProductionAskCards";
+import { ReleaseOfferAskCard } from "./ProductionAskCards";
 import { approveAuthority } from "./proposal.logic";
 import type { ProposalDecision } from "~/zerops/proposalRecord";
 
 const UNDECIDED = Atom.make<boolean | undefined>(undefined);
 const NO_APPS: ReadonlyArray<string> = [];
-
-/** How many changes the release card lists before it counts the rest. */
-const CHANGES_LISTED = 5;
 
 /** The application's flow as the review reads it, while the card still has something to say of it. */
 function useAskFlow(groupId: string | undefined, reading: boolean) {
@@ -104,7 +99,6 @@ export function ReleaseOfferAsk({
   const offered = useProjectRelease(reading ? (groupId ?? "") : "").offered;
   const release = work.answer?.release;
   const carried = releaseOfferRows(work) ?? [];
-  const mates = useZeropsReviewMates(groupId);
   const openReview = useOpenReview();
   const live = productionRelease(flow);
   const host = usePlaceAddresses(live?.projectId).open[0]?.host;
@@ -124,6 +118,7 @@ export function ReleaseOfferAsk({
                 ? { allowed: false, reason: ask.notTheirs }
                 : { allowed: offered },
             inFlight: release?.inFlight ?? undefined,
+            git: offer.git !== undefined,
             waiting: release?.carries?.length,
           },
     ended,
@@ -148,25 +143,16 @@ export function ReleaseOfferAsk({
           operation.kind === "create" ? [operation.service] : [],
         )
       : [];
-  const titled: ReadonlyArray<ReleaseOfferChange> = carried.map((row) => {
-    const mate = row.mateProjectId === undefined ? undefined : mates.get(row.mateProjectId);
-    return {
-      key: row.key,
-      title: row.title,
-      number: row.change?.number,
-      ...(mate === undefined
-        ? {}
-        : { face: <MateFace shape={mate.shape} size={16} state="idle" tint={mate.tint} /> }),
-    };
-  });
-  const listed = titled.slice(0, CHANGES_LISTED);
 
   return (
     <ReleaseOfferAskCard
-      changes={view.state.kind === "waiting" || view.state.kind === "othersToAnswer" ? listed : []}
+      changes={
+        view.state.kind === "waiting" || view.state.kind === "othersToAnswer"
+          ? Math.max(carried.length, offer?.summary?.changeCount ?? 0)
+          : 0
+      }
       creates={creates}
       mateName={ask.mateName}
-      more={Math.max(titled.length, offer?.summary?.changeCount ?? 0) - listed.length}
       now={live === undefined || view.state.kind === "done" ? undefined : { tag: live.tag }}
       onNotNow={() => void ask.decide({ state: "declined", at: new Date().toISOString() })}
       onReview={() => {

@@ -7,7 +7,7 @@ import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import type { ReactNode } from "react";
 
 import { EventLine } from "~/components/chat/ConversationRows";
-import { MateFace } from "~/components/zerops/primitives";
+import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 import {
   releaseOfferView,
   type ReleaseOfferLive,
@@ -36,19 +36,8 @@ const LIVE: ReleaseOfferLive = {
   permission: { allowed: true },
   inFlight: undefined,
   waiting: 3,
+  git: false,
 };
-
-const face = (tint: "sky" | "coral"): ReactNode => <MateFace size={16} state="idle" tint={tint} />;
-const CHANGES = [
-  { key: "1", title: "Steer a bot while it answers", face: face("sky") },
-  {
-    key: "2",
-    title: "Connect the calendar, the notes and the board in one step",
-    face: face("sky"),
-  },
-  { key: "3", title: "A hidden browser for web work", face: face("coral") },
-];
-const FOURTH = { key: "4", title: "Invite people by a link", face: face("coral") };
 
 const RELEASED = [{ tag: "v0.1.6", taggedAt: "2026-11-08T14:30:00.000Z" }];
 const ended = (outcome: "live" | "failed", cause?: string): ReadonlyArray<ReleaseEndedEvent> => [
@@ -71,13 +60,16 @@ const OFFERS: ReadonlyArray<{
   readonly newerAsk?: boolean;
   readonly decision?: ProposalDecision;
   readonly creates?: ReadonlyArray<string>;
-  readonly changes?: typeof CHANGES;
+  /** How many changes go out; three where unsaid. */
+  readonly changes?: number;
+  /** Read in someone else's conversation. */
+  readonly watching?: boolean;
 }> = [
   { name: "waiting", creates: ["db"] },
   {
     name: "moved",
     live: { ...LIVE, head: MOVED, suggestion: "v0.1.6", waiting: 4 },
-    changes: [FOURTH, ...CHANGES],
+    changes: 4,
   },
   { name: "working", releases: RELEASED, live: { ...LIVE, inFlight: "v0.1.6", waiting: 0 } },
   {
@@ -103,6 +95,7 @@ const OFFERS: ReadonlyArray<{
       permission: { allowed: false, reason: "Only an owner or an admin can release Tea Shop." },
     },
   },
+  { name: "watching", creates: ["db"], watching: true },
   { name: "notNow", decision: { state: "declined", at: "2026-11-08T14:05:00.000Z" } },
 ];
 
@@ -124,18 +117,18 @@ function Offer(fixture: (typeof OFFERS)[number]) {
   });
   const listed = view.state.kind === "waiting" || view.state.kind === "othersToAnswer";
   return (
-    <ReleaseOfferAskCard
-      changes={listed ? (fixture.changes ?? CHANGES) : []}
-      creates={view.state.kind === "waiting" ? (fixture.creates ?? []) : []}
-      mateName="Juno"
-      // As the container counts: what is not listed is still counted.
-      more={listed ? 0 : (fixture.changes ?? CHANGES).length}
-      now={view.state.kind === "done" ? undefined : { tag: "v0.1.3" }}
-      onNotNow={() => undefined}
-      onReview={() => undefined}
-      proposal={proposal}
-      view={view}
-    />
+    <ConversationWatchContext value={fixture.watching === true}>
+      <ReleaseOfferAskCard
+        changes={listed ? (fixture.changes ?? 3) : 0}
+        creates={view.state.kind === "waiting" ? (fixture.creates ?? []) : []}
+        mateName="Juno"
+        now={view.state.kind === "done" ? undefined : { tag: "v0.1.3" }}
+        onNotNow={() => undefined}
+        onReview={() => undefined}
+        proposal={proposal}
+        view={view}
+      />
+    </ConversationWatchContext>
   );
 }
 

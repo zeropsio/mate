@@ -255,7 +255,7 @@ it("MN480: The notice that HQ's open limit is reached stands until one of the Ma
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (refusal != null && !stillWorking) rows.push(refusal); →     if (refusal != null) rows.push(refusal);
-it("MN+1: A refused Draft call is told only once its run stops working: nothing while the Mate still works on it, the notice once the run ends with no later Draft ready, nothing once one is; breaks: the conversation says the Draft needs attention while the Mate is fixing it", () => {
+it("MN553: A refused Draft call is told only once its run stops working: nothing while the Mate still works on it, the notice once the run ends with no later Draft ready, nothing once one is; breaks: the conversation says the Draft needs attention while the Mate is fixing it", () => {
   const { timelineEntries } = unresolvedChangeConversation.props.timeline.timeline;
   const startedAt = timelineEntries.find((entry) => entry.kind === "message")!.createdAt;
   const at = "2026-11-20T09:30:00.000Z";

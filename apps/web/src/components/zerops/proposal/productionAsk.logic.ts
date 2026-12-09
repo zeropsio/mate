@@ -3,6 +3,7 @@
  */
 import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { releaseEndedWords, type ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
+import { PROCESS_STEP_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
 import { type AskState, namesWords, notNowWords } from "../../ask/ask.logic";
 import type { ProposalDecision } from "~/zerops/proposalRecord";
@@ -12,7 +13,7 @@ export function releaseOfferTitle(suggestion: string): string {
   return `Release ${suggestion} to production`;
 }
 
-/** On the card, under its Production chip, the place is already said: "Release v0.1.6". */
+/** The card's head, as its sheet's title: "Release v0.1.6". */
 export function releaseOfferCardTitle(suggestion: string): string {
   return `Release ${suggestion}`;
 }
@@ -58,6 +59,8 @@ export interface ReleaseOfferLive {
   readonly inFlight: string | undefined;
   /** How many changes wait for production, where HQ counted them. */
   readonly waiting: number | undefined;
+  /** Production is a Git repository: a merger releases it, not someone with access to production. */
+  readonly git: boolean;
 }
 
 export interface ReleaseOfferView {
@@ -194,10 +197,11 @@ export function releaseOfferView(input: {
       { kind: "replaced", words: "Nothing waits for production any more" },
       { collapsed: true, suggestion: params.suggestion },
     );
+  // Whom its first step waits on, as the release's sheet names them.
   if (live?.permission?.allowed === false)
     return view({
       kind: "othersToAnswer",
-      words: live.permission.reason ?? "Only someone who can release to production can do this.",
+      words: WORK_CARD_WORDS.waitsOn(PROCESS_STEP_WORDS.releaser(live.git)),
     });
   const blocked = !input.decisionKnown
     ? "Reading what was decided…"

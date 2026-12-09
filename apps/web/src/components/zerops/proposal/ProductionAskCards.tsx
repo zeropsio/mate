@@ -1,12 +1,13 @@
 /**
- * A Mate's release offer lists the changes since the live release and the services the release
- * creates first. Its *Review release* action opens the application's release review. The chip
- * names production, and the Mate's reason appears when the card cannot list the changes.
+ * A Mate's release offer, at card size in the release sheet's anatomy: its head is the press that
+ * opens the sheet ("Release v0.1.6"), one line says how many changes go out since the live release
+ * and what it creates first, and its row is the release's first step. A reader who may release has
+ * *Review release* there; one who may not reads whom it waits on. The Mate's reason appears where
+ * the card cannot count the changes.
  */
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops";
-import { PLACE_STOP, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import type { ReactNode } from "react";
+import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import { Button } from "../../ui/button";
@@ -15,16 +16,7 @@ import {
   releaseOfferSummary,
   type ReleaseOfferView,
 } from "./productionAsk.logic";
-import { stopInk } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
-import { cn } from "~/lib/utils";
-
-const PRODUCTION = { scope: "production", detail: null } as const;
-
-const whyOf = (proposal: ZeropsProposal, mateName: string) =>
-  proposal.reason === undefined || proposal.reason.trim() === ""
-    ? null
-    : { who: mateName, words: proposal.reason };
 
 /** Why the person's last decision was not kept. A plain element or nothing: no body, no gap. */
 const refusalOf = (words: string | undefined) =>
@@ -34,23 +26,12 @@ const refusalOf = (words: string | undefined) =>
     </Text>
   );
 
-/** A change that would go out, as the card lists it. */
-export interface ReleaseOfferChange {
-  readonly key: string;
-  readonly title: string;
-  /** Its number, which it keeps into Production; none for commits no change landed. */
-  readonly number?: number | undefined;
-  /** Its Mate's mark, as change rows wear it; none for a change of nobody's Mate here. */
-  readonly face?: ReactNode;
-}
-
 interface ReleaseOfferAskCardProps {
   readonly proposal: Extract<ZeropsProposal, { kind: "release.offer" }>;
   readonly view: ReleaseOfferView;
   readonly mateName: string;
-  /** The changes that would go out, newest first, and how many more there are than listed. */
-  readonly changes: ReadonlyArray<ReleaseOfferChange>;
-  readonly more: number;
+  /** How many changes would go out; none while the card knows of none. */
+  readonly changes: number;
   /** The services the release creates in production first, as HQ's plan says; none where none. */
   readonly creates: ReadonlyArray<string>;
   /** What production runs now: its release. */
@@ -64,73 +45,60 @@ export function ReleaseOfferAskCard(props: ReleaseOfferAskCardProps) {
   const { proposal, view } = props;
   const { state } = view;
   const summary = releaseOfferSummary({
-    changes: props.changes.length + props.more,
+    changes: props.changes,
     live: props.now?.tag,
     creates: props.creates,
   });
   // The changes are the why: the Mate's reason stands in only where the card knows none of them.
-  const known = props.changes.length + props.more > 0;
+  const reason = proposal.reason?.trim() ?? "";
+  const words = view.collapsed
+    ? undefined
+    : props.changes > 0 && summary !== null
+      ? summary
+      : reason === ""
+        ? undefined
+        : reason;
   return (
     <div data-proposal={proposal.id} data-proposal-kind={proposal.kind}>
       <AskCard
         askId={proposal.id}
         onNotNow={props.onNotNow}
         footer={
-          <AskFooter
-            action={
-              state.kind === "failed" && view.again ? (
-                <Button onClick={props.onReview} variant="secondary">
-                  {REVIEW_RELEASE_LABEL}
-                </Button>
-              ) : undefined
-            }
-            main={{
-              label: REVIEW_RELEASE_LABEL,
-              onPress: props.onReview,
-              disabled: view.blocked !== undefined,
-            }}
-            state={state}
-          />
+          // The release's first step: its press for a reader who may release, read by anyone who
+          // reads the conversation; else what became of it, or whom it waits on.
+          state.kind === "waiting" ? (
+            <Button
+              data-ask-main=""
+              disabled={view.blocked !== undefined}
+              onClick={props.onReview}
+              size="md"
+              variant="primary"
+            >
+              {REVIEW_RELEASE_LABEL}
+            </Button>
+          ) : (
+            <AskFooter
+              action={
+                state.kind === "failed" && view.again ? (
+                  <Button onClick={props.onReview} variant="secondary">
+                    {REVIEW_RELEASE_LABEL}
+                  </Button>
+                ) : undefined
+              }
+              state={state}
+            />
+          )
         }
         note={view.blocked}
         kind={proposal.kind}
+        open={{
+          name: PROCESS_PRESS_WORDS.openRelease(view.suggestion).label,
+          onOpen: props.onReview,
+        }}
         state={state.kind}
         title={releaseOfferCardTitle(view.suggestion)}
-        where={PRODUCTION}
-        why={
-          view.collapsed
-            ? null
-            : known && summary !== null
-              ? { who: props.mateName, words: summary }
-              : whyOf(proposal, props.mateName)
-        }
-        details={
-          view.collapsed || props.changes.length === 0 ? undefined : (
-            <ul className="grid min-w-0 gap-1.5" data-release-changes>
-              {props.changes.map((change) => (
-                <li className="flex min-w-0 items-center gap-2 text-body" key={change.key}>
-                  <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center">
-                    {change.face}
-                  </span>
-                  <span className="min-w-0 truncate text-foreground">{change.title}</span>
-                  {change.number === undefined ? null : (
-                    // What a release carries stands at Merged until it goes live.
-                    <span
-                      className={cn("shrink-0 text-line tabular-nums", stopInk(PLACE_STOP.stage))}
-                    >
-                      {WORK_CARD_WORDS.number(change.number)}
-                    </span>
-                  )}
-                </li>
-              ))}
-              {props.more === 0 ? null : (
-                <Text className="ps-6" render={<li />} variant="note">
-                  and {props.more} more
-                </Text>
-              )}
-            </ul>
-          )
-        }
+        where={null}
+        why={words === undefined ? null : { who: props.mateName, words }}
       >
         {view.collapsed || view.moved === undefined ? null : (
           <Text render={<p />} variant="note" data-release-moved>
