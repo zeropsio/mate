@@ -1,4 +1,4 @@
-import type { ChangeLink, HqChange, HqPreview } from "@t3tools/shared/hqChanges";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import { buildProgress, type BuildProgressStep } from "./buildProgress.ts";
 
 type PreviewBuild = NonNullable<HqChange["previewBuild"]>;
@@ -36,17 +36,14 @@ export function previewBuildParts(
   return [...parts.values()];
 }
 
-/** Only HQ's placement observations identify a version presently on a Preview. */
-export function reviewPreviewOf(
-  link: ChangeLink,
-  observations: ReadonlyArray<HqPreview> | undefined,
-) {
-  return (observations ?? []).flatMap((preview) =>
-    preview.kind === "version" &&
-    preview.repo === link.repo &&
-    preview.number === link.number &&
-    preview.version !== undefined
-      ? [{ service: preview.part, version: preview.version }]
-      : [],
-  );
+/**
+ * The Accepted version on the change's preview: its latest, while HQ's `open` is that preview; none
+ * while newer work stopped it or it has none.
+ */
+export function reviewPreviewOf(change: {
+  readonly open?: HqChange["open"];
+  readonly acceptedVersion?: { readonly number: number } | undefined;
+}): ReadonlyArray<number> {
+  const version = change.acceptedVersion?.number;
+  return change.open?.slot === "preview" && version !== undefined ? [version] : [];
 }

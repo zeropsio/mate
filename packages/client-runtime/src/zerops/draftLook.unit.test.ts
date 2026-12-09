@@ -17,24 +17,11 @@ import {
   changeReviewReceipt,
 } from "./changeAct.ts";
 import { changeReviewLook } from "./draftLook.ts";
-import {
-  baseStandingLiterals,
-  sitesStandingLiterals,
-  standingLiterals as L,
-} from "./standingLiterals.ts";
+import { baseStandingLiterals, standingLiterals as L } from "./standingLiterals.ts";
 import { standingFacts, type StandingFacts } from "./standingTable.ts";
 import { unnamedStandingReader } from "./standingReader.ts";
 import { changeWorkStep } from "./work/workStep.ts";
 import type { WorkCellId } from "./phaseWords.ts";
-
-// witness: packages/client-runtime/src/zerops/draftLook.ts | versions: change.versions ?? [], → versions: change.previewBuild?.origin === "work" && change.previewBuild.state === "passed" ? [{ number: 1, head: change.previewBuild.head, title: change.title, acceptedAt: change.previewBuild.at }] : (change.versions ?? []),
-it("ZV332: A passed work build supplies no Accepted version and adds nothing to the Versions fold for any reader; breaks: the work build appears as version 1", () => {
-  for (const { change } of [sitesStandingLiterals.work, sitesStandingLiterals.workColleague]) {
-    const review = changeReviewLook(change, undefined);
-    expect(review.versions).toEqual([]);
-    expect(changeReviewLook(change, 1).version).toBeUndefined();
-  }
-});
 
 const at = "2026-11-28T08:15:00Z";
 const accepted = {
@@ -98,7 +85,6 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
     [L.readyStopped, "D9", "asks", ["accept", "drop"]],
     [L.acceptingBuilding, "C1", "quiet", ["stop", "drop"]],
     [L.acceptingOffline, "C1", "quiet", ["stop", "drop"]],
-    [L.acceptingStage, "C1", "quiet", ["stop", "drop"]],
     [L.acceptingUnavailable, "C1", "quiet", ["stop", "drop"]],
     [L.failed, "D6", "asks", ["accept", "drop"]],
     [L.sendingPending, "C7", "quiet", ["review", "drop"]],
@@ -243,13 +229,11 @@ const stopWith = (pin: object) => ({
   },
 });
 
-// witness: packages/client-runtime/src/zerops/changeAct.ts | const pin = build.origin === "rebuild" ? rebuilt : described; → const pin = build.origin === "accept" ? described : rebuilt;
-it("ZV377: Stop pins the described revision of an Accept's and a work build; breaks: a work build's Stop is missing on a Draft with no version, or answers that the draft moved", () => {
+// witness: packages/client-runtime/src/zerops/changeAct.ts | const pin = build.origin === "rebuild" ? rebuilt : described; → const pin = build.origin === "accept" ? rebuilt : described;
+it("ZV377: Stop pins the described revision of an Accept; breaks: an Accept's Stop is missing on a Draft with no version, or answers that the draft moved", () => {
   const onDraft = { revision, standing: L.working.standing };
   const described = stopWith({ expectedHead: revision.head, expectedText: revision.text });
   expect(stopActions(onDraft, { origin: "accept" })).toEqual([described]);
-  expect(stopActions(onDraft, { origin: "work" })).toEqual([described]);
-  expect(stopActions(newerWork, { origin: "work" })).toEqual([described]);
 });
 
 // witness: packages/client-runtime/src/zerops/changeAct.ts | const pin = build.origin === "rebuild" ? rebuilt : described; → const pin = build.origin === "rebuild" ? described : rebuilt;

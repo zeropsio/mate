@@ -53,24 +53,3 @@ export function previewBuildInProgress(
   const progress = { number: plan.indexOf(step.phase) + 1, total: plan.length };
   return { kind: "building", step, progress };
 }
-
-/** A lock waits for its holder, even when HQ also reports a retry time. */
-export function waitingForPreviewStage(
-  build: Pick<PreviewBuild, "reason" | "retryAt"> | undefined,
-  mate: string,
-  holder: string | undefined,
-  clock: (at: string) => string | undefined,
-): Extract<BuildState, { kind: "waiting" }> {
-  const retryAt = build?.retryAt;
-  const retrying =
-    build?.reason === "stage_unavailable" ||
-    (retryAt !== undefined && build?.reason !== "stage_lock");
-  if (!retrying) {
-    return { kind: "waiting", reason: { kind: "held", change: holder } };
-  }
-  const at = retryAt === undefined ? undefined : clock(retryAt);
-  return {
-    kind: "waiting",
-    reason: { kind: "retry", mate, ...(at === undefined ? {} : { at }) },
-  };
-}

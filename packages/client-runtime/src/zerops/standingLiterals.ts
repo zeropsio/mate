@@ -5,7 +5,7 @@ import type {
   HqChangeComment,
   HqChangePress,
   HqDraftStanding,
-  HqPreview,
+  HqRun,
   RepoListEntry,
 } from "@t3tools/shared/hqChanges";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
@@ -34,7 +34,7 @@ const reviewAndDrop = ["review", "drop"] as const;
 const reviewMergeAndDrop = ["review", "merge", "drop"] as const;
 const mergeable = { kind: "mergeable" } as const;
 const firstVersion = { kind: "ready", note: "first version" } as const;
-const builtWhileWorking = { kind: "ready", note: "built while working" } as const;
+const needsMateUpdate = { kind: "ready", note: "needs a Mate update" } as const;
 
 export const cutoverPreviewBuild = {
   id: "preview-1",
@@ -90,11 +90,6 @@ export const standingLiterals = {
     stopAndDrop,
     false,
   ),
-  acceptingStage: draft(
-    { kind: "accepting", reason: "waiting", wait: "stage" },
-    stopAndDrop,
-    false,
-  ),
   acceptingUnavailable: draft(
     { kind: "accepting", reason: "unavailable", retryAt: "2026-01-15T08:21:00.000Z" },
     stopAndDrop,
@@ -110,7 +105,7 @@ export const standingLiterals = {
   readyAcceptFirst: draft({ kind: "ready" }, ["accept", "accept-merge", "drop"], true),
   readyMergeFirst: draft({ kind: "ready" }, ["accept-merge", "accept", "drop"], true),
   readyFirstVersion: draft(firstVersion, acceptAndDrop, true),
-  readyBuiltWhileWorking: draft(builtWhileWorking, acceptAndDrop, true),
+  readyNeedsMateUpdate: draft(needsMateUpdate, ["drop"], false),
   readyAfterFailure: draft({ kind: "ready", note: "after failure" }, acceptAndDrop, true),
   readyStopped: draft({ kind: "ready", note: "stopped" }, acceptAndDrop, true),
   readyCouldNotBuild: draft({ kind: "ready", note: "could not build" }, acceptAndDrop, true),
@@ -230,18 +225,6 @@ export const standingLiterals = {
     ...change({ kind: "blocked", reason: "GitHub disconnected" }, review, true),
     next: { who: "structure-writers", move: "reconnect" },
   },
-
-  previewBirth: { repo: "web", part: "web", kind: "birth" } satisfies HqPreview,
-  previewVersion: {
-    repo: "web",
-    part: "web",
-    kind: "version",
-    number: 7,
-    version: 3,
-  } satisfies HqPreview,
-  previewWork: { repo: "web", part: "web", kind: "work", number: 8 } satisfies HqPreview,
-  previewUnpassed: { repo: "web", part: "web", kind: "unpassed" } satisfies HqPreview,
-  previewUnknown: { repo: "web", part: "web", kind: "unknown" } satisfies HqPreview,
 } as const;
 
 /** A failed Draft whose Mate took HQ's notice of that failure. */
@@ -256,7 +239,6 @@ export const readyDraftReader = {
 
 export const readyNoteColleagueLiterals = {
   readyFirstVersionColleague: draft(firstVersion, [], false),
-  readyBuiltWhileWorkingColleague: draft(builtWhileWorking, [], false),
 } as const;
 
 export const newerDraftReader = {
@@ -432,7 +414,7 @@ export const baseStandingLiterals = {
 const sitesAcceptedAt = "2026-11-28T08:15:00+01:00";
 const sitesFailedAt = "2026-11-28T08:40:00+01:00";
 const sitesRebuiltAt = "2026-11-28T10:02:00+01:00";
-const sitesVersion = standingLiterals.previewVersion;
+const sitesVersion = { number: 7, version: 3 } as const;
 const sitesChange = {
   ...navigationStandingLiteral(sitesVersion.number, "Colours", standingLiterals.mergeableReader),
   mateProjectId: "sprig-wren",
@@ -462,15 +444,6 @@ const sitesBuild = {
   ],
 } satisfies NonNullable<HqChange["previewBuild"]>;
 
-export const acceptingAlreadyBuiltLiteral = {
-  ...standingLiterals.acceptingBuilding,
-  previewBuild: {
-    ...sitesBuild,
-    alreadyBuilt: true,
-    steps: [{ part: "web", phase: "health", state: "started" }],
-  },
-} as const;
-
 const sitesFailedBuild = {
   ...sitesBuild,
   state: "failed",
@@ -484,13 +457,15 @@ const sitesFailedBuild = {
   ],
   parts: [
     {
+      repo: "web",
       part: "web",
-      stage: "web",
-      setup: "dev",
+      setup: "web",
+      role: "changed",
+      service: "webc7",
       outcome: "failed",
       phase: "health",
       appVersionId: "preview-unpassed",
-      probe: { url: "https://preview.sprig.example", at: sitesFailedAt, status: 503 },
+      probe: { url: "http://webc7:3000", at: sitesFailedAt, status: 503 },
     },
   ],
 } satisfies NonNullable<HqChange["previewBuild"]>;
@@ -507,7 +482,17 @@ const sitesRebuild = {
     { part: "web", phase: "deploy", state: "passed" },
     { part: "web", phase: "health", state: "passed" },
   ],
-  parts: [{ part: "web", stage: "web", setup: "dev", outcome: "ok" }],
+  parts: [
+    {
+      repo: "web",
+      part: "web",
+      setup: "web",
+      role: "changed",
+      service: "webc7",
+      address: "https://webc7-1df2-3000.prg1.zerops.app",
+      outcome: "ok",
+    },
+  ],
 } satisfies NonNullable<HqChange["previewBuild"]>;
 
 export const rebuildingPreviewLiteral = {
@@ -532,57 +517,42 @@ const sitesNextChange = {
   },
 } satisfies HqNavigationChange;
 
-const sitesWorkPreview = standingLiterals.previewWork;
-const sitesWorkBuild = {
+/** An Accept build stopped while its first part was building. */
+export const stoppedAcceptBuild = {
   ...sitesBuild,
-  id: "work-colours",
-  number: sitesWorkPreview.number,
+  id: "accept-colours",
   main: "b".repeat(40),
-  origin: "work",
-  trigger: "setup_files",
-} as const;
-
-export const stoppedWorkBuild = {
-  ...sitesWorkBuild,
   state: "stopped",
   steps: [{ part: "appstage", phase: "build", state: "started" }],
 } as const satisfies NonNullable<HqChange["previewBuild"]>;
 
-const sitesWorkChange = {
-  appId: "sprig",
-  repo: sitesWorkPreview.repo,
-  number: sitesWorkPreview.number,
-  mateProjectId: sitesChange.mateProjectId,
-  authorUserId: "dana",
-  branch: "colours",
-  title: "Colours",
-  body: "Use the same colours in the web app and in email.",
-  state: "open",
-  head: sitesWorkBuild.head,
-  hasHead: true,
-  mergedSha: null,
-  landedHead: null,
-  openedAt: sitesAcceptedAt,
-  mergedAt: null,
-  closedAt: null,
-  updatedAt: sitesFailedAt,
-  mergeability: "clean",
-  behind: false,
-  comments: 0,
-  revision: { head: sitesWorkBuild.head, text: "colours", state: "ready" },
-  versions: [],
-  ...standingLiterals.readyBuiltWhileWorking,
-  previewBuild: {
-    ...sitesWorkBuild,
-    state: "passed",
-    steps: sitesBuild.steps.map((step) => ({ ...step, state: "passed" as const })),
-  },
-} satisfies HqChange & HqNavigationChange;
+/** Colours' preview of the part it touches, as its Mate's runs report names it. */
+const sitesPreviewRun = {
+  slot: "preview",
+  repo: sitesChange.repo,
+  part: "webstage",
+  host: "webc7",
+  change: { repo: sitesChange.repo, number: sitesChange.number },
+  role: "changed",
+  commit: sitesChange.acceptedVersion.head,
+  address: "https://webc7-1df2-3000.prg1.zerops.app",
+  state: "running",
+} as const satisfies HqRun;
 
+/**
+ * Colours' preview and the change it runs for: HQ's `open` is that preview while its latest
+ * Accepted version is the change's current revision.
+ */
 export const sitesStandingLiterals = {
-  version: { preview: sitesVersion, change: sitesChange },
+  version: {
+    run: sitesPreviewRun,
+    change: {
+      ...sitesChange,
+      open: { slot: "preview", address: sitesPreviewRun.address, state: "running" },
+    },
+  },
   builtOn: {
-    preview: sitesVersion,
+    run: sitesPreviewRun,
     change: {
       ...sitesChange,
       ...baseStandingLiterals.baseFirst,
@@ -595,7 +565,7 @@ export const sitesStandingLiterals = {
     related: [baseStandingLiterals.layout],
   },
   without: {
-    preview: sitesVersion,
+    run: sitesPreviewRun,
     change: {
       ...baseStandingLiterals.without,
       mateProjectId: sitesChange.mateProjectId,
@@ -607,53 +577,23 @@ export const sitesStandingLiterals = {
     },
     related: [baseStandingLiterals.layout],
   },
-  next: { preview: sitesNextVersion, change: sitesNextChange },
-  birth: { preview: standingLiterals.previewBirth, change: sitesChange },
-  work: { preview: sitesWorkPreview, change: sitesWorkChange },
-  workColleague: {
-    preview: sitesWorkPreview,
-    change: { ...sitesWorkChange, ...readyNoteColleagueLiterals.readyBuiltWhileWorkingColleague },
-  },
-  workBuilding: {
-    preview: standingLiterals.previewBirth,
-    change: {
-      ...sitesWorkChange,
-      ...standingLiterals.working,
-      revision: { ...sitesWorkChange.revision, state: "working" },
-      previewBuild: sitesWorkBuild,
-    },
-  },
-  workFailed: {
-    preview: standingLiterals.previewUnpassed,
-    change: {
-      ...sitesWorkChange,
-      ...standingLiterals.working,
-      revision: { ...sitesWorkChange.revision, state: "working" },
-      previewBuild: {
-        ...sitesWorkBuild,
-        state: "failed",
-        steps: sitesFailedBuild.steps,
-        parts: sitesFailedBuild.parts,
-      },
-    },
-  },
-  unknown: { preview: standingLiterals.previewUnknown, change: sitesChange },
+  next: { run: sitesPreviewRun, change: sitesNextChange },
   building: {
-    preview: sitesVersion,
+    run: { ...sitesPreviewRun, state: "building" },
     change: { ...sitesChange, ...standingLiterals.acceptingBuilding, previewBuild: sitesBuild },
   },
   unpassed: {
-    preview: standingLiterals.previewUnpassed,
+    run: { ...sitesPreviewRun, state: "failed" },
     change: { ...sitesChange, ...standingLiterals.failed, previewBuild: sitesFailedBuild },
   },
   rebuilt: {
-    preview: sitesVersion,
+    run: sitesPreviewRun,
     change: { ...sitesChange, previewBuild: sitesRebuild },
   },
 } satisfies Record<
   string,
   {
-    readonly preview: HqPreview;
+    readonly run: HqRun;
     readonly change: HqNavigationChange;
     readonly related?: ReadonlyArray<HqNavigationChange>;
   }

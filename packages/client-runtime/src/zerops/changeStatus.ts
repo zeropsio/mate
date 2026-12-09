@@ -1,7 +1,7 @@
-import type { HqChange, HqChangeNext, HqPreview, StopBuildPin } from "@t3tools/shared/hqChanges";
+import type { HqChange, StopBuildPin } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
-import { buildProgress, previewBuildInProgress, waitingForPreviewStage } from "./buildProgress.ts";
+import { buildProgress, previewBuildInProgress } from "./buildProgress.ts";
 import { buildWords, type BuildState } from "./buildWords.ts";
 import { stopPreviewBuildPin } from "./changeAct.ts";
 import type { HqDeliveryEnvironment } from "./hq/environments.ts";
@@ -70,6 +70,7 @@ type ChangeFacts = ChangeIdentity &
         | "may"
         | "merge"
         | "next"
+        | "open"
         | "previewBuild"
         | "pullRequest"
         | "revision"
@@ -82,8 +83,6 @@ type ChangeFacts = ChangeIdentity &
   };
 
 export interface ChangePlacement {
-  /** HQ's current Preview observations for this change's Mate. */
-  readonly previews?: ReadonlyArray<HqPreview> | undefined;
   readonly ladder?:
     | {
         readonly mainStages: ReadonlyArray<{ readonly id: string }>;
@@ -126,42 +125,27 @@ export interface ChangeStatus {
 const ON_PREVIEW = "on the Preview";
 const OFF_PREVIEW = "not on the Preview now";
 
-function versionOnPreview(
-  change: ChangeIdentity,
-  version: number,
-  previews: ChangePlacement["previews"],
-): boolean {
-  return (
-    previews?.some(
-      (part) =>
-        part.kind === "version" &&
-        part.repo === change.repo &&
-        part.number === change.number &&
-        part.version === version,
-    ) ?? false
-  );
-}
+/** HQ's `open` is the change's preview: its latest Accepted version runs there. */
+const previewOpen = (change: Pick<ChangeFacts, "open">): boolean => change.open?.slot === "preview";
 
-/** Name what HQ currently reports in place of the accepted version in the sheet. */
+/**
+ * Name the version the change's preview runs in place of an earlier Accepted version the sheet
+ * shows: a preview runs only the latest.
+ */
 export function previewReplacementNote(
-  change: ChangeIdentity,
+  change: Pick<ChangeFacts, "open" | "acceptedVersion"> & {
+    readonly versions?: ReadonlyArray<{ readonly number: number }> | undefined;
+  },
   version: number | undefined,
-  previews: ChangePlacement["previews"],
 ): string | undefined {
-  if (version === undefined || versionOnPreview(change, version, previews)) return undefined;
-  const replacement = previews?.find(
-    (part) =>
-      part.kind === "version" &&
-      part.repo === change.repo &&
-      part.number !== undefined &&
-      part.version !== undefined,
+  const latest = Math.max(
+    change.acceptedVersion?.number ?? 0,
+    ...(change.versions ?? []).map(({ number }) => number),
   );
-  if (replacement?.number === undefined) return undefined;
-  const there =
-    replacement.number === change.number
-      ? `Version ${replacement.version}`
-      : `Change #${replacement.number}`;
-  return `This version is no longer ${ON_PREVIEW}. ${there} is there now.`;
+  if (version === undefined || latest === 0 || latest === version) return undefined;
+  return previewOpen(change)
+    ? `This version is no longer ${ON_PREVIEW}. Version ${latest} is there now.`
+    : undefined;
 }
 
 /** A deploy counts as Stage for a merge only at an environment the ladder says follows main. */
@@ -223,13 +207,6 @@ export function stageWorkStatus(
   };
 }
 
-/** The change reference HQ resolved from the build holding the Preview stage. */
-export function previewStageHolder(next: HqChangeNext | null | undefined, repo: string) {
-  const on = next?.move === "wait-stage" ? next.on : undefined;
-  if (on === undefined) return undefined;
-  return on.repo === repo ? `#${on.number}` : `${on.repo} #${on.number}`;
-}
-
 function previewBuildState(
   change: ChangeFacts,
   step: WorkStep,
@@ -249,13 +226,12 @@ function previewBuildState(
   const unstated = draft == null && side == null;
   const rebuild = rebuilding || rebuildFailed || (unstated && build?.origin === "rebuild");
   const origin = rebuild ? "rebuild" : "accept";
-  const workBuild = build?.origin === "work" && change.acceptedVersion === undefined;
   const accepting = draft?.kind === "accepting";
   if (
     cell === "D6" ||
     draft?.kind === "failed" ||
     rebuildFailed ||
-    ((cell === "D7" || workBuild) && build?.state === "failed")
+    (cell === "D7" && build?.state === "failed")
   ) {
     const part = build?.parts?.find(({ outcome }) => outcome === "failed");
     const failed = part ?? buildProgress(build?.steps).find(({ state }) => state === "failed");
@@ -272,7 +248,7 @@ function previewBuildState(
   }
   if (
     (draft?.kind === "ready" && draft.note === "stopped") ||
-    ((accepting || workBuild) && build?.state === "stopped")
+    (accepting && build?.state === "stopped")
   ) {
     const actor = changePastActor(build?.stoppedBy, reader);
     const stoppedBy = actor === "you" ? "You" : actor;
@@ -282,10 +258,9 @@ function previewBuildState(
     };
   }
 
-  // HQ can report work builds, and Rebuild before its standing arrives.
+  // HQ can report Rebuild before its standing arrives.
   const reporting =
-    (build?.state === "building" || build?.state === "queued") &&
-    (build.origin === "work" || (rebuild && unstated));
+    (build?.state === "building" || build?.state === "queued") && rebuild && unstated;
   if (!accepting && !rebuilding && !reporting) return undefined;
 
   const mate = reader.mateName;
@@ -299,14 +274,16 @@ function previewBuildState(
   if (waits === "offline" || build?.wait === "offline") {
     return { origin, state: { kind: "waiting", reason: { kind: "offline", mate } } };
   }
-  if (
-    waits === "stage" ||
-    build?.wait === "stage" ||
-    build?.reason === "stage_unavailable" ||
-    build?.retryAt !== undefined
-  ) {
-    const holder = previewStageHolder(change.next, change.repo);
-    return { origin, state: waitingForPreviewStage(build, mate, holder, reader.clock) };
+  // Zerops or a part's preview did not answer: the Mate tries again at `retryAt`.
+  if (build?.wait === "unavailable" || build?.retryAt !== undefined) {
+    const at = build.retryAt === undefined ? undefined : reader.clock(build.retryAt);
+    return {
+      origin,
+      state: {
+        kind: "waiting",
+        reason: { kind: "retry", mate, ...(at === undefined ? {} : { at }) },
+      },
+    };
   }
   if (build?.state === "queued" || (rebuild && build?.state !== "building")) {
     return { origin, state: { kind: "waiting", reason: { kind: "queued" } } };
@@ -324,7 +301,7 @@ export function changeCheckingWords(status: ChangeStatus | undefined) {
   return build?.kind === "building" || build?.kind === "waiting" ? CHECKING_WORD : undefined;
 }
 
-/** Work's standing with the change's observed Preview and pinned Stop, when present. */
+/** Work's standing with whether HQ's `open` is the change's preview, and its pinned Stop, when present. */
 export function changeWorkStatus(
   change: ChangeFacts,
   reader: StandingReader = unnamedStandingReader,
@@ -362,9 +339,7 @@ function workStatus(
     const { origin, state: build } = preview;
     const revision = change.revision;
     const stop =
-      (build.kind === "building" || build.kind === "waiting") &&
-      facts?.presses.includes("stop") &&
-      change.previewBuild?.origin !== "work"
+      (build.kind === "building" || build.kind === "waiting") && facts?.presses.includes("stop")
         ? stopPreviewBuildPin(
             change.previewBuild,
             revision?.head == null
@@ -395,23 +370,11 @@ function workStatus(
   const mergeable = MERGEABLE_CELLS.has(step.cell);
   const version = change.acceptedVersion?.number;
   const draft = facts?.draft || (facts === undefined && version === undefined);
-  const onPreview = version !== undefined && versionOnPreview(change, version, placement.previews);
-  const place = draft
-    ? placement.previews?.some(
-        (part) =>
-          part.kind === "work" && part.repo === change.repo && part.number === change.number,
-      )
-      ? "preview"
-      : "draft"
-    : onPreview
-      ? "preview"
-      : undefined;
+  const onPreview = version !== undefined && previewOpen(change);
+  const place = draft ? "draft" : onPreview ? "preview" : undefined;
+  // Where HQ said what the change offers to open: whether that is its preview.
   const previewNote =
-    mergeable && placement.previews !== undefined
-      ? onPreview
-        ? ON_PREVIEW
-        : OFF_PREVIEW
-      : undefined;
+    mergeable && change.open !== undefined ? (onPreview ? ON_PREVIEW : OFF_PREVIEW) : undefined;
   const kind =
     step.state === "ended" ? "stopped" : step.tone === "failed" ? "stuck" : asks ? "asks" : "open";
   return {

@@ -169,7 +169,7 @@ function mateOf(mate: NonNullable<PlacementValue["mate"]>): HqMate {
     ...(mate.birthId === undefined ? {} : { birthId: mate.birthId }),
     ...(mate.importProcessId === undefined ? {} : { importProcessId: mate.importProcessId }),
     ...(mate.automated === undefined ? {} : { automated: mate.automated }),
-    ...(mate.preview === undefined ? {} : { preview: mate.preview }),
+    ...(mate.runs === undefined ? {} : { runs: mate.runs }),
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(work === undefined ? {} : { work }),
   };

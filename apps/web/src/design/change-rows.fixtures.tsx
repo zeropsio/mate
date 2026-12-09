@@ -117,9 +117,10 @@ export const previewFailedReport = previewBuildReport("preview-failed", {
     state: "failed",
     parts: [
       {
+        repo: "web",
         part: acceptingPreviewBuild.steps[0].part,
         setup: "web",
-        stage: "web.example.test",
+        role: "changed",
         outcome: "failed",
         phase: "deploy",
         reason: "The service did not start",

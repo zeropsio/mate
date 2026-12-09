@@ -1,11 +1,9 @@
 import { mateStandingRows } from "~/components/zerops/SidebarProjectReview.logic";
-import type { HqPreview } from "@t3tools/shared/hqChanges";
 import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
 import { changeWorkKey } from "@t3tools/client-runtime/data";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 
 export {
-  acceptingAlreadyBuiltLiteral,
   baseStandingLiterals,
   failedDraftTold,
   failedDraftWaiting,
@@ -105,7 +103,6 @@ export interface StandingScenario {
   /** Who owns the Mate: Dana unless named; null for an automated Mate, which no person owns. */
   readonly ownerUserId?: string | null;
   readonly related?: ReadonlyArray<MateFlowChange>;
-  readonly previews?: ReadonlyArray<HqPreview> | undefined;
 }
 
 const fixturePeople: Readonly<Record<string, string>> = {
@@ -131,7 +128,6 @@ export function standingFixture(scenario: StandingScenario) {
         scenario.related?.find((change) => change.repo === repo && change.number === number),
     },
     undefined,
-    scenario.previews,
     fixtureWorkAsks(scenario.changes),
   );
   return {

@@ -141,16 +141,28 @@ it("ZV438: Retained unattached work stays in the work pill while the address lis
       ],
     }).map(({ place }) => place);
   };
+  // The stage half is the part's main's preview, as the Mate's runs name it.
+  const runs = [
+    {
+      slot: "main",
+      repo: dev.service,
+      part: preview.service,
+      host: preview.service,
+      commit: null,
+      address: preview.url,
+      state: "running",
+    } as const,
+  ];
   for (const history of [[], [accepted], [stopped]]) {
-    expect(placesOf({ history, preview: undefined, changes: undefined })).toEqual([
-      "preview",
+    expect(placesOf({ history, runs, changes: undefined })).toEqual([
+      "main",
       "stage",
       "production",
     ]);
   }
-  expect(placesOf({ history: [open], preview: undefined, changes: undefined })).toEqual([
+  expect(placesOf({ history: [open], runs, changes: undefined })).toEqual([
     "draft",
-    "preview",
+    "main",
     "stage",
     "production",
   ]);

@@ -45,9 +45,9 @@ export interface ChangeWorkRecord extends WorkChangeRecord {
   readonly heldBy?: number | undefined;
   /** The Drafts HQ combined into it, among those it holds. */
   readonly holds?: HqChange["holds"] | undefined;
-  /** HQ's next move on it: the Draft it waits on to merge first (`on`). */
-  readonly next?: HqChange["next"] | undefined;
-  /** The titles of the Drafts it names (those it holds, the one it waits on), by number. */
+  /** The Accepted change it is built on, which merges first (HQ's `base`). */
+  readonly base?: HqChange["base"] | undefined;
+  /** The titles of the Drafts it holds, by number. */
   readonly named?: Readonly<Record<number, string>> | undefined;
   /** HQ's standing, offers and turn: whether its Mate took the notice of a failure. */
   readonly standing?: HqChange["standing"] | undefined;
@@ -109,7 +109,7 @@ export function changeWorkProcess(
       "taken",
   });
   const includes = baseNote({ holds: change.holds }).find(({ kind }) => kind === "includes");
-  const waitsOn = step.cell === "C6c" ? change.next?.on?.number : undefined;
+  const waitsOn = step.cell === "C6c" ? change.base?.number : undefined;
   const named = (number: number): ProcessNamedDraft => {
     const title = change.named?.[number];
     return title === undefined ? { number } : { number, title };

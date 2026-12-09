@@ -87,16 +87,6 @@ export function refusedChangeOfCall(
   const answer = readChangeAnswer(call.resultText);
   const error = readString(answer?.error)?.trim();
   if (!error) return null;
-  // zcp refuses description until the required build passes. That call names a prerequisite;
-  // the build's own result tells the person whether it failed.
-  if (
-    call.input?.action === "describe-change" &&
-    answer?.code === "PREREQUISITE_MISSING" &&
-    /^a Preview build is required: (first_version|setup_files|parts_changed|pair_missing)$/u.test(
-      error,
-    )
-  )
-    return undefined;
   const work = answer === null ? null : changeOfZcpAnswer(answer);
   return {
     class: readString(answer?.class),

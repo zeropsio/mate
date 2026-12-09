@@ -71,7 +71,6 @@ export function useAppChanges(
               shape: face?.shape,
               mine: member.placement.person?.mine,
               automated: member.placement.mate.automated === true,
-              previews: member.placement.mate.preview,
             },
           ] as const,
         ];

@@ -65,7 +65,7 @@ import {
   type CloseChangePin,
   CloseChangeReceipt,
   HqChange,
-  type HqPreview,
+  type HqRun,
   type ChangeLink,
   type MergeChangePin,
   type MergeRecipientPin,
@@ -201,7 +201,8 @@ export interface HqMateRecord {
  */
 export interface HqMate extends Partial<HqMateRecord> {
   readonly work?: HqCurrentWork | null | undefined;
-  readonly preview?: ReadonlyArray<HqPreview> | undefined;
+  /** What runs for its application, its latest runs report; absent before its first. */
+  readonly runs?: { readonly at: string; readonly runs: ReadonlyArray<HqRun> } | undefined;
   readonly birthId?: string | null;
   /** The accepted setup import, retained after its browser press ends. */
   readonly importProcessId?: string | undefined;

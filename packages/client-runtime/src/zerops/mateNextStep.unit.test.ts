@@ -87,20 +87,13 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
   ] as const;
   for (const [name, facts, userId] of cases) {
     const viewer = { ...reader, userId, person: (id: string) => (id === "ada" ? "Ada" : "Dana") };
-    const placement = {
-      previews: [
-        {
-          kind: "version",
-          repo: facts.repo,
-          part: "web",
-          number: facts.number,
-          version: facts.acceptedVersion.number,
-        },
-      ],
+    const onPreview = {
+      ...facts,
+      open: { slot: "preview", address: "https://webc7.example.test", state: "running" },
     } as const;
-    const summary = changeStandingLine(facts, viewer, placement)?.words;
+    const summary = changeStandingLine(onPreview, viewer)?.words;
     expect(summary, name).toBeTruthy();
-    expect(changeStandingLine({ ...facts, task }, viewer, placement)?.words, name).toBe(
+    expect(changeStandingLine({ ...onPreview, task }, viewer)?.words, name).toBe(
       `${summary} · task from GitHub issue #12`,
     );
   }

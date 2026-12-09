@@ -68,19 +68,15 @@ function workChangeOf(
 }
 
 /**
- * The titles of the Drafts a change names beside it (those it holds, the one HQ says it waits
- * on), as their own Work names them (`workTitleOf`); none before their records are read.
+ * The titles of the Drafts a change names beside it (those it holds), as their own Work names them
+ * (`workTitleOf`); none before their records are read.
  */
 function namedDrafts(
-  change: Pick<HqChange, "holds" | "next">,
+  change: Pick<HqChange, "holds">,
   repo: string,
   ended: ReadonlyArray<HqChange> | undefined,
 ): Readonly<Record<number, string>> | undefined {
-  const on = change.next?.on;
-  const numbers = [
-    ...(change.holds ?? []).map(({ number }) => number),
-    ...(on === undefined || on.repo !== repo ? [] : [on.number]),
-  ];
+  const numbers = (change.holds ?? []).map(({ number }) => number);
   const named: Record<number, string> = {};
   for (const number of numbers) {
     const work = ended?.find((other) => other.repo === repo && other.number === number)?.work;

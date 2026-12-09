@@ -15,7 +15,6 @@ import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import {
   changePressWords,
-  type ChangePlacement,
   type ChangeStatus,
   changeReference,
 } from "@t3tools/client-runtime/zerops";
@@ -120,11 +119,10 @@ export function mateStandingRows(
   changes: ReadonlyArray<MateFlowChange>,
   reader: StandingReader,
   crewmatesFor?: (change: MateFlowChange) => ReadonlyArray<string | undefined> | undefined,
-  previews?: ChangePlacement["previews"],
   workAsks?: ReadonlyMap<string, HqWorkAsk>,
 ): ReadonlyArray<MateStandingLine> {
   const lines = changes.flatMap((change) => {
-    const row = changeStandingLine(change, reader, { previews });
+    const row = changeStandingLine(change, reader);
     if (row?.workKind === undefined) return [];
     const { step, status, title, presses, review } = row;
     if (step.state === "ended" || step.state === "merged" || step.state === "live") return [];

@@ -222,7 +222,7 @@ it("WSA16: D4 puts the combined Accept and merge first when HQ does", () => {
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | ? "D8" : "D6" → ? "D8" : "D8"
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("D6", { reason }, writesWith(recovery("preview"))); → return cell("D8", { reason }, writesWith(recovery("preview")));
 it("WSA18: D6 keeps repeating a failed check in the menu beside recovery", () => {
   check(
     {
@@ -391,7 +391,8 @@ it("WSA31: C6c opens the recorded base while it must merge first", () => {
       detail: {
         ...accepted,
         ...standingLiterals.mergeWaitsBase,
-        next: { move: "wait-base", who: null, on: { repo: "web", number: 4 } },
+        next: { move: "wait-base", who: null },
+        base: { number: 4, version: 1 },
       },
     },
     { cell: "C6c", primary: "open-base" },

@@ -27,10 +27,15 @@ export const showsWorkNumber = (phase: WorkStop | null): boolean => phase !== nu
 export const NEEDS_YOU_WORD = "Needs you";
 export const READY_TO_ACCEPT_WORD = "ready to accept";
 
-/** The stop a place's work stands at, the one place-to-stop rule every surface reads. */
+/**
+ * The stop a place's work stands at, the one place-to-stop rule every surface reads: a Draft at In
+ * progress, a change's preview at In review, a part's main's preview and Stage at Merged,
+ * Production at Live.
+ */
 export const PLACE_STOP = {
   draft: 1,
   preview: 2,
+  main: 3,
   stage: 3,
   production: 4,
 } as const satisfies Record<string, WorkStop>;
@@ -39,18 +44,21 @@ export const PLACE_STOP = {
 export const PHASE_WORDS = {
   draft: WORK_PHASE_WORDS[PLACE_STOP.draft],
   preview: WORK_PHASE_WORDS[PLACE_STOP.preview],
+  main: WORK_PHASE_WORDS[PLACE_STOP.main],
   stage: WORK_PHASE_WORDS[PLACE_STOP.stage],
   production: WORK_PHASE_WORDS[PLACE_STOP.production],
 } as const;
 
 /**
  * The places by their own names, where a surface names the place rather than the stop. Dev is the
- * place made of the Mates' own projects, each running its Mate's Draft and Preview.
+ * place made of the Mates' own projects, each running its Mate's Drafts, its changes' previews and
+ * its main's previews.
  */
 export const PLACE_WORDS = {
   dev: "Dev",
   draft: "Draft",
   preview: "Preview",
+  main: "Main's preview",
   stage: "Stage",
   production: "Production",
 } as const;

@@ -12,7 +12,6 @@ next: ZV588
 - ZV585 — A Draft's row on a Mate's app bar is failed only where its card stands failed (its mark), whatever HQ's Work lists as failed; breaks: a change brought over before the Preview existed, which HQ's Work lists as failed on the Preview, wears a failed row on the pill while its card stands it In review
 - ZV586 — A Mate's menu row marks its selected change failed only where that change's card stands failed (its mark), once the mark is read; breaks: the row wears a red dot over a Draft whose card says its Mate is fixing it, or one brought over before the Preview existed that its card stands In review
 - ZV418 — A change that is being rebuilt keeps a progress line in its Mate's menu
-- ZV405 — A describe call's required work build is ordinary progress. Another prerequisite or a real refusal still speaks; breaks: the conversation asks for a repair during a healthy work build
 - ZV1 — An agent's login is the viewer's only when the person on record as signing it in is the viewer; anybody else's sign-in makes it somebody else's
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
 - ZV3 — A login with no credential held is nobody's, and a turn on it is not held back
@@ -171,8 +170,9 @@ next: ZV588
 - ZV239 — A stale revision press shows the moved refusal and an acknowledgement rereads HQ; breaks: the sheet shows acceptance before HQ accepts a version.
 - ZV240 — Review opens the selected version with no write intent; breaks: opening the sheet starts a build or opens the working draft.
 - ZV241 — A review shows the parts and steps HQ recorded for the Preview; breaks: the sheet shows a step the build never ran or hides the failed part.
-- ZV242 — A Preview points to the recorded version of this change on its recorded part; breaks: the review opens another change's Preview or labels unaccepted work as a version.
-- ZV243 — Your app shows the Accepted version HQ reports on that Preview part, with details for that exact version when held; breaks: a partial deploy labels a part with a newer version it never ran.
+- ZV242 — A change's latest Accepted version is on its Preview only while HQ's open is that preview; breaks: the Versions fold marks a version on the Preview after newer work stopped it
+- ZV+1 — A change's preview names the change's latest Accepted version, from its listed record before its detail, and nothing of another Mate's change of the same number; breaks: a preview's address names a version it does not run, or another Mate's change
+- ZV+2 — A Mate's runs give its changes' previews and its main's previews their addresses: a change's preview at In review with its change and latest Accepted version, a main's preview at Merged as Stage is, and never a dev copy or a run serving no address; breaks: a change card opens a dev copy as its preview, or main's preview stands at In review
 - ZV244 — A change brought over before the Preview is waiting for its author and quiet for other readers, while a failed build stays stuck; breaks: a change that never ran tells every reader that its build failed
 - ZV245 — A Draft names the person HQ offers Accept to and the person HQ records for a Stop; breaks: a reader is credited with another person's Stop or an unrecorded Stop
 - ZV246 — A later handover settles a draft refusal in the same turn when its service or branch identifies the repository, or it had neither and the turn names one repository. Other and ambiguous refusals stay visible.
@@ -212,7 +212,6 @@ next: ZV588
 - ZV319 — A blocked Draft shows the failure tone to both the person HQ asks and a colleague
 - ZV320 — Newer work gives amber to the author HQ asks and stays quiet for a colleague
 - ZV321 — Accepting, merging and waiting give blue for an unseen reply and otherwise no dot
-- ZV332 — A passed work build supplies no Accepted version and adds nothing to the Versions fold for any reader; breaks: the work build appears as version 1
 - ZV333 — The Mate's start question is visible to readers and only its owner can Answer; breaks: colleagues cannot see the question or are offered a press into the Mate's chat
 - ZV335 — A numbered reference says Draft for the displayed draft and Change for the accepted row; breaks: a draft is called a change before Accept
 - ZV336 — HQ asks the merger to review an automated Mate's accepted task; breaks: the accepted task disappears from the merger's waiting list.
@@ -246,9 +245,9 @@ next: ZV588
 - ZV372 — A write HQ refuses as a page's of an older version (client_outdated) says to reload the page, and an invalid write HQ gives no reason for is named by its code; breaks: a person on an old page presses Try again forever, or any invalid write is told to reload
 - ZV375 — A project with no Mate and no environment, which holds only its setup repository, is listed under the Kept code tab; breaks: a person told its name is taken finds no such project anywhere
 - ZV376 — A draft refused by HQ's open limit says the Mate's open drafts fill the limit and what frees it, and offers no fix; breaks: the person is told to have the Mate fix a draft nothing is wrong with.
-- ZV377 — Stop pins the described revision of an Accept's and a work build; breaks: a work build's Stop is missing on a Draft with no version, or answers that the draft moved
+- ZV377 — Stop pins the described revision of an Accept; breaks: an Accept's Stop is missing on a Draft with no version, or answers that the draft moved
 - ZV378 — Stop pins a Rebuild by the build's own version, also while newer work is shown; breaks: a Rebuild under newer work has no Stop, or its Stop answers that the draft moved
-- ZV379 — Every ended work build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish
+- ZV379 — Every ended Accept build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish
 - ZV382 — A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name
 - ZV384 — The conversation can replay a superseded release when successful deploy receipts cover every released entry, and names the target of a completed rollback
 - ZV386 — An automated Mate or a Mate with a ready agent that needs no sign-in never asks for a personal sign-in
@@ -265,14 +264,14 @@ next: ZV588
 - ZV421 — Stage contributes an application address only when it has a public web address.
 - ZV423 — Addresses with the same short tab label include their hostnames so people can distinguish them.
 - ZV424 — An address whose service has not been read is unknown.
-- ZV425 — A Mate's Preview route does not create a workspace address.
+- ZV425 — A Mate's main's preview route does not create a workspace address.
 - ZV429 — A failed build points chat to the current main only when it was a try on today's main.
 - ZV472 — A Stage deploy replaced more than once takes the standing of its final replacement.
 - ZV473 — A Stage deploy whose replacement is absent from that environment has no standing.
 - ZV474 — Stage jobs that HQ skips or leaves unresolved report their own reason on the change's status.
 - ZV475 — A Stage failure belongs to history once another deploy is current on that service.
 - ZV433 — An accepted version's change card opens only the Preview serving that version of its change on its Mate, never its Draft copy.
-- ZV434 — A first version offers its Draft site only while it is offered, and never the Preview its work built.
+- ZV434 — A first version offers its Draft site only while it is offered.
 - ZV438 — Retained unattached work stays in the work pill while the address list requires an open serving Draft.
 - ZV439 — A running crewmate address names its attached Draft and uses its own service's crew port. Matching another service's port opens the wrong app.
 - ZV440 — A stopped crew app can be started but its recorded address cannot be opened. Offering a known empty crew port opens a blank app.
@@ -297,10 +296,7 @@ next: ZV588
 - ZV460 — A dev address serves when its own copy reports a running server at that host.
 - ZV461 — A dev address with a known nonserving or absent listener is empty.
 - ZV462 — A dev address is unknown while its listener or serving status is unreported.
-- ZV463 — The first deployed Preview is offered with a first-build line.
-- ZV464 — An empty Preview before acceptance uses the same line whether HQ has a placement or not.
 - ZV465 — A stopped Preview keeps its placement line and adds its stopped state.
-- ZV466 — A serving Preview preserves the line for its accepted, working or unpassed version.
 - ZV467 — Open uses the current conversation's panel when it can show the address. Elsewhere it opens that host in the Mate bar window.
 - ZV468 — The arrow opens the address directly in a new tab, including from a conversation.
 - ZV583 — Open shows a Mate's own address beside that Mate's conversation: in this panel when it is open, else in its conversation, never another Mate's; breaks: a Draft opened from Settings or another Mate's chat lands in the wrong browser
@@ -309,7 +305,7 @@ next: ZV588
 - ZV471 — A held Draft's published address stays out of the list until its dev server serves.
 - ZV476 — An accepting Draft's Preview status carries the reported step, its phase count and the Stop pin
 - ZV477 — A Preview status omits reported part names with one part or several
-- ZV478 — Offline, a held Preview stage and an unavailable stage retain their different wait reasons
+- ZV478 — Offline, a taken build waiting on a preview that did not answer and an unavailable Acceptance retain their different wait reasons
 - ZV479 — A failed Preview retains the reported phase and refusal and offers Review
 - ZV480 — A stopped Accept returns to the Draft with no Stop pin
 - ZV481 — Review stands at the Draft or Preview when HQ asks this reader and stays open for someone else's move
@@ -317,7 +313,7 @@ next: ZV588
 - ZV483 — A Try reports the accepted version's title, uses different build words and pins Stop to that version
 - ZV488 — A Preview, Stage or Production address carries the type of the service its route names.
 - ZV556 — A Stage or Production address whose routing does not serve yet answers nothing, however its service runs, and stays out of the open addresses; breaks: a switch just turned on opens a place at an address that answers nothing
-- ZV489 — An Acceptance claims Preview only for the change and version HQ observes on this Mate
+- ZV489 — An accepted change stands at its preview only while HQ's open is that preview; breaks: a change whose newer work stopped its preview says it runs there
 - ZV490 — A mergeable accepted version away from its Preview keeps its merge standing and says where it no longer runs
 - ZV492 — A merged change names Stage only for a matching deploy to a Stage that follows main
 - ZV495 — Under Last activity a project stands at the moment a Mate of it started coming up, before that Mate did any work, and falls back to its Mates' own work once that making failed; breaks: a project being made sinks below quieter ones until its Mate is set up
@@ -370,7 +366,7 @@ next: ZV588
 - ZV567 — A project whose Production runs a version shows its name and then that version in the version slot, which gives way at the version's fold, and Release counts the merged changes waiting; breaks: the version slot holds the project's name
 - ZV569 — In a project with several Mates the pill names the current Mate in its part and the project in the project's, and the project's mark (its Mates' faces) stands for the project's name; breaks: the mark says nothing to a reader who cannot see the faces
 - ZV570 — However narrow the pill, the project's part holds its name or its mark, and after it the version or nothing: never an empty part and never a version alone; breaks: on a 390 phone with no version yet the project's part folds to an empty capsule cut by the pill's end
-- ZV571 — The place words name Dev, the Mates' own projects, apart from Draft, Preview, Stage and Production; breaks: the band holding each Mate's Draft and Preview reads as one of the places it holds or follows
+- ZV571 — The place words name Dev, the Mates' own projects, apart from Draft, Preview, main's preview, Stage and Production; breaks: the band holding each Mate's Drafts and previews reads as one of the places it holds or follows
 - ZV574 — An open change navigation lists keeps the Work verdict of the application's detail; breaks: the Code tab names it Change #4 while Overview names its Work
 - ZV575 — A Mate's app bar lists at In progress only the work HQ holds as that Mate's: a task HQ holds in progress with no Draft yet stands waiting on the reader where HQ asks them, failed or not and whatever the task's own state, while another Mate's task stands nowhere; breaks: the pill drops a failed task HQ keeps in progress with a retry asked of the reader, or counts another Mate's work as its own
 - ZV576 — A change keeps its number from its first push through In review, Merged and Live, and a Backlog task or an ended one has none; breaks: a live change's row drops its #N, so the person loses which change went from Draft to production

@@ -10,7 +10,7 @@ import {
   previewStageRead,
   runtimeRead,
 } from "./__fixtures__/addressFacts.ts";
-import { answersOf, isOpen } from "../data/projections/place/addressAnswers.ts";
+import { answersOf } from "../data/projections/place/addressAnswers.ts";
 import {
   appAddresses,
   mateAddressSites,
@@ -242,7 +242,7 @@ it("ZV470: A Draft route to a running classic dev port is offered even without t
         pools: undefined,
         leases: undefined,
         poolPairs: undefined,
-        yourApp: { history: [change], preview: undefined, changes: undefined },
+        yourApp: { history: [change], runs: undefined, changes: undefined },
       });
       return { ...mate, sites };
     });
@@ -296,7 +296,7 @@ it("ZV471: A held Draft's published address stays out of the list until its dev 
       leases: [checkout],
       poolPairs: undefined,
       repositories: [repo],
-      yourApp: { history: [change], preview: undefined, changes: undefined },
+      yourApp: { history: [change], runs: undefined, changes: undefined },
     });
     return { ...mate, sites };
   });
@@ -314,29 +314,18 @@ it("ZV471: A held Draft's published address stays out of the list until its dev 
   ).toMatchObject({ kind: "unavailable" });
 });
 
-const birth = { role: "preview", standing: { kind: "birth" } } as const;
-const beforeAcceptance = [PHASE_WORDS.preview, "nothing accepted yet"];
-const addressOnly = [PHASE_WORDS.preview];
-
-function firstPreview(
-  runtime: Runtime | undefined,
-  standing: Extract<AddressVersion, { role: "preview" }>["standing"] = birth.standing,
-) {
+function firstPreview(runtime: Runtime | undefined, version: AddressVersion) {
+  const site =
+    version.role === "main"
+      ? ({ kind: "main" } as const)
+      : ({ kind: "preview", change: { repo: "web", number: 7 }, has: undefined } as const);
   return appAddresses({
     ...emptyInput,
     mates: [
       {
         projectId: preview.projectId,
         name: "Wren",
-        sites: [
-          {
-            kind: "preview",
-            service: preview.service,
-            url: preview.url,
-            observation: undefined,
-            standing,
-          },
-        ],
+        sites: [{ ...site, service: preview.service, url: preview.url }],
         deployments: new Map(),
       },
     ],
@@ -346,57 +335,16 @@ function firstPreview(
 }
 
 const activePreview = previewStageRead.runtime;
-const emptyPreview = { ...activePreview, status: "READY_TO_DEPLOY", activeAppVersion: null };
-
-// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | kind === "birth" && answers === "serves" → kind === "birth" && answers === "unknown"
-it("ZV463: The first deployed Preview is offered with a first-build line.", () => {
-  const empty = firstPreview(emptyPreview);
-  expect(empty.map(({ answers }) => answers)).toEqual(["empty"]);
-  expect(empty.filter(isOpen)).toHaveLength(0);
-
-  const active = firstPreview(activePreview).filter(isOpen);
-  expect(active.map(({ answers }) => answers)).toEqual(["serves"]);
-  expect(active[0]?.line).toHaveLength(beforeAcceptance.length);
-  expect(active[0]?.line[0]).toBe(addressOnly[0]);
-  expect(active[0]?.line).not.toEqual(beforeAcceptance);
-});
-
-// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | answers === "empty" && (kind === "birth" || kind === "unknown") → answers === "empty" && kind === "birth"
-it("ZV464: An empty Preview before acceptance uses the same line whether HQ has a placement or not.", () => {
-  const unplaced = { kind: "unknown" } as const;
-  expect(firstPreview(emptyPreview)[0]?.line).toEqual(beforeAcceptance);
-  expect(firstPreview(emptyPreview, unplaced)[0]?.line).toEqual(beforeAcceptance);
-  expect(firstPreview(undefined, unplaced)[0]?.line).toEqual(addressOnly);
-});
-
 const placedPreviews = [
-  [{ role: "preview", standing: { kind: "version", has: undefined } }, addressOnly],
-  [
-    { role: "preview", standing: { kind: "work", title: "Guestbook" } },
-    [PHASE_WORDS.preview, "Guestbook", "built while working", "not accepted"],
-  ],
-  [
-    {
-      role: "preview",
-      standing: { kind: "unpassed", failed: true, at: "2026-12-01T08:03:00.000Z" },
-    },
-    [PHASE_WORDS.preview, "did not pass", "08:03"],
-  ],
+  [{ role: "preview", has: undefined }, [PHASE_WORDS.preview]],
+  [{ role: "main" }, [PHASE_WORDS.main]],
 ] as const satisfies ReadonlyArray<readonly [AddressVersion, ReadonlyArray<string>]>;
 
-// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (answers === "stopped") return [...line, "stopped"]; → if (answers === "stopped") return line;
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | ? [...line, "stopped"] → ? line
 it("ZV465: A stopped Preview keeps its placement line and adds its stopped state.", () => {
-  for (const [version, line] of [[birth, beforeAcceptance], ...placedPreviews] as const) {
-    const stopped = firstPreview({ ...activePreview, status: "STOPPED" }, version.standing)[0]
-      ?.line;
+  for (const [version, line] of placedPreviews) {
+    const stopped = firstPreview({ ...activePreview, status: "STOPPED" }, version)[0]?.line;
     expect(stopped?.slice(0, -1)).toEqual(line);
     expect(stopped).toHaveLength(line.length + 1);
-  }
-});
-
-// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | kind === "birth" && answers === "serves" → answers === "serves"
-it("ZV466: A serving Preview preserves the line for its accepted, working or unpassed version.", () => {
-  for (const [version, line] of placedPreviews) {
-    expect(firstPreview(activePreview, version.standing)[0]?.line).toEqual(line);
   }
 });

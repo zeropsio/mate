@@ -30,7 +30,7 @@ import { ChangeGlyph } from "./board/ChangeGlyph";
 import { Button, InlineButton } from "../ui/button";
 import { Dot } from "../ui/dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { useAppsChanges, useHqAddress, useMatePreview } from "../../zerops/projectFlows";
+import { useAppsChanges, useHqAddress } from "../../zerops/projectFlows";
 import { useLinkedChange } from "../../zerops/useLinkedChange";
 import { Text } from "~/components/ui/text";
 
@@ -78,7 +78,6 @@ export function ZeropsChangeLinkChip({
   // Only a change the flow does not carry is asked for.
   const landed = useLinkedChange(link === null || held !== undefined ? null : link);
   const pull = held ?? (landed.kind === "read" ? landed.pull : undefined);
-  const previews = useMatePreview(appId, pull?.mateProjectId);
   const follow = href === undefined ? null : (openInApp?.(href) ?? null);
   // Drawn from the url while HQ is still answering: the repository and the
   // number are in the address, so the chip does not have to arrive as a
@@ -118,7 +117,7 @@ export function ZeropsChangeLinkChip({
   // The state is a glyph of one size, never a word of its own width: a change
   // landing reflows nothing in the sentence around it. The words are the
   // tooltip's.
-  const row = pull === undefined ? undefined : flowStandingLine(pull, undefined, { previews });
+  const row = pull === undefined ? undefined : flowStandingLine(pull);
   const work = row?.step.state;
   const kind =
     work === "merged" || work === "live" ? "landed" : work === "ended" ? "closed" : "open";

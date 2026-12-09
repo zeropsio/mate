@@ -8,7 +8,6 @@ import { HqEnvironmentId } from "@t3tools/contracts";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import {
-  acceptingAlreadyBuiltLiteral,
   baseStandingLiterals,
   cutoverPreviewBuild,
   failedDraftTold,
@@ -16,7 +15,6 @@ import {
   newerDraftReader,
   readyDraftReader,
   standingLiterals,
-  stoppedWorkBuild,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
 import {
@@ -375,11 +373,6 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     atWork: true,
   },
   DRAFT_WITH_PREVIEW,
-  {
-    id: "B-built-while-working",
-    label: "Draft built while working",
-    answer: B.readyBuiltWhileWorking,
-  },
   { id: "G-hint", label: "Draft modes hint", answer: B.readyAcceptFirst },
   {
     id: "B-ready-limited",
@@ -394,39 +387,20 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   },
   { id: "B-accepting", label: "On its way to the Preview", answer: B.acceptingBuilding },
   {
-    id: "B-accepting-already-built",
-    label: "Checking the Preview already built",
-    answer: B.acceptingBuilding,
-  },
-  {
     id: "B-accepting-other",
     label: "Colleague reads a running Preview build",
     answer: B.acceptingBuildingReader,
   },
   {
-    id: "B-accepting-stage",
-    label: "Waiting for the Preview stage",
-    answer: {
-      ...B.acceptingStage,
-      next: { who: null, move: "wait-stage", on: { repo: "web", number: 4 } },
-    },
-  },
-  {
-    id: "B-accepting-stage-unavailable",
-    label: "Preview stage did not answer",
-    answer: B.acceptingStage,
+    id: "B-accepting-unavailable",
+    label: "A preview did not answer",
+    answer: B.acceptingUnavailable,
   },
   { id: "B-rebuilding", label: "Trying on today's main", answer: B.rebuilding },
   { id: "B-failed", label: "Preview failed", answer: failedDraftTold },
   { id: "B-failed-waiting", label: "Preview failure notice waiting", answer: failedDraftWaiting },
   { id: "B-rule-stopped", label: "Automatic accept stopped", answer: B.ruleStopped },
   { id: "B-stopped", label: "Stopped", answer: B.readyStopped },
-  { id: "B-work-stopped", label: "Work build stopped", answer: B.working },
-  {
-    id: "B-work-unavailable",
-    label: "Work build did not answer",
-    answer: B.readyCouldNotBuild,
-  },
   {
     id: "B-stopped-other",
     label: "Colleague reads a stopped Draft",
@@ -437,7 +411,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-rule-author", label: "Accepted by your setting", answer: B.mergeableAuthor },
   {
     id: "B-rule-preview-replaced",
-    label: "A rule accepted this change and a newer change is on the Preview",
+    label: "A rule accepted this change and its preview is not running",
     answer: B.mergeableOtherMerger,
   },
   {
@@ -652,30 +626,20 @@ const WEB_PREVIEW_BUILD = {
     { part: "web", phase: "health", state: "started" },
   ],
 } as const satisfies HqChange["previewBuild"];
-const WEB_PART = { part: "web", setup: "web", stage: "web-wren.example.com" };
+const WEB_PART = {
+  repo: "web",
+  part: "web",
+  setup: "web",
+  role: "changed",
+  service: "webc7",
+  address: "https://webc7-wren.example.com",
+} as const;
 
 function kitPreviewBuild(id: string): HqChange["previewBuild"] {
   switch (id) {
-    case "B-first":
-    case "B-built-while-working":
-      return {
-        ...WEB_PREVIEW_BUILD,
-        origin: "work",
-        ...(id === "B-first" ? { trigger: "first_version" } : {}),
-        state: "passed",
-        steps: WEB_PREVIEW_BUILD.steps.map((step) => ({ ...step, state: "passed" })),
-        parts: [{ ...WEB_PART, outcome: "ok" }],
-      };
     case "B-accepting":
     case "B-accepting-other":
       return { ...WEB_PREVIEW_BUILD, steps: acceptingPreviewBuild.steps, at: minutesAgo(1) };
-    case "B-accepting-already-built":
-      return {
-        ...acceptingAlreadyBuiltLiteral.previewBuild,
-        ...KIT_LINK,
-        head: HEAD,
-        at: minutesAgo(1),
-      };
     case "B-rebuilding":
       return {
         ...WEB_PREVIEW_BUILD,
@@ -684,30 +648,12 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
         at: minutesAgo(1),
         steps: acceptingPreviewBuild.steps,
       };
-    case "B-accepting-stage":
+    case "B-accepting-unavailable":
       return {
         ...WEB_PREVIEW_BUILD,
-        wait: "stage",
-        reason: "stage_lock",
-        steps: [],
-      };
-    case "B-accepting-stage-unavailable":
-      return {
-        ...WEB_PREVIEW_BUILD,
-        wait: "stage",
-        reason: "stage_unavailable",
+        wait: "unavailable",
         retryAt: "2026-11-29T08:21:00+01:00",
         steps: [],
-      };
-    case "B-work-stopped":
-      return { ...stoppedWorkBuild, ...KIT_LINK, head: HEAD };
-    case "B-work-unavailable":
-      return {
-        ...stoppedWorkBuild,
-        ...KIT_LINK,
-        head: HEAD,
-        state: "unavailable",
-        reason: "no_report",
       };
     case "B-failed":
     case "B-failed-waiting":
@@ -775,9 +721,6 @@ export function ChangeKitState({
   const { id, cutover } = state;
   const work = sheet?.work;
   const previewReplaced = id === "B-rule-preview-replaced";
-  const workStopped = id === "B-work-stopped";
-  const workBuildEnded = workStopped || id === "B-work-unavailable";
-  const Stage = workBuildEnded ? ReviewPageStage : ReviewStage;
   const [openedBase, setOpenedBase] = useState<ChangeLink>();
   // A write pressed here stands on its way, as a real press does until HQ answers; the presses
   // it took are counted on the state's frame.
@@ -852,20 +795,17 @@ export function ChangeKitState({
         builtRef: `refs/changes/${KIT_LINK.number}/versions/1/built`,
       }
     : version;
-  const workPreview = (id === "B-first" || id === "B-built-while-working") && !showingBase;
-  const previews = workPreview
-    ? [{ ...B.previewWork, repo: KIT_LINK.repo, number: KIT_LINK.number }]
-    : id === "B-preview-not-yet-holds"
-      ? // The shared Preview runs another change's version now.
-        [{ ...B.previewVersion, number: KIT_LINK.number + 1, version: 1 }]
-      : !hasVersion || cutover
-        ? []
-        : [
-            previewReplaced
-              ? { ...B.previewVersion, number: KIT_LINK.number + 1, version: 1 }
-              : B.previewVersion,
-          ];
-  const preview = reviewPreviewOf(KIT_LINK, previews);
+  // HQ's Open: the change's preview while its latest Accepted version runs there.
+  const open =
+    !hasVersion || cutover || showingBase || hasDraft
+      ? null
+      : previewReplaced
+        ? null
+        : ({
+            slot: "preview",
+            address: "https://preview.sprig.example",
+            state: "running",
+          } as const);
   const { branch, ...record } = CHANGE;
   const value: ChangeMetadataResponse = {
     change: {
@@ -890,11 +830,12 @@ export function ChangeKitState({
             revision: {
               head: HEAD,
               text: "draft-text",
-              state: workStopped ? "working" : "ready",
+              state: "ready",
             } as const,
           }
         : {}),
       ...(hasVersion ? { acceptedVersion } : {}),
+      open,
       ...(previewReplaced ? { without: [KIT_LINK.number + 1] } : {}),
       ...(build === undefined ? {} : { previewBuild: build }),
       versions: hasVersion || work?.versions !== undefined ? versions : [],
@@ -929,26 +870,22 @@ export function ChangeKitState({
     },
   };
   const mate = { projectId: value.change.mateProjectId, name: "Wren" };
-  const addresses = previews.flatMap((observation): AppAddress[] =>
-    observation.number === undefined
+  const addresses: AppAddress[] =
+    open === null
       ? []
       : [
           {
             key: "preview.sprig.example",
             host: "preview.sprig.example",
-            url: "https://preview.sprig.example",
+            url: open.address,
             place: "preview",
             kind: "preview",
             mate,
-            part: observation.part,
+            part: "webc7",
             change: {
-              repo: observation.repo,
-              number: observation.number,
-              ...(observation.kind === "work"
-                ? { preview: { kind: "work" } }
-                : observation.version === undefined
-                  ? {}
-                  : { preview: { kind: "version", number: observation.version } }),
+              repo: value.change.repo,
+              number: value.change.number,
+              preview: { kind: "version", number: acceptedVersion.number },
             },
             state: "live",
             answers: "serves",
@@ -957,8 +894,7 @@ export function ChangeKitState({
             line: ["Preview", title],
             versionKey: undefined,
           },
-        ],
-  );
+        ];
   if (hasDraft && id !== "B-dropped-draft") {
     addresses.push({
       key: "draft.sprig.example",
@@ -1014,7 +950,6 @@ export function ChangeKitState({
       commits={{ kind: "read", value: commits(3) }}
       confirmsDrop={id === "B-drop-draft" || id === "B-drop-change"}
       detail={value}
-      frame={workBuildEnded ? "page" : undefined}
       delivery={
         id === "B-merged-live"
           ? undefined
@@ -1066,8 +1001,7 @@ export function ChangeKitState({
         reason: undefined,
         ...(pressed[0] === undefined ? {} : { request: { action: { press: pressed[0] } } }),
       }}
-      previewVersions={preview.map(({ version }) => version)}
-      previews={previews}
+      previewVersions={reviewPreviewOf(value.change)}
       addresses={addresses}
       viewerId={viewerId}
       watching={id === "B-mergeable"}
@@ -1076,7 +1010,7 @@ export function ChangeKitState({
   return (
     <div data-kit-state={`change/${id}`}>
       {sheet === undefined ? (
-        <Stage label={label}>{review}</Stage>
+        <ReviewStage label={label}>{review}</ReviewStage>
       ) : sheet.held !== undefined ? (
         review
       ) : (
@@ -3264,14 +3198,14 @@ interface SheetWork {
   readonly task?: HqChange["task"];
 }
 
-/** A Draft's own build on its site, passed: built, then deployed (P4). */
+/** A change's Accept build of its previews, passed: built, then deployed (P4). */
 function sheetBuild(number: number, parts: ReadonlyArray<string>): HqChange["previewBuild"] {
   return {
-    id: `work-${String(number)}`,
+    id: `accept-${String(number)}`,
     repo: KIT_LINK.repo,
     number,
     head: HEAD,
-    origin: "work",
+    origin: "accept",
     state: "passed",
     steps: parts.flatMap((part) => [
       { part, phase: "build" as const, state: "passed" as const },

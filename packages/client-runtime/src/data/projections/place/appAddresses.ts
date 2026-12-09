@@ -1,13 +1,13 @@
 /**
  * An application's address list, as the Browser, the pill, the panel and the Draft pane list it:
  * each Stage's and the Production's doors as `placePage` answers them, open where it says so, then
- * Dev's: each Mate's Previews and Drafts, each said open by the one rule
- * (`isOpen`) where it is listed.
+ * Dev's: each Mate's Drafts, its changes' previews and its main's previews as its runs report
+ * names them (HQ's `runs`), each said open by the one rule (`isOpen`) where it is listed.
  *
  * @module data/projections/place/appAddresses
  */
 import type { ZeropsLease, ZeropsMateCopies } from "@t3tools/contracts";
-import type { HqChange, HqPreview, RepoListEntry } from "@t3tools/shared/hqChanges";
+import type { HqChange, HqRun, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 
 import type { ZeropsService } from "../../../zerops/api/service.ts";
@@ -32,11 +32,7 @@ import type { ZeropsPublicRoute } from "../../../zerops/publicRoutes.ts";
 import type { PoolPair } from "../../../zerops/servicePairs.ts";
 import { namedAddress } from "../../../zerops/work/placeLine.ts";
 import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
-import {
-  previewAtAddress,
-  type PreviewAtAddress,
-  type YourAppRead,
-} from "../../../zerops/yourAppHas.ts";
+import { yourAppHas, type YourAppHas, type YourAppRead } from "../../../zerops/yourAppHas.ts";
 import { answersOf, isOpen, knownNotServing } from "./addressAnswers.ts";
 import {
   placeVersion,
@@ -50,7 +46,8 @@ import {
 /** The version an address serves, by its stop. */
 export type AddressVersion =
   | ({ readonly role: "draft" } & DraftAddressVersion)
-  | { readonly role: "preview"; readonly standing: PreviewAtAddress }
+  | { readonly role: "preview"; readonly has: YourAppHas | undefined }
+  | { readonly role: "main" }
   | StageVersion
   | ProductionVersion;
 
@@ -160,12 +157,11 @@ type AddressSite = {
     }
   | {
       readonly kind: "preview";
-      readonly observation: HqPreview | undefined;
-      readonly standing: PreviewAtAddress & { readonly rebuiltAt?: string };
+      readonly change: NonNullable<HqRun["change"]>;
+      readonly has: YourAppHas | undefined;
     }
+  | { readonly kind: "main" }
 );
-
-type ActiveVersion = NonNullable<Parameters<typeof previewAtAddress>[0]["activeVersion"]>;
 
 export interface MateAddressFacts {
   readonly projectId: string;
@@ -180,16 +176,11 @@ export interface MateAddressFacts {
   readonly yourApp?: YourAppRead | undefined;
   readonly copies?: Known<ZeropsMateCopies> | undefined;
   readonly repositories?: ReadonlyArray<RepoListEntry> | undefined;
-  readonly activeVersions?: ReadonlyMap<string, ActiveVersion>;
 }
-
-type MatePreviewSite = Extract<AddressSite, { kind: "preview" }> & {
-  readonly failedBuild: ReturnType<typeof previewAtAddress>["failedBuild"];
-};
 
 export type MateAddressSite = { readonly key: string } & (
   | (Extract<AddressSite, { kind: "draft" }> & { readonly unsaved: boolean })
-  | MatePreviewSite
+  | Extract<AddressSite, { kind: "preview" | "main" }>
 );
 
 const matePartsOf = (mate: MateAddressFacts) =>
@@ -199,7 +190,7 @@ const matePartsOf = (mate: MateAddressFacts) =>
     controlPlane: mate.controlPlane,
     pools: mate.pools,
     poolPairs: mate.poolPairs,
-    previewParts: mate.yourApp?.preview,
+    previewParts: mate.yourApp?.runs?.filter(({ slot }) => slot === "main"),
     standIns: mate.standIns,
     leases: mate.leases,
   });
@@ -209,10 +200,10 @@ export const readsAddressCopies = (mate: MateAddressFacts): boolean =>
   (mate.pools ?? []).length > 0 ||
   (mate.yourApp?.history?.some((change) => isMateDraft(change, mate.projectId)) ?? false);
 
-/** Match the Mate's routes to its parts, current Drafts and observed Preview placement. */
+/** Match the Mate's routes to its parts and current Drafts, then list what its runs report serves. */
 export function mateAddressSites(mate: MateAddressFacts) {
   const { parts } = matePartsOf(mate);
-  const { projectId, routes, yourApp } = mate;
+  const { projectId, yourApp } = mate;
   const drafts = (yourApp?.history ?? []).filter((change) => isMateDraft(change, projectId));
   const leasesByAlias = new Map(mate.leases?.map((lease) => [lease.alias, lease]));
   const sites = new Map<string, MateAddressSite>();
@@ -267,46 +258,24 @@ export function mateAddressSites(mate: MateAddressFacts) {
         reported?.filter((server) => server.url !== draftUrl) ?? otherAddresses,
       );
     }
-    const stage = part.preview;
-    if (stage === undefined || routes === undefined) continue;
-    const observation = yourApp?.preview?.find((answer) => answer.part === stage.service);
-    const { standing, failedBuild } = previewAtAddress({
-      read: yourApp,
-      preview: observation,
-      projectId,
-      activeVersion: mate.activeVersions?.get(stage.service),
-    });
-    const rebuiltAt = previewRebuiltAt(standing, stage.service);
-    const { key, service, url, otherAddresses } = stage;
-    add(
-      {
-        key,
-        service,
-        url,
-        kind: "preview",
-        observation,
-        standing: rebuiltAt === undefined ? standing : { ...standing, rebuiltAt },
-        failedBuild,
-      },
-      otherAddresses,
-    );
+  }
+  // A change's previews and the main's previews, each at the address zcp reports it serves at.
+  for (const run of yourApp?.runs ?? []) {
+    if (run.address === undefined || run.slot === "dev") continue;
+    const site = { key: `run:${run.host}`, service: run.host, url: run.address };
+    if (run.slot === "main") add({ ...site, kind: "main" }, []);
+    else if (run.change !== undefined && yourApp !== undefined)
+      add(
+        {
+          ...site,
+          kind: "preview",
+          change: run.change,
+          has: yourAppHas({ ...yourApp, mateProjectId: projectId, change: run.change }),
+        },
+        [],
+      );
   }
   return { sites: [...sites.values()], drafts };
-}
-
-function previewRebuiltAt(standing: PreviewAtAddress, service: string): string | undefined {
-  if (standing.kind !== "version" || standing.has === undefined) return undefined;
-  const { at: acceptedAt, change } = standing.has;
-  const build = change.build;
-  if (build?.origin !== "rebuild" || build.state !== "passed") return undefined;
-  const part = build.parts?.find(({ part }) => part === service);
-  const at = part?.probe?.at ?? build.at;
-  return part?.outcome === "ok" &&
-    at !== undefined &&
-    acceptedAt !== undefined &&
-    Date.parse(at) > Date.parse(acceptedAt)
-    ? at
-    : undefined;
 }
 
 export interface AppAddressesInput {
@@ -342,26 +311,13 @@ function addressVersionParts(
     case "draft":
       return draftVersionParts(version);
     case "preview": {
-      const { standing } = version;
-      switch (standing.kind) {
-        case "version":
-          return standing.has === undefined
-            ? []
-            : [
-                standing.has.title,
-                `version ${standing.has.version}`,
-                formatMoment(standing.has.at, "accepted "),
-              ];
-        case "work":
-          return [standing.title, "built while working", "not accepted"];
-        case "birth":
-          return [undefined, "nothing accepted yet"];
-        case "unpassed":
-          return standing.failed ? [undefined, "did not pass", formatMoment(standing.at)] : [];
-        case "unknown":
-          return [];
-      }
+      const { has } = version;
+      return has === undefined
+        ? []
+        : [has.title, `version ${has.version}`, formatMoment(has.at, "accepted ")];
     }
+    case "main":
+      return [];
     case "stage":
     case "production":
       return placeVersionParts(version, formatMoment);
@@ -380,16 +336,9 @@ function answerLine(
   answers: Answers,
   line: ReadonlyArray<string>,
 ): ReadonlyArray<string> {
-  if (version.role !== "preview") return line;
-  if (answers === "stopped") return [...line, "stopped"];
-  const { kind } = version.standing;
-  if (kind === "birth" && answers === "serves") {
-    return [addressRoleTitle.preview, "main as first built"];
-  }
-  if (answers === "empty" && (kind === "birth" || kind === "unknown")) {
-    return [addressRoleTitle.preview, "nothing accepted yet"];
-  }
-  return line;
+  return (version.role === "preview" || version.role === "main") && answers === "stopped"
+    ? [...line, "stopped"]
+    : line;
 }
 
 function placeTab(place: AddressStop): string {
@@ -398,30 +347,27 @@ function placeTab(place: AddressStop): string {
   return place.label ? `${label} ${place.label}` : label;
 }
 
-type MateSite = Extract<AddressSite, { readonly kind: "draft" | "preview" }>;
-
-function siteTab(site: MateSite, name: string): string {
+function siteTab(site: AddressSite, name: string): string {
   const label = addressRoleTitle[site.kind];
-  if (site.kind === "draft") return `${label} #${site.change.number}`;
-  const version = site.standing.kind === "version" ? site.standing.has?.version : undefined;
-  return `${label} · ${name}${version === undefined ? "" : ` v${version}`}`;
+  if (site.kind === "main") return `${label} · ${name}`;
+  const version = site.kind === "preview" ? site.has?.version : undefined;
+  return `${label} #${site.change.number}${version === undefined ? "" : ` v${version}`}`;
 }
 
-function siteVersion(site: MateSite, deployed: string | undefined): string {
+function siteVersion(site: AddressSite, deployed: string | undefined): string {
   if (site.kind === "draft")
     return JSON.stringify([site.change.repo, site.change.number, deployed]);
-  const { observation, standing } = site;
+  if (site.kind === "main") return JSON.stringify([site.kind, deployed]);
   return JSON.stringify([
-    standing.kind,
-    observation?.repo,
-    observation?.number,
-    observation?.version,
-    standing.kind === "version" ? standing.rebuiltAt : undefined,
+    site.kind,
+    site.change.repo,
+    site.change.number,
+    site.has?.version,
     deployed,
   ]);
 }
 
-export const addressPlaces = ["draft", "preview", "stage", "production"] as const;
+export const addressPlaces = ["draft", "preview", "main", "stage", "production"] as const;
 
 /** The reader's Mates first, keeping the application order within each group. */
 export function addressMatesInOrder<Mate extends { readonly mine?: boolean | undefined }>(
@@ -502,18 +448,14 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
         );
     }
   }
-  for (const kind of ["preview", "draft"] as const) {
+  for (const kind of ["preview", "main", "draft"] as const) {
     for (const { projectId, name, sites, deployments } of input.mates) {
       for (const site of sites) {
         if (site.kind !== kind || site.url === undefined) continue;
-        const change = site.kind === "draft" ? site.change : site.observation;
-        const preview = site.kind === "preview" ? site.observation : undefined;
+        const change = site.kind === "main" ? undefined : site.change;
+        const version = site.kind === "preview" ? site.has?.version : undefined;
         const placement: PreviewPlacement | undefined =
-          preview?.kind === "work"
-            ? { kind: "work" }
-            : preview?.kind === "version" && preview.version !== undefined
-              ? { kind: "version", number: preview.version }
-              : undefined;
+          version === undefined ? undefined : { kind: "version", number: version };
         const { service, routePort } = site;
         add(
           {
@@ -548,7 +490,11 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
             tab: siteTab(site, name),
             versionKey: siteVersion(site, deployments.get(site.service)),
           },
-          site.kind === "draft" ? site.version : { role: "preview", standing: site.standing },
+          site.kind === "draft"
+            ? site.version
+            : site.kind === "preview"
+              ? { role: "preview", has: site.has }
+              : { role: "main" },
         );
       }
     }

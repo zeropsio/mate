@@ -265,24 +265,16 @@ it("MN261: The Board holds the author's ready Draft as theirs to review, in its 
       flowChange(
         withWork(
           change.standing?.draft === null
-            ? change
+            ? {
+                ...change,
+                open: { slot: "preview", address: "https://webc1.example.test", state: "running" },
+              }
             : { ...change, next: { who: ["sam"], move: "accept" } },
         ),
         "https://hq.example",
       ),
     ),
-    mateOf: () => ({
-      name: "Mate",
-      previews: [
-        {
-          kind: "version",
-          repo: change.repo,
-          part: "web",
-          number: change.number,
-          version: change.acceptedVersion.number,
-        },
-      ],
-    }),
+    mateOf: () => ({ name: "Mate" }),
     reader: {
       userId: "lee",
       person: (id) => (id === "sam" ? "Sam" : id === "dana" ? "Dana" : undefined),

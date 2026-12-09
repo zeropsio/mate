@@ -22,8 +22,8 @@ import { crewFromAsk } from "./crewTemplates.ts";
 import { boardPutRequestId, boardTaskOf, HqAppTasksView, type HqAppTask } from "./hqIntake.ts";
 import { hqOffer } from "./hqOffers.ts";
 import { HqPersonFacts } from "./hqStream.ts";
-import { HqPreview, leaseMayBeOf } from "./hqChanges.ts";
-import { HqAppDetailFields } from "./hqStream.ts";
+import { HqChangeLifecycleFields, leaseMayBeOf } from "./hqChanges.ts";
+import { HqNavigationMate } from "./hqStream.ts";
 import { KeyLinkDown, MateStateAnswer, readLinkUp } from "./mateLink.ts";
 import {
   loginSeat,
@@ -1200,82 +1200,82 @@ it("SH35: A Board read carries a taken task's crew progress as HQ answers it, an
   ]);
 });
 
-// witness: packages/shared/src/hqChanges.ts | origin: Schema.Literals(["accept", "rebuild", "work"]), → origin: Schema.Literals(["accept", "rebuild"]),
-it("SH27: The application change list and Preview places keep HQ's work builds, already-built Accepts and ready notes; breaks: reporting a work build blanks the change list", () => {
+// witness: packages/shared/src/hqChanges.ts | state: Schema.Literals(["building", "running", "asleep", "failed", "unknown"]), → state: Schema.Literals(["building", "running", "failed", "unknown"]),
+it("SH+1: A Mate's navigation value reads its runs report whole, a stopped preview and a run zcp could not read among them, and a change reads HQ's open and its Accept build's parts with each preview's service, commit and address; breaks: a Mate whose newer work stopped a preview loses every run, or the change card cannot open its preview", () => {
   const head = "a".repeat(40);
-  const at = "2026-01-15T08:15:00.000Z";
-  const change = {
-    appId: "app",
-    repo: "web",
-    mateProjectId: "mate",
-    title: "Colours",
-    body: "Adjust the colours.",
-    state: "open",
-    head,
-    mergedSha: null,
-    landedHead: null,
-    openedAt: at,
-    mergedAt: null,
-    closedAt: null,
-    updatedAt: at,
-    mergeability: "clean",
-    behind: false,
-    comments: 0,
-    versions: [],
-    may: [],
-    asks: false,
+  const main = "b".repeat(40);
+  const at = "2026-12-09T15:00:00.000Z";
+  const change = { repo: "web", number: 15 };
+  const runs = {
+    at,
+    runs: [
+      {
+        slot: "preview",
+        repo: "web",
+        part: "webstage",
+        host: "webc15",
+        change,
+        role: "changed",
+        commit: head,
+        address: "https://webc15-1df2-3000.prg1.zerops.app",
+        state: "running",
+      },
+      {
+        slot: "preview",
+        repo: "api",
+        part: "apistage",
+        host: "apic15",
+        change,
+        role: "caller",
+        commit: main,
+        state: "asleep",
+      },
+      {
+        slot: "dev",
+        repo: "web",
+        part: "webstage",
+        host: "webpool-2",
+        branch: "colours",
+        change: { repo: "web", number: 16 },
+        commit: null,
+        state: "unknown",
+      },
+    ],
   };
-  const build = { repo: change.repo, head, main: "b".repeat(40), at };
-  const changes = [
-    {
-      ...change,
-      number: 1,
-      standing: { draft: { kind: "ready", note: "first version" }, change: null },
-      previewBuild: {
-        ...build,
-        id: "work",
-        number: 1,
-        origin: "work",
-        trigger: "first_version",
-        state: "passed",
+  const open = { slot: "preview", address: runs.runs[0]!.address!, state: "running" };
+  const build = {
+    id: "accept",
+    ...change,
+    head,
+    main,
+    origin: "accept",
+    version: 2,
+    state: "passed",
+    at,
+    parts: [
+      {
+        repo: "web",
+        part: "webstage",
+        setup: "webstage",
+        role: "changed",
+        service: "webc15",
+        commit: head,
+        main,
+        address: open.address,
+        outcome: "ok",
       },
-    },
-    {
-      ...change,
-      number: 2,
-      standing: { draft: { kind: "accepting", reason: "building" }, change: null },
-      previewBuild: {
-        ...build,
-        id: "accept",
-        number: 2,
-        origin: "accept",
-        alreadyBuilt: true,
-        state: "building",
-      },
-    },
-    {
-      ...change,
-      number: 3,
-      standing: { draft: { kind: "ready", note: "built while working" }, change: null },
-    },
-    {
-      ...change,
-      number: 4,
-      standing: { draft: { kind: "ready", note: "a later note" }, change: null },
-      may: ["accept", "drop"],
-      asks: true,
-    },
-  ];
-  const work = { repo: change.repo, part: "web", kind: "work" };
-  const places = [
-    { ...work, number: 1 },
-    { ...work, part: "api" },
-  ];
-
+    ],
+  };
   expect(
-    Option.getOrUndefined(Schema.decodeUnknownOption(HqAppDetailFields.changes)(changes)),
-  ).toEqual(changes);
-  expect(Schema.decodeUnknownSync(Schema.Array(HqPreview))(places)).toEqual(places);
+    Option.getOrUndefined(Schema.decodeUnknownOption(HqNavigationMate.fields.runs)(runs)),
+  ).toEqual(runs);
+  const lifecycle = Schema.Struct({
+    open: HqChangeLifecycleFields.open,
+    previewBuild: HqChangeLifecycleFields.previewBuild,
+  });
+  expect(
+    Option.getOrUndefined(Schema.decodeUnknownOption(lifecycle)({ open, previewBuild: build })),
+  ).toEqual({ open, previewBuild: build });
 });
 
 // witness: packages/shared/src/hqStream.ts | Schema.Literals(["operates", "watches", "read_only", "none"]) → Schema.Literals(["operates", "read_only", "none"])

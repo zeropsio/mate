@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { previewBuildParts, reviewPreviewOf } from "./partLook.ts";
-import { standingLiterals as L, stoppedWorkBuild } from "./standingLiterals.ts";
+import { sitesStandingLiterals, stoppedAcceptBuild } from "./standingLiterals.ts";
 
 const at = "2026-11-27T12:00:00Z";
 
@@ -22,14 +22,16 @@ it("ZV241: A review shows the parts and steps HQ recorded for the Preview; break
     ],
     parts: [
       {
+        repo: "web",
         part: "webstage",
-        setup: "web",
-        stage: "webstage.example",
+        setup: "webstage",
+        role: "changed",
+        service: "webc7",
         outcome: "failed",
         phase: "deploy",
         reason: "The image was refused.",
       },
-      { part: "apistage", setup: "api", stage: "apistage.example", outcome: "not_run" },
+      { repo: "api", part: "apistage", setup: "apistage", role: "caller", outcome: "not_run" },
     ],
   } satisfies NonNullable<HqChange["previewBuild"]>;
   expect(previewBuildParts(build)).toEqual([
@@ -43,36 +45,26 @@ it("ZV241: A review shows the parts and steps HQ recorded for the Preview; break
 });
 
 // witness: packages/client-runtime/src/zerops/partLook.ts | build?.state === "queued" → build?.state === "unavailable"
-it("ZV379: Every ended work build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish", () => {
-  const [building] = previewBuildParts({ ...stoppedWorkBuild, state: "building" });
-  const [queued] = previewBuildParts({ ...stoppedWorkBuild, state: "queued" });
-  const [stopped] = previewBuildParts(stoppedWorkBuild);
+it("ZV379: Every ended Accept build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish", () => {
+  const [building] = previewBuildParts({ ...stoppedAcceptBuild, state: "building" });
+  const [queued] = previewBuildParts({ ...stoppedAcceptBuild, state: "queued" });
+  const [stopped] = previewBuildParts(stoppedAcceptBuild);
   const ended = (["passed", "failed", "unavailable", "void"] as const).map((state) =>
-    previewBuildParts({ ...stoppedWorkBuild, state }).at(0),
+    previewBuildParts({ ...stoppedAcceptBuild, state }).at(0),
   );
 
-  expect(building?.steps).toEqual(stoppedWorkBuild.steps);
-  expect(queued?.steps).toEqual(stoppedWorkBuild.steps);
-  expect(stopped?.steps).toEqual([{ ...stoppedWorkBuild.steps[0], state: "stopped" }]);
+  expect(building?.steps).toEqual(stoppedAcceptBuild.steps);
+  expect(queued?.steps).toEqual(stoppedAcceptBuild.steps);
+  expect(stopped?.steps).toEqual([{ ...stoppedAcceptBuild.steps[0], state: "stopped" }]);
   for (const part of ended)
-    expect(part?.steps).toEqual([{ ...stoppedWorkBuild.steps[0], state: "unfinished" }]);
+    expect(part?.steps).toEqual([{ ...stoppedAcceptBuild.steps[0], state: "unfinished" }]);
 });
 
-// witness: packages/client-runtime/src/zerops/partLook.ts | preview.number === link.number && → preview.number !== link.number &&
-it("ZV242: A Preview points to the recorded version of this change on its recorded part; breaks: the review opens another change's Preview or labels unaccepted work as a version.", () => {
-  expect(
-    reviewPreviewOf({ appId: "app", repo: "web", number: 7 }, [
-      L.previewBirth,
-      L.previewWork,
-      L.previewUnknown,
-      L.previewUnpassed,
-      { ...L.previewVersion, repo: "api" },
-      { ...L.previewVersion, number: 9 },
-      L.previewVersion,
-      { ...L.previewVersion, part: "second-web", version: 2 },
-    ]),
-  ).toEqual([
-    { service: "web", version: 3 },
-    { service: "second-web", version: 2 },
-  ]);
+// witness: packages/client-runtime/src/zerops/partLook.ts | return change.open?.slot === "preview" && version !== undefined ? [version] : []; → return version !== undefined ? [version] : [];
+it("ZV242: A change's latest Accepted version is on its Preview only while HQ's open is that preview; breaks: the Versions fold marks a version on the Preview after newer work stopped it", () => {
+  const { change } = sitesStandingLiterals.version;
+  expect(reviewPreviewOf(change)).toEqual([change.acceptedVersion.number]);
+  const dev = { slot: "dev", address: "https://webpool-2.example.test", state: "running" } as const;
+  expect(reviewPreviewOf({ ...change, open: dev })).toEqual([]);
+  expect(reviewPreviewOf({ ...change, open: null })).toEqual([]);
 });

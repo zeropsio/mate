@@ -51,39 +51,28 @@ export type WorkChange = (HqNavigationChange | HqChange) & {
   readonly nextRelease?: WorkNextRelease | undefined;
   /** The Board task HQ links it to: its chapter, where its card stands. */
   readonly task?: HqChange["task"];
-  /** The titles of the Drafts it names (those it holds, the one it waits on), by number. */
+  /** The titles of the Drafts it holds, by number. */
   readonly named?: Readonly<Record<number, string>> | undefined;
   /** Its Mate is at work on it (`draftAtWork`), as the account holds the Mate's conversations. */
   readonly atWork?: true | undefined;
 };
 
-/** An application, and the Mate whose changes are placed in it where a surface names one. */
+/** An application whose changes are placed. */
 export interface ChangePlacementKey {
   readonly orgId: string;
   readonly appId: string;
-  readonly mateProjectId: string | undefined;
 }
 
 /**
- * Where the application places a change: HQ's Preview observations for its Mate, the ladder its
- * environments make and the environments themselves, as HQ's navigation delivers them.
+ * Where the application places a change: the ladder its environments make and the environments
+ * themselves, as HQ's navigation delivers them.
  */
 export const changePlacement: Projection<ChangePlacementKey, ChangePlacement> = {
   name: "changePlacement",
-  keyOf: ({ orgId, appId, mateProjectId }) => JSON.stringify([orgId, appId, mateProjectId]),
-  derive: (read, { orgId, appId, mateProjectId }) => {
+  keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
+  derive: (read, { orgId, appId }) => {
     const environments = appEnvironments.derive(read, { orgId, appId });
-    const placement =
-      mateProjectId !== undefined &&
-      read.members(placementsScope(orgId)).ids.includes(mateProjectId)
-        ? read.fact("placement", mateProjectId)
-        : undefined;
-    const previews =
-      placement?.kind === "known" && placement.value.appId === appId
-        ? placement.value.mate?.preview
-        : undefined;
     return {
-      previews,
       ladder: applicationLadder(environments),
       environments: environments.environments,
     };
@@ -217,7 +206,7 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
     return {
       changes,
       setup: setupChangeOf(rows),
-      placement: changePlacement.derive(read, { orgId, appId, mateProjectId }),
+      placement: changePlacement.derive(read, { orgId, appId }),
       mate: { id: mateProjectId, name: row.name, tint: row.face.tint, shape: row.face.shape },
       userId: key.userId,
       people,

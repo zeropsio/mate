@@ -458,14 +458,15 @@ it("WSA135: A Draft's sheet lists its check by the phases its build reported, in
       repo: "web",
       number: 11,
       head: "a".repeat(40),
-      origin: "work",
+      origin: "accept",
       state,
       steps,
       parts: [
         {
+          repo: "web",
           part: "api",
           setup: "api",
-          stage: "api",
+          role: "changed",
           outcome: "failed",
           phase: "deploy",
           reason: "The health check returned 503.",

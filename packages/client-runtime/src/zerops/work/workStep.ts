@@ -220,6 +220,7 @@ export type WorkChangeEvidence = {
     Field in
       | "standing"
       | "next"
+      | "base"
       | "may"
       | "merge"
       | "acceptedVersion"
@@ -581,11 +582,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       );
     }
     if (draft?.kind === "failed" || failed.includes("preview")) {
-      return cell(
-        build?.origin === "work" ? "D8" : "D6",
-        { reason },
-        writesWith(recovery("preview")),
-      );
+      return cell("D6", { reason }, writesWith(recovery("preview")));
     }
     if (change?.kind === "newer-work" && revising) return cell("D10", {}, writesWith());
     if (revising) {
@@ -717,7 +714,11 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         ),
       );
     if (waiting === "base") {
-      const base = evidence?.next?.on;
+      // Its base is in its own repository (HQ's `base`).
+      const base =
+        evidence?.base === undefined || evidence.repo === undefined
+          ? undefined
+          : { repo: evidence.repo, number: evidence.base.number };
       return cell(
         "C6c",
         {

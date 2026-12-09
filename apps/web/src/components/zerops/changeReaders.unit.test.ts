@@ -389,7 +389,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   const named = { ...titled, person: () => "Dana" };
   const standing = mateStandingRows([{ ...change, authorUserId: "dana" }], named);
   const menu = menuItem(change, [change], titled)!;
-  const yourApp = { preview: undefined, changes: [change], history: [detail] };
+  const yourApp = { runs: undefined, changes: [change], history: [detail] };
   const { sites } = mateAddressSites({
     projectId: "mate",
     routes: [],

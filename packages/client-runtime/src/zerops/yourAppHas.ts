@@ -1,150 +1,38 @@
-import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
+import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { baseNote } from "./baseNote.ts";
 
+/** The Accepted version a change's preview runs, with its title and acceptance time where read. */
 export interface YourAppHas {
   readonly title?: string;
   readonly at?: string;
   readonly version: number;
 }
 
-interface PlacedVersion extends YourAppHas {
-  readonly change: {
-    readonly repo: string;
-    readonly number: number;
-    readonly disposition: "not-merged" | "merged" | "dropped" | undefined;
-    readonly mainMoved: boolean;
-    readonly earlierVersions: boolean;
-    readonly build: HqChange["previewBuild"];
-    readonly notes?: ReturnType<typeof baseNote>;
-  };
-}
-
-export type PreviewAtAddress =
-  | { readonly kind: "version"; readonly has: PlacedVersion | undefined }
-  | { readonly kind: "work"; readonly title: string | undefined }
-  | { readonly kind: "unpassed"; readonly failed?: true; readonly at?: string }
-  | { readonly kind: "birth" | "unknown" };
-
+/** What a Mate's addresses read of HQ: its runs report and its application's changes. */
 export interface YourAppRead {
-  readonly preview: ReadonlyArray<HqPreview> | undefined;
+  /** What runs for the application, the Mate's latest runs report; absent before its first. */
+  readonly runs: ReadonlyArray<HqRun> | undefined;
   readonly changes: ReadonlyArray<HqNavigationChange> | undefined;
   readonly history: ReadonlyArray<HqChange> | undefined;
 }
 
-const matchesPreview =
-  (preview: HqPreview, projectId: string) =>
-  (change: Pick<HqChange, "repo" | "number" | "mateProjectId">) =>
-    change.repo === preview.repo &&
-    change.number === preview.number &&
-    change.mateProjectId === projectId;
-
-/** The title and time enrich the exact Accepted version HQ reports on this Preview part. */
+/**
+ * The version a change's preview runs: its latest Accepted version, as the change's listed record
+ * or its detail names it; none before the change has one or while neither record is read.
+ */
 export function yourAppHas(
   input: YourAppRead & {
     readonly mateProjectId: string;
-    readonly part: string;
+    readonly change: { readonly repo: string; readonly number: number };
   },
-): PlacedVersion | undefined {
-  const preview = input.preview?.find((answer) => answer.part === input.part);
-  if (
-    preview?.kind !== "version" ||
-    preview?.number === undefined ||
-    preview.version === undefined
-  ) {
-    return undefined;
-  }
-  const matches = matchesPreview(preview, input.mateProjectId);
-  const listed = input.changes?.find(matches);
-  const held = input.history?.find(matches);
-  const record = listed ?? held;
-  const current = listed?.acceptedVersion;
-  const latest = held?.acceptedVersion;
+): YourAppHas | undefined {
+  const matches = (record: Pick<HqChange, "repo" | "number" | "mateProjectId">) =>
+    record.repo === input.change.repo &&
+    record.number === input.change.number &&
+    record.mateProjectId === input.mateProjectId;
   const version =
-    current?.number === preview.version
-      ? current
-      : latest?.number === preview.version
-        ? latest
-        : held?.versions?.find((candidate) => candidate.number === preview.version);
-  const standing = record?.standing?.change;
-  const disposition =
-    record?.state === "merged"
-      ? "merged"
-      : record?.state === "closed"
-        ? "dropped"
-        : record?.state === "open"
-          ? "not-merged"
-          : undefined;
-  const build = record?.previewBuild;
-  const notes = record === undefined ? [] : baseNote(record);
-  return {
-    version: preview.version,
-    ...(version === undefined ? {} : { title: version.title, at: version.acceptedAt }),
-    change: {
-      repo: preview.repo,
-      number: preview.number,
-      disposition,
-      mainMoved:
-        record?.acceptedVersion?.number === preview.version &&
-        standing?.kind === "mergeable" &&
-        standing.notes?.includes("main moved") === true,
-      earlierVersions:
-        record?.may?.includes("review") === true &&
-        Math.max(preview.version, record.acceptedVersion?.number ?? 0) > 1,
-      build: build?.version === preview.version ? build : undefined,
-      ...(notes.length === 0 ? {} : { notes }),
-    },
-  };
-}
-
-/** The placement for this part. Only the active deploy can prove a failed build is serving. */
-export function previewAtAddress(input: {
-  readonly read: YourAppRead | undefined;
-  readonly preview: HqPreview | undefined;
-  readonly projectId: string;
-  readonly activeVersion?:
-    | { readonly id?: string; readonly activationDate?: string | null }
-    | undefined;
-}): {
-  readonly standing: PreviewAtAddress;
-  readonly failedBuild?: NonNullable<HqChange["previewBuild"]>;
-} {
-  const { read, preview, projectId, activeVersion } = input;
-  if (preview?.kind === "version") {
-    const has =
-      read === undefined
-        ? undefined
-        : yourAppHas({ ...read, mateProjectId: projectId, part: preview.part });
-    return { standing: { kind: "version", has } };
-  }
-  if (preview?.kind === "work") {
-    const matches = matchesPreview(preview, projectId);
-    const change = read?.changes?.find(matches) ?? read?.history?.find(matches);
-    return { standing: { kind: "work", title: change?.title } };
-  }
-  if (preview?.kind === "unpassed") {
-    const activeVersionId = activeVersion?.id;
-    if (activeVersionId !== undefined) {
-      for (const change of [...(read?.changes ?? []), ...(read?.history ?? [])]) {
-        const build = change.previewBuild;
-        if (
-          change.mateProjectId !== projectId ||
-          build?.repo !== preview.repo ||
-          build.state !== "failed"
-        )
-          continue;
-        const part = build.parts?.find(
-          (part) => part.part === preview.part && part.appVersionId === activeVersionId,
-        );
-        if (part === undefined) continue;
-        const at = part.probe?.at ?? activeVersion?.activationDate;
-        return {
-          standing: { kind: "unpassed", failed: true, ...(at == null ? {} : { at }) },
-          failedBuild: build,
-        };
-      }
-    }
-    return { standing: { kind: "unpassed" } };
-  }
-  return { standing: { kind: preview?.kind ?? "unknown" } };
+    input.changes?.find(matches)?.acceptedVersion ?? input.history?.find(matches)?.acceptedVersion;
+  return version === undefined
+    ? undefined
+    : { version: version.number, title: version.title, at: version.acceptedAt };
 }

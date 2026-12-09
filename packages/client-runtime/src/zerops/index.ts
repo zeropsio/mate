@@ -19,7 +19,6 @@ export {
   buildProgress,
   previewBuildInProgress,
   previewPartPhases,
-  waitingForPreviewStage,
   type BuildProgressStep,
 } from "./buildProgress.ts";
 

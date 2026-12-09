@@ -176,11 +176,22 @@ export const HqLastComment = Schema.Struct({
 });
 export type HqLastComment = typeof HqLastComment.Type;
 
-/** A part's result in the Preview build. */
+/**
+ * A part's result in the Preview build (HQ's protocol, Preview builds: Finish): `part` the hostname
+ * of the part's main's preview, `role` why the build took it (`changed` for a part the change
+ * touches, `caller` for one that calls it), `service` its preview's hostname once the Mate made it,
+ * `commit` and `main` what the preview was built from and against, and `address` its public HTTPS
+ * address once it serves one.
+ */
 const PreviewBuildPart = Schema.Struct({
+  repo: RepoName,
   part: Schema.String,
   setup: Schema.String,
-  stage: Schema.String,
+  role: Schema.Literals(["changed", "caller"]),
+  service: Schema.optionalKey(Schema.String),
+  commit: Schema.optionalKey(Sha),
+  main: Schema.optionalKey(Sha),
+  address: Schema.optionalKey(Schema.String),
   outcome: Schema.Literals(["ok", "failed", "unavailable", "not_run"]),
   phase: Schema.optionalKey(Schema.Literals(["build", "deploy", "health"])),
   appVersionId: Schema.optionalKey(Schema.String),
@@ -247,20 +258,15 @@ const HqPreviewBuildState = Schema.Literals([
   "void",
 ]);
 const BuildPhase = Schema.Literals(["build", "deploy", "health"]);
-const BuildWait = Schema.Literals(["offline", "stage"]);
+/** A build queued while its Mate is offline, or a taken one waiting for its next bounded attempt. */
+const BuildWait = Schema.Literals(["offline", "unavailable"]);
 const HqPreviewBuild = Schema.Struct({
   id: Schema.String,
   repo: RepoName,
   number: ChangeNumber,
   head: Sha,
   main: Schema.optionalKey(Sha),
-  origin: Schema.Literals(["accept", "rebuild", "work"]),
-  /**
-   * Why a work build runs: `first_version`, `setup_files`, `parts_changed`, `pair_missing` or
-   * `asked` today. Any string decodes, so a trigger HQ adds later keeps the change readable.
-   */
-  trigger: Schema.optionalKey(Schema.String),
-  alreadyBuilt: Schema.optionalKey(Schema.Literal(true)),
+  origin: Schema.Literals(["accept", "rebuild"]),
   version: Schema.optionalKey(HqAcceptedVersionNumber),
   state: HqPreviewBuildState,
   /** The Zerops user who stopped this build, when recorded. */
@@ -342,7 +348,7 @@ export const HqDraftStanding = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("accepting"),
     reason: Schema.Literal("waiting"),
-    wait: BuildWait,
+    wait: Schema.Literal("offline"),
     note: AcceptanceNote,
   }),
   Schema.Struct({
@@ -367,11 +373,11 @@ export type HqDraftStanding = typeof HqDraftStanding.Type;
 
 /** The notes HQ defines for a `ready` Draft, at most one, in HQ's order of precedence. */
 export type HqReadyNote =
+  | "needs a Mate update"
   | "after failure"
   | "stopped"
   | "could not build"
-  | "first version"
-  | "built while working";
+  | "first version";
 
 export const HqNotMergedReason = Schema.Literals([
   "conflict",
@@ -476,7 +482,6 @@ const HqChangeNext = Schema.Struct({
       "merge-main",
       "build-preview",
       "wait-mate",
-      "wait-stage",
       "wait-build",
       "wait-base",
       "wait-checks",
@@ -485,9 +490,42 @@ const HqChangeNext = Schema.Struct({
       "wait-merge",
     ]),
   ]),
-  on: Schema.optionalKey(Schema.Struct({ repo: RepoName, number: ChangeNumber })),
 });
 export type HqChangeNext = typeof HqChangeNext.Type;
+
+/**
+ * One thing that runs for a Mate's application in its project, as zcp composes it (HQ's protocol,
+ * Runs; zcp `docs/spec-mate.md` §2.8e): a `dev` copy holding a branch other than `main`, a change's
+ * `preview`, or a part's `main` preview. `part` is the hostname of the part's main's preview,
+ * `host` the copy's alias or dev service or the service it runs in. `branch` is a dev copy's;
+ * `role` a preview's; `change` a preview's own, and in a person's Mate value also a dev copy's
+ * open change. `commit` is `null` where zcp cannot tell; `address` is present while it serves one.
+ */
+export const HqRun = Schema.Struct({
+  slot: Schema.Literals(["dev", "preview", "main"]),
+  repo: RepoName,
+  part: Schema.String.check(Schema.isMinLength(1)),
+  host: Schema.String.check(Schema.isMinLength(1)),
+  branch: Schema.optionalKey(ChangeBranchName),
+  change: Schema.optionalKey(Schema.Struct({ repo: RepoName, number: ChangeNumber })),
+  role: Schema.optionalKey(Schema.Literals(["changed", "caller"])),
+  commit: Schema.NullOr(Sha),
+  address: Schema.optionalKey(Schema.String),
+  state: Schema.Literals(["building", "running", "asleep", "failed", "unknown"]),
+});
+export type HqRun = typeof HqRun.Type;
+
+/**
+ * The one address a change offers a person to open (HQ's protocol, Change standing: `open`): the
+ * Draft's dev copy before Accept and after newer work, its preview after a passing Accept, never
+ * both; `slot`, `address` and `state` are that run's. Every reader of the change reads the same.
+ */
+export const HqOpen = Schema.Struct({
+  slot: HqRun.fields.slot,
+  address: Schema.String,
+  state: HqRun.fields.state,
+});
+export type HqOpen = typeof HqOpen.Type;
 
 // Shared with the compact navigation view, which carries no Work verdict.
 export const HqChangeLifecycleFields = {
@@ -519,6 +557,8 @@ export const HqChangeLifecycleFields = {
   may: HqChangeOffers,
   asks: Schema.Boolean,
   next: Schema.optionalKey(Schema.NullOr(HqChangeNext)),
+  /** The address the change offers to open, `null` for none; absent from an HQ that names none. */
+  open: Schema.optionalKey(Schema.NullOr(HqOpen)),
 };
 
 export function withoutUnknownStandingOffers<
@@ -533,37 +573,6 @@ export function withoutUnknownStandingOffers<
     ? { ...change, may: [], asks: false, ...("next" in change ? { next: null } : {}) }
     : change;
 }
-
-export const HqPreview = Schema.Struct({
-  repo: RepoName,
-  part: Schema.String,
-  kind: Schema.Literals(["birth", "version", "work", "unpassed", "unknown"]),
-  number: Schema.optionalKey(ChangeNumber),
-  version: Schema.optionalKey(HqAcceptedVersionNumber),
-});
-export type HqPreview = typeof HqPreview.Type;
-
-/**
- * One thing that runs for a Mate's application in its project, as zcp composes it (HQ's protocol,
- * Runs; zcp `docs/spec-mate.md` §2.8e): a `dev` copy holding a branch other than `main`, a change's
- * `preview`, or a part's `main` preview. `part` is the hostname of the part's main's preview,
- * `host` the copy's alias or dev service or the service it runs in. `branch` is a dev copy's;
- * `role` a preview's; `change` a preview's own, and in a person's Mate value also a dev copy's
- * open change. `commit` is `null` where zcp cannot tell; `address` is present while it serves one.
- */
-export const HqRun = Schema.Struct({
-  slot: Schema.Literals(["dev", "preview", "main"]),
-  repo: RepoName,
-  part: Schema.String.check(Schema.isMinLength(1)),
-  host: Schema.String.check(Schema.isMinLength(1)),
-  branch: Schema.optionalKey(ChangeBranchName),
-  change: Schema.optionalKey(Schema.Struct({ repo: RepoName, number: ChangeNumber })),
-  role: Schema.optionalKey(Schema.Literals(["changed", "caller"])),
-  commit: Schema.NullOr(Sha),
-  address: Schema.optionalKey(Schema.String),
-  state: Schema.Literals(["building", "running", "asleep", "failed", "unknown"]),
-});
-export type HqRun = typeof HqRun.Type;
 
 /**
  * HQ's view of a change for this reader. The working branch and revision are present only
@@ -1041,6 +1050,11 @@ export const MateChange = Schema.Struct({
   updatedAt: Schema.optionalKey(Instant),
   previewBuild: HqChangeRecord.fields.previewBuild,
   checksGivenUp: HqChangeRecord.fields.checksGivenUp,
+  /**
+   * On an open change: whether its previews run (`run`: its current revision is its latest
+   * Accepted version's) or stop; absent on a merged or closed one, whose previews do not exist.
+   */
+  previews: Schema.optionalKey(Schema.Literals(["run", "stop"])),
 });
 export type MateChange = typeof MateChange.Type;
 

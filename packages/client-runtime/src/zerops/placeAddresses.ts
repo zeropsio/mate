@@ -2,15 +2,14 @@
 // derives and every surface that shows a place's addresses reads.
 import { PHASE_WORDS } from "./phaseWords.ts";
 
-/** The stop an address serves: a Mate's Draft or Preview, a Stage or the Production. */
+/** The stop an address serves: a Mate's Draft, a change's preview, a main's preview, a Stage or the Production. */
 export type AddressPlace = keyof typeof PHASE_WORDS;
 export type AddressKind = AddressPlace | "crew";
 /** Whether an address's service serves, is unread, holds nothing or is stopped (`addressAnswers`). */
 export type Answers = "serves" | "unknown" | "empty" | "stopped";
 
-type PreviewPlacement =
-  | { readonly kind: "work" }
-  | { readonly kind: "version"; readonly number: number };
+/** The Accepted version a change's preview runs: its latest. */
+type PreviewPlacement = { readonly kind: "version"; readonly number: number };
 
 /** One address of an application as the Browser, the pill, the panel and the Draft pane list it. */
 export interface AppAddress {

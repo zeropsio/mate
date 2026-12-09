@@ -49,6 +49,7 @@ type ChangeStandingRecord = {
       | "may"
       | "asks"
       | "next"
+      | "open"
       | "asked"
       | "mergeCandidates"
       | "acceptedVersion"
@@ -201,6 +202,7 @@ function changeStandingRecord(change: ChangeStandingRecord): ChangeStandingRecor
     may,
     asks,
     next,
+    open,
     asked,
     mergeCandidates,
     acceptedVersion,
@@ -214,6 +216,7 @@ function changeStandingRecord(change: ChangeStandingRecord): ChangeStandingRecor
     may,
     asks,
     next,
+    open,
     asked,
     mergeCandidates,
     acceptedVersion,

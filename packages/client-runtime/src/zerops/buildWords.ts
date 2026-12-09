@@ -31,7 +31,6 @@ export interface BuildStep {
 export type BuildWait =
   | { readonly kind: "queued" }
   | { readonly kind: "offline"; readonly mate: string }
-  | { readonly kind: "held"; readonly change?: string | undefined }
   | { readonly kind: "retry"; readonly mate: string; readonly at?: string };
 
 /** Details are present only where the build reported them. */
@@ -106,14 +105,10 @@ function previewWaitWords(reason: BuildWait): string {
       return "";
     case "offline":
       return `${reason.mate} is offline`;
-    case "held":
-      return reason.change === undefined
-        ? "waits for a stage"
-        : `waits for ${reason.change} on the Preview stage`;
     case "retry":
       return reason.at
-        ? `a stage did not answer, ${reason.mate} tries again at ${reason.at}`
-        : "a stage did not answer";
+        ? `a preview did not answer, ${reason.mate} tries again at ${reason.at}`
+        : "a preview did not answer";
   }
 }
 

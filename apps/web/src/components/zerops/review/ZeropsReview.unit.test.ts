@@ -18,7 +18,7 @@ import {
   failedDraftTold,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
-import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import {
   changeSheetVerdict,
   reviewGithubCheck,
@@ -174,9 +174,10 @@ it("RV16: The sheet's body says whether the Mate was told of a failure", () => {
       at,
       parts: [
         {
+          repo: "web",
           part: "web",
           setup: "web",
-          stage: "web-wren.example.com",
+          role: "changed",
           outcome: "failed",
           phase: "build",
           reason: "The colour check failed",
@@ -279,39 +280,31 @@ it("RV22: A conflict sheet shows HQ's waiting or taken notice and resumes offeri
   });
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | part.version !== undefined, → part.version !== undefined && part.number > change.number,
-it("RV24: A rule-accepted change keeps its acceptance visible and names the replacement HQ observes even when its change number is lower", () => {
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | if (version === undefined || latest === 0 || latest === version) return undefined; → if (version === undefined || latest === 0) return undefined;
+it("RV+1: An earlier Accepted version the sheet shows names the version its change's preview runs instead, the latest one shown adds no note, and one whose preview newer work stopped says it is not on the Preview now; breaks: the sheet tells a reader an old version runs on the Preview", () => {
   const change = {
     ...changeNoticeLiterals.acceptedByRule,
     ...standingLiterals.mergeableOtherMerger,
-    number: 2,
-  };
-  const current = {
-    ...standingLiterals.previewVersion,
-    repo: change.repo,
-    number: change.number,
-    version: change.acceptedVersion.number,
-  };
-  const next = { ...current, number: change.number - 1, version: 1 };
-  const sheet = (value: HqChange, previews?: ReadonlyArray<HqPreview>) =>
-    changeSheetVerdict(value, changeReviewLook(value, undefined), {
+    open: { slot: "preview", address: "https://webc1.example.test", state: "running" },
+  } as const;
+  const latest = change.acceptedVersion.number;
+  const older = { ...change, acceptedVersion: { ...change.acceptedVersion, number: latest - 1 } };
+  const sheet = (value: HqChange) =>
+    changeSheetVerdict(value, changeReviewLook(value, value.acceptedVersion?.number), {
       canViewBase: false,
       conflictCount: 0,
       mateName: "Wren",
       nameOf: () => undefined,
       now: Date.parse(value.updatedAt),
       parts: [],
-      previews,
     });
-  expect(sheet(change).statusDetail).toBeDefined();
-  expect(sheet(changeNoticeLiterals.accepted).statusDetail).toBeUndefined();
-  expect(sheet(change).notes).toEqual([]);
-  expect(sheet(change, [{ ...next, repo: "a-different-repo" }]).notes).toEqual([
-    "This version is not on the Preview now.",
+  const versions = [{ ...change.acceptedVersion, number: latest }];
+  expect(sheet({ ...older, versions }).notes).toEqual([
+    `This version is no longer on the Preview. Version ${latest} is there now.`,
   ]);
-  expect(sheet(change, [current, next]).notes).toEqual([]);
-  expect(sheet(change, [next]).notes).toEqual([
-    `This version is no longer on the Preview. Change #${next.number} is there now.`,
+  expect(sheet({ ...change, versions }).notes).toEqual([]);
+  expect(sheet({ ...older, versions, open: null }).notes).toEqual([
+    "This version is not on the Preview now.",
   ]);
 });
 
@@ -404,6 +397,7 @@ it("RV17: A change ready to merge says each note HQ gives it on its own line; br
   for (const { label, change: row, title, notes } of rows) {
     const change = {
       ...row,
+      open: { slot: "preview", address: "https://webc7.example.test", state: "running" } as const,
       acceptedVersion: {
         ...changeNoticeLiterals.accepted.acceptedVersion,
         number: 1,
@@ -420,18 +414,12 @@ it("RV17: A change ready to merge says each note HQ gives it on its own line; br
       now: Date.parse(at),
       parts: [],
       viewerId: "ada",
-      previews: [
-        { kind: "version", repo: base.repo, part: "web", number: base.number, version: 1 },
-      ],
     });
     expect({ title: verdict.title, notes: verdict.notes }, label).toEqual({ title, notes });
   }
 });
 
-const acceptingStageChange = (
-  reason: "stage_lock" | "stage_unavailable",
-  retryAt?: string,
-): HqChange => {
+const footerChange = (): HqChange => {
   const at = "2026-11-30T08:15:00Z";
   return {
     appId: "app",
@@ -454,24 +442,12 @@ const acceptingStageChange = (
     mergeability: "clean",
     behind: false,
     comments: 0,
-    ...standingLiterals.acceptingStage,
-    previewBuild: {
-      id: "build-stage",
-      repo: "web",
-      number: 8,
-      head: "a".repeat(40),
-      origin: "accept",
-      state: "queued",
-      wait: "stage",
-      reason,
-      ...(retryAt === undefined ? {} : { retryAt }),
-      at,
-    },
+    ...standingLiterals.acceptingOffline,
   };
 };
 
 const mergeWaitsChange = (checks?: "pending"): HqChange => {
-  const { previewBuild: _previewBuild, ...base } = acceptingStageChange("stage_lock");
+  const base = footerChange();
   return {
     ...base,
     ...standingLiterals.mergeWaitsChecks,
@@ -571,7 +547,7 @@ it("RV36: Merge describes HQ T9 and T10 including the rollout only when a Stage 
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | return change.standing?.draft?.kind === "accepting" && build?.origin === "accept" → return change.standing?.draft?.kind === "ready" && build?.origin === "accept"
 it("RV32: Accept and Try show their running check in the sheet's steps, part by part, with Stop described by HQ T8; breaks: a person who pressed Accept is offered Accept again, or cannot tell what Stop will do", () => {
-  for (const id of ["B-accepting", "B-rebuilding", "B-accepting-already-built"]) {
+  for (const id of ["B-accepting", "B-rebuilding"]) {
     const markup = renderChangeState(id);
     const stopId = markup.match(
       /<button\b[^>]*aria-describedby="([^"]+)"[^>]*>Stop<\/button>/u,

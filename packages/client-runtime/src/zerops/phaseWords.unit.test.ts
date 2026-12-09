@@ -24,8 +24,8 @@ it("ZV510: The place words distinguish Stage at the live version from first prod
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | dev: "Dev", → dev: "Draft",
-it("ZV571: The place words name Dev, the Mates' own projects, apart from Draft, Preview, Stage and Production; breaks: the band holding each Mate's Draft and Preview reads as one of the places it holds or follows", () => {
-  const places = ["dev", "draft", "preview", "stage", "production"] as const;
+it("ZV571: The place words name Dev, the Mates' own projects, apart from Draft, Preview, main's preview, Stage and Production; breaks: the band holding each Mate's Drafts and previews reads as one of the places it holds or follows", () => {
+  const places = ["dev", "draft", "preview", "main", "stage", "production"] as const;
   expect(Object.keys(PLACE_WORDS).toSorted()).toEqual([...places].toSorted());
   expect(new Set(places.map((place) => PLACE_WORDS[place])).size).toBe(places.length);
 });

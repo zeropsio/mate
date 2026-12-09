@@ -34,8 +34,10 @@ function addressVersionLine(version: AddressVersion) {
     version.role === "draft"
       ? [{ ...address, kind: "draft", version, change: { repo: "web", number: 8 } }]
       : version.role === "preview"
-        ? [{ ...address, kind: "preview", standing: version.standing, observation: undefined }]
-        : [];
+        ? [{ ...address, kind: "preview", change: { repo: "web", number: 8 }, has: version.has }]
+        : version.role === "main"
+          ? [{ ...address, kind: "main" }]
+          : [];
   return placeAddressLines({
     places,
     mates: [
@@ -76,37 +78,11 @@ it("MN304: Each ladder address names its place and the version that runs there",
       "Draft · An extra page · #8 · temporary",
     ],
     [
-      {
-        role: "preview",
-        standing: {
-          kind: "version",
-          has: {
-            title: "Colours",
-            version: 3,
-            at,
-            change: {
-              repo: "web",
-              number: 8,
-              disposition: "not-merged",
-              mainMoved: false,
-              earlierVersions: false,
-              build: undefined,
-            },
-          },
-        },
-      },
+      { role: "preview", has: { title: "Colours", version: 3, at } },
       "Preview · Colours · version 3 · accepted 08:15",
     ],
-    [
-      { role: "preview", standing: { kind: "work", title: "Colours" } },
-      "Preview · Colours · built while working · not accepted",
-    ],
-    [{ role: "preview", standing: { kind: "birth" } }, "Preview · nothing accepted yet"],
-    [
-      { role: "preview", standing: { kind: "unpassed", failed: true, at } },
-      "Preview · did not pass · 08:15",
-    ],
-    [{ role: "preview", standing: { kind: "unknown" } }, "Preview"],
+    [{ role: "preview", has: undefined }, "Preview"],
+    [{ role: "main" }, "Main's preview"],
     [{ role: "stage", title: "Show notes by tag", at }, "Stage · Show notes by tag · merged 08:15"],
     [{ role: "production", label: "v1.4.0", at }, "Production · v1.4.0 · 08:15"],
     [{ role: "production", outside: true }, "Production · outside Mate"],

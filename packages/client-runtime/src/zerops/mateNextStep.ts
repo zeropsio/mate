@@ -24,7 +24,6 @@ import {
   changeWorkStatus,
   previewBuildTitle,
   unnamedStandingReader,
-  previewStageHolder,
   type ChangePlacement,
   type ChangeStatus,
   type StandingReader,
@@ -156,7 +155,7 @@ function mergeRecipient(change: ChangeStandingFacts, reader: StandingReader): st
   return workNamed({ move: "merge", who: who ?? null }, reader)?.name ?? "a merger";
 }
 
-/** Name the next move where HQ gives a reader, a Mate, or a stage holder. */
+/** Name the next move where HQ gives a reader or a Mate. */
 export function changeNextWords(
   change: Pick<ChangeStandingFacts, "asks" | "next" | "repo">,
   reader: NextReader,
@@ -166,8 +165,6 @@ export function changeNextWords(
   if (next == null) return undefined;
   const reconnect = changeReconnect(change);
   if (reconnect !== undefined) return reconnect === "wait" ? WAIT_FOR_GITHUB_RECONNECT : undefined;
-  const holder = previewStageHolder(next, change.repo);
-  if (holder !== undefined) return `Waits for ${holder} on the Preview stage`;
   if (next.who === "mergers" && next.move === "merge") return "Waits for a merger";
   const actor = workNamed(next, reader);
   const move = moveWords[next.move];
@@ -469,19 +466,10 @@ function standingSheetWords(
     case "D9": {
       switch (draft?.kind === "ready" ? (draft.note ?? "") : undefined) {
         case "":
-        case "first version":
-        case "built while working": {
+        case "first version": {
           const next = asks ? undefined : changeNextWords(change, reader);
           const standing =
-            draft?.kind === "ready" && draft.note === "built while working"
-              ? onPreview
-                ? "changes the setup · already on the Preview"
-                : "changes the setup"
-              : draft?.kind === "ready" && draft.note === "first version"
-                ? onPreview
-                  ? "first version · already on the Preview"
-                  : "first version"
-                : "";
+            draft?.kind === "ready" && draft.note === "first version" ? "first version" : "";
           const facts = [standing, next].filter(Boolean).join(" · ");
           return { title, detail: [changeTitle, facts].filter(Boolean).join(" · ") };
         }
@@ -493,6 +481,11 @@ function standingSheetWords(
           return {
             title,
             detail: `${changeTitle} · ${mateName} could not put it on the Preview`,
+          };
+        case "needs a Mate update":
+          return {
+            title,
+            detail: `${changeTitle} · ${mateName} needs an update before it can put it on the Preview`,
           };
         default:
           return { title, detail: "" };

@@ -26,16 +26,26 @@ const wren: Mate = {
 const addressesOf = (mate: Mate) =>
   appAddresses({ places: [], mates: [mate], services: {}, formatMoment: () => undefined });
 
-// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | kind: site.kind, → kind: site.kind === "preview" ? "draft" : site.kind,
-it("ZV425: A Mate's Preview route does not create a workspace address.", () => {
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | kind: site.kind, → kind: site.kind === "main" ? "draft" : site.kind,
+it("ZV425: A Mate's main's preview route does not create a workspace address.", () => {
   const { project, route, snapshots } = previewStageRead;
   const copy = mateCopiesRead(knownCopies({ services: snapshots }));
+  const main = {
+    slot: "main",
+    repo: "web",
+    part: route.service,
+    host: route.service,
+    commit: null,
+    address: route.url,
+    state: "running",
+  } as const;
   const { sites } = mateAddressSites({
     projectId: project.id,
     routes: [route],
     hostnames: snapshots.map(({ hostname }) => hostname),
     controlPlane: undefined,
     pools: [pooledDraftRead.value.pool],
+    yourApp: { runs: [main], changes: undefined, history: undefined },
     ...copy,
   });
   expect(
@@ -43,7 +53,7 @@ it("ZV425: A Mate's Preview route does not create a workspace address.", () => {
       kind,
       host,
     })),
-  ).toEqual([{ kind: "preview", host: route.host }]);
+  ).toEqual([{ kind: "main", host: route.host }]);
 });
 
 // witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | versionKey: siteVersion(site, deployments.get(site.service)), → versionKey: site.kind === "draft" ? undefined : siteVersion(site, deployments.get(site.service)),

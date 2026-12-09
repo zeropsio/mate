@@ -93,7 +93,6 @@ export type BoardChangeMateOf = (projectId: string) =>
       readonly mine?: boolean | undefined;
       /** An automated Mate: its rows name it, not a person. */
       readonly automated?: boolean | undefined;
-      readonly previews?: ChangePlacement["previews"];
     }
   | undefined;
 
@@ -129,7 +128,7 @@ export function overviewSections(input: {
       ...input.reader,
       mateName: mate?.name ?? "Its Mate",
     };
-    const line = flowStandingLine(pull, reader, { previews: mate?.previews });
+    const line = flowStandingLine(pull, reader);
     return line === undefined || pull.standing === undefined
       ? []
       : [{ pull, key, line, mate, reader }];

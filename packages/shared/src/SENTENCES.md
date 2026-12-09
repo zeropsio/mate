@@ -28,7 +28,7 @@ next: SH54
 - SH24 — A Board read whose task history holds a moment of a kind this client does not know reads, that moment skipped and every other kept; breaks: a newer HQ's history kind blanks every Board
 - SH25 — Change standing keeps HQ's notes for an acceptance that will merge and a merge made by rule; breaks: the strip cannot say which work moves automatically
 - SH26 — Change navigation keeps HQ's declared base, holdings, carrier and omissions; breaks: the Preview and the review describe different work
-- SH27 — The application change list and Preview places keep HQ's work builds, already-built Accepts and ready notes; breaks: reporting a work build blanks the change list
+- SH+1 — A Mate's navigation value reads its runs report whole, a stopped preview and a run zcp could not read among them, and a change reads HQ's open and its Accept build's parts with each preview's service, commit and address; breaks: a Mate whose newer work stopped a preview loses every run, or the change card cannot open its preview
 - SH28 — HQ person facts decode a watcher's entry without replacing it with the old role refusal
 - SH29 — Change standing keeps HQ's notice receipt on either side of a failed Preview
 - SH30 — A pasted address, a change's number or a Mate's name links in prose only where it stands as a word of its own, never inside a path, an address, a host or a longer word, and `www` alone names no address; breaks: `/var/www.` draws a link to `http://www` on `www`

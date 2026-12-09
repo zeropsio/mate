@@ -135,8 +135,8 @@ export function useAppAddresses(
         poolPairs: undefined,
         repositories: standing.repositories,
         yourApp: {
-          preview: standing.projects?.find((project) => project.projectId === projectId)?.mate
-            ?.preview,
+          runs: standing.projects?.find((project) => project.projectId === projectId)?.mate?.runs
+            ?.runs,
           changes: standing.changes,
           history: standing.history,
         },
@@ -172,7 +172,6 @@ export function useAppAddresses(
       const { sites, drafts } = mateAddressSites({
         ...mate,
         ...(sitesReadLeases || conversation !== undefined ? observedCopies : undefined),
-        activeVersions,
       });
       const identity = { projectId: mate.projectId, name: mate.name };
       return {

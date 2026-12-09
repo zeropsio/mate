@@ -1,5 +1,5 @@
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
-import type { HqPreview } from "@t3tools/shared/hqChanges";
+import type { HqRun } from "@t3tools/shared/hqChanges";
 import { changeWorkKey } from "@t3tools/shared/hqWork";
 import { expect, it } from "vite-plus/test";
 
@@ -13,6 +13,7 @@ import {
   addressGroups,
   appAddresses,
   appPlaceStops,
+  mateAddressSites,
   type AppAddressesInput,
   type AppPlaceAddressRead,
 } from "../data/projections/place/appAddresses.ts";
@@ -20,7 +21,8 @@ import { addressAt, addressAtUrl } from "./addressFirst.ts";
 import { reviewAddresses } from "./draftAddress.ts";
 import { groupFlow } from "./groupFlow.ts";
 import { deployedVersion } from "./groupRows.ts";
-import { PHASE_WORDS } from "./phaseWords.ts";
+import { PHASE_WORDS, PLACE_STOP } from "./phaseWords.ts";
+import { navigationStandingLiteral, standingLiterals } from "./standingLiterals.ts";
 import { placeVersionLines } from "../data/projections/place/placeVersion.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
@@ -280,23 +282,8 @@ const preview = {
   kind: "preview",
   service: previewRoute.service,
   url: previewRoute.url,
-  observation: { repo, part, kind: "version", number: 12, version: 3 },
-  standing: {
-    kind: "version",
-    has: {
-      title: "Polish the checkout",
-      at,
-      version: 3,
-      change: {
-        repo,
-        number: 12,
-        disposition: "not-merged",
-        mainMoved: false,
-        earlierVersions: false,
-        build: undefined,
-      },
-    },
-  },
+  change: { repo, number: 12 },
+  has: { title: "Polish the checkout", at, version: 3 },
 } as const;
 const { value: lease } = pooledDraftRead;
 const draftUrl = lease.devServers![0]!.url!;
@@ -318,10 +305,14 @@ const wren: AppAddressesInput["mates"][number] = {
 
 // witness: packages/client-runtime/src/zerops/draftAddress.ts | served.preview.number === look.version?.number → served.preview.number !== look.version?.number
 it("ZV433: An accepted version's change card opens only the Preview serving that version of its change on its Mate, never its Draft copy.", () => {
-  const variant = (label: string, placement: Partial<HqPreview>) => ({
+  const variant = (
+    label: string,
+    placement: { readonly repo?: string; readonly number?: number; readonly version?: number },
+  ) => ({
     ...preview,
     url: `https://${label}.sprig.example`,
-    observation: { ...preview.observation, ...placement },
+    change: { ...preview.change, ...placement },
+    has: { ...preview.has, version: placement.version ?? preview.has.version },
   });
   const addresses = appAddresses({
     places: [],
@@ -334,7 +325,6 @@ it("ZV433: An accepted version's change card opens only the Preview serving that
           variant("newer", { version: 4 }),
           variant("other-change", { number: 13 }),
           variant("other-repo", { repo: "api" }),
-          { ...variant("failed", {}), observation: { ...preview.observation, kind: "unpassed" } },
         ],
       },
       {
@@ -352,26 +342,9 @@ it("ZV433: An accepted version's change card opens only the Preview serving that
 });
 
 // witness: packages/client-runtime/src/zerops/draftAddress.ts | address.open && → !address.open &&
-it("ZV434: A first version offers its Draft site only while it is offered, and never the Preview its work built.", () => {
+it("ZV434: A first version offers its Draft site only while it is offered.", () => {
   const change = { mateProjectId: wren.projectId, repo, number: 8 };
-  const addresses = appAddresses({
-    places: [],
-    mates: [
-      {
-        ...wren,
-        sites: [
-          ...wren.sites,
-          {
-            ...preview,
-            url: "https://work.sprig.example",
-            observation: { repo, part, kind: "work", number: 8 },
-            standing: { kind: "work", title: "An extra page" },
-          },
-        ],
-      },
-    ],
-    ...unreadServices,
-  });
+  const addresses = appAddresses({ places: [], mates: [wren], ...unreadServices });
   expect(reviewAddresses(addresses, change, { draft: true })).toEqual({
     draft: expect.objectContaining({ host: draftHost }),
     preview: undefined,
@@ -475,9 +448,13 @@ it("ZV432: Application addresses use the phase names in ladder order with the re
   expect(addresses.map(({ place, tab, host }) => [place, tab, host])).toEqual([
     ["draft", `${PHASE_WORDS.draft} #8`, draftHost],
     ["draft", `${PHASE_WORDS.draft} #9`, "draft.finch.sprig.example"],
-    ["preview", `${PHASE_WORDS.preview} · Wren v3 · ${previewRoute.host}`, previewRoute.host],
-    ["preview", `${PHASE_WORDS.preview} · Wren v3 · api.sprig.example`, "api.sprig.example"],
-    ["preview", `${PHASE_WORDS.preview} · Finch v3`, "preview.finch.sprig.example"],
+    ["preview", `${PHASE_WORDS.preview} #12 v3 · ${previewRoute.host}`, previewRoute.host],
+    ["preview", `${PHASE_WORDS.preview} #12 v3 · api.sprig.example`, "api.sprig.example"],
+    [
+      "preview",
+      `${PHASE_WORDS.preview} #12 v3 · preview.finch.sprig.example`,
+      "preview.finch.sprig.example",
+    ],
     ["stage", PHASE_WORDS.stage, stageRoute.host],
     ["production", `${PHASE_WORDS.production} v1.8.0`, productionRoute.host],
   ]);
@@ -501,9 +478,80 @@ it("ZV432: Application addresses use the phase names in ladder order with the re
     "version 3",
     "accepted 08:03",
   ]);
-  expect(addresses[2]?.versionKey).toBe('["version","web",12,3,null,"deploy-preview"]');
+  expect(addresses[2]?.versionKey).toBe('["preview","web",12,3,"deploy-preview"]');
   expect(addresses[5]?.line).toEqual([PHASE_WORDS.stage, "Add a guestbook", "merged 08:03"]);
   expect(addresses[6]?.line).toEqual([PHASE_WORDS.production, "v1.8.0", "08:03"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (run.address === undefined || run.slot === "dev") continue; → if (run.address === undefined) continue;
+it("ZV+2: A Mate's runs give its changes' previews and its main's previews their addresses: a change's preview at In review with its change and latest Accepted version, a main's preview at Merged as Stage is, and never a dev copy or a run serving no address; breaks: a change card opens a dev copy as its preview, or main's preview stands at In review", () => {
+  const run = {
+    repo,
+    part: "webstage",
+    commit: null,
+    state: "running",
+  } as const satisfies Partial<HqRun>;
+  const runs: ReadonlyArray<HqRun> = [
+    {
+      ...run,
+      slot: "preview",
+      host: "webc12",
+      change: { repo, number: 12 },
+      role: "changed",
+      address: "https://webc12.sprig.example",
+    },
+    { ...run, slot: "preview", host: "apic12", change: { repo, number: 12 }, role: "caller" },
+    {
+      ...run,
+      slot: "dev",
+      host: "webpool-2",
+      branch: "colours",
+      change: { repo, number: 12 },
+      address: "https://webpool-2.sprig.example",
+    },
+    { ...run, slot: "main", host: "webstage", address: "https://webstage.sprig.example" },
+  ];
+  const accepted = {
+    number: 3,
+    title: "Polish the checkout",
+    head: "a".repeat(40),
+    acceptedAt: at,
+  };
+  const { sites } = mateAddressSites({
+    projectId: wren.projectId,
+    routes: [],
+    hostnames: [],
+    controlPlane: undefined,
+    pools: [],
+    leases: [],
+    poolPairs: [],
+    yourApp: {
+      runs,
+      changes: [
+        {
+          ...navigationStandingLiteral(12, accepted.title, standingLiterals.mergeableReader),
+          repo,
+          mateProjectId: wren.projectId,
+          acceptedVersion: accepted,
+        },
+      ],
+      history: undefined,
+    },
+  });
+  const addresses = appAddresses({
+    places: [],
+    mates: [{ ...wren, sites }],
+    ...unreadServices,
+  });
+  expect(addresses.map(({ host, place, change }) => [host, place, change])).toEqual([
+    [
+      "webc12.sprig.example",
+      "preview",
+      { repo, number: 12, preview: { kind: "version", number: 3 } },
+    ],
+    ["webstage.sprig.example", "main", undefined],
+  ]);
+  expect(PLACE_STOP.main).toBe(PLACE_STOP.stage);
 });
 
 // witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | input.services[projectId]?.find(({ name }) => name === service)?.base → input.services[projectId]?.[0]?.base

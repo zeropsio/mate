@@ -34,7 +34,7 @@ import {
   notMergedReasonWords,
   WAIT_FOR_GITHUB_RECONNECT,
 } from "@t3tools/client-runtime/zerops/standingTable";
-import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import { agoWords } from "@t3tools/shared/timeWords";
 import {
   changeReviewWriteOffers,
@@ -201,7 +201,6 @@ export function changeSheetVerdict(
     nameOf,
     now,
     parts,
-    previews,
     relatedChange,
     viewerId,
     watching,
@@ -216,7 +215,6 @@ export function changeSheetVerdict(
     readonly nameOf: (userId: string) => string | undefined;
     readonly now: number;
     readonly parts: ReadonlyArray<PreviewBuildPart>;
-    readonly previews?: ReadonlyArray<HqPreview> | undefined;
     readonly relatedChange?: ((number: number) => RelatedChange | undefined) | undefined;
     readonly viewerId?: string | undefined;
     readonly watching?: boolean | undefined;
@@ -243,7 +241,7 @@ export function changeSheetVerdict(
     relatedChange: (repo: string, number: number) =>
       repo === change.repo ? relatedChange?.(number) : undefined,
   };
-  const placement = { previews, ladder, environments: delivery?.environments };
+  const placement = { ladder, environments: delivery?.environments };
   const status = changeWorkStatus(change, reader, placement);
   const { step } = status;
   const { cell } = step;
@@ -388,21 +386,12 @@ export function changeSheetVerdict(
       const ready = draftSide?.kind === "ready" ? draftSide.note : undefined;
       if (draftSide?.kind !== "ready") return sheet({ body: step.explain ?? "" });
       if (ready === "stopped") return sheet({ body: PREVIEW_BUILD_MAY_FINISH });
-      if (ready === "first version" || ready === "built while working") {
-        const onPreview = status.place === "preview";
-        const first = ready === "first version" ? "Its first version." : "";
+      if (ready === "first version") return sheet({ body: "Its first version." });
+      if (ready === "needs a Mate update")
         return sheet({
-          body: onPreview
-            ? [
-                first,
-                `It is already on the Preview: ${mateName} built it there while working. Accept only checks that it still answers.`,
-              ]
-                .filter(Boolean)
-                .join(" ")
-            : first,
-          ...(onPreview ? { whySaid: true } : {}),
+          body: `${mateName} needs an update before it can put this on the Preview: update ${mateName}, then accept it.`,
+          whySaid: true,
         });
-      }
       return sheet({
         body: "",
         ...(next === undefined || firstAccept !== undefined ? {} : { whySaid: true }),
@@ -421,14 +410,8 @@ export function changeSheetVerdict(
         state === undefined || state.kind === "live"
           ? undefined
           : buildWords({ place: "preview", origin: "accept", title: look.title, state });
-      const detail =
-        draftSide.reason === "building" &&
-        build?.alreadyBuilt === true &&
-        state?.kind === "building"
-          ? "Already built · checking that it answers"
-          : words?.detail;
       return previewing(
-        [words?.title ?? `Putting "${look.title}" on the Preview`, detail]
+        [words?.title ?? `Putting "${look.title}" on the Preview`, words?.detail]
           .filter(Boolean)
           .join(" · "),
         state?.kind === "building",
@@ -501,7 +484,7 @@ export function changeSheetVerdict(
     case "C4":
     case "C4b":
     case "C5": {
-      const replaced = previewReplacementNote(change, look.version?.number, previews);
+      const replaced = previewReplacementNote(change, look.version?.number);
       const previewNote = status.place === "preview" ? undefined : status.previewNote;
       // The title is the cell's word, so where the version stands against the Preview is a note;
       // a replacement's note already says it is no longer there.

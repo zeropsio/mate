@@ -9,7 +9,6 @@ import {
   accountReadsAtom,
   appEnvironments,
   shownHqAppChangesAtom,
-  shownHqNavigationAtom,
   type AppEnvironmentsRead,
   type HqAppFailure,
   projectFlow,
@@ -134,23 +133,12 @@ export function useEveryAppId(): ReadonlyArray<string> {
   );
 }
 
-/** HQ's per-part observations for one Mate's Preview. */
-export function useMatePreview(appId: string | undefined, projectId: string | undefined) {
-  return useAtomValue(
-    shownHqNavigationAtom,
-    (read) =>
-      read.structure?.apps
-        .find((app) => app.id === appId)
-        ?.projects.find((project) => project.projectId === projectId)?.mate?.preview,
-  );
-}
-
-/** The placement facts already delivered by HQ for a change's application and Mate (`changePlacement`). */
-export function useChangePlacement(appId: string | undefined, projectId?: string): ChangePlacement {
+/** The placement facts already delivered by HQ for a change's application (`changePlacement`). */
+export function useChangePlacement(appId: string | undefined): ChangePlacement {
   const orgId = useAccountOrgId();
   return useProjection(
     changePlacement,
-    orgId === null || appId === undefined ? null : { orgId, appId, mateProjectId: projectId },
+    orgId === null || appId === undefined ? null : { orgId, appId },
     UNREAD_PLACEMENT,
   );
 }

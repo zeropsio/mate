@@ -1,7 +1,7 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 // The first step follows the Preview report seen on 2026-12-01 at 19:53:27 and the
-// step in stoppedWorkBuild. The build identity belongs to the local standing fixture.
+// step in stoppedAcceptBuild. The build identity belongs to the local standing fixture.
 export const acceptingPreviewBuild = {
   id: "preview-1",
   repo: "web",

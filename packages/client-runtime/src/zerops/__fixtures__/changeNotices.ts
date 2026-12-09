@@ -8,7 +8,7 @@ import {
   changeNoticeLiterals as changes,
   discussionLiterals,
   standingLiterals,
-  stoppedWorkBuild,
+  stoppedAcceptBuild,
 } from "../standingLiterals.ts";
 
 function notice(
@@ -32,7 +32,7 @@ export const failedTryOnMain = {
   ...changes.laterVersion,
   ...standingLiterals.rebuildFailedAuthor,
   previewBuild: {
-    ...stoppedWorkBuild,
+    ...stoppedAcceptBuild,
     id: "try-on-main",
     repo: changes.laterVersion.repo,
     number: changes.laterVersion.number,

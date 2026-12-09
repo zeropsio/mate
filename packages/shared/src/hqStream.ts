@@ -28,7 +28,7 @@ import {
   HqChange,
   HqChangeLifecycleFields,
   HqChangeStanding,
-  HqPreview,
+  HqRun,
   HqVersionSummary,
   RepoName,
   withoutUnknownStandingOffers,
@@ -437,7 +437,11 @@ export const HqNavigationMate = Schema.Struct({
   importProcessId: Schema.optionalKey(Schema.String),
   /** An automated Mate (`LinkedMate.automated`); absent: not one. */
   automated: Schema.optionalKey(Schema.Boolean),
-  preview: Schema.optionalKey(Schema.Array(HqPreview)),
+  /**
+   * What runs for the Mate's application, its latest runs report (HQ's protocol, Runs), each run of
+   * a change carrying that change; absent until the Mate's first report.
+   */
+  runs: Schema.optionalKey(Schema.Struct({ at: Schema.String, runs: Schema.Array(HqRun) })),
   /** Current Work is absent until HQ answers and null when it selects none. */
   work: Schema.optionalKey(Schema.NullOr(HqCurrentWork)),
   inventoryWork: Schema.optionalKey(HqMateWork),

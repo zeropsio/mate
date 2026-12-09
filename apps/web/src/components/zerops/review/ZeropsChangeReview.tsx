@@ -37,12 +37,7 @@ import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
 import { changeWorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import { DROP_WORK, workDropConfirmation } from "@t3tools/client-runtime/zerops/work/workDrop";
 import { previewBuildParts, reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
-import {
-  repoUrl,
-  type ChangeLink,
-  type HqPreview,
-  type ChangeMetadataResponse,
-} from "@t3tools/shared/hqChanges";
+import { repoUrl, type ChangeLink, type ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Atom } from "effect/reactivity";
@@ -65,7 +60,7 @@ import {
   type ProjectPlacesRead,
 } from "@t3tools/client-runtime/data/projections/project";
 import { useProjection } from "~/zerops/ZeropsAccountData";
-import { useAppsEnvironments, useMatePreview } from "~/zerops/projectFlows";
+import { useAppsEnvironments } from "~/zerops/projectFlows";
 import { reviewTargetKey, useOpenReview, useReviewQueue, type ReviewTarget } from "~/zerops/review";
 import { queuedKey, reviewQueueAfterPress, reviewQueueView } from "~/zerops/reviewQueue.logic";
 import { useChangeDiscussion, type ChangeDiscussion } from "~/zerops/useChangeDiscussion";
@@ -297,11 +292,9 @@ function AdmittedChangeReview({
   );
   // Its Mate at work on it holds its Accept, as its card does (`changeAtWork`).
   const atWork = useProjection(changeAtWork, atWorkKey, NOT_AT_WORK);
-  const previews = useMatePreview(change.appId, change.mateProjectId);
   const application = useApplicationPlaces(change.appId);
   const { addresses } = useApplicationAddresses(change.appId, application);
-  const preview = reviewPreviewOf(link, previews);
-  const previewVersions = preview.map(({ version }) => version);
+  const previewVersions = reviewPreviewOf(change);
   const environments = useAppsEnvironments([change.appId])[change.appId];
   const placesKey = useMemo(
     () => (orgId == null ? null : { orgId, appId: change.appId }),
@@ -516,7 +509,6 @@ function AdmittedChangeReview({
       onSelect={onSelect}
       operation={operation}
       pictures={pictures}
-      previews={previews}
       previewVersions={previewVersions}
       addresses={addresses}
       queue={queueLine}
@@ -709,7 +701,6 @@ export interface ChangeReviewViewProps {
   readonly mirrorPaused?: boolean | undefined;
   readonly pictures?: HqPictureSource | undefined;
   readonly previewVersions?: ReadonlyArray<number> | undefined;
-  readonly previews?: ReadonlyArray<HqPreview> | undefined;
   readonly versionsPager?: ReactNode;
   readonly delivery?: ChangeReviewDelivery | undefined;
   readonly openFold?: "conversation" | "versions" | "what-changed" | undefined;
@@ -843,7 +834,6 @@ export function ChangeReviewView({
     nameOf,
     now,
     parts,
-    previews: props.previews,
     relatedChange: props.relatedChange,
     viewerId: props.viewerId,
     watching: props.watching,
@@ -856,7 +846,7 @@ export function ChangeReviewView({
     githubCheck,
   );
   const checkCount = checkRows.length;
-  // A work build still shows its running checks once per build.
+  // A build shows its running checks once per build.
   const buildId = change.previewBuild?.id;
   if (
     buildId !== undefined &&
