@@ -563,6 +563,8 @@ export const MATE_BAR_WORDS = {
   releaseFailed: "Release failed",
   releaseFailedSaid: (tag: string | null) => `Release ${tag ?? ""} failed`.replace("  ", " "),
   sidePanel: "Side panel",
+  /** The side panel's press off a conversation, where it stands still and opens nothing. */
+  sidePanelOff: "Side panel opens in a conversation",
   back: (mateName: string) => `Back to ${mateName}`,
   /** A crewmate's chip in its own conversation: who, and in which crew. */
   crewmateSaid: (name: string, crewName: string) => `${name}, in ${crewName}`,

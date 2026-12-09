@@ -113,7 +113,7 @@ export interface AppBarViewProps {
    * with that crewmate marked and its own presses.
    */
   readonly crewPopover: ReactNode;
-  /** The side panel menu's items; `null` where the person is offered none: no press stands. */
+  /** The side panel menu's items; `null` where the person is offered none: the press stands dimmed. */
   readonly panelMenu: ReactNode | null;
   /** The same pages on a phone, as a sheet's rows; `close` shuts the sheet as one opens. */
   readonly panelSheet?: ((close: () => void) => ReactNode) | undefined;
@@ -271,7 +271,6 @@ function usePillFold(
   wrap: RefObject<HTMLElement | null>,
   pill: RefObject<HTMLElement | null>,
   beside: RefObject<HTMLElement | null>,
-  besideShown: boolean,
 ): void {
   useLayoutEffect(() => {
     const column = wrap.current;
@@ -298,7 +297,7 @@ function usePillFold(
     observer.observe(column);
     observer.observe(root);
     return () => observer.disconnect();
-  }, [beside, besideShown, pill, wrap]);
+  }, [beside, pill, wrap]);
 }
 
 /**
@@ -441,7 +440,7 @@ export function AppBarView({
   const [mateOpen, setMateOpen] = useState(open === "mate");
   const phone = useMediaQuery("max-sm");
   const [sheetOpen, setSheetOpen] = useState(open === "panel");
-  usePillFold(wrap, pill, panelButton, panelMenu !== null);
+  usePillFold(wrap, pill, panelButton);
   const crews = bar.crew;
   const crewsSaid =
     mate === null || crews === null ? "" : MATE_BAR_WORDS.crewsSaid(mate.name, crews.names);
@@ -754,6 +753,8 @@ export function AppBarView({
   };
   // The side panel's press: a menu under it, or on a phone a sheet of finger-sized rows. Its own
   // button beside the pill holds it as the pill holds a part: a 40 px ground in the pill's end gap.
+  // Off a conversation it still stands, dimmed and opening nothing, so switching views never
+  // moves the pill.
   const panelPress = (
     <Button
       aria-label={MATE_BAR_WORDS.sidePanel}
@@ -767,7 +768,20 @@ export function AppBarView({
     />
   );
   const panelPart =
-    panelMenu === null ? null : phone && panelSheet !== undefined ? (
+    panelMenu === null ? (
+      <Said said={MATE_BAR_WORDS.sidePanelOff}>
+        <Button
+          aria-disabled="true"
+          aria-label={MATE_BAR_WORDS.sidePanelOff}
+          className="size-10"
+          shape="round"
+          size="icon-md"
+          variant="ghost-muted"
+        >
+          <GripIcon aria-hidden="true" />
+        </Button>
+      </Said>
+    ) : phone && panelSheet !== undefined ? (
       <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
         <SheetTrigger render={panelPress}>
           <GripIcon aria-hidden="true" />
@@ -843,11 +857,9 @@ export function AppBarView({
           </Fragment>
         ))}
       </div>
-      {panelPart === null ? null : (
-        <span className={PANEL_BUTTON} data-app-bar-panel="" ref={panelButton}>
-          {panelPart}
-        </span>
-      )}
+      <span className={PANEL_BUTTON} data-app-bar-panel="" ref={panelButton}>
+        {panelPart}
+      </span>
     </div>
   );
 }

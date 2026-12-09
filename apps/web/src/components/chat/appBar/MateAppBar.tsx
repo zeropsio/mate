@@ -418,7 +418,7 @@ export function ProjectAppBar({
 
 /**
  * A Mate's pill off its conversation (the Board, the project's pages): its work is read from its
- * main conversation, no side panel press stands, and nobody starts that conversation fresh here.
+ * main conversation, the side panel press stands dimmed, and nobody starts that conversation fresh here.
  */
 export function MateAppBarOffChat({
   environmentId,
@@ -464,7 +464,7 @@ export function MateAppBar({
    * elsewhere. In a crewmate's conversation the person stands on none of the three.
    */
   readonly here?: PillHere;
-  /** The side panel's pages; without them (off a conversation) no side panel press stands. */
+  /** The side panel's pages; without them (off a conversation) the side panel press stands dimmed. */
   readonly sidePanel?: AppBarSidePanel | null;
 }) {
   const navigate = useNavigate();
