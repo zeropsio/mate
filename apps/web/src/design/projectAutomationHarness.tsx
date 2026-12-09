@@ -868,6 +868,17 @@ const offer = (patch: Partial<ReleaseOffer>): ReleaseOffer => ({
 });
 const RELEASE_READY = offer({ carries: 3 });
 const RELEASE_GOING = offer({ offered: false, releasing: true, inFlight: "v0.4.2" });
+/** HQ's words on its gate, as it writes them (`gateOf`): open, and closed. */
+const RELEASE_FROM_ROOT = offer({
+  carries: 19,
+  tag: "v0.1.31",
+  note: "Mate can't tell which of these Production already has · a release takes all of main",
+});
+const RELEASE_NOT_RUN = offer({
+  offered: false,
+  reason:
+    "Production runs only dakar · the merged changes are in firma, medusa and nextstore, which it does not run.",
+});
 const BUSY_TASKS = [...QUEUE, DATES, ROUNDING, SORT, IMAGES, GUIDES];
 
 /**
@@ -1327,6 +1338,16 @@ const STATES: ReadonlyArray<{
         "board-release-none",
         "Every change of main live: no release waits, so the Merged lane's heading offers none",
         undefined,
+      ],
+      [
+        "board-release-unknown",
+        "Production's content unknown: HQ's words beside Release v0.1.31, a release takes all of main",
+        RELEASE_FROM_ROOT,
+      ],
+      [
+        "board-release-not-run",
+        "Merges only in parts Production does not run: HQ's words in Release's place, naming the parts",
+        RELEASE_NOT_RUN,
       ],
     ] as const
   ).map(([id, title, release]) => ({

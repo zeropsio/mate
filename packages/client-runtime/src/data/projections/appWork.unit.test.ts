@@ -152,7 +152,7 @@ it("PJ194: Work counts HQ’s exact membership, keeps a bad row beside the reada
 });
 
 // witness: packages/shared/src/hqWorkVerdict.ts | "not-production", → "not_production",
-it("PJ+1: Work keeps its lists and rows for every code HQ's protocol names for the release gate, a merged row's standing and its reach; breaks: one code HQ sends that this build does not decode, such as not-production, empties the Work panel of its phases, release and rows", () => {
+it("PJ305: Work keeps its lists and rows for every code HQ's protocol names for the release gate, a merged row's standing and its reach; breaks: one code HQ sends that this build does not decode, such as not-production, empties the Work panel of its phases, release and rows", () => {
   // zeropsio/mate-hq:spec/protocol.md, Application work: `release.reason`, `stands.reason`, `reach.reason`.
   const gates = [
     "first-setup",
@@ -476,7 +476,7 @@ it("PJ232: The release offer reads navigation's offer, its count and HQ's gate, 
 });
 
 // witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | says: offer.gate.reason ?? null, → says: null,
-it("PJ+2: The release offer carries HQ's own words on its gate, an open one's as well as a closed one's; breaks: the Board offers Release without saying it takes all of main, or hides why HQ offers none", () => {
+it("PJ306: The release offer carries HQ's own words on its gate, an open one's as well as a closed one's; breaks: the Board offers Release without saying it takes all of main, or hides why HQ offers none", () => {
   const { store, app } = navigationStore();
   const read = () => projectRelease.derive(readsOfState(store.state()), { orgId: ORG, appId });
   const fromRoot =

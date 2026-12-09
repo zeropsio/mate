@@ -81,7 +81,8 @@ export function BoardPage({
     UNREAD_REPOSITORIES,
   );
   const { board, waits, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
-  // The Merged lane's heading offers the next release while one waits or is on its way.
+  // The Merged lane's heading offers the next release while one waits or is on its way, or says
+  // in HQ's words why none is offered.
   const release = useReleaseOffer(groupId, flow?.productionRelease);
   // Live's heading picks among the versions production ran, from the release history.
   const releases = flow?.releases;
@@ -117,7 +118,7 @@ export function BoardPage({
       const made = row === undefined ? undefined : taskSheetChange(row);
       onWork(made === undefined ? taskWorkKey(id) : changeWorkKey(made.repo, made.number));
     },
-    ...(release.offered || release.releasing ? { release } : {}),
+    ...(release.offered || release.releasing || release.reason !== undefined ? { release } : {}),
     // Until HQ's navigation says the application, its releases and where its work ends are read.
     ...(flow === undefined && !groupsRead
       ? { versions: "reading" as const }

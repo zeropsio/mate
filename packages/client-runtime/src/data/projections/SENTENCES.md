@@ -1,4 +1,4 @@
-next: PJ305
+next: PJ307
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -269,5 +269,5 @@ next: PJ305
 - PJ302 — Each open Draft HQ lists stands as its work card stands it, from its Work row, and one HQ has not stood yet has no stop; breaks: the Overview says a Draft stands elsewhere than its card and the menu
 - PJ303 — A Draft's mark stands where its card stands for the reader, its stop, its ink with failed its own and whether its step is the reader's, and carries its card's short word only while it is open, none where the step is the reader's; breaks: a merged Draft's mark carries a word told without the reader's clock, or an open Draft its Mate works on has none
 - PJ304 — The words a turn quotes for HQ's notice that a Draft's check failed give the reason of the Preview build the notice names, read from navigation's row, and no reason once a later build of the Draft failed; breaks: the quote says why a later build failed as why the one the Mate was told about did
-- PJ+1 — Work keeps its lists and rows for every code HQ's protocol names for the release gate, a merged row's standing and its reach; breaks: one code HQ sends that this build does not decode, such as not-production, empties the Work panel of its phases, release and rows
-- PJ+2 — The release offer carries HQ's own words on its gate, an open one's as well as a closed one's; breaks: the Board offers Release without saying it takes all of main, or hides why HQ offers none
+- PJ305 — Work keeps its lists and rows for every code HQ's protocol names for the release gate, a merged row's standing and its reach; breaks: one code HQ sends that this build does not decode, such as not-production, empties the Work panel of its phases, release and rows
+- PJ306 — The release offer carries HQ's own words on its gate, an open one's as well as a closed one's; breaks: the Board offers Release without saying it takes all of main, or hides why HQ offers none

@@ -60,7 +60,7 @@ import {
 import { Row } from "../../ui/row";
 import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../../ui/tooltip";
 import { Chip } from "../../ui/chip";
 import { StopGlyph, stopInk, WaitsOnYou } from "../../ui/stops";
 import { TaskGlyph } from "../board/TaskGlyph";
@@ -917,9 +917,12 @@ function AskChangeMate({
 /**
  * The next release as the Merged lane's heading offers it: a small quiet press with its tag
  * ("Release v0.4.2"), saying on hover what it puts live, or that it is on its way; either opens the
- * release's review. An offer, never a wait: it asks nothing of the reader.
+ * release's review. An offer, never a wait: it asks nothing of the reader. HQ's gate words stand
+ * one line beside an open press (`note`) or in place of a closed one (`reason`), as HQ wrote them.
  */
 function ReleaseOfferPress({ offer }: { readonly offer: ReleaseOffer }) {
+  if (!offer.offered && !offer.releasing)
+    return offer.reason === undefined ? null : <ReleaseGateWords words={offer.reason} />;
   const words = offer.releasing
     ? { label: flowVerbLabel("release", true), sentence: undefined }
     : changePressWords("release", { tag: offer.tag, carries: offer.carries });
@@ -934,12 +937,30 @@ function ReleaseOfferPress({ offer }: { readonly offer: ReleaseOffer }) {
       {words.label}
     </Button>
   );
-  if (words.sentence === undefined) return press;
+  const offered =
+    words.sentence === undefined ? (
+      press
+    ) : (
+      <Tooltip>
+        <TooltipTrigger render={press} />
+        <TooltipPopup>{words.sentence}</TooltipPopup>
+      </Tooltip>
+    );
+  if (offer.releasing || offer.note === undefined) return offered;
   return (
-    <Tooltip>
-      <TooltipTrigger render={press} />
-      <TooltipPopup>{words.sentence}</TooltipPopup>
-    </Tooltip>
+    <span className="flex min-w-0 items-center gap-2">
+      <ReleaseGateWords words={offer.note} />
+      {offered}
+    </span>
+  );
+}
+
+/** HQ's release gate words, one line, its whole sentence on hover where it is cut. */
+function ReleaseGateWords({ words }: { readonly words: string }) {
+  return (
+    <TooltipWhole render={<Text className="min-w-0 truncate" render={<span />} variant="remark" />}>
+      {words}
+    </TooltipWhole>
   );
 }
 

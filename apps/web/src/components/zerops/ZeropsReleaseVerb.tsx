@@ -30,7 +30,8 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
   const inFlight = release.inFlight ?? standing?.inFlight ?? undefined;
   return {
     offered: release.offered,
-    reason: release.refused ? "Release is unavailable" : undefined,
+    reason: release.refused ? (release.says ?? undefined) : undefined,
+    note: release.refused ? undefined : (release.says ?? undefined),
     releasing: inFlight !== undefined || pending.has(flowVerbKey({ kind: "release", groupId })),
     failed: release.failed ?? undefined,
     tag: release.suggestion ?? undefined,
@@ -94,8 +95,10 @@ export interface ReleaseOffer {
   /** The release tag on its way to production (`release.inFlight`); `undefined` while none is. */
   readonly inFlight?: string | undefined;
   readonly standing?: ProductionStandingInput | undefined;
-  /** Why it is not offered, as the flow's gate says; `undefined` while it is. */
+  /** Why it is not offered, in HQ's gate's words (`projectRelease.says`); `undefined` while it is. */
   readonly reason: string | undefined;
+  /** What HQ's open gate says beside the release (`projectRelease.says`); `undefined` where none. */
+  readonly note?: string | undefined;
   /** Opens the release's review from what was pressed: nothing is tagged from a page (R1). */
   readonly onReview: (from: HTMLElement) => void;
 }

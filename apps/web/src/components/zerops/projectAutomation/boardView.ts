@@ -82,8 +82,8 @@ export interface BoardView {
   readonly pickHref?: ((taskId: string) => string) | undefined;
   /**
    * What goes to production next (`useReleaseOffer`), which the Merged lane's heading offers with
-   * its tag, opening the release's review. Absent: none waits or is on its way, or the view offers
-   * none (the project page's short Board).
+   * its tag, opening the release's review, or why HQ offers none. Absent: HQ said nothing of it, or
+   * the view offers none (the project page's short Board).
    */
   readonly release?: ReleaseOffer | undefined;
   /**
