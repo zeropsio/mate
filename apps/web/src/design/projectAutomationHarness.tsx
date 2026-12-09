@@ -2608,18 +2608,18 @@ const PAGE_STATES: ReadonlyArray<{
   {
     id: "page-release",
     title:
-      "The Board's page, three changes merged since v0.4.1: Release v0.4.2 after Merged's count, Live holds v0.4.1's",
+      "The Board's page, three changes merged since v0.4.1: Release v0.4.2 after Merged's count, Live holds every live change",
     view: <BoardPageAt open={null} view={releaseBoard(false, RELEASE_READY)} />,
   },
   {
     id: "page-released",
-    title: "The Board's page once v0.4.2 went out: Live holds what it carried, its version picked",
+    title: "The Board's page once v0.4.2 went out: Live holds every live change, no version picked",
     view: <BoardPageAt open={null} view={releaseBoard(true)} />,
   },
   {
     id: "page-versions",
     title:
-      "Live's version pressed: the versions production ran, newest first, each with its count, production's marked",
+      "Live's version pressed: All versions, then the versions production ran, newest first, each with its count, production's marked",
     view: (
       <OpenVersions>
         <BoardPageAt open={null} view={releaseBoard(true)} />

@@ -218,6 +218,16 @@ export function stageCoversRelease(
   return marks.size === 0 ? undefined : [...marks.values()].every((mark) => mark === "on-stage");
 }
 
+/**
+ * The landed release HQ's Work says brought a live change to Production (`stands.since`); `null`
+ * where HQ attributes it to none: it runs on Production under no version.
+ */
+export function workLiveSince(change: {
+  readonly work?: HqChange["work"] | undefined;
+}): string | null {
+  return change.work?.stands?.since ?? null;
+}
+
 /** A Work card needs evidence of this merge on this Stage, independently of other merges. */
 export function workStageStanding(
   flow: StageFlow | undefined,

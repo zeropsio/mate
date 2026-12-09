@@ -1,9 +1,4 @@
-import {
-  WORK_EMPTY_WORDS,
-  WORK_GROUP_WORDS,
-  works,
-  type LiveVersion,
-} from "@t3tools/client-runtime/zerops";
+import { WORK_EMPTY_WORDS, works, type LiveVersion } from "@t3tools/client-runtime/zerops";
 import {
   heldMoveStanding,
   workPhase,
@@ -49,6 +44,7 @@ import type {
   TaskSourceWrite,
   TaskWriteAction,
 } from "@t3tools/client-runtime/data";
+import { workLiveSince } from "@t3tools/client-runtime/data";
 import { changeNumberLabel } from "@t3tools/client-runtime/zerops/standingTable";
 import type { BoardSource, ConversationSource, MateTaskSource } from "@t3tools/contracts";
 
@@ -883,9 +879,9 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  * a placeholder for each row it would show from what is in hand, an ended lane no more than its
  * latest few.
  *
- * With a version picked (`version`), Live holds what that release carried, whole: its changes and
- * the tasks they came from. A release HQ kept no record of says that instead of rows, and one
- * whose changes the Board no longer lists says so.
+ * Live holds every change HQ's Work answers live. With a version picked (`version`), it holds what
+ * HQ says that release brought live (`stands.since`), whole: its changes and the tasks they came
+ * from; one that brought none the Board lists says so.
  */
 export function boardLanes(
   read: BoardView["read"],
@@ -908,6 +904,10 @@ export function boardLanes(
       release: row.release,
     })),
   ].map((entry) => ({ ...entry, ...entry.row.pull }));
+  // The release HQ's Work says brought each landed change live; `null`: none it attributes.
+  const since = new Map(
+    (held?.merged ?? []).map(({ pull }) => [lineChangeKey(pull), workLiveSince(pull)]),
+  );
   const joined = works({
     tasks,
     changes,
@@ -968,7 +968,7 @@ export function boardLanes(
     const changes = lane.id === "progress" ? progress : lane.id === "review" ? review : [];
     const picked = lane.id === "live" && version !== "reading" ? version : undefined;
     const items = [...changes, ...tasksInLane].filter(
-      (item) => picked === undefined || carriedBy(picked, item),
+      (item) => picked === undefined || broughtLiveBy(picked, item, since),
     );
     if (!known) {
       const placeholders =
@@ -1039,13 +1039,9 @@ export function boardLanes(
         placeholders: 0,
         more,
         ...(hold === undefined ? {} : { hold }),
-        ...(picked === undefined
-          ? {}
-          : picked.carried === undefined
-            ? { note: WORK_GROUP_WORDS.unknownLive(picked.tag) }
-            : items.length === 0
-              ? { note: WORK_EMPTY_WORDS.offBoard(picked.tag) }
-              : {}),
+        ...(picked !== undefined && items.length === 0
+          ? { note: WORK_EMPTY_WORDS.offBoard(picked.tag) }
+          : {}),
       },
     ];
   });
@@ -1065,33 +1061,34 @@ export function boardRead<Versions>(
   return read.state !== "reading" && sections !== "reading" && versions !== "reading";
 }
 
-/** The version the reader picked over Live, and the changes it carried (`liveVersions`). */
+/** The version the reader picked over Live (`liveVersions`). */
 export interface PickedVersion {
   readonly tag: string;
-  /** `lineChangeKey`s; `undefined` where HQ kept no record of what it carried. */
-  readonly carried: ReadonlySet<string> | undefined;
 }
 
-/** The version picked over Live, its changes keyed as the Board's rows are. */
-export function pickedVersion(version: Pick<LiveVersion, "tag" | "carried">): PickedVersion {
-  return {
-    tag: version.tag,
-    carried:
-      version.carried === undefined
-        ? undefined
-        : new Set(
-            version.carried.map(({ repo, number }) => lineChangeKey({ repository: repo, number })),
-          ),
-  };
+/**
+ * The version Live is filtered by: the one the reader picked (`tag`) while Live still offers it;
+ * none picked, none, and Live holds every change that is live. Production's own is no default.
+ */
+export function livePick(
+  versions: ReadonlyArray<Pick<LiveVersion, "tag">>,
+  tag: string | null,
+): PickedVersion | undefined {
+  return tag !== null && versions.some((each) => each.tag === tag) ? { tag } : undefined;
 }
 
-/** Whether `item` went live with the picked version: its change did, or one of its task's. */
-function carriedBy(version: PickedVersion, item: BoardItem): boolean {
-  const { carried } = version;
-  if (carried === undefined) return false;
-  return item.kind === "change"
-    ? carried.has(item.key)
-    : (item.row.changeKeys ?? []).some((key) => carried.has(key));
+/**
+ * Whether `item` went live with the picked version, by HQ's Work answer on each change
+ * (`stands.since`, `since` by `lineChangeKey`): its change did, or one of its task's. A change HQ
+ * attributes to no release runs on Production under no version.
+ */
+function broughtLiveBy(
+  version: PickedVersion,
+  item: BoardItem,
+  since: ReadonlyMap<string, string | null>,
+): boolean {
+  const keys = item.kind === "change" ? [item.key] : (item.row.changeKeys ?? []);
+  return keys.some((key) => since.get(key) === version.tag);
 }
 
 /** A task's own mark, where no face carries its state. */

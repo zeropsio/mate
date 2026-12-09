@@ -378,6 +378,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "stageStandings",
       "stageRead",
       "stageMarks",
+      "workLiveSince",
     ],
     derive: [],
     inputs: { reader: `${PROJECTIONS}/stageStanding.ts`, fields: ["HqChange.stands"] },

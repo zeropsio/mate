@@ -85,7 +85,7 @@ import {
   boardLanes,
   changeLead,
   changeRowAsk,
-  pickedVersion,
+  livePick,
   rowLead,
   rowLook,
   taskStageWords,
@@ -1002,10 +1002,12 @@ function LaneHoldPress({
   );
 }
 
+const ALL_VERSIONS = "All versions";
+
 /**
- * Live's version, beside its count: the one whose changes the lane holds, opening the versions
- * production ran, newest first, each with how many changes it carried; production's own is marked,
- * and each says when it was released on hover.
+ * Live's version, beside its count: the one whose changes the lane holds, else all of them,
+ * opening every version production ran, newest first, each with how many changes it carried;
+ * production's own is marked, and each says when it was released on hover.
  */
 function LiveVersionPicker({
   versions,
@@ -1013,26 +1015,34 @@ function LiveVersionPicker({
   onPick,
 }: {
   readonly versions: ReadonlyArray<LiveVersion>;
-  readonly picked: string;
-  readonly onPick: (tag: string) => void;
+  /** `null`: none picked, Live holds every change that is live. */
+  readonly picked: string | null;
+  readonly onPick: (tag: string | null) => void;
 }) {
+  const label = picked ?? ALL_VERSIONS;
   return (
     <Menu>
       <MenuTrigger
         render={
-          <Button aria-label={`Live, ${picked}: pick a version`} size="sm" variant="sidebar" />
+          <Button aria-label={`Live, ${label}: pick a version`} size="sm" variant="sidebar" />
         }
       >
-        <span className="text-line tabular-nums">{picked}</span>
+        <span className="text-line tabular-nums">{label}</span>
         <ChevronDownIcon aria-hidden="true" />
       </MenuTrigger>
       <MenuPopup align="start">
         <MenuRadioGroup
           onValueChange={(tag: string) => {
-            onPick(tag);
+            onPick(tag === ALL_VERSIONS ? null : tag);
           }}
-          value={picked}
+          value={label}
         >
+          <MenuRadioItem closeOnClick value={ALL_VERSIONS}>
+            <span className="flex items-center gap-2.5">
+              <span aria-hidden="true" className="size-2" />
+              <span className="min-w-0 flex-1">{ALL_VERSIONS}</span>
+            </span>
+          </MenuRadioItem>
           {versions.map((version) => (
             <Tooltip key={version.tag}>
               <TooltipTrigger render={<MenuRadioItem closeOnClick value={version.tag} />}>
@@ -1167,14 +1177,10 @@ export function BoardLanes({
             onPick(taskId, answer);
           },
         };
-  // The version Live holds: the one the reader picked, else production's, else the newest.
+  // The version Live holds: the one the reader picked; none picked, every change that is live.
   const [pickedTag, setPickedTag] = useState<string | null>(null);
   const versions = board.versions === "reading" ? NO_VERSIONS : (board.versions ?? NO_VERSIONS);
-  const live =
-    versions.find((each) => each.tag === pickedTag) ??
-    versions.find((each) => each.live) ??
-    versions[0];
-  const version = useMemo(() => (live === undefined ? undefined : pickedVersion(live)), [live]);
+  const version = useMemo(() => livePick(versions, pickedTag), [versions, pickedTag]);
   const { lanes, known } = boardLanes(
     read,
     changes?.sections,
@@ -1287,10 +1293,10 @@ export function BoardLanes({
                   <LaneHoldPress changes={changes} hold={lane.hold} />
                 ) : lane.id === "merged" && board.release !== undefined ? (
                   <ReleaseOfferPress offer={board.release} />
-                ) : lane.id === "live" && version !== undefined ? (
+                ) : lane.id === "live" && versions.length > 0 ? (
                   <LiveVersionPicker
                     onPick={setPickedTag}
-                    picked={version.tag}
+                    picked={version?.tag ?? null}
                     versions={versions}
                   />
                 ) : undefined

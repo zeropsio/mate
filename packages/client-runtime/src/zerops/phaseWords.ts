@@ -90,7 +90,6 @@ export const WORK_GROUP_WORDS = {
   inMain: "In main",
   live: (tag: string) => `In ${tag}`,
   liveUntracked: "Release not recorded",
-  unknownLive: (tag: string) => `What ${tag} carried is not known`,
   carries: "What goes live",
 } as const;
 
@@ -102,8 +101,8 @@ export const WORK_EMPTY_WORDS = {
   stageUnavailable: "Release membership is unavailable",
   inMain: "Nothing in main yet",
   production: "Nothing live yet",
-  /** Live with an earlier version picked whose changes the Board no longer lists. */
-  offBoard: (tag: string) => `What ${tag} carried is no longer on the Board`,
+  /** Live with a version picked that brought live no change the Board lists (`stands.since`). */
+  offBoard: (tag: string) => `Nothing on the Board went live with ${tag}`,
 } as const;
 
 export const WORK_PLACE_WORDS = {
