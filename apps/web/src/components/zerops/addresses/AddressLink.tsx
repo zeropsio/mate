@@ -1,13 +1,14 @@
+import { CHANGE_CARD_WORDS } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { ArrowUpRightIcon, GlobeIcon } from "lucide-react";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useOpenAddress, type AddressToOpen } from "~/zerops/openInMatePanel";
 
-/** What the address's two presses say, the same on every surface. */
+/** What the address's two presses say, the same on every surface: beside as the change card says it. */
 export const ADDRESS_LINK_WORDS = {
-  beside: "Open in the Mate browser",
-  window: "Open in a new window",
+  beside: CHANGE_CARD_WORDS.openBeside,
+  window: "Opens in a new window",
 } as const;
 
 /**
