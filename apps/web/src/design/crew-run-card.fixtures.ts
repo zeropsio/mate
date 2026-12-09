@@ -345,6 +345,55 @@ export const CREW_RUN_CARD_STATES = {
     }),
     { working: new Set(["backend", "erik"]) },
   ),
+  choice: state(
+    "A question with choices",
+    crew({
+      board: tasks(
+        pieces(1, 2, "landed"),
+        piece(3, "working"),
+        piece(4, "blocked", { question: "Does the $4 fee apply per plant or per order?" }),
+        pieces(5, 6, "working"),
+        pieces(7, 17, "queued"),
+      ),
+      attention: [
+        {
+          ...row(
+            "question",
+            "frontend",
+            "piece-4",
+            "09:42",
+            "Does the $4 fee apply per plant or per order?",
+          ),
+          choices: ["Per plant", "Per order"],
+        },
+      ],
+    }),
+    { working: new Set(["backend", "erik"]) },
+  ),
+  named: state(
+    "A Mate's second crew: its card names it",
+    crew({
+      crewId: "release",
+      crews: ["main", "release"],
+      crew: { ...FIXTURE.crew!, name: "Release crew" },
+      board: tasks(pieces(1, 2, "landed"), pieces(3, 6, "working"), pieces(7, 17, "queued")),
+    }),
+    { working: BUILDERS, title: "Ship the spring sale" },
+  ),
+  allIn: state(
+    "Every piece in: its lead finishes",
+    crew({ board: tasks(pieces(1, 17, "landed")) }),
+    {
+      working: new Set(["lead"]),
+    },
+  ),
+  allInNoLead: state(
+    "Every piece in, no lead: Finish is the reader's",
+    crew({
+      crewmates: CREWMATES.filter((crewmate) => crewmate.kind !== "lead"),
+      board: tasks(pieces(1, 17, "landed")),
+    }),
+  ),
   failed: state(
     "A check fails",
     crew({

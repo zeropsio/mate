@@ -1576,6 +1576,7 @@ function Harness() {
               <CrewRunCardView
                 card={card}
                 faces={TOLD_FACES}
+                onAnswer={noop}
                 onPiece={noop}
                 onMenu={noop}
                 onOpen={noop}
@@ -1626,6 +1627,7 @@ function Harness() {
                     opensChanges: true,
                   })!}
                   faces={REPORT_FACES}
+                  onAnswer={noop}
                   onPiece={noop}
                   onMenu={noop}
                   onOpen={noop}

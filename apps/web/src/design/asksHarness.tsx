@@ -1375,6 +1375,7 @@ function CrewSetUp() {
 
 const CREW_RUN_ACTIONS: CrewRunCardActions = {
   onPress: NOTHING,
+  onAnswer: NOTHING,
   onMenu: NOTHING,
   onPiece: NOTHING,
   onOpen: NOTHING,

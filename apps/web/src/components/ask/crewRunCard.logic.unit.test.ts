@@ -66,7 +66,7 @@ it("AK4: A crew run card says it started the crew only once the crew's latest ru
     at(crewOn({ status: "none", run: null })),
     at(crewOn({ status: "off", run: null })),
   ]).toEqual([
-    "running: no press",
+    "running: command",
     "ended: review",
     "elsewhere: no press",
     "elsewhere: no press",
@@ -157,7 +157,7 @@ it("AK38: A crew run card counts each piece of its own run once — in the Mate'
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts | const runs = viewer.kind === "runs"; → const runs = viewer.kind !== "runs";
-it("AK26: A crew run card offers one press, for what waits on its reader first — a finished piece's review where the run leaves it to the person, a stopped piece — and none while the lead's plan or a crewmate's question waits first, which the task's work card answers in place, nor to a reader who may not run the crew, who is told who may; breaks: the card asks for a review while the lead's plan holds the crew, or offers a colleague a press the server refuses", () => {
+it("AK26: A crew run card offers one press, for what waits on its reader first — Accept for the lead's plan, which starts its pieces, a finished piece's review where the run leaves it to the person, a stopped piece — and none while a crewmate's question waits first, which its reply answers, nor to a reader who may not run the crew, who is told who may; breaks: the card asks for a review while the lead's plan holds the crew, or offers a colleague a press the server refuses", () => {
   const noPlan = FIXTURE.attention.filter((row) => row.kind !== "plan");
   const without = (...ids: ReadonlyArray<string>) =>
     FIXTURE.board.tasks.filter((task) => !ids.includes(task.id));
@@ -191,7 +191,7 @@ it("AK26: A crew run card offers one press, for what waits on its reader first �
     pressed(crewOn({ attention: [], board: { tasks: without("task-13", "task-14") } })),
     pressed(crewOn({ attention: noPlan }), reading),
   ]).toEqual([
-    { press: null, told: false },
+    { press: "planAccept", told: false },
     { press: "review task-13", told: false },
     { press: null, told: false },
     { press: null, told: false },
@@ -292,4 +292,61 @@ it("AK42: A crew run card offers Stop in its menu while its run waits, paused or
     atLimit: stops({ ...RUN, state: "paused", reason: "budget" }),
     over: stops({ ...RUN, state: "stopped" }),
   }).toEqual({ running: 1, paused: true, atLimit: true, over: false });
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     return { handle: need.handle, taskId: need.taskId, choices: need.choices ?? [] }; →     return { handle: need.handle, taskId: need.taskId, choices: [] };
+it("AK+1: A crewmate's question that waits on the reader is answered on the run card, in its press's place, to the crewmate who asked and about its piece: by a press per choice the asker offers, else in the reader's own words, and a reader who may not run the crew is offered no answer; breaks: an answer goes to the wrong crewmate, a question's choices go missing, or a colleague is offered an answer the server refuses", () => {
+  const question = FIXTURE.attention.filter((row) => row.kind === "question");
+  const reply = (choices: ReadonlyArray<string> | undefined, viewer: CrewRunViewer = OWNER) =>
+    crewRunCard(
+      input(
+        crewOn({
+          attention: question.map((row) => (choices === undefined ? row : { ...row, choices })),
+          // Nothing to review ahead of it: the question waits first.
+          board: { tasks: FIXTURE.board.tasks.filter((task) => task.id !== "task-13") },
+        }),
+        { viewer },
+      ),
+    )?.reply ?? null;
+  expect([
+    reply(undefined),
+    reply(["Per plant", "Per order"]),
+    reply(["Per plant"], { kind: "reads", lock: "reads-along", owner: "Dana" }),
+  ]).toEqual([
+    { handle: "erik", taskId: "task-14", choices: [] },
+    { handle: "erik", taskId: "task-14", choices: ["Per plant", "Per order"] },
+    null,
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |         : allIn && !leads →         : allIn && leads
+it("AK+2: A crew run with every piece in and nothing asked is its lead's to finish, Finish above Stop behind ··· should it not; with no lead, Finish is the reader's press; breaks: a run with no lead waits for a finish nobody will give, or the person is pressed to do the lead's act", () => {
+  const allIn = (crewmates: CrewSnapshot["crewmates"]) => {
+    const card = crewRunCard(
+      input(
+        crewOn({
+          crewmates,
+          attention: [],
+          board: {
+            tasks: FIXTURE.board.tasks.map((task) => ({
+              ...task,
+              state: "landed" as const,
+              landedAt: "2026-09-27T09:59:00.000Z",
+            })),
+          },
+        }),
+      ),
+    );
+    return {
+      press: card?.press?.kind === "command" ? card.press.command._tag : null,
+      menu: card?.menu.map((item) => item.label),
+    };
+  };
+  expect([
+    allIn(FIXTURE.crewmates),
+    allIn(FIXTURE.crewmates.filter((crewmate) => crewmate.kind !== "lead")),
+  ]).toEqual([
+    { press: null, menu: ["Finish", "Stop"] },
+    { press: "finish", menu: ["Stop"] },
+  ]);
 });

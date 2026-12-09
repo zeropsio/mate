@@ -1097,7 +1097,8 @@ export function crewRunPieceWords(
           : "Answered";
     switch (piece.kind) {
       case "next":
-        return stopped ? "Left" : "Up next";
+        // On a plan its lead proposed, until the person accepts it.
+        return piece.task.state === "proposed" ? "Proposed" : stopped ? "Left" : "Up next";
       case "builds":
         return "Building";
       case "waits":

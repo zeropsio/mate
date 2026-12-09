@@ -9,6 +9,7 @@ import {
   type CrewRunPhase,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
+  CREW_PROCESS_WORDS,
   CREW_ROW_VERBS,
   CREW_RUN_PRESS,
   type CrewRunLimitPart,
@@ -162,6 +163,18 @@ export interface CrewRunPiece {
   readonly opens: { readonly kind: "review"; readonly taskId: string } | null;
 }
 
+/**
+ * A question of the crew's that waits on this reader, answered on the card: by one of the choices
+ * its asker offers, else in the reader's own words.
+ */
+export interface CrewRunReply {
+  /** The crewmate who asks, by handle. */
+  readonly handle: string;
+  /** The piece it is about; `null` for the lead's own question. */
+  readonly taskId: string | null;
+  readonly choices: ReadonlyArray<string>;
+}
+
 export interface CrewRunCard {
   readonly phase: CrewRunPhase;
   readonly phaseWords: string | null;
@@ -180,6 +193,8 @@ export interface CrewRunCard {
   /** What waits on this reader first; `null` for nothing, and for a reader who may not act. */
   readonly waits: CrewRunWait | null;
   readonly press: CrewRunPress | null;
+  /** A question of the crew's this reader answers here, in the press's place; `null` for none. */
+  readonly reply: CrewRunReply | null;
   /** The quiet ways on, behind ···. */
   readonly menu: ReadonlyArray<CrewRunMenuItem>;
   /** Who is on the crew, for the fold before any piece exists. */
@@ -189,6 +204,8 @@ export interface CrewRunCard {
    * or where the pieces of a run only its report tells are now; `null`: no fold.
    */
   readonly fold: "crew" | "pieces" | "report" | null;
+  /** The fold stands open unasked: the plan its Accept is for waits on this reader. */
+  readonly unfolds: boolean;
   /** The limits a proposal keeps; `null` once it is no proposal. */
   readonly terms: CrewRunTerms | null;
   /** What the proposal gives the crew to do, before its first heading; `null` once it is none. */
@@ -290,9 +307,11 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     say: null,
     waits: null,
     press: null,
+    reply: null,
     menu: [],
     crew: members,
     fold: null,
+    unfolds: false,
     terms: null,
     goal: null,
     pieces: [],
@@ -396,8 +415,19 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     const waitPress = (): CrewRunPress | null => {
       if (waits === null) return null;
       switch (waits.kind) {
-        // The plan and a question are answered in the task's work card (`crewWorkProcess`).
-        case "plan":
+        // The plan's pieces stand in the fold, open while it waits; Accept starts them all.
+        case "plan": {
+          const [first, ...rest] = placed
+            .filter(({ task }) => task.state === "proposed")
+            .map(({ task }) => task.id);
+          return first === undefined
+            ? null
+            : press(WORK_PRESS_WORDS.accept, CREW_PROCESS_WORDS.acceptPlanTip, {
+                kind: "command",
+                command: { _tag: "planAccept", taskIds: [first, ...rest] },
+              });
+        }
+        // A question is answered by its own reply, in the press's place.
         case "asks":
           return null;
         case "review":
@@ -435,25 +465,44 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
           return null;
       }
     };
+    // Every piece in with nothing asked: its lead finishes the run, or with no lead the reader does.
+    const leads = crewmates.some((crewmate) => crewmate.kind === "lead");
+    const finishRun: CrewRunPressAction = {
+      kind: "command",
+      command: { _tag: "finish", runId: on.id },
+    };
+    const allIn = phase === "running" && standing.allIn;
     const thePress =
       waits !== null
         ? waitPress()
-        : finish !== null
-          ? press(finish.label, finish.does, { kind: "finish" }, "secondary")
-          : phase === "ended" && on.draft !== undefined && (standing.progress?.inCode ?? 0) > 0
-            ? press(
-                CREW_RUN_PRESS.changes,
-                CREW_RUN_PRESS.changesLine,
-                { kind: "changes", draft: { repo: on.draft.repo, number: on.draft.number } },
-                "secondary",
-              )
-            : null;
+        : allIn && !leads
+          ? press(
+              CREW_PROCESS_WORDS.finishRun,
+              CREW_PROCESS_WORDS.finishRunTip(mateName),
+              finishRun,
+            )
+          : finish !== null
+            ? press(finish.label, finish.does, { kind: "finish" }, "secondary")
+            : phase === "ended" && on.draft !== undefined && (standing.progress?.inCode ?? 0) > 0
+              ? press(
+                  CREW_RUN_PRESS.changes,
+                  CREW_RUN_PRESS.changesLine,
+                  { kind: "changes", draft: { repo: on.draft.repo, number: on.draft.number } },
+                  "secondary",
+                )
+              : null;
     // A run that waits can be stopped as one that runs can: paused by a person, at a limit, or
     // because a login it needs is not signed in, Resume must never be its only way on.
     const stoppable =
       phase === "running" || phase === "planning" || phase === "paused" || phase === "limit";
     const menu: ReadonlyArray<CrewRunMenuItem> = stoppable
-      ? stopOf(on.id)
+      ? [
+          // Should its lead not finish a run with every piece in, the reader may.
+          ...(allIn && leads && runs
+            ? [{ label: CREW_PROCESS_WORDS.finishRun, action: finishRun }]
+            : []),
+          ...stopOf(on.id),
+        ]
       : finish !== null && waits?.kind === "review"
         ? [{ label: finish.label, action: { kind: "finish" } }]
         : [];
@@ -485,13 +534,23 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       say,
       waits,
       press: thePress,
+      reply: replyOf(),
       menu,
       fold: placed.length === 0 ? "crew" : "pieces",
+      unfolds: waits?.kind === "plan" && thePress !== null,
       pieces: pieceRows(phase === "stopped"),
       usage: finished ? [] : standing.limits.parts,
       standing: finished ? phaseWords : null,
       end,
     };
+  }
+
+  /** The question that waits on this reader, as its reply answers it. */
+  function replyOf(): CrewRunReply | null {
+    if (waits?.kind !== "asks") return null;
+    const need = crew?.attention.find((row) => row.id === waits.needId);
+    if (need?.handle == null) return null;
+    return { handle: need.handle, taskId: need.taskId, choices: need.choices ?? [] };
   }
 
   /** A broken piece's press: its row's first command, said as asking its builder. */

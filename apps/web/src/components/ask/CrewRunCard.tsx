@@ -12,9 +12,10 @@
  * file's parts.
  */
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
+import { PROCESS_NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { crewRunOfCard, crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { CREW_SETUP_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import { CREW_PROCESS_WORDS, CREW_SETUP_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
+import type { CrewCommand, EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { ChevronDownIcon, ClockIcon, EllipsisIcon, GaugeIcon } from "lucide-react";
 import { type ReactNode, use, useMemo, useState } from "react";
@@ -34,8 +35,11 @@ import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwn
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { usePanelDraws } from "../chat/conversationWatch";
 import { crewModePressLock } from "../zerops/crew/CrewHead.logic";
+import { crewPressFailedWords } from "./crewCard.logic";
 import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { Button, InlineButton } from "../ui/button";
+import { Failure } from "../ui/failure";
+import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Meter } from "../ui/meter";
 import { Row } from "../ui/row";
@@ -54,6 +58,7 @@ import {
   type CrewRunPress,
   type CrewRunPressAction,
   type CrewRunNowInput,
+  type CrewRunReply,
   type CrewRunTone,
   type CrewRunViewer,
   crewRunCard,
@@ -136,6 +141,60 @@ export function Press({
       </TooltipTrigger>
       <TooltipPopup className="max-w-xs">{press.does}</TooltipPopup>
     </Tooltip>
+  );
+}
+
+/**
+ * A question of the crew's answered on its card, in the press's place: each choice its asker offers
+ * a press of its own, else a field for the reader's words and Answer, which Enter presses too.
+ */
+function Reply({
+  reply,
+  disabled,
+  onAnswer,
+}: {
+  readonly reply: CrewRunReply;
+  readonly disabled: boolean;
+  readonly onAnswer: (reply: CrewRunReply, text: string) => void;
+}) {
+  const [text, setText] = useState("");
+  if (reply.choices.length > 0)
+    return reply.choices.map((choice) => (
+      <Button
+        className="@max-md:flex-1"
+        disabled={disabled}
+        key={choice}
+        onClick={() => onAnswer(reply, choice)}
+        size="md"
+        variant="secondary"
+      >
+        {choice}
+      </Button>
+    ));
+  const answer = text.trim();
+  return (
+    <form
+      className="flex min-w-0 flex-1 items-center gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (answer.length === 0) return;
+        onAnswer(reply, answer);
+        setText("");
+      }}
+    >
+      <span className="flex min-w-0 flex-1">
+        <Input
+          aria-label={CREW_PROCESS_WORDS.answerField}
+          disabled={disabled}
+          onChange={(event) => setText(event.target.value)}
+          placeholder={CREW_PROCESS_WORDS.answerField}
+          value={text}
+        />
+      </span>
+      <Button disabled={disabled || answer.length === 0} size="md" type="submit">
+        {PROCESS_NEED_WORDS.answer}
+      </Button>
+    </form>
   );
 }
 
@@ -489,7 +548,10 @@ function Fold({
   readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
   readonly unfolded: boolean;
 }) {
-  const [open, setOpen] = useState(unfolded);
+  // A hand's choice stands; until one, it stands open where the card asks it to.
+  const [own, setOwn] = useState<boolean | null>(unfolded ? true : null);
+  const open = own ?? card.unfolds;
+  const setOpen = setOwn;
   if (card.fold === null && card.terms === null && card.usage.length === 0) return null;
   return (
     <div className="grid min-w-0">
@@ -525,6 +587,8 @@ function Fold({
 
 export interface CrewRunCardActions {
   readonly onPress: (press: CrewRunPress, from: HTMLElement) => void;
+  /** Sends a question's answer: one of its choices, or the reader's words. */
+  readonly onAnswer: (reply: CrewRunReply, text: string) => void;
   readonly onMenu: (item: CrewRunMenuItem) => void;
   /** A piece's row: its review where it waits for this reader's, else the Crew tab. */
   readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
@@ -540,7 +604,9 @@ export function CrewRunCardView({
   card,
   line,
   unfolded = false,
+  refused = null,
   onPress,
+  onAnswer,
   onMenu,
   onPiece,
   onOpen,
@@ -553,11 +619,19 @@ export function CrewRunCardView({
   readonly line?: ReactNode;
   /** The fold open from the first frame: a harness's look at it. */
   readonly unfolded?: boolean | undefined;
+  /** Why the reader's last press did not take, until the next one. */
+  readonly refused?: string | null | undefined;
 }) {
   const [lead, ...rest] = card.roster;
   return (
     <ConversationCard
-      end={card.press === null ? null : <Press onPress={onPress} press={card.press} />}
+      end={
+        card.reply !== null ? (
+          <Reply disabled={card.press?.disabled === true} onAnswer={onAnswer} reply={card.reply} />
+        ) : card.press === null ? null : (
+          <Press onPress={onPress} press={card.press} />
+        )
+      }
       mark={lead === undefined ? <AskGlyph kind="crew" /> : <RosterFace face={lead} />}
       marks={{
         role: "group",
@@ -601,6 +675,7 @@ export function CrewRunCardView({
         onPiece={onPiece}
         unfolded={unfolded}
       />
+      {refused === null ? null : <Failure cause={refused} role="alert" size="line" />}
     </ConversationCard>
   );
 }
@@ -624,6 +699,9 @@ interface CrewRunSurfaceStart {
 interface CrewRunSurface {
   readonly card: CrewRunCard | null;
   readonly onPress: (press: CrewRunPress, from: HTMLElement) => void;
+  readonly onAnswer: (reply: CrewRunReply, text: string) => void;
+  /** Why the last command did not take, until the next one. */
+  readonly refused: string | null;
   readonly onMenu: (item: CrewRunMenuItem) => void;
   readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
   /** The Crew tab; absent where it cannot open here. */
@@ -671,6 +749,13 @@ function useCrewRunSurface({
   const people = useHqProjectPerson(project?.projectId ?? "");
   const owner = zeropsMateOwnerOf(people?.owner, viewerSubject);
   const [dialog, setDialog] = useState<CrewRunDialogAsk | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const send = (command: CrewCommand) => {
+    setRefused(null);
+    void commands.send(command).then((result) => {
+      if (result === null) setRefused(crewPressFailedWords(commands.lastFailure()));
+    });
+  };
   const run = snapshot?.run ?? null;
   // The run's clock and how long a wait stood move on, by the minute, while the run works.
   const ownRun = crewRunOfCard(run, ask);
@@ -776,7 +861,7 @@ function useCrewRunSurface({
           );
         return;
       case "command":
-        void commands.send(press.command);
+        send(press.command);
         return;
     }
   };
@@ -785,6 +870,9 @@ function useCrewRunSurface({
     acts: viewer.kind === "runs",
     onOpen: opensTab && threadRef !== null ? openTab : undefined,
     onPress: act,
+    onAnswer: (reply, text) =>
+      send({ _tag: "answer", handle: reply.handle, taskId: reply.taskId, text }),
+    refused,
     onMenu: (item) => act(item.action, null),
     onPiece: (piece, from) => {
       if (piece.opens !== null)
@@ -825,7 +913,11 @@ export function useCrewRunCard({
   readonly proposal: { readonly why: string | null; readonly goal: string } | null;
   readonly draftClosed: boolean;
   readonly start: CrewRunCardStart;
-}): CrewRunCardActions & { readonly card: CrewRunCard | null; readonly dialog: ReactNode } {
+}): CrewRunCardActions & {
+  readonly card: CrewRunCard | null;
+  readonly refused: string | null;
+  readonly dialog: ReactNode;
+} {
   const report = use(TimelineCrewEndsCtx).get(ask) ?? null;
   const { faces, onOpenChat } = useCrewReportFaces(threadRef.environmentId, threadRef);
   const { after, ...card } = start;
