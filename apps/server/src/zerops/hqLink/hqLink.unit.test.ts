@@ -41,7 +41,7 @@ import inventoryFixture from "../hqInventory/inventory.fixture.json" with { type
 import { make as makeZeropsCli, type ZcpInventory } from "../ZeropsCli.ts";
 import type { TaskLink } from "../ZeropsTasks.ts";
 import type { UsageLane, UsageLink } from "../../usage/UsageLink.ts";
-import { type LinkSocket, lookupIpv6, makeZeropsHqLink, REFUSAL_REASK } from "../ZeropsHqLink.ts";
+import { type LinkSocket, lookupIpv6, makeZeropsHqLink } from "../ZeropsHqLink.ts";
 import { type LinkValues, memoryLinkValues } from "../ZeropsLinkValues.ts";
 import {
   type AttentionEvent,
@@ -50,9 +50,6 @@ import {
 } from "../ZeropsMateAttention.ts";
 import { make, requestWithMateKey } from "../ZeropsMateKey.ts";
 import { makeMateStateFile } from "../ZeropsMateStateFile.ts";
-
-/** Past the re-ask of a refused key and the most its spread adds. */
-const REASKED = Duration.millis(Duration.toMillis(REFUSAL_REASK) * 1.25 + 1);
 
 const decodeJson = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown));
 const encodeHeard = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -241,6 +238,24 @@ const rig = (
     /** How often the link read the overview. */
     const reads = { count: 0 };
     const changes = yield* PubSub.unbounded<void>();
+    // The env store the key is read from, as `ZeropsMateKey` tells its changes.
+    let storeRevision = 0;
+    const storeChanged = yield* PubSub.unbounded<void>();
+    const keyStore = {
+      revision: Effect.sync(() => storeRevision),
+      changedSince: (mark: number) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const told = yield* PubSub.subscribe(storeChanged);
+            while (storeRevision <= mark) yield* PubSub.take(told);
+          }),
+        ),
+    };
+    /** A write to the env store (its key or HQ origin), as zcp's configure or a token edit makes. */
+    const writeStore = Effect.gen(function* () {
+      storeRevision += 1;
+      yield* PubSub.publish(storeChanged, undefined);
+    });
     const sockets: Array<FakeSocket> = [];
     const dials: Array<Readonly<Record<string, string>>> = [];
     /** The Git credentials HQ sent, as the link handed them on. */
@@ -254,6 +269,7 @@ const rig = (
       publicOrigin:
         "publicOrigin" in options ? options.publicOrigin : "https://mate-1234.prg1.zerops.app",
       readKey: Ref.get(key),
+      keyStore,
       connect: (url, headers) => {
         dials.push(headers);
         const socket = new FakeSocket(url);
@@ -296,7 +312,7 @@ const rig = (
       reconnectDelaysMs: options.reconnectDelaysMs ?? [20],
       ...(options.everyMs === undefined ? {} : { overviewEveryMs: options.everyMs }),
     });
-    return { link, key, values, changes, sockets, dials, reads, credentials };
+    return { link, key, values, changes, sockets, dials, reads, credentials, writeStore };
   });
 
 /** Opens the newest socket the link made, on the test's clock. */
@@ -1104,32 +1120,35 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.andThen(SubscriptionRef.set(keyVerdict, undefined)), → Effect.andThen(Effect.void),
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | yield* keyStore.changedSince(mark); → yield* Effect.sleep(Duration.minutes(15));
 it.effect(
-  "HL8: HQ's refusal of the key, with HQ's reason, stands until HQ next sends a welcome, and a refused key is dialled again only after the re-ask while its store stays put",
+  "HL8: HQ's refusal of the key, with HQ's reason, stands until HQ next sends a welcome, and a refused key is dialled again once its env store changes, never on a timer; breaks: a Mate HQ refused dials HQ every few minutes forever",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const { link, sockets } = yield* rig();
+        const { link, sockets, writeStore } = yield* rig();
         const first = yield* opened(sockets, 0);
-        first.closeWith(4403, "key_not_sensitive");
+        first.closeWith(4403, "not_a_mate");
         yield* TestClock.adjust(Duration.zero);
         assert.deepStrictEqual(yield* link.standing, {
           kind: "not-linked",
-          refusal: "key_not_sensitive",
+          refusal: "not_a_mate",
         });
-        // Past the wait any other failed link redials after, the refused key is not dialled again.
-        yield* TestClock.adjust(Duration.millis(30));
+        // A day passes with the store as it was: the refused key is not dialled again.
+        yield* TestClock.adjust(Duration.days(1));
         assert.lengthOf(sockets, 1);
-        yield* TestClock.adjust(REASKED);
+        yield* writeStore;
         const second = yield* opened(sockets, 1);
+        assert.lengthOf(sockets, 2);
         second.closeWith(4401, "key_refused");
         yield* TestClock.adjust(Duration.zero);
         assert.deepStrictEqual(yield* link.standing, {
           kind: "not-linked",
           refusal: "key_refused",
         });
-        yield* TestClock.adjust(REASKED);
+        yield* TestClock.adjust(Duration.days(1));
+        assert.lengthOf(sockets, 2);
+        yield* writeStore;
         const third = yield* opened(sockets, 2);
         admit(third);
         yield* TestClock.adjust(Duration.zero);

@@ -114,7 +114,8 @@ One word for each thing:
   one verdict, `releaseFailure` in client-runtime's `zerops/releaseFacts.ts`.
 - **key was refused**, **HQ doesn't accept the key**, **HQ couldn't check the key** — HQ's word on a Mate's key,
   told to the people in the Mate over its conversation with what its owner can do and, for a refusal, when the
-  Mate asks HQ again (a refusal is not redialled on a timer of seconds), until the key works again.
+  Mate asks HQ again (a refusal is redialled only on a change of its env store or a restart, never on a timer),
+  until the key works again.
   Zerops is named as the one that did not answer only where HQ says so; its `1011` at admission does not.
   Every surface reads one verdict, the Mate server's `hqKeyOf` (`ServerConfig.hqKey`).
 - **planning** — HQ deciding which deploys a merge or release asks for. Until HQ has, a surface says **Waiting for

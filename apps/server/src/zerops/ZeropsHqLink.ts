@@ -77,7 +77,7 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  * A link that closes or never opens is tried again after a growing wait; one superseded (`4409`)
  * after the shortest. A refused key (`4401`, `4403`) is HQ's answer to that key in that project's
  * state, so the Mate dials again only once its env store changed (`ZeropsMateKey.changedSince`) or
- * {@link REFUSAL_REASK} passed. HQ is reached over IPv6 only, and the link is kept until it closes.
+ * it restarted, never on a timer. HQ is reached over IPv6 only, and the link is kept until it closes.
  *
  * @module ZeropsHqLink
  */
@@ -103,7 +103,6 @@ import {
   MATE_INVENTORY_LINES_MAX,
   MATE_LINK_FRAME_MAX,
   MATE_OVERVIEW_EVERY_MS,
-  MATE_REFUSAL_REASK_MS,
   MateLinkClosed,
   MateOperator,
   type StageHalfRuns,
@@ -336,7 +335,7 @@ interface ZeropsHqLinkOptions {
   /** The project's key as it stands now, read afresh for every dial; none while there is none. */
   readonly readKey: Effect.Effect<string | undefined>;
   readonly keyRefusal?: ZeropsKeyRefusal;
-  /** When the store the key is read from changes (`ZeropsMateKey`); none: only {@link REFUSAL_REASK}. */
+  /** When the store the key is read from changes (`ZeropsMateKey`); none: a refused key is never dialled again. */
   readonly keyStore?: Pick<ZeropsMateKeyReader, "revision" | "changedSince">;
   readonly connect: ConnectLinkSocket;
   /**
@@ -1369,18 +1368,10 @@ export const makeZeropsHqLink = (
               "unresolved" in heard && held !== undefined && "refusal" in held ? held : heard,
             );
           if (heard !== undefined && "refusal" in heard) {
-            // The same hello hears the same refusal: dial again once the owner may have fixed it in
-            // the store (the key, or a variable it is judged by), else after a slow re-ask for what
-            // the container cannot see (HQ holding the project again, the token edited in Zerops).
-            // Up to a quarter more: the bounds are inclusive.
-            const spread = yield* Random.nextIntBetween(
-              0,
-              Math.floor(Duration.toMillis(REFUSAL_REASK) / 4),
-            );
-            yield* Effect.raceFirst(
-              keyStore.changedSince(mark),
-              Effect.sleep(Duration.sum(REFUSAL_REASK, Duration.millis(spread))),
-            );
+            // The same hello hears the same refusal: dial again only once the store changed (the
+            // key, or a variable it is judged by), the one event that can change HQ's verdict; a
+            // restart dials afresh.
+            yield* keyStore.changedSince(mark);
             attempt = 0;
             continue;
           }
@@ -1422,8 +1413,6 @@ export const makeZeropsHqLink = (
 
 /** Time after the socket opens for HQ to admit the key and send its welcome. */
 const HQ_HANDSHAKE_BUDGET = Duration.seconds(30);
-/** How long a refused key waits, with no change of its store, before the Mate asks HQ again. */
-export const REFUSAL_REASK = Duration.millis(MATE_REFUSAL_REASK_MS);
 /** How long an admitted link must stay up before the next reconnect starts from the shortest wait. */
 const LINK_STABLE_MS = 30_000;
 /**

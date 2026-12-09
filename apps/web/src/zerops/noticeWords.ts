@@ -1,6 +1,5 @@
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import type { MateHqKey } from "@t3tools/contracts";
-import { MATE_REFUSAL_REASK_MS } from "@t3tools/shared/mateLink";
 import { formatShortTimestamp } from "../timestampFormat";
 import { limitName } from "@t3tools/client-runtime/data/mateStatus";
 
@@ -28,8 +27,8 @@ export function usageLimitHistoryWords(
 const NOBODY_ACTS = "Until then, nobody can act here.";
 /** Any other refusal leaves who acts as it was; only the link is down, so tickets wait. */
 const SIGN_INS_WAIT = "New sign-ins wait until HQ accepts it.";
-/** A refused key is not tried again on a timer of seconds: the Mate asks HQ again only then. */
-const ASKS_AGAIN = `It asks HQ again as soon as its variables change in Platform or it restarts, otherwise every ${MATE_REFUSAL_REASK_MS / 60_000} minutes.`;
+/** A refused key is never tried again on a timer: the Mate asks HQ again only then. */
+const ASKS_AGAIN = "It asks HQ again when its variables change in Platform or it restarts.";
 
 /**
  * What HQ's word on the Mate's key tells the people in it: which part said no or did not answer,
