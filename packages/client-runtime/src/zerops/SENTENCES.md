@@ -329,6 +329,7 @@ next: ZV583
 - ZV466 — A serving Preview preserves the line for its accepted, working or unpassed version.
 - ZV467 — Open uses the current conversation's panel when it can show the address. Elsewhere it opens that host in the Mate bar window.
 - ZV468 — The arrow opens the address directly in a new tab, including from a conversation.
+- ZV+1 — Open shows a Mate's own address beside that Mate's conversation: in this panel when it is open, else in its conversation, never another Mate's; breaks: a Draft opened from Settings or another Mate's chat lands in the wrong browser
 - ZV469 — An absent or unsupported URL offers no address destination.
 - ZV470 — A Draft route to a running classic dev port is offered even without the same published host.
 - ZV471 — A held Draft's published address stays out of the list until its dev server serves.

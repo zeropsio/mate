@@ -7,7 +7,7 @@ import type { NeedsYouItem, ReadAccessRead } from "@t3tools/client-runtime/data"
 import { openDrafts, type DraftStanding } from "@t3tools/client-runtime/data/projections/work";
 import { workReference } from "@t3tools/shared/hqWork";
 import { Atom } from "effect/reactivity";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 
 import { useSettingsPlaceRows } from "~/components/settingsNext/places/useSettingsPlaceRows";
 import { EnvironmentSetupCards } from "~/components/zerops/EnvironmentSetupCards";
@@ -18,12 +18,10 @@ import { useProjectSpend } from "~/components/zerops/projects/ProjectSpend";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useFixMates } from "~/zerops/fixMates";
-import { openSiteInPanel } from "~/zerops/openInMatePanel";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useOpenAddStage, useOpenPutLive } from "~/zerops/placeSheet";
 import { UNREAD_REPOSITORIES, useProjectName, useProjectOffers } from "~/zerops/projectDoor";
 import { useNowMs } from "~/zerops/useNowMs";
-import { useOpenMate } from "~/zerops/useOpenMate";
 
 import { OpenOverviewWork, Overview, OverviewStepButton, type OverviewStep } from "./Overview";
 import { OverviewCostDoor, OverviewMatesDoor, OverviewPeopleDoor } from "./OverviewDoors";
@@ -182,13 +180,6 @@ export function ProjectOverview({
     [members, drafts, phased.dev],
   );
   const openAddStage = useOpenAddStage();
-  const openMate = useOpenMate();
-  // Settings holds no conversation: the Mate's opens, with its browser on the address.
-  const openDraft = useCallback(
-    (projectId: string, url: string) =>
-      openMate({ projectId }, (thread) => openSiteInPanel(thread, url)),
-    [openMate],
-  );
   const setupGroups = useMemo(() => [{ groupId, name: name ?? "this project" }], [groupId, name]);
   return (
     <Overview
@@ -225,7 +216,6 @@ export function ProjectOverview({
           groupId={groupId}
           mates={mateCount}
           onAddStage={addStage ? () => openAddStage(groupId) : undefined}
-          onOpenDraft={openDraft}
           onPutLive={canPutLive ? () => openPutLive(groupId) : undefined}
           places={placeRows}
           putLivePrimary={step === undefined && (mateCount ?? 0) > 0}

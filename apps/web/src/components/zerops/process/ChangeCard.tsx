@@ -30,6 +30,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { PLACE_WORDS, STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
+  ArrowUpRightIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronsDownUpIcon,
@@ -57,6 +58,7 @@ import { StopGlyph, stopInk, type StopIndex } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
+import { ADDRESS_LINK_WORDS } from "../addresses/AddressLink";
 import { ChangeMark } from "../ChangeToken";
 
 /** How long a finger rests on a press before it shows where the press takes the card. */
@@ -702,22 +704,41 @@ function Picture({
   );
   if (site === "reading" || site.onOpen === undefined)
     return <div className="min-w-0 content-start">{frame}</div>;
+  // As every address offers it (`AddressLink`): pressed it opens beside, its quiet ↗ a new window.
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            aria-label={`${CHANGE_CARD_WORDS.openBeside}: ${says}`}
-            className="block w-full self-start"
-            onClick={site.onOpen}
-            variant="bare"
-          />
-        }
-      >
-        {frame}
-      </TooltipTrigger>
-      <TooltipPopup>{CHANGE_CARD_WORDS.openBeside}</TooltipPopup>
-    </Tooltip>
+    <div className="relative min-w-0 self-start">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-label={`${CHANGE_CARD_WORDS.openBeside}: ${says}`}
+              className="block w-full"
+              onClick={site.onOpen}
+              variant="bare"
+            />
+          }
+        >
+          {frame}
+        </TooltipTrigger>
+        <TooltipPopup>{CHANGE_CARD_WORDS.openBeside}</TooltipPopup>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-label={`${ADDRESS_LINK_WORDS.window}: ${says}`}
+              className="absolute end-1.5 bottom-1.5 bg-background/90 shadow-xs backdrop-blur-sm"
+              render={<a href={site.url} rel="noopener noreferrer" target="_blank" />}
+              size="icon-2xs"
+              variant="ghost-muted"
+            />
+          }
+        >
+          <ArrowUpRightIcon aria-hidden="true" />
+        </TooltipTrigger>
+        <TooltipPopup>{ADDRESS_LINK_WORDS.window}</TooltipPopup>
+      </Tooltip>
+    </div>
   );
 }
 

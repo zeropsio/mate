@@ -1,12 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import {
-  ArrowUpRightIcon,
-  ChevronRightIcon,
-  GlobeIcon,
-  LayersIcon,
-  ServerIcon,
-} from "lucide-react";
+import { ChevronRightIcon, LayersIcon, ServerIcon } from "lucide-react";
 import { Fragment, type ReactElement, type ReactNode } from "react";
 
 import type { AppAddress } from "@t3tools/client-runtime/zerops/placeAddresses";
@@ -20,7 +14,10 @@ import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
 import { StopGlyph } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
+import { AddressLink } from "~/components/zerops/addresses/AddressLink";
+import { ChangeNumberInk, ChangeStopGlyph } from "~/components/zerops/ChangeToken";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
+import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 
 import { OverviewStandInRow } from "./Overview";
@@ -33,6 +30,7 @@ import {
   overviewRuns,
   type overviewAddresses,
   type OverviewDevMate,
+  type OverviewDraft,
 } from "./overview.logic";
 
 const CHEVRON = <ChevronRightIcon aria-hidden="true" className="size-4" />;
@@ -47,6 +45,13 @@ const UNDER = "min-w-0 ps-8";
  * A block's address line stands under its head's words: past the small row's inset and mark (12 +
  * 20 px) and their gap (12 px), so the host starts where the title does.
  */
+/**
+ * A block whose head opens its place lights as one, head and address line alike: the head's own
+ * ground stays clear and the block's lights while the head is under the pointer or focused.
+ */
+const BLOCK =
+  "min-w-0 rounded-control transition-colors duration-150 ease-out-strong has-[[data-block-head]:hover]:bg-item-hover has-[[data-block-head]:focus-visible]:bg-item-hover motion-reduce:transition-none";
+const HEAD_CLEAR = "not-aria-disabled:[:hover,[data-highlighted]]:bg-transparent";
 const ADDRESS_LINE =
   "-mt-1.5 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 ps-11 pe-3 pb-2.5 text-line";
 
@@ -64,7 +69,6 @@ export function OverviewPlaces({
   groupId,
   mates,
   onAddStage,
-  onOpenDraft,
   onPutLive,
   places,
   putLivePrimary,
@@ -81,8 +85,6 @@ export function OverviewPlaces({
   readonly mates: number | undefined;
   /** Opens the Stage sheet, where HQ offers the reader Add a Stage (`project.offers.addStage`). */
   readonly onAddStage: (() => void) | undefined;
-  /** Opens a Dev address in its Mate's browser (Settings holds no conversation). */
-  readonly onOpenDraft: (mateProjectId: string, url: string) => void;
   readonly onPutLive: (() => void) | undefined;
   readonly places: ReadonlyArray<SettingsPlaceRow>;
   readonly putLivePrimary: boolean;
@@ -128,9 +130,9 @@ export function OverviewPlaces({
             dev.map((mate) => (
               <OverviewDevMateBlock
                 key={mate.projectId}
+                groupId={groupId}
                 mate={mate}
                 read={addressesRead}
-                onOpen={onOpenDraft}
                 placesLink={placesLink}
               />
             ))
@@ -216,10 +218,12 @@ function OverviewPlaceBlock({
   // A release names what Production runs; a Stage's commit is no word for a person.
   const release = production && !place.slot ? place.version : undefined;
   return (
-    <div className="min-w-0" data-overview-block={place.kind}>
+    <div className={BLOCK} data-overview-block={place.kind}>
       <Row
         badges={release === undefined ? undefined : <Text variant="meta">{release}</Text>}
+        className={door ? HEAD_CLEAR : undefined}
         control={putLive}
+        data-block-head={door ? "" : undefined}
         controlStays
         data-overview-place={place.kind}
         lead={
@@ -263,6 +267,7 @@ function OverviewPlaceBlock({
       {place.slot ? null : (
         <OverviewAddressLines
           addresses={addresses}
+          groupId={groupId}
           page={key === undefined ? undefined : placeLocation(groupId, key, "addresses")}
           projectId={place.projectId}
           read={read}
@@ -275,25 +280,27 @@ function OverviewPlaceBlock({
 /**
  * A Mate's work in Dev: its head (its name and how many Drafts it has open, opening Places), then
  * as blocks of the same shape each open Draft with where it stands, what else runs on its
- * computer, and its Preview with what it runs, each with its address line. A Dev address opens in
- * the Mate's browser.
+ * computer, and its Preview with what it runs, each with its address line. A Dev address opens
+ * beside its Mate's conversation.
  */
 function OverviewDevMateBlock({
+  groupId,
   mate,
-  onOpen,
   placesLink,
   read,
 }: {
+  readonly groupId: string;
   readonly mate: OverviewDevMate;
-  readonly onOpen: (mateProjectId: string, url: string) => void;
   readonly placesLink: ReactElement;
   readonly read: AppAddressesRead;
 }) {
-  const open = (address: AppAddress) => onOpen(mate.projectId, address.url);
+  const own = { groupId, mateProjectId: mate.projectId };
   return (
-    <div className="min-w-0" data-overview-mate={mate.name}>
+    <div className={BLOCK} data-overview-mate={mate.name}>
       <Row
         badges={<Text variant="meta">{PLACE_WORDS.dev}</Text>}
+        className={HEAD_CLEAR}
+        data-block-head=""
         data-overview-place="dev"
         lead={<StopGlyph label={PLACE_WORDS.dev} stop={1} tone="own" />}
         line={overviewMateLine(mate.drafts.length)}
@@ -305,41 +312,14 @@ function OverviewDevMateBlock({
       />
       <div className={UNDER}>
         {mate.drafts.map((draft) => (
-          <div className="min-w-0" data-overview-draft={draft.number} key={draft.key}>
-            <Row
-              badges={<Text variant="meta">{`#${String(draft.number)}`}</Text>}
-              lead={
-                draft.standing === undefined ? (
-                  <StopGlyph label={PLACE_WORDS.draft} stop={1} tone="muted" />
-                ) : (
-                  <StopGlyph
-                    label={draft.standing.word}
-                    stop={draft.standing.stop}
-                    tone={draft.standing.tone === "failed" ? "failed" : "own"}
-                    waits={draft.standing.waits}
-                  />
-                )
-              }
-              line={draft.standing?.word}
-              size="sm"
-              title={draft.title}
-            />
-            <OverviewAddressLines
-              addresses={draft.addresses}
-              none={OVERVIEW_PLACE_WORDS.draftNotRunning}
-              onOpen={open}
-              // A Draft's addresses run on its Mate's computer.
-              projectId={mate.projectId}
-              read={read}
-            />
-          </div>
+          <OverviewDraftBlock draft={draft} key={draft.key} own={own} read={read} />
         ))}
         {mate.running.map((address) => (
           <div className="min-w-0" key={address.key}>
             <Row lead={POOL_MARK} size="sm" title={overviewRuns(address) || PLACE_WORDS.draft} />
             <OverviewAddressLines
               addresses={[address]}
-              onOpen={open}
+              {...own}
               projectId={mate.projectId}
               read={read}
             />
@@ -355,7 +335,7 @@ function OverviewDevMateBlock({
             />
             <OverviewAddressLines
               addresses={[address]}
-              onOpen={open}
+              {...own}
               projectId={mate.projectId}
               read={read}
             />
@@ -367,24 +347,62 @@ function OverviewDevMateBlock({
 }
 
 /**
+ * An open Draft as one block: its stop's glyph and `#N` as its change's token wears them in the
+ * reply, the card and the side panel (`useChangeTokenFace`), its title, where its work card stands
+ * it in words, and its address line.
+ */
+function OverviewDraftBlock({
+  draft,
+  own,
+  read,
+}: {
+  readonly draft: OverviewDraft;
+  readonly own: { readonly groupId: string; readonly mateProjectId: string };
+  readonly read: AppAddressesRead;
+}) {
+  const face = useChangeTokenFace(own.groupId, { repo: draft.repo, number: draft.number });
+  return (
+    <div className="min-w-0" data-overview-draft={draft.number}>
+      <Row
+        badges={<ChangeNumberInk face={face} />}
+        lead={<ChangeStopGlyph face={face} waits={draft.standing?.waits === true} />}
+        line={draft.standing?.word}
+        size="sm"
+        title={draft.title}
+      />
+      <OverviewAddressLines
+        addresses={draft.addresses}
+        none={OVERVIEW_PLACE_WORDS.draftNotRunning}
+        {...own}
+        // A Draft's addresses run on its Mate's computer.
+        projectId={own.mateProjectId}
+        read={read}
+      />
+    </div>
+  );
+}
+
+/**
  * A block's address line, the same for a Draft, a Preview, a Stage and the Production
- * (`overviewAddressLine`): each open address as a link (globe, host in link ink, ↗ beside it); a
- * place's first few and then `n more` to its Addresses page, which opens where the reader's Zerops
- * role reads the place's project, as Places offers it (`PlaceInformation`), else all of them; with
- * none, that it has none, with Add one to that page; nothing while absence is not known.
+ * (`overviewAddressLine`): each open address as the one address element (`AddressLink`); a place's
+ * first few and then `n more` to its Addresses page, which opens where the reader's Zerops role
+ * reads the place's project, as Places offers it (`PlaceInformation`), else all of them; with none,
+ * that it has none, with Add one to that page; nothing while absence is not known.
  */
 function OverviewAddressLines({
   addresses,
+  groupId,
+  mateProjectId,
   none = OVERVIEW_PLACE_WORDS.noAddress,
-  onOpen,
   page,
   projectId,
   read,
 }: {
   readonly addresses: ReadonlyArray<AppAddress>;
+  readonly groupId: string;
+  /** A Dev address's Mate: it opens beside that Mate's conversation. */
+  readonly mateProjectId?: string | undefined;
   readonly none?: string;
-  /** Opens a Dev address in its Mate's browser; elsewhere an address opens in a new tab. */
-  readonly onOpen?: ((address: AppAddress) => void) | undefined;
   /** A Stage's or the Production's Addresses page. */
   readonly page?: ReturnType<typeof placeLocation> | undefined;
   /** The Zerops project the addresses run in. */
@@ -410,7 +428,12 @@ function OverviewAddressLines({
   return (
     <div className={ADDRESS_LINE}>
       {listed.map((address) => (
-        <OverviewAddressLink address={address} key={address.key} onOpen={onOpen} />
+        <AddressLink
+          address={{ url: address.url, groupId, mateProjectId }}
+          data-overview-address={address.place}
+          host={address.host}
+          key={address.key}
+        />
       ))}
       {rest <= 0 || link === undefined ? null : (
         <Button render={<Link {...link} />} size="xs" variant="ghost-muted">
@@ -418,41 +441,5 @@ function OverviewAddressLines({
         </Button>
       )}
     </div>
-  );
-}
-
-/** One address as a link a person opens: a globe, its host in link ink, ↗ beside the host. */
-function OverviewAddressLink({
-  address,
-  onOpen,
-}: {
-  readonly address: AppAddress;
-  readonly onOpen: ((address: AppAddress) => void) | undefined;
-}) {
-  const words = (
-    <>
-      <GlobeIcon aria-hidden="true" className="me-0.5" />
-      <span className="truncate">{address.host}</span>
-      <ArrowUpRightIcon aria-hidden="true" />
-    </>
-  );
-  return onOpen === undefined ? (
-    <InlineButton
-      className="min-w-0 max-w-full shrink"
-      data-overview-address={address.place}
-      render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
-      title={address.url}
-    >
-      {words}
-    </InlineButton>
-  ) : (
-    <InlineButton
-      className="min-w-0 max-w-full shrink"
-      data-overview-address={address.place}
-      onClick={() => onOpen(address)}
-      title={address.url}
-    >
-      {words}
-    </InlineButton>
   );
 }

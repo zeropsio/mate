@@ -1,4 +1,4 @@
-import { addressOpenTarget, type AppAddress } from "@t3tools/client-runtime/zerops";
+import { addressOpenTarget } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useParams } from "@tanstack/react-router";
 import { useCallback } from "react";
@@ -14,10 +14,13 @@ import { useEnvironmentProjectRef } from "./useZeropsFeeds";
 type OpenInMatePanel = (groupId: string, mates: ReadonlyArray<string>, url: string) => void;
 
 function useCurrentConversation() {
-  const conversation = useParams({
-    strict: false,
-    select: (params) => resolveThreadRouteRef(params),
-  });
+  // Outside any route (a fixture) no conversation is open.
+  const conversation =
+    useParams({
+      strict: false,
+      shouldThrow: false,
+      select: (params) => resolveThreadRouteRef(params),
+    }) ?? null;
   const projectId = useEnvironmentProjectRef(conversation?.environmentId ?? null)?.projectId;
   return { conversation, projectId };
 }
@@ -62,16 +65,33 @@ export function showDraft(conversation: ScopedThreadRef, opening: DraftOpening) 
   }
 }
 
-/** A sheet away from the Draft's Mate opens its conversation to show the site there. */
-export function useOpenDraftSite(mateProjectId: string) {
+/** An address to open: its URL, and the Mate whose computer serves it where one does (Dev). */
+export interface AddressToOpen {
+  readonly url: string;
+  readonly groupId: string;
+  readonly mateProjectId?: string | undefined;
+}
+
+/**
+ * How an address opens beside the conversation (`AddressLink`'s host press; its ↗ is a new
+ * window), where `addressOpenTarget` says: this conversation's panel, its own Mate's conversation,
+ * or the Mate browser over the app.
+ */
+export function useOpenAddressBeside() {
   const { conversation, projectId } = useCurrentConversation();
   const openMate = useOpenMate();
-  return ({ url }: Pick<AppAddress, "url">) => {
-    const show = (thread: ScopedThreadRef) => openSiteInPanel(thread, url);
-    if (conversation != null && projectId === mateProjectId) {
-      show(conversation);
-    } else {
-      openMate({ projectId: mateProjectId }, show);
-    }
-  };
+  return useCallback(
+    ({ url, groupId, mateProjectId }: AddressToOpen) => {
+      const own =
+        mateProjectId === undefined
+          ? undefined
+          : { mate: mateProjectId, conversationMate: projectId };
+      const target = addressOpenTarget(url, conversation, "open", own);
+      if (target?.kind === "panel") openSiteInPanel(target.conversation, target.url);
+      else if (target?.kind === "mate")
+        openMate({ projectId: target.projectId }, (thread) => openSiteInPanel(thread, target.url));
+      else if (target?.kind === "window") openBrowserOverApp(groupId, url);
+    },
+    [conversation, openMate, projectId],
+  );
 }

@@ -139,7 +139,6 @@ function overviewPlacesOf({
       groupId,
       mates,
       onAddStage,
-      onOpenDraft: () => {},
       onPutLive: undefined,
       places,
       putLivePrimary: false,
