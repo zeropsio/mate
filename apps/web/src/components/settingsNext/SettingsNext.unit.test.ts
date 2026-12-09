@@ -146,3 +146,15 @@ it("SNP8: General's Delete project… opens the project's delete page.", async (
   );
   expect(href).toBe("/projects/wizzard/delete");
 });
+
+// witness: apps/web/src/components/settingsNext/SettingsNext.tsx | {TABS[tab].holds} → {null}
+it("SNP10: Each project tab says what it holds: the open one in a line under the row, the others on hover, so no tab is only a word; breaks: the row names its tabs without saying what one holds", async () => {
+  const holds = (page: HTMLElement) =>
+    page.querySelector('[aria-label="Project tabs"] [data-settings-tab-holds]')?.textContent;
+  expect(await drawn("code-wizzard", holds)).toBe(
+    "The project's repositories and where each is kept",
+  );
+  expect(await drawn("access-wizzard", holds)).toBe(
+    "Who reaches this project and what each person may change",
+  );
+});

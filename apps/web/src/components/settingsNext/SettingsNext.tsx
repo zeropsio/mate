@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Tab, TabPress, TabStrip } from "~/components/ui/tab-strip";
+import { Text } from "~/components/ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
 import { ProjectOverview } from "./overview/ProjectOverview";
 import { ProjectPagePill } from "~/components/zerops/ProjectPagePill";
@@ -38,15 +40,22 @@ import {
 import { useProjectName } from "~/zerops/projectDoor";
 import { UNREAD_PROJECT_OFFERS, UNREAD_PROJECT_RELEASE } from "~/zerops/projectFallback";
 
+/** Each tab's name and what it holds, said on the tab before it opens and under the row once open. */
 const TABS = {
-  overview: "Overview",
-  places: "Places",
-  mates: "Mates",
-  access: "Access",
-  code: "Code",
-  general: "General",
-} satisfies Record<SettingsTab, string>;
-const TAB_ITEMS = settingsTabs.map((id) => ({ id, label: TABS[id] }));
+  overview: {
+    label: "Overview",
+    holds: "What needs you, where the project runs and a door to each part",
+  },
+  places: {
+    label: "Places",
+    holds: "Dev, each Stage and Production: their services, addresses and cost",
+  },
+  mates: { label: "Mates", holds: "The Mates on this project and whether each can work" },
+  access: { label: "Access", holds: "Who reaches this project and what each person may change" },
+  code: { label: "Code", holds: "The project's repositories and where each is kept" },
+  general: { label: "General", holds: "The project's name, and deleting it" },
+} satisfies Record<SettingsTab, { label: string; holds: string }>;
+const TAB_ITEMS = settingsTabs.map((id) => ({ id, label: TABS[id].label }));
 export function SettingsNext({
   groupId,
   search,
@@ -131,22 +140,33 @@ function ProjectSettings({
         >
           {TAB_ITEMS.map(({ id, label }) => (
             <Tab active={id === tab} key={id} size="md" tabId={id}>
-              <TabPress
-                aria-current={id === tab ? "page" : undefined}
-                render={
-                  <Link
-                    activeOptions={{ exact: true }}
-                    params={{ groupId }}
-                    search={id === "overview" ? {} : { tab: id }}
-                    to="/group/$groupId/settings"
-                  />
-                }
-              >
-                {label}
-              </TabPress>
+              {/* The open tab's line stands under the row; only the others say theirs on hover. */}
+              <Tooltip disabled={id === tab}>
+                <TabPress
+                  aria-current={id === tab ? "page" : undefined}
+                  render={
+                    <TooltipTrigger
+                      render={
+                        <Link
+                          activeOptions={{ exact: true }}
+                          params={{ groupId }}
+                          search={id === "overview" ? {} : { tab: id }}
+                          to="/group/$groupId/settings"
+                        />
+                      }
+                    />
+                  }
+                >
+                  {label}
+                </TabPress>
+                <TooltipPopup side="bottom">{TABS[id].holds}</TooltipPopup>
+              </Tooltip>
             </Tab>
           ))}
         </TabStrip>
+        <Text className="mt-1.5 block px-2.5" data-settings-tab-holds render={<p />} variant="note">
+          {TABS[tab].holds}
+        </Text>
       </nav>
       {tab === "overview" ? (
         <ProjectOverview

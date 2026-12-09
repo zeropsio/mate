@@ -4,7 +4,8 @@
   The pill stands above the page with Wizzard lit and carries the Board with its count of one;
   its press stays on this Overview, and Amos's part opens Amos's chat in one press. Overview
   leads back to the list. The project head has no Board press and no actions menu. All six tabs
-  use plain labels. Open #3 opens that change's Board sheet. Where it runs lists Dev (“1 Mate · 1
+  use plain labels; under the row the open tab's line says what it holds, and hovering another
+  tab says what that one holds. Open #3 opens that change's Board sheet. Where it runs lists Dev (“1 Mate · 1
   Draft open”) and Production with the Live phase mark, v0.1.0 and its date, and under it its one
   working address, weather.example.test, opening the site. No place names a cost. Four doors
   follow: Mates with Amos's face and “1”, People “17 with access”, Code naming weather and Cost
