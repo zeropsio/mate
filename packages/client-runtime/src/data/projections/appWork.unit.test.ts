@@ -22,7 +22,7 @@ import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { appWork, appWorkRows, namedWork } from "./appWork.ts";
 import { openDrafts } from "./work/index.ts";
-import { releaseOffers } from "./project/index.ts";
+import { projectRelease, releaseOffers } from "./project/index.ts";
 import { hqReleaseReview } from "./hqReleaseReview.ts";
 
 const appId = "shop";
@@ -149,6 +149,59 @@ it("PJ194: Work counts HQ’s exact membership, keeps a bad row beside the reada
   });
   // The ended change HQ still sends a row for is named by no list: its own record names it.
   expect([...view.rows.keys()].toSorted()).toEqual([key(1), key(2), key(3), key(4), key(6)]);
+});
+
+// witness: packages/shared/src/hqWorkVerdict.ts | "not-production", → "not_production",
+it("PJ+1: Work keeps its lists and rows for every code HQ's protocol names for the release gate, a merged row's standing and its reach; breaks: one code HQ sends that this build does not decode, such as not-production, empties the Work panel of its phases, release and rows", () => {
+  // zeropsio/mate-hq:spec/protocol.md, Application work: `release.reason`, `stands.reason`, `reach.reason`.
+  const gates = [
+    "first-setup",
+    "outside-production",
+    "pending",
+    "in-flight",
+    "no-group-main",
+    "nothing-merged",
+    "nothing-new",
+    "git-unsettled",
+    "git-credential",
+  ] as const;
+  const standings = [
+    "outside-candidate",
+    "not-production",
+    "no-candidate",
+    "outside-production",
+    "history-unknown",
+  ] as const;
+  const reaches = ["outside-production", "not-production"] as const;
+  for (const [i, gate] of gates.entries()) {
+    const store = makeAccountStore(AtomRegistry.make());
+    start(store, workScope);
+    const standing = standings[i % standings.length]!;
+    readWork(
+      store,
+      {
+        ...work,
+        phases: { ...work.phases, checked: [key(2)] },
+        release: { ...work.release, gate: "closed", reason: gate },
+      },
+      [
+        {
+          ...row,
+          stands: { stage: true, release: "not-carried", reason: standing, liveIn: null },
+          reach: { production: false, reason: reaches[i % reaches.length]! },
+        },
+        { ...row, change: { repo: "api", number: 2 }, state: "checked", title: "Search" },
+      ],
+    );
+    const view = projected(store);
+    expect(view.answer?.release.reason).toBe(gate);
+    expect(view.answer?.phases.checked).toEqual([key(2)]);
+    expect(view.rows.get(key(1))).toMatchObject({
+      title: "Checkout",
+      stands: { reason: standing },
+    });
+    expect(view.rows.get(key(2))?.title).toBe("Search");
+  }
 });
 
 // witness: packages/client-runtime/src/data/projections/appWork.ts | ...row, → ...row, mate: row.holder?.id ?? null,
@@ -349,8 +402,16 @@ it("PJ211: Work links directly to the conversation only when HQ names one holder
   expect(rows.get(key(3))?.conversationId).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | offered: offer.gate.allow && offer.inFlight === null, → offered: offer.inFlight === null,
-it("PJ232: The release offer reads navigation's offer, its count and HQ's gate, while no application's Work is held; breaks: the menu and the overview say no release is ready unless every application's Work is held, or offer one HQ's gate refuses", () => {
+const releaseOffer = {
+  head: sha,
+  suggestion: "v1.0.0",
+  summary: { subjects: ["Checkout"], changeCount: 2, total: 2, more: 0, atLeast: false },
+  gate: { allow: true },
+  inFlight: null,
+} as const;
+
+/** A store reading navigation's applications, the one application's offer set by `app`. */
+function navigationStore() {
   const store = makeAccountStore(AtomRegistry.make());
   for (const input of [
     ...liveProjects(ORG, [{ id: "stage" }, { id: "prod" }]),
@@ -358,13 +419,6 @@ it("PJ232: The release offer reads navigation's offer, its count and HQ's gate, 
   ])
     store.dispatch(input);
   const scope = hqAppsScope(ORG);
-  const offer = {
-    head: sha,
-    suggestion: "v1.0.0",
-    summary: { subjects: ["Checkout"], changeCount: 2, total: 2, more: 0, atLeast: false },
-    gate: { allow: true },
-    inFlight: null,
-  } as const;
   const app = (releaseOffer: HqAppValue["releaseOffer"], revision: number) => {
     store.dispatch({ kind: "baseline-begin", scope, generation: 1 });
     store.dispatch({
@@ -405,14 +459,35 @@ it("PJ232: The release offer reads navigation's offer, its count and HQ's gate, 
       ],
     });
     event(store, scope, { kind: "baseline-committed" });
-    return releaseOffers.derive(readsOfState(store.state()), ORG);
   };
   start(store, scope);
-  expect(app(offer, 1)).toEqual([[appId, 2]]);
-  expect(app({ ...offer, gate: { allow: false, reason: "Nothing new to release." } }, 2)).toEqual(
-    [],
-  );
+  return { store, app };
+}
+
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | offered: offer.gate.allow && offer.inFlight === null, → offered: offer.inFlight === null,
+it("PJ232: The release offer reads navigation's offer, its count and HQ's gate, while no application's Work is held; breaks: the menu and the overview say no release is ready unless every application's Work is held, or offer one HQ's gate refuses", () => {
+  const { store, app } = navigationStore();
+  const offered = () => releaseOffers.derive(readsOfState(store.state()), ORG);
+  app(releaseOffer, 1);
+  expect(offered()).toEqual([[appId, 2]]);
+  app({ ...releaseOffer, gate: { allow: false, reason: "Nothing new to release." } }, 2);
+  expect(offered()).toEqual([]);
   expect(readsOfState(store.state()).stream(workScope).demanded).toBe(false);
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | says: offer.gate.reason ?? null, → says: null,
+it("PJ+2: The release offer carries HQ's own words on its gate, an open one's as well as a closed one's; breaks: the Board offers Release without saying it takes all of main, or hides why HQ offers none", () => {
+  const { store, app } = navigationStore();
+  const read = () => projectRelease.derive(readsOfState(store.state()), { orgId: ORG, appId });
+  const fromRoot =
+    "Mate can't tell which of these Production already has · a release takes all of main";
+  app({ ...releaseOffer, gate: { allow: true, reason: fromRoot } }, 1);
+  expect(read()).toMatchObject({ offered: true, says: fromRoot });
+  const notRun = "The merged changes are in firma, which Production does not run.";
+  app({ ...releaseOffer, gate: { allow: false, reason: notRun } }, 2);
+  expect(read()).toMatchObject({ refused: true, says: notRun });
+  app(releaseOffer, 3);
+  expect(read()).toMatchObject({ offered: true, says: null });
 });
 
 // witness: packages/client-runtime/src/data/projections/appWork.ts | if (change === null || detail.read !== "read") continue; → if (change === null || detail.read === "read") continue;

@@ -26,6 +26,11 @@ export interface ProjectReleaseRead {
   readonly suggestion: string | null;
   /** The tag of Production's last release when it ended without landing, for every reader. */
   readonly failed: string | null;
+  /**
+   * HQ's own words on its gate (`gate.reason`): why it is closed, or what an open one is read with
+   * (a release taking all of main); `null` where it said none.
+   */
+  readonly says: string | null;
 }
 
 const UNREAD: ProjectReleaseRead = {
@@ -36,6 +41,7 @@ const UNREAD: ProjectReleaseRead = {
   inFlight: null,
   suggestion: null,
   failed: null,
+  says: null,
 };
 
 function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
@@ -53,6 +59,7 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     inFlight: offer.inFlight,
     suggestion: offer.suggestion,
     failed,
+    says: offer.gate.reason ?? null,
   };
 }
 

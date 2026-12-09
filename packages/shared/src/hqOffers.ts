@@ -18,9 +18,12 @@
  */
 import * as Schema from "effect/Schema";
 
-/** One verb's decision as a gate HQ streams carries it: its reason open, so a later HQ's is read. */
+/**
+ * One verb's decision as a gate HQ streams carries it: its reason open, so a later HQ's is read. An
+ * allowing gate may carry words too (the release gate's note on a candidate HQ counts from the root).
+ */
 export const HqDecision = Schema.Union([
-  Schema.Struct({ allow: Schema.Literal(true) }),
+  Schema.Struct({ allow: Schema.Literal(true), reason: Schema.optionalKey(Schema.String) }),
   Schema.Struct({ allow: Schema.Literal(false), reason: Schema.String }),
 ]);
 export type HqDecision = typeof HqDecision.Type;
