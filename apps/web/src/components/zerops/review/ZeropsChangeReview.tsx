@@ -84,7 +84,7 @@ import { useAccountDataOptional, useProjectServices } from "~/zerops/accountData
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { useChangeReviewPress } from "~/zerops/changeActs";
 import { mateChatsWorkingAtom } from "~/zerops/mateActivityAtoms";
-import { useOpenAddressBeside, useOpenAddressForMates } from "~/zerops/openInMatePanel";
+import { useOpenAddressForMates } from "~/zerops/openInMatePanel";
 import {
   projectPlaces,
   type ProjectPlacesRead,
@@ -344,7 +344,6 @@ function AdmittedChangeReview({
     },
   });
   const previews = useMatePreview(change.appId, change.mateProjectId);
-  const openBeside = useOpenAddressBeside();
   const application = useApplicationPlaces(change.appId);
   const { addresses } = useApplicationAddresses(change.appId, application);
   const preview = reviewPreviewOf(link, previews);
@@ -524,7 +523,7 @@ function AdmittedChangeReview({
       }}
       onOpenDraft={(site) => {
         props.onClose?.();
-        openBeside({ url: site.url, groupId: change.appId, mateProjectId: change.mateProjectId });
+        openAddress(change.appId, [change.mateProjectId], site.url);
       }}
       onOpenSite={(address) => {
         props.onClose?.();

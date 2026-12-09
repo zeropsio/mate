@@ -405,7 +405,7 @@ function OverviewAddressLines({
 }: {
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly groupId: string;
-  /** The Mate beside whose conversation the addresses open (`useOpenAddressBeside`). */
+  /** The Mate beside whose conversation the addresses open (`useOpenAddress`). */
   readonly mateProjectId?: string | undefined;
   readonly none?: string;
   /** A Stage's or the Production's Addresses page. */

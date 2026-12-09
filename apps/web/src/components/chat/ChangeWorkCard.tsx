@@ -40,7 +40,7 @@ import { useHqAddress } from "../../zerops/projectFlows";
 import { useOpenAddStage, useOpenPutLive } from "../../zerops/placeSheet";
 import { useEnvironmentOffers } from "../../zerops/useAddEnvironment";
 import { useChangeReviewPress } from "../../zerops/changeActs";
-import { useOpenAddressBeside } from "../../zerops/openInMatePanel";
+import { openSiteInPanel } from "../../zerops/openInMatePanel";
 import { useOpenReview, type ReviewTarget } from "../../zerops/review";
 import { useAskMate } from "../../zerops/useAskMate";
 import { useCrewOfDraft } from "../../zerops/crew/useCrew";
@@ -239,11 +239,10 @@ function useChangePresses({
   const draft = reviewed?.sites.draft;
   const preview = reviewed?.sites.preview;
   const live = reviewed?.sites.live;
-  const openBeside = useOpenAddressBeside();
   const openSite = (site: { readonly url: string } | undefined) =>
     conversation == null || site === undefined
       ? undefined
-      : () => openBeside({ url: site.url, groupId: link.appId });
+      : () => openSiteInPanel(conversation, site.url);
   const openDraftSite = openSite(draft);
   const openPreviewSite = openSite(preview);
   const write = (offered: ReadonlyArray<HqChangePress>) => {

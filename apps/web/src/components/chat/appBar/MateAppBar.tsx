@@ -31,7 +31,7 @@ import {
 } from "@t3tools/client-runtime/zerops/mateBar";
 import { releaseMeterOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { PillHere } from "@t3tools/client-runtime/zerops/pillParts";
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import {
   useCallback,
@@ -188,13 +188,11 @@ function MateWorkPopover({
   mateProjectId,
   mateName,
   groups,
-  threadRef,
 }: {
   readonly groupId: string;
   readonly mateProjectId: string;
   readonly mateName: string;
   readonly groups: ReadonlyArray<{ readonly stop: 1 | 2; readonly rows: ReadonlyArray<WorkRow> }>;
-  readonly threadRef: ScopedThreadRef | null;
 }) {
   const application = useApplicationPlaces(groupId);
   const { addresses } = useApplicationAddresses(groupId, application);
@@ -208,7 +206,7 @@ function MateWorkPopover({
         row.change === null ? undefined : workSiteOf(addresses, mateProjectId, row.change);
       return site === undefined
         ? row
-        : { ...row, onSite: () => openAddress(groupId, site.url, threadRef) };
+        : { ...row, onSite: () => openAddress({ url: site.url, groupId, mateProjectId }) };
     }),
   }));
   return (
@@ -658,7 +656,6 @@ export function MateAppBar({
               groups={groups}
               mateName={mate.name}
               mateProjectId={mate.projectId}
-              threadRef={threadRef}
             />
           )
         }
