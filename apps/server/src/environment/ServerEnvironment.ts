@@ -207,7 +207,6 @@ export const make = Effect.gen(function* () {
         capabilities: {
           ...descriptor.capabilities,
           agentActivityPublishing,
-          ...(mateUpdate?.runVersion ? { runVersion: true } : {}),
         },
         ...(mateUpdate === undefined ? {} : { updateRead: mateUpdate.read }),
         ...(mateUpdate?.update === undefined ? {} : { update: mateUpdate.update }),

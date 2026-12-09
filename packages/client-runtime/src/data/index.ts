@@ -839,7 +839,5 @@ export {
   type BoardTaskOffer,
 } from "./projections/boardOffers.ts";
 
-export { makeRunVersionCommands } from "./operations/executors/runVersion.ts";
-
 export { mateSignIn } from "./projections/mate/mateSignIn.ts";
 export { hqDetailTarget } from "./projections/hqDetailTarget.ts";

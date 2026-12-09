@@ -983,7 +983,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsLifecycle.ts | const latest = yield* Ref.get(shared); → const { leases: _leases, ...latest } = yield* Ref.get(shared);
+// witness: apps/server/src/zerops/ZeropsLifecycle.ts | const currentCopies: Effect.Effect<ZeropsMateCopies> = Ref.get(shared); → const currentCopies: Effect.Effect<ZeropsMateCopies> = Effect.map(Ref.get(shared), ({ leases: _leases, ...rest }) => rest);
 it.effect("CD76: A conversation that never called zcp sees the Mate's leases", () =>
   withLifecycle((lifecycle) =>
     Effect.scoped(

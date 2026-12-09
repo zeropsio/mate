@@ -20,7 +20,7 @@ import {
   previewStageRead,
   runtimeRead,
 } from "./__fixtures__/addressFacts.ts";
-import { mateWorkLiterals, sitesDraftLiterals, runVersionLiterals } from "./standingLiterals.ts";
+import { mateWorkLiterals, sitesAcceptedVersion, sitesDraftLiterals } from "./standingLiterals.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
 const identity = { projectId: "sprig-wren", name: "Wren" };
@@ -97,7 +97,7 @@ it("ZV438: Retained unattached work stays in the work pill while the address lis
   const accepted = {
     ...open,
     standing: { draft: null, change: { kind: "newer-work" } } as const,
-    acceptedVersion: runVersionLiterals.version,
+    acceptedVersion: sitesAcceptedVersion,
   };
   const stopped = {
     ...open,

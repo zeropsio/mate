@@ -1,16 +1,15 @@
 /**
  * An application's address list, as the Browser, the pill, the panel and the Draft pane list it:
  * each Stage's and the Production's doors as `placePage` answers them, open where it says so, then
- * Dev's: each Mate's Previews, running versions and Drafts, each said open by the one rule
+ * Dev's: each Mate's Previews and Drafts, each said open by the one rule
  * (`isOpen`) where it is listed.
  *
  * @module data/projections/place/appAddresses
  */
-import type { ZeropsLease, ZeropsMateCopies, ZeropsVersionRun } from "@t3tools/contracts";
+import type { ZeropsLease, ZeropsMateCopies } from "@t3tools/contracts";
 import type { HqChange, HqPreview, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 
-import { runVersionSite } from "../../../zerops/addressRunning.ts";
 import type { ZeropsService } from "../../../zerops/api/service.ts";
 import type { GroupFlow, GroupFlowAddress, GroupFlowStop } from "../../../zerops/groupFlow.ts";
 import type { Known } from "../../../zerops/knowledge/known.ts";
@@ -30,7 +29,6 @@ import { PHASE_WORDS as addressRoleTitle } from "../../../zerops/phaseWords.ts";
 import type { AddressPlace, Answers, AppAddress } from "../../../zerops/placeAddresses.ts";
 import type { FlowPullRequest } from "../../../zerops/projectFlow.ts";
 import type { ZeropsPublicRoute } from "../../../zerops/publicRoutes.ts";
-import { acceptedVersionOfRun } from "../../../zerops/runVersion.ts";
 import type { PoolPair } from "../../../zerops/servicePairs.ts";
 import { namedAddress } from "../../../zerops/work/placeLine.ts";
 import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
@@ -320,11 +318,9 @@ export interface AppAddressesInput {
     readonly sites: ReadonlyArray<AddressSite>;
     readonly deployments: ReadonlyMap<string, string>;
     readonly copies?: Known<ZeropsMateCopies> | undefined;
-    readonly runs?: ReadonlyArray<ZeropsVersionRun> | undefined;
     readonly drafts?: ReadonlyArray<Pick<HqChange, "repo" | "number">> | undefined;
     readonly crewCopies?: ReadonlyArray<AppAddress>;
   }>;
-  readonly runVersions?: Parameters<typeof acceptedVersionOfRun>[2] | undefined;
   readonly services: Readonly<
     Record<
       string,
@@ -506,19 +502,8 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
         );
     }
   }
-  for (const kind of ["preview", "running", "draft"] as const) {
-    for (const { projectId, name, sites, deployments, runs } of input.mates) {
-      if (kind === "running") {
-        for (const run of runs ?? []) {
-          if (run.state !== "running") continue;
-          const version = acceptedVersionOfRun(run, projectId, input.runVersions ?? []);
-          for (const address of runVersionSite(run, version).addresses) {
-            if (!byHost.has(address.host))
-              byHost.set(address.host, { ...address, mate: { projectId, name } });
-          }
-        }
-        continue;
-      }
+  for (const kind of ["preview", "draft"] as const) {
+    for (const { projectId, name, sites, deployments } of input.mates) {
       for (const site of sites) {
         if (site.kind !== kind || site.url === undefined) continue;
         const change = site.kind === "draft" ? site.change : site.observation;

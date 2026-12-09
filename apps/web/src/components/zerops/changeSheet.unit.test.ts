@@ -8,11 +8,10 @@ import {
   standingLiterals as S,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { workPhase, type WorkCellId } from "@t3tools/client-runtime/zerops/phaseWords";
-import { runVersionLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import { HqChange, type ChangeLink } from "@t3tools/shared/hqChanges";
 import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
-import { changeSheetVerdict, reviewRunTarget } from "./review/ZeropsChangeReview.logic";
+import { changeSheetVerdict } from "./review/ZeropsChangeReview.logic";
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const title = standingTitle(step, readerWords.draftLabel); → const title = readerWords.draftLabel ?? "Change";
 it("MN520: Every HQ standing that once had its own phrase stands in one work cell, and the review sheet's title, the strip's word and the Mate row's title are that cell's word; breaks: the review sheet says Conflicts with main while the strip says clashes with main", () => {
@@ -155,19 +154,6 @@ it("MN338: The sheet credits the selected version's recorded acceptor after a ha
   expect(verdict(null, "sam", acceptedByLee).body).toContain("Lee accepted this version");
   expect(verdict("dana", "dana", acceptedByLee).body).toContain("Lee accepted this version");
   expect(verdict("dana", "dana", version).body).not.toContain("accepted this version");
-});
-
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | repo: change.repo, → repo: change.title,
-it("MN248: The version check and run address the selected change's repository and its accepted tree", () => {
-  const { change, version } = runVersionLiterals;
-  expect(reviewRunTarget({ ...change, repo: "appdev" }, version)).toEqual({
-    repo: "appdev",
-    change: change.number,
-    version: version.number,
-    builtRef: version.builtRef,
-    builtTree: version.builtTree,
-  });
-  expect(reviewRunTarget(change, { ...version, builtTree: null })).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | cell === "C10-not-yet" && firstAccept !== undefined → false

@@ -10,8 +10,7 @@ import {
   type MateAddressFacts,
 } from "@t3tools/client-runtime/data";
 import type { GroupFlow, VersionsFrom } from "@t3tools/client-runtime/zerops";
-import { crewCopyAddresses, versionRunsOf } from "@t3tools/client-runtime/zerops";
-import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
+import { crewCopyAddresses } from "@t3tools/client-runtime/zerops";
 import {
   isPoolServiceType,
   type ZeropsTopologyView,
@@ -24,7 +23,6 @@ import { useMateCrewSnapshots } from "./crew/useCrew";
 import { useHqAppDetailHold } from "./useHqAppDetail";
 import { useMatesLeases, type MateLeasesRead } from "./useMatesLeases";
 import { usePreviewStandingRead } from "./usePreviewStandingRead";
-import { usePublishedRunVersions } from "./useRunVersion";
 import { useHeldZeropsCandidates } from "./useZeropsCandidates";
 import { useHqAppMateWork } from "./useZeropsMateNextStep";
 import { useProjectName } from "~/zerops/projectDoor";
@@ -147,34 +145,14 @@ export function useAppAddresses(
         {
           mate,
           sitesReadLeases: readsAddressCopies(mate),
-          containerRuns: row !== undefined && candidateContainerRuns(row),
         },
       ];
     });
   }, [candidates, conversation, groupFlow?.mates, standing]);
   const copies = useMatesLeases(
     (conversation === undefined ? mateFacts : [])
-      .filter(({ sitesReadLeases, containerRuns }) => sitesReadLeases || containerRuns)
+      .filter(({ sitesReadLeases }) => sitesReadLeases)
       .map(({ mate }) => mate),
-  );
-  const runs = useMemo(
-    () =>
-      new Map(
-        mateFacts.map(({ mate, containerRuns }) => [
-          mate.projectId,
-          containerRuns
-            ? versionRunsOf(
-                (conversation === undefined ? copies[mate.projectId] : conversation.copies)?.copies,
-              )
-            : undefined,
-        ]),
-      ),
-    [conversation, copies, mateFacts],
-  );
-  const runVersions = usePublishedRunVersions(
-    appId,
-    [...runs.values()].flatMap((runs) => runs ?? []),
-    standing.changes,
   );
   const crews = useMateCrewSnapshots(mateFacts.map(({ mate }) => mate.projectId));
   const services = useProjectsServiceValues([
@@ -196,7 +174,6 @@ export function useAppAddresses(
         ...(sitesReadLeases || conversation !== undefined ? observedCopies : undefined),
         activeVersions,
       });
-      const versionRuns = runs.get(mate.projectId);
       const identity = { projectId: mate.projectId, name: mate.name };
       return {
         ...identity,
@@ -204,7 +181,6 @@ export function useAppAddresses(
         sites,
         drafts,
         copies: observedCopies?.copies,
-        runs: versionRuns,
         crewCopies:
           crew === undefined
             ? []
@@ -223,7 +199,6 @@ export function useAppAddresses(
     const { addresses, versions } = placeAddressLines({
       places: stops,
       mates,
-      runVersions,
       services,
       formatMoment,
     });
@@ -239,19 +214,7 @@ export function useAppAddresses(
       ],
       placeVersions: versions,
     };
-  }, [
-    formatMoment,
-    conversation,
-    copies,
-    crews,
-    inventory,
-    mateFacts,
-    people,
-    runs,
-    runVersions,
-    services,
-    stops,
-  ]);
+  }, [formatMoment, conversation, copies, crews, inventory, mateFacts, people, services, stops]);
   const read = appAddressesRead({
     groupId,
     groupRead,
@@ -298,6 +261,5 @@ export function useAppAddresses(
     changes: standing.history,
     browserAddresses,
     placeVersions,
-    runVersions,
   };
 }

@@ -41,7 +41,6 @@ export const EFFECT_KINDS = {
   // The Mate-wide workspace fibers run zcp without holding a session's work.
   "lease.release": { lane: "workspace", class: "replay-safe" },
   "lease.task": { lane: "workspace", class: "replay-safe" },
-  "run-version.stop-origin": { lane: "workspace", class: "replay-safe" },
   // HQ's writes by the Mate's own key, beside the lease's: a wait on HQ holds no session's work.
   "task.started": { lane: "workspace", class: "replay-safe" },
 } as const satisfies Record<string, { lane: ConversationLane; class: EffectClass }>;

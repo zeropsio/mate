@@ -73,7 +73,7 @@ export interface OverviewDraft extends DraftStanding {
 
 /**
  * One Mate's work in Dev: its open Drafts, each with its addresses; what else runs on its
- * computer (running versions, its crew's copies) that no open Draft of it holds; its Preview.
+ * computer (its crew's copies) that no open Draft of it holds; its Preview.
  */
 export interface OverviewDevMate {
   readonly projectId: string;

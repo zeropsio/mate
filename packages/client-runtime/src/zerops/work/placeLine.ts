@@ -300,7 +300,7 @@ function placeNamedLine(line: ReadonlyArray<string>, place: AppAddress["place"])
 /** Keep the place names at the address while using the version and URL reported by HQ. */
 export function namedAddress(address: AppAddress): AppAddress {
   const { place, kind, tab, line } = address;
-  if (kind === "crew" || kind === "running") return address;
+  if (kind === "crew") return address;
   const phase = PHASE_WORDS[place];
   return {
     ...address,

@@ -21,7 +21,6 @@ import {
   stageDidNotTakeWords,
   standingTitle,
   PREVIEW_BUILD_MAY_FINISH,
-  type AcceptedRunVersion,
   type AppAddress,
   type ChangePlacement,
 } from "@t3tools/client-runtime/zerops";
@@ -89,18 +88,6 @@ export function reviewGithubRecovery(
     default:
       return undefined;
   }
-}
-
-/** The check and the launch address the same frozen tree in HQ's named repository. */
-export function reviewRunTarget(change: HqChange, version: AcceptedRunVersion | undefined) {
-  if (version?.builtTree == null) return undefined;
-  return {
-    repo: change.repo,
-    change: change.number,
-    version: version.number,
-    builtRef: version.builtRef,
-    builtTree: version.builtTree,
-  };
 }
 
 export interface RelatedChange {

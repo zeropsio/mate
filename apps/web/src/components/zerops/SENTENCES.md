@@ -187,7 +187,6 @@ next: MN559
 - MN221 — A Mate row shows its working words without a time until the displayed run has a start
 - MN223 — A project page says not live yet once
 - MN224 — A sheet that offers Accept calls its work a draft and a blocked one opens its base
-- MN225 — The full dialog names holders by title and offers Run it again only after a place is free
 - MN475 — The Mate's dot names its Work step and title when Work drives it, a provider limit says so, and a failed Mate without Work standing says Failed
 - MN462 — A Mate's menu line is its main conversation's last message — the Mate's words when it wrote last, the person's when they did — never its Work's standing, a step or a cue to the reader, and only a Mate that cannot answer at all, such as one waiting for its sign-in or at its usage limit, says that instead; breaks: a working Mate's row reads its step, or a change's title and state, instead of what was last said
 - MN442 — The Overview card calls a Draft a draft
@@ -202,7 +201,6 @@ next: MN559
 - MN243 — The work sheet's Accept under Now presses the first Accept HQ offers, and plain Accept reads Accept only where Accept and merge comes first; breaks: the Accept under Now and Accept only invert against HQ's order
 - MN244 — A watcher gets the change presses HQ offers even when they cannot write in the conversation
 - MN246 — The project's addresses keep the Preview HQ names when the Mate has no local part pair yet
-- MN248 — The version check and run address the selected change's repository and its accepted tree
 - MN249 — A Merge or Drop in the transcript also settles the repair notice for that exact change, and draws no row of its own: the change's box says how it ended
 - MN250 — A face in the Board's head shows its automated Mate free to take the next task only when it is: one at work, on a task, or asking never reads free; breaks: the Board says a Mate is free while HQ will hand it nothing, so a queued task looks stuck for no reason
 - MN251 — A conversation that names its Mate's change by number alone places that change's notices; breaks: a change merged or dropped after a chat named it never settles that chat's repair notice.
@@ -220,7 +218,6 @@ next: MN559
 - MN264 — A hand-over picker offers the current owner only when the Mate's key was refused
 - MN265 — A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer
 - MN267 — A setup failure offers a repair only while its conversation is at rest
-- MN270 — Version start marks the dev-pool reservation running only after the Mate reports that phase
 - MN271 — A production release that carries several changes names their count, and a retry of the same set points to the release it retries
 - MN274 — A completed rollback appears in the conversation of work that it removes
 - MN275 — A release ask describes a previous success in the past tense and names a rollback as a rollback
@@ -317,7 +314,6 @@ next: MN559
 - MN535 — A change whose Work HQ has not said, or says is unknown, stands in no lane of the Board, while the changes whose Work is said keep theirs; breaks: an accepted change whose Work is not read yet reads In progress
 - MN536 — A task its Mate answered without a change says Replied at In progress, waiting on the reader where they may mark it done, as the pill and the Board stand it, and in that stop's own ink for anyone else; breaks: the task sits In progress with nothing saying its next step is its taker's, or a colleague is asked for a Mark done HQ refuses them
 - MN537 — Delete names every repository it removes, with its role; breaks: Delete removes a utility's copy without saying it, or loses the setup files
-- MN538 — A running version's Open closes the run dialog and opens its address where the dialog's holder opens addresses
 - MN539 — A devstage Mate has its column in the access view: every Mate the Mate door lists for an application is a Mate column, whatever kind HQ places it as, and its stages and productions are places; breaks: a devstage Mate's people are counted as a place's, or a Mate drops out of Who has access
 - MN540 — A checked change reads Ready to merge only to its merger: a task whose change HQ asks the reader to merge says Ready to merge, and to anyone else it says its stop; breaks: every colleague reads Ready to merge on work only its merger may merge
 - MN541 — A place page's title says a change is ready to merge to nobody HQ does not ask to merge it; breaks: a colleague who may not merge reads 2 changes ready to merge above work only its merger merges

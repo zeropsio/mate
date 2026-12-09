@@ -233,20 +233,6 @@ export class LeaseTask extends Context.Service<
   }
 >()("t3/engine/ports/LeaseTask") {}
 
-export class RunVersionArchiveStopError extends Data.TaggedError("RunVersionArchiveStopError")<{
-  readonly reason: string;
-}> {}
-
-/** The archive effect settles an accepted-version run through its owner. */
-export class RunVersionArchiveStop extends Context.Service<
-  RunVersionArchiveStop,
-  {
-    readonly stop: (
-      origin: ConversationId,
-    ) => Effect.Effect<"no-run" | "answered", RunVersionArchiveStopError>;
-  }
->()("t3/engine/ports/RunVersionArchiveStop") {}
-
 /**
  * HQ's answer to `POST /api/mate/tasks/:taskId/started`. A refusal has a status and code.
  * An unreachable HQ can be told the same start again.

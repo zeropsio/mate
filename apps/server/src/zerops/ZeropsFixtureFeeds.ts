@@ -517,11 +517,6 @@ const zeropsCliFixtureLayer = () =>
       },
       // Fixture scenes have no key to configure with.
       mateConfigure: Effect.fail(new ZeropsCliModule.ZeropsCliNotFound({ command: "zcp" })),
-      runVersion: {
-        check: () => Effect.fail(new ZeropsCliModule.ZeropsCliNotFound({ command: "zcp" })),
-        start: () => Effect.fail(new ZeropsCliModule.ZeropsCliNotFound({ command: "zcp" })),
-        stop: () => Effect.fail(new ZeropsCliModule.ZeropsCliNotFound({ command: "zcp" })),
-      },
       // Fixture scenes have no live pool.
       where: () => Effect.succeed(null),
       inventory: Effect.succeed(undefined),
@@ -549,8 +544,7 @@ const zeropsMateUpdateFixtureLayer = () =>
     ZeropsMateUpdateModule.ZeropsMateUpdate,
     ZeropsMateUpdateModule.ZeropsMateUpdate.of({
       current: Effect.succeed(undefined),
-      observation: Effect.succeed({ read: "answered", update: undefined, runVersion: false }),
-      runVersionSupported: Effect.succeed(false),
+      observation: Effect.succeed({ read: "answered", update: undefined }),
       changes: Stream.make(undefined),
       check: Effect.succeed(undefined),
       readLocal: Effect.void,

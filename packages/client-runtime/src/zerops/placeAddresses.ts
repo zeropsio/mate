@@ -4,7 +4,7 @@ import { PHASE_WORDS } from "./phaseWords.ts";
 
 /** The stop an address serves: a Mate's Draft or Preview, a Stage or the Production. */
 export type AddressPlace = keyof typeof PHASE_WORDS;
-export type AddressKind = AddressPlace | "running" | "crew";
+export type AddressKind = AddressPlace | "crew";
 /** Whether an address's service serves, is unread, holds nothing or is stopped (`addressAnswers`). */
 export type Answers = "serves" | "unknown" | "empty" | "stopped";
 

@@ -31,9 +31,6 @@ export interface MateStatusResult {
   readonly why?: string | undefined;
 }
 
-export const zcpSupportsRunVersion = (status: MateStatusResult | undefined): boolean =>
-  status?.capabilities?.includes("run-version") === true;
-
 const RawMateStatusResult = Schema.Struct({
   installed: Schema.String,
   latest: Schema.String,

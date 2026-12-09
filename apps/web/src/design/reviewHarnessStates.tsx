@@ -4,7 +4,7 @@
  */
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { HqEnvironmentId, ZeropsUserId } from "@t3tools/contracts";
+import { HqEnvironmentId } from "@t3tools/contracts";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import {
@@ -15,7 +15,6 @@ import {
   failedDraftWaiting,
   newerDraftReader,
   readyDraftReader,
-  runVersionLiterals,
   standingLiterals,
   stoppedWorkBuild,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -25,7 +24,6 @@ import {
   parseChangeDiff,
   releaseOutcomeOf,
   releaseVersionField,
-  runVersionOffer,
   RELEASE_NOTHING_MERGED,
   type AppAddress,
   type ChangeReadout,
@@ -33,7 +31,6 @@ import {
   type FlowReleaseRow,
   type ReleaseFailureReads,
   type ReviewPress,
-  type RunVersionLabel,
 } from "@t3tools/client-runtime/zerops";
 import { NO_ANSWER_IN_TIME, type ReleaseStanding } from "@t3tools/client-runtime/data";
 import { changeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
@@ -59,7 +56,6 @@ import {
 } from "~/components/zerops/review/ZeropsChangeReview";
 import { Button, InlineButton } from "~/components/ui/button";
 import { DraftPaneView } from "~/components/zerops/DraftPanel";
-import { RunVersionDialog } from "~/components/zerops/RunVersionDialog";
 import type { BoardView } from "~/components/zerops/projectAutomation/boardView";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
@@ -107,7 +103,6 @@ import {
   HARNESS_PICTURE_REGISTRY,
   harnessDescription,
 } from "./reviewHarnessPictures";
-import { runVersionFixtures } from "./run-version.fixtures";
 import { minutesAgo, NOW } from "./time.fixtures";
 import { rollbackCommitFacts } from "./rollback.fixtures";
 
@@ -598,8 +593,6 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-drop-change", label: "Drop a change", answer: B.mergeableAuthor },
   { id: "B-versions", label: "Versions", answer: B.mergeableReader },
   { id: "B-versions-owner", label: "Versions, Mate's owner", answer: B.mergeableAuthor },
-  { id: "B-version-running", label: "Running version", answer: B.mergeableAuthor },
-  { id: "B-version-running-reader", label: "Running version, reader", answer: B.mergeableReader },
 ];
 
 const KIT_TIMES = [
@@ -645,14 +638,6 @@ const KIT_NAMES = new Map([
 ]);
 
 const KIT_LINK = { appId: "g-wren", repo: "web", number: 7 } as const;
-const KIT_VERSION_RUN = {
-  ...runVersionLiterals.running,
-  person: ZeropsUserId.make("u-dana"),
-  change: KIT_LINK.number,
-  version: KIT_VERSIONS[0]!.number,
-  commit: HEAD,
-  parts: [{ pool: "web-dev", alias: "web-dev-2", address: "https://colours-run.example.com" }],
-} as const;
 const WEB_PREVIEW_BUILD = {
   id: "preview-3",
   repo: KIT_LINK.repo,
@@ -805,12 +790,7 @@ export function ChangeKitState({
     openedBase.repo === layout.repo &&
     openedBase.number === layout.number;
   const answer = showingBase ? { ...B.ready, title: layout.title } : state.answer;
-  const versionsOpen =
-    id === "B-versions" ||
-    id === "B-versions-owner" ||
-    id === "B-version-running" ||
-    id === "B-version-running-reader";
-  const [runVersion, selectRunVersion] = useState<RunVersionLabel>();
+  const versionsOpen = id === "B-versions" || id === "B-versions-owner";
   const viewerId =
     id === "B-versions" ||
     id === "B-draft-other" ||
@@ -821,8 +801,7 @@ export function ChangeKitState({
     id === "B-preview-not-yet-colleague" ||
     id === "B-preview-not-yet-holds" ||
     id === "B-mergeable" ||
-    previewReplaced ||
-    id === "B-version-running-reader"
+    previewReplaced
       ? "u-ada"
       : "u-dana";
   const [stageRead, setStageRead] = useState(!state.stageArrivesOnPress);
@@ -1090,28 +1069,6 @@ export function ChangeKitState({
       previewVersions={preview.map(({ version }) => version)}
       previews={previews}
       addresses={addresses}
-      versionRuns={
-        versionsOpen
-          ? {
-              onOpenAddress: () => {},
-              offer: (number) =>
-                runVersionOffer({
-                  viewerId,
-                  accepted: versions.some((version) => version.number === number),
-                  builtTree: acceptedVersion.builtTree,
-                  supported: true,
-                  version: versions.find((version) => version.number === number),
-                  run:
-                    (id === "B-version-running" || id === "B-version-running-reader") &&
-                    number === KIT_VERSION_RUN.version
-                      ? KIT_VERSION_RUN
-                      : undefined,
-                }),
-              start: selectRunVersion,
-              stop: noop,
-            }
-          : undefined
-      }
       viewerId={viewerId}
       watching={id === "B-mergeable"}
     />
@@ -1131,13 +1088,6 @@ export function ChangeKitState({
         <Button onClick={() => setStageRead(true)} variant="secondary">
           Receive Stage result
         </Button>
-      )}
-      {runVersion === undefined ? null : (
-        <RunVersionDialog
-          {...runVersionFixtures["H-confirm"]}
-          version={runVersion}
-          onClose={() => selectRunVersion(undefined)}
-        />
       )}
     </div>
   );

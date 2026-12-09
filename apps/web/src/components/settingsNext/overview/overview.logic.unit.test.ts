@@ -378,9 +378,9 @@ it("SNPA27: The Overview lists every open address once by phase: under Dev each 
   });
   const run = address("bo-run.zerops.app", {
     place: "draft",
-    kind: "running",
+    kind: "crew",
     mate: bo,
-    line: ["Running", "v2 Contact page"],
+    line: ["Crew copy", "Contact page"],
   });
   const preview = address("ann-stage.zerops.app", {
     place: "preview",

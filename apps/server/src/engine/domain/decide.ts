@@ -147,7 +147,6 @@ const handle = (b: StepBuilder, command: Command): void => {
     case "Archive":
       if (b.state.archived) return;
       b.emit({ _tag: "ConversationArchived", by: b.envelope.principal });
-      b.effect("run-version.stop-origin", b.state.conversationId, b.state.headSeq, null, {});
       return askLeaseRelease(b);
     case "Unarchive":
       if (b.state.archived) b.emit({ _tag: "ConversationUnarchived", by: b.envelope.principal });

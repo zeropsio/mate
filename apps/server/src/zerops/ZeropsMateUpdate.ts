@@ -24,18 +24,16 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { ServerConfig } from "../config.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { ZeropsCli, type ZeropsCliError } from "./ZeropsCli.ts";
-import { zcpSupportsRunVersion, type MateStatusResult } from "./zeropsMateUpdateParse.ts";
+import type { MateStatusResult } from "./zeropsMateUpdateParse.ts";
 
 type MateUpdateObservation =
   | {
       readonly read: Extract<ReadState, "answered">;
       readonly update: ExecutionEnvironmentUpdate | undefined;
-      readonly runVersion: boolean;
     }
   | {
       readonly read: Extract<ReadState, "failed">;
       readonly update: undefined;
-      readonly runVersion: false;
     };
 
 export class ZeropsMateUpdate extends Context.Service<
@@ -45,8 +43,6 @@ export class ZeropsMateUpdate extends Context.Service<
     readonly current: Effect.Effect<ExecutionEnvironmentUpdate | undefined>;
     /** One read of the evidence and its descriptor fields. */
     readonly observation: Effect.Effect<MateUpdateObservation>;
-    /** The installed zcp's capability from the same status read. */
-    readonly runVersionSupported: Effect.Effect<boolean>;
     /** {@link current} now, then every time it changes: the Mate's link to HQ follows it. */
     readonly changes: Stream.Stream<ExecutionEnvironmentUpdate | undefined>;
     /**
@@ -98,11 +94,10 @@ const answered = (status: MateStatusResult | undefined) => ({
   read: "answered" as const,
   status,
   update: status === undefined ? undefined : toDescriptorUpdate(status),
-  runVersion: zcpSupportsRunVersion(status),
 });
 
 const noTooling = answered(undefined);
-const failed = { read: "failed", status: undefined, update: undefined, runVersion: false } as const;
+const failed = { read: "failed", status: undefined, update: undefined } as const;
 
 export const make = (options: ZeropsMateUpdateOptions) =>
   Effect.gen(function* () {
@@ -162,7 +157,6 @@ export const make = (options: ZeropsMateUpdateOptions) =>
     return {
       observation,
       current: Effect.map(observation, ({ update }) => update),
-      runVersionSupported: Effect.map(observation, ({ runVersion }) => runVersion),
       changes: SubscriptionRef.changes(state).pipe(
         Stream.map(({ update }) => update),
         Stream.changes,

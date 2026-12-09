@@ -57,7 +57,6 @@ import {
   ZeropsRecentTool,
   type ZeropsCopyStatus,
   type ZeropsServiceSnapshot,
-  type ZeropsVersionRun,
   type SpiEvent,
   type SpiToolCall,
   ThreadId,
@@ -120,9 +119,8 @@ const decodeEnvelope = Schema.decodeUnknownOption(ZeropsConversationEnvelope);
 const decodeRecentTools = Schema.decodeUnknownOption(Schema.Array(ZeropsRecentTool));
 const encodeRecentTools = Schema.encodeUnknownOption(Schema.Array(ZeropsRecentTool));
 const encodeEnvelope = Schema.encodeUnknownOption(ZeropsConversationEnvelope);
-const StoredCopies = ZeropsMateCopies.mapFields(({ runs: _runs, ...copies }) => copies);
-const decodeCopies = Schema.decodeUnknownOption(StoredCopies);
-const encodeCopies = Schema.encodeUnknownOption(StoredCopies);
+const decodeCopies = Schema.decodeUnknownOption(ZeropsMateCopies);
+const encodeCopies = Schema.encodeUnknownOption(ZeropsMateCopies);
 const sameCopies = (a: ZeropsMateCopies, b: ZeropsMateCopies): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
@@ -270,8 +268,6 @@ export interface ZeropsLifecycleOptions {
   readonly copyChanges?: Stream.Stream<ZeropsCopyStatus | undefined>;
   /** The current file, synchronized with a completed tool before its lease effects apply. */
   readonly readCopies?: Effect.Effect<ZeropsCopyStatus | undefined>;
-  /** Version runs come from the status file at the time of sending. */
-  readonly readVersionRuns?: Effect.Effect<ReadonlyArray<ZeropsVersionRun> | undefined>;
   /** The runtime wiring supplies the owner of a provider session; other threads keep their ID. */
   readonly threadOwner?: (threadId: ThreadId) => string | undefined;
   /**
@@ -311,13 +307,9 @@ export const make = (options: ZeropsLifecycleOptions) =>
     const checked = yield* Ref.make<CheckedRead | undefined>(undefined);
     // zcp's leases as the latest call read them, whichever thread's, with what was last read of each
     // carried over: every thread's views read these, never a copy its own last call left.
-    const shared = yield* Ref.make<typeof StoredCopies.Type>({});
+    const shared = yield* Ref.make<ZeropsMateCopies>({});
     const copiesChannel = yield* PubSub.sliding<ZeropsMateCopies>(1);
-    const currentCopies: Effect.Effect<ZeropsMateCopies> = Effect.gen(function* () {
-      const latest = yield* Ref.get(shared);
-      const runs = yield* options.readVersionRuns ?? Effect.undefined;
-      return runs === undefined ? latest : { ...latest, runs };
-    });
+    const currentCopies: Effect.Effect<ZeropsMateCopies> = Ref.get(shared);
     const forwardCopies = currentCopies.pipe(
       Effect.flatMap((copies) => PubSub.publish(copiesChannel, copies)),
     );
@@ -441,22 +433,17 @@ export const make = (options: ZeropsLifecycleOptions) =>
           ),
         );
 
-    const publishCopies = (
-      before: typeof StoredCopies.Type,
-      next: typeof StoredCopies.Type,
-      statusObserved = false,
-    ) =>
+    const publishCopies = (before: ZeropsMateCopies, next: ZeropsMateCopies) =>
       Effect.gen(function* () {
-        if (!sameCopies(before, next)) {
-          yield* repository
-            .putMateCopies(Option.getOrElse(encodeCopies(next), () => ({})))
-            .pipe(
-              Effect.catchCause((cause) =>
-                Effect.logWarning("Could not persist Mate copies", { cause }),
-              ),
-            );
-          yield* Ref.set(shared, next);
-        } else if (!statusObserved) return;
+        if (sameCopies(before, next)) return;
+        yield* repository
+          .putMateCopies(Option.getOrElse(encodeCopies(next), () => ({})))
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Could not persist Mate copies", { cause }),
+            ),
+          );
+        yield* Ref.set(shared, next);
         yield* forwardCopies;
       });
 
@@ -634,10 +621,7 @@ export const make = (options: ZeropsLifecycleOptions) =>
 
     const applyCopies = (status: ZeropsCopyStatus | undefined, statusObserved = false) =>
       Effect.gen(function* () {
-        if (status === undefined) {
-          if (statusObserved) yield* forwardCopies;
-          return;
-        }
+        if (status === undefined) return;
         const facts = yield* writeMutex.withPermits(1)(
           Effect.gen(function* () {
             const before = yield* Ref.get(shared);
@@ -669,15 +653,11 @@ export const make = (options: ZeropsLifecycleOptions) =>
                 checkpoint: checkedRead(leases, key),
               };
             }
-            yield* publishCopies(
-              before,
-              {
-                ...before,
-                ...(leases === undefined ? {} : { leases }),
-                ...(status.devServices === null ? {} : { devServices: status.devServices }),
-              },
-              statusObserved,
-            );
+            yield* publishCopies(before, {
+              ...before,
+              ...(leases === undefined ? {} : { leases }),
+              ...(status.devServices === null ? {} : { devServices: status.devServices }),
+            });
             return facts;
           }),
         );
@@ -690,7 +670,7 @@ export const make = (options: ZeropsLifecycleOptions) =>
 
     const ingestCopies = (status: ZeropsCopyStatus | undefined) =>
       ingestMutex
-        .withPermits(1)(applyCopies(status, options.readVersionRuns !== undefined))
+        .withPermits(1)(applyCopies(status, true))
         .pipe(
           Effect.catchCause((cause) => Effect.logWarning("Dropped a copy status read", { cause })),
         );
@@ -827,19 +807,13 @@ export const layer = (
       const setup = yield* ZeropsSetup;
       const copyChanges = Stream.unwrap(
         Effect.map(setup.statusChanges, (watch) => {
-          const read = Effect.map(setup.status, (status) => ({
-            copies: status?.copies,
-            runs: status?.runs,
-          }));
+          const read = Effect.map(setup.status, (status) => status?.copies);
           return Stream.concat(
             Stream.fromEffect(read),
             Stream.fromEffectRepeat(Effect.andThen(watch.next, read)),
           );
         }),
-      ).pipe(
-        Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
-        Stream.map(({ copies }) => copies),
-      );
+      ).pipe(Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)));
       return yield* make({
         toolEvents: bus.events,
         repository,
@@ -848,7 +822,6 @@ export const layer = (
         leaseAnswered: cli.noteLeaseAnswer,
         copyChanges,
         readCopies: Effect.map(setup.status, (status) => status?.copies),
-        readVersionRuns: Effect.map(setup.status, (status) => status?.runs),
         ...leases,
       });
     }),

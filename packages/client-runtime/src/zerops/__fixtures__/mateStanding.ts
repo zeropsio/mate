@@ -4,7 +4,6 @@ import { navigationStandingLiteral, standingLiterals as hq } from "../standingLi
 
 export {
   overviewStandingLiterals,
-  runVersionLiterals,
   sitesCopyLiterals,
   sitesDraftLiterals,
   sitesStandingLiterals,

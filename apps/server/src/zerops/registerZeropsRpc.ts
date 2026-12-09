@@ -9,7 +9,6 @@
  * its stream and input RPC here when it lands.
  */
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import type * as Rpc from "effect/rpc/Rpc";
@@ -17,7 +16,7 @@ import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import type { RpcAdmit } from "../RpcUpdateAdmission.ts";
 import type { ZeropsSetup } from "./ZeropsSetup.ts";
-import type { ZeropsCli, ZeropsCliError } from "./ZeropsCli.ts";
+import type { ZeropsCli } from "./ZeropsCli.ts";
 import type { ZeropsMateUpdate } from "./ZeropsMateUpdate.ts";
 import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
 import * as ZeropsAgentLoginModule from "./ZeropsAgentLogin.ts";
@@ -35,12 +34,7 @@ import {
   ZeropsAgentLoginError,
   ZeropsGrantExtensionError,
   ZeropsMateUpdateError,
-  ZeropsRunVersionError,
-  type ZeropsRunVersionCheckInput,
-  type ZeropsRunVersionStartInput,
-  type ZeropsRunVersionStopInput,
   type ZeropsUserId,
-  type ZeropsVersionRun,
   zeropsUserIdOf,
 } from "@t3tools/contracts";
 import * as ZeropsDataConsoleModule from "./ZeropsDataConsole.ts";
@@ -70,9 +64,6 @@ type ZeropsRpcTag =
   | typeof WS_METHODS.subscribeZeropsMacStream
   | typeof WS_METHODS.zeropsMacInput
   | typeof WS_METHODS.zeropsMacForget
-  | typeof WS_METHODS.zeropsRunVersionCheck
-  | typeof WS_METHODS.zeropsRunVersionStart
-  | typeof WS_METHODS.zeropsRunVersionStop
   | typeof WS_METHODS.zeropsMateUpdate
   | typeof WS_METHODS.zeropsMateCheckUpdate
   | typeof WS_METHODS.zeropsExtendGrant
@@ -411,63 +402,6 @@ const runLoginRemove = (deps: LoginActionDeps, input: { readonly id: string }) =
     Effect.andThen(deps.zeropsSignOut.remove(input.id)),
   );
 
-/**
- * The RPC authorization middleware admits readers. A launch takes its person from their
- * session, and a stop checks that person against the run zcp published.
- */
-export const registerRunVersionRpc = (
-  cli: ZeropsCli["Service"]["runVersion"],
-  supported: ZeropsMateUpdate["Service"]["runVersionSupported"],
-  readRuns: Effect.Effect<ReadonlyArray<ZeropsVersionRun> | undefined>,
-  subject: SessionSubject,
-  admit: RpcAdmit,
-) => {
-  const person = zeropsUserIdOf(subject);
-  const capable = <A, E>(run: Effect.Effect<A, E>) =>
-    Effect.gen(function* () {
-      if (!(yield* supported))
-        return yield* new ZeropsRunVersionError({ message: "This Mate cannot run versions yet." });
-      return yield* run;
-    });
-  const lease = <A>(run: Effect.Effect<A, ZeropsCliError>) =>
-    run.pipe(Effect.mapError((error) => new ZeropsRunVersionError({ message: error.message })));
-  return {
-    [WS_METHODS.zeropsRunVersionCheck]: (input: ZeropsRunVersionCheckInput) =>
-      capable(lease(cli.check(input))),
-    [WS_METHODS.zeropsRunVersionStart]: (input: ZeropsRunVersionStartInput) =>
-      // A dropped reply does not cancel zcp's bounded launch or its update admission.
-      admit(
-        WS_METHODS.zeropsRunVersionStart,
-        person === undefined
-          ? Effect.fail(new ZeropsRunVersionError({ message: "A Zerops session is required." }))
-          : capable(lease(cli.start({ ...input, person }))),
-      ).pipe(Effect.forkDetach, Effect.flatMap(Fiber.join)),
-    [WS_METHODS.zeropsRunVersionStop]: (input: ZeropsRunVersionStopInput) =>
-      admit(
-        WS_METHODS.zeropsRunVersionStop,
-        capable(
-          Effect.gen(function* () {
-            const runs = yield* readRuns;
-            if (runs === undefined)
-              return yield* new ZeropsRunVersionError({
-                message: "This Mate could not read its version runs.",
-              });
-            const run = runs.find(({ id }) => id === input.run);
-            if (run === undefined) return null;
-            if (run.person !== person) {
-              return yield* new EnvironmentAuthorizationError({
-                message: "Only the person who started this version can stop it.",
-                requiredScope: AuthExecOperateScope,
-              });
-            }
-            return yield* lease(cli.stop(input));
-          }),
-        ),
-        true,
-      ),
-  };
-};
-
 /** Registers the Zerops feed RPCs. Called once from `ws.ts`. */
 export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandlers => {
   const {
@@ -486,13 +420,6 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
   } = deps;
 
   return {
-    ...registerRunVersionRpc(
-      deps.zeropsCli.runVersion,
-      deps.zeropsMateUpdate.runVersionSupported,
-      Effect.map(deps.zeropsSetup?.status ?? Effect.undefined, (status) => status?.runs),
-      subject,
-      admit,
-    ),
     [WS_METHODS.zeropsStandUpRetry]: () => {
       // The record names its asker as HQ does, by Zerops user id; a session that carries none
       // (a non-Zerops session) has no setup of its own to start again.

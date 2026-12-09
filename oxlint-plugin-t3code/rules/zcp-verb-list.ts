@@ -11,7 +11,6 @@
 // - `lease task` (ZeropsCli.ts: tells zcp the task of a particular lease holding);
 // - `lease release` (ZeropsCli.ts: a removed writer or archived conversation
 //   gives its workspace back; zcp refuses while work is unsaved);
-// - `lease run-check`, `lease run`, `lease run-stop` (ZeropsCli.ts, spec §2.8);
 // - `studio console serve` (ZeropsDataConsole.ts, the Data Console engine host);
 // - `git <host> ls-remote` (ZeropsGitRemoteProbe.ts: a checkout's remote health);
 // - `git <alias> fetch origin refs/heads/<branch>`, `git <alias> fetch origin --stdin` and
@@ -38,9 +37,6 @@ const ALLOWED_ARGV = [
   "lease acquire",
   "lease task",
   "lease release",
-  "lease run-check",
-  "lease run",
-  "lease run-stop",
   "version",
   "where",
   "inventory",
