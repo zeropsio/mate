@@ -45,7 +45,9 @@ that repository, or from GitHub.
 - **One derivation per verdict.** A domain answer (an owner, a role, an access decision, the state
   of a change) is computed in one place; consumers read that answer and never recompute it. Its
   owner is the one function that answers it from the object's key and reads its own inputs; a
-  formula that a caller feeds with inputs the caller picked is not an owner.
+  formula that a caller feeds with inputs the caller picked is not an owner. Every fact a screen
+  shows has such an owner; every surface reads it, and a check refuses a second derivation
+  (d_5b9a9a4c).
 - **One responsibility, nothing beyond it.** A function, action or component answers for what it
   does and for nothing outside it. What another part's action or a person's own choice leads to (a
   reload, a deploy, a restart, a press) is never prepared for, guarded against or recovered from in
@@ -75,7 +77,13 @@ that repository, or from GitHub.
 ## 3. The change itself
 
 - **Root cause first.** Name the cause, the invariant it broke and the single place that owns the
-  fix; repair that owner and remove the patches callers grew around it.
+  fix; repair that owner and remove the patches callers grew around it. A UI defect is traced to
+  the model or owner that let it happen and fixed there, never patched where it shows
+  (d_5c7dbfb8).
+- **A load, data or speed problem starts from need.** Ask which data exists for which need and
+  why each step exists, delete the data and steps no need reads, and fix the cost where it
+  arises. Spreading, batching or caching on top is no fix; a resend or diff mechanism exists only
+  where data must live on both sides (d_3c67bc97, d_b94428da).
 - **A design that cannot work by its nature stops.** When a source or credential the behaviour
   needs does not exist, say so and let a maintainer choose: provide what is missing, solve it
   another way, or drop the case. Never ship a mechanism that is right only sometimes.
@@ -90,7 +98,9 @@ that repository, or from GitHub.
 - **The smallest thing that is correct.** Solve the problem at its source and simplify on existing
   foundations. Add a mechanism (abstraction, flag, cache, timer, retry layer) only for a current,
   concrete constraint and name it in one line of the commit message. Remove shallow wrappers
-  that add caller knowledge.
+  that add caller knowledge. A fix uses the events and parts that already exist; a new part (a
+  route, secret, trigger or deploy change) names its consequences and waits for a maintainer's
+  yes (d_52e78132).
 - **Delete, don't disable.** No commented-out code, no "just in case" flag, no shim. Stale code,
   docs and rules are deleted, never shortened, marked superseded or kept for reference: history is
   git.
@@ -120,7 +130,9 @@ become a test, where it lives and how it is witnessed and removed is the same ev
 [testing rules](testing-rules.md), read before adding, changing, removing or running a test.
 Every test, end-to-end journeys included, is fast and earns its place by catching a break of our
 own code, never the behaviour of a technology we use; the suites together form one pipeline in which
-each break is caught once, at the cheapest level that can see it.
+each break is caught once, at the cheapest level that can see it. Catching breaks never slows the
+pipeline: unit cases on recorded real facts, run in milliseconds, hold a change; live journeys run
+after a release and hold nothing; no new blocking suite is added (d_49d930af).
 
 ## 5. Verify and deliver
 
@@ -150,6 +162,8 @@ each break is caught once, at the cheapest level that can see it.
 - **Knowledge has one home.** Each `AGENTS.md` is the repository's one map of homes. State each
   fact once in the fewest words that make it clear. Update its home in the same commit, with
   reasons and reversals in the commit message.
+- **Repository instructions state procedures:** how to run, test, land and release. No warnings,
+  retries or hand-holding prose (d_fea184d9).
 - **A line is written outside code only when code and tests cannot say it and a named reader acts
   on it:** a contract between separately released parts; which system owns a fact or a decision,
   and why; a trust boundary; a term; a fact about a platform we do not own; steps a person
