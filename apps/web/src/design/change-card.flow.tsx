@@ -63,6 +63,7 @@ function ChangeCardView({
       number={unsaved ? undefined : NUMBER}
       onClose={nothing}
       onCopyLink={nothing}
+      onLatest={nothing}
       onMinimised={nothing}
       onOpen={nothing}
       onPress={nothing}

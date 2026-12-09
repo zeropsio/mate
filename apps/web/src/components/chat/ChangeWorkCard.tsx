@@ -27,8 +27,9 @@ import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
 import { changeUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
-import { useContext, useMemo, useState } from "react";
+import { use, useContext, useMemo, useState } from "react";
 
+import { JumpToLatestContext } from "./jumpToLatest";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useHqAddress } from "../../zerops/projectFlows";
@@ -412,11 +413,13 @@ function SettledChatChangeCard({
   const openReview = useOpenReview();
   const target = targetOf(change);
   const facts = useChangeCardFacts(change);
+  const jumpToLatest = use(JumpToLatestContext) ?? undefined;
   return (
     <ChangeCard
       facts={facts}
       minimised={minimised}
       number={change.link.number}
+      onLatest={jumpToLatest}
       onMinimised={onMinimised}
       onOpen={() => openReview(target)}
       onPress={() => openReview(target)}
@@ -461,11 +464,13 @@ function PressingChatChangeCard({
   });
   const process = useMemo(() => mergePressed(card.process, pressing), [card.process, pressing]);
   const facts = useChangeCardFacts(change);
+  const jumpToLatest = use(JumpToLatestContext) ?? undefined;
   return (
     <ChangeCard
       facts={facts}
       minimised={minimised}
       number={link.number}
+      onLatest={jumpToLatest}
       onClose={mayDrop ? () => openReview(target, { confirmDrop: true }) : undefined}
       onCopyLink={() =>
         copyToClipboard(changeUrl(hqAddress, link.appId, link.repo, link.number), undefined)
