@@ -536,7 +536,8 @@ shows the change the moment it lands.
   seen from the Mates: under each Mate its open Drafts (number, title, where each stands, its
   address) and its Preview with what it runs, then each Stage and the Production with its state in
   words and its own addresses, or the one action that adds a missing one. Places manages addresses
-  (domains, records, ports) and opens none that works; a change opens its Draft's site, and its
+  (domains, records, ports); its version row opens its version as every address opens
+  (`AddressLink`'s two presses); a change opens its Draft's site, and its
   Live step the Production. Every address is one element (`AddressLink`): its host in link ink
   opens it beside the conversation in the Mate browser, its one quiet ↗ in a new window.
 - **The Board** keeps its waiting box, draws no beads and no Mates lane, and its strip puts the

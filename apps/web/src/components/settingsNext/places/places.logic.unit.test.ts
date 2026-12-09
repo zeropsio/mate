@@ -113,8 +113,8 @@ it("SNL30: Add a Stage asks for that project's Stage sheet over Places, and Plac
   }
 });
 
-// witness: apps/web/src/components/settingsNext/places/PlacesView.tsx | onClick={() => openBrowserOverApp(groupId, site)} → onClick={() => openBrowserOverApp(groupId)}
-it("SNL7: A Stage's version opens that Stage in the browser over the app, in this window.", async () => {
+// witness: apps/web/src/components/settingsNext/places/PlacesView.tsx | address={{ url: site, groupId, mateProjectId: undefined }} → address={{ url: groupId, groupId, mateProjectId: undefined }}
+it("SNL7: A Stage's version offers its address as every address: its host opens it in the Mate browser, its ↗ in a new window.", async () => {
   const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
     configurable: true,
@@ -124,10 +124,13 @@ it("SNL7: A Stage's version opens that Stage in the browser over the app, in thi
   const root = createRoot(container);
   try {
     await act(() => root.render(stateElement(places, "harbor-failing")));
-    const version = container.querySelector<HTMLButtonElement>(
-      '[data-settings-place="stage"] button[data-settings-place-standing]',
+    const address = container.querySelector(
+      '[data-settings-place="stage"] [data-settings-place-address]',
     );
-    await act(() => version?.click());
+    expect(address?.querySelector("a")?.getAttribute("href")).toBe(
+      "https://web-harbor-stage.zerops.app",
+    );
+    await act(() => address?.querySelector("button")?.click());
     expect(useBrowserOverApp.getState().shown).toEqual({
       groupId: "places-example",
       url: "https://web-harbor-stage.zerops.app",

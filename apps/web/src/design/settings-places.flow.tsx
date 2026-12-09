@@ -23,6 +23,7 @@ import { ServicesByPlaceView } from "~/components/settingsNext/places/ServicesBy
 import { Button } from "~/components/ui/button";
 import { Page } from "~/components/ui/page";
 
+import { organizationEvidence } from "./add-mate.fixtures";
 import { defineFlow } from "./mount";
 import states from "./settings-places.states";
 
@@ -713,6 +714,84 @@ function PlacesFixture(props: ComponentProps<typeof PlacesView>) {
   );
 }
 
+const PLACES = {
+  wizzard,
+  "wizzard-vault-reading": {
+    ...wizzard,
+    information: (props) => (
+      <WeatherInformation {...props} vault={{ kind: "pending", line: "Reading values", link }} />
+    ),
+  },
+  "wizzard-vault-failed": {
+    ...wizzard,
+    information: (props) => (
+      <WeatherInformation {...props} vault={{ kind: "read", line: "Couldn't read values", link }} />
+    ),
+  },
+  "harbor-failing": harbor,
+  "dev-mates": { ...wizzard, mates: devMates },
+  fresh: {
+    ...example,
+    places: [empty],
+    stageSetup,
+    actions: () => ({
+      control: (
+        <Button size="sm" variant="secondary">
+          Put it live…
+        </Button>
+      ),
+    }),
+  },
+  "harbor-dns": { ...harbor, place: failed.id },
+  "harbor-no-billing": {
+    ...harbor,
+    spend: undefined,
+    information: (props) => <HarborInformation {...props} billing={false} />,
+  },
+  "harbor-read-only": {
+    ...harbor,
+    fixer: undefined,
+    information: (props) => <HarborInformation {...props} reader />,
+    stageSetup: undefined,
+  },
+  "git-stage": {
+    ...example,
+    places: [gitStage, production],
+    information: (props) =>
+      props.place.git === undefined ? (
+        <WeatherInformation {...props} />
+      ) : (
+        <PlaceInformationRows {...props} readers={weatherReaders} />
+      ),
+  },
+  "git-stage-repositories": {
+    ...example,
+    places: [gitStageRepositories, production],
+    information: (props) =>
+      props.place.git === undefined ? (
+        <WeatherInformation {...props} />
+      ) : (
+        <PlaceInformationRows {...props} readers={weatherRepositoriesReaders} />
+      ),
+  },
+  reading: {
+    ...example,
+    read: "reading",
+    places: [],
+  },
+  outside: { ...example, places: [outside] },
+  withheld: { ...example, places: [withheld], information: () => null },
+  unfinished: { ...example, places: [unfinished] },
+  unavailable: { ...example, read: "unavailable", places: [] },
+} satisfies Record<(typeof states.states)[number]["id"], ComponentProps<typeof PlacesView>>;
+
+/** Each state as its Owner reads it: an address opens through the viewer's session. */
+const viewed = (props: ComponentProps<typeof PlacesView>) => ({
+  kind: "evidence" as const,
+  props,
+  evidence: organizationEvidence,
+});
+
 export default defineFlow<
   (typeof states.states)[number],
   ComponentProps<typeof PlacesView>,
@@ -720,77 +799,7 @@ export default defineFlow<
 >(states, {
   view: PlacesFixture,
   frame: "page",
-  states: {
-    wizzard,
-    "wizzard-vault-reading": {
-      ...wizzard,
-      information: (props) => (
-        <WeatherInformation {...props} vault={{ kind: "pending", line: "Reading values", link }} />
-      ),
-    },
-    "wizzard-vault-failed": {
-      ...wizzard,
-      information: (props) => (
-        <WeatherInformation
-          {...props}
-          vault={{ kind: "read", line: "Couldn't read values", link }}
-        />
-      ),
-    },
-    "harbor-failing": harbor,
-    "dev-mates": { ...wizzard, mates: devMates },
-    fresh: {
-      ...example,
-      places: [empty],
-      stageSetup,
-      actions: () => ({
-        control: (
-          <Button size="sm" variant="secondary">
-            Put it live…
-          </Button>
-        ),
-      }),
-    },
-    "harbor-dns": { ...harbor, place: failed.id },
-    "harbor-no-billing": {
-      ...harbor,
-      spend: undefined,
-      information: (props) => <HarborInformation {...props} billing={false} />,
-    },
-    "harbor-read-only": {
-      ...harbor,
-      fixer: undefined,
-      information: (props) => <HarborInformation {...props} reader />,
-      stageSetup: undefined,
-    },
-    "git-stage": {
-      ...example,
-      places: [gitStage, production],
-      information: (props) =>
-        props.place.git === undefined ? (
-          <WeatherInformation {...props} />
-        ) : (
-          <PlaceInformationRows {...props} readers={weatherReaders} />
-        ),
-    },
-    "git-stage-repositories": {
-      ...example,
-      places: [gitStageRepositories, production],
-      information: (props) =>
-        props.place.git === undefined ? (
-          <WeatherInformation {...props} />
-        ) : (
-          <PlaceInformationRows {...props} readers={weatherRepositoriesReaders} />
-        ),
-    },
-    reading: {
-      ...example,
-      read: "reading",
-      places: [],
-    },
-    outside: { ...example, places: [outside] },
-    withheld: { ...example, places: [withheld], information: () => null },
-    unfinished: { ...example, places: [unfinished] },
-    unavailable: { ...example, read: "unavailable", places: [] },
-  },
+  states: Object.fromEntries(
+    Object.entries(PLACES).map(([id, props]) => [id, viewed(props)]),
+  ) as Record<keyof typeof PLACES, ReturnType<typeof viewed>>,
 });

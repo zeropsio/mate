@@ -3,7 +3,7 @@ next: SNL32
 - SNL1 — Settings renders Production and Stage standing in the place owner's words.
 - SNL2 — Places offers Stage setup only to people who can change the project structure.
 - SNL3 — A Git Stage opens its confirmed destination branch from its standing row.
-- SNL7 — A Stage's version opens that Stage in the browser over the app, in this window.
+- SNL7 — A Stage's version offers its address as every address: its host opens it in the Mate browser, its ↗ in a new window.
 - SNL9 — A place's band names its first address only while it needs the person: a working one is the Overview's to open, and one whose service does not answer stays named with no site to open; breaks: Places repeats the Overview's working address, or opens a stopped service's site
 - SNL8 — A pending domain opens its records on the place's Addresses page, while a live domain is a working address its band leaves to the Overview.
 - SNL10 — A place's first address puts its own domains first, and its band counts every address its Addresses page holds.

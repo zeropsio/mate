@@ -2,7 +2,7 @@ import type { PlaceTotals } from "@t3tools/client-runtime/data";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { PHASE_WORDS, PLACE_STOP, PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { formatCents, formatUsd } from "@t3tools/shared/usageFormat";
-import { ArrowUpRightIcon, GlobeIcon } from "lucide-react";
+import { ArrowUpRightIcon } from "lucide-react";
 import { Fragment, useCallback, type ComponentType, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
@@ -13,8 +13,8 @@ import { Row } from "~/components/ui/row";
 import { Section, SectionHeader } from "~/components/ui/section";
 import { StopGlyph } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
+import { AddressLink } from "~/components/zerops/addresses/AddressLink";
 import type { FixProblem } from "~/zerops/fixRequest";
-import { openBrowserOverApp } from "~/zerops/browserOverApp";
 
 import { SettingsPlatformLink } from "../SettingsPlatformLink";
 import type { PlaceInformationProps } from "./PlaceInformation";
@@ -285,19 +285,19 @@ function PlaceStandingRow({
   const branch = control == null && site === undefined ? delivery?.href : undefined;
   if (branch !== undefined) return <Row {...shared} externalHref={branch} />;
   if (site !== undefined)
-    // Its version in the browser over Settings, in this window.
+    // Its version's address opens as every address does: beside, or in a new window.
     return (
       <Row
         {...shared}
-        meta={
-          <span className="flex items-center gap-3">
-            {row.since}
-            <GlobeIcon aria-hidden="true" className="size-4" />
-          </span>
+        control={
+          <AddressLink
+            address={{ url: site, groupId, mateProjectId: undefined }}
+            data-settings-place-address=""
+            host={new URL(site).host}
+          />
         }
-        onClick={() => openBrowserOverApp(groupId, site)}
-        pressable
-        render={<button type="button" />}
+        controlStays
+        meta={row.since}
       />
     );
   return <Row {...shared} control={control} controlStays meta={row.since} />;
