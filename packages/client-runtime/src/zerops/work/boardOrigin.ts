@@ -58,7 +58,8 @@ export function originOf(task: HqAppTask, context: BoardNames): BoardOrigin {
     const author = source !== undefined && "author" in source ? source.author : null;
     return {
       kind: source?.kind ?? null,
-      words: task.label,
+      // An issue is said short on its row, with GitHub's mark; its repository is said in full.
+      words: source?.kind === "github-issue" ? `issue #${String(source.number)}` : task.label,
       putBy: null,
       putter: null,
       chat: null,

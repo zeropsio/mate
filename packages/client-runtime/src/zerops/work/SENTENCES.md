@@ -1,4 +1,4 @@
-next: WSA194
+next: WSA195
 
 - WSA144 — A work's sheet offers its Description once, as its own section: the steps it stands, drawn from the card's, carry no Description press, and every other press stays; breaks: the sheet shows a Description link a few lines above its Description section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
@@ -134,3 +134,4 @@ next: WSA194
 - WSA191 — A task whose run failed says Failed and why in the failure's ink, also where it made a Draft; breaks: a run that ended in failure reads as its Draft at work, or as waiting on the reader
 - WSA192 — Where HQ records nothing some Production part runs, the gate says a release takes all of main and that Mate can't tell which of the merged changes Production already has, still with its Release press; where Production is hidden from the reader it says so with no press; breaks: an unknown Production reads as a plain release of the merged changes, or a reader who cannot see Production is told what it runs
 - WSA193 — For a day after Production's latest release landed, with nothing new to release, the gate names that release as live with the changes it took; after that it says what Production runs and that nothing is new; breaks: a release from weeks ago reads as just released
+- WSA194 — A task from a GitHub issue says it short on its row, issue and number, and its repository with who opened it in full; breaks: every issue row repeats the repository's whole name and the issue's number drowns in it
