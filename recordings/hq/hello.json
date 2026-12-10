@@ -1,0 +1,22 @@
+{
+  "$provenance": {
+    "producer": "mate",
+    "target": "This build's own link and overview feed, run in process on the test's clock.",
+    "capture": "The link's first frame, its hello, once its socket opened.",
+    "command": "cd apps/server && vp test run src/zerops/hqLink/hqLink.unit.test.ts -t 'recordings HQ decodes' -u",
+    "steps": [
+      "The case builds the overview with mateOverviewFeed over sources wired as on Zerops: every capability the link layer sets, the previews and change-numbering protocols of a zcp listing every capability it has, one stand-in provider, a signed-in login, a working chat, an engine conversation and an applied crew.",
+      "It dials makeZeropsHqLink against a socket that keeps each frame the link sends, as JSON, and admits the link with HQ's welcome and an empty acked.",
+      "Written with -u; a run without it fails while a frame differs from its recording."
+    ]
+  },
+  "frame": {
+    "type": "hello",
+    "key": "zk-1",
+    "serviceId": "svc-mate",
+    "origin": "https://mate-1234.prg1.zerops.app",
+    "run": "3f9b2c1e-7a4d-4e8f-9b6a-2d1c0e5f4a3b",
+    "acked": {},
+    "heldSessionIds": []
+  }
+}

@@ -95,6 +95,11 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   repository” in `zeropsio/mate-hq:docs/architecture/testing.md` for how they are recorded.
   A recording that no longer decodes is recorded again there, never edited here. Copy a recording
   only in the card whose case reads it.
+- `recordings/hq/` holds the frames a Mate sends HQ (`hello.json`, `overview.json`), as this build's link
+  and overview feed send them for a Mate wired as on Zerops. Its one writer is the server's `hqLink` case that
+  holds them: `vp test run src/zerops/hqLink/hqLink.unit.test.ts -u` in `apps/server` writes them again after a
+  change of either frame, and any other run is red while a frame differs. `zeropsio/mate-hq` copies them byte for
+  byte at the z3 commit it pins and decodes them in its own T1.
 - Address units share `packages/client-runtime/src/zerops/__fixtures__/addressFacts.ts`. It keeps
   dated, anonymised reads of the Draft #10 supervisor, a classic dev service with two public ports,
   a pooled Draft, a Preview stage pair, and deployed Stage and Production services. It decodes the
