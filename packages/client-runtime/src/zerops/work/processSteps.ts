@@ -143,6 +143,8 @@ type WorkMoment =
       readonly checkFrom?: string | undefined;
       /** HQ checks it again because this repository's main moved under its check. */
       readonly mainMoved?: string | undefined;
+      /** HQ offers the reader Stop on its open build: the running check offers it, quiet. */
+      readonly mayStop?: true | undefined;
       readonly hold?: ProcessHold | undefined;
       /** Its check failed and its Mate pushes to it again. */
       readonly changing?: true | undefined;
@@ -837,7 +839,10 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
                 (work.check.some(({ state }) => state === "running") ? 1 : 0),
               total: work.check.length,
             },
-            presses: [{ act: "stop-check", label: stop.label, tip: stop.sentence, look: "quiet" }],
+            presses:
+              work.mayStop === true
+                ? [{ act: "stop-check", label: stop.label, tip: stop.sentence, look: "quiet" }]
+                : [],
           }),
           step("merge", "waiting", merge.label, { actor: personActor(work.owner, reader) }),
         ];

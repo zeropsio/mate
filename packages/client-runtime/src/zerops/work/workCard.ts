@@ -575,6 +575,8 @@ export interface WorkChangeFacts {
   readonly mayDrop?: boolean | undefined;
   /** HQ offers the reader Let it try again on it. */
   readonly mayTryAgain?: boolean | undefined;
+  /** HQ offers the reader Stop on its open build (`may`). */
+  readonly mayStop?: boolean | undefined;
   /** Its Mate is pushing to its Draft now, as HQ's step says (D1, D10). */
   readonly changing?: boolean | undefined;
   /** The Drafts HQ combined into it. */
@@ -626,6 +628,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
             accepted,
             check: change.check,
             ...runningCheck(record),
+            ...(change.mayStop === true ? { mayStop: true } : {}),
             ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
             ...(change.hold === undefined ? {} : { hold: change.hold }),
             ...(change.hold?.failed === true && change.changing === true ? { changing: true } : {}),
@@ -660,6 +663,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
           accepted: accepted ?? {},
           check: change.check,
           ...runningCheck(record),
+          ...(change.mayStop === true ? { mayStop: true } : {}),
           ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
         };
       return {
@@ -826,9 +830,14 @@ function previewRuns(change: WorkChangeRecord): boolean {
   return change.standing?.draft?.kind === "accepting" || state === "queued" || state === "building";
 }
 
-/** Its Preview check part by part (`partName`): each part's last step, done once its health check passed. */
+/**
+ * Its Preview check part by part (`partName`): each part's last step, done once its health check
+ * passed. A part runs only while its build is open: once the build ended, a step it left started
+ * reads done where the build passed and failed where it did not.
+ */
 export function previewCheck(build: HqChange["previewBuild"]): ReadonlyArray<ProcessCheckPart> {
   if (build === undefined) return [{ name: PLACE_WORDS.preview, state: "queued" }];
+  const open = build.state === "queued" || build.state === "building";
   const parts = new Map<string, ProcessCheckPart["state"]>();
   for (const step of build.steps ?? []) {
     if (parts.get(step.part) === "failed") continue;
@@ -836,9 +845,11 @@ export function previewCheck(build: HqChange["previewBuild"]): ReadonlyArray<Pro
       step.part,
       step.state === "failed"
         ? "failed"
-        : step.state === "passed" && (step.phase === "health" || build.state === "passed")
+        : (step.state === "passed" && step.phase === "health") || build.state === "passed"
           ? "done"
-          : "running",
+          : open
+            ? "running"
+            : "failed",
     );
   }
   if (parts.size > 0)

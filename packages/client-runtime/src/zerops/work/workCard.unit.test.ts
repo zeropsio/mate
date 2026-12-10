@@ -281,6 +281,73 @@ it("WSA204: An accepted change with no Preview build open and no Accept answer s
   ]).toEqual(["draft", "build:done", "accept:person"]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | const open = build.state === "queued" || build.state === "building"; → const open = true;
+it("WSA+1: A Preview build that ended runs none of its parts: a step it left started reads done where it passed and failed where it did not, so a stopped or timed-out Accept leaves no check running; breaks: a Draft accepted again and stopped reads Building the Preview, with a clock from its earlier Accept, and hides the Accept HQ offers", () => {
+  const build = (state: "building" | "stopped" | "unavailable" | "passed") =>
+    ({
+      id: "b",
+      repo: "shop",
+      number: 20,
+      head: "a".repeat(40),
+      origin: "accept",
+      at: "2026-12-07T09:42:58Z",
+      state,
+      steps: [{ part: "app", phase: "build", state: "started" }],
+    }) as const;
+  const at = (state: "building" | "stopped" | "unavailable" | "passed") => {
+    const previewBuild = build(state);
+    const check = previewCheck(previewBuild);
+    return [
+      check.map((part) => part.state).join(),
+      workMoment(
+        { mate: lark, owner: dana },
+        {
+          number: 20,
+          step: hq("making"),
+          record: {
+            acceptedVersion: { acceptedAt: "2026-12-01T09:00:00Z" },
+            standing: { draft: { kind: "ready" } },
+            previewBuild,
+          },
+          check,
+          merger: { kind: "person", person: dana },
+        },
+      )?.at,
+    ];
+  };
+  expect([at("building"), at("stopped"), at("unavailable"), at("passed")]).toEqual([
+    ["running", "checking"],
+    ["failed", "draft"],
+    ["failed", "draft"],
+    ["done", "draft"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |               work.mayStop === true →               work.mayStop !== false
+it("WSA+2: A running check offers Stop only to a reader HQ offers it to; breaks: a teammate who did not start the build reads Stop on the check, and pressing it does nothing", () => {
+  const stops = (mayStop: boolean) => {
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 23,
+        step: hq("checked"),
+        record: {
+          acceptedVersion: { acceptedAt: "2026-12-06T12:38:00Z" },
+          standing: { draft: { kind: "accepting" } },
+        },
+        check: [{ name: "Preview", state: "running" }],
+        merger: { kind: "person", person: dana },
+        mayStop,
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    return processSteps(process, reader(dana)).steps.some(
+      (item) => item.kind === "step" && item.presses.some((press) => press.act === "stop-check"),
+    );
+  };
+  expect([stops(true), stops(false)]).toEqual([true, false]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | : { ...record, liveStop: workLiveStop(record.stop === 4 ? "live" : undefined, task.reach) }; → : { ...record, liveStop: workLiveStop(undefined, undefined) };
 it("WSA161: A task's chapter heading has a Live stop wherever HQ says its work can reach Production, from its change once read and from its own record before, and keeps it at Live; breaks: an In progress task with no Draft yet draws 3 stops where its Board sheet draws 4, or a live task's heading drops the Live stop it stands at", () => {
   const record = (stop: 1 | 4) => ({ status: stop === 1 ? "working" : "live" }) as const;

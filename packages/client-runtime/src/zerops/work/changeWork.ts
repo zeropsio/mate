@@ -145,6 +145,7 @@ export function changeWorkProcess(
     ...(local.site === undefined ? {} : { site: local.site }),
     mayDrop: presses.includes("drop"),
     mayTryAgain: presses.includes("try-again"),
+    mayStop: presses.includes("stop"),
     // Its Mate pushes to its Draft, or a watcher sees it at work that is not ready yet; a failed
     // check's step outranks the push, which HQ's standing still says. Its Mate at work on it holds
     // it too, before any push: nobody accepts what is still being worked on.
