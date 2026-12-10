@@ -46,7 +46,6 @@ const groupFlow: GroupFlow = {
   creatingStages: [],
   production: { kind: "absent" },
   unreadStages: [],
-  nextStep: { kind: "none", text: "", verb: undefined, target: undefined },
 };
 const evidence = {
   environments: [
