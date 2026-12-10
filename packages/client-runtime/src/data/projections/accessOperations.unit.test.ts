@@ -99,8 +99,9 @@ it("PJ126: A person's running access change is shown until HQ ends it, one waiti
     mine: false,
   });
   // HQ's own frame of a change it has just accepted reads as running.
-  const frame = recorded("scope-values", "mate-hq/navigation.access-change.running");
-  const accepted = Schema.decodeUnknownSync(HqAccessOperation)(frame.values[0]?.value);
+  const frame = recorded("scope-reset", "mate-hq/navigation.access-change.running");
+  const sent = frame.values.find(({ key }) => key.startsWith("access:"));
+  const accepted = Schema.decodeUnknownSync(HqAccessOperation)(sent?.value);
   expect(accessOperationRows([accepted], "ada")[0]).toMatchObject({
     kind: "projects",
     state: "running",
