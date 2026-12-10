@@ -114,7 +114,13 @@ function stageLines(
   });
   const now = Date.parse("2026-01-20T08:15:00Z");
   const board = boardOf([stageTask], now, { released: () => "waiting" });
-  const { lanes } = boardLanes({ state: "known", board }, sections, new Set(), now, stages);
+  const { lanes } = boardLanes(
+    { state: "known", board },
+    { state: "known", sections: sections },
+    new Set(),
+    now,
+    stages,
+  );
   const items = lanes.find(({ id }) => id === "merged")?.items ?? [];
   // What each row says: on its line's hover, and in its one word.
   const lines = new Map<number, Pick<RowLook, "said" | "word">>(
@@ -197,7 +203,7 @@ function failedOnStage() {
   const now = Date.parse(change.updatedAt);
   const { lanes } = boardLanes(
     { state: "known", board: boardOf([], now, {}) },
-    sections,
+    { state: "known", sections: sections },
     new Set(),
     now,
     boardStagesOf([merged], {}, workRows),
@@ -427,7 +433,7 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
     },
   ];
   for (const { tasks, changes, lanes } of cases) {
-    const board = boardLanes(tasks, changes, new Set());
+    const board = boardLanes(tasks, { state: "known", sections: changes }, new Set());
     expect(board.lanes.map((lane) => [lane.id, lane.items.map(said), lane.placeholders])).toEqual(
       lanes,
     );
@@ -445,7 +451,11 @@ it("MN337: Drafts lead the progress lane and accepted changes lead the review la
     change: null,
   } as const;
   const board = boardOf([task], 0, {});
-  const { lanes } = boardLanes({ state: "known", board }, sections, new Set());
+  const { lanes } = boardLanes(
+    { state: "known", board },
+    { state: "known", sections: sections },
+    new Set(),
+  );
   expect(lanes.find(({ id }) => id === "progress")?.items.map(({ key }) => key)).toEqual([
     "#27",
     task.id,
@@ -525,13 +535,18 @@ it("MN299: The Board's open lanes hold only the open changes HQ's Work lists, so
   const board = { state: "known", board: boardOf([], 0, {}) } as const;
   expect(numbers(sections(false).inReview)).toEqual([change.number]);
   expect(sections(false).inProgress).toEqual([]);
-  expect(boardLanes(board, sections(false), new Set()).lanes.map(({ id }) => id)).toEqual([
-    "review",
-  ]);
   expect(
-    boardLanes(board, sections(true), new Set(), Date.parse(mergedAt)).lanes.map(
-      ({ id, items }) => [id, items.map(({ key }) => key)],
+    boardLanes(board, { state: "known", sections: sections(false) }, new Set()).lanes.map(
+      ({ id }) => id,
     ),
+  ).toEqual(["review"]);
+  expect(
+    boardLanes(
+      board,
+      { state: "known", sections: sections(true) },
+      new Set(),
+      Date.parse(mergedAt),
+    ).lanes.map(({ id, items }) => [id, items.map(({ key }) => key)]),
   ).toEqual([
     ["review", [`#${String(change.number)}`]],
     ["merged", ["#30"]],
@@ -586,7 +601,7 @@ it("MN574: A change dropped from chat stands in Stopped by when it was dropped, 
   );
   const lanes = boardLanes(
     { state: "known", board },
-    sections,
+    { state: "known", sections: sections },
     new Set(),
     Date.parse("2026-12-03T00:00:00Z"),
   ).lanes;
@@ -618,7 +633,14 @@ it("MN550: A change on Production with no release attribution is listed under Li
   const board = { state: "known", board: boardOf([], 0, {}) } as const;
   const versions = [{ tag: "v0.1.30" }, { tag: "v0.1.29" }];
   const liveLane = (tag: string | null) =>
-    boardLanes(board, sections, new Set(), Date.parse(mergedAt), undefined, livePick(versions, tag))
+    boardLanes(
+      board,
+      { state: "known", sections: sections },
+      new Set(),
+      Date.parse(mergedAt),
+      undefined,
+      livePick(versions, tag),
+    )
       .lanes.filter(({ id }) => id === "live")
       .map(({ items, note }) => ({ keys: items.map(({ key }) => key), note }));
   expect(liveLane(null)).toEqual([{ keys: ["#37", "#12"], note: undefined }]);
@@ -652,7 +674,14 @@ it("MN551: A live task whose change the Board does not list goes with the versio
   });
   const versions = [{ tag: "v0.4.2" }, { tag: "v0.4.1" }];
   const liveLane = (tag: string | null) =>
-    boardLanes(board, sections, new Set(), Date.parse(mergedAt), undefined, livePick(versions, tag))
+    boardLanes(
+      board,
+      { state: "known", sections: sections },
+      new Set(),
+      Date.parse(mergedAt),
+      undefined,
+      livePick(versions, tag),
+    )
       .lanes.filter(({ id }) => id === "live")
       .map(({ items, note }) => ({ keys: items.map(({ key }) => key), note }));
   expect(liveLane(null)).toEqual([{ keys: ["70", "69", "68"], note: undefined }]);
@@ -682,7 +711,7 @@ it("MN552: Each version Live offers counts the rows Live holds once it is picked
   const read = (tag: string | null) =>
     boardLanes(
       board,
-      sections,
+      { state: "known", sections: sections },
       new Set(),
       Date.parse(mergedAt),
       undefined,
@@ -699,7 +728,7 @@ it("MN552: Each version Live offers counts the rows Live holds once it is picked
   expect(held).toEqual({ "v0.1.31": 0, ...counts });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return read.state !== "reading" && sections !== "reading" && versions !== "reading"; → return read.state !== "reading" && sections !== "reading";
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const held = changeRead?.sections; → const held = changeRead?.state === "known" ? changeRead.sections : undefined;
 it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on its releases have all answered, no lane holds a row or a count: while the tasks read there is no lane at all, and once they are in each lane stands with its heading and as many placeholders as it would show from what is in hand; breaks: a reloaded Board says In progress 4, Merged 3, Live 16 for seconds, then jumps to other lanes and counts", () => {
   const sections = read(literals.legend);
   const mergedAt = "2026-12-01T10:00:00Z";
@@ -717,19 +746,8 @@ it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on
   ];
   const known = { state: "known", board: boardOf(tasks, Date.parse(mergedAt), {}) } as const;
   const reading = { state: "reading" } as const;
-  const lanes = (
-    tasksRead: BoardView["read"],
-    changes: Parameters<typeof boardLanes>[1],
-    version: Parameters<typeof boardLanes>[5],
-  ) => {
-    const board = boardLanes(
-      tasksRead,
-      changes,
-      new Set(),
-      Date.parse(mergedAt),
-      undefined,
-      version,
-    );
+  const lanes = (tasksRead: BoardView["read"], changes: Parameters<typeof boardLanes>[1]) => {
+    const board = boardLanes(tasksRead, changes, new Set(), Date.parse(mergedAt));
     return [
       board.known,
       board.lanes.map(({ id, count, items, placeholders }) => [
@@ -741,9 +759,10 @@ it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on
     ];
   };
   const reviewed = sections.inReview.length;
-  for (const changes of ["reading", sections] as const)
-    expect(lanes(reading, changes, "reading")).toEqual([false, []]);
-  expect(lanes(known, sections, "reading")).toEqual([
+  for (const changes of [reading, { state: "reading", sections }] as const)
+    expect(lanes(reading, changes)).toEqual([false, []]);
+  // HQ's word on its releases not yet in: the changes in hand stand as placeholders.
+  expect(lanes(known, { state: "reading", sections })).toEqual([
     false,
     [
       ["progress", null, 0, sections.inProgress.length + 1],
@@ -751,13 +770,76 @@ it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on
       ["done", null, 0, 5],
     ],
   ]);
-  expect(lanes(known, sections, undefined)).toEqual([
+  expect(lanes(known, { state: "known", sections })).toEqual([
     true,
     [
       ["progress", String(sections.inProgress.length + 1), sections.inProgress.length + 1, 0],
       ["review", String(reviewed), reviewed, 0],
       ["done", "7 this week", 5, 0],
     ],
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const known = read.state !== "reading" && changeRead?.state !== "reading"; → const known = read.state !== "reading";
+it("MN+1: How the Board stands, over each state of its tasks' read, its changes' read and HQ's word on its releases: lanes, their counts and placeholders, and what a Board with no lane says, as before its changes and releases shared one read; breaks: a Board whose changes or releases still read draws rows it takes back, or says it holds nothing", () => {
+  const sections = read(literals.legend);
+  const mergedAt = "2026-12-01T10:00:00Z";
+  const tasks = ["a", "b", "c"].map(
+    (id) =>
+      ({
+        ...boardStageEvidence.stageTask,
+        id,
+        state: "done",
+        endedAt: mergedAt,
+        change: null,
+      }) as const,
+  );
+  const reads: Record<string, BoardView["read"]> = {
+    reading: { state: "reading" },
+    known: { state: "known", board: boardOf(tasks, Date.parse(mergedAt), {}) },
+    failed: { state: "failed", words: "Couldn't read its tasks." },
+    none: { state: "none" },
+  };
+  const table = Object.entries(reads).flatMap(([tasksRead, taskRead]) =>
+    (["reading", "known"] as const).flatMap((changesRead) =>
+      (["reading", "known"] as const).map((versionsRead) => {
+        // The changes' read stands reading while either the changes or HQ's word on the
+        // application reads, with the changes in hand where they are.
+        const changes: Parameters<typeof boardLanes>[1] =
+          changesRead === "reading"
+            ? { state: "reading" }
+            : versionsRead === "reading"
+              ? { state: "reading", sections }
+              : { state: "known", sections };
+        const board = boardLanes(taskRead, changes, new Set(), Date.parse(mergedAt));
+        return [
+          `${tasksRead} ${changesRead} ${versionsRead}`,
+          board.known,
+          board.empty,
+          board.lanes.map(({ id, count, items, placeholders }) =>
+            [id, count ?? null, items.length, placeholders].join(" "),
+          ),
+        ];
+      }),
+    ),
+  );
+  expect(table).toEqual([
+    ["reading reading reading", false, "reading", []],
+    ["reading reading known", false, "reading", []],
+    ["reading known reading", false, "reading", []],
+    ["reading known known", false, "reading", []],
+    ["known reading reading", false, "reading", ["done  0 3"]],
+    ["known reading known", false, "reading", ["done  0 3"]],
+    ["known known reading", false, "reading", ["progress  0 1", "review  0 3", "done  0 3"]],
+    ["known known known", true, "none", ["progress 1 1 0", "review 3 3 0", "done 3 3 0"]],
+    ["failed reading reading", false, "failed", []],
+    ["failed reading known", false, "failed", []],
+    ["failed known reading", false, "failed", ["progress  0 1", "review  0 3"]],
+    ["failed known known", true, "failed", ["progress 1 1 0", "review 3 3 0"]],
+    ["none reading reading", false, "withheld", []],
+    ["none reading known", false, "withheld", []],
+    ["none known reading", false, "withheld", ["progress  0 1", "review  0 3"]],
+    ["none known known", true, "withheld", ["progress 1 1 0", "review 3 3 0"]],
   ]);
 });
 
@@ -908,7 +990,9 @@ it("MN570: Where every row of a lane that waits on the reader waits for the one 
       reader: { userId: "dana", person: () => undefined, clock: (at) => at },
     });
     const board = { state: "known", board: boardOf([], 0, {}) } as const;
-    const review = boardLanes(board, sections, new Set()).lanes.find(({ id }) => id === "review");
+    const review = boardLanes(board, { state: "known", sections: sections }, new Set()).lanes.find(
+      ({ id }) => id === "review",
+    );
     return {
       hold: review?.hold === undefined ? null : review.hold.repo,
       words: (review?.items ?? []).map((item) =>

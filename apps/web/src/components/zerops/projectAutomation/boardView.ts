@@ -94,11 +94,10 @@ export interface BoardView {
    * The versions Live offers to pick, newest first (`liveVersions`); Live holds what HQ says the
    * picked one brought live, and every live change while none is picked. Absent: no release is
    * known, or the view offers none (the
-   * project page's short Board), and Live holds the week's like Merged. `"reading"`: HQ has not
-   * said the application yet, so neither what production runs, what goes next, nor where its work
-   * ends is known, and the Board stands read only once it has (`boardRead`).
+   * project page's short Board), and Live holds the week's like Merged. Until HQ has said the
+   * application, the changes' read (`BoardChangesView.read`) stands reading.
    */
-  readonly versions?: ReadonlyArray<LiveVersion> | "reading" | undefined;
+  readonly versions?: ReadonlyArray<LiveVersion> | undefined;
 }
 
 /** What an Owner or Admin does with the sources, on the Board's page. */
@@ -117,8 +116,15 @@ export interface SourceControls {
  * face) and the way into a change's review.
  */
 export interface BoardChangesView {
-  /** `"reading"` until HQ said the application's changes and the Work they stand in. */
-  readonly sections: BoardChangeOverview | "reading";
+  /**
+   * How the changes' read stands, in the Board's own spelling (`BoardView.read`): `reading`
+   * until HQ said the application's changes, the Work they stand in and the application itself
+   * (what production runs and where its work ends), with the changes in hand where they are;
+   * `known` once all have answered.
+   */
+  readonly read:
+    | { readonly state: "reading"; readonly sections?: BoardChangeOverview | undefined }
+    | { readonly state: "known"; readonly sections: BoardChangeOverview };
   readonly stages?: BoardStages;
   /** HQ's words where the changes could not be read. */
   readonly failure?: string | undefined;

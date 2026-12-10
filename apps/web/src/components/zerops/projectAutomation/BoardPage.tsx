@@ -41,7 +41,7 @@ import { sourcesToggle, type SourcesAt } from "./boardSearch";
 import { useWorkSheetWide, WorkSheetCard, type ReviewWide } from "../review/WorkSheet";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
 import { boardRows, TaskWorkSheet, type BoardChangeRef, type ChangeSheet } from "./TaskSheet";
-import { boardRead, taskSheetChange } from "./taskBoard.logic";
+import { taskSheetChange } from "./taskBoard.logic";
 import { useAppChanges } from "./useAppChanges";
 import { useProjectName } from "~/zerops/projectDoor";
 
@@ -93,7 +93,10 @@ export function BoardPage({
   const detail = useHqAppDetail(groupId);
   const openReview = useOpenReview();
   const navigate = useNavigate();
-  const { sections, stages, mateOf } = useAppChanges(groupId, detail, waits, board.faceOf);
+  const { read, stages, mateOf } = useAppChanges(groupId, detail, waits, board.faceOf);
+  // Until HQ's navigation says the application, its releases and where its work ends are read, and
+  // the changes with them.
+  const navigationRead = flow !== undefined || groupsRead;
   const picked = work === null ? null : workReference(work);
   // The picked work's sheet, over the page: each work opens at the right edge.
   const wide = useWorkSheetWide(work);
@@ -115,15 +118,13 @@ export function BoardPage({
       onWork(made === undefined ? taskWorkKey(id) : changeWorkKey(made.number));
     },
     ...(release.offered || release.releasing || release.reason !== undefined ? { release } : {}),
-    // Until HQ's navigation says the application, its releases and where its work ends are read.
-    ...(flow === undefined && !groupsRead
-      ? { versions: "reading" as const }
-      : versions === undefined || versions.length === 0
-        ? {}
-        : { versions }),
+    ...(!navigationRead || versions === undefined || versions.length === 0 ? {} : { versions }),
   };
   const changes: BoardChangesView = {
-    sections,
+    read:
+      navigationRead || read.state === "reading"
+        ? read
+        : { state: "reading", sections: read.sections },
     stages,
     failure:
       flow?.changesFailure ?? detail.failure?.message ?? unreadChangesWords(detail.unreadChanges),
@@ -151,7 +152,8 @@ export function BoardPage({
           // once, never taken back. Where no automated Mate works the Board, nothing stands there,
           // read or not.
           poolKnown && pool.length === 0 ? undefined : !poolKnown ||
-            !boardRead(view.read, sections, view.versions) ? (
+            view.read.state === "reading" ||
+            changes.read.state === "reading" ? (
             <PoolLineHeld />
           ) : (
             <PoolLine board={view} onOpenMate={onOpenMate} pool={pool} />
