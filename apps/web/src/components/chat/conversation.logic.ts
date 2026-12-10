@@ -15,7 +15,6 @@
 import { type VaultAsk, vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import {
   AGENT_SWITCHED_KIND,
-  projectLimitEntry,
   projectLimitHistory,
   type HistoricalLimit,
   type EngineRunCard,
@@ -299,16 +298,8 @@ export interface TurnSpan {
   readonly key: string;
   /** Null only between a send and the server creating the turn. */
   readonly turnId: TurnId | null;
-  /**
-   * Every turn of the run, in order: the one the person's message started,
-   * then the ones nobody wrote to start — its helpers' results woke the
-   * Mate, and it went on (run 11).
-   */
+  /** Its card's turn, the engine's: none between a send and its run's record. */
   readonly turnIds: ReadonlyArray<TurnId>;
-  /** Where each turn nobody wrote to start joined the run: its first entry's index. */
-  readonly wakes: ReadonlyArray<number>;
-  /** The helpers its turns launched, by task id: what it waits on, and what wakes it. */
-  readonly helpers: ReadonlyArray<string>;
   readonly opener: MessageEntry | null;
   readonly openerIndex: number | null;
   /** Timeline indexes of the turn's own entries, in order. */
@@ -343,54 +334,13 @@ function entryTurnId(entry: TimelineEntry, calls: ReadonlyMap<string, TurnId>): 
 }
 
 /**
- * The helpers an entry is the launch or the report of, by task id: a launch
- * gathers the helpers it started; a helper's own task names its role, where
- * a shell's or a watch's names none.
+ * The conversation's turns: one for each card the engine drew its runs on, and its own for a turn
+ * the entries name that no card holds. A card's opener is the message its first run took up
+ * (`openerMessageId`), else the person's message filed under it; its entries are those its runs
+ * hold. Nothing is read off a clock: a card the page holds nothing of yet stands after the card
+ * before it in its runs' order, and the person's message sent before any record names its run
+ * opens the turn at work.
  */
-function helpersOf(entry: TimelineEntry): ReadonlyArray<string> {
-  if (entry.kind !== "work") return [];
-  const work = entry.entry;
-  if (work.agentSpawn !== undefined) return work.agentSpawn.agentTaskIds;
-  return work.agentRole !== undefined && work.taskId !== undefined ? [work.taskId] : [];
-}
-
-/** Whether a run's last word, a helper's report aside, is a usage limit refusing it. */
-function endsOnALimit(
-  entries: ReadonlyArray<TimelineEntry>,
-  indexes: ReadonlyArray<number>,
-): boolean {
-  const last = indexes
-    .map((index) => entries[index])
-    .findLast((entry) => entry !== undefined && !isTaskReport(entry));
-  if (last === undefined) return false;
-  return projectLimitEntry(last) !== null;
-}
-
-/**
- * How far apart two of the person's messages may stand and still be one
- * start: the later one sent into a run that has said nothing yet. A run says
- * something within seconds of beginning — its first thought — and the
- * composer holds a second message until the first one's run has begun, so a
- * message that waited longer than this for the next one had its own moment:
- * its run never came (a Stop before it began, a restart, a failed start), and
- * the run the next message starts is that message's alone (Juno, 2026-09-30:
- * the next day's run took the message before it for its opener, and its
- * clock read "Thinking 17:42:08").
- */
-const ONE_START_MS = 60_000;
-
-/**
- * Whether the server said, outside any run, that the messages waiting for
- * one will get none: their start failed, or a Stop found nothing to stop.
- */
-function endsTheWait(entry: TimelineEntry): boolean {
-  return (
-    entry.kind === "work" &&
-    (entry.entry.sourceActivityKind === "provider.turn.start.failed" ||
-      entry.entry.sourceActivityKind === "provider.turn.interrupt.failed")
-  );
-}
-
 function deriveTurnSpans(input: {
   readonly timelineEntries: ReadonlyArray<TimelineEntry>;
   readonly terminalAssistantMessageIds: ReadonlySet<string>;
@@ -402,48 +352,19 @@ function deriveTurnSpans(input: {
     key: string;
     turnId: TurnId | null;
     turnIds: TurnId[];
-    wakes: number[];
-    helpers: string[];
     opener: MessageEntry | null;
     openerIndex: number | null;
     entryIndexes: number[];
     terminalEntry: MessageEntry | null;
   };
+  const entries = input.timelineEntries;
   const byTurnId = new Map<TurnId, MutableSpan>();
   const spans: MutableSpan[] = [];
-  // Messages no turn has claimed yet. The next new turn is opened by the
-  // first of the last of them sent one soon after another (`ONE_START_MS`);
-  // the later ones were sent into it before it produced anything, and one
-  // before a longer silence stands alone. An entry of an existing turn
-  // arriving after them makes them messages sent into that turn. Nothing
-  // reads which turn is the latest, so a turn keeps its opener once another
-  // starts.
-  let unclaimed: Array<{ entry: MessageEntry; index: number }> = [];
-  // A command the harness ran without a turn of its own (a `/compact`) still
-  // waits here when the person writes next: that message opens the next
-  // turn, never the command — the command stands alone before it.
-  const openerOf = (waiting: typeof unclaimed) => {
-    let first = waiting.length - 1;
-    while (
-      first > 0 &&
-      !(
-        (parseMs(waiting[first]!.entry.createdAt) ?? 0) -
-          (parseMs(waiting[first - 1]!.entry.createdAt) ?? 0) >
-        ONE_START_MS
-      )
-    ) {
-      first -= 1;
-    }
-    const start = waiting.slice(Math.max(first, 0));
-    return start.find(({ entry }) => !isCommandMessage(entry)) ?? start[0] ?? null;
-  };
   const open = (turnId: TurnId | null, opener: { entry: MessageEntry; index: number } | null) => {
     const span: MutableSpan = {
       key: opener ? `msg:${opener.entry.message.id}` : `turn:${turnId}`,
       turnId,
       turnIds: turnId === null ? [] : [turnId],
-      wakes: [],
-      helpers: [],
       opener: opener?.entry ?? null,
       openerIndex: opener?.index ?? null,
       entryIndexes: [],
@@ -453,117 +374,84 @@ function deriveTurnSpans(input: {
     if (turnId !== null) byTurnId.set(turnId, span);
     return span;
   };
-  /**
-   * A turn nobody wrote to start goes on with the run before it when that run
-   * launched helpers (run 11): their results woke the Mate, and the run is
-   * one card, not a card per wake — it waited open on them. Any other run's
-   * card settled with its answer, and a turn after it — what a background
-   * command's end woke, a `/compact`'s, a wake-up hours on — is a run of its
-   * own, never one that takes the settled card back (review of pass 42).
-   */
-  const wake = (turnId: TurnId, index: number | null): MutableSpan | null => {
-    const previous = spans.at(-1);
-    if (previous === undefined || previous.turnId === null || previous.helpers.length === 0) {
-      return null;
-    }
-    // A usage limit's own attempts and the server's resume after it are the
-    // pause's to tell, turn by turn.
-    if (endsOnALimit(input.timelineEntries, previous.entryIndexes)) return null;
-    previous.turnIds.push(turnId);
-    if (index !== null) previous.wakes.push(index);
-    // Its answer is the last turn's to give: words before the work it woke to
-    // were on the way.
-    previous.terminalEntry = null;
-    byTurnId.set(turnId, previous);
-    return previous;
+  // The person's messages by id, and the first filed under each turn.
+  const personAt = new Map<string, number>();
+  const filedAt = new Map<TurnId, number>();
+  for (const [index, entry] of entries.entries()) {
+    if (!isUserMessageEntry(entry)) continue;
+    personAt.set(String(entry.message.id), index);
+    const turnId = entry.message.turnId ?? null;
+    if (turnId !== null && !filedAt.has(turnId)) filedAt.set(turnId, index);
+  }
+  const personEntry = (index: number | undefined) => {
+    const entry = index === undefined ? undefined : entries[index];
+    return entry !== undefined && isUserMessageEntry(entry) ? { entry, index: index! } : null;
   };
-  const calls = callTurns(input.timelineEntries);
-  const cardByOpener = new Map(
-    Object.entries(input.runCards).flatMap(([id, card]) =>
-      card.openerMessageId === undefined ? [] : [[card.openerMessageId, TurnId.make(id)] as const],
-    ),
+  // The cards in their runs' order.
+  const cards = Object.entries(input.runCards).toSorted(
+    ([, left], [, right]) =>
+      (left.runs[0]?.ordinal ?? Number.POSITIVE_INFINITY) -
+      (right.runs[0]?.ordinal ?? Number.POSITIVE_INFINITY),
   );
-  for (const [index, entry] of input.timelineEntries.entries()) {
-    if (isUserMessageEntry(entry)) {
-      const turnId = entry.message.turnId ?? cardByOpener.get(entry.message.id) ?? null;
-      if (turnId != null && input.runCards[turnId] !== undefined) {
-        if (!byTurnId.has(turnId)) open(turnId, { entry, index });
-        continue;
-      }
-      unclaimed.push({ entry, index });
-      continue;
-    }
+  for (const [id, card] of cards) {
+    const turnId = TurnId.make(id);
+    const opener =
+      personEntry(
+        card.openerMessageId === undefined ? undefined : personAt.get(card.openerMessageId),
+      ) ?? personEntry(filedAt.get(turnId));
+    open(turnId, opener);
+  }
+  const calls = callTurns(entries);
+  for (const [index, entry] of entries.entries()) {
+    if (isUserMessageEntry(entry)) continue;
     const turnId = entryTurnId(entry, calls);
-    if (turnId === null) {
-      const messageId = entry.kind === "work" ? entry.entry.interruption?.messageId : undefined;
-      if (messageId !== undefined) {
-        const openerIndex = input.timelineEntries.findIndex(
-          (candidate) => isUserMessageEntry(candidate) && candidate.message.id === messageId,
-        );
-        const opener = input.timelineEntries[openerIndex];
-        if (opener !== undefined && isUserMessageEntry(opener)) {
-          const span = open(null, { entry: opener, index: openerIndex });
-          span.entryIndexes.push(index);
-          unclaimed = unclaimed.filter((candidate) => candidate.index > openerIndex);
-        }
-      }
-      if (endsTheWait(entry)) unclaimed = [];
-      continue;
-    }
-    // A completion filed under a later turn than its call began in is its
-    // call's, but says the later turn began: the person's messages waiting
-    // started it (review of pass 42: their message, taken for one sent into
-    // the run it interrupted, lost its own run).
-    const filedUnder = timelineEntryTurnId(entry);
-    if (
-      filedUnder !== null &&
-      filedUnder !== turnId &&
-      unclaimed.length > 0 &&
-      !byTurnId.has(filedUnder)
-    ) {
-      open(filedUnder, openerOf(unclaimed));
-      unclaimed = [];
-    }
-    let span = byTurnId.get(turnId);
-    if (span) {
-      unclaimed = [];
-    } else {
-      const opener = openerOf(unclaimed);
-      span = open(turnId, opener);
-      unclaimed = [];
-    }
+    if (turnId === null) continue;
+    const span = byTurnId.get(turnId) ?? open(turnId, personEntry(filedAt.get(turnId)));
     span.entryIndexes.push(index);
-    span.helpers.push(...helpersOf(entry));
     if (entry.kind === "message" && input.terminalAssistantMessageIds.has(entry.message.id)) {
       span.terminalEntry = entry;
     }
   }
-  // A card the page holds nothing of yet is a turn all the same, where its run began: a closed run
-  // whose lines page in as it opens (a wake that only ran commands) lost its card on a reload, and
-  // with it the word of what woke it (the run-card oracle, seed 42203311). A live one is the
-  // unsettled turn's, below.
-  const placed = new Map<MutableSpan, number>();
-  for (const [id, card] of Object.entries(input.runCards)) {
-    const turnId = TurnId.make(id);
-    const first = card.runs[0];
-    if (first === undefined || byTurnId.has(turnId) || turnId === input.unsettledTurnId) continue;
-    if (card.runs.some((run) => run.turnState === "running")) continue;
-    const startedMs = first.startedAt ?? first.queuedAt;
-    const after = input.timelineEntries.findIndex(
-      (entry) => (parseMs(entry.createdAt) ?? -Infinity) > startedMs,
-    );
-    placed.set(open(turnId, null), (after === -1 ? input.timelineEntries.length : after) - 0.5);
+  // A turn's opener stands before its work: a message its run took up after the run drew a line
+  // was sent into the run, and stands in it as such.
+  for (const span of spans) {
+    const first = span.entryIndexes[0];
+    if (span.openerIndex === null || first === undefined || first > span.openerIndex) continue;
+    span.opener = null;
+    span.openerIndex = null;
+    span.key = `turn:${span.turnId}`;
   }
+  // The person's messages after everything a turn holds, none filed under a turn: the first of
+  // them is the one the work now starting takes up, before any record names its run. One a turn's
+  // entry follows was sent into that turn.
+  const lastHeld = Math.max(
+    -1,
+    ...spans.flatMap((span) => [span.openerIndex ?? -1, ...span.entryIndexes]),
+  );
+  const waiting = [...personAt.values()]
+    .toSorted((left, right) => left - right)
+    .find(
+      (index) =>
+        index > lastHeld &&
+        !isCommandMessage(entries[index] as MessageEntry) &&
+        (entries[index] as MessageEntry).message.turnId == null,
+    );
   if (input.unsettledTurnId !== null) {
-    if (!byTurnId.has(input.unsettledTurnId)) {
-      const opener = openerOf(unclaimed);
-      // Woken, named, nothing of it yet: it takes the run on from the end.
-      if (opener !== null || wake(input.unsettledTurnId, input.timelineEntries.length) === null) {
-        open(input.unsettledTurnId, opener);
-      }
+    if (!byTurnId.has(input.unsettledTurnId)) open(input.unsettledTurnId, personEntry(waiting));
+  } else if (input.isWorking && waiting !== undefined) {
+    open(null, personEntry(waiting));
+  }
+  // A card the page holds nothing of yet (a closed run whose lines page in as it opens) stands
+  // after the card before it in its runs' order.
+  const placed = new Map<MutableSpan, number>();
+  let after = -0.5;
+  for (const span of spans) {
+    const start = span.openerIndex ?? span.entryIndexes[0];
+    if (start === undefined) {
+      if (span.turnId !== input.unsettledTurnId) placed.set(span, after);
+      continue;
     }
-  } else if (input.isWorking && unclaimed.length > 0) {
-    open(null, openerOf(unclaimed));
+    after = Math.max(start, ...span.entryIndexes) + 0.5;
   }
   const startOf = (span: MutableSpan) =>
     placed.get(span) ?? span.openerIndex ?? span.entryIndexes[0] ?? Infinity;
@@ -1061,17 +949,13 @@ export function deriveConversationStructure(given: {
         ? new Date(run.endedAt).toISOString()
         : (latestEndOf(turnEntries, true) ?? turnStart);
 
-    // Split at the person's messages, and where a turn nobody wrote to start
-    // took the run on.
+    // Split at the person's messages.
     type Draft = { lead: MessageEntry | null; leadIndex: number | null; indexes: number[] };
     const drafts: Draft[] = [];
-    const wakes = new Set(span.wakes);
     for (const index of members) {
       const entry = entries[index]!;
       if (isUserMessageEntry(entry)) {
         drafts.push({ lead: entry, leadIndex: index, indexes: [] });
-      } else if (wakes.has(index) && drafts.length > 0) {
-        drafts.push({ lead: null, leadIndex: null, indexes: [index] });
       } else if (drafts.length === 0) {
         drafts.push({ lead: null, leadIndex: null, indexes: [index] });
       } else {
@@ -1081,9 +965,6 @@ export function deriveConversationStructure(given: {
     if (drafts.length === 0) {
       // A live turn the server has named but that has produced nothing yet.
       drafts.push({ lead: span.opener, leadIndex: span.openerIndex, indexes: [] });
-    } else if (live && span.wakes.some((index) => index >= entries.length)) {
-      // Woken, and nothing of the turn yet: the run goes on from here.
-      drafts.push({ lead: null, leadIndex: null, indexes: [] });
     }
 
     const stretches: Stretch[] = drafts.map((draft, position) => {

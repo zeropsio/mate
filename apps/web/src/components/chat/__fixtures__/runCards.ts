@@ -32,11 +32,16 @@ export function turnRunCards(
 ): Record<string, FixtureCard> {
   const turns = new Map<
     string,
-    { start: string; end: string; answer: string | null; items: number }
+    { start: string; end: string; answer: string | null; items: number; openerId: string | null }
   >();
   let opener: string | null = null;
+  // The first of the person's messages no run took up yet: the one the next run takes up.
+  let waiting: string | null = null;
   for (const entry of entries) {
-    if (entry.kind === "message" && entry.message.role === "user") opener = entry.createdAt;
+    if (entry.kind === "message" && entry.message.role === "user") {
+      opener = entry.createdAt;
+      waiting ??= String(entry.message.id);
+    }
     const turnId = timelineEntryTurnId(entry);
     if (turnId === null) continue;
     const turn = turns.get(turnId) ?? {
@@ -44,7 +49,9 @@ export function turnRunCards(
       end: entry.createdAt,
       answer: null,
       items: 0,
+      openerId: waiting,
     };
+    waiting = null;
     turns.set(turnId, {
       ...turn,
       end: entry.createdAt,
@@ -74,9 +81,12 @@ export function turnRunCards(
           lastItemSeq: turn.items,
         },
       });
+      const opened = turn.openerId === null ? {} : { openerMessageId: turn.openerId };
       return [
         turnId,
-        live ? { runs: [run], liveCalls: [], atWork: true } : { runs: [run], liveCalls: [] },
+        live
+          ? { runs: [run], liveCalls: [], atWork: true, ...opened }
+          : { runs: [run], liveCalls: [], ...opened },
       ];
     }),
   );
