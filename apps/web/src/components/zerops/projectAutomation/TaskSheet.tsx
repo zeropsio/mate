@@ -27,7 +27,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3tools/shared/hqIntake";
-import { EllipsisIcon, SquareKanbanIcon } from "lucide-react";
+import { SquareKanbanIcon } from "lucide-react";
 import { useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
 import { useRightPanelStore } from "~/rightPanelStore";
@@ -39,7 +39,6 @@ import { Fact, Facts } from "../../ui/facts";
 import { Failure } from "../../ui/failure";
 import { Input } from "../../ui/input";
 import { Loading } from "../../ui/loading";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
@@ -137,7 +136,6 @@ export function TaskSheet({
   const briefFold = useReviewFold(row.holder === null);
   const historyFold = useReviewFold();
   const primary = can.primary === "answer" ? null : can.primary;
-  const quiet = verbs !== undefined && (can.release || can.done || can.stop);
   const editable = verbs !== undefined && offer?.words === "edit";
   const save = () => {
     if (!editing || words.saving || !draft.ready) return;
@@ -168,7 +166,6 @@ export function TaskSheet({
       }
       press={press}
       primary={primary}
-      quiet={quiet}
       row={row}
       verbs={verbs}
     />
@@ -711,9 +708,8 @@ function Refs({
 
 /**
  * Its presses, at its head under where it stands: the reader's next act in the primary ink where
- * the head holds it (Take, Review, Mark done, Drop the need), Edit or Tell beside it, and ··· with
- * Put back, Mark done and Stop beside a press of the reader's own: alone it would be the head's ···
- * said twice. Stop asks for confirmation in place. The question holds its own answer press. An
+ * the head holds it (Take, Review, Mark done, Drop the need), Edit or Tell beside it; Put back, Mark
+ * done and Stop stand in the head's ··· alone. Stop asks for confirmation in place. The question holds its own answer press. An
  * active write or HQ refusal appears under the presses.
  */
 function Presses({
@@ -723,7 +719,6 @@ function Presses({
   press,
   can,
   primary,
-  quiet,
   edit,
   mate,
 }: {
@@ -735,8 +730,6 @@ function Presses({
   /** Its Mate's name, where its face is known: what the way to its reply names. */
   readonly mate: string | null;
   readonly primary: TaskVerb | null;
-  /** Put back, Mark done or Stop is the reader's: ··· holds them. */
-  readonly quiet: boolean;
   readonly edit: ReactNode;
 }) {
   if (press.kind === "asking" && verbs !== undefined)
@@ -791,43 +784,6 @@ function Presses({
           </Button>
         ) : null}
         {edit}
-        {verbs !== undefined && quiet ? (
-          <Menu>
-            <MenuTrigger render={<Button aria-label="More" size="icon-sm" variant="ghost" />}>
-              <EllipsisIcon aria-hidden="true" />
-            </MenuTrigger>
-            <MenuPopup align="start">
-              {can.release ? (
-                <MenuItem
-                  aria-label={TAKEN_TASK_PRESSES.releaseName}
-                  onClick={() => {
-                    verbs.onRelease(row.id);
-                  }}
-                >
-                  {TAKEN_TASK_PRESSES.release}
-                </MenuItem>
-              ) : null}
-              {can.done ? (
-                <MenuItem
-                  onClick={() => {
-                    verbs.onDone(row.id);
-                  }}
-                >
-                  {TAKEN_TASK_PRESSES.done}
-                </MenuItem>
-              ) : null}
-              {can.stop ? (
-                <MenuItem
-                  onClick={() => {
-                    verbs.onAsk(row.id);
-                  }}
-                >
-                  Stop…
-                </MenuItem>
-              ) : null}
-            </MenuPopup>
-          </Menu>
-        ) : null}
       </div>
       <PressWords press={press} />
     </div>
