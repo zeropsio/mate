@@ -1,92 +1,292 @@
-import type { ComponentProps, ReactNode } from "react";
+import { ChevronLeftIcon, ChevronRightIcon, EllipsisIcon, PlusIcon } from "lucide-react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 
-import { InlineButton } from "~/components/ui/button";
+import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import { Failure } from "~/components/ui/failure";
+import { List } from "~/components/ui/list";
+import {
+  Menu,
+  MenuItem,
+  MenuPopup,
+  MenuSeparator,
+  MenuSub,
+  MenuSubPopup,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "~/components/ui/menu";
 import { Loading } from "~/components/ui/loading";
-import { Section } from "~/components/ui/section";
+import { Row } from "~/components/ui/row";
+import { Section, SectionHeader } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
-import { MateCardStandIn, MateGrid } from "~/components/zerops/primitives/MateCard";
-import type { MateFace } from "~/components/zerops/primitives/MateFace";
+import type { ZeropsMenuAction } from "~/components/zerops/ZeropsProjectMenu";
+import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 
+import {
+  automatedMateKeyLine,
+  settingsMateRowChip,
+  settingsMateRowLine,
+  type AutomatedMateKey,
+  type MateChip,
+  type matePageOffers,
+  type SettingsMateRowFacts,
+} from "./mates.logic";
+
 export type MateFaceReading = Pick<ComponentProps<typeof MateFace>, "tint" | "shape" | "state">;
+
+export function SettingsMateRow({
+  name,
+  face,
+  chip,
+  automated = false,
+  line,
+  time,
+  render,
+}: {
+  readonly name: string;
+  readonly face: MateFaceReading;
+  readonly chip: MateChip;
+  readonly automated?: boolean;
+  readonly line?: string | SettingsMateRowFacts | undefined;
+  readonly time?: string | undefined;
+  readonly render: ReactElement;
+}) {
+  const visibleChip = settingsMateRowChip(chip, automated);
+  const rowLine = typeof line === "object" ? settingsMateRowLine(chip, line) : line;
+  return (
+    <Row
+      size="lg"
+      render={render}
+      pressable
+      lead={<MateFace {...face} size={32} />}
+      title={
+        <Text className="break-words" variant="heading">
+          {name}
+        </Text>
+      }
+      badges={visibleChip && <Badge tone={visibleChip.tone}>{visibleChip.label}</Badge>}
+      line={
+        typeof rowLine === "object" ? (
+          <>
+            {rowLine.beforeAgents && `${rowLine.beforeAgents} · `}
+            <Loading className="inline-block align-middle" label="Reading agents" shape="line" />
+            {rowLine.version && ` · ${rowLine.version}`}
+          </>
+        ) : (
+          rowLine
+        )
+      }
+      lineWraps
+      meta={
+        <span className="flex items-center gap-2 sm:gap-4">
+          {time && <Text variant="meta">{time}</Text>}
+          <ChevronRightIcon aria-hidden="true" className="size-4" />
+        </span>
+      }
+    />
+  );
+}
+
+export function AutomatedMateKeyLine(automatedKey: AutomatedMateKey) {
+  return automatedMateKeyLine(automatedKey);
+}
+
+export function MateSettingRow({
+  title,
+  line,
+  link,
+  control,
+}: {
+  readonly title: string;
+  readonly line?: ReactNode;
+  readonly link?: ReactElement | undefined;
+  readonly control?: ReactNode;
+}) {
+  return (
+    <Row
+      size="sm"
+      title={<Text variant="heading">{title}</Text>}
+      line={line}
+      lineWraps
+      control={control}
+      {...(link && {
+        render: link,
+        pressable: true,
+        meta: <ChevronRightIcon aria-hidden="true" className="size-4" />,
+      })}
+    />
+  );
+}
+
+export function MateSettingsSection({
+  title,
+  action,
+  children,
+}: {
+  readonly title: string;
+  readonly action?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Section title={title} action={action} actionWraps>
+      <Card size="rows">
+        <List>{children}</List>
+      </Card>
+    </Section>
+  );
+}
 
 export type MatesViewProps =
   | {
       readonly kind: "list";
-      /** One `MateCard` per Mate, in `mateCards`' order. */
-      readonly cards: ReadonlyArray<ReactNode>;
-      /** Whose every Mate is, said once (`mateCards.whoseTogether`). */
-      readonly whoseTogether?: string | undefined;
+      readonly count: number;
+      readonly rows: ReactNode;
       readonly add?: ReactNode;
-      /** How every Mate's drafts start, under the grid (`MatesDraftRule`). */
-      readonly drafts?: ReactNode;
+      readonly automated?: ReactNode;
     }
+  | { readonly kind: "loading" }
+  | { readonly kind: "failure"; readonly cause: string; readonly back?: ReactNode }
   | {
-      readonly kind: "loading";
-      /** The Mates the project is known to have while their cards are read; one where unknown. */
-      readonly count?: number | undefined;
-      readonly add?: ReactNode;
-    }
-  | {
-      readonly kind: "failure";
-      readonly cause: string;
-      readonly add?: ReactNode;
-      readonly retry?: (() => void) | undefined;
+      readonly kind: "detail";
+      readonly back: ReactNode;
+      readonly name: string;
+      readonly face: MateFaceReading;
+      readonly chip: MateChip;
+      readonly line?: string | undefined;
+      readonly actions?: ReactNode;
+      readonly menu?: ReactNode;
+      readonly trouble?: string | null | undefined;
+      readonly children?: ReactNode;
+      readonly dialogs?: ReactNode;
     };
 
-/**
- * The Mates tab: its Mates as cards in a grid, whose they all are said once in the head, Add a
- * Mate as the grid's last card where it is offered, then how every Mate's drafts start. While the
- * Mates are read the grid stands as its skeleton; when they cannot be read, the failure stands over
- * the add.
- */
 export function MatesView(props: MatesViewProps) {
-  if (props.kind === "loading" || props.kind === "failure") {
+  if (props.kind === "loading") {
     return (
-      <div className={PAGE_TAB_BODY} data-slot="settings-mates-list">
-        <Section title="Mates">
-          {props.kind === "loading" ? (
-            // The grid the cards land in, a stand-in for each Mate it knows and the add after them.
-            <Loading label="Reading Mates" shape="rows">
-              <MateGrid>
-                {Array.from({ length: Math.max(1, props.count ?? 1) }, (_, index) => (
-                  <MateCardStandIn key={index} />
-                ))}
-                {props.add}
-              </MateGrid>
-            </Loading>
+      <Section title="Mates">
+        <Loading shape="rows" label="Reading Mates" />
+      </Section>
+    );
+  }
+  if (props.kind === "failure") {
+    return (
+      <Section title="Mates">
+        {props.back}
+        <Failure size="line" cause={props.cause} />
+      </Section>
+    );
+  }
+  if (props.kind === "list") {
+    return (
+      <div className={PAGE_TAB_BODY}>
+        <Section title="Mates" count={props.count} action={props.add} actionWraps>
+          {props.count === 0 ? (
+            <Card variant="slot" size="rows">
+              <MateSettingRow title="No Mates in this project yet." />
+            </Card>
           ) : (
-            <>
-              <Failure
-                size="line"
-                cause={props.cause}
-                action={props.retry && <InlineButton onClick={props.retry}>Try again</InlineButton>}
-              />
-              {props.add && <MateGrid>{props.add}</MateGrid>}
-            </>
+            <Card size="rows">
+              <List>{props.rows}</List>
+            </Card>
           )}
         </Section>
+        {props.automated}
       </div>
     );
   }
   return (
-    <div className={PAGE_TAB_BODY} data-slot="settings-mates-list">
-      <Section
-        count={props.cards.length === 0 ? undefined : props.cards.length}
-        line={props.whoseTogether}
-        title="Mates"
-      >
-        {props.cards.length === 0 && props.add === undefined ? (
-          <Text variant="note">No Mates yet</Text>
-        ) : (
-          <MateGrid>
-            {props.cards}
-            {props.add}
-          </MateGrid>
-        )}
-      </Section>
-      {props.drafts}
+    <div className={PAGE_TAB_BODY}>
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
+        {props.back}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <MateFace {...props.face} size={64} />
+            <SectionHeader
+              className="min-w-0"
+              title={<span className="min-w-0 break-words text-emphasis">{props.name}</span>}
+              count={<Badge tone={props.chip.tone}>{props.chip.label}</Badge>}
+              line={props.line}
+            />
+          </div>
+          {props.menu && <div className="order-1">{props.menu}</div>}
+          {props.actions && (
+            <div className="flex flex-wrap items-center gap-2 max-sm:order-2 max-sm:w-full">
+              {props.actions}
+            </div>
+          )}
+        </div>
+        {props.trouble && <Failure size="line" cause={props.trouble} />}
+      </div>
+      {props.children}
+      {props.dialogs}
     </div>
+  );
+}
+
+export function MatesBack({ render }: { readonly render: ReactElement }) {
+  return (
+    <Button className="justify-self-start" variant="ghost-muted" size="xs" render={render}>
+      <ChevronLeftIcon aria-hidden="true" /> Mates
+    </Button>
+  );
+}
+
+type MateMenuOffers = Pick<
+  ReturnType<typeof matePageOffers<ZeropsMenuAction>>,
+  "rename" | "face" | "recovery" | "move" | "delete"
+>;
+
+export function MatePageMenu({
+  name,
+  offers,
+}: {
+  readonly name: string;
+  readonly offers: MateMenuOffers;
+}) {
+  const { rename, face, recovery, move, delete: remove } = offers;
+  if (!rename && !face && !move && !remove && recovery.length === 0) return null;
+  return (
+    <Menu>
+      <MenuTrigger
+        render={<Button size="icon-sm" variant="secondary" aria-label={`Actions for ${name}`} />}
+      >
+        <EllipsisIcon aria-hidden="true" />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        {(rename || face) && (
+          <MenuSub>
+            <MenuSubTrigger>Change name and face</MenuSubTrigger>
+            <MenuSubPopup>
+              {rename && <MenuItem onClick={rename.onSelect}>{rename.label}</MenuItem>}
+              {face && <MenuItem onClick={face.onSelect}>{face.label}</MenuItem>}
+            </MenuSubPopup>
+          </MenuSub>
+        )}
+        {move && <MenuItem onClick={move.onSelect}>Move to another project</MenuItem>}
+        {recovery.map((action) => (
+          <MenuItem key={action.id} variant={action.variant ?? "default"} onClick={action.onSelect}>
+            {action.label}
+          </MenuItem>
+        ))}
+        {remove && (
+          <>
+            {(rename || face || move || recovery.length > 0) && <MenuSeparator />}
+            <MenuItem variant="destructive" onClick={remove.onSelect}>
+              Delete…
+            </MenuItem>
+          </>
+        )}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+export function AddMateButton({ onSelect }: { readonly onSelect: () => void }) {
+  return (
+    <Button size="sm" variant="secondary" onClick={onSelect}>
+      <PlusIcon aria-hidden="true" /> Add a Mate
+    </Button>
   );
 }

@@ -164,7 +164,7 @@ interface ConversationSendInput {
   usageLimitsOffered: boolean;
   openUsageLimits: () => boolean;
   clearUsageLimitsFor: (threadKey: string) => void;
-  openConversationTools: () => void;
+  addMcpSurface: () => void;
   onAdvanceActivePendingUserInput: () => void;
   setThreadError: (id: ThreadId, error: string | null, source?: AgentRefusalSource) => void;
   setOptimisticUserMessages: Dispatch<SetStateAction<ChatMessage[]>>;
@@ -558,7 +558,7 @@ export function useConversationSend(input: ConversationSendInput) {
         }
         return declined(LOCAL_COMMAND);
       case "mcp":
-        input.openConversationTools();
+        input.addMcpSurface();
         promptRef.current = "";
         setComposerDraftPrompt(composerDraftTarget, "");
         composerRef.current?.resetCursorState();

@@ -20,6 +20,18 @@ export const mateBehind = { ...mateCurrent, latest: "0.16.112", available: true 
 
 export const automatedKey = { organization: "Acme" } as const;
 
+export const amosAgents = {
+  owner: "Jonah’s",
+  signIn: { kind: "signed-in", viewerCanRun: false, signedInAgents: ["codex"], keyAgents: [] },
+} as const;
+
+export const automatedMateRow = {
+  spent: "$12.40 this month",
+  owner: "Yours",
+  signIn: { kind: "without-sign-in", agentReady: false, signedInAgents: [], keyAgents: [] },
+  automatedKey,
+} as const;
+
 export const agentViewer = ZeropsUserId.make("fixture-viewer");
 export const agentColleague = ZeropsUserId.make("fixture-colleague");
 
@@ -106,4 +118,6 @@ export const stoppedWork = {
     stoppedReason: "out of credit",
     reportedError: errorLine,
   },
+  rowLine: `${automatedMateRow.spent} · ${automatedMateRow.owner} · Stopped: the model account is out of credit`,
+  detailLine: `${errorLine} · ${automatedMateRow.owner}`,
 } as const;

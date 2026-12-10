@@ -1,68 +1,207 @@
 import { useAtomValue } from "@effect/atom-react";
-import { Link, useNavigate } from "@tanstack/react-router";
-import {
-  mateCardState,
-  type MateCardRead,
-  type MateCardsRead,
-} from "@t3tools/client-runtime/data/mateCard";
-import {
-  projectMatesInOrder,
-  type ProjectMate,
-} from "@t3tools/client-runtime/data/projections/mate";
-import { mateCards } from "@t3tools/client-runtime/data/projections/work";
-import type { ApplicationLadder } from "@t3tools/client-runtime/zerops";
-import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
-import { Atom } from "effect/reactivity";
-import type { ReactElement } from "react";
+import { Link } from "@tanstack/react-router";
+import type { MenuMate } from "@t3tools/client-runtime/data";
+import type { EnvironmentId } from "@t3tools/contracts";
+import { compactAgoParts } from "@t3tools/shared/timeWords";
+import type { ReactElement, ReactNode } from "react";
 
-import { AddCard, AddCardStandIn } from "~/components/ui/add-card";
-import { MateCard } from "~/components/zerops/primitives/MateCard";
-import { useAccountDataOptional, useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { Button } from "~/components/ui/button";
+import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
+import { automatedMateSpent } from "~/components/zerops/project/projectPage.logic";
+import { useAutomatedSpend } from "~/components/zerops/projects/ProjectSpend";
+import { useEnvironmentLinks } from "~/routes/-environmentTargets";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
-import { menuTreeAtom } from "~/zerops/menuRows";
-import { useAddMate } from "~/zerops/newMate";
-import { useAppMergers } from "~/zerops/useAppMergers";
-import { usePersonNames } from "~/zerops/useZeropsMateOwners";
+import { comingMember, menuTreeAtom } from "~/zerops/menuRows";
+import { useAddAutomatedMates, useAddMate } from "~/zerops/newMate";
+import { useZeropsSessionOptional } from "~/zerops/sessionContext";
+import { sharedBirthPresentation, useSharedBirths } from "~/zerops/sharedBirths";
+import { useNowMs } from "~/zerops/useNowMs";
+import { usePlatformCapabilities } from "~/zerops/usePlatformCapabilities";
+import {
+  useHeldZeropsDetailCandidates,
+  type ZeropsCandidatePresentation,
+} from "~/zerops/useZeropsCandidates";
+import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
+import { useZeropsContainers } from "~/zerops/zeropsContainers";
 
-import { MatesDraftRule } from "./MatesDraftRule";
-import { MatesView } from "./MatesView";
-import { mateSettingsLocation, mateTabOffers } from "./mates.logic";
-import { MateRowReading } from "./useMateConfigurationReading";
+import { AutomatedMates, AutomationSettingsLink } from "./AutomatedMates";
+import { MateDetail } from "./MateDetail";
+import {
+  AddMateButton,
+  MatePageMenu,
+  MatesBack,
+  MatesView,
+  SettingsMateRow,
+  type MateFaceReading,
+} from "./MatesView";
+import {
+  isAutomatedMate,
+  mateSettingsLocation,
+  matePageOffers,
+  mateTabOffers,
+  projectMates,
+  type MateChip,
+} from "./mates.logic";
+import { useMateConfigurationReading } from "./useMateConfigurationReading";
 
-const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
-const NO_CARDS = Atom.make<MateCardsRead>({ read: "reading", cards: [], whoseTogether: undefined });
+function ExistingMateRow({
+  member,
+  projectId,
+  candidate,
+  environmentId,
+  organization,
+  spent,
+  render,
+}: {
+  readonly member: MenuMate;
+  readonly projectId: string;
+  readonly candidate: ZeropsCandidatePresentation | undefined;
+  readonly environmentId: EnvironmentId | undefined;
+  readonly organization: string | undefined;
+  readonly spent: string | undefined;
+  readonly render: ReactElement;
+}) {
+  const { name, face, person, signIn, version, automatedKey, chip } = useMateConfigurationReading(
+    member,
+    projectId,
+    candidate,
+    environmentId,
+    organization,
+  );
+  const owner = person?.mine ? "Yours" : person?.owner ? person.owner.called + "’s" : undefined;
+  const at = useAtomValue(mateActivityAtom(projectId), (reading) => reading?.at) ?? member.bornAt;
+  const nowMs = useNowMs(at !== undefined);
+  return (
+    <SettingsMateRow
+      name={name}
+      face={face}
+      chip={chip}
+      automated={automatedKey !== undefined}
+      line={{ spent, owner, signIn, version, automatedKey }}
+      time={compactAgoParts(at, nowMs)?.value}
+      render={render}
+    />
+  );
+}
+
+function ComingMatePage({
+  name,
+  face,
+  chip,
+  line,
+  back,
+  birthId,
+}: {
+  readonly name: string;
+  readonly face: MateFaceReading;
+  readonly chip: MateChip;
+  readonly line: string | undefined;
+  readonly back: ReactNode;
+  readonly birthId: string | undefined;
+}) {
+  const actions = useMateActions(useZeropsContainers());
+  const entries = birthId === undefined ? [] : actions.birthActionsFor(birthId);
+  const offers = matePageOffers(entries);
+  return (
+    <MatesView
+      kind="detail"
+      name={name}
+      face={face}
+      chip={chip}
+      line={line}
+      back={back}
+      menu={<MatePageMenu name={name} offers={offers} />}
+      actions={
+        birthId !== undefined && (
+          <Button
+            size="sm"
+            variant="secondary"
+            render={<Link to="/mate/new/$birthId" params={{ birthId }} />}
+          >
+            View setup
+          </Button>
+        )
+      }
+      trouble={actions.trouble}
+      dialogs={actions.dialogs}
+    />
+  );
+}
+
+function ComingMate({
+  member,
+  door,
+}: {
+  readonly member: MenuMate;
+  readonly door:
+    | { readonly kind: "row"; readonly render: ReactElement }
+    | { readonly kind: "page"; readonly back: ReactNode };
+}) {
+  const birth = useSharedBirths().find((reading) => reading.id === member.key);
+  const reading = birth === undefined ? undefined : sharedBirthPresentation(birth);
+  const shown = comingMember(member);
+  const face = {
+    tint: shown.face?.tint ?? "slate",
+    shape: shown.face?.shape,
+    state: reading?.stopped ? "closed" : "waking",
+  } as const;
+  const chip: MateChip = reading?.stopped
+    ? { label: "Setup stopped", tone: "warning", needsAttention: true }
+    : { label: "Setting up", tone: "info" };
+  const line = reading?.row;
+  const nowMs = useNowMs(door.kind === "row" && member.bornAt !== undefined);
+  if (door.kind === "page") {
+    return (
+      <ComingMatePage
+        back={door.back}
+        name={shown.name}
+        face={face}
+        chip={chip}
+        line={line}
+        birthId={birth?.id}
+      />
+    );
+  }
+  return (
+    <SettingsMateRow
+      name={shown.name}
+      face={face}
+      chip={chip}
+      automated={isAutomatedMate(member)}
+      line={line}
+      time={compactAgoParts(member.bornAt, nowMs)?.value}
+      render={door.render}
+    />
+  );
+}
 
 export function MatesSection({
   groupId,
-  ladder,
+  mateKey,
+  projectReadOnly,
 }: {
   readonly groupId: string;
-  /** The application's ladder, which words how its drafts start. */
-  readonly ladder: ApplicationLadder | undefined;
+  readonly mateKey?: string | undefined;
+  readonly projectReadOnly: boolean;
 }) {
   const tree = useAtomValue(menuTreeAtom);
-  const orgId = useAccountOrgId();
-  const members = useProjection(
-    projectMatesInOrder,
-    orgId === null ? null : { orgId, groupId },
-    NO_PROJECT_MATES,
-  );
-  const cards = useProjection(
-    mateCards,
-    orgId === null ? null : { orgId, groupId, cost: true },
-    NO_CARDS,
-  );
-  const retry = useAccountDataOptional()?.retry;
-  const app = useAppMergers(groupId);
-  const names = usePersonNames(orgId ?? undefined);
-  const add = <AddMateCard groupId={groupId} wide={(members?.length ?? 0) === 0} />;
+  const members =
+    projectMates(tree.groups, groupId) ?? (tree.undrawn.includes(groupId) ? [] : undefined);
+  const door = useAddMateDoor()(groupId);
+  const { manageOrganization } = usePlatformCapabilities(null);
+  const organization = useZeropsSessionOptional()?.activeOrganization?.name;
+  const addMate = useAddMate();
+  const addAutomatedMates = useAddAutomatedMates();
+  const candidates = useHeldZeropsDetailCandidates();
+  const { linkTarget } = useEnvironmentLinks();
+  const automated = members?.filter(isAutomatedMate) ?? [];
+  const offers = mateTabOffers(door.kind, manageOrganization, automated.length > 0);
+  const spent = useAutomatedSpend(groupId, mateKey === undefined && automated.length > 0);
 
   if (tree.state === "refused" || tree.state === "unreachable") {
     return (
       <MatesView
         kind="failure"
-        add={add}
-        retry={retry}
         cause={
           tree.state === "refused"
             ? "HQ refused the Mates list."
@@ -71,142 +210,92 @@ export function MatesSection({
       />
     );
   }
-  if (members === undefined || cards.read === "reading") {
-    return <MatesView add={add} count={members?.length} kind="loading" />;
+  if (members === undefined) return <MatesView kind="loading" />;
+
+  function target(projectId: string) {
+    const candidate = candidates.find((row) => row.project.id === projectId);
+    const environmentId = linkTarget({
+      key: candidate?.key ?? projectId,
+      project: { id: projectId },
+    });
+    return { candidate, environmentId };
   }
-  const items = members.flatMap((member) => {
-    const card = cards.cards.find(({ key }) => key === member.key);
-    return card === undefined
-      ? []
-      : [
-          <MateCardItem
-            card={card}
-            groupId={groupId}
-            key={member.key}
-            member={member}
-            whose={cards.whoseTogether === undefined}
-          />,
-        ];
-  });
+  if (mateKey !== undefined) {
+    const member = members.find((row) => row.key === mateKey);
+    const back = (
+      <MatesBack
+        render={
+          <Link to="/group/$groupId/settings" params={{ groupId }} search={{ tab: "mates" }} />
+        }
+      />
+    );
+    if (member?.birth != null && member.placement?.mate == null) {
+      return <ComingMate key={mateKey} member={member} door={{ kind: "page", back }} />;
+    }
+    if (member === undefined || member.projectId === null || member.placement?.mate == null) {
+      return (
+        <MatesView kind="failure" cause="This Mate’s configuration is unavailable." back={back} />
+      );
+    }
+    return (
+      <MateDetail
+        key={mateKey}
+        member={member}
+        projectId={member.projectId}
+        groupId={groupId}
+        back={back}
+        organization={organization}
+        projectReadOnly={projectReadOnly}
+        {...target(member.projectId)}
+        automationLink={offers.automationLink}
+      />
+    );
+  }
+
+  function row(member: MenuMate) {
+    const render = <Link {...mateSettingsLocation(groupId, member.key)} />;
+    if (member.birth !== null && member.placement?.mate == null) {
+      return <ComingMate key={member.key} member={member} door={{ kind: "row", render }} />;
+    }
+    if (member.projectId === null) return null;
+    return (
+      <ExistingMateRow
+        key={member.key}
+        member={member}
+        projectId={member.projectId}
+        {...target(member.projectId)}
+        organization={organization}
+        spent={
+          spent !== undefined && isAutomatedMate(member)
+            ? automatedMateSpent(spent.get(member.projectId) ?? 0)
+            : undefined
+        }
+        render={render}
+      />
+    );
+  }
+  const personal = members.filter((member) => !isAutomatedMate(member));
   return (
     <MatesView
       kind="list"
-      cards={items}
-      whoseTogether={cards.whoseTogether}
-      add={add}
-      drafts={<MatesDraftRule app={app} ladder={ladder} nameOf={names} />}
-    />
-  );
-}
-
-/**
- * The project's Mates as cards in the project's order (`projectMatesInOrder`, `mateCards`), with
- * their cost where `cost` asks; `reading` until both are read. Overview and Places draw them.
- */
-export function useProjectMateCards(
-  groupId: string,
-  cost: boolean,
-):
-  | { readonly read: "reading" }
-  | {
-      readonly read: "known";
-      readonly whoseTogether: string | undefined;
-      readonly cards: ReadonlyArray<ReactElement>;
-    } {
-  const orgId = useAccountOrgId();
-  const members = useProjection(
-    projectMatesInOrder,
-    orgId === null ? null : { orgId, groupId },
-    NO_PROJECT_MATES,
-  );
-  const cards = useProjection(
-    mateCards,
-    orgId === null ? null : { orgId, groupId, cost },
-    NO_CARDS,
-  );
-  if (members === undefined || cards.read === "reading") return { read: "reading" };
-  return {
-    read: "known",
-    whoseTogether: cards.whoseTogether,
-    cards: members.flatMap((member) => {
-      const card = cards.cards.find(({ key }) => key === member.key);
-      return card === undefined
-        ? []
-        : [
-            <MateCardItem
-              card={card}
-              groupId={groupId}
-              key={member.key}
-              member={member}
-              whose={cards.whoseTogether === undefined}
-            />,
-          ];
-    }),
-  };
-}
-
-/** `Add a Mate` at a list of Mates' end, where the project's door offers it (`mateTabOffers`). */
-export function AddMateCard({
-  groupId,
-  wide,
-}: {
-  readonly groupId: string;
-  readonly wide: boolean;
-}) {
-  const door = useAddMateDoor()(groupId);
-  const addMate = useAddMate();
-  // While HQ has not said, its place is held, so the list does not grow when it says.
-  if (door.kind === "unknown") return <AddCardStandIn wide={wide} />;
-  if (!mateTabOffers(door.kind).addMate) return null;
-  return (
-    <AddCard
-      line="Its own workspace and Previews"
-      onSelect={() => addMate(groupId)}
-      title="Add a Mate"
-      wide={wide}
-    />
-  );
-}
-
-/**
- * One Mate's card: its answer (`mateCards`) joined with its one state (`MateRowReading`'s
- * `canWork`) through `mateCardState`. Its fix opens the Mate's page, which carries the same fix
- * as its primary with the verb's own dialog.
- */
-export function MateCardItem({
-  groupId,
-  member,
-  card,
-  whose,
-}: {
-  readonly groupId: string;
-  readonly member: ProjectMate;
-  readonly card: MateCardRead;
-  readonly whose: boolean;
-}) {
-  const navigate = useNavigate();
-  const page = mateSettingsLocation(groupId, member.key);
-  return (
-    <MateRowReading member={member}>
-      {(read) =>
-        read === undefined ? null : (
-          <MateCard
-            automated={card.automated}
-            cost={card.costCents}
-            face={card.opens || read.coming ? read.face : { ...read.face, state: "idle" }}
-            name={read.name}
-            onFix={card.opens ? () => void navigate(page) : undefined}
-            // The reader who opens its page reads its project, on Zerops too.
-            platformHref={
-              card.opens && card.projectId !== null ? zeropsProjectUrl(card.projectId) : undefined
+      count={personal.length}
+      rows={personal.map(row)}
+      add={offers.addMate && <AddMateButton onSelect={() => addMate(groupId)} />}
+      automated={
+        offers.showAutomated && (
+          <AutomatedMates
+            count={automated.length}
+            rows={automated.map(row)}
+            add={offers.addAutomatedMate ? () => addAutomatedMates(groupId) : undefined}
+            organization={organization}
+            automationLink={
+              offers.automationLink ? (
+                <AutomationSettingsLink render={<Link to="/settings/automation" />} />
+              ) : undefined
             }
-            render={card.opens ? <Link {...page} /> : undefined}
-            state={mateCardState(card, read.chip)}
-            whose={whose ? card.whose : undefined}
-            work={card.work}
           />
         )
       }
-    </MateRowReading>
+    />
   );
 }

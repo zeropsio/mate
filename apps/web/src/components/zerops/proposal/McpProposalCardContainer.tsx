@@ -15,7 +15,7 @@ import {
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { useCallback, useEffect, useState, type ComponentProps } from "react";
 
-import { useConversationToolsStore } from "~/conversationToolsStore";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
@@ -103,7 +103,6 @@ export function McpProposalCardContainer(props: McpProposalHomeProps) {
   const stage = proposalStage(handle.decision, handle.runningHere);
   const mate = useKnownMate(environmentId);
   const mateName = mate?.name ?? "Your Mate";
-  const chief = mate?.chief === true;
   const nameOf = usePersonNames(home?.orgId);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   // A declined card asks the Mate for nothing.
@@ -138,7 +137,6 @@ export function McpProposalCardContainer(props: McpProposalHomeProps) {
       {...props}
       handle={handle}
       homeKnown={home !== undefined}
-      chief={chief}
       mateName={mateName}
       stage={stage}
     />
@@ -149,12 +147,11 @@ function LiveMcpProposal(
   props: McpProposalHomeProps & {
     readonly handle: ReturnType<typeof useProposalDecision>;
     readonly homeKnown: boolean;
-    readonly chief: boolean;
     readonly mateName: string;
     readonly stage: ReturnType<typeof proposalStage>;
   },
 ) {
-  const { proposal, environmentId, handle, stage, mateName, chief } = props;
+  const { proposal, environmentId, handle, stage, mateName } = props;
   const name = proposal.params.server.name;
   const mcp = useMcpServers({ environmentId, threadId: props.threadId ?? undefined });
   const { list, error } = mcp.state;
@@ -254,9 +251,7 @@ function LiveMcpProposal(
       onDecline={() => void decide(mine({ state: "declined", at: new Date().toISOString() }))}
       onSignIn={() => {
         if (props.threadId !== null) {
-          useConversationToolsStore
-            .getState()
-            .open(scopeThreadRef(environmentId, props.threadId), { chief, server: name });
+          useRightPanelStore.getState().open(scopeThreadRef(environmentId, props.threadId), "mcp");
         }
       }}
       proposal={proposal}

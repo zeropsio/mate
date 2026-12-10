@@ -78,7 +78,7 @@ const offered = (reach: typeof READ_ONLY) =>
 it("MN515: The panel offers a colleague every page their project role opens and no other, by the panel's + and the app bar's side panel press alike; breaks: a Basic-user colleague's bar ends at the project, or a Read-only colleague is offered Files", () => {
   expect(panelLaunches(READ_ONLY)).toBe(true);
   expect(panelLaunches(BASIC_USER)).toBe(true);
-  expect(offered(READ_ONLY)).toEqual(["browser", "vault", "agents", "crew"]);
+  expect(offered(READ_ONLY)).toEqual(["browser", "vault", "mcp", "agents", "crew"]);
   expect(offered(BASIC_USER)).toEqual([
     "browser",
     "git",
@@ -86,6 +86,7 @@ it("MN515: The panel offers a colleague every page their project role opens and 
     "data",
     "vault",
     "terminal",
+    "mcp",
     "agents",
     "crew",
   ]);
@@ -114,11 +115,4 @@ it("MN517: A press on a Draft opens the Draft's preview for a Basic-user colleag
     kind: "site",
     site: { service: lease.alias, url: `${server.url}/menu?x=1` },
   });
-});
-
-// witness: apps/web/src/components/zerops/panelDoors.logic.ts | (chief || surface.kind !== "mcp") → true
-it("MN512: Only the Chief draws Tools as a panel tab; breaks: an old Tools tab still opens beside a Mate conversation.", () => {
-  const stored = state([TOOLS, FILE], TOOLS.id);
-  expect(conversationPanel(stored, OWN_MATE_REACH).panel).toEqual(state([FILE], FILE.id));
-  expect(conversationPanel(stored, OWN_MATE_REACH, true).panel).toBe(stored);
 });

@@ -6,7 +6,7 @@ import { Button } from "~/components/ui/button";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 
-import { mateSettingsOf } from "./mates.logic";
+import { mateSettingsOf } from "./mateSettings.logic";
 
 /**
  * A surface that needs a newer Mate opens that Mate's settings, whose version row is the one home

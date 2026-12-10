@@ -406,7 +406,7 @@ interface ChatComposerProps {
   externalDrawerAttached: boolean;
   /** Picking /usage-limits from the menu is the action itself; the draft keeps nothing of it. */
   onUsageLimitsCommand?: (() => void) | undefined;
-  /** Mate's own /mcp: opens the conversation's Tools; nothing is sent. */
+  /** Mate's own /mcp: opens the MCP tab; nothing is sent. */
   onMcpCommand?: (() => void) | undefined;
   /**
    * The conversation's Mate may put work on its application's Board (never a Reader's): the mode

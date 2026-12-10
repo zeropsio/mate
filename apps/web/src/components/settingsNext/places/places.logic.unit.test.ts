@@ -1,22 +1,185 @@
 // @vitest-environment happy-dom
 
+import {
+  placeStandingLine,
+  productionStanding,
+} from "@t3tools/client-runtime/zerops/work/placeLine";
+import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
+import { draftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
-import type { PlaceResources, PlaceRowRead } from "@t3tools/client-runtime/data/projections/place";
+import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
 import { legacyStateElement, stateElement } from "~/design/mount";
 import { ProjectHome } from "~/design/project-home.flow";
-import { projectHomeFixtures } from "~/design/project-home.fixtures";
-import place from "~/design/project-place.flow";
-import { placeRowsFixtures } from "~/design/project-places.fixtures";
 import { usePlaceSheet } from "~/zerops/placeSheet";
+import { projectHomeFixtures } from "~/design/project-home.fixtures";
+import places from "~/design/settings-places.flow";
+import {
+  placesDraftRead,
+  placesOffers,
+  settingsPlaceRow,
+  type SettingsPlaceState,
+} from "./places.logic";
 
-import { bandServiceRows, placeRowOf, placeSubPage } from "./places.logic";
+const reader = { kind: "settings", canAdd: false } as const;
 
-/** Places of the wizzard project as its owner sees them, with the press of `press` after. */
-async function wizzardPlaces(press: (container: HTMLElement) => Promise<void>) {
+const production: PlaceLine = {
+  kind: "production",
+  name: "prod",
+  projectId: "production",
+  dot: "running",
+  words: ["Running"],
+  trouble: false,
+  addresses: [],
+};
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | standing?.text ?? line.words.join(" · ") → line.words.join(" · ")
+it("SNL1: Settings renders Production and Stage standing in the place owner's words.", () => {
+  const recovering = productionStanding({
+    chip: { state: "down" },
+    inFlight: "v1.3.0",
+    progress: "step 1 of 2",
+  });
+  expect(
+    settingsPlaceRow(production, { projectId: "zerops-production", standing: recovering }),
+  ).toMatchObject({ text: recovering.text, reason: recovering.byline });
+
+  const staged = placeStandingLine(
+    { kind: "stage", addresses: [], standing: { kind: "setup" } },
+    reader,
+  );
+  const stage = { ...production, kind: "stage", words: ["Not deployed yet"] } as const;
+  expect(settingsPlaceRow(stage, { projectId: undefined, standing: staged }).text).toBe(
+    staged?.text,
+  );
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | place?.state === "failing" ? place.fix : undefined → place?.state !== "failing" ? place?.fix : undefined
+it("SNL2: Places offers each action to the role that can take it in that place's state.", () => {
+  const fix = {
+    mate: "Juno",
+    problem: { what: "Production's last deploy failed", ask: "Fix it and release again." },
+  };
+  const failedDeploy = { kind: "place", id: "production" } as const;
+  type Vault = "edit" | "read" | undefined;
+  type Result = readonly [
+    fix: boolean,
+    addDomain: boolean,
+    addStage: boolean,
+    vault: Vault,
+    change: boolean,
+  ];
+  const cases: ReadonlyArray<{
+    readonly state: SettingsPlaceState;
+    readonly domainAvailable: boolean;
+    readonly owner: Result;
+    readonly developer: Result;
+    readonly reader: Result;
+  }> = [
+    {
+      state: "running",
+      domainAvailable: true,
+      owner: [false, true, true, "edit", true],
+      developer: [false, false, false, "edit", false],
+      reader: [false, false, false, "read", false],
+    },
+    {
+      state: "failing",
+      domainAvailable: true,
+      owner: [true, true, true, "edit", true],
+      developer: [true, false, false, "edit", false],
+      reader: [false, false, false, "read", false],
+    },
+    {
+      state: "not-deployed",
+      domainAvailable: false,
+      owner: [false, false, true, "edit", true],
+      developer: [false, false, false, "edit", false],
+      reader: [false, false, false, "read", false],
+    },
+    {
+      state: "outside",
+      domainAvailable: false,
+      owner: [false, false, true, undefined, true],
+      developer: [false, false, false, undefined, false],
+      reader: [false, false, false, undefined, false],
+    },
+  ];
+  const roles = [
+    { role: "owner", structure: true, vault: "edit", fix },
+    { role: "developer", structure: false, vault: "edit", fix },
+    { role: "reader", structure: false, vault: "read" },
+  ] as const;
+  for (const entry of cases) {
+    for (const role of roles) {
+      const [mayFix, addDomain, addStage, vault, changeDrafts] = entry[role.role];
+      expect(
+        placesOffers({
+          structure: role.structure,
+          stageAvailable: true,
+          drafts: { rows: [], newWorkStart: "ask", switch: undefined },
+          place: {
+            state: entry.state,
+            domainAvailable: entry.domainAvailable,
+            vault: role.vault,
+            fix: "fix" in role ? role.fix : undefined,
+            failedDeploy,
+          },
+        }),
+        `${role.role} with a ${entry.state} place`,
+      ).toEqual({
+        fix: mayFix ? fix : undefined,
+        failedDeploy: mayFix ? failedDeploy : undefined,
+        addDomain,
+        addStage,
+        vault,
+        changeDrafts,
+      });
+    }
+  }
+  expect(
+    placesOffers({
+      structure: false,
+      place: { state: "failing", domainAvailable: true, vault: "edit", failedDeploy },
+    }),
+  ).toMatchObject({ fix: undefined, failedDeploy: undefined });
+});
+
+// witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | place.git === undefined ? ( → place.git === undefined || place.kind === "stage" ? (
+it("SNL3: A Git Stage names its destination branch and offers its confirmed Git link in place of its Addresses group.", () => {
+  const html = renderToStaticMarkup(stateElement(places, "git-stage"));
+  const [, stage] = html.split('data-settings-place-row="stage"');
+  expect(stage).toContain('href="https://github.com/example/weather/tree/weather-stage"');
+  expect(stage?.replace(/<[^>]+>/gu, " ")).toContain("weather-stage");
+  expect(stage).not.toContain("data-settings-addresses");
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (settled || rows !== undefined) → if (rows !== undefined)
+it("SNL4: Draft settings wait for their first read, show when settings are unavailable, and name the chosen mode when it is known.", () => {
+  const { draftMode, automaticSteps } = draftModeLiterals.waiting;
+  const rows = draftModeRows(draftMode, automaticSteps);
+
+  expect(placesDraftRead({ rows: undefined, settled: false })).toEqual({ kind: "reading" });
+  expect(placesDraftRead({ rows: undefined, settled: true })).toEqual({ kind: "unavailable" });
+  expect(placesDraftRead({ rows, settled: true })).toMatchObject({
+    kind: "known",
+    mode: "straight-to-main",
+  });
+});
+
+// witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | search={{ tab: "access" }} → search={{ tab: "code" }}
+it("SNL5: Each place's Who reaches it row opens the same project's Access tab.", () => {
+  const html = renderToStaticMarkup(stateElement(places, "git-stage"));
+  const accessLinks =
+    html.match(/<a\b[^>]*href="\/group\/places-example\/settings\?tab=access"[^>]*>/gu) ?? [];
+  expect(accessLinks).toHaveLength(2);
+});
+
+// witness: apps/web/src/components/settingsNext/places/PlacesSection.tsx | onClick={() => openAddStage(groupId)} → onClick={() => openPutLive(groupId)}
+it("SNL6: Add a Stage asks for that project's Stage sheet over Places, and Places stays open behind it; breaks: the press opens Put it live, another project's sheet, or leaves Places", async () => {
   const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
     configurable: true,
@@ -25,200 +188,23 @@ async function wizzardPlaces(press: (container: HTMLElement) => Promise<void>) {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   try {
-    const { props, evidence, route } = projectHomeFixtures["places-wizzard"];
+    const { props, evidence } = projectHomeFixtures["places-wizzard"];
     await act(() => {
-      root.render(legacyStateElement(createElement(ProjectHome, props), evidence, route));
+      root.render(legacyStateElement(createElement(ProjectHome, props), evidence));
     });
-    await press(container);
-    return props.groupId;
+    const placesTab = container.querySelector("[data-settings-places]");
+    expect(placesTab).not.toBeNull();
+    const addStage = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Add a Stage",
+    );
+    expect(addStage).toBeDefined();
+    await act(() => addStage?.click());
+    expect(usePlaceSheet.getState().asked).toEqual({ groupId: props.groupId, place: "stage" });
+    expect(container.querySelector("[data-settings-places]")).toBe(placesTab);
   } finally {
-    usePlaceSheet.getState().close();
     await act(() => root.unmount());
     container.remove();
     if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
     else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   }
-}
-
-// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | action: facts.offers.addStage → action: !facts.offers.addStage
-it("SNL2: Places offers Stage setup only to people who can change the project structure.", async () => {
-  let offered = false;
-  await wizzardPlaces(async (container) => {
-    offered = container.querySelector('[data-place-row="stage"] button') !== null;
-  });
-  expect(offered).toBe(true);
-});
-
-// witness: apps/web/src/components/settingsNext/places/PlacesSection.tsx | onSelect={() => openAddStage(groupId)} → onSelect={() => openPutLive(groupId)}
-it("SNL30: Add a Stage asks for that project's Stage sheet over Places, and Places stays open behind it; breaks: the press opens Put it live, another project's sheet, or leaves Places", async () => {
-  let asked: unknown;
-  let stays = false;
-  const groupId = await wizzardPlaces(async (container) => {
-    const placesTab = container.querySelector("[data-settings-places]");
-    const addStage = container.querySelector<HTMLButtonElement>('[data-place-row="stage"] button');
-    await act(() => addStage?.click());
-    asked = usePlaceSheet.getState().asked;
-    stays = placesTab !== null && container.querySelector("[data-settings-places]") === placesTab;
-  });
-  expect(asked).toEqual({ groupId, place: "stage" });
-  expect(stays).toBe(true);
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (read === "reading" && row === undefined) return { kind: "reading" } as const; → if (row === undefined) return { kind: "reading" } as const;
-it("SNL12: A place's Addresses or Vault page waits only while the places are read and says the place is not here once they are read without it; breaks: a link to a hidden or deleted place reads forever", () => {
-  const listed = placeRowsFixtures.p2team.rows;
-  expect(placeSubPage("reading", [], "p2team-production").kind).toBe("reading");
-  expect(placeSubPage("known", listed, "p2team-production").kind).toBe("known");
-  expect(placeSubPage("known", listed, "p2team-deleted").kind).toBe("missing");
-  // A Git Stage has no Zerops project to read.
-  expect(placeSubPage("known", listed, "p2team-stage").kind).toBe("missing");
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | cents: costs.get(service.serviceId), → cents: costs.get(service.serviceId) ?? 0,
-it("SNL18: A place's page heads its services with each one's 30 days' cost and their total; a viewer Zerops refuses billing to sees no cost and no zero, while the services and their meters stay; breaks: a viewer without billing reads $0.00 beside every service, or the page names no cost", () => {
-  const resources: PlaceResources = {
-    kind: "known",
-    services: [
-      {
-        serviceId: "app",
-        hostname: "app",
-        mark: "runtime",
-        type: "Bun 1.2",
-        scaling: "1 container",
-        usage: {
-          containers: 1,
-          cores: { used: 0.1, limit: 1 },
-          memoryGb: { used: 0.2, limit: 0.5 },
-          diskGb: { used: 0.2, limit: 1 },
-        },
-      },
-    ],
-    total: {
-      containers: 1,
-      cores: { used: 0.1, limit: 1 },
-      memoryGb: { used: 0.2, limit: 0.5 },
-      diskGb: { used: 0.2, limit: 1 },
-    },
-  };
-  const billed = bandServiceRows(resources, {
-    kind: "read",
-    totalCents: 1120,
-    services: [{ serviceId: "app", name: "app", core: false, cents: 1120 }],
-    otherCents: 0,
-  });
-  expect(billed.map(({ name, cents, usage }) => [name, cents, usage !== undefined])).toEqual([
-    ["app", 1120, true],
-  ]);
-  const refused = bandServiceRows(resources, { kind: "unknown" });
-  expect(refused.map(({ name, cents, usage }) => [name, cents, usage !== undefined])).toEqual([
-    ["app", undefined, true],
-  ]);
-});
-
-// witness: apps/web/src/components/settingsNext/ResourceMeters.tsx | <Meter className="w-full" label={figures} tone={meter.tone} value={meter.fraction} /> → <Meter className="w-full" label={figures} tone={meter.tone} value={meter.fraction} />{figures}
-it("SNL25: A place's service is one row of its mark, name, scaling, three bare meters under one CPU, RAM and Disk head and its cost; its numbers wait in the meters' tooltips and the whole row opens the service on Zerops; breaks: a row prints its numbers again, the head repeats per service, or a row opens nothing", () => {
-  const container = document.createElement("div");
-  container.innerHTML = renderToStaticMarkup(stateElement(place, "nebius-place-production"));
-  const app = container.querySelector('[data-place-service="app"]');
-  expect(container.querySelectorAll("[data-place-services-head]").length).toBe(1);
-  expect(app?.tagName).toBe("A");
-  expect(app?.getAttribute("href")).toContain("app");
-  expect(app?.querySelector('[role="meter"][aria-label="RAM 0.21 of 0.5 GB"]')).not.toBeNull();
-  expect(app?.textContent).not.toContain("0.21");
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | shown.has(service.serviceId) || service.cents === 0 → shown.has(service.serviceId)
-it("SNL26: A place's core is a row of its band, after its services, only where it cost something; breaks: every band shows a free core, or a paid core's cost is missing from its band", () => {
-  const resources: PlaceResources = {
-    kind: "known",
-    services: [
-      {
-        serviceId: "svc-api",
-        hostname: "api",
-        mark: "runtime",
-        type: "Node.js 22",
-        scaling: "1 container",
-        usage: {
-          containers: 1,
-          cores: { used: 0.1, limit: 1 },
-          memoryGb: { used: 0.2, limit: 1 },
-          diskGb: { used: 1, limit: 5 },
-        },
-      },
-    ],
-    total: {
-      containers: 1,
-      cores: { used: 0.1, limit: 1 },
-      memoryGb: { used: 0.2, limit: 1 },
-      diskGb: { used: 1, limit: 5 },
-    },
-  };
-  const spend = (coreCents: number) =>
-    ({
-      kind: "read",
-      totalCents: 150 + coreCents,
-      services: [
-        { serviceId: "svc-api", name: "api", core: false, cents: 150 },
-        { serviceId: "svc-core", name: "core", core: true, cents: coreCents },
-      ],
-      otherCents: 0,
-    }) as const;
-  const rows = (coreCents: number) =>
-    bandServiceRows(resources, spend(coreCents)).map(({ serviceId, cents }) => [serviceId, cents]);
-  expect(rows(0)).toEqual([["svc-api", 150]]);
-  expect(rows(1000)).toEqual([
-    ["svc-api", 150],
-    ["svc-core", 1000],
-  ]);
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | service.core ? "core" : "storage", → "core",
-it("SNL29: A billed service the topology meters nothing for, other than the core, is a row of its band under the storage mark, and what no listed service holds is one Other row; breaks: a paid bucket reads as the project's core", () => {
-  const usage = {
-    containers: 1,
-    cores: { used: 0.1, limit: 1 },
-    memoryGb: { used: 0.2, limit: 1 },
-    diskGb: { used: 1, limit: 5 },
-  };
-  const resources: PlaceResources = {
-    kind: "known",
-    services: [
-      {
-        serviceId: "svc-api",
-        hostname: "api",
-        mark: "runtime",
-        type: "Node.js 22",
-        scaling: "1 container",
-        usage,
-      },
-    ],
-    total: usage,
-  };
-  const rows = bandServiceRows(resources, {
-    kind: "read",
-    totalCents: 225,
-    services: [
-      { serviceId: "svc-api", name: "api", core: false, cents: 150 },
-      { serviceId: "svc-core", name: "core", core: true, cents: 20 },
-      { serviceId: "svc-files", name: "files", core: false, cents: 50 },
-    ],
-    otherCents: 5,
-  });
-  expect(rows.map(({ name, mark, cents }) => [name, mark, cents])).toEqual([
-    ["api", "runtime", 150],
-    ["core", "core", 20],
-    ["files", "storage", 50],
-    ["Other", "core", 5],
-  ]);
-});
-
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | rows.find(({ id, page }) => id === key && page !== undefined); → rows.find(({ id, page }) => id === key && page === undefined);
-it("SNL32: A link that knows only a place's HQ environment opens that place's page at the place's own key, and a key that names no place with a page opens none; breaks: the menu's place link lands on \"This place is not here\", or a Git Stage with no page opens one", () => {
-  const rows = [
-    { id: "env-production", page: "zerops-production" },
-    { id: "env-git-stage", page: undefined },
-  ] as unknown as ReadonlyArray<PlaceRowRead>;
-  expect(placeRowOf(rows, "env-production").page).toBe("zerops-production");
-  expect(placeRowOf(rows, "zerops-production").page).toBe("zerops-production");
-  expect(placeRowOf(rows, "env-git-stage").row).toBeUndefined();
 });

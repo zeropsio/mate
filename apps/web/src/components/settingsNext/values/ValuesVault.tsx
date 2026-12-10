@@ -1,4 +1,5 @@
 import type { VaultScope, VaultValue } from "@t3tools/client-runtime/data";
+import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -6,20 +7,78 @@ import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
+import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
+import {
+  Sheet,
+  SheetDescription,
+  SheetHeader,
+  SheetPanel,
+  SheetPopup,
+  SheetTitle,
+  SheetTrigger,
+} from "~/components/ui/sheet";
 import { Text } from "~/components/ui/text";
 import { VaultPanelBody, type VaultPanelBodyProps } from "~/components/zerops/vault/VaultPanel";
-import { VaultManagedRow } from "~/components/zerops/vault/VaultRow";
 import { vaultName } from "~/components/zerops/vault/vault.logic";
 import { showOf, usedByWords } from "~/components/zerops/vault/vaultGroups.logic";
+import { useIsMobile } from "~/hooks/useMediaQuery";
 
-import { valuesPanel, valuesPresses, type ValuesPanel, type ValuesPanelKind } from "./values.logic";
+import { valuesPanel, type ValuesPanel, type ValuesPanelKind } from "./values.logic";
 
-/** What a Vault page says under its trail. */
-export function valuesPageLine(verb: ValuesPanelKind): string {
-  return verb === "edit"
-    ? "Changes can restart the services that use these values."
-    : "Values used in this place.";
+export function ValuesDoor({
+  name,
+  title = name,
+  line,
+  verb = "edit",
+  children,
+}: {
+  readonly name: string;
+  readonly title?: ReactNode;
+  readonly line?: ReactNode;
+  readonly verb?: ValuesPanelKind;
+  readonly children: ReactNode;
+}) {
+  const phone = useIsMobile();
+  const action = verb === "pending" ? undefined : verb === "edit" ? "Open values" : "View values";
+  const row = (
+    <Row
+      control={
+        action === undefined ? undefined : (
+          <SheetTrigger
+            render={<Button aria-label={`${action} for ${name}`} size="sm" variant="secondary" />}
+          >
+            {action}
+          </SheetTrigger>
+        )
+      }
+      controlStays
+      line={line}
+      lineWraps
+      size="sm"
+      title={title}
+    />
+  );
+  if (action === undefined) return row;
+  return (
+    <Sheet>
+      {row}
+      <SheetPopup
+        className="max-w-xl max-md:h-[75dvh] max-md:max-w-none"
+        side={phone ? "bottom" : "right"}
+      >
+        <SheetHeader className="shrink-0">
+          <SheetTitle className="me-8">{name} · values</SheetTitle>
+          <SheetDescription>
+            {verb === "edit"
+              ? "Changes can restart the services that use these values."
+              : "Values used in this place."}
+          </SheetDescription>
+        </SheetHeader>
+        {children}
+      </SheetPopup>
+    </Sheet>
+  );
 }
 
 export function ValuesVault(props: VaultPanelBodyProps) {
@@ -41,11 +100,11 @@ export function ValuesVault(props: VaultPanelBodyProps) {
 }
 
 function ValuesReadOnly({ values }: { readonly values: Extract<ValuesPanel, { kind: "read" }> }) {
-  const { view, who, onRetry, offerOf, onReveal } = values.panel;
+  const { view, who, onRetry } = values;
   const mateName = who.kind === "mate" ? who.name : null;
   const scopes = view.scopes.filter((scope) => scope.values.length > 0);
   return (
-    <div className="grid min-w-0 gap-4">
+    <SheetPanel>
       {view.status === "failed" && (
         <Failure
           action={
@@ -65,12 +124,11 @@ function ValuesReadOnly({ values }: { readonly values: Extract<ValuesPanel, { ki
           <Card variant="flat">
             <List>
               {scope.values.map((value) => (
-                <VaultManagedRow
+                <Row
                   key={value.id}
-                  onReveal={valuesPresses(offerOf, value).reveal ? onReveal : undefined}
-                  scope={scope}
-                  summary={<ValueSummary mateName={mateName} scope={scope} value={value} />}
-                  value={value}
+                  meta={<ValueSummary mateName={mateName} scope={scope} value={value} />}
+                  size="sm"
+                  title={<Text variant="code">{value.key}</Text>}
                 />
               ))}
             </List>
@@ -84,7 +142,7 @@ function ValuesReadOnly({ values }: { readonly values: Extract<ValuesPanel, { ki
         ) : (
           <Loading label="Reading values" shape="rows" />
         ))}
-    </div>
+    </SheetPanel>
   );
 }
 

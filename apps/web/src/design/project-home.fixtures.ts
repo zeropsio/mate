@@ -1006,14 +1006,12 @@ export const projectHomeFixtures = {
   "overview-harbor": stoppedOverview(),
   // Finch's settings in a project whose current Mate is otherwise Juno, the viewer's own.
   "mate-harbor": stoppedOverview({ tab: "mates", mate: "harbor-finch" }),
-  "mate-harbor-tools": stoppedOverview({ tab: "mates", mate: "harbor-finch", sub: "tools" }),
   // Its Stage's setup failed: the card stands under the step, with its Dismiss.
   "overview-setup": wizzard({}, false, noOpenRelease, stageSetupFailed),
   "places-wizzard": wizzard({ tab: "places" }),
   "mates-wizzard": wizzard({ tab: "mates" }),
   "access-wizzard": wizzard({ tab: "access" }),
   "code-wizzard": wizzard({ tab: "code" }),
-  "general-wizzard": wizzard({ tab: "general" }),
 };
 
 /** Wizzard's page as each read lands: all held at once, a cold load, a slow one. */

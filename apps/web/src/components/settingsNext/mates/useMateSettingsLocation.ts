@@ -3,7 +3,7 @@ import { Atom } from "effect/reactivity";
 
 import { menuTreeAtom } from "~/zerops/menuRows";
 
-import { mateSettingsLocation, mateSettingsOf } from "./mates.logic";
+import { mateSettingsLocation, mateSettingsOf } from "./mateSettings.logic";
 
 /**
  * The menu's key of a project's Mate, which its settings page is addressed by; `null` where its

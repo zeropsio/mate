@@ -1,118 +1,248 @@
-import type {
-  PlaceResources,
-  PlaceRowRead,
-  PlaceSpendRead,
-  ServiceMark,
-} from "@t3tools/client-runtime/data/projections/place";
-import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
+import type { AppAddress } from "@t3tools/client-runtime/zerops/placeAddresses";
+import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
+import type { GroupFlowStop } from "@t3tools/client-runtime/zerops/groupFlow";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
+import type { StageLine } from "@t3tools/client-runtime/zerops/work/stageLine";
+import { gitTokenGuide } from "@t3tools/shared/gitTokenGuide";
+import type { BadgeTone } from "~/components/ui/badge";
+import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
+import { fixProblemOf, placeStateWord } from "~/components/zerops/SidebarProductionChip.logic";
+import { placeLineView } from "~/components/zerops/system/PlaceLine.logic";
+import type { FixProblem } from "~/zerops/fixRequest";
 
-/**
- * What a place's Addresses or Vault page stands on: the place's row and its Zerops project, or why
- * there is none to show. A place that is not listed once the places are read (hidden, deleted, or a
- * Git Stage with no Zerops project) is not here; it never reads on.
- */
-export function placeSubPage(
-  read: "reading" | "known",
-  rows: ReadonlyArray<PlaceRowRead>,
-  place: string,
-) {
-  const row = rows.find(({ page }) => page === place);
-  if (row !== undefined && row.git === undefined)
-    return { kind: "known", row, projectId: place } as const;
-  if (read === "reading" && row === undefined) return { kind: "reading" } as const;
-  return { kind: "missing" } as const;
+import type { ValuesPanelKind } from "../values/values.logic";
+
+type PlaceStanding = Pick<StageLine, "text" | "tone" | "check"> & {
+  readonly byline?: string | undefined;
+  readonly reason?: string | undefined;
+  readonly details?: string | undefined;
+};
+
+export type SettingsPlaceState = "running" | "failing" | "not-deployed" | "outside" | "other";
+
+export type FailedDeploy =
+  | { readonly kind: "check"; readonly url: string }
+  | { readonly kind: "place"; readonly id: string };
+
+interface GitBranchLink {
+  readonly repo: string;
+  readonly host: "GitHub" | "GitLab";
+  readonly href: string;
 }
 
-/**
- * The row a place's page key names, and the key its page stands at: its own (`placeAnswers`), or,
- * where a link knew only the place's HQ environment, that environment's place, whose page is then
- * opened at its own key. None where neither names a place with a page.
- */
-export function placeRowOf(rows: ReadonlyArray<PlaceRowRead>, key: string) {
-  const row =
-    rows.find(({ page }) => page === key) ??
-    rows.find(({ id, page }) => id === key && page !== undefined);
-  return { row, page: row?.page };
+export interface SettingsPlaceRow {
+  readonly id: string | undefined;
+  readonly projectId: string | undefined;
+  readonly title: string;
+  readonly kind: PlaceLine["kind"];
+  readonly platform?: string | undefined;
+  readonly state: SettingsPlaceState;
+  readonly tone: BadgeTone;
+  readonly text: string;
+  readonly reason?: string | undefined;
+  readonly version?: string | undefined;
+  readonly brought?: string | undefined;
+  readonly problem?: FixProblem | undefined;
+  readonly failedDeploy?: FailedDeploy | undefined;
+  readonly addresses: ReadonlyArray<AppAddress>;
+  readonly git?: {
+    readonly branch: string;
+    readonly links: ReadonlyArray<GitBranchLink>;
+  };
+  readonly hidden?: boolean;
+  readonly slot?: boolean;
 }
 
-/** One service as a Places list draws it, Dev's and every band's alike (`PlaceServiceList`). */
-export interface ServiceLine {
-  readonly serviceId: string;
-  readonly name: string;
-  readonly mark: ServiceMark;
-  /** Its hostname and type, said only where the name is pointed at; none for the core. */
-  readonly kind: string | undefined;
-  /** How many containers it runs of what it may. */
-  readonly scaling: string | undefined;
-  /** Its CPU, RAM and Disk, `waiting` while they are read; none where nobody read them. */
-  readonly usage: ZeropsServiceUsage | "waiting" | undefined;
-}
-
-/** One row of a band's services list: a service, the project's core or the rest, where it costs. */
-export interface BandServiceRow extends ServiceLine {
-  /** Its whole cents of the place's total (`placeSpend`), where billing answered. */
-  readonly cents: number | undefined;
-}
-
-/** The row of what a place cost outside the services its owner lists: services gone since and rows with no service. */
-const OTHER_SPEND = "other-spend";
-
-/**
- * A band's services list: each metered service in the topology's order with its cents where
- * billing answered, then each billed service the topology meters nothing for (the project's core,
- * a service with no container such as a bucket or a shared disk) under its own mark, then what the
- * place cost outside its listed services; each of those only where it cost a cent, so the rows add
- * up to the band's total. Where billing refused, failed or is still read no row names a cost: never
- * a zero.
- */
-export function bandServiceRows(
-  resources: PlaceResources,
-  spend: PlaceSpendRead | undefined,
-): ReadonlyArray<BandServiceRow> {
-  const read = spend?.kind === "read" ? spend : undefined;
-  const costs = new Map(read?.services?.map(({ serviceId, cents }) => [serviceId, cents]));
-  const rows = resources.services.map((service): BandServiceRow => ({
-    serviceId: service.serviceId,
-    name: service.hostname,
-    mark: service.mark,
-    kind: `${service.hostname} · ${service.type}`,
-    scaling: "scaling" in service ? service.scaling : undefined,
-    usage: "usage" in service ? service.usage : "waiting",
-    cents: costs.get(service.serviceId),
-  }));
-  if (read?.services === undefined) return rows;
-  const shown = new Set(rows.map(({ serviceId }) => serviceId));
-  const unmetered = (
-    serviceId: string,
-    name: string,
-    mark: ServiceMark,
-    cents: number,
-  ): BandServiceRow => ({
-    serviceId,
-    name,
-    mark,
-    kind: undefined,
-    scaling: undefined,
-    usage: undefined,
-    cents,
+function gitBranchLinks(branch: string, delivery: PlaceLine["git"]): ReadonlyArray<GitBranchLink> {
+  const ref = branch.split("/").map(encodeURIComponent).join("/");
+  return (delivery?.repositories ?? []).flatMap(({ repo, confirmed }) => {
+    if (confirmed === undefined) return [];
+    const remote = confirmed.remote.url;
+    const guide = gitTokenGuide(remote, "");
+    if (guide.kind !== "guide" || guide.host === "unknown") return [];
+    const host = guide.host === "github" ? "GitHub" : "GitLab";
+    const tree = guide.host === "github" ? "tree" : "-/tree";
+    return [{ repo, host, href: `${new URL(remote).origin}/${guide.repository}/${tree}/${ref}` }];
   });
-  return [
-    ...rows,
-    ...read.services.flatMap((service) =>
-      shown.has(service.serviceId) || service.cents === 0
-        ? []
-        : [
-            // Once its use is read, the topology meters every service that holds a container
-            // (`placeResourcesOf`): any other billed service is the core or a storage.
-            unmetered(
-              service.serviceId,
-              service.name,
-              service.core ? "core" : "storage",
-              service.cents,
-            ),
-          ],
-    ),
-    // What no service of the owner's list holds opens nothing on Zerops, as the core does not.
-    ...(read.otherCents === 0 ? [] : [unmetered(OTHER_SPEND, "Other", "core", read.otherCents)]),
-  ];
+}
+
+/** Present the owner's standing and use the shared inventory line where it answers alone. */
+export function settingsPlaceRow(
+  line: PlaceLine,
+  input: {
+    readonly projectId: string | undefined;
+    readonly standing?: PlaceStanding | undefined;
+    readonly outside?: boolean | undefined;
+    readonly slot?: boolean | undefined;
+    readonly withheld?: string | null | undefined;
+    readonly gitBranch?: string | undefined;
+    readonly stage?: GroupFlowStop | undefined;
+    readonly version?: string | undefined;
+    readonly since?: string | undefined;
+    readonly brought?: string | undefined;
+    readonly fix?: Omit<Parameters<typeof fixProblemOf>[0], "name"> | undefined;
+  },
+): SettingsPlaceRow {
+  const { projectId, standing, gitBranch, stage, outside = false, withheld, fix, since } = input;
+  const view = placeLineView(line);
+  const state: SettingsPlaceState =
+    withheld != null
+      ? "other"
+      : outside
+        ? "outside"
+        : line.trouble || standing?.tone === "failed"
+          ? "failing"
+          : line.nothingDeployed === true
+            ? "not-deployed"
+            : line.dot === "running"
+              ? "running"
+              : "other";
+  const serving = line.kind === "production" ? fix?.chip.version : fix?.serving;
+  const git =
+    gitBranch === undefined
+      ? undefined
+      : { branch: gitBranch, links: gitBranchLinks(gitBranch, line.git) };
+  const stageBranch = git === undefined && stage?.source !== "—" ? stage?.source : undefined;
+  const deploying = stage?.state === "deploying" && line.dot === "releasing";
+  const deployingText = deploying
+    ? [
+        ["Deploying", stage.version?.branch ?? stageBranch].filter(Boolean).join(" "),
+        stage.version?.commit,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : undefined;
+  // Runtime gives the current outage. The failed deploy's time belongs to the deploy.
+  const downWithFailedDeploy = fix?.chip.state === "down" && fix.failure?.kind === "deploy-failed";
+  const standingText = standing?.text ?? line.words.join(" · ");
+  const version = stage?.version?.label ?? input.version;
+  const run =
+    serving === undefined || version === undefined || serving === version
+      ? undefined
+      : `runs ${serving}`;
+  const problem =
+    state === "failing" && fix !== undefined
+      ? fixProblemOf({ ...fix, name: line.name })
+      : undefined;
+  const failedDeploy =
+    standing?.check !== undefined
+      ? { kind: "check" as const, url: standing.check.url }
+      : projectId !== undefined &&
+          line.projectId !== undefined &&
+          (fix?.failure?.kind === "deploy-failed" ||
+            (fix?.chip.state === "failed" && fix.failure === undefined))
+        ? { kind: "place" as const, id: line.projectId }
+        : undefined;
+  return {
+    id: line.projectId ?? (outside ? "outside-production" : undefined),
+    projectId,
+    title: view.title,
+    kind: line.kind,
+    platform: outside ? "Outside Mate" : undefined,
+    state,
+    tone:
+      withheld != null
+        ? "warning"
+        : state === "failing"
+          ? "danger"
+          : deploying
+            ? "warning"
+            : standing?.tone === "busy"
+              ? "info"
+              : view.tone,
+    text:
+      withheld ??
+      (input.slot
+        ? "Not live yet"
+        : state === "running" && fix !== undefined
+          ? placeStateWord(fix.chip.label, fix.chip.state)
+          : fix?.failure !== undefined && fix.chip.state === "failed"
+            ? placeStateWord(fix.chip.label, fix.chip.state)
+            : downWithFailedDeploy
+              ? "Down · the last deploy failed"
+              : (deployingText ?? standingText)),
+    reason: input.slot
+      ? "Production is where people use it. A Mate puts it live once there is code."
+      : [standing?.byline, standing?.details ?? fix?.failure?.error ?? standing?.reason]
+          .filter(Boolean)
+          .join(" · ") || undefined,
+    version:
+      withheld != null
+        ? undefined
+        : [deploying ? undefined : stageBranch, deploying ? undefined : version, since, run]
+            .filter(Boolean)
+            .join(" · "),
+    brought: withheld != null ? undefined : input.brought,
+    problem,
+    failedDeploy,
+    addresses: withheld == null ? line.addresses : [],
+    ...(git === undefined ? {} : { git }),
+    ...(input.slot ? { slot: true } : {}),
+  };
+}
+
+export function placesDraftRead({
+  rows,
+  settled,
+}: {
+  readonly rows: DraftModeRows | undefined;
+  readonly settled?: boolean;
+}) {
+  const chosen = rows?.rows.find(({ chosen }) => chosen);
+  if (rows !== undefined && chosen !== undefined) {
+    return { kind: "known", mode: chosen.mode, rows } as const;
+  }
+  if (settled || rows !== undefined) return { kind: "unavailable" } as const;
+  return { kind: "reading" } as const;
+}
+
+/** Which verbs Places shows after the account, place and Vault owners have supplied their offers. */
+export function placesOffers(input: {
+  readonly structure: boolean;
+  readonly stageAvailable?: boolean | undefined;
+  readonly drafts?: DraftModeRows | undefined;
+  readonly place?:
+    | {
+        readonly state: SettingsPlaceState;
+        readonly domainAvailable: boolean;
+        readonly vault: ValuesPanelKind | undefined;
+        readonly fix?: { readonly mate: string; readonly problem: FixProblem } | undefined;
+        readonly failedDeploy?: FailedDeploy | undefined;
+      }
+    | undefined;
+}) {
+  const { structure, stageAvailable, drafts, place } = input;
+  const fix = place?.state === "failing" ? place.fix : undefined;
+  return {
+    fix,
+    failedDeploy: fix === undefined ? undefined : place?.failedDeploy,
+    addDomain: structure && place?.domainAvailable === true && place.state !== "outside",
+    addStage: structure && stageAvailable === true,
+    changeDrafts:
+      structure &&
+      drafts !== undefined &&
+      (drafts.newWorkStart !== undefined ||
+        drafts.rows.some(({ offered, chosen }) => offered && !chosen)),
+    vault: place?.state === "outside" ? undefined : place?.vault,
+  };
+}
+
+export function placePlaceholder(
+  id: string,
+  kind: SettingsPlaceRow["kind"],
+  text: string,
+  tone: BadgeTone,
+  hidden = false,
+): SettingsPlaceRow {
+  return {
+    id,
+    projectId: undefined,
+    title: environmentTitle(kind),
+    kind,
+    state: "other",
+    tone,
+    text,
+    addresses: [],
+    hidden,
+  };
 }

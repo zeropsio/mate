@@ -1,5 +1,4 @@
 import type { ProjectRepositories } from "@t3tools/client-runtime/data/projections/project";
-import { projectAccessOf } from "@t3tools/client-runtime/data/projectAccess";
 import {
   settingsAccess,
   type SettingsAccessKey,
@@ -8,7 +7,6 @@ import {
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
-import { TeamInvitation } from "~/components/settings/TeamInvitePage";
 import {
   Dialog,
   DialogHeader,
@@ -17,7 +15,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { ProjectMergingLimit } from "~/components/zerops/projectMerging/ProjectMerging";
-import { openMains } from "~/components/zerops/projectMerging/projectMerging.logic";
+import { MERGING_TITLE, openMains } from "~/components/zerops/projectMerging/projectMerging.logic";
 import {
   cellChange,
   type AccessRow,
@@ -26,17 +24,20 @@ import {
 import type { AccessPick } from "~/components/zerops/projects/ProjectAccessChips";
 import { cellKey } from "~/components/zerops/projects/ProjectAccessTable";
 import { hqProjectsChanges } from "@t3tools/client-runtime/zerops/projectPeople";
-import type { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
-import { useProjection } from "~/zerops/accountData";
+import {
+  type useAccessChanges,
+  useProjectAccessFacts,
+} from "~/components/zerops/projects/ProjectPeople";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
-import { useTeamOffers } from "~/zerops/usePlatformCapabilities";
-import type { AppMergers } from "~/zerops/useAppMergers";
+import { useZeropsSessionOptional } from "~/zerops/sessionContext";
+import { useHqStructure } from "~/zerops/useHqOffers";
+import { useAppMergers, type AppMergers } from "~/zerops/useAppMergers";
 import { useRepoGovernance } from "~/zerops/useRepoGovernance";
 import type { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 
 import { addAccessKey } from "./access.logic";
 import { AccessView } from "./AccessView";
-import { useProjectAccessReads } from "./useProjectAccess";
 
 const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({
   projects: {},
@@ -54,14 +55,19 @@ export function AccessSection({
   readonly requests: ReturnType<typeof useReadAccessRequests>;
   readonly repos: ProjectRepositories["shown"];
 }) {
-  const { orgId, merging, base, places, availability, editAccess } = useProjectAccessReads(groupId);
-  const { invite } = useTeamOffers();
-  const [inviting, setInviting] = useState(false);
+  const organization = useZeropsSessionOptional()?.activeOrganization?.name;
+  const merging = useAppMergers(groupId);
+  const [changingMergers, setChangingMergers] = useState(false);
+  const { base, projects, hidden } = useProjectAccessFacts(groupId);
   const { changes, onContinue, onDelete, saving, start, troubles, writable } = accessChanges;
+  const orgId = useAccountOrgId();
+  const structure = useHqStructure();
+  const app = structure?.apps.find(({ id }) => id === groupId);
+  const places = useMemo(() => [...projects, ...hidden], [hidden, projects]);
   const projectIds = useMemo(() => places.map(({ projectId }) => projectId), [places]);
   // Hold the same reads when a place is renamed or HQ publishes new job progress.
   const identity =
-    orgId === null || availability !== "known"
+    orgId === null || app === undefined
       ? null
       : JSON.stringify({
           orgId,
@@ -110,87 +116,65 @@ export function AccessSection({
       ),
     );
 
-  const asks = requests.available;
-  const limits = merging.save !== undefined;
-  const invites = invite && writable;
-  const mergers = merging.people;
-  const mergingEditable = merging.editable;
-  const access = useMemo(
-    () =>
-      projectAccessOf(
-        {
-          appId: groupId,
-          availability,
-          changes,
-          editAccess,
-          merging: { people: mergers, editable: mergingEditable },
-          offers,
-          people: { ...base, projects: places },
-          requests: requests.read,
-        },
-        { grants: writable, requests: asks, merging: limits, invite: invites },
-      ),
-    [
-      asks,
-      availability,
-      base,
-      changes,
-      editAccess,
-      groupId,
-      invites,
-      limits,
-      mergers,
-      mergingEditable,
-      offers,
-      places,
-      requests.read,
-      writable,
-    ],
-  );
-
   return (
     <>
       <AccessView
-        access={access}
-        {...(merging.save === undefined
-          ? {}
-          : { merging: <MergingChoices groupId={groupId} merging={merging} repos={repos} /> })}
+        facts={{
+          appId: groupId,
+          availability:
+            structure === null ? "reading" : app === undefined ? "unavailable" : "known",
+          changes,
+          merging,
+          offers,
+          people: { ...base, projects: places },
+          requests: requests.read,
+        }}
+        organization={organization}
+        {...(merging.save === undefined ? {} : { onMerging: () => setChangingMergers(true) })}
         {...(requests.available ? { requestActions: requests } : {})}
-        {...(invite && writable ? { onInvite: () => setInviting(true) } : {})}
         {...(writable
           ? { grantActions: { changeGrant, addAccess, onContinue, onDelete, saving, troubles } }
           : {})}
       />
-      {inviting ? (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setInviting(false);
-          }}
-        >
-          <DialogPopup>
-            <DialogHeader>
-              <DialogTitle>Invite a person</DialogTitle>
-            </DialogHeader>
-            <DialogPanel>
-              <TeamInvitation embedded from={groupId} onSent={() => setInviting(false)} />
-            </DialogPanel>
-          </DialogPopup>
-        </Dialog>
+      {changingMergers ? (
+        <MergeLimitDialog
+          groupId={groupId}
+          merging={merging}
+          onClose={() => setChangingMergers(false)}
+          repos={repos}
+        />
       ) : null}
     </>
   );
 }
 
-function MergingChoices({
+function MergeLimitDialog({
   groupId,
   merging,
+  onClose,
   repos,
 }: {
   readonly groupId: string;
   readonly merging: AppMergers;
+  readonly onClose: () => void;
   readonly repos: ProjectRepositories["shown"];
 }) {
   const rules = useRepoGovernance(groupId).of;
-  return <ProjectMergingLimit merging={merging} open={openMains(repos, rules)} />;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogPopup>
+        <DialogHeader>
+          <DialogTitle>{MERGING_TITLE}</DialogTitle>
+        </DialogHeader>
+        <DialogPanel>
+          <ProjectMergingLimit merging={merging} open={openMains(repos, rules)} />
+        </DialogPanel>
+      </DialogPopup>
+    </Dialog>
+  );
 }

@@ -1,21 +1,33 @@
-/** Whose Mate it is (`MateOwnerMark`), on a row's 32 px face, 14 px, ringed in the row's ground. */
-const OWNER_ON_ROW = "top-auto -right-1 -bottom-0.75 left-auto size-3.5 text-4xs ring-2 ring-card";
+/**
+ * Whose Mate it is (`MateOwnerMark`), on the corner of a card's 64 px face, ringed in the card's
+ * lift; and on a row's 32 px face, 14 px, ringed in the row's ground.
+ */
+export const OWNER_ON_CARD =
+  "top-auto -right-0.75 -bottom-0.75 left-auto size-5.5 text-caption ring-2 ring-muted";
+export const OWNER_ON_ROW =
+  "top-auto -right-1 -bottom-0.75 left-auto size-3.5 text-4xs ring-2 ring-card";
 
 /**
  * A Mate on its project's card, read as its row in the menu reads it (`useMateFaceLine`): the one
  * face, the same owner's mark, the same line 2 and the same right edge with its time. What waits
  * on the viewer is lifted with its buttons, answered in place (`CardMateWrite`).
  */
-import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
+import {
+  mateRow,
+  projectMates,
+  type ProjectMate,
+} from "@t3tools/client-runtime/data/projections/mate";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
+import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import { workReference, type MateComing } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { CircleAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 
+import { useSettingsMateRowReading } from "~/components/settingsNext/mates/useMateConfigurationReading";
 import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
@@ -38,6 +50,7 @@ import { mateBornLine, mateBornLineText } from "../SidebarMateRow.logic";
 import { MateDeletionWaitingWords } from "../SidebarMateDeletingLine";
 import { useMateFaceLine } from "../mateFaceLine";
 import { CardMateSlot, CardMateWrite } from "./overviewSlots";
+import { MateCard } from "../system/MateCard";
 import { MateRow, MateRowTime } from "../system/MateRow";
 import { cardMateReading, cardSecondWords, type CardMateReading } from "./projectCard.logic";
 import { OverviewStandingRows } from "./OverviewStandingRows";
@@ -58,6 +71,8 @@ export function OverviewCardMate({
   containerActions,
   onOpen,
   quiet = false,
+  cardPress,
+  cardDoors,
   signInAsked,
 }: {
   readonly candidate: CandidateRow;
@@ -80,9 +95,15 @@ export function OverviewCardMate({
   readonly onOpen: (() => void) | undefined;
   /**
    * On the projects list's row: it says only what the Mate is doing and when, as its menu row
-   * does, with no write and no standing rows.
+   * does, with no write and no standing rows. The Overview's card does not read it.
    */
   readonly quiet?: boolean;
+  /**
+   * On the Settings Overview, the press that opens the Mate's detail from its card.
+   */
+  readonly cardPress?: ReactElement | undefined;
+  /** On the Settings Overview, the card's quick doors beside its press. */
+  readonly cardDoors?: ReactNode;
   /**
    * Whether its card's Needs you asks its sign-in with its press (`signInAsked`): its line then
    * says its own last words. Absent where no such box stands over it: its own standing decides.
@@ -171,6 +192,7 @@ export function OverviewCardMate({
         threadId={question?.sourceKey}
       />
     );
+  const card = cardPress !== undefined;
   const faceDrawn = (
     <>
       <MateFace
@@ -179,11 +201,13 @@ export function OverviewCardMate({
         known={known}
         restarting={face.restarting}
         shape={shape}
-        size={32}
+        size={card ? 64 : 32}
         state={view.face}
         tint={tint}
       />
-      {badge === null ? null : <MateOwnerMark className={OWNER_ON_ROW} seat={badge} />}
+      {badge === null ? null : (
+        <MateOwnerMark className={card ? OWNER_ON_CARD : OWNER_ON_ROW} seat={badge} />
+      )}
     </>
   );
   const line =
@@ -203,6 +227,23 @@ export function OverviewCardMate({
       <CardMateSlot at={time.at} slot={time.slot} />
     </MateRowTime>
   );
+  if (card) {
+    return (
+      <SettingsOverviewMateCard
+        actions={quiet ? null : containerActions}
+        candidate={candidate}
+        coming={view.coming}
+        doors={cardDoors}
+        face={faceDrawn}
+        groupId={groupId}
+        mark={mark}
+        name={name}
+        press={cardPress}
+        reading={{ ...reading, lift: undefined }}
+        time={stamp}
+      />
+    );
+  }
   return (
     <>
       <MateRow
@@ -220,6 +261,57 @@ export function OverviewCardMate({
         <OverviewStandingRows groupId={groupId} rows={standingRows} asks={changeAsks} />
       )}
     </>
+  );
+}
+
+function SettingsOverviewMateCard({
+  candidate,
+  coming,
+  groupId,
+  ...card
+}: Omit<ComponentProps<typeof MateCard>, "line" | "coming"> & {
+  readonly candidate: CandidateRow;
+  readonly coming: MateComing | undefined;
+  readonly groupId: string | undefined;
+}) {
+  const projectId = candidate.project.id;
+  const orgId = useAccountOrgId();
+  const member = useProjection(
+    projectMates,
+    orgId === null || groupId === undefined ? null : { orgId, groupId },
+    NO_PROJECT_MATES,
+  )?.find((mate) => mate.projectId === projectId);
+  if (coming !== undefined) return <MateCard {...card} line={<CardComingLine coming={coming} />} />;
+  if (member === undefined) return <MateCard {...card} />;
+  return <ListedOverviewMateCard {...card} candidate={candidate} member={member} />;
+}
+
+const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
+
+/** The card says the Mate's one ranked line (`useSettingsMateRowReading`), as its menu row does. */
+function ListedOverviewMateCard({
+  candidate,
+  member,
+  ...card
+}: Omit<ComponentProps<typeof MateCard>, "line" | "coming"> & {
+  readonly candidate: CandidateRow;
+  readonly member: ProjectMate;
+}) {
+  const read = useSettingsMateRowReading(member, candidate.project.id, candidate);
+  const { line, automated } = read.reading;
+  return (
+    <MateCard
+      {...card}
+      chip={read.chip}
+      mark={automated ? <MateAutomatedMark /> : undefined}
+      line={
+        line === undefined ? undefined : (
+          <>
+            <span className="truncate">{line.text}</span>
+          </>
+        )
+      }
+    />
   );
 }
 

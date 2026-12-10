@@ -162,7 +162,6 @@ import {
   type RightPanelSurface,
   useRightPanelStore,
 } from "../rightPanelStore";
-import { useConversationToolsStore } from "../conversationToolsStore";
 import { conversationPanel, panelAvailability, panelDraws } from "./zerops/panelDoors.logic";
 import { ConversationReachContext } from "./chat/conversationWatch";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
@@ -1185,18 +1184,6 @@ function ConversationView(props: ChatViewProps) {
   const zeropsMates = useZeropsMateDirectory();
   const openingMate = zeropsMateAt(zeropsMates, environmentId);
   const chiefConversation = openingMate.kind === "mate" && openingMate.mate.chief === true;
-  const toolsRequest = useConversationToolsStore((state) =>
-    state.request?.threadKey === activeThreadKey ? state.request : null,
-  );
-  const openConversationTools = useCallback(() => {
-    if (!activeThreadRef || !panelDraws({ kind: "mcp" }, reach)) return;
-    useConversationToolsStore.getState().open(activeThreadRef, { chief: chiefConversation });
-  }, [activeThreadRef, chiefConversation, reach]);
-  // A Mate's Tools sheet belongs to the conversation it opened over: leaving it closes the sheet.
-  useEffect(() => {
-    if (activeThreadKey === null) return;
-    return () => useConversationToolsStore.getState().close(activeThreadKey);
-  }, [activeThreadKey]);
   const [timelineAnchor, setTimelineAnchor] = useState<{
     readonly threadKey: string | null;
     readonly messageId: MessageId | null;
@@ -1209,8 +1196,8 @@ function ConversationView(props: ChatViewProps) {
     selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
   );
   const drawnRightPanel = useMemo(
-    () => conversationPanel(storedRightPanel, reach, chiefConversation),
-    [storedRightPanel, reach, chiefConversation],
+    () => conversationPanel(storedRightPanel, reach),
+    [storedRightPanel, reach],
   );
   const rightPanelState = drawnRightPanel.panel;
   const rightPanelOpen = rightPanelState.isOpen;
@@ -1758,7 +1745,7 @@ function ConversationView(props: ChatViewProps) {
   );
   useRunningBuildDemand(zeropsBuilds.projectId, zeropsThreadModel.running);
   const changesLeft = useChangesLeft(zeropsThreadModel.entries);
-  // The conversation's MCP proposals: its Tools sheet lists the ones still waiting on the person.
+  // The conversation's MCP proposals: the Tools tab lists the ones still waiting on the person.
   const mcpProposals = useMemo(
     () =>
       zeropsThreadModel.entries.flatMap((entry) =>
@@ -2950,6 +2937,7 @@ function ConversationView(props: ChatViewProps) {
     addGitSurface,
     addCodeChangesSurface,
     addCrewSurface,
+    addMcpSurface,
     addVaultSurface,
     addExpressSurface,
   } = useRightPanelSurfaceOpeners({ activeThreadRef, activeProject });
@@ -5005,7 +4993,7 @@ function ConversationView(props: ChatViewProps) {
       usageLimitsOffered: usageLimitsOffered && usageLimitsKey !== null,
       openUsageLimits,
       clearUsageLimitsFor,
-      openConversationTools,
+      addMcpSurface,
       onAdvanceActivePendingUserInput: () => onAdvanceActivePendingUserInput(),
       setThreadError,
       setOptimisticUserMessages,
@@ -5602,18 +5590,6 @@ function ConversationView(props: ChatViewProps) {
     }),
     reach,
   );
-  const conversationTools = isServerThread
-    ? {
-        threadId: activeThread.id,
-        driver: threadDriver,
-        proposals: mcpProposals,
-        run: {
-          phase,
-          turnId: activeLatestTurn?.turnId ?? null,
-          completedAt: activeLatestTurn?.completedAt ?? null,
-        },
-      }
-    : undefined;
   const onAddRightPanelSurface = (kind: Exclude<RightPanelLauncherKind, "terminal">): void => {
     switch (kind) {
       case "files":
@@ -5638,7 +5614,7 @@ function ConversationView(props: ChatViewProps) {
         addCrewSurface();
         return;
       case "mcp":
-        openConversationTools();
+        addMcpSurface();
         return;
       case "vault":
         addVaultSurface();
@@ -5778,15 +5754,19 @@ function ConversationView(props: ChatViewProps) {
                   />
                 );
               case "mcp":
+                // Each dot is the conversation's own agent's state; a draft has no session to ask.
                 return (
                   <McpPanel
-                    conversation={conversationTools}
+                    driver={selectedProvider}
                     environmentId={threadRef.environmentId}
-                    focus={toolsRequest?.focus}
-                    key={activeThreadKey}
-                    mateName={pageMateName}
-                    presentation={{ kind: "panel" }}
-                    writable={conversationOffers.write}
+                    key={`${threadRef.environmentId}|${threadRef.threadId}`}
+                    proposals={mcpProposals}
+                    run={{
+                      phase,
+                      turnId: activeLatestTurn?.turnId ?? null,
+                      completedAt: activeLatestTurn?.completedAt ?? null,
+                    }}
+                    threadId={isServerThread ? threadRef.threadId : undefined}
                   />
                 );
               case "vault":
@@ -6442,7 +6422,7 @@ function ConversationView(props: ChatViewProps) {
                                   ? openUsageLimits
                                   : undefined
                               }
-                              onMcpCommand={openConversationTools}
+                              onMcpCommand={addMcpSurface}
                               boardTask={boardTask}
                               externalDrawerAttached={externalComposerDrawerAttached}
                               environmentUnavailable={activeEnvironmentUnavailable}
@@ -6634,22 +6614,6 @@ function ConversationView(props: ChatViewProps) {
         threadRef={activeThreadRef}
       />
 
-      {!chiefConversation && toolsRequest !== null ? (
-        <Suspense fallback={null}>
-          <McpPanel
-            conversation={conversationTools}
-            environmentId={activeThread.environmentId}
-            focus={toolsRequest.focus}
-            key={toolsRequest.threadKey}
-            mateName={pageMateName}
-            presentation={{
-              kind: "sheet",
-              close: () => useConversationToolsStore.getState().close(toolsRequest.threadKey),
-            }}
-            writable={conversationOffers.write}
-          />
-        </Suspense>
-      ) : null}
       {expandedImage && (
         <ExpandedImageDialog
           key={`${expandedImage.images[expandedImage.index]?.src ?? "image"}:${expandedImage.index}`}

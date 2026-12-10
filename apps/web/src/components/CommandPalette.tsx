@@ -21,7 +21,6 @@ import {
   MessageSquareIcon,
   MonitorIcon,
   MoonIcon,
-  PlugIcon,
   ServerIcon,
   SettingsIcon,
   SquarePenIcon,
@@ -51,7 +50,6 @@ import {
   useProjects,
   useThreadShells,
 } from "../state/entities";
-import { useConversationToolsStore } from "../conversationToolsStore";
 import { zeropsMateAt } from "../zerops/mateIdentities";
 import { useMateReach } from "../zerops/useMateReadOnly";
 import { zeropsMatesAtom } from "../zerops/useZeropsMates";
@@ -1044,27 +1042,6 @@ export function OpenCommandPaletteDialog(props: {
       await navigate({ to: "/usage" });
     },
   });
-
-  const toolsThread = activeThread ?? activeDraftThread;
-  if (toolsThread !== null && toolsThread !== undefined && panelDraws({ kind: "mcp" }, reach)) {
-    const ref = scopeThreadRef(
-      toolsThread.environmentId,
-      "id" in toolsThread ? toolsThread.id : toolsThread.threadId,
-    );
-    actionItems.push({
-      kind: "action",
-      value: "action:tools",
-      searchTerms: ["tools", "mcp", "servers", "integrations"],
-      title: "Open Tools",
-      icon: <PlugIcon className={ITEM_ICON_CLASS} />,
-      run: async () => {
-        const at = zeropsMateAt(zeropsMates, ref.environmentId);
-        useConversationToolsStore
-          .getState()
-          .open(ref, { chief: at.kind === "mate" && at.mate.chief === true });
-      },
-    });
-  }
 
   // A Mate's own persona, from any of its chats; the Chief takes none.
   const personaMate = activeThread ? zeropsMateAt(zeropsMates, activeThread.environmentId) : null;

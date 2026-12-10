@@ -62,7 +62,8 @@ interface RightPanelKindMeta {
    * Mate's name or "this Mate". `null` where the page wears a head of its own.
    */
   readonly page: {
-    readonly title: string;
+    /** A title that names the Mate ("Tools Juno can use") takes its name. */
+    readonly title: string | ((mate: string) => string);
     readonly line: (mate: string) => string;
   } | null;
   readonly availability: (input: RightPanelAvailabilityInput) => RightPanelAvailability;
@@ -105,6 +106,7 @@ export const RIGHT_PANEL_KIND_META = {
     launcher: {
       label: "Mac",
       description: "Watch and use the app on the paired Mac.",
+      // M is MCP's, and no other letter says Mac.
       shortcut: null,
       unavailableHint: "Available in a Zerops project.",
     },
@@ -179,6 +181,22 @@ export const RIGHT_PANEL_KIND_META = {
     page: { title: "Terminal", line: (mate) => `A shell on ${mate}'s computer.` },
     availability: projectAvailability,
   },
+  mcp: {
+    launcher: {
+      label: "Tools",
+      description: "Add and check the tools this Mate's agents use.",
+      // Terminal holds T.
+      shortcut: null,
+      unavailableHint: "Available from a conversation.",
+    },
+    // Every Mate's agents take MCP servers; the tab asks the Mate, not Zerops. "MCP server" is
+    // said only where one is added or inspected.
+    page: {
+      title: (mate) => `Tools ${mate} can use`,
+      line: (mate) => `${mate}'s agents use these while they work.`,
+    },
+    availability: () => "available",
+  },
   agents: {
     launcher: {
       label: "Helpers",
@@ -189,17 +207,6 @@ export const RIGHT_PANEL_KIND_META = {
     page: { title: "Helpers", line: (mate) => `The helpers ${mate} starts, and their work.` },
     availability: (input) =>
       input.chief === true || input.hasHelpers === true ? "available" : "hidden",
-  },
-  mcp: {
-    launcher: {
-      label: "Tools",
-      description: "Add and check the tools this Mate's agents use.",
-      // Terminal holds T.
-      shortcut: null,
-      unavailableHint: "Available in your Chief's conversation.",
-    },
-    page: null,
-    availability: (input) => (input.chief === true ? "available" : "hidden"),
   },
   crew: {
     launcher: {
@@ -243,7 +250,7 @@ export function rightPanelPageHead(
   if (page === null) return null;
   const name = mate ?? "this Mate";
   return {
-    title: page.title,
+    title: typeof page.title === "string" ? page.title : page.title(name),
     line: page.line(name),
   };
 }

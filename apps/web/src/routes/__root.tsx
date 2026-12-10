@@ -50,6 +50,7 @@ import { ZeropsHostedLanding } from "../components/zerops/landing/ZeropsHostedLa
 import { ZeropsNewMateHost } from "../components/zerops/ZeropsNewMateHost";
 import { ZeropsOrganizationChoicePage } from "../components/zerops/ZeropsOrganizationScope";
 import { PlaceSheetHost } from "../components/zerops/PlaceSheetHost";
+import { AddressesSheetHost } from "../components/zerops/addresses/AddressesSheetHost";
 import { ZeropsNewProjectCleanup } from "../components/zerops/ZeropsNewProjectHost";
 import { ChiefSetupHost } from "../components/zerops/chief/ChiefSetupHost";
 import { Button } from "../components/ui/button";
@@ -379,6 +380,7 @@ function SignedInRootRouteView() {
           <ZeropsNewProjectCleanup />
           <ChiefSetupHost />
           <PlaceSheetHost />
+          <AddressesSheetHost />
           <PipelineDialogHost />
           {/* An address opened where no conversation has a side panel for it. */}
           <BrowserOverAppHost />

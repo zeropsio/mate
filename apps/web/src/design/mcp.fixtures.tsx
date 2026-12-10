@@ -2,92 +2,247 @@ import { ProviderDriverKind, type McpServersList } from "@t3tools/contracts";
 import type { ComponentProps } from "react";
 
 import type { McpPanelBody } from "~/components/mcp/McpPanel";
+import { ObserveLineBody } from "~/components/mcp/ObserveCredentialControl";
 import { McpProposalCardContent } from "~/components/zerops/proposal/McpProposalCardContainer";
 
 import type states from "./mcp.states";
 
 const CLAUDE = ProviderDriverKind.make("claudeAgent");
 const CODEX = ProviderDriverKind.make("codex");
+const CURSOR = ProviderDriverKind.make("cursor");
 const OPENCODE = ProviderDriverKind.make("opencode");
 
-const zerops = {
-  name: "zerops",
-  managed: true,
-  transport: { type: "stdio", command: "/usr/local/bin/zcp", args: ["mcp"] },
-  agents: [
-    { driver: CLAUDE, state: "connected" },
-    { driver: CODEX, state: "configured" },
-    { driver: OPENCODE, state: "configured" },
-  ],
-} satisfies McpServersList["servers"][number];
-
 const servers: McpServersList = {
-  agents: [CLAUDE, CODEX, OPENCODE],
+  agents: [CLAUDE, CODEX, CURSOR],
   servers: [
     {
-      name: "Linear",
+      name: "playwright",
       managed: false,
-      transport: { type: "sse", url: "https://mcp.linear.app/sse" },
-      auth: { kind: "oauth", scopes: ["read"] },
-      agents: [
-        { driver: CLAUDE, state: "needs-auth" },
-        { driver: CODEX, state: "connected", signedIn: true },
-      ],
-    },
-    {
-      name: "GitHub",
-      managed: false,
-      transport: { type: "http", url: "https://api.githubcopilot.com/mcp/" },
+      transport: { type: "stdio", command: "npx", args: ["-y", "@playwright/mcp@latest"] },
       agents: [
         {
           driver: CLAUDE,
           state: "connected",
-          tools: [{ name: "list_pull_requests", readOnly: true }],
+          tools: [
+            { name: "browser_navigate", description: "Navigate to a URL", readOnly: false },
+            { name: "browser_snapshot", description: "Capture the page", readOnly: true },
+            { name: "browser_close", destructive: true },
+          ],
         },
-        { driver: CODEX, state: "configured" },
-        { driver: OPENCODE, state: "configured" },
+        {
+          driver: CODEX,
+          state: "failed",
+          error: "MCP client for `playwright` failed to start: request timed out",
+        },
+        { driver: CURSOR, state: "configured" },
       ],
     },
     {
-      name: "Sentry",
+      name: "zerops",
+      managed: true,
+      transport: { type: "stdio", command: "/usr/local/bin/zcp", args: ["mcp"] },
+      agents: [
+        {
+          driver: CLAUDE,
+          state: "connected",
+          tools: [
+            { name: "zerops_discover", readOnly: true },
+            { name: "zerops_deploy", readOnly: false, destructive: false },
+          ],
+        },
+        { driver: CODEX, state: "connected" },
+        { driver: CURSOR, state: "configured" },
+      ],
+    },
+    {
+      name: "github",
+      managed: false,
+      transport: { type: "http", url: "https://api.githubcopilot.com/mcp/" },
+      agents: [
+        { driver: CLAUDE, state: "needs-auth" },
+        { driver: CODEX, state: "needs-auth" },
+        { driver: CURSOR, state: "configured" },
+      ],
+    },
+    {
+      name: "postgres",
+      managed: false,
+      transport: {
+        type: "stdio",
+        command: "uvx",
+        args: ["postgres-mcp", "--access-mode=restricted"],
+      },
+      agents: [
+        {
+          driver: CLAUDE,
+          state: "failed",
+          error: "connection refused: db:5432",
+        },
+        {
+          driver: CODEX,
+          state: "failed",
+          error: "connection refused: db:5432",
+        },
+        { driver: CURSOR, state: "configured" },
+      ],
+    },
+    {
+      name: "sentry",
       managed: false,
       transport: { type: "http", url: "https://mcp.sentry.dev/mcp" },
       agents: [
         { driver: CLAUDE, state: "disabled" },
         { driver: CODEX, state: "disabled" },
-        { driver: OPENCODE, state: "disabled" },
+        { driver: CURSOR, state: "disabled" },
       ],
     },
     {
-      name: "docs",
+      name: "linear",
+      managed: false,
+      transport: { type: "http", url: "https://mcp.linear.app/sse" },
+      secretNames: ["Authorization"],
+      agents: [{ driver: CLAUDE, state: "connecting" }],
+    },
+    {
+      name: "context7",
       managed: false,
       scope: "project",
-      transport: { type: "stdio", command: "npx", args: ["-y", "project-docs-mcp"] },
-      agents: [{ driver: CLAUDE, state: "configured" }],
+      transport: { type: "http", url: "https://mcp.context7.com/mcp" },
+      agents: [
+        {
+          driver: CLAUDE,
+          state: "connected",
+          tools: [
+            { name: "resolve-library-id", readOnly: true },
+            { name: "get-library-docs", readOnly: true },
+          ],
+        },
+        { driver: CODEX, state: "connected" },
+        { driver: CURSOR, state: "configured" },
+      ],
     },
-    zerops,
   ],
 };
 
-const proposal = {
-  id: "proposal-postgres",
+const tool = (name: string, readOnly: boolean) => ({ name, readOnly });
+
+const mateServers: McpServersList = {
+  agents: [CLAUDE, CODEX],
+  servers: [
+    {
+      name: "zerops",
+      managed: true,
+      transport: { type: "stdio", command: "zcp", args: ["serve"] },
+      agents: [
+        {
+          driver: CLAUDE,
+          state: "connected",
+          tools: [
+            ...[
+              "discover",
+              "events",
+              "logs",
+              "browser",
+              "verify",
+              "export",
+              "knowledge",
+              "workflow",
+            ].map((each) => tool(`zerops_${each}`, true)),
+            ...["deploy", "env", "manage", "dev_server", "import", "delete"].map((each) =>
+              tool(`zerops_${each}`, false),
+            ),
+          ],
+        },
+        { driver: CODEX, state: "connected" },
+      ],
+    },
+    {
+      name: "sentry",
+      managed: false,
+      transport: { type: "http", url: "https://mcp.sentry.dev/mcp" },
+      agents: [
+        { driver: CLAUDE, state: "needs-auth" },
+        { driver: CODEX, state: "needs-auth" },
+      ],
+    },
+    {
+      name: "linear",
+      managed: false,
+      transport: { type: "http", url: "https://mcp.linear.app/mcp" },
+      auth: { kind: "oauth", scopes: [] },
+      agents: [
+        {
+          driver: CLAUDE,
+          state: "connected",
+          tools: [
+            ...[
+              "list_issues",
+              "get_issue",
+              "list_comments",
+              "list_projects",
+              "list_teams",
+              "list_users",
+              "search",
+            ].map((each) => tool(each, true)),
+            ...["create_issue", "update_issue", "create_comment"].map((each) => tool(each, false)),
+          ],
+        },
+        { driver: CODEX, state: "connected" },
+      ],
+    },
+    {
+      name: "deepwiki",
+      managed: false,
+      transport: { type: "sse", url: "https://mcp.deepwiki.com/sse" },
+      cannot: [{ driver: CODEX, reason: "Codex can't use SSE servers." }],
+      agents: [
+        {
+          driver: CLAUDE,
+          state: "connected",
+          tools: ["read_wiki_structure", "read_wiki_contents", "ask_question"].map((each) =>
+            tool(each, true),
+          ),
+        },
+      ],
+    },
+    {
+      name: "postgres",
+      managed: false,
+      transport: {
+        type: "stdio",
+        command: "npx",
+        args: ["-y", "@modelcontextprotocol/server-postgres"],
+      },
+      secretNames: ["DATABASE_URL"],
+      agents: [
+        { driver: CLAUDE, state: "disabled" },
+        { driver: CODEX, state: "disabled" },
+      ],
+    },
+  ],
+};
+
+const github = {
+  id: "proposal-github",
   kind: "mcp.add",
-  summary: "Set up Postgres",
-  reason: "To look up the checkout data",
-  projectId: "p-amos",
+  summary: "Set up GitHub",
+  reason: "To open pull requests for the checkout fixes",
+  projectId: "p-juno",
   params: {
     scope: "mate",
     server: {
-      name: "postgres",
-      title: "Postgres",
-      transport: { type: "stdio", command: "uvx", args: ["postgres-mcp"] },
-      auth: { kind: "none" },
+      name: "github",
+      title: "GitHub",
+      transport: { type: "http", url: "https://api.githubcopilot.com/mcp/" },
+      auth: { kind: "header" },
     },
     credentials: [
       {
-        key: "DATABASE_URL",
-        label: "Connection string",
-        placement: "env",
+        key: "GITHUB_TOKEN",
+        label: "GitHub token (read-only is enough)",
+        placement: "header",
+        headerName: "Authorization",
+        prefix: "Bearer ",
       },
     ],
   },
@@ -95,25 +250,64 @@ const proposal = {
 
 export type McpFixtureProps = ComponentProps<typeof McpPanelBody>;
 
-const idle: McpFixtureProps["state"] = { list: null, error: null, busy: false };
-const refusal = "The Mate did not answer the request.";
-const ignore = () => undefined;
-const mateName = "Amos";
+const idle: McpFixtureProps["state"] = {
+  list: null,
+  error: null,
+  busy: false,
+  appliedSeq: 0,
+  inFlight: [],
+};
+const refusal = "Not built yet.";
+const ignore = () => {};
+const mateName = "Juno";
 
-const settings = {
+const common = {
   act: async () => ({ ok: true }) as const,
-  driver: null,
-  focus: { server: "Linear" },
+  driver: CLAUDE,
   mateName,
+  observe: (
+    <ObserveLineBody
+      authorize={ignore}
+      available
+      personName={() => "Dana"}
+      press={null}
+      state={{
+        metadata: {
+          state: "known",
+          value: { authorized: true, userId: "p", expiresAt: "2026-12-04T10:00:00Z" },
+          stale: false,
+        },
+      }}
+    />
+  ),
   onRetry: ignore,
-  presentation: { kind: "sheet", close: ignore },
   signIn: async () => ({ ok: true, signIn: { kind: "signed-in" } }) as const,
-  awaitSignIn: null,
-  state: { ...idle, list: servers },
-  writable: true,
-} satisfies McpFixtureProps;
+} satisfies Omit<McpFixtureProps, "state">;
 
-const conversation = { ...settings, driver: CLAUDE };
+const list = { ...common, state: { ...idle, list: servers } };
+const withProposal = {
+  ...common,
+  state: { ...idle, list: mateServers },
+  proposals: [
+    {
+      id: github.id,
+      name: github.params.server.name,
+      reason: github.reason,
+      card: (
+        <McpProposalCardContent
+          agents={mateServers.agents}
+          approveBlocked={undefined}
+          busy={false}
+          mateName={mateName}
+          onAdd={ignore}
+          onDecline={ignore}
+          proposal={github}
+          status={{ kind: "proposed" }}
+        />
+      ),
+    },
+  ],
+} satisfies McpFixtureProps;
 const signInPage = {
   kind: "open",
   url: "https://mcp.example.invalid/sign-in",
@@ -121,46 +315,28 @@ const signInPage = {
 } as const;
 
 export const mcpFixtures = {
-  default: settings,
-  conversation,
-  chief: { ...conversation, mateName: "Chief", presentation: { kind: "panel" } },
-  "read-only": { ...settings, writable: false },
-  loading: { ...settings, state: { ...idle, busy: true } },
-  error: { ...settings, state: { ...idle, error: refusal } },
-  offline: { ...settings, offline: true },
-  empty: { ...settings, state: { ...idle, list: { agents: servers.agents, servers: [zerops] } } },
-  "signed-in": { ...conversation, driver: CODEX },
-  proposal: {
-    ...conversation,
-    focus: { server: "proposal:" + proposal.id },
-    proposals: [
-      {
-        id: proposal.id,
-        name: proposal.params.server.title,
-        line: mateName + " proposes it",
-        card: (
-          <McpProposalCardContent
-            agents={servers.agents}
-            approveBlocked={undefined}
-            busy={false}
-            inTools
-            mateName={mateName}
-            onAdd={ignore}
-            onDecline={ignore}
-            proposal={proposal}
-            status={{ kind: "proposed" }}
-          />
-        ),
-      },
-    ],
+  default: withProposal,
+  list,
+  loading: { ...common, state: { ...idle, busy: true } },
+  error: { ...common, state: { ...idle, error: refusal } },
+  stale: { ...list, state: { ...list.state, error: refusal } },
+  busy: { ...list, state: { ...list.state, busy: true } },
+  empty: { ...common, state: { ...idle, list: { agents: servers.agents, servers: [] } } },
+  "agent-codex": { ...withProposal, driver: CODEX },
+  "agent-cursor": { ...withProposal, driver: CURSOR },
+  "agent-opencode": { ...withProposal, driver: OPENCODE },
+  configured: { ...list, driver: CURSOR },
+  fail: {
+    ...list,
+    act: async () => ({ ok: false, message: refusal }),
+    signIn: async () => ({ ok: false, message: refusal }),
   },
-  "action-refused": { ...settings, act: async () => ({ ok: false, message: refusal }) },
   "sign-in-mate": {
-    ...conversation,
+    ...list,
     signIn: async () => ({ ok: true, signIn: { ...signInPage, landing: "mate" } }),
   },
   "sign-in-paste": {
-    ...conversation,
+    ...list,
     signIn: async () => ({ ok: true, signIn: { ...signInPage, landing: "paste" } }),
   },
 } satisfies Record<(typeof states.states)[number]["id"], McpFixtureProps>;

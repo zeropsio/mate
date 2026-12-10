@@ -1,9 +1,11 @@
+import { applicationOffers, organizationOffers } from "@t3tools/shared/zeropsOffers";
+import type { PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 import { expect, it } from "vite-plus/test";
 
-import { devMateLocation, settingsSearch } from "./settingsNext.logic";
+import { projectPageHeader, projectTabMarks, settingsSearch } from "./settingsNext.logic";
 
-// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | return { tab, place: raw.place, sub, ...(sub === "addresses" ? addressesKeys(raw) : {}) }; → return { tab, place: raw.place, sub, ...addressesKeys(raw) };
-it("SNP1: The project address defaults to Overview, keeps detail keys on their tab and a sub-page only under its own Mate, place or repository, and routes a matching GitHub return to Code.", () => {
+// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | if (groupId !== undefined && raw.mirror !== groupId) return tabSearch; → if (groupId !== undefined && raw.mirror === groupId) return tabSearch;
+it("SNP1: The project address defaults to Overview, keeps detail keys on their tab, and routes a matching GitHub return to Code.", () => {
   const cases = [
     [{}, {}],
     [{ tab: "overview" }, {}],
@@ -14,43 +16,13 @@ it("SNP1: The project address defaults to Overview, keeps detail keys on their t
     [{ tab: "unknown" }, {}],
     [
       { tab: "places", place: "stage", domain: "x" },
-      { tab: "places", place: "stage" },
+      { tab: "places", place: "stage", domain: "x" },
     ],
-    [
-      { tab: "places", place: "stage", sub: "addresses", domain: "x" },
-      { tab: "places", place: "stage", sub: "addresses", domain: "x" },
-    ],
-    [
-      { tab: "places", place: "stage", sub: "vault", domain: "x" },
-      { tab: "places", place: "stage", sub: "vault" },
-    ],
-    [
-      { tab: "places", place: "stage", sub: "persona" },
-      { tab: "places", place: "stage" },
-    ],
-    [{ tab: "places", sub: "vault" }, { tab: "places" }],
     [{ tab: "code", place: "stage", domain: "x" }, { tab: "code" }],
     [{ tab: "places", domain: "x" }, { tab: "places" }],
     [
       { tab: "mates", mate: "theo" },
       { tab: "mates", mate: "theo" },
-    ],
-    [
-      { tab: "mates", mate: "theo", sub: "tools", intent: "add-domain" },
-      { tab: "mates", mate: "theo", sub: "tools" },
-    ],
-    [
-      { tab: "mates", mate: "theo", sub: "addresses", intent: "add-domain" },
-      { tab: "mates", mate: "theo", sub: "addresses", intent: "add-domain" },
-    ],
-    [{ tab: "mates", sub: "vault" }, { tab: "mates" }],
-    [
-      { tab: "code", repo: "web" },
-      { tab: "code", repo: "web" },
-    ],
-    [
-      { tab: "code", repo: "web", path: "src", place: "stage" },
-      { tab: "code", repo: "web", path: "src" },
     ],
     [
       { tab: "places", place: "stage", mate: "theo" },
@@ -69,9 +41,59 @@ it("SNP1: The project address defaults to Overview, keeps detail keys on their t
   });
 });
 
-// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | search: { tab: "places" }, → search: { tab: "mates" },
-it("SNP9: A Mate page's Services press opens Places, whose Dev card holds that Mate's card; breaks: the press lands on the Mates tab, or on a place page that is not there", () => {
-  const press = devMateLocation("harbor");
-  expect([press.to, press.params]).toEqual(["/group/$groupId/settings", { groupId: "harbor" }]);
-  expect(settingsSearch(press.search, "harbor")).toEqual({ tab: "places" });
+// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | const menu = PROJECT_MENU.filter(({ verb }) => hqOffer(viewer.org, verb).kind === "allowed").map( → const menu = PROJECT_MENU.filter(({ verb }) => hqOffer(viewer.app, verb).kind === "allowed").map(
+it("SNP2: The project header draws the viewer’s actions and read-only state, and the tab marks reflect failing places, open access requests and stopped repository sync.", () => {
+  const roles = [
+    ["OWNER", false, ["rename", "delete"]],
+    ["ADMIN", false, ["rename", "delete"]],
+    ["BASIC_USER", false, []],
+    ["READ_ONLY", true, []],
+  ] as const;
+  for (const [roleCode, readOnlyTag, menu] of roles) {
+    const permissions: PermissionFacts = {
+      member: { roleCode, status: "ACTIVE", canCreateProjects: false },
+      project: (id) => (id === "stage" ? {} : undefined),
+    };
+    const viewer = {
+      app: applicationOffers(permissions, {
+        projectIds: ["stage"],
+        placements: [],
+        production: null,
+      }),
+      org: organizationOffers(permissions),
+    };
+    expect(projectPageHeader(viewer)).toEqual({
+      menu,
+      readOnlyTag,
+    });
+  }
+  expect(projectPageHeader({})).toEqual({ menu: [], readOnlyTag: false });
+
+  const since = "2026-11-25T10:00:00.000Z";
+  const calm = { places: [{ trouble: false }], openAccess: 0, now: Date.parse(since) };
+  expect(projectTabMarks(calm)).toEqual({});
+  expect(projectTabMarks({ ...calm, places: [{ trouble: true }] })).toEqual({ places: "danger" });
+  expect(projectTabMarks({ ...calm, openAccess: 2 })).toEqual({ access: 2 });
+  const remote = {
+    url: "https://github.com/example/site.git",
+    repositoryId: "1",
+    keptAt: since,
+    keptBy: "developer",
+    expiresAt: null,
+    invalidSince: since,
+    via: "token",
+    githubAppId: null,
+  } as const;
+  const repo = {
+    name: "site",
+    role: "project",
+    github: null,
+    mainHead: null,
+    updatedAt: since,
+    remote,
+  } as const;
+  expect(projectTabMarks({ ...calm, repos: [repo] })).toEqual({ code: "danger" });
+  expect(
+    projectTabMarks({ ...calm, repos: [{ ...repo, remote: { ...remote, invalidSince: null } }] }),
+  ).toEqual({});
 });

@@ -1,73 +1,51 @@
-import type { MenuGroup, MenuMate, MenuTree } from "@t3tools/client-runtime/data";
-import { mateWhose, type MateCardState, type MateFix } from "@t3tools/client-runtime/data/mateCard";
-import type { MateReachReading } from "@t3tools/client-runtime/data/projections/mate";
+import type { MenuGroup, MenuMate } from "@t3tools/client-runtime/data";
+import { mateConversationOffers } from "@t3tools/client-runtime/zerops/mateAccess";
+import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
+import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import type { MateChip, MateListLine } from "@t3tools/client-runtime/data/mateStatus";
-import type { McpServerEntry } from "@t3tools/contracts";
+import { mateWhose } from "@t3tools/client-runtime/data/mateCard";
+import type { EnvironmentId } from "@t3tools/contracts";
+import type { HqMateEntry } from "@t3tools/shared/hqStream";
+import { agentNameOf } from "@t3tools/shared/threadStatus";
 
 import type { ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
 import type { AddMateDoor } from "~/zerops/addMateDoor";
 
-import type { MateSubPage } from "../settingsNext.logic";
+/** A section keeps its application's HQ rows in HQ order, including open births. */
+export function projectMates(
+  groups: ReadonlyArray<MenuGroup>,
+  groupId: string,
+): ReadonlyArray<MenuMate> | undefined {
+  return groups
+    .find((group) => group.id === groupId)
+    ?.members.filter((member) => member.kind === "mate");
+}
 
-export function mateSettingsLocation(groupId: string, mate: string, sub?: MateSubPage) {
+export function mateSettingsLocation(groupId: string, mate: string) {
   return {
     to: "/group/$groupId/settings",
     params: { groupId },
-    search: { tab: "mates", mate, ...(sub === undefined ? {} : { sub }) },
+    search: { tab: "mates", mate },
   } as const;
 }
 
-/**
- * A Mate's settings page from where only its project is known (its chat): the page finds a Mate
- * by its menu key, its birth's id while it has one, so the project's Mate is looked up by its
- * project; `null` while the project's Mates do not list it.
- */
-export function mateSettingsOf(
-  groups: ReadonlyArray<MenuGroup>,
-  groupId: string,
-  projectId: string,
+/** An open birth uses its plan until HQ places the Mate. */
+export function isAutomatedMate(member: MenuMate): boolean {
+  return (member.placement?.mate?.automated ?? member.intent?.automated) === true;
+}
+
+export function mateTabOffers(
+  addDoor: AddMateDoor["kind"],
+  managesOrganization: boolean,
+  hasAutomated = false,
 ) {
-  const member = groups
-    .find((group) => group.id === groupId)
-    ?.members.find((row) => row.kind === "mate" && row.projectId === projectId);
-  return member === undefined ? null : mateSettingsLocation(groupId, member.key);
-}
-
-/** A saved link follows a Mate whose current application HQ names to this reader. */
-export function mateSettingsTarget(
-  tree: Pick<MenuTree, "state" | "groups">,
-  groupId: string,
-  key: string,
-) {
-  if (tree.state === "loading") return { kind: "loading" } as const;
-  if (tree.state !== "known") return { kind: "unavailable" } as const;
-  for (const group of tree.groups) {
-    const member = group.members.find(
-      (row): row is MenuMate => row.kind === "mate" && row.key === key,
-    );
-    if (member === undefined) continue;
-    if (member.visibility === "listed") {
-      return { kind: group.id === groupId ? "no-access" : "missing" } as const;
-    }
-    const coming = isComingMate(member);
-    if (!coming && member.visibility === "unknown") return { kind: "loading" } as const;
-    if (group.id !== groupId) return { kind: "moved", groupId: group.id } as const;
-    if (coming) return { kind: "coming", member } as const;
-    if (member.projectId !== null && member.placement?.mate != null) {
-      return { kind: "mate", member, projectId: member.projectId } as const;
-    }
-    break;
-  }
-  return { kind: "missing" } as const;
-}
-
-/** A Mate still being born: HQ holds its birth and no Mate stands in its project yet. */
-export function isComingMate(member: MenuMate): boolean {
-  return member.birth !== null && member.placement?.mate == null;
-}
-
-export function mateTabOffers(addDoor: AddMateDoor["kind"]) {
-  return { addMate: addDoor === "offered" };
+  const addMate = addDoor === "offered";
+  return {
+    addMate,
+    addAutomatedMate: managesOrganization && addMate,
+    automationLink: managesOrganization,
+    showAutomated: hasAutomated || managesOrganization,
+  };
 }
 
 interface OfferedAction {
@@ -75,32 +53,157 @@ interface OfferedAction {
   readonly disabled?: boolean;
 }
 
-/** The verbs the Mate's menu holds (`mateMenuOffers`), picked for their one spot on its page. */
+/** Place actions admitted by the Mate's role and lifecycle in their one spot on the page. */
 export function matePageOffers<Action extends OfferedAction>(
   entries: ReadonlyArray<Action | ZeropsMenuSeparator>,
 ) {
-  const actions = entries.filter((entry): entry is Action => !("separator" in entry));
-  const action = (id: string) => actions.find((entry) => entry.id === id);
+  const offered = entries.filter(
+    (entry): entry is Action => !("separator" in entry) && !entry.disabled,
+  );
+  const action = (id: string) => offered.find((entry) => entry.id === id);
   return {
     restart: action("restart"),
     start: action("start"),
-    // The page's menu draws a verb held now (busy, or HQ has not said) disabled, never drops it.
     rename: action("rename-agent"),
     face: action("face"),
-    stop: action("stop"),
+    access: action("access"),
     handOver: action("assign"),
+    move: action("move"),
     delete: action("delete"),
-    // End, then Continue: the version row's pair ends on its primary.
-    recovery: actions
-      .filter(
-        (entry) =>
-          !entry.disabled && (entry.id.startsWith("continue-") || entry.id.startsWith("end-")),
-      )
-      .sort(
-        (left, right) =>
-          Number(left.id.startsWith("continue-")) - Number(right.id.startsWith("continue-")),
-      ),
+    recovery: offered.filter(
+      (entry) => entry.id.startsWith("continue-") || entry.id.startsWith("end-"),
+    ),
   };
+}
+
+export type { MateChip };
+
+export function settingsMateRowChip(chip: MateChip, automated: boolean): MateChip | undefined {
+  return !automated || chip.needsAttention === true ? chip : undefined;
+}
+
+export interface AutomatedMateKey {
+  readonly organization: string | undefined;
+}
+
+export function automatedMateKeyLine({ organization }: AutomatedMateKey): string {
+  const agent = agentNameOf("opencode") ?? "opencode";
+  return `${agent} on ${organization ?? "the organization"}’s key`;
+}
+
+export interface SettingsMateRowFacts {
+  readonly spent?: string | undefined;
+  readonly owner?: string | undefined;
+  readonly signIn: MateSignInStanding;
+  readonly version?: string | undefined;
+  readonly automatedKey?: AutomatedMateKey | undefined;
+}
+
+export function settingsMateRowLine(
+  chip: MateChip,
+  { spent, owner, signIn, version, automatedKey }: SettingsMateRowFacts,
+): string | { readonly beforeAgents: string; readonly version: string | undefined } | undefined {
+  const reason =
+    automatedKey !== undefined && chip.reportedError !== undefined
+      ? automatedFailureLine(chip.reportedError, chip.stoppedReason)
+      : chip.stoppedReason;
+  const beforeAgents = [
+    chip.detail,
+    spent,
+    automatedKey === undefined || reason !== undefined ? owner : undefined,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (reason === undefined && automatedKey === undefined && signIn.kind === "unknown") {
+    return { beforeAgents, version };
+  }
+  const agents =
+    reason ??
+    (automatedKey === undefined ? mateAgentSummary(signIn) : automatedMateKeyLine(automatedKey));
+  return [beforeAgents, agents, version].filter(Boolean).join(" · ") || undefined;
+}
+
+function automatedFailureLine(error: string, reason: string | undefined): string {
+  if (/^Payment Required: You have exhausted your budget\b/i.test(error)) {
+    return "Stopped: the model account is out of credit";
+  }
+  return reason !== undefined && reason !== error
+    ? reason
+    : "Open the Mate’s page for the reported error";
+}
+
+export function matePageReach(
+  entry: HqMateEntry | undefined,
+  going: boolean,
+  signInNeeded: boolean,
+) {
+  const reach = mateConversationOffers(entry);
+  const openConversation = reach.read && !going;
+  const writable = reach.write && !going;
+  return {
+    openConversation,
+    writable,
+    readOnly: reach.read && !reach.write,
+    live: reach.live && !going,
+    signIn: writable && signInNeeded,
+  };
+}
+
+export function matePageRows(
+  reach: ReturnType<typeof matePageReach>,
+  {
+    environmentId,
+    orgId,
+    projectReadOnly,
+    accessOffered,
+    people,
+    owner,
+  }: {
+    readonly environmentId: EnvironmentId | undefined;
+    readonly orgId: string | null;
+    readonly projectReadOnly: boolean;
+    readonly accessOffered: boolean;
+    readonly people: number | undefined;
+    readonly owner: string | undefined;
+  },
+) {
+  const accessLine =
+    [
+      people === undefined ? undefined : `${people} ${people === 1 ? "person" : "people"}`,
+      owner === undefined ? undefined : `${owner} can write`,
+    ]
+      .filter(Boolean)
+      .join(" · ") || undefined;
+  const openAccess = reach.writable && accessOffered;
+  return {
+    controlsEnvironment: reach.writable ? environmentId : undefined,
+    vaultOrganization: reach.writable ? orgId : null,
+    showAccess: openAccess || accessLine !== undefined,
+    openAccess,
+    accessLine,
+    readOnlyLine: reach.readOnly && !projectReadOnly,
+  };
+}
+
+const AGENT_LIST = new Intl.ListFormat("en-GB", { type: "conjunction" });
+
+/** Which agents the Mate runs on, in the Mates row's words. */
+function mateAgentSummary(standing: MateSignInStanding): string | undefined {
+  if (
+    "signedInAgents" in standing &&
+    standing.signedInAgents !== undefined &&
+    standing.signedInAgents.length > 0
+  ) {
+    return `${AGENT_LIST.format(standing.signedInAgents.map((id) => ZEROPS_AGENT_NAMES[id]))} signed in`;
+  }
+  if (standing.kind === "without-sign-in" && standing.agentReady)
+    return "Agent ready without sign-in";
+  return undefined;
+}
+
+/** A Mate still being born: HQ holds its birth and no Mate stands in its project yet. */
+export function isComingMate(member: MenuMate): boolean {
+  return member.birth !== null && member.placement?.mate == null;
 }
 
 /**
@@ -152,80 +255,4 @@ export function settingsMateRowReading(
     meta: meta.length === 0 ? undefined : meta.join(" · "),
     cannotWork,
   };
-}
-
-/**
- * What a Mate's page offers the person, by the Mate's reach (`mateReach`, HQ's entry and role):
- * its rows to whoever it opens for, Update to whom Zerops gives Full access, the
- * Mate's own verbs (agent sign-in, Persona, Tools) to its operator alone; nothing while deleting.
- */
-export function matePageReach({ conversation, doors }: MateReachReading, going: boolean) {
-  return {
-    openConversation: conversation.read && !going,
-    update: doors.administer,
-    writable: doors.operate && !going,
-    readOnly: conversation.read && !doors.operate,
-    live: conversation.live && !going,
-  };
-}
-
-/** One group of the Mate page's ⋯: each verb with its words, and whether it can be pressed now. */
-export type MatePageMenuGroup<Action> = ReadonlyArray<{
-  readonly action: Action;
-  readonly label: string;
-  readonly pressable: boolean;
-  readonly destructive: boolean;
-}>;
-
-/**
- * The Mate page's ⋯ (`MateState.verbs` through `mateMenuOffers`): Stop, which its menu offers only
- * while it runs; then Rename, Change face and Hand over; then Delete. A verb held now is drawn and
- * not pressable; a group with none is left out, and no group draws no ⋯.
- */
-export function matePageMenu<Action extends OfferedAction>(
-  offers: Pick<
-    ReturnType<typeof matePageOffers<Action>>,
-    "stop" | "rename" | "face" | "handOver" | "delete"
-  >,
-): ReadonlyArray<MatePageMenuGroup<Action>> {
-  const entry = (action: Action | undefined, label: string, destructive = false) =>
-    action === undefined
-      ? []
-      : [{ action, label, pressable: action.disabled !== true, destructive }];
-  return [
-    entry(offers.stop, "Stop…"),
-    [
-      ...entry(offers.rename, "Rename…"),
-      ...entry(offers.face, "Change face…"),
-      ...entry(offers.handOver, "Hand over…"),
-    ],
-    entry(offers.delete, "Delete…", true),
-  ].filter((group) => group.length > 0);
-}
-
-/**
- * The fix a Mate's page presses beside its cause (`mateCardState`): the reader's own where they may
- * press it, else who may. Sign in is pressed in its Agents row, which names the agent; Open
- * conversation is the page's primary only where it presses no fix.
- */
-export function matePageFix(state: MateCardState): {
-  readonly press: MateFix | undefined;
-  readonly fixedBy: string | undefined;
-} {
-  const { fix, cause } = state;
-  if (cause === undefined || fix === undefined) return { press: undefined, fixedBy: undefined };
-  if (!fix.offered) return { press: undefined, fixedBy: fix.who };
-  return { press: fix.verb === "signIn" ? undefined : fix, fixedBy: undefined };
-}
-
-/** The Tools row names the tools the Mate's person added: not built in, not a repository's, not off. */
-export function enabledMateToolNames(servers: ReadonlyArray<McpServerEntry>): string[] {
-  return servers
-    .filter(
-      (server) =>
-        !server.managed &&
-        server.scope !== "project" &&
-        server.agents.some(({ state }) => state !== "disabled"),
-    )
-    .map(({ name }) => name);
 }

@@ -1,91 +1,70 @@
-import type { SettingsAccessKey } from "@t3tools/client-runtime/data";
-import { placeReaders, type PlaceReaders } from "@t3tools/client-runtime/data/projections/place";
+import type { ProjectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import {
-  projectRepositories,
-  repositoryLines,
-  type ProjectRepositories,
-  type RepositoryLine,
-  type RepositoryLinesRead,
-  type RepositoryReading,
-} from "@t3tools/client-runtime/data/projections/project";
-import {
-  gitChangesStatus,
-  gitOverview,
-  type GitOverviewRepository,
-} from "@t3tools/client-runtime/zerops";
-import { listedStorage, repositoryStorage } from "@t3tools/client-runtime/zerops/gitBrowse/home";
+  settingsAccess,
+  type SettingsAccessKey,
+  type SettingsAccessRead,
+} from "@t3tools/client-runtime/data";
+import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
+import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { Atom } from "effect/reactivity";
-import { ChevronRightIcon } from "lucide-react";
+import { ArrowUpRightIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
-import { Failure } from "~/components/ui/failure";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
-import { MiddleTruncate } from "~/components/ui/middle-truncate";
+import { RealName } from "~/components/ui/real-name";
 import { Row } from "~/components/ui/row";
-import { StatusMark } from "~/components/ui/status-mark";
 import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { GitMirrorDialog } from "~/components/zerops/GitMirrorDialog";
+import { repoState } from "@t3tools/client-runtime/zerops/repoState";
+import { useRepoPress } from "~/components/zerops/github/repoPress";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
-import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
+import { useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
+import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
-import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNowMs } from "~/zerops/useNowMs";
-import { useMateNames } from "~/zerops/projectFlows";
+import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
-import type { RepositoryQuery } from "../settingsNext.logic";
-import { RepositoryPageLink } from "../SettingsSubPage";
-import { RepositoryWords } from "./RepositoryWords";
-import { codeRowLine, codeRowOpens, codeRepositories } from "./code.logic";
-import { SettingsRepositoryPage } from "./SettingsRepositoryPage";
+import { codePress, codeReaderLine, codeReaders, codeRepositories } from "./code.logic";
+import { CodeRepoStatus } from "./CodeRepoStatus";
 
-const UNREAD_READERS = Atom.make<PlaceReaders>({ stages: {}, repositories: {} });
-const NO_LINES = Atom.make<RepositoryLinesRead>({
-  read: "reading",
-  lines: [],
-  together: undefined,
-});
-const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
-  all: undefined,
-  shown: undefined,
-  onGithub: undefined,
-});
+const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({ projects: {}, stages: {} });
 
 export function CodeSection({
   application,
   groupId,
   projectName,
   connectReturned = null,
-  repo,
-  query = {},
 }: {
-  readonly application: Pick<ApplicationPlaces, "flow">;
+  readonly application: Pick<ApplicationPlaces, "flow" | "groupRead">;
   readonly groupId: string;
   readonly projectName: string | undefined;
   readonly connectReturned?: { readonly repo?: string | undefined } | null;
-  /** The repository whose page in our Git stands in the column, and where in it (rule A). */
-  readonly repo?: string | undefined;
-  readonly query?: RepositoryQuery;
 }) {
   const [connecting, setConnecting] = useState(connectReturned);
-  const { orgId } = useGitTargetOperations(groupId);
-  const { flow } = application;
-  const { failure } = useHeldHqAppDetail(groupId);
-  const retry = useAccountDataOptional()?.retry;
-  const { shown } = useProjection(
-    projectRepositories,
-    orgId === null ? null : { orgId, appId: groupId },
-    UNREAD_REPOSITORIES,
+  const session = useZeropsSessionOptional();
+  const mayManageGithub = viewerOffers(session).connectGithub;
+  const git = useGitTargetOperations(groupId);
+  const { orgId } = git;
+  const canConnect = mayManageGithub && hqOffer(git.can, HQ_REMOTE_WRITE_VERB).kind === "allowed";
+  const { flow, groupRead } = application;
+  const read = codeRepositories(
+    groupRead,
+    useProjection(
+      projectRepositories,
+      orgId === null ? null : { orgId, appId: groupId },
+      UNREAD_REPOSITORIES,
+    ).shown,
   );
-  const read = codeRepositories(shown, failure !== null);
   const repos = read.kind === "rows" ? read.entries : undefined;
-  const empty = repos?.length === 0;
   const stageIds =
     flow?.stageEnvironments
       .filter(({ target }) => target.kind === "git")
@@ -98,181 +77,127 @@ export function CodeSection({
         : { orgId, appId: groupId, projectIds: [], stageIds: stageIds.split("\n") },
     [orgId, groupId, stageIds],
   );
-  const readers = useProjection(placeReaders, accessKey, UNREAD_READERS);
+  const { stages } = useProjection(settingsAccess, accessKey, UNREAD_ACCESS);
   const access = useSettingsReadHost("access");
   useEffect(() => {
     if (accessKey !== null) return access?.demand(accessKey);
   }, [access, accessKey]);
-  const now = useNowMs(repos?.some((entry) => entry.remote != null) ?? false);
-  const lines = useProjection(
-    repositoryLines,
-    orgId === null ? null : { orgId, appId: groupId, now },
-    NO_LINES,
+  const readers = codeReaders(stages);
+  const mirror = useGitMirrorApps(
+    repos?.some((entry) => entry.remote?.via === "app" && entry.remote.invalidSince !== null) ??
+      false,
   );
-  const lineOf = new Map(lines.lines.map((line, index) => [line.name, { line, index }]));
-  const ordered = repos?.toSorted(
-    (left, right) =>
-      (lineOf.get(left.name)?.index ?? Infinity) - (lineOf.get(right.name)?.index ?? Infinity),
-  );
-  // Each repository with the Mates' changes open on it, as our Git's own page lists them.
-  const mateName = useMateNames();
-  const changesKnown = flow?.changesKnown === true;
-  const ours = useMemo(
-    () =>
-      new Map(
-        (repos === undefined
-          ? []
-          : (gitOverview({
-              apps: [
-                {
-                  appId: groupId,
-                  name: projectName ?? "",
-                  repositories: repos,
-                  changes: changesKnown ? (flow?.pullRequests ?? []) : [],
-                  coverage: changesKnown ? "complete" : "unread",
-                },
-              ],
-              mateName: (projectId) => mateName.get(projectId),
-            })[0]?.repositories ?? [])
-        ).map((repository) => [repository.name, repository]),
-      ),
-    [changesKnown, flow?.pullRequests, groupId, mateName, projectName, repos],
-  );
-  const connectDialog =
-    connecting === null ? null : (
-      <GitMirrorDialog
-        appId={groupId}
-        appName={projectName ?? "this project's code"}
-        key={connecting.repo}
-        onClose={() => setConnecting(null)}
-        repo={connecting.repo}
-      />
-    );
-  // The repository's own head owns its connection: its state line's fix and its ⋯ menu.
-  if (repo !== undefined) {
-    return (
-      <SettingsRepositoryPage
-        groupId={groupId}
-        listed={repos?.map(({ name }) => name)}
-        projectName={projectName ?? "Project"}
-        query={query}
-        repo={repo}
-        repository={ours.get(repo)}
-      />
-    );
-  }
+  const context = {
+    apps: mirror.apps?.kind === "ready" ? mirror.apps : null,
+    orgName: session?.activeOrganization?.name,
+    now: useNowMs(repos?.some((entry) => entry.remote != null) ?? false),
+  };
 
   return (
     <div className={PAGE_TAB_BODY}>
       <Section
         aria-label="Repositories"
-        {...(repos === undefined ? {} : { count: repos.length })}
+        count={repos !== undefined && repos.length > 1 ? repos.length : undefined}
         data-zerops-surface="project-code"
-        line={lines.together}
+        line={
+          mayManageGithub
+            ? "Where this project's code is kept, and whether GitHub holds a copy."
+            : "Only an Owner or Admin of the organization connects code to GitHub"
+        }
+        size="page"
         title="Repositories"
       >
-        <Card size="rows">
+        <Card size="rows" variant={read.kind === "unavailable" ? "slot" : undefined}>
           {read.kind === "unavailable" ? (
-            <Row
-              control={
-                retry === undefined ? null : (
-                  <Button onClick={retry} size="sm" variant="secondary">
-                    Try again
-                  </Button>
-                )
-              }
-              controlStays
-              title={<Failure cause="Repositories are unavailable." size="line" />}
-            />
+            <EmptyState size="row">Repositories are unavailable.</EmptyState>
           ) : read.kind === "reading" ? (
             <Loading count={3} label="Repositories" shape="rows" />
-          ) : empty ? (
+          ) : read.entries.length === 0 ? (
             <EmptyState size="row">No code repository yet.</EmptyState>
           ) : (
-            <List render={<ul />} rule={null}>
-              {(ordered ?? []).map((entry) => (
+            <List className="grid min-w-0" render={<ul />}>
+              {read.entries.map((entry) => (
                 <CodeRow
+                  canConnect={canConnect}
+                  context={context}
                   entry={entry}
                   groupId={groupId}
                   key={entry.name}
-                  line={lineOf.get(entry.name)?.line}
-                  ours={ours.get(entry.name)}
-                  readersLine={readers.repositories[entry.name]}
-                  together={lines.together !== undefined}
+                  onConnect={(repo) => setConnecting({ repo })}
+                  orgId={orgId}
+                  readersLine={codeReaderLine(readers.get(entry.name))}
                 />
               ))}
             </List>
           )}
         </Card>
-        {connectDialog}
+        {connecting === null ? null : (
+          <GitMirrorDialog
+            appId={groupId}
+            appName={projectName ?? "this project's code"}
+            key={connecting.repo}
+            onClose={() => setConnecting(null)}
+            repo={connecting.repo}
+          />
+        )}
       </Section>
     </div>
   );
 }
 
-/** One press, the card's width: the row opens its repository's page, whose head offers its upkeep. */
 function CodeRow({
+  canConnect,
+  context,
   entry,
   groupId,
-  line,
-  ours,
+  onConnect,
+  orgId,
   readersLine,
-  together,
 }: {
-  readonly entry: RepositoryReading;
+  readonly canConnect: boolean;
+  readonly context: Parameters<typeof repoState>[1];
+  readonly entry: NonNullable<ProjectRepositories["shown"]>[number];
   readonly groupId: string;
-  /** Its line as `repositoryLines` says it. */
-  readonly line: RepositoryLine | undefined;
-  /** The repository as our Git lists it: the Mates' changes open on it. */
-  readonly ours: GitOverviewRepository | undefined;
+  readonly onConnect: (repo: string) => void;
+  readonly orgId: string | null;
   readonly readersLine: string | undefined;
-  readonly together: boolean;
 }) {
-  const opens = codeRowOpens(gitChangesStatus(ours?.changes ?? []));
-  const storage = repositoryStorage(listedStorage(entry));
-  const { tone, text } = codeRowLine({
-    line,
-    together,
-    storage,
-    changes: opens.changes,
-    readersLine,
-  });
-  const words = (
-    <RepositoryWords destination={line?.destination} href={line?.destinationHref} text={text} />
-  );
+  const held = useRepoPress(orgId, groupId, entry.name, entry);
+  const press =
+    held.kind !== "working" ? null : held.press.kind === "connect" ? "connecting" : "disconnecting";
+  const state = repoState(entry, { ...context, press });
+  const action = codePress(state, canConnect);
   return (
-    <li className="relative">
-      <Row
-        line={
-          text === "" ? undefined : tone === undefined ? (
-            words
-          ) : (
-            <StatusMark state={{ word: words, tone }} />
-          )
-        }
-        lineWraps
-        meta={
-          <>
-            {storage.size === null ? null : (
-              <Text render={<span />} variant="meta">
-                {storage.size}
-              </Text>
-            )}
-            <ChevronRightIcon aria-hidden="true" className="size-4" />
-          </>
-        }
-        title={
-          <InlineButton
-            className="min-w-0 max-w-full after:absolute after:inset-0"
-            render={<RepositoryPageLink groupId={groupId} query={opens.query} repo={entry.name} />}
-            tone="plain"
+    <Row
+      control={
+        action === null ? null : action.kind === "open" ? (
+          <Button
+            render={<a href={action.href} rel="noreferrer" target="_blank" />}
+            size="sm"
+            variant="ghost-muted"
           >
-            <Text render={<span />} variant="code">
-              <MiddleTruncate value={entry.name} />
-            </Text>
-          </InlineButton>
-        }
-      />
-    </li>
+            Open on GitHub <ArrowUpRightIcon aria-hidden="true" />
+          </Button>
+        ) : (
+          <Button onClick={() => onConnect(entry.name)} size="sm" variant="secondary">
+            {action.kind === "connect" ? "Connect to GitHub" : "Reconnect"}
+          </Button>
+        )
+      }
+      line={
+        <>
+          <CodeRepoStatus state={state} />
+          {readersLine === undefined ? null : ` · ${readersLine}`}
+        </>
+      }
+      lineWraps
+      render={<li />}
+      size="md"
+      title={
+        <Text render={<span />} variant="code">
+          <RealName>{entry.name}</RealName>
+        </Text>
+      }
+    />
   );
 }

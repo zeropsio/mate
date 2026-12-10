@@ -124,7 +124,7 @@ export function useComposerMenuItems({
                 type: "slash-command",
                 command: "mcp",
                 label: "/mcp",
-                description: "Open Tools",
+                description: "See and add the MCP servers your agents can call",
               },
             ] as const)
           : []),

@@ -1,28 +1,18 @@
-import { validateGitSearch, type GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
+import type { ProjectRepositories } from "@t3tools/client-runtime/data/projections/project";
+import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
-export const settingsTabs = ["overview", "places", "mates", "access", "code", "general"] as const;
+import { repoState } from "@t3tools/client-runtime/zerops/repoState";
+import type { PlaceLine } from "../zerops/projects/projectCard.logic";
+
+export const settingsTabs = ["overview", "places", "mates", "access", "code"] as const;
 export type SettingsTab = (typeof settingsTabs)[number];
 
-/** A Mate's pages in the column below its own: each a list or one thing's page (rule A). */
-export const mateSubPages = ["persona", "tools", "addresses", "vault"] as const;
-export type MateSubPage = (typeof mateSubPages)[number];
-/** A place's pages in the column below Places. */
-export const placeSubPages = ["addresses", "vault"] as const;
-export type PlaceSubPageId = (typeof placeSubPages)[number];
-
-/** A repository's page in our Git, as the Code tab opens it in the column. */
-export type RepositoryQuery = Omit<GitSearch, "tab" | "filter" | "appId" | "repo">;
-
-export interface SettingsSearch extends RepositoryQuery {
+export interface SettingsSearch {
   readonly tab?: Exclude<SettingsTab, "overview">;
-  /** A place under Places, by its key (`placeAnswers`): its Zerops project, else HQ's row id. */
   readonly place?: string;
+  readonly domain?: string;
   readonly mate?: string;
-  readonly sub?: MateSubPage | PlaceSubPageId;
-  /** On an Addresses page: the domain whose details it opens on. */
-  readonly domain?: string | undefined;
-  /** On an Addresses page: it opens in the field that adds a domain. */
-  readonly intent?: "add-domain" | undefined;
   readonly mirror?: string;
   readonly repo?: string;
   readonly "connect-seen"?: string;
@@ -45,56 +35,19 @@ export function settingsSearch(raw: Record<string, unknown>, groupId?: string): 
   };
 }
 
-const filled = (value: unknown): value is string => typeof value === "string" && value !== "";
-
-/** An Addresses page keeps its domain or its add-domain intent; no other page has them. */
-function addressesKeys(raw: Record<string, unknown>) {
-  if (filled(raw.domain)) return { domain: raw.domain };
-  return raw.intent === "add-domain" ? { intent: "add-domain" as const } : {};
-}
-
 function settingsTabSearch(raw: Record<string, unknown>): SettingsSearch {
   const tab = settingsTabs.find((id) => id === raw.tab);
   if (tab === undefined || tab === "overview") return {};
-  if (tab === "mates") {
-    if (!filled(raw.mate)) return { tab };
-    const sub = mateSubPages.find((id) => id === raw.sub);
-    if (sub === undefined) return { tab, mate: raw.mate };
-    return { tab, mate: raw.mate, sub, ...(sub === "addresses" ? addressesKeys(raw) : {}) };
+  if (tab === "mates" && typeof raw.mate === "string" && raw.mate !== "") {
+    return { tab, mate: raw.mate };
   }
-  if (tab === "places") {
-    if (!filled(raw.place)) return { tab };
-    const sub = placeSubPages.find((id) => id === raw.sub);
-    if (sub === undefined) return { tab, place: raw.place };
-    return { tab, place: raw.place, sub, ...(sub === "addresses" ? addressesKeys(raw) : {}) };
-  }
-  if (tab === "code" && filled(raw.repo)) {
-    // `tab` names a settings tab here, not the Git page's tab.
-    const { tab: _settingsTab, ...gitRaw } = raw;
-    const { tab: _tab, filter: _filter, appId: _appId, ...query } = validateGitSearch(gitRaw);
-    return { ...query, tab, repo: raw.repo };
-  }
-  return { tab };
+  if (tab !== "places" || typeof raw.place !== "string" || raw.place === "") return { tab };
+  return typeof raw.domain === "string" && raw.domain !== ""
+    ? { tab, place: raw.place, domain: raw.domain }
+    : { tab, place: raw.place };
 }
 
-/** A place's page under Places: its Addresses, opened on a domain or to add one, or its Vault. */
-export function placeLocation(
-  groupId: string,
-  place: string,
-  sub: PlaceSubPageId,
-  addresses: Pick<SettingsSearch, "domain" | "intent"> = {},
-) {
-  return {
-    to: "/group/$groupId/settings",
-    params: { groupId },
-    search: { tab: "places", place, sub, ...(sub === "addresses" ? addresses : {}) },
-  } as const;
-}
-
-/**
- * A place's own page: `place` is its key (`placeAnswers`) or its HQ environment's id, which the page
- * opens at the place's own key (`placeRowOf`).
- */
+/** A place's own page: its row opened on the Places tab. */
 export function placePageLocation(groupId: string, place: string) {
   return {
     to: "/group/$groupId/settings",
@@ -103,20 +56,42 @@ export function placePageLocation(groupId: string, place: string) {
   } as const;
 }
 
-/** Places, whose Dev card holds each Mate's card with its cost. */
-export function devMateLocation(groupId: string) {
+const PROJECT_MENU = [
+  { id: "rename", verb: "rename_app" },
+  { id: "delete", verb: "delete_app" },
+] as const;
+
+export function projectPageHeader(viewer: {
+  readonly app?: HqOffers | undefined;
+  readonly org?: HqOffers | undefined;
+}) {
+  const menu = PROJECT_MENU.filter(({ verb }) => hqOffer(viewer.org, verb).kind === "allowed").map(
+    ({ id }) => id,
+  );
   return {
-    to: "/group/$groupId/settings",
-    params: { groupId },
-    search: { tab: "places" },
-  } as const;
+    readOnlyTag:
+      menu.length === 0 &&
+      ["structure", "comment_change", "add_mate"].every(
+        (verb) => hqOffer(viewer.app, verb).kind === "refused",
+      ),
+    menu,
+  };
 }
 
-/** A repository in our Git under the Code tab, on Changes while it has open changes. */
-export function repositoryLocation(groupId: string, repo: string, query: RepositoryQuery = {}) {
+export function projectTabMarks(facts: {
+  readonly places: ReadonlyArray<Pick<PlaceLine, "trouble">>;
+  readonly openAccess: number;
+  readonly repos?: ProjectRepositories["shown"];
+  readonly now: number;
+}) {
+  const codeStopped = facts.repos?.some((repo) => {
+    if (repo.name === RECIPE_REPO) return false;
+    const state = repoState(repo, { apps: null, orgName: undefined, now: facts.now });
+    return state.tone === "bad" || state.fix === "reconnect" || state.fix === "how-to-fix";
+  });
   return {
-    to: "/group/$groupId/settings",
-    params: { groupId },
-    search: { ...query, tab: "code", repo },
-  } as const;
+    ...(facts.places.some(({ trouble }) => trouble) ? { places: "danger" as const } : {}),
+    ...(facts.openAccess > 0 ? { access: facts.openAccess } : {}),
+    ...(codeStopped ? { code: "danger" as const } : {}),
+  };
 }

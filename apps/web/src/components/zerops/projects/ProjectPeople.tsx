@@ -39,7 +39,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/projectAccess";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { Atom } from "effect/reactivity";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { randomUUID } from "~/lib/utils";
 import {
@@ -86,9 +86,17 @@ import {
   type ProjectPerson,
 } from "@t3tools/client-runtime/zerops/projectPeople";
 import { appAccessProjects } from "./accessView";
-import { accessTable, columnPeople } from "@t3tools/client-runtime/zerops/accessTable";
+import {
+  accessTable,
+  columnPeople,
+  projectPeopleList,
+} from "@t3tools/client-runtime/zerops/accessTable";
 import { AccessUnread, PlaceAccessSummary } from "./ProjectAccessTable";
+import { Card } from "~/components/ui/card";
+import { Text } from "~/components/ui/text";
 import { InlineButton } from "../../ui/button";
+import { Skeleton } from "../../ui/skeleton";
+import { PersonAvatarStack } from "../primitives";
 
 const NO_ACCESS_MATES = Atom.make<ReadonlyArray<AccessMate>>([]);
 
@@ -538,6 +546,106 @@ export function useProjectAccessFacts(groupId: string) {
   return { projects, hidden, base, clientId };
 }
 
+/** The Overview and Access tab read the same project grants (`overviewPeople`). */
+export function useOverviewAccess(groupId: string) {
+  const { projects, hidden, base } = useProjectAccessFacts(groupId);
+  const { loading } = useZeropsRegistry();
+  return useMemo(
+    () => overviewPeople({ ...base, places: loading ? undefined : [...projects, ...hidden] }),
+    [base, hidden, loading, projects],
+  );
+}
+
+export function OverviewAccessView({
+  groupId,
+  people,
+  status,
+  merging,
+}: {
+  readonly groupId: string;
+  readonly people:
+    | ReadonlyArray<{
+        readonly key: string;
+        readonly name: string;
+        readonly avatarUrl: string | null;
+        readonly byGrant: boolean;
+      }>
+    | undefined;
+  readonly status?: string | undefined;
+  readonly merging: string | undefined;
+}) {
+  const byGrant = people?.filter((person) => person.byGrant).length ?? 0;
+  return (
+    <Card
+      className="min-w-0"
+      data-zerops-surface="overview-access"
+      pressable
+      render={
+        <Link params={{ groupId }} search={{ tab: "access" }} to="/group/$groupId/settings" />
+      }
+      size="md"
+    >
+      {people === undefined ? (
+        status === undefined ? (
+          <Skeleton className="h-8 w-full" surface="card" />
+        ) : (
+          <Text render={<p />} variant="remark">
+            {status}
+          </Text>
+        )
+      ) : (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          {people.length > 0 ? <PersonAvatarStack people={people} shown={4} /> : null}
+          <div className="min-w-0">
+            <Text render={<p />} variant="label">
+              {people.length} {people.length === 1 ? "person" : "people"}
+            </Text>
+            <Text render={<p />} variant="meta">
+              {byGrant === 0 && people.length > 0
+                ? "All by their role"
+                : `${people.length - byGrant} by role · ${byGrant} by grant`}
+            </Text>
+          </div>
+        </div>
+      )}
+      {merging === undefined ? null : (
+        <div className="grid gap-1 border-t border-border pt-2">
+          <Text render={<p />} variant="meta">
+            Merging
+          </Text>
+          <Text render={<p />} variant="remark">
+            {merging}
+          </Text>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * Who reaches the project, for its Overview: each person once. `places` is `undefined` while HQ
+ * has not named the project's places: nobody is counted then, since the organization's roles alone
+ * would be a count their grants take back.
+ */
+function overviewPeople(
+  input: Omit<ProjectPeopleInput, "projects"> & {
+    readonly places: ProjectPeopleInput["projects"] | undefined;
+  },
+) {
+  const { places, ...base } = input;
+  if (places === undefined) return { kind: "reading" } as const;
+  const table = accessTable({ ...base, projects: places, viewer: undefined });
+  if (table.kind !== "table") return table;
+  const list = projectPeopleList(table, base.viewerUserId);
+  const people = [
+    ...list.groups
+      .flatMap((group) => group.people)
+      .map((person) => ({ ...person, byGrant: false })),
+    ...list.granted.map((person) => ({ ...person, byGrant: true })),
+  ];
+  return { kind: "people", people } as const;
+}
+
 /** The app a project is part of, as HQ's structure places it; `undefined` for one on its own. */
 export function useProjectGroup(
   projectId: string,
@@ -603,7 +711,7 @@ export function PlaceAccess({
  * or what stands for them while they are read or can't be. A place's page draws them as its own
  * access card.
  */
-function usePlaceAccessPeople({
+export function usePlaceAccessPeople({
   projectId,
   kind,
   name,
@@ -704,6 +812,19 @@ export function useDraftPeople(groupId: string, kind: RoleProjectKind): DraftPeo
   }, [clientId, input, retryDetail]);
 }
 
+/** Hands what `useDraftPeople` reads to a creation form drawn without data of its own. */
+export function WithDraftPeople({
+  groupId,
+  kind,
+  children,
+}: {
+  readonly groupId: string;
+  readonly kind: RoleProjectKind;
+  readonly children: (people: DraftPeople) => ReactNode;
+}) {
+  return children(useDraftPeople(groupId, kind));
+}
+
 /**
  * A new project's access, before it exists: its creator pinned, then everyone it will reach, the
  * app's people prefilled, under the form's name for it — drawn only where someone besides the
@@ -802,3 +923,7 @@ export function ProjectAccessDraft({
     </div>
   );
 }
+
+/** What a creation role makes, as the access draft names the project. */
+export const roleProjectKind = (role: "dev" | "devstage" | "stage" | "prod"): RoleProjectKind =>
+  role === "dev" ? "mate" : role === "prod" ? "production" : role;

@@ -44,7 +44,7 @@ it("RPB6: A Mate's side panel offers Helpers once this conversation has had a he
 });
 
 // witness: apps/web/src/rightPanelKinds.ts | return RIGHT_PANEL_KINDS.filter(rightPanelKindHasLauncher) → return [...RIGHT_PANEL_KINDS].sort().filter(rightPanelKindHasLauncher)
-it("RPB7: The Mate's Helpers, Crew and Express pages occupy the end of its launcher when offered, and the Chief's launcher reads Overview, Terminal, Helpers, Tools; breaks: the arrival of an optional page moves a steady page.", () => {
+it("RPB7: The Mate's Helpers, Crew and Express pages occupy the end of its launcher when offered, and the Chief's launcher reads Overview, Terminal, Tools, Helpers; breaks: the arrival of an optional page moves a steady page.", () => {
   const steady = pages(mate);
   const workPages = ["browser", "mac", "git", "files", "data", "terminal"];
   expect(steady.filter((kind) => workPages.includes(kind))).toEqual(workPages);
@@ -54,5 +54,5 @@ it("RPB7: The Mate's Helpers, Crew and Express pages occupy the end of its launc
     "crew",
     "express",
   ]);
-  expect(pages({ ...mate, chief: true })).toEqual(["overview", "terminal", "agents", "mcp"]);
+  expect(pages({ ...mate, chief: true })).toEqual(["overview", "terminal", "mcp", "agents"]);
 });
