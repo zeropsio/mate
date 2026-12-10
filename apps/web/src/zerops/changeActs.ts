@@ -42,10 +42,9 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
   const acceptedId = outcome === "read" ? request?.id : undefined;
   useEffect(() => {
     if (acceptedId === undefined || operations === null || action === undefined) return;
-    const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
-    void operations.untilApplied(acceptedId, signal).then((application) => {
-      if (controller.signal.aborted) return;
+    let following = true;
+    void operations.untilApplied(acceptedId).then((application) => {
+      if (!following) return;
       // Accepted either way: the press is free again. Where the updated Work has not arrived the
       // sheet says so, and a press on what it still shows is HQ's to refuse as out of date.
       if (application === "unconfirmed") {
@@ -56,7 +55,9 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
       sending.current = false;
       setRequest(null);
     });
-    return () => controller.abort();
+    return () => {
+      following = false;
+    };
   }, [acceptedId, action, operations]);
 
   useEffect(() => {

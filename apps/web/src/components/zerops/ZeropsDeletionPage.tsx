@@ -496,7 +496,6 @@ export function ZeropsDeletionPageContainer({
     readonly start: NonNullable<ReturnType<typeof deletionStart>>;
   } | null>(null);
   const active = useRef(true);
-  const wait = useRef<AbortController | null>(null);
   const landed = useRef(false);
   const [acceptedReview, setAcceptedReview] = useState<
     | {
@@ -519,7 +518,6 @@ export function ZeropsDeletionPageContainer({
     active.current = true;
     return () => {
       active.current = false;
-      wait.current?.abort();
     };
   }, []);
   useEffect(() => {
@@ -646,11 +644,7 @@ export function ZeropsDeletionPageContainer({
       submit(accepted).then(async (requestId) => {
         if (!active.current) return;
         setAcceptedForm({ orgId, formId: startFormId });
-        const controller = new AbortController();
-        wait.current = controller;
-        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
-        const application = await operations.untilApplied(requestId, signal);
-        if (wait.current === controller) wait.current = null;
+        const application = await operations.untilApplied(requestId);
         if (!active.current) return;
         if (application === "unconfirmed") {
           setError("HQ accepted the deletion. Its progress has not arrived.");

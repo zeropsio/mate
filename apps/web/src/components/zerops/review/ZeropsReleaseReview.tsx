@@ -472,14 +472,15 @@ function ReleaseData({
   const operations = useAccountOperationsOptional();
   useEffect(() => {
     if (receipt === undefined || operations === null) return;
-    const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
-    void operations.untilApplied(receipt.requestId, signal).then((application) => {
-      if (controller.signal.aborted) return;
+    let following = true;
+    void operations.untilApplied(receipt.requestId).then((application) => {
+      if (!following) return;
       setPress(application === "applied" ? receipt.press : { kind: "idle" });
       setReceipt(undefined);
     });
-    return () => controller.abort();
+    return () => {
+      following = false;
+    };
   }, [operations, receipt]);
   // The changes are the release's; where each stands on the stage is read as it stands now, from
   // HQ's deploys, the same for everyone who sees the application.
