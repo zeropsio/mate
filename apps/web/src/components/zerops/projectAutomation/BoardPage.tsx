@@ -63,6 +63,7 @@ import { taskSheetChange, unreadChangesWords } from "./taskBoard.logic";
 import { boardHead } from "./boardHead.logic";
 import { useAppChanges } from "./useAppChanges";
 import { useProjectName } from "~/zerops/projectDoor";
+import { StatusPage } from "~/components/ui/status-page";
 
 /** The one value of the head's Task sources segment. */
 const SOURCES_VALUE = "sources";
@@ -190,24 +191,31 @@ export function BoardPage({
     onOpenChange: ({ repository, number }, from) =>
       openReview({ kind: "change", groupId, repository, number }, { from }),
   };
+  const pill = (
+    <AppBarSeat>
+      {head.bar.kind === "mate" ? (
+        <MateAppBarOffChat
+          key={head.bar.mate.environmentId}
+          environmentId={head.bar.mate.environmentId}
+          here={head.bar.here}
+          mate={head.bar.mate.mate}
+        />
+      ) : (
+        <ProjectAppBar groupId={groupId} here={head.bar.here} projectName={name ?? null} />
+      )}
+    </AppBarSeat>
+  );
+  // HQ refuses this project to the reader: the page says so, and draws no Board under it.
+  if (detail.failure?.kind === "denied")
+    return (
+      <ZeropsHostedFrame pill={pill} width="full">
+        <StatusPage data-board="denied" title="You can't open this Board">
+          {detail.failure.message}
+        </StatusPage>
+      </ZeropsHostedFrame>
+    );
   return (
-    <ZeropsHostedFrame
-      pill={
-        <AppBarSeat>
-          {head.bar.kind === "mate" ? (
-            <MateAppBarOffChat
-              key={head.bar.mate.environmentId}
-              environmentId={head.bar.mate.environmentId}
-              here={head.bar.here}
-              mate={head.bar.mate.mate}
-            />
-          ) : (
-            <ProjectAppBar groupId={groupId} here={head.bar.here} projectName={name ?? null} />
-          )}
-        </AppBarSeat>
-      }
-      width="full"
-    >
+    <ZeropsHostedFrame pill={pill} width="full">
       <BoardPageView
         board={view}
         wide={wide}
