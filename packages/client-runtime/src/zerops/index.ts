@@ -322,7 +322,6 @@ export {
   type GroupFlowProduction,
   type GroupFlowStop,
   type GroupFlowStopState,
-  type GroupNextStepKind,
 } from "./groupFlow.ts";
 export {
   addressComing,

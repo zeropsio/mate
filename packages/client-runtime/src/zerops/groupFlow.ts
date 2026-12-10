@@ -1,13 +1,13 @@
 /**
  * One project's flow, in the one order every surface draws it: Mates (with
  * their preview) → pull requests → `main` → production, a group stage as a
- * side branch of `main`, and the one next step (the owner, 2026-09-23).
+ * side branch of `main` (the owner, 2026-09-23).
  *
  * The projects page, the left menu and a Mate's conversation each drew a leg
  * of this from the same reads and came to different answers: for one project
  * the menu said production had "Nothing deployed yet" while the page said it
- * ran `055a7e8`. So what a stop runs, what `main` holds and what the person is
- * asked to do next are decided here once, and a surface only lays them out.
+ * ran `055a7e8`. So what a stop runs and what `main` holds are decided here
+ * once, and a surface only lays them out.
  *
  * ## What a stop runs
  *
@@ -18,19 +18,6 @@
  * alone, and a service's `appVersionName` can name a commit the platform does
  * not run: `fsadfdasfsa`'s production named `055a7e8`, the merge waiting for
  * its first release, while nothing was live there.
- *
- * ## The next step
- *
- * Exactly one, worst first: a Mate waiting on an answer, then a deploy that
- * failed, then a pull request the person can merge, then one that cannot land,
- * then a release, then a first task for a Mate nobody has spoken to.
- * Everything `projectAttention` already decides — the waiting Mate, the failed
- * deploy, the blocked change, the release — is taken from it, words and all;
- * this adds only the steps it has no kind for.
- *
- * An environment nobody added is never a step: a missing stage or production
- * is a quiet slot with *Add* (`environmentSlots`), not a thing that waits on
- * anybody (the owner, 2026-09-28 and 2026-10-05).
  *
  * ## Creations under way
  *
@@ -65,17 +52,8 @@ import type { DeployedVersion, EnvironmentRow, GroupRowTone } from "./groupRows.
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 import { UNREAD_ENVIRONMENT_LINE, type HqJob, type UnreadEnvironment } from "./hq/environments.ts";
 import type { Shown } from "./knowledge/known.ts";
-import {
-  PROJECT_ALL_CLEAR,
-  projectAttention,
-  type ProjectAttentionItem,
-} from "./projectAttention.ts";
 import { byNewest, type FlowPullRequest } from "./projectFlow.ts";
-import { standingFacts } from "./standingTable.ts";
-import { unnamedStandingReader } from "./standingReader.ts";
-import { changeWorkStep, MERGEABLE_CELLS } from "./work/workStep.ts";
 import { shortCommit, type ReleaseGate } from "./release.ts";
-import { REVIEW_LABEL, REVIEW_RELEASE_LABEL } from "./reviewVerdict.ts";
 import type { MatePart } from "./mateParts.ts";
 import { firstDeploy, stopImport, type FirstDeploy, type PlatformService } from "./stopComing.ts";
 import type { GitDelivery } from "./gitDelivery.ts";
@@ -283,27 +261,6 @@ export type GroupFlowProduction =
       readonly candidate: { readonly tag: string; readonly waiting: number };
     };
 
-export type GroupNextStepKind =
-  | "answer-mate"
-  | "fix-mate"
-  | "fix-deploy"
-  | "merge"
-  | "unblock"
-  | "release"
-  | "first-task"
-  | "none";
-
-type GroupNextStepTarget =
-  | NonNullable<ProjectAttentionItem["target"]>
-  | { readonly kind: "release"; readonly tag: string };
-
-export interface GroupNextStep {
-  readonly kind: GroupNextStepKind;
-  readonly text: string;
-  readonly verb: string | undefined;
-  readonly target: GroupNextStepTarget | undefined;
-}
-
 export interface GroupFlow {
   readonly groupId: string;
   /** The listed Mates, then the ones being created (`coming`). */
@@ -320,7 +277,6 @@ export interface GroupFlow {
   readonly production: GroupFlowProduction;
   /** The stages HQ sent that this build cannot read, by name; their place is there, unread. */
   readonly unreadStages: ReadonlyArray<string>;
-  readonly nextStep: GroupNextStep;
 }
 
 /**
@@ -566,96 +522,6 @@ function releaseAllowed(input: GroupFlowInput): boolean {
   );
 }
 
-/** The one step, worst first; `projectAttention` decides every kind it has. */
-function nextStepOf(
-  input: GroupFlowInput,
-  pullRequests: ReadonlyArray<FlowPullRequest>,
-  stages: ReadonlyArray<GroupFlowStop>,
-  production: GroupFlowProduction,
-): GroupNextStep {
-  // A failed stage is a failed stop too (owner, 2026-09-25): somebody has to
-  // look at its build, so it is the deploy to fix — after production's own
-  // failure, which reaches people. The release still does not wait on it
-  // (D28): `production` keeps its candidate whatever a stage does.
-  const failedProduction =
-    production.kind === "deploy-failed"
-      ? [{ projectId: production.stop.id, name: production.stop.name }]
-      : [];
-  const failedStages = stages
-    .filter((stage) => stage.state === "failed")
-    .map((stage) => ({ projectId: stage.id, name: stage.name }));
-  const attention = projectAttention({
-    waitingMates: input.mates.filter((mate) => mate.waiting && mate.failed !== true),
-    failedMates: input.mates.filter((mate) => mate.failed === true),
-    failedStops: [...failedProduction, ...failedStages],
-    pullRequests: input.pullRequests,
-    notLive: input.release.waiting,
-    changeCount: input.release.summary?.changeCount,
-    notLiveAtLeast: input.release.waitingAtLeast,
-    canRelease:
-      production.kind !== "absent" &&
-      production.kind !== "outside" &&
-      production.kind !== "creating" &&
-      releaseAllowed(input),
-    mateNames: new Map(input.mates.map((mate) => [mate.projectId, mate.name])),
-  });
-  const first = (kind: ProjectAttentionItem["kind"]) =>
-    attention.find((item) => item.kind === kind);
-
-  const waiting = first("mate-waiting");
-  if (waiting !== undefined) return fromAttention("answer-mate", waiting);
-  const stopped = first("mate-failed");
-  if (stopped !== undefined) return fromAttention("fix-mate", stopped);
-  const failed = first("deploy-failed");
-  if (failed !== undefined) return fromAttention("fix-deploy", failed);
-
-  const mergeable = pullRequests.find((pull) => {
-    const facts = standingFacts(pull);
-    if (facts?.tone !== "asks" || !facts.presses.includes("merge")) return false;
-    return MERGEABLE_CELLS.has(
-      changeWorkStep({ ...pull, repo: pull.repository }, unnamedStandingReader).cell,
-    );
-  });
-  if (mergeable !== undefined)
-    return {
-      kind: "merge",
-      text: `Change #${String(mergeable.number)} waits for your merge`,
-      // The door to the change's review, which merges it (pass 16, R1).
-      verb: REVIEW_LABEL,
-      target: { kind: "change", repository: mergeable.repository, number: mergeable.number },
-    };
-
-  const blocked = first("change-blocked");
-  if (blocked !== undefined) return fromAttention("unblock", blocked);
-  const notLive = first("not-live");
-  if (notLive !== undefined)
-    return {
-      kind: "release",
-      text: notLive.text,
-      verb: REVIEW_RELEASE_LABEL,
-      target: { kind: "release", tag: input.release.suggestion },
-    };
-
-  const untouched =
-    input.pullRequests.length === 0 &&
-    input.merged.length === 0 &&
-    !input.mates.some((mate) => mate.talked);
-  const fresh = untouched ? input.mates[0] : undefined;
-  if (fresh !== undefined)
-    return {
-      kind: "first-task",
-      text: `Give ${fresh.name} a first task`,
-      verb: `Open ${fresh.name}`,
-      target: { kind: "mate", projectId: fresh.projectId },
-    };
-
-  return { kind: "none", text: PROJECT_ALL_CLEAR, verb: undefined, target: undefined };
-}
-
-function fromAttention(kind: GroupNextStepKind, item: ProjectAttentionItem): GroupNextStep {
-  return { kind, text: item.text, verb: item.verb, target: item.target };
-}
-
 /** One project's flow, from what the surfaces already read for it. */
 export function groupFlow(input: GroupFlowInput): GroupFlow {
   const landedCode = input.merged.some((pull) => pull.kind === "code");
@@ -711,7 +577,6 @@ export function groupFlow(input: GroupFlowInput): GroupFlow {
     creatingStages: pending.filter((entry) => entry.kind === "stage"),
     production,
     unreadStages: unreadPlaces(input).stages,
-    nextStep: nextStepOf(input, pullRequests, stages, production),
   };
 }
 
