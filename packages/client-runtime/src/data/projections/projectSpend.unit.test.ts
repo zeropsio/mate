@@ -81,7 +81,7 @@ it("PJ22: A project that a partial billing answer leaves out has unknown spend, 
   ).toBe("unknown");
 });
 
-// witness: packages/client-runtime/src/data/projections/projectSpend.ts | devUsd: parts.mates.reduce((sum, id) => sum + usdOf(id), 0) + state.series.tokensUsd, → devUsd: parts.mates.reduce((sum, id) => sum + usdOf(id), 0),
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | const devUsd = parts.mates.reduce((sum, id) => sum + usdOf(id), 0) + state.series.tokensUsd; → const devUsd = parts.mates.reduce((sum, id) => sum + usdOf(id), 0);
 it("PJ245: Each place's 30 days, each Stage and Production its project's compute and Dev its Mates' compute with every model token, add up to the Cost door's figure, and no place has one while the door's figure is unknown; breaks: the bands on Places add up to more or less than the Cost door, or show $0.00 to a viewer billing refuses", () => {
   const parts = { production: ["prod"], stages: ["s1", "s2"], mates: ["m1", "m2"] };
   const compute = derive(
@@ -283,7 +283,7 @@ it("PJ243: A place whose billing read is refused, or answered only part of its r
 });
 
 // witness: packages/client-runtime/src/data/projections/projectSpend.ts | devCents: { total, computers, tokens: total - computers }, → devCents: { total, computers, tokens: Math.round(state.series.tokensUsd * 100) },
-it("PJ+1: Dev's cost on Places names its Mates' computers, each as its card says it, and the model tokens, and the two add up to Dev's total; breaks: Places says Dev cost $9.97 over Mate cards that add up to $8.53, or names parts a cent off its total", () => {
+it("PJ361: Dev's cost on Places names its Mates' computers, each as its card says it, and the model tokens, and the two add up to Dev's total; breaks: Places says Dev cost $9.97 over Mate cards that add up to $8.53, or names parts a cent off its total", () => {
   const parts = { production: [], stages: [], mates: ["m1", "m2"] };
   const compute = derive(spend({ m1: { "2026-10-18": 1.004 }, m2: { "2026-10-18": 1.004 } }), [
     "m1",

@@ -1,4 +1,4 @@
-next: PJ361
+next: PJ362
 
 - PJ359 — A Put it live that runs names its maker as the one releasing to everyone who sees the project, and one stopped or ended at its review names nobody; breaks: the release sheet says a role releases while a named person puts the project live, or still names them after it stopped
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
@@ -321,4 +321,4 @@ next: PJ361
 - PJ356 — Part of main can be chosen only where HQ names what each carried change needs and the release carries more than one change; breaks: the sheet offers a choice HQ cannot cut, and the release is refused after the press
 - PJ357 — Where two or more Drafts of a phase wait on the reader's Accept, its heading offers Accept all N…, each Accept pinned to the revision HQ holds ready and to HQ's first Accept (with merge where HQ puts that first), and a change HQ offers no Accept or no ready revision is not among them; breaks: one Draft's Accept is offered twice over, the press accepts text HQ no longer holds, or merges where HQ offered Accept alone
 - PJ358 — A Stage's or Production's row names its project on Zerops where the reader reads it there, so the row opens it on Platform; breaks: Settings gives no way from a place to its project on Zerops
-- PJ+1 — Dev's cost on Places names its Mates' computers, each as its card says it, and the model tokens, and the two add up to Dev's total; breaks: Places says Dev cost $9.97 over Mate cards that add up to $8.53, or names parts a cent off its total
+- PJ361 — Dev's cost on Places names its Mates' computers, each as its card says it, and the model tokens, and the two add up to Dev's total; breaks: Places says Dev cost $9.97 over Mate cards that add up to $8.53, or names parts a cent off its total
