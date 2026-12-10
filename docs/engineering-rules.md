@@ -91,6 +91,11 @@ all of them.
 
 ## 3. The change itself
 
+- **Question the requirement first** (first-principles reasoning). Every design, audit and review
+  asks of each part, before any fix: why it exists (the need, and where that need is stated),
+  whether it is needed, whether its shape, owner and layer are right, and whether the area's
+  design is. Then, in this order: delete what no need holds, simplify, and only then make it
+  faster. A fix that tunes a wrong design is no fix.
 - **Root cause first.** Name the cause, the invariant it broke and the single place that owns the
   fix; repair that owner and remove the patches callers grew around it. A UI defect is fixed in
   the model or owner that let it happen, never where it shows.
