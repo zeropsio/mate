@@ -4,14 +4,11 @@ import type { HqMate } from "./hq/client.ts";
 import { knownWorkState, WORK_PHASE, type WorkStop } from "./phaseWords.ts";
 import { workStep, type WorkStep, type WorkStepReader, type WorkStepRow } from "./work/workStep.ts";
 
-/** A stop its Mate's menu row draws, as its app bar does: how many works stand there. */
-export interface MateRowStop {
-  readonly stop: 1 | 2;
+/** What its Mate's menu row counts, as its app bar does: its works In progress and In review. */
+export interface MateRowCount {
   readonly count: number;
   /** One of them asks the reader (HQ's ask of its key). */
   readonly waits: boolean;
-  /** The selected Work stands here and failed. */
-  readonly failed: boolean;
 }
 
 export type MateLineStanding = Pick<WorkStep, "word" | "tone"> & {
@@ -19,10 +16,10 @@ export type MateLineStanding = Pick<WorkStep, "word" | "tone"> & {
   readonly number?: number;
   readonly stop?: WorkStop | null | undefined;
   /**
-   * The stops its Mate's menu row draws, In progress then In review, each only where HQ counts
-   * open Work of the Mate there (`HqMate.open`); none until HQ answers.
+   * The one count its Mate's menu row draws: the Mate's open Work HQ holds In progress and In
+   * review (`HqMate.open`); none while it holds none, or until HQ answers.
    */
-  readonly stops?: ReadonlyArray<MateRowStop>;
+  readonly count?: MateRowCount | undefined;
   readonly asks: boolean;
   /** It failed, as its Mate's mark says (`mateWorkMarks`); before that is read, as its step does. */
   readonly failed: boolean;
@@ -71,7 +68,7 @@ export function currentWorkLine(
   return {
     ...(link === null ? {} : { number: link }),
     stop,
-    stops: rowStops(mate?.open, asks, tone === "failed" ? stop : null),
+    count: rowCount(mate?.open, asks),
     title,
     word,
     tone,
@@ -81,29 +78,17 @@ export function currentWorkLine(
   } satisfies MateLineStanding;
 }
 
-function rowStops(
+function rowCount(
   open: HqMate["open"],
   asks: Readonly<Record<string, HqWorkAsk>> | undefined,
-  failedAt: WorkStop | null,
-): ReadonlyArray<MateRowStop> {
-  if (open === undefined) return [];
-  return (
-    [
-      [WORK_PHASE.making, open.making],
-      [WORK_PHASE.checked, open.checked],
-    ] as const
-  ).flatMap(([stop, keys]) =>
-    keys.length === 0
-      ? []
-      : [
-          {
-            stop,
-            count: keys.length,
-            waits: keys.some((key) => asks?.[key] !== undefined),
-            failed: failedAt === stop,
-          },
-        ],
-  );
+): MateRowCount | undefined {
+  if (open === undefined) return undefined;
+  const keys = [...open.making, ...open.checked];
+  if (keys.length === 0) return undefined;
+  return {
+    count: keys.length,
+    waits: keys.some((key) => asks?.[key] !== undefined),
+  };
 }
 
 export function standingBroke(standing: Pick<MateLineStanding, "failed">): boolean {

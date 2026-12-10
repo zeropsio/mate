@@ -504,12 +504,15 @@ shows the change the moment it lands.
     under its row (⌄) and saves on choice.
   - A quick choice while working (model, effort, access, ⋯, context) is a popover at its control,
     a bottom menu on touch, and never navigates.
+  - A place the app bar names (the project, the Mate) is a card under the pointer: its head goes to
+    the place's page and its rows to what the place holds (Release, the Board, its work). The
+    part's press goes to the same page; where nothing hovers, a tap opens the card.
   - An act that cannot be undone, or a short creation with one confirmation, is a modal dialog.
   - Configuration opened from a conversation (a tool's sign-in, a vault ask, personas, `/mcp`) is a
     sheet over the chat, holding the same component its sub-page draws.
 
-  A list never opens as a sheet or modal from a page's column, a popover never leads to a page, and
-  one choice never takes a modal.
+  A list never opens as a sheet or modal from a page's column, a popover never leads to a page (the
+  app bar's cards do), and one choice never takes a modal.
 
 - **Every key state renders in the built bundle.** The landing gate opens every key state's address.
 - **Review draws the pinned offer.** The review flow covers change and release in the surface that

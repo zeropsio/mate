@@ -439,7 +439,9 @@ const stage = (
   project: SHOP,
   panelOpen: false,
   panelShortcut: "⌥⌘B",
-  matePopover: <MatePopover groups={groupsOf(bar)} mateName={(rest.mate ?? LARK).name} />,
+  matePopover: (
+    <MatePopover groups={groupsOf(bar)} mateName={(rest.mate ?? LARK).name} queued={bar.queued} />
+  ),
   crewPopover: crewPopoverOf(bar, (rest.mate ?? LARK).name),
   panelMenu: (
     <SurfaceMenuItems
@@ -495,7 +497,7 @@ export function harnessAppBar({
     project,
     panelOpen: false,
     panelShortcut: "⌥⌘B",
-    matePopover: <MatePopover groups={[]} mateName={mate.name} />,
+    matePopover: <MatePopover groups={[]} mateName={mate.name} queued={0} />,
     crewPopover: null,
     panelMenu: <SurfaceMenuItems actions={PAGES} />,
     onSettings: nothing,
@@ -711,7 +713,12 @@ const theoStage = (open: boolean) =>
 const draftsStage = (bar: MateBar, words: Readonly<Record<string, string>>, open: boolean) =>
   stage(WIDE, bar, {
     matePopover: (
-      <MatePopover groups={groupsOf(bar, words)} mateName={LARK.name} unread={bar.unread} />
+      <MatePopover
+        groups={groupsOf(bar, words)}
+        mateName={LARK.name}
+        queued={bar.queued}
+        unread={bar.unread}
+      />
     ),
     ...(open ? { open: "mate" } : {}),
   });
@@ -823,4 +830,22 @@ export const appBarFixtures = {
     release: releasingRelease("v0.4.2", { done: 2, total: 3 }),
   }),
   "p98-failed": stage(WIDE, { ...BAR, release: failedRelease("v0.4.2") }),
+  "p133-project": stage(WIDE, BAR, { open: "project" }),
+  "p134-project-releasing": stage(
+    WIDE,
+    { ...BAR, release: releasingRelease("v0.4.2", { done: 2, total: 3 }) },
+    { open: "project" },
+  ),
+  "p135-project-failed": stage(
+    WIDE,
+    { ...BAR, release: failedRelease("v0.4.2") },
+    { open: "project" },
+  ),
+  "p136-board-here": stage(WIDE, BAR, { here: "board", open: "project" }),
+  "p137-no-mate-project": stage(WIDE, BAR, {
+    mate: null,
+    here: "project",
+    panelMenu: null,
+    open: "project",
+  }),
 };

@@ -1,49 +1,35 @@
 /**
- * What a project's pill stands, part by part and slot by slot: the levels first, the Mate's work,
- * then the Board everyone shares, then the project; Release follows the project's version as the
- * count of merged changes (Merged has no part of its own). The pill ends with its last context
- * part: the side panel press is not a part of it, it stands beside the pill.
+ * What a project's pill stands, part by part and slot by slot: the project, then its current Mate,
+ * as the project holds the Mate. The project's part holds its name and, while the Merged gate
+ * offers or runs a release, the release's mark; its version, its Board and Release itself stand in
+ * the card it opens. The Mate's part holds its name and one count, its work In progress and In
+ * review together; its crews' cluster and the side panel press follow it, as both are the Mate's.
  *
  * Each slot has one meaning in every state: the project's name slot holds its name, its mark stands
- * for that name once the name gives way, and the version slot holds the version production runs
- * (or the one on its way) or is not there at all. No slot ever holds what another was made for, so
- * a project with no version yet ends at its name, not at a version's place holding the name.
+ * for that name once the name gives way, and the count stands only while it counts something.
  *
- * The level the person stands on (`here`) is lit. There the Mate's press unfolds its work, the
- * Board holds nothing more, and the project's press goes to its Overview, where its places stand:
- * a popover never navigates (design system §7). Every other level's press goes there.
- * Without a current Mate the Mate's part is absent and the rest keep their order.
+ * The part the person stands on (`here`) is lit: the project's on its pages and on its Board, the
+ * Mate's in its conversation. Without a current Mate the Mate's part is absent.
  *
  * Pure: the bar draws this answer, each slot by its id, giving way at the fold it names.
  */
-import { MATE_BAR_WORDS, type MateBar, type MateBarRelease } from "./mateBar.ts";
-import { WORK_PHASE_WORDS } from "./phaseWords.ts";
+import type { MateBar, MateBarRelease } from "./mateBar.ts";
 import type { PillFoldId } from "./pillFold.ts";
 
-/** A level of a project the pill names. */
+/** A place of a project the person may stand on. */
 export type PillLevel = "mate" | "board" | "project";
 
-/** The level the person stands on, or none of the three. */
+/** The place the person stands on, or none of the three. */
 export type PillHere = PillLevel | null;
-
-/** A level's press: unfolds what it holds, does nothing, or goes to it. */
-export type PillPress = "unfold" | "none" | "go";
 
 /** What a slot is made for: it holds that and nothing else. */
 export type PillSlotId =
-  | "mate-name"
-  | "in-progress"
-  | "in-progress-count"
-  | "queued"
-  | "in-review"
-  | "in-review-count"
-  | "board-word"
-  | "board-count"
   | "project-mark"
   | "project-name"
-  | "version"
-  | "release-word"
-  | "release-steps";
+  | "release"
+  | "release-steps"
+  | "mate-name"
+  | "work-count";
 
 export interface PillSlot {
   readonly id: PillSlotId;
@@ -55,29 +41,11 @@ export interface PillSlot {
   readonly goes: PillFoldId | null;
 }
 
-export interface PillLevelPart {
-  readonly id: PillLevel;
+export interface PillPart {
+  readonly id: "project" | "mate";
   readonly here: boolean;
-  readonly press: PillPress;
   readonly slots: ReadonlyArray<PillSlot>;
 }
-
-export interface PillReleasePart {
-  readonly id: "release";
-  readonly slots: ReadonlyArray<PillSlot>;
-}
-
-export type PillPart = PillLevelPart | PillReleasePart;
-
-/** What it holds when the person stands on it. */
-const UNFOLDS: Readonly<Record<PillLevel, PillPress>> = {
-  mate: "unfold",
-  board: "none",
-  project: "go",
-};
-
-/** The parts' one order, whichever of them stand. */
-const ORDER = ["mate", "board", "project", "release"] as const;
 
 const slot = (
   id: PillSlotId,
@@ -86,43 +54,36 @@ const slot = (
   comes: PillFoldId | null = null,
 ): PillSlot => ({ id, words, comes, goes });
 
-/** A count's figure, where it counts something. */
-const figure = (id: PillSlotId, count: number): ReadonlyArray<PillSlot> =>
-  count > 0 ? [slot(id, String(count), null)] : [];
+/**
+ * The project's name, its mark in the name's place once the name gives way, and the release's
+ * mark (the Merged gate's word for it) with its steps while a release runs.
+ */
+function projectSlots(name: string, release: MateBarRelease): ReadonlyArray<PillSlot> {
+  const named = [
+    slot("project-mark", name, null, "project-name"),
+    slot("project-name", name, "project-name"),
+  ];
+  if (release.pill === null) return named;
+  const mark = slot("release", release.pill.word, null);
+  if (!release.pill.pulse || release.progress === null) return [...named, mark];
+  const { done, total } = release.progress;
+  return [...named, mark, slot("release-steps", `${String(done)}/${String(total)}`, null)];
+}
 
 /**
- * The Mate's name and its two stops, from the pill's first frame: bare while nothing is there or
- * its work is still read, so the work that comes fills them in place and the pill never widens.
+ * The Mate's name and its one count: the work it has In progress and In review, standing only once
+ * it counts something, so work that comes opens it in place.
  */
 function mateSlots(name: string, bar: MateBar): ReadonlyArray<PillSlot> {
-  const inProgress = bar.inProgress?.length ?? 0;
-  const inReview = bar.inReview?.length ?? 0;
+  const count = (bar.inProgress?.length ?? 0) + (bar.inReview?.length ?? 0);
   return [
     slot("mate-name", name, "mate-name"),
-    slot("in-progress", WORK_PHASE_WORDS[1], "stop-names"),
-    ...figure("in-progress-count", inProgress),
-    ...(bar.queued > 0 ? [slot("queued", `+${String(bar.queued)}`, "queued")] : []),
-    slot("in-review", WORK_PHASE_WORDS[2], "stop-names"),
-    ...figure("in-review-count", inReview),
+    ...(count > 0 ? [slot("work-count", String(count), null)] : []),
   ];
 }
 
-/** The project's name, its mark in the name's place once the name gives way, and its version. */
-function projectSlots(name: string, bar: MateBar): ReadonlyArray<PillSlot> {
-  const mark = slot("project-mark", name, null, "project-name");
-  const named = slot("project-name", name, "project-name");
-  if (bar.version === null) return [mark, named];
-  return [mark, named, slot("version", bar.version, "version")];
-}
-
-/** Release: the Merged gate's word for its state, and its steps while a release runs. */
-function releaseSlots(release: MateBarRelease): ReadonlyArray<PillSlot> {
-  if (release.pill === null) return [];
-  const word = slot("release-word", release.pill.word, "release-word");
-  if (!release.pill.pulse || release.progress === null) return [word];
-  const { done, total } = release.progress;
-  return [word, slot("release-steps", `${String(done)}/${String(total)}`, null)];
-}
+/** The parts' one order, whichever of them stand: the project holds its Mate. */
+const ORDER = ["project", "mate"] as const;
 
 export function pillParts(input: {
   readonly here: PillHere;
@@ -133,27 +94,20 @@ export function pillParts(input: {
   readonly bar: MateBar;
 }): ReadonlyArray<PillPart> {
   const { here, mate, project, bar } = input;
-  const level = (id: PillLevel, slots: ReadonlyArray<PillSlot>): PillLevelPart => ({
-    id,
-    here: here === id,
-    press: here === id ? UNFOLDS[id] : "go",
-    slots,
-  });
   return ORDER.flatMap((id): ReadonlyArray<PillPart> => {
     switch (id) {
-      case "mate":
-        return mate === null ? [] : [level("mate", mateSlots(mate, bar))];
-      case "board":
-        return [
-          level("board", [
-            slot("board-word", MATE_BAR_WORDS.board, "board-word"),
-            ...figure("board-count", bar.board ?? 0),
-          ]),
-        ];
       case "project":
-        return project === null ? [] : [level("project", projectSlots(project, bar))];
-      case "release":
-        return [{ id, slots: releaseSlots(bar.release) }];
+        return project === null
+          ? []
+          : [
+              {
+                id,
+                here: here === "project" || here === "board",
+                slots: projectSlots(project, bar.release),
+              },
+            ];
+      case "mate":
+        return mate === null ? [] : [{ id, here: here === "mate", slots: mateSlots(mate, bar) }];
     }
   });
 }

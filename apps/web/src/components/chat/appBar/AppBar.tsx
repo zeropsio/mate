@@ -1,17 +1,25 @@
 /**
- * The app bar: one pill over a project's surface. The Mate, its crews' cluster and its two stops |
- * Board with the tasks nobody has taken | the project with the version production runs, and
- * Release while merged changes wait (`pillParts`). In a conversation the side panel press stands
- * beside it as its own round button on the pill's ground. The part the person stands on unfolds
- * what it holds (the Mate's stops its work, its face and name its settings); every other part goes
- * where it names. As its column narrows it gives up room in one order (`pillFold`), and what it
- * drops stays in the parts' tooltips.
+ * The app bar: one pill over a project's surface, read as the project holds its Mate. The project
+ * with the release's mark while the Merged gate offers or runs one › the Mate with one count (its
+ * work In progress and In review), its crews' cluster, and in the Mate's group's end the side panel
+ * press, as the side panel is the Mate's (`pillParts`).
  *
- * It draws `mateBar`'s and `pillParts`' answers and decides nothing; its popovers' contents come in
- * as slots.
+ * The project and the Mate each open a card under the pointer: the project's holds its page, its
+ * version, Release and the Board; the Mate's holds its page and its work. Their press goes to
+ * their page (the Mate's own conversation from a crewmate's or off its conversation); where nothing
+ * hovers, a tap opens the card and its head goes there. The crews' cluster opens the crews' card
+ * the same way, and its press holds it open. As its column narrows the pill gives up room in one
+ * order (`pillFold`).
+ *
+ * It draws `mateBar`'s and `pillParts`' answers and decides nothing; the Mate's work list and the
+ * crews' card come in as slots.
  */
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { MATE_BAR_WORDS, type MateBar } from "@t3tools/client-runtime/zerops/mateBar";
+import {
+  MATE_BAR_WORDS,
+  type MateBar,
+  type MateBarRelease,
+} from "@t3tools/client-runtime/zerops/mateBar";
 import {
   PILL_FOLDS,
   pillFold,
@@ -22,23 +30,21 @@ import {
 import {
   pillParts,
   type PillHere,
-  type PillLevelPart,
+  type PillPart,
   type PillSlot,
   type PillSlotId,
 } from "@t3tools/client-runtime/zerops/pillParts";
 import {
   ChevronDownIcon,
+  ChevronRightIcon,
   GripIcon,
   RocketIcon,
-  SquareKanbanIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import {
-  Fragment,
   type ReactElement,
   type ReactNode,
   type RefObject,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -47,19 +53,20 @@ import {
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Menu, MenuPopup, MenuTrigger } from "~/components/ui/menu";
-import { Meter } from "~/components/ui/meter";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
 import { Sheet, SheetPopup, SheetTrigger } from "~/components/ui/sheet";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
-import { StopGlyph } from "~/components/ui/stops";
+import { WorkCount } from "~/components/ui/stops";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { FaceCluster, MateFace, type MateFaceProps } from "~/components/zerops/primitives";
 import { ProjectMark, type ClusterFace } from "~/components/zerops/SidebarProjectCluster";
 import type { MateFaceCue } from "~/zerops/mateMoments.logic";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
+
+import { CardHead, ProjectCard } from "./AppBarPopovers";
 
 /** A face as the bar wears it. */
 export interface BarFace {
@@ -75,22 +82,22 @@ export interface BarFace {
 }
 
 /** Which of the bar's popups stands open on its first frame: the design harness opens one. */
-export type AppBarOpen = "mate" | "crew" | "panel" | "panel-tip";
+export type AppBarOpen = "project" | "mate" | "crew" | "panel" | "panel-tip";
 
 export interface AppBarViewProps {
   readonly bar: MateBar;
-  /** The current Mate; without one its part is absent and the others keep their places. */
+  /** The current Mate; without one its part, its crews and the side panel press are absent. */
   readonly mate: BarFace | null;
-  /** The level the person stands on: its part unfolds (the Board and the project lit); every other part goes. */
+  /** The place the person stands on: the project's part stands lit on its pages and its Board. */
   readonly here: PillHere;
   /**
    * In a crewmate's conversation, the crewmate: its chip stands in the cluster's place and opens
-   * the crews' popover, and the Mate's face and name go to its own conversation (`onMate`).
+   * the crews' card, and the Mate's part goes to the Mate's own conversation (`onMate`).
    */
   readonly crewmate?: (BarFace & { readonly said: string }) | null | undefined;
   /**
    * The project: its name, and its Mates' faces as the menu's project row wears them (`more`: how
-   * many past the three it shows), its mark where its version gives way.
+   * many past the three it shows), its mark where its name gives way.
    */
   readonly project: {
     readonly name: string;
@@ -101,15 +108,15 @@ export interface AppBarViewProps {
   readonly panelOpen: boolean;
   /** The side panel press's key, as this platform writes it. */
   readonly panelShortcut?: string | null | undefined;
-  /** The Mate's popover, opened from its stops: its work by stop. */
+  /** The Mate's work list, under its card's head. */
   readonly matePopover: ReactNode;
   /**
-   * Where the person stands on the Mate, its face and name open its settings; `null` where its
-   * project's Mates do not list it: they stand as no press.
+   * The Mate's settings, where its card's head and, in its conversation, its press go; `null`
+   * where its project's Mates do not list it: its head only names it.
    */
   readonly onSettings?: (() => void) | null | undefined;
   /**
-   * The crews' popover: each of the Mate's crews and what it does; in a crewmate's conversation,
+   * The crews' card: each of the Mate's crews and what it does; in a crewmate's conversation,
    * with that crewmate marked and its own presses.
    */
   readonly crewPopover: ReactNode;
@@ -132,23 +139,26 @@ export interface AppBarViewProps {
   readonly mateFaceSlot?: ((face: ReactElement<MateFaceProps>) => ReactNode) | undefined;
 }
 
-/** The pill's surface, and the side panel button's beside it: a card's, a hairline edge, lifted. */
-const PILL_GROUND =
-  "pointer-events-auto relative h-12 flex-none items-center rounded-full bg-card p-1 text-foreground shadow-composer inset-ring-1 inset-ring-foreground/12 [-webkit-app-region:no-drag]";
-
 /**
- * The pill's own ground. Its padding is the one gap at both ends, at every fold: the Mate's (or the
- * Board's) 40 px ground sits in it concentric with its round ends. Its last part, the project or
- * Release, keeps its own end the same whatever it holds, as far from the end as from the top and
- * bottom.
+ * The pill's own ground: a card's, a hairline edge, lifted. Its padding is the one gap at both
+ * ends, at every fold: the project's and the side panel press's 40 px grounds sit in it concentric
+ * with its round ends.
  */
-const PILL = `group/pill inline-flex gap-0.5 ${PILL_GROUND}`;
-
-/** The side panel's own button beside the pill: the pill's height and ground, its press a part's 40 px. */
-const PANEL_BUTTON = `inline-flex size-12 justify-center ${PILL_GROUND}`;
+const PILL =
+  "group/pill pointer-events-auto relative inline-flex h-12 flex-none items-center gap-0.5 rounded-full bg-card p-1 text-foreground shadow-composer inset-ring-1 inset-ring-foreground/12 [-webkit-app-region:no-drag]";
 
 /** A popup takes focus into itself only when a key opened it: a press opens it calm. */
 const keyboardOpens = (openType: string) => openType === "keyboard";
+
+/** A card opens once the pointer rests on its part, and stays while the pointer crosses into it. */
+const CARD_OPENS_MS = 120;
+const CARD_CLOSES_MS = 160;
+
+/**
+ * Whether this pointer hovers: there a part's press goes to its page and its card opens under the
+ * pointer; where it does not (a finger), a tap opens the card and its head goes there.
+ */
+const pointerHovers = () => window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
 /** A part's press around its look: the kit's bare Button, round. */
 const PRESS = "group/part flex flex-none";
@@ -157,40 +167,28 @@ const PRESS = "group/part flex flex-none";
 const PART_BOX =
   "inline-flex h-10 flex-none items-center gap-2 rounded-full px-3.5 text-body font-medium whitespace-nowrap group-data-tight/pill:gap-1.5 group-data-tight/pill:px-2.5";
 
-/** A part's look: its box on the item's hover ground, under the pointer and while it is open. */
+/** A part's look: its box on the item's hover ground, under the pointer and while its card is open. */
 const PART = `${PART_BOX} transition-colors duration-150 ease-out-strong pointer-fine:group-hover/part:bg-item-hover group-data-popup-open/part:bg-item-hover`;
 
-/** A held-out part's tuck inside a part's box: its gap, as each fold draws it (`PART_BOX`). */
+/** A held-out mark's tuck inside a part's box: its gap, as each fold draws it (`PART_BOX`). */
 const TUCK_PART_GAP = "-ms-2 group-data-tight/pill:-ms-1.5";
-/** A stop's gap before its figure, taken back while it counts nothing (`Stop`). */
-const TUCK_STOP_GAP = "-ms-1.5 group-data-tight/pill:-ms-1.25";
 
 /** A slot that gives way at a fold (`PillSlot.goes`): gone from that fold on. */
 const GOES: Readonly<Record<PillFoldId, string>> = {
-  "stop-names": "group-data-fold-stop-names/pill:hidden",
-  "project-name": "group-data-fold-project-name/pill:hidden",
-  "board-word": "group-data-fold-board-word/pill:hidden",
   crew: "group-data-fold-crew/pill:hidden",
-  "release-word": "group-data-fold-release-word/pill:hidden",
+  "project-name": "group-data-fold-project-name/pill:hidden",
   "mate-name": "group-data-fold-mate-name/pill:hidden",
-  version: "group-data-fold-version/pill:hidden",
   "cluster-small": "group-data-fold-cluster-small/pill:hidden",
   rules: "group-data-fold-rules/pill:hidden",
-  queued: "group-data-fold-queued/pill:hidden",
 };
 
 /** A slot that comes at a fold (`PillSlot.comes`): it stands from that fold on. */
 const COMES: Readonly<Record<PillFoldId, string>> = {
-  "stop-names": "hidden group-data-fold-stop-names/pill:block",
-  "project-name": "hidden group-data-fold-project-name/pill:block",
-  "board-word": "hidden group-data-fold-board-word/pill:block",
   crew: "hidden group-data-fold-crew/pill:block",
-  "release-word": "hidden group-data-fold-release-word/pill:block",
+  "project-name": "hidden group-data-fold-project-name/pill:block",
   "mate-name": "hidden group-data-fold-mate-name/pill:block",
-  version: "hidden group-data-fold-version/pill:block",
   "cluster-small": "hidden group-data-fold-cluster-small/pill:block",
   rules: "hidden group-data-fold-rules/pill:block",
-  queued: "hidden group-data-fold-queued/pill:block",
 };
 
 /** Where a slot stands across the folds, as `pillParts` answers it. */
@@ -204,31 +202,20 @@ const slotOf = (slots: ReadonlyArray<PillSlot>, id: PillSlotId) =>
 /** The part the person stands on: on the item's hover ground at rest. */
 const HERE = "bg-item-hover";
 
-/**
- * The Mate's part: its face and name, its crews' cluster and its stops, each its own press on its
- * own hover ground; nothing lights the part whole.
- */
-const MATE_GROUND = "relative inline-flex h-10 flex-none items-center rounded-full";
-
 /** The cluster's change to a crewmate's chip and back: 220 ms, only fading with reduced motion. */
 const CHIP_GLIDE = "duration-220 motion-reduce:transition-opacity";
 
-/** The stops' box after the Mate's crews. */
-const STOPS_BOX =
-  "ps-2.5 pe-3.5 group-data-tight/pill:ps-1.5 group-data-tight/pill:pe-2.5 group-data-tight/pill:group-data-fold-version/pill:pe-1.5";
-
-/** Between the pill's parts: a hairline, until the pill has no room for it (`pillFold`'s rules). */
-function PartRule() {
+/** Between the project and its Mate: a quiet ›, until the pill has no room for it (`pillFold`'s rules). */
+function Crumb() {
   return (
-    <Separator
+    <ChevronRightIcon
       aria-hidden="true"
-      className="mx-1 h-5 group-data-tight/pill:mx-px group-data-fold-rules/pill:hidden"
-      orientation="vertical"
+      className="mx-0.5 size-3.5 flex-none text-muted-foreground/70 group-data-tight/pill:mx-0 group-data-fold-rules/pill:hidden"
     />
   );
 }
 
-/** A part's sentence: the kit's tooltip, under the pill. */
+/** A press's sentence: the kit's tooltip, under the pill. */
 function Said({
   said,
   shortcut,
@@ -261,15 +248,13 @@ function applyFold(pill: HTMLElement, fold: PillFold) {
 
 /**
  * Measures the pill at each fold, at its own spacing and drawn closer, then folds it as far as its
- * column needs. The column's room is what the side panel button beside it, and the gap before it,
- * leave. The measuring runs on the pill itself before paint, again whenever the column or the
+ * column needs. The measuring runs on the pill itself before paint, again whenever the column or the
  * pill's own content changes size; a pass ends on the answer it started from, so it never feeds
  * itself.
  */
 function usePillFold(
   wrap: RefObject<HTMLElement | null>,
   pill: RefObject<HTMLElement | null>,
-  beside: RefObject<HTMLElement | null>,
 ): void {
   useLayoutEffect(() => {
     const column = wrap.current;
@@ -283,12 +268,10 @@ function usePillFold(
         });
       const parts: PillParts = { loose: widthsAt(false), tight: widthsAt(true) };
       const edge = getComputedStyle(column);
-      const aside = beside.current;
       const room =
         column.clientWidth -
         parseFloat(edge.paddingInlineStart) -
-        parseFloat(edge.paddingInlineEnd) -
-        (aside === null ? 0 : aside.getBoundingClientRect().width + parseFloat(edge.columnGap));
+        parseFloat(edge.paddingInlineEnd);
       applyFold(root, pillFold(room, parts));
     };
     measure();
@@ -296,17 +279,16 @@ function usePillFold(
     observer.observe(column);
     observer.observe(root);
     return () => observer.disconnect();
-  }, [beside, pill, wrap]);
+  }, [pill, wrap]);
 }
 
 /**
  * Holds a part out of the pill while it has nothing to say, then opens its room in place: the pill
  * widens around it in one glide and its centre moves with it, rather than stepping. A part there
  * on the pill's first frame stands at once. `tuck` takes back, while it is held out, the gap its row
- * leaves before it, at each fold the gap that fold draws (a fixed tuck ate into the part's end
- * padding once the pill drew closer, and the project's name ended cut where no ⌄ followed it).
- * Held out, its margin follows a fold at once, so measuring a fold reads the width it will draw;
- * only standing up glides it. With reduced motion it stands or goes at once.
+ * leaves before it, at each fold the gap that fold draws. Held out, its margin follows a fold at
+ * once, so measuring a fold reads the width it will draw; only standing up glides it. With reduced
+ * motion it stands or goes at once.
  */
 function Reveal({
   shown,
@@ -340,63 +322,73 @@ function Reveal({
 }
 
 /**
- * A stop as the pill draws it: its glyph, its name, its count; empty, or before its count is read
- * (`null`), it rests muted and bare. Where a row of it waits on the reader, its glyph wears their
- * mark (`StopGlyph`'s `waits`) and its count stays neutral.
+ * A part that opens its card under the pointer: its press goes to its page (`onPress`; `null`: it
+ * has none, and a press holds its card open); where nothing hovers a tap opens the card. ↓ opens it
+ * from the keyboard, focus inside.
  */
-function Stop({
-  stop,
-  name,
-  figure,
-  waits,
-  queued,
-  queuedSaid,
+function CardPart({
+  label,
+  here = false,
+  onPress,
+  defaultOpen,
+  align,
+  card,
+  surface,
+  children,
 }: {
-  readonly stop: 1 | 2;
-  readonly name: PillSlot;
-  /** Its count, where it counts something. */
-  readonly figure: PillSlot | undefined;
-  /** A row of it waits on the reader: HQ asks them (`MateBarRow.waits`). */
-  readonly waits: boolean;
-  /** The taken tasks waiting their turn, beside In progress. */
-  readonly queued?: PillSlot | undefined;
-  /** What the taken tasks' "+N" says to a reader who cannot see it. */
-  readonly queuedSaid?: string | undefined;
+  readonly label: string;
+  readonly here?: boolean;
+  readonly onPress: (() => void) | null;
+  readonly defaultOpen: boolean;
+  readonly align: "start" | "center";
+  readonly card: ReactNode;
+  /** Names its popup for the design harness and the guards. */
+  readonly surface: string;
+  readonly children: ReactNode;
 }) {
-  const shown = figure === undefined ? 0 : 1;
+  const [open, setOpen] = useState(defaultOpen);
+  const [byKey, setByKey] = useState(false);
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 text-line whitespace-nowrap [--mark-ground:var(--color-card)] group-data-tight/pill:gap-1.25",
-        waits || shown > 0 ? "font-medium text-foreground" : "text-muted-foreground",
-      )}
+    <Popover
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setByKey(false);
+      }}
+      open={open}
     >
-      <StopGlyph
-        label={name.words}
-        stop={stop}
-        tone={waits || shown > 0 ? "own" : "muted"}
-        waits={waits}
-      />
-      {/* The glyph says the name, folded or not. */}
-      <span aria-hidden="true" className={folds(name)}>
-        {name.words}
-      </span>
-      {/* Counting nothing it leaves no room; work that comes opens its figure in one glide. */}
-      <Reveal shown={figure !== undefined} tuck={TUCK_STOP_GAP}>
-        {figure === undefined ? null : (
-          <Badge count tone="neutral">
-            {figure.words}
-          </Badge>
-        )}
-      </Reveal>
-      {queued === undefined ? null : (
-        <span className={cn("flex", folds(queued))}>
-          <Badge aria-label={queuedSaid} count hollow>
-            {queued.words}
-          </Badge>
-        </span>
-      )}
-    </span>
+      <PopoverTrigger
+        aria-current={here ? "page" : undefined}
+        aria-label={label}
+        closeDelay={CARD_CLOSES_MS}
+        delay={CARD_OPENS_MS}
+        onClick={(event) => {
+          if (onPress === null || !pointerHovers()) return;
+          event.preventBaseUIHandler();
+          setOpen(false);
+          onPress();
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowDown") return;
+          event.preventDefault();
+          setByKey(true);
+          setOpen(true);
+        }}
+        openOnHover
+        render={<Button className={PRESS} shape="round" variant="bare" />}
+      >
+        {children}
+      </PopoverTrigger>
+      <PopoverPopup
+        align={align}
+        collisionPadding={8}
+        data-zerops-surface={surface}
+        initialFocus={byKey}
+        padding="none"
+        sideOffset={8}
+      >
+        {card}
+      </PopoverPopup>
+    </Popover>
   );
 }
 
@@ -408,6 +400,43 @@ export function VersionChip({ version }: { readonly version: string }) {
     <Badge className="font-mono" render={<span translate="no" />}>
       {version}
     </Badge>
+  );
+}
+
+/**
+ * The release's mark after the project's name: the rocket while the Merged gate offers a release,
+ * its spinner and steps while one runs, the warning where it failed; nothing otherwise. The card
+ * holds its press.
+ */
+function ReleaseMark({
+  release,
+  slots,
+}: {
+  readonly release: MateBarRelease;
+  readonly slots: ReadonlyArray<PillSlot>;
+}) {
+  const mark = slotOf(slots, "release");
+  const pill = release.pill;
+  if (mark === undefined || pill === null) return null;
+  if (pill.pulse) {
+    const steps = slotOf(slots, "release-steps");
+    return (
+      <Text
+        className="inline-flex items-center gap-1.5 tabular-nums"
+        render={<span />}
+        variant="label"
+      >
+        <Spinner size="sm" tone="busy" />
+        {steps === undefined ? null : steps.words}
+      </Text>
+    );
+  }
+  return pill.tone === "danger" ? (
+    <TriangleAlertIcon aria-hidden="true" className="size-4 text-status-failed-text" />
+  ) : (
+    <span className="inline-flex size-6 items-center justify-center rounded-full inset-ring-1 inset-ring-foreground/16">
+      <RocketIcon aria-hidden="true" className="size-3.5 text-foreground" />
+    </span>
   );
 }
 
@@ -433,12 +462,9 @@ export function AppBarView({
 }: AppBarViewProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLDivElement>(null);
-  const panelButton = useRef<HTMLSpanElement>(null);
-  const stopsBox = useRef<HTMLSpanElement>(null);
-  const [mateOpen, setMateOpen] = useState(open === "mate");
   const phone = useMediaQuery("max-sm");
   const [sheetOpen, setSheetOpen] = useState(open === "panel");
-  usePillFold(wrap, pill, panelButton);
+  usePillFold(wrap, pill);
   const crews = bar.crew;
   const crewsSaid =
     mate === null || crews === null ? "" : MATE_BAR_WORDS.crewsSaid(mate.name, crews.names);
@@ -448,55 +474,7 @@ export function AppBarView({
     project: project?.name ?? null,
     bar,
   });
-  const mateSlots = parts.find((part) => part.id === "mate")?.slots ?? [];
-  const inProgress = slotOf(mateSlots, "in-progress");
-  const inReview = slotOf(mateSlots, "in-review");
-  // The stops stand from the first frame (`pillParts`), bare until work fills them.
-  const stopsShown = inProgress !== undefined && inReview !== undefined;
-  const release = bar.release;
-  // The chip: the version production runs; a coming one is the release's words.
-  const version = bar.version;
-
-  const stopsFace =
-    inProgress === undefined || inReview === undefined ? null : (
-      <span className="inline-flex items-center gap-2 group-data-tight/pill:gap-1.5">
-        <Stop
-          figure={slotOf(mateSlots, "in-progress-count")}
-          name={inProgress}
-          queued={slotOf(mateSlots, "queued")}
-          queuedSaid={MATE_BAR_WORDS.queuedSaid(bar.queued)}
-          stop={1}
-          waits={bar.inProgress?.some((row) => row.waits) === true}
-        />
-        <span
-          aria-hidden="true"
-          className="h-px w-3.5 flex-none bg-foreground/18 group-data-fold-mate-name/pill:hidden group-data-tight/pill:w-2"
-        />
-        <Stop
-          figure={slotOf(mateSlots, "in-review-count")}
-          name={inReview}
-          stop={2}
-          waits={bar.inReview?.some((row) => row.waits) === true}
-        />
-        {bar.unread === undefined ? null : (
-          // HQ sent changes this build could not read: the counts beside it are not whole.
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <span
-                  aria-label={bar.unread}
-                  className="inline-flex text-status-attention-text"
-                  role="img"
-                />
-              }
-            >
-              <TriangleAlertIcon aria-hidden="true" className="size-3.5" />
-            </TooltipTrigger>
-            <TooltipPopup side="bottom">{bar.unread}</TooltipPopup>
-          </Tooltip>
-        )}
-      </span>
-    );
+  const partOf = (id: PillPart["id"]) => parts.find((part) => part.id === id);
 
   const mateFace = (size: 20 | 24, face: BarFace) => (
     <MateFace
@@ -511,25 +489,138 @@ export function AppBarView({
     />
   );
 
+  const projectPart = (current: NonNullable<AppBarViewProps["project"]>, part: PillPart) => {
+    const said = MATE_BAR_WORDS.projectSaid(current.name, bar.version);
+    const mark = slotOf(part.slots, "project-mark");
+    const name = slotOf(part.slots, "project-name");
+    const released = slotOf(part.slots, "release") !== undefined;
+    const head = (
+      <CardHead
+        lead={
+          <ProjectMark faces={current.faces} more={current.more} name={current.name} size={20} />
+        }
+        name={current.name}
+        onOpen={onProject ?? null}
+        said={said}
+        trailing={bar.version === null ? null : <VersionChip version={bar.version} />}
+      />
+    );
+    return (
+      <CardPart
+        align="start"
+        card={
+          <ProjectCard
+            board={bar.board}
+            boardHere={here === "board"}
+            head={head}
+            onBoard={onBoard}
+            onRelease={onRelease}
+            release={bar.release}
+          />
+        }
+        defaultOpen={open === "project"}
+        here={part.here}
+        label={said}
+        onPress={onProject ?? null}
+        surface="app-bar-project"
+      >
+        <span
+          className={cn(
+            PART,
+            // While its name stands, a short one still draws a capsule; its mark alone stands in a
+            // circle as tall as the part, round with the pill's own end.
+            "min-w-12 justify-center group-data-fold-project-name/pill:min-w-10 group-data-tight/pill:group-data-fold-project-name/pill:px-2",
+            released && "pe-2 group-data-tight/pill:pe-1.5",
+            part.here && HERE,
+          )}
+        >
+          {/* The project's mark in its name's place: it stands for the name. */}
+          {mark === undefined ? null : (
+            <ProjectMark
+              className={folds(mark)}
+              faces={current.faces}
+              more={current.more}
+              name={mark.words}
+              size={16}
+            />
+          )}
+          {name === undefined ? null : <span className={folds(name)}>{name.words}</span>}
+          <Reveal shown={released} tuck={TUCK_PART_GAP}>
+            <ReleaseMark release={bar.release} slots={part.slots} />
+          </Reveal>
+        </span>
+      </CardPart>
+    );
+  };
+
   // The crewmate's chip stands where the crews' cluster stood, in a crewmate's conversation.
   const own = crewmate === null;
-  const mateName = slotOf(mateSlots, "mate-name");
-  // A press of its own, round under the pointer; nothing drops from it, so no ⌄ follows the name.
-  const mateLook = (current: BarFace, pressed: boolean) => (
-    <span
-      className={cn(
-        pressed ? PART : PART_BOX,
-        "gap-2.5 ps-2 pe-2.5 group-data-tight/pill:ps-1.5 group-data-tight/pill:pe-2 group-data-tight/pill:group-data-fold-version/pill:ps-1 group-data-tight/pill:group-data-fold-version/pill:pe-1.5",
-      )}
-    >
-      {own && mateFaceSlot !== undefined
-        ? mateFaceSlot(mateFace(24, current))
-        : mateFace(24, current)}
-      {mateName === undefined ? null : (
-        <span className={cn("text-typed font-semibold", folds(mateName))}>{mateName.words}</span>
-      )}
-    </span>
-  );
+  const matePart = (current: BarFace, part: PillPart) => {
+    const name = slotOf(part.slots, "mate-name");
+    const count = slotOf(part.slots, "work-count");
+    const waits =
+      bar.inProgress?.some((row) => row.waits) === true ||
+      bar.inReview?.some((row) => row.waits) === true;
+    // In its conversation its press opens its settings; from anywhere else, its own conversation.
+    const press = part.here
+      ? onSettings === null
+        ? null
+        : { said: MATE_BAR_WORDS.openSettings(current.name), go: onSettings }
+      : { said: MATE_BAR_WORDS.back(current.name), go: onMate ?? null };
+    return (
+      <CardPart
+        align="start"
+        card={
+          <div className="grid max-w-140 min-w-72">
+            <CardHead
+              lead={mateFace(24, current)}
+              name={current.name}
+              onOpen={onSettings}
+              said={MATE_BAR_WORDS.openSettings(current.name)}
+            />
+            <Separator />
+            {matePopover}
+          </div>
+        }
+        defaultOpen={open === "mate"}
+        label={press?.said ?? MATE_BAR_WORDS.mateSaid(current.name)}
+        onPress={press?.go ?? null}
+        surface="app-bar-mate"
+      >
+        <span
+          className={cn(
+            PART,
+            "gap-2 ps-2 pe-3 [--mark-ground:var(--color-card)] group-data-tight/pill:ps-1.5 group-data-tight/pill:pe-2",
+            count === undefined &&
+              "group-data-fold-mate-name/pill:pe-2 group-data-tight/pill:group-data-fold-mate-name/pill:pe-1.5",
+          )}
+          data-app-bar-mate=""
+        >
+          {own && mateFaceSlot !== undefined
+            ? mateFaceSlot(mateFace(24, current))
+            : mateFace(24, current)}
+          {name === undefined ? null : (
+            <span className={cn("text-typed font-semibold", folds(name))}>{name.words}</span>
+          )}
+          {/* Counting nothing it leaves no room; work that comes opens its figure in one glide. */}
+          <Reveal shown={count !== undefined} tuck={TUCK_PART_GAP}>
+            {count === undefined ? null : <WorkCount count={Number(count.words)} waits={waits} />}
+          </Reveal>
+          {bar.unread === undefined ? null : (
+            // HQ sent changes this build could not read: the count beside it is not whole.
+            <span
+              aria-label={bar.unread}
+              className="inline-flex text-status-attention-text"
+              role="img"
+            >
+              <TriangleAlertIcon aria-hidden="true" className="size-3.5" />
+            </span>
+          )}
+        </span>
+      </CardPart>
+    );
+  };
+
   const crewsPopup = (align: "center" | "start") => (
     <PopoverPopup
       align={align}
@@ -541,235 +632,84 @@ export function AppBarView({
       {crewPopover}
     </PopoverPopup>
   );
-
-  // Where the person stands on the Mate, its face and name open its settings and its stops its
-  // work; elsewhere, and in a crewmate's conversation, its face and name go to the Mate's own
-  // conversation.
-  const facePress = (current: BarFace, part: PillLevelPart) =>
-    part.press !== "unfold"
-      ? { said: MATE_BAR_WORDS.back(current.name), onClick: onMate }
-      : onSettings === null
-        ? null
-        : { said: MATE_BAR_WORDS.openSettings(current.name), onClick: onSettings };
-  const matePart = (current: BarFace, part: PillLevelPart, face = facePress(current, part)) => (
-    <Popover onOpenChange={setMateOpen} open={part.press === "unfold" && mateOpen}>
-      <span className={MATE_GROUND} data-app-bar-mate="">
-        {face === null ? (
-          mateLook(current, false)
-        ) : (
-          <Said said={face.said}>
-            <Button
-              aria-label={face.said}
-              className={PRESS}
-              onClick={face.onClick}
-              shape="round"
-              variant="bare"
+  // The crews' cluster, and in a crewmate's conversation its chip in the same place: the Mate's
+  // group's one change of width, gliding. Each opens the crews' card under the pointer.
+  const crewParts = (
+    <>
+      <Reveal className={CHIP_GLIDE} shown={own && crews !== null}>
+        {crews === null ? null : (
+          <Popover defaultOpen={own && open === "crew"}>
+            <PopoverTrigger
+              aria-label={crewsSaid}
+              closeDelay={CARD_CLOSES_MS}
+              delay={CARD_OPENS_MS}
+              openOnHover
+              render={<Button className="group/part flex flex-none" shape="round" variant="bare" />}
             >
-              {mateLook(current, true)}
-            </Button>
-          </Said>
+              <span className="inline-flex h-10 min-w-10 items-center justify-center gap-0.75 rounded-full px-1 transition-colors group-data-fold-mate-name/pill:min-w-0 group-data-fold-mate-name/pill:px-0 duration-150 ease-out-strong pointer-fine:group-hover/part:bg-item-hover group-data-popup-open/part:bg-item-hover">
+                {/* At 32, or at 20 where the pill has no room (its corner then the dot only). */}
+                <FaceCluster
+                  className="group-data-fold-cluster-small/pill:hidden"
+                  corner={crews.cluster.corner}
+                  faces={crews.cluster.faces}
+                  ground="card"
+                  size={32}
+                />
+                <FaceCluster
+                  className="hidden group-data-fold-cluster-small/pill:block"
+                  corner={crews.cluster.corner === "asks" ? "asks" : null}
+                  faces={crews.cluster.faces}
+                  ground="card"
+                  size={20}
+                />
+                {crews.cluster.more === 0 ? null : (
+                  <Text
+                    className="pe-0.75 group-data-fold-crew/pill:hidden"
+                    render={<span />}
+                    variant="meta"
+                  >
+                    {`+${String(crews.cluster.more)}`}
+                  </Text>
+                )}
+              </span>
+            </PopoverTrigger>
+            {crewsPopup("center")}
+          </Popover>
         )}
-        {/* The crews' cluster, and in a crewmate's conversation its chip in the same place: the
-            bar's one change of width, gliding. */}
-        <Reveal className={CHIP_GLIDE} shown={own && crews !== null}>
-          {crews === null ? null : (
-            <Popover defaultOpen={own && open === "crew"}>
-              <Said said={crewsSaid}>
-                <PopoverTrigger
-                  render={
-                    <Button
-                      aria-label={crewsSaid}
-                      className="group/part ms-0.5 me-1 flex flex-none group-data-fold-mate-name/pill:mx-0"
-                      shape="round"
-                      variant="bare"
-                    />
-                  }
-                >
-                  <span className="inline-flex h-10 min-w-10 items-center justify-center gap-0.75 rounded-full px-1 transition-colors group-data-fold-mate-name/pill:min-w-0 group-data-fold-mate-name/pill:px-0 duration-150 ease-out-strong pointer-fine:group-hover/part:bg-item-hover group-data-popup-open/part:bg-item-hover">
-                    {/* At 32, or at 20 where the pill has no room (its corner then the dot only). */}
-                    <FaceCluster
-                      className="group-data-fold-cluster-small/pill:hidden"
-                      corner={crews.cluster.corner}
-                      faces={crews.cluster.faces}
-                      ground="card"
-                      size={32}
-                    />
-                    <FaceCluster
-                      className="hidden group-data-fold-cluster-small/pill:block"
-                      corner={crews.cluster.corner === "asks" ? "asks" : null}
-                      faces={crews.cluster.faces}
-                      ground="card"
-                      size={20}
-                    />
-                    {crews.cluster.more === 0 ? null : (
-                      <Text
-                        className="pe-0.75 group-data-fold-crew/pill:hidden"
-                        render={<span />}
-                        variant="meta"
-                      >
-                        {`+${String(crews.cluster.more)}`}
-                      </Text>
-                    )}
-                  </span>
-                </PopoverTrigger>
-              </Said>
-              {crewsPopup("center")}
-            </Popover>
-          )}
-        </Reveal>
-        {/* The chip takes back the room the way back's end adds. */}
-        <Reveal className={cn(CHIP_GLIDE, !own && "-ms-0.5")} shown={!own}>
-          {crewmate === null ? null : (
-            <Popover defaultOpen={open === "crew"}>
-              <Said said={crewmate.said}>
-                <PopoverTrigger
-                  render={
-                    <Button
-                      aria-current="page"
-                      aria-label={crewmate.said}
-                      className="group/part me-1.5 flex flex-none"
-                      shape="round"
-                      variant="bare"
-                    />
-                  }
-                >
-                  <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-item-picked ps-1.5 pe-2 text-body font-medium text-foreground group-data-fold-mate-name/pill:pe-1.5">
-                    {mateFace(20, crewmate)}
-                    {/* Its ⌄ goes with its name, as the Mate's and the project's do. */}
-                    <span className="group-data-fold-mate-name/pill:hidden">{crewmate.name}</span>
-                    <ChevronDownIcon
-                      aria-hidden="true"
-                      className="size-3.5 text-muted-foreground group-data-fold-mate-name/pill:hidden"
-                    />
-                  </span>
-                </PopoverTrigger>
-              </Said>
-              {crewsPopup("start")}
-            </Popover>
-          )}
-        </Reveal>
-        <Reveal shown={stopsShown}>
-          {part.press === "unfold" ? (
-            <Said said={MATE_BAR_WORDS.mateSaid(current.name)}>
-              <PopoverTrigger
-                aria-current={part.here ? "page" : undefined}
-                render={<Button className={PRESS} shape="round" variant="bare" />}
-              >
-                <span className={cn(PART, STOPS_BOX)} ref={stopsBox}>
-                  {stopsFace}
-                </span>
-              </PopoverTrigger>
-            </Said>
-          ) : (
-            <span className={cn(PART_BOX, STOPS_BOX)}>{stopsFace}</span>
-          )}
-        </Reveal>
-      </span>
-      {/* The work list hangs under the stops that open it, its rows' starts under their start. */}
-      <PopoverPopup
-        align="start"
-        alignOffset={-8}
-        anchor={stopsBox}
-        collisionPadding={8}
-        data-zerops-surface="app-bar-mate"
-        initialFocus={keyboardOpens}
-        padding="none"
-        sideOffset={10}
-      >
-        {matePopover}
-      </PopoverPopup>
-    </Popover>
+      </Reveal>
+      <Reveal className={CHIP_GLIDE} shown={!own}>
+        {crewmate === null ? null : (
+          <Popover defaultOpen={open === "crew"}>
+            <PopoverTrigger
+              aria-current="page"
+              aria-label={crewmate.said}
+              closeDelay={CARD_CLOSES_MS}
+              delay={CARD_OPENS_MS}
+              openOnHover
+              render={
+                <Button className="group/part mx-0.5 flex flex-none" shape="round" variant="bare" />
+              }
+            >
+              <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-item-picked ps-1.5 pe-2 text-body font-medium text-foreground group-data-fold-mate-name/pill:pe-1.5">
+                {mateFace(20, crewmate)}
+                {/* Its ⌄ goes with its name, as the Mate's does. */}
+                <span className="group-data-fold-mate-name/pill:hidden">{crewmate.name}</span>
+                <ChevronDownIcon
+                  aria-hidden="true"
+                  className="size-3.5 text-muted-foreground group-data-fold-mate-name/pill:hidden"
+                />
+              </span>
+            </PopoverTrigger>
+            {crewsPopup("start")}
+          </Popover>
+        )}
+      </Reveal>
+    </>
   );
 
-  const projectPart = (current: NonNullable<AppBarViewProps["project"]>, part: PillLevelPart) => {
-    const said = MATE_BAR_WORDS.projectSaid(current.name, version);
-    const mark = slotOf(part.slots, "project-mark");
-    const name = slotOf(part.slots, "project-name");
-    const chip = slotOf(part.slots, "version");
-    const face = (
-      <span
-        className={cn(
-          PART,
-          // Its ends mirror each other where it ends at its name or its mark; while its version's
-          // chip ends it, the chip's own round end stands nearer the part's.
-          "gap-2 ps-3.5 group-data-tight/pill:ps-2 group-data-tight/pill:group-data-fold-version/pill:ps-1.5",
-          chip === undefined
-            ? "pe-3.5 group-data-tight/pill:pe-2 group-data-tight/pill:group-data-fold-version/pill:pe-1.5"
-            : "pe-2.5 group-data-tight/pill:pe-1.5 group-data-fold-version/pill:pe-3.5 group-data-tight/pill:group-data-fold-version/pill:pe-1.5",
-          // While its name stands, a short one still draws a capsule; its mark alone stands in a
-          // circle as tall as the part, round with the pill's own end.
-          "min-w-12 justify-center group-data-fold-project-name/pill:min-w-10",
-          part.here && HERE,
-        )}
-      >
-        {/* The project's mark in its name's place: it stands for the name. */}
-        {mark === undefined ? null : (
-          <ProjectMark
-            className={folds(mark)}
-            faces={current.faces}
-            more={current.more}
-            name={mark.words}
-            size={16}
-          />
-        )}
-        {name === undefined ? null : <span className={folds(name)}>{name.words}</span>}
-        <Reveal
-          className={cn(chip !== undefined && folds(chip))}
-          shown={chip !== undefined}
-          tuck={TUCK_PART_GAP}
-        >
-          {chip === undefined ? null : <VersionChip version={chip.words} />}
-        </Reveal>
-      </span>
-    );
-    return (
-      <Said said={said}>
-        <Button
-          aria-current={part.here ? "page" : undefined}
-          aria-label={said}
-          className={PRESS}
-          onClick={part.press === "go" ? onProject : undefined}
-          shape="round"
-          variant="bare"
-        >
-          {face}
-        </Button>
-      </Said>
-    );
-  };
-  const boardPart = (part: PillLevelPart) => {
-    const word = slotOf(part.slots, "board-word");
-    const count = slotOf(part.slots, "board-count");
-    return (
-      <Said said={MATE_BAR_WORDS.boardSaid(bar.board ?? 0)}>
-        <Button
-          aria-current={part.here ? "page" : undefined}
-          className={PRESS}
-          onClick={part.press === "go" ? onBoard : undefined}
-          shape="round"
-          variant="bare"
-        >
-          <span
-            className={cn(
-              PART,
-              "group-data-tight/pill:group-data-fold-version/pill:ps-2 group-data-tight/pill:group-data-fold-version/pill:pe-1.5",
-              part.here && HERE,
-            )}
-          >
-            <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-            {word === undefined ? null : <span className={folds(word)}>{word.words}</span>}
-            <Reveal shown={count !== undefined} tuck={TUCK_PART_GAP}>
-              {count === undefined ? null : <Badge count>{count.words}</Badge>}
-            </Reveal>
-          </span>
-        </Button>
-      </Said>
-    );
-  };
-  // The side panel's press: a menu under it, or on a phone a sheet of finger-sized rows. Its own
-  // button beside the pill holds it as the pill holds a part: a 40 px ground in the pill's end gap.
-  // Off a conversation it still stands, dimmed and opening nothing, so switching views never
-  // moves the pill.
+  // The side panel's press, the Mate's group's last: a menu under it, or on a phone a sheet of
+  // finger-sized rows. Off a conversation it still stands, dimmed and opening nothing, so switching
+  // views never moves the pill.
   const panelPress = (
     <Button
       aria-label={MATE_BAR_WORDS.sidePanel}
@@ -824,33 +764,11 @@ export function AppBarView({
       </Menu>
     );
 
-  // Each part as `pillParts` orders it, a hairline before every part but the first; Release
-  // follows the project's version without one.
-  const partOf = (part: (typeof parts)[number]): ReactNode => {
-    switch (part.id) {
-      case "mate":
-        return mate === null ? null : matePart(mate, part);
-      case "board":
-        return boardPart(part);
-      case "project":
-        return project === null ? null : projectPart(project, part);
-      case "release":
-        return (
-          <Reveal shown={release.pill !== null} tuck="-ms-0.5">
-            <ReleasePart
-              chipShown={project !== null && version !== null}
-              onRelease={onRelease}
-              release={release}
-              slots={part.slots}
-            />
-          </Reveal>
-        );
-    }
-  };
-
+  const projectSlot = partOf("project");
+  const mateSlot = partOf("mate");
   return (
     <div
-      className="pointer-events-none flex min-w-0 flex-1 items-center justify-center gap-1 px-2"
+      className="pointer-events-none flex min-w-0 flex-1 items-center justify-center px-2"
       data-app-bar-column=""
       ref={wrap}
     >
@@ -865,124 +783,18 @@ export function AppBarView({
         ref={pill}
         role="toolbar"
       >
-        {parts.map((part, index) => (
-          <Fragment key={part.id}>
-            {index === 0 || part.id === "release" ? null : <PartRule />}
-            {partOf(part)}
-          </Fragment>
-        ))}
+        {project === null || projectSlot === undefined ? null : projectPart(project, projectSlot)}
+        {mate === null || mateSlot === undefined ? null : (
+          <>
+            {projectSlot === undefined ? null : <Crumb />}
+            {matePart(mate, mateSlot)}
+            {crewParts}
+            <span className="flex flex-none" data-app-bar-panel="">
+              {panelPart}
+            </span>
+          </>
+        )}
       </div>
-      <span className={PANEL_BUTTON} data-app-bar-panel="" ref={panelButton}>
-        {panelPart}
-      </span>
     </div>
-  );
-}
-
-/**
- * Release's slot: the Merged gate's word for its state (`mergedGateView`), a press where the gate
- * opens the release or its log, its steps while a release runs; absent where the gate offers none.
- */
-function ReleasePart({
-  release,
-  slots,
-  chipShown,
-  onRelease,
-}: {
-  readonly release: MateBar["release"];
-  readonly slots: ReadonlyArray<PillSlot>;
-  /** The project's chip stands and wears the working mark; the slot shows it once the chip folds. */
-  readonly chipShown: boolean;
-  readonly onRelease: ((from: HTMLElement) => void) | undefined;
-}) {
-  const { pill } = release;
-  if (pill === null) return null;
-  const said = release.said ?? pill.word;
-  const word = slotOf(slots, "release-word");
-  if (pill.pulse) {
-    const steps = slotOf(slots, "release-steps");
-    return (
-      <Said said={said}>
-        <Text
-          aria-label={said}
-          className="inline-flex h-8 flex-none items-center gap-1.5 ps-1.5 pe-3 group-data-tight/pill:ps-1 group-data-tight/pill:pe-2.5 group-data-tight/pill:group-data-fold-version/pill:ps-0.5 group-data-tight/pill:group-data-fold-version/pill:pe-1.5"
-          render={<span role="img" />}
-          variant="label"
-        >
-          <span className={chipShown ? "hidden group-data-fold-version/pill:flex" : "flex"}>
-            <Spinner size="sm" tone="busy" />
-          </span>
-          {word === undefined ? null : <span className={folds(word)}>{word.words}</span>}
-          {release.progress === null || steps === undefined ? null : (
-            <>
-              <span className="flex w-10 group-data-fold-release-word/pill:hidden">
-                <Meter
-                  size="sm"
-                  tone="primary"
-                  value={release.progress.done / release.progress.total}
-                />
-              </span>
-              <span className="tabular-nums">{steps.words}</span>
-            </>
-          )}
-        </Text>
-      </Said>
-    );
-  }
-  return (
-    <ReleasePress danger={pill.tone === "danger"} onRelease={onRelease} said={said} word={word} />
-  );
-}
-
-/** Release's press, named by the gate's word; the gate's sentence describes it, as its tooltip says it. */
-function ReleasePress({
-  danger,
-  said,
-  word,
-  onRelease,
-}: {
-  readonly danger: boolean;
-  readonly said: string;
-  readonly word: PillSlot | undefined;
-  readonly onRelease: ((from: HTMLElement) => void) | undefined;
-}) {
-  const saidId = useId();
-  return (
-    <Said said={said}>
-      <Button
-        aria-describedby={saidId}
-        // Its 32 px capsule keeps 4 px around it at every fold, so where it ends the pill it stands
-        // as far from the pill's end as from its top and bottom.
-        className={cn(PRESS, "ms-0.5 me-1 group-data-tight/pill:ms-0")}
-        onClick={(event) => onRelease?.(event.currentTarget)}
-        shape="round"
-        variant="bare"
-      >
-        <span
-          className={cn(
-            "inline-flex h-8 flex-none items-center gap-2 rounded-full px-3.5 text-body font-medium whitespace-nowrap inset-ring-1 transition-colors duration-150 ease-out-strong group-data-tight/pill:gap-1.5 group-data-fold-release-word/pill:px-2.25",
-            danger
-              ? "bg-status-failed-surface text-status-failed-text inset-ring-status-failed/45"
-              : "text-foreground inset-ring-foreground/16 pointer-fine:group-hover/part:bg-item-hover group-data-tight/pill:px-2.5",
-          )}
-        >
-          {danger ? (
-            <TriangleAlertIcon
-              aria-hidden="true"
-              className="hidden size-3.5 group-data-fold-release-word/pill:block"
-            />
-          ) : (
-            <RocketIcon
-              aria-hidden="true"
-              className="hidden size-3.5 text-muted-foreground group-data-fold-release-word/pill:block"
-            />
-          )}
-          {word === undefined ? null : <span className={folds(word)}>{word.words}</span>}
-        </span>
-        <span hidden id={saidId}>
-          {said}
-        </span>
-      </Button>
-    </Said>
   );
 }

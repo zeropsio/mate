@@ -98,7 +98,7 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |     waits: waits || (runDoing !== null && runAsks), →     waits: waits,
-  it("ZV525: A task taken into a Mate and not started counts as its \"+N\" waiting its turn, never as In progress, while a started one with no Draft yet counts In progress once and its crew's question inks that stop; breaks: a waiting task inflates In progress, or a crew's question stays quiet on the pill", () => {
+  it("ZV525: A task taken into a Mate and not started waits its turn under the Mate's work list, never as In progress, while a started one with no Draft yet counts In progress once and its crew's question inks that stop; breaks: a waiting task inflates In progress, or a crew's question stays quiet on the pill", () => {
     const bar = mateBar(
       input({
         tasks: [
@@ -452,15 +452,5 @@ it('ZV562: The pill\'s project press says it opens the project\'s settings, name
     expect(said).not.toBe("Watchlist");
     expect(said).toContain("Watchlist");
     expect(said).toMatch(/settings/u);
-  }
-});
-
-// witness: packages/client-runtime/src/zerops/mateBar.ts |     `Board: all tasks of this project${count === 0 →     `Board${count === 0
-it('ZV563: The pill\'s Board press says it opens the project\'s Board of all its tasks, with or without tasks nobody has taken, never only the word Board it shows; breaks: the press "Board" says "Board" on hover and never what it opens', () => {
-  for (const count of [0, 3]) {
-    const said = MATE_BAR_WORDS.boardSaid(count);
-    expect(said).not.toBe(MATE_BAR_WORDS.board);
-    expect(said).toContain(MATE_BAR_WORDS.board);
-    expect(said).toMatch(/all tasks/u);
   }
 });

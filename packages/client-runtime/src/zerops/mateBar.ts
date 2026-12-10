@@ -220,7 +220,7 @@ const STOP_OF: Partial<Record<MateBarHqWork["state"], BarStop>> = { making: 1, c
 
 /**
  * The tasks taken into a Mate and not started, in the order they were taken, the order they start:
- * the pill's "+N" and the chat's folded Up next rows.
+ * the line under the Mate's work list and the chat's folded Up next rows.
  */
 export function upNextOnMate<
   Task extends Pick<HqAppTask, "state" | "startedAt" | "taker" | "takenAt">,
@@ -399,7 +399,7 @@ export function mateBar(input: MateBarInput): MateBar {
     return [{ ...row, waits }];
   });
   // HQ holds a task taken into the Mate as its Work in making before it starts; it waits its turn
-  // as the "+N", never as a row.
+  // (`queued`), never as a row.
   const upNext = tasks === null ? [] : upNextOnMate(tasks, mateProjectId);
   const waitingTurn = new Set(upNext.map((task) => task.id));
   // A started task HQ holds as the Mate's Work with no Draft yet is a row of its own, with HQ's ask
@@ -515,19 +515,14 @@ export function mateBar(input: MateBarInput): MateBar {
 const plural = (count: number, one: string, many: string) =>
   `${String(count)} ${count === 1 ? one : many}`;
 
-/** The app bar's own words; the stops' names are `WORK_PHASE_WORDS`'. */
+/** The app bar's own words; the stops' names in the Mate's work list are `WORK_PHASE_WORDS`'. */
 export const MATE_BAR_WORDS = {
   board: "Board",
   /** A task's row in the work list while no Draft holds its work: the task stands on the Board. */
   noDraft: "No Draft yet",
-  /** Where Board's press leads, past its word: the project's tasks, and how many nobody has taken. */
-  boardSaid: (count: number) =>
-    `Board: all tasks of this project${count === 0 ? "" : `, ${String(count)} nobody has taken`}`,
   mateSaid: (mateName: string) => `${mateName}'s work`,
-  stopSaid: (stop: string, count: number, queued: number) =>
-    count === 0 && queued === 0
-      ? stop
-      : `${stop}, ${String(count)}${queued === 0 ? "" : `, and ${String(queued)} up next`}`,
+  /** The Mate's one count on the pill: its work In progress and In review together. */
+  workCount: (count: number) => `${plural(count, "work", "works")} in progress or in review`,
   queuedSaid: (queued: number) =>
     `${plural(queued, "taken task waits its", "taken tasks wait their")} turn`,
   /** The crews' cluster: whose crews, then every crewmate in it. */

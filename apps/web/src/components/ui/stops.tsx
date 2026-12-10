@@ -8,9 +8,11 @@ import {
 } from "react";
 
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops";
+import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
+import { Badge } from "./badge";
 import { Dot } from "./dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./tooltip";
 
@@ -468,4 +470,18 @@ function StopGlyph({
   return waits ? <WaitsOnYou>{glyph}</WaitsOnYou> : glyph;
 }
 
-export { StopGlyph, Stops, WaitsOnYou };
+/**
+ * How many works a Mate has under way, In progress and In review together: one neutral count,
+ * wearing the reader's mark (`WaitsOnYou`) where one of them waits on them. The app bar and the
+ * menu's Mate row draw it.
+ */
+function WorkCount({ count, waits }: { readonly count: number; readonly waits: boolean }) {
+  const figure = (
+    <Badge aria-label={MATE_BAR_WORDS.workCount(count)} count tone="neutral">
+      {String(count)}
+    </Badge>
+  );
+  return waits ? <WaitsOnYou>{figure}</WaitsOnYou> : figure;
+}
+
+export { StopGlyph, Stops, WaitsOnYou, WorkCount };

@@ -17,7 +17,7 @@ it("MN506: A page whose pill names its project, a place's or a change's, trails 
 });
 
 // witness: apps/web/src/components/zerops/projectPagePill.logic.ts |   place: null, →   place: "project",
-it("MN507: A place's page and a change's page stand the project's pill on none of its levels, so its Mate, Board and project parts each go there; breaks: a place's page lights the project part and its press stays there instead of going to the project's page", () => {
+it("MN507: A place's page and a change's page stand the project's pill on none of its levels, so its Mate and project parts each go there; breaks: a place's page lights the project part and its press stays there instead of going to the project's page", () => {
   const dag = { name: "Dag" };
   for (const page of ["place", "change"] as const) {
     expect(projectPagePill(page, dag).here).toBe(null);

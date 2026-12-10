@@ -676,6 +676,7 @@ export function MateAppBar({
           <MatePopover
             groups={listed(groups, draftWordsOf(groupId))}
             mateName={mate.name}
+            queued={bar.queued}
             unread={bar.unread}
           />
         }

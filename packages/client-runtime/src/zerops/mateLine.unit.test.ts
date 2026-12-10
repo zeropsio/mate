@@ -214,8 +214,8 @@ it("ZV321: Accepting, merging and waiting give blue for an unseen reply and othe
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | waits: keys.some((key) => asks?.[key] !== undefined), → waits: false,
-it("ZV597: A Mate's menu row draws its In progress and In review stops as its app bar does, each with how many of its works HQ holds there and marked where one asks the reader, and no stop where it holds none; breaks: the row names one change's #16 while its Mate has three Drafts in review, one waiting on the reader", () => {
-  const stopsOf = (
+it("ZV597: A Mate's menu row counts its works as its app bar does, one count of those HQ holds In progress and In review, marked where one asks the reader, and no count where it holds none; breaks: the row names one change's #16 while its Mate has three Drafts in review, one waiting on the reader", () => {
+  const countOf = (
     open:
       | { readonly making: ReadonlyArray<string>; readonly checked: ReadonlyArray<string> }
       | undefined,
@@ -236,18 +236,12 @@ it("ZV597: A Mate's menu row draws its In progress and In review stops as its ap
       },
       [],
       asks,
-    )?.stops;
+    )?.count;
   const asked = { "c:shop:7": { kind: "review", since: "2026-12-10T08:00:00Z" } } as const;
   expect([
-    stopsOf({ making: ["c:shop:3", "t:a", "t:b"], checked: ["c:shop:7", "c:shop:8"] }, asked),
-    stopsOf({ making: [], checked: ["c:shop:8"] }, {}),
-    stopsOf(undefined, asked),
-  ]).toEqual([
-    [
-      { stop: 1, count: 3, waits: false, failed: false },
-      { stop: 2, count: 2, waits: true, failed: false },
-    ],
-    [{ stop: 2, count: 1, waits: false, failed: false }],
-    [],
-  ]);
+    countOf({ making: ["c:shop:3", "t:a", "t:b"], checked: ["c:shop:7", "c:shop:8"] }, asked),
+    countOf({ making: [], checked: ["c:shop:8"] }, {}),
+    countOf({ making: [], checked: [] }, asked),
+    countOf(undefined, asked),
+  ]).toEqual([{ count: 5, waits: true }, { count: 1, waits: false }, undefined, undefined]);
 });

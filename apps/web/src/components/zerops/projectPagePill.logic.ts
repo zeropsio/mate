@@ -2,8 +2,8 @@
  * Which pill a project's page off the chat stands (navigation I1, I6): the current Mate's pill where
  * the project has one, else the project's own pill with no Mate part, and the level the person
  * stands on for that page. The project's own page (every tab, a Mate's settings) stands on the
- * project, whose press unfolds its places. A place's page and a change's page stand on none of the
- * three levels, so every part's press goes to its level. The Board's page stands on the Board.
+ * project, and the Board's page on the Board, which lights the project's part. A place's page and a
+ * change's page stand on none of them, so every part's press goes to its page.
  *
  * Pure: `ProjectPagePill` mounts this answer.
  */

@@ -96,9 +96,7 @@ import { type SharedBirthRow } from "./SidebarComingEnds";
 import type { SidebarMateActions } from "./mateActions/useSidebarMateActions";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
-import { StopGlyph } from "../ui/stops";
-import { Badge } from "../ui/badge";
-import { WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { WorkCount } from "../ui/stops";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateAutomatedMark } from "./MateAutomatedMark";
@@ -2728,7 +2726,7 @@ function MateRowView<T extends RosterCandidate>({
     change,
   });
   const { automated } = useMateRow(candidate.project.id);
-  const stops = change?.stops ?? [];
+  const workCount = change?.count;
   const warmIntent = useWarmIntent(activity?.threadKey);
   const mayOpen = !deleting && !outsideHq && !noAccess;
   const marks = rowMarks({
@@ -2748,13 +2746,12 @@ function MateRowView<T extends RosterCandidate>({
   const titleEnd = controls === 0 ? TITLE_END.none : TITLE_END.controls;
   const unread = activity?.unread === true;
   const dotStanding = second.dotStanding;
-  // Its line never says its Work (`mateLineOf`): a broken Work paints its stop's glyph in the failed
-  // ink and stands a dot before the time.
+  // Its line never says its Work (`mateLineOf`): a broken Work stands a dot before the time.
   const standingDot = dotStanding === undefined ? undefined : mateDot(dotStanding, unread);
   const dot = dotStanding === undefined ? conversationDot : standingDot;
-  // That HQ asks the reader for a work's next step is the mark on its stop's glyph (`WaitsOnYou`),
-  // never a dot of its own before the time; an ask at no stop drawn keeps the dot.
-  const workWaits = stops.some((stop) => stop.waits);
+  // That HQ asks the reader for a work's next step is the mark on its count (`WaitsOnYou`), never a
+  // dot of its own before the time; an ask with no count drawn keeps the dot.
+  const workWaits = workCount?.waits === true;
   const dotLabel = mateRowDotLabel({
     dot,
     standing: dotStanding,
@@ -2953,22 +2950,10 @@ function MateRowView<T extends RosterCandidate>({
               <ProjectNameMarks />
             )}
             {automated ? <MateAutomatedMark /> : null}
-            {/* Its two stops as its app bar draws them folded: each glyph with its count. */}
-            {stops.length === 0 ? null : (
-              <span className="flex shrink-0 items-center gap-2 [--mark-ground:var(--menu-ground)]">
-                {stops.map(({ stop, count, waits, failed }) => (
-                  <span className="flex items-center gap-1" key={stop}>
-                    <StopGlyph
-                      label={`${WORK_PHASE_WORDS[stop]} ${String(count)}`}
-                      stop={stop}
-                      tone={failed ? "failed" : "own"}
-                      waits={waits}
-                    />
-                    <Badge aria-hidden="true" count tone="neutral">
-                      {count}
-                    </Badge>
-                  </span>
-                ))}
+            {/* Its one count as its app bar draws it: its work In progress and In review. */}
+            {workCount === undefined ? null : (
+              <span className="flex shrink-0 [--mark-ground:var(--menu-ground)]">
+                <WorkCount count={workCount.count} waits={workCount.waits} />
               </span>
             )}
             {crewFacts === undefined ? null : (
