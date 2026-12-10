@@ -3241,8 +3241,6 @@ export function deriveMessagesTimelineRows(input: {
   newSince?: string | null;
   /** When the loaded turns begin, while earlier ones are not loaded (`windowFrom`). */
   earlierFrom?: string | null;
-  /** The server's word on work that outlived the turn, while it runs on. */
-  afterTurnWork?: "working" | "monitoring" | null;
   /** The dock has helpers to show after the turn. */
   afterWorkHasRows?: boolean;
   /** A failure no run shows, at the conversation's end (`threadErrorNotice`). */

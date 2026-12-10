@@ -68,7 +68,6 @@ export type WarmTimelineProps = Pick<
   | "routeThreadKey"
   | "isWorking"
   | "working"
-  | "afterTurnWork"
   | "workingStepLabel"
   | "isCompacting"
   | "activeTurnStartedAt"
@@ -293,7 +292,6 @@ export function useWarmTimeline(
       routeThreadKey: scopedThreadKey(ref),
       isWorking,
       working,
-      afterTurnWork: null,
       workingStepLabel: null,
       isCompacting: false,
       activeTurnStartedAt,

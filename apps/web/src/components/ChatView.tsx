@@ -5670,7 +5670,6 @@ function ConversationView(props: ChatViewProps) {
                         ? addAgentsSurface
                         : undefined,
                       working: dockModel,
-                      afterTurnWork: activeBackgroundLiveness,
                       endNotice,
                       onDismissEndNotice: watching ? undefined : dismissEndNotice,
                       liveJobs,

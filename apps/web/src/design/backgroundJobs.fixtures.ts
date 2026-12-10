@@ -167,7 +167,6 @@ function conversation(jobs: ReadonlyArray<Job>): {
           isWorking: false,
           activeTurnStartedAt: null,
           runningTurnId: null,
-          afterTurnWork: running ? "working" : null,
           working: {
             operations: [],
             helpers: null,

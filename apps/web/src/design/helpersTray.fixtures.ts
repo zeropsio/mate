@@ -108,7 +108,6 @@ function transcript(
           isWorking,
           activeTurnStartedAt: isWorking ? turnStartedAt : null,
           runningTurnId: isWorking ? turnId : null,
-          afterTurnWork: isWorking ? null : "working",
           working: {
             operations: [],
             helpers,

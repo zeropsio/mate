@@ -181,8 +181,6 @@ interface MessagesTimelineProps {
   onOpenAgents?: (() => void) | undefined;
   /** What runs now in the live turn: deploys, helpers, the task list, background tasks. */
   working?: DockModel | null;
-  /** The server's word on work that outlived the turn, while it runs on. */
-  afterTurnWork?: "working" | "monitoring" | null;
   /** A failure no run shows, as the conversation's last row (`threadErrorNotice`). */
   endNotice?: ThreadEndNotice | null;
   /** Takes that row away, at its quiet ×. */
@@ -337,7 +335,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   helpersWaitOn,
   onOpenAgents = NOOP_OPEN_AGENTS,
   working: workingNow = null,
-  afterTurnWork = null,
   endNotice = null,
   onDismissEndNotice,
   liveJobs = null,
@@ -513,7 +510,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         crewRuns,
         boardPuts,
         notices: noticeIds,
-        afterTurnWork,
         afterWorkHasRows,
         endNotice,
         liveJobs,
@@ -561,7 +557,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       crewRuns,
       boardPuts,
       noticeIds,
-      afterTurnWork,
       afterWorkHasRows,
       endNotice,
       liveJobs,
