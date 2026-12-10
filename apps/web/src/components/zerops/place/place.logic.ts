@@ -3,17 +3,9 @@
  * under it, the address it stands for, its services as one table (the code services HQ deploys
  * joined with everything else the platform runs there), and who reaches it folded to faces.
  */
-import type { GroupEnvironmentTier, GroupRowTone } from "@t3tools/client-runtime/zerops";
-import {
-  NOTHING_DEPLOYED,
-  type StopServiceRow,
-  type StopView,
-} from "@t3tools/client-runtime/zerops/flow";
+import type { StopServiceRow } from "@t3tools/client-runtime/zerops/flow";
 import { jobInFlight } from "@t3tools/client-runtime/zerops/hq";
 import type { ZeropsServiceRow } from "@t3tools/client-runtime/zerops/serviceMap";
-
-import type { ChipLabel } from "@t3tools/client-runtime/data/projections/place";
-import { placeStateWord } from "../SidebarProductionChip.logic";
 
 /** The platform types that hold data without a container of their own to measure. */
 const NO_COMPUTE = /^(?:object-storage|shared-storage)\b/u;
@@ -94,39 +86,4 @@ export function placeServiceTable(input: {
   });
   const drawn = new Set(rows.map((row) => row.hostname));
   return { rows, slots: [...lacking].filter((hostname) => !drawn.has(hostname)) };
-}
-
-const CHIP_LABEL: Record<GroupEnvironmentTier, ChipLabel> = { production: "prod", stage: "stage" };
-
-/**
- * An environment's row in its project's page column: what runs there in its version column, and its
- * state in the words its card and Sites say it (`placeStateWord`) — its dot's tone beside them, none
- * where the word is only that its answer is not in yet.
- */
-export function stopRowSays(
-  tier: GroupEnvironmentTier,
-  view: Pick<StopView, "tone" | "word" | "line"> & { readonly version?: StopView["version"] },
-): {
-  readonly version: string | undefined;
-  readonly word: string;
-  readonly tone: GroupRowTone | undefined;
-} {
-  const label = CHIP_LABEL[tier];
-  switch (view.tone) {
-    case "good":
-      return { version: view.line, word: placeStateWord(label, "ok"), tone: "good" };
-    case "pending": {
-      const word = placeStateWord(label, "releasing");
-      return { version: view.line === view.word ? undefined : view.line, word, tone: "pending" };
-    }
-    case "bad":
-      return { version: view.line, word: placeStateWord(label, "failed"), tone: "bad" };
-    case "neutral":
-      if (view.line === NOTHING_DEPLOYED)
-        return { version: undefined, word: placeStateWord(label, "empty"), tone: "neutral" };
-      // The platform says what runs; its HQ row, which says how it does, is not read yet.
-      if (view.version !== undefined)
-        return { version: view.line, word: placeStateWord(label, "ok"), tone: "neutral" };
-      return { version: undefined, word: view.line, tone: undefined };
-  }
 }

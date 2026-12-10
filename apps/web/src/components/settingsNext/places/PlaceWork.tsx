@@ -107,7 +107,7 @@ import {
   UNREAD_DEPLOYMENT,
   useStageFirstDeploys,
   useWithheldStops,
-} from "~/components/zerops/ZeropsGroupDetail";
+} from "~/components/zerops/projectStopReads";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useStopServices } from "~/zerops/accountForge";
 import { useRunningNow } from "~/zerops/activity/useRunningNow";
