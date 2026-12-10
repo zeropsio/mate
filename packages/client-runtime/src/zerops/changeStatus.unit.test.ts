@@ -320,7 +320,7 @@ it("ZV490: A mergeable accepted version away from its Preview keeps its merge st
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | environments?.filter(({ id }) => mainStages.some((stage) => stage.id === id)), → environments,
-it("ZV+1: A merged change names Stage only for a matching deploy to a Stage that follows main", () => {
+it("ZV601: A merged change names Stage only for a matching deploy to a Stage that follows main", () => {
   const mergedChange = changeNoticeLiterals.merged;
   const stage = {
     id: HqEnvironmentId.make("stage"),
