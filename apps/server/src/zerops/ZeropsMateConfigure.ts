@@ -6,6 +6,7 @@
  *
  * @module ZeropsMateConfigure
  */
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -22,7 +23,12 @@ export const layer = Layer.effectDiscard(
       onFirstKey(
         key,
         cli.mateConfigure.pipe(
-          Effect.andThen(Effect.logInfo("zerops mate: zcp configured it with its key")),
+          Effect.timed,
+          Effect.flatMap(([took]) =>
+            Effect.logInfo("zerops mate: zcp configured it with its key", {
+              ms: Duration.toMillis(took),
+            }),
+          ),
           Effect.catch((error) =>
             Effect.logWarning("zerops mate: zcp could not configure it with its key", {
               reason: error.message,

@@ -626,6 +626,9 @@ const ticketFailurePaths = (raw: string): ReadonlyArray<string> => {
 /** What HQ hears of a task the Mate could not read, and passes on to where it came from. */
 const UNREAD_TASK = "This Mate could not read the task as HQ sent it.";
 
+/** A frame answered this long after it was heard, or a ticket acknowledged this long after it was taken, is logged. */
+const SLOW_FRAME_MS = 150;
+
 type SocketEvent =
   | { readonly _tag: "open" }
   | {
@@ -1185,19 +1188,33 @@ export const makeZeropsHqLink = (
             // not-connected.
             return options.ticket === undefined
               ? Effect.void
-              : options.ticket(frame, liveness()).pipe(
-                  Effect.flatMap((answer) =>
-                    answer.pipe(
-                      Effect.flatMap((verdict) =>
-                        verdict === "fenced"
-                          ? Deferred.succeed(ending, {})
-                          : send({ type: "ticket-ack", ticket: frame.ticket }),
+              : Effect.gen(function* () {
+                  const heardAt = yield* Clock.currentTimeMillis;
+                  return yield* options.ticket!(frame, liveness()).pipe(
+                    Effect.flatMap((answer) =>
+                      answer.pipe(
+                        Effect.tap(() =>
+                          Clock.currentTimeMillis.pipe(
+                            Effect.flatMap((at) =>
+                              at - heardAt >= SLOW_FRAME_MS
+                                ? Effect.logInfo("zerops hq link: a ticket's answer was slow", {
+                                    ms: at - heardAt,
+                                  })
+                                : Effect.void,
+                            ),
+                          ),
+                        ),
+                        Effect.flatMap((verdict) =>
+                          verdict === "fenced"
+                            ? Deferred.succeed(ending, {})
+                            : send({ type: "ticket-ack", ticket: frame.ticket }),
+                        ),
+                        Effect.forkChild,
                       ),
-                      Effect.forkChild,
                     ),
-                  ),
-                  Effect.asVoid,
-                );
+                    Effect.asVoid,
+                  );
+                });
           case "close-session": {
             // Acknowledged once the session's connections closed; an older HQ's names no delivery.
             const ended = options.end?.({ session: frame.sessionId }) ?? Effect.void;
@@ -1255,8 +1272,18 @@ export const makeZeropsHqLink = (
           if (Option.isSome(stated) && options.mateState !== undefined) {
             yield* options.mateState.linked;
           }
-          if (Result.isSuccess(frame)) yield* receive(frame.success);
-          else if (Option.isSome(stated)) {
+          const takenAt = yield* Clock.currentTimeMillis;
+          if (Result.isSuccess(frame)) {
+            yield* receive(frame.success);
+            // Where a frame's answer waits: the frames ahead of it, or its own handling.
+            const doneAt = yield* Clock.currentTimeMillis;
+            if (doneAt - event.at >= SLOW_FRAME_MS)
+              yield* Effect.logInfo("zerops hq link: a frame was slow", {
+                type: frame.success.type,
+                queuedMs: takenAt - event.at,
+                handledMs: doneAt - takenAt,
+              });
+          } else if (Option.isSome(stated)) {
             yield* Effect.logWarning("zerops hq link: could not read HQ's opening", {
               error: frame.failure.message,
             });
