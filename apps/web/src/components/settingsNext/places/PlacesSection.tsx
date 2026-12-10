@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { formatCents } from "@t3tools/shared/usageFormat";
 import type { ReactNode } from "react";
 import type {
   PlaceRowAction,
@@ -137,7 +138,7 @@ function PlacesCards({
 
 /**
  * A place card's footer: a Stage's or Production's services, Vault and cost (`placeServices`,
- * `vault`, `placeSpend`), Dev's Mates' cost (`placeTotals`). A place whose cost is not known says
+ * `vault`, `placeSpend`), Dev's Mates' computers and model tokens (`placeTotals`). A place whose cost is not known says
  * none, never a zero.
  */
 function PlaceFooter({ groupId, row }: { readonly groupId: string; readonly row: PlaceRowRead }) {
@@ -146,11 +147,15 @@ function PlaceFooter({ groupId, row }: { readonly groupId: string; readonly row:
   return <PlaceProjectFooter projectId={row.page} />;
 }
 
+/** Dev's cost: its Mates' computers, as their cards say them, and the model tokens they spent. */
 function DevFooter({ groupId }: { readonly groupId: string }) {
-  const usd = useProjectSpend({ appId: groupId }).places?.devUsd;
-  return (
-    <PlaceFooterLine
-      footer={{ facts: [], cents: usd === undefined ? undefined : Math.round(usd * 100) }}
-    />
-  );
+  const cents = useProjectSpend({ appId: groupId }).places?.devCents;
+  const facts =
+    cents === undefined || cents.tokens === 0
+      ? []
+      : [
+          `Mate computers ${formatCents(cents.computers)}`,
+          `Model tokens ${formatCents(cents.tokens)}`,
+        ];
+  return <PlaceFooterLine footer={{ facts, cents: cents?.total }} />;
 }

@@ -109,7 +109,7 @@ it("PJ245: Each place's 30 days, each Stage and Production its project's compute
     places: {
       devUsd: 3.75,
       byProject: { s1: 3, s2: 3.2, prod: 14.1 },
-      byMate: { m1: 1.5, m2: 0 },
+      devCents: { total: 375, computers: 150, tokens: 225 },
       productionUsd: 14.1,
       stagesUsd: 6.2,
     },
@@ -280,4 +280,21 @@ it("PJ243: A place whose billing read is refused, or answered only part of its r
     refused: spendOf([refused]).kind,
     partial: spendOf([placeRead(partial)]).kind,
   }).toEqual({ unread: "reading", refused: "unknown", partial: "unknown" });
+});
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | devCents: { total, computers, tokens: total - computers }, → devCents: { total, computers, tokens: Math.round(state.series.tokensUsd * 100) },
+it("PJ+1: Dev's cost on Places names its Mates' computers, each as its card says it, and the model tokens, and the two add up to Dev's total; breaks: Places says Dev cost $9.97 over Mate cards that add up to $8.53, or names parts a cent off its total", () => {
+  const parts = { production: [], stages: [], mates: ["m1", "m2"] };
+  const compute = derive(spend({ m1: { "2026-10-18": 1.004 }, m2: { "2026-10-18": 1.004 } }), [
+    "m1",
+    "m2",
+  ]);
+  if (compute.kind !== "read") throw new Error("every project is read");
+  const series = joinSpend(compute, new Map([["2026-10-18", 0.004]]), "2026-10-18");
+  const places = placeTotals(parts, compute, { kind: "loaded", series });
+  const cards = ["m1", "m2"].map((id) => Math.round((compute.byProjectUsd[id] ?? 0) * 100));
+  expect({
+    devCents: places?.devCents,
+    cards: cards.reduce((sum, cents) => sum + cents, 0),
+  }).toEqual({ devCents: { total: 201, computers: 200, tokens: 1 }, cards: 200 });
 });

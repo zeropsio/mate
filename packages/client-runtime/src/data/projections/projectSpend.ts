@@ -331,8 +331,16 @@ export interface PlaceTotals {
   readonly devUsd: number;
   /** Each Stage's and Production's Zerops project, by its id. */
   readonly byProject: Readonly<Record<string, number>>;
-  /** Each Mate's own Zerops project, its compute alone, by its id; the tokens stay in `devUsd`. */
-  readonly byMate: Readonly<Record<string, number>>;
+  /**
+   * Dev's figure as Places says it, in whole cents: its Mates' computers, each Mate's project rounded
+   * once as its card says it, and the model tokens, the rest of the total, so the parts shown add up
+   * to the total shown.
+   */
+  readonly devCents: {
+    readonly total: number;
+    readonly computers: number;
+    readonly tokens: number;
+  };
   /** Production's projects together, and the Stages' together: the Overview's Spend parts. */
   readonly productionUsd: number;
   readonly stagesUsd: number;
@@ -352,12 +360,15 @@ export function placeTotals(
 ): PlaceTotals | undefined {
   if (compute.kind !== "read" || state.kind !== "loaded") return undefined;
   const usdOf = (id: string) => compute.byProjectUsd[id] ?? 0;
+  const devUsd = parts.mates.reduce((sum, id) => sum + usdOf(id), 0) + state.series.tokensUsd;
+  const total = Math.round(devUsd * 100);
+  const computers = parts.mates.reduce((sum, id) => sum + Math.round(usdOf(id) * 100), 0);
   return {
-    devUsd: parts.mates.reduce((sum, id) => sum + usdOf(id), 0) + state.series.tokensUsd,
+    devUsd,
+    devCents: { total, computers, tokens: total - computers },
     byProject: Object.fromEntries(
       [...parts.stages, ...parts.production].map((id) => [id, usdOf(id)]),
     ),
-    byMate: Object.fromEntries(parts.mates.map((id) => [id, usdOf(id)])),
     productionUsd: parts.production.reduce((sum, id) => sum + usdOf(id), 0),
     stagesUsd: parts.stages.reduce((sum, id) => sum + usdOf(id), 0),
   };
