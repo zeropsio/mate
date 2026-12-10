@@ -183,7 +183,6 @@ import { Spinner } from "~/components/ui/spinner";
 import { GitBrowserLink, gitCodeLink } from "../gitBrowser/GitBrowserLink";
 import { Text } from "~/components/ui/text";
 import { useProjectRelease, useReleaseSheet } from "~/zerops/projectDoor";
-import { usePutLiveStanding } from "~/zerops/putLive";
 import {
   RELEASE_SHEET_CHOICE_WORDS,
   releaseSelection,
@@ -366,11 +365,10 @@ function ReleaseData({
 }) {
   const verbs = useFlowVerbs();
   const work = useAppWork(flow.groupId);
-  const { offered, failed, releasers } = useProjectRelease(flow.groupId);
+  const { offered, failed, releasers, putLiveBy } = useProjectRelease(flow.groupId);
   const { viewer, nameOf, readerAt } = useSheetReader();
-  const putLive = usePutLiveStanding(flow.groupId);
   const releaser = releaserOf({
-    putLiveBy: putLive.kind === "going" ? putLive.by : undefined,
+    putLiveBy: putLiveBy ?? undefined,
     mayRelease: flow.release.permission?.allowed !== false,
     releasers,
     viewer,

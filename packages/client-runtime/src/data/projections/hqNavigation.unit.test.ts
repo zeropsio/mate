@@ -719,3 +719,52 @@ it("PJ171: An application whose navigation record carries no change list this bu
   expect("shop" in told).toBe(false);
   expect(told.cafe?.map(({ number }) => number)).toEqual([7]);
 });
+
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |     operation?.kind === "put_live" && →     operation?.kind === "environment" &&
+it("PJ+1: A Put it live that runs names its maker as the one releasing to everyone who sees the project, and one stopped or ended at its review names nobody; breaks: the release sheet says a role releases while a named person puts the project live, or still names them after it stopped", () => {
+  const putLive = (extra: Record<string, unknown>) =>
+    hqAppFamily.hq!.decode(
+      {
+        id: "shop",
+        name: "Shop",
+        asks: {},
+        environments: [],
+        operation: {
+          id: "op",
+          kind: "put_live",
+          phase: "project_created",
+          at: "2026-12-09T23:34:36.923Z",
+          acceptedAt: "2026-12-09T23:34:36.400Z",
+          madeBy: "karel",
+          ...extra,
+        },
+      },
+      "app:shop",
+    )!;
+  const of = (value: NonNullable<ReturnType<typeof putLive>>) =>
+    projectRelease.derive(
+      readsOfState(
+        apply(read, [
+          ...membershipInputs("BASIC_USER"),
+          {
+            kind: "delivery",
+            via: "hq-stream",
+            scopes: generations,
+            reset: false,
+            rows: [{ family: "hqApp", id: "shop", value, revision: { ...revision, revision: 2 } }],
+            removals: [],
+          },
+        ]),
+      ),
+      { orgId: ORG, appId: "shop" },
+    ).putLiveBy;
+  expect(of(putLive({}))).toBe("karel");
+  expect(of(putLive({ needs: "release_review" }))).toBeNull();
+  expect(
+    of(
+      putLive({
+        failure: { code: "token_expired", step: "key", origin: "hq", at: "2026-12-09T23:35:00Z" },
+      }),
+    ),
+  ).toBeNull();
+});

@@ -39,6 +39,11 @@ export interface ProjectReleaseRead {
   readonly releasers: ReadonlyArray<string> | null;
   /** A person's ask that the releasers release this candidate, the same to every reader. */
   readonly asked: HqReleaseAsk | null;
+  /**
+   * The maker of the Put it live under way (HQ's `madeBy`), whose release it makes while it
+   * makes production; `null` while none runs.
+   */
+  readonly putLiveBy: string | null;
 }
 
 const UNREAD: ProjectReleaseRead = {
@@ -52,6 +57,7 @@ const UNREAD: ProjectReleaseRead = {
   says: null,
   releasers: null,
   asked: null,
+  putLiveBy: null,
 };
 
 function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
@@ -59,8 +65,17 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
   // Until HQ said of the application, or while it offers no release, nothing is offered: `known` says which.
   if (app.kind !== "known") return UNREAD;
   const failed = lastReleaseFailed(app.value)?.tag ?? null;
+  const { operation } = app.value;
+  // A Put it live that runs: not stopped, waiting on its maker, or ended at a review.
+  const putLiveBy =
+    operation?.kind === "put_live" &&
+    operation.failure === undefined &&
+    operation.needs === undefined
+      ? (operation.madeBy ?? null)
+      : null;
   const offer = app.value.releaseOffer;
-  if (offer == null) return failed === null ? UNREAD : { ...UNREAD, failed };
+  if (offer == null)
+    return failed === null && putLiveBy === null ? UNREAD : { ...UNREAD, failed, putLiveBy };
   return {
     known: true,
     offered: offer.gate.allow && offer.inFlight === null,
@@ -72,6 +87,7 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     says: offer.gate.reason ?? null,
     releasers: offer.releasers ?? null,
     asked: offer.asked ?? null,
+    putLiveBy,
   };
 }
 

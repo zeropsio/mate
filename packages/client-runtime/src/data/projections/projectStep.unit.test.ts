@@ -47,6 +47,7 @@ const release = {
   says: null,
   releasers: null,
   asked: null,
+  putLiveBy: null,
 } as const;
 
 const waitingTask = {
