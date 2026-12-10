@@ -12,6 +12,8 @@ import {
   T0,
   conversation,
   drive,
+  ended,
+  opened,
   prepared,
   r,
   send,
@@ -20,7 +22,7 @@ import {
   sqliteWithEngineTables,
   turn,
 } from "../testing/fixtures.ts";
-import { readConversationView } from "./conversationView.ts";
+import { readAnyRunOn, readConversationView } from "./conversationView.ts";
 
 const engine = Conversations.layer().pipe(
   Layer.provideMerge(
@@ -81,5 +83,24 @@ it.effect(
       expect(compacted.state.runs[r(2)]).toMatchObject({ state: "ended", maintenance: true });
       const view = yield* readConversationView(conversation);
       expect(view?.lastEnded).toMatchObject({ id: r(1), endedAt: T0 });
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/read/conversationView.ts | WHERE c.owner_kind = 'conversation' AND ${sql.in("r.state", ON_STATES)} LIMIT 1 → WHERE c.owner_kind = 'conversation' LIMIT 1
+it.effect(
+  "RS+1: The Mate reads a run running from a conversation's run admission until its turn ended, and none before any run or after the last ended; breaks: zcp puts a dev pool to sleep under a running turn, or never lets a pool sleep once one turn ran",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const before = yield* readAnyRunOn;
+      const asked = yield* drive(store, initialState(conversation), [send("Fix the footer")], T0);
+      const admitted = yield* readAnyRunOn;
+      yield* drive(store, asked.state, [prepared(1), opened(1), sent(1), ended(1)], T0 + 1_000);
+      const after = yield* readAnyRunOn;
+      expect({ before, admitted, after }).toStrictEqual({
+        before: false,
+        admitted: true,
+        after: false,
+      });
     }).pipe(Effect.provide(engine)),
 );

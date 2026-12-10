@@ -1740,6 +1740,7 @@ const stateFile = () => {
       ended: (delivery: string) => wrote(`ended ${delivery}`),
       closed: (delivery: string) => wrote(`closed ${delivery}`),
       wake: ({ delivery, number }: MateWake) => wrote(`wake #${number} ${delivery}`),
+      turn: () => Effect.void,
     },
   };
 };
@@ -1927,6 +1928,9 @@ it.effect(
     ),
 );
 
+/** No turn running since the start, as the file says it at the test clock's start. */
+const AT_START = { running: false, at: "1970-01-01T00:00:00.000Z" };
+
 /** state.json as it stands at `path`, read as zcp reads it. */
 const stateAt = (path: string) =>
   Effect.gen(function* () {
@@ -1961,6 +1965,7 @@ it.effect(
               ended: [],
               closed: [],
               wake: [],
+              turn: AT_START,
             },
             capped: {
               link: "not-linked",
@@ -1970,6 +1975,7 @@ it.effect(
               ended: [],
               closed: [],
               wake: [],
+              turn: AT_START,
             },
           },
         );
@@ -1998,6 +2004,7 @@ it.effect(
           ended: [deliveryIdOf(3), deliveryIdOf(1)],
           closed: [deliveryIdOf(2)],
           wake: [],
+          turn: AT_START,
         });
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
@@ -2035,6 +2042,41 @@ it.effect(
     ).pipe(Effect.provide(NodeServices.layer)),
 );
 
+// witness: apps/server/src/zerops/ZeropsMateStateFile.ts | if (running !== turn.running) turn = { running, at: DateTime.formatIso(now) }; → turn = { running, at: DateTime.formatIso(now) };
+it.effect(
+  "HL+1: state.json says from its first write that no turn runs since the start, and says a turn runs or stopped with the time it changed, keeping that time while it holds; breaks: zcp puts a dev pool to sleep under a running turn, or wakes every pool on each turn event though no turn started",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const dir = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+        const path = `${dir}/state.json`;
+        const file = yield* makeMateStateFile(path);
+        const turnAt = Effect.map(
+          stateAt(path),
+          (state) => (state as { readonly turn: unknown }).turn,
+        );
+        const first = yield* turnAt;
+        yield* TestClock.adjust("1 minute");
+        yield* file.turn(true);
+        const started = yield* turnAt;
+        yield* TestClock.adjust("1 minute");
+        yield* file.turn(true);
+        const held = yield* turnAt;
+        yield* file.turn(false);
+        const stopped = yield* turnAt;
+        assert.deepStrictEqual(
+          { first, started, held, stopped },
+          {
+            first: AT_START,
+            started: { running: true, at: "1970-01-01T00:01:00.000Z" },
+            held: { running: true, at: "1970-01-01T00:01:00.000Z" },
+            stopped: { running: false, at: "1970-01-01T00:02:00.000Z" },
+          },
+        );
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+);
+
 // witness: apps/server/src/zerops/ZeropsMateStateFile.ts | link = { link: "not-linked", reason }; → link = { link: "not-linked", reason }; builds = [];
 it.effect(
   "HL41: A link's opening and end change only link and reason in state.json, the builds and merges it names kept; breaks: zcp, woken by a build HQ delivered just before the link dropped, finds it no longer named and never takes it",
@@ -2056,6 +2098,7 @@ it.effect(
           ended: [],
           closed: [],
           wake: [],
+          turn: AT_START,
         };
         assert.deepStrictEqual(
           { up, down },

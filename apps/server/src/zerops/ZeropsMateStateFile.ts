@@ -1,3 +1,4 @@
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
@@ -15,6 +16,11 @@ const MateStateDocument = Schema.Struct({
   closed: Schema.Array(Schema.String),
   /** Written always, empty or not: zcp puts previews to sleep only while the key is there. */
   wake: Schema.Array(Schema.Struct({ delivery: Schema.String, number: Schema.Number })),
+  /**
+   * Written always: whether a run runs in the Mate now and when that last changed (RFC 3339 UTC).
+   * zcp puts dev pools to sleep only while the key is there, and wakes them when it turns true.
+   */
+  turn: Schema.Struct({ running: Schema.Boolean, at: Schema.String }),
 });
 type MateStateDocument = typeof MateStateDocument.Type;
 
@@ -27,7 +33,7 @@ const IDS_NAMED = 32;
 const named = (ids: ReadonlyArray<string>, id: string) =>
   [...ids.filter((held) => held !== id), id].slice(-IDS_NAMED);
 
-/** A wake HQ delivered: its delivery and the change whose previews it wakes. */
+/** A wake HQ delivered: its delivery and the change whose previews or dev copies it wakes. */
 export type MateWake = MateStateDocument["wake"][number];
 
 /** Why the Mate is not linked now that a link ended, was refused, or could not be dialled. */
@@ -50,18 +56,26 @@ export interface MateStateFile {
   readonly ended: (delivery: string) => Effect.Effect<boolean>;
   /** HQ delivered a change's previews stopping as `delivery`; whether the file now names it. */
   readonly closed: (delivery: string) => Effect.Effect<boolean>;
-  /** HQ delivered a wake of a change's previews; whether the file now names it. */
+  /**
+   * HQ delivered a wake of a change's previews or its Draft's dev copies; whether the file now
+   * names it.
+   */
   readonly wake: (wake: MateWake) => Effect.Effect<boolean>;
+  /**
+   * Whether a run runs in the Mate now: the file says so with the time it last changed, replaced
+   * only when that moves.
+   */
+  readonly turn: (running: boolean) => Effect.Effect<void>;
 }
 
 /**
- * How the Mate's link stands and the Preview builds, merges, ended changes, closed previews and
- * wakes HQ delivered, in the one file zcp reads (zcp `docs/spec-mate.md` §2.8): `{link, reason?,
- * builds, merged, ended, closed, wake}`, replaced whole in one rename, so zcp never reads half of
- * one. zcp asks HQ when a list names an id it did not ask on; a link's opening or end changes only `link` and
- * `reason`, so it wakes no read. The
- * file is replaced only when its contents move. A start writes `not-linked`, `starting`; the
- * scope's end writes `stopped`.
+ * How the Mate's link stands, the Preview builds, merges, ended changes, closed previews and
+ * wakes HQ delivered, and whether a turn runs, in the one file zcp reads (zcp `docs/spec-mate.md`
+ * §2.8): `{link, reason?, builds, merged, ended, closed, wake, turn}`, replaced whole in one rename,
+ * so zcp never reads half of one. zcp asks HQ when a list names an id it did not ask on; a link's
+ * opening or end changes only `link` and `reason`, and a turn only `turn`, so neither wakes a read.
+ * The file is replaced only when its contents move. A start writes `not-linked`, `starting` and no
+ * turn running since the start; the scope's end writes `stopped`.
  */
 export const makeMateStateFile = (at: string) =>
   Effect.gen(function* () {
@@ -76,11 +90,15 @@ export const makeMateStateFile = (at: string) =>
     let ended: ReadonlyArray<string> = [];
     let closed: ReadonlyArray<string> = [];
     let wake: ReadonlyArray<MateWake> = [];
+    let turn: MateStateDocument["turn"] = {
+      running: false,
+      at: DateTime.formatIso(yield* DateTime.now),
+    };
     let written: string | undefined;
 
     /** Replaces the file with what it names now unless it names that already; whether it does. */
     const write = Effect.gen(function* () {
-      const json = yield* encodeDocument({ ...link, builds, merged, ended, closed, wake });
+      const json = yield* encodeDocument({ ...link, builds, merged, ended, closed, wake, turn });
       if (json === written) return true;
       yield* writeFileStringAtomically({
         filePath: at,
@@ -138,5 +156,14 @@ export const makeMateStateFile = (at: string) =>
             delivered,
           ].slice(-IDS_NAMED);
         }),
+      turn: (running) =>
+        DateTime.now.pipe(
+          Effect.flatMap((now) =>
+            replace(() => {
+              if (running !== turn.running) turn = { running, at: DateTime.formatIso(now) };
+            }),
+          ),
+          Effect.asVoid,
+        ),
     } satisfies MateStateFile;
   });

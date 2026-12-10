@@ -224,7 +224,22 @@ const runOf = (row: RunRow) =>
     return run;
   });
 
-const ON: ReadonlySet<string> = new Set(["admitted", "sending", "running", "waiting"]);
+/** The states of a conversation's active run: admitted and not yet ended. */
+const ON_STATES = ["admitted", "sending", "running", "waiting"] as const;
+const ON: ReadonlySet<string> = new Set(ON_STATES);
+
+/**
+ * Whether any conversation, a crewmate's among them, has its active run now: a run of the Mate's
+ * runs (`ON`). One row's lookup, never a view.
+ */
+export const readAnyRunOn = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql`
+    SELECT 1 FROM engine_run r JOIN engine_conversation c ON c.conversation_id = r.conversation_id
+    WHERE c.owner_kind = 'conversation' AND ${sql.in("r.state", ON_STATES)} LIMIT 1
+  `;
+  return rows.length > 0;
+});
 
 /** The view of one conversation; none when the engine has no record of it. */
 export const readConversationView = (conversationId: ConversationId) =>

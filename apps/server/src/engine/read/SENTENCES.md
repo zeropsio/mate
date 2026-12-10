@@ -33,3 +33,4 @@ next: RS34
 - RS31 — A conflict notice's row says the notice came and names a change's standing only once its receipt is settled; breaks: the menu says a change conflicts with main after it was merged
 - RS32 — A brief omits tool arguments so the next agent does not repeat an earlier agent's commands or commit attribution
 - RS33 — A conversation's last ended run is its latest turn, never the compaction the engine ran itself after that turn; breaks: every compaction leaves a result nobody can see, so its Mate reads unread for good
+- RS+1 — The Mate reads a run running from a conversation's run admission until its turn ended, and none before any run or after the last ended; breaks: zcp puts a dev pool to sleep under a running turn, or never lets a pool sleep once one turn ran

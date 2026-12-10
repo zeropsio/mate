@@ -167,6 +167,11 @@ export interface MateEngineService {
   readonly changes: Stream.Stream<ConversationId>;
   /** A committed writer change, or the settle of a turn or a helper. */
   readonly inventoryChanges?: Stream.Stream<"writers" | "settled">;
+  /**
+   * Whether a run runs in the Mate now: any conversation's active run, a crewmate's included;
+   * none while it cannot be read. It moves only with `inventoryChanges`.
+   */
+  readonly turnRunning?: Effect.Effect<boolean | undefined>;
   /** Stops every live session on these instances (a sign-out); best-effort, never fails. */
   readonly stopSessionsOn: (
     instanceIds: ReadonlyArray<string>,
