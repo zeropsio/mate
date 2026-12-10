@@ -139,7 +139,7 @@ const approvalAsked = signal({
 
 // witness: apps/server/src/engine/read/conversationView.ts | const WORKING_STATES = ["admitted", "sending", "running"] as const; → const WORKING_STATES = ["admitted", "sending", "running", "waiting"] as const;
 it.effect(
-  "RS+1: A run waiting on its person's answer leaves no turn working, dated from when it began waiting, and the answer that resumes it starts one, dated from its resumption; breaks: a question nobody answers holds every dev pool of the Mate awake for days",
+  "RS36: A run waiting on its person's answer leaves no turn working, dated from when it began waiting, and the answer that resumes it starts one, dated from its resumption; breaks: a question nobody answers holds every dev pool of the Mate awake for days",
   () =>
     Effect.gen(function* () {
       const store = yield* EngineStore;

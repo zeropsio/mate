@@ -1,8 +1,8 @@
 {
-  "zcpCommit": "61e0a6b3a106c3931fafdc7d4facb94cc87d5bf7",
+  "zcpCommit": "147d1edae26af5c6850b0b448af4612508cff664",
   "files": {
-    "dev-server.one-server.json": "7bc94f01ff28ff4daccdf253bfbd7b52ead69b88f1f42ffc2258f181d952b69b",
-    "dev-server.running-http-404.json": "ba39462766e362efefb0702d4972396c6f2cbb98ef378e41f5c10af3bd3e57f2",
+    "dev-server.one-server.json": "278f67c8367c7e7dcff2bd45b669f325fa0807509b8fb966ccb315c56939cd77",
+    "dev-server.running-http-404.json": "9f7a5f9cc08dce4b397026d905f82b87d88f3ab42fdfe54523fb277009b8b801",
     "dev-server.status-starting.json": "943bf2e662f4d5ac096eb6b74c92d4b12b4b59610038fafe9c7d0f951d7d75e0",
     "dev-server.three-servers-one-crashed.json": "3f57e0382cdc28def37c33c01369ea3fa5cbe62a7b1e2fe50744308aa9e8b446",
     "dev-servers.declaration.json": "b0d9a8ce92cba3760959f3f492392ec62f59bd3921de6aa709db2c828443d3e2",
@@ -13,6 +13,6 @@
     "envelope.three-parts.json": "ee056715bd94ba1a8cdaf7434bfdbade564184544255def80c437c75ed9915b5",
     "hq-change.receipt.json": "da77e41b15398783d6f9c267315ada1748754419ca5744d45a82091eb007a89c",
     "inventory.json": "91654c2f2e548fa1631124f3e2ff35e895289c1e4c5fe5f62cfa943ac1d29559",
-    "status.runs.json": "9689c9af2f4108d271fb3ca008bef4855bd09dbc47b08d0a7a2cfd6bb8711df7"
+    "status.runs.json": "85c558075dc974a6677f7ec05ff994ad1309e21932cd75e27afd266b7d8dd684"
   }
 }

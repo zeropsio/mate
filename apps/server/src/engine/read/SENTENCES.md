@@ -1,4 +1,4 @@
-next: RS36
+next: RS37
 
 - RS1 — A run reads as a running turn from its admission until it ends and as none while queued or in a state this build does not know; its end reads completed, interrupted when stopped, cut by a restart or held by a usage limit, broken when it failed or crashed, and none for an end kind this build does not know; breaks: a stopped turn shows as an error, or a queued message as working
 - RS2 — An attempt admission refused because the sender may not use the login or nobody is on record for it never ran: it reads interrupted and leaves its conversation ready, while a refusal whose reason this build does not know reads broken; breaks: another person's refused message marks the conversation failed
@@ -35,4 +35,4 @@ next: RS36
 - RS33 — A conversation's last ended run is its latest turn, never the compaction the engine ran itself after that turn; breaks: every compaction leaves a result nobody can see, so its Mate reads unread for good
 - RS34 — The Mate reads a run working from a conversation's run admission until its turn ended, except while it waits on its person, and none before any run or after the last ended; breaks: zcp puts a dev pool to sleep under a working turn, or never lets a pool sleep once one turn ran
 - RS35 — The Mate's turn is dated by its record alone: while a run works, by the newest working run's admission, and with none working or waiting, by the newest run's end, so a restarted server dates it as the last one did; breaks: every Mate restart starts each dev pool's quiet hour again
-- RS+1 — A run waiting on its person's answer leaves no turn working, dated from when it began waiting, and the answer that resumes it starts one, dated from its resumption; breaks: a question nobody answers holds every dev pool of the Mate awake for days
+- RS36 — A run waiting on its person's answer leaves no turn working, dated from when it began waiting, and the answer that resumes it starts one, dated from its resumption; breaks: a question nobody answers holds every dev pool of the Mate awake for days
