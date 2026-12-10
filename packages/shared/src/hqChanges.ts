@@ -422,8 +422,13 @@ export const HqAcceptedChangeStanding = Schema.Union([
       Schema.NullOr(Schema.Struct({ repo: RepoName, number: ChangeNumber })),
     ),
   }),
-  Schema.Struct({ kind: Schema.Literal("rebuilding") }),
+  // `repo` names the repository whose `main` moved when HQ queued the recheck; a person's
+  // Rebuild carries none.
+  Schema.Struct({ kind: Schema.Literal("rebuilding"), repo: Schema.optionalKey(RepoName) }),
   Schema.Struct({ kind: Schema.Literal("rebuild-failed"), notice: Notice }),
+  // The latest build passed against an older `main` of `repo` (the change's own or a caller's)
+  // and no Rebuild is open: Merge refuses it until a Rebuild passes.
+  Schema.Struct({ kind: Schema.Literal("main-moved"), repo: RepoName }),
   Schema.Struct({ kind: Schema.Literals(["base-dropped", "base-first", "newer-work"]) }),
   Schema.Struct({
     kind: Schema.Literal("github-wait"),
@@ -436,7 +441,7 @@ export const HqAcceptedChangeStanding = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("not-merged"), reason: Schema.String, notice: Notice }),
   Schema.Struct({
     kind: Schema.Literal("mergeable"),
-    notes: Schema.optionalKey(Schema.Array(Schema.Literals(["main moved", "checks state"]))),
+    notes: Schema.optionalKey(Schema.Array(Schema.Literal("checks state"))),
   }),
   UnrecognizedStanding,
 ]);
@@ -1299,8 +1304,9 @@ export type CloseChangeReceipt = typeof CloseChangeReceipt.Type;
 
 /**
  * Why HQ does not merge: the head moved since it was shown; the change conflicts with `main`, would
- * change nothing, is on `main` already, shares no history with it, has nothing pushed; `main` kept
- * moving; or the change is merged or closed. A change mirrored to a pull request merges on GitHub:
+ * change nothing, is on `main` already, shares no history with it, has nothing pushed; `main` moved
+ * past its latest check, or kept moving while it landed; or the change is merged or closed. A change
+ * mirrored to a pull request merges on GitHub:
  * GitHub's rules (branch protection, required checks) held it back, GitHub refused it otherwise, or
  * did not answer; its pull request was moved to merge into another branch, is not open yet, or was
  * closed there; or GitHub merged it and HQ has not followed yet.

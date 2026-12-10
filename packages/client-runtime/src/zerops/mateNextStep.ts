@@ -516,6 +516,8 @@ function standingSheetWords(
     case "C10":
     case "C10-unavailable":
       return failure(false);
+    case "C10-main-moved":
+      return { title, detail: status.sentence, button: "Review" };
     case "D7":
       return {
         title,

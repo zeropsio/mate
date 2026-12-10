@@ -134,8 +134,8 @@ export function changePressWords(
       return { label: "Then it merges", sentence: `Then it merges${mergeEnd}` };
     case "rebuild":
       return {
-        label: "Try on today's main",
-        sentence: "Checks this version again on today's main; Merge waits until it passes.",
+        label: "Check again",
+        sentence: "Checks this version again; Merge waits until it passes.",
       };
     case "stop":
       return {

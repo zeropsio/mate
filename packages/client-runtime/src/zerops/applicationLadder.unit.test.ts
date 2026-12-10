@@ -3,14 +3,6 @@ import { expect, it } from "vite-plus/test";
 import { applicationLadder, changePressWords } from "./applicationLadder.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
 
-// witness: packages/client-runtime/src/zerops/applicationLadder.ts | Checks this version again on today's main; Merge waits until it passes. → Checks this version again on today's main. Merge does not need it.
-it("ZV417: Try on today's main describes HQ T18 and T9 holding Merge until the build passes", () => {
-  expect(changePressWords("rebuild")).toEqual({
-    label: "Try on today's main",
-    sentence: "Checks this version again on today's main; Merge waits until it passes.",
-  });
-});
-
 // witness: packages/client-runtime/src/zerops/applicationLadder.ts | return mergeRoute?.via === "github"; → return mergeRoute !== undefined;
 it("ZV500: Acceptance names what the recorded merge route creates and where checked work waits for a merger", () => {
   const context = { repo: "web", mergeRoute: { via: "github" } } as const;

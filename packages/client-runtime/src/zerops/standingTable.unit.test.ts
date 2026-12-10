@@ -126,7 +126,7 @@ it("ZV278: An acceptance that will merge and a change merged by rule keep HQ's n
   expect(standingFacts({ ...ready, acceptedVersion })?.noteKey).toBe("accepted-by-rule");
   const hqNote = {
     draft: null,
-    change: { kind: "mergeable", notes: ["main moved"] },
+    change: { kind: "mergeable", notes: ["checks state"] },
   } as const;
   expect(
     standingFacts({ ...ready, standing: hqNote, acceptedVersion: personVersion })?.noteKey,

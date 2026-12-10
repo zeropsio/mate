@@ -308,8 +308,8 @@ it("RV47: An earlier Accepted version the sheet shows names the version its chan
   ]);
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return [MAIN_MOVED_NOTE]; → return [];
-it("RV17: A change ready to merge says each note HQ gives it on its own line; breaks: a merger merges a build made on an older main without being told", () => {
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return checks; → return [];
+it("RV17: A change ready to merge says HQ's checks state note on its own line; breaks: a merger merges past GitHub's failing checks without being told", () => {
   const at = "2026-11-29T08:15:00Z";
   const head = "a".repeat(40);
   const base = {
@@ -334,7 +334,6 @@ it("RV17: A change ready to merge says each note HQ gives it on its own line; br
   } as const;
   const pullRequest = (checks: "pending" | "failing" | "passing") =>
     ({ number: 358, url: "https://github.com/acme/web/pull/358", state: "open", checks }) as const;
-  const main = "Main has changed since this was built.";
   const rows: ReadonlyArray<{
     readonly label: string;
     readonly change: HqChange;
@@ -348,12 +347,6 @@ it("RV17: A change ready to merge says each note HQ gives it on its own line; br
       notes: [],
     },
     {
-      label: "main moved, a merger",
-      change: { ...base, ...standingLiterals.mergeableMainMoved },
-      title: "Ready to merge",
-      notes: [main],
-    },
-    {
       label: "every note, checks running",
       change: {
         ...base,
@@ -361,7 +354,7 @@ it("RV17: A change ready to merge says each note HQ gives it on its own line; br
         pullRequest: pullRequest("pending"),
       },
       title: "Ready to merge",
-      notes: [main, "GitHub's checks are running."],
+      notes: ["GitHub's checks are running."],
     },
     {
       label: "every note, checks failed",
@@ -371,7 +364,7 @@ it("RV17: A change ready to merge says each note HQ gives it on its own line; br
         pullRequest: pullRequest("failing"),
       },
       title: "Ready to merge",
-      notes: [main, "GitHub's checks failed."],
+      notes: ["GitHub's checks failed."],
     },
     {
       label: "every note, checks passed",
@@ -381,16 +374,6 @@ it("RV17: A change ready to merge says each note HQ gives it on its own line; br
         pullRequest: pullRequest("passing"),
       },
       title: "Ready to merge",
-      notes: [main],
-    },
-    {
-      label: "main moved, a reader without merge",
-      change: {
-        ...base,
-        ...standingLiterals.mergeableReader,
-        standing: standingLiterals.mergeableMainMoved.standing,
-      },
-      title: "Checked",
       notes: [],
     },
   ];
@@ -574,7 +557,7 @@ it("RV33: A merged sheet shows the matching Stage result and carries its refusal
 // witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | .filter((action) => action.press !== "review") → .filter((action) => action.press !== "review" && action.press !== "rebuild")
 it("RV34: Try is offered for the shown version whenever HQ offers it", () => {
   const { accepted } = changeNoticeLiterals;
-  const mainMoved = { ...accepted, ...standingLiterals.mergeableMainMoved };
+  const mainMoved = { ...accepted, ...standingLiterals.mainMoved };
   const verdict = (change: HqChange) =>
     changeSheetVerdict(change, changeReviewLook(change, undefined), reviewContext);
   const offered = (change: HqChange) =>
@@ -585,23 +568,12 @@ it("RV34: Try is offered for the shown version whenever HQ offers it", () => {
     may: mainMoved.may,
   };
   expect(offered(ordinary)?.press).toBe("rebuild");
-  expect(offered({ ...mainMoved, may: ["review", "merge"] })).toBeUndefined();
-  const [rebuild, merge] = verdict(mainMoved).writes;
-  expect(rebuild).toMatchObject({
+  expect(offered({ ...mainMoved, may: ["review", "drop"] })).toBeUndefined();
+  expect(offered(mainMoved)).toMatchObject({
     press: "rebuild",
     sentence: expect.any(String),
     write: { kind: "rebuild-version", expectedVersion: accepted.acceptedVersion.number },
   });
-  expect(merge).toMatchObject({
-    press: "merge",
-    sentence: expect.any(String),
-    write: { kind: "merge-reviewed-change", expectedVersion: accepted.acceptedVersion.number },
-  });
-  expect(rebuild?.sentence).not.toBe(merge?.sentence);
-  const waitingForMerge = { ...mainMoved, may: ["review", "rebuild"] } satisfies HqChange;
-  expect(offered(waitingForMerge)).toBeDefined();
-  expect(verdict(waitingForMerge).notes).toEqual(verdict(mainMoved).notes);
-  expect(verdict(waitingForMerge).notes).toHaveLength(1);
   expect(offered({ ...accepted, ...standingLiterals.rebuildFailedAuthor })).toBeDefined();
   expect(offered({ ...accepted, ...standingLiterals.rebuildFailedReader })).toBeUndefined();
 });

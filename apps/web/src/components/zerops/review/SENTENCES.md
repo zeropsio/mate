@@ -8,7 +8,7 @@ next: RV49
 - RV6 — The renewal's press is a start for whoever HQ's keep rule admits or has not answered yet, Continue only for the maker of a renewal that waits, and none for a person the rule refuses or while another person's renewal waits; breaks: a Basic user who may renew gets no press, or a person HQ refuses gets one that fails.
 - RV7 — A renewal HQ ended at its retire step is told as a kept key whose previous token stays, with who deletes it by Zerops' code, and a stop at any other step in the operation's own words; breaks: a person whose renewal worked reads that it failed.
 - RV16 — The sheet's body says whether the Mate was told of a failure
-- RV17 — A change ready to merge says each note HQ gives it on its own line; breaks: a merger merges a build made on an older main without being told
+- RV17 — A change ready to merge says HQ's checks state note on its own line; breaks: a merger merges past GitHub's failing checks without being told
 - RV21 — The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read
 - RV22 — A conflict sheet shows HQ's waiting or taken notice and resumes offering Ask when the notice is released
 - RV23 — A rollback sheet puts the target commits under Where so its head and steps name only versions; breaks: the sheet's head names a commit beside the version it goes back to

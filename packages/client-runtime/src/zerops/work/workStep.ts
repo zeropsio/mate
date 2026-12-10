@@ -91,7 +91,7 @@ export const WORK_ASK_PRESSES = {
   rebuild: {
     word: changePressWords("rebuild").label,
     label: () => changePressWords("rebuild").label,
-    phrase: (what: string) => `Try ${what} on today's main`,
+    phrase: (what: string) => `Check ${what} again`,
   },
   reconnect: {
     word: RECONNECT_GITHUB,
@@ -547,6 +547,8 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     if (row.selectedVersion !== undefined && look?.draft !== true && draft != null)
       return checked();
 
+    if (change?.kind === "main-moved")
+      return cell("C10-main-moved", { moved: change.repo }, writesWith(write("rebuild")));
     if (change?.kind === "rebuild-failed" || ask === "rebuild") {
       const again = write("rebuild");
       const unavailable = build?.origin === "rebuild" && build.state === "unavailable";
@@ -574,7 +576,11 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       const automatic = draft?.kind === "accepting" && draft.note === "then merges";
       return cell(
         automatic ? "C2" : "C1",
-        { progress, rebuilding: change?.kind === "rebuilding" },
+        {
+          progress,
+          rebuilding: change?.kind === "rebuilding",
+          moved: change?.kind === "rebuilding" ? change.repo : undefined,
+        },
         writesWith(undefined, write("stop")),
       );
     }

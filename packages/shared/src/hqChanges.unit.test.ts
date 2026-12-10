@@ -19,7 +19,7 @@ it("SH43: An HQ release offer includes its change count even while the summary i
   expect(decode({ ...offer, summary: { ...summary, changeCount: 0 } }).summary.changeCount).toBe(0);
 });
 
-// witness: packages/shared/src/hqChanges.ts | Schema.Struct({ kind: Schema.Literal("rebuilding") }), → Schema.Struct({ kind: Schema.Literal("rebuilding"), reason: Schema.String }),
+// witness: packages/shared/src/hqChanges.ts | Schema.Struct({ kind: Schema.Literal("rebuilding"), repo: Schema.optionalKey(RepoName) }), → Schema.Struct({ kind: Schema.Literal("rebuilding"), repo: Schema.optionalKey(RepoName), reason: Schema.String }),
 it("SH34: HQ can name an accepted change's running Rebuild without clearing its offered Stop", () => {
   const building = {
     repo: "web",
@@ -55,10 +55,10 @@ it("SH25: Change standing keeps HQ's notes for an acceptance that will merge and
   expect(read(merged)).toEqual(merged);
 });
 
-// witness: packages/shared/src/hqChanges.ts | Schema.Literals(["main moved", "checks state"]) → Schema.Literals(["main moved", "checks state", "accepted by rule"])
+// witness: packages/shared/src/hqChanges.ts | notes: Schema.optionalKey(Schema.Array(Schema.Literal("checks state"))), → notes: Schema.optionalKey(Schema.Array(Schema.Literals(["checks state", "accepted by rule"]))),
 it("SH36: A mergeable standing keeps HQ's current notes and does not read the retired rule note as mergeable", () => {
   const read = Schema.decodeUnknownSync(HqChangeStanding);
-  const notes = ["main moved", "checks state"];
+  const notes = ["checks state"];
   const standing = { draft: null, change: { kind: "mergeable", notes } };
   expect(read(standing)).toEqual(standing);
   expect(
@@ -111,4 +111,16 @@ it("SH26: Change navigation keeps HQ's declared base, holdings, carrier and omis
       value: relations,
     },
   );
+});
+
+// witness: packages/shared/src/hqChanges.ts | Schema.Struct({ kind: Schema.Literal("main-moved"), repo: RepoName }), → Schema.Struct({ kind: Schema.Literal("main-moved") }),
+it("SH58: Change standing keeps the repository HQ names on a recheck and on a version checked on a moved main; breaks: the words cannot say whose main moved", () => {
+  const read = Schema.decodeUnknownSync(HqChangeStanding);
+  for (const change of [
+    { kind: "rebuilding", repo: "api" },
+    { kind: "main-moved", repo: "api" },
+  ] as const) {
+    const standing = { draft: null, change };
+    expect(read(standing)).toEqual(standing);
+  }
 });

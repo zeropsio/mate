@@ -402,7 +402,8 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     label: "A preview did not answer",
     answer: B.acceptingUnavailable,
   },
-  { id: "B-rebuilding", label: "Trying on today's main", answer: B.rebuilding },
+  { id: "B-rebuilding", label: "Checking again", answer: B.rebuilding },
+  { id: "B-rechecking", label: "Checking again after main moved", answer: B.rechecking },
   { id: "B-failed", label: "Preview failed", answer: failedDraftTold },
   { id: "B-failed-waiting", label: "Preview failure notice waiting", answer: failedDraftWaiting },
   { id: "B-rule-stopped", label: "Automatic accept stopped", answer: B.ruleStopped },
@@ -422,8 +423,8 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   },
   {
     id: "B-main-moved",
-    label: "Main changed since the build",
-    answer: B.mergeableMainMoved,
+    label: "Main moved since the check",
+    answer: B.mainMoved,
   },
   {
     id: "B-mergeable-other",

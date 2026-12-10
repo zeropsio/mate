@@ -99,7 +99,7 @@ const MERGE_WORDS: { readonly [R in (typeof MERGE_REFUSALS)[number]]: string } =
   already_merged: "It is on main already.",
   unrelated: "It shares no history with main.",
   no_change: "Nothing was pushed to it yet.",
-  main_moved: "Other changes kept landing on main meanwhile. Try again.",
+  main_moved: "Main moved since its check. It is checked again before it merges.",
   change_not_open: "This change is merged or closed already.",
   github_blocked:
     "GitHub won't merge its pull request yet: the repository's rules or required checks hold it back. See its pull request on GitHub.",

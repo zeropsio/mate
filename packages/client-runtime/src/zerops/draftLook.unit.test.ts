@@ -96,7 +96,7 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
     [L.mergeableAuthorWaitsForSoleMerger, "C4", "quiet", ["review", "drop"]],
     [L.mergeableAuthorMayAsk, "C3", "quiet", ["review", "ask", "drop"]],
     [L.mergeableAuthorHasAsked, "C4", "quiet", ["review", "ask", "take-back", "drop"]],
-    [L.mergeableMainMoved, "C3", "asks", ["review", "rebuild", "merge", "drop"]],
+    [L.mainMoved, "C10-main-moved", "asks", ["review", "rebuild", "drop"]],
     [L.githubWaitChecks, "C6", "quiet", ["review", "drop"]],
     [L.githubWaitReview, "C6b", "quiet", ["review", "drop"]],
     [L.conflictAuthor, "C8", "asks", ["review", "ask-mate", "drop"]],

@@ -131,8 +131,6 @@ interface ReviewSheetWords {
   readonly tone?: "asks" | "attention" | "failed" | "busy" | "done" | "quiet";
 }
 
-const MAIN_MOVED_NOTE = "Main has changed since this was built.";
-
 /** Each part that failed, by its name where the build has several, its phase and reason. */
 export function failedParts(parts: ReadonlyArray<PreviewBuildPart>): string {
   return parts
@@ -519,7 +517,6 @@ export function changeSheetVerdict(
         const asked = change.asked === undefined ? undefined : nameOf(change.asked.userId);
         const ago = agoWords(change.asked?.at, now, { style: "sentence" });
         const who = change.next?.move === "merge" && next !== undefined ? `${next}.` : "";
-        const offersTry = writes.some(({ press }) => press === "rebuild");
         return sheet({
           body: [
             accepted,
@@ -530,7 +527,7 @@ export function changeSheetVerdict(
           ]
             .filter(Boolean)
             .join(" "),
-          notes: offersTry ? [...previewNotes, MAIN_MOVED_NOTE] : previewNotes,
+          notes: previewNotes,
           ...(accepted === "" && who === "" ? {} : { whySaid: true }),
           ...(rule === undefined ? {} : { statusDetail: rule }),
         });
@@ -555,8 +552,6 @@ export function changeSheetVerdict(
           ...previewNotes,
           ...mergeableNotes.flatMap((noted) => {
             switch (noted) {
-              case "main moved":
-                return [MAIN_MOVED_NOTE];
               case "checks state":
                 return checks;
               // The version's acceptance is already accounted for.
@@ -607,6 +602,11 @@ export function changeSheetVerdict(
       });
     case "C10-unavailable":
       return sheet({ body: step.explain ?? "", tone: "failed" });
+    case "C10-main-moved":
+      return sheet({
+        body: step.explain ?? "",
+        tone: look.row?.tone === "asks" ? "asks" : "quiet",
+      });
     case "C11":
       return sheet({ body: "", tone: "busy" });
     case "C12":

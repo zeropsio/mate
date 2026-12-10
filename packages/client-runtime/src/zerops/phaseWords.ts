@@ -373,6 +373,8 @@ interface CellEvidence {
     | undefined;
   readonly address?: string | undefined;
   readonly rebuilding?: boolean | undefined;
+  /** The repository whose `main` moved under the accepted version's check (HQ's standing `repo`). */
+  readonly moved?: string | undefined;
   readonly taken?: boolean | undefined;
   readonly checksFailed?: boolean | undefined;
   readonly baseDropped?: boolean | undefined;
@@ -457,12 +459,14 @@ export const WORK_CELLS = {
     ),
   D10: ({ mate }) =>
     quiet(working, `${mate} made a newer version. Accept appears when it’s ready.`),
-  C1: ({ mate, progress, rebuilding }) =>
+  C1: ({ mate, progress, rebuilding, moved }) =>
     running(
       checking(progress),
-      (rebuilding
-        ? `${mate} checks the accepted version again on today’s main.`
-        : `${mate} checks the accepted version with a clean build.`) +
+      (moved !== undefined
+        ? `Checking again: ${moved}’s main moved.`
+        : rebuilding
+          ? `${mate} checks the accepted version again.`
+          : `${mate} checks the accepted version with a clean build.`) +
         " Main is untouched until you merge.",
     ),
   C2: ({ progress }) =>
@@ -539,6 +543,12 @@ export const WORK_CELLS = {
     quiet(
       "not on the Preview yet",
       `${mate} built it before the Preview existed. Accept puts it there.`,
+    ),
+  /** Checked on a `main` that moved since, and no check runs again: Merge waits for one. */
+  "C10-main-moved": ({ moved }) =>
+    quiet(
+      "main moved",
+      `${moved === undefined ? "Main" : `${moved}’s main`} moved since the check. Check again before it merges.`,
     ),
   "C10-unavailable": () =>
     failed("couldn’t be checked", "The build service didn’t answer. Nothing changed."),

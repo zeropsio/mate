@@ -204,26 +204,19 @@ export const standingLiterals = {
     ...change(mergeable, review, false),
     next: { who: "mergers", move: "merge" },
   },
-  mergeableMainMoved: change(
-    { kind: "mergeable", notes: ["main moved"] },
-    ["review", "rebuild", "merge", "drop"],
-    true,
-  ),
+  mainMoved: change({ kind: "main-moved", repo: "api" }, ["review", "rebuild", "drop"], true),
   mergeableWithChecks: change(
     { kind: "mergeable", notes: ["checks state"] },
     reviewMergeAndDrop,
     true,
   ),
   mergeableWithRule: {
-    ...change(
-      { kind: "mergeable", notes: ["main moved", "checks state"] },
-      reviewMergeAndDrop,
-      true,
-    ),
+    ...change({ kind: "mergeable", notes: ["checks state"] }, reviewMergeAndDrop, true),
     acceptedVersion: noticeVersionByRule,
   },
 
   rebuilding: change({ kind: "rebuilding" }, ["review", "stop", "drop"], false),
+  rechecking: change({ kind: "rebuilding", repo: "api" }, ["review", "stop", "drop"], false),
   unknownDraft: draft({ kind: "unknown" }, [], false),
   unknownChange: change({ kind: "unknown" }, [], false),
   blockedGitHubDisconnected: {
