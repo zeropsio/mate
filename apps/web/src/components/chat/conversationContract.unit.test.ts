@@ -525,6 +525,7 @@ it("CS+9: A settled card the page holds none of yet, its lines to page in as it 
     ),
     runCards: engineRunCardsOfRecords(key, records),
     isWorking: false,
+    activeTurnStartedAt: null,
     latestTurn: thread.latestTurn,
     runningTurnId: null,
   });

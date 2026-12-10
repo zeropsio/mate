@@ -150,7 +150,6 @@ function conversation(jobs: ReadonlyArray<Job>): {
       "The badge now listens to the cart store, so the count changes as items go in. The checks run in the background; I'll say when they are through.",
     ),
   ].toSorted((left, right) => left.createdAt.localeCompare(right.createdAt));
-  const running = jobs.some((job) => job.ended === undefined);
   return {
     kind: "route",
     route: { path: "/conversation", entry: "/conversation" },
