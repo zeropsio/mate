@@ -1143,14 +1143,16 @@ export function LaneHeading({
   readonly action?: ReactNode;
 }) {
   const stop = lane === undefined ? null : LANE_STOP[lane];
+  const glyph =
+    stop !== null ? (
+      <StopGlyph label={name} stop={stop} />
+    ) : lane === "done" || lane === "stopped" ? (
+      <TaskGlyph className="size-3.5" glyph={lane} />
+    ) : null;
   return (
     <div className={LANE_HEADING} data-zerops-lane={lane}>
       <Text className="flex h-7 min-w-0 items-center gap-2" id={id} render={<h3 />} variant="meta">
-        {stop !== null ? (
-          <StopGlyph label={name} stop={stop} />
-        ) : lane === "done" || lane === "stopped" ? (
-          <TaskGlyph className="size-3.5" glyph={lane} />
-        ) : null}
+        {glyph === null ? null : <span className={HEADING_GLYPH}>{glyph}</span>}
         {name}
         {count === undefined ? null : <span>{count}</span>}
       </Text>
@@ -1421,11 +1423,12 @@ const ROW =
 const PRESS = "col-span-full row-start-1 grid grid-cols-subgrid items-center";
 
 /**
- * The `#N` or the Board's mark, in one column as wide as a two-figure `#N` with its gap and the
- * row's own padding (a subgrid's first track holds it), so every title starts on one edge down the
- * page; a longer `#N` widens its own lane.
+ * The `#N` or the Board's mark, centred in one column as wide as a two-figure `#N` with its gap and
+ * the row's own padding (a subgrid's first track holds it), so every title starts on one edge down
+ * the page and a lone mark stands no further from its title than a `#N` does; a longer `#N` widens
+ * its own lane.
  */
-const LEAD = "col-start-1 row-start-1 me-2.5 flex h-5 items-center";
+const LEAD = "col-start-1 row-start-1 me-2.5 flex h-5 items-center justify-center";
 const TITLE = "col-start-2 row-start-1 min-w-0";
 /** The card's words at the row's end, right-aligned; a press after them keeps its own column. */
 const WORDS = "col-start-3 row-start-1 ms-4 flex min-w-0 max-w-72 justify-end";
@@ -1434,20 +1437,25 @@ const WORDS = "col-start-3 row-start-1 ms-4 flex min-w-0 max-w-72 justify-end";
 const SEAT = "z-1 col-start-4 row-start-1 ms-3 me-2.5 self-center justify-self-end";
 
 /**
- * The lanes: each a group 32 px under the last, its head hugging its rows, so its words stand
- * more than twice as far from the rows above as from its own.
+ * The lanes: each a group 48 px under the last, its head hugging its rows, so its words stand
+ * more than twice as far from the rows above as its rows stand from each other.
  */
-const LANES_CLASS = "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8";
+const LANES_CLASS = "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-12";
 /** A lane, on the page's edge: its head's glyph and its rows' `#N` stand on one edge. */
 const LANE = "grid min-w-0 gap-0.5";
 /** A lane's head on the page's edge, hugging its first row. */
 const LANE_HEADING = "flex min-w-0 items-center gap-3";
+/**
+ * A lane head's glyph, centred over its rows' marks in a slot as wide as their column (`LEAD`), so
+ * the lane's name starts on its titles' edge.
+ */
+const HEADING_GLYPH = "me-0.5 flex w-9 shrink-0 justify-center";
 
 /** A row's quiet words on the Overview's card and the Board's other lists. */
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
 
 /** An ended lane past its latest few, on the titles' edge, and its stand-in while read. */
-const MORE = "flex min-h-8 items-center";
+const MORE = "flex min-h-8 items-center ps-11.5";
 
 /** A line of the Board's: a read that failed. */
 const LINE = "flex min-h-10 items-center gap-2 py-1.5";
