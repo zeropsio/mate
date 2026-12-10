@@ -85,3 +85,4 @@ next: ST92
 - ST88 — An application's changes are read one record at a time: one this build cannot read is left out and the others are read; breaks: one record kept in an older shape takes every change card in its application away
 - ST89 — An application's open changes in navigation are read one record at a time: one this build cannot read is left out and the others are read; breaks: one open Draft kept in an older shape takes every change card and Draft mark in its application away
 - ST91 — An application's changes record counts the changes HQ sent that this build could not read; breaks: a change left out reads as no change at all, and the Board says nothing is on it
+- ST+1 — A Mate's summary reads into its menu state, its attention and its health as HQ relays them: $state; breaks: the menu, the badge or the strain warning shows a section other than the one HQ relayed

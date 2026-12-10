@@ -9,6 +9,9 @@ import { recordedValue } from "./__fixtures__/recorded.ts";
 import { detailScopeOf } from "./demand.ts";
 import { hqAppDetailFamily } from "./families/hqAppDetail.ts";
 import { hqAppFamily } from "./families/hqNavigation.ts";
+import { hqMateFamily, mateSummaryKeyOf } from "./families/hqMate.ts";
+import { mateAttentionFamily } from "./families/mateAttention.ts";
+import { mateHealthFamily } from "./families/mateHealth.ts";
 import { assetUrlExpired } from "./families/mateWorkspace.ts";
 import { projectFamily, projectsScope } from "./families/project.ts";
 import { midnightIn, projectSpendFamily } from "./families/projectSpend.ts";
@@ -359,3 +362,144 @@ it("ST78: A Mate's signed address is expired from its expiry time on, and one wi
   expect(assetUrlExpired(signed, 901)).toBe(true);
   expect(assetUrlExpired({ relativeUrl: "/signed", expiresAt: Number.NaN }, 0)).toBe(true);
 });
+
+const summaryAt = "2026-12-08T10:00:00.000Z";
+const relayedHealth = {
+  source: { environmentId: "env", epoch: 1, incarnation: "run", revision: 7 },
+  sampledAt: summaryAt,
+  evidence: {
+    status: "strained",
+    severity: "critical",
+    resources: ["disk"],
+    memory: null,
+    io: null,
+    disk: { free: 0, total: 1024 },
+    unavailable: [],
+  },
+};
+const relayedAttention = {
+  source: { environmentId: "env", epoch: 1, incarnation: "run", revision: 4 },
+  mainThreadId: "main",
+  lastThreadId: "main",
+  working: 1,
+  waiting: 0,
+  results: [],
+  questions: [],
+  truncated: false,
+};
+const identity = {
+  environmentId: "env",
+  serverVersion: "0.16.400",
+  signIn: "not-needed",
+  runsWithoutSignIn: true,
+  board: { protocol: 1 },
+  previews: { protocol: 3 },
+};
+const mainThread = {
+  id: "main",
+  title: "Ship it",
+  hasPendingApprovals: false,
+  hasPendingUserInput: false,
+  hasActionableProposedPlan: false,
+  interactionMode: "default",
+  backgroundLiveness: null,
+  session: null,
+  latestTurn: null,
+  latestUserMessageAt: summaryAt,
+  updatedAt: summaryAt,
+  latestUserMessagePreview: { text: "Ship it" },
+  latestMessagePreview: null,
+  planProgress: null,
+  pendingQuestion: null,
+  usagePause: null,
+  liveStep: null,
+};
+const said = {
+  identity,
+  main: mainThread,
+  threads: { list: [], omitted: 0 },
+  conversations: [],
+  crew: { status: "off" },
+  logins: {},
+  presence: { online: true, since: summaryAt, overview: "live" },
+  health: relayedHealth,
+  healthState: "live",
+  attention: relayedAttention,
+  attentionState: "live",
+};
+const none = {
+  ...said,
+  main: null,
+  threads: null,
+  conversations: null,
+  crew: null,
+  logins: null,
+  health: null,
+  healthState: "none",
+  attention: null,
+  attentionState: "none",
+};
+const stored = {
+  ...said,
+  presence: { online: false, since: summaryAt, overview: "stored" },
+  healthState: "stored",
+  attentionState: "stored",
+};
+const readSummary = (raw: unknown) => {
+  const key = mateSummaryKeyOf("ada");
+  return {
+    mate: hqMateFamily.hq!.decode(raw, key),
+    attention: mateAttentionFamily.hq!.decode(raw, key),
+    health: mateHealthFamily.hq!.decode(raw, key),
+  };
+};
+
+// witness: packages/client-runtime/src/data/families/hqMate.ts | ...(threads === null ? {} : { threads }), → threads,
+it.each([
+  {
+    state: "every section said, relayed live",
+    raw: said,
+    overview: {
+      identity,
+      main: mainThread,
+      threads: { list: [], omitted: 0 },
+      conversations: [],
+      crew: { status: "off" },
+      logins: {},
+    },
+    attention: relayedAttention,
+    health: { health: relayedHealth, live: true },
+  },
+  {
+    state: "no section said",
+    raw: none,
+    overview: { identity, main: null },
+    attention: null,
+    health: null,
+  },
+  {
+    state: "every section said, stored while the Mate is away",
+    raw: stored,
+    overview: {
+      identity,
+      main: mainThread,
+      threads: { list: [], omitted: 0 },
+      conversations: [],
+      crew: { status: "off" },
+      logins: {},
+    },
+    attention: relayedAttention,
+    health: { health: relayedHealth, live: false },
+  },
+])(
+  "ST+1: A Mate's summary reads into its menu state, its attention and its health as HQ relays them: $state; breaks: the menu, the badge or the strain warning shows a section other than the one HQ relayed",
+  ({ raw, overview, attention, health }) => {
+    const read = readSummary(raw);
+    expect(read.mate?.presence).toEqual(raw.presence);
+    expect(read.mate?.overview).toEqual(overview);
+    expect(read.mate?.attention).toEqual(raw.attention);
+    expect(read.mate?.attentionState).toEqual(raw.attentionState);
+    expect(read.attention).toEqual(attention);
+    expect(read.health).toEqual(health);
+  },
+);
