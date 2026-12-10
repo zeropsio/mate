@@ -476,7 +476,12 @@ export interface NeedOnBoard {
   readonly number: string | null;
   /** Its row's state as the reader reads it: the words Needs you says. */
   readonly view: RowStateView;
+  /** What its one press does once its card is open (`needAct`): answer, review, or open it. */
+  readonly act: NeedAct;
 }
+
+/** A Needs you item's press, by what its card asks of the reader. */
+export type NeedAct = "answer" | "review" | "open";
 
 /** The Board's Needs you, or reading while its rows are not in hand. */
 export type BoardNeedsRead = ReadonlyArray<NeedOnBoard> | "reading";

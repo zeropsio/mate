@@ -1,11 +1,14 @@
 /**
  * The Board's Needs you (docs/architecture/project-board.md §2, §4): what HQ asks the reader in this
  * application, between the head and Backlog. Each item points to its card in its row's own words
- * (`boardNeeds`); the presses stand in the card, never here. Nothing waits: no section at all.
+ * (`boardNeeds`) with one press named for what the card asks (`NeedOnBoard.act`); the act
+ * itself stands in the card, never here. Nothing waits: no section at all.
  */
 import type { BoardNeedsRead, NeedOnBoard } from "@t3tools/client-runtime/data/projections/work";
 
-import { Row } from "../../ui/row";
+import { Button } from "../../ui/button";
+import { Dot } from "../../ui/dot";
+import { Text } from "../../ui/text";
 import { StateWord } from "../../ui/state-word";
 import { LaneHeading } from "../projectAutomation/BoardList";
 
@@ -26,9 +29,9 @@ export function BoardNeeds({
     >
       <LaneHeading count={needs.length} name="Needs you" />
       <ul className="-mx-2.5 my-0 grid min-w-0 list-none p-0">
-        {needs.map((need) => (
+        {needs.map((need, index) => (
           <li className="min-w-0" key={need.key}>
-            <NeedRow need={need} onOpen={onOpen} />
+            <NeedRow first={index === 0} need={need} onOpen={onOpen} />
           </li>
         ))}
       </ul>
@@ -36,34 +39,58 @@ export function BoardNeeds({
   );
 }
 
+/** A need's press, in the words of what its card asks: answer it, review it, or open it. */
+function pressWords(need: NeedOnBoard): string {
+  switch (need.act) {
+    case "answer":
+      return "Answer";
+    case "review":
+      return need.number === null ? "Review" : `Review ${need.number}`;
+    case "open":
+      return "Open";
+  }
+}
+
+/**
+ * One need, one line: a dot in its state's ink, its number and title with its state's words, and
+ * one press that opens its card, where the act itself stands. The first need's press leads.
+ */
 function NeedRow({
   need,
+  first,
   onOpen,
 }: {
   readonly need: NeedOnBoard;
+  readonly first: boolean;
   readonly onOpen: (key: string) => void;
 }) {
+  const open = () => {
+    onOpen(need.key);
+  };
   return (
-    <Row
-      badges={
-        need.number === null ? undefined : (
-          <span className="text-muted-foreground tabular-nums">{need.number}</span>
-        )
-      }
-      meta={
-        need.view.word === null ? undefined : (
-          <StateWord pulse={need.view.pulse} tone={need.view.tone}>
-            {need.view.word}
-          </StateWord>
-        )
-      }
-      onClick={() => {
-        onOpen(need.key);
-      }}
-      pressable
-      render={<button type="button" />}
-      size="sm"
-      title={need.title}
-    />
+    <div className="flex min-h-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-card px-2.5 py-1.5 hover:bg-item-hover">
+      <Dot tone={need.view.tone === "danger" ? "danger" : "warning"} />
+      <Text
+        className="min-w-48 flex-1 font-medium text-foreground"
+        render={<p />}
+        variant="description"
+      >
+        {need.number === null ? null : (
+          <span className="text-muted-foreground tabular-nums">{need.number} · </span>
+        )}
+        {need.title}
+        {need.view.word === null ? null : (
+          <>
+            {" · "}
+            <StateWord pulse={need.view.pulse} tone={need.view.tone}>
+              {need.view.word}
+            </StateWord>
+          </>
+        )}
+      </Text>
+      <Button onClick={open} size="sm" variant={first ? "primary" : "secondary"}>
+        {pressWords(need)}
+      </Button>
+    </div>
   );
 }

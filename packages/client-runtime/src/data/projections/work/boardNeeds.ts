@@ -4,16 +4,16 @@
  */
 import { changeWorkKey, workReference } from "@t3tools/shared/hqWork";
 
-import { rowStateView, type RowStateView } from "../../../zerops/work/rowState.ts";
-import type { BoardChangeRow, NeedOnBoard, BoardRow } from "./index.ts";
+import { rowStateView, type RowState, type RowStateView } from "../../../zerops/work/rowState.ts";
+import type { BoardChangeRow, NeedAct, NeedOnBoard, BoardRow } from "./index.ts";
 
 /** What of a task row Needs you reads. */
-export type NeedTaskRow = Pick<BoardRow, "id" | "title" | "view"> & {
+export type NeedTaskRow = Pick<BoardRow, "id" | "title" | "view" | "state"> & {
   readonly change: Pick<NonNullable<BoardRow["change"]>, "said" | "work"> | null;
 };
 
 /** What of a change row Needs you reads. */
-export type NeedChangeRow = Pick<BoardChangeRow, "title" | "numberLabel" | "view"> & {
+export type NeedChangeRow = Pick<BoardChangeRow, "title" | "numberLabel" | "view" | "rowState"> & {
   readonly pull: Pick<BoardChangeRow["pull"], "repository" | "number">;
 };
 
@@ -21,6 +21,22 @@ export type NeedChangeRow = Pick<BoardChangeRow, "title" | "numberLabel" | "view
 export interface NeedAsk {
   readonly sourceKey: string;
   readonly card?: { readonly title: string } | undefined;
+}
+
+/**
+ * What a Needs you item's press does in the card it opens, by its row's state: a question is
+ * answered, a Draft to accept or a change to merge is reviewed, anything else is opened.
+ */
+export function needAct(state: RowState | null | undefined): NeedAct {
+  switch (state?.s) {
+    case "asks":
+      return "answer";
+    case "accept":
+    case "merge":
+      return "review";
+    default:
+      return "open";
+  }
 }
 
 /**
@@ -59,6 +75,7 @@ export function boardNeedsOf(
         title: change.title,
         number: change.numberLabel,
         view: change.view ?? madeBy.get(ask.sourceKey)?.view ?? waitsOnReader(),
+        act: needAct(change.rowState ?? madeBy.get(ask.sourceKey)?.state),
       };
     const task = reference.task === null ? madeBy.get(ask.sourceKey) : byTask.get(reference.task);
     if (task !== undefined) {
@@ -68,6 +85,7 @@ export function boardNeedsOf(
         title: task.title,
         number: task.change?.said ?? null,
         view: task.view ?? waitsOnReader(),
+        act: needAct(task.state),
       };
     }
     return {
@@ -75,6 +93,7 @@ export function boardNeedsOf(
       title: ask.card?.title ?? "A task",
       number: reference.change === null ? null : `#${String(reference.change.number)}`,
       view: waitsOnReader(),
+      act: "open",
     };
   });
 }

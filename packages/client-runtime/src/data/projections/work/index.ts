@@ -784,6 +784,7 @@ export type {
   BoardWhose,
   BoardWhoseRead,
   NeedOnBoard,
+  NeedAct,
   BoardNeedsRead,
   BoardHeadingsRead,
   HeadingLineView,
