@@ -1,5 +1,5 @@
 {
-  "zcpCommit": "147d1edae26af5c6850b0b448af4612508cff664",
+  "zcpCommit": "e606e9d644e576abd873bd9e1935723481aa45ad",
   "files": {
     "dev-server.one-server.json": "278f67c8367c7e7dcff2bd45b669f325fa0807509b8fb966ccb315c56939cd77",
     "dev-server.running-http-404.json": "9f7a5f9cc08dce4b397026d905f82b87d88f3ab42fdfe54523fb277009b8b801",
@@ -11,7 +11,7 @@
     "envelope.single-pair.json": "82b3e17be52ba58a17e2cbc1e283b1195ff9c5a1f14d928322432e5cba77dba9",
     "envelope.single-pair.today.json": "b8171a75012d8985af51e7d00eea0c69495f0f1b114e47f53d543e8a8ff31bf6",
     "envelope.three-parts.json": "ee056715bd94ba1a8cdaf7434bfdbade564184544255def80c437c75ed9915b5",
-    "hq-change.receipt.json": "da77e41b15398783d6f9c267315ada1748754419ca5744d45a82091eb007a89c",
+    "hq-change.receipt.json": "1e18f91de7c21bd02000c87a256ca63b524680709b5702e26529b3875f229236",
     "inventory.json": "91654c2f2e548fa1631124f3e2ff35e895289c1e4c5fe5f62cfa943ac1d29559",
     "status.runs.json": "85c558075dc974a6677f7ec05ff994ad1309e21932cd75e27afd266b7d8dd684"
   }
