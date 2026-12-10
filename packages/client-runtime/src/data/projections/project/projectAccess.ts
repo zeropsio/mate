@@ -20,6 +20,7 @@ import {
   type AccessTableView,
 } from "../../../zerops/accessTable.ts";
 import { changeConcerns, type ProjectPeopleInput } from "../../../zerops/projectPeople.ts";
+import { teamActions } from "../../../zerops/teamRoles.ts";
 import type { MergersPeople } from "../../operations/hqMergers.ts";
 import {
   accessOperationWithdrawal,
@@ -134,8 +135,23 @@ function accessPeople(
   offers: SettingsAccessRead["projects"],
   canOfferGrants: boolean,
   viewerUserId: string | null,
+  /** Who changes roles: the viewer where this surface offers it, else nobody. */
+  roleChanger: ProjectPeopleInput["viewer"],
 ) {
   const list = projectPeopleList(table, viewerUserId);
+  // Each person a role reaches says whether the viewer may give them another role: the rule their
+  // Team page, where the role is changed, holds (`teamActions`).
+  const roles = list.groups.map((group) => ({
+    ...group,
+    people: group.people.map((person) => ({
+      ...person,
+      roleChange:
+        teamActions({
+          viewer: roleChanger,
+          member: { id: person.key, roleCode: person.organizationRole, pending: person.pending },
+        }) !== null,
+    })),
+  }));
   const granted = list.granted
     .flatMap((person) => {
       const places = table.columns.flatMap((column, index) => {
@@ -171,7 +187,7 @@ function accessPeople(
     kind: "ready" as const,
     /** Everybody who reaches the project, each once: by a role or by a grant. */
     count: list.groups.reduce((sum, { people }) => sum + people.length, 0) + granted.length,
-    roles: list.groups,
+    roles,
     /** Everybody `count` counts, as faces, in its order: by role, then by a grant. */
     faces: [...list.groups.flatMap(({ people }) => people), ...granted.map(({ person }) => person)],
     granted: granted.length,
@@ -239,7 +255,13 @@ export function projectAccessOf(facts: ProjectAccessFacts, presses: ProjectAcces
   const peopleView = reading
     ? ({ kind: "reading" } as const)
     : table.kind === "table"
-      ? accessPeople(table, offers, canOfferGrants, people.viewerUserId)
+      ? accessPeople(
+          table,
+          offers,
+          canOfferGrants,
+          people.viewerUserId,
+          mayOffer && presses.invite ? people.viewer : undefined,
+        )
       : table;
   const canChangeMerging =
     mayOffer && presses.merging && merging.editable === true && merging.people !== undefined;

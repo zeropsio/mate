@@ -210,3 +210,21 @@ it("PJ341: A project's access counts nobody while HQ has not named its places, s
   );
   expect(unnamed.people.kind).toBe("reading");
 });
+
+// witness: packages/client-runtime/src/data/projections/project/projectAccess.ts | }) !== null, → }) === null,
+it("PJ373: Access offers Change role… on a person a role reaches exactly where the viewer may give them another role, as their Team page does; breaks: an Owner sees the Owners and Admins listed and cannot change anyone's role from Who has access", () => {
+  const roleChanges = (roleCode: string, membershipId: string) => {
+    const access = projectAccessOf(
+      { ...harbor, people: { ...harbor.people, viewer: { membershipId, roleCode } } },
+      presses,
+    );
+    if (access.people.kind !== "ready") throw new Error("Harbor's people are read");
+    return access.people.roles.flatMap(({ people }) =>
+      people.flatMap((person) => (person.roleChange ? [person.key] : [])),
+    );
+  };
+  // An Owner changes everyone's role but their own; an Admin no Owner's or Admin's.
+  expect(roleChanges("OWNER", "rosa")).toEqual(["eli", "jo", "jules", "kim", "leo", "mia", "noa"]);
+  expect(roleChanges("ADMIN", "eli")).toEqual([]);
+  expect(roleChanges("READ_ONLY", "rosa")).toEqual([]);
+});

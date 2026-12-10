@@ -298,6 +298,7 @@ next: PJ372
 - PJ339 — Access offers to give access to a place exactly where HQ offers to add a member there; breaks: Give access… lists a place HQ refuses
 - PJ340 — Access waits for the request read and the people together, so a request cannot insert a card above a drawn roster; breaks: the roster jumps down as requests arrive
 - PJ341 — A project's access counts nobody while HQ has not named its places, so the people its grants bring in are counted in the first count it shows; breaks: the Access card shows the organization's people by role, then takes them back
+- PJ373 — Access offers Change role… on a person a role reaches exactly where the viewer may give them another role, as their Team page does; breaks: an Owner sees the Owners and Admins listed and cannot change anyone's role from Who has access
 - PJ342 — A running place whose addresses all stand unanswered says they are not reachable from outside yet, never that it has none, which only a place with no address says; breaks: Places says a Stage has no public address while its page lists one
 - PJ358 — A Stage's or Production's row names its project on Zerops where the reader reads it there, so the row opens it on Platform; breaks: Settings gives no way from a place to its project on Zerops
 - PJ361 — Dev's cost on Places names its Mates' computers, each as its card says it, and the model tokens, and the two add up to Dev's total; breaks: Places says Dev cost $9.97 over Mate cards that add up to $8.53, or names parts a cent off its total

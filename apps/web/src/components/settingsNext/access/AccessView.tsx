@@ -1,5 +1,6 @@
 import type { ProjectAccessRead } from "@t3tools/client-runtime/data/projections/project";
 import { ChevronDownIcon } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
 import { AccessOperationRow } from "~/components/settings/AccessOperationRow";
@@ -269,6 +270,24 @@ function Roles({ roles }: { readonly roles: People["roles"] }) {
                   badges={
                     person.you ? <Badge>You</Badge> : person.pending ? <Badge>Invited</Badge> : null
                   }
+                  // Their role is changed on their Team page, where the viewer may change it.
+                  control={
+                    person.roleChange ? (
+                      <Button
+                        render={
+                          <Link
+                            params={{ clientUserId: person.key }}
+                            to="/settings/team/$clientUserId"
+                          />
+                        }
+                        size="sm"
+                        variant="secondary"
+                      >
+                        Change role…
+                      </Button>
+                    ) : null
+                  }
+                  controlStays
                   key={person.key}
                   lead={<PersonAvatar name={person.name} picture={person.avatarUrl} size={20} />}
                   render={<li />}
