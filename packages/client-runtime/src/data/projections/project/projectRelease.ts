@@ -6,6 +6,7 @@
  *
  * @module data/projections/project/projectRelease
  */
+import type { HqReleaseAsk } from "@t3tools/shared/hqRelease";
 import { hqAppsScope } from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { lastReleaseFailed } from "../boardWaits.ts";
@@ -31,6 +32,22 @@ export interface ProjectReleaseRead {
    * (a release taking all of main); `null` where it said none.
    */
   readonly says: string | null;
+  /**
+   * Who may release now where the application limits who merges and releases (HQ's `releasers`,
+   * Zerops user ids); `[]`: nobody; `null`: HQ names nobody, as no limit holds.
+   */
+  readonly releasers: ReadonlyArray<string> | null;
+  /** A person's ask that the releasers release this candidate, the same to every reader. */
+  readonly asked: HqReleaseAsk | null;
+  /**
+   * The maker of the Put it live under way (HQ's `madeBy`), whose release it makes while it
+   * makes production; `null` while none runs.
+   */
+  readonly putLiveBy: string | null;
+  /** HQ records nothing some Production part runs, so nobody can tell what it already has (`fromRoot`). */
+  readonly fromRoot: boolean;
+  /** Zerops does not list Production to the reader (HQ's `hiddenEnvironments`). */
+  readonly hidden: boolean;
 }
 
 const UNREAD: ProjectReleaseRead = {
@@ -42,6 +59,11 @@ const UNREAD: ProjectReleaseRead = {
   suggestion: null,
   failed: null,
   says: null,
+  releasers: null,
+  asked: null,
+  putLiveBy: null,
+  fromRoot: false,
+  hidden: false,
 };
 
 function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
@@ -49,8 +71,21 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
   // Until HQ said of the application, or while it offers no release, nothing is offered: `known` says which.
   if (app.kind !== "known") return UNREAD;
   const failed = lastReleaseFailed(app.value)?.tag ?? null;
+  const { operation } = app.value;
+  // A Put it live that runs: not stopped, waiting on its maker, or ended at a review.
+  const putLiveBy =
+    operation?.kind === "put_live" &&
+    operation.failure === undefined &&
+    operation.needs === undefined
+      ? (operation.madeBy ?? null)
+      : null;
+  const hidden =
+    app.value.hiddenEnvironments?.some((environment) => environment.tier === "production") ?? false;
   const offer = app.value.releaseOffer;
-  if (offer == null) return failed === null ? UNREAD : { ...UNREAD, failed };
+  if (offer == null)
+    return failed === null && putLiveBy === null && !hidden
+      ? UNREAD
+      : { ...UNREAD, failed, putLiveBy, hidden };
   return {
     known: true,
     offered: offer.gate.allow && offer.inFlight === null,
@@ -60,6 +95,11 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     suggestion: offer.suggestion,
     failed,
     says: offer.gate.reason ?? null,
+    releasers: offer.releasers ?? null,
+    asked: offer.asked ?? null,
+    putLiveBy,
+    fromRoot: offer.fromRoot === true,
+    hidden,
   };
 }
 

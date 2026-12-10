@@ -23,6 +23,8 @@ import { intakeDownOfProject } from "./projectIntakeDown.ts";
 import { discordDownOfProject } from "./projectDiscordDown.ts";
 import { sitesOfApplication, type ProjectSitesRead } from "./projectSites.ts";
 import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
+import type { MergedGateState } from "../../../zerops/work/mergedGate.ts";
+import { gateOfMerged } from "./mergedGate.ts";
 import {
   releaseOfProject,
   failedReleases,
@@ -58,6 +60,8 @@ export const projectList: Projection<string, ProjectListRead> = listOfProjects;
 export const projectOffers: Projection<HqAppKey, ProjectOffersRead> = offersOfProject;
 /** The application's next release as HQ offers it, and its last failed one (`project.release`). */
 export const projectRelease: Projection<HqAppKey, ProjectReleaseRead> = releaseOfProject;
+/** The application's Merged gate: its one state on the way to Production (`mergedGateOf`). */
+export const mergedGate: Projection<HqAppKey, MergedGateState> = gateOfMerged;
 /** The application's Stage, Production or deploy key setup HQ runs, or none (`project.setup`). */
 export const projectSetup: Projection<HqAppKey, HqOperation | null> = setupOfProject;
 /** A down task source: since the attempt that took it down, and why, where HQ names it. */

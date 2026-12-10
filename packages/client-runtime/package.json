@@ -159,6 +159,10 @@
       "types": "./src/zerops/work/changeCard.ts",
       "default": "./src/zerops/work/changeCard.ts"
     },
+    "./zerops/work/mergedGate": {
+      "types": "./src/zerops/work/mergedGate.ts",
+      "default": "./src/zerops/work/mergedGate.ts"
+    },
     "./zerops/work/changeToken": {
       "types": "./src/zerops/work/changeToken.ts",
       "default": "./src/zerops/work/changeToken.ts"

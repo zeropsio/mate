@@ -154,7 +154,7 @@ const decodeApp = (raw: unknown): Option.Option<HqAppValue> =>
   Option.map(
     decodeAppRecord(raw),
     ({ environments, changes: sentChanges, ...record }): HqAppValue => {
-      const changes = readEach(HqNavigationChange)(sentChanges);
+      const changes = readEach(HqNavigationChange)(sentChanges)?.records;
       const app = changes === undefined ? record : { ...record, changes };
       if (environments === undefined) return app;
       const sent = readDeliveryEnvironments(environments);

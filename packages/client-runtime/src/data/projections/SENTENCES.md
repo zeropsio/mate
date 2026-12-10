@@ -1,4 +1,4 @@
-next: PJ369
+next: PJ371
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -308,3 +308,5 @@ next: PJ369
 - PJ361 — Dev's cost on Places names its Mates' computers, each as its card says it, and the model tokens, and the two add up to Dev's total; breaks: Places says Dev cost $9.97 over Mate cards that add up to $8.53, or names parts a cent off its total
 - PJ367 — Dev's work says its Drafts are unread until HQ lists them, so a page waits for them rather than growing by each Draft when it lands; breaks: the Overview draws Dev's row without its Drafts and pushes every block below it down when they arrive
 - PJ368 — Places waits for what Production's release brought before it draws Production's row, so the row does not grow by its titles when they land; breaks: Production's card grows by a line of titles a moment after Places opens and pushes every place below it down
+- PJ369 — An application HQ refuses to the reader reads as denied in words, never HQ's reason code; breaks: a Board the reader may not open shows "no-access" in red and nothing else
+- PJ370 — A Put it live that runs names its maker as the one releasing to everyone who sees the project, and one stopped or ended at its review names nobody; breaks: the release sheet says a role releases while a named person puts the project live, or still names them after it stopped

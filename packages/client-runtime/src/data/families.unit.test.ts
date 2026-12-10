@@ -52,7 +52,7 @@ it("ST13: An app detail that omits its remote keeps its custody, while an explic
   });
 });
 
-// witness: packages/client-runtime/src/data/families/hqAppDetail.ts | const readChanges = (raw: unknown) => Option.fromUndefinedOr(readEach(HqChange)(raw)); → const readChanges = Schema.decodeUnknownOption(HqAppDetailFields.changes);
+// witness: packages/client-runtime/src/data/families/hqAppDetail.ts | const readChanges = (raw: unknown) => Option.fromUndefinedOr(readEach(HqChange)(raw)); → const readChanges = (raw: unknown) => Option.map(Schema.decodeUnknownOption(HqAppDetailFields.changes)(raw), (records) => ({ records, unread: 0 }));
 it("ST88: An application's changes are read one record at a time: one this build cannot read is left out and the others are read; breaks: one record kept in an older shape takes every change card in its application away", () => {
   const sent = (number: number) =>
     Schema.encodeSync(HqChange)(
@@ -63,6 +63,21 @@ it("ST88: An application's changes are read one record at a time: one this build
   const older = { ...sent(2), repo: "" };
   const read = hqAppDetailFamily.hq!.decode([sent(1), older, sent(3)], "changes");
   expect(read?.kind === "changes" ? read.value.map(({ number }) => number) : read).toEqual([1, 3]);
+});
+
+// witness: packages/client-runtime/src/data/families/navigationRecord.ts | return { records, unread: raw.length - records.length }; → return { records, unread: 0 };
+it("ST91: An application's changes record counts the changes HQ sent that this build could not read; breaks: a change left out reads as no change at all, and the Board says nothing is on it", () => {
+  const sent = (number: number) =>
+    Schema.encodeSync(HqChange)(
+      changeDetailLiteral(
+        navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.working),
+      ),
+    );
+  const read = hqAppDetailFamily.hq!.decode(
+    [sent(1), { ...sent(2), repo: "" }, { ...sent(3), repo: "" }],
+    "changes",
+  );
+  expect(read?.kind === "changes" ? read.unread : read).toBe(2);
 });
 
 // witness: packages/client-runtime/src/data/families/hqNavigation.ts | changes: Schema.Array(Schema.Unknown), → changes: HqNavigationApp.fields.changes,

@@ -478,6 +478,23 @@ export function AppBarView({
           stop={2}
           waits={bar.inReview?.some((row) => row.waits) === true}
         />
+        {bar.unread === undefined ? null : (
+          // HQ sent changes this build could not read: the counts beside it are not whole.
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <span
+                  aria-label={bar.unread}
+                  className="inline-flex text-status-attention-text"
+                  role="img"
+                />
+              }
+            >
+              <TriangleAlertIcon aria-hidden="true" className="size-3.5" />
+            </TooltipTrigger>
+            <TooltipPopup side="bottom">{bar.unread}</TooltipPopup>
+          </Tooltip>
+        )}
       </span>
     );
 
@@ -819,7 +836,7 @@ export function AppBarView({
         return project === null ? null : projectPart(project, part);
       case "release":
         return (
-          <Reveal shown={release.kind !== "none"} tuck="-ms-0.5">
+          <Reveal shown={release.pill !== null} tuck="-ms-0.5">
             <ReleasePart
               chipShown={project !== null && version !== null}
               onRelease={onRelease}
@@ -862,7 +879,10 @@ export function AppBarView({
   );
 }
 
-/** Release's slot: an offer while merged changes wait, a meter while one runs, its one failure. */
+/**
+ * Release's slot: the Merged gate's word for its state (`mergedGateView`), a press where the gate
+ * opens the release or its log, its steps while a release runs; absent where the gate offers none.
+ */
 function ReleasePart({
   release,
   slots,
@@ -875,9 +895,11 @@ function ReleasePart({
   readonly chipShown: boolean;
   readonly onRelease: ((from: HTMLElement) => void) | undefined;
 }) {
-  if (release.kind === "none") return null;
-  if (release.kind === "releasing") {
-    const said = MATE_BAR_WORDS.releasingSaid(release.tag, release.progress);
+  const { pill } = release;
+  if (pill === null) return null;
+  const said = release.said ?? pill.word;
+  const word = slotOf(slots, "release-word");
+  if (pill.pulse) {
     const steps = slotOf(slots, "release-steps");
     return (
       <Said said={said}>
@@ -890,6 +912,7 @@ function ReleasePart({
           <span className={chipShown ? "hidden group-data-fold-version/pill:flex" : "flex"}>
             <Spinner size="sm" tone="busy" />
           </span>
+          {word === undefined ? null : <span className={folds(word)}>{word.words}</span>}
           {release.progress === null || steps === undefined ? null : (
             <>
               <span className="flex w-10 group-data-fold-release-word/pill:hidden">
@@ -906,26 +929,24 @@ function ReleasePart({
       </Said>
     );
   }
-  return <ReleasePress release={release} onRelease={onRelease} slots={slots} />;
+  return (
+    <ReleasePress danger={pill.tone === "danger"} onRelease={onRelease} said={said} word={word} />
+  );
 }
 
-/** Release's press, named by what it shows; its sentence describes it, as its tooltip says it. */
+/** Release's press, named by the gate's word; the gate's sentence describes it, as its tooltip says it. */
 function ReleasePress({
-  release,
-  slots,
+  danger,
+  said,
+  word,
   onRelease,
 }: {
-  readonly release: Exclude<MateBar["release"], { kind: "none" | "releasing" }>;
-  readonly slots: ReadonlyArray<PillSlot>;
+  readonly danger: boolean;
+  readonly said: string;
+  readonly word: PillSlot | undefined;
   readonly onRelease: ((from: HTMLElement) => void) | undefined;
 }) {
   const saidId = useId();
-  const failed = release.kind === "failed";
-  const word = slotOf(slots, "release-word");
-  const count = slotOf(slots, "release-count");
-  const said = failed
-    ? MATE_BAR_WORDS.releaseFailedSaid(release.tag)
-    : MATE_BAR_WORDS.releaseSaid(release.tag, release.count);
   return (
     <Said said={said}>
       <Button
@@ -939,13 +960,13 @@ function ReleasePress({
       >
         <span
           className={cn(
-            "inline-flex h-8 flex-none items-center gap-2 rounded-full text-body font-medium whitespace-nowrap inset-ring-1 transition-colors duration-150 ease-out-strong group-data-tight/pill:gap-1.5",
-            failed
-              ? "bg-status-failed-surface px-3.5 text-status-failed-text inset-ring-status-failed/45 group-data-fold-release-word/pill:px-2.25"
-              : "ps-3.5 pe-2 text-foreground inset-ring-foreground/16 pointer-fine:group-hover/part:bg-item-hover group-data-tight/pill:ps-2.5 group-data-tight/pill:group-data-fold-version/pill:px-1.75",
+            "inline-flex h-8 flex-none items-center gap-2 rounded-full px-3.5 text-body font-medium whitespace-nowrap inset-ring-1 transition-colors duration-150 ease-out-strong group-data-tight/pill:gap-1.5 group-data-fold-release-word/pill:px-2.25",
+            danger
+              ? "bg-status-failed-surface text-status-failed-text inset-ring-status-failed/45"
+              : "text-foreground inset-ring-foreground/16 pointer-fine:group-hover/part:bg-item-hover group-data-tight/pill:px-2.5",
           )}
         >
-          {failed ? (
+          {danger ? (
             <TriangleAlertIcon
               aria-hidden="true"
               className="hidden size-3.5 group-data-fold-release-word/pill:block"
@@ -957,7 +978,6 @@ function ReleasePress({
             />
           )}
           {word === undefined ? null : <span className={folds(word)}>{word.words}</span>}
-          {count === undefined ? null : <Badge count>{count.words}</Badge>}
         </span>
         <span hidden id={saidId}>
           {said}

@@ -25,6 +25,7 @@ const NOT_READ: HqAppDetailRead = {
   releases: undefined,
   repos: undefined,
   changes: undefined,
+  unreadChanges: 0,
   openChanges: undefined,
   recipes: {},
   read: "unread",

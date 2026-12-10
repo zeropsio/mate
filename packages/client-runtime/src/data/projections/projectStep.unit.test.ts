@@ -45,6 +45,11 @@ const release = {
   suggestion: "v0.1.5",
   failed: null,
   says: null,
+  releasers: null,
+  asked: null,
+  putLiveBy: null,
+  fromRoot: false,
+  hidden: false,
 } as const;
 
 const waitingTask = {

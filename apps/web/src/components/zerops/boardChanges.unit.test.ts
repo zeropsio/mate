@@ -963,14 +963,7 @@ function atWorkDrafts() {
     builderWork: [],
     crews: [],
     live: null,
-    release: {
-      offered: false,
-      releasing: false,
-      failed: false,
-      carries: 0,
-      tag: null,
-      progress: null,
-    },
+    release: { pill: null, said: null, progress: null },
   });
   const rows = new Map(sections.inProgress.map((row) => [row.pull.number, row]));
   return {

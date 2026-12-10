@@ -20,7 +20,7 @@ import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import type { StreamFault } from "../streamMachine.ts";
 import { scopeFreshness } from "./freshness.ts";
-import { accessEnded } from "../../zerops/hq/accessEnded.ts";
+import { accessEnded, APP_DENIED_WORDS } from "../../zerops/hq/accessEnded.ts";
 import type { ScopeFreshness } from "../../zerops/scopeFreshness.ts";
 import type { RosterRead } from "./projects.ts";
 
@@ -39,6 +39,11 @@ export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
   readonly releases: ReadonlyArray<Release> | undefined;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
   readonly changes: ReadonlyArray<HqChange> | undefined;
+  /**
+   * How many of the changes HQ sent this build could not read: they are missing from `changes`,
+   * so a surface listing them says its list is not whole rather than showing the rest as all.
+   */
+  readonly unreadChanges: number;
   /**
    * Addresses of visible open records, including work that has no pushed head, with their Mate and
    * the branch they are on where HQ admits the reader to it.
@@ -97,7 +102,12 @@ function failureOf(fault: StreamFault | null | undefined): HqAppFailure | null {
   if (fault == null) return null;
   const { code, message } = fault;
   const denied = accessEnded(fault, "app") === "scope-denied";
-  return { kind: denied ? "denied" : "failed", message, ...(code === undefined ? {} : { code }) };
+  // HQ's reason (`no-access`) is its code, not words: a denial reads the same words everywhere.
+  return {
+    kind: denied ? "denied" : "failed",
+    message: denied ? APP_DENIED_WORDS : message,
+    ...(code === undefined ? {} : { code }),
+  };
 }
 
 /** The records the application's scope lists now, by record key. */
@@ -133,7 +143,8 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
       const value = tierOf(records.get(`recipe:${tier}`));
       if (value !== undefined) recipes[tier] = value;
     }
-    const changes = changesOf(records.get("changes"));
+    const changesRecord = records.get("changes");
+    const changes = changesOf(changesRecord);
     return {
       problems: problemsOf(records.get("problems")),
       delivery,
@@ -143,6 +154,7 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
       releases: releasesOf(records.get("releases")),
       repos: reposOf(records.get("repos")),
       changes,
+      unreadChanges: changesRecord?.kind === "changes" ? changesRecord.unread : 0,
       openChanges: changes
         ?.filter((change) => isActiveChange(change.state))
         .map(({ repo, number, mateProjectId, branch }) => ({

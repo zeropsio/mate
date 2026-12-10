@@ -94,7 +94,7 @@ it("PJ218: An application's detail reads open once HQ answered its own detail on
       {
         family: "hqAppDetail",
         id: "cold-app/changes",
-        value: { kind: "changes", value: [] },
+        value: { kind: "changes", value: [], unread: 0 },
         revision: { kind: "hq", incarnation: "i", revision: 1 },
       },
     ],

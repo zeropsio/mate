@@ -179,23 +179,6 @@ export const WORK_CARD_WORDS = {
   leftWhere: (mate: string) => ` in ${mate}’s copy, not in a Draft`,
 } as const;
 
-/**
- * Where a change stands while a colleague holds its move, in the work card's words: its Accept
- * waits on its author; its Merge leaves it In review, since Ready to merge is only its merger's
- * word, which HQ's ask gives them; none for any other move.
- */
-export function heldMoveStanding(move: HqChangeNext["move"] | undefined): string | undefined {
-  switch (move) {
-    case "accept":
-    case "accept-merge":
-      return WORK_CARD_WORDS.readyToAccept;
-    case "merge":
-      return WORK_PHASE_WORDS[2];
-    default:
-      return undefined;
-  }
-}
-
 export const WORK_BATCH_WORDS = {
   accept: { press: "Accept all", completed: "accepted" },
   merge: { press: "Merge all", completed: "merged" },
@@ -611,4 +594,31 @@ export const WORK_CELLS = {
 export type WorkCellId = keyof typeof WORK_CELLS;
 export function workCellText(id: WorkCellId, evidence: CellEvidence): CellText {
   return WORK_CELLS[id](evidence);
+}
+
+/**
+ * Changes HQ sent that this build could not read (`hqAppDetail.unreadChanges`), in the words every
+ * surface that counts or lists a project's changes says them (the Board, its project's card on the
+ * Overview, the pill): what is shown is not whole. None where all were read.
+ */
+export function unreadChangesWords(unread: number): string | undefined {
+  if (unread === 0) return undefined;
+  return `${String(unread)} of this project's changes could not be read, so what is shown is not whole. Reload the page; if it stays, tell us.`;
+}
+
+/**
+ * Where a change stands while a colleague holds its move, in the work card's words: its Accept
+ * waits on its author; its Merge leaves it In review, since Ready to merge is only its merger's
+ * word, which HQ's ask gives them; none for any other move.
+ */
+export function heldMoveStanding(move: HqChangeNext["move"] | undefined): string | undefined {
+  switch (move) {
+    case "accept":
+    case "accept-merge":
+      return WORK_CARD_WORDS.readyToAccept;
+    case "merge":
+      return WORK_PHASE_WORDS[2];
+    default:
+      return undefined;
+  }
 }

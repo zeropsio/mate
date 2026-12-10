@@ -23,6 +23,7 @@ import {
   type CrewLineUpReader,
 } from "./crew/crewLineUp.ts";
 import { WORK_CARD_WORDS } from "./phaseWords.ts";
+import type { MergedGatePill } from "./work/mergedGate.ts";
 import { answeredByItsMate, recordStatus, taskInHand, taskNotStarted } from "./work/taskWork.ts";
 import type { WorkStanding } from "./work/workCard.ts";
 import { workStep, type WorkStepRow } from "./work/workStep.ts";
@@ -101,16 +102,14 @@ export interface MateBarBuilderPiece {
   readonly draft?: { readonly repo: string; readonly number: number } | undefined;
 }
 
-export interface MateBarReleaseInput {
-  /** Merged changes wait and the reader may release them. */
-  readonly offered: boolean;
-  readonly releasing: boolean;
-  readonly failed: boolean;
-  /** How many changes the next release carries (HQ's application work `release.carries`). */
-  readonly carries: number;
-  /** The version it cuts, or the one on its way. */
-  readonly tag: string | null;
-  /** How far a release on its way is, as its steps stand (`releaseMeter`). */
+/**
+ * The pill's Release segment: the Merged gate's word for its state (`mergedGateView`), its
+ * sentence, and how far a release on its way is, as its steps stand (`releaseMeter`); `pill`
+ * `null` while HQ has said nothing of the application's next release.
+ */
+export interface MateBarRelease {
+  readonly pill: MergedGatePill | null;
+  readonly said: string | null;
   readonly progress: { readonly done: number; readonly total: number } | null;
 }
 
@@ -142,7 +141,12 @@ export interface MateBarInput {
   readonly crews: ReadonlyArray<MateBarCrewInput> | null;
   /** The version production runs; `null` where nothing runs there yet. */
   readonly live: string | null;
-  readonly release: MateBarReleaseInput;
+  readonly release: MateBarRelease;
+  /**
+   * HQ sent changes of the application this build could not read, in the words every surface says
+   * it (`unreadChangesWords`): the stops' counts are not whole. None where all were read.
+   */
+  readonly unread?: string | undefined;
 }
 
 /** Where a row of the Mate's popover goes when pressed. */
@@ -195,16 +199,6 @@ export interface MateBarCrews {
   readonly names: ReadonlyArray<string>;
 }
 
-export type MateBarRelease =
-  | { readonly kind: "none" }
-  | { readonly kind: "ready"; readonly count: number; readonly tag: string | null }
-  | {
-      readonly kind: "releasing";
-      readonly tag: string | null;
-      readonly progress: { readonly done: number; readonly total: number } | null;
-    }
-  | { readonly kind: "failed"; readonly tag: string | null };
-
 export interface MateBar {
   /** The tasks the Board's Backlog files (`taskNotStarted`); `null` until the tasks are read. */
   readonly board: number | null;
@@ -217,6 +211,8 @@ export interface MateBar {
   readonly crew: MateBarCrews | null;
   readonly version: string | null;
   readonly release: MateBarRelease;
+  /** The stops' counts are not whole: HQ's changes this build could not read, in words; none: all read. */
+  readonly unread?: string | undefined;
 }
 
 /** Where HQ's Work state stands a work on the pill. */
@@ -500,13 +496,6 @@ export function mateBar(input: MateBarInput): MateBar {
     ...pieces,
     ...drafted.filter((row) => row.stop === 1),
   ];
-  const release: MateBarRelease = input.release.releasing
-    ? { kind: "releasing", tag: input.release.tag, progress: input.release.progress }
-    : input.release.failed
-      ? { kind: "failed", tag: input.release.tag }
-      : input.release.offered && input.release.carries > 0
-        ? { kind: "ready", count: input.release.carries, tag: input.release.tag }
-        : { kind: "none" };
   return {
     board: tasks === null ? null : untaken.length,
     inProgress: whole
@@ -521,7 +510,8 @@ export function mateBar(input: MateBarInput): MateBar {
     queued: upNext.length,
     crew,
     version: input.live,
-    release,
+    ...(input.unread === undefined ? {} : { unread: input.unread }),
+    release: input.release,
   };
 }
 
@@ -555,13 +545,6 @@ export const MATE_BAR_WORDS = {
    */
   projectSaid: (projectName: string, version: string | null) =>
     version === null ? `${projectName} settings` : `${projectName} settings, ${version} is live`,
-  release: "Release",
-  releaseSaid: (tag: string | null, count: number) =>
-    `Puts ${tag ?? "the next version"} on production: ${plural(count, "merged change", "merged changes")}.`,
-  releasingSaid: (tag: string | null, progress: { done: number; total: number } | null) =>
-    `Releasing ${tag ?? "the next version"}${progress === null ? "" : `, ${String(progress.done)} of ${String(progress.total)}`}`,
-  releaseFailed: "Release failed",
-  releaseFailedSaid: (tag: string | null) => `Release ${tag ?? ""} failed`.replace("  ", " "),
   sidePanel: "Side panel",
   /** The side panel's press off a conversation, where it stands still and opens nothing. */
   sidePanelOff: "Side panel opens in a conversation",

@@ -67,6 +67,12 @@ export const HqWork = Schema.Struct({
     tag: Schema.NullOr(Schema.String),
     inFlight: Schema.NullOr(Schema.String),
     outside: Schema.NullOr(Schema.Int),
+    /**
+     * Each carried change's needs by Work key: the carried merges before it in its repository's
+     * `main`, every other one where Production's parts of it run different commits. A release of
+     * chosen changes must take what each needs (G1).
+     */
+    needs: Schema.optionalKey(Schema.Record(Schema.String, Keys)),
   }),
   live: Schema.NullOr(LiveRelease),
 });

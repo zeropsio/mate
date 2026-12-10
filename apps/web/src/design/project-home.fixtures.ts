@@ -190,7 +190,7 @@ const detail = projectDetail(appId, [
 `,
     },
   },
-  { kind: "changes", value: [weatherDraft, weatherChange] },
+  { kind: "changes", value: [weatherDraft, weatherChange], unread: 0 },
   {
     kind: "releases",
     value: [
@@ -696,7 +696,7 @@ function stoppedOverview(search: SettingsSearch = {}) {
           overviewMateActivity(mate.project.id, title, reply, at),
         ),
         projectDetail(id, [
-          { kind: "changes", value: changes },
+          { kind: "changes", value: changes, unread: 0 },
           {
             kind: "releases",
             value: [

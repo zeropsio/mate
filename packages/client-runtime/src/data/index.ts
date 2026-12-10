@@ -56,6 +56,7 @@ export {
   projectOffers,
   projectRelease,
   releaseFailures,
+  mergedGate,
   releaseOffers,
   type ProjectListRead,
   type ProjectOffersRead,

@@ -70,14 +70,7 @@ const bar = (work: HqCurrentWork, ask: typeof ASK | null): MateBarInput => ({
   builderWork: [],
   crews: [],
   live: null,
-  release: {
-    offered: false,
-    releasing: false,
-    failed: false,
-    carries: 0,
-    tag: null,
-    progress: null,
-  },
+  release: { pill: null, said: null, progress: null },
 });
 
 /** The chat card's answer: the reader door's `changeWaitsOnYou` over HQ's application asks. */

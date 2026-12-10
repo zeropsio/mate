@@ -1,7 +1,12 @@
 /**
  * What a surface reads from the project's door before the account is read: each view unread.
  */
-import { projectList, projectOffers, projectRelease } from "@t3tools/client-runtime/data";
+import {
+  projectList,
+  projectOffers,
+  projectRelease,
+  mergedGate,
+} from "@t3tools/client-runtime/data";
 import type { ProjectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 
@@ -10,6 +15,7 @@ import {
   UNREAD_PROJECT_LIST,
   UNREAD_PROJECT_OFFERS,
   UNREAD_PROJECT_RELEASE,
+  UNREAD_MERGED_GATE,
 } from "~/zerops/projectFallback";
 
 export const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
@@ -46,5 +52,15 @@ export function useProjectRelease(appId: string) {
     projectRelease,
     orgId === null || appId === "" ? null : { orgId, appId },
     UNREAD_PROJECT_RELEASE,
+  );
+}
+
+/** The application's Merged gate: its one state on the way to Production (`mergedGate`). */
+export function useMergedGate(appId: string) {
+  const orgId = useAccountOrgId();
+  return useProjection(
+    mergedGate,
+    orgId === null || appId === "" ? null : { orgId, appId },
+    UNREAD_MERGED_GATE,
   );
 }

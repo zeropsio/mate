@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import { it as plainIt } from "vite-plus/test";
 import {
   CreateReleaseRequest,
+  RELEASE_ASK_REFUSALS,
   type Release,
   type HqGitReleasePreflight,
 } from "@t3tools/shared/hqRelease";
@@ -440,6 +441,48 @@ function changeOperations(
   });
 }
 
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | catch: releaseAskFault }), → catch: (cause) => faultOf(cause, true) }),
+it.effect(
+  "OP143: An ask to release goes to HQ's ask route, and each refusal of it — the asker may release, the gate is closed, nobody may release — reaches the press in the ask's own words; breaks: a refused ask reads as HQ's code, or in an ask to merge's words",
+  () =>
+    Effect.gen(function* () {
+      const said: Record<string, unknown> = {};
+      for (const reason of RELEASE_ASK_REFUSALS) {
+        const store = makeAccountStore(AtomRegistry.make());
+        const asked: string[] = [];
+        const operations = changeOperations(store, ({ method, path }) => {
+          asked.push(`${method ?? "GET"} ${path}`);
+          return Response.json({ code: "conflict", reason }, { status: 409 });
+        });
+        const requestId = yield* operations.submit({
+          kind: "ask-release",
+          orgId: ORG,
+          appId: "app-1",
+        });
+        const acceptance = store.state().operations.get(requestId)?.receipt?.acceptance;
+        said[reason] = {
+          asked,
+          words: acceptance?.kind === "refused" ? acceptance.reason : acceptance?.kind,
+        };
+      }
+      const route = ["POST /api/apps/app-1/release/ask"];
+      expect(said).toEqual({
+        ask_not_needed: {
+          asked: route,
+          words: "You may release this yourself now.",
+        },
+        release_not_offered: {
+          asked: route,
+          words: "This release can't go out now, so there is nothing to ask.",
+        },
+        no_releaser: {
+          asked: route,
+          words: "Nobody can release this now, so there is nobody to ask.",
+        },
+      });
+    }),
+);
+
 // witness: packages/client-runtime/src/data/operations/flowWrites.ts | if (latest?.id !== attempt.id) return null; → if (latest === undefined) return null;
 it.effect(
   "OP136: A Merge claim stays pending until its own attempt settles, keeping HQ's refusal code and reason",
@@ -457,6 +500,7 @@ it.effect(
         changes: {
           kind: "changes",
           value: [{ ...draftChange, merge: { ...merge, id: "older-merge", state: "merged" } }],
+          unread: 0,
         },
       });
       expect(end()).toBeNull();
@@ -464,6 +508,7 @@ it.effect(
         changes: {
           kind: "changes",
           value: [{ ...draftChange, merge: { ...merge, state: "refused", reason: "conflict" } }],
+          unread: 0,
         },
       });
       const settled = end();
