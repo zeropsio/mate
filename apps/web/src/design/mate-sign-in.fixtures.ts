@@ -139,6 +139,7 @@ function fixture(
                 },
                 attention: null,
                 attentionState: "none",
+                unread: [],
               },
             },
           ]),

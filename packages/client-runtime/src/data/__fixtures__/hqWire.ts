@@ -8,6 +8,7 @@ import {
   HqStreamMessage,
   type HqCoreProtocol,
   type HqStreamRequest,
+  APP_WORK_PROTOCOL,
 } from "@t3tools/shared/hqStream";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -20,12 +21,13 @@ import type { HqWire } from "../adapters/hq.ts";
 import type { StreamFault } from "../streamMachine.ts";
 
 const encodeMessage = Schema.encodeSync(Schema.fromJsonString(HqStreamMessage));
-/** The `core` HQ sends on every `scope-ready`: its `protocol`, `build` and both capabilities. */
+/** The `core` HQ sends on every `scope-ready`: its `protocol`, `build` and its capabilities. */
 export const HQ_CORE: HqCoreProtocol = {
   protocol: 1,
   build: "test",
   autoUpdatePolicy: AUTO_UPDATE_POLICY_PROTOCOL,
   agentUsage: AGENT_USAGE_REPORT_PROTOCOL,
+  appWork: APP_WORK_PROTOCOL,
 };
 
 /** Credential-free source facts shared by the Git wire/consumer witnesses. */

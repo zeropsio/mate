@@ -407,6 +407,7 @@ function overviewMateActivity(
           },
           attention,
           attentionState: "live",
+          unread: [],
         },
       },
     ]),

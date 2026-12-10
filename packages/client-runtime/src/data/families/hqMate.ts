@@ -6,12 +6,17 @@
  *
  * @module data/families/hqMate
  */
+import type { MateAttention } from "@t3tools/contracts";
 import type { MateLiveView, MatePresence } from "@t3tools/shared/hqMates";
-import { HQ_MATE_SUMMARY_PREFIX, HqMateSummary } from "@t3tools/shared/hqStream";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
+import {
+  HQ_MATE_SUMMARY_PREFIX,
+  readHqMateSummary,
+  type HqMateSummary,
+  type HqMateSummarySection,
+} from "@t3tools/shared/hqStream";
 
 import type { ScopeKey } from "../model.ts";
+import type { ProjectionReads } from "../store.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
 /** A Mate's summary as its readers read it: its presence, the report sections HQ holds, its attention. */
@@ -22,8 +27,13 @@ export interface HqMateValue {
    * `null` where the report holds no main conversation, the Mate's own word (`MateOverview.main`).
    */
   readonly overview: Omit<MateLiveView, "presence">;
-  readonly attention: HqMateSummary["attention"];
+  readonly attention: MateAttention | null;
   readonly attentionState: HqMateSummary["attentionState"];
+  /**
+   * The sections of HQ's last summary this build could not read: each keeps the value read
+   * before it, and is absent where none was read — unknown, never the Mate's none.
+   */
+  readonly unread: ReadonlyArray<HqMateSummarySection>;
 }
 
 declare module "../model.ts" {
@@ -32,23 +42,31 @@ declare module "../model.ts" {
   }
 }
 
-const decodeSummary = Schema.decodeUnknownOption(HqMateSummary);
+const OVERVIEW_SECTIONS = [
+  "identity",
+  "main",
+  "threads",
+  "conversations",
+  "crew",
+  "logins",
+] as const;
 
-const valueOf = (summary: HqMateSummary): HqMateValue => {
-  const { presence, identity, threads, conversations, crew, logins } = summary;
+const valueOf = (summary: HqMateSummary, held: HqMateValue | undefined): HqMateValue => {
+  const { sections, unread } = summary;
+  const overview: Record<string, unknown> = {};
+  for (const section of OVERVIEW_SECTIONS) {
+    const value = unread.includes(section) ? held?.overview[section] : sections[section];
+    // No main conversation is a fact the menu says ("Nothing asked yet"), never a section unsaid.
+    if (value !== undefined && (value !== null || section === "main")) overview[section] = value;
+  }
   return {
-    presence,
-    overview: {
-      identity,
-      // No main conversation is a fact the menu says ("Nothing asked yet"), never a section unsaid.
-      main: summary.main,
-      ...(threads === null ? {} : { threads }),
-      ...(conversations === null ? {} : { conversations }),
-      ...(crew === null ? {} : { crew }),
-      ...(logins === null ? {} : { logins }),
-    },
-    attention: summary.attention,
+    presence: summary.presence,
+    overview: overview as HqMateValue["overview"],
+    attention: unread.includes("attention")
+      ? (held?.attention ?? null)
+      : (sections.attention ?? null),
     attentionState: summary.attentionState,
+    unread,
   };
 };
 
@@ -60,6 +78,12 @@ export const mateSummaryIdOf = (key: string): string | null =>
 export const mateSummaryKeyOf = (projectId: string): string =>
   `${HQ_MATE_SUMMARY_PREFIX}:${projectId}`;
 
+const heldOf = (previous: ProjectionReads | undefined, key: string): HqMateValue | undefined => {
+  const id = mateSummaryIdOf(key);
+  const fact = id === null ? undefined : previous?.fact("hqMate", id);
+  return fact?.kind === "known" ? fact.value : undefined;
+};
+
 export const hqMateFamily: FamilySpec<"hqMate"> = {
   family: "hqMate",
   authority: "hq",
@@ -68,7 +92,11 @@ export const hqMateFamily: FamilySpec<"hqMate"> = {
     scope: "navigation",
     idOf: mateSummaryIdOf,
     keyOf: mateSummaryKeyOf,
-    decode: (raw) => Option.getOrNull(Option.map(decodeSummary(raw), valueOf)),
+    decode: (raw, key, _owner, previous) => {
+      const summary = readHqMateSummary(raw);
+      return summary === null ? null : valueOf(summary, heldOf(previous, key));
+    },
+    unread: (value) => value?.unread ?? [],
   },
 };
 
