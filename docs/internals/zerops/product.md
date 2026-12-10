@@ -125,18 +125,6 @@ Pending the maintainer's answer, the recommended split of addresses:
 - An accepted design holds only as what it landed in the kit and on this page; its canvas is not
   read afterwards.
 
-Targets, not built yet (a design for the surface builds toward them):
-
-- A task is made only in the chat's composer: it switches to Task, then to auto (Mate puts it on
-  the Board and analyses it) or manual (exactly as written), with the difference explained, and
-  optionally who takes it.
-- The agent's browser shows inside its chat card: its live movement, then the final screenshot,
-  with its steps condensed and no separate panel.
-- The wait for a Mate's birth is a 60–90 s film from the person's view: they type, Mate builds,
-  Draft, Preview, Production (Stage skipped). Few elements, no made-up app output, and each
-  sentence true at its moment.
-- The move to Production guides the person, at least through setting a domain.
-
 ## 7. Words
 
 Draft · Preview · Dev, Stage, Production · Mate computer · In progress, In review, Merged, Live ·
