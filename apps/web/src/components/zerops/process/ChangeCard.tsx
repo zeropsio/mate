@@ -1057,10 +1057,15 @@ export function ChangeCardExpanded({
   const model = useChangeCard(process, reader, facts);
   // The press hovered or long-pressed: the arrow and the band say where it takes the card.
   const [hovered, setHovered] = useState<ChangeCardPress | undefined>(undefined);
-  // In the Board's panel the reader's presses stand in its foot bar, not on their step.
+  // In the Board's panel the reader's presses stand in its foot bar, not on their step; there the
+  // change goes back one way, its review's Send back…, so the card's Ask ‹Mate› to change it stays
+  // in the chat's sheet.
   const bar = useSheetBar();
+  const shown = bar
+    ? model.presses.filter((press) => press.act !== "ask-to-change")
+    : model.presses;
   const presses =
-    model.presses.length === 0 ? null : (
+    shown.length === 0 ? null : (
       <CardPresses
         at={model.at}
         disabled={pressing}
@@ -1068,7 +1073,7 @@ export function ChangeCardExpanded({
         number={number}
         onHover={setHovered}
         onPress={onPress}
-        presses={model.presses}
+        presses={shown}
       />
     );
   return (
