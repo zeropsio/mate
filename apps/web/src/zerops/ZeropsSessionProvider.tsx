@@ -330,8 +330,14 @@ export function ZeropsSessionProvider({
   useEffect(watchHq, [watchHq]);
   // The next load's first frame (`bootFrame.ts`): the app's once the session is signed in, the
   // sign-in's once it is signed out. Written as the state changes, ahead of any reload it causes.
+  // The status also stands on <html data-zerops-session>, the one fact a tool that looks at the
+  // page (mate-dev's Look) reads to tell signed in from signed out on every route.
   useEffect(() => {
-    const remember = () => rememberBootFrame(statusOf(driver.state()));
+    const remember = () => {
+      const status = statusOf(driver.state());
+      rememberBootFrame(status);
+      document.documentElement.dataset.zeropsSession = status;
+    };
     remember();
     return driver.subscribe(remember);
   }, [driver]);
