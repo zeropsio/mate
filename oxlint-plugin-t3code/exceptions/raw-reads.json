@@ -3159,7 +3159,7 @@
   "useCrewValues": 2,
   "useCrewView": 1,
   "useCrewsOfMate": 3,
-  "useCurrentMate": 2,
+  "useCurrentMate": 1,
   "useDatabaseCatalog": 1,
   "useDatabaseMentionRead": 1,
   "useDatabasePanel": 1,

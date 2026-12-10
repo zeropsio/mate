@@ -1,4 +1,4 @@
-next: PJ364
+next: PJ365
 
 - PJ359 — A Put it live that runs names its maker as the one releasing to everyone who sees the project, and one stopped or ended at its review names nobody; breaks: the release sheet says a role releases while a named person puts the project live, or still names them after it stopped
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
@@ -324,4 +324,4 @@ next: PJ364
 - PJ361 — Dev's cost on Places names its Mates' computers, each as its card says it, and the model tokens, and the two add up to Dev's total; breaks: Places says Dev cost $9.97 over Mate cards that add up to $8.53, or names parts a cent off its total
 - PJ362 — An application HQ refuses to the reader reads as denied in words, never HQ's reason code; breaks: a Board the reader may not open shows "no-access" in red and nothing else
 - PJ363 — A Needs you item's press follows its row's state: a question is answered, a Draft to accept or a change to merge is reviewed, anything else is opened; breaks: Needs you offers Review on a question, or only Open on a Draft that waits on the reader's Accept
-- PJ+1 — Needs you says a change's state as the Board's row does, the failed run of the task that made it before its Draft's standing; breaks: Needs you says Working for a task its row shows Failed
+- PJ364 — Needs you says a change's state as the Board's row does, the failed run of the task that made it before its Draft's standing; breaks: Needs you says Working for a task its row shows Failed

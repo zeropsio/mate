@@ -138,7 +138,7 @@ it("WSA188: An accepted change GitHub's lost connection holds says nothing on it
 });
 
 // witness: packages/client-runtime/src/zerops/work/rowState.ts |   if (task.status === "failed") return { s: "runFailed", why: task.why }; →   if (task.status === "failed" && !task.drafted) return { s: "runFailed", why: task.why };
-it("WSA+1: A task whose run failed says Failed and why in the failure's ink, also where it made a Draft; breaks: a run that ended in failure reads as its Draft at work, or as waiting on the reader", () => {
+it("WSA191: A task whose run failed says Failed and why in the failure's ink, also where it made a Draft; breaks: a run that ended in failure reads as its Draft at work, or as waiting on the reader", () => {
   const failed = rowStateView(
     taskRowState({
       status: "failed",

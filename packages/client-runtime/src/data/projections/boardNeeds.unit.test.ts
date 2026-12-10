@@ -45,7 +45,7 @@ const FAILED = { word: "Failed · It reached its $1 limit.", tone: "danger", pul
 const WORKING = { word: "Working", tone: "info", pulse: true } as const;
 
 // witness: packages/client-runtime/src/zerops/work/rowState.ts |   if (task?.named?.s === "runFailed") return { named: task.named, view: task.view ?? undefined }; →   if (task?.named?.s === "done") return { named: task.named, view: task.view ?? undefined };
-it("PJ+1: Needs you says a change's state as the Board's row does, the failed run of the task that made it before its Draft's standing; breaks: Needs you says Working for a task its row shows Failed", () => {
+it("PJ364: Needs you says a change's state as the Board's row does, the failed run of the task that made it before its Draft's standing; breaks: Needs you says Working for a task its row shows Failed", () => {
   const task: NeedTaskRow = {
     id: "t1",
     title: "Add a footer with the year",
