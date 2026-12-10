@@ -130,7 +130,7 @@ it.effect(
 
       const reads = readsOfState(store.state());
       expect(reads.fact("placement", "future")).toMatchObject({
-        value: { projectId: "future", person: { ownerUserId: "v8" } },
+        value: { projectId: "future", person: { ownerUserId: "v30" } },
       });
       const future = reads.fact("placement", "future");
       expect(future.kind === "known" && future.value.person?.entry).toBeUndefined();
@@ -709,6 +709,9 @@ it.effect(
       const rows = [
         ["hqOrganization", "v9"],
         ["hqStatus", "v9"],
+        ["hqApp", "v4"],
+        ["placement", "v15"],
+        ["hqMate", "v15"],
         ["placement", "v2"],
         ["hqAutoUpdatePolicy", "v9"],
         ["hqPersonaTemplates", "v9"],
@@ -749,7 +752,7 @@ it.effect(
       expect(streamOf(store.state(), placementsScope("v9")).phase).toBe("live");
       expect(readsOfState(store.state()).fact("hqProtocol", "v9")).toMatchObject({
         kind: "known",
-        value: { protocol: 1, build: "v1", autoUpdatePolicy: 1, agentUsage: 2 },
+        value: { protocol: 2, build: "v1", autoUpdatePolicy: 1, agentUsage: 2 },
       });
 
       link.stop();
@@ -955,7 +958,16 @@ it.effect(
       const entry = first.request.scopes.find(({ scope }) => scope.kind === "navigation");
       expect(entry?.position).toBe("41");
       expect(entry?.knownKeys?.toSorted()).toEqual(
-        ["org", "status", "project:v2", "auto-update-policy", "persona-templates"].toSorted(),
+        [
+          "org",
+          "status",
+          "app:v4",
+          "project:v15",
+          "mate:v15",
+          "project:v2",
+          "auto-update-policy",
+          "persona-templates",
+        ].toSorted(),
       );
 
       link.stop();
@@ -1093,7 +1105,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/families/hqNavigation.ts | key.slice(prefix.length + 1) → key.slice(prefix.length)
 it.effect(
-  "AD13: Each application and project of HQ's first navigation delivery to a person who sees placed Mates, as HQ sends it, is held with its place: an application names its projects, a project its application, and HQ is asked for the navigation alone, no Mate's own scope",
+  "AD13: Each application, project and Mate summary of HQ's first navigation delivery to a person who sees placed Mates, as HQ sends it, is held with its place: an application names its projects, a project its application, and HQ is asked for the navigation alone, no Mate's own scope",
   () =>
     Effect.gen(function* () {
       const frame = recorded("scope-reset", "mate-hq/navigation.scope-reset.placed");
@@ -1114,16 +1126,13 @@ it.effect(
       const kinds: Readonly<Record<string, Family>> = {
         app: "hqApp",
         project: "placement",
+        mate: "hqMate",
       };
-      // A Mate's summary here names its states by the recorder's stand-ins (`healthState: "v91"`),
-      // which no build reads; the Mates' own cases read summaries.
-      const placed = frame.values.filter(({ key }) => !key.startsWith("mate:"));
-      expect(frame.values.length - placed.length).toBe(18);
-      const rows = placed.map(({ key }): [Family | undefined, string] => {
+      const rows = frame.values.map(({ key }): [Family | undefined, string] => {
         const [kind = "", id] = key.split(":");
         return id === undefined ? [owned[kind], "v265"] : [kinds[kind], id];
       });
-      expect(rows).toHaveLength(45);
+      expect(rows).toHaveLength(73);
       const reads = readsOfState(store.state());
       for (const [family, id] of rows) {
         expect.soft(family, id).toBeDefined();

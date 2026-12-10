@@ -70,7 +70,7 @@ it("AD2: The organization's GitHub apps, as HQ sends them, are held whole when a
                   { usedBy: null },
                   { usedBy },
                   { usedBy: null },
-                  { usedBy: null },
+                  { usedBy },
                   { usedBy },
                 ],
               },

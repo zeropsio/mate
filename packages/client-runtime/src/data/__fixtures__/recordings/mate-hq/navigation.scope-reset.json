@@ -8,18 +8,18 @@
       "Have the browser profiles of the standing low-role person (nonmember) and the standing owner (test-rw) signed in to Zerops and set HQ_LIVE_PROFILES to the directory holding them.",
       "Create an absolute empty directory outside the checkout and run GOTOOLCHAIN=local go run ./cmd/live --prod --profile nonmember --owner-profile test-rw --record-answers \u003cdir\u003e.",
       "The recorder opens one door session of the test organisation as each of the two persons and asks, as the standing low-role person, the first delivery of the navigation scope on the person's stream, the frame whole.",
-      "It writes the public form: booleans, nulls and the kept paths of its answer entry stay as HQ sent them; every other string becomes v1, v2, … and every other number 1, 2, … in the order HQ sent them, the same value the same placeholder in the file; a delivery's key keeps its kind before the first colon and its id becomes that id's placeholder, the keys of id-keyed objects are replaced as values, every other object key stays, and a replaced value is replaced inside kept URLs; it refuses to write when the file still contains the two persons' organisations' ids and names, either person's user id, the HQ host, the Zerops app domain, or the temporary template's id.",
+      "Each substituted Git object ID gets the same lowercase hexadecimal pseudonym of its length throughout the set.",
+      "It writes the public form: booleans, nulls and the kept paths of its answer entry stay as HQ sent them, among them a Mate summary's closed words (its presence, its sections' states and kinds); every other string becomes v1, v2, … and every other number 1, 2, … in the order HQ sent them, the same value the same placeholder in the file; a delivery's key keeps its kind before the first colon and its id becomes that id's placeholder, the keys of id-keyed objects are replaced as values, every other object key stays, and a replaced value is replaced inside kept URLs; it refuses to write when the file still contains the two persons' organisations' ids and names, either person's user id, the HQ host, the Zerops app domain, or the temporary template's id.",
       "It ends both sessions with DELETE /api/session before writing, and writes every answer or none; copy the files to recordings/answers/."
     ],
-    "recordedAt": "2026-11-23T09:10:15Z"
+    "recordedAt": "2026-12-10T21:15:41Z"
   },
   "value": {
     "type": "scope-reset",
     "scope": {
       "kind": "navigation"
     },
-    "incarnation": "336bf58c-f0a4-4b94-97f0-84a1c7b4ae05:1",
-    "revision": 1,
+    "commitCursor": "151109",
     "values": [
       {
         "key": "org",
@@ -28,7 +28,17 @@
           "viewer": {
             "firstSignedInAt": "2026-11-06T12:00:49Z",
             "founder": false
-          }
+          },
+          "ungroupedMates": [
+            {
+              "key": "v2",
+              "projectId": "v2",
+              "automated": false,
+              "coming": false,
+              "bornAt": "v3",
+              "chief": true
+            }
+          ]
         }
       },
       {
@@ -42,26 +52,192 @@
         }
       },
       {
+        "key": "app:v4",
+        "value": {
+          "draftMode": {
+            "value": "v5",
+            "choices": [
+              {
+                "mode": "v5",
+                "may": true
+              },
+              {
+                "mode": "v6",
+                "may": false,
+                "reason": "v7"
+              },
+              {
+                "mode": "v8",
+                "may": false,
+                "reason": "v7"
+              },
+              {
+                "mode": "v9",
+                "may": false,
+                "reason": "v7"
+              }
+            ],
+            "waiting": 1,
+            "hint": true
+          },
+          "automaticSteps": {
+            "value": "v10",
+            "setBy": "v11",
+            "setAt": "v12",
+            "may": false
+          },
+          "newWorkStart": {
+            "value": "v13"
+          },
+          "asks": {},
+          "births": [],
+          "changes": [],
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "createdAt": "v14",
+          "environments": [],
+          "id": "v4",
+          "intake": null,
+          "mates": [
+            {
+              "key": "v15",
+              "projectId": "v15",
+              "automated": false,
+              "coming": false,
+              "bornAt": "v16"
+            }
+          ],
+          "mergers": {
+            "people": [
+              "v17"
+            ],
+            "setBy": "v11",
+            "setAt": "v18"
+          },
+          "name": "v19",
+          "problems": null,
+          "projectIds": [
+            "v15"
+          ],
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v20",
+            "summary": {
+              "subjects": [],
+              "total": 0,
+              "more": 0,
+              "atLeast": false,
+              "changeCount": 0
+            },
+            "gate": {
+              "allow": false,
+              "reason": "v21"
+            },
+            "releasers": [],
+            "inFlight": null,
+            "parts": [],
+            "asked": null,
+            "fromRoot": false
+          },
+          "rollouts": []
+        }
+      },
+      {
+        "key": "project:v15",
+        "value": {
+          "appId": "v4",
+          "everSignedIn": {},
+          "kind": "mate",
+          "mate": {
+            "face": "v22",
+            "madeBy": "v11",
+            "standupRequestedBy": null,
+            "serviceId": "v23",
+            "bornAt": "v16",
+            "state": "v24",
+            "work": {
+              "key": "v25",
+              "state": "v26",
+              "standing": {
+                "draft": null,
+                "change": {
+                  "kind": "v26",
+                  "reason": "v27"
+                }
+              },
+              "title": "v28",
+              "liveTag": null,
+              "busy": [],
+              "failed": []
+            },
+            "open": {
+              "making": [],
+              "checked": []
+            }
+          },
+          "name": "v29",
+          "person": {
+            "chiefProjectId": "v2",
+            "entry": "operates",
+            "mine": true,
+            "ownerUserId": "v30",
+            "role": "v31",
+            "unseen": null,
+            "waitsOnViewer": false
+          },
+          "projectId": "v15",
+          "signedInNow": {}
+        }
+      },
+      {
+        "key": "mate:v15",
+        "value": {
+          "identity": {},
+          "main": null,
+          "threads": {
+            "list": [],
+            "omitted": 1
+          },
+          "conversations": null,
+          "crew": {
+            "status": "off"
+          },
+          "logins": {},
+          "presence": {
+            "online": false,
+            "since": "v32",
+            "overview": "stored"
+          },
+          "health": null,
+          "healthState": "none",
+          "attention": null,
+          "attentionState": "none"
+        }
+      },
+      {
         "key": "project:v2",
         "value": {
           "appId": null,
           "everSignedIn": {},
           "kind": "mate",
           "mate": {
-            "face": "v3",
-            "madeBy": "v4",
+            "face": "v33",
+            "madeBy": "v11",
             "standupRequestedBy": null,
             "serviceId": null,
-            "bornAt": "v5",
-            "state": "v6"
+            "bornAt": "v3",
+            "state": "v34"
           },
-          "name": "v7",
+          "name": "v35",
           "person": {
             "chief": "mine",
             "chiefProjectId": "v2",
             "entry": "operates",
             "mine": true,
-            "ownerUserId": "v8",
+            "ownerUserId": "v30",
+            "role": "v31",
             "unseen": null,
             "waitsOnViewer": false
           },
@@ -72,7 +248,7 @@
       {
         "key": "auto-update-policy",
         "value": {
-          "orgId": "v9",
+          "orgId": "v36",
           "enabled": true,
           "revision": 0
         }
@@ -80,7 +256,7 @@
       {
         "key": "persona-templates",
         "value": {
-          "orgId": "v9",
+          "orgId": "v36",
           "templates": []
         }
       }
