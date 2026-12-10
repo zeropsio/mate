@@ -439,12 +439,15 @@ export function doneTaskPermission(facts: PermissionFacts, task: BoardTask): Dec
   return task.stored === "taken" ? ALLOW : refuse("task_not_taken");
 }
 
+/** Who may stop, hand or top a task: an owner or admin, its putter, or its taker. */
+const stops = (member: Member, task: BoardTask) =>
+  writer(member) || puts(member, task) || takes(member, task);
+
 /** Stopping a task still on the Board (`stop_task`): an owner or admin, its putter, or its taker. */
 export function stopTaskPermission(facts: PermissionFacts, task: BoardTask): Decision {
   const member = activeMember(facts.member);
   if (member === undefined) return refuse("not_active_member");
-  if (!writer(member) && !puts(member, task) && !takes(member, task))
-    return refuse("not_task_stopper");
+  if (!stops(member, task)) return refuse("not_task_stopper");
   return LIVE_TASK.has(task.stored) ? ALLOW : refuse("task_not_live");
 }
 
@@ -462,8 +465,7 @@ export function handTaskPermission(
 ): Decision {
   const member = activeMember(facts.member);
   if (member === undefined) return refuse("not_active_member");
-  if (!writer(member) && !puts(member, task) && !takes(member, task))
-    return refuse("not_task_stopper");
+  if (!stops(member, task)) return refuse("not_task_stopper");
   if (task.stored !== "queued" && (task.stored !== "failed" || task.changed))
     return refuse("task_not_handable");
   const mate = mates.find((each) => each.projectId === mateProjectId);
@@ -477,8 +479,7 @@ export function handTaskPermission(
 export function topTaskPermission(facts: PermissionFacts, task: BoardTask): Decision {
   const member = activeMember(facts.member);
   if (member === undefined) return refuse("not_active_member");
-  if (!writer(member) && !puts(member, task) && !takes(member, task))
-    return refuse("not_task_stopper");
+  if (!stops(member, task)) return refuse("not_task_stopper");
   return task.stored === "queued" ? ALLOW : refuse("task_not_queued");
 }
 

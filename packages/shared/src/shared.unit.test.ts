@@ -882,7 +882,7 @@ const boardMember = (userId: string, roleCode: string): PermissionFacts => ({
   project: () => undefined,
 });
 
-// witness: packages/shared/src/zeropsPermissions.ts | if (!writer(member) && !puts(member, task) && !takes(member, task)) → if (!writer(member) && !takes(member, task))
+// witness: packages/shared/src/zeropsPermissions.ts | writer(member) || puts(member, task) || takes(member, task); → writer(member) || takes(member, task);
 it("SH16: A task still on the Board is offered Stop by an owner or admin, by the person who put it and by the person who took it, and by no other member, and no task off the Board is; breaks: a putter cannot stop their own task, or any member stops another's", () => {
   const task = (state: string): BoardTask => ({
     stored: state,
@@ -1423,7 +1423,7 @@ it("SH56: A Reader of an application puts no task on its Board, directly or from
 });
 
 // witness: packages/shared/src/zeropsPermissions.ts | if (task.stored !== "queued" && (task.stored !== "failed" || task.changed)) → if (task.stored !== "queued" && task.stored !== "failed")
-it("SH+1: Hand to… is offered by the stop rule on a queued task or a failed one without a change, into the application's Mates that read it other than the one it failed on, and Move to the top on a queued one alone; breaks: a task is handed away from its open change, or offered back to the Mate it failed on", () => {
+it("SH57: Hand to… is offered by the stop rule on a queued task or a failed one without a change, into the application's Mates that read it other than the one it failed on, and Move to the top on a queued one alone; breaks: a task is handed away from its open change, or offered back to the Mate it failed on", () => {
   const mates = [
     { projectId: "pool-1", ownerUserId: undefined, automated: true, boardProtocol: 2 },
     { projectId: "pool-2", ownerUserId: undefined, automated: true, boardProtocol: 2 },

@@ -1,4 +1,4 @@
-next: SH57
+next: SH58
 
 - SH34 — HQ can name an accepted change's running Rebuild without clearing its offered Stop
 - SH36 — A mergeable standing keeps HQ's current notes and does not read the retired rule note as mergeable
@@ -54,4 +54,4 @@ next: SH57
 - SH53 — HQ's answer to GET /api/mate/state is read with who asked for the Mate's stand-up, the persona chosen then and whether it is automated, the rest of the answer passed by; breaks: a Mate made with a persona stands up as its default, or an automated one waits for a person's sign-in
 - SH55 — Take of a task its put named a Mate for is offered only into that Mate, and a task named for nobody into any of the person's own; breaks: a person takes a task put for one Mate onto another of theirs, or a task for any Mate loses Take
 - SH56 — A Reader of an application puts no task on its Board, directly or from a conversation, while a Basic user of one of its projects does; breaks: a Reader is offered a put HQ refuses not_app_developer
-- SH+1 — Hand to… is offered by the stop rule on a queued task or a failed one without a change, into the application's Mates that read it other than the one it failed on, and Move to the top on a queued one alone; breaks: a task is handed away from its open change, or offered back to the Mate it failed on
+- SH57 — Hand to… is offered by the stop rule on a queued task or a failed one without a change, into the application's Mates that read it other than the one it failed on, and Move to the top on a queued one alone; breaks: a task is handed away from its open change, or offered back to the Mate it failed on
