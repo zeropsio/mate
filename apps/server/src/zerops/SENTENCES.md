@@ -1,4 +1,4 @@
-next: RH26
+next: RH29
 
 - RH1 — An OOM kill raises the critical memory warning only when the container reaches its own limit
 - RH2 — An own-service restart or stop logs one line naming its process, action, user and system standing
@@ -25,3 +25,6 @@ next: RH26
 - RH23 — The Mate's own project is read again once its env store changed, so the organisation a pool claim moved it to replaces the pool's, and is kept while the store holds; breaks: a claimed pool Mate binds its usage to the pool's organisation and every usage batch fails as mate-binding-conflict
 - RH24 — An automatic update goes without HQ's word only in an unclaimed Mate pool item, whose project is in Zerops' pool organisation; any other Mate, HQ silent or refusing it, waits for HQ's word that its organisation allows it; breaks: a pool item hands its first owner an old Mate that restarts to update in their first minute, or a person's Mate updates under them with no word from its organisation
 - RH25 — A sign-in that lands on the Mate's own page answers the client waiting on it once the agent took the landing, with the list as it then stands, or with the page's own refusal; breaks: the card and Tools stay at Sign in after the person signed in
+- RH26 — zcp's update exit goes only on this boot's own id while the drain that answered yes still holds, and once latched every later exit is the same yes; breaks: a stale or early exit stops the Mate under a person's running turn
+- RH27 — An operator's forced update passes only a native resume blocker, bare or after its conversation's id; every other blocker, a running turn among them, still holds it; breaks: a forced update cuts a person's running turn
+- RH28 — A server meeting a database newer than itself restores the snapshot its own migration tuple names, or leaves it to the newer-state refusal; only a candidate snapshots a database it is about to migrate, at the database's tuple, replacing every other snapshot unless one from before a chain it already migrated is kept; any boot that is not a candidate and restores nothing drops every snapshot left; breaks: a rolled-back Mate refuses to start, or a restore brings back a stale or another version's shape

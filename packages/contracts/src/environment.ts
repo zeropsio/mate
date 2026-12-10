@@ -149,19 +149,15 @@ export const ExecutionEnvironmentUpdate = Schema.Struct({
   checkedAt: TrimmedNonEmptyString,
   automatic: Schema.optionalKey(
     Schema.Struct({
-      protocol: Schema.Literal(1),
-      phase: Schema.Literals([
-        "idle",
-        "staging",
-        "draining",
-        "switching",
-        "verifying",
-        "updated",
-        "postponed",
-        "failed",
-      ]),
+      /** Protocol 2 (zcp's in-place updater, spec-mate §2.1e) names its phases idle, postponed,
+       * updating, rolled-back and broken; an unknown phase is shown as it is, never refused. */
+      protocol: Schema.Literals([1, 2]),
+      phase: TrimmedNonEmptyString,
       runningVersion: TrimmedNonEmptyString,
       failedVersion: Schema.optionalKey(TrimmedNonEmptyString),
+      /** Protocol 2: the zcp that reads itself, and while `updating` what it moves to. */
+      zcpVersion: Schema.optionalKey(TrimmedNonEmptyString),
+      to: Schema.optionalKey(TrimmedNonEmptyString),
       /** While `postponed`: the first not now of the unbroken row. */
       postponedSince: Schema.optionalKey(Schema.String),
       /** While `postponed`: what was asked for, the Mate version to run or `zcp <version>`. */

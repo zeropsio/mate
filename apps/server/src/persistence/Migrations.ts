@@ -165,6 +165,10 @@ export const migrationEntries = [
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
 
+/** The main chain's tracking table and the highest migration this server knows. */
+export const MIGRATIONS_TABLE = "effect_sql_migrations";
+export const KNOWN_MIGRATION_ID = Math.max(...migrationEntries.map(([id]) => id));
+
 const makeMigrationLoader = (throughId?: number) =>
   Migrator.fromRecord(
     Object.fromEntries(
@@ -197,7 +201,7 @@ export interface RunMigrationsOptions {
 export const runMigrations = Effect.fn("runMigrations")(function* ({
   toMigrationInclusive,
 }: RunMigrationsOptions = {}) {
-  yield* refuseNewerState("effect_sql_migrations", Math.max(...migrationEntries.map(([id]) => id)));
+  yield* refuseNewerState(MIGRATIONS_TABLE, KNOWN_MIGRATION_ID);
   const executedMigrations = yield* bootStep(
     "persistence.migrations",
     run({ loader: makeMigrationLoader(toMigrationInclusive) }),

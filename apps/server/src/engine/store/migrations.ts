@@ -44,14 +44,16 @@ const migrations = {
   "14_EngineTaskTake": Migration0014,
 } as const;
 
+/** The highest engine migration this server knows. */
+export const KNOWN_ENGINE_MIGRATION_ID = Math.max(
+  ...Object.keys(migrations).map((key) => Number.parseInt(key, 10)),
+);
+
 const run = Migrator.make({});
 
 /** Refuses state written by a newer version, then runs the engine's pending migrations; returns the ones it ran as `[id, name]`. */
 export const runEngineMigrations = Effect.fn("runEngineMigrations")(function* () {
-  yield* refuseNewerState(
-    ENGINE_MIGRATIONS_TABLE,
-    Math.max(...Object.keys(migrations).map((key) => Number.parseInt(key, 10))),
-  );
+  yield* refuseNewerState(ENGINE_MIGRATIONS_TABLE, KNOWN_ENGINE_MIGRATION_ID);
   return yield* bootStep(
     "engine.migrations",
     run({

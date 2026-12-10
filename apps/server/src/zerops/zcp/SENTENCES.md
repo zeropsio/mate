@@ -1,4 +1,4 @@
-next: ZC27
+next: ZC28
 
 - ZC1 — `mate serve --help` advertises every flag of zcp's launch contract: `--mode`, `--host`, `--port`, `--base-path`, `--base-dir`, `--no-browser` and `--auto-bootstrap-project-from-cwd`
 - ZC2 — A Mate whose container zcp launched takes its public origin from the platform's `zeropsSubdomain`, with no variable set by hand
@@ -25,3 +25,4 @@ next: ZC27
 - ZC23 — A where answer reads its text only on exit 0 with a text; an empty text, an error answer, an exit of a zcp without the verb, stdout that is no answer, a zcp that did not answer in time and a missing zcp all read none and never fail; breaks: a zcp that cannot answer fails or holds a person's message
 - ZC24 — A zcp older than 9.275.0, a dev build of one, or one whose version cannot be read is asked only its version, never where; breaks: an old zcp starts its MCP server on the verb it does not know
 - ZC26 — Only zcp 9.304.0 or later is asked to keep a lease's task, with the holding's exact ID, the task ID and stdin closed.
+- ZC27 — zcp's protocol 2 updater reading, a phase this Mate does not know included, passes through the status decode as zcp wrote it, never costing the mate status; breaks: the Mate zcp's in-place updater requires reads no status from it

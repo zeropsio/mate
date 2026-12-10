@@ -8,7 +8,11 @@ import { ConversationId } from "@t3tools/contracts";
 import { errorTag } from "@t3tools/shared/observability";
 
 import { ProviderService } from "../provider/Services/ProviderService.ts";
-import { nativeResumeBlocker, type ResumeBinding } from "../update/NativeResume.ts";
+import {
+  forcedUpdateFacts,
+  nativeResumeBlocker,
+  type ResumeBinding,
+} from "../update/NativeResume.ts";
 import type {
   EngineIdleFacts,
   MateUpdateDrain,
@@ -104,32 +108,34 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
     }),
   );
 
-  const quiesce = Effect.gen(function* () {
-    if (!(yield* admission.closed)) return { idle: false, blockers: ["admission is open"] };
-    const before = yield* facts;
-    if (!before.idle) return before;
-    return yield* Effect.gen(function* () {
-      for (const host of yield* pump.updateHosts ?? Effect.succeed([])) {
-        if ((yield* host.current) === null) continue;
-        // Left by the proof that admitted the close, whatever the run does since: an answer given
-        // meanwhile goes into the live turn, and the proof below calls the update off.
-        if (before.leftToRestart.has(host.thread)) continue;
-        // The proved-idle close must finish rather than being cut by the updater's deadline.
-        yield* host.record({ kind: "stop", cause: "idle" });
-        yield* provider.stopSession({ threadId: host.thread });
-        yield* host.record({ kind: "stopped" });
-        yield* host.settled;
-      }
-      return yield* facts;
-    }).pipe(Effect.uninterruptible);
-  }).pipe(
-    Effect.catchCause(() =>
-      Effect.succeed<UpdateIdleFacts>({
-        idle: false,
-        blockers: ["native sessions could not quiesce"],
-      }),
-    ),
-  );
+  const quiesce = (input: { readonly force: boolean }) =>
+    Effect.gen(function* () {
+      const proof = input.force ? Effect.map(facts, forcedUpdateFacts) : facts;
+      if (!(yield* admission.closed)) return { idle: false, blockers: ["admission is open"] };
+      const before = yield* proof;
+      if (!before.idle) return before;
+      return yield* Effect.gen(function* () {
+        for (const host of yield* pump.updateHosts ?? Effect.succeed([])) {
+          if ((yield* host.current) === null) continue;
+          // Left by the proof that admitted the close, whatever the run does since: an answer given
+          // meanwhile goes into the live turn, and the proof below calls the update off.
+          if (before.leftToRestart.has(host.thread)) continue;
+          // The proved-idle close must finish rather than being cut by the updater's deadline.
+          yield* host.record({ kind: "stop", cause: "idle" });
+          yield* provider.stopSession({ threadId: host.thread });
+          yield* host.record({ kind: "stopped" });
+          yield* host.settled;
+        }
+        return yield* proof;
+      }).pipe(Effect.uninterruptible);
+    }).pipe(
+      Effect.catchCause(() =>
+        Effect.succeed<UpdateIdleFacts>({
+          idle: false,
+          blockers: ["native sessions could not quiesce"],
+        }),
+      ),
+    );
 
   const lastTurnEndedAt = Effect.gen(function* () {
     let latest: number | undefined;

@@ -98,3 +98,33 @@ it("SNM22: Mate settings answers each update action in the version row with its 
     disabled: true,
   });
 });
+
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (automatic !== undefined && state.phase !== "checking") { → if (automatic !== undefined && state.phase === "checking") {
+it("SNM39: Mate settings shows zcp's rolled-back update with its version and only a check, a broken updater with no retry, and a phase it does not know by zcp's name, offer or none; breaks: a rolled-back or broken Mate reads Up to date, or offers a retry zcp refuses", () => {
+  const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
+  const updater = (phase: string) =>
+    ({
+      ...mateCurrent,
+      automatic: { protocol: 2, phase, runningVersion: "0.16.111", failedVersion: "0.16.112" },
+    }) as const;
+  expect(mateVersionStanding({ ...idle, answer: updater("rolled-back") })).toEqual({
+    line: "Update to 0.16.112 rolled back",
+    tone: "failed",
+    dot: true,
+    press: "check",
+  });
+  expect(mateVersionStanding({ ...idle, answer: updater("broken") })).toEqual({
+    line: "Updates are broken here: ask Zerops",
+    tone: "failed",
+    dot: true,
+  });
+  expect(
+    mateVersionStanding({
+      ...idle,
+      answer: { ...updater("judging"), latest: "0.16.112", available: true },
+    }),
+  ).toEqual({ line: "Updater: judging", tone: "muted", press: "check" });
+  expect(mateVersionStanding({ ...idle, answer: updater("idle") })).toMatchObject({
+    line: "Up to date",
+  });
+});

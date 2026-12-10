@@ -4,10 +4,14 @@ import * as PubSub from "effect/PubSub";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import { isUpdateCandidate } from "./UpdateCandidate.ts";
+
 /**
  * An update's admission fence. Closed, it takes only what `allowed` names; sealed (once the
  * update's final idle proof is under way) it refuses too what `sealable` names, so nothing the
  * proof has read changes before the restart. Opening the fence or beginning again unseals it.
+ * A candidate boot (UpdateCandidate) is closed and sealed from construction until zcp commits it,
+ * whatever its drains do.
  */
 export const makeAdmissionFence = <Tag extends string>(
   allowed: (tag: Tag) => boolean,
@@ -44,7 +48,7 @@ export const makeAdmissionFence = <Tag extends string>(
       cancel: set(false),
       seal: seal(true),
       unseal: seal(false),
-      closed: Effect.sync(() => closed),
+      closed: Effect.sync(() => closed || isUpdateCandidate()),
       changes: Stream.fromPubSub(changed),
       subscribeChanges: subscribeUpdateChanges(changed),
       run: <A, E, R>(
@@ -52,9 +56,9 @@ export const makeAdmissionFence = <Tag extends string>(
         accept: Effect.Effect<A, E, R>,
       ): Effect.Effect<A | undefined, E, R> =>
         !allowed(tag)
-          ? guarded(() => closed, accept)
+          ? guarded(() => closed || isUpdateCandidate(), accept)
           : sealable(tag)
-            ? guarded(() => sealed, accept)
+            ? guarded(() => sealed || isUpdateCandidate(), accept)
             : accept,
     };
   });

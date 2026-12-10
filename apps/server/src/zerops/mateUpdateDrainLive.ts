@@ -8,6 +8,7 @@ import { ProviderUpdateSafety } from "../spi/ProviderUpdateSafety.ts";
 import { TerminalManager } from "../terminal/Manager.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
 import { automaticUpdateAllowed, MateAutoUpdatePolicy } from "./MateAutoUpdatePolicy.ts";
+import { forcedUpdateFacts } from "../update/NativeResume.ts";
 import { drainMateUpdate, joinUpdateIdleFacts } from "./mateUpdateDrain.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { ZeropsMateKey } from "./ZeropsMateKey.ts";
@@ -59,7 +60,11 @@ export const readMateUpdateIdleFacts = Effect.gen(function* () {
  */
 export const makeMateUpdateDrain = Effect.gen(function* () {
   const owners = yield* Effect.context<MateEngine | TerminalManager>();
-  return (input: { readonly automatic: boolean }): Effect.Effect<boolean> =>
+  return (input: {
+    readonly automatic: boolean;
+    /** An operator's forced update: overridable blockers pass (forcedUpdateFacts). */
+    readonly force: boolean;
+  }): Effect.Effect<boolean> =>
     Effect.gen(function* () {
       const engine = yield* MateEngine;
       const terminals = yield* TerminalManager;
@@ -117,6 +122,7 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
           const facts = readMateUpdateIdleFacts.pipe(
             Effect.provideService(MateEngine, engine),
             Effect.provideService(TerminalManager, terminals),
+            Effect.map((read) => (input.force ? forcedUpdateFacts(read) : read)),
           );
           return yield* drainMateUpdate({
             // An automatic ask goes only on HQ's word now that the organisation allows it, HQ
@@ -140,10 +146,15 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
             facts: terminalDrain.quiesce.pipe(Effect.andThen(facts)),
             // The final idle proof: from its start a person's answer is refused, so none goes into
             // a turn the restart cuts after the proof; a proof that does not hold takes them again.
-            quiesce: engineDrain.quiesce.pipe(
+            quiesce: engineDrain.quiesce({ force: input.force }).pipe(
               Effect.tap((native) => (native.idle ? engineDrain.seal : Effect.void)),
               Effect.flatMap((native) =>
-                facts.pipe(Effect.map((process) => joinUpdateIdleFacts(native, process))),
+                facts.pipe(
+                  Effect.map((process) => {
+                    const settled = joinUpdateIdleFacts(native, process);
+                    return input.force ? forcedUpdateFacts(settled) : settled;
+                  }),
+                ),
               ),
               Effect.tap((settled) => (settled.idle ? Effect.void : engineDrain.unseal)),
             ),

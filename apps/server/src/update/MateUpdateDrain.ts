@@ -28,8 +28,12 @@ export interface MateUpdateDrain {
   readonly facts: Effect.Effect<EngineIdleFacts>;
   readonly changes: Stream.Stream<void>;
   readonly subscribeChanges?: SubscribeUpdateChanges;
-  /** Closes idle native sessions and persists their final resume bindings, keeping admission shut. */
-  readonly quiesce: Effect.Effect<UpdateIdleFacts>;
+  /**
+   * Closes idle native sessions and persists their final resume bindings, keeping admission shut.
+   * Forced, the proof reads past the overridable blockers (forcedUpdateFacts), so the sessions they
+   * name close too.
+   */
+  readonly quiesce: (input: { readonly force: boolean }) => Effect.Effect<UpdateIdleFacts>;
   /** The final idle proof is under way: a person's answer is refused from now on. */
   readonly seal: Effect.Effect<void>;
   /** A final idle proof that did not hold: a person's answer is taken again. */

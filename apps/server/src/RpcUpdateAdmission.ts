@@ -6,6 +6,7 @@ import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
 
 import { requiredScopeForRpcMethod } from "./auth/RpcAuthorization.ts";
+import { isUpdateCandidate } from "./update/UpdateCandidate.ts";
 
 export type RpcAdmit = <A, E, R>(
   method: string,
@@ -39,7 +40,8 @@ const makeRpcUpdateAdmission = Effect.fnUntraced(function* () {
       continuation: boolean,
     ): Effect.Effect<A, E | F, R> =>
       Effect.suspend<A, E | F, R>(() => {
-        if (closed && !continuation) return Effect.fail(refused);
+        // A candidate takes no continuation either: what it did, a rollback would forget.
+        if ((closed && !continuation) || isUpdateCandidate()) return Effect.fail(refused);
         active++;
         return effect.pipe(
           Effect.ensuring(

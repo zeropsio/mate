@@ -876,3 +876,26 @@ it.effect(
       });
     }),
 );
+
+// witness: packages/contracts/src/environment.ts | protocol: Schema.Literals([1, 2]), → protocol: Schema.Literal(1),
+it("ZC27: zcp's protocol 2 updater reading, a phase this Mate does not know included, passes through the status decode as zcp wrote it, never costing the mate status; breaks: the Mate zcp's in-place updater requires reads no status from it", () => {
+  const updater = {
+    protocol: 2,
+    phase: "a-phase-from-later",
+    runningVersion: "0.16.0",
+    failedVersion: "0.16.1",
+    zcpVersion: "9.310.0",
+    to: "zcp 9.311.0,mate 0.16.2",
+  };
+  const status = parseMateStatusOutput(
+    JSON.stringify({
+      installed: "0.16.0",
+      latest: "0.16.2",
+      contract: 1,
+      updateAvailable: true,
+      checkedAt: "2026-12-10T12:00:00Z",
+      updater,
+    }),
+  );
+  expect(status?.updater).toEqual(updater);
+});

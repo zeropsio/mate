@@ -57,10 +57,27 @@ export function mateUpdateOffer(answer: ExecutionEnvironmentUpdate | null | unde
   return { mate, restart, name: name || "Mate", available: name === "" ? "" : `${name} available` };
 }
 
+/** The updater phases this row reads (status protocols 1 and 2); any other is shown as named. */
+const KNOWN_PHASES: ReadonlySet<string> = new Set([
+  "idle",
+  "postponed",
+  "updating",
+  "staging",
+  "draining",
+  "switching",
+  "verifying",
+  "updated",
+  "failed",
+]);
+
 export function mateUpdateRunning(answer: ExecutionEnvironmentUpdate | null | undefined): boolean {
   const phase = answer?.automatic?.phase;
   return (
-    phase === "staging" || phase === "draining" || phase === "switching" || phase === "verifying"
+    phase === "updating" ||
+    phase === "staging" ||
+    phase === "draining" ||
+    phase === "switching" ||
+    phase === "verifying"
   );
 }
 
@@ -111,7 +128,24 @@ export function mateVersionStanding({
   if (state.phase === "checking" && (justChecked || offer === null)) {
     return { line: "Checking for updates…", press: "check", busy: true };
   }
-  if (answer?.automatic?.phase === "failed" && offer !== null && state.phase !== "checking") {
+  const automatic = answer?.automatic;
+  // zcp's in-place updater (status protocol 2) rolled a version back, or cannot update at all: zcp
+  // never offers a rolled-back version again, and a broken updater needs a person, so neither
+  // has a retry; a phase this Mate does not know is shown as zcp names it.
+  if (automatic !== undefined && state.phase !== "checking") {
+    if (automatic.phase === "rolled-back")
+      return {
+        line: `Update to ${automatic.failedVersion ?? "a new version"} rolled back`,
+        tone: "failed",
+        dot: true,
+        press: "check",
+      };
+    if (automatic.phase === "broken")
+      return { line: "Updates are broken here: ask Zerops", tone: "failed", dot: true };
+    if (!KNOWN_PHASES.has(automatic.phase))
+      return { line: `Updater: ${automatic.phase}`, tone: "muted", press: "check" };
+  }
+  if (automatic?.phase === "failed" && offer !== null && state.phase !== "checking") {
     return {
       line: ["Update failed", offer.available].filter(Boolean).join(" · "),
       tone: "failed",

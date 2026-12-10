@@ -5,7 +5,9 @@ import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
 
-import { runMigrations } from "../Migrations.ts";
+import { KNOWN_MIGRATION_ID, MIGRATIONS_TABLE, runMigrations } from "../Migrations.ts";
+import { ENGINE_MIGRATIONS_TABLE, KNOWN_ENGINE_MIGRATION_ID } from "../../engine/layer.ts";
+import { prepareDatabaseForMigrations } from "../../zerops/mateUpdateDatabase.ts";
 import { ServerConfig } from "../../config.ts";
 
 type RuntimeSqliteLayerConfig = {
@@ -62,6 +64,12 @@ const makeSqlitePersistenceLive = Effect.fn("makeSqlitePersistenceLive")(functio
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   yield* fs.makeDirectory(path.dirname(dbPath), { recursive: true });
+  // Both chains migrate this file once it opens; the snapshot or restore comes before either.
+  yield* prepareDatabaseForMigrations(
+    dbPath,
+    { main: KNOWN_MIGRATION_ID, engine: KNOWN_ENGINE_MIGRATION_ID },
+    { main: MIGRATIONS_TABLE, engine: ENGINE_MIGRATIONS_TABLE },
+  );
 
   return Layer.provideMerge(
     setup,

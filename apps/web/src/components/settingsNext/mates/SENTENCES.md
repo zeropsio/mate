@@ -1,4 +1,4 @@
-next: SNM39
+next: SNM40
 
 - SNM3 — The tab and Mate page show only the actions offered to the viewer at that stage of the Mate's life.
 - SNM5 — A project move waiting for Continue shows a stopped state and its reason on the Mate, while an active move shows progress.
@@ -21,3 +21,4 @@ next: SNM39
 - SNM36 — A Mate's menu row says its state in place of its last message only where the Mate cannot answer at all — not answering, stopped, signed out, at its usage limit, its run broken off — and its last message wherever it can, on a change, asked for an answer, working or with failed Work; breaks: a Mate's menu row reads its change's step, Live in v0.1.0, Needs you or Working instead of what was last said
 - SNM37 — A Mate's page presses beside its cause only a fix the reader may press, and otherwise says who may fix it with no press; breaks: a Reader is offered Restart on a Mate whose work stopped, or is not told who fixes it
 - SNM38 — A verb the Mate's ⋯ holds now (HQ has not said, or a press runs) stays drawn and cannot be pressed, in its group: Stop, then Rename, Change face and Hand over, then Delete; breaks: Change face vanishes from the Mate's page while HQ has not said, or a held verb is pressable
+- SNM39 — Mate settings shows zcp's rolled-back update with its version and only a check, a broken updater with no retry, and a phase it does not know by zcp's name, offer or none; breaks: a rolled-back or broken Mate reads Up to date, or offers a retry zcp refuses

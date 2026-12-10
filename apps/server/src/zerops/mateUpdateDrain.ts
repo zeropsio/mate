@@ -133,6 +133,28 @@ export function drainMateUpdate(
   );
 }
 
+/** zcp's own prefix of a blocker an operator's forced update may pass (zcp `mate.Overridable`). */
+export type MateUpdateExitVerdict =
+  | { readonly exiting: true }
+  | { readonly exiting: false; readonly why: string };
+
+/**
+ * zcp's fenced exit (spec-mate §2.1e): it goes only on this boot's own id while the drain that
+ * answered yes still holds, so a stale or early exit never cuts a turn. Once exiting, it stays so.
+ */
+export function mateUpdateExitVerdict(input: {
+  readonly ownBootId: string;
+  readonly askedBootId: string;
+  readonly drainHeld: boolean;
+  readonly exiting: boolean;
+}): MateUpdateExitVerdict {
+  if (input.exiting) return { exiting: true };
+  if (input.askedBootId !== input.ownBootId)
+    return { exiting: false, why: `another boot: this server is ${input.ownBootId}` };
+  if (!input.drainHeld) return { exiting: false, why: "no drain holds admission closed" };
+  return { exiting: true };
+}
+
 /**
  * Every owner must affirm idle, including the completed native-close receipt. Each blocker is
  * named once, at its first place: the engine proof reads the pump twice and the drain's final

@@ -92,11 +92,23 @@ export type MatePageRecordKey =
   | "noibit-mate-skkl"
   | "mateweb-mate-fia"
   | "xyz-mate-gael"
-  | "p2many-mate-bea";
+  | "p2many-mate-bea"
+  | "mateweb-mate-dax-rolled-back";
 
 export const projectMateFixtures: Readonly<Record<MatePageRecordKey, MatePageRecord>> = {
   "mateweb-mate-dax": dax,
   "mateweb-developer-mate-dax": { ...dax, menu: ["stop"], held: [] },
+  // zcp's in-place updater rolled 0.16.112 back: the row as mateVersionStanding answers it.
+  "mateweb-mate-dax-rolled-back": {
+    ...dax,
+    version: {
+      title: "Mate 0.16.111",
+      line: "Update to 0.16.112 rolled back",
+      tone: "failed",
+      dot: true,
+      press: "check",
+    },
+  },
   "xyz-reader-mate-toby": {
     name: "Toby",
     face: { tint: "amber", shape: "hexagon" },

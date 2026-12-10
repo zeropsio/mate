@@ -1,6 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import type { UpdateIdleFacts } from "./MateUpdateDrain.ts";
+
 export interface ResumeBinding {
   readonly provider_name: string;
   readonly provider_instance_id: string | null;
@@ -62,3 +64,26 @@ export const nativeResumeBlocker = Effect.fnUntraced(function* (input: {
   const valid = yield* cursorMatches(schema, binding.resume_cursor_json, live);
   return valid ? undefined : "native resume cursor is missing or disagrees";
 });
+
+const NATIVE_RESUME_BLOCKER = "native resume ";
+
+/**
+ * Whether an operator's forced update may pass a blocker (zcp's `Overridable`, spec-mate §2.1e):
+ * only a native resume blocker, bare or after its conversation's id. Forcing it starts that
+ * conversation's next session fresh; every other blocker, a running turn among them, still holds.
+ */
+export function overridableBlocker(blocker: string): boolean {
+  if (blocker.startsWith(NATIVE_RESUME_BLOCKER)) return true;
+  const at = blocker.indexOf(": ");
+  return at >= 0 && blocker.slice(at + 2).startsWith(NATIVE_RESUME_BLOCKER);
+}
+
+/** An idle proof as a forced update reads it: the overridable blockers pass. */
+export function forcedUpdateFacts<F extends UpdateIdleFacts>(facts: F): F {
+  const blockers = facts.blockers.filter((blocker) => !overridableBlocker(blocker));
+  return {
+    ...facts,
+    idle: facts.idle || (facts.blockers.length > 0 && blockers.length === 0),
+    blockers,
+  };
+}

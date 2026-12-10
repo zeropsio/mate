@@ -25,6 +25,7 @@ export const UPDATE_NEUTRAL_SEAMS = [
   "apps/server/src/update/MateUpdateDrain.ts",
   "apps/server/src/update/NativeResume.ts",
   "apps/server/src/update/subscribeChanges.ts",
+  "apps/server/src/update/UpdateCandidate.ts",
 ] as const;
 
 export const ENGINE_PUBLIC_FILES: ReadonlySet<string> = new Set([
@@ -37,6 +38,8 @@ export const ENGINE_PUBLIC_FILES: ReadonlySet<string> = new Set([
 /** The wiring files and graft layers that reach the engine's public surface. */
 export const ENGINE_WIRING_FILES: ReadonlySet<string> = new Set([
   "apps/server/src/engineSessionDirectory.ts",
+  // The shared SQLite file's opener: the update snapshot names the engine chain by its known migration.
+  "apps/server/src/persistence/Layers/Sqlite.ts",
   "apps/server/src/zerops/mateUpdateDrainLive.ts",
   "apps/server/src/serverRuntimeStartup.ts",
   "apps/server/src/ws.ts",

@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";
 import type { EffectId } from "@t3tools/contracts";
 import { makeAdmissionFence } from "../update/AdmissionFence.ts";
+import { isUpdateCandidate } from "../update/UpdateCandidate.ts";
 
 import type { CommandTag } from "./domain/command.ts";
 
@@ -40,7 +41,7 @@ const allowedDuringUpdate = (tag: CommandTag): boolean => {
 
 /** Why a person's answer is refused once the update's final idle proof is under way. */
 export const UPDATE_SEALED_MESSAGE =
-  "The Mate is updating: your question stays open and is asked again after the restart.";
+  "The Mate is updating: your question stays open; answer it once the update is done.";
 
 /**
  * A person's answer, once the update's final idle proof is under way: a run left to the restart
@@ -78,11 +79,12 @@ export const makeUpdateHold = Effect.gen(function* () {
       holding = false;
       parked.clear();
     }),
-    /** Holds the effect while an update drains; false when none does, and it runs. */
+    /** Holds the effect while an update drains or a candidate waits; false otherwise, and it runs. */
     park: (effect: EffectId) =>
       Effect.sync(() => {
-        if (holding) parked.add(effect);
-        return holding;
+        const held = holding || isUpdateCandidate();
+        if (held) parked.add(effect);
+        return held;
       }).pipe(Effect.tap((held) => (held ? PubSub.publish(changed, void 0) : Effect.void))),
     /** The effects held back: none of them is in flight, and none holds the update. */
     parked: Effect.sync((): ReadonlyArray<EffectId> => [...parked]),
