@@ -69,7 +69,6 @@ export function PlacesFlowView({
       onAction={noop}
       rows={placeRowsFixtures[record]}
       soleMate={undefined}
-      unavailable={false}
       when={placeRowsWhen}
     />
   );

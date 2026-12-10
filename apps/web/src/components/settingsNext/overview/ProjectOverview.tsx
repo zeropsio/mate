@@ -59,7 +59,6 @@ export function ProjectOverview({
   readonly when: (at: string | undefined, prefix?: string) => string | undefined;
 }) {
   const orgId = useAccountOrgId();
-  const unavailable = application.groupRead === "unavailable";
   const held = useAtomValue(projectStepAtom(groupId));
   const failing = held.kind === "step" && held.step.kind === "failing";
   const [fixer] = useFixMates(failing ? { projectId: groupId, groupId } : undefined, "operated");
@@ -80,7 +79,7 @@ export function ProjectOverview({
   const cards = useProjectMateCards(groupId, false);
   const mates: OverviewMates =
     cards.read === "reading"
-      ? { kind: unavailable ? "unavailable" : "reading" }
+      ? { kind: "reading" }
       : {
           kind: "cards",
           whoseTogether: cards.whoseTogether,
@@ -132,7 +131,7 @@ export function ProjectOverview({
   return (
     <Overview
       access={access}
-      code={unavailable ? "unavailable" : code}
+      code={code}
       open={overviewTabLink(groupId)}
       mates={mates}
       places={
@@ -141,15 +140,13 @@ export function ProjectOverview({
           dev={dev}
           groupId={groupId}
           soleMate={members?.length === 1 ? (members[0]?.projectId ?? undefined) : undefined}
-          unavailable={unavailable}
           when={when}
         />
       }
       setups={<EnvironmentSetupCards groups={setupGroups} />}
       spend={spend}
       onStep={onStep}
-      // An unreadable project's step is never decided, so it holds no stand-in.
-      step={read.kind === "reading" && !unavailable ? "held" : step}
+      step={read.kind === "reading" ? "held" : step}
       stepLink={stepLink}
     />
   );

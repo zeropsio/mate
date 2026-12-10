@@ -13,15 +13,13 @@ import { NOW } from "~/design/time.fixtures";
 
 import { codeRepositories, codeRowOpens } from "./code.logic";
 
-// witness: apps/web/src/components/settingsNext/code/code.logic.ts | if (groupRead === "unavailable" || detailFailed) return { kind: "unavailable" }; → if (groupRead === "unavailable") return { kind: "unavailable" };
+// witness: apps/web/src/components/settingsNext/code/code.logic.ts | if (detailFailed) return { kind: "unavailable" }; → if (!detailFailed) return { kind: "unavailable" };
 it("PCO2: Code distinguishes a pending repository read from a failed first read and keeps the repositories HQ already listed.", () => {
-  expect(codeRepositories("reading", undefined)).toEqual({ kind: "reading" });
-  expect(codeRepositories("known", undefined)).toEqual({ kind: "reading" });
-  expect(codeRepositories("unavailable", undefined)).toEqual({ kind: "unavailable" });
-  expect(codeRepositories("known", undefined, true)).toEqual({ kind: "unavailable" });
-  expect(codeRepositories("known", [])).toEqual({ kind: "rows", entries: [] });
+  expect(codeRepositories(undefined)).toEqual({ kind: "reading" });
+  expect(codeRepositories(undefined, true)).toEqual({ kind: "unavailable" });
+  expect(codeRepositories([])).toEqual({ kind: "rows", entries: [] });
   const shown = { ...weather, role: "project", github: null } as const;
-  expect(codeRepositories("known", [shown], true)).toEqual({
+  expect(codeRepositories([shown], true)).toEqual({
     kind: "rows",
     entries: [shown],
   });

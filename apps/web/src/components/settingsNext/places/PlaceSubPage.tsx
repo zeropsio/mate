@@ -1,6 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
 
-import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 import { PlaceAddressesPage } from "~/components/zerops/addresses/PlaceAddressesPage";
@@ -56,9 +55,7 @@ export function PlaceSubPage({
       line={sub === "vault" && known !== undefined ? valuesPageLine(values.kind) : undefined}
       trail={trail}
     >
-      {page.kind === "unavailable" ? (
-        <Failure cause="Couldn't read this project's places" size="line" />
-      ) : page.kind === "missing" ? (
+      {page.kind === "missing" ? (
         <Text render={<p />} variant="description">
           This place is not here: it was deleted, or your Zerops role does not read it.
         </Text>

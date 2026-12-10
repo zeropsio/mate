@@ -65,7 +65,7 @@ export function CodeSection({
   repo,
   query = {},
 }: {
-  readonly application: Pick<ApplicationPlaces, "flow" | "groupRead">;
+  readonly application: Pick<ApplicationPlaces, "flow">;
   readonly groupId: string;
   readonly projectName: string | undefined;
   readonly connectReturned?: { readonly repo?: string | undefined } | null;
@@ -75,7 +75,7 @@ export function CodeSection({
 }) {
   const [connecting, setConnecting] = useState(connectReturned);
   const { orgId } = useGitTargetOperations(groupId);
-  const { flow, groupRead } = application;
+  const { flow } = application;
   const { failure } = useHeldHqAppDetail(groupId);
   const retry = useAccountDataOptional()?.retry;
   const { shown } = useProjection(
@@ -83,7 +83,7 @@ export function CodeSection({
     orgId === null ? null : { orgId, appId: groupId },
     UNREAD_REPOSITORIES,
   );
-  const read = codeRepositories(groupRead, shown, failure !== null);
+  const read = codeRepositories(shown, failure !== null);
   const repos = read.kind === "rows" ? read.entries : undefined;
   const empty = repos?.length === 0;
   const stageIds =

@@ -10,7 +10,7 @@ export default {
     { id: "syncing-and-diverged", label: "Pushing main and paused on diverged mains" },
     { id: "github-return", label: "Returning from GitHub with a repository selected" },
     { id: "reading", label: "Reading the project's repositories" },
-    { id: "unavailable", label: "Repositories unavailable" },
+    { id: "unavailable", label: "A project that is not here" },
     { id: "git-stage-readers", label: "Git Stage repository readers" },
     { id: "empty", label: "No repositories" },
     { id: "p2empty-code", label: "p2-empty: no code repository yet" },

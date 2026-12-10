@@ -7,7 +7,6 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { Card } from "~/components/ui/card";
-import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { MoneyRow } from "~/components/ui/money";
 import { Text } from "~/components/ui/text";
@@ -31,7 +30,6 @@ export interface PlaceFooterFacts {
 export function PlacesView({
   groupId,
   rows,
-  unavailable,
   onAction,
   when,
   soleMate,
@@ -42,8 +40,6 @@ export function PlacesView({
 }: {
   readonly groupId: string;
   readonly rows: PlaceRowsRead;
-  /** The project's places could not be read, so none will arrive. */
-  readonly unavailable: boolean;
   readonly onAction: ((action: PlaceRowAction) => void) | undefined;
   readonly when: (at: string | undefined) => string | undefined;
   /** The Mate beside whose conversation addresses open, where the project has one. */
@@ -57,8 +53,6 @@ export function PlacesView({
   /** A place's footer: its services, Vault and cost (`PlaceFooterLine`). */
   readonly footer: (row: PlaceRowRead) => ReactNode;
 }) {
-  if (rows.read === "reading" && unavailable)
-    return <Failure cause="Couldn't read this project's places" size="line" />;
   if (rows.read === "reading") return <Loading count={3} label="Reading places" shape="rows" />;
   // The offer of another Stage stands after the last Stage that is one; the row that says there
   // is none offers it itself.

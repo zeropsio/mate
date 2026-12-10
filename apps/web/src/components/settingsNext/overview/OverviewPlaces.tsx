@@ -6,7 +6,6 @@ import { Link } from "@tanstack/react-router";
 import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
-import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
 import { DevLine, DraftRow } from "~/components/zerops/primitives/DraftRow";
 import { PlaceRow } from "~/components/zerops/primitives/PlaceRow";
@@ -25,7 +24,6 @@ export function OverviewPlaces({
   dev,
   groupId,
   soleMate,
-  unavailable,
   when,
 }: {
   /** Dev's work (`devWork`); none while the Mates are read. */
@@ -34,8 +32,6 @@ export function OverviewPlaces({
   readonly soleMate: string | undefined;
   /** Asks for read access to a place the reader cannot reach. */
   readonly askRead: (projectId: string) => void;
-  /** The project's places could not be read, so none will arrive. */
-  readonly unavailable: boolean;
   /** Moments on the reader's clock (`useAddressTime`). */
   readonly when: (at: string | undefined, prefix?: string) => string | undefined;
 }) {
@@ -53,13 +49,10 @@ export function OverviewPlaces({
       }}
       rows={rows}
       soleMate={soleMate}
-      unavailable={unavailable}
       when={when}
     />
   );
 }
-
-const PLACES_UNAVAILABLE = "Places are unavailable";
 
 /** The Places card over its answer: pure, so the design flows draw it with fixtures. */
 export function OverviewPlacesView({
@@ -68,7 +61,6 @@ export function OverviewPlacesView({
   onAction,
   rows,
   soleMate,
-  unavailable,
   when,
 }: {
   readonly dev: DevWorkRead | undefined;
@@ -76,7 +68,6 @@ export function OverviewPlacesView({
   readonly onAction: ((action: PlaceRowAction) => void) | undefined;
   readonly rows: PlaceRowsRead;
   readonly soleMate: string | undefined;
-  readonly unavailable: boolean;
   readonly when: (at: string | undefined, prefix?: string) => string | undefined;
 }) {
   const placesLink = (
@@ -92,9 +83,7 @@ export function OverviewPlacesView({
         size="rows"
         tone={rows.failed ? "failed" : undefined}
       >
-        {rows.read === "reading" && unavailable ? (
-          <Row size="sm" title={PLACES_UNAVAILABLE} />
-        ) : rows.read === "reading" ? (
+        {rows.read === "reading" ? (
           <Loading label="Places" shape="rows">
             <OverviewStandInRow lead />
             <OverviewStandInRow lead />

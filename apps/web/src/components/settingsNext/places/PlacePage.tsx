@@ -53,14 +53,12 @@ export function PlacePage({
   groupId,
   place,
   rows,
-  unavailable,
   when,
 }: {
   readonly groupId: string;
   /** The place's key in the URL (`placeAnswers`), or its HQ environment's id. */
   readonly place: string;
   readonly rows: PlaceRowsRead;
-  readonly unavailable: boolean;
   readonly when: (at: string | undefined) => string | undefined;
 }) {
   const { row, page } = placeRowOf(rows.rows, place);
@@ -75,7 +73,7 @@ export function PlacePage({
     );
   // A Zerops place's key is its project; a Git Stage's is HQ's, which reads no project.
   const projectId = row !== undefined && row.git === undefined ? place : undefined;
-  const read = row !== undefined ? "known" : unavailable ? "unavailable" : rows.read;
+  const read = row !== undefined ? "known" : rows.read;
   return projectId === undefined ? (
     <PlaceFacts groupId={groupId} projectId={undefined} read={read} row={row} when={when} />
   ) : (
@@ -105,7 +103,7 @@ function PlaceFacts({
 }: {
   readonly groupId: string;
   readonly projectId: string | undefined;
-  readonly read: "reading" | "known" | "unavailable";
+  readonly read: "reading" | "known";
   readonly row: PlaceRowRead | undefined;
   readonly when: (at: string | undefined) => string | undefined;
   readonly work?: PlaceWorkParts | undefined;
@@ -184,7 +182,7 @@ export function PlacePageView({
   work,
 }: {
   readonly groupId: string;
-  readonly read: "reading" | "known" | "unavailable";
+  readonly read: "reading" | "known";
   readonly row: PlaceRowRead | undefined;
   /** Its project on Zerops; none on a Git Stage or a place outside Mate. */
   readonly platformHref: string | undefined;
@@ -202,9 +200,7 @@ export function PlacePageView({
   readonly work?: PlaceWorkParts | undefined;
 }) {
   if (row === undefined)
-    return read === "unavailable" ? (
-      <Failure cause="Couldn't read this project's places" size="line" />
-    ) : read === "reading" ? (
+    return read === "reading" ? (
       <Loading count={3} label="Reading this place" shape="rows" />
     ) : (
       <Text render={<p />} variant="description">

@@ -18,12 +18,11 @@ type CodeRepositories<Repo> =
 
 /** The Code list's state over the door's shown repositories. */
 export function codeRepositories<Repo = NonNullable<ProjectRepositories["shown"]>[number]>(
-  groupRead: ApplicationPlaces["groupRead"],
   repos: ReadonlyArray<Repo> | undefined,
   detailFailed = false,
 ): CodeRepositories<Repo> {
   if (repos !== undefined) return { kind: "rows", entries: repos };
-  if (groupRead === "unavailable" || detailFailed) return { kind: "unavailable" };
+  if (detailFailed) return { kind: "unavailable" };
   return { kind: "reading" };
 }
 

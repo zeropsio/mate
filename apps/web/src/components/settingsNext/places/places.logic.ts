@@ -12,14 +12,13 @@ import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology
  * Git Stage with no Zerops project) is not here; it never reads on.
  */
 export function placeSubPage(
-  read: "reading" | "known" | "unavailable",
+  read: "reading" | "known",
   rows: ReadonlyArray<PlaceRowRead>,
   place: string,
 ) {
   const row = rows.find(({ page }) => page === place);
   if (row !== undefined && row.git === undefined)
     return { kind: "known", row, projectId: place } as const;
-  if (read === "unavailable") return { kind: "unavailable" } as const;
   if (read === "reading" && row === undefined) return { kind: "reading" } as const;
   return { kind: "missing" } as const;
 }

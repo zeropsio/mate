@@ -3,12 +3,22 @@ import { projectRepositories } from "@t3tools/client-runtime/data/projections/pr
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useAtomValue } from "@effect/atom-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Code2Icon, LayoutGridIcon, ServerIcon, SettingsIcon, UsersIcon } from "lucide-react";
+import {
+  Code2Icon,
+  FolderXIcon,
+  LayoutGridIcon,
+  ServerIcon,
+  SettingsIcon,
+  UsersIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType } from "react";
 
 import { MateMark } from "~/components/MateMark";
 
 import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
+import { EmptyState } from "~/components/ui/empty";
+import { LogoTile } from "~/components/ui/logo-tile";
 import { Tab, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -148,6 +158,8 @@ function ProjectSettings({
     orgId === null ? null : { orgId, appId: groupId },
     UNREAD_REPOSITORIES,
   );
+  if (application.groupRead === "unavailable")
+    return <ProjectNotHere failure={application.readFailure} />;
   return (
     <div className="grid min-w-0 gap-4" data-zerops-surface="project-settings-next">
       <nav aria-label="Project tabs" className="min-w-0">
@@ -252,6 +264,31 @@ function ProjectSettings({
   );
 }
 
+/**
+ * A project the reader's organization does not hold, as one page instead of each tab's own
+ * "unavailable": deleted, out of the reader's Zerops role, or unread because Zerops failed.
+ */
+function ProjectNotHere({ failure }: { readonly failure: string | undefined }) {
+  return (
+    <EmptyState
+      action={
+        <Button render={<Link to="/zerops" />} variant="secondary">
+          Back to Overview
+        </Button>
+      }
+      mark={
+        <LogoTile size="xl">
+          <FolderXIcon />
+        </LogoTile>
+      }
+      size="page"
+      title={failure === undefined ? "This project is not here" : "This project can’t be read"}
+    >
+      {failure ?? "It was deleted, or your Zerops role does not reach it."}
+    </EmptyState>
+  );
+}
+
 /** Where in a repository's page the Code tab stands: the settings keys left out. */
 function repositoryQuery(search: SettingsSearch): RepositoryQuery {
   const {
@@ -277,7 +314,7 @@ function SettingsCodeTab({
   projectName,
   search,
 }: {
-  readonly application: Pick<ApplicationPlaces, "flow" | "groupRead">;
+  readonly application: Pick<ApplicationPlaces, "flow">;
   readonly groupId: string;
   readonly projectName: string | undefined;
   readonly search: SettingsSearch;

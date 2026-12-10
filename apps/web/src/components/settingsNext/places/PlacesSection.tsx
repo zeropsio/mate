@@ -48,34 +48,24 @@ export function PlacesSection({
   readonly when: (at: string | undefined) => string | undefined;
 }) {
   const rows = useAtomValue(placeRowsAtom(groupId));
-  const unavailable = application.groupRead === "unavailable";
   if (place !== undefined && sub !== undefined)
     return (
       <PlaceSubPage
         addresses={addresses}
         groupId={groupId}
-        page={placeSubPage(unavailable ? "unavailable" : rows.read, rows.rows, place)}
+        page={placeSubPage(rows.read, rows.rows, place)}
         place={place}
         sub={sub}
       />
     );
   if (place !== undefined)
-    return (
-      <PlacePage
-        groupId={groupId}
-        place={place}
-        rows={rows}
-        unavailable={unavailable}
-        when={when}
-      />
-    );
+    return <PlacePage groupId={groupId} place={place} rows={rows} when={when} />;
   return (
     <PlacesCards
       askRead={askRead}
       devLine={<PlacesDevLine application={application} groupId={groupId} />}
       groupId={groupId}
       rows={rows}
-      unavailable={unavailable}
       when={when}
     />
   );
@@ -98,14 +88,12 @@ function PlacesCards({
   askRead,
   groupId,
   rows,
-  unavailable,
   when,
 }: {
   readonly devLine: ReactNode;
   readonly askRead: (projectId: string) => void;
   readonly groupId: string;
   readonly rows: PlaceRowsRead;
-  readonly unavailable: boolean;
   readonly when: (at: string | undefined) => string | undefined;
 }) {
   const openPutLive = useOpenPutLive();
@@ -142,7 +130,6 @@ function PlacesCards({
       onAction={onAction}
       rows={rows}
       soleMate={undefined}
-      unavailable={unavailable}
       when={when}
     />
   );

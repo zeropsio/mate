@@ -48,7 +48,6 @@ const STEP_ICONS = {
 /** The Mates block: its cards in the menu's order, or why there are none to show. */
 export type OverviewMates =
   | { readonly kind: "reading" }
-  | { readonly kind: "unavailable" }
   | {
       readonly kind: "cards";
       /** Every Mate's card; the view shows six, or five and the door to the rest. */
@@ -132,8 +131,8 @@ export function Overview({
   readonly mates: OverviewMates;
   readonly access: OverviewAccess;
   readonly spend: OverviewSpend;
-  /** `repositoryLines`; `unavailable`: the project cannot be read. */
-  readonly code: RepositoryLinesRead | "unavailable";
+  /** `repositoryLines`. */
+  readonly code: RepositoryLinesRead;
 }) {
   return (
     <div
@@ -174,11 +173,7 @@ export function Overview({
           </Section>
         )}
       </div>
-      <Section
-        line={code === "unavailable" ? undefined : code.together}
-        open={open("code")}
-        title="Code"
-      >
+      <Section line={code.together} open={open("code")} title="Code">
         <CodeCard code={code} />
       </Section>
     </div>
@@ -213,17 +208,11 @@ function OverviewMatesBlock({
   if (mates.kind !== "cards")
     return (
       <Section open={open("mates")} title="Mates">
-        {mates.kind === "reading" ? (
-          <Loading label="Mates" shape="rows">
-            <Card size="rows">
-              <OverviewStandInRow lead />
-            </Card>
-          </Loading>
-        ) : (
+        <Loading label="Mates" shape="rows">
           <Card size="rows">
-            <Row size="sm" title="Mates are unavailable" />
+            <OverviewStandInRow lead />
           </Card>
-        )}
+        </Loading>
       </Section>
     );
   const { cards } = mates;
@@ -341,13 +330,7 @@ function SpendCard({ spend }: { readonly spend: Exclude<OverviewSpend, { kind: "
   );
 }
 
-function CodeCard({ code }: { readonly code: RepositoryLinesRead | "unavailable" }) {
-  if (code === "unavailable")
-    return (
-      <Card size="rows">
-        <Row size="sm" title="Repositories are unavailable" />
-      </Card>
-    );
+function CodeCard({ code }: { readonly code: RepositoryLinesRead }) {
   if (code.read === "reading")
     return (
       <Loading label="Repositories" shape="rows">

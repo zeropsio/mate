@@ -65,10 +65,9 @@ it("SNL30: Add a Stage asks for that project's Stage sheet over Places, and Plac
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (read === "reading" && row === undefined) return { kind: "reading" } as const; → if (row === undefined) return { kind: "reading" } as const;
-it("SNL12: A place's Addresses or Vault page waits only while the places are read, says when they could not be read, and says the place is not here once they are read without it; breaks: a link to a hidden or deleted place reads forever", () => {
+it("SNL12: A place's Addresses or Vault page waits only while the places are read and says the place is not here once they are read without it; breaks: a link to a hidden or deleted place reads forever", () => {
   const listed = placeRowsFixtures.p2team.rows;
   expect(placeSubPage("reading", [], "p2team-production").kind).toBe("reading");
-  expect(placeSubPage("unavailable", [], "p2team-production").kind).toBe("unavailable");
   expect(placeSubPage("known", listed, "p2team-production").kind).toBe("known");
   expect(placeSubPage("known", listed, "p2team-deleted").kind).toBe("missing");
   // A Git Stage has no Zerops project to read.

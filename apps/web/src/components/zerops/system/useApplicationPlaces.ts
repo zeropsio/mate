@@ -45,6 +45,8 @@ export interface ApplicationPlaces {
   readonly productionSince: string | undefined;
   /** Whether the account has the app's group, including an app with no members to draw. */
   readonly groupRead: "reading" | "known" | "unavailable";
+  /** Why the projects' read failed, where it did: an `unavailable` group may then still exist. */
+  readonly readFailure: string | undefined;
   /** `NextRelease`'s props; `null` while nothing waits for production (or it is unread). */
   readonly next: NextReleaseInput | null;
   readonly release: ReleaseOffer;
@@ -102,6 +104,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
       : flows.groupsRead || flows.readFailure !== undefined
         ? "unavailable"
         : "reading",
+    readFailure: flows.readFailure,
     next,
     release,
     flow: read,

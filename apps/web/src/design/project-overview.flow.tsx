@@ -64,7 +64,6 @@ function OverviewFlowView({
             onAction={noop}
             rows={placeRowsFixtures[record.places]}
             soleMate={undefined}
-            unavailable={false}
             when={placeRowsWhen}
           />
         }
