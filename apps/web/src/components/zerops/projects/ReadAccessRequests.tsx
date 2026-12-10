@@ -4,7 +4,7 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import type { ReadAccessRequest } from "@t3tools/client-runtime/zerops/hq";
-import type { HqHiddenEnvironment } from "@t3tools/shared/hqStream";
+import type { accessAsksOf } from "@t3tools/client-runtime/data";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 
 import { hqNavigationAtom } from "~/state/zerops";
@@ -52,7 +52,7 @@ export function ReadAccessAsk({
 export function HiddenEnvironmentAsks({
   hidden,
 }: {
-  readonly hidden: ReadonlyArray<HqHiddenEnvironment>;
+  readonly hidden: ReturnType<typeof accessAsksOf>;
 }) {
   const asks = useReadAccessRequests(hidden.length > 0);
   if (hidden.length === 0 || !asks.available || asks.read.state !== "known") return null;
@@ -64,6 +64,12 @@ export function HiddenEnvironmentAsks({
           <Text variant="description">{environmentTitle(tier, "")}</Text>
           <ReadAccessAsk asks={asks} open={open} projectId={id} />
         </div>
+      ))}
+      {/* An ask HQ failed or refused says why, where it was asked. */}
+      {Object.values(asks.troubles).map((said) => (
+        <Text key={said} render={<p />} role="alert" variant="error">
+          {said}
+        </Text>
       ))}
     </div>
   );

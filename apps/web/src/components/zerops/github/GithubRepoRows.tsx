@@ -1,5 +1,5 @@
 /** A project's code rows link to each repository and say the state of its remote. */
-import type { RepoListEntry } from "@t3tools/shared/hqChanges";
+import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
@@ -27,6 +27,9 @@ import { FixButton, RepositoryConnectDialog, StateWords, stateSays } from "./Rep
 import { useRepoPress } from "./repoPress";
 import { repositoryUpkeep } from "./repoUpkeep.logic";
 
+/** One repository of the project's flow. */
+type RepoEntry = NonNullable<ZeropsProjectFlow["repos"]>[number];
+
 /** The section as the project page holds it: the first connection and links to repositories. */
 export function ProjectRepositories({
   groupId,
@@ -35,7 +38,7 @@ export function ProjectRepositories({
 }: {
   readonly groupId: string;
   readonly groupName: string;
-  readonly repos: ReadonlyArray<RepoListEntry> | undefined;
+  readonly repos: ZeropsProjectFlow["repos"];
 }) {
   const git = useGitTargetOperations(groupId);
   const session = useZeropsSessionOptional();
@@ -72,7 +75,7 @@ export function ProjectRepositories({
 interface RepoRowsViewProps {
   readonly orgId: string | null;
   readonly project: string;
-  readonly repos: ReadonlyArray<RepoListEntry> | undefined;
+  readonly repos: ZeropsProjectFlow["repos"];
   readonly apps: RepoStateApps | null;
   readonly orgName: string | undefined;
   readonly now: number;
@@ -114,7 +117,7 @@ function RepoRow({
   admin,
   onConnect,
   pressOf,
-}: RepoRowsViewProps & { readonly entry: RepoListEntry }) {
+}: RepoRowsViewProps & { readonly entry: RepoEntry }) {
   const pressState = useRepoPress(orgId, project, entry.name, entry);
   const held: RepoPress =
     pressState.kind === "working"

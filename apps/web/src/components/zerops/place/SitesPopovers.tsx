@@ -161,11 +161,16 @@ function SitesList({ groupId, narrow }: { readonly groupId: string; readonly nar
   const { addresses, read } = useApplicationAddresses(groupId, application);
   const [copied, setCopied] = useState<string | undefined>(undefined);
   const copy = (address: AppAddress) => {
-    void navigator.clipboard?.writeText(address.url);
-    setCopied(address.key);
-    setTimeout(() => {
-      setCopied((current) => (current === address.key ? undefined : current));
-    }, COPIED_MS);
+    // Copied is said only once the clipboard took it; a refused write says nothing.
+    navigator.clipboard?.writeText(address.url).then(
+      () => {
+        setCopied(address.key);
+        setTimeout(() => {
+          setCopied((current) => (current === address.key ? undefined : current));
+        }, COPIED_MS);
+      },
+      () => undefined,
+    );
   };
   const listed = narrowed(addresses, narrow);
   if (listed.length === 0)

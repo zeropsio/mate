@@ -671,6 +671,8 @@ export function useZeropsProjectConnection(): {
 }
 
 const NO_ROWS: ReadonlyArray<never> = [];
+/** One project's page says no other project's withheld notice. */
+const NO_NOTICES: ReadonlyArray<string> = [];
 const NO_MATE_ROWS = Atom.make<ReturnType<typeof orgMateRows.derive>>({});
 const APP_MATES_UNREAD = Atom.make<ReturnType<typeof orgProjectMates.derive>>(undefined);
 
@@ -1992,7 +1994,7 @@ export function ZeropsProjectsContent({
       )}
       {/* A project the grant withholds says why in place of its rows: its name,
           tags and Mates are its content, so none of them is drawn (DESIGN §3.4). */}
-      {withheldProjectNotices(inventory).map((notice) => (
+      {(project === undefined ? withheldProjectNotices(inventory) : NO_NOTICES).map((notice) => (
         <Text render={<p />} variant="note" key={notice} role="status">
           {notice}
         </Text>
@@ -2242,7 +2244,11 @@ export function ZeropsProjectsContent({
       ) : null}
       {/* A running stage has its progress on the project's Stage line. */}
       <EnvironmentSetupCards
-        groups={setupGroups}
+        groups={
+          project === undefined
+            ? setupGroups
+            : setupGroups.filter((group) => group.groupId === project.groupId)
+        }
         onStageLine={(groupId) =>
           project === undefined && drawnGroups.some((entry) => entry.group.groupId === groupId)
         }

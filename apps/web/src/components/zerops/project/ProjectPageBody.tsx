@@ -18,6 +18,7 @@ import { cn } from "~/lib/utils";
 
 import type { CanonicalEnvironmentRow as EnvironmentRow } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentSlotRow, FirstDeploy } from "@t3tools/client-runtime/zerops";
+import { firstDeployLine, firstDeployTone } from "@t3tools/client-runtime/zerops";
 import { environmentDoorLabel } from "~/zerops/putLive.logic";
 import { usePlaceLines } from "../system/usePlaceLines";
 import { comingKeyOf } from "~/zerops/projectsInventory";
@@ -535,7 +536,12 @@ function ProjectPlaces<T>({
     return (
       <PlaceCard data-zerops-place={environment.tier} key={slot.id}>
         {line === undefined || notice !== null ? (
-          <StopLine environment={environment} groupId={groupId} notice={notice} />
+          <StopLine
+            environment={environment}
+            firstDeploy={facts.firstDeployOf?.(projectId)}
+            groupId={groupId}
+            notice={notice}
+          />
         ) : (
           // Opened by its environment, as a bookmark names it: the same through a rename.
           <PlaceLine
@@ -999,13 +1005,17 @@ function nextReleaseTitle(count: number | undefined, atLeast = false): string {
  */
 function StopLine({
   environment,
+  firstDeploy,
   groupId,
   notice,
 }: {
   readonly environment: EnvironmentRow;
   readonly groupId: string;
   readonly notice: string | null;
+  /** A stage that runs nothing yet: where its first deploy stands, said as its cell says it. */
+  readonly firstDeploy?: FirstDeploy | undefined;
 }) {
+  const firstWord = firstDeployLine(firstDeploy);
   return (
     <span className="flex min-w-0 items-baseline gap-3 py-2 text-body">
       {notice === null ? (
@@ -1018,7 +1028,13 @@ function StopLine({
         >
           {environmentTitle(environment.tier, environment.name)}
         </InlineButton>
-      ) : (
+      ) : null}
+      {notice === null && firstWord !== undefined ? (
+        <Text truncate variant={firstDeployTone(firstDeploy) === "failed" ? "error" : "note"}>
+          {firstWord}
+        </Text>
+      ) : null}
+      {notice === null ? null : (
         <>
           <Text className="shrink-0" variant="heading">
             {environmentTitle(environment.tier, environment.tier)}

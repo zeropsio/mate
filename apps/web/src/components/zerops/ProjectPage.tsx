@@ -1,6 +1,5 @@
 import { unreadEnvironmentsWords } from "@t3tools/client-runtime/zerops/hq";
 import { accessAsksOf, appEnvironments, hqNavigation } from "@t3tools/client-runtime/data";
-import type { HqHiddenEnvironment } from "@t3tools/shared/hqStream";
 import { useAtomValue } from "@effect/atom-react";
 import {
   environmentSlots,
@@ -137,7 +136,7 @@ export function ProjectPageContent({
 }
 
 const NO_SEARCH = {};
-const NO_ASKS: ReadonlyArray<HqHiddenEnvironment> = [];
+const NO_ASKS: ReturnType<typeof accessAsksOf> = [];
 
 /** The page once the overview's flow holds the project: its own reads, then its body. */
 function ProjectPage<T>({
