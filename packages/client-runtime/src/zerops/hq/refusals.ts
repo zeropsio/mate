@@ -149,8 +149,9 @@ export const zeropsRefusedWords = (code: string, words: string | null): string =
   `Zerops refused: ${words ?? code}`;
 
 /**
- * Why HQ made no release or rollback (`RELEASE_REFUSALS`), in words: only a main that moved, a
- * newer release, or production once it is set up, is helped by reviewing it again. A refusal left out does not compile.
+ * Why HQ made no release or rollback (`RELEASE_REFUSALS`), in words: only a main or a plan that
+ * moved, a newer release, a service production lacks, or production once it is set up, is helped by
+ * reviewing it again. A refusal left out does not compile.
  */
 const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
   production_moved: "Production changed since the review. Open the review again.",
@@ -166,6 +167,12 @@ const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
   release_running: "The previous release is still being pushed. Release again once it is pushed.",
   production_preparing:
     "Production is still being set up. Its first release goes out with it; review again once it's ready.",
+  release_review_blocked:
+    "The review found something to correct before this release; its finding says what.",
+  release_creation_review_required:
+    "Production lacks a service this release needs. Review the release, with that service's settings and cost, then approve it.",
+  release_plan_changed:
+    "What this release would change in production is not what was reviewed. Review it again.",
 };
 
 /** What a release says where the application's merge limit names nobody who may release now. */
