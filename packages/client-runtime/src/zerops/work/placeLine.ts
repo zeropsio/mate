@@ -1,5 +1,6 @@
 import type { HqEnvironmentId } from "@t3tools/contracts";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
+import type { ReleaseStep } from "@t3tools/shared/hqRelease";
 
 import { firstAddress } from "../addressFirst.ts";
 import type { AppAddress } from "../placeAddresses.ts";
@@ -37,6 +38,8 @@ export interface ProductionStandingInput {
   /** The tag of the release described by the outcome. */
   readonly tag?: string | undefined;
   readonly inFlight?: string | null | undefined;
+  /** The release on its way: its steps there as HQ names them (Build, Deploy, Check, Live); absent where HQ names none. */
+  readonly steps?: ReadonlyArray<ReleaseStep> | undefined;
   readonly rollsBackTo?: string | undefined;
   readonly requestedBy?: { readonly mine: boolean; readonly name?: string | undefined } | undefined;
   readonly chip?: ProductionChipEvidence | undefined;

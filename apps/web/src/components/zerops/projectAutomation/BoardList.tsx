@@ -1083,6 +1083,8 @@ export function BoardLanes({
   const { read } = board;
   // The ended lanes opened past their latest few.
   const [opened, setOpened] = useState<ReadonlySet<Lane>>(() => new Set());
+  // History stands folded to its counts until the reader opens it.
+  const [historyOpen, setHistoryOpen] = useState(false);
   // The row the keyboard stands on: the task picked, else the one focused last, else the first.
   const [cursor, setCursor] = useState<string | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
@@ -1125,9 +1127,9 @@ export function BoardLanes({
   // their lanes' places and the headings below glide to theirs.
   useRowMotion(list, lanes.length > 0);
   const keyOf = (item: BoardItem) => item.key;
-  const shown = lanes.flatMap((lane) =>
-    [...lane.items, ...(lane.open ? lane.rest : [])].map(keyOf),
-  );
+  const shown = lanes
+    .filter((lane) => lane.id !== "history" || historyOpen)
+    .flatMap((lane) => [...lane.items, ...(lane.open ? lane.rest : [])].map(keyOf));
   const stop = activeTask(shown, cursor, selected);
   useLayoutEffect(() => {
     keys.current = { shown, stop };
@@ -1212,6 +1214,12 @@ export function BoardLanes({
       )}
       {lanes.map((lane) => {
         const heading = `${ids}-${lane.id}`;
+        const history = lane.id === "history";
+        const folded = history && !historyOpen;
+        const ended = [...lane.items, ...lane.rest];
+        const stopped = ended.filter(
+          (item) => item.kind === "task" && item.row.status !== "done",
+        ).length;
         return (
           <section
             aria-labelledby={heading}
@@ -1221,7 +1229,24 @@ export function BoardLanes({
           >
             <LaneHeading
               action={
-                !known ? undefined : lane.id === "live" && versions.length > 0 ? (
+                history ? (
+                  <InlineButton
+                    aria-expanded={historyOpen}
+                    onClick={() => {
+                      setHistoryOpen((was) => !was);
+                    }}
+                    tone="muted"
+                  >
+                    {historyOpen ? "Hide" : "Show"}
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className={cn(
+                        "transition-transform duration-150",
+                        historyOpen && "rotate-180",
+                      )}
+                    />
+                  </InlineButton>
+                ) : !known ? undefined : lane.id === "live" && versions.length > 0 ? (
                   <LiveVersionPicker
                     brought={brought}
                     onPick={setPickedTag}
@@ -1230,7 +1255,11 @@ export function BoardLanes({
                   />
                 ) : undefined
               }
-              count={lane.count}
+              count={
+                history
+                  ? `Done ${String(ended.length - stopped)} · Stopped ${String(stopped)}`
+                  : lane.count
+              }
               id={heading}
               lane={lane.id}
               line={
@@ -1241,14 +1270,19 @@ export function BoardLanes({
               name={lane.name}
             />
             {lane.id === "merged" && known && board.gate !== undefined ? (
-              <MergedGate acts={board.gate.acts} ask={board.gate.ask} view={board.gate.view} />
+              <MergedGate
+                acts={board.gate.acts}
+                ask={board.gate.ask}
+                steps={board.gate.steps}
+                view={board.gate.view}
+              />
             ) : null}
-            {lane.items.length === 0 ? null : (
+            {folded ? null : lane.items.length === 0 ? null : (
               <ul aria-labelledby={heading} className={ROWS} role="listbox">
                 {lane.items.map((item) => itemRow(item, lane.name))}
               </ul>
             )}
-            {lane.rest.length === 0 ? null : (
+            {folded || lane.rest.length === 0 ? null : (
               // The rest, opened and shut in place: its room eases open and what stands under it
               // moves with it. The grounds reach past the page's edge as the rows' above do.
               <div className="-mx-2.5">
@@ -1271,7 +1305,7 @@ export function BoardLanes({
               </Text>
             )}
             {lane.placeholders > 0 ? <Placeholders count={lane.placeholders} /> : null}
-            {lane.more ? (
+            {!folded && lane.more ? (
               // An ended lane past its latest few: opened in place, its words on the titles' edge
               // in the rows' line ink, so it reads as the list going on rather than a link of its own.
               <Text className={MORE} render={<div />} variant="remark">

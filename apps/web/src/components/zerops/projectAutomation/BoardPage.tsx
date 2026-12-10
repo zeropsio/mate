@@ -26,7 +26,7 @@ import { hqCreditUrl } from "~/zerops/hqCredit";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import type { Board, BoardChanges } from "@t3tools/client-runtime/data/projections/work";
 import { UNREAD_REPOSITORIES, useMergedGate } from "~/zerops/projectDoor";
-import { mergedGateView } from "@t3tools/client-runtime/zerops/work/mergedGate";
+import { gateStepsView, mergedGateView } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
@@ -173,6 +173,7 @@ export function BoardPage({
               ...(release.onAsk === undefined ? {} : { ask: release.onAsk }),
               ...(release.onPutLive === undefined ? {} : { setUp: release.onPutLive }),
             },
+            steps: gateStepsView(flow?.productionRelease?.steps),
           },
         }),
     // Until HQ's navigation says the application, its releases and where its work ends are read.

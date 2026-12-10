@@ -1,4 +1,5 @@
 import type {
+  GateStepView,
   MergedGatePress,
   MergedGateView,
 } from "@t3tools/client-runtime/zerops/work/mergedGate";
@@ -23,6 +24,31 @@ const IDLE: MergedGateAsk = { s: "idle" };
 
 const TONE = { neutral: "default", info: "busy", danger: "failed" } as const;
 
+const STEP_MARKS = { done: " ✓", now: " …", next: "", failed: " ✗" } as const;
+
+/** A release's steps on one line, as HQ names them: "Build ✓ · Deploy … · Check · Live". */
+function StepLine({ steps }: { readonly steps: ReadonlyArray<GateStepView> }) {
+  return (
+    <Text className="flex flex-wrap items-center gap-x-1.5" render={<p />} variant="remark">
+      {steps.map((step, index) => (
+        <span className="flex items-center gap-x-1.5" key={step.word}>
+          {index === 0 ? null : <span aria-hidden="true">·</span>}
+          <span
+            className={cn(
+              step.state === "now" && "font-medium text-foreground",
+              step.state === "failed" && "text-status-failed-text",
+              step.state === "done" && "text-foreground",
+            )}
+          >
+            {step.word}
+            {STEP_MARKS[step.state]}
+          </span>
+        </span>
+      ))}
+    </Text>
+  );
+}
+
 /**
  * The Merged gate, before Merged's rows: whether the reader can go to Production now, with what,
  * and where (`mergedGateView`); its release press opens the release's review, its quiet Ask asks
@@ -33,10 +59,13 @@ export function MergedGate({
   view,
   acts,
   ask = IDLE,
+  steps,
 }: {
   readonly view: MergedGateView;
   readonly acts: MergedGateActs;
   readonly ask?: MergedGateAsk | undefined;
+  /** The release on its way: its steps as HQ names them, drawn while the gate says it releases. */
+  readonly steps?: ReadonlyArray<GateStepView> | undefined;
 }) {
   const asks = view.presses.some(({ press }) => press === "ask");
   const presses = view.presses.flatMap((each) => {
@@ -61,6 +90,9 @@ export function MergedGate({
             <Text render={<p />} variant="remark">
               {view.detail}
             </Text>
+          )}
+          {view.tone !== "info" || steps === undefined || steps.length === 0 ? null : (
+            <StepLine steps={steps} />
           )}
         </div>
         {presses.length === 0 ? null : (

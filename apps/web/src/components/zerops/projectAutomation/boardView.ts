@@ -9,7 +9,7 @@ import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import type { OpenLineChange } from "../system/ProjectLineParts";
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
-import type { MergedGateView } from "@t3tools/client-runtime/zerops/work/mergedGate";
+import type { GateStepView, MergedGateView } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import type { MergedGateActs, MergedGateAsk } from "../board/MergedGate";
 import type { TakeMenu } from "./takeMenu.logic";
 import type {
@@ -102,6 +102,8 @@ export interface BoardView {
         readonly acts: MergedGateActs;
         /** Where the reader's ask to release stands; absent: not pressed. */
         readonly ask?: MergedGateAsk | undefined;
+        /** The release on its way: its steps as HQ names them; absent: HQ names none. */
+        readonly steps?: ReadonlyArray<GateStepView> | undefined;
       }
     | undefined;
   /**

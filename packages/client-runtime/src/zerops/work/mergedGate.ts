@@ -5,7 +5,7 @@
  *
  * @module zerops/work/mergedGate
  */
-import type { HqReleaseAsk } from "@t3tools/shared/hqRelease";
+import type { HqReleaseAsk, ReleaseStep } from "@t3tools/shared/hqRelease";
 import type { HqWork } from "@t3tools/shared/hqWork";
 
 /** HQ's release offer for the reader, as `projectRelease` reads it. */
@@ -150,6 +150,21 @@ export function mergedGateOf(
   if (releasers?.length === 0) return { g: "noReleaser", count };
   if (asked !== null) return { g: "asked", count, by: asked, releasers };
   return { g: reader.develops ? "ask" : "noRelease", count, says: release.says, releasers };
+}
+
+/** A release's step as the gate draws it while the release runs: its word and where it stands. */
+export interface GateStepView {
+  readonly word: string;
+  readonly state: ReleaseStep["state"];
+}
+
+const STEP_WORDS = { build: "Build", deploy: "Deploy", check: "Check", live: "Live" } as const;
+
+/** The steps HQ names for the release on its way, in their words; none where HQ names none. */
+export function gateStepsView(
+  steps: ReadonlyArray<ReleaseStep> | undefined,
+): ReadonlyArray<GateStepView> {
+  return (steps ?? []).map(({ name, state }) => ({ word: STEP_WORDS[name], state }));
 }
 
 /** What the gate offers: the release's sheet, its log, setting up Production, or asking for a release. */

@@ -675,6 +675,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "MergedGateView",
       "MergedGatePress",
       "MergedGateRelease",
+      "GateStepView",
+      "gateStepsView",
     ],
     derive: [],
     read: "`useMergedGate` from `zerops/projectDoor.ts` and `mergedGateView` from `zerops/work/mergedGate.ts` (docs/architecture/project-board.md)",
