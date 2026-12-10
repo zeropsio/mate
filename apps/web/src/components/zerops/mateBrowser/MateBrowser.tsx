@@ -59,7 +59,7 @@ import {
   type BrowserView,
   type DeviceWidth,
 } from "./mateBrowser.logic";
-import { usePreviewWake } from "./usePreviewWake";
+import { PreviewWake } from "./PreviewWake";
 
 const WhatChanged = lazy(() =>
   import("../review/ZeropsChangeReview").then((module) => ({
@@ -476,44 +476,6 @@ function BrowserEmpty({
           </InlineButton>
         </>
       ) : null}
-    </EmptyState>
-  );
-}
-
-/**
- * An asleep preview its Mate wakes, where its page would load: opening it wakes it, and its page
- * loads once its run says it runs (`usePreviewWake`). A refusal, or a wake that has not woken it in
- * its time, is said with Try again.
- */
-function PreviewWake({
-  address,
-  appId,
-}: {
-  readonly address: Extract<BrowserView, { kind: "asleep" }>["target"];
-  readonly appId: string | undefined;
-}) {
-  const { view, again } = usePreviewWake(appId, address);
-  if (view.kind === "open") return null;
-  const waking = view.kind === "wake" || view.kind === "waking";
-  return (
-    <EmptyState
-      action={
-        waking ? undefined : (
-          <Button onClick={again} size="sm" variant="secondary">
-            Try again
-          </Button>
-        )
-      }
-      data-mate-browser-state={view.kind}
-      role="status"
-      size="page"
-      title={waking ? "Waking…" : "Asleep"}
-    >
-      {waking
-        ? `${address.tab} was asleep. It opens here once it runs.`
-        : view.kind === "refused"
-          ? view.reason
-          : `${address.tab} hasn't woken yet.`}
     </EmptyState>
   );
 }

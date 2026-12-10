@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   appPlaceStops,
   mateAddressSites,
+  mateWakesDevCopiesAtom,
   mateWakesPreviewsAtom,
   placeAddressLines,
   readsAddressCopies,
@@ -32,16 +33,22 @@ import { useProjectName } from "~/zerops/projectDoor";
 const NO_APPS: ReadonlyArray<string> = [];
 const NO_WAKERS = Atom.make("");
 
-/** Which of these Mates wake their asleep previews (`mateWakesPreviews`), one subscription each. */
-function useMatesWakingPreviews(projectIds: ReadonlyArray<string>): ReadonlySet<string> {
+/**
+ * Which of these Mates wake what they put to sleep (`mateWakesPreviews`, `mateWakesDevCopies`),
+ * one subscription each.
+ */
+function useMatesWaking(
+  projectIds: ReadonlyArray<string>,
+  wakes: typeof mateWakesPreviewsAtom,
+): ReadonlySet<string> {
   const held = [...new Set(projectIds)].join("\n");
   const wakersAtom = useMemo(() => {
     const ids = held === "" ? [] : held.split("\n");
     // Its value is the waking Mates' ids, joined: unchanged while no Mate's answer moves.
     return ids.length === 0
       ? NO_WAKERS
-      : Atom.make((get) => ids.filter((id) => get(mateWakesPreviewsAtom(id))).join("\n"));
-  }, [held]);
+      : Atom.make((get) => ids.filter((id) => get(wakes(id))).join("\n"));
+  }, [held, wakes]);
   const wakers = useAtomValue(wakersAtom);
   return useMemo(() => new Set(wakers === "" ? [] : wakers.split("\n")), [wakers]);
 }
@@ -116,10 +123,12 @@ export function useAppAddresses(
   useHqAppDetailHold(appIds);
   const standing = usePreviewStandingRead(appId);
   const inventory = useHqAppMateWork(appId);
-  const wakers = useMatesWakingPreviews([
+  const mateIds = [
     ...(groupFlow?.mates ?? []).map(({ projectId }) => projectId),
     ...(conversation?.topology === undefined ? [] : [conversation.topology.project.id]),
-  ]);
+  ];
+  const wakers = useMatesWaking(mateIds, mateWakesPreviewsAtom);
+  const devWakers = useMatesWaking(mateIds, mateWakesDevCopiesAtom);
   const mateFacts = useMemo(() => {
     const listed = groupFlow?.mates ?? [];
     const topology = conversation?.topology;
@@ -162,6 +171,7 @@ export function useAppAddresses(
           history: standing.history,
         },
         wakesPreviews: wakers.has(projectId),
+        wakesDevCopies: devWakers.has(projectId),
       };
       return [
         {
@@ -170,7 +180,7 @@ export function useAppAddresses(
         },
       ];
     });
-  }, [candidates, conversation, groupFlow?.mates, standing, wakers]);
+  }, [candidates, conversation, devWakers, groupFlow?.mates, standing, wakers]);
   const copies = useMatesLeases(
     (conversation === undefined ? mateFacts : [])
       .filter(({ sitesReadLeases }) => sitesReadLeases)

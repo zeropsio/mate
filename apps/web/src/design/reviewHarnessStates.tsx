@@ -55,6 +55,7 @@ import {
 } from "~/components/zerops/review/ZeropsChangeReview";
 import { Button, InlineButton } from "~/components/ui/button";
 import { DraftPaneView } from "~/components/zerops/DraftPanel";
+import { PreviewWake } from "~/components/zerops/mateBrowser/PreviewWake";
 import type { BoardView } from "~/components/zerops/projectAutomation/boardView";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
@@ -119,15 +120,40 @@ function ChangeReviewView(props: ChangeReviewViewProps) {
 
 const noop = () => {};
 
+/** A Draft whose dev copy's pool sleeps: its pane wakes it where its frame would load. */
+const ASLEEP_DRAFT = {
+  key: "webpool-7.wren.example",
+  host: "webpool-7.wren.example",
+  url: "https://webpool-7.wren.example",
+  place: "draft",
+  kind: "draft",
+  state: "live",
+  answers: "stopped",
+  open: false,
+  sleep: "asleep",
+  mate: { projectId: "wren", name: "Wren" },
+  part: "webpool-7",
+  change: { number: 7 },
+  tab: "In progress #7",
+  line: ["In progress", "Colours", "#7", "temporary", "asleep"],
+  versionKey: "web:7",
+} as const satisfies AppAddress;
+
 /** The review and the pane in every Draft state, together at the reference viewport. */
 export function DraftLookStage() {
   const frame = new URL("/draft-frame-fixture.html", window.location.href).href;
-  const panes = [
+  const panes: ReadonlyArray<{
+    readonly line?: string;
+    readonly frame?: string;
+    readonly acceptedVersion?: number;
+    readonly asleep?: boolean;
+  }> = [
     { line: "Reading this draft…" },
     { line: "This draft has no reported site." },
     { frame },
     { line: "This draft has been accepted.", acceptedVersion: 1 },
     { line: "This draft has ended." },
+    { asleep: true },
   ];
   return (
     <div className="grid min-h-dvh gap-3 bg-muted p-3 sm:grid-cols-2 lg:grid-cols-5 lg:grid-rows-3">
@@ -135,7 +161,7 @@ export function DraftLookStage() {
         <ChangeKitState state={DRAFT_WITH_PREVIEW} />
       </div>
       {panes.map((face) => (
-        <div className="min-h-36 overflow-hidden border" key={face.line ?? face.frame}>
+        <div className="min-h-36 overflow-hidden border" key={face.line ?? face.frame ?? "asleep"}>
           <DraftPaneView
             change={changeTokenFace(
               KIT_LINK.number,
@@ -150,6 +176,9 @@ export function DraftLookStage() {
                 ? {}
                 : { acceptedVersion: face.acceptedVersion }),
             }}
+            {...(face.asleep === true
+              ? { wake: <PreviewWake address={ASLEEP_DRAFT} appId={KIT_LINK.appId} /> }
+              : {})}
           />
         </div>
       ))}

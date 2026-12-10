@@ -27,8 +27,8 @@ function refusalOf(progress: OperationProgress): string | undefined {
 }
 
 /**
- * A person's wake of an asleep preview its Mate wakes (`AppAddress.sleep`): sent once while it is
- * shown asleep, through the account's operations to HQ. Whether it woke is the Mate's runs value's
+ * A person's wake of an asleep preview or Draft its Mate wakes (`AppAddress.sleep`): sent once
+ * while it is shown asleep, through the account's operations to HQ, for the change it serves. Whether it woke is the Mate's runs value's
  * to say, arriving as the address's `sleep`, never HQ's answer; one timer from HQ's take says it
  * late after `WAKE_WAIT_MS`. `again` sends a refused or late wake anew.
  */

@@ -36,7 +36,7 @@ const versionLabel = ({ tab, host }: AppAddress) => {
 };
 
 /**
- * The listed addresses as versions (open, or a preview its Mate wakes, `isListed`), in the
+ * The listed addresses as versions (open, or a preview or Draft its Mate wakes, `isListed`), in the
  * addresses' own order (the ladder's, the reader's Mates first).
  */
 export function browserVersions(
@@ -69,7 +69,7 @@ export function versionOf(
 
 export type BrowserView =
   | { readonly kind: "target"; readonly target: AppAddress }
-  /** A preview its Mate wakes, asleep or waking: shown where its page would load, and woken. */
+  /** A preview or Draft its Mate wakes, asleep or waking: shown where its page would load, and woken. */
   | { readonly kind: "asleep"; readonly target: AppAddress & { readonly sleep: PreviewSleep } }
   | { readonly kind: "closed-address"; readonly message: string }
   | { readonly kind: "reading" | "unknown-host" | "empty" | "unavailable" };
@@ -110,10 +110,10 @@ export function browserView(
   return { kind: host === undefined ? "empty" : "unknown-host" };
 }
 
-/** How long an asleep preview may stay asleep after a wake HQ took before the browser says so. */
+/** How long an asleep address may stay asleep after a wake HQ took before the browser says so. */
 export const WAKE_WAIT_MS = 60_000;
 
-/** Where a person's wake of the shown asleep preview stands. */
+/** Where a person's wake of the shown asleep address stands. */
 export type WakePress =
   | { readonly kind: "none" }
   /** Sent, or taken by HQ; `late` once it is still asleep `WAKE_WAIT_MS` after HQ took it. */
@@ -121,7 +121,7 @@ export type WakePress =
   | { readonly kind: "refused"; readonly reason: string };
 
 /**
- * What the browser shows of a preview its Mate wakes, by its run (`sleep`) and the person's press:
+ * What the browser shows of a preview or Draft its Mate wakes, by its run (`sleep`) and the press:
  * the page once it runs; Waking… while its run says so, whoever woke it; otherwise a refusal in
  * HQ's words, a wake to send, Waking… while the sent one has its time, and that it has not woken
  * yet past it. A refusal and a late wake are tried again by hand.

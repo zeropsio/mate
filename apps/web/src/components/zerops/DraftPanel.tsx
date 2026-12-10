@@ -3,7 +3,7 @@ import type { ChangeTokenFace } from "@t3tools/client-runtime/zerops/work/change
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import { reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { RotateCwIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { RightPanelSurface } from "~/rightPanelStore";
 import { useOpenReview } from "~/zerops/review";
 import { Button } from "~/components/ui/button";
@@ -11,6 +11,7 @@ import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ChangeName, changeTokenWords } from "./ChangeToken";
+import { PreviewWake } from "./mateBrowser/PreviewWake";
 import { useDraftChange } from "./review/reviewReads";
 import { unheldDraftFace, type DraftPaneFace } from "./DraftPanel.logic";
 
@@ -21,11 +22,14 @@ export function DraftPaneView({
   change,
   face,
   onViewAccepted,
+  wake,
 }: {
   /** The work it shows, named by its token (`ChangeName`), never by its Draft's host. */
   readonly change: ChangeTokenFace;
   readonly face: DraftPaneFace;
   readonly onViewAccepted?: (version: number, from: HTMLElement) => void;
+  /** Where its Draft's asleep dev copy stands in for its frame: the Browser's wake (`PreviewWake`). */
+  readonly wake?: ReactNode;
 }) {
   const frame = face.frame;
   const [reload, setReload] = useState(0);
@@ -47,7 +51,9 @@ export function DraftPaneView({
           <RotateCwIcon />
         </Button>
       </PanelBar>
-      {frame !== undefined ? (
+      {wake !== undefined ? (
+        wake
+      ) : frame !== undefined ? (
         <iframe
           key={reload}
           title={heading}
@@ -93,6 +99,8 @@ function LoadedDraft({
   const change = { mateProjectId: pull.mateProjectId, repo: pull.repository, number: pull.number };
   const draft =
     disposition === "open" ? reviewAddresses(addresses, change, { draft: true }).draft : undefined;
+  // Asleep, its copy is woken where its frame would load, as the Browser wakes it.
+  const sleep = draft?.sleep;
   const openReview = useOpenReview();
   // An accepted Draft points to its review's accepted version; no change opens a Preview.
   const acceptedVersion = pull.may?.includes("review") ? pull.acceptedVersion?.number : undefined;
@@ -110,9 +118,16 @@ function LoadedDraft({
       face={{
         frame: draft?.url,
         line: draft === undefined ? line : undefined,
-        reload: draft !== undefined,
+        reload: draft !== undefined && sleep === undefined,
         ...(acceptedVersion === undefined ? {} : { acceptedVersion }),
       }}
+      {...(draft === undefined || sleep === undefined
+        ? {}
+        : {
+            wake: (
+              <PreviewWake address={{ ...draft, sleep }} appId={surface.groupId} key={draft.host} />
+            ),
+          })}
       onViewAccepted={(version, from) => {
         openReview(
           {
