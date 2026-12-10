@@ -1238,7 +1238,7 @@ it("MN563: A Board with no row whose changes' read failed or left changes out sa
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/projectAutomation.logic.ts |         ? down.discord || row.disconnected →         ? down.discord
-it("MN+1: The Board's head names its task sources in one chip: one source by its own name and mark, several by their count and how many are down, in the failed ink while any is: a source HQ marks down or a channel whose organization connection is missing; with none it says Task sources; breaks: a source that takes no tasks reads as working in the head, or the head counts a source it could not read", () => {
+it("MN564: The Board's head names its task sources in one chip: one source by its own name and mark, several by their count and how many are down, in the failed ink while any is: a source HQ marks down or a channel whose organization connection is missing; with none it says Task sources; breaks: a source that takes no tasks reads as working in the head, or the head counts a source it could not read", () => {
   const github: SourceRow = {
     key: "github",
     kind: "github",

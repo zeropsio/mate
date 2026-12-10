@@ -28,7 +28,10 @@ import {
   ProjectAutomationView,
   type PoolMate,
 } from "~/components/zerops/projectAutomation/ProjectAutomation";
-import { TaskSourcesView } from "~/components/zerops/projectAutomation/TaskSourcesPage";
+import {
+  SourcesChipWords,
+  TaskSourcesView,
+} from "~/components/zerops/projectAutomation/TaskSourcesPage";
 import type { SourceControls } from "~/components/zerops/projectAutomation/boardView";
 import { Button } from "~/components/ui/button";
 import { changeRowHolder } from "@t3tools/client-runtime/data/projections/work/boardChanges";
@@ -43,11 +46,7 @@ import {
   mergedGateView,
   type MergedGateState,
 } from "@t3tools/client-runtime/zerops/work/mergedGate";
-import {
-  BoardPageHead,
-  BoardPageView,
-  SourcesChipWords,
-} from "~/components/zerops/projectAutomation/BoardPage";
+import { BoardPageHead, BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { BoardBlockers } from "~/components/zerops/board/BoardBlockers";
 import { AcceptAllDialog } from "~/components/zerops/board/AcceptAllDialog";

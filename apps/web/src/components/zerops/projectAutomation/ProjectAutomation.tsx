@@ -9,7 +9,6 @@
  *
  * An Owner or Admin sets up task sources. Other readers see the GitHub source.
  */
-import type { SettingValue } from "@t3tools/client-runtime/data";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import { NO_MATE_ROWS, rowFace, rowName } from "~/zerops/mateRowFallback";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -54,14 +53,13 @@ import { Loading } from "../../ui/loading";
 import { appReaching } from "../../settings/automationSettings.logic";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
 import { BoardLanes } from "./BoardList";
-import { TaskSourcesView } from "./TaskSourcesPage";
+import { TaskSourcesView, SourcesChipWords } from "./TaskSourcesPage";
 import type { BoardChangesView, BoardView } from "./boardView";
 import {
   connectionMissing,
   sourceRows,
   sourcesChip,
   type SourceKind,
-  type SourcesChip,
 } from "./projectAutomation.logic";
 import { AppChannelView, AppIntakeView, AppSchedulesView, AppWebhooksView } from "./sourceForms";
 import { takeMenu, takeWriteOf } from "./takeMenu.logic";
@@ -176,26 +174,15 @@ function ProjectSources({
   readonly page: SourcesPage;
 }) {
   const { automation } = viewerOffers(useZeropsSession());
-  const intake = useAppIntake(groupId);
+  const reads = useSourceReads(groupId, automation);
   if (!automation) {
-    const { rows, withheld } = sourceRows({
-      intake: intake.read.intake,
-      slack: WITHHELD,
-      discord: WITHHELD,
-      webhooks: WITHHELD,
-      schedules: WITHHELD,
-      slackConnected: undefined,
-      discordConnected: undefined,
-    });
-    if (intake.read.intake === undefined) return <Loading label="Reading task sources" />;
-    return (
-      <TaskSourcesView admin={undefined} onBoard={page.onBoard} sources={{ rows, withheld }} />
-    );
+    if (reads.intake.read.intake === undefined) return <Loading label="Reading task sources" />;
+    return <TaskSourcesView admin={undefined} onBoard={page.onBoard} sources={reads.sources} />;
   }
   return (
     <AdminSources
       groupId={groupId}
-      intake={intake}
+      reads={reads}
       name={name ?? "This project"}
       page={page}
       onGithub={onGithub}
@@ -458,46 +445,23 @@ function useTaskBoard(groupId: string, pool: ReadonlyArray<PoolMate>): BoardView
   };
 }
 
-function AdminSources({
-  groupId,
-  name,
-  onGithub,
-  intake,
-  page,
-}: {
-  readonly page: SourcesPage;
-  readonly groupId: string;
-  readonly name: string;
-  /** The GitHub repositories the project mirrors to, by `owner/name`: where tasks can come from. */
-  readonly onGithub: ReadonlyArray<string> | undefined;
-  readonly intake: ReturnType<typeof useAppIntake>;
-}) {
-  const slack = useAppTaskSource("hqAppSlack", groupId);
-  const discord = useAppTaskSource("hqAppDiscord", groupId);
-  const webhooks = useAppTaskSource("hqAppWebhooks", groupId);
-  const schedules = useAppTaskSource("hqAppSchedules", groupId);
-  const github = useGithubApp();
+/**
+ * Every read of application `groupId`'s task sources, its rows (`sourceRows`) and which of them HQ
+ * marks down: all of them for a reader who runs automation, else the GitHub intake alone.
+ */
+function useSourceReads(groupId: string, automation: boolean) {
+  const intake = useAppIntake(groupId);
+  const app = automation ? groupId : null;
+  const slack = useAppTaskSource("hqAppSlack", app);
+  const discord = useAppTaskSource("hqAppDiscord", app);
+  const webhooks = useAppTaskSource("hqAppWebhooks", app);
+  const schedules = useAppTaskSource("hqAppSchedules", app);
+  const orgSlack = useOrgTaskSource("hqSlack", automation);
+  const orgDiscord = useOrgTaskSource("hqDiscord", automation);
   const orgId = useAccountOrgId();
   const appKey = orgId === null ? null : { orgId, appId: groupId };
   const intakeDown = useProjection(projectIntakeDown, appKey, NO_SOURCE_DOWN);
   const discordDown = useProjection(projectDiscordDown, appKey, NO_SOURCE_DOWN);
-  // The app GitHub tells Mate through about the intake's repository.
-  const reaching = appReaching(
-    github.read.setting.state === "known" ? github.read.setting.held : null,
-    intake.read.answer?.repo,
-  );
-  const githubApp = reaching === undefined ? undefined : appName(reaching);
-  const orgSlack = useOrgTaskSource("hqSlack");
-  const orgDiscord = useOrgTaskSource("hqDiscord");
-  const navigate = useNavigate();
-  const open = page.kind;
-  // Read while the Slack channel's form is open: what its channel is picked from.
-  const slackChannels = useOrgTaskSource(
-    "hqSlackChannels",
-    open === "slack" &&
-      orgSlack.read.setting.state === "known" &&
-      orgSlack.read.setting.held.connected,
-  );
   const connected = {
     slack:
       orgSlack.read.setting.state === "known" ? orgSlack.read.setting.held.connected : undefined,
@@ -508,13 +472,83 @@ function AdminSources({
   };
   const sources = sourceRows({
     intake: intake.read.intake,
-    slack: slack.read.setting,
-    discord: discord.read.setting,
-    webhooks: webhooks.read.setting,
-    schedules: schedules.read.setting,
+    slack: automation ? slack.read.setting : WITHHELD,
+    discord: automation ? discord.read.setting : WITHHELD,
+    webhooks: automation ? webhooks.read.setting : WITHHELD,
+    schedules: automation ? schedules.read.setting : WITHHELD,
     slackConnected: connected.slack,
     discordConnected: connected.discord,
   });
+  return {
+    intake,
+    slack,
+    discord,
+    webhooks,
+    schedules,
+    orgSlack,
+    intakeDown,
+    discordDown,
+    connected,
+    sources,
+  };
+}
+
+/** The Board head's sources segment: its chip (`sourcesChip`) over the same rows the page lists. */
+export function ProjectSourcesChip({ groupId }: { readonly groupId: string }) {
+  const { automation } = viewerOffers(useZeropsSession());
+  const { sources, intakeDown, discordDown } = useSourceReads(groupId, automation);
+  return (
+    <SourcesChipWords
+      chip={sourcesChip(sources.rows, {
+        intake: intakeDown !== null,
+        discord: discordDown !== null,
+      })}
+    />
+  );
+}
+
+function AdminSources({
+  groupId,
+  name,
+  onGithub,
+  reads,
+  page,
+}: {
+  readonly page: SourcesPage;
+  readonly groupId: string;
+  readonly name: string;
+  /** The GitHub repositories the project mirrors to, by `owner/name`: where tasks can come from. */
+  readonly onGithub: ReadonlyArray<string> | undefined;
+  readonly reads: ReturnType<typeof useSourceReads>;
+}) {
+  const {
+    intake,
+    slack,
+    discord,
+    webhooks,
+    schedules,
+    orgSlack,
+    intakeDown,
+    discordDown,
+    connected,
+    sources,
+  } = reads;
+  const github = useGithubApp();
+  // The app GitHub tells Mate through about the intake's repository.
+  const reaching = appReaching(
+    github.read.setting.state === "known" ? github.read.setting.held : null,
+    intake.read.answer?.repo,
+  );
+  const githubApp = reaching === undefined ? undefined : appName(reaching);
+  const navigate = useNavigate();
+  const open = page.kind;
+  // Read while the Slack channel's form is open: what its channel is picked from.
+  const slackChannels = useOrgTaskSource(
+    "hqSlackChannels",
+    open === "slack" &&
+      orgSlack.read.setting.state === "known" &&
+      orgSlack.read.setting.held.connected,
+  );
   const openSettings = () => {
     void navigate({ to: AUTOMATION_SETTINGS });
   };
@@ -606,35 +640,4 @@ export function ProjectAutomationView({
       <BoardLanes board={board} changes={changes} />
     </section>
   );
-}
-
-/**
- * The Board head's sources chip (`sourcesChip`) of application `groupId`: every source a reader
- * who runs automation reads, else the GitHub intake alone, and which of them HQ marks down.
- */
-export function useSourcesChip(groupId: string): SourcesChip | null {
-  const { automation } = viewerOffers(useZeropsSession());
-  const intake = useAppIntake(groupId);
-  const slack = useAppTaskSource("hqAppSlack", automation ? groupId : null);
-  const discord = useAppTaskSource("hqAppDiscord", automation ? groupId : null);
-  const webhooks = useAppTaskSource("hqAppWebhooks", automation ? groupId : null);
-  const schedules = useAppTaskSource("hqAppSchedules", automation ? groupId : null);
-  const orgSlack = useOrgTaskSource("hqSlack", automation);
-  const orgDiscord = useOrgTaskSource("hqDiscord", automation);
-  const orgId = useAccountOrgId();
-  const appKey = orgId === null ? null : { orgId, appId: groupId };
-  const intakeDown = useProjection(projectIntakeDown, appKey, NO_SOURCE_DOWN);
-  const discordDown = useProjection(projectDiscordDown, appKey, NO_SOURCE_DOWN);
-  const connected = (setting: SettingValue<{ readonly connected: boolean }>) =>
-    setting.state === "known" ? setting.held.connected : undefined;
-  const { rows } = sourceRows({
-    intake: intake.read.intake,
-    slack: automation ? slack.read.setting : WITHHELD,
-    discord: automation ? discord.read.setting : WITHHELD,
-    webhooks: automation ? webhooks.read.setting : WITHHELD,
-    schedules: automation ? schedules.read.setting : WITHHELD,
-    slackConnected: connected(orgSlack.read.setting),
-    discordConnected: connected(orgDiscord.read.setting),
-  });
-  return sourcesChip(rows, { intake: intakeDown !== null, discord: discordDown !== null });
 }
