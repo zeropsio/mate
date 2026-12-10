@@ -2203,7 +2203,7 @@ const zcp = {
 
 // witness: apps/server/src/zerops/hqOverview/mateOverviewFeed.ts | ...(sources.command === undefined ? {} : { command: sources.command }), → ...(sources.command === undefined ? {} : {}),
 it.effect(
-  "HL+1: The hello and the first whole overview a Mate wired as on Zerops sends are the recordings HQ decodes, written by this link and feed; breaks: HQ's readers pass on a frame no Mate sends while every real Mate's report is refused",
+  "HL50: The hello and the first whole overview a Mate wired as on Zerops sends are the recordings HQ decodes, written by this link and feed; breaks: HQ's readers pass on a frame no Mate sends while every real Mate's report is refused",
   () =>
     Effect.gen(function* () {
       const feed = yield* mateOverviewFeed({

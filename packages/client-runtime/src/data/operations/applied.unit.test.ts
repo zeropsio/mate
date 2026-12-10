@@ -15,7 +15,7 @@ const DISCONNECT = {
 } as unknown as OperationIntent;
 
 // witness: packages/client-runtime/src/data/operations/applied.ts | else if (outOfSight(read, operation, receipt, orgId)) → else if (!outOfSight(read, operation, receipt, orgId))
-it("OP+1: An accepted write's wait for the HQ deliveries its receipt names ends unconfirmed once HQ's link stops observing, and not before; breaks: a wait whose deliveries can no longer arrive never ends, or one gives up while they still can", async () => {
+it("OP144: An accepted write's wait for the HQ deliveries its receipt names ends unconfirmed once HQ's link stops observing, and not before; breaks: a wait whose deliveries can no longer arrive never ends, or one gives up while they still can", async () => {
   const store = makeAccountStore(AtomRegistry.make());
   store.dispatch({ kind: "operation-recorded", requestId: "r1", intent: DISCONNECT });
   store.dispatch({

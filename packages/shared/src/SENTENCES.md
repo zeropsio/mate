@@ -1,4 +1,4 @@
-next: SH59
+next: SH60
 
 - SH34 — HQ can name an accepted change's running Rebuild without clearing its offered Stop
 - SH36 — A mergeable standing keeps HQ's current notes and does not read the retired rule note as mergeable
@@ -55,4 +55,4 @@ next: SH59
 - SH55 — Take of a task its put named a Mate for is offered only into that Mate, and a task named for nobody into any of the person's own; breaks: a person takes a task put for one Mate onto another of theirs, or a task for any Mate loses Take
 - SH56 — A Reader of an application puts no task on its Board, directly or from a conversation, while a Basic user of one of its projects does; breaks: a Reader is offered a put HQ refuses not_app_developer
 - SH58 — Change standing keeps the repository HQ names on a recheck and on a version checked on a moved main; breaks: the words cannot say whose main moved
-- SH+1 — A bare age is the compact age without its ago: now through its first minute, a future time now too, and nothing for a time it cannot read
+- SH59 — A bare age is the compact age without its ago: now through its first minute, a future time now too, and nothing for a time it cannot read

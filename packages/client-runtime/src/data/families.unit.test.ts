@@ -105,7 +105,7 @@ const builtChange = (number: number, previewBuild: unknown) => ({
 });
 
 // witness: packages/client-runtime/src/data/families/navigationRecord.ts | else unread.push(member); → else return null;
-it("ST+2: A change one of whose sections this build cannot read is kept without that section, which is named unread, and the changes record counts it as not read whole; breaks: one Preview build sent in a newer shape takes its change off the Board, or shows it as never built", () => {
+it("ST93: A change one of whose sections this build cannot read is kept without that section, which is named unread, and the changes record counts it as not read whole; breaks: one Preview build sent in a newer shape takes its change off the Board, or shows it as never built", () => {
   const read = hqAppDetailFamily.hq!.decode(
     [sentChange(1), builtChange(2, newerBuild), sentChange(3)],
     "changes",
@@ -128,7 +128,7 @@ it("ST+2: A change one of whose sections this build cannot read is kept without 
 });
 
 // witness: packages/client-runtime/src/data/families/hqNavigation.ts | ...(read.unreadParts.length === 0 ? {} : { unreadChanges: read.unreadParts }), → ...{},
-it("ST+3: An application's open change in navigation one of whose sections this build cannot read is kept without that section, which is named unread; breaks: one open Draft's Preview build in a newer shape takes its change card and Draft mark away, or reads as never built", () => {
+it("ST94: An application's open change in navigation one of whose sections this build cannot read is kept without that section, which is named unread; breaks: one open Draft's Preview build in a newer shape takes its change card and Draft mark away, or reads as never built", () => {
   const read = hqAppFamily.hq!.decode(
     {
       id: "shop",
@@ -145,7 +145,7 @@ it("ST+3: An application's open change in navigation one of whose sections this 
 });
 
 // witness: packages/client-runtime/src/data/families/hqAppDetail.ts | value: keepUnreadParts(held.value, row.value, row.unreadParts, changeName), → value: row.value,
-it("ST+4: A change's section this build cannot read keeps the one read before it, and stays absent where none was; breaks: a Preview build HQ resends in a newer shape wipes the build the card showed", () => {
+it("ST95: A change's section this build cannot read keeps the one read before it, and stays absent where none was; breaks: a Preview build HQ resends in a newer shape wipes the build the card showed", () => {
   const decode = (previewBuild: unknown) =>
     hqAppDetailFamily.hq!.decode([sentChange(1), builtChange(2, previewBuild)], "changes")!;
   const builds = (value: ReturnType<typeof decode>) =>
@@ -572,7 +572,7 @@ const summaryStates = [
 ];
 
 // witness: packages/client-runtime/src/data/families/hqMate.ts | if (value !== undefined && (value !== null || section === "main")) overview[section] = value; → if (value !== undefined) overview[section] = value;
-it("ST+1: A Mate's summary reads into its menu state, its attention and its health as HQ relays them, whether every section is said live, none is said, or every section is stored while the Mate is away; breaks: the menu, the badge or the strain warning shows a section other than the one HQ relayed", () => {
+it("ST92: A Mate's summary reads into its menu state, its attention and its health as HQ relays them, whether every section is said live, none is said, or every section is stored while the Mate is away; breaks: the menu, the badge or the strain warning shows a section other than the one HQ relayed", () => {
   for (const { state, raw, overview, attention, health } of summaryStates) {
     const read = readSummary(raw);
     expect(read.mate?.presence, state).toEqual(raw.presence);

@@ -20,7 +20,7 @@ const progress = (store: AccountStore) =>
   pressProgress.derive(readsOfState(store.state()), { requestId: "r1", orgId: ORG });
 
 // witness: packages/client-runtime/src/data/projections/project/pressProgress.ts | return UNSURE; → return SENDING;
-it("PJ+1: A press whose answer was lost is unconfirmed, and applied once its receipt says it succeeded and every HQ delivery the receipt names has arrived; breaks: a lost answer reads as still sending, or a press reads applied while its row still shows what it changed", () => {
+it("PJ377: A press whose answer was lost is unconfirmed, and applied once its receipt says it succeeded and every HQ delivery the receipt names has arrived; breaks: a lost answer reads as still sending, or a press reads applied while its row still shows what it changed", () => {
   const store = makeAccountStore(AtomRegistry.make());
   store.dispatch({ kind: "operation-recorded", requestId: "r1", intent: DISCONNECT });
   expect(progress(store)).toEqual({ stage: "sending" });
@@ -55,7 +55,7 @@ it("PJ+1: A press whose answer was lost is unconfirmed, and applied once its rec
 });
 
 // witness: packages/client-runtime/src/data/projections/project/pressProgress.ts | if (outOfSight(read, record, receipt, orgId)) return UNSEEN; → if (committed !== undefined && outOfSight(read, record, receipt, orgId)) return UNSEEN;
-it("PJ+2: A press HQ says succeeded whose receipt names no deliveries reads applied while HQ's link observes and unconfirmed once it stops, so its row never stays working; breaks: a disconnect's row keeps saying working after HQ's link pauses, or a press reads unconfirmed while the link still observes", () => {
+it("PJ378: A press HQ says succeeded whose receipt names no deliveries reads applied while HQ's link observes and unconfirmed once it stops, so its row never stays working; breaks: a disconnect's row keeps saying working after HQ's link pauses, or a press reads unconfirmed while the link still observes", () => {
   const store = makeAccountStore(AtomRegistry.make());
   store.dispatch({ kind: "operation-recorded", requestId: "r1", intent: DISCONNECT });
   store.dispatch({

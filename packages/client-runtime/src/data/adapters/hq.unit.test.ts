@@ -1218,7 +1218,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/families/hqMate.ts | keepUnsaid: keepUnread, → keepUnsaid: (_held, row) => row,
 it.effect(
-  "AD+1: A Mate's summary with one section this build cannot read still moves the Mate's presence, attention and other sections; that section keeps the value read before it, reads unknown where none was, and is logged once; breaks: one section from a newer Mate blanks or freezes that Mate in the menu",
+  "AD147: A Mate's summary with one section this build cannot read still moves the Mate's presence, attention and other sections; that section keeps the value read before it, reads unknown where none was, and is logged once; breaks: one section from a newer Mate blanks or freezes that Mate in the menu",
   () => {
     const warnings: Array<unknown> = [];
     const collector = Logger.make(({ logLevel, message }) => {

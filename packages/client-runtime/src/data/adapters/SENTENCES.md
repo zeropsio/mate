@@ -1,4 +1,4 @@
-next: AD147
+next: AD148
 
 - AD128 — An inventory reread refreshes projects and services once on their open receiver and keeps demanded details live
 - AD129 — A project's membership pushes list a birth and let its owner's deletion end an unopened arrival, even before its first row is read
@@ -20,7 +20,7 @@ next: AD147
 - AD13 — Each application and project of HQ's first navigation delivery to a person who sees placed Mates, as HQ sends it, is held with its place: an application names its projects, a project its application, and HQ is asked for the navigation alone, no Mate's own scope
 - AD139 — A Mate's summary on HQ's navigation, its `mate:` key as HQ sends it, is held as that Mate's state for the menu, its presence and identity as HQ summarised them, with no read of the Mate's own scope
 - AD140 — A Mate's summary naming no main conversation is read as the Mate holding none, never as a section HQ has not said; breaks: the menu row of a Mate nobody asked anything stays empty until its conversation opens
-- AD+1 — A Mate's summary with one section this build cannot read still moves the Mate's presence, attention and other sections; that section keeps the value read before it, reads unknown where none was, and is logged once; breaks: one section from a newer Mate blanks or freezes that Mate in the menu
+- AD147 — A Mate's summary with one section this build cannot read still moves the Mate's presence, attention and other sections; that section keeps the value read before it, reads unknown where none was, and is logged once; breaks: one section from a newer Mate blanks or freezes that Mate in the menu
 - AD15 — A Mate's conversation whose subscription drops resumes from its cursor, keeping what it held
 - AD16 — A reset makes a conversation forget what it held, then take the next snapshot whole
 - AD17 — A snapshot from another sequence space or an older epoch makes a conversation forget what it held first

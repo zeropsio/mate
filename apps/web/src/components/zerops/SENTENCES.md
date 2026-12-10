@@ -1,4 +1,4 @@
-next: MN575
+next: MN576
 
 - MN546 — Production's next release says it didn't go live only where HQ says the last release ended without landing, as the menu's chip reads it; breaks: the place page's Next release says didn't go live, with See why, beside a menu and Overview that say nothing failed, or says ready to release where HQ says the last one failed
 - MN529 — A menu row offers its project's page wherever it stands for its project (a group's head, a project with no Mate, a project's only Mate) and its Mate's settings wherever HQ lists the Mate and the reader may open it, so a project's only Mate offers both; breaks: a project's only Mate's row drops its project's page for its Mate's settings, or a Mate's row offers settings it cannot open
@@ -235,7 +235,7 @@ next: MN575
 - MN299 — The Board's open lanes hold only the open changes HQ's Work lists, so a Draft another Draft holds stands in none, also one with an accepted version of its own and newer work on it, and merged chat work joins existing ended lanes by its recorded release position; breaks: a combined Draft reads In progress · Building on its own while its holder says it is part of it, or a chat change disappears after merge
 - MN574 — A change dropped from chat stands in Stopped by when it was dropped, among the tasks that stopped, saying it was dropped, while a dropped change a task on the Board carries is that task's one row; breaks: a change dropped from chat vanishes from the Board once dropped, or a task's dropped change stands beside its task as a second row
 - MN492 — Until the Board's tasks, its changes with their Work and HQ's word on its releases have all answered, no lane holds a row or a count: while the tasks read there is no lane at all, and once they are in each lane stands with its heading and as many placeholders as it would show from what is in hand; breaks: a reloaded Board says In progress 4, Merged 3, Live 16 for seconds, then jumps to other lanes and counts
-- MN+1 — How the Board stands, over each state of its tasks' read, its changes' read and HQ's word on its releases: lanes, their counts and placeholders, and what a Board with no lane says, as before its changes and releases shared one read; breaks: a Board whose changes or releases still read draws rows it takes back, or says it holds nothing
+- MN575 — How the Board stands, over each state of its tasks' read, its changes' read and HQ's word on its releases: lanes, their counts and placeholders, and what a Board with no lane says, as before its changes and releases shared one read; breaks: a Board whose changes or releases still read draws rows it takes back, or says it holds nothing
 - MN304 — Each ladder address names its place and the version that runs there
 - MN306 — The result box names HQ's merge recipient when Ask is offered and opens Review for the same change.
 - MN307 — The result names your setting from matching detail and keeps navigation's press while it reads.

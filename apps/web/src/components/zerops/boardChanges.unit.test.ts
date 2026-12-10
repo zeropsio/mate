@@ -799,7 +799,7 @@ it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const known = read.state !== "reading" && changeRead?.state !== "reading"; → const known = read.state !== "reading";
-it("MN+1: How the Board stands, over each state of its tasks' read, its changes' read and HQ's word on its releases: lanes, their counts and placeholders, and what a Board with no lane says, as before its changes and releases shared one read; breaks: a Board whose changes or releases still read draws rows it takes back, or says it holds nothing", () => {
+it("MN575: How the Board stands, over each state of its tasks' read, its changes' read and HQ's word on its releases: lanes, their counts and placeholders, and what a Board with no lane says, as before its changes and releases shared one read; breaks: a Board whose changes or releases still read draws rows it takes back, or says it holds nothing", () => {
   const sections = read(literals.legend);
   const mergedAt = "2026-12-01T10:00:00Z";
   const tasks = ["a", "b", "c"].map(
@@ -810,6 +810,7 @@ it("MN+1: How the Board stands, over each state of its tasks' read, its changes'
         state: "done",
         endedAt: mergedAt,
         change: null,
+        ...hqFiled(id, id, "done"),
       }) as const,
   );
   const reads: Record<string, BoardView["read"]> = {

@@ -6,7 +6,7 @@ import { kitExecutors } from "~/design/mount";
 import { accountOperations } from "~/zerops/accountOperations";
 
 // witness: apps/web/src/zerops/accountOperations.ts | pressAttemptFor(held, → pressAttemptFor(null,
-it("CDS+1: A press repeated after its answer was lost goes under the same request id and asks HQ again, and a press after HQ answered goes under a new one; breaks: a second press starts a second operation, or a press after an answer reuses the finished request", async () => {
+it("CDS17: A press repeated after its answer was lost goes under the same request id and asks HQ again, and a press after HQ answered goes under a new one; breaks: a second press starts a second operation, or a press after an answer reuses the finished request", async () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const sent: string[] = [];
@@ -48,7 +48,7 @@ it("CDS+1: A press repeated after its answer was lost goes under the same reques
 });
 
 // witness: apps/web/src/zerops/accountOperations.ts | stage === "unknown" || → stage === "done" ||
-it("CDS+2: A press whose request id a screen read first goes under that id, and presses on two repositories of one application hold an id each; breaks: a repository's row follows a request that was never sent, or a press on one repository asks about another's", async () => {
+it("CDS18: A press whose request id a screen read first goes under that id, and presses on two repositories of one application hold an id each; breaks: a repository's row follows a request that was never sent, or a press on one repository asks about another's", async () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const sent: string[] = [];

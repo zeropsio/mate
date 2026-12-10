@@ -1,4 +1,4 @@
-next: HL50
+next: HL51
 
 - HL29 — A relink sends only the up values HQ's acked does not hold of this run: one it holds at the last version goes in no frame, one it holds at another goes again, and the overview changed meanwhile goes as its sections; breaks: every relink sends HQ the whole Mate, or HQ misses a value it never stored
 - HL30 — After the server restarts with a new run every up value goes whole from version 1, whatever HQ holds of another run; breaks: a restarted Mate leaves HQ on the values of the run before
@@ -45,4 +45,4 @@ next: HL50
 - HL46 — A ticket HQ sends after an Observe credential is acknowledged while that credential is still being written, and the credential's own acknowledgement still waits for its write; breaks: a new Mate's first ticket waits on the credential's file write while its owner watches it come up
 - HL47 — A wake HQ delivers is named in state.json with the change it wakes and then acknowledged, while one the file could not name is not acknowledged; breaks: a person opens an asleep preview and it never wakes, while HQ takes the wake as told
 - HL48 — state.json carries its wake list from its first write, empty before any wake, and names each wake HQ delivered with its change, the latest last and a delivery once; breaks: zcp never puts a preview to sleep on a Mate that relays wakes, or works one wake twice
-- HL+1 — The hello and the first whole overview a Mate wired as on Zerops sends are the recordings HQ decodes, written by this link and feed; breaks: HQ's readers pass on a frame no Mate sends while every real Mate's report is refused
+- HL50 — The hello and the first whole overview a Mate wired as on Zerops sends are the recordings HQ decodes, written by this link and feed; breaks: HQ's readers pass on a frame no Mate sends while every real Mate's report is refused

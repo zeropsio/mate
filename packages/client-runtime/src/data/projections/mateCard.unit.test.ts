@@ -104,7 +104,7 @@ const verbOf = (facts: Partial<ChipFacts>) =>
   mateCardState(cardOf({}), mateStateChip({ ...calm, ...facts }).canWork).fix?.verb;
 
 // witness: packages/client-runtime/src/data/projections/mate/mateCard.ts | "out-of-credit": "topUp", → "out-of-credit": "restart",
-it("PJ+1: A Mate's card offers the fix its state names: Start for a stopped Mate, Sign in for one signed out or with no agent signed in, Top up for work stopped out of credit, Restart for other stopped work, a failed update, a failed restart or no answer, and none where no press fixes it; breaks: a Mate out of credit is offered Restart, or a state loses its fix when its words change", () => {
+it("PJ375: A Mate's card offers the fix its state names: Start for a stopped Mate, Sign in for one signed out or with no agent signed in, Top up for work stopped out of credit, Restart for other stopped work, a failed update, a failed restart or no answer, and none where no press fixes it; breaks: a Mate out of credit is offered Restart, or a state loses its fix when its words change", () => {
   const table: ReadonlyArray<readonly [Partial<ChipFacts>, string | undefined]> = [
     [{ stop: "stopped" }, "start"],
     [

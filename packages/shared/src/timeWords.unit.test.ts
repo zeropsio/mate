@@ -40,7 +40,7 @@ it("SH49: A sentence age switches from days to weeks at two full weeks", () => {
 });
 
 // witness: packages/shared/src/timeWords.ts | if (options.style === "bare") return parts.suffix === null ? "now" : parts.value; → if (options.style === "bare") return parts.suffix === null ? "just now" : parts.value;
-it("SH+1: A bare age is the compact age without its ago: now through its first minute, a future time now too, and nothing for a time it cannot read", () => {
+it("SH59: A bare age is the compact age without its ago: now through its first minute, a future time now too, and nothing for a time it cannot read", () => {
   const bare = (at: string | null) => agoWords(at, now, { style: "bare" });
   expect(
     [
