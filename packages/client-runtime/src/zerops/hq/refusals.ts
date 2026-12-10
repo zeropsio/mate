@@ -491,7 +491,6 @@ const isRemoteRefusal = Schema.is(HqRemoteRefusalReason);
 const isGitEnvironmentRefusal = Schema.is(HqGitEnvironmentRefusalReason);
 const isGitRequestRefusal = Schema.is(HqGitRequestRefusalReason);
 
-/** What HQ's refusal says to the person: its reason in words, else named by its reason or code. */
 /**
  * The one sentence for an answer HQ gave in a shape this Mate does not decode: a version mismatch
  * about `what` ("the Slack app"), and either side may be the older one.
@@ -513,22 +512,23 @@ export const couldntRead = (what: string, reason?: string | null): string => {
   return `Couldn't read ${what}. ${why}`;
 };
 
-export function hqRefusalWords(refusal: {
+/**
+ * The words this build has for HQ's refusal; undefined where the refusal is new to it. Every code and
+ * reason of the HQ this build pins has words here, save those its unit's list of unworded pairs still holds.
+ */
+export function knownRefusalWords(refusal: {
   readonly code: string;
   readonly reason: string | undefined;
   readonly remote?: HqRemoteRefusal;
   readonly gitSetup?: boolean;
   /** Zerops' answer, where HQ carried one (`zerops_refused`). */
   readonly zerops?: HqZeropsAnswer | undefined;
-}): string {
+}): string | undefined {
   const { reason } = refusal;
   if (refusal.zerops !== undefined)
     return zeropsRefusedWords(reason ?? refusal.code, refusal.zerops.words);
-  if (refusal.code === "remote_refused") {
-    return isRemoteRefusal(reason)
-      ? remoteRefusalWords(refusal.remote ?? { reason })
-      : "Mate could not change this repository connection. Review its settings and try again.";
-  }
+  if (refusal.code === "remote_refused")
+    return isRemoteRefusal(reason) ? remoteRefusalWords(refusal.remote ?? { reason }) : undefined;
   if (isGitRequestRefusal(reason)) return GIT_REQUEST_WORDS[reason];
   if (
     refusal.gitSetup &&
@@ -547,9 +547,18 @@ export function hqRefusalWords(refusal: {
     if (words !== undefined) return words;
     if (isAutomationRefusal(reason)) return AUTOMATION_WORDS[reason];
   }
+  return undefined;
+}
+
+/** What HQ's refusal says to the person: its words, else what failed, named by its reason or code. */
+export function hqRefusalWords(refusal: Parameters<typeof knownRefusalWords>[0]): string {
+  const words = knownRefusalWords(refusal);
+  if (words !== undefined) return words;
+  if (refusal.code === "remote_refused")
+    return "Mate could not change this repository connection. Review its settings and try again.";
   if (refusal.gitSetup)
     return "Mate could not complete Git setup. Review the settings and try again.";
-  return `HQ refused this (${reason ?? refusal.code}).`;
+  return `HQ refused this (${refusal.reason ?? refusal.code}).`;
 }
 
 /**

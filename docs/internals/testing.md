@@ -83,6 +83,11 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   holds them: `vp test run src/zerops/hqLink/hqLink.unit.test.ts -u` in `apps/server` writes them again after a
   change of either frame, and any other run is red while a frame differs. `zeropsio/mate-hq` copies them byte for
   byte at the z3 commit it pins and decodes them in its own T1.
+- `refusals.json` is mate-hq's closed set of refusals, read from its code. The zerops unit's case
+  holds every pinned code and reason to words in `hq/refusals.ts` (`knownRefusalWords`), save the
+  pairs `refusalWords.unworded.json` beside it lists. That list only shrinks: a pair given words, or
+  one HQ no longer sends, leaves it in the same change, and a pin that brings a new reason gives it
+  words in the same change.
 - Address units share `packages/client-runtime/src/zerops/__fixtures__/addressFacts.ts`. It keeps
   dated, anonymised reads of the Draft #10 supervisor, a classic dev service with two public ports,
   a pooled Draft, a Preview stage pair, and deployed Stage and Production services. It decodes the
