@@ -31,6 +31,7 @@
     "test",
     "scripts/build-design-harness.ts",
     "scripts/designHarnessPass.ts",
+    "scripts/reactCompilerCache.ts",
     "scripts/warm-dep-cache.ts",
     "../../scripts/lib/public-config.ts",
     "../../scripts/lib/check-reporter.ts",

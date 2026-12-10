@@ -65,8 +65,11 @@ How mate reaches users. Each step names the file that owns its detail.
   (`zeropsio/mate-hq:docs/operations/mate-command.md`, “Read every Mate's versions”).
 - **Web build cache.** The static web setups install pnpm in the Zerops base layer and preserve its
   store and workspace dependency directories across builds. The frozen install checks the current
-  lockfile on every build. After a cache configuration change, use the second successful build's
-  Zerops log to check restoration, pnpm's install result and the app's `React Compiler took` line.
+  lockfile on every build. They keep the React Compiler's output per file too (`build/react-compiler`,
+  `MATE_REACT_COMPILER_CACHE`), keyed by the file's id and code, `vite.config.ts` and the compiling
+  packages' installs: a pass compiles only what changed, and the harness pass reuses the app pass's
+  output. After a cache configuration change, use the second successful build's Zerops log to check
+  restoration, pnpm's install result and the app's `React Compiler cache: N kept, M compiled` line.
 - **Staging web.** `zerops.yml`'s `staging` setup builds a test target's web against that target's
   HQ. Set the web service's `MATE_HQ_URL` (`VITE_HQ_ORIGIN`) to that HQ's URL. Mates born from it
   pin `T3CODE_ZEROPS_HQ_ORIGIN` to that HQ. The web runs at the service's `zeropsSubdomain`. Deploy it

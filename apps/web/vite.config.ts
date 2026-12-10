@@ -23,6 +23,7 @@ import {
 } from "vite-plus";
 import pkg from "./package.json" with { type: "json" };
 import { buildHasRoom, DESIGN_HARNESS_PASS } from "./scripts/designHarnessPass.ts";
+import { cacheReactCompiler } from "./scripts/reactCompilerCache.ts";
 
 import { normalizeBasePath } from "@t3tools/shared/basePath";
 import { DEV_PROXIED_PATH_PREFIXES } from "@t3tools/shared/devProxy";
@@ -767,6 +768,16 @@ export default defineConfig(({ command, mode }) => {
       ? { include: /\/src\/zerops\/mutedMates\.ts$/u, presets: [compilerPreset.preset] }
       : { presets: [compilerPreset] }),
   });
+  const compilerCacheDirectory = process.env.MATE_REACT_COMPILER_CACHE?.trim();
+  const compilerCache =
+    command === "build" && compilerCacheDirectory
+      ? cacheReactCompiler(
+          compiler,
+          NodePath.resolve(import.meta.dirname, "../..", compilerCacheDirectory),
+          NodePath.join(import.meta.dirname, "vite.config.ts"),
+        )
+      : undefined;
+  const compiling = compilerCache?.compiler ?? compiler;
   return {
     base,
     assetsInclude: ["**/*.wasm"],
@@ -796,7 +807,8 @@ export default defineConfig(({ command, mode }) => {
       tanstackRouter({ autoCodeSplitting: true, enableRouteGeneration: !designHarnessPass }),
       ...(bundledDev ? [bundledDevRefreshGlobalsPlugin()] : []),
       react(),
-      command === "build" && !harnessBuild ? reportReactCompilerTime(compiler) : compiler,
+      command === "build" && !harnessBuild ? reportReactCompilerTime(compiling) : compiling,
+      ...(compilerCache ? [compilerCache.plugin] : []),
       tailwindcss(),
     ],
     optimizeDeps: {

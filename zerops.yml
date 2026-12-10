@@ -22,6 +22,8 @@ zerops:
         - &web-harness 'pnpm_config_verify_deps_before_run=false "$HOME/.local/bin/pnpm" --filter @t3tools/web build:harness'
       cache:
         - build/pnpm-store
+        # The React Compiler's output per file (`MATE_REACT_COMPILER_CACHE` below).
+        - build/react-compiler
         - node_modules
         - apps/*/node_modules
         - packages/*/node_modules
@@ -36,6 +38,9 @@ zerops:
         # the web build peaks near 4.5 GB, and both passes in one process near 7 GB, which got
         # builds killed (exit 137): no worker pool and no harness pass beside the app's build.
         MATE_BUILD_WORKERS: "0"
+        # Each pass compiles only the files whose compiled output the cache lacks
+        # (`apps/web/scripts/reactCompilerCache.ts`): about 95 s of each pass otherwise.
+        MATE_REACT_COMPILER_CACHE: build/react-compiler
     run:
       base: alpine/static@1.0
       routing:
