@@ -6,6 +6,7 @@ import type { ComponentProps, ReactElement, ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { ChartAxis } from "~/components/ui/chart";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
 import { MoneyFigure, MoneyRow } from "~/components/ui/money";
@@ -314,7 +315,10 @@ function SpendCard({ spend }: { readonly spend: Exclude<OverviewSpend, { kind: "
         <MoneyFigure usd={series.totalUsd} />
         <Text variant="meta">last 30 days</Text>
       </div>
-      <SpendBars geometry={SPEND_BARS} series={series} />
+      <div className="grid gap-1.5">
+        <SpendBars geometry={SPEND_BARS} series={series} />
+        <ChartAxis labels={["30 days ago", "Today"]} />
+      </div>
       <dl className="m-0 grid grid-cols-3 gap-x-4">
         {(
           [

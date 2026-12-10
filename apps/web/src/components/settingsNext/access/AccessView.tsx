@@ -226,22 +226,40 @@ function AccessRequests({
   );
 }
 
+/** Up to this many people, every role stands open, so their names read without a press. */
+const ROLES_OPEN_UP_TO = 8;
+
 function Roles({ roles }: { readonly roles: People["roles"] }) {
-  const [opened, setOpened] = useState<People["roles"][number]["role"] | null>(null);
+  type Role = People["roles"][number]["role"];
+  const [opened, setOpened] = useState<ReadonlySet<Role>>(() =>
+    roles.reduce((sum, { people }) => sum + people.length, 0) <= ROLES_OPEN_UP_TO
+      ? new Set(roles.map(({ role }) => role))
+      : new Set(),
+  );
   return (
     <Card render={<ul role="list" />} size="rows">
       {roles.map(({ role, title, line, people }) => (
         <Collapsible
           key={role}
-          onOpenChange={(open) => setOpened(open ? role : null)}
-          open={opened === role}
+          onOpenChange={(open) =>
+            setOpened((was) => {
+              const next = new Set(was);
+              if (open) next.add(role);
+              else next.delete(role);
+              return next;
+            })
+          }
+          open={opened.has(role)}
           render={<li />}
         >
           <Row
             line={line}
             meta={
               <span className="flex items-center gap-2">
-                <PersonAvatarStack people={people} shown={4} />
+                {/* Open, the role's names stand below, so its faces step aside. */}
+                <span className="group-aria-expanded:hidden">
+                  <PersonAvatarStack people={people} shown={4} />
+                </span>
                 <DisclosureMark />
               </span>
             }
