@@ -21,9 +21,10 @@ zerops:
         # (`MATE_BUILD_WORKERS` below); it does nothing in a setup that builds no harness beside.
         - &web-harness 'pnpm_config_verify_deps_before_run=false "$HOME/.local/bin/pnpm" --filter @t3tools/web build:harness'
       cache:
-        - build/pnpm-store
-        # The React Compiler's output per file (`MATE_REACT_COMPILER_CACHE` below).
-        - build/react-compiler
+        # The pnpm store and the React Compiler's output per file (`MATE_REACT_COMPILER_CACHE`
+        # below), cached as one folder: Zerops restores a cached folder's parent so the build
+        # cannot write into it, so a second folder inside a cached `build/` fails its mkdir.
+        - build
         - node_modules
         - apps/*/node_modules
         - packages/*/node_modules
