@@ -17,7 +17,7 @@ import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
-import { workReference, type MateComing } from "@t3tools/client-runtime/data";
+import type { MateComing } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { CircleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -110,7 +110,7 @@ export function OverviewCardMate({
   readonly spent?: string | undefined;
 }) {
   const projectId = candidate.project.id;
-  const waits = useMateNeedsYou(projectId);
+  const { items: waits, changes: reviews } = useMateNeedsYou(projectId);
   const changeAsks = workAsksOf(waits);
   // What its row in the menu reads (`useProjectMateActivity`): HQ's word, or its socket's.
   const activity: ZeropsAgentActivity | undefined = useProjectMateActivity(projectId);
@@ -136,9 +136,7 @@ export function OverviewCardMate({
     clock: (at: string) => formatShortTimestamp(at, timestampFormat),
   };
   const standingRows = overviewStandingRows(flow?.changeStandings, projectId, reader);
-  const inReview = [...changeAsks.keys()].filter(
-    (key) => workReference(key).change !== null,
-  ).length;
+  const inReview = reviews.length;
   // Its face, its line and its time as its menu row says them (`useMateFaceLine`): the same words
   // in both places. The card says its unsent draft's words itself.
   const { view, face, known, badge, deleting, askLine, second, time, answered } = useMateFaceLine({

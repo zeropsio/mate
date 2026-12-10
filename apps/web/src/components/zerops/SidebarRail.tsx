@@ -162,7 +162,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
         candidate,
         activity,
         coming,
-        reviewWaits: waited?.kind === "change",
+        reviewWaits: (needsByMate[id]?.changes.length ?? 0) > 0,
       });
       const held =
         waited?.mate.text ?? (comingWaitsOnMaker(coming) ? WAITS_ON_MAKER_LINE.words : undefined);

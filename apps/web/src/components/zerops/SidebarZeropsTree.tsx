@@ -563,6 +563,9 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const person = useHqPersonNames(accountOrgId ?? undefined);
   const { items: needsItems } = useNeedsYou();
   const needsByMate = useNeedsYouByMate();
+  // A Mate's changes that wait on the reader's review (`needsYou.byMate`'s `changes`).
+  const inReview = (item: { readonly project: { readonly id: string } }) =>
+    needsByMate[item.project.id]?.changes.length ?? 0;
   const needsByApp = useMemo(() => {
     const apps = new Map<string, Array<Extract<NeedsYouItem, { appId: string }>>>();
     for (const item of needsItems) {
@@ -1114,11 +1117,10 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     readonly groupName: string | undefined;
     readonly mateEntries: ReadonlyArray<Entry<T>>;
     readonly changeItems: ReadonlyArray<MenuStandingItem>;
-    readonly changeCounts: ReadonlyMap<string, number>;
     /** Its production and stages, each as the chip and its menu say it. */
     readonly stops: ReadonlyArray<JumpStop>;
   }) => {
-    const { id, group, groupName, mateEntries, changeItems, changeCounts } = input;
+    const { id, group, groupName, mateEntries, changeItems } = input;
     if (group !== undefined) {
       jumpProjects.push({ groupId: id, name: group.name, mates: mateEntries.length });
     }
@@ -1129,7 +1131,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       const faceAsk = {
         candidate: item,
         coming: getComing?.(item),
-        reviewWaits: (changeCounts.get(item.project.id) ?? 0) > 0,
+        reviewWaits: inReview(item) > 0,
       };
       jumpMates.push(
         jumpMateOf({
@@ -1328,10 +1330,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       const projectId = wait === undefined ? change.mateProjectId : wait.projectId;
       return projectId == null || !allMateIds.has(projectId) || shownMates.has(projectId);
     });
-    const changeCounts = new Map<string, number>();
-    for (const { projectId } of changeWaits.values()) {
-      if (projectId !== null) changeCounts.set(projectId, (changeCounts.get(projectId) ?? 0) + 1);
-    }
     const changeItems = changes.flatMap((change) => {
       const wait = changeWaits.get(changeWorkKey(change.number));
       const projectId = wait === undefined ? change.mateProjectId : wait.projectId;
@@ -1351,7 +1349,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       });
       return item === undefined ? [] : [item];
     });
-    const inReview = (item: T) => changeCounts.get(item.project.id) ?? 0;
     const reviewWaits = (item: T) => inReview(item) > 0;
     indexSection({
       id,
@@ -1359,7 +1356,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       groupName,
       mateEntries,
       changeItems,
-      changeCounts,
       stops: jumpStopsHere,
     });
     const dragOf =
