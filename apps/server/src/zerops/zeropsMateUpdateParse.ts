@@ -50,11 +50,14 @@ export const zcpPreviewsProtocol = (status: MateStatusResult | undefined): numbe
 
 /**
  * The changes protocol zcp's capabilities allow (spec-mate §2.8e, "Who reads a change across
- * repositories"): it names a change by its application's number alone and reads its repositories
- * (`change-repos`); none otherwise.
+ * repositories"): 2 while it also reads a change's repositories (`change-repos`), 1 while it only
+ * names a change by its application's number alone (`change-numbers`); none otherwise.
  */
-export const zcpChangesProtocol = (status: MateStatusResult | undefined): number | undefined =>
-  status?.capabilities?.includes("change-repos") === true ? MATE_CHANGES_PROTOCOL : undefined;
+export const zcpChangesProtocol = (status: MateStatusResult | undefined): number | undefined => {
+  const capabilities = status?.capabilities ?? [];
+  if (capabilities.includes("change-repos")) return MATE_CHANGES_PROTOCOL.repos;
+  return capabilities.includes("change-numbers") ? MATE_CHANGES_PROTOCOL.numbers : undefined;
+};
 
 const RawMateStatusResult = Schema.Struct({
   installed: Schema.String,

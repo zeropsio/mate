@@ -271,9 +271,9 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | status?.capabilities?.includes("change-repos") === true ? MATE_CHANGES_PROTOCOL : undefined; → status?.capabilities?.includes("previews") === true ? MATE_CHANGES_PROTOCOL : undefined;
+// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | return capabilities.includes("change-numbers") ? MATE_CHANGES_PROTOCOL.numbers : undefined; → return undefined;
 it.effect(
-  "HO50: The overview says the Mate reads a change across repositories at protocol 2 while its zcp lists change-repos, and nothing of it while its zcp does not; breaks: HQ refuses every change write of an updated Mate as mate_needs_update, or serves several-repository changes to a zcp that reads one",
+  "HO50: The overview says the Mate reads changes at protocol 2 while its zcp lists change-repos, at protocol 1 while it lists only change-numbers, and nothing of it while it lists neither; breaks: HQ refuses every change write of a Mate whose zcp has not updated as mate_needs_update, or lets a zcp that reads one repository join a second",
   () =>
     Effect.gen(function* () {
       const capabilities = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -308,7 +308,7 @@ it.effect(
         repos: yield* said(["previews", "change-repos"]),
         numbersOnly: yield* said(["previews", "change-numbers"]),
         none: yield* said(["previews", "previews-wake"]),
-      }).toStrictEqual({ repos: { protocol: 2 }, numbersOnly: undefined, none: undefined });
+      }).toStrictEqual({ repos: { protocol: 2 }, numbersOnly: { protocol: 1 }, none: undefined });
     }).pipe(Effect.scoped),
 );
 
