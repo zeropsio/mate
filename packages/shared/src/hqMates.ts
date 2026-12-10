@@ -37,7 +37,10 @@ export const MateSummaryIdentity = Schema.Struct({
   runsWithoutSignIn: OverviewIdentity.fields.runsWithoutSignIn,
   signIn: OverviewIdentity.fields.signIn,
   board: OverviewIdentity.fields.board,
-  /** The previews it builds, by protocol: from `MATE_PREVIEWS_PROTOCOL.wake` it wakes asleep ones. */
+  /**
+   * The previews it builds, by protocol: from `MATE_PREVIEWS_PROTOCOL.wake` it wakes asleep ones,
+   * from `pools` asleep dev copies too.
+   */
   previews: OverviewIdentity.fields.previews,
 });
 export type MateSummaryIdentity = typeof MateSummaryIdentity.Type;

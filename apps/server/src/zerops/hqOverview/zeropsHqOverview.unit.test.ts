@@ -311,6 +311,23 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
+// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | return MATE_PREVIEWS_PROTOCOL.pools; → return MATE_PREVIEWS_PROTOCOL.wake;
+it("HO+2: The overview says the Mate builds previews at protocol 3 while its zcp lists previews, previews-wake and pools-sleep, and at protocol 1 while it lists previews and pools-sleep without previews-wake; breaks: HQ refuses every wake of a Draft's asleep dev copy, or a person is offered a wake of previews no zcp wakes", () => {
+  const protocolOf = (capabilities: ReadonlyArray<string>) =>
+    zcpPreviewsProtocol({
+      installed: "1.0.0",
+      latest: "1.0.0",
+      contract: 2,
+      updateAvailable: false,
+      checkedAt: "2026-12-10T10:00:00Z",
+      capabilities,
+    });
+  expect({
+    pools: protocolOf(["previews", "previews-wake", "pools-sleep"]),
+    noWake: protocolOf(["previews", "pools-sleep"]),
+  }).toStrictEqual({ pools: 3, noWake: 1 });
+});
+
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | ({ role, count }) → ({ role, count: 1 })
 it("HO39: HQ is told how many connections are open in the Mate by the role each holds and how many entries the Mate itself refused by code with the last one's time, eight rows of each at most, and never who; breaks: HQ's operator cannot see that people are in a Mate or that it turns them away, or a person's id leaves the Mate in a report", () => {
   const cases = [

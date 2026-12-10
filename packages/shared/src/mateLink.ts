@@ -105,9 +105,11 @@ export type UpValueKind = "summary" | "operator" | "health" | "attention" | "inv
 /**
  * The protocols of the previews a Mate builds (`OverviewIdentity.previews`): from `build` its zcp
  * builds them; from `wake` it also relays HQ's `wake`, and its zcp puts unused previews to sleep and
- * wakes them on it (zcp `docs/spec-mate.md` §2.8e).
+ * wakes them on it (zcp `docs/spec-mate.md` §2.8e); from `pools` its zcp also puts unused dev pools
+ * to sleep, waking a Draft's dev copies on a wake of its change, and the Mate says in its state
+ * file whether a turn runs (§2.8f).
  */
-export const MATE_PREVIEWS_PROTOCOL = { build: 1, wake: 2 } as const;
+export const MATE_PREVIEWS_PROTOCOL = { build: 1, wake: 2, pools: 3 } as const;
 /**
  * That the Mate's server and its zcp name a change by its application's number alone (zcp lists
  * `change-numbers`): HQ serves its change routes, builds and wakes its previews only then.
@@ -182,8 +184,9 @@ export const OverviewIdentity = Schema.Struct({
   /**
    * That it builds previews (`MATE_PREVIEWS_PROTOCOL`): its zcp lists the `previews` capability,
    * and it relays `runs` and writes HQ's `change-ended` and `preview-closed` where zcp reads them;
-   * at `wake` its zcp also lists `previews-wake` and it writes HQ's `wake` there too. Absent: HQ
-   * queues it no Preview build.
+   * at `wake` its zcp also lists `previews-wake` and it writes HQ's `wake` there too; at `pools` its
+   * zcp also lists `pools-sleep` and it writes whether a turn runs there. Absent: HQ queues it no
+   * Preview build.
    */
   previews: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
   /**
