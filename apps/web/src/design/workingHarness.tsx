@@ -24,11 +24,7 @@ import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRunt
 
 import { ConversationWorking } from "~/components/chat/ConversationWorking";
 import type { ConversationSpeaker } from "~/components/chat/ConversationRows";
-import {
-  activityCounts,
-  splitBatchDeploy,
-  type OutcomeModel,
-} from "~/components/chat/conversation.logic";
+import { splitBatchDeploy, type OutcomeModel } from "~/components/chat/conversation.logic";
 import type { DockModel } from "~/components/chat/conversationDock.logic";
 import type { TurnHeaderActivity } from "~/components/chat/liveCalls.logic";
 import type {
@@ -1172,27 +1168,10 @@ const GUESTBOOK_RESULT: OutcomeModel = {
 // What its calls came to: the worked line's effort, never a row.
 const REPORT_WITH_ACTIVITY: OutcomeModel = {
   ...REPORT,
-  activity: activityCounts(
-    [
-      {
-        id: "c1",
-        createdAt: ago(90),
-        label: "Ran command",
-        tone: "tool",
-        command: "npm run build",
-      },
-      { id: "c2", createdAt: ago(60), label: "Ran command", tone: "tool", command: "npm test" },
-    ],
-    [
-      {
-        id: "s1",
-        createdAt: ago(80),
-        label: "Review the change",
-        tone: "tool",
-        agentSpawn: { workflowId: null, agentTaskIds: ["h1", "h2", "h3"] },
-      },
-    ],
-  ),
+  activity: [
+    { kind: "command", count: 2 },
+    { kind: "helpers", count: 3 },
+  ],
 };
 
 function Harness() {

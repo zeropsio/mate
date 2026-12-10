@@ -35,7 +35,6 @@ import {
   isGitPushOnly,
   isReadOperationKind,
   standupStepRole,
-  workflowActionWords,
   type ZeropsOperation,
   type ZeropsOperationPullRequest,
   type ZeropsStandupStop,
@@ -59,7 +58,7 @@ import {
   isUsageLimitResumePrompt,
 } from "@t3tools/shared/userAsk";
 import { versionNameLabel } from "@t3tools/client-runtime/zerops/versionName";
-import { lookedAt, namedToolCall } from "~/zerops/runSteps/toolCalls";
+import { lookedAt } from "~/zerops/runSteps/toolCalls";
 
 export type MessageEntry = Extract<TimelineEntry, { kind: "message" }>;
 type ChangeNoticeEntry = Extract<TimelineEntry, { kind: "change-notice" }>;
@@ -1098,51 +1097,6 @@ export const ACTIVITY_ORDER: ReadonlyArray<ActivityKind> = [
   "helpers",
 ];
 
-/** A call a runtime names only in its detail, by what it did. */
-const NAMED_CALL_ACTION: Readonly<Record<string, ActivityAction>> = {
-  Read: "read",
-  Edit: "edit",
-  MultiEdit: "edit",
-  Write: "edit",
-  NotebookEdit: "edit",
-  Bash: "command",
-  Grep: "code-search",
-  Glob: "code-search",
-  WebSearch: "search",
-  // A fetch reads one page it was given: never a search (Milo's stress run, "1 web search").
-  WebFetch: "fetch",
-};
-
-function activityAction(entry: WorkLogEntry): ActivityAction {
-  // A picture it looked at, however it read it: its row reads "Looked at a picture".
-  if (entry.itemType === "image_view" || entry.viewedImagePath !== undefined) return "look";
-  // A name the effort has a word for says what the call did; any other
-  // falls to what the call is, as its step reads it (`stepKind`).
-  const named = namedToolCall(entry);
-  const action = named === null ? undefined : NAMED_CALL_ACTION[named];
-  if (action !== undefined) return action;
-  if (
-    entry.requestKind === "file-read" ||
-    (entry.itemType === "dynamic_tool_call" && entry.toolTitle === "Read File")
-  ) {
-    return "read";
-  }
-  if (
-    entry.requestKind === "file-change" ||
-    entry.itemType === "file_change" ||
-    (entry.changedFiles?.length ?? 0) > 0
-  ) {
-    return "edit";
-  }
-  if (entry.requestKind === "command" || entry.itemType === "command_execution" || entry.command) {
-    return "command";
-  }
-  if (entry.itemType === "web_search") {
-    return /\bgrep\b/i.test(entry.toolTitle ?? entry.label) ? "code-search" : "search";
-  }
-  return "other";
-}
-
 /** Zerops tools with no card of their own, counted by what they did. */
 export const ZEROPS_TOOL_KIND: Readonly<Record<string, ActivityKind>> = {
   zerops_browser: "browser",
@@ -1159,58 +1113,6 @@ export interface OutcomeActivity {
    * counted apart, so the worked line says what the calls did ("the Draft described").
    */
   readonly action?: string;
-}
-
-/**
- * What a run's calls came to, counted by kind in one fixed order — the files
- * it edited once each, however often; a Zerops tool by what it did; the
- * helpers it started, a batch or a workflow by its helpers. The worked line
- * says it (`runEffortWords`), never a row of the result.
- */
-export function activityCounts(
-  calls: ReadonlyArray<WorkLogEntry>,
-  launches: ReadonlyArray<WorkLogEntry> = [],
-  /** The calls its operations' cards hold (a deploy, a check): tools it used all the same. */
-  operationCalls = 0,
-): OutcomeActivity[] {
-  const counts = new Map<ActivityKind, number>();
-  // Workflow calls by their action, in the order first made; "" an action with no words.
-  const workflow = new Map<string, number>();
-  const edited = new Set<string>();
-  let unnamedEdits = 0;
-  for (const entry of calls) {
-    const action = activityAction(entry);
-    if (action === "edit") {
-      if (!entry.changedFiles?.length) unnamedEdits += 1;
-      else for (const file of entry.changedFiles) edited.add(file);
-      continue;
-    }
-    const kind =
-      action === "other"
-        ? (ZEROPS_TOOL_KIND[namedToolCall(entry) ?? ""] ?? ZEROPS_TOOL_KIND[entry.label] ?? "tool")
-        : action;
-    if (kind === "workflow") {
-      const named = entry.toolInput?.action;
-      const said = workflowActionWords(named) === undefined ? "" : String(named);
-      workflow.set(said, (workflow.get(said) ?? 0) + 1);
-    }
-    counts.set(kind, (counts.get(kind) ?? 0) + 1);
-  }
-  if (operationCalls > 0) counts.set("tool", (counts.get("tool") ?? 0) + operationCalls);
-  if (edited.size + unnamedEdits > 0) counts.set("edit", edited.size + unnamedEdits);
-  const helpers = launches.reduce(
-    (sum, entry) => sum + Math.max(1, entry.agentSpawn?.agentTaskIds.length ?? 1),
-    0,
-  );
-  if (helpers > 0) counts.set("helpers", helpers);
-  return ACTIVITY_ORDER.flatMap((kind): OutcomeActivity[] => {
-    const count = counts.get(kind);
-    if (count === undefined) return [];
-    if (kind !== "workflow") return [{ kind, count }];
-    return [...workflow].map(([action, each]) =>
-      action === "" ? { kind, count: each } : { kind, count: each, action },
-    );
-  });
 }
 
 /**
@@ -2607,7 +2509,7 @@ export function turnsAfter(
 export function deriveOutcome(input: {
   readonly turn: ConversationTurn;
   readonly landed: ReadonlyArray<ChangeNoticeEntry>;
-  /** What its calls came to (`activityCounts`). */
+  /** What its calls came to: its runs' summaries counted (`engineCardEffort`). */
   readonly activity?: ReadonlyArray<OutcomeActivity>;
   /** The conversation's turns after it (`turnsAfter`): what they took over since. */
   readonly later?: ReadonlyArray<ConversationTurn>;

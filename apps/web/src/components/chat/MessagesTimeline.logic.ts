@@ -78,7 +78,6 @@ import type { ConversationSpeaker } from "./ConversationRows";
 import type { QueuedComposerMessage } from "../../queuedMessageStore";
 import { crewReportOf } from "../ask/crewRunAsk.logic";
 import {
-  activityCounts,
   checksStrip,
   deriveConversationStructure,
   deriveOutcome,
@@ -2688,30 +2687,8 @@ function stretchRecord(input: {
   return { items, rows };
 }
 
-/** What a settled run's calls came to, and the helpers it started: its effort. */
-function turnActivity(turn: ConversationTurn): OutcomeActivity[] {
-  const entries = turn.stretches.flatMap((stretch) => stretch.entries);
-  const calls = omitSupersededLifecycleMarkers(
-    entries.flatMap((entry) =>
-      (entry.kind === "work" || entry.kind === "generic-call") &&
-      isActivityWork(entry.entry) &&
-      !isQuestionToolCall(entry.entry) &&
-      workEntryIsVisibleInGroup(entry.entry, turn.live)
-        ? [entry.entry]
-        : [],
-    ),
-    (entry) => entry,
-  );
-  const launches = entries.flatMap((entry) =>
-    entry.kind === "work" && entry.entry.agentSpawn !== undefined ? [entry.entry] : [],
-  );
-  // Every call the Mate made counts: its operations' too, though their cards say them.
-  const operationCalls = entries.reduce(
-    (sum, entry) => sum + (entry.kind === "operation" ? entry.operation.callIds.length : 0),
-    0,
-  );
-  return activityCounts(calls, launches, operationCalls);
-}
+/** The effort of a turn no record names yet. */
+const NO_EFFORT: OutcomeActivity[] = [];
 
 /**
  * How long after a run nobody wrote to start the word that woke it may land:
@@ -2850,12 +2827,10 @@ export interface MessagesTimelineRowsCache {
   generation: number;
   readonly batches: Map<string, Remembered<LiveBatch<BatchEntry>>>;
   readonly records: Map<string, Remembered<{ items: RecordItem[]; rows: MessagesTimelineRow[] }>>;
-  /** By run: what its calls came to (`turnActivity`), read off its entries alone. */
-  readonly activities: Map<string, Remembered<OutcomeActivity[]>>;
 }
 
 export function createMessagesTimelineRowsCache(): MessagesTimelineRowsCache {
-  return { generation: 0, batches: new Map(), records: new Map(), activities: new Map() };
+  return { generation: 0, batches: new Map(), records: new Map() };
 }
 
 function sameReads(left: ReadonlyArray<unknown>, right: ReadonlyArray<unknown>): boolean {
@@ -2889,7 +2864,7 @@ function remembered<T>(
 
 /** What the last derive did not draw is not kept: the cache holds one conversation. */
 function forgetUnused(cache: MessagesTimelineRowsCache): void {
-  for (const store of [cache.batches, cache.records, cache.activities] as const) {
+  for (const store of [cache.batches, cache.records] as const) {
     for (const [key, known] of store) if (known.used !== cache.generation) store.delete(key);
   }
 }
@@ -3351,7 +3326,7 @@ export function deriveMessagesTimelineRows(input: {
   const handedByTurn = handedPiecePlacement(structure.turns, input.handedPieces ?? []);
   const placement = conversationWorkPlacement(structure.turns, (turn) => {
     const card = input.runCards[turn.turnId ?? ""];
-    const effort = card === undefined ? turnActivity(turn) : engineCardEffort(card.runs);
+    const effort = card === undefined ? NO_EFFORT : engineCardEffort(card.runs);
     return effort.some(({ kind }) => kind === "edit");
   });
   const came = turnsThatCame(entries, input.latestTurn ?? null);
@@ -4116,16 +4091,8 @@ export function deriveMessagesTimelineRows(input: {
       : deriveOutcome({
           turn,
           landed: landedByTurnKey.get(turn.key) ?? [],
-          activity:
-            engineCard === undefined
-              ? remembered(
-                  cache?.activities,
-                  cache?.generation ?? 0,
-                  turn.key,
-                  () => [turn.live, ...runEntries],
-                  () => turnActivity(turn),
-                )
-              : engineCardEffort(engineCard.runs),
+          // Its records' count; a turn no record names yet has done nothing.
+          activity: engineCard === undefined ? NO_EFFORT : engineCardEffort(engineCard.runs),
           later: turnsAfter(structure, turn.key),
           cards: placement.cards.get(turn.key),
           ...(unheld ? { unheld } : {}),

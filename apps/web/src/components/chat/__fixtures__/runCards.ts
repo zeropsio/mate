@@ -3,13 +3,10 @@
 import { engineRun } from "@t3tools/client-runtime/data/fixtures";
 import type { RunRecord, TurnId } from "@t3tools/contracts";
 
-import type { TimelineEntry } from "../../../session-logic";
-import {
-  activityCounts,
-  timelineEntryTurnId,
-  ZEROPS_TOOL_KIND,
-  type OutcomeActivity,
-} from "../conversation.logic";
+import type { TimelineEntry, WorkLogEntry } from "../../../session-logic";
+import { namedToolCall } from "~/zerops/runSteps/toolCalls";
+
+import { timelineEntryTurnId, ZEROPS_TOOL_KIND } from "../conversation.logic";
 
 /** A run's card as the engine hands it, in the parts these fixtures fill. */
 interface FixtureCard {
@@ -158,26 +155,47 @@ export function harnessRunCards(timeline: HarnessTimeline): RunCards {
   return cards;
 }
 
-/** A step of the engine's summary, by the kind of effort the worked line says of it. */
-const KIND_STEP: Partial<Record<OutcomeActivity["kind"], string>> = {
-  command: "command",
-  read: "read",
-  look: "look",
-  "code-search": "search",
-  search: "web",
-  helpers: "helper",
+/** A call the runtime names, by what the server's summary counts it as. */
+const NAMED_STEP: Readonly<Record<string, string>> = {
+  Read: "read",
+  Edit: "edit",
+  MultiEdit: "edit",
+  Write: "edit",
+  NotebookEdit: "edit",
+  Bash: "command",
+  Grep: "search",
+  Glob: "search",
+  WebSearch: "web",
+  WebFetch: "WebFetch",
 };
 
-/** A tool the summary names, by the kind it counts as: a fetch, the Zerops guides. */
-const KIND_TOOL: Partial<Record<OutcomeActivity["kind"], string>> = {
-  fetch: "WebFetch",
-  ...Object.fromEntries(
-    Object.entries(ZEROPS_TOOL_KIND)
-      .filter(([, kind]) => kind === "guides")
-      .slice(0, 1)
-      .map(([name, kind]) => [kind, name]),
-  ),
-};
+/**
+ * What the server's summary counts a call as: a step, an edit, a tool it names (`WebFetch`, the
+ * Zerops guides), or nothing (a workflow call, which its card says).
+ */
+function summaryStepOf(call: WorkLogEntry): string | null {
+  if (call.itemType === "image_view" || call.viewedImagePath !== undefined) return "look";
+  const named = namedToolCall(call);
+  const step = named === null ? undefined : NAMED_STEP[named];
+  if (step !== undefined) return step;
+  if (
+    call.requestKind === "file-read" ||
+    (call.itemType === "dynamic_tool_call" && call.toolTitle === "Read File")
+  )
+    return "read";
+  if (
+    call.requestKind === "file-change" ||
+    call.itemType === "file_change" ||
+    (call.changedFiles?.length ?? 0) > 0
+  )
+    return "edit";
+  if (call.requestKind === "command" || call.itemType === "command_execution" || call.command)
+    return "command";
+  if (call.itemType === "web_search")
+    return /\bgrep\b/i.test(call.toolTitle ?? call.label) ? "search" : "web";
+  const zerops = ZEROPS_TOOL_KIND[named ?? ""] ?? ZEROPS_TOOL_KIND[call.label];
+  return zerops === "guides" ? "zerops_knowledge" : zerops === "workflow" ? null : "tool";
+}
 
 /**
  * Each run's summary counting the calls its turn's entries made, as the server's summary counts a
@@ -190,34 +208,33 @@ function withEffort(
   return Object.fromEntries(
     Object.entries(cards).map(([turnId, card]) => {
       const mine = entries.filter((entry) => timelineEntryTurnId(entry) === turnId);
-      const calls = mine.flatMap((entry) =>
-        entry.kind === "work" || entry.kind === "generic-call" ? [entry.entry] : [],
-      );
-      const launches = mine.flatMap((entry) =>
-        entry.kind === "work" && entry.entry.agentSpawn !== undefined ? [entry.entry] : [],
-      );
-      const operationCalls = mine.reduce(
-        (sum, entry) => sum + (entry.kind === "operation" ? entry.operation.callIds.length : 0),
-        0,
-      );
-      const summary = {
-        calls: {} as Record<string, number>,
-        tools: {} as Record<string, number>,
-        edited: 0,
+      const calls: Record<string, number> = {};
+      const tools: Record<string, number> = {};
+      const step_ = (name: string, count = 1) => {
+        calls[name] = (calls[name] ?? 0) + count;
       };
-      for (const { kind, count } of activityCounts(
-        calls.filter((call) => call.agentSpawn === undefined),
-        launches,
-        operationCalls,
-      )) {
-        if (kind === "edit") summary.edited += count;
-        const step = KIND_STEP[kind];
-        const tool = KIND_TOOL[kind];
-        if (step !== undefined) summary.calls[step] = (summary.calls[step] ?? 0) + count;
-        else if (kind !== "edit" && kind !== "workflow")
-          summary.calls.tool = (summary.calls.tool ?? 0) + count;
-        if (tool !== undefined) summary.tools[tool] = (summary.tools[tool] ?? 0) + count;
+      const tool = (name: string) => {
+        step_("tool");
+        tools[name] = (tools[name] ?? 0) + 1;
+      };
+      const edited = new Set<string>();
+      let unnamedEdits = 0;
+      for (const entry of mine) {
+        if (entry.kind === "operation") step_("tool", entry.operation.callIds.length);
+        if (entry.kind !== "work" && entry.kind !== "generic-call") continue;
+        const call = entry.entry;
+        if (entry.kind === "work" && call.agentSpawn !== undefined) {
+          step_("helper", Math.max(1, call.agentSpawn.agentTaskIds.length));
+          continue;
+        }
+        const step = summaryStepOf(call);
+        if (step === "edit") {
+          if (!call.changedFiles?.length) unnamedEdits += 1;
+          else for (const file of call.changedFiles) edited.add(file);
+        } else if (step === "WebFetch" || step === "zerops_knowledge") tool(step);
+        else if (step !== null) step_(step);
       }
+      const summary = { calls, tools, edited: edited.size + unnamedEdits };
       return [
         turnId,
         {
