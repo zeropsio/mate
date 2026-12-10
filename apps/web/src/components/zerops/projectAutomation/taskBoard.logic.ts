@@ -1391,7 +1391,8 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
               said: change.waitsOnAuthor ?? WORK_CARD_WORDS.waitsOn(holder.name),
             },
       ink: failed ? "failed" : "own",
-      number: showsWorkNumber(phase) ? change.numberLabel : null,
+      // An ended change (dropped) still wears its number, in no stop's ink.
+      number: showsWorkNumber(phase) || phase === null ? change.numberLabel : null,
       reason: failedTask?.why ?? null,
       word:
         standing === null
@@ -1412,7 +1413,9 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
   }
   const { life, press } = item;
   const number =
-    showsWorkNumber(life.phase) && item.change?.work !== undefined ? item.change.said : null;
+    (showsWorkNumber(life.phase) || life.phase === null) && item.change?.work !== undefined
+      ? item.change.said
+      : null;
   const pressWord: RowWord | null =
     press.kind === "refused"
       ? { text: press.words, tone: "failed" }

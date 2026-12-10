@@ -588,8 +588,9 @@ function BoardItemRow({
 }
 
 /**
- * What leads a row, as the pill's list leads it: a Draft's `#N` in its stop's ink, else the
- * Board's mark for work with no Draft; the reader's mark on it where its next step is theirs.
+ * What leads a row, as the pill's list leads it: a Draft's `#N` in its stop's ink (muted for one
+ * that ended unmerged), else the Board's mark for work with no Draft; the reader's mark on it where
+ * its next step is theirs.
  */
 function WorkMark({
   number,
@@ -605,12 +606,16 @@ function WorkMark({
   readonly asks: boolean;
 }) {
   const mark =
-    number !== null && phase !== null ? (
-      <Chip form="change" ink={{ stop: phase, tone: ink }}>
+    number === null ? (
+      <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+    ) : phase === null ? (
+      <Chip form="change" muted>
         {number}
       </Chip>
     ) : (
-      <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+      <Chip form="change" ink={{ stop: phase, tone: ink }}>
+        {number}
+      </Chip>
     );
   return asks ? <WaitsOnYou>{mark}</WaitsOnYou> : mark;
 }
