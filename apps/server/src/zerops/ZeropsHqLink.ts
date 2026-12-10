@@ -1549,21 +1549,24 @@ export const layer = (
       const descriptor = yield* (yield* ServerEnvironment).getDescriptor;
       const statusFile = zerops.statusFile;
       const update = yield* ZeropsMateUpdate;
+      // Whether a run runs and since when, from the engine's runs, read again each time one starts
+      // or settles; the file carries it from its first write.
+      const turn = engine.turn;
       const mateState =
         zerops.mateStateFile === undefined
           ? undefined
-          : yield* makeMateStateFile(zerops.mateStateFile);
-      // Whether a run runs, from the engine's runs, read again each time one starts or settles.
-      const turnRunning = engine.turnRunning;
-      if (mateState !== undefined && turnRunning !== undefined)
+          : yield* makeMateStateFile(
+              zerops.mateStateFile,
+              turn === undefined ? undefined : yield* turn,
+            );
+      if (mateState !== undefined && turn !== undefined)
+        // Read once more as it subscribes: a run that started or settled since the first read.
         yield* Stream.merge(
           Stream.succeed(undefined),
           engine.inventoryChanges ?? Stream.empty,
         ).pipe(
-          Stream.mapEffect(() => turnRunning),
-          Stream.runForEach((running) =>
-            running === undefined ? Effect.void : mateState.turn(running),
-          ),
+          Stream.mapEffect(() => turn),
+          Stream.runForEach((read) => (read === undefined ? Effect.void : mateState.turn(read))),
           Effect.forkScoped,
         );
       const relaysRuns = statusFile !== undefined && statusFile.length > 0;

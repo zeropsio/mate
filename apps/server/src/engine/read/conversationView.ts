@@ -36,6 +36,7 @@ import { userAskOf } from "@t3tools/shared/userAsk";
 import { Conversations } from "../Conversations.ts";
 import { isUsageWake } from "../domain/evolve.ts";
 import type { AwaitedAnswer } from "../domain/mateAsks.ts";
+import { ENGINE_MIGRATIONS_TABLE } from "../store/migrations.ts";
 import { taskTitleOf } from "./conversationRow.ts";
 
 /** How many of the person's newest messages the last ask looks through: past this many commands
@@ -228,17 +229,36 @@ const runOf = (row: RunRow) =>
 const ON_STATES = ["admitted", "sending", "running", "waiting"] as const;
 const ON: ReadonlySet<string> = new Set(ON_STATES);
 
+/** Whether a run runs in the Mate now and when that last changed, in epoch milliseconds. */
+export interface MateTurn {
+  readonly running: boolean;
+  readonly at: number;
+}
+
 /**
- * Whether any conversation, a crewmate's among them, has its active run now: a run of the Mate's
- * runs (`ON`). One row's lookup, never a view.
+ * Whether any conversation, a crewmate's among them, has its active run now (`ON`), dated from the
+ * record alone, so a restart moves nothing: while runs are on, the newest one's admission (a later
+ * admission is a turn starting); otherwise the newest run's end; and with no run ever, the engine
+ * store's creation, its first migration. Three lookups, never a view.
  */
-export const readAnyRunOn = Effect.gen(function* () {
+export const readMateTurn = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql`
-    SELECT 1 FROM engine_run r JOIN engine_conversation c ON c.conversation_id = r.conversation_id
-    WHERE c.owner_kind = 'conversation' AND ${sql.in("r.state", ON_STATES)} LIMIT 1
+  const [row] = yield* sql<{
+    readonly on_since: number | null;
+    readonly ended_at: number | null;
+    readonly created_at: number;
+  }>`
+    SELECT
+      (SELECT MAX(r.admitted_at) FROM engine_run r JOIN engine_conversation c ON c.conversation_id = r.conversation_id
+        WHERE c.owner_kind = 'conversation' AND ${sql.in("r.state", ON_STATES)}) AS on_since,
+      (SELECT MAX(r.ended_at) FROM engine_run r JOIN engine_conversation c ON c.conversation_id = r.conversation_id
+        WHERE c.owner_kind = 'conversation' AND r.state = 'ended') AS ended_at,
+      (SELECT CAST(strftime('%s', MIN(created_at)) AS INTEGER) * 1000 FROM ${sql(ENGINE_MIGRATIONS_TABLE)}) AS created_at
   `;
-  return rows.length > 0;
+  if (row === undefined) return yield* Effect.die("the turn lookup returned no row");
+  return row.on_since !== null
+    ? { running: true, at: row.on_since }
+    : { running: false, at: row.ended_at ?? row.created_at };
 });
 
 /** The view of one conversation; none when the engine has no record of it. */

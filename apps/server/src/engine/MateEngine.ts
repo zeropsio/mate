@@ -38,6 +38,7 @@ import type { WakeKind } from "./ports.ts";
 import type {
   ConversationLeases,
   ConversationList,
+  MateTurn,
   ConversationView,
 } from "./read/conversationView.ts";
 import type { EngineWireShape } from "./wire/EngineWire.ts";
@@ -60,6 +61,7 @@ export type {
   ConversationLeases,
   ConversationList,
   ConversationView,
+  MateTurn,
   ViewCall,
   ViewRequest,
   ViewRun,
@@ -168,10 +170,11 @@ export interface MateEngineService {
   /** A committed writer change, or the settle of a turn or a helper. */
   readonly inventoryChanges?: Stream.Stream<"writers" | "settled">;
   /**
-   * Whether a run runs in the Mate now: any conversation's active run, a crewmate's included;
-   * none while it cannot be read. It moves only with `inventoryChanges`.
+   * Whether a run runs in the Mate now, any conversation's active run, a crewmate's included, and
+   * when that last changed, from the record alone; none while it cannot be read. It moves only
+   * with `inventoryChanges`.
    */
-  readonly turnRunning?: Effect.Effect<boolean | undefined>;
+  readonly turn?: Effect.Effect<MateTurn | undefined>;
   /** Stops every live session on these instances (a sign-out); best-effort, never fails. */
   readonly stopSessionsOn: (
     instanceIds: ReadonlyArray<string>,

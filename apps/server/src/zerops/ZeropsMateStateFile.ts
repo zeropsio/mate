@@ -17,10 +17,11 @@ const MateStateDocument = Schema.Struct({
   /** Written always, empty or not: zcp puts previews to sleep only while the key is there. */
   wake: Schema.Array(Schema.Struct({ delivery: Schema.String, number: Schema.Number })),
   /**
-   * Written always: whether a run runs in the Mate now and when that last changed (RFC 3339 UTC).
-   * zcp puts dev pools to sleep only while the key is there, and wakes them when it turns true.
+   * Whether a run runs in the Mate now and when that last changed (RFC 3339 UTC), written from the
+   * first write on unless the Mate's runs could not be read. zcp puts dev pools to sleep only while
+   * the key is there, and wakes them when it turns true or its time moves while true.
    */
-  turn: Schema.Struct({ running: Schema.Boolean, at: Schema.String }),
+  turn: Schema.optionalKey(Schema.Struct({ running: Schema.Boolean, at: Schema.String })),
 });
 type MateStateDocument = typeof MateStateDocument.Type;
 
@@ -32,6 +33,18 @@ const IDS_NAMED = 32;
 /** `ids` with `id` the latest, named once, capped to the latest `IDS_NAMED`. */
 const named = (ids: ReadonlyArray<string>, id: string) =>
   [...ids.filter((held) => held !== id), id].slice(-IDS_NAMED);
+
+/**
+ * Whether a run runs in the Mate now and when that last changed in epoch milliseconds, as the
+ * engine's `MateTurn` dates it.
+ */
+type Turn = { readonly running: boolean; readonly at: number };
+
+/** The file's `turn`: the engine's milliseconds as RFC 3339 UTC. */
+const turnOf = ({ running, at }: Turn) => ({
+  running,
+  at: DateTime.formatIso(DateTime.makeUnsafe(at)),
+});
 
 /** A wake HQ delivered: its delivery and the change whose previews or dev copies it wakes. */
 export type MateWake = MateStateDocument["wake"][number];
@@ -61,11 +74,8 @@ export interface MateStateFile {
    * names it.
    */
   readonly wake: (wake: MateWake) => Effect.Effect<boolean>;
-  /**
-   * Whether a run runs in the Mate now: the file says so with the time it last changed, replaced
-   * only when that moves.
-   */
-  readonly turn: (running: boolean) => Effect.Effect<void>;
+  /** Whether a run runs in the Mate now and when that last changed, as the engine dates it. */
+  readonly turn: (turn: Turn) => Effect.Effect<void>;
 }
 
 /**
@@ -74,10 +84,10 @@ export interface MateStateFile {
  * §2.8): `{link, reason?, builds, merged, ended, closed, wake, turn}`, replaced whole in one rename,
  * so zcp never reads half of one. zcp asks HQ when a list names an id it did not ask on; a link's
  * opening or end changes only `link` and `reason`, and a turn only `turn`, so neither wakes a read.
- * The file is replaced only when its contents move. A start writes `not-linked`, `starting` and no
- * turn running since the start; the scope's end writes `stopped`.
+ * The file is replaced only when its contents move. A start writes `not-linked`, `starting` and the
+ * turn it is made with; the scope's end writes `stopped`.
  */
-export const makeMateStateFile = (at: string) =>
+export const makeMateStateFile = (at: string, firstTurn: Turn | undefined) =>
   Effect.gen(function* () {
     const writes = yield* Semaphore.make(1);
     const fileServices = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
@@ -90,15 +100,20 @@ export const makeMateStateFile = (at: string) =>
     let ended: ReadonlyArray<string> = [];
     let closed: ReadonlyArray<string> = [];
     let wake: ReadonlyArray<MateWake> = [];
-    let turn: MateStateDocument["turn"] = {
-      running: false,
-      at: DateTime.formatIso(yield* DateTime.now),
-    };
+    let turn = firstTurn === undefined ? undefined : turnOf(firstTurn);
     let written: string | undefined;
 
     /** Replaces the file with what it names now unless it names that already; whether it does. */
     const write = Effect.gen(function* () {
-      const json = yield* encodeDocument({ ...link, builds, merged, ended, closed, wake, turn });
+      const json = yield* encodeDocument({
+        ...link,
+        builds,
+        merged,
+        ended,
+        closed,
+        wake,
+        ...(turn === undefined ? {} : { turn }),
+      });
       if (json === written) return true;
       yield* writeFileStringAtomically({
         filePath: at,
@@ -156,14 +171,9 @@ export const makeMateStateFile = (at: string) =>
             delivered,
           ].slice(-IDS_NAMED);
         }),
-      turn: (running) =>
-        DateTime.now.pipe(
-          Effect.flatMap((now) =>
-            replace(() => {
-              if (running !== turn.running) turn = { running, at: DateTime.formatIso(now) };
-            }),
-          ),
-          Effect.asVoid,
-        ),
+      turn: (next) =>
+        replace(() => {
+          turn = turnOf(next);
+        }).pipe(Effect.asVoid),
     } satisfies MateStateFile;
   });

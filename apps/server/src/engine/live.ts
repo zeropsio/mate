@@ -50,10 +50,10 @@ import {
   type MateEngineService,
 } from "./MateEngine.ts";
 import {
-  readAnyRunOn,
   readConversationLeases,
   readConversationView,
   readConversationViews,
+  readMateTurn,
 } from "./read/conversationView.ts";
 import { closedByKey } from "./domain/state.ts";
 import { goesOnIn } from "./read/goesOn.ts";
@@ -604,7 +604,7 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         ),
       changes: Stream.fromPubSub(signals.commits),
       inventoryChanges: conversations.inventoryChanges,
-      turnRunning: readAnyRunOn.pipe(
+      turn: readMateTurn.pipe(
         Effect.provideService(SqlClient.SqlClient, sql),
         Effect.catchCause((cause) =>
           Effect.logWarning("Mate engine: whether a run runs could not be read", cause).pipe(

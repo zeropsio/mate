@@ -1,4 +1,4 @@
-next: RS35
+next: RS36
 
 - RS1 — A run reads as a running turn from its admission until it ends and as none while queued or in a state this build does not know; its end reads completed, interrupted when stopped, cut by a restart or held by a usage limit, broken when it failed or crashed, and none for an end kind this build does not know; breaks: a stopped turn shows as an error, or a queued message as working
 - RS2 — An attempt admission refused because the sender may not use the login or nobody is on record for it never ran: it reads interrupted and leaves its conversation ready, while a refusal whose reason this build does not know reads broken; breaks: another person's refused message marks the conversation failed
@@ -34,3 +34,4 @@ next: RS35
 - RS32 — A brief omits tool arguments so the next agent does not repeat an earlier agent's commands or commit attribution
 - RS33 — A conversation's last ended run is its latest turn, never the compaction the engine ran itself after that turn; breaks: every compaction leaves a result nobody can see, so its Mate reads unread for good
 - RS34 — The Mate reads a run running from a conversation's run admission until its turn ended, and none before any run or after the last ended; breaks: zcp puts a dev pool to sleep under a running turn, or never lets a pool sleep once one turn ran
+- RS35 — The Mate's turn is dated by its record alone: while a run runs, by the newest running run's admission, and otherwise by the newest run's end, so a restarted server dates it as the last one did; breaks: every Mate restart starts each dev pool's quiet hour again

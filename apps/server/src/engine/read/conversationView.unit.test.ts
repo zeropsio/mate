@@ -22,7 +22,7 @@ import {
   sqliteWithEngineTables,
   turn,
 } from "../testing/fixtures.ts";
-import { readAnyRunOn, readConversationView } from "./conversationView.ts";
+import { readConversationView, readMateTurn } from "./conversationView.ts";
 
 const engine = Conversations.layer().pipe(
   Layer.provideMerge(
@@ -86,21 +86,45 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
-// witness: apps/server/src/engine/read/conversationView.ts | WHERE c.owner_kind = 'conversation' AND ${sql.in("r.state", ON_STATES)} LIMIT 1 → WHERE c.owner_kind = 'conversation' LIMIT 1
+// witness: apps/server/src/engine/read/conversationView.ts | WHERE c.owner_kind = 'conversation' AND ${sql.in("r.state", ON_STATES)}) AS on_since, → WHERE c.owner_kind = 'conversation') AS on_since,
 it.effect(
   "RS34: The Mate reads a run running from a conversation's run admission until its turn ended, and none before any run or after the last ended; breaks: zcp puts a dev pool to sleep under a running turn, or never lets a pool sleep once one turn ran",
   () =>
     Effect.gen(function* () {
       const store = yield* EngineStore;
-      const before = yield* readAnyRunOn;
+      const running = Effect.map(readMateTurn, (turn) => turn.running);
+      const before = yield* running;
       const asked = yield* drive(store, initialState(conversation), [send("Fix the footer")], T0);
-      const admitted = yield* readAnyRunOn;
+      const admitted = yield* running;
       yield* drive(store, asked.state, [prepared(1), opened(1), sent(1), ended(1)], T0 + 1_000);
-      const after = yield* readAnyRunOn;
+      const after = yield* running;
       expect({ before, admitted, after }).toStrictEqual({
         before: false,
         admitted: true,
         after: false,
+      });
+    }).pipe(Effect.provide(engine)),
+);
+
+// witness: apps/server/src/engine/read/conversationView.ts | (SELECT MAX(r.ended_at) FROM engine_run r → (SELECT MAX(r.admitted_at) FROM engine_run r
+it.effect(
+  "RS35: The Mate's turn is dated by its record alone: while a run runs, by the newest running run's admission, and otherwise by the newest run's end, so a restarted server dates it as the last one did; breaks: every Mate restart starts each dev pool's quiet hour again",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const asked = yield* drive(store, initialState(conversation), [send("Fix the footer")], T0);
+      const answered = yield* drive(
+        store,
+        asked.state,
+        [prepared(1), opened(1), sent(1), ended(1)],
+        T0 + 300_000,
+      );
+      const settled = yield* readMateTurn;
+      yield* drive(store, answered.state, [send("Now the header")], T0 + 600_000);
+      const again = yield* readMateTurn;
+      expect({ settled, again }).toStrictEqual({
+        settled: { running: false, at: T0 + 300_000 },
+        again: { running: true, at: T0 + 600_000 },
       });
     }).pipe(Effect.provide(engine)),
 );
