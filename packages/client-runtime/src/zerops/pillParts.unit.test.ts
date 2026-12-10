@@ -192,8 +192,8 @@ it("ZV570: However narrow the pill, the project's part holds its name or its mar
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/pillParts.ts |   return [ →   if (inProgress + inReview + bar.queued === 0) return [slot("mate-name", name, "mate-name")]; return [
-it("ZV+1: A Mate's pill draws its two stops from its first frame, bare while its work is read or there is none, and work that comes fills them; breaks: the pill widens and its centre moves when the Mate's work arrives", () => {
+// witness: packages/client-runtime/src/zerops/pillParts.ts | const inReview = bar.inReview?.length ?? 0; → const inReview = bar.inReview?.length ?? 0; if (inProgress + inReview + bar.queued === 0) return [slot("mate-name", name, "mate-name")];
+it("ZV591: A Mate's pill draws its two stops from its first frame, bare while its work is read or there is none, and work that comes fills them; breaks: the pill widens and its centre moves when the Mate's work arrives", () => {
   const stops = (over: Partial<MateBar>) =>
     words(pillParts({ here: "project", mate: "Yves", project: "Address", bar: bar(over) }))[0];
   expect(stops({ inProgress: null, inReview: null })).toEqual([
