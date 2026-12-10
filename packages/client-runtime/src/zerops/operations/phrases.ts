@@ -82,13 +82,11 @@ export function humanizeToolName(toolName: string): string {
   return sentenceCase(toolName.replace(/^zerops_/, ""));
 }
 
-/** A `zerops_workflow` action in the person's words: its row running, done and refused, and its run's effort. */
+/** A `zerops_workflow` action in the person's words: its row running, done and refused. */
 export interface WorkflowActionWords {
   readonly running: string;
   readonly done: string;
   readonly refused: string;
-  /** As its run's worked line counts it, beside "2 commands": "the Draft described". */
-  readonly counted: string;
 }
 
 /**
@@ -101,31 +99,26 @@ const WORKFLOW_ACTION_WORDS: Readonly<Record<string, WorkflowActionWords>> = {
     running: "Opening the Draft",
     done: "Opened the Draft",
     refused: "Couldn't open the Draft",
-    counted: "the Draft opened",
   },
   "describe-change": {
     running: "Describing the Draft",
     done: "Described the Draft",
     refused: "Couldn't describe the Draft",
-    counted: "the Draft described",
   },
   "close-change": {
     running: "Closing the Draft",
     done: "Closed the Draft",
     refused: "Couldn't close the Draft",
-    counted: "the Draft closed",
   },
   status: {
     running: "Checking where the work stands",
     done: "Checked where the work stands",
     refused: "Couldn't check where the work stands",
-    counted: "where the work stands checked",
   },
   release: {
     running: "Handing over the release",
     done: "Handed over the release",
     refused: "Couldn't hand over the release",
-    counted: "the release handed over",
   },
 };
 

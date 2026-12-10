@@ -1115,11 +1115,6 @@ export const ZEROPS_TOOL_KIND: Readonly<Record<string, ActivityKind>> = {
 export interface OutcomeActivity {
   readonly kind: ActivityKind;
   readonly count: number;
-  /**
-   * A workflow call's action where it is one the person's words name (`workflowActionWords`):
-   * counted apart, so the worked line says what the calls did ("the Draft described").
-   */
-  readonly action?: string;
 }
 
 /**

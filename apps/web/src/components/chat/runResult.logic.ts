@@ -47,7 +47,6 @@ import {
   browserCheckUrl,
   type ZeropsOperation,
   type ZeropsStandupStop,
-  workflowActionWords,
 } from "@t3tools/client-runtime/zerops/model";
 import { zeropsStatusWord } from "@t3tools/client-runtime/zerops/serviceMap";
 
@@ -68,7 +67,6 @@ import {
   turnChangeKey,
   unsettledUnfinishedChecks,
   type ActivityKind,
-  type OutcomeActivity,
   type OutcomeModel,
   type OutcomeNotDone,
   type OutcomePicture,
@@ -1086,13 +1084,10 @@ function pageHost(page: string): string | null {
 // ---------------------------------------------------------------------------
 
 /**
- * Each kind of call, as the effort counts it: "2 commands", "the Draft described" — a workflow call
- * by its action, as its row says it; one whose action has no words (and every one a run's summary
- * counts, which names no action) says nothing: it is the Mate's bookkeeping.
+ * Each kind of call, as the effort counts it: "2 commands". A workflow call says nothing: it is
+ * the Mate's bookkeeping, and a run's summary names none of its actions.
  */
-const EFFORT_WORDS: Readonly<
-  Record<ActivityKind, (count: number, activity: OutcomeActivity) => string | null>
-> = {
+const EFFORT_WORDS: Readonly<Record<ActivityKind, (count: number) => string | null>> = {
   edit: (count) => (count === 1 ? "1 file edited" : `${count} files edited`),
   command: (count) => (count === 1 ? "1 command" : `${count} commands`),
   read: (count) => (count === 1 ? "1 file read" : `${count} files read`),
@@ -1102,7 +1097,7 @@ const EFFORT_WORDS: Readonly<
   fetch: (count) => (count === 1 ? "1 page fetched" : `${count} pages fetched`),
   browser: (count) =>
     count === 1 ? "1 page checked in the browser" : `${count} pages checked in the browser`,
-  workflow: (_count, { action }) => workflowActionWords(action)?.counted ?? null,
+  workflow: () => null,
   guides: () => "the Zerops guides read",
   tool: (count) => (count === 1 ? "1 tool used" : `${count} tools used`),
   helpers: (count) => (count === 1 ? "1 helper" : `${count} helpers`),
@@ -1129,7 +1124,7 @@ function effortParts(outcome: OutcomeModel | null | undefined): ReadonlyArray<{
   const changed = outcome.changes.length > 0 || outcome.landed.length > 0;
   return outcome.activity.flatMap((activity) => {
     if (activity.count <= 0 || (activity.kind === "edit" && changed)) return [];
-    const words = EFFORT_WORDS[activity.kind](activity.count, activity);
+    const words = EFFORT_WORDS[activity.kind](activity.count);
     return words === null
       ? []
       : [
