@@ -17,7 +17,8 @@ import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { monthSpend } from "@t3tools/client-runtime/data";
 import { useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { PlusIcon } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { useAppIntake, useAutomatedKey } from "~/zerops/useAutomationSettings";
 import {
@@ -50,9 +51,12 @@ import { useAtomValue } from "@effect/atom-react";
 
 import { Button } from "../../ui/button";
 import { Loading } from "../../ui/loading";
+import { Skeleton } from "../../ui/skeleton";
+import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 import { appReaching } from "../../settings/automationSettings.logic";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
 import { BoardLanes } from "./BoardList";
+import { BoardPageHead } from "./BoardPageHead";
 import { TaskSourcesView, SourcesChipWords } from "./TaskSourcesPage";
 import type { BoardChangesView, BoardView } from "./boardView";
 import {
@@ -505,19 +509,57 @@ function useSourceReads(groupId: string, automation: boolean) {
   };
 }
 
-/** The Board head's sources segment: its chip (`sourcesChip`) over the same rows the page lists. */
-export function ProjectSourcesChip({ groupId }: { readonly groupId: string }) {
+/**
+ * The Board's head (`BoardPageHead`) with its sources segment at the end: its chip
+ * (`sourcesChip`) over the same rows the page lists, a lone toggle that stands in the ink while
+ * the sources page is open (`pressed`). A project with no source offers a quiet Add a task source
+ * to a reader who may add one, and nothing to anyone else, so a head with no `line` either is
+ * absent. While the sources are read the segment's place is held.
+ */
+export function BoardHead({
+  groupId,
+  line,
+  pressed,
+  onPress,
+}: {
+  readonly groupId: string;
+  readonly line: ReactNode;
+  readonly pressed: boolean;
+  readonly onPress: () => void;
+}) {
   const { automation } = viewerOffers(useZeropsSession());
   const { sources, intakeDown, discordDown } = useSourceReads(groupId, automation);
-  return (
-    <SourcesChipWords
-      chip={sourcesChip(sources.rows, {
-        intake: intakeDown !== null,
-        discord: discordDown !== null,
-      })}
-    />
+  const press = sources.reading ? (
+    <Skeleton aria-hidden className="h-8 w-28" shape="pill" still />
+  ) : sources.rows.length === 0 && !pressed ? (
+    automation ? (
+      <Button data-zerops-press="sources" onClick={onPress} size="sm" variant="ghost-muted">
+        <PlusIcon />
+        <span className="max-sm:hidden">Add a task source</span>
+        <span className="sm:hidden">Source</span>
+      </Button>
+    ) : null
+  ) : (
+    <ToggleGroup
+      onValueChange={onPress}
+      size="segmented-body"
+      value={pressed ? [SOURCES_VALUE] : []}
+      variant="inked"
+    >
+      <Toggle data-zerops-press="sources" value={SOURCES_VALUE}>
+        <SourcesChipWords
+          chip={sourcesChip(sources.rows, {
+            intake: intakeDown !== null,
+            discord: discordDown !== null,
+          })}
+        />
+      </Toggle>
+    </ToggleGroup>
   );
+  return <BoardPageHead actions={press} line={line} />;
 }
+
+const SOURCES_VALUE = "sources";
 
 function AdminSources({
   groupId,

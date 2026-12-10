@@ -46,7 +46,8 @@ import {
   mergedGateView,
   type MergedGateState,
 } from "@t3tools/client-runtime/zerops/work/mergedGate";
-import { BoardPageHead, BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
+import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
+import { BoardPageHead } from "~/components/zerops/projectAutomation/BoardPageHead";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { BoardBlockers } from "~/components/zerops/board/BoardBlockers";
 import { AcceptAllDialog } from "~/components/zerops/board/AcceptAllDialog";
@@ -3172,26 +3173,30 @@ function BoardPageAt({
           <BoardPageView
             board={board}
             wide={wide}
-            line={
-              <TeamLine
-                faceOf={faceIn(BUSY_POOL)}
-                onOpenMate={nothing}
-                onWho={nothing}
-                team={teamOf(BUSY_POOL, working(SOL))}
-                who={null}
+            head={
+              <BoardPageHead
+                actions={
+                  chip === undefined ? null : (
+                    <ToggleGroup size="segmented-body" value={[]} variant="inked">
+                      <Toggle data-zerops-press="sources" value="sources">
+                        <SourcesChipWords chip={chip} />
+                      </Toggle>
+                    </ToggleGroup>
+                  )
+                }
+                line={
+                  <TeamLine
+                    faceOf={faceIn(BUSY_POOL)}
+                    onOpenMate={nothing}
+                    onWho={nothing}
+                    team={teamOf(BUSY_POOL, working(SOL))}
+                    who={null}
+                  />
+                }
               />
             }
             list={<ProjectAutomationView board={board} changes={changes} />}
             blockers={blockers}
-            actions={
-              chip === undefined ? null : (
-                <ToggleGroup size="segmented-body" value={[]} variant="inked">
-                  <Toggle data-zerops-press="sources" value="sources">
-                    <SourcesChipWords chip={chip} />
-                  </Toggle>
-                </ToggleGroup>
-              )
-            }
             onClose={() => {
               setSelected(null);
             }}

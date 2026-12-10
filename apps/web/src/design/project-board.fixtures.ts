@@ -450,6 +450,11 @@ export const projectBoardFixtures = {
     sources: { kind: null },
   }),
   "sources-reader": readerBoard,
+  "head-none-admin": board("dana", [], {
+    roleCode: "OWNER",
+    intake: null,
+    commits: sourceCommits(false),
+  }),
   "sources-none-admin": board("dana", [], {
     roleCode: "OWNER",
     intake: null,

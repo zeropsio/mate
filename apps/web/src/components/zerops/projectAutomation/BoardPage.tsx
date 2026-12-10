@@ -40,13 +40,11 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { ProjectPagePill } from "../ProjectPagePill";
 
-import { Text } from "../../ui/text";
-import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { githubConnectLocation } from "../gitMirror.logic";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
-import { ProjectAutomation, ProjectSourcesChip, useAppBoard } from "./ProjectAutomation";
+import { BoardHead, ProjectAutomation, useAppBoard } from "./ProjectAutomation";
 import { SpendMeterLine } from "./SpendMeterLine";
 import { ShowingLine, TeamLine } from "../board/TeamLine";
 import { BoardNeeds } from "../board/BoardNeeds";
@@ -64,7 +62,6 @@ import { useProjectName } from "~/zerops/projectDoor";
 import { StatusPage } from "~/components/ui/status-page";
 
 /** The one value of the head's Task sources segment. */
-const SOURCES_VALUE = "sources";
 
 /** The page's column: the project page's (`Page`'s `page` width less its gutters). */
 const COLUMN = "max-w-[calc(var(--container-4xl)_-_3rem)]";
@@ -211,26 +208,36 @@ export function BoardPage({
       <BoardPageView
         board={view}
         wide={wide}
-        line={
-          // Over its task sources the head says the organization's spend; over the lanes, the team.
-          sources !== null ? (
-            view.spend === null ? undefined : (
-              <SpendMeterLine spend={view.spend} />
-            )
-          ) : (
-            <span className="flex min-w-0 flex-col gap-1">
-              <TeamLine
-                faceOf={view.faceOf}
-                onOpenMate={onOpenMate}
-                onWho={onWho}
-                team={team}
-                who={who}
-              />
-              {whose === null || whose === "reading" ? null : (
-                <ShowingLine onShowAll={() => onWho(null)} whose={whose} />
-              )}
-            </span>
-          )
+        head={
+          <BoardHead
+            groupId={groupId}
+            line={
+              // Over its task sources the head says the organization's spend; over the lanes, the
+              // team, held while read; nothing where the team line has nobody to name.
+              sources !== null ? (
+                view.spend === null ? undefined : (
+                  <SpendMeterLine spend={view.spend} />
+                )
+              ) : team !== "reading" &&
+                team.length === 0 &&
+                (whose === null || whose === "reading") ? undefined : (
+                <span className="flex min-w-0 flex-col gap-1">
+                  <TeamLine
+                    faceOf={view.faceOf}
+                    onOpenMate={onOpenMate}
+                    onWho={onWho}
+                    team={team}
+                    who={who}
+                  />
+                  {whose === null || whose === "reading" ? null : (
+                    <ShowingLine onShowAll={() => onWho(null)} whose={whose} />
+                  )}
+                </span>
+              )
+            }
+            onPress={() => onSources(toggle.next)}
+            pressed={toggle.pressed}
+          />
         }
         list={
           <ProjectAutomation
@@ -282,22 +289,6 @@ export function BoardPage({
             </>
           ) : undefined
         }
-        actions={
-          <span className="flex items-center gap-2">
-            {/* A lone segment on its track; pressed, it stands in the ink,
-                so the open sources page reads as the chosen one at a glance. */}
-            <ToggleGroup
-              onValueChange={() => onSources(toggle.next)}
-              size="segmented-body"
-              value={toggle.pressed ? [SOURCES_VALUE] : []}
-              variant="inked"
-            >
-              <Toggle data-zerops-press="sources" value={SOURCES_VALUE}>
-                <ProjectSourcesChip groupId={groupId} />
-              </Toggle>
-            </ToggleGroup>
-          </span>
-        }
         change={task === null && picked?.change != null ? picked.change : undefined}
         changeSheet={(change, close) => (
           <ZeropsChangeReview
@@ -322,8 +313,7 @@ export function BoardPage({
 
 /** The page drawn: its head, the list, and the picked work's sheet over it. */
 export function BoardPageView({
-  actions,
-  line,
+  head,
   blockers,
   needs,
   list,
@@ -333,10 +323,8 @@ export function BoardPageView({
   wide,
   onClose,
 }: {
-  /** The head's action: Task sources. New tasks are put from a Mate's chat. */
-  readonly actions: ReactNode;
-  /** The head's line: the team (`TeamLine`), or the spend over the task sources. */
-  readonly line?: ReactNode;
+  /** The head (`BoardPageHead`): the team line, or the spend over the task sources, and Task sources. */
+  readonly head: ReactNode;
   /** What stops the project's work (`BoardBlockers`), between the head and Needs you. */
   readonly blockers?: ReactNode;
   /** What waits on the reader here (`BoardNeeds`), between the blockers and the lanes. */
@@ -411,7 +399,7 @@ export function BoardPageView({
       }}
     >
       <div className={`mx-auto flex w-full min-w-0 flex-col gap-6 ${COLUMN}`}>
-        <BoardPageHead actions={actions} line={line} />
+        {head}
         {blockers}
         {needs}
         <div className="flex min-w-0 flex-col" ref={body}>
@@ -419,29 +407,6 @@ export function BoardPageView({
         </div>
       </div>
       {sheet}
-    </div>
-  );
-}
-
-/**
- * The Board's head under its pill: the team line, then the Board's actions at the line's end. No trail
- * and no title: the pill names the project and the Board, and its project part is the way up.
- */
-export function BoardPageHead({
-  line,
-  actions,
-}: {
-  /** The team line (`TeamLine`), or the spend over the task sources. */
-  readonly line?: ReactNode;
-  /** Task sources. */
-  readonly actions: ReactNode;
-}) {
-  return (
-    <div className="flex min-h-8 min-w-0 items-start gap-3">
-      <Text className="min-w-0 flex-1" render={<div />} variant="description">
-        {line}
-      </Text>
-      <div className="flex min-h-8 shrink-0 items-center gap-2">{actions}</div>
     </div>
   );
 }

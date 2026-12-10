@@ -19,6 +19,11 @@ export default {
     { id: "changes-unread", shows: "unread", label: "HQ's changes are still unread" },
     { id: "changes-refused", shows: "read", label: "HQ refused a changes refresh" },
     { id: "sources-admin", shows: "read", label: "Owner with GitHub issues and a schedule" },
+    {
+      id: "head-none-admin",
+      shows: "read",
+      label: "Owner, no task source: Add a task source in the head",
+    },
     { id: "sources-reader", shows: "read", label: "Task sources without edit access" },
     { id: "sources-none-admin", shows: "read", label: "Owner choosing the first task source" },
   ],

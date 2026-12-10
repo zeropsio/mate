@@ -3603,7 +3603,7 @@ function BoardLanesState({
         />
       )}
       list={<ProjectAutomationView board={board} />}
-      actions={null}
+      head={null}
       onClose={() => setSelected(null)}
       wide={wide}
     />
@@ -3645,7 +3645,7 @@ function BoardMergedTask() {
         />
       )}
       list={<ProjectAutomationView board={board} />}
-      actions={null}
+      head={null}
       onClose={() => setSelected(null)}
       wide={wide}
     />
