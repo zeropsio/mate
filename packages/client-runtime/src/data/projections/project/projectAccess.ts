@@ -172,8 +172,8 @@ function accessPeople(
     /** Everybody who reaches the project, each once: by a role or by a grant. */
     count: list.groups.reduce((sum, { people }) => sum + people.length, 0) + granted.length,
     roles: list.groups,
-    /** The Owners' and Admins' faces, the Overview's Access card's. */
-    admins: list.groups.find(({ role }) => role === "owners-admins")?.people ?? [],
+    /** Everybody `count` counts, as faces, in its order: by role, then by a grant. */
+    faces: [...list.groups.flatMap(({ people }) => people), ...granted.map(({ person }) => person)],
     granted: granted.length,
     grants: granted.slice(0, SHOWN_GRANTS),
     more: granted.slice(SHOWN_GRANTS),

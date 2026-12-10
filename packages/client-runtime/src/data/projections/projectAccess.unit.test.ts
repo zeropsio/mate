@@ -30,6 +30,14 @@ it("PJ333: The people count counts each person once, whether a role or grants on
   expect(access.people.count).toBe(32);
 });
 
+// witness: packages/client-runtime/src/data/projections/project/projectAccess.ts | faces: [...list.groups.flatMap(({ people }) => people), ...granted.map(({ person }) => person)], → faces: list.groups.find(({ role }) => role === "owners-admins")?.people ?? [],
+it("PJ360: The Access card draws a face for each person its count counts, by role and then by a grant; breaks: the card says 3 with access and draws one face", () => {
+  const access = projectAccessOf(harbor, presses);
+  if (access.people.kind !== "ready") throw new Error("Harbor's people are read");
+  expect(access.people.faces).toHaveLength(access.people.count);
+  expect(new Set(access.people.faces.map(({ key }) => key)).size).toBe(access.people.count);
+});
+
 // witness: packages/client-runtime/src/data/projections/project/projectAccess.ts | const SHOWN_GRANTS = 8; → const SHOWN_GRANTS = 9;
 it("PJ334: Access caps the grant list and offers its changes to Owners and Admins only; breaks: a long grant list pushes the page, or a Developer is offered a change HQ refuses", () => {
   const scenarios = [

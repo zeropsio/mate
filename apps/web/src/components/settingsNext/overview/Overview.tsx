@@ -57,7 +57,7 @@ export type OverviewMates =
       readonly add: ReactNode;
     };
 
-/** The Access card: who reaches the project, its Owners' and Admins' faces, grants, who merges. */
+/** The Access card: who reaches the project, a face for each, grants, who merges. */
 export type OverviewAccess =
   | { readonly kind: "reading" }
   | { readonly kind: "unavailable"; readonly line: string }

@@ -94,7 +94,7 @@ export function ProjectOverview({
       ? {
           kind: "people",
           people: people.count,
-          faces: people.admins.map(({ key, name, avatarUrl }) => ({ key, name, avatarUrl })),
+          faces: people.faces.map(({ key, name, avatarUrl }) => ({ key, name, avatarUrl })),
           granted: people.granted,
           merging: projectAccess.merging.words,
         }

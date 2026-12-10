@@ -1,4 +1,4 @@
-next: PJ360
+next: PJ361
 
 - PJ359 — A Put it live that runs names its maker as the one releasing to everyone who sees the project, and one stopped or ended at its review names nobody; breaks: the release sheet says a role releases while a named person puts the project live, or still names them after it stopped
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
@@ -295,6 +295,7 @@ next: PJ360
 - PJ331 — A project's repositories list one whose sync stopped before the healthy ones, and a line all of them share is said once only where there are several; breaks: a stopped repository hides below healthy ones, or one repository's line moves to the list's head
 - PJ332 — Who merges and releases names the people HQ limits it to, and says everyone where HQ limits nobody; breaks: a limit reads as a count nobody can check, or as everyone
 - PJ333 — The people count counts each person once, whether a role or grants on several places reach them; breaks: a person given two places is counted twice
+- PJ360 — The Access card draws a face for each person its count counts, by role and then by a grant; breaks: the card says 3 with access and draws one face
 - PJ334 — Access caps the grant list and offers its changes to Owners and Admins only; breaks: a long grant list pushes the page, or a Developer is offered a change HQ refuses
 - PJ335 — Access offers the recovery presses HQ offers on access changes of this project only; breaks: another project's waiting change is pressed from here
 - PJ336 — Access offers to grant a read request exactly where HQ offers grant on that row; breaks: a request HQ refuses to grant is offered Let them read

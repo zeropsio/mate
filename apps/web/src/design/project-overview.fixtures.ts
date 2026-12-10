@@ -55,15 +55,20 @@ export function spentOver(parts: {
   };
 }
 
-const people = (count: number, admins: ReadonlyArray<string>): OverviewAccess => ({
+const people = (names: ReadonlyArray<string>): OverviewAccess => ({
   kind: "people",
-  people: count,
-  faces: admins.map((name) => ({ key: name, name, avatarUrl: null })),
+  people: names.length,
+  faces: names.map((name) => ({ key: name, name, avatarUrl: null })),
   granted: 0,
   merging: "Everyone working here can merge and release",
 });
-const MATE_SRO = people(16, ["Karlos", "Ales", "Emil"]);
-const KRLS = people(3, ["Karlos"]);
+const MATE_SRO = people([
+  "Karlos",
+  "Ales",
+  "Emil",
+  ...Array.from({ length: 13 }, (_, at) => `Person ${at + 1}`),
+]);
+const KRLS = people(["Karlos", "Dispo Two", "Karel"]);
 
 const repo = (name: string, line: string, tone?: RepositoryLine["tone"]): RepositoryLine => ({
   name,
