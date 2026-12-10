@@ -60,10 +60,7 @@ export function usePreviewWake(
     if (operations === null || orgId == null || appId === undefined || change === undefined) return;
     sending.current = attempt;
     operations
-      .submit(
-        { kind: "wake-previews", orgId, link: { appId, repo: change.repo, number: change.number } },
-        attempt,
-      )
+      .submit({ kind: "wake-previews", orgId, link: { appId, number: change.number } }, attempt)
       .then(
         () => setSent(attempt),
         () => setUnconfirmed(attempt),

@@ -8,7 +8,7 @@ export const PROTOCOL_2_CORE = {
 } as const;
 const AT = "2026-11-28T10:00:00Z";
 const HEAD = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-export const CHANGE_LINK = { appId: "shop", repo: "web", number: 7 };
+export const CHANGE_LINK = { appId: "shop", number: 7 };
 
 /** Expected decoded Change fields from a capture that predates the removal of its null receipt. */
 export function expectedChangeRecord(value: unknown): unknown {
@@ -29,6 +29,7 @@ export const MERGE_RECIPIENT = { ...VERSION_PIN, userId: "user-9" };
 
 const changeRecord = {
   ...CHANGE_LINK,
+  repo: "web",
   mateProjectId: "mate-1",
   authorUserId: "user-1",
   title: "Update checkout",
@@ -64,6 +65,7 @@ export const LATER_DRAFT_CHANGE = {
 const groupChange = {
   ...changeRecord,
   repo: "group",
+  number: 8,
   state: "merged",
   mergedAt: AT,
   mergedSha: "cccccccccccccccccccccccccccccccccccccccc",
@@ -118,7 +120,7 @@ export const CHANGE_PRESSES = {
   mergeRecipe: {
     method: "POST",
     path: "merge",
-    link: { ...CHANGE_LINK, repo: "group" },
+    link: { ...CHANGE_LINK, number: 8 },
     pin: { expectedHead: HEAD },
     status: 200,
     body: { ...groupChange, deploys: { jobs: [], note: null } },

@@ -93,14 +93,12 @@ export function ChangeTokenView({
 /** A change of the conversation's application, named by its token. */
 export function ChangeToken({
   appId,
-  repo,
   number,
   ...props
 }: {
   readonly appId: string;
-  readonly repo: string;
   readonly number: number;
 } & Omit<ComponentProps<typeof InlineButton>, "children">) {
-  const face = useChangeTokenFace(appId, { repo, number });
+  const face = useChangeTokenFace(appId, { number });
   return <ChangeTokenView {...props} face={face} />;
 }

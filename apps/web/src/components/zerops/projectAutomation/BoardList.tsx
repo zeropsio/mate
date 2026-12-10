@@ -924,7 +924,7 @@ function AskChangeMate({
           pull.mateProjectId,
           {
             ...changeAskProblem(ask, item),
-            about: { kind: "change", repo: pull.repository, number: pull.number },
+            about: { kind: "change", number: pull.number },
           },
           { branch: pull.branch, repositoryUrl: pull.repositoryUrl },
         )

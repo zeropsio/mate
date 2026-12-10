@@ -23,7 +23,7 @@ it("AK12: A crew run and a crew setup card hand the Draft their fence names to t
   const setup = { ...run, crew: [{ name: "Theo", role: "builder", part: "Builds the map." }] };
   const runOf = (draft: object) => parseCrewRunAsk(JSON.stringify({ ...run, ...draft }));
   const setupOf = (draft: object) => parseCrewAsk(JSON.stringify({ ...setup, ...draft }));
-  const draft = { repo: "app", number: 3 };
+  const draft = { number: 3 };
   expect([
     runOf({ draft })?.draft,
     setupOf({ draft })?.draft,
@@ -66,7 +66,7 @@ it("AK13: A card names the Draft its run works in by HQ's title now, and once HQ
   };
   expect([
     line({ number: 3 }, open),
-    line({ number: 3, repo: "api" }, open),
+    line({ number: 4 }, open),
     line({ number: 3 }, []),
     line({ number: 3 }, null),
   ]).toEqual([
@@ -87,20 +87,20 @@ it("AK22: A crew run card sends the conversation and its chapter's Board task to
   expect(crewRunFrom("conversation-1", null)).toEqual({ conversationId: "conversation-1" });
 });
 
-// witness: apps/web/src/components/ask/crewRunAsk.logic.ts | const own = [...left].findLast((key) => → const own = [...left].find((key) =>
+// witness: apps/web/src/components/ask/crewRunAsk.logic.ts | const own = [...left].findLast((number) => → const own = [...left].find((number) =>
 it("AK34: A crew run card that names no Draft builds in its conversation's own — the newest of the Mate's open Drafts its runs left — and on main where none they left is open or HQ has not said, a Draft the card names stands, and Start builds on main where the person picked main over the Draft the card chose; breaks: the crew builds on main, or on an older Draft, beside the Draft the conversation's work lives in, or Start ignores the person's pick", () => {
   const open = [
     { repo: "app", number: 3, title: "First page" },
     { repo: "app", number: 5, title: "Opening hours" },
   ];
-  const left = new Set(["app#2", "app#3", "app#5"]);
+  const left = new Set([2, 3, 5]);
   expect([
     crewRunDraftOf(undefined, open, left),
-    crewRunDraftOf(undefined, open, new Set(["app#2"])),
+    crewRunDraftOf(undefined, open, new Set([2])),
     crewRunDraftOf(undefined, null, left),
     crewRunDraftOf({ number: 3 }, open, left),
   ]).toEqual([
-    { draft: { repo: "app", number: 5 }, chosen: true },
+    { draft: { number: 5 }, chosen: true },
     { draft: undefined, chosen: false },
     { draft: undefined, chosen: false },
     { draft: { number: 3 }, chosen: false },

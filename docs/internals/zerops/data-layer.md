@@ -212,7 +212,7 @@ load it shows no project rows and says so.
 - The full-page preview's `at` search parameter selects by hostname in the address projection.
   The selected width belongs to the link's `w` search parameter.
   A conversation site link can carry its full URL, which the preview uses when the matching
-  address is offered. Work links carry the repository and change number. The page reads the same
+  address is offered. Work links carry the change number. The page reads the same
   HQ change and copy facts as the Work detail, so it follows the work from its draft to its accepted
   version, Stage and Live. The panel and full-page preview read the same copy and start verdict. A start in the
   panel carries its operation identity into full-page navigation. A conversation opener carries the

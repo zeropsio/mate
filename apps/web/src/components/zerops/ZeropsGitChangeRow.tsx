@@ -11,14 +11,12 @@ export function ZeropsGitChangeRow({
   change: { pull, line, standing },
   title,
   project,
-  repo,
   onOpen,
 }: {
   readonly change: GitOverviewChange;
   /** The change's Work title (`workTitleOf`). */
   readonly title: string;
   readonly project: string;
-  readonly repo: string;
   readonly onOpen?: (() => void) | undefined;
 }) {
   const look = useMateLook(pull.mateProjectId);
@@ -49,7 +47,7 @@ export function ZeropsGitChangeRow({
             variant="secondary"
             size="xs"
             disabled={onOpen === undefined}
-            aria-label={`${standing.button} ${project} / ${repo} #${pull.number}`}
+            aria-label={`${standing.button} ${project} #${pull.number}`}
             onClick={onOpen}
           >
             {standing.button}

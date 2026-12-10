@@ -23,13 +23,12 @@ export interface YourAppRead {
 export function yourAppHas(
   input: YourAppRead & {
     readonly mateProjectId: string;
-    readonly change: { readonly repo: string; readonly number: number };
+    /** The change's number in the application. */
+    readonly change: number;
   },
 ): YourAppHas | undefined {
-  const matches = (record: Pick<HqChange, "repo" | "number" | "mateProjectId">) =>
-    record.repo === input.change.repo &&
-    record.number === input.change.number &&
-    record.mateProjectId === input.mateProjectId;
+  const matches = (record: Pick<HqChange, "number" | "mateProjectId">) =>
+    record.number === input.change && record.mateProjectId === input.mateProjectId;
   const version =
     input.changes?.find(matches)?.acceptedVersion ?? input.history?.find(matches)?.acceptedVersion;
   return version === undefined

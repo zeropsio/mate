@@ -392,8 +392,8 @@ export function hqNavigationLink(options: {
       const owner = scope.split(":").slice(3).join(":");
       const request = changeReadRequest(owner);
       if (request === null || request.link.appId !== appId) continue;
-      const { repo, number } = request.link;
-      const matches = (change: HqChange) => change.repo === repo && change.number === number;
+      const { number } = request.link;
+      const matches = (change: HqChange) => change.number === number;
       const next = after?.find(matches);
       if (sameValue(before?.find(matches), next)) continue;
       // A read still under way as the list first arrives was sent after it (`changesListed`).

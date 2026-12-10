@@ -78,8 +78,8 @@ it("MN274: A completed rollback appears in the conversation of work that it remo
     hqAddress: undefined,
     asks: [],
   };
-  expect(conversationReleases({ ...input, mine: new Set(["web#3"]) })).toEqual([event]);
-  expect(conversationReleases({ ...input, mine: new Set(["api#3"]) })).toEqual([]);
+  expect(conversationReleases({ ...input, mine: new Set([3]) })).toEqual([event]);
+  expect(conversationReleases({ ...input, mine: new Set([4]) })).toEqual([]);
 });
 
 // witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts | outcome.historical === true || outcome.rollbackOf !== undefined → outcome.rollbackOf !== undefined
@@ -134,7 +134,7 @@ it("MN306: The result box names HQ's merge recipient when Ask is offered and ope
     kind: "review",
     label: "Ask Ada K. to merge",
     sentence: expect.any(String),
-    target: { kind: "change", groupId, repository: change.repo, number: change.number },
+    target: { kind: "change", groupId, number: change.number },
   });
   expect(
     chatStandingRow(
@@ -159,7 +159,7 @@ it("MN341: A merged change's line in its turn says where it runs now, on Stage o
       {
         ...change,
         work: {
-          key: `c:${change.repo}:${change.number}`,
+          key: `c:${change.number}`,
           title: "Work title",
           state: "live",
           stands: null,
@@ -174,7 +174,7 @@ it("MN341: A merged change's line in its turn says where it runs now, on Stage o
   expect(live?.word).toContain("v0.1.0");
   expect(live?.sentence).toContain("Ada K.");
   const work = {
-    key: `c:${change.repo}:${change.number}`,
+    key: `c:${change.number}`,
     title: "Work title",
     state: "merged",
     stands: null,
@@ -188,7 +188,7 @@ it("MN341: A merged change's line in its turn says where it runs now, on Stage o
   expect(merged?.kind).not.toBe("failed");
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (endedChanges.has(changeRoutePath(appId, repo, number))) return null; → if (endedChanges.has(changeRoutePath(appId, repo, number)) && fromMate.settled !== undefined) return null;
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (endedChanges.has(changeRoutePath(appId, number))) return null; → if (endedChanges.has(changeRoutePath(appId, number)) && fromMate.settled !== undefined) return null;
 it("MN249: A Merge or Drop in the transcript also settles the repair notice for that exact change, and draws no row of its own: the change's box says how it ended", () => {
   const visible = (timelineEntries: ReadonlyArray<TimelineEntry>) =>
     deriveMessagesTimelineRows({
@@ -209,7 +209,7 @@ it("MN249: A Merge or Drop in the transcript also settles the repair notice for 
       throw new Error("Expected a repair and its change outcome");
     expect(visible([repair, ending])).toEqual([]);
     expect(visible([repair])).toEqual([repair.id]);
-    for (const other of [{ appId: "another-app" }, { repo: "another-repo" }, { number: 7 }]) {
+    for (const other of [{ appId: "another-app" }, { number: 7 }]) {
       expect(
         visible([
           repair,
@@ -225,12 +225,10 @@ it("MN249: A Merge or Drop in the transcript also settles the repair notice for 
 
 function menuItem(
   change: (typeof navigationStandingLiterals)[number],
-  among = navigationStandingLiterals,
   withReader: typeof reader = reader,
 ) {
   return menuStandingItem({
     change,
-    among,
     groupId,
     by: undefined,
     reader: withReader,
@@ -299,7 +297,7 @@ it("MN183: Chat keeps each reader-visible Merge and Drop of a change it named on
     notices,
     [{ text: "", createdAt: record.openedAt }],
     undefined,
-    new Set(["web#1", "web#2", "web#4"]),
+    new Set([1, 2, 4]),
     mateChangesByNumber([], "mate"),
   );
   const rows = deriveMessagesTimelineRows({
@@ -318,13 +316,13 @@ it("MN183: Chat keeps each reader-visible Merge and Drop of a change it named on
       notices,
       [{ text: "", createdAt: "2026-01-15T08:15:00.000Z" }],
       undefined,
-      new Set(["web#1"]),
+      new Set([1]),
       mateChangesByNumber([], "mate"),
     ).map((row) => row.phraseKey),
   ).toEqual(["merged"]);
 });
 
-// witness: apps/web/src/zerops/useZeropsChangeLandedEvents.ts | if (change !== undefined) named.add(`${change.repo}#${number}`); → if (change !== undefined && left.size > 0) named.add(`${change.repo}#${number}`);
+// witness: apps/web/src/zerops/useZeropsChangeLandedEvents.ts | if (change !== undefined) named.add(change.number); → if (change !== undefined && left.size > 0) named.add(change.number);
 it("MN251: A conversation that names its Mate's change by number alone places that change's notices; breaks: a change merged or dropped after a chat named it never settles that chat's repair notice.", () => {
   const dropped = {
     ...N.closedOnGitHub,
@@ -333,7 +331,6 @@ it("MN251: A conversation that names its Mate's change by number alone places th
     closedAt: "2026-01-15T08:30:00.000Z",
   } satisfies HqChange;
   const other = { ...dropped, repo: "api", mateProjectId: "another-mate" };
-  const twin = { ...dropped, repo: "api" };
   const longer = { ...dropped, number: 21 };
   const placed = (
     text: string,
@@ -346,12 +343,11 @@ it("MN251: A conversation that names its Mate's change by number alone places th
       undefined,
       new Set(),
       mateChangesByNumber(changes, "mate"),
-    ).map(({ changeRef, phraseKey }) => `${changeRef.repo}#${changeRef.number} ${phraseKey}`);
+    ).map(({ changeRef, phraseKey }) => `#${changeRef.number} ${phraseKey}`);
 
-  expect(placed("Never merge Draft #2")).toEqual(["web#2 dropped"]);
-  expect(placed("#2 again: **#2**, (#2)", [dropped, dropped])).toEqual(["web#2 dropped"]);
+  expect(placed("Never merge Draft #2")).toEqual(["#2 dropped"]);
+  expect(placed("#2 again: **#2**, (#2)", [dropped, dropped])).toEqual(["#2 dropped"]);
   expect(placed("Draft #2", [dropped], "2026-01-15T08:31:00.000Z")).toEqual([]);
-  expect(placed("Never merge Draft #2", [dropped, twin])).toEqual([]);
   expect(placed("Draft #2", [other])).toEqual([]);
   for (const text of [
     "v#2 abc#2 ##2 #2x #3",
@@ -362,7 +358,7 @@ it("MN251: A conversation that names its Mate's change by number alone places th
     "https://elsewhere.example/#2",
   ])
     expect(placed(text)).toEqual([]);
-  expect(placed("#21")).toEqual(["web#21 dropped"]);
+  expect(placed("#21")).toEqual(["#21 dropped"]);
 });
 
 // witness: packages/client-runtime/src/zerops/mateAddresses.ts | draftDisposition(change) === "open"; → draftDisposition(change) === "open" && (change.may?.length ?? 0) > 0;
@@ -388,7 +384,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   const [overview] = overviewStandingRows([change], "mate", titled);
   const named = { ...titled, person: () => "Dana" };
   const standing = mateStandingRows([{ ...change, authorUserId: "dana" }], named);
-  const menu = menuItem(change, [change], titled)!;
+  const menu = menuItem(change, titled)!;
   const yourApp = { runs: undefined, changes: [change], history: [detail] };
   const { sites } = mateAddressSites({
     projectId: "mate",
@@ -411,13 +407,13 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   }
   expect(site?.kind).toBe("draft");
   expect(chatStandingRow(change, groupId, reader)).toMatchObject({
-    action: { label: "View", target: { repository: change.repo, number: change.number } },
+    action: { label: "View", target: { number: change.number } },
   });
   expect(
     currentWorkLine(
       {
         work: {
-          key: changeWorkKey(change.repo, change.number),
+          key: changeWorkKey(change.number),
           state: "making",
           standing: change.standing,
           title: change.title,

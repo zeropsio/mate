@@ -47,8 +47,8 @@ export function SettingsRepositoryPage({
       }}
       onOpenChange={(number) => {
         void navigate({
-          to: "/change/$groupId/$repository/$number",
-          params: { groupId, repository: repo, number: String(number) },
+          to: "/change/$groupId/$number",
+          params: { groupId, number: String(number) },
         });
       }}
       project={projectName}

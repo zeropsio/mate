@@ -123,10 +123,7 @@ export function crewDraftLine(
       closed: false,
     };
   }
-  const found = open?.find(
-    (change) =>
-      change.number === draft.number && (draft.repo === undefined || change.repo === draft.repo),
-  );
+  const found = open?.find((change) => change.number === draft.number);
   if (open !== null && found === undefined) {
     return { words: "That Draft is no longer open", closed: true };
   }

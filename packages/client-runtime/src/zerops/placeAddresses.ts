@@ -32,7 +32,6 @@ export interface AppAddress {
   readonly ownDomain?: boolean;
   readonly serviceType?: string | undefined;
   readonly change?: {
-    readonly repo: string;
     readonly number: number;
     readonly preview?: PreviewPlacement;
   };

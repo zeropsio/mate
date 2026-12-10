@@ -444,9 +444,8 @@ export function LiveTaskSheet(props: Omit<ComponentProps<typeof TaskSheet>, "wor
   return <TaskSheet {...props} work={work} />;
 }
 
-/** A change in Mate, as the sheet it is: its repository and number. */
+/** A change in Mate, as the sheet it is: its number in the application. */
 export interface BoardChangeRef {
-  readonly repo: string;
   readonly number: number;
 }
 
@@ -514,7 +513,6 @@ export function TaskSheetBeside({
           target={{
             kind: "change",
             groupId,
-            repository: change.repo,
             number: change.number,
             builtMs: change.builtMs,
           }}

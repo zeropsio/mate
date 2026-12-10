@@ -740,7 +740,7 @@ function pull(
     repository,
     title: "Change",
     kind: "code",
-    url: changeUrl(HARNESS_HQ, appId, repository, input.number),
+    url: changeUrl(HARNESS_HQ, appId, input.number),
     merged: false,
     mergedAt: undefined,
     headSha: "3f9c1b2",
@@ -2080,10 +2080,7 @@ const MATE_WITH_DRAFTS: WaitingMate = {
     repository: "app",
     number: 46,
     title: "Keep the basket after sign-in",
-    queue: [
-      { repository: "app", number: 46 },
-      { repository: "app", number: 47 },
-    ],
+    queue: [{ number: 46 }, { number: 47 }],
   },
 };
 

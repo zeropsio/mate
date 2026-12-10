@@ -184,10 +184,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
   const { row, environmentId, projectId, groupId } = useRunMate();
   const services = useProjectServices(projectId).services;
   const cards = outcome?.cards;
-  const shown = useMemo(
-    () => (cards ?? []).map(({ repository, number }) => ({ repo: repository, number })),
-    [cards],
-  );
+  const shown = useMemo(() => (cards ?? []).map(({ number }) => number), [cards]);
   const changes = useMateWork(groupId, projectId, shown);
   // The crew's feed only for a run that worked a crew task.
   const crew = useCrew((outcome?.crewTask ?? null) === null ? null : environmentId);
@@ -227,7 +224,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
 }
 
 const NO_WORK = Atom.make<WorkReading | undefined>(undefined);
-const NO_CHANGES: ReadonlyArray<{ readonly repo: string; readonly number: number }> = [];
+const NO_CHANGES: ReadonlyArray<number> = [];
 
 /**
  * A Mate's changes as HQ reads them for this reader (`workReading`): the ones asked, its
@@ -237,7 +234,7 @@ const NO_CHANGES: ReadonlyArray<{ readonly repo: string; readonly number: number
 function useMateWork(
   groupId: string | undefined,
   projectId: string | undefined,
-  asked: ReadonlyArray<{ readonly repo: string; readonly number: number }>,
+  asked: ReadonlyArray<number>,
 ): ResultFacts["changes"] {
   const orgId = useAccountOrgId();
   const session = useZeropsSessionOptional();
@@ -272,30 +269,20 @@ function useMateWork(
  */
 export function useChangeMoment(
   environmentId: EnvironmentId | null,
-  change: { readonly repo: string; readonly number: number } | null,
+  change: { readonly number: number } | null,
 ): {
   readonly process: WorkProcess | null;
   readonly reader: ProcessReader;
 } {
   const projectId = useMateOfEnvironment(environmentId)?.projectId;
   const { groupId } = useMateGroup(projectId);
-  const repository = change?.repo;
   const number = change?.number;
-  const asked = useMemo(
-    () =>
-      repository === undefined || number === undefined
-        ? NO_CHANGES
-        : [{ repo: repository, number }],
-    [number, repository],
-  );
+  const asked = useMemo(() => (number === undefined ? NO_CHANGES : [number]), [number]);
   const changes = useMateWork(change === null ? undefined : groupId, projectId, asked);
   const [now] = useState(() => Date.now());
   const row = useMemo(
-    () =>
-      repository === undefined || number === undefined || changes === undefined
-        ? null
-        : changeRow({ repository, number }, changes),
-    [changes, number, repository],
+    () => (number === undefined || changes === undefined ? null : changeRow({ number }, changes)),
+    [changes, number],
   );
   const work = row?.change?.work;
   const process = work?.process ?? null;

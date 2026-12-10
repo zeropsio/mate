@@ -31,12 +31,8 @@ export interface WorkSources {
  * detail record at the same revision for who set it; once navigation drops an ended change, its
  * detail record says how it ended. `undefined` while HQ lists it nowhere.
  */
-function workChangeOf(
-  own: { readonly repo: string; readonly number: number },
-  sources: WorkSources,
-): WorkChange | undefined {
-  const same = (candidate: { readonly repo: string; readonly number: number }) =>
-    candidate.repo === own.repo && candidate.number === own.number;
+function workChangeOf(own: number, sources: WorkSources): WorkChange | undefined {
+  const same = (candidate: { readonly number: number }) => candidate.number === own;
   const navigation = sources.rows.find(same);
   const detail = sources.ended?.find(same);
   const change =
@@ -55,7 +51,7 @@ function workChangeOf(
   // Its Work is the detail record's, the one the pill and the sheet read: navigation carries none.
   const work = change === undefined ? undefined : detail?.work;
   if (change === undefined) return undefined;
-  const named = namedDrafts(change, own.repo, sources.ended);
+  const named = namedDrafts(change, sources.ended);
   const live =
     work?.state === "live" ? changeLiveRelease(work, sources.releasesEnded()) : undefined;
   return {
@@ -73,13 +69,12 @@ function workChangeOf(
  */
 function namedDrafts(
   change: Pick<HqChange, "holds">,
-  repo: string,
   ended: ReadonlyArray<HqChange> | undefined,
 ): Readonly<Record<number, string>> | undefined {
   const numbers = (change.holds ?? []).map(({ number }) => number);
   const named: Record<number, string> = {};
   for (const number of numbers) {
-    const work = ended?.find((other) => other.repo === repo && other.number === number)?.work;
+    const work = ended?.find((other) => other.number === number)?.work;
     if (work !== undefined && work.state !== "unknown") named[number] = work.title;
   }
   return Object.keys(named).length === 0 ? undefined : named;
@@ -87,7 +82,7 @@ function namedDrafts(
 
 /** Each asked change HQ lists, in the order asked. */
 export function workChangesOf(
-  asked: ReadonlyArray<{ readonly repo: string; readonly number: number }>,
+  asked: ReadonlyArray<number>,
   sources: WorkSources,
 ): ReadonlyArray<WorkChange> {
   return asked.flatMap((own) => workChangeOf(own, sources) ?? []);

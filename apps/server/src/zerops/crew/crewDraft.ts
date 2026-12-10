@@ -22,7 +22,6 @@ export interface MateDraftChange {
 
 /** A Draft a run may work in, as HQ answers it. */
 export interface OpenDraft {
-  readonly repo: string;
   readonly number: number;
   readonly branch: string;
   readonly head: string;
@@ -195,20 +194,16 @@ interface DraftAnswers {
 
 /** The Draft's title as HQ names it now. */
 export const draftTitle = (
-  draft: { readonly repo: string; readonly number: number },
+  draft: { readonly number: number },
   changes: ReadonlyArray<MateDraftChange> | null,
 ): string =>
-  changes?.find((change) => change.repo === draft.repo && change.number === draft.number)?.title ??
-  `Draft #${draft.number}`;
+  changes?.find((change) => change.number === draft.number)?.title ?? `Draft #${draft.number}`;
 
 const start = ({ draft, changes }: DraftReads["start"]): StartDraftAnswer => {
   if (draft === undefined) return { kind: "no-draft" };
   if (changes === null) return { kind: "no-link-state" };
   const open = changes.filter(
-    (change) =>
-      change.state === "open" &&
-      change.number === draft.number &&
-      (draft.repo === undefined || change.repo === draft.repo),
+    (change) => change.state === "open" && change.number === draft.number,
   );
   const [found] = open;
   if (open.length !== 1 || found === undefined) return { kind: "not-open" };
@@ -216,7 +211,6 @@ const start = ({ draft, changes }: DraftReads["start"]): StartDraftAnswer => {
   return {
     kind: "start",
     draft: {
-      repo: found.repo,
       number: found.number,
       branch: found.branch,
       head: found.head,

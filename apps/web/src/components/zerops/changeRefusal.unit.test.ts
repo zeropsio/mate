@@ -101,7 +101,7 @@ it("MN379: A later ready draft or the end of the named work retires its repair l
       entry.kind === "operation" && entry.operation.changeRefused != null,
   )!;
   const createdAt = "2026-11-20T09:18:00.000Z";
-  const work = { appId: "design-shop", repo: "shop", number: 7 };
+  const work = { appId: "design-shop", number: 7 };
   const named = {
     ...refusal,
     operation: {
@@ -143,12 +143,12 @@ it("MN379: A later ready draft or the end of the named work retires its repair l
       detail: JSON.stringify({
         described: true,
         pullRequest: 8,
-        pullRequestUrl: "https://hq.example.test/changes/design-shop/shop/8",
+        pullRequestUrl: "https://hq.example.test/changes/design-shop/8",
         labels: [`draft ${state}`],
       }),
     },
   });
-  const dropped = (repo: string): Entry => ({
+  const dropped = (number: number): Entry => ({
     id: "work-ended",
     kind: "change-notice",
     createdAt,
@@ -156,13 +156,13 @@ it("MN379: A later ready draft or the end of the named work retires its repair l
       key: "work-ended",
       at: createdAt,
       phraseKey: "dropped",
-      changeRef: { ...work, repo, title: "Keep the showing hours current" },
+      changeRef: { ...work, number, title: "Keep the showing hours current" },
     },
   });
   expect(notice(description("working"))).toBe(true);
   expect(notice(description("ready"))).toBe(false);
-  expect(notice(dropped("other"))).toBe(true);
-  expect(notice(dropped("shop"))).toBe(false);
+  expect(notice(dropped(9))).toBe(true);
+  expect(notice(dropped(7))).toBe(false);
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | for (const ask of asks) rows.push(ask); → for (const ask of asks) if (answer === null) rows.push(ask);
@@ -249,7 +249,7 @@ it("MN480: The notice that HQ's open limit is reached stands until one of the Ma
       phraseKey: "merged",
       key: `ended:${at}`,
       at,
-      changeRef: { appId: "app-1", repo: "appdev", number: 3, title: "Work 3" },
+      changeRef: { appId: "app-1", number: 3, title: "Work 3" },
     },
   });
   expect(limitNotices(timelineEntries)).toBe(1);
@@ -276,7 +276,7 @@ it("MN553: A refused Draft call is told only once its run stops working: nothing
       detail: JSON.stringify({
         described: true,
         pullRequest: 8,
-        pullRequestUrl: "https://hq.example.test/changes/design-shop/shop/8",
+        pullRequestUrl: "https://hq.example.test/changes/design-shop/8",
         labels: ["draft ready"],
       }),
     },

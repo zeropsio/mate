@@ -810,9 +810,7 @@ function useCrewRunSurface({
           card: {
             key: run.ask,
             from: run.from,
-            ...(run.draft === undefined
-              ? {}
-              : { draft: { repo: run.draft.repo, number: run.draft.number } }),
+            ...(run.draft === undefined ? {} : { draft: { number: run.draft.number } }),
             before: async () => true,
           },
           after: null,
@@ -837,9 +835,7 @@ function useCrewRunSurface({
                 card: {
                   key: named.card.key,
                   from: named.card.from,
-                  ...(run?.draft === undefined
-                    ? {}
-                    : { draft: { repo: run.draft.repo, number: run.draft.number } }),
+                  ...(run?.draft === undefined ? {} : { draft: { number: run.draft.number } }),
                   before: async () => true,
                 },
               },
@@ -857,7 +853,6 @@ function useCrewRunSurface({
             {
               kind: "change",
               groupId: appId,
-              repository: press.draft.repo,
               number: press.draft.number,
             },
             { from },

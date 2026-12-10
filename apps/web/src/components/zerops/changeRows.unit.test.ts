@@ -39,7 +39,7 @@ it("MN307: The result names your setting from matching detail and keeps navigati
   expect(stale?.action).toEqual(current?.action);
   expect(current?.action).toMatchObject({
     kind: "review",
-    target: { kind: "change", repository: change.repo, number: change.number },
+    target: { kind: "change", number: change.number },
   });
 });
 
@@ -66,7 +66,6 @@ it("MN314: The turn result shows the reported Preview build progress with Stop a
         target: {
           kind: "change",
           groupId: facts.changes.groupId,
-          repository: change.repo,
           number: change.number,
         },
       },
@@ -88,7 +87,7 @@ it("MN315: The turn result shows the failed Preview's reason and offers Review f
       action: {
         kind: "review",
         label: "Review",
-        target: { kind: "change", repository: change.repo, number: change.number },
+        target: { kind: "change", number: change.number },
       },
     },
   ]);
@@ -195,7 +194,7 @@ it("MN295: A stand-up stopped because something it needs is missing offers Revie
   expect(resultRows(waits.outcome, waits.facts).map((row) => row.action)).toMatchObject([
     {
       kind: "review",
-      target: { kind: "change", groupId: "acme-docs", repository: "group", number: 1 },
+      target: { kind: "change", groupId: "acme-docs", number: 1 },
     },
   ]);
   const stopped = standupStoppedReport.props;

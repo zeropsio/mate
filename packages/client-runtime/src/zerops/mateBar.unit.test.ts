@@ -89,7 +89,7 @@ describe("mateBar", () => {
           // Never taken, and its linked change already went out: Live, not the Backlog.
           task("g", {
             state: "queued",
-            work: { key: "c:shop:26", title: "g", state: "live", stands: null },
+            work: { key: "c:26", title: "g", state: "live", stands: null },
           }),
         ],
       }),
@@ -117,7 +117,7 @@ describe("mateBar", () => {
           held("pot"),
           held("address"),
           held("tips", {
-            change: { repo: "shop", number: 12 },
+            change: 12,
             state: "checked",
             ask: { kind: "merge", since: "2026-12-08T10:00:00Z" },
           }),
@@ -175,7 +175,7 @@ describe("mateBar", () => {
         openWork: [
           held("wrap"),
           held("pot", {
-            change: { repo: "shop", number: 15 },
+            change: 15,
             title: "pot size",
             ask: { kind: "accept", since: "2026-12-08T10:00:00Z" },
           }),
@@ -215,15 +215,15 @@ describe("mateBar", () => {
     const bar = mateBar(
       input({
         openWork: [
-          held("menu", { change: { repo: "shop", number: 3 }, title: "Menu" }),
+          held("menu", { change: 3, title: "Menu" }),
           held("faq", {
-            change: { repo: "shop", number: 7 },
+            change: 7,
             title: "FAQ",
             state: "checked",
             ask: { kind: "merge", since: "2026-12-08T10:00:00Z" },
           }),
           held("footer", {
-            change: { repo: "shop", number: 9 },
+            change: 9,
             title: "Footer",
             state: "checked",
             mate: "moss-project",
@@ -244,18 +244,18 @@ describe("mateBar", () => {
         openWork: [
           // Brought over before the Preview existed: HQ lists its Preview failed, it never ran there.
           held("contact", {
-            change: { repo: "shop", number: 44 },
+            change: 44,
             title: "Contact page",
             state: "checked",
             failed: ["preview"],
           }),
           held("menu", {
-            change: { repo: "shop", number: 45 },
+            change: 45,
             title: "Menu",
             failed: ["preview"],
           }),
         ],
-        marks: { "c:shop:44": { tone: "busy" }, "c:shop:45": { tone: "failed" } },
+        marks: { "c:44": { tone: "busy" }, "c:45": { tone: "failed" } },
       }),
     );
     expect(

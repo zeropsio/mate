@@ -103,11 +103,8 @@ export function BoardPage({
     picked?.task ??
     (picked?.change == null
       ? null
-      : ([...rows.values()].find(
-          (row) =>
-            taskSheetChange(row)?.repo === picked.change?.repo &&
-            taskSheetChange(row)?.number === picked.change?.number,
-        )?.id ?? null));
+      : ([...rows.values()].find((row) => taskSheetChange(row)?.number === picked.change)?.id ??
+        null));
   const view: BoardView = {
     ...board,
     selected: task,
@@ -115,7 +112,7 @@ export function BoardPage({
     onPick: (id) => {
       const row = rows.get(id);
       const made = row === undefined ? undefined : taskSheetChange(row);
-      onWork(made === undefined ? taskWorkKey(id) : changeWorkKey(made.repo, made.number));
+      onWork(made === undefined ? taskWorkKey(id) : changeWorkKey(made.number));
     },
     ...(release.offered || release.releasing || release.reason !== undefined ? { release } : {}),
     // Until HQ's navigation says the application, its releases and where its work ends are read.
@@ -131,8 +128,7 @@ export function BoardPage({
     failure:
       flow?.changesFailure ?? detail.failure?.message ?? unreadChangesWords(detail.unreadChanges),
     mateOf,
-    onOpenChange: ({ repository, number }, from) =>
-      openReview({ kind: "change", groupId, repository, number }, { from }),
+    onOpenChange: ({ number }, from) => openReview({ kind: "change", groupId, number }, { from }),
     onReconnectGithub: (repo) => void navigate(githubConnectLocation(groupId, repo)),
   };
   const pill = <ProjectPagePill groupId={groupId} page="board" projectName={name} />;
@@ -195,14 +191,13 @@ export function BoardPage({
             <NewBoardTask appId={groupId} key={groupId} />
           </span>
         }
-        change={task === null && picked?.change != null ? picked.change : undefined}
+        change={task === null && picked?.change != null ? { number: picked.change } : undefined}
         changeSheet={(change, close) => (
           <ZeropsChangeReview
             onClose={close}
             target={{
               kind: "change",
               groupId,
-              repository: change.repo,
               number: change.number,
               builtMs: change.builtMs,
             }}
@@ -264,7 +259,7 @@ export function BoardPageView({
   useRevealPicked(body, row?.id);
   // The task's sheet is the one it opens as (`TaskWorkSheet`); a change no task made, its own.
   const made = row === undefined ? change : taskSheetChange(row);
-  const sheetKey = made === undefined ? row?.id : `c:${made.repo}:${String(made.number)}`;
+  const sheetKey = made === undefined ? row?.id : `#${String(made.number)}`;
   const sheet =
     row !== undefined ? (
       <WorkSheetCard key={sheetKey} label={row.title} wide={wide}>

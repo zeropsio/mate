@@ -23,7 +23,7 @@ const Keys = Schema.Array(Schema.String);
 
 export const HqWorkRow = Schema.Struct({
   task: Schema.NullOr(Schema.String),
-  change: Schema.NullOr(Schema.Struct({ repo: Schema.String, number: Schema.Int })),
+  change: Schema.NullOr(Schema.Int),
   title: Schema.String,
   state: HqWorkState,
   at: Schema.optionalKey(Schema.String),
@@ -78,8 +78,9 @@ export const HqWork = Schema.Struct({
 });
 export type HqWork = typeof HqWork.Type;
 
-export function changeWorkKey(repo: string, number: number): string {
-  return `c:${repo}:${number}`;
+/** A change's Work key: its number alone names it in its application. */
+export function changeWorkKey(number: number): string {
+  return `c:${number}`;
 }
 
 /** A task's Work key before any Draft of it exists. */
@@ -88,9 +89,9 @@ export function taskWorkKey(taskId: string): string {
 }
 
 export function workReference(key: string): Pick<HqWorkRow, "change" | "task"> {
-  const change = /^c:(.+):([1-9][0-9]*)$/u.exec(key);
+  const change = /^c:([1-9][0-9]*)$/u.exec(key);
   return {
-    change: change === null ? null : { repo: change[1]!, number: Number(change[2]) },
+    change: change === null ? null : Number(change[1]),
     task: key.startsWith("t:") ? key.slice(2) : null,
   };
 }

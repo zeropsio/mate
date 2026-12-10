@@ -143,9 +143,9 @@ it("MN500: A task its taker still holds whose every Draft closed unmerged is its
       primary: taskVerbs({ row, offer, press: { kind: "idle" } }).primary,
     };
   };
-  expect({ dropped: read("t:1"), open: read("c:shop:7") }).toEqual({
+  expect({ dropped: read("t:1"), open: read("c:7") }).toEqual({
     dropped: { said: null, sheet: null, primary: "done" },
-    open: { said: "#7", sheet: { repo: "shop", number: 7 }, primary: null },
+    open: { said: "#7", sheet: { number: 7 }, primary: null },
   });
 });
 
@@ -159,7 +159,7 @@ it("MN129: A task a person took stays under their name and their Mate, and moves
     working: (projectId: string) => projectId === ivo.mateProjectId,
   };
   // Its linked change's Work, as HQ's verdict on the task's own record says it.
-  const draft = { ...linked, work: { ...shopWork, key: "c:shop:7", state: "making" as const } };
+  const draft = { ...linked, work: { ...shopWork, key: "c:7", state: "making" as const } };
   const accepted = { ...draft, work: { ...draft.work, state: "checked" as const } };
   const before = boardOf([taken, draft], NOW, context);
   const { lanes } = boardOf([taken, accepted], NOW, context);
@@ -251,7 +251,7 @@ it("MN136: A task that waits for others stands in Backlog after the tasks the qu
 const sol = { projectId: "p-sol", name: "Sol" };
 /** HQ's Work verdict on shop #4, as its task's own record carries it. */
 const shopWork = {
-  key: "c:shop:4",
+  key: "c:4",
   title: "Work title",
   state: "checked" as const,
   stands: { stage: false, release: null, reason: null, liveIn: null, since: null },
@@ -507,7 +507,7 @@ it("MN489: A task's sheet says under its stops, in words, who holds it, opening 
     issue: facts("i"),
   }).toEqual({
     mirrored: {
-      work: { repo: "shop", number: 20 },
+      work: { number: 20 },
       holder: { kind: "mate", words: "Sol", opens: "/mate/p-sol" },
       change: "#20",
       pullRequest: pr.url,

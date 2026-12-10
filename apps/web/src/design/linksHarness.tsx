@@ -60,7 +60,7 @@ const emptyPreview: AppAddress = {
 
 /** The organization's HQ, and change #7 of the group's site repository at it. */
 const HQ = "https://hq.example.test";
-const CHANGE = changeUrl(HQ, "group-1", "site", 7);
+const CHANGE = changeUrl(HQ, "group-1", 7);
 const threadRef = { environmentId: EnvironmentId.make("env-h"), threadId: ThreadId.make("t-h") };
 const threadKey = scopedThreadKey(threadRef);
 const contactChange = { appId: "group-1", repo: "web", number: 5 };
@@ -73,7 +73,7 @@ const handover = [
     settledAt: minutesAgo(11),
     resultText: JSON.stringify({
       pullRequest: contactChange.number,
-      pullRequestUrl: changeUrl(HQ, contactChange.appId, contactChange.repo, contactChange.number),
+      pullRequestUrl: changeUrl(HQ, contactChange.appId, contactChange.number),
       draftUrls: [contactDraftAddress.url],
     }),
   },

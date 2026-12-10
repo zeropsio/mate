@@ -23,30 +23,26 @@ interface GitCommit {
 
 export function ZeropsGitBlockCommits({
   appId,
-  repository,
   change,
   main,
   onOpenCommit,
 }: {
   /** The Mate's application, which is its group. */
   readonly appId: string | undefined;
-  readonly repository: string;
-  /** The Mate's change in the repository, by its number and head; none, nothing is read. */
+  /** The Mate's change, by its number and head; none, nothing is read. */
   readonly change: { readonly number: number; readonly head: string } | undefined;
   /** What `main` was as the flow last told it: the newest landed change's commit. */
   readonly main: string | undefined;
   readonly onOpenCommit?: ((commit: GitCommit) => void) | undefined;
 }) {
   const identity =
-    appId === undefined || change === undefined
-      ? null
-      : JSON.stringify([appId, repository, change.number]);
+    appId === undefined || change === undefined ? null : JSON.stringify([appId, change.number]);
   const [openedChange, setOpenedChange] = useState<string | null>(null);
   const open = identity !== null && openedChange === identity;
   const detail = useZeropsChangeCommits(
     appId === undefined || change === undefined
       ? null
-      : { link: { appId, repo: repository, number: change.number }, head: change.head, main },
+      : { link: { appId, number: change.number }, head: change.head, main },
   );
   if (appId === undefined || change === undefined) return null;
   const readout = detail.readout;

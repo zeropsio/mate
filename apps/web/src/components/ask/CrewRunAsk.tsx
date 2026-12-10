@@ -104,7 +104,7 @@ function CrewRunAskCard({
       ? runsIn.draft
       : ours.draft === undefined
         ? undefined
-        : { repo: ours.draft.repo, number: ours.draft.number },
+        : { number: ours.draft.number },
     openDrafts,
     ours?.lands,
   );

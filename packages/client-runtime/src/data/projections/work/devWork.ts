@@ -136,8 +136,7 @@ function togetherWord(word: string) {
 
 const counted = (count: number, one: string) => `${String(count)} ${one}${count === 1 ? "" : "s"}`;
 
-const sameChange = (address: AppAddress, repo: string, number: number) =>
-  address.change !== undefined && address.change.repo === repo && address.change.number === number;
+const sameChange = (address: AppAddress, number: number) => address.change?.number === number;
 
 /** What a Preview runs, past the phase word, its place's word, its number and "temporary". */
 function previewRuns(address: AppAddress) {
@@ -180,13 +179,10 @@ export function devWorkOf(
     for (const draft of facts.drafts ?? []) {
       if (draft.mateProjectId !== mate.projectId) continue;
       const open = own.find(
-        (address) =>
-          address.place === "draft" &&
-          address.open &&
-          sameChange(address, draft.repo, draft.number),
+        (address) => address.place === "draft" && address.open && sameChange(address, draft.number),
       );
       drafts.push({
-        key: `${draft.repo}#${String(draft.number)}`,
+        key: `#${String(draft.number)}`,
         mate,
         repo: draft.repo,
         number: draft.number,

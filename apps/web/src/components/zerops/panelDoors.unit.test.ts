@@ -17,10 +17,9 @@ const READ_ONLY = mateDoors("watches", "READ_ONLY");
 const BASIC_USER = mateDoors("watches", "BASIC_USER");
 
 const CHANGE: RightPanelSurface = {
-  id: "change:app/site/7",
+  id: "change:app:7",
   kind: "change",
   groupId: "app",
-  repository: "site",
   number: 7,
 };
 const TERMINAL: RightPanelSurface = {

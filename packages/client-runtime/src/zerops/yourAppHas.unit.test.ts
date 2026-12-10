@@ -59,7 +59,7 @@ it("ZV588: A change's preview names the change's latest Accepted version, from i
   const input = {
     runs: undefined,
     mateProjectId: change.mateProjectId,
-    change: { repo: change.repo, number: change.number },
+    change: change.number,
   };
   expect(yourAppHas({ ...input, changes: [change], history: [history] })).toEqual({
     version: latest.number,

@@ -1731,8 +1731,8 @@ const sameEntries = (
 const releasesPath = (appId: string): string => `/api/apps/${encodeURIComponent(appId)}/releases`;
 
 /** A change's own path at HQ's API. */
-const changePath = ({ appId, repo, number }: ChangeLink): string =>
-  `/api/apps/${encodeURIComponent(appId)}/changes/${encodeURIComponent(repo)}/${String(number)}`;
+const changePath = ({ appId, number }: ChangeLink): string =>
+  `/api/apps/${encodeURIComponent(appId)}/changes/${String(number)}`;
 
 /**
  * How HQ's parts stand while it serves, as its health reports them (`mate-hq spec/protocol.md` § Health):

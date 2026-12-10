@@ -120,7 +120,7 @@ export function overviewSections(input: {
 }) {
   const active = (input.changes ?? []).flatMap((pull) => {
     if (pull.merged) return [];
-    const key = changeWorkKey(pull.repository, pull.number);
+    const key = changeWorkKey(pull.number);
     return input.listed === undefined || input.listed.has(key) ? [{ pull, key }] : [];
   });
   const read = active.flatMap(({ pull, key }) => {
@@ -225,7 +225,7 @@ export function overviewSections(input: {
   const ended = (input.changes ?? []).flatMap((pull) => {
     const release = pull.merged ? workReleaseStanding(pull.work) : undefined;
     if (pull.merged && release === undefined) return [];
-    const key = changeWorkKey(pull.repository, pull.number);
+    const key = changeWorkKey(pull.number);
     const work = withWorkBuilds(pull.work, input.workRows?.get(key));
     const status = changeWorkStatus(
       pull.merged

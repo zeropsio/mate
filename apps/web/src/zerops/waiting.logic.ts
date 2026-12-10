@@ -27,7 +27,8 @@ export interface WaitingChange {
   readonly groupId: string;
   /** Its project's name. */
   readonly appName: string;
-  readonly repository: string;
+  /** The one repository it touches, where its record is read: a shared hold is one repository's. */
+  readonly repository?: string | undefined;
   readonly number: number;
   readonly title: string;
   /** The current Work title and standing as the Mate's row says them. */
@@ -38,9 +39,7 @@ export interface WaitingChange {
    * Two or more of its Mate's changes the person reviews themselves, in the order reviewing them
    * together goes through (`reviewQueueOrder`): its Review steps through every one.
    */
-  readonly queue?:
-    | ReadonlyArray<{ readonly repository: string; readonly number: number }>
-    | undefined;
+  readonly queue?: ReadonlyArray<{ readonly number: number }> | undefined;
 }
 
 interface WaitingReviewCounts {
@@ -362,7 +361,9 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
   for (const item of items) {
     const change = changeOf(item);
     const hold =
-      change?.need === undefined ? undefined : sharedHold(change.need, change.repository);
+      change?.need === undefined || change.repository === undefined
+        ? undefined
+        : sharedHold(change.need, change.repository);
     if (change === undefined || hold === undefined) continue;
     const phase = markOf(item.stand)?.phase ?? null;
     const found = groups.find(

@@ -535,11 +535,7 @@ export function NowLine({
           // Its own presses over the line's: each goes to its Draft's card.
           <span className="pointer-events-auto relative z-1 ms-2 inline-flex gap-1 align-middle">
             {head.drafts.map((draft) => (
-              <DraftChip
-                appId={ctx.appId}
-                draft={draft}
-                key={`${draft.repository}#${draft.number}`}
-              />
+              <DraftChip appId={ctx.appId} draft={draft} key={draft.number} />
             ))}
           </span>
         )}

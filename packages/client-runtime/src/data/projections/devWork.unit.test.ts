@@ -53,7 +53,7 @@ const draft = (mateProjectId: string, number: number, standing: WorkStanding | u
 
 const ready = (list: ReadonlyArray<AppAddress>): DevAddresses => ({ read: "ready", list });
 
-// witness: packages/client-runtime/src/data/projections/work/devWork.ts |           address.open && →           true &&
+// witness: packages/client-runtime/src/data/projections/work/devWork.ts | address.place === "draft" && address.open && sameChange(address, draft.number), → address.place === "draft" && sameChange(address, draft.number),
 it("PJ322: A Draft whose pool address answers carries its host, and one whose address is routed but does not answer carries none; breaks: an address that answers nothing is offered as Try it", () => {
   const work = devWorkOf(
     { mates: [ann], drafts: [draft("mate-ann", 11, READY), draft("mate-ann", 9, READY)] },
@@ -62,14 +62,14 @@ it("PJ322: A Draft whose pool address answers carries its host, and one whose ad
         place: "draft",
         kind: "draft",
         mate: ann,
-        change: { repo: "web", number: 11 },
+        change: { number: 11 },
         line: ["In review", "#11"],
       }),
       address("webpool-4001.zerops.app", {
         place: "draft",
         kind: "draft",
         mate: ann,
-        change: { repo: "web", number: 9 },
+        change: { number: 9 },
         answers: "stopped",
         open: false,
         line: ["In review", "#9"],

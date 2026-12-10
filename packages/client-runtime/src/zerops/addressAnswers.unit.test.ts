@@ -318,7 +318,7 @@ function firstPreview(runtime: Runtime | undefined, version: AddressVersion) {
   const site =
     version.role === "main"
       ? ({ kind: "main" } as const)
-      : ({ kind: "preview", change: { repo: "web", number: 7 }, has: undefined } as const);
+      : ({ kind: "preview", change: 7, has: undefined } as const);
   return appAddresses({
     ...emptyInput,
     mates: [

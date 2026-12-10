@@ -118,7 +118,7 @@ export interface FlowPullRequest extends ChangeStandingRecord {
   readonly state?: HqChange["state"] | undefined;
   readonly headSha: string | undefined;
   readonly baseBranch: string;
-  /** `appdev #4`; `#6` on the recipe repository, whose row wears the tag. */
+  /** `#4`: its number alone names it in its application. */
   readonly line: string;
   readonly updatedAt: string | undefined;
   /**
@@ -172,7 +172,7 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
     mateProjectId: change.mateProjectId,
     ...(change.mateGone === true ? { mateGone: true } : {}),
     branch: change.branch,
-    url: changeUrl(hqAddress, change.appId, change.repo, change.number),
+    url: changeUrl(hqAddress, change.appId, change.number),
     merged,
     mergedAt: change.mergedAt ?? undefined,
     ...(change.closedAt === null ? {} : { closedAt: change.closedAt }),
@@ -181,12 +181,8 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
     state: change.state,
     headSha: change.head ?? undefined,
     baseBranch: FALLBACK_BASE,
-    // Under its Mate the row does not say whose it is; a recipe change's row wears the tag, so
-    // its number alone names it.
-    line:
-      change.repo === RECIPE_REPO
-        ? `#${String(change.number)}`
-        : `${change.repo} #${String(change.number)}`,
+    // Under its Mate the row does not say whose it is; its number alone names it in the application.
+    line: `#${String(change.number)}`,
     updatedAt: change.updatedAt,
     description: change.body.trim().length === 0 ? undefined : change.body,
     commentCount: change.comments,
@@ -269,7 +265,7 @@ export function flowNavigationChange(
     url:
       address === undefined
         ? undefined
-        : changeUrl(address.hqAddress, address.appId, change.repo, change.number),
+        : changeUrl(address.hqAddress, address.appId, change.number),
     number: change.number,
     title: change.title,
     kind: change.repo === RECIPE_REPO ? "recipe" : "code",
@@ -280,10 +276,7 @@ export function flowNavigationChange(
     state: change.state,
     headSha: undefined,
     baseBranch: FALLBACK_BASE,
-    line:
-      change.repo === RECIPE_REPO
-        ? `#${String(change.number)}`
-        : `${change.repo} #${String(change.number)}`,
+    line: `#${String(change.number)}`,
     updatedAt: change.updatedAt,
     ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
   };
@@ -371,7 +364,7 @@ export interface ChangeLandedEvent {
   readonly repository: string;
   readonly number: number;
   readonly title: string;
-  /** `appdev #1` — the same line every other surface names a change by. */
+  /** `#1` — the same line every other surface names a change by. */
   readonly line: string;
   readonly landedAt: string;
 }

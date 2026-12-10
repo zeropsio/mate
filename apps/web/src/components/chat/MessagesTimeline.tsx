@@ -178,7 +178,7 @@ function pacedRow(row: MessagesTimelineRow): boolean {
 
 interface MessagesTimelineProps {
   releasesEnded?: ReadonlyArray<ReleaseEndedEvent>;
-  changesLeft?: ReadonlySet<string>;
+  changesLeft?: ReadonlySet<number>;
   agentPanelModel?: AgentPanelModel;
   helperGroups?: ReadonlyMap<string, HelperGroup>;
   helpersWaitOn?: string | null;
@@ -330,7 +330,7 @@ interface MessagesTimelineProps {
 // ---------------------------------------------------------------------------
 
 const ENTRY_NOT_ARRIVED: ArrivalOffer = { write: undefined, ownerName: undefined };
-const NO_CHANGES_LEFT: ReadonlySet<string> = new Set();
+const NO_CHANGES_LEFT: ReadonlySet<number> = new Set();
 
 export const MessagesTimeline = memo(function MessagesTimeline({
   isWorking,

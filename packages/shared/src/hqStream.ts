@@ -79,7 +79,6 @@ export const HqScope = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("discussion"),
     appId: Schema.String,
-    repo: Schema.String,
     number: Schema.Int,
     version: Schema.optionalKey(HqAcceptedVersionNumber),
   }),
@@ -294,7 +293,6 @@ export const hqScopeKey = (scope: HqScope): string => {
       return JSON.stringify([
         scope.kind,
         scope.appId,
-        scope.repo,
         scope.number,
         ...(scope.version === undefined ? [] : [scope.version]),
       ]);

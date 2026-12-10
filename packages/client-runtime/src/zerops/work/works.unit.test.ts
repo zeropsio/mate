@@ -4,16 +4,12 @@ import { works } from "./works.ts";
 // witness: packages/client-runtime/src/zerops/work/works.ts | const task = tasksById.get(change.task?.id ?? "") ?? tasksByChange.get(workChangeKey(change)); → const task = tasksById.get(change.task?.id ?? "");
 it("WSA2: Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change", () => {
   const unstarted = { id: "queued" };
-  const task = { id: "task", changeKeys: ["web#1", "docs#1"] };
-  const other = { id: "other", changeKeys: ["shop#1"] };
-  const one = { repository: "web", number: 1 };
-  const two = { repository: "docs", number: 1 };
-  const standalone = { repository: "web", number: 2 };
-  const named = {
-    repository: "shop",
-    number: 1,
-    task: { id: "task" },
-  } as const;
+  const task = { id: "task", changeKeys: ["#1", "#3"] };
+  const other = { id: "other", changeKeys: ["#4"] };
+  const one = { number: 1 };
+  const two = { number: 3 };
+  const standalone = { number: 2 };
+  const named = { number: 4, task: { id: "task" } } as const;
   expect(works({ tasks: [unstarted], changes: [] })).toEqual([{ kind: "task", task: unstarted }]);
   expect(works({ tasks: [task], changes: [one] })).toEqual([{ kind: "change", task, change: one }]);
   expect(

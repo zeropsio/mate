@@ -176,8 +176,8 @@ export function mateLineInput(input: {
   readonly next: NextReleaseInput | null;
   /** The Mate, by its project, and its tint. */
   readonly mate: { readonly projectId: string; readonly tint: MateTintId | undefined };
-  /** Its Needs you change keys, by `lineChangeKey`. */
-  readonly waiting: ReadonlySet<string>;
+  /** Its Needs you changes, by number. */
+  readonly waiting: ReadonlySet<number>;
 }): MateLine {
   const { flow, mate, next } = input;
   return {

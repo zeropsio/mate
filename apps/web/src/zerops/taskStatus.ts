@@ -25,8 +25,8 @@ export type { TaskStatus };
  */
 export function taskWorkChange(
   task: Pick<HqAppTask, "change" | "changes" | "work">,
-): NonNullable<HqAppTask["change"]> | null {
-  const listed = task.change ?? task.changes?.at(-1) ?? null;
+): number | null {
+  const listed = task.change?.number ?? task.changes?.at(-1) ?? null;
   return task.work === undefined ? listed : workReference(task.work.key).change;
 }
 

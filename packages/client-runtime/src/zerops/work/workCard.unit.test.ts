@@ -131,7 +131,7 @@ const brokenOnMain = (ask: "fix" | null) => ({
   }),
   authorUserId: "dana",
   work: {
-    key: "c:web:9",
+    key: "c:9",
     title: "Work title",
     state: "making" as const,
     stands: null,

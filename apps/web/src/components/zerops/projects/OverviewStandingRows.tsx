@@ -33,13 +33,13 @@ export function OverviewStandingRows({
                 <Button
                   onClick={(event) =>
                     openReview(
-                      { kind: "change", groupId, repository: row.repository, number: row.number },
+                      { kind: "change", groupId, number: row.number },
                       { from: event.currentTarget },
                     )
                   }
                   size="xs"
                   variant={
-                    !asks.has(changeWorkKey(row.repository, row.number))
+                    !asks.has(changeWorkKey(row.number))
                       ? "ghost"
                       : row.step.cell === "C10-unavailable"
                         ? "link"

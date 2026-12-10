@@ -16,7 +16,7 @@ export interface HqPictureKey {
 }
 
 const ownerParts = (link: HqPictureLink) =>
-  "repo" in link ? [link.appId, link.repo, link.number, link.id] : [link.appId, link.id];
+  "number" in link ? [link.appId, link.number, link.id] : [link.appId, link.id];
 
 export const pictureOwner = (link: HqPictureLink): string => JSON.stringify(ownerParts(link));
 export const pictureId = ({ orgId, link }: HqPictureKey): string =>
@@ -26,7 +26,6 @@ const decodeOwner = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Union([
       Schema.Tuple([
-        Schema.String,
         Schema.String,
         Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
         Schema.String,
@@ -41,7 +40,7 @@ export function pictureLink(owner: string): HqPictureLink | null {
   if (value === null) return null;
   return value.length === 2
     ? { appId: value[0], id: value[1] }
-    : { appId: value[0], repo: value[1], number: value[2], id: value[3] };
+    : { appId: value[0], number: value[1], id: value[2] };
 }
 
 declare module "../model.ts" {

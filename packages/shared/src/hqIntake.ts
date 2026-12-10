@@ -443,10 +443,8 @@ export const HqAppTask = Schema.Struct({
   taker: Schema.optionalKey(Schema.NullOr(HqTaskTaker)),
   /** When a person took it, while `taken` (ISO). */
   takenAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  /** The changes HQ linked to this task. */
-  changes: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ repo: Schema.String, number: Schema.Int })),
-  ),
+  /** The changes HQ linked to this task, by number, oldest link first. */
+  changes: Schema.optionalKey(Schema.Array(Schema.Int)),
   /**
    * The tasks of the application it needs, each with where that need stands (`HqTaskNeed`);
    * answered, with the `held` state, only to a read that opts in to needs too (`HQ_BOARD_READ`).
@@ -706,7 +704,7 @@ export type HqTaskProgressRequest = typeof HqTaskProgressRequest.Type;
 
 /**
  * One thing a person set aside until it changes, theirs on every device (HQ keeps it per person):
- * `item` a key the client builds (`task:<id>`, `change:<appId>/<repo>#<n>`, `ask:<…>`), `revision`
+ * `item` a key the client builds (`task:<id>`, `change:<appId>#<n>`, `ask:<…>`), `revision`
  * the item's own revision when it was snoozed. The client hides the item while its revision is
  * still that one.
  *

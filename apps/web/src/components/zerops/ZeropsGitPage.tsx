@@ -637,10 +637,10 @@ export function ZeropsGitPage() {
     retryAccount?.();
     if (inventory?.error || accountTrouble?.trouble) accountTrouble?.retry();
   };
-  const openChange = (appId: string, repository: string, number: number) => {
+  const openChange = (appId: string, number: number) => {
     void navigate({
-      to: "/change/$groupId/$repository/$number",
-      params: { groupId: appId, repository, number: String(number) },
+      to: "/change/$groupId/$number",
+      params: { groupId: appId, number: String(number) },
     });
   };
   const deleteGroup = (appId: string) => {
@@ -720,7 +720,7 @@ export function ZeropsGitPage() {
             projectState.kind === "refused" ? undefined : (projectState.failure ?? undefined)
           }
           onReadChanges={readAgain}
-          onOpenChange={(number) => openChange(search.appId!, search.repo!, number)}
+          onOpenChange={(number) => openChange(search.appId!, number)}
           repo={search.repo}
           query={search}
           onBack={() => {

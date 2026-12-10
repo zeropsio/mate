@@ -11,7 +11,6 @@ import { useOpenReview } from "./review";
 /** The conversation's own change a Draft address serves: the link is drawn as its token. */
 export interface DraftAddressChange {
   readonly groupId: string;
-  readonly repository: string;
   readonly number: number;
 }
 
@@ -67,10 +66,7 @@ export function useDraftAddresses(
             : link.kind === "unavailable"
               ? link.change
               : undefined;
-      const change =
-        served === undefined
-          ? undefined
-          : { groupId, repository: served.repo, number: served.number };
+      const change = served === undefined ? undefined : { groupId, number: served.number };
       // A Draft that no longer opens still names its change, whose sheet its token opens.
       const unavailable: DraftAddressLink =
         change === undefined
@@ -98,11 +94,7 @@ export function useDraftAddresses(
             : { kind: "unavailable" };
         }
         case "accepted": {
-          const accepted = {
-            groupId,
-            repository: link.change.repo,
-            number: link.change.number,
-          };
+          const accepted = { groupId, number: link.change.number };
           return {
             kind: "accepted",
             change: accepted,

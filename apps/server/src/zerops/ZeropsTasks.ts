@@ -126,6 +126,7 @@ import { AUTOMATED_MODEL_SELECTION, ZeropsAutomation } from "./ZeropsAutomation.
 import { mainConversationAgent, pickReadyAgentWithoutSignIn } from "./ZeropsBootstrapModel.ts";
 import { ZeropsCommitAuthor } from "./ZeropsCommitAuthor.ts";
 import { ZeropsProjectSigners } from "./ZeropsProjectSigners.ts";
+import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { ZeropsStandUpReceipt } from "./ZeropsStandUpReceipt.ts";
 import { ZeropsTaskLedger, type TaskEntry } from "./ZeropsTaskLedger.ts";
 import { claimTaskBrief, makeTakenTaskDelivery, readTaskBrief } from "./ZeropsTakenTasks.ts";
@@ -517,9 +518,8 @@ const workOf = (view: ConversationView): ReadonlyArray<ViewRun> => [
 const sameAgent = (left: ConversationAgent | null | undefined, right: ConversationAgent) =>
   JSON.stringify(left) === JSON.stringify(right);
 
-/** A task's change as HQ names it with a follow-up: its branch on HQ's git. */
+/** A task's change as HQ names it with a follow-up: its number and its branch on HQ's git. */
 export interface TaskChange {
-  readonly repo: string;
   readonly number: number;
   readonly branch: string;
 }
@@ -576,6 +576,7 @@ export const make = Effect.gen(function* () {
   const bus = yield* ProviderRuntimeEventBus;
   const commitAuthor = yield* ZeropsCommitAuthor;
   const workingCopy = yield* ZeropsWorkingCopy;
+  const mateState = yield* ZeropsMateState;
   const agentAuth = yield* ZeropsAgentAuth;
   const signers = yield* ZeropsProjectSigners;
   const settings = yield* ServerSettingsService;
@@ -1290,10 +1291,19 @@ export const make = Effect.gen(function* () {
           // at work on them — never under another task's run, or a person's.
           if (change !== undefined && conversationId === TASKS_CONVERSATION_ID) {
             const desk = yield* engine.conversations;
-            if (desk.complete && !desk.views.some(atWork)) {
+            // HQ names the change by its number alone; its repository is the Mate's own record of
+            // it, asked of HQ. Unread, the working copies stay as they are, as with no change named.
+            const repo = (yield* mateState.current)?.changes.find(
+              ({ number }) => number === change.number,
+            )?.repo;
+            if (repo === undefined) {
+              yield* Effect.logWarning("zerops tasks: a follow-up's change was not read", {
+                conversationId,
+              });
+            } else if (desk.complete && !desk.views.some(atWork)) {
               asItWas = yield* holdFor(
                 taskId,
-                { kind: "change", repo: change.repo, branch: change.branch },
+                { kind: "change", repo, branch: change.branch },
                 held,
               );
               onItsChange = asItWas === undefined;

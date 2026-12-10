@@ -23,7 +23,7 @@ it("PJ303: A Draft's mark stands where its card stands for the reader, its stop,
     people: { ada: "Ada" },
   });
   const mark = (number: number) => {
-    const found = draftMarkOf(reading, { repo: "web", number });
+    const found = draftMarkOf(reading, number);
     return found === undefined
       ? undefined
       : { stop: found.stop, tone: found.tone, waits: found.waits, word: found.word !== undefined };

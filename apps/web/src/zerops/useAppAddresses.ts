@@ -264,7 +264,6 @@ export function useAppAddresses(
             line.kind !== "helper" &&
             line.kind !== "crew-copy" &&
             line.holder?.conversationId === conversationId &&
-            line.repo === change.repo &&
             line.change === change.number,
         ),
     )?.host;

@@ -360,8 +360,7 @@ function keepFocus(control: HTMLElement): void {
 /** A change's work card in the conversation, as a reveal finds it (`SightedCard`). */
 export function changeCardId(change: {
   readonly groupId: string;
-  readonly repository: string;
   readonly number: number;
 }): string {
-  return `change:${change.groupId}/${change.repository}#${String(change.number)}`;
+  return `change:${change.groupId}#${String(change.number)}`;
 }

@@ -49,7 +49,7 @@ import {
 } from "./mates.logic";
 
 const readyDraft = {
-  key: "c:app:20",
+  key: "c:20",
   title: "Show a heart button",
   state: "making",
   standing: { draft: { kind: "ready" }, change: null },

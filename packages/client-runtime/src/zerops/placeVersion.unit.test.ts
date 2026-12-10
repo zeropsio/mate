@@ -16,7 +16,7 @@ it("ZV406: Stage names the merge it is serving even after a newer merge", () => 
     mergedSha: "a".repeat(40),
     mergedAt: "2026-11-28T07:15:00Z",
     work: {
-      key: changeWorkKey("web", 4),
+      key: changeWorkKey(4),
       title: "Show notes by tag",
       state: "merged" as const,
       stands: null,
@@ -28,7 +28,7 @@ it("ZV406: Stage names the merge it is serving even after a newer merge", () => 
     mergedSha: "b".repeat(40),
     mergedAt: "2026-11-28T07:20:00Z",
     work: {
-      key: changeWorkKey("web", 5),
+      key: changeWorkKey(5),
       title: "Filter results",
       state: "merged" as const,
       stands: null,

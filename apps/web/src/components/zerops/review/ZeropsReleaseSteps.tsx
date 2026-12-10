@@ -194,7 +194,7 @@ export function ZeropsReleaseSteps({
               : cn(STEP, STEP_ASIDE, "z-1 translate-x-full")
           }
           inert={!onChange}
-          key={`${shown.repository}#${String(shown.number)}`}
+          key={shown.number}
           ref={changeAt}
         >
           {change}

@@ -23,7 +23,7 @@ export type DraftAddress =
 const hostOf = (url: string) => (isBrowsableUrl(url) ? new URL(url).hostname : undefined);
 
 function sameChange(left: ChangeLink, right: ChangeLink): boolean {
-  return left.appId === right.appId && left.repo === right.repo && left.number === right.number;
+  return left.appId === right.appId && left.number === right.number;
 }
 
 /**
@@ -142,15 +142,14 @@ export interface DraftAddressVersion {
  */
 export function reviewAddresses(
   addresses: ReadonlyArray<AppAddress>,
-  change: Pick<HqChange, "mateProjectId" | "repo" | "number">,
+  change: Pick<HqChange, "mateProjectId" | "number">,
   look: { readonly draft: boolean; readonly version?: { readonly number: number } | undefined },
 ) {
   const matching = addresses.filter(
     (address) =>
       address.open &&
       address.mate?.projectId === change.mateProjectId &&
-      address.change?.repo === change.repo &&
-      address.change.number === change.number,
+      address.change?.number === change.number,
   );
   return {
     draft: look.draft ? matching.find(({ kind }) => kind === "draft") : undefined,

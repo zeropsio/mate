@@ -165,7 +165,7 @@ function LinkedChangeReview({
 }: ChangeReviewProps) {
   const [version, setVersion] = useState(initialVersion);
   const [cursor, setCursor] = useState<string | undefined>();
-  const link = { appId: target.groupId, repo: target.repository, number: target.number };
+  const link = { appId: target.groupId, number: target.number };
   const { read, readAgain, openChanges, changes, repos } = useChangeReviewRead(link, version);
   const operation = useChangeReviewPress(read);
   const reread = operation.reread;
@@ -348,7 +348,7 @@ function AdmittedChangeReview({
     () =>
       !reviewingTogether || openChanges === undefined
         ? undefined
-        : new Set(openChanges.map(({ repo, number }) => queuedKey({ repository: repo, number }))),
+        : new Set(openChanges.map(({ number }) => queuedKey({ number }))),
     [openChanges, reviewingTogether],
   );
   const acknowledged = operation.acknowledged?.write;
@@ -390,11 +390,12 @@ function AdmittedChangeReview({
           onNext: queueView.next === undefined ? undefined : queue.go.bind(null, queueView.next),
         };
 
-  // Asks the Mate about a change in the conversation of its branch, aimed at it off main.
+  // Asks the Mate about a change in the conversation of its branch, aimed at it off main. A
+  // change it names (this one, or its base) is in this change's repository.
   const askAbout = (
     mateProjectId: string,
     prompt: string,
-    subject: { readonly appId: string; readonly repo: string; readonly number: number },
+    subject: { readonly appId: string; readonly number: number },
     options: {
       readonly branch: string | undefined;
       readonly send: boolean;
@@ -404,13 +405,12 @@ function AdmittedChangeReview({
     askMate(mateProjectId, prompt, {
       branch: options.branch,
       repositoryUrl:
-        hqAddress === undefined ? undefined : repoUrl(hqAddress, subject.appId, subject.repo),
+        hqAddress === undefined ? undefined : repoUrl(hqAddress, subject.appId, change.repo),
       about:
         options.branch === "main"
           ? undefined
           : {
               kind: "change",
-              repo: subject.repo,
               number: subject.number,
               ...(look.head === null ? {} : { head: look.head }),
             },
@@ -452,8 +452,7 @@ function AdmittedChangeReview({
       pictureOf={nameOf.picture}
       mateNameOf={(id) => mates.get(id)?.name}
       relatedChange={(number) => {
-        const matches = (row: RelatedChange & { readonly repo: string; readonly number: number }) =>
-          row.repo === change.repo && row.number === number;
+        const matches = (row: RelatedChange & { readonly number: number }) => row.number === number;
         const related = changes?.find(matches) ?? listed?.find(matches);
         return related === undefined ? undefined : { ...related, title: changeWorkTitle(related) };
       }}
@@ -481,15 +480,12 @@ function AdmittedChangeReview({
       }
       onViewBase={(base, from) => {
         if (frame === "dialog") {
-          openReview(
-            { kind: "change", groupId: base.appId, repository: base.repo, number: base.number },
-            { from },
-          );
+          openReview({ kind: "change", groupId: base.appId, number: base.number }, { from });
           return;
         }
         void router.navigate({
-          to: "/change/$groupId/$repository/$number",
-          params: { groupId: base.appId, repository: base.repo, number: String(base.number) },
+          to: "/change/$groupId/$number",
+          params: { groupId: base.appId, number: String(base.number) },
         });
       }}
       onOpenRun={
@@ -540,12 +536,10 @@ function AdmittedChangeReview({
 /** A relation under the change's path: its words around the changes it names, each by its token. */
 function RelationLine({
   appId,
-  repo,
   relation,
   onOpen,
 }: {
   readonly appId: string;
-  readonly repo: string;
   readonly relation: BaseNote;
   readonly onOpen: ChangeReviewViewProps["onViewBase"];
 }) {
@@ -558,7 +552,7 @@ function RelationLine({
     >
       {before === undefined ? null : <span>{before}</span>}
       {relation.numbers.map((number) => (
-        <RelatedChange appId={appId} key={number} number={number} onOpen={onOpen} repo={repo} />
+        <RelatedChange appId={appId} key={number} number={number} onOpen={onOpen} />
       ))}
       {after === undefined ? null : <span>{after}</span>}
     </Text>
@@ -568,21 +562,19 @@ function RelationLine({
 /** A change a relation names: its token's mark, never its title; pressed, it opens that change. */
 function RelatedChange({
   appId,
-  repo,
   number,
   onOpen,
 }: {
   readonly appId: string;
-  readonly repo: string;
   readonly number: number;
   readonly onOpen: ChangeReviewViewProps["onViewBase"];
 }) {
-  const face = useChangeTokenFace(appId, { repo, number });
+  const face = useChangeTokenFace(appId, { number });
   return (
     <ChangeTokenView
       disabled={onOpen === undefined}
       face={{ ...face, title: undefined }}
-      onClick={(event) => onOpen?.({ appId, repo, number }, event.currentTarget)}
+      onClick={(event) => onOpen?.({ appId, number }, event.currentTarget)}
     />
   );
 }
@@ -1203,7 +1195,7 @@ export function ChangeReviewView({
                   props.onAskMate?.(
                     change.mateProjectId,
                     githubRecovery.prompt,
-                    { appId: change.appId, repo: change.repo, number: change.number },
+                    { appId: change.appId, number: change.number },
                     githubRecovery.branch,
                   ),
                 )
@@ -1296,7 +1288,6 @@ export function ChangeReviewView({
             key={relation.kind}
             onOpen={props.onViewBase}
             relation={relation}
-            repo={change.repo}
           />
         ))}
       </div>

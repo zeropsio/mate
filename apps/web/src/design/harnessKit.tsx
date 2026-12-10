@@ -142,7 +142,7 @@ export function fixtureWorkAsks(
   return new Map(
     changes.flatMap((change) =>
       change.asks === true
-        ? [[changeWorkKey(change.repo, change.number), { kind: "review", since: change.updatedAt }]]
+        ? [[changeWorkKey(change.number), { kind: "review", since: change.updatedAt }]]
         : [],
     ),
   );

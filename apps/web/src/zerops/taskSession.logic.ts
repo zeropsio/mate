@@ -68,7 +68,8 @@ export interface TaskSession {
   readonly stoppable: boolean;
   readonly workedMs: number | null;
   readonly spentUsd: number | null;
-  readonly change: { readonly repo: string; readonly number: number } | null;
+  /** Its change's number in the application. */
+  readonly change: number | null;
   readonly pullRequest: HqPullRequest | null;
   /**
    * A task the person took whose brief still waits behind the turn under way, as HQ's record says

@@ -27,7 +27,7 @@ import { hqReleaseReview } from "./hqReleaseReview.ts";
 
 const appId = "shop";
 const workScope = hqAppWorkScope(ORG, appId);
-const key = (number: number) => `c:api:${number}`;
+const key = (number: number) => `c:${number}`;
 const sha = "a".repeat(40);
 const time = "2026-12-03T08:00:00Z";
 const work = {
@@ -46,7 +46,7 @@ const work = {
 } satisfies HqWork;
 const row = {
   task: null,
-  change: { repo: "api", number: 1 },
+  change: 1,
   title: "Checkout",
   state: "merged",
   standing: null,
@@ -128,8 +128,8 @@ it("PJ194: Work counts HQ’s exact membership, keeps a bad row beside the reada
       null,
       { ...row, state: "future-state", title: "Export" },
       undefined,
-      { ...row, change: { repo: "api", number: 5 }, state: "ended" },
-      { ...row, change: { repo: "api", number: 6 }, stands, state: "live" },
+      { ...row, change: 5, state: "ended" },
+      { ...row, change: 6, stands, state: "live" },
     ],
   );
   const view = projected(store);
@@ -190,7 +190,7 @@ it("PJ305: Work keeps its lists and rows for every code HQ's protocol names for 
           stands: { stage: true, release: "not-carried", reason: standing, liveIn: null },
           reach: { production: false, reason: reaches[i % reaches.length]! },
         },
-        { ...row, change: { repo: "api", number: 2 }, state: "checked", title: "Search" },
+        { ...row, change: 2, state: "checked", title: "Search" },
       ],
     );
     const view = projected(store);
@@ -222,7 +222,7 @@ it("PJ197: Work keeps HQ's living Mate assignment separate from its holder", () 
       { ...row, change: null, task: "queued", state: "notStarted", mate: "theo" },
       {
         ...row,
-        change: { repo: "api", number: 3 },
+        change: 3,
         state: "checked",
         holder: { kind: "mate", id: "departed" },
         mate: null,
@@ -349,7 +349,7 @@ it("PJ199: Checked Work names the accepter and the person asked to merge before 
     { ...checked, acceptedBy: "user", askedOf: "robin" },
     {
       ...checked,
-      change: { repo: "api", number: 2 },
+      change: 2,
       acceptedBy: "robin",
       askedOf: "user",
       ask: { kind: "merge", since: time },
@@ -392,8 +392,8 @@ it("PJ211: Work links directly to the conversation only when HQ names one holder
   start(store, workScope);
   readWork(store, { ...work, phases: { ...work.phases, checked: [key(2)] } }, [
     { ...row, conversations: ["checkout"] },
-    { ...row, change: { repo: "api", number: 2 }, conversations: ["main", "follow-up"] },
-    { ...row, change: { repo: "api", number: 3 } },
+    { ...row, change: 2, conversations: ["main", "follow-up"] },
+    { ...row, change: 3 },
   ]);
   const { rows } = projected(store);
   expect(rows.get(key(1))?.conversationId).toBe("checkout");
@@ -521,7 +521,7 @@ it("PJ241: A named change takes its Work title from its own record, the applicat
     }) satisfies HqChange;
   const named = (keys: ReadonlyArray<string>) =>
     namedWork.derive(readsOfState(store.state()), { orgId: ORG, appId, keys });
-  const owner = changeReadOwner({ link: { appId, repo: "api", number: 9 } });
+  const owner = changeReadOwner({ link: { appId, number: 9 } });
 
   const detailScope = hqAppDetailScope(ORG, appId);
   start(store, detailScope);
@@ -629,7 +629,7 @@ it("PJ302: Each open Draft HQ lists stands as its work card stands it, from its 
     { ...row, title: "Contact page", state: "making", ask: { kind: "accept", since: time } },
     {
       ...row,
-      change: { repo: "api", number: 2 },
+      change: 2,
       title: "Search",
       state: "checked",
       ask: { kind: "merge", since: time },

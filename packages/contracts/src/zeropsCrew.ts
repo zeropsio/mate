@@ -442,12 +442,8 @@ export const CrewRunFrom = Schema.Struct({
 });
 export type CrewRunFrom = typeof CrewRunFrom.Type;
 
-/**
- * The open Draft of this Mate a run works in, as its card names it; the repository may be left out
- * while one Draft of the Mate has that number.
- */
+/** The open Draft of this Mate a run works in, as its card names it: its change's number. */
 export const CrewRunDraftKey = Schema.Struct({
-  repo: Schema.optionalKey(TrimmedNonEmptyString),
   number: PositiveInt,
 });
 export type CrewRunDraftKey = typeof CrewRunDraftKey.Type;
@@ -501,7 +497,6 @@ export const CrewRun = Schema.Struct({
   /** The Draft the run works in; absent for a run of its own. Its title is HQ's. */
   draft: Schema.optionalKey(
     Schema.Struct({
-      repo: TrimmedNonEmptyString,
       number: PositiveInt,
       branch: TrimmedNonEmptyString,
     }),

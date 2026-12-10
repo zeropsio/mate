@@ -1000,7 +1000,7 @@ it("SH18: A person can still release, finish or stop a task they took when every
       record({
         taker: { kind: "person", userId: "ben", mateProjectId: "mate-ben" },
         takenAt: "2026-11-21T10:00:00Z",
-        changes: [{ repo: "kiln", number: 4 }],
+        changes: [4],
       }),
     ),
     poolClosed: verbs(record({ taker: { kind: "pool", mateProjectId: "pool-1" }, takenAt: null })),
@@ -1009,7 +1009,7 @@ it("SH18: A person can still release, finish or stop a task they took when every
         state: "review",
         taker: { kind: "person", userId: "ben", mateProjectId: "mate-ben" },
         takenAt: "2026-11-21T10:00:00Z",
-        changes: [{ repo: "kiln", number: 5 }],
+        changes: [5],
       }),
     ),
     doneReview: verbs(record({ state: "review", taker: null, takenAt: null })),
@@ -1209,7 +1209,7 @@ it("SH54: A Mate's navigation value reads its runs report whole, a stopped previ
   const head = "a".repeat(40);
   const main = "b".repeat(40);
   const at = "2026-12-09T15:00:00.000Z";
-  const change = { repo: "web", number: 15 };
+  const change = 15;
   const runs = {
     at,
     runs: [
@@ -1240,7 +1240,7 @@ it("SH54: A Mate's navigation value reads its runs report whole, a stopped previ
         part: "webstage",
         host: "webpool-2",
         branch: "colours",
-        change: { repo: "web", number: 16 },
+        change: 16,
         commit: null,
         state: "unknown",
       },
@@ -1249,7 +1249,8 @@ it("SH54: A Mate's navigation value reads its runs report whole, a stopped previ
   const open = { slot: "preview", address: runs.runs[0]!.address!, state: "running" };
   const build = {
     id: "accept",
-    ...change,
+    repo: "web",
+    number: change,
     head,
     main,
     origin: "accept",

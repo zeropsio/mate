@@ -2,7 +2,7 @@ import { SOURCE_KINDS, type SourceKind } from "./projectAutomation.logic";
 
 /**
  * The Board's address: `?work=<Work key>`, the work whose sheet stands open (HQ's key: `t:<task>`
- * or `c:<repo>:<n>`); or `?sub=sources`, its Task sources page in the column, with
+ * or `c:<n>`); or `?sub=sources`, its Task sources page in the column, with
  * `&source=<kind>` for one source's form below it (rule A).
  */
 export interface BoardSearch {

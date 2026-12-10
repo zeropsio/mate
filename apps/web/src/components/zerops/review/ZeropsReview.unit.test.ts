@@ -579,7 +579,7 @@ it("RV34: Try is offered for the shown version whenever HQ offers it", () => {
 });
 
 const hq = "https://hq.bakery.test";
-const picturePath = "/api/apps/app-bakery/changes/web/12/attachments/pic-7";
+const picturePath = "/api/apps/app-bakery/changes/12/attachments/pic-7";
 
 // witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | return hqAddress !== undefined && parseAttachmentUrl(url.href, hqAddress) !== null → return parseAttachmentUrl(url.href, hqAddress ?? url.origin) !== null
 it("RV2: A description picture is read as the person's only when it is a change's picture at the official HQ's own origin, and none is while the official HQ is unknown", () => {
@@ -591,40 +591,6 @@ it("RV2: A description picture is read as the person's only when it is a change'
 
   expect(descriptionPicture(`${hq}${picturePath}`, undefined).kind).not.toBe("hq");
   expect(descriptionPicture(picturePath, undefined).kind).toBe("none");
-});
-
-// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | const entry = change === null ? key : `${repository}#${String(change.number)}`; → const entry = change === null ? key : `#${String(change.number)}`;
-it("RV3: A release's rows open each change in the repository it was compared in, change numbers being per repository", () => {
-  const landed = (sha: string, number: number, title: string) => ({
-    sha,
-    subject: `${title} (#${String(number)})`,
-    authorName: "Rye",
-    at: "2026-11-19T10:00:00Z",
-    change: { number, title, mateProjectId: "Z_RYE" },
-  });
-  const rows = releaseChangeRows({
-    moved: [
-      {
-        repository: "web",
-        services: ["web"],
-        commits: [landed("a".repeat(40), 3, "Bigger loaves")],
-        total: 1,
-        truncated: false,
-      },
-      {
-        repository: "api",
-        services: ["api"],
-        commits: [landed("b".repeat(40), 3, "Faster checkout")],
-        total: 1,
-        truncated: false,
-      },
-    ],
-    marks: new Map(),
-  });
-  expect(rows.map((row) => row.change)).toEqual([
-    { repository: "web", number: 3 },
-    { repository: "api", number: 3 },
-  ]);
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | _tag: task.state === "working" || task.state === "rework" ? "landNow" : "land", → _tag: task.state === "working" ? "landNow" : "land",
@@ -765,7 +731,7 @@ it("RV46: A roll back lists every change of the release Production goes back to 
     marks: new Map(),
   });
   expect(rows.map(({ change, title }) => [change, title])).toEqual([
-    [{ repository: "web", number: 4 }, "Bigger loaves"],
-    [{ repository: "api", number: 2 }, "Faster checkout"],
+    [{ number: 4 }, "Bigger loaves"],
+    [{ number: 2 }, "Faster checkout"],
   ]);
 });

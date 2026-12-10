@@ -95,7 +95,7 @@ const person = {
   waitsOnViewer: true,
 } as const;
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | for (const [sourceKey, ask] of Object.entries(app.asks ?? {})) { → for (const [sourceKey, ask] of Object.entries({ ...Object.fromEntries((app.changes ?? []).filter((change) => change.asks).map((change) => [`c:${change.repo}:${change.number}`, { kind: "review", since: change.updatedAt } as const])), ...app.asks })) {
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | for (const [sourceKey, ask] of Object.entries(app.asks ?? {})) { → for (const [sourceKey, ask] of Object.entries({ ...Object.fromEntries((app.changes ?? []).filter((change) => change.asks).map((change) => [`c:${change.number}`, { kind: "review", since: change.updatedAt } as const])), ...app.asks })) {
 it("PJ204: Needs you follows navigation Work asks even when another Work has review standing and a null ask", () => {
   const { store, read } = account();
   const pulled = {
@@ -113,7 +113,7 @@ it("PJ204: Needs you follows navigation Work asks even when another Work has rev
   } as const;
   const current = {
     task: null,
-    change: { repo: pulled.repo, number: pulled.number },
+    change: pulled.number,
     title: pulled.title,
     state: "making",
     standing: pulled.standing,
@@ -126,17 +126,17 @@ it("PJ204: Needs you follows navigation Work asks even when another Work has rev
     stands: null,
   } satisfies HqWorkRow;
   const ask = { kind: "accept", since: at } as const;
-  app(store, { asks: { "c:api:1": ask }, changes: [pulled] });
+  app(store, { asks: { "c:1": ask }, changes: [pulled] });
   baseline(store, hqAppWorkScope(orgId, appId), [
     {
       family: "hqAppWork",
-      id: appWorkRecordId(appId, "work:c:api:1"),
+      id: appWorkRecordId(appId, "work:c:1"),
       revision,
       value: {
         kind: "row",
         value: {
           ...current,
-          change: { repo: pulled.repo, number: 1 },
+          change: 1,
           ask,
           mate: projectId,
           holder: { kind: "person", id: viewer },
@@ -145,7 +145,7 @@ it("PJ204: Needs you follows navigation Work asks even when another Work has rev
     },
     {
       family: "hqAppWork",
-      id: appWorkRecordId(appId, "work:c:api:2"),
+      id: appWorkRecordId(appId, "work:c:2"),
       revision,
       value: { kind: "row", value: current },
     },
@@ -155,7 +155,7 @@ it("PJ204: Needs you follows navigation Work asks even when another Work has rev
       kind: "work",
       appId,
       projectId,
-      sourceKey: "c:api:1",
+      sourceKey: "c:1",
       ask,
       stand: { state: "making", number: 1 },
       card: { title: pulled.title, conversations: [] },
@@ -358,19 +358,19 @@ it("PJ216: Needs you lists what waits newest first, by when each began to ask; b
   const { store, read } = account();
   app(store, {
     asks: {
-      "c:api:1": { kind: "accept", since: "2026-12-03T08:00:00Z" },
-      "c:api:2": { kind: "merge", since: "2026-12-03T09:00:00Z" },
+      "c:1": { kind: "accept", since: "2026-12-03T08:00:00Z" },
+      "c:2": { kind: "merge", since: "2026-12-03T09:00:00Z" },
       "t:label": { kind: "answer", since: "2026-12-03T08:30:00Z" },
     },
   });
-  expect(read().items.map(({ sourceKey }) => sourceKey)).toEqual(["c:api:2", "t:label", "c:api:1"]);
+  expect(read().items.map(({ sourceKey }) => sourceKey)).toEqual(["c:2", "t:label", "c:1"]);
 });
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const fact = read.stream(hqAppWorkScope(orgId, appId)).demanded → const fact = true
 it("PJ231: Needs you takes a waiting Work's phase from its Mate's current Work in navigation while no open surface holds the application's Work, and from the Work row only while one does; breaks: the menu holds every application's Work to mark what waits, or marks it from a left application's stale row", () => {
   const { store, read } = account();
   const ask = { kind: "accept", since: at } as const;
   const current = {
-    key: "c:api:3",
+    key: "c:3",
     state: "checked",
     standing: null,
     title: "Faster checkout",
@@ -408,7 +408,7 @@ it("PJ231: Needs you takes a waiting Work's phase from its Mate's current Work i
         kind: "row",
         value: {
           task: null,
-          change: { repo: "api", number: 3 },
+          change: 3,
           title: current.title,
           state: "merged",
           standing: null,
@@ -447,7 +447,7 @@ it("PJ233: Needs you lists a waiting change that is not its Mate's current Work 
   const { store, read } = account();
   const ask = { kind: "accept", since: at } as const;
   app(store, {
-    asks: { "c:api:1": ask },
+    asks: { "c:1": ask },
     changes: [
       {
         repo: "api",
@@ -475,7 +475,7 @@ it("PJ233: Needs you lists a waiting change that is not its Mate's current Work 
         mate: {
           face: "wren",
           work: {
-            key: "c:api:2",
+            key: "c:2",
             state: "making",
             standing: null,
             title: "Another draft",
@@ -491,7 +491,7 @@ it("PJ233: Needs you lists a waiting change that is not its Mate's current Work 
     kind: "work",
     appId,
     projectId,
-    sourceKey: "c:api:1",
+    sourceKey: "c:1",
     ask,
   };
   expect(read().items).toEqual([item]);
@@ -554,7 +554,7 @@ it("PJ307: Needs you leaves out a Draft while its Mate's turn is at work on it a
         value: {
           ...shop.value,
           changes,
-          asks: { "c:api:3": ask, "c:api:4": ask },
+          asks: { "c:3": ask, "c:4": ask },
         },
       },
       {
@@ -600,11 +600,11 @@ it("PJ307: Needs you leaves out a Draft while its Mate's turn is at work on it a
       ],
     });
   const waiting = () => read().items.map((item) => ("sourceKey" in item ? item.sourceKey : null));
-  expect(waiting()).toEqual(["c:api:3", "c:api:4"]);
+  expect(waiting()).toEqual(["c:3", "c:4"]);
   turn({ kind: "working", since: 0, waitsOnHelpers: false }, 1);
-  expect(waiting()).toEqual(["c:api:4"]);
+  expect(waiting()).toEqual(["c:4"]);
   turn({ kind: "idle" }, 2);
-  expect(waiting()).toEqual(["c:api:3", "c:api:4"]);
+  expect(waiting()).toEqual(["c:3", "c:4"]);
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |         : mark.tone === "failed"; →         : work != null && workStep(work, STEP_READER).tone === "failed";
@@ -623,7 +623,7 @@ it("PJ308: A change brought over before the Preview existed, which HQ's Work lis
     previewBuild: { ...cutoverPreviewBuild, repo: "shop", number: 44 },
     // HQ's Work lists its Preview failed: it never ran there.
     work: {
-      key: "c:shop:44",
+      key: "c:44",
       title: "Contact page",
       state: "checked",
       stands: null,
@@ -633,7 +633,7 @@ it("PJ308: A change brought over before the Preview existed, which HQ's Work lis
   } as const;
   const { work: _work, ...listed } = brought;
   const placed = {
-    key: "c:shop:44",
+    key: "c:44",
     state: "checked",
     standing: brought.standing,
     title: "Contact page",
@@ -641,7 +641,7 @@ it("PJ308: A change brought over before the Preview existed, which HQ's Work lis
     busy: [],
     failed: ["preview"],
   } as const;
-  app(store, { asks: { "c:shop:44": ask }, changes: [listed] });
+  app(store, { asks: { "c:44": ask }, changes: [listed] });
   baseline(store, placementsScope(orgId), [
     {
       family: "placement",
@@ -664,7 +664,7 @@ it("PJ308: A change brought over before the Preview existed, which HQ's Work lis
     currentWorkLine(
       { work: placed },
       [listed],
-      { "c:shop:44": ask },
+      { "c:44": ask },
       {
         mark: project(mateWorkMarks, orgId)[projectId],
       },
@@ -685,7 +685,7 @@ it("PJ308: A change brought over before the Preview existed, which HQ's Work lis
       ...read().items.flatMap((item) => (item.kind === "work" ? [item.stand?.failed] : [])),
     ],
     card: card?.tone,
-    board: project(draftMarks, { orgId, appId })["c:shop:44"]?.tone,
+    board: project(draftMarks, { orgId, appId })["c:44"]?.tone,
     menu: [unheld, menu()],
   }).toEqual({
     needsYou: [undefined, undefined],

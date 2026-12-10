@@ -40,13 +40,13 @@ export type TaskPictureLink = Pick<TaskPicture, "appId" | "id">;
 export const taskPicturePath = (appId: string, id: string): string =>
   `/api/apps/${appId}/tasks/attachments/${id}`;
 
-/** A picture HQ keeps, as a reader asks for it: a change's, or a task's (no repository). */
+/** A picture HQ keeps, as a reader asks for it: a change's, or a task's (no change number). */
 export type HqPictureLink = AttachmentLink | TaskPictureLink;
 
 /** Where HQ serves a picture, to whoever reads its change or its application's Board. */
 export const hqPicturePath = (link: HqPictureLink): string =>
-  "repo" in link
-    ? attachmentPath(link.appId, link.repo, link.number, link.id)
+  "number" in link
+    ? attachmentPath(link.appId, link.number, link.id)
     : taskPicturePath(link.appId, link.id);
 
 /** A task picture as its brief names it: its markdown line. */

@@ -114,10 +114,7 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
     change: Pick<FlowPullRequest, "repository" | "number">,
     from: HTMLElement,
   ) => {
-    openReview(
-      { kind: "change", groupId, repository: change.repository, number: change.number },
-      { from },
-    );
+    openReview({ kind: "change", groupId, number: change.number }, { from });
   };
 
   /** A project page's History: its releases, each opening to the changes it put live. */

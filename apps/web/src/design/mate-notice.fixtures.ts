@@ -151,7 +151,7 @@ export const noticeChanges = {
     behind: false,
     standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
     work: {
-      key: `c:${conflictingChange.repo}:${conflictingChange.number}`,
+      key: `c:${conflictingChange.number}`,
       title: conflictingChange.title,
       state: "merged",
       stands: null,
@@ -166,7 +166,7 @@ export const noticeChanges = {
     behind: false,
     standing: { draft: null, change: { kind: "dropped", reason: "in Mate" } },
     work: {
-      key: `c:${conflictingChange.repo}:${conflictingChange.number}`,
+      key: `c:${conflictingChange.number}`,
       title: conflictingChange.title,
       state: "ended",
       stands: null,
@@ -332,14 +332,14 @@ export function noticeWithChange(
 export const droppedRepair = noticeWithChange(noticeChanges.dropped, {
   key: "app:web#6:closed",
   at: settledAt,
-  changeRef: { appId, repo, number, title: conflictingChange.title },
+  changeRef: { appId, number, title: conflictingChange.title },
   phraseKey: "dropped",
 });
 
 export const mergedRepair = noticeWithChange(noticeChanges.merged, {
   key: "app:web#6:merged",
   at: settledAt,
-  changeRef: { appId, repo, number, title: conflictingChange.title },
+  changeRef: { appId, number, title: conflictingChange.title },
   phraseKey: "merged",
 });
 

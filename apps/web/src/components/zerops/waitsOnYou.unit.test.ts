@@ -18,7 +18,7 @@ import { boardOf, LANES, rowLook } from "./projectAutomation/taskBoard.logic.ts"
 // but HQ asks her nothing of it (it waits on Rw's person).
 const ASK = { kind: "accept", since: "2026-12-08T10:00:00Z" } as const;
 const ugo = {
-  key: "c:shop:2",
+  key: "c:2",
   title: "Weather dashboard",
   state: "making",
   standing: { draft: { kind: "ready" }, change: null },
@@ -26,9 +26,9 @@ const ugo = {
   busy: [],
   failed: [],
 } as const satisfies HqCurrentWork;
-const rw = { ...ugo, key: "c:shop:5", title: "Add a robots.txt" } as const;
+const rw = { ...ugo, key: "c:5", title: "Add a robots.txt" } as const;
 const asks = { [ugo.key]: ASK };
-const numberOf = (work: HqCurrentWork) => Number(work.key.split(":")[2]);
+const numberOf = (work: HqCurrentWork) => Number(work.key.split(":")[1]);
 
 const task = (id: string, work: HqCurrentWork): HqAppTask => ({
   id,
@@ -59,7 +59,7 @@ const bar = (work: HqCurrentWork, ask: typeof ASK | null): MateBarInput => ({
   openWork: [
     {
       task: null,
-      change: { repo: "shop", number: numberOf(work) },
+      change: numberOf(work),
       title: work.title,
       ask,
       mate: "p-mate",
@@ -86,7 +86,6 @@ function cardWaits(work: HqCurrentWork): boolean {
     return registry.get(
       store.data.project(changeWaitsOnYou, {
         appId: "shop",
-        repo: "shop",
         number: numberOf(work),
       }),
     );

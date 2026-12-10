@@ -22,7 +22,6 @@ const READING = Atom.make<ChangeDiscussionRead>({ kind: "reading" });
 
 export function useChangeDiscussion({
   appId,
-  repo,
   number,
   version,
 }: ChangeDiscussionLink): ChangeDiscussion {
@@ -30,8 +29,8 @@ export function useChangeDiscussion({
   const orgId = account?.orgId;
   const demandDetail = account?.demandDetail;
   const change = useMemo<ChangeDiscussionLink>(
-    () => ({ appId, repo, number, ...(version === undefined ? {} : { version }) }),
-    [appId, number, repo, version],
+    () => ({ appId, number, ...(version === undefined ? {} : { version }) }),
+    [appId, number, version],
   );
   const key = useMemo(() => (orgId == null ? null : { orgId, link: change }), [change, orgId]);
   useEffect(() => demandDetail?.(discussionDemand(change)), [change, demandDetail]);

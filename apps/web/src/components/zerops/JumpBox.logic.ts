@@ -80,10 +80,9 @@ export interface JumpProject {
 }
 
 export interface JumpChange {
-  /** `repository#number`. */
+  /** `#number`. */
   readonly key: string;
   readonly groupId: string;
-  readonly repository: string;
   readonly number: number;
   readonly projectName: string | undefined;
   /** The label shown on the change. */

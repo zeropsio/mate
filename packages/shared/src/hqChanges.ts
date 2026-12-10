@@ -2,9 +2,10 @@
  * A Mate's changes in HQ (SPEC §3.2a), what replaces a pull request: the wire between HQ, zcp and
  * the client. A change is HQ's record of a Mate's work toward `main` in one repository of its
  * application, on a branch: the one it was opened on, `mate/<Mate's project id>/<number>` where it
- * named none. A branch is one open change's. Off any task, a Mate holds an open change per branch it
- * named plus its one default change (named no branch), at most {@link MATE_OPEN_CHANGES_MAX} in a
- * repository; on a task, the task's one change. HQ checks every body it reads with these schemas;
+ * named none. A branch is one open change's in the whole application. Its number grows from 1 per
+ * application, across its repositories, and alone names it. Off any task, a Mate holds an open
+ * change per branch it named plus its one default change per repository (named no branch), at most
+ * {@link MATE_OPEN_CHANGES_MAX} in its application; on a task, the task's one change. HQ checks every body it reads with these schemas;
  * zcp reads this file as the spec.
  *
  * **The Mate's side**, `Authorization: Project <ZCP_API_KEY>` (`mate-hq spec/protocol.md` § Credentials),
@@ -13,13 +14,13 @@
  * - `POST /api/mate/repos` {@link EnsureRepoRequest} → {@link HqRepo};
  * - `POST /api/mate/changes` → `{change, created}`: the change a delivery goes to (`mate-hq
  *   spec/protocol.md`, Opening);
- * - `PATCH /api/mate/changes/:repo/:n` {@link EditChangeRequest} → {@link HqChange};
- * - `POST /api/mate/changes/:repo/:n/close`, no body → {@link HqChange}: its own open change closed
+ * - `PATCH /api/mate/changes/:n` {@link EditChangeRequest} → {@link HqChange};
+ * - `POST /api/mate/changes/:n/close`, no body → {@link HqChange}: its own open change closed
  *   without merging, its branch kept, said in the change's conversation in the Mate's name; another
  *   Mate's is `403 forbidden` `not_your_change`, none of that number `404 change_not_found`
  *   `unknown_change`, one no longer open `409 conflict` `change_not_open`, a task's `409 conflict`
  *   `change_on_task` (decided with its task, closed by a person);
- * - `POST /api/mate/changes/:repo/:n/attachments`, a raster picture → {@link AttachmentResponse};
+ * - `POST /api/mate/changes/:n/attachments`, a raster picture → {@link AttachmentResponse};
  * - the link's `state` → its state (`mateLink.ts` `LinkedMate`), {@link MateChanges} included;
  * - git over HTTPS at `/git/<orgId>/<appId>/<repo>.git` (HQ does not serve the path without the
  *   organisation), Basic auth with the user `mate` and the credential as the password.
@@ -38,23 +39,24 @@
  *   pushed to, no token kept; `DELETE` there, by a structure writer → `204`: no longer followed;
  * - HQ socket `compare` (`appId`, `repo`, {@link CompareQuery}) → {@link CompareResponse}: the
  *   commits between two of a repository's commits, each with the change that landed it;
- * - `GET /api/apps/:appId/changes/:repo/:n/metadata` → {@link ChangeMetadataResponse}; `GET …/commits`
+ * - `GET /api/apps/:appId/changes/:n/metadata` → {@link ChangeMetadataResponse}; `GET …/commits`
  *   {@link ChangeDetailQuery} → {@link ChangeCommitsResponse};
- * - `GET`, `POST /api/apps/:appId/changes/:repo/:n/comments` → {@link CommentListResponse},
+ * - `GET`, `POST /api/apps/:appId/changes/:n/comments` → {@link CommentListResponse},
  *   {@link HqChangeComment};
  * - `GET` {@link attachmentPath} → the picture with its detected raster Content-Type;
  * - the structure socket carries changes too: {@link ChangesSnapshot}, {@link ChangesMessage};
  *   and its load data (`hqAppReads.ts`);
- * - a change's address, {@link changeUrl}, is HQ's: `GET /changes/<appId>/<repo>/<n>` redirects
+ * - a change's address, {@link changeUrl}, is HQ's: `GET /changes/<appId>/<n>` redirects
  *   (`302`) to the first client origin HQ answers, at {@link changeRoutePath}.
  *
  * **Answers.** A refusal is `{ code, reason }`: `403 forbidden` with a permission's reason
  * (`zeropsPermissions.ts`), `404` `repo_not_found` / `change_not_found` / `attachment_not_found` /
  * `commit_not_found` / `path_not_found`,
- * `409 conflict` `change_not_open` for a change merged or closed, `branch_taken` / `protected_ref`
- * for a change opened on another open change's branch / on `main`, `mate/…` or a full ref,
- * `too_many_open` for a new change of a Mate already holding {@link MATE_OPEN_CHANGES_MAX} open ones
- * in the repository, `400 invalid` for a body these
+ * `409 conflict` `change_not_open` for a change merged or closed, `branch_taken` /
+ * `branch_in_other_repo` / `protected_ref` for a change opened on another open change's branch / on
+ * a branch the application has an open change on in another repository / on `main`, `mate/…` or a
+ * full ref, `too_many_open` for a new change of a Mate already holding
+ * {@link MATE_OPEN_CHANGES_MAX} open ones in the application, `400 invalid` for a body these
  * schemas refuse, `413 too_large`. A `503 zerops_unavailable` is "try again", never a refusal.
  *
  * @module hqChanges
@@ -524,7 +526,7 @@ export const HqRun = Schema.Struct({
   part: Schema.String.check(Schema.isMinLength(1)),
   host: Schema.String.check(Schema.isMinLength(1)),
   branch: Schema.optionalKey(ChangeBranchName),
-  change: Schema.optionalKey(Schema.Struct({ repo: RepoName, number: ChangeNumber })),
+  change: Schema.optionalKey(ChangeNumber),
   role: Schema.optionalKey(Schema.Literals(["changed", "caller"])),
   commit: Schema.NullOr(Sha),
   address: Schema.optionalKey(Schema.String),
@@ -615,8 +617,9 @@ const HqChangeRecord = Schema.Struct({
   recipeValidation: Schema.optionalKey(HqRecipeValidation),
   problems: Schema.optionalKey(Schema.Array(HqProblem)),
   appId: Schema.String,
+  /** The one repository the change touches. */
   repo: RepoName,
-  /** Grows within the repository, from 1. */
+  /** Grows within the application, across its repositories, from 1: alone it names the change. */
   number: ChangeNumber,
   /** The Mate's Zerops project. */
   mateProjectId: Schema.String,
@@ -995,7 +998,7 @@ export const AppReposGovernance = Schema.Struct({
 export const EnsureRepoRequest = Schema.Struct({ name: RepoName });
 
 /**
- * `PATCH /api/mate/changes/:repo/:n`: the Mate's open change's title or description.
+ * `PATCH /api/mate/changes/:n`: the Mate's open change's title or description.
  */
 const EditChangeRequest = Schema.Struct({
   title: Schema.optionalKey(ChangeTitle),
@@ -1008,7 +1011,7 @@ const EditChangeRequest = Schema.Struct({
 type EditChangeRequest = typeof EditChangeRequest.Type;
 
 /**
- * `POST /api/mate/changes/:repo/:n/attachments`: a picture for the open change's description, sent
+ * `POST /api/mate/changes/:n/attachments`: a picture for the open change's description, sent
  * as the body itself with its raster Content-Type (PNG, JPEG, GIF, WebP or AVIF), at most {@link ATTACHMENT_MAX_BYTES}.
  */
 export const ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
@@ -1027,8 +1030,8 @@ type AttachmentResponse = typeof AttachmentResponse.Type;
 export const MATE_CHANGES_PER_REPO = 10;
 
 /**
- * How many open changes a Mate off any task may hold in a repository: its default change, those on
- * branches it named and those handed to it. A person's hand-over is never refused for it.
+ * How many open changes a Mate off any task may hold in its application, in all its repositories:
+ * its default changes, those on branches it named and those handed to it. A person's hand-over is never refused for it.
  */
 export const MATE_OPEN_CHANGES_MAX = 5;
 
@@ -1244,7 +1247,7 @@ export const HqChangeComment = Schema.Struct({
 });
 export type HqChangeComment = typeof HqChangeComment.Type;
 
-/** `GET /api/apps/:appId/changes/:repo/:n/comments`: oldest first. */
+/** `GET /api/apps/:appId/changes/:n/comments`: oldest first. */
 export const CommentListResponse = Schema.Struct({ comments: Schema.Array(HqChangeComment) });
 export type CommentListResponse = typeof CommentListResponse.Type;
 
@@ -1354,8 +1357,8 @@ type ChangesMessage = typeof ChangesMessage.Type;
 const addressOf = (address: string) => address.replace(/\/+$/u, "");
 
 /** A change's own address at HQ, which HQ redirects into the client: what zcp hands a person. */
-export function changeUrl(hqAddress: string, appId: string, repo: string, number: number): string {
-  return `${addressOf(hqAddress)}/changes/${appId}/${repo}/${String(number)}`;
+export function changeUrl(hqAddress: string, appId: string, number: number): string {
+  return `${addressOf(hqAddress)}/changes/${appId}/${String(number)}`;
 }
 
 /**
@@ -1428,33 +1431,30 @@ export function leaseMayBeOf(
 }
 
 /** The client's route of a change, where HQ's change address leads. */
-export function changeRoutePath(appId: string, repo: string, number: number): string {
-  return `/change/${appId}/${repo}/${String(number)}`;
+export function changeRoutePath(appId: string, number: number): string {
+  return `/change/${appId}/${String(number)}`;
 }
 
+/** A change as HQ names it: its application and its number there. */
 export interface ChangeLink {
   readonly appId: string;
-  readonly repo: string;
   readonly number: number;
 }
 
 export type ChangeDiscussionLink = ChangeLink & { readonly version?: number };
 
-/** A picture of a change, as HQ keeps it (`POST /api/mate/changes/:repo/:n/attachments`). */
+/** A picture of a change, as HQ keeps it (`POST /api/mate/changes/:n/attachments`). */
 export interface AttachmentLink extends ChangeLink {
   readonly id: string;
 }
 
 /** Where HQ serves a picture of a change, to whoever may read the change. */
-export function attachmentPath(appId: string, repo: string, number: number, id: string): string {
-  return `/api/apps/${appId}/changes/${repo}/${String(number)}/attachments/${id}`;
+export function attachmentPath(appId: string, number: number, id: string): string {
+  return `/api/apps/${appId}/changes/${String(number)}/attachments/${id}`;
 }
 
-const CHANGE_PATH = new RegExp(`^/changes/(${ID})/(${ID})/([0-9]+)/?$`, "u");
-const ATTACHMENT_PATH = new RegExp(
-  `^/api/apps/(${ID})/changes/(${ID})/([0-9]+)/attachments/(${ID})$`,
-  "u",
-);
+const CHANGE_PATH = new RegExp(`^/changes/(${ID})/([0-9]+)/?$`, "u");
+const ATTACHMENT_PATH = new RegExp(`^/api/apps/(${ID})/changes/([0-9]+)/attachments/(${ID})$`, "u");
 
 /**
  * The path of a link to the official HQ's own origin — scheme, host and port, never a hostname's
@@ -1481,30 +1481,32 @@ const numberOf = (digits: string | undefined) => {
 /** The change a link to the official HQ names, or `null`. */
 export function parseChangeUrl(href: string, officialHqAddress: string): ChangeLink | null {
   const match = officialPath(href, officialHqAddress, CHANGE_PATH);
-  const number = numberOf(match?.[3]);
-  const [, appId, repo] = match ?? [];
-  return appId === undefined || repo === undefined || number === undefined
-    ? null
-    : { appId, repo, number };
+  const number = numberOf(match?.[2]);
+  const appId = match?.[1];
+  return appId === undefined || number === undefined ? null : { appId, number };
 }
 
 /** The picture a link to the official HQ names, or `null`: what the client fetches as the person. */
 export function parseAttachmentUrl(href: string, officialHqAddress: string): AttachmentLink | null {
   const match = officialPath(href, officialHqAddress, ATTACHMENT_PATH);
-  const number = numberOf(match?.[3]);
-  const [, appId, repo, , id] = match ?? [];
-  return appId === undefined || repo === undefined || id === undefined || number === undefined
+  const number = numberOf(match?.[2]);
+  const [, appId, , id] = match ?? [];
+  return appId === undefined || id === undefined || number === undefined
     ? null
-    : { appId, repo, number, id };
+    : { appId, number, id };
 }
 
-/** A change's address as zcp words it: `/changes/<appId>/<repo>/<n>` at HQ's origin. */
-const ZCP_CHANGE_PATH = /^\/changes\/([^/]+)\/([^/]+)\/([1-9]\d{0,8})$/u;
+/**
+ * A change's address as zcp words it at HQ's origin: `/changes/<appId>/<repo>/<n>` as released zcp
+ * still spells it (`zeropsio/zcp:docs/spec-mate.md`, open-change), its repository read past — the
+ * number alone names the change in its application — or `/changes/<appId>/<n>` as HQ routes it.
+ */
+const ZCP_CHANGE_PATH = /^\/changes\/([^/]+)\/(?:[^/]+\/)?([1-9]\d{0,8})$/u;
 
 /**
  * The change a zcp answer about one change names (`zerops_workflow` open-change, describe-change,
- * close-change): the application and repository in `pullRequestUrl` and the number in
- * `pullRequest` when they agree.
+ * close-change): the application in `pullRequestUrl` and the number in `pullRequest` when they
+ * agree.
  */
 export function changeOfZcpAnswer(answer: Readonly<Record<string, unknown>>): ChangeLink | null {
   const number = answer.pullRequest;
@@ -1517,14 +1519,12 @@ export function changeOfZcpAnswer(answer: Readonly<Record<string, unknown>>): Ch
     return null;
   }
   const matched = ZCP_CHANGE_PATH.exec(address.pathname);
-  if (matched === null || Number(matched[3]) !== number) return null;
+  if (matched === null || Number(matched[2]) !== number) return null;
   let appId: string;
-  let repo: string;
   try {
     appId = decodeURIComponent(matched[1]!);
-    repo = decodeURIComponent(matched[2]!);
   } catch {
     return null;
   }
-  return appId.trim() === "" || repo.trim() === "" ? null : { appId, repo, number };
+  return appId.trim() === "" ? null : { appId, number };
 }

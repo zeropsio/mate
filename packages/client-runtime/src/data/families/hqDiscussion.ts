@@ -30,34 +30,24 @@ const decodeDiscussion = Schema.decodeUnknownOption(CommentListResponse);
 type DiscussionLink = ChangeLink & { readonly version?: number };
 const decodeOwner = Schema.decodeUnknownOption(
   Schema.fromJsonString(
-    Schema.Tuple([
-      Schema.String,
-      Schema.String,
-      Schema.Int,
-      Schema.optionalKey(HqAcceptedVersionNumber),
-    ]),
+    Schema.Tuple([Schema.String, Schema.Int, Schema.optionalKey(HqAcceptedVersionNumber)]),
   ),
 );
 
-/** The id a change's conversation is held under: its application, repository and number. */
+/** The id a change's conversation is held under: its application and number. */
 export const discussionId = (link: DiscussionLink): string =>
-  JSON.stringify([
-    link.appId,
-    link.repo,
-    link.number,
-    ...(link.version === undefined ? [] : [link.version]),
-  ]);
+  JSON.stringify([link.appId, link.number, ...(link.version === undefined ? [] : [link.version])]);
 
 /** The change a conversation's id names; `null` for one that names none. */
 function discussionLink(id: string): DiscussionLink | null {
   const owner = Option.getOrNull(decodeOwner(id));
   if (owner === null) return null;
-  const [appId, repo, number, version] = owner;
-  return { appId, repo, number, ...(version === undefined ? {} : { version }) };
+  const [appId, number, version] = owner;
+  return { appId, number, ...(version === undefined ? {} : { version }) };
 }
 
 const recordKey = (link: DiscussionLink) =>
-  `${link.repo}:${String(link.number)}${link.version === undefined ? "" : `:${link.version}`}`;
+  `${String(link.number)}${link.version === undefined ? "" : `:${link.version}`}`;
 
 export const hqDiscussionFamily: FamilySpec<"hqDiscussion"> = {
   family: "hqDiscussion",

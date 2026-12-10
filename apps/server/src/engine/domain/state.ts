@@ -64,9 +64,10 @@ export const KEPT_ENDED_RUNS = 16;
  * the Mate to open a Draft of a builder's own piece (`card.kind` "draft"). 41 keeps, on a queued
  * crew report's card, the crew whose run it reports (`card.runEnd.crew`). 42 keeps the task of
  * the conversation's chapter (`chapter`), so it outlives its brief's run. 43 keeps on a run the
- * language of the person's app it was sent with (`locale`).
+ * language of the person's app it was sent with (`locale`). 44 names the change a person's message
+ * is about by its number alone (`about`, no `repo`).
  */
-export const STATE_VERSION = 43;
+export const STATE_VERSION = 44;
 
 export interface RunRecord {
   readonly id: RunId;

@@ -94,8 +94,8 @@ const task = (patch: Partial<HqAppTask>): HqAppTask => ({
 
 /** HQ's Work verdict on the shop's two open changes, as their tasks' own records carry it. */
 const CHANGE_WORK: Readonly<Record<number, HqAppTask["work"]>> = {
-  47: { key: "c:shop:47", title: "Work title", state: "making", stands: null },
-  46: { key: "c:shop:46", title: "Work title", state: "checked", stands: null },
+  47: { key: "c:47", title: "Work title", state: "making", stands: null },
+  46: { key: "c:46", title: "Work title", state: "checked", stands: null },
 };
 
 /** The task's row as the card reads it from the Board, in Mara's words. */
@@ -754,7 +754,7 @@ const TAKEN_IN_REVIEW: TaskSession = {
   ...TAKEN_SESSION,
   status: "review",
   linkedStanding: "making",
-  change: { repo: "shop", number: 47 },
+  change: 47,
 };
 /** A task Rhea put on the Board itself (New task): no conversation behind it. */
 const TAKEN_FROM_BOARD: MateTaskSource = { kind: "board", putBy: "u-rhea", title: TITLE };

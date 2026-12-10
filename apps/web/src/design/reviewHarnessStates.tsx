@@ -735,10 +735,7 @@ export function ChangeKitState({
     ReadonlyArray<Parameters<NonNullable<ChangeReviewViewProps["onPress"]>>[0]["press"]>
   >([]);
   const layout = baseStandingLiterals.layout;
-  const showingBase =
-    openedBase?.appId === KIT_LINK.appId &&
-    openedBase.repo === layout.repo &&
-    openedBase.number === layout.number;
+  const showingBase = openedBase?.appId === KIT_LINK.appId && openedBase.number === layout.number;
   const answer = showingBase ? { ...B.ready, title: layout.title } : state.answer;
   const versionsOpen = id === "B-versions" || id === "B-versions-owner";
   const viewerId =
@@ -820,7 +817,7 @@ export function ChangeKitState({
       ...KIT_LINK,
       ...answer,
       work: {
-        key: `c:${KIT_LINK.repo}:${String(KIT_LINK.number)}`,
+        key: `c:${String(KIT_LINK.number)}`,
         title: "Work title",
         state: id === "B-merged-live" ? "live" : kitWorkState(answer.standing),
         stands: null,
@@ -890,7 +887,6 @@ export function ChangeKitState({
             mate,
             part: "webc7",
             change: {
-              repo: value.change.repo,
               number: value.change.number,
               preview: { kind: "version", number: acceptedVersion.number },
             },
@@ -910,7 +906,7 @@ export function ChangeKitState({
       place: "draft",
       kind: "draft",
       mate,
-      change: { repo: value.change.repo, number: value.change.number },
+      change: { number: value.change.number },
       state: "live",
       answers: "serves",
       open: true,

@@ -42,7 +42,7 @@ it("CS8: A merged change navigation no longer lists keeps its row in the convers
   };
   const rowOf = (detail: HqChange) => {
     const changes = handedOf([], [detail]);
-    return changeRow({ repository: detail.repo, number: detail.number }, changes) !== null;
+    return changeRow({ number: detail.number }, changes) !== null;
   };
   expect([
     rowOf({ ...merged, task }),
@@ -66,7 +66,7 @@ function handedOf(rows: ReadonlyArray<HqNavigationChange>, ended?: ReadonlyArray
 
 /** Where a change's card in the conversation stands for Ada: its stop and its name; null: none. */
 function cardStop(changes: NonNullable<ResultFacts["changes"]>, number: number) {
-  const work = changeRow({ repository: "web", number }, changes)?.change?.work;
+  const work = changeRow({ number }, changes)?.change?.work;
   if (work === undefined) throw new Error("no change row");
   const process = work.process;
   if (process === null) return null;

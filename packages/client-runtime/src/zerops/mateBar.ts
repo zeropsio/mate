@@ -152,7 +152,7 @@ export interface MateBarInput {
 /** Where a row of the Mate's popover goes when pressed. */
 export type MateBarOpen =
   /** A Draft or change: its review. */
-  | { readonly kind: "change"; readonly repo: string; readonly number: number }
+  | { readonly kind: "change"; readonly number: number }
   /** The crew's run: its card, or the Crew tab. */
   | { readonly kind: "crew-run" }
   /** A builder's own piece: its builder's conversation. */
@@ -272,13 +272,10 @@ export function mateBarSeats(
   });
 }
 
-const sameChange = (
-  a: { readonly repo: string; readonly number: number } | null | undefined,
-  b: { readonly repo: string; readonly number: number },
-) => a != null && a.repo === b.repo && a.number === b.number;
+const sameChange = (a: { readonly number: number } | null | undefined, number: number) =>
+  a != null && a.number === number;
 
-const keyOf = (change: { readonly repo: string; readonly number: number }) =>
-  `${change.repo}#${String(change.number)}`;
+const keyOf = (number: number) => `#${String(number)}`;
 
 const SEAT_ORDER: Record<CrewMemberKind, number> = { lead: 0, writer: 1, reader: 2 };
 
@@ -387,16 +384,16 @@ export function mateBar(input: MateBarInput): MateBar {
     const stop = STOP_OF[work.state];
     const change = work.change;
     if (stop === undefined || change === null || work.mate !== mateProjectId) return [];
-    const mark = input.marks?.[changeWorkKey(change.repo, change.number)];
+    const mark = input.marks?.[changeWorkKey(change)];
     const failed = mark?.tone === "failed";
     const waits = work.ask != null && mark?.atWork !== true;
     const row = {
       key: keyOf(change),
       title: work.title,
       stop,
-      number: change.number,
+      number: change,
       ...(failed ? { failed: true } : {}),
-      open: { kind: "change", ...change },
+      open: { kind: "change", number: change },
     } as const;
     if (sameChange(runTask?.change, change)) return [runRow(row, waits)];
     return [{ ...row, waits }];
@@ -452,8 +449,8 @@ export function mateBar(input: MateBarInput): MateBar {
   const runCarrier =
     runTask === undefined
       ? null
-      : runChange !== null && drafted.some((row) => row.key === keyOf(runChange))
-        ? keyOf(runChange)
+      : runChange !== null && drafted.some((row) => row.key === keyOf(runChange.number))
+        ? keyOf(runChange.number)
         : started.some((row) => row.key === `task:${runTask.id}`)
           ? `task:${runTask.id}`
           : null;

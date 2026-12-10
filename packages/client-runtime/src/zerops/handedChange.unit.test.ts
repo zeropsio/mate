@@ -10,16 +10,16 @@ import { collectZeropsCalls } from "./model/calls.ts";
 import { reduceZeropsOperations } from "./model/operations.ts";
 import type { ZeropsCall, ZeropsCallStatus, ZeropsTimelineEntry } from "./model/types.ts";
 
-const answer = (pullRequest: unknown, repo = "site", branch = "home-thanks-line") =>
+const answer = (pullRequest: unknown, path = "app-1/7", branch = "home-thanks-line") =>
   JSON.stringify({
     service: "apppool-6",
     branch,
     pullRequest,
-    pullRequestUrl: `https://hq.example.invalid/changes/app-1/${repo}/7`,
+    pullRequestUrl: `https://hq.example.invalid/changes/${path}`,
   });
 
 // witness: packages/client-runtime/src/zerops/model/handedChange.ts | const HANDOVER_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change"]); → const HANDOVER_ACTIONS: ReadonlySet<string> = new Set(["open-change", "describe-change", "close-change"]);
-it("ZV217: The change a call hands the person is the one zcp's answer to its open-change or describe-change names, by the repository its address names and the number it answers, and none for its close-change, an unfinished or failed call, or another tool's; breaks: a finishing message's Open the Draft's site opens a closed change, or another change than the one its turn handed over", () => {
+it("ZV217: The change a call hands the person is the one zcp's answer to its open-change or describe-change names, by the application its address names and the number it answers, and none for its close-change, an unfinished or failed call, or another tool's; breaks: a finishing message's Open the Draft's site opens a closed change, or another change than the one its turn handed over", () => {
   const call = (
     action: string,
     resultText: string | undefined,
@@ -31,10 +31,11 @@ it("ZV217: The change a call hands the person is the one zcp's answer to its ope
       completed: over.completed ?? true,
       resultText,
     });
-  const seven = { repository: "site", number: 7 };
+  const seven = { number: 7 };
   expect(call("open-change", answer(7))).toEqual(seven);
   expect(call("describe-change", answer(7))).toEqual(seven);
-  expect(call("open-change", answer(7, "my%20site"))).toEqual({ repository: "my site", number: 7 });
+  expect(call("open-change", answer(7, "app-1/site/7"))).toEqual(seven);
+  expect(call("open-change", answer(7, "app-1/7/extra"))).toBeNull();
   expect(call("close-change", answer(7))).toBeNull();
   expect(call("open-change", answer(8))).toBeNull();
   expect(call("open-change", answer(7), { completed: false })).toBeNull();
@@ -91,9 +92,9 @@ it("ZV219: A conversation's own changes are each one its runs pushed or a finish
     ...changesLeftIn([
       callEntry("a", "open-change", "completed", answer(7)),
       callEntry("b", "open-change", "inProgress", undefined),
-      callEntry("c", "close-change", "completed", answer(7, "api")),
+      callEntry("c", "close-change", "completed", answer(8, "app-1/8")),
     ]),
-  ]).toEqual(["site#7"]);
+  ]).toEqual([7]);
   expect(
     changesLeftIn(
       [callEntry("a", "open-change", "completed", answer(7))],
@@ -168,8 +169,8 @@ it("ZV397: A Codex call's tool item arguments are its input, as a Claude call's 
   expect(changeRefusalNotice(refusedChangeOfCall(call!)!).title).toBe("Open limit reached");
 });
 
-// witness: packages/client-runtime/src/zerops/model/handedChange.ts | repositories.size === 1 ? repositories.values().next().value?.latest : undefined → undefined
-it("ZV246: A later handover settles a draft refusal in the same turn when its service or branch identifies the repository, or it had neither and the turn names one repository. Other and ambiguous refusals stay visible.", () => {
+// witness: packages/client-runtime/src/zerops/model/handedChange.ts | if (!branch) return changes.size === 1 ? changes.values().next().value?.latest : undefined; → if (!branch) return undefined;
+it("ZV246: A later handover settles a draft refusal in the same turn when its service or branch identifies the change, or it had neither and the turn names one change. Other and ambiguous refusals stay visible.", () => {
   const branch = "home-thanks-line";
   const reason = "No working copy was found.";
   const refused = (id: string, input: Record<string, unknown>, turnId = "turn-1"): ZeropsCall => ({
@@ -253,7 +254,7 @@ it("ZV246: A later handover settles a draft refusal in the same turn when its se
       settled.genericCalls.map((call) =>
         handedChangeOfCall({ ...call, completed: call.status === "completed" }),
       ),
-    ).toEqual([{ repository: "site", number: 7 }]);
+    ).toEqual([{ number: 7 }]);
   }
   expect(notices(project([conflictingBranch, opened]))).toEqual([["op:h", reason]]);
   expect(
@@ -354,7 +355,7 @@ it("ZV376: A draft refused by HQ's open limit says the Mate's open drafts fill t
   const { class: _class, ...noClass } = refused;
   const limit = {
     title: "Open limit reached",
-    cause: `Nova has ${String(MATE_OPEN_CHANGES_MAX)} open drafts and changes in this repository. Accept, merge or drop one before new work starts.`,
+    cause: `Nova has ${String(MATE_OPEN_CHANGES_MAX)} open drafts and changes in this project. Accept, merge or drop one before new work starts.`,
     press: null,
   };
   const attention = {

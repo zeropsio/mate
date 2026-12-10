@@ -617,7 +617,6 @@ const novaLanding = (createdAt: string): TimelineEntry => ({
     phraseKey: "merged",
     changeRef: {
       appId: "application-harness",
-      repo: "storefront",
       number: 42,
       title: "Show HQ's sign-in in the landing's card",
     },
@@ -1871,14 +1870,14 @@ function Harness() {
  * list that catches up a frame late, shows as a move.
  */
 /** The change Nova's turn leaves. */
-const WORK_PULL: ZeropsOperationPullRequest = { repository: "app", number: 2 };
+const WORK_PULL: ZeropsOperationPullRequest = { number: 2 };
 /** The stand-in composer aimed at the walk's change until × clears it. */
 function HarnessAim() {
   const [aimed, setAimed] = useState(true);
   return (
     <ComposerAim
       appId={undefined}
-      draft={aimed ? { repository: WORK_PULL.repository, number: WORK_PULL.number } : undefined}
+      draft={aimed ? { number: WORK_PULL.number } : undefined}
       onClear={() => setAimed(false)}
     />
   );
@@ -1893,7 +1892,7 @@ const HEAD = "4".repeat(40);
 function checkOf(state: "building" | "passed") {
   return {
     id: "preview-harness-2",
-    repo: WORK_PULL.repository,
+    repo: "app",
     number: WORK_PULL.number,
     head: HEAD,
     origin: "accept" as const,
@@ -1928,7 +1927,7 @@ function row(
 ): WorkRow {
   return {
     ...navigationStandingLiteral(WORK_PULL.number, TITLE, answer),
-    repo: WORK_PULL.repository,
+    repo: "app",
     ...more,
   };
 }
@@ -1975,7 +1974,7 @@ const WORK_STEPS: ReadonlyArray<WorkStep> = [
       ...accepted,
       previewBuild: checkOf("passed"),
       work: {
-        key: `c:${WORK_PULL.repository}:${WORK_PULL.number}`,
+        key: `c:${WORK_PULL.number}`,
         title: TITLE,
         state: "merged",
         stands: {

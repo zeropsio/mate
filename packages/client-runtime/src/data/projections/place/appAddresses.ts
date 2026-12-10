@@ -153,12 +153,12 @@ type AddressSite = {
 } & (
   | {
       readonly kind: "draft";
-      readonly change: Pick<HqChange, "repo" | "number">;
+      readonly change: number;
       readonly version: Extract<AddressVersion, { role: "draft" }>;
     }
   | {
       readonly kind: "preview";
-      readonly change: NonNullable<HqRun["change"]>;
+      readonly change: number;
       readonly has: YourAppHas | undefined;
       /** Its run's state, where its Mate wakes previews: then the run says how it stands. */
       readonly run?: HqRun["state"];
@@ -252,7 +252,7 @@ export function mateAddressSites(mate: MateAddressFacts) {
           url: draftUrl,
           routePort,
           kind: "draft",
-          change: draft,
+          change: draft.number,
           version: {
             role: "draft",
             title: changeWorkTitle(draft),
@@ -358,20 +358,13 @@ function siteTab(site: AddressSite, name: string): string {
   const label = addressRoleTitle[site.kind];
   if (site.kind === "main") return `${label} · ${name}`;
   const version = site.kind === "preview" ? site.has?.version : undefined;
-  return `${label} #${site.change.number}${version === undefined ? "" : ` v${version}`}`;
+  return `${label} #${site.change}${version === undefined ? "" : ` v${version}`}`;
 }
 
 function siteVersion(site: AddressSite, deployed: string | undefined): string {
-  if (site.kind === "draft")
-    return JSON.stringify([site.change.repo, site.change.number, deployed]);
+  if (site.kind === "draft") return JSON.stringify([site.change, deployed]);
   if (site.kind === "main") return JSON.stringify([site.kind, deployed]);
-  return JSON.stringify([
-    site.kind,
-    site.change.repo,
-    site.change.number,
-    site.has?.version,
-    deployed,
-  ]);
+  return JSON.stringify([site.kind, site.change, site.has?.version, deployed]);
 }
 
 export const addressPlaces = ["draft", "preview", "main", "stage", "production"] as const;
@@ -495,12 +488,11 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
             state: "live",
             mate: { projectId, name },
             part: site.service,
-            ...(change?.number === undefined
+            ...(change === undefined
               ? {}
               : {
                   change: {
-                    repo: change.repo,
-                    number: change.number,
+                    number: change,
                     ...(placement === undefined ? {} : { preview: placement }),
                   },
                 }),
@@ -522,10 +514,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
       if (listed !== undefined && (listed.mate?.projectId !== projectId || listed.kind !== "draft"))
         continue;
       const { change } = address;
-      if (
-        change !== undefined &&
-        drafts?.some(({ repo, number }) => repo === change.repo && number === change.number)
-      ) {
+      if (change !== undefined && drafts?.some(({ number }) => number === change.number)) {
         byHost.set(address.host, address);
       } else {
         byHost.delete(address.host);

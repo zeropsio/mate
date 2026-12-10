@@ -83,8 +83,8 @@ function previewBuildReport(key: string, change: HqNavigationChange) {
       ...readerReport.outcome,
       key: `outcome:${key}`,
       turnKey: key,
-      changes: [{ repository: change.repo, number: change.number }],
-      cards: [{ repository: change.repo, number: change.number }],
+      changes: [{ number: change.number }],
+      cards: [{ number: change.number }],
     },
     facts: { changes: handedChanges({ ...readerWork, rows: [change] }) },
   } satisfies ComponentProps<typeof TurnReport>;
@@ -153,8 +153,8 @@ export const acceptedBySettingReport = {
     ...readerReport.outcome,
     key: "outcome:accepted-by-setting",
     turnKey: "accepted-by-setting",
-    changes: [{ repository: acceptedNavigation.repo, number: acceptedNavigation.number }],
-    cards: [{ repository: acceptedNavigation.repo, number: acceptedNavigation.number }],
+    changes: [{ number: acceptedNavigation.number }],
+    cards: [{ number: acceptedNavigation.number }],
   },
   facts: { changes: handedChanges(acceptedBySettingWork) },
 } satisfies ComponentProps<typeof TurnReport>;
@@ -190,7 +190,7 @@ export const mergedLiveReport = {
       ended: mergedAutomaticallyWork.ended.map((change) => ({
         ...change,
         work: {
-          key: `c:${change.repo}:${change.number}`,
+          key: `c:${change.number}`,
           title: change.title,
           state: "live",
           stands: null,
@@ -209,7 +209,7 @@ export const contactDraftAddress: AppAddress = {
   url: `https://${draftHost}`,
   kind: "draft",
   place: "draft",
-  change: { repo: "web", number: 5 },
+  change: { number: 5 },
   state: "live",
   answers: "unknown",
   open: false,

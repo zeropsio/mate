@@ -23,18 +23,15 @@ function crewOf(snapshot: CrewSnapshot): ProcessCrew {
 }
 
 /**
- * The crew that built a Draft: the one whose last run worked in it, by its repository and number;
+ * The crew that built a Draft: the one whose last run worked in it, by its change's number;
  * `undefined` for a Draft no run of the crew names (a run that opened its own records none).
  */
 export function crewOfDraft(
   snapshot: CrewSnapshot,
-  draft: { readonly repo: string; readonly number: number },
+  draft: { readonly number: number },
 ): ProcessCrew | undefined {
   const worked = snapshot.run?.draft;
-  return snapshot.crew === null ||
-    worked === undefined ||
-    worked.repo !== draft.repo ||
-    worked.number !== draft.number
+  return snapshot.crew === null || worked === undefined || worked.number !== draft.number
     ? undefined
     : crewOf(snapshot);
 }

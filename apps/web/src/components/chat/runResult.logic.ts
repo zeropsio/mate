@@ -206,6 +206,8 @@ export interface ResultRow {
     /** Where it stands: its Preview build's Stop pin is the card's Stop. */
     readonly status: ChangeStatus;
     readonly link: ChangeLink;
+    /** The one repository it touches: where its GitHub connection is mended. */
+    readonly repository: string;
     /** Its work's moment, the one its card and its task's head draw (`changeWork`). */
     readonly work: ChangeWork;
   };
@@ -605,7 +607,8 @@ export function chatStandingRow(
       numberLabel: `#${number}`,
       title,
       status,
-      link: { appId: groupId, repo: repository, number },
+      link: { appId: groupId, number },
+      repository,
       work: changeWork(change, line, reader, builtMs, placement?.ladder),
     },
     words: line.words ?? null,
@@ -619,7 +622,7 @@ export function chatStandingRow(
             kind: "review",
             label: review && askToMerge === undefined ? "Review" : (label ?? "Review"),
             sentence: status.press === "Stop" ? undefined : askToMerge?.sentence,
-            target: { kind: "change", groupId, repository, number },
+            target: { kind: "change", groupId, number },
           },
   };
 }
@@ -651,14 +654,12 @@ function changeReaderOf({ reading, clock }: NonNullable<ResultFacts["changes"]>)
  * (`workReading`). `null` while HQ lists it nowhere.
  */
 export function changeRow(
-  own: { readonly repository: string; readonly number: number },
+  own: { readonly number: number },
   changes: NonNullable<ResultFacts["changes"]>,
   /** How long the run that opened it worked: its Draft's build. */
   builtMs?: number,
 ): ResultRow | null {
-  const change = changes.reading.changes.find(
-    ({ repo, number }) => repo === own.repository && number === own.number,
-  );
+  const change = changes.reading.changes.find(({ number }) => number === own.number);
   return change === undefined
     ? null
     : chatStandingRow(
@@ -711,7 +712,6 @@ function standupStopRow(
               target: {
                 kind: "change",
                 groupId: facts.changes.groupId,
-                repository: change.repo,
                 number: change.number,
               },
             },

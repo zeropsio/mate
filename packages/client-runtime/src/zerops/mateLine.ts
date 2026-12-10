@@ -16,7 +16,6 @@ export interface MateRowStop {
 
 export type MateLineStanding = Pick<WorkStep, "word" | "tone"> & {
   readonly title: string;
-  readonly repo?: string;
   readonly number?: number;
   readonly stop?: WorkStop | null | undefined;
   /**
@@ -57,10 +56,7 @@ export function currentWorkLine(
   const reader = { mateName, person, userId };
   const ref = workReference(work.key);
   const link = ref.change;
-  const change =
-    link === null
-      ? undefined
-      : changes?.find(({ repo, number }) => repo === link.repo && number === link.number);
+  const change = link === null ? undefined : changes?.find(({ number }) => number === link);
   const row = {
     ...work,
     ...ref,
@@ -73,7 +69,7 @@ export function currentWorkLine(
   const { state, word, tone, cell } = workStep(row, reader);
   const stop = state === undefined || state === "unknown" ? null : WORK_PHASE[state];
   return {
-    ...link,
+    ...(link === null ? {} : { number: link }),
     stop,
     stops: rowStops(mate?.open, asks, tone === "failed" ? stop : null),
     title,

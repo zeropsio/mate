@@ -2373,7 +2373,6 @@ export interface OutcomeModel {
   /** Changes that merged while it ran. */
   readonly landed: ReadonlyArray<{
     readonly key: string;
-    readonly repository: string;
     readonly number: number;
     readonly line: string;
     readonly title: string;
@@ -2607,8 +2606,7 @@ interface TurnClaims {
 
 const claimsByTurn = new WeakMap<ConversationTurn, TurnClaims>();
 
-export const turnChangeKey = (change: ZeropsOperationPullRequest) =>
-  `${change.repository}#${change.number}`;
+export const turnChangeKey = (change: ZeropsOperationPullRequest) => `#${change.number}`;
 
 /**
  * The changes a turn left for the person, in the order it left them: each its settled pushes
@@ -2648,7 +2646,7 @@ function turnRefusedDrafts(turn: ConversationTurn): ReadonlyArray<TurnDraft> {
     .flatMap((stretch) => stretch.entries)
     .flatMap((entry) => {
       const work = entry.kind === "operation" ? entry.operation.changeRefused?.work : undefined;
-      return work === undefined ? [] : [{ repository: work.repo, number: work.number }];
+      return work === undefined ? [] : [{ number: work.number }];
     });
 }
 
@@ -2656,9 +2654,9 @@ function turnRefusedDrafts(turn: ConversationTurn): ReadonlyArray<TurnDraft> {
 function openerDraft(turn: ConversationTurn): TurnDraft | undefined {
   const message = turn.span.opener?.message;
   const about = message?.about;
-  if (about?.kind === "change") return { repository: about.repo, number: about.number };
+  if (about?.kind === "change") return { number: about.number };
   const notice = message?.mateMessage?.kind === "notice" ? message.mateMessage.about : undefined;
-  return notice === undefined ? undefined : { repository: notice.repo, number: notice.number };
+  return notice === undefined ? undefined : { number: notice.number };
 }
 
 function turnClaims(turn: ConversationTurn): TurnClaims {
@@ -3055,9 +3053,8 @@ export function deriveOutcome(input: {
     live: [...services.values()],
     landed: input.landed.map(({ event: { key, changeRef } }) => ({
       key,
-      repository: changeRef.repo,
       number: changeRef.number,
-      line: `${changeRef.repo} #${changeRef.number}`,
+      line: `#${changeRef.number}`,
       title: changeRef.title,
     })),
     checks:

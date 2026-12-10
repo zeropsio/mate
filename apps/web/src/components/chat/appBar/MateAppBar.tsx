@@ -207,21 +207,9 @@ const listed = (
 const NO_MARK = Atom.make(undefined);
 
 /** A Draft's row's words: its card's word, as its mark at the work door says it (`draftMark`). */
-function DraftWords({
-  appId,
-  repo,
-  number,
-}: {
-  readonly appId: string;
-  readonly repo: string;
-  readonly number: number;
-}) {
+function DraftWords({ appId, number }: { readonly appId: string; readonly number: number }) {
   const orgId = useAccountOrgId();
-  const mark = useProjection(
-    draftMark,
-    orgId === null ? null : { orgId, appId, repo, number },
-    NO_MARK,
-  );
+  const mark = useProjection(draftMark, orgId === null ? null : { orgId, appId, number }, NO_MARK);
   return <WorkRowWords words={mark?.word ?? null} />;
 }
 
@@ -230,7 +218,7 @@ const draftWordsOf =
   (appId: string | null) =>
   ({ open }: MateBarRow): ReactNode =>
     appId === null || open.kind !== "change" ? null : (
-      <DraftWords appId={appId} number={open.number} repo={open.repo} />
+      <DraftWords appId={appId} number={open.number} />
     );
 
 /**
@@ -627,7 +615,6 @@ export function MateAppBar({
           openReview({
             kind: "change",
             groupId,
-            repository: open.repo,
             number: open.number,
           });
         return;

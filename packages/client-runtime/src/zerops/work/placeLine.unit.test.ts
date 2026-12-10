@@ -418,7 +418,7 @@ it("WSA90: Merged Work reads a Git Stage check only for its own repository and c
   const change = {
     repo: "issues",
     mergedSha: sha,
-    work: { key: "c:issues:1", title: "Work title", state: work.state, stands: null },
+    work: { key: "c:1", title: "Work title", state: work.state, stands: null },
   };
   const attributed = workStageStanding(flow, change, undefined, undefined);
   expect(step(change.repo, sha, attributed)).toMatchObject({ cell: "M1g", tone: "busy" });

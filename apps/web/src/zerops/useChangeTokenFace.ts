@@ -17,14 +17,14 @@ const NO_MARK = Atom.make<DraftMark | undefined>(undefined);
  */
 export function useChangeTokenFace(
   appId: string | null,
-  change: { readonly repo: string; readonly number: number },
+  change: { readonly number: number },
 ): ChangeTokenFace {
   const work = useWorkChange(appId, change);
   const orgId = useAccountOrgId();
-  const { repo, number } = change;
+  const { number } = change;
   const card = useProjection(
     draftMark,
-    orgId === null || appId === null ? null : { orgId, appId, repo, number },
+    orgId === null || appId === null ? null : { orgId, appId, number },
     NO_MARK,
   );
   const tone = card?.tone;

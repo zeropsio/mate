@@ -16,7 +16,7 @@ import type { HqPictureSource } from "~/zerops/useProjectedHqPicture";
 export const HARNESS_HQ = "https://hq.example.test";
 
 /** Where the harness's change keeps its pictures (`attachmentPath`). */
-const PICTURES_AT = `${HARNESS_HQ}/api/apps/g-snap/changes/appdev/2/attachments`;
+const PICTURES_AT = `${HARNESS_HQ}/api/apps/g-snap/changes/2/attachments`;
 
 /** A wide screenshot of the /status page, 1280 × 800. */
 function wideScreenshot(): string {

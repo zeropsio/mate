@@ -379,7 +379,6 @@ export interface RunRecord {
    * the run started, then each head the crew handed there.
    */
   readonly draft?: {
-    readonly repo: string;
     readonly number: number;
     readonly branch: string;
     readonly head: string;
@@ -607,9 +606,10 @@ export interface AppliedCrew {
  * each copy's making started and when it stood (`lane.startedAt`, `lane.stoodAt`), and the branch a
  * landing went out on (`shipRead.on`); 18 the crew a run's report names (`runEnd.crew`); 19 the
  * lead's wake to finish a run whose planned work all landed (`lead.serving.kind` "finish"); 20 a
- * crewmate's persona (`applied.definition.members[].persona`).
+ * crewmate's persona (`applied.definition.members[].persona`); 21 a run's Draft named by its number
+ * alone (`run.draft`, no `repo`).
  */
-export const CREW_STATE_VERSION = 20;
+export const CREW_STATE_VERSION = 21;
 
 /**
  * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a

@@ -31,14 +31,7 @@ export interface HandedWork {
 
 /** The reading of every change the state's records list, each once, as a run asks for it once. */
 export function handedReading(work: HandedWork): WorkReading {
-  const listed = [
-    ...new Map(
-      [...work.rows, ...(work.ended ?? [])].map(({ repo, number }) => [
-        `${repo}#${number}`,
-        { repo, number },
-      ]),
-    ).values(),
-  ];
+  const listed = [...new Set([...work.rows, ...(work.ended ?? [])].map(({ number }) => number))];
   return {
     changes: workChangesOf(listed, {
       rows: work.rows,
@@ -60,8 +53,8 @@ export function handedMarks(work: HandedWork): Readonly<Record<string, DraftMark
   const reading = handedReading(work);
   return Object.fromEntries(
     reading.changes.flatMap((change) => {
-      const mark = draftMarkOf(reading, change);
-      return mark === undefined ? [] : [[changeWorkKey(change.repo, change.number), mark]];
+      const mark = draftMarkOf(reading, change.number);
+      return mark === undefined ? [] : [[changeWorkKey(change.number), mark]];
     }),
   );
 }

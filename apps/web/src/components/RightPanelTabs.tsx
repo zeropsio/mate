@@ -623,7 +623,7 @@ function surfaceTitle(
     case "overview":
       return "Overview";
     case "change":
-      return `${surface.repository} #${String(surface.number)}`;
+      return `#${String(surface.number)}`;
     case "draft":
       return "Draft";
     case "task":
@@ -641,7 +641,7 @@ function browserDraft(
   const address = addressAtUrl(addresses, url);
   if (groupId === undefined || address?.kind !== "draft" || address.change === undefined)
     return undefined;
-  return { groupId, repository: address.change.repo, number: address.change.number };
+  return { groupId, number: address.change.number };
 }
 
 function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "light" | "dark" }) {
@@ -696,8 +696,8 @@ function DraftTabFace(props: {
   readonly onActivate: () => void;
   readonly onClose: () => void;
 }) {
-  const { groupId, repository, number } = props.surface;
-  return <ChangeTabFace {...props} change={{ groupId, repository, number }} />;
+  const { groupId, number } = props.surface;
+  return <ChangeTabFace {...props} change={{ groupId, number }} />;
 }
 
 /**
@@ -705,18 +705,14 @@ function DraftTabFace(props: {
  * change's token, its stop's glyph for its icon and `#N` in that stop's ink before its title.
  */
 function ChangeTabFace(props: {
-  readonly change: {
-    readonly groupId: string;
-    readonly repository: string;
-    readonly number: number;
-  };
+  readonly change: { readonly groupId: string; readonly number: number };
   readonly active: boolean;
   readonly pending: boolean;
   readonly onActivate: () => void;
   readonly onClose: () => void;
 }) {
-  const { groupId, repository, number } = props.change;
-  const face = useChangeTokenFace(groupId, { repo: repository, number });
+  const { groupId, number } = props.change;
+  const face = useChangeTokenFace(groupId, { number });
   return (
     <SurfaceTabFace
       {...props}

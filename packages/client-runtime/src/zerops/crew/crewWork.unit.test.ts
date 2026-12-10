@@ -15,18 +15,17 @@ const run = (state: CrewRun["state"], patch: Partial<CrewRun> = {}): CrewRun => 
   ...patch,
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |     worked.number !== draft.number → false
+// witness: packages/client-runtime/src/zerops/crew/crewWork.ts | worked === undefined || worked.number !== draft.number → worked === undefined
 it("CA41: A Draft the crew's last run worked in is built by that crew, its lead and builders, and any other Draft, or one no run named, by its Mate alone; breaks: a Draft the Mate built alone is credited to the crew, or the crew's own Draft names only the Mate", () => {
-  const worked = run("finished", { draft: { repo: "app", number: 12, branch: "gift-wrap" } });
-  const crewOf = (crewRun: CrewRun, draft: { repo: string; number: number }) =>
+  const worked = run("finished", { draft: { number: 12, branch: "gift-wrap" } });
+  const crewOf = (crewRun: CrewRun, draft: { number: number }) =>
     crewOfDraft(
       crewSnapshotFixture({ crewmates: [lead, builder], run: crewRun }),
       draft,
     )?.builders.map((seat) => seat.id) ?? null;
   expect([
-    crewOf(worked, { repo: "app", number: 12 }),
-    crewOf(worked, { repo: "app", number: 13 }),
-    crewOf(worked, { repo: "api", number: 12 }),
-    crewOf(run("finished"), { repo: "app", number: 12 }),
-  ]).toEqual([[builder.handle], null, null, null]);
+    crewOf(worked, { number: 12 }),
+    crewOf(worked, { number: 13 }),
+    crewOf(run("finished"), { number: 12 }),
+  ]).toEqual([[builder.handle], null, null]);
 });

@@ -497,7 +497,6 @@ function KnownGitTab({
                   ? undefined
                   : (commit) => setOpenCommit({ repository: block.hqRepository, ...commit })
               }
-              repository={block.hqRepository}
             />
           );
         }}

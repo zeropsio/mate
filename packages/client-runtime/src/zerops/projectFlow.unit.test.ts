@@ -28,7 +28,7 @@ it("ZV574: An open change navigation lists keeps the Work verdict of the applica
     standingLiterals.mergeableOtherMerger,
   );
   const named = {
-    key: "c:web:4",
+    key: "c:4",
     title: "Redesign Weather Wizard as the Hillside Almanac",
     state: "checked",
     stands: null,

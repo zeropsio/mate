@@ -28,10 +28,10 @@ export function DraftChip({
   readonly draft: TurnDraft;
 }) {
   const orgId = useAccountOrgId();
-  const { repository: repo, number } = draft;
+  const { number } = draft;
   const mark = useProjection(
     draftMark,
-    orgId === null || appId === undefined ? null : { orgId, appId, repo, number },
+    orgId === null || appId === undefined ? null : { orgId, appId, number },
     NO_MARK,
   );
   const said = `${WORK_CARD_WORDS.number(number)}${mark === undefined ? "" : ` ${mark.title}`}`;
@@ -45,9 +45,9 @@ export function DraftChip({
             disabled={appId === undefined}
             onClick={() => {
               if (appId === undefined) return;
-              const anchor = changeAnchor(repo, number);
+              const anchor = changeAnchor(number);
               showAskInConversation({
-                askId: changeCardId({ groupId: appId, repository: repo, number }),
+                askId: changeCardId({ groupId: appId, number }),
                 holds: (row) => rowCardAnchors(row).includes(anchor),
                 // Its card stands under the newest turn that changed it: never earlier than its number.
                 known: true,

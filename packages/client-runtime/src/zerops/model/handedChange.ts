@@ -58,9 +58,7 @@ export function handedChangeOfCall(
   call: ChangeCall & { readonly completed: boolean },
 ): ZeropsOperationPullRequest | null {
   const handover = readHandoverAnswer(call, call.completed);
-  return handover === null
-    ? null
-    : { repository: handover.change.repo, number: handover.change.number };
+  return handover === null ? null : { number: handover.change.number };
 }
 
 /** Only HQ's ready standing retires an earlier refusal. Opening a Draft can leave it working. */
@@ -117,7 +115,7 @@ export function changeRefusalNotice(
   if (apiCode === OPEN_LIMIT_REASON) {
     return {
       title: "Open limit reached",
-      cause: `${mateName} has ${String(MATE_OPEN_CHANGES_MAX)} open drafts and changes in this repository. Accept, merge or drop one before new work starts.`,
+      cause: `${mateName} has ${String(MATE_OPEN_CHANGES_MAX)} open drafts and changes in this project. Accept, merge or drop one before new work starts.`,
       press: null,
     };
   }
@@ -136,13 +134,13 @@ function readBranch(value: unknown): string | undefined {
     .replace(/^refs\/heads\//u, "");
 }
 
-interface RepositoryHandovers {
+interface ChangeHandovers {
   latest: ZeropsCall;
   readonly services: Set<string>;
   readonly branches: Set<string>;
 }
 
-type TurnHandovers = ReadonlyMap<string, ReadonlyMap<string, RepositoryHandovers>>;
+type TurnHandovers = ReadonlyMap<string, ReadonlyMap<string, ChangeHandovers>>;
 interface DraftHandovers {
   readonly turns: TurnHandovers;
   readonly services: ReadonlyMap<string, ReadonlyMap<string, string>>;
@@ -153,34 +151,34 @@ function leasePool(service: string): string | undefined {
   return /^([a-z][a-z0-9]{0,39})-[0-9]+$/u.exec(service)?.[1];
 }
 
-/** Index completed handovers in call order, using the repository named by each reply. */
+/** Index completed handovers in call order, by the change each reply names. */
 export function draftHandoversByTurn(calls: ReadonlyArray<ZeropsCall>): DraftHandovers {
-  const turns = new Map<string, Map<string, RepositoryHandovers>>();
+  const turns = new Map<string, Map<string, ChangeHandovers>>();
   const services = new Map<string, Map<string, string>>();
   for (const call of calls) {
     if (call.turnId === null) continue;
     const handover = readHandoverAnswer(call, call.status === "completed");
     if (handover === null) continue;
     const { answer, change } = handover;
-    const repositories = turns.get(call.turnId) ?? new Map<string, RepositoryHandovers>();
-    turns.set(call.turnId, repositories);
-    const key = JSON.stringify([change.appId, change.repo]);
-    const repository = repositories.get(key) ?? {
+    const changes = turns.get(call.turnId) ?? new Map<string, ChangeHandovers>();
+    turns.set(call.turnId, changes);
+    const key = JSON.stringify([change.appId, change.number]);
+    const handed = changes.get(key) ?? {
       latest: call,
       services: new Set<string>(),
       branches: new Set<string>(),
     };
-    repository.latest = call;
-    repositories.set(key, repository);
+    handed.latest = call;
+    changes.set(key, handed);
     // A describe reply names the change but omits the branch it was asked to describe.
     const branch = readBranch(answer.branch ?? call.input.branch);
-    if (branch) repository.branches.add(branch);
+    if (branch) handed.branches.add(branch);
     for (const name of [answer.service, ...readStringArray(answer.parts)]) {
       const service = readString(name)?.trim();
       if (!service) continue;
       const pool = leasePool(service);
       for (const selector of pool === undefined ? [service] : [service, pool]) {
-        repository.services.add(selector);
+        handed.services.add(selector);
         const named = services.get(selector) ?? new Map<string, string>();
         services.set(selector, named);
         const returnedAt = call.settledAt ?? call.startedAt;
@@ -192,63 +190,61 @@ export function draftHandoversByTurn(calls: ReadonlyArray<ZeropsCall>): DraftHan
   return { turns, services };
 }
 
-/** A handover can establish a service's repository before this turn or anywhere in it. */
-function repositoriesOfService(
+/** A handover can establish a service's change before this turn or anywhere in it. */
+function changesOfService(
   service: string,
-  repositories: ReadonlyMap<string, RepositoryHandovers>,
+  changes: ReadonlyMap<string, ChangeHandovers>,
   earlierThan: string,
   handovers: DraftHandovers,
 ): Set<string> {
   const matches = new Set<string>();
   for (const [key, returnedAt] of handovers.services.get(service) ?? []) {
-    if (returnedAt < earlierThan || repositories.get(key)?.services.has(service)) matches.add(key);
+    if (returnedAt < earlierThan || changes.get(key)?.services.has(service)) matches.add(key);
   }
   return matches;
 }
 
-/** Match by service or branch. Without a selector, only a turn with one repository can settle it. */
+/** Match by service or branch. Without a selector, only a turn with one change can settle it. */
 export function handoverForRefusal(
   call: ZeropsCall,
   handovers: DraftHandovers,
 ): ZeropsCall | undefined {
-  const repositories = call.turnId === null ? undefined : handovers.turns.get(call.turnId);
-  if (repositories === undefined) return undefined;
+  const changes = call.turnId === null ? undefined : handovers.turns.get(call.turnId);
+  if (changes === undefined) return undefined;
   const service = readString(call.input.service)?.trim();
   if (service) {
-    const addressed = repositoriesOfService(service, repositories, call.startedAt, handovers);
+    const addressed = changesOfService(service, changes, call.startedAt, handovers);
     const pool = leasePool(service);
     const matching =
       addressed.size === 0 && pool !== undefined
-        ? repositoriesOfService(pool, repositories, call.startedAt, handovers)
+        ? changesOfService(pool, changes, call.startedAt, handovers)
         : addressed;
     const [key] = matching;
-    return matching.size === 1 && key !== undefined ? repositories.get(key)?.latest : undefined;
+    return matching.size === 1 && key !== undefined ? changes.get(key)?.latest : undefined;
   }
 
   const branch = readBranch(call.input.branch);
-  if (!branch)
-    return repositories.size === 1 ? repositories.values().next().value?.latest : undefined;
-  const matching = [...repositories.values()].filter((repo) => repo.branches.has(branch));
+  if (!branch) return changes.size === 1 ? changes.values().next().value?.latest : undefined;
+  const matching = [...changes.values()].filter((handed) => handed.branches.has(branch));
   return matching.length === 1 ? matching[0]?.latest : undefined;
 }
 
-const NO_CHANGES: ReadonlySet<string> = new Set();
+const NO_CHANGES: ReadonlySet<number> = new Set();
 
 /**
- * The changes a conversation's own runs left for the person, as `repo#number`: each one a push
+ * The changes a conversation's own runs left for the person, by number: each one a push
  * carried, and each Draft zcp's handover named (`handedChangeOfCall`). A conversation places their
  * landings, whether or not a message of it names them.
  */
 export function changesLeftIn(
   entries: ReadonlyArray<ZeropsTimelineEntry>,
   acquiredAt?: string,
-): ReadonlySet<string> {
+): ReadonlySet<number> {
   const since = acquiredAt === undefined ? undefined : Date.parse(acquiredAt);
   const left = entries.flatMap((entry) => {
     if (since !== undefined && Date.parse(entry.anchorAt) < since) return [];
     if (entry.kind === "operation" && entry.operation.changeRefused?.work !== undefined) {
-      const { repo, number } = entry.operation.changeRefused.work;
-      return [`${repo}#${number}`];
+      return [entry.operation.changeRefused.work.number];
     }
     const change =
       entry.kind === "operation"
@@ -259,9 +255,7 @@ export function changesLeftIn(
             completed: entry.call.status === "completed",
             resultText: entry.call.resultText,
           });
-    return change === undefined || change === null
-      ? []
-      : [`${change.repository}#${String(change.number)}`];
+    return change === undefined || change === null ? [] : [change.number];
   });
   return left.length === 0 ? NO_CHANGES : new Set(left);
 }

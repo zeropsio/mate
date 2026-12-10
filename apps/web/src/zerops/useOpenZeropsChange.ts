@@ -34,7 +34,7 @@ export function useOpenZeropsChange(
       // The address names the change's application, which is its group.
       const link = parseChangeUrl(href, hqAddress);
       if (link === null) return null;
-      const change = { groupId: link.appId, repository: link.repo, number: link.number };
+      const change = { groupId: link.appId, number: link.number };
       if (threadRef) {
         const ref = threadRef;
         return () => {
@@ -43,8 +43,8 @@ export function useOpenZeropsChange(
       }
       return () => {
         void navigate({
-          to: "/change/$groupId/$repository/$number",
-          params: { ...change, number: String(change.number) },
+          to: "/change/$groupId/$number",
+          params: { groupId: change.groupId, number: String(change.number) },
         });
       };
     },

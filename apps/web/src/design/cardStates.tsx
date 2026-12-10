@@ -308,8 +308,8 @@ const OUTCOME: OutcomeModel = {
   created: [],
   notDone: [],
   planLeft: [],
-  changes: [{ repository: "app", number: 2 }],
-  cards: [{ repository: "app", number: 2 }],
+  changes: [{ number: 2 }],
+  cards: [{ number: 2 }],
   crewTask: null,
   activity: [
     { kind: "edit", count: 3 },

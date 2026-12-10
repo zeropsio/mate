@@ -127,7 +127,7 @@ export type HqGitReleasePreflight = typeof HqGitReleasePreflight.Type;
 
 /**
  * A release of chosen merges, as a Git preflight asks HQ to review it: the candidate it is cut from
- * and its `selection`, the carried changes' Work keys (`c:<repo>:<number>`), at least one. HQ derives
+ * and its `selection`, the carried changes' Work keys (`c:<number>`), at least one. HQ derives
  * the commit that release takes in each repository; the client never computes it.
  */
 export const HqGitReleaseCut = Schema.Struct({

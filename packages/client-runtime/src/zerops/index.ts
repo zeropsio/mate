@@ -132,7 +132,6 @@ export {
 } from "./gitTab.ts";
 export {
   bareChangeNumbers,
-  changeOfNumber,
   changeRunMessage,
   changesByNumber,
   linkedChanges,

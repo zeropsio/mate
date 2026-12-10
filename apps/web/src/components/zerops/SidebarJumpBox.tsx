@@ -183,12 +183,8 @@ function useJumpPages(): JumpPages {
       },
       openChange: (change) => {
         void router.navigate({
-          to: "/change/$groupId/$repository/$number",
-          params: {
-            groupId: change.groupId,
-            repository: change.repository,
-            number: String(change.number),
-          },
+          to: "/change/$groupId/$number",
+          params: { groupId: change.groupId, number: String(change.number) },
         });
       },
       // A setting opens on its section scrolled to it and marked, as the settings' own search

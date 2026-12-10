@@ -39,10 +39,10 @@ export function applicationChangeStandings<Change extends Pick<HqNavigationChang
 
 /** A change the menu's jump box finds: its standing line where the reader has a press on it. */
 export interface MenuStandingItem {
-  /** `repository#number`. */
+  /** `#number`. */
   readonly key: string;
   readonly target: Extract<ReviewTarget, { readonly kind: "change" }>;
-  /** "#12", with its repository where the project's changes span several. */
+  /** "#12": its number alone names it in the project. */
   readonly label: string;
   /** Its Mate, by name. */
   readonly by: { readonly name: string } | undefined;
@@ -52,23 +52,19 @@ export interface MenuStandingItem {
 
 export function menuStandingItem(input: {
   readonly change: HqNavigationChange;
-  readonly among: ReadonlyArray<HqNavigationChange>;
   readonly groupId: string;
   readonly by: MenuStandingItem["by"];
   readonly reader: StandingReader;
   readonly mateProjectId?: string | null | undefined;
 }): MenuStandingItem | undefined {
-  const { change, among, groupId, by, reader } = input;
+  const { change, groupId, by, reader } = input;
   const line = changeStandingLine(change, reader);
   if (line === undefined) return undefined;
-  const { repo: repository, number } = change;
-  const reference = `#${String(number)}`;
+  const reference = `#${String(change.number)}`;
   return {
-    key: `${repository}${reference}`,
-    target: { kind: "change", groupId, repository, number },
-    label: among.some((other) => other.repo !== change.repo)
-      ? `${repository} ${reference}`
-      : reference,
+    key: reference,
+    target: { kind: "change", groupId, number: change.number },
+    label: reference,
     by,
     mateProjectId:
       input.mateProjectId === null ? undefined : (input.mateProjectId ?? change.mateProjectId),
@@ -127,7 +123,7 @@ export function mateStandingRows(
     const { step, status, title, presses, review } = row;
     if (step.state === "ended" || step.state === "merged" || step.state === "live") return [];
     const crewmates = step.cell === "D1" ? crewmatesFor?.(change) : undefined;
-    const ask = workAsks?.get(changeWorkKey(change.repo, change.number));
+    const ask = workAsks?.get(changeWorkKey(change.number));
     const waitingVersion = presses.includes("not-now") ? change.acceptedVersion?.number : undefined;
     const workingNames = crewmates?.filter((name) => name !== undefined).slice(0, 2) ?? [];
     const others = (crewmates?.length ?? 0) - workingNames.length;
@@ -183,8 +179,7 @@ export function mateStandingRows(
         Number(right.line.asks) - Number(left.line.asks) ||
         Number(right.line.busy) - Number(left.line.busy) ||
         right.updatedAt.localeCompare(left.updatedAt) ||
-        right.line.number - left.line.number ||
-        left.line.repository.localeCompare(right.line.repository),
+        right.line.number - left.line.number,
     )
     .map(({ line }) => line);
 }

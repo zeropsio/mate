@@ -12,7 +12,6 @@ import {
 import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import { MATE_SHAPE_OF_TINT, type MateShapeId, type MateTintId } from "@t3tools/shared/brand";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type {
   NewMateDoorClosed,
   NewMateRecipe,
@@ -429,20 +428,13 @@ export function newMateDoorTitle(groupName: string, closed: NewMateDoorClosed | 
     : `${groupName} isn't ready for new Mates yet`;
 }
 
-/** Where *Review the change* goes: the recipe's change in its recipe repository, on its own page. */
+/** Where *Review the change* goes: the recipe's change, on its own page. */
 export function recipeChangeView(
   groupId: string,
   number: number,
 ): {
-  readonly to: "/change/$groupId/$repository/$number";
-  readonly params: {
-    readonly groupId: string;
-    readonly repository: string;
-    readonly number: string;
-  };
+  readonly to: "/change/$groupId/$number";
+  readonly params: { readonly groupId: string; readonly number: string };
 } {
-  return {
-    to: "/change/$groupId/$repository/$number",
-    params: { groupId, repository: RECIPE_REPO, number: String(number) },
-  };
+  return { to: "/change/$groupId/$number", params: { groupId, number: String(number) } };
 }

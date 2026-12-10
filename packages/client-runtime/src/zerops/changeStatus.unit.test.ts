@@ -157,7 +157,7 @@ it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and st
         ...draft,
         ...standingLiterals.ready,
         work: {
-          key: `c:${repo}:${number}`,
+          key: `c:${number}`,
           title: "Work title",
           state: "making",
           stands: null,
@@ -183,7 +183,7 @@ it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and st
         ...accepted,
         ...standingLiterals.mergeableAuthor,
         work: {
-          key: `c:${repo}:${number}`,
+          key: `c:${number}`,
           title: "Work title",
           state: "checked",
           stands: null,
@@ -208,7 +208,7 @@ it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and st
       ...draft,
       ...standingLiterals.ready,
       work: {
-        key: `c:${repo}:${number}`,
+        key: `c:${number}`,
         title: "Work title",
         state: "making",
         stands: null,

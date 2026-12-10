@@ -51,7 +51,7 @@ const opened: TimelineEntry = {
     callIds: ["call-open-draft"],
     target: { hostname: "stage" },
     hasResult: true,
-    pullRequest: { repository: "shop", number: 8 },
+    pullRequest: { number: 8 },
   },
 };
 
@@ -67,7 +67,7 @@ it("CS13: A turn's change card is anchored to the row that draws it, the answer 
       said("answer-filter", "10:05", "assistant", "The shop lists only what is in stock now."),
     ],
   });
-  const holding = rows.filter((row) => rowCardAnchors(row).includes(changeAnchor("shop", 8)));
+  const holding = rows.filter((row) => rowCardAnchors(row).includes(changeAnchor(8)));
   expect(holding.map((row) => row.id)).toEqual(["answer-filter"]);
 });
 

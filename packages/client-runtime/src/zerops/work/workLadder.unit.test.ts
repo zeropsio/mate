@@ -11,7 +11,7 @@ const at = "2026-12-03T08:00:00Z";
 
 // witness: packages/client-runtime/src/zerops/work/workLadder.ts |   if (standing.waits) return "your-turn"; →   if (standing.waits) return "failed";
 it("WSA160: A change a disconnected GitHub blocks waits on the reader HQ asks to reconnect on the menu, the pill, the Board and compact change rows alike, and on nobody else, never failed; breaks: the Board paints it red while the menu and the pill say it waits on you", () => {
-  const key = "c:web:25";
+  const key = "c:25";
   const standing = {
     draft: null,
     change: { kind: "blocked", reason: "GitHub disconnected" },
@@ -20,7 +20,7 @@ it("WSA160: A change a disconnected GitHub blocks waits on the reader HQ asks to
   const title = "Refresh app search";
   const nav = { key, title, state: "checked", standing, liveTag: null, busy: [], failed: [] };
   const row = {
-    change: { repo: "web", number: 25 },
+    change: 25,
     mine: true,
     mate: "wren",
     title,

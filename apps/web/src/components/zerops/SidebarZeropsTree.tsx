@@ -1153,7 +1153,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       jumpChanges.push({
         key: item.key,
         groupId: id,
-        repository: item.target.repository,
         number: item.target.number,
         projectName: groupName,
         label: item.label,
@@ -1327,7 +1326,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       else mateChanges.push(standing);
     }
     const changes = standings.filter((change) => {
-      const wait = changeWaits.get(changeWorkKey(change.repo, change.number));
+      const wait = changeWaits.get(changeWorkKey(change.number));
       const projectId = wait === undefined ? change.mateProjectId : wait.projectId;
       return projectId == null || !allMateIds.has(projectId) || shownMates.has(projectId);
     });
@@ -1336,13 +1335,12 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       if (projectId !== null) changeCounts.set(projectId, (changeCounts.get(projectId) ?? 0) + 1);
     }
     const changeItems = changes.flatMap((change) => {
-      const wait = changeWaits.get(changeWorkKey(change.repo, change.number));
+      const wait = changeWaits.get(changeWorkKey(change.number));
       const projectId = wait === undefined ? change.mateProjectId : wait.projectId;
       const mate = projectId == null ? undefined : shownMates.get(projectId);
       const by = mate === undefined ? undefined : { name: rowName(mateFacts, mate.project.id) };
       const item = menuStandingItem({
         change,
-        among: changes,
         groupId: id,
         by,
         mateProjectId: wait?.projectId,

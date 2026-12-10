@@ -1025,7 +1025,7 @@ it("HO48: zcp's status file replaces what runs for the application with the runs
     repo: "app",
     part: "appstage",
     host: "appc15",
-    change: { repo: "app", number: 15 },
+    change: 15,
     role: "changed",
     commit: "b".repeat(40),
     state: "building",

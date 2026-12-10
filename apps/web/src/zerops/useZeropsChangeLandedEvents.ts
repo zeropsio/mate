@@ -20,7 +20,6 @@ import { changeDiscussion, discussionDemand, releasesEnded } from "@t3tools/clie
 import {
   changeLandedEvents,
   changeNoticeRows,
-  changeOfNumber,
   changesByNumber,
   linkedChanges,
   namedChangeNumbers,
@@ -200,7 +199,7 @@ const mentionsByMessage = new WeakMap<
   SaidMessage,
   {
     readonly hqAddress: string | undefined;
-    readonly changes: ReadonlyArray<string>;
+    readonly changes: ReadonlyArray<number>;
     readonly numbers: ReadonlyArray<string>;
   }
 >();
@@ -211,9 +210,7 @@ function mentionsOf(message: SaidMessage, hqAddress: string | undefined) {
   if (cached !== undefined && cached.hqAddress === hqAddress) return cached;
   const mentions = {
     hqAddress,
-    changes: linkedChanges(message.text, hqAddress).map(
-      (link) => `${link.repo}#${String(link.number)}`,
-    ),
+    changes: linkedChanges(message.text, hqAddress).map((link) => link.number),
     numbers: namedChangeNumbers(message.text),
   };
   mentionsByMessage.set(message, mentions);
@@ -233,22 +230,22 @@ export function mateChangesByNumber(
 }
 
 /**
- * The changes a conversation names, as `repo#number`: the ones its runs left, the ones its messages
- * link, and each of its Mate's `byNumber` that a bare `#N` of a message can only mean.
+ * The changes a conversation names, by number: the ones its runs left, the ones its messages
+ * link, and each of its Mate's `byNumber` that a bare `#N` of a message means.
  */
 function conversationChanges(
   messages: ReadonlyArray<SaidMessage>,
   hqAddress: string | undefined,
-  left: ReadonlySet<string>,
+  left: ReadonlySet<number>,
   byNumber: MateChanges,
-): ReadonlySet<string> {
+): ReadonlySet<number> {
   const named = new Set(left);
   for (const message of messages) {
     const { changes, numbers } = mentionsOf(message, hqAddress);
-    for (const key of changes) named.add(key);
+    for (const number of changes) named.add(number);
     for (const number of numbers) {
-      const change = changeOfNumber(byNumber, number);
-      if (change !== undefined) named.add(`${change.repo}#${number}`);
+      const change = byNumber.get(number);
+      if (change !== undefined) named.add(change.number);
     }
   }
   return named;
@@ -259,15 +256,14 @@ export function conversationChangeNotices(
   notices: ReadonlyArray<ChangeNoticeRow>,
   messages: ReadonlyArray<SaidMessage>,
   hqAddress: string | undefined,
-  left: ReadonlySet<string>,
+  left: ReadonlySet<number>,
   byNumber: MateChanges,
 ): ReadonlyArray<ChangeNoticeRow> {
   const first = messages[0];
   if (notices.length === 0 || first === undefined) return NO_CHANGE_NOTICES;
   const mentioned = conversationChanges(messages, hqAddress, left, byNumber);
   const placed = notices.filter(
-    ({ changeRef, at }) =>
-      mentioned.has(`${changeRef.repo}#${changeRef.number}`) && at >= first.createdAt,
+    ({ changeRef, at }) => mentioned.has(changeRef.number) && at >= first.createdAt,
   );
   return placed.length === 0 ? NO_CHANGE_NOTICES : placed;
 }
@@ -292,12 +288,11 @@ function useConversationDiscussions(requested: ReadonlyArray<ChangeLink>) {
   const comments = useMemo(
     () =>
       Atom.make((get) => {
-        const byChange = new Map<string, ReadonlyArray<HqChangeComment>>();
+        const byChange = new Map<number, ReadonlyArray<HqChangeComment>>();
         if (data === undefined || orgId === null) return byChange;
         for (const link of links) {
           const discussion = get(data.project(changeDiscussion, { orgId, link }));
-          if (discussion.kind === "read")
-            byChange.set(`${link.repo}#${link.number}`, discussion.comments);
+          if (discussion.kind === "read") byChange.set(link.number, discussion.comments);
         }
         return byChange;
       }),
@@ -324,11 +319,8 @@ export function useZeropsConversationChangeNotices(
     if (projectId === undefined || readerId === undefined || messages.length === 0) return [];
     const mentioned = conversationChanges(messages, hqAddress, left, byNumber);
     return (changes ?? []).flatMap(({ appId, repo, number, comments, mateProjectId }) =>
-      mateProjectId === projectId &&
-      repo !== RECIPE_REPO &&
-      comments > 0 &&
-      mentioned.has(`${repo}#${number}`)
-        ? [{ appId, repo, number }]
+      mateProjectId === projectId && repo !== RECIPE_REPO && comments > 0 && mentioned.has(number)
+        ? [{ appId, number }]
         : [],
     );
   }, [byNumber, changes, hqAddress, left, messages, projectId, readerId]);
@@ -337,9 +329,7 @@ export function useZeropsConversationChangeNotices(
     () =>
       projectId === undefined || readerId === undefined
         ? NO_CHANGE_NOTICES
-        : changeNoticeRows(changes, projectId, ({ repo, number }) =>
-            comments.get(`${repo}#${number}`),
-          ),
+        : changeNoticeRows(changes, projectId, ({ number }) => comments.get(number)),
     [changes, comments, projectId, readerId],
   );
   return useMemo(
@@ -402,8 +392,8 @@ export function conversationReleases(input: {
   readonly hqAddress: string | undefined;
   /** When each production ask of the conversation was raised. */
   readonly asks: ReadonlyArray<string>;
-  /** The changes the conversation's own Mate made, as `repo#number`: a release of its work is its. */
-  readonly mine?: ReadonlySet<string> | undefined;
+  /** The changes the conversation's own Mate made, by number: a release of its work is its. */
+  readonly mine?: ReadonlySet<number> | undefined;
 }): ReadonlyArray<ReleaseEndedEvent> {
   const { events, releases, messages, hqAddress } = input;
   const first = messages[0];
@@ -413,10 +403,8 @@ export function conversationReleases(input: {
       ? []
       : messages.flatMap((message) => mentionsOf(message, hqAddress).changes),
   );
-  const isOurs = ({ repo, number }: { readonly repo: string; readonly number: number }) => {
-    const key = `${repo}#${number}`;
-    return mentioned.has(key) || input.mine?.has(key) === true;
-  };
+  const isOurs = ({ number }: { readonly number: number }) =>
+    mentioned.has(number) || input.mine?.has(number) === true;
   const byTag = new Map(releases.map((release) => [release.tag, release.history]));
   const failed = new Set(
     events.flatMap((event) => (event.outcome === "failed" ? [event.tag] : [])),
@@ -467,12 +455,12 @@ export function useZeropsConversationReleases(
   const mateProjectId = mate?.project.id;
   const merged = flow?.merged;
   const mine = useMemo(() => {
-    const made = new Set<string>();
+    const made = new Set<number>();
     // Until the flow is read nothing is known to be the Mate's, and no release is placed for it.
     if (merged === undefined) return made;
     for (const change of merged) {
       if (change.mateProjectId === mateProjectId) {
-        made.add(`${change.repository}#${String(change.number)}`);
+        made.add(change.number);
       }
     }
     return made;

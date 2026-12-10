@@ -354,7 +354,7 @@ function useTaskBoard(
     () =>
       new Map(
         changes?.map((change) => [
-          lineChangeKey({ repository: change.repo, number: change.number }),
+          lineChangeKey({ number: change.number }),
           changeStandingLine(change)?.numberLabel ?? `#${change.number}`,
         ]),
       ),

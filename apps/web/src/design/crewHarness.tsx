@@ -420,7 +420,7 @@ const run = (fields: Partial<CrewRun>): CrewRun => ({
   ...(FROM_CARD
     ? {
         from: { conversationId: "crew-harness-chat", task: "task-seasons" },
-        draft: { repo: "mossgate", number: 11, branch: "draft/seasons" },
+        draft: { number: 11, branch: "draft/seasons" },
       }
     : {}),
   id: "run-harness",

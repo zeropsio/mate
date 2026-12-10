@@ -198,15 +198,13 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         };
       const ref = workReference(item.sourceKey);
       if (item.kind === "work" && ref.change !== null) {
-        const { repo, number } = ref.change;
-        const named = changes[item.appId]?.find(
-          (change) => change.repo === repo && change.number === number,
-        );
+        const number = ref.change;
+        const named = changes[item.appId]?.find((change) => change.number === number);
         const title = workTitleOf(number, item.card);
         const change = {
           groupId: item.appId,
           appName,
-          repository: repo,
+          repository: named?.repo,
           number,
           title,
           need: item.ask.kind,

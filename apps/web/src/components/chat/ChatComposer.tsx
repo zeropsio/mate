@@ -3361,7 +3361,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     draft={
                       composerDraft.aim === undefined
                         ? undefined
-                        : { repository: composerDraft.aim.repo, number: composerDraft.aim.number }
+                        : { number: composerDraft.aim.number }
                     }
                     appId={mateAppId}
                     onClear={() => clearComposerAim(composerDraftTarget)}

@@ -118,7 +118,6 @@ function LoadedDraft({
           {
             kind: "change",
             groupId: surface.groupId,
-            repository: surface.repository,
             number: surface.number,
           },
           { from, version },
@@ -136,10 +135,7 @@ function DraftPanel({
   readonly surface: DraftSurface;
 }) {
   const { pull, read } = useDraftChange(surface);
-  const token = useChangeTokenFace(surface.groupId, {
-    repo: surface.repository,
-    number: surface.number,
-  });
+  const token = useChangeTokenFace(surface.groupId, { number: surface.number });
   if (pull === undefined) return <DraftPaneView change={token} face={unheldDraftFace(read)} />;
   return <LoadedDraft addresses={addresses} pull={pull} surface={surface} token={token} />;
 }

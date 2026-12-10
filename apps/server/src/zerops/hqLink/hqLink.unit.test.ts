@@ -880,7 +880,7 @@ const previewRun: HqRun = {
   repo: "app",
   part: "appstage",
   host: "appc15",
-  change: { repo: "app", number: 15 },
+  change: 15,
   role: "changed",
   commit: "b".repeat(40),
   state: "building",
@@ -1869,14 +1869,12 @@ it.effect(
         const socket = yield* linked(sockets, 0);
         socket.hear({
           type: "change-ended",
-          repo: "app",
           number: 15,
           state: "merged",
           delivery: deliveryIdOf(7),
         });
         socket.hear({
           type: "preview-closed",
-          repo: "app",
           number: 16,
           version: 2,
           delivery: deliveryIdOf(8),
@@ -1885,7 +1883,6 @@ it.effect(
         file.failing = true;
         socket.hear({
           type: "change-ended",
-          repo: "app",
           number: 17,
           state: "closed",
           delivery: deliveryIdOf(9),

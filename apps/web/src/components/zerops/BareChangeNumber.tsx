@@ -110,7 +110,6 @@ function BareChangeText({
             data-markdown-copy={text}
             number={target.number}
             onClick={(press) => openReview(target, { from: press.currentTarget })}
-            repo={target.repository}
           />
         )}
       </Fragment>

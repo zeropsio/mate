@@ -91,7 +91,7 @@ const ONE_CONVERSATION: ReadonlyArray<{
       stoppable: false,
       workedMs: 1_260_000,
       spentUsd: 0.88,
-      change: { repo: "web", number: 2 },
+      change: 2,
       pullRequest: { number: 7, url: "https://github.com/acme/tea-shop/pull/7", state: "merged" },
     },
     reply: "The origin now shows under each tea's name, read from the catalog. PR #7 is merged.",
@@ -113,7 +113,7 @@ const ONE_CONVERSATION: ReadonlyArray<{
       stoppable: false,
       workedMs: 540_000,
       spentUsd: 0.31,
-      change: { repo: "web", number: 3 },
+      change: 3,
       pullRequest: {
         number: 8,
         url: "https://github.com/acme/tea-shop/pull/8",
@@ -349,7 +349,7 @@ function Harness() {
                 stoppable: true,
                 workedMs: 754_000,
                 spentUsd: 0.42,
-                change: { repo: "web", number: 3 },
+                change: 3,
                 pullRequest: null,
               }}
               task={TEA_ISSUE}

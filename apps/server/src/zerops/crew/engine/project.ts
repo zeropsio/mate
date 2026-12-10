@@ -483,7 +483,7 @@ const toRun = (state: CrewState, nowMs: number): CrewRun | null => {
     ...(run.draft === undefined
       ? {}
       : {
-          draft: { repo: run.draft.repo, number: run.draft.number, branch: run.draft.branch },
+          draft: { number: run.draft.number, branch: run.draft.branch },
         }),
     ...(run.lands === undefined ? {} : { lands: run.lands }),
     elapsedMs: runElapsedMs(run, nowMs),
@@ -653,7 +653,7 @@ const startingOf = (state: CrewState, starting: StartingRun): CrewRunStarting =>
   return {
     run: run.id,
     ...(run.ask === undefined ? {} : { ask: run.ask }),
-    draft: { repo: run.draft!.repo, number: run.draft!.number },
+    draft: { number: run.draft!.number },
     waiting: starting.hosts.length + coming,
   };
 };

@@ -21,7 +21,7 @@ const reader = {
 };
 const at = "2026-12-03T08:00:00Z";
 const ask = (kind: HqWorkAsk["kind"]) => ({ kind, since: at });
-const ref = { repo: "web", number: 25 };
+const ref = 25;
 const task = { task: "task-1", change: null, mine: true, mate: "wren", state: "making" } as const;
 const draft = {
   ...overviewStandingLiterals.author[0]!,
@@ -511,7 +511,7 @@ it("WSA41: M1g uses Stage’s Git verdict for this work while its push is incomp
   check(
     {
       ...merged,
-      detail: { ...accepted, repo: ref.repo, mergedSha: acceptingPreviewBuild.head },
+      detail: { ...accepted, mergedSha: acceptingPreviewBuild.head },
       stage: {
         kind: "git",
         place,
@@ -551,7 +551,7 @@ it("WSA42: M2 keeps Stage recovery on the merge whose build failed", () => {
 
 const mergedVerdict = (fields: object) =>
   Schema.decodeUnknownSync(HqWorkVerdict)({
-    key: "c:web:25",
+    key: "c:25",
     title: "Postcards",
     state: "merged",
     stands: null,
@@ -562,7 +562,7 @@ const mergedVerdict = (fields: object) =>
 // witness: packages/shared/src/hqWorkVerdict.ts | failed: Schema.optionalKey(HqWorkFailures), → failures: Schema.optionalKey(HqWorkFailures),
 it("WSA157: A merged change whose own Work record says its Stage deploy failed reads M2 with its Fix press; breaks: the chat card, sheet, Board and Overview read plain Merged with no way to fix Stage", () => {
   const work = mergedVerdict({ ask: ask("fix"), busy: [], failed: ["stage"] });
-  const step = changeWorkStep({ ...ref, state: "merged", work }, reader);
+  const step = changeWorkStep({ repo: "web", number: ref, state: "merged", work }, reader);
   expect({ cell: step.cell, primary: step.primary?.id, tone: step.tone }).toEqual({
     cell: "M2",
     primary: "recover",
@@ -573,7 +573,7 @@ it("WSA157: A merged change whose own Work record says its Stage deploy failed r
 // witness: packages/shared/src/hqWorkVerdict.ts | busy: Schema.optionalKey(HqWorkActivity), → running: Schema.optionalKey(HqWorkActivity),
 it("WSA158: A merged change whose own Work record says Stage deploys it reads M1; breaks: the chat card, sheet, Board and Overview read plain Merged while Stage deploys", () => {
   const work = mergedVerdict({ ask: null, busy: ["stage"], failed: [] });
-  const step = changeWorkStep({ ...ref, state: "merged", work }, reader);
+  const step = changeWorkStep({ repo: "web", number: ref, state: "merged", work }, reader);
   expect({ cell: step.cell, tone: step.tone }).toEqual({ cell: "M1", tone: "busy" });
 });
 

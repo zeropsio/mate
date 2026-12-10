@@ -57,7 +57,7 @@ export function parseCrewRunAsk(source: string): CrewRunAsk | null {
 
 /**
  * The Draft a card's run works in: the one its fence names, else the conversation's own — the
- * newest of the Mate's open Drafts its runs left (`changesLeftIn`, as `repo#number`) — so work the
+ * newest of the Mate's open Drafts its runs left (`changesLeftIn`, by number) — so work the
  * conversation already holds in a Draft goes on there where the Mate forgot to name it; none
  * builds on main. `chosen`: the card chose it, and the person may build on main instead.
  */
@@ -65,16 +65,13 @@ export function crewRunDraftOf(
   named: CrewRunDraftKey | undefined,
   /** The Mate's open Drafts; `null` while HQ has not said them. */
   open: ReadonlyArray<MateOpenDraft> | null,
-  left: ReadonlySet<string>,
+  left: ReadonlySet<number>,
 ): { readonly draft: CrewRunDraftKey | undefined; readonly chosen: boolean } {
   if (named !== undefined) return { draft: named, chosen: false };
-  const own = [...left].findLast((key) =>
-    open?.some((draft) => `${draft.repo}#${draft.number}` === key),
-  );
-  const draft = open?.find((open) => `${open.repo}#${open.number}` === own);
-  return draft === undefined
+  const own = [...left].findLast((number) => open?.some((draft) => draft.number === number));
+  return own === undefined
     ? { draft: undefined, chosen: false }
-    : { draft: { repo: draft.repo, number: draft.number }, chosen: true };
+    : { draft: { number: own }, chosen: true };
 }
 
 /** The brief the press saves: titled, as the goal's editor titles one, by its first sentence. */

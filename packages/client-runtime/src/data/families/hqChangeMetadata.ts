@@ -24,8 +24,8 @@ export const hqChangeMetadataFamily: FamilySpec<"hqChangeMetadata"> = {
     path: ({ ownerId }) => {
       const request = changeReadRequest(ownerId);
       if (request === null) throw new Error("Invalid change identity.");
-      const { appId, repo, number } = request.link;
-      return `/api/apps/${encodeURIComponent(appId)}/changes/${encodeURIComponent(repo)}/${number}/metadata`;
+      const { appId, number } = request.link;
+      return `/api/apps/${encodeURIComponent(appId)}/changes/${number}/metadata`;
     },
     freshMs: null,
     decode: (raw) => Option.getOrNull(decode(raw)),

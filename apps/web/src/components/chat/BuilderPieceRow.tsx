@@ -122,7 +122,7 @@ export function BuilderPieceRow({
           orgId,
           appId: groupId,
           mateProjectId: projectId,
-          changes: [{ repo: draft.repo, number: draft.number }],
+          changes: [draft.number],
           userId,
           viewer: session?.activeOrganization ?? undefined,
         },
@@ -138,11 +138,8 @@ export function BuilderPieceRow({
     () =>
       draft === undefined || reading === undefined || groupId === undefined
         ? undefined
-        : changeRow(
-            { repository: draft.repo, number: draft.number },
-            { groupId, reading, clock: reader.clock },
-            builtMs,
-          )?.change,
+        : changeRow({ number: draft.number }, { groupId, reading, clock: reader.clock }, builtMs)
+            ?.change,
     [builtMs, draft, groupId, reader.clock, reading],
   );
   const mateOf = useMemo(

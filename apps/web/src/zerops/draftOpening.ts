@@ -35,7 +35,6 @@ export function draftSite(
 
 interface DraftChangeRef {
   readonly groupId: string;
-  readonly repository: string;
   readonly number: number;
 }
 

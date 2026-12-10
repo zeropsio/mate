@@ -180,8 +180,8 @@ const crossingOf = (method: string, path: string) =>
     .replace(/^\/api\/mates\/[^/]+\/ticket$/u, "/api/mates/:projectId/ticket")
     .replace(/^\/api\/apps\/[^/]+\/tasks$/u, "/api/apps/:appId/tasks")
     .replace(
-      /^\/api\/apps\/[^/]+\/changes\/[^/]+\/[^/]+\/metadata$/u,
-      "/api/apps/:appId/changes/:repo/:number/metadata",
+      /^\/api\/apps\/[^/]+\/changes\/[^/]+\/metadata$/u,
+      "/api/apps/:appId/changes/:number/metadata",
     )}`;
 
 // witness: packages/client-runtime/src/data/adapters/hqMateTicket.ts | held.hq === hq && now() - held.at < PRIMED_TICKET_MS → held.hq === hq && now() - held.at > PRIMED_TICKET_MS
@@ -576,7 +576,7 @@ it.effect(
           fetch: async (url, init) => {
             const path = new URL(url).pathname;
             if (path === "/api/door") return Response.json({ session: "session", expiresAt });
-            expect([init?.method, path]).toEqual(["POST", "/api/apps/shop/changes/web/7/accept"]);
+            expect([init?.method, path]).toEqual(["POST", "/api/apps/shop/changes/7/accept"]);
             asked.resolve();
             return ack.promise;
           },

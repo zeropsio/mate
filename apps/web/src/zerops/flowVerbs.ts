@@ -34,7 +34,7 @@ export function changeReviewTarget(
   verb?: ChangeVerb,
 ): Extract<ReviewTarget, { kind: "change" }> | undefined {
   if (change === undefined || !canOpenNamedChange(change, verb)) return undefined;
-  return { kind: "change", groupId, repository: change.repo, number: change.number };
+  return { kind: "change", groupId, number: change.number };
 }
 
 /**

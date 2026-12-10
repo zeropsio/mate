@@ -63,7 +63,7 @@ const stageEvidence: AppPlaceAddressRead["flow"] = {
       mergeCommitSha: incomingSha,
       mergedAt: at,
       work: {
-        key: changeWorkKey("web", 2),
+        key: changeWorkKey(2),
         title: "The next merge",
         state: "merged",
         stands: null,
@@ -75,7 +75,7 @@ const stageEvidence: AppPlaceAddressRead["flow"] = {
       mergeCommitSha: activeSha,
       mergedAt: "2026-12-01T14:02:00.000Z",
       work: {
-        key: changeWorkKey("web", 1),
+        key: changeWorkKey(1),
         title: "Show notes by tag",
         state: "merged",
         stands: null,
@@ -283,7 +283,7 @@ const preview = {
   kind: "preview",
   service: previewRoute.service,
   url: previewRoute.url,
-  change: { repo, number: 12 },
+  change: 12,
   has: { title: "Polish the checkout", at, version: 3 },
 } as const;
 const { value: lease } = pooledDraftRead;
@@ -293,7 +293,7 @@ const draft = {
   kind: "draft",
   service: lease.alias,
   url: draftUrl,
-  change: { repo, number: 8 },
+  change: 8,
   version: { role: "draft", title: "An extra page", number: 8 },
 } as const;
 const wren: AppAddressesInput["mates"][number] = {
@@ -308,11 +308,11 @@ const wren: AppAddressesInput["mates"][number] = {
 it("ZV433: An accepted version's change card opens only the Preview serving that version of its change on its Mate, never its Draft copy.", () => {
   const variant = (
     label: string,
-    placement: { readonly repo?: string; readonly number?: number; readonly version?: number },
+    placement: { readonly number?: number; readonly version?: number },
   ) => ({
     ...preview,
     url: `https://${label}.sprig.example`,
-    change: { ...preview.change, ...placement },
+    change: placement.number ?? preview.change,
     has: { ...preview.has, version: placement.version ?? preview.has.version },
   });
   const addresses = appAddresses({
@@ -322,10 +322,9 @@ it("ZV433: An accepted version's change card opens only the Preview serving that
         ...wren,
         sites: [
           preview,
-          { ...draft, change: { repo, number: 12 } },
+          { ...draft, change: 12 },
           variant("newer", { version: 4 }),
           variant("other-change", { number: 13 }),
-          variant("other-repo", { repo: "api" }),
         ],
       },
       {
@@ -336,7 +335,7 @@ it("ZV433: An accepted version's change card opens only the Preview serving that
     ],
     ...unreadServices,
   });
-  const change = { mateProjectId: wren.projectId, repo, number: 12 };
+  const change = { mateProjectId: wren.projectId, number: 12 };
   const review = reviewAddresses(addresses, change, { draft: false, version: { number: 3 } });
   expect(review.preview?.host).toBe(previewRoute.host);
   expect(review.draft).toBeUndefined();
@@ -344,7 +343,7 @@ it("ZV433: An accepted version's change card opens only the Preview serving that
 
 // witness: packages/client-runtime/src/zerops/draftAddress.ts | address.open && → !address.open &&
 it("ZV434: A first version offers its Draft site only while it is offered.", () => {
-  const change = { mateProjectId: wren.projectId, repo, number: 8 };
+  const change = { mateProjectId: wren.projectId, number: 8 };
   const addresses = appAddresses({ places: [], mates: [wren], ...unreadServices });
   expect(reviewAddresses(addresses, change, { draft: true })).toEqual({
     draft: expect.objectContaining({ host: draftHost }),
@@ -423,7 +422,7 @@ it("ZV432: Application addresses use the phase names in ladder order with the re
       {
         ...draft,
         url: "https://draft.finch.sprig.example",
-        change: { repo, number: 9 },
+        change: 9,
         version: { role: "draft", title: "Another page", number: 9 },
       } as const,
     ],
@@ -479,7 +478,7 @@ it("ZV432: Application addresses use the phase names in ladder order with the re
     "version 3",
     "accepted 08:03",
   ]);
-  expect(addresses[2]?.versionKey).toBe('["preview","web",12,3,"deploy-preview"]');
+  expect(addresses[2]?.versionKey).toBe('["preview",12,3,"deploy-preview"]');
   expect(addresses[5]?.line).toEqual([PHASE_WORDS.stage, "Add a guestbook", "merged 08:03"]);
   expect(addresses[6]?.line).toEqual([PHASE_WORDS.production, "v1.8.0", "08:03"]);
 });
@@ -497,17 +496,17 @@ it("ZV589: A Mate's runs give its changes' previews and its main's previews thei
       ...run,
       slot: "preview",
       host: "webc12",
-      change: { repo, number: 12 },
+      change: 12,
       role: "changed",
       address: "https://webc12.sprig.example",
     },
-    { ...run, slot: "preview", host: "apic12", change: { repo, number: 12 }, role: "caller" },
+    { ...run, slot: "preview", host: "apic12", change: 12, role: "caller" },
     {
       ...run,
       slot: "dev",
       host: "webpool-2",
       branch: "colours",
-      change: { repo, number: 12 },
+      change: 12,
       address: "https://webpool-2.sprig.example",
     },
     { ...run, slot: "main", host: "webstage", address: "https://webstage.sprig.example" },
@@ -545,11 +544,7 @@ it("ZV589: A Mate's runs give its changes' previews and its main's previews thei
     ...unreadServices,
   });
   expect(addresses.map(({ host, place, change }) => [host, place, change])).toEqual([
-    [
-      "webc12.sprig.example",
-      "preview",
-      { repo, number: 12, preview: { kind: "version", number: 3 } },
-    ],
+    ["webc12.sprig.example", "preview", { number: 12, preview: { kind: "version", number: 3 } }],
     ["webstage.sprig.example", "main", undefined],
   ]);
   expect(PLACE_STOP.main).toBe(PLACE_STOP.stage);
@@ -562,7 +557,7 @@ it("ZV596: A preview of a Mate that wakes previews stands by its run: asleep or 
     repo,
     part: "webstage",
     host,
-    change: { repo, number: 12 },
+    change: 12,
     role: "changed",
     commit: null,
     address: `https://${host}.sprig.example`,

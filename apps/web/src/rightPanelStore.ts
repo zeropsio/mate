@@ -66,15 +66,14 @@ const DataSurface = Schema.Struct({
 
 const changeSurfaceId = <Kind extends "change" | "draft">(
   kind: Kind,
-  { groupId, repository, number }: { groupId: string; repository: string; number: number },
-) => `${kind}:${groupId}:${repository}:${number}` as const;
+  { groupId, number }: { groupId: string; number: number },
+) => `${kind}:${groupId}:${number}` as const;
 
 const changeSurface = <Kind extends "change" | "draft">(kind: Kind) =>
   Schema.Struct({
     id: Schema.TemplateLiteral([`${kind}:`, Schema.String]),
     kind: Schema.Literal(kind),
     groupId: Schema.NonEmptyString,
-    repository: Schema.NonEmptyString,
     number: PositiveInt,
   }).check(Schema.makeFilter((surface) => surface.id === changeSurfaceId(kind, surface)));
 
@@ -157,12 +156,12 @@ interface RightPanelStoreState {
   /** One draft tab per change, focused when it is already open. */
   openDraft: (
     ref: ScopedThreadRef,
-    change: { readonly groupId: string; readonly repository: string; readonly number: number },
+    change: { readonly groupId: string; readonly number: number },
   ) => void;
   /** One change's own tab, focused when it is already open. */
   openChange: (
     ref: ScopedThreadRef,
-    change: { readonly groupId: string; readonly repository: string; readonly number: number },
+    change: { readonly groupId: string; readonly number: number },
   ) => void;
   /** One Board task's own tab, focused when it is already open. */
   openTask: (
@@ -346,7 +345,6 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               id: changeSurfaceId("draft", change),
               kind: "draft",
               groupId: change.groupId,
-              repository: change.repository,
               number: change.number,
             }),
           ),
@@ -358,7 +356,6 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               id: changeSurfaceId("change", change),
               kind: "change",
               groupId: change.groupId,
-              repository: change.repository,
               number: change.number,
             };
             // A change already open is focused rather than opened twice; the

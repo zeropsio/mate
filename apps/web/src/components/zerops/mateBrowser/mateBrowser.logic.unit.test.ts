@@ -107,7 +107,7 @@ it("MB8: An asleep Preview its Mate wakes stays among the Mate bar's versions, a
     place: "preview",
     kind: "preview",
     mate: { projectId: "sprig-mika", name: "Mika" },
-    change: { repo: "web", number: 12 },
+    change: { number: 12 },
     state: "live",
     answers: "stopped",
     open: false,
@@ -204,7 +204,7 @@ it("MB6: The browser over the app ends when a press opens another page under it.
   const router = createRouter({
     routeTree: root.addChildren([
       page("/group/$groupId/settings"),
-      page("/change/$groupId/$repository/$number"),
+      page("/change/$groupId/$number"),
     ]),
     history: createMemoryHistory({ initialEntries: ["/group/sprig/settings?tab=places"] }),
   });
@@ -230,8 +230,8 @@ it("MB6: The browser over the app ends when a press opens another page under it.
 
     await act(() =>
       router.navigate({
-        to: "/change/$groupId/$repository/$number",
-        params: { groupId: "sprig", repository: "web", number: "4" },
+        to: "/change/$groupId/$number",
+        params: { groupId: "sprig", number: "4" },
       }),
     );
     expect(useBrowserOverApp.getState().shown).toBeNull();

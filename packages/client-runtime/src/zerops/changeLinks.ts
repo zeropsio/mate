@@ -7,8 +7,8 @@
  * (`parseChangeUrl`): an address anywhere else is somebody else's and stays the link it is, and
  * while the official HQ is not known nothing is claimed.
  *
- * A bare `#N` names the one change that carries the number; where two repositories hold an N it
- * names none.
+ * A bare `#N` names the change that carries the number: HQ numbers changes per application, so a
+ * number names one change of it.
  *
  * Pure: no network, no clock, no platform globals (rule R1).
  *
@@ -36,27 +36,16 @@ export function linkedChanges(
   return links;
 }
 
-/** Changes by number, then by repository: every change a number can mean. */
-export type ChangesByNumber<C> = ReadonlyMap<string, ReadonlyMap<string, C>>;
+/** One application's changes by number: the change a number means. */
+export type ChangesByNumber<C> = ReadonlyMap<string, C>;
 
-/** Index `changes` by number; of two records of one change the later stands. */
-export function changesByNumber<C extends { readonly repo: string; readonly number: number }>(
+/** Index one application's `changes` by number; of two records of one change the later stands. */
+export function changesByNumber<C extends { readonly number: number }>(
   changes: Iterable<C>,
 ): ChangesByNumber<C> {
-  const indexed = new Map<string, Map<string, C>>();
-  for (const change of changes) {
-    const number = String(change.number);
-    const matches = indexed.get(number) ?? new Map<string, C>();
-    matches.set(change.repo, change);
-    indexed.set(number, matches);
-  }
+  const indexed = new Map<string, C>();
+  for (const change of changes) indexed.set(String(change.number), change);
   return indexed;
-}
-
-/** The one change `number` means; none when no repository or several hold it. */
-export function changeOfNumber<C>(changes: ChangesByNumber<C>, number: string): C | undefined {
-  const matches = changes.get(number);
-  return matches?.size === 1 ? matches.values().next().value : undefined;
 }
 
 const CHANGE_NUMBER = /#([1-9][0-9]*)/gu;
@@ -94,8 +83,7 @@ export function linksChange(
   hqAddress: string | undefined,
 ): boolean {
   return linkedChanges(text, hqAddress).some(
-    (linked) =>
-      linked.appId === link.appId && linked.repo === link.repo && linked.number === link.number,
+    (linked) => linked.appId === link.appId && linked.number === link.number,
   );
 }
 

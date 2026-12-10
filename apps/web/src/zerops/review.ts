@@ -18,11 +18,10 @@ import { createContext, useContext } from "react";
 import type { QueuedDone, ReviewQueue } from "./reviewQueue.logic";
 
 export type ReviewTarget =
-  /** A pull request into a project's group repository. */
+  /** A change of a project's application, by its number there. */
   | {
       readonly kind: "change";
       readonly groupId: string;
-      readonly repository: string;
       readonly number: number;
       /** How long its Mate's run worked to build it, where the conversation that opened it knows. */
       readonly builtMs?: number | undefined;
@@ -69,10 +68,9 @@ export function useOpenReview(): OpenReview {
   return useContext(ReviewContext);
 }
 
-/** A change by its application, repository and number. */
+/** A change by its application and its number there. */
 interface ReviewedChange {
   readonly groupId: string;
-  readonly repository: string;
   readonly number: number;
 }
 
@@ -85,12 +83,7 @@ export const ShownChangeContext = createContext<ReviewedChange | null>(null);
 /** Whether the open review shows this change: its card stands picked meanwhile. */
 export function useReviewShowsChange(change: ReviewedChange): boolean {
   const shown = useContext(ShownChangeContext);
-  return (
-    shown !== null &&
-    shown.groupId === change.groupId &&
-    shown.repository === change.repository &&
-    shown.number === change.number
-  );
+  return shown !== null && shown.groupId === change.groupId && shown.number === change.number;
 }
 
 /**
@@ -117,7 +110,7 @@ export function useReviewQueue(): ReviewQueueControl | null {
 export function reviewTargetKey(target: ReviewTarget): string {
   switch (target.kind) {
     case "change":
-      return `change:${target.groupId}:${target.repository}#${String(target.number)}`;
+      return `change:${target.groupId}#${String(target.number)}`;
     case "release":
       return `release:${target.groupId}`;
     case "rollback":

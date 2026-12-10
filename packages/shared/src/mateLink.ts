@@ -596,13 +596,12 @@ const TaskMessageDown = Schema.Struct({
   /** An automated task's: answered `delivery-ack` once worked. */
   delivery: Schema.optionalKey(DeliveryId),
   /**
-   * The task's change, where it opened one: its repository, number and branch on HQ's git, the
+   * The task's change, where it opened one: its number in the application and its branch on HQ's git, the
    * branch a follow-up's working copy starts from. An older HQ names none; an older Mate reads
    * past it.
    */
   change: Schema.optionalKey(
     Schema.Struct({
-      repo: TrimmedNonEmptyString,
       number: Schema.Int,
       branch: TrimmedNonEmptyString,
     }),
@@ -881,23 +880,21 @@ export const KeyLinkDown = Schema.Union([
     delivery: DeliveryId,
   }),
   /**
-   * A delivery: the Mate's change `repo` #`number` left `open` (`merged` or `closed`); zcp deletes
+   * A delivery: the Mate's change #`number` left `open` (`merged` or `closed`); zcp deletes
    * its previews and releases its dev copies, reading what moved from HQ.
    */
   Schema.Struct({
     type: Schema.Literal("change-ended"),
-    repo: Schema.String,
     number: Schema.Number,
     state: Schema.Literals(["merged", "closed"]),
     delivery: DeliveryId,
   }),
   /**
-   * A delivery: the open change `repo` #`number` has newer work than its latest Accepted version
+   * A delivery: the open change #`number` has newer work than its latest Accepted version
    * `version`; zcp stops that version's previews and keeps the change's dev copies.
    */
   Schema.Struct({
     type: Schema.Literal("preview-closed"),
-    repo: Schema.String,
     number: Schema.Number,
     version: Schema.Number,
     delivery: DeliveryId,

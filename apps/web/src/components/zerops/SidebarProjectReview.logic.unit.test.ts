@@ -12,7 +12,7 @@ import { applicationChangeStandings } from "./SidebarProjectReview.logic";
 function selectedWorkLine(changes: ReadonlyArray<HqNavigationChange>) {
   const change = changes[0];
   if (change === undefined) return undefined;
-  const key = `c:${change.repo}:${change.number}`;
+  const key = `c:${change.number}`;
   return currentWorkLine(
     {
       work: {

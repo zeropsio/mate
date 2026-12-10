@@ -120,7 +120,7 @@ const RUN: CrewRun = {
   elapsedMs: 74 * 60_000,
   spentUsd: 0,
   usagePercent: 23,
-  draft: { repo: "app", number: 11, branch: "catalogue" },
+  draft: { number: 11, branch: "catalogue" },
   options: { ...FIXTURE.run!.options, budgetUsd: "unlimited", landing: "person" },
 };
 
@@ -230,7 +230,7 @@ export const CREW_RUN_CARD_STATES = {
       starting: {
         run: "run-4",
         ask: CREW_RUN_CARD_KEY,
-        draft: { repo: "app", number: 11 },
+        draft: { number: 11 },
         waiting: 3,
       },
     }),
@@ -242,7 +242,7 @@ export const CREW_RUN_CARD_STATES = {
       starting: {
         run: "run-4",
         ask: CREW_RUN_CARD_KEY,
-        draft: { repo: "app", number: 11 },
+        draft: { number: 11 },
         waiting: 1,
       },
       attention: [row("draft-refused", "erik", null, "09:45", late, CREW_RUN_CARD_KEY)],

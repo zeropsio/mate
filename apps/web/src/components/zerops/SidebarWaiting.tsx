@@ -264,13 +264,13 @@ function WaitingList({
         // Its work card in the conversation that opens, rung; where no turn read holds it, its sheet.
         const change = item.mate.change;
         if (change === undefined) return verbs.onOpenMate(item.mate.projectId);
-        const { groupId, repository, number } = change;
+        const { groupId, number } = change;
         verbs.onOpenMate(item.mate.projectId, (conversation) => {
           showAskInConversation({
             askId: changeCardId(change),
-            holds: (row) => rowCardAnchors(row).includes(changeAnchor(repository, number)),
+            holds: (row) => rowCardAnchors(row).includes(changeAnchor(number)),
             conversation: scopedThreadKey(conversation),
-            elsewhere: () => openReview({ kind: "change", groupId, repository, number }),
+            elsewhere: () => openReview({ kind: "change", groupId, number }),
           });
         });
         return;

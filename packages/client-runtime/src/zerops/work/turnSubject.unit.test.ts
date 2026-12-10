@@ -2,9 +2,8 @@ import { expect, it } from "vite-plus/test";
 
 import { conversationAtWork, draftAtWork, turnSubject, type TurnDraft } from "./turnSubject.ts";
 
-const d15: TurnDraft = { repository: "web", number: 15 };
-const d16: TurnDraft = { repository: "web", number: 16 };
-const api15: TurnDraft = { repository: "api", number: 15 };
+const d15: TurnDraft = { number: 15 };
+const d16: TurnDraft = { number: 16 };
 
 // witness: packages/client-runtime/src/zerops/work/turnSubject.ts | subject.length === 0 → subject.length >= 0
 it("WSA174: A Draft's Mate is at work on it while a turn of its Mate's works on it, or works on something not known in the conversation where its card stands, and a turn known to work on another Draft leaves it alone; breaks: a person accepts a Draft its Mate is retrying, or one busy run takes every Draft's Accept away", () => {
@@ -16,7 +15,6 @@ it("WSA174: A Draft's Mate is at work on it while a turn of its Mate's works on 
       true,
     ],
     ["known to work on another Draft", [{ subject: [d16], named: [d15] }], false],
-    ["the same number in another repository", [{ subject: [api15], named: [] }], false],
     ["not known, in its card's conversation", [{ subject: [], named: [d16, d15] }], true],
     ["not known, in another conversation", [{ subject: [], named: [d16] }], false],
     [

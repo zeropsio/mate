@@ -320,7 +320,7 @@ it("PJ188: HQ's work report keeps all its lines and their times when the separat
   };
   const work = { at, lines: [workspace, attached] };
   const selected = {
-    key: "c:app:7",
+    key: "c:7",
     state: "checked",
     standing: null,
     title: "Update the shop",

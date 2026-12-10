@@ -25,7 +25,7 @@ function selectedWorkLine(
 ) {
   const change = changes[0];
   if (change === undefined) return undefined;
-  const key = `c:${change.repo}:${change.number}`;
+  const key = `c:${change.number}`;
   return currentWorkLine(
     {
       work: {
@@ -51,7 +51,7 @@ it("ZV512: A Mate's menu uses the title and proved release tag of HQ's selected 
     hasHead: true,
   };
   const work = {
-    key: `c:${change.repo}:${change.number}`,
+    key: `c:${change.number}`,
     state: "live",
     standing: null,
     title: "Refresh the welcome page",
@@ -111,7 +111,6 @@ it("ZV366: HQ's merger sees Checked and Review while another reader sees who can
   expect(selectedWorkLine([change])).toMatchObject({
     asks: false,
     title: workTitle,
-    repo: "web",
     number: 1,
   });
   expect(selectedWorkLine([readOnly], reader.person)).toMatchObject({
@@ -138,7 +137,7 @@ it("ZV315: A failed Draft gives a red dot to the author and a colleague even wit
 it("ZV586: A Mate's menu row marks its selected change failed only where that change's card stands failed (its mark), once the mark is read; breaks: the row wears a red dot over a Draft whose card says its Mate is fixing it, or one brought over before the Preview existed that its card stands In review", () => {
   const [change] = titled(standing.failed);
   if (change === undefined) throw new Error("Missing the failed Draft");
-  const key = `c:${change.repo}:${change.number}`;
+  const key = `c:${change.number}`;
   const dot = (mark?: { readonly failed: boolean }) =>
     mateDot(
       currentWorkLine(

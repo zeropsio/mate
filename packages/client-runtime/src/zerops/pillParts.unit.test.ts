@@ -16,7 +16,7 @@ const row = (stop: 1 | 2, waits = false): MateBarRow => ({
   stop,
   waits,
   number: 2,
-  open: { kind: "change", repo: "t1", number: 2 },
+  open: { kind: "change", number: 2 },
 });
 
 const NONE: MateBarRelease = { pill: null, said: null, progress: null };

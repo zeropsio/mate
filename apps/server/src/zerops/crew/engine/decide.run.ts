@@ -543,7 +543,7 @@ const owedAtStart = (
   const last = state.run;
   const draft = starting.run.draft!;
   if (member.pool === null || poolTrees(state) < 2 || last?.draft === undefined) return [];
-  if (last.draft.repo !== draft.repo || last.draft.number !== draft.number) return [];
+  if (last.draft.number !== draft.number) return [];
   const handed = new Set(draft.handed);
   return unhandedOn(state, last, host).filter((commit) => !handed.has(commit));
 };
@@ -666,7 +666,7 @@ const landingsInDraft = (
   state: CrewState,
   draft: NonNullable<RunRecord["draft"]>,
 ): ReadonlyMap<string | null, ReadonlySet<string>> =>
-  state.run?.draft?.repo === draft.repo && state.run.draft.number === draft.number
+  state.run?.draft?.number === draft.number
     ? pieceLandings(pieceTasks(state, state.run))
     : new Map();
 

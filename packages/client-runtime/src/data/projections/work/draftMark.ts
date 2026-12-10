@@ -20,13 +20,8 @@ import type { DraftMark, WorkReading } from "./index.ts";
 const UNTOLD = (iso: string) => iso;
 
 /** One Draft's mark in its Mate's reading; `undefined` where HQ lists it nowhere or it has no steps. */
-export function draftMarkOf(
-  reading: WorkReading,
-  own: { readonly repo: string; readonly number: number },
-): DraftMark | undefined {
-  const change = reading.changes.find(
-    ({ repo, number }) => repo === own.repo && number === own.number,
-  );
+export function draftMarkOf(reading: WorkReading, own: number): DraftMark | undefined {
+  const change = reading.changes.find(({ number }) => number === own);
   if (change === undefined) return undefined;
   const reader = {
     mateName: reading.mate.name,

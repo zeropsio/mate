@@ -387,7 +387,7 @@ function harnessLine(scenario: Scenario): ProjectLineView | undefined {
       entry.where === undefined ||
       (entry.where.kind === "released" && entry.where.live)
         ? []
-        : [changeWorkKey(entry.pull.repository, entry.pull.number)],
+        : [changeWorkKey(entry.pull.number)],
     ),
   );
   return projectLine({
@@ -400,9 +400,7 @@ function harnessLine(scenario: Scenario): ProjectLineView | undefined {
       waiting: new Set(
         scenario.waits === true
           ? changes.flatMap(({ open, pull }) =>
-              open && pull.mateProjectId === "p-dana"
-                ? [`${pull.repository}#${String(pull.number)}`]
-                : [],
+              open && pull.mateProjectId === "p-dana" ? [pull.number] : [],
             )
           : [],
       ),

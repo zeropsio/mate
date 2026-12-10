@@ -145,9 +145,7 @@ function standingOf(
       deploying.some((sha) => sameCommit(sha, mergeCommitSha)),
     );
     const title =
-      merge === undefined
-        ? undefined
-        : work?.rows.get(changeWorkKey(merge.repository, merge.number))?.title;
+      merge === undefined ? undefined : work?.rows.get(changeWorkKey(merge.number))?.title;
     return {
       kind: "building",
       place,

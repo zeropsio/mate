@@ -22,12 +22,10 @@ import { useProjectName } from "~/zerops/projectDoor";
  */
 export function ZeropsChangeDetailPage({
   groupId,
-  repository,
   number,
   pill,
 }: {
   readonly groupId: string;
-  readonly repository: string;
   readonly number: number;
   /**
    * The project's pill over the page, given by its route (`ZeropsChangeRoutePage`). In a conversation's
@@ -46,7 +44,7 @@ export function ZeropsChangeDetailPage({
         frame="page"
         trail={<Crumbs trail={trail} />}
         onClose={STAYS}
-        target={{ kind: "change", groupId, repository, number }}
+        target={{ kind: "change", groupId, number }}
         titleId={titleId}
       />
     </ChangePageFrame>
@@ -74,7 +72,6 @@ export function ChangePageFrame({
 /** A change's page at its own route: the review under the project's pill. */
 export function ZeropsChangeRoutePage(props: {
   readonly groupId: string;
-  readonly repository: string;
   readonly number: number;
 }) {
   const groupName = useProjectName(props.groupId);

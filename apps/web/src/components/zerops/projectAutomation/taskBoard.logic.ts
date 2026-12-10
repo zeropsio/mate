@@ -279,7 +279,7 @@ export interface BoardRow {
     readonly href: string;
     readonly external: boolean;
     /** Its change in Mate, which its sheet is: absent for a pull request on GitHub alone. */
-    readonly work?: { readonly repo: string; readonly number: number } | undefined;
+    readonly work?: { readonly number: number } | undefined;
   } | null;
   /** Its change's pull request on GitHub, where GitHub mirrors it ("PR #386"); `null`: none. */
   readonly pullRequest: SheetFacts["pullRequest"];
@@ -382,7 +382,7 @@ export function taskConversationRoute(
  */
 export const taskSheetChange = (
   row: Pick<BoardRow, "change" | "lane" | "status">,
-): { readonly repo: string; readonly number: number } | undefined =>
+): { readonly number: number } | undefined =>
   row.lane === "stopped" || row.lane === "done" || row.status === "failed"
     ? undefined
     : row.change?.work;
@@ -399,13 +399,13 @@ function changeLink(task: HqAppTask, context: BoardContext): BoardRow["change"] 
     const label = pullRequestName(task.pullRequest);
     return { label, said: label, href: task.pullRequest.url, external: true };
   }
-  const key = lineChangeKey({ repository: change.repo, number: change.number });
+  const key = lineChangeKey({ number: change });
   return {
-    label: context.changeLabels?.get(key) ?? changeNumberLabel(change.number, undefined),
-    said: `#${String(change.number)}`,
-    href: changeRoutePath(context.appId ?? "", change.repo, change.number),
+    label: context.changeLabels?.get(key) ?? changeNumberLabel(change, undefined),
+    said: `#${String(change)}`,
+    href: changeRoutePath(context.appId ?? "", change),
     external: false,
-    work: { repo: change.repo, number: change.number },
+    work: { number: change },
   };
 }
 
@@ -429,7 +429,7 @@ export interface BoardContext {
   readonly appId?: string;
   /** What navigation says of the tasks the pool is on now, by id. */
   readonly live?: ReadonlyMap<string, HqNavigationMateTask>;
-  /** Numbered labels from HQ's standing, keyed by repository and number. */
+  /** Numbered labels from HQ's standing, keyed by `lineChangeKey`. */
   readonly changeLabels?: ReadonlyMap<string, string>;
   /**
    * Where a merged task's change stands in production (`useReleaseStanding`); `undefined`, or
@@ -682,8 +682,8 @@ export function boardOf(
     const work = step.state;
     const lane = workLane(status, work);
     const changeKeys = (
-      task.change === null ? (task.changes ?? []) : [task.change, ...(task.changes ?? [])]
-    ).map(({ repo, number }) => lineChangeKey({ repository: repo, number }));
+      task.change === null ? (task.changes ?? []) : [task.change.number, ...(task.changes ?? [])]
+    ).map((number) => lineChangeKey({ number }));
     const liveSince = workLiveSince(task);
     const workedMs = now?.workedMs ?? task.workedMs;
     const time =
@@ -857,13 +857,10 @@ export function boardStagesOf(
 ): BoardStages {
   const stages = new Map<string, ChangeStatus>();
   for (const change of changes ?? []) {
-    const work = withWorkBuilds(
-      change.work,
-      workRows?.get(changeWorkKey(change.repo, change.number)),
-    );
+    const work = withWorkBuilds(change.work, workRows?.get(changeWorkKey(change.number)));
     const status = stageWorkStatus({ ...change, work }, placement);
     if (status === undefined) continue;
-    const key = lineChangeKey({ repository: change.repo, number: change.number });
+    const key = lineChangeKey({ number: change.number });
     stages.set(key, status);
   }
   return stages;
@@ -931,9 +928,7 @@ export function boardLanes(
       change.lane !== "stopped" &&
       task.lane !== "stopped" &&
       (task.status !== "failed" ||
-        (task.lane === change.lane &&
-          task.change?.work?.repo === change.repository &&
-          task.change.work.number === change.number)),
+        (task.lane === change.lane && task.change?.work?.number === change.number)),
   });
   const taskItems = joined.flatMap((work) => (work.kind === "task" ? [work.task] : []));
   const inLane = (lane: Lane) =>

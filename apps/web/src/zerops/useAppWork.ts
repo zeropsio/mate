@@ -79,11 +79,8 @@ export function useNamedWork(appId: string | null, keys: ReadonlyArray<string>) 
 }
 
 /** A named change's Work from its own record (`useNamedWork`); none until that record is read. */
-export function useWorkChange(
-  appId: string | null,
-  change: { readonly repo: string; readonly number: number },
-) {
-  const key = changeWorkKey(change.repo, change.number);
+export function useWorkChange(appId: string | null, change: { readonly number: number }) {
+  const key = changeWorkKey(change.number);
   return useNamedWork(
     appId,
     useMemo(() => [key], [key]),
@@ -97,9 +94,7 @@ function useWorkOf(appId: string | null): WorkOf {
   return useMemo(() => {
     const own = new Map(
       (changes ?? []).flatMap((change) =>
-        change.work === undefined
-          ? []
-          : [[changeWorkKey(change.repo, change.number), change.work] as const],
+        change.work === undefined ? [] : [[changeWorkKey(change.number), change.work] as const],
       ),
     );
     return (key) => own.get(key) ?? rows.get(key);

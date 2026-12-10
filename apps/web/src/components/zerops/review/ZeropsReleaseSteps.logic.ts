@@ -8,7 +8,6 @@
 
 /** The change a release row opens: its repository and its number there. */
 export interface ReleaseDialogChange {
-  readonly repository: string;
   readonly number: number;
 }
 

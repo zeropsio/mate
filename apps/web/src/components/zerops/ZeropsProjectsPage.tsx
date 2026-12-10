@@ -2177,7 +2177,6 @@ export function ZeropsProjectsContent({
                   {
                     kind: "change",
                     groupId: change.groupId,
-                    repository: change.repository,
                     number: change.number,
                   },
                   { from },

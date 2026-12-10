@@ -55,14 +55,14 @@ export function workAsksOf(items: ReadonlyArray<NeedsYouItem>): ReadonlyMap<stri
   );
 }
 
-export function useMateWaitingChanges(projectId: string | undefined): ReadonlySet<string> {
+export function useMateWaitingChanges(projectId: string | undefined): ReadonlySet<number> {
   const waits = useMateNeedsYou(projectId);
   return useMemo(
     () =>
       new Set(
         waits.flatMap((item) => {
           const change = item.kind === "work" ? workReference(item.sourceKey).change : null;
-          return change === null ? [] : [`${change.repo}#${String(change.number)}`];
+          return change === null ? [] : [change];
         }),
       ),
     [waits],

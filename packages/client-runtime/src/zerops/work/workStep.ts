@@ -286,11 +286,11 @@ type NamedChangeWork = Pick<HqChange, "repo" | "number"> &
 
 /** Project a named change, using its Work verdict whenever that read is present. */
 export function changeWorkStep(change: NamedChangeWork, reader: WorkStepReader) {
-  const { work, repo, number } = change;
+  const { work, number } = change;
   return workStep(
     {
       ...work,
-      change: { repo, number },
+      change: number,
       liveTag: change.liveTag ?? work?.liveTag,
       state:
         work?.state ??
@@ -440,12 +440,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   const mergeOnStage =
     state === "merged" && !failed.includes("stage")
       ? row.stage?.kind === "git"
-        ? gitStageForMerge(
-            row.stage,
-            row.stage.pushes,
-            row.change?.repo ?? evidence?.repo,
-            mergedSha,
-          )
+        ? gitStageForMerge(row.stage, row.stage.pushes, evidence?.repo, mergedSha)
         : busy.includes("stage") || stands?.stage === true
           ? row.stage
           : undefined
@@ -538,11 +533,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       const press = canReconnect
         ? offered("reconnect", WORK_ASK_PRESSES.reconnect.label(), { kind: "reconnect" })
         : undefined;
-      return cell(
-        "C13",
-        { canReconnect, repo: evidence?.repo ?? row.change?.repo },
-        { ...primary(press), menu: [] },
-      );
+      return cell("C13", { canReconnect, repo: evidence?.repo }, { ...primary(press), menu: [] });
     }
     if (row.selectedVersion !== undefined && look?.draft !== true && draft != null)
       return checked();

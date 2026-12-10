@@ -250,7 +250,7 @@ export const opened = openCall(
     service: "apppool-8",
     branch,
     pullRequest: change.number,
-    pullRequestUrl: `https://hq.example.test/changes/${appId}/${change.repo}/${change.number}`,
+    pullRequestUrl: `https://hq.example.test/changes/${appId}/${change.number}`,
     created: true,
   },
 );

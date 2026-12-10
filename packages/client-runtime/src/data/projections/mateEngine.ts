@@ -2160,7 +2160,7 @@ function runDraftsNamed(
       const about = item.about?.kind === "change" ? item.about : undefined;
       const notice = item.mateMessage?.kind === "notice" ? item.mateMessage.about : undefined;
       const named = about ?? notice;
-      if (named !== undefined) opener.push({ repository: named.repo, number: named.number });
+      if (named !== undefined) opener.push({ number: named.number });
     } else if (item.kind === "call" && item.tool.name.startsWith("zerops_")) {
       activities.push(...callActivities(item, () => null));
     }
@@ -2169,7 +2169,7 @@ function runDraftsNamed(
     const handed = handedChangeOfCall({ ...call, completed: call.status === "completed" });
     if (handed !== null) return [handed];
     const work = refusedChangeOfCall(call)?.work;
-    return work === undefined ? [] : [{ repository: work.repo, number: work.number }];
+    return work === undefined ? [] : [{ number: work.number }];
   });
   return { opener, calls };
 }

@@ -773,7 +773,7 @@ function wizzard(
   work = noOpenRelease,
   operation?: HqOperation,
 ): EvidenceFixture<HomeProps> {
-  const workKey = "c:weather:3";
+  const workKey = "c:3";
   const standing = held
     ? ({ draft: null, change: { kind: "blocked", reason: "GitHub disconnected" } } as const)
     : ({ draft: { kind: "ready" }, change: null } as const);
@@ -992,7 +992,7 @@ function wizzardReleasing(search: SettingsSearch = {}): EvidenceFixture<HomeProp
     release: {
       ...noOpenRelease.release,
       candidate: sha,
-      carries: ["c:weather:2"],
+      carries: ["c:2"],
       gate: "open",
       reason: null,
       tag: "v0.2.0",

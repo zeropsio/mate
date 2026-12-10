@@ -2118,7 +2118,7 @@ function changeRefusalRow(
   if (
     press !== null &&
     (drafts.readyAt > Date.parse(returnedAt ?? entry.createdAt) ||
-      (work !== undefined && drafts.ended.has(`${work.appId}:${work.repo}#${work.number}`)))
+      (work !== undefined && drafts.ended.has(`${work.appId}#${work.number}`)))
   )
     return null;
   const projectId = mate?.projectId;
@@ -2143,9 +2143,7 @@ function changeRefusalRow(
                   at: entry.createdAt,
                   ask: "Find out why, fix it, and try again.",
                   // The Draft it was refused on: the fix's turn names it from its first second.
-                  ...(work === undefined
-                    ? {}
-                    : { about: { kind: "change", repo: work.repo, number: work.number } }),
+                  ...(work === undefined ? {} : { about: { kind: "change", number: work.number } }),
                 },
               },
       },
@@ -3297,8 +3295,8 @@ export function deriveMessagesTimelineRows(input: {
   const drafts = { readyAt: -Infinity, endedAt: -Infinity, ended: new Set<string>() };
   for (const entry of entries) {
     if (entry.kind === "change-notice" && entry.event.phraseKey !== "commented") {
-      const { appId, repo, number } = entry.event.changeRef;
-      drafts.ended.add(`${appId}:${repo}#${number}`);
+      const { appId, number } = entry.event.changeRef;
+      drafts.ended.add(`${appId}#${number}`);
       const at = Date.parse(entry.createdAt);
       if (at > drafts.endedAt) drafts.endedAt = at;
     } else if (
@@ -3529,7 +3527,7 @@ export function deriveMessagesTimelineRows(input: {
     if (entry.kind === "change-notice") {
       const { changeRef, phraseKey } = entry.event;
       if (phraseKey === "merged" || phraseKey === "dropped") {
-        endedChanges.add(changeRoutePath(changeRef.appId, changeRef.repo, changeRef.number));
+        endedChanges.add(changeRoutePath(changeRef.appId, changeRef.number));
       }
     }
     const fromMate = entry.kind === "message" ? entry.message.mateMessage : undefined;
@@ -3564,8 +3562,8 @@ export function deriveMessagesTimelineRows(input: {
       if (lastOfMateMessage.get(fromMate.id) !== entry.id) return null;
       // The change ended: its box says how, and the repair it asked for is moot.
       if (fromMate.kind === "notice" && "conflict" in fromMate.about) {
-        const { appId, repo, number } = fromMate.about;
-        if (endedChanges.has(changeRoutePath(appId, repo, number))) return null;
+        const { appId, number } = fromMate.about;
+        if (endedChanges.has(changeRoutePath(appId, number))) return null;
       }
       return {
         kind: "mate-message",
@@ -5026,7 +5024,6 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.imageOnly === bm.imageOnly &&
         a.showAssistantMeta === bm.showAssistantMeta &&
         sameFold(a.foldsFrom, bm.foldsFrom) &&
-        a.change?.repository === bm.change?.repository &&
         a.change?.number === bm.change?.number &&
         a.underTask === bm.underTask &&
         a.olderChapter === bm.olderChapter &&

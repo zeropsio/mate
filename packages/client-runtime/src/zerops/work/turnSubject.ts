@@ -20,14 +20,12 @@ export function conversationAtWork(state: ConversationRow["state"] | undefined):
   return state?.kind === "working" && state.stopping !== true;
 }
 
-/** A Draft a turn names, by its repository (HQ's name of it) and number. */
+/** A Draft a turn names, by its change's number in the application. */
 export interface TurnDraft {
-  readonly repository: string;
   readonly number: number;
 }
 
-const sameDraft = (left: TurnDraft, right: TurnDraft) =>
-  left.repository === right.repository && left.number === right.number;
+const sameDraft = (left: TurnDraft, right: TurnDraft) => left.number === right.number;
 
 /**
  * What a turn works on: the Draft its opener named (the person's message aimed at it from its card,
@@ -40,8 +38,7 @@ export function turnSubject(
 ): ReadonlyArray<TurnDraft> {
   const drafts: TurnDraft[] = opener === undefined ? [] : [opener];
   for (const draft of named)
-    if (!drafts.some((held) => sameDraft(held, draft)))
-      drafts.push({ repository: draft.repository, number: draft.number });
+    if (!drafts.some((held) => sameDraft(held, draft))) drafts.push({ number: draft.number });
   return drafts;
 }
 

@@ -16,7 +16,7 @@
  * link it is certain about.
  *
  * A change at the official HQ is drawn from its address at once — its
- * application, repository and number are in it — and takes its word from the
+ * application and number are in it — and takes its word from the
  * flow, or from HQ for one the flow does not carry (`useLinkedChange`).
  */
 import { flowStandingLine, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
@@ -72,15 +72,14 @@ export function ZeropsChangeLinkChip({
   const appId = link?.appId;
   const { changes } = useAppsChanges(useMemo(() => (appId === undefined ? [] : [appId]), [appId]));
   const flow = appId === undefined ? undefined : changes.get(appId);
-  const named = (entry: FlowPullRequest) =>
-    entry.repository === link?.repo && entry.number === link.number;
+  const named = (entry: FlowPullRequest) => entry.number === link?.number;
   const held = flow?.pullRequests.find(named) ?? flow?.merged.find(named);
   // Only a change the flow does not carry is asked for.
   const landed = useLinkedChange(link === null || held !== undefined ? null : link);
   const pull = held ?? (landed.kind === "read" ? landed.pull : undefined);
   const follow = href === undefined ? null : (openInApp?.(href) ?? null);
-  // Drawn from the url while HQ is still answering: the repository and the
-  // number are in the address, so the chip does not have to arrive as a
+  // Drawn from the url while HQ is still answering: the number is in the
+  // address, so the chip does not have to arrive as a
   // full-width url that turns into a chip a moment later. Only the word waits.
   // Missing, refused and unavailable are answers, shown beside the original link.
   const reading =
@@ -91,9 +90,7 @@ export function ZeropsChangeLinkChip({
         <span className="inline-flex flex-wrap items-baseline gap-1">
           {children}
           {landed.kind === "gone" ? (
-            <Text variant="description">
-              {`${link?.repo ?? ""} has no change #${String(link?.number ?? 0)}`}
-            </Text>
+            <Text variant="description">{`There is no change #${String(link?.number ?? 0)}`}</Text>
           ) : (
             <Tooltip>
               <TooltipTrigger render={<Text variant="description" />}>
@@ -113,7 +110,7 @@ export function ZeropsChangeLinkChip({
     return children;
   }
 
-  const line = pull?.line ?? `${link?.repo ?? ""} #${String(link?.number ?? 0)}`;
+  const line = pull?.line ?? `#${String(link?.number ?? 0)}`;
   // The state is a glyph of one size, never a word of its own width: a change
   // landing reflows nothing in the sentence around it. The words are the
   // tooltip's.
@@ -132,7 +129,7 @@ export function ZeropsChangeLinkChip({
     <InlineButton
       data-zerops-change-state={state === undefined ? "reading" : state.kind}
       data-zerops-change-since={landedSince ? "landed" : undefined}
-      data-zerops-change-chip={`${pull?.repository ?? link?.repo ?? ""}#${String(pull?.number ?? link?.number ?? 0)}`}
+      data-zerops-change-chip={`#${String(pull?.number ?? link?.number ?? 0)}`}
       onClick={(event) => {
         if (
           !follow ||

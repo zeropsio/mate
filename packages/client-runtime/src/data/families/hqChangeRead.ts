@@ -12,7 +12,7 @@ export interface ChangeReadRequest {
 export const changeReadOwner = (request: ChangeReadRequest): string => JSON.stringify(request);
 const Owner = Schema.fromJsonString(
   Schema.Struct({
-    link: Schema.Struct({ appId: Schema.String, repo: Schema.String, number: Schema.Int }),
+    link: Schema.Struct({ appId: Schema.String, number: Schema.Int }),
     snapshot: Schema.optionalKey(ChangeDetailQuery),
     versionsAfter: Schema.optionalKey(Schema.String),
   }),

@@ -242,7 +242,7 @@ const NOVA = outcome({
   live: [service("appdev", { word: "Dev server running" })],
   checks: { count: 1, views: 1, failures: 0, takes: [take("op:b1", `${APPDEV}/status`)] },
   pictures: [checked("op:b1", `${APPDEV}/status`, PICTURE.src)],
-  changes: [{ repository: "app", number: 2 }],
+  changes: [{ number: 2 }],
   activity: [
     { kind: "edit", count: 3 },
     { kind: "command", count: 2 },
@@ -291,7 +291,7 @@ const FEN = outcome({
       shapeOf(TABLET),
     ),
   ],
-  changes: [{ repository: "world", number: 4 }],
+  changes: [{ number: 4 }],
   activity: [
     { kind: "edit", count: 59 },
     { kind: "command", count: 102 },
@@ -313,9 +313,8 @@ const JUNO = outcome({
   landed: [
     {
       key: "landed:54",
-      repository: "store",
       number: 54,
-      line: "store #54",
+      line: "#54",
       title: "Speed up the product pages",
     },
   ],
@@ -655,7 +654,7 @@ const STATES: ReadonlyArray<ResultState> = [
     id: "R-preview-not-yet",
     label: "Not on the Preview yet",
     note: "The imported change waits on its author.",
-    outcome: outcome({ changes: [{ repository: "web", number: 1 }] }),
+    outcome: outcome({ changes: [{ number: 1 }] }),
     facts: { changes: forge([cutoverChangeLiterals.author], "Wren") },
     minutes: 4,
   },
@@ -663,7 +662,7 @@ const STATES: ReadonlyArray<ResultState> = [
     id: "R-preview-not-yet-colleague",
     label: "Not on the Preview yet, colleague",
     note: "The same change as a colleague sees it.",
-    outcome: outcome({ changes: [{ repository: "web", number: 1 }] }),
+    outcome: outcome({ changes: [{ number: 1 }] }),
     facts: { changes: forge([cutoverChangeLiterals.colleague], "Wren") },
     minutes: 4,
   },

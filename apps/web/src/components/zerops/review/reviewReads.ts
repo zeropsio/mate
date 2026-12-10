@@ -91,20 +91,15 @@ export function useReviewFiles(detail: ChangeMetadataResponse, look: ChangeRevie
  * The change named by a draft pane, kept through a gap between HQ's lists, and HQ's own read of it
  * while neither list holds it.
  */
-export function useDraftChange(change: {
-  readonly groupId: string;
-  readonly repository: string;
-  readonly number: number;
-}): { readonly pull: FlowPullRequest | undefined; readonly read: LinkedChangeState } {
+export function useDraftChange(change: { readonly groupId: string; readonly number: number }): {
+  readonly pull: FlowPullRequest | undefined;
+  readonly read: LinkedChangeState;
+} {
   const detail = useHqAppDetail(change.groupId);
   const address = useHqAddress();
-  const record = detail.changes?.find(
-    (entry) => entry.repo === change.repository && entry.number === change.number,
-  );
+  const record = detail.changes?.find((entry) => entry.number === change.number);
   const linked = useLinkedChange(
-    record === undefined
-      ? { appId: change.groupId, repo: change.repository, number: change.number }
-      : null,
+    record === undefined ? { appId: change.groupId, number: change.number } : null,
   );
   const linkedPull = linked.kind === "read" ? linked.pull : undefined;
   const current = useMemo(

@@ -159,8 +159,8 @@ export const environmentHandle = (intent: {
   readonly service: string;
 }): string => `${intent.projectId}/${intent.service}`;
 
-/** A change's write, by its repository and number: its handle. */
-export const changeHandle = (link: ChangeLink): string => `${link.repo}#${String(link.number)}`;
+/** A change's write, by its number in the application: its handle. */
+export const changeHandle = (link: ChangeLink): string => `#${String(link.number)}`;
 
 const releasesOf = (read: ProjectionReads, appId: string): ReadonlyArray<Release> => {
   const fact = read.fact("hqAppDetail", `${appId}/releases`);
@@ -383,11 +383,11 @@ function mergeSettled(
   if (result === undefined || !("merge" in result)) return null;
   let attempt = result.merge;
   if (attempt.state === "claimed" || attempt.state === "unknown") {
-    const { appId, repo, number } = intent.link;
+    const { appId, number } = intent.link;
     const fact = read.fact("hqAppDetail", `${appId}/changes`);
     const latest =
       fact.kind === "known" && fact.value.kind === "changes"
-        ? fact.value.value.find((change) => change.repo === repo && change.number === number)?.merge
+        ? fact.value.value.find((change) => change.number === number)?.merge
         : undefined;
     if (latest?.id !== attempt.id) return null;
     attempt = latest;

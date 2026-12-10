@@ -113,12 +113,11 @@ export const nextRelease: Projection<
   demand: (_read, { appId }) => [{ family: "hqAppWork", ownerId: appId }],
 };
 
-/** A Mate's Draft, by its organization, application, the Mate's project, repository and number. */
+/** A Mate's Draft, by its organization, application, the Mate's project and its number there. */
 export interface MateDraftKey {
   readonly orgId: string;
   readonly appId: string;
   readonly mateProjectId: string;
-  readonly repo: string;
   readonly number: number;
 }
 
@@ -129,10 +128,9 @@ export interface MateDraftKey {
  */
 export const changeAtWork: Projection<MateDraftKey, boolean> = {
   name: "changeAtWork",
-  keyOf: ({ orgId, appId, mateProjectId, repo, number }) =>
-    JSON.stringify([orgId, appId, mateProjectId, repo, number]),
-  derive: (read, { repo, number, ...mate }) =>
-    draftAtWork({ repository: repo, number }, mateTurnsAtWork(read, mate)),
+  keyOf: ({ orgId, appId, mateProjectId, number }) =>
+    JSON.stringify([orgId, appId, mateProjectId, number]),
+  derive: (read, { number, ...mate }) => draftAtWork({ number }, mateTurnsAtWork(read, mate)),
   equals: sameValue,
 };
 
@@ -142,8 +140,8 @@ export interface WorkKey {
   readonly appId: string;
   /** The Mate whose changes they are: its Zerops project. */
   readonly mateProjectId: string;
-  /** The changes asked for, by repository and number. */
-  readonly changes: ReadonlyArray<{ readonly repo: string; readonly number: number }>;
+  /** The changes asked for, by number. */
+  readonly changes: ReadonlyArray<number>;
   /** The reader: their Zerops user id, and the organization as they see it. */
   readonly userId: string | undefined;
   readonly viewer: ZeropsOrganization | undefined;
@@ -179,14 +177,7 @@ export interface WorkReading {
 export const workReading: Projection<WorkKey, WorkReading | undefined> = {
   name: "workReading",
   keyOf: ({ orgId, appId, mateProjectId, changes, userId, viewer }) =>
-    JSON.stringify([
-      orgId,
-      appId,
-      mateProjectId,
-      changes.map(({ repo, number }) => [repo, number]),
-      userId,
-      viewer,
-    ]),
+    JSON.stringify([orgId, appId, mateProjectId, changes, userId, viewer]),
   derive: (read, key) => {
     const { orgId, appId, mateProjectId } = key;
     if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return undefined;
@@ -203,7 +194,7 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
             nextRelease: nextRelease.derive(read, { orgId, appId }),
             releasesEnded: () => releasesEnded.derive(read, { orgId, appId, viewer: key.viewer }),
           }).map((change) =>
-            draftAtWork({ repository: change.repo, number: change.number }, turns)
+            draftAtWork({ number: change.number }, turns)
               ? { ...change, atWork: true as const }
               : change,
           );
@@ -261,8 +252,8 @@ export const openDrafts: Projection<
     const people = zeropsPeople(read, key.orgId);
     const userId = zeropsViewerId(read, key.orgId);
     return open.map(({ repo, number, mateProjectId }): DraftStanding => {
-      const work = rows.find(({ change }) => change?.repo === repo && change.number === number);
-      const step = workStep(work ?? { change: { repo, number } }, {
+      const work = rows.find(({ change }) => change === number);
+      const step = workStep(work ?? { change: number }, {
         mateName: mateRow.derive(read, { orgId: key.orgId, projectId: mateProjectId }).name,
         userId,
         person: (id) => people.get(id)?.called,
@@ -379,11 +370,10 @@ export const mateCards: Projection<MateCardsKey, MateCardsRead> = {
   equals: sameValue,
 };
 
-/** A Draft, by its application, repository and number. */
+/** A Draft, by its application and its number there. */
 export interface DraftKey {
   readonly orgId: string;
   readonly appId: string;
-  readonly repo: string;
   readonly number: number;
 }
 
@@ -411,14 +401,13 @@ export interface DraftMark {
  */
 export const draftMark: Projection<DraftKey, DraftMark | undefined> = {
   name: "draftMark",
-  keyOf: ({ orgId, appId, repo, number }) => JSON.stringify([orgId, appId, repo, number]),
-  derive: (read, { orgId, appId, repo, number }) => {
+  keyOf: ({ orgId, appId, number }) => JSON.stringify([orgId, appId, number]),
+  derive: (read, { orgId, appId, number }) => {
     if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return undefined;
     const app = read.fact("hqApp", appId);
     // Its Mate's reading is none until navigation lists the application's changes.
     if (app.kind !== "known" || app.value.changes === undefined) return undefined;
-    const same = (change: { readonly repo: string; readonly number: number }) =>
-      change.repo === repo && change.number === number;
+    const same = (change: { readonly number: number }) => change.number === number;
     const listed =
       app.value.changes.find(same) ??
       hqAppDetail.derive(read, { orgId, appId }).changes?.find(same);
@@ -427,12 +416,12 @@ export const draftMark: Projection<DraftKey, DraftMark | undefined> = {
       orgId,
       appId,
       mateProjectId: listed.mateProjectId,
-      changes: [{ repo, number }],
+      changes: [number],
       userId: zeropsViewerId(read, orgId),
       // The organization as the reader sees it names a live Draft's release, which no mark says.
       viewer: undefined,
     });
-    return reading === undefined ? undefined : draftMarkOf(reading, { repo, number });
+    return reading === undefined ? undefined : draftMarkOf(reading, number);
   },
   equals: sameValue,
   demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],
@@ -458,10 +447,10 @@ export const draftMarks: Projection<
     const app = read.fact("hqApp", appId);
     if (app.kind !== "known" || app.value.changes === undefined) return marks;
     // One reading per Mate, of all its changes the application lists.
-    const byMate = new Map<string, Array<{ readonly repo: string; readonly number: number }>>();
-    for (const { repo, number, mateProjectId } of app.value.changes) {
+    const byMate = new Map<string, Array<number>>();
+    for (const { number, mateProjectId } of app.value.changes) {
       const changes = byMate.get(mateProjectId) ?? [];
-      changes.push({ repo, number });
+      changes.push(number);
       byMate.set(mateProjectId, changes);
     }
     const userId = zeropsViewerId(read, orgId);
@@ -477,7 +466,7 @@ export const draftMarks: Projection<
       if (reading === undefined) continue;
       for (const change of changes) {
         const mark = draftMarkOf(reading, change);
-        if (mark !== undefined) marks[changeWorkKey(change.repo, change.number)] = mark;
+        if (mark !== undefined) marks[changeWorkKey(change)] = mark;
       }
     }
     return marks;
@@ -554,7 +543,7 @@ export const mateWorkMarks: Projection<string, Readonly<Record<string, MateWorkM
       if (appId == null || work == null) continue;
       const change = workReference(work.key).change;
       const card =
-        change === null ? undefined : draftMark.derive(read, { orgId, appId, ...change });
+        change === null ? undefined : draftMark.derive(read, { orgId, appId, number: change });
       if (card !== undefined) {
         marks[projectId] = { failed: card.tone === "failed" };
         continue;
@@ -563,9 +552,7 @@ export const mateWorkMarks: Projection<string, Readonly<Record<string, MateWorkM
       const told =
         change === null || app?.kind !== "known"
           ? undefined
-          : app.value.changes?.find(
-              ({ repo, number }) => repo === change.repo && number === change.number,
-            );
+          : app.value.changes?.find(({ number }) => number === change);
       const step = workStep(
         {
           ...work,
@@ -601,15 +588,13 @@ export const noticeQuote: Projection<NoticeKey, string> = {
     JSON.stringify([
       orgId,
       about.appId,
-      about.repo,
       about.number,
       "conflict" in about ? "conflict" : about.failed,
       "buildId" in about ? about.buildId : null,
     ]),
   derive: (read, { orgId, about }) => {
-    const { appId, repo, number } = about;
-    const named = (change: { readonly repo: string; readonly number: number }) =>
-      change.repo === repo && change.number === number;
+    const { appId, number } = about;
+    const named = (change: { readonly number: number }) => change.number === number;
     const app = read.members(hqAppsScope(orgId)).ids.includes(appId)
       ? read.fact("hqApp", appId)
       : undefined;

@@ -355,18 +355,12 @@ function decodeGitPushResult(
   };
 }
 
-/**
- * The change a push lands through: `repo` is its repository's name in HQ, or
- * `org/name` from main's zcp, and the flow names a repository by its last part.
- */
+/** The change a push lands through, by its number in the application. */
 function decodePullRequest(
   record: Record<string, unknown> | undefined,
 ): ZeropsOperationPullRequest | undefined {
   const number = readNumber(record?.number);
-  const repository = readString(record?.repo)
-    ?.split("/")
-    .findLast((part) => part.length > 0);
-  return number === undefined || repository === undefined ? undefined : { repository, number };
+  return number === undefined ? undefined : { number };
 }
 
 const GIT_PUSH_PHASE: Readonly<Record<GitPushOutcome, ZeropsOperationPhase>> = {

@@ -280,15 +280,15 @@ function NoticeLines({
 }
 
 function useNoticeChange(about: Extract<MateMessageItem, { kind: "notice" }>["about"]) {
-  const { appId, repo, number } = about;
+  const { appId, number } = about;
   const listed = useAtomValue(shownHqAppChangesAtom, (apps) =>
-    apps[appId]?.find((change) => change.repo === repo && change.number === number),
+    apps[appId]?.find((change) => change.number === number),
   );
   const { changes } = useHqAppDetail("conflict" in about ? appId : null);
-  const current = changes?.find((change) => change.repo === repo && change.number === number);
+  const current = changes?.find((change) => change.number === number);
   // The shared app stream has all visible open changes and bounded settled history.
   const older = useLinkedChange(
-    changes !== undefined && current === undefined ? { appId, repo, number } : null,
+    changes !== undefined && current === undefined ? { appId, number } : null,
   );
   return current ?? (older.kind === "read" ? older.pull : listed);
 }

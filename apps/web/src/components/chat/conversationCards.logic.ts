@@ -8,20 +8,15 @@ import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 const CHANGE_ANCHOR = "change:";
 
 /** A change's work card, as its turn's answer or result row holds it (`OutcomeModel.cards`). */
-export function changeAnchor(repository: string, number: number): string {
-  return `${CHANGE_ANCHOR}${repository}#${String(number)}`;
+export function changeAnchor(number: number): string {
+  return `${CHANGE_ANCHOR}#${String(number)}`;
 }
 
 /** The change a work card's anchor names (`changeAnchor`); `null` for any other card's. */
-export function changeOfAnchor(
-  anchor: string,
-): { readonly repo: string; readonly number: number } | null {
-  if (!anchor.startsWith(CHANGE_ANCHOR)) return null;
-  const hash = anchor.lastIndexOf("#");
-  const number = Number(anchor.slice(hash + 1));
-  return hash <= CHANGE_ANCHOR.length || !Number.isInteger(number)
-    ? null
-    : { repo: anchor.slice(CHANGE_ANCHOR.length, hash), number };
+export function changeOfAnchor(anchor: string): { readonly number: number } | null {
+  if (!anchor.startsWith(`${CHANGE_ANCHOR}#`)) return null;
+  const number = Number(anchor.slice(CHANGE_ANCHOR.length + 1));
+  return Number.isInteger(number) ? { number } : null;
 }
 
 /** A task's card in the conversation: its chapter, or the board ask that heads it here. */
@@ -49,14 +44,10 @@ export function rowCardAnchors(row: MessagesTimelineRow): ReadonlyArray<string> 
       return [row.requestId];
     case "message":
       // A turn's answer draws the work cards its run left under its words (`AnswerWork`).
-      return (row.report?.cards ?? []).map((change) =>
-        changeAnchor(change.repository, change.number),
-      );
+      return (row.report?.cards ?? []).map((change) => changeAnchor(change.number));
     case "outcome":
       // A run that said nothing: its result row draws them.
-      return (row.outcome.cards ?? []).map((change) =>
-        changeAnchor(change.repository, change.number),
-      );
+      return (row.outcome.cards ?? []).map((change) => changeAnchor(change.number));
     case "start-request":
       return [row.ask.requestId];
     case "task-ask":

@@ -2596,7 +2596,6 @@ const CHAT_MARKDOWN_COMPONENTS = {
           data-markdown-copy={href}
           number={drafted.number}
           onClick={(press) => open(press.currentTarget)}
-          repo={drafted.repository}
         />
       );
     }

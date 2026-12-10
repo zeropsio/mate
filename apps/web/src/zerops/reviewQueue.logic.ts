@@ -31,13 +31,13 @@ export interface ReviewQueue {
 }
 
 /** One key per change, within its application. */
-export function queuedKey(target: Pick<QueuedTarget, "repository" | "number">): string {
-  return `${target.repository}#${String(target.number)}`;
+export function queuedKey(target: Pick<QueuedTarget, "number">): string {
+  return `#${String(target.number)}`;
 }
 
 /**
  * The changes in the order they are reviewed: a change before every change built on it
- * (its declared base, in the same repository), otherwise the oldest first. Bases outside the queue
+ * (its declared base), otherwise the oldest first. Bases outside the queue
  * hold nothing; a cycle, which HQ never sends, falls back to the oldest.
  */
 export function reviewQueueOrder(
@@ -46,11 +46,7 @@ export function reviewQueueOrder(
     readonly baseNumber?: number | undefined;
   }>,
 ): ReadonlyArray<QueuedTarget> {
-  const oldest = [...changes].sort(
-    (left, right) =>
-      left.target.repository.localeCompare(right.target.repository) ||
-      left.target.number - right.target.number,
-  );
+  const oldest = [...changes].sort((left, right) => left.target.number - right.target.number);
   const queued = new Set(oldest.map((entry) => queuedKey(entry.target)));
   const placed = new Set<string>();
   const order: Array<QueuedTarget> = [];

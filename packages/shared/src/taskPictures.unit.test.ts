@@ -13,7 +13,7 @@ it("SH31: A brief's pictures are exactly its markdown images whose target is a t
     "The header is off:",
     `![Picture 1](${path(FIRST)})`,
     `See also ![Picture 2](${path(SECOND)}) next to it.`,
-    `![shot](/api/apps/${APP}/changes/code/4/attachments/${FIRST})`,
+    `![shot](/api/apps/${APP}/changes/4/attachments/${FIRST})`,
     `![Upper](/api/apps/${APP.toUpperCase()}/tasks/attachments/${FIRST.toUpperCase()})`,
     `[Picture 1](${path(FIRST)})`,
   ].join("\n");
@@ -32,7 +32,7 @@ it("SH31: A brief's pictures are exactly its markdown images whose target is a t
       kind: "words",
       text: [
         " next to it.",
-        `![shot](/api/apps/${APP}/changes/code/4/attachments/${FIRST})`,
+        `![shot](/api/apps/${APP}/changes/4/attachments/${FIRST})`,
         `![Upper](/api/apps/${APP.toUpperCase()}/tasks/attachments/${FIRST.toUpperCase()})`,
         `[Picture 1](${path(FIRST)})`,
       ].join("\n"),

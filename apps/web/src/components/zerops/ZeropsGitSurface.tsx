@@ -105,7 +105,6 @@ export function ZeropsGitSurface({
         {
           kind: "change",
           groupId,
-          repository: block.hqRepository,
           number: block.pullRequestNumber,
         },
         { from },
@@ -116,10 +115,7 @@ export function ZeropsGitSurface({
   const onOpenPull = useCallback(
     (pull: FlowPullRequest, from: HTMLElement) => {
       if (groupId === undefined) return;
-      openReview(
-        { kind: "change", groupId, repository: pull.repository, number: pull.number },
-        { from },
-      );
+      openReview({ kind: "change", groupId, number: pull.number }, { from });
     },
     [groupId, openReview],
   );

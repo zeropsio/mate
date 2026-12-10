@@ -17,7 +17,7 @@
         "bound": "the application's Board at its revision",
         "decision": "d_bead8d50f48f350a0c4370d34deabc32"
       },
-      "GET /api/apps/:appId/changes/:repo/:number/metadata": {
+      "GET /api/apps/:appId/changes/:number/metadata": {
         "count": 1,
         "per": "open change",
         "need": "packages/client-runtime/src/data/adapters:AD142",

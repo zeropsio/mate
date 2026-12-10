@@ -136,8 +136,8 @@ it("RP3: Unknown and malformed saved tabs are discarded while every readable tab
       revealLine: 3,
       revealRequestId: 1,
     },
-    { id: "change:g:app:1", kind: "change", groupId: "g", repository: "app", number: 1 },
-    { id: "draft:g:app:2", kind: "draft", groupId: "g", repository: "app", number: 2 },
+    { id: "change:g:1", kind: "change", groupId: "g", number: 1 },
+    { id: "draft:g:2", kind: "draft", groupId: "g", number: 2 },
     { id: "task:g:t", kind: "task", groupId: "g", taskId: "t" },
   ] satisfies RightPanelSurface[];
   const panel = openWithPanel({
@@ -145,8 +145,8 @@ it("RP3: Unknown and malformed saved tabs are discarded while every readable tab
       { id: "future", kind: "future" },
       zerops,
       { id: "service:app", kind: "browser", service: "app", url: "https://app.example" },
-      { id: "change:g:app:3", kind: "change", groupId: "g", repository: "app" },
-      { id: "change:g:app:4", kind: "change", groupId: "g", repository: "app", number: 5 },
+      { id: "change:g:3", kind: "change", groupId: "g" },
+      { id: "change:g:4", kind: "change", groupId: "g", number: 5 },
       ...surfaces,
     ],
     activeSurfaceId: "git",

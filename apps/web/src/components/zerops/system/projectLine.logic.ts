@@ -122,8 +122,8 @@ export interface ProjectLineInput {
   readonly changes: ReadonlyArray<CardChange>;
   /** Its changes are read: before that no bead and no count is said. */
   readonly changesKnown: boolean;
-  /** The changes that wait for the viewer's review, by `lineChangeKey`. */
-  readonly waiting: ReadonlySet<string>;
+  /** The changes that wait for the viewer's review, by number. */
+  readonly waiting: ReadonlySet<number>;
   readonly release: {
     /** The next release as the page offers it (`nextReleaseView`); `none` where it offers none. */
     readonly view: NextReleaseView;
@@ -139,19 +139,18 @@ export interface ProjectLineInput {
   readonly work?: ReadonlyArray<LineWork> | undefined;
 }
 
-/** A change by its repository and number. */
-export const lineChangeKey = (pull: Pick<FlowPullRequest, "repository" | "number">) =>
-  `${pull.repository}#${String(pull.number)}`;
+/** A change by its number in the application. */
+export const lineChangeKey = (pull: Pick<FlowPullRequest, "number">) => `#${String(pull.number)}`;
 
 /**
  * A change's mark, on the line and on its row under it: the ring of one that waits on the person
- * (`waiting`, by `lineChangeKey`), the dashed outline of a Draft, or the ring of a stuck change.
+ * (`waiting`, by number), the dashed outline of a Draft, or the ring of a stuck change.
  */
 export function lineMarkOf(
   change: Pick<CardChange, "pull" | "tone" | "standing">,
-  waiting: ReadonlySet<string>,
+  waiting: ReadonlySet<number>,
 ): LineBead["mark"] {
-  if (waiting.has(lineChangeKey(change.pull))) return "waits";
+  if (waiting.has(change.pull.number)) return "waits";
   if (change.standing?.draft === true) return "work";
   return change.tone === "attention" || change.tone === "failed" ? "stuck" : undefined;
 }
@@ -216,8 +215,7 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
     carried === undefined
       ? []
       : input.changes.filter(
-          (change) =>
-            !change.open && carried.has(changeWorkKey(change.pull.repository, change.pull.number)),
+          (change) => !change.open && carried.has(changeWorkKey(change.pull.number)),
         );
   const markOf = (change: CardChange) => lineMarkOf(change, input.waiting);
   const rank = (mark: LineBead["mark"]) => (mark === "waits" ? 2 : mark === "stuck" ? 1 : 0);

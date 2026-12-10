@@ -5,7 +5,7 @@ import { draftAddress, handedDraftAddresses } from "./draftAddress.ts";
 
 const host = "apppool-9abc-4001.prg1.zerops.app";
 const url = `https://${host}/contact?from=chat#email`;
-const change = { appId: "sprig", repo: "web", number: 8 } as const;
+const change = { appId: "sprig", number: 8 } as const;
 const handovers = handedDraftAddresses([
   {
     toolName: "zerops_workflow",
@@ -26,7 +26,7 @@ const address: AppAddress = {
   url: `https://${host}`,
   kind: "draft",
   place: "draft",
-  change: { repo: "web", number: 8 },
+  change: { number: 8 },
   state: "live",
   answers: "serves",
   open: true,
@@ -61,7 +61,7 @@ it("ZV442: A live application link keeps its page, query and fragment while usin
 
 // witness: packages/client-runtime/src/zerops/draftAddress.ts | .sort((left, right) => left.number - right.number) → .sort((left, right) => right.number - left.number)
 it("ZV443: A freed Draft link goes to the first recorded acceptance of that handover after its address is reassigned.", () => {
-  const reassigned = { ...address, change: { repo: "web", number: 9 } };
+  const reassigned = { ...address, change: { number: 9 } };
   const expected = { kind: "accepted", change, version: 2 };
   expect(draftAddress({ ...input, addresses: [] })).toEqual(expected);
   expect(draftAddress({ ...input, addresses: [reassigned] })).toEqual(expected);

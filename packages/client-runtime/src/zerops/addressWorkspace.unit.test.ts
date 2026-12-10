@@ -58,7 +58,7 @@ it("ZV425: A Mate's main's preview route does not create a workspace address.", 
 
 // witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | versionKey: siteVersion(site, deployments.get(site.service)), → versionKey: site.kind === "draft" ? undefined : siteVersion(site, deployments.get(site.service)),
 it("ZV453: A classic dev address on an open Draft's branch takes that Draft's identity while a pool Draft keeps its own address.", () => {
-  const change = { repo: service, number: 8 };
+  const change = 8;
   const title = "Add a guestbook";
   const { value: lease } = pooledDraftRead;
   const pooledUrl = lease.devServers![0]!.url!;
@@ -72,13 +72,13 @@ it("ZV453: A classic dev address on an open Draft's branch takes that Draft's id
         url,
         routePort: port,
         change,
-        version: { role: "draft", title, number: change.number },
+        version: { role: "draft", title, number: change },
       },
       {
         kind: "draft",
         service: lease.alias,
         url: pooledUrl,
-        change: { repo: service, number: 9 },
+        change: 9,
         version: { role: "draft", title: "Add a help page", number: 9 },
       },
     ],
@@ -89,8 +89,14 @@ it("ZV453: A classic dev address on an open Draft's branch takes that Draft's id
     answers: "serves",
   });
   expect(pooled?.line).toContain("temporary");
-  expect(address).toMatchObject({ kind: "draft", place: "draft", host, url, change });
+  expect(address).toMatchObject({
+    kind: "draft",
+    place: "draft",
+    host,
+    url,
+    change: { number: change },
+  });
   expect(address?.tab).toContain("#8");
-  expect(address?.versionKey).toBe(JSON.stringify([service, change.number, undefined]));
+  expect(address?.versionKey).toBe(JSON.stringify([change, undefined]));
   expect(address?.line.slice(1)).toEqual([title, "#8", "temporary"]);
 });

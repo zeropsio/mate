@@ -68,11 +68,10 @@ export function CommitRow({
   item,
   changes,
   appId,
-  repo,
   hrefOf,
   navigate,
   onOpenChange,
-}: Pick<GitRepoPageProps, "appId" | "repo" | "hrefOf" | "navigate" | "onOpenChange"> & {
+}: Pick<GitRepoPageProps, "appId" | "hrefOf" | "navigate" | "onOpenChange"> & {
   readonly item: GitLogItem;
   readonly changes: ReadonlyArray<PickerChange>;
 }) {
@@ -91,7 +90,7 @@ export function CommitRow({
             <InlineButton
               render={
                 <a
-                  href={`${appBasePath()}/change/${encodeURIComponent(appId)}/${encodeURIComponent(repo)}/${change.number}`}
+                  href={`${appBasePath()}/change/${encodeURIComponent(appId)}/${change.number}`}
                   onClick={(event) => {
                     if (onOpenChange === undefined || !plainClick(event)) return;
                     event.preventDefault();

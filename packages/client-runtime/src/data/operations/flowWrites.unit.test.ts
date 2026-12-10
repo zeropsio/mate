@@ -544,9 +544,8 @@ const exercisePress = (press: Press) =>
         : { result: "result" in example ? example.result : example.body }),
     });
     yield* operations.submit(intent);
-    const { appId, repo, number } = intent.link;
-    const path =
-      "/api/apps/" + appId + "/changes/" + repo + "/" + String(number) + "/" + example.path;
+    const { appId, number } = intent.link;
+    const path = "/api/apps/" + appId + "/changes/" + String(number) + "/" + example.path;
     expect(seen).toEqual(
       ["press-1", "press-1", "press-2"].map((id) => ({
         path,

@@ -16,7 +16,6 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { newMateRecipeChange } from "@t3tools/client-runtime/zerops/newMateDoor";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { useAtomValue } from "@effect/atom-react";
 import { creationHandoff, hqOperationOf } from "@t3tools/client-runtime/data";
 import { useNavigate } from "@tanstack/react-router";
@@ -300,7 +299,6 @@ function SetUpYourselfForm({
               openReview({
                 kind: "change",
                 groupId,
-                repository: RECIPE_REPO,
                 number: change.number,
               });
             }
@@ -452,9 +450,7 @@ function PutLiveSheetContainer({
   const body =
     seeCode === undefined
       ? undefined
-      : detail.changes?.find(
-          ({ repo, number }) => repo === seeCode.repository && number === seeCode.number,
-        )?.body;
+      : detail.changes?.find(({ number }) => number === seeCode.number)?.body;
   const creates = useMemo(
     () => (recipe.tier === undefined ? undefined : putLiveServices(recipe.tier.yaml)),
     [recipe.tier],
@@ -587,7 +583,6 @@ function PutLiveSheetContainer({
               openReview({
                 kind: "change",
                 groupId: ask.groupId,
-                repository: seeCode.repository,
                 number: seeCode.number,
               });
             }

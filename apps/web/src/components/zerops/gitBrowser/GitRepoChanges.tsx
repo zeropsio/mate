@@ -65,7 +65,6 @@ export function GitRepoChanges({
                 change={change}
                 title={changeWorkTitle(change.pull)}
                 project={project}
-                repo={repo}
                 onOpen={
                   onOpenChange === undefined ? undefined : () => onOpenChange(change.pull.number)
                 }

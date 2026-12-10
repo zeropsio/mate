@@ -1,6 +1,5 @@
 import {
   bareChangeNumbers,
-  changeOfNumber,
   changesByNumber,
   type ChangesByNumber,
 } from "@t3tools/client-runtime/zerops";
@@ -39,14 +38,10 @@ export const changeActionOf = (label: string): ChangeVerb | undefined =>
 export function turnChangeTarget(
   groupId: string,
   changes: ChangeNumbers,
-  change: { readonly repository: string; readonly number: number },
+  change: { readonly number: number },
   verb: ChangeVerb,
 ): ChangeTarget | undefined {
-  return changeReviewTarget(
-    groupId,
-    changes.get(String(change.number))?.get(change.repository),
-    verb,
-  );
+  return changeReviewTarget(groupId, changes.get(String(change.number)), verb);
 }
 
 export interface ChangeNumberPart {
@@ -54,7 +49,7 @@ export interface ChangeNumberPart {
   readonly target?: ChangeTarget;
 }
 
-/** The known, unambiguous change numbers in prose; all other words stay as written. */
+/** The known change numbers in prose; all other words stay as written. */
 export function resolveChangeNumbers(
   text: string,
   groupId: string,
@@ -63,7 +58,7 @@ export function resolveChangeNumbers(
   const parts: ChangeNumberPart[] = [];
   let cursor = 0;
   for (const { number, start, end } of bareChangeNumbers(text)) {
-    const target = changeReviewTarget(groupId, changeOfNumber(changes, number));
+    const target = changeReviewTarget(groupId, changes.get(number));
     if (target === undefined) continue;
     if (start > cursor) parts.push({ text: text.slice(cursor, start) });
     parts.push({ text: text.slice(start, end), target });

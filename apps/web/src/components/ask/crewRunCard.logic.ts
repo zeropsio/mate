@@ -124,7 +124,7 @@ export type CrewRunPressAction =
   | { readonly kind: "finish" }
   | {
       readonly kind: "changes";
-      readonly draft: { readonly repo: string; readonly number: number };
+      readonly draft: { readonly number: number };
     };
 
 /** The card's one press. */
@@ -490,7 +490,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
               ? press(
                   CREW_RUN_PRESS.changes,
                   CREW_RUN_PRESS.changesLine,
-                  { kind: "changes", draft: { repo: on.draft.repo, number: on.draft.number } },
+                  { kind: "changes", draft: { number: on.draft.number } },
                   "secondary",
                 )
               : null;

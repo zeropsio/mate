@@ -1741,7 +1741,7 @@ const DRAFT: MateDraftChange = {
   head: HEAD,
   branch: "first-page",
 };
-const OPEN = { repo: "app", number: 3, branch: "first-page", head: HEAD, title: "First page" };
+const OPEN = { number: 3, branch: "first-page", head: HEAD, title: "First page" };
 
 const poolTree = (read: Partial<PoolTreeRead> = {}): PoolTreeRead => ({
   kind: "pool",
@@ -1758,21 +1758,19 @@ const poolTree = (read: Partial<PoolTreeRead> = {}): PoolTreeRead => ({
 it("CD105: A run works in an open Draft of its Mate as HQ's link state has it, a builder's tree goes to it only when nothing is lost, and the finished head goes in only as a fast-forward", () => {
   const key = { number: 3 };
   const start = (
-    draft: { readonly repo?: string; readonly number: number } | undefined,
+    draft: { readonly number: number } | undefined,
     changes: ReadonlyArray<MateDraftChange> | null,
   ) => decideDraft("start", { draft, changes });
   expect([
     start(undefined, null),
     start(key, [DRAFT]),
-    start({ ...key, repo: "api" }, [DRAFT]),
+    start({ number: 4 }, [DRAFT]),
     start(key, [{ ...DRAFT, state: "merged" }]),
     start(key, [{ ...DRAFT, head: null }]),
-    start(key, [DRAFT, { ...DRAFT, repo: "api" }]),
     start(key, null),
   ]).toEqual([
     { kind: "no-draft" },
     { kind: "start", draft: OPEN },
-    { kind: "not-open" },
     { kind: "not-open" },
     { kind: "not-open" },
     { kind: "not-open" },
@@ -2073,7 +2071,7 @@ const finishedInDraft = () => {
       _tag: "start",
       ...OPTIONS,
       from: { conversationId: "mate-thread" },
-      draft: { repo: "app", number: 3 },
+      draft: { number: 3 },
     },
     door: { refusal: null },
     changes: [DRAFT],
@@ -2190,7 +2188,7 @@ it("CD121: In a Draft two builders' pool trees share, a landing goes to the Draf
   w.apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
   w.tell({
     _tag: "Press",
-    press: { _tag: "start", ...OPTIONS, draft: { repo: "app", number: 3 } },
+    press: { _tag: "start", ...OPTIONS, draft: { number: 3 } },
     door: { refusal: null },
     changes: [DRAFT],
   });
@@ -2228,7 +2226,7 @@ const landingHandedBack = () => {
   w.apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
   w.tell({
     _tag: "Press",
-    press: { _tag: "start", ...OPTIONS, draft: { repo: "app", number: 3 } },
+    press: { _tag: "start", ...OPTIONS, draft: { number: 3 } },
     door: { refusal: null },
     changes: [DRAFT],
   });
@@ -2438,7 +2436,7 @@ it("CD130: A landing made with no run on reaches the Draft before the next run i
   const startInDraft = () =>
     w.tell({
       _tag: "Press",
-      press: { _tag: "start", ...OPTIONS, draft: { repo: "app", number: 3 } },
+      press: { _tag: "start", ...OPTIONS, draft: { number: 3 } },
       door: { refusal: null },
       changes: [DRAFT],
     });
@@ -2490,7 +2488,7 @@ it("CD124: A piece added while no run is on that depends on work landed on anoth
   const startInDraft = (head: string) => {
     w.tell({
       _tag: "Press",
-      press: { _tag: "start", ...OPTIONS, draft: { repo: "app", number: 3 } },
+      press: { _tag: "start", ...OPTIONS, draft: { number: 3 } },
       door: { refusal: null },
       changes: [{ ...DRAFT, head }],
     });
@@ -2530,7 +2528,7 @@ it("CD124: A piece added while no run is on that depends on work landed on anoth
   expect([w.turns("frontend"), waits()]).toEqual([["task"], []]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 20; → export const CREW_STATE_VERSION = 1;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 21; → export const CREW_STATE_VERSION = 1;
 it.effect(
   "CD106: A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start",
   () =>
@@ -2569,7 +2567,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 20; → export const CREW_STATE_VERSION = 4;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 21; → export const CREW_STATE_VERSION = 4;
 it.effect(
   "CD120: A crew whose snapshot was written before a run's report named its run and its card refolds that snapshot from its events, so a report still waiting to reach the Mate's conversation names both; breaks: the report waiting at an update arrives without them, and the card's line never finds how its run ended",
   () =>
@@ -2830,7 +2828,7 @@ it("CD113: A run Start recorded in a Draft stands at once on the crew, named by 
   expect(startingNow()).toEqual({
     run: w.state.starting!.run.id,
     ask: "card",
-    draft: { repo: "app", number: 3 },
+    draft: { number: 3 },
     waiting: 2,
   });
   w.settle("crew.tree.start", "apppool-1", { kind: "fast-forwarded" });
@@ -3069,7 +3067,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 20; → export const CREW_STATE_VERSION = 3;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 21; → export const CREW_STATE_VERSION = 3;
 it.effect(
   "CD119: A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing",
   () =>
@@ -3196,7 +3194,7 @@ it("CD143: In a Draft two builders' pool trees share, a piece reported done is m
   w.apply(home(poolWriter("backend"), poolWriter("frontend", "apppool-2")));
   w.tell({
     _tag: "Press",
-    press: { _tag: "start", ...OPTIONS, draft: { repo: "app", number: 3 } },
+    press: { _tag: "start", ...OPTIONS, draft: { number: 3 } },
     door: { refusal: null },
     changes: [DRAFT],
   });
@@ -3275,7 +3273,7 @@ it("CD146: Once the Mate's copy stands at the head a landing brought the Draft a
   w.apply(home(lead(), poolWriter("backend"), poolWriter("frontend", "apppool-2")));
   w.tell({
     _tag: "Press",
-    press: { _tag: "start", ...OPTIONS, draft: { repo: "app", number: 3 } },
+    press: { _tag: "start", ...OPTIONS, draft: { number: 3 } },
     door: { refusal: null },
     changes: [DRAFT],
   });

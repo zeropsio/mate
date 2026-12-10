@@ -207,7 +207,7 @@ const pr = (number: number) => ({
 /** HQ's Work on a task that went live with `since`, as the task's own record carries it. */
 const liveWith = (number: number, since: string) => ({
   work: {
-    key: `c:shop:${String(number)}`,
+    key: `c:${String(number)}`,
     title: "Work title",
     state: "live" as const,
     stands: { stage: true, release: null, reason: null, liveIn: since, since },
@@ -618,7 +618,7 @@ const WISHLIST = task({
   taker: { kind: "person", userId: ME, mateProjectId: "p-quill" },
   takenAt: ago(DAY),
   startedAt: ago(DAY),
-  changes: [{ repo: "shop", number: 47 }],
+  changes: [47],
 });
 /** Tasks people put on the Board itself (New task): who put them, and no conversation behind. */
 const putOnBoard = (putBy: string, title: string) => ({
@@ -2763,7 +2763,7 @@ const SESSIONS: ReadonlyArray<readonly [string, TaskSession]> = [
       linkedStanding: "making",
       workedMs: 1_200_000,
       spentUsd: 1.37,
-      change: { repo: "web", number: 3 },
+      change: 3,
     },
   ],
   [
@@ -2774,7 +2774,7 @@ const SESSIONS: ReadonlyArray<readonly [string, TaskSession]> = [
       linkedStanding: "checked",
       workedMs: 1_200_000,
       spentUsd: 1.37,
-      change: { repo: "web", number: 3 },
+      change: 3,
       pullRequest: { ...PR, state: "open", checks: "passing" },
     },
   ],
@@ -2816,7 +2816,7 @@ const SESSIONS: ReadonlyArray<readonly [string, TaskSession]> = [
       status: "closed",
       workedMs: 900_000,
       spentUsd: 0.66,
-      change: { repo: "web", number: 1 },
+      change: 1,
     },
   ],
   ["Failed", { ...AT, status: "failed", workedMs: 3_600_000, spentUsd: 0.004 }],

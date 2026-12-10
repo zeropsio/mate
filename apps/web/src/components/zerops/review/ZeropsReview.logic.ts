@@ -292,7 +292,7 @@ export interface ReleaseChangeRow {
   /** The change's Work title, or the commit's subject without GitHub's squash `(#n)`. */
   readonly title: string;
   /** The change it landed as, whose review the row opens; none for a commit nobody reviewed. */
-  readonly change: { readonly repository: string; readonly number: number } | undefined;
+  readonly change: { readonly number: number } | undefined;
   /** A commit nobody reviewed: its own page in the Git browser is what the row opens. */
   readonly commit?: { readonly repository: string; readonly sha: string } | undefined;
   readonly mateProjectId: string | undefined;
@@ -307,8 +307,7 @@ export function releaseOfferRows(work: AppWorkRead): ReadonlyArray<ReleaseChange
   return appWorkRows(work, carries).map((row) => ({
     key: row.key,
     title: row.title,
-    change:
-      row.change === null ? undefined : { repository: row.change.repo, number: row.change.number },
+    change: row.change === null ? undefined : { number: row.change },
     mateProjectId: row.mate ?? undefined,
     mergedAt: row.updatedAt,
     stage: workStageMark(row),
@@ -342,7 +341,7 @@ export function releaseChangeRows(input: {
           change === null
             ? changeTitle(commit.subject)
             : (input.titles?.get(entry) ?? change.title),
-        change: change === null ? undefined : { repository, number: change.number },
+        change: change === null ? undefined : { number: change.number },
         ...(change === null ? { commit: { repository, sha: commit.sha } } : {}),
         mateProjectId: change?.mateProjectId,
         mergedAt: change === null ? undefined : commit.at,

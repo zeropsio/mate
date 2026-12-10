@@ -34,7 +34,7 @@ export function TimelineProviders({
   readonly shared: TimelineRowSharedState;
   readonly helpers: TimelineHelpersReading;
   readonly earlier: EarlierTurns | null;
-  readonly changesLeft: ReadonlySet<string>;
+  readonly changesLeft: ReadonlySet<number>;
   readonly children: ReactNode;
 }) {
   return (

@@ -179,15 +179,15 @@ export const TimelineNoticesCtx = createContext<ReadonlyMap<string, Conversation
  */
 export const TimelineCrewEndsCtx = createContext<ReadonlyMap<string, CrewRunEndReceipt>>(new Map());
 /**
- * The changes the conversation's runs left, as `repo#number` in the order they were first left
+ * The changes the conversation's runs left, by number in the order they were first left
  * (`changesLeftIn`): a crew-run card that names no Draft builds in the conversation's own
  * (`crewRunDraftOf`).
  */
-export const TimelineChangesLeftCtx = createContext<ReadonlySet<string>>(new Set());
+export const TimelineChangesLeftCtx = createContext<ReadonlySet<number>>(new Set());
 
-export function useChangesLeft(entries: ReadonlyArray<ZeropsTimelineEntry>): ReadonlySet<string> {
-  const key = useMemo(() => [...changesLeftIn(entries)].join("\n"), [entries]);
-  return useMemo(() => new Set(key === "" ? [] : key.split("\n")), [key]);
+export function useChangesLeft(entries: ReadonlyArray<ZeropsTimelineEntry>): ReadonlySet<number> {
+  const key = useMemo(() => [...changesLeftIn(entries)].join(","), [entries]);
+  return useMemo(() => new Set(key === "" ? [] : key.split(",").map(Number)), [key]);
 }
 export const TimelineRowActivityCtx = createContext<TimelineRowActivityState>(null!);
 /** What runs now, for the Mate at work: its own context, so a pipeline stepping on re-renders that row alone. */

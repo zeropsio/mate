@@ -134,9 +134,7 @@ export function ChangeWorkCard({
   );
   if (folded) return drawn;
   return (
-    <SightedCard
-      cardId={changeCardId({ groupId: link.appId, repository: link.repo, number: link.number })}
-    >
+    <SightedCard cardId={changeCardId({ groupId: link.appId, number: link.number })}>
       {drawn}
     </SightedCard>
   );
@@ -153,7 +151,6 @@ function targetOf(change: ChangeOfRow): ChangeTarget {
   return {
     kind: "change",
     groupId: change.link.appId,
-    repository: change.link.repo,
     number: change.link.number,
     builtMs: change.work.builtMs,
   };
@@ -221,7 +218,7 @@ function useChangePresses({
     askMate(mateProjectId, "", {
       send: false,
       threadId: timeline?.threadRef?.threadId,
-      about: { kind: "change", repo: link.repo, number: link.number },
+      about: { kind: "change", number: link.number },
       failedCheck,
     });
   const hold = "hold" in card.process ? card.process.hold : undefined;
@@ -246,7 +243,7 @@ function useChangePresses({
       case "what-changed":
         return openReview(target, { openFold: "what-changed" });
       case "reconnect-github":
-        return void navigate(githubConnectLocation(link.appId, link.repo));
+        return void navigate(githubConnectLocation(link.appId, change.repository));
       default:
         return openReview(target);
     }
@@ -281,18 +278,14 @@ function ChatChangeCard({
     readonly askedSince: string | undefined;
   }>();
   // While its side panel is open it stays open where it stands, on the picked ground.
-  const picked = useReviewShowsChange({
-    groupId: change.link.appId,
-    repository: change.link.repo,
-    number: change.link.number,
-  });
+  const picked = useReviewShowsChange({ groupId: change.link.appId, number: change.link.number });
   const minimised =
     !picked &&
     (own !== undefined && own.askedSince === askedSince ? own.minimised : askedSince !== undefined);
   const onMinimised = (next: boolean) => setOwn({ minimised: next, askedSince });
   // HQ asks the reader for its next step: the stop it stands at wears their mark.
-  const { appId, repo, number } = change.link;
-  const waits = useProjection(changeWaitsOnYou, { appId, repo, number }, NOT_WAITING);
+  const { appId, number } = change.link;
+  const waits = useProjection(changeWaitsOnYou, { appId, number }, NOT_WAITING);
   const props = { card, change, mateProjectId, reader, minimised, onMinimised, waits, picked };
   // Folded, it reads no review of the change unless its row carries the reader's press.
   return !session || (minimised && !waits) ? (
@@ -319,12 +312,12 @@ interface ChatCardProps {
  */
 function useChangeCardFacts(change: ChangeOfRow): ChangeCardFacts {
   const { link } = change;
-  const app = useProjectName(link.appId) ?? link.repo;
+  const app = useProjectName(link.appId) ?? change.repository;
   const production = change.work.production;
   const orgId = useAccountOrgId();
   const checkUsualMs = useProjection(
     previewCheckUsual,
-    orgId === null ? null : { orgId, appId: link.appId, repo: link.repo },
+    orgId === null ? null : { orgId, appId: link.appId, repo: change.repository },
     NOT_TIMED,
   );
   return useMemo(
@@ -370,7 +363,6 @@ function SettledChatChangeCard({
         openReview({
           kind: "change",
           groupId: change.link.appId,
-          repository: change.link.repo,
           number,
         })
       }
@@ -408,9 +400,7 @@ function PressingChatChangeCard({
       number={link.number}
       onLatest={jumpToLatest}
       onClose={mayDrop ? () => openReview(target, { confirmDrop: true }) : undefined}
-      onCopyLink={() =>
-        copyToClipboard(changeUrl(hqAddress, link.appId, link.repo, link.number), undefined)
-      }
+      onCopyLink={() => copyToClipboard(changeUrl(hqAddress, link.appId, link.number), undefined)}
       onMinimised={onMinimised}
       onOpen={() => openReview(target)}
       onPress={onAct}
@@ -422,7 +412,6 @@ function PressingChatChangeCard({
         openReview({
           kind: "change",
           groupId: change.link.appId,
-          repository: change.link.repo,
           number,
         })
       }

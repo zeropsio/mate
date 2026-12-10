@@ -133,7 +133,7 @@ export function MateBrowser({
   const version = target === undefined ? undefined : versionOf(versions, target);
   const change =
     target?.change !== undefined && target.mate !== undefined && groupId !== undefined
-      ? { groupId, repository: target.change.repo, number: target.change.number }
+      ? { groupId, number: target.change.number }
       : undefined;
   // What changed opens beside the site where the browser has a desktop's width for both.
   const changedOffered = change !== undefined && browserWidth >= DEVICE_WIDTHS.desktop;
@@ -388,7 +388,7 @@ function AddressMenu({
 function draftOf(address: AppAddress, groupId: string | undefined) {
   return address.kind !== "draft" || address.change === undefined || groupId === undefined
     ? undefined
-    : { groupId, repo: address.change.repo, number: address.change.number };
+    : { groupId, number: address.change.number };
 }
 
 function DraftName({ change }: { readonly change: NonNullable<ReturnType<typeof draftOf>> }) {

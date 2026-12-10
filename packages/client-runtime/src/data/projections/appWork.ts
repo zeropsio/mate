@@ -113,8 +113,8 @@ export function mergedWorkPlace(
 export type WorkOf = (key: string) => WorkStanding | undefined;
 
 function taskWorks(workOf: WorkOf, { change, changes }: TaskChanges) {
-  return [...(change === null ? [] : [change]), ...(changes ?? [])].map(({ repo, number }) =>
-    workOf(changeWorkKey(repo, number)),
+  return [...(change === null ? [] : [change.number]), ...(changes ?? [])].map((number) =>
+    workOf(changeWorkKey(number)),
   );
 }
 
@@ -193,7 +193,7 @@ export const namedWork: Projection<
   derive: (read, { orgId, appId, keys }) => {
     const detail = hqAppDetail.derive(read, { orgId, appId });
     const listed = new Map(
-      (detail.changes ?? []).map((change) => [changeWorkKey(change.repo, change.number), change]),
+      (detail.changes ?? []).map((change) => [changeWorkKey(change.number), change]),
     );
     const works = new Map<string, NamedWork>();
     const unlisted: Array<string> = [];
@@ -205,7 +205,7 @@ export const namedWork: Projection<
       }
       const change = workReference(key).change;
       if (change === null || detail.read !== "read") continue;
-      const link: ChangeLink = { appId, repo: change.repo, number: change.number };
+      const link: ChangeLink = { appId, number: change };
       const owner = changeReadOwner({ link });
       unlisted.push(owner);
       const metadata = hqChangeMetadata.derive(read, { orgId, owner });

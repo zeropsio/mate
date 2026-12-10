@@ -214,10 +214,7 @@ function useOpenChange(
       repo === undefined
         ? undefined
         : (change: HistoryChange, from: HTMLElement) => {
-            openReview(
-              { kind: "change", groupId, repository: repo, number: change.number },
-              { from },
-            );
+            openReview({ kind: "change", groupId, number: change.number }, { from });
           },
     [groupId, openReview, repo],
   );
@@ -230,7 +227,7 @@ function useOpenCarriedChange(
   const openReview = useOpenReview();
   return useCallback(
     (repository, change, from) => {
-      openReview({ kind: "change", groupId, repository, number: change.number }, { from });
+      openReview({ kind: "change", groupId, number: change.number }, { from });
     },
     [groupId, openReview],
   );
@@ -751,10 +748,7 @@ function usePlaceWork({
         key={`${pull.repository}#${String(pull.number)}`}
         line={words === undefined ? undefined : changeRowLine(mateName, words)}
         onOpen={(from) => {
-          openReview(
-            { kind: "change", groupId, repository: pull.repository, number: pull.number },
-            { from },
-          );
+          openReview({ kind: "change", groupId, number: pull.number }, { from });
         }}
         open={open}
         pull={pull}

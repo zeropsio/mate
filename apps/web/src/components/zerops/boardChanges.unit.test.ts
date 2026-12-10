@@ -62,12 +62,7 @@ const read = (changes: ReadonlyArray<HqChange> | undefined, userId = "dana") =>
     workAsks: new Map(
       changes?.flatMap((change) =>
         change.asks === true
-          ? [
-              [
-                changeWorkKey(change.repo, change.number),
-                { kind: "review", since: change.updatedAt },
-              ],
-            ]
+          ? [[changeWorkKey(change.number), { kind: "review", since: change.updatedAt }]]
           : [],
       ),
     ),
@@ -87,7 +82,7 @@ function stageLines(
   const changes = source.map((change) => ({
     ...change,
     work: {
-      key: changeWorkKey(change.repo, change.number),
+      key: changeWorkKey(change.number),
       title: "Work title",
       state: "merged" as const,
       stands: {
@@ -101,8 +96,8 @@ function stageLines(
   }));
   // Which build runs or failed is said only by each change's `app-work` row.
   const workRows: WorkRows = new Map(
-    source.map(({ repo, number }) => [
-      changeWorkKey(repo, number),
+    source.map(({ number }) => [
+      changeWorkKey(number),
       {
         busy: environments !== undefined && (number === 31 || number === 32) ? ["stage"] : [],
         failed: environments !== undefined && number === 34 ? ["stage"] : [],
@@ -140,12 +135,12 @@ it("MN320: The Board gives a queued or building Stage deploy to its merged chang
   const { lines: unread } = stageLines(undefined);
   const { lines: read, stages, items } = stageLines(boardStageEvidence.environments);
   expect([...unread.keys()]).toEqual([...read.keys()]);
-  const building = stages.get("web#32")?.word ?? "";
+  const building = stages.get("#32")?.word ?? "";
   expect(unread.get(32)?.said).not.toContain(building);
-  const queued = stages.get("web#31");
+  const queued = stages.get("#31");
   expect(queued?.kind).toBe("waiting");
   expect(read.get(31)?.said).toContain(queued?.word);
-  expect(items.find((item) => item.key === "web#32")).toMatchObject({
+  expect(items.find((item) => item.key === "#32")).toMatchObject({
     kind: "change",
     task: { id: boardStageEvidence.stageTask.id },
     stage: { kind: "building", build: { kind: "building" } },
@@ -156,17 +151,17 @@ it("MN320: The Board gives a queued or building Stage deploy to its merged chang
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (status === undefined) continue; → if (status === undefined || status.kind === "arrived") continue;
 it("MN321: The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway", () => {
   const { lines, stages } = stageLines(boardStageEvidence.environments);
-  const live = stages.get("web#33");
+  const live = stages.get("#33");
   expect(live?.build?.kind).toBe("live");
   expect(lines.get(33)?.said).toContain(live?.word);
-  expect(stageLines(boardStageEvidence.environments, false).stages.has("web#33")).toBe(false);
-  expect(stageLines(undefined).stages.get("web#33")?.kind).toBe("arrived");
+  expect(stageLines(boardStageEvidence.environments, false).stages.has("#33")).toBe(false);
+  expect(stageLines(undefined).stages.get("#33")?.kind).toBe("arrived");
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |             ? capitalized(workWordWithoutTurn(status.word)) →             ? null
 it("MN322: The Board marks a failed Stage deploy on its own merged change with its reported reason", () => {
   const { lines, stages } = stageLines(boardStageEvidence.environments);
-  const failure = stages.get("web#34")?.build;
+  const failure = stages.get("#34")?.build;
   expect(failure?.kind).toBe("failed");
   if (failure?.kind !== "failed") throw new Error("Missing failed Stage job");
   expect(lines.get(34)?.word?.text).toContain(failure.reason);
@@ -179,7 +174,7 @@ it("MN322: The Board marks a failed Stage deploy on its own merged change with i
  */
 function failedOnStage() {
   const change = boardStageEvidence.changes.find(({ number }) => number === 34)!;
-  const key = changeWorkKey(change.repo, change.number);
+  const key = changeWorkKey(change.number);
   const ask = { kind: "fix", since: change.updatedAt } as const;
   const merged: HqChange = {
     ...change,
@@ -207,7 +202,7 @@ function failedOnStage() {
     now,
     boardStagesOf([merged], {}, workRows),
   );
-  const item = lanes.flatMap(({ items }) => items).find(({ key: row }) => row === "web#34");
+  const item = lanes.flatMap(({ items }) => items).find(({ key: row }) => row === "#34");
   if (item?.kind !== "change") throw new Error("Missing merged change #34");
   return item;
 }
@@ -378,12 +373,12 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
   });
   const board = boardOf(
     [
-      { ...task, work: checked("c:web:24") },
+      { ...task, work: checked("c:24") },
       {
         ...task,
-        id: "other-repo",
-        change: { repo: "docs", number: 24 },
-        work: checked("c:docs:24"),
+        id: "other-change",
+        change: { repo: "docs", number: 26 },
+        work: checked("c:26"),
       },
       {
         ...task,
@@ -409,7 +404,7 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
       changes: read(literals.readers.author),
       lanes: [
         ["progress", ["question"], 0],
-        ["review", ["#25", "#24 layout-task", "other-repo"], 0],
+        ["review", ["#25", "#24 layout-task", "other-change"], 0],
         ["stopped", ["#20"], 0],
       ],
     },
@@ -418,7 +413,7 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
       changes: read(literals.readers.conflictAuthor, "sam"),
       lanes: [
         ["progress", ["question"], 0],
-        ["review", ["#25", "#24 layout-task", "other-repo"], 0],
+        ["review", ["#25", "#24 layout-task", "other-change"], 0],
         ["stopped", ["#20"], 0],
       ],
     },
@@ -427,7 +422,7 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
       changes: read(undefined),
       lanes: [
         ["progress", ["question"], 0],
-        ["review", ["layout-task", "other-repo"], 0],
+        ["review", ["layout-task", "other-change"], 0],
       ],
     },
   ];
@@ -437,7 +432,7 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
       lanes,
     );
   }
-  expect(board.lanes.review.map((row) => row.id)).toEqual(["layout-task", "other-repo"]);
+  expect(board.lanes.review.map((row) => row.id)).toEqual(["layout-task", "other-change"]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const all = [...changes, ...tasksInLane]; → const all = [...tasksInLane, ...changes];
@@ -452,13 +447,13 @@ it("MN337: Drafts lead the progress lane and accepted changes lead the review la
   const board = boardOf([task], 0, {});
   const { lanes } = boardLanes({ state: "known", board }, sections, new Set());
   expect(lanes.find(({ id }) => id === "progress")?.items.map(({ key }) => key)).toEqual([
-    "web#27",
+    "#27",
     task.id,
   ]);
   expect(lanes.find(({ id }) => id === "review")?.items.map(({ key }) => key)).toEqual([
-    "web#25",
-    "web#24",
-    "web#23",
+    "#25",
+    "#24",
+    "#23",
   ]);
 });
 
@@ -510,7 +505,7 @@ it("MN299: The Board's open lanes hold only the open changes HQ's Work lists, so
           : {
               ...change,
               work: {
-                key: `c:${change.repository}:${change.number}`,
+                key: `c:${change.number}`,
                 title: "Work title",
                 state: change.number === 30 ? "merged" : "live",
                 stands: {
@@ -524,7 +519,7 @@ it("MN299: The Board's open lanes hold only the open changes HQ's Work lists, so
             },
       ),
       // HQ's Work lists the holder alone: the Draft it holds moves with it.
-      listed: new Set([`c:${change.repo}:${String(change.number)}`]),
+      listed: new Set([`c:${String(change.number)}`]),
       reader: { userId: "dana", person: () => undefined, clock: (at) => at },
     });
   const board = { state: "known", board: boardOf([], 0, {}) } as const;
@@ -538,9 +533,9 @@ it("MN299: The Board's open lanes hold only the open changes HQ's Work lists, so
       ({ id, items }) => [id, items.map(({ key }) => key)],
     ),
   ).toEqual([
-    ["review", [`${change.repo}#${String(change.number)}`]],
-    ["merged", [`${change.repo}#30`]],
-    ["live", [`${change.repo}#31`]],
+    ["review", [`#${String(change.number)}`]],
+    ["merged", ["#30"]],
+    ["live", ["#31"]],
   ]);
 });
 
@@ -610,7 +605,7 @@ it("MN550: A change on Production with no release attribution is listed under Li
   const live = (number: number, since: string | null) => ({
     ...flowChange({ ...change, number, mergedAt, state: "merged" as const }, "https://hq.example"),
     work: {
-      key: `c:${change.repo}:${String(number)}`,
+      key: `c:${String(number)}`,
       title: "Work title",
       state: "live" as const,
       stands: { stage: true, release: null, reason: null, liveIn: "v0.1.30", since },
@@ -626,10 +621,8 @@ it("MN550: A change on Production with no release attribution is listed under Li
     boardLanes(board, sections, new Set(), Date.parse(mergedAt), undefined, livePick(versions, tag))
       .lanes.filter(({ id }) => id === "live")
       .map(({ items, note }) => ({ keys: items.map(({ key }) => key), note }));
-  expect(liveLane(null)).toEqual([
-    { keys: [`${change.repo}#37`, `${change.repo}#12`], note: undefined },
-  ]);
-  expect(liveLane("v0.1.29")).toEqual([{ keys: [`${change.repo}#12`], note: undefined }]);
+  expect(liveLane(null)).toEqual([{ keys: ["#37", "#12"], note: undefined }]);
+  expect(liveLane("v0.1.29")).toEqual([{ keys: ["#12"], note: undefined }]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | : [item.row.liveSince, ...(item.row.changeKeys ?? []).map((key) => since.get(key))]; → : [...(item.row.changeKeys ?? []).map((key) => since.get(key))];
@@ -642,7 +635,7 @@ it("MN551: A live task whose change the Board does not list goes with the versio
     endedAt: mergedAt,
     change: { repo: "shop", number },
     work: {
-      key: `c:shop:${String(number)}`,
+      key: `c:${String(number)}`,
       title: "Work title",
       state: "live",
       stands: { stage: true, release: null, reason: null, liveIn: "v0.4.2", since },
@@ -674,7 +667,7 @@ it("MN552: Each version Live offers counts the rows Live holds once it is picked
   const live = (number: number, since: string | null) => ({
     ...flowChange({ ...change, number, mergedAt, state: "merged" as const }, "https://hq.example"),
     work: {
-      key: `c:${change.repo}:${String(number)}`,
+      key: `c:${String(number)}`,
       title: "Work title",
       state: "live" as const,
       stands: { stage: true, release: null, reason: null, liveIn: "v0.1.31", since },
@@ -719,7 +712,7 @@ it("MN530: Where two changes on one Board share a number, each row names its rep
     changes: [merged("app", 5), merged("docs", 5), merged("app", 7)].map((pull) => ({
       ...pull,
       work: {
-        key: `c:${pull.repository}:${pull.number}`,
+        key: `c:${pull.number}`,
         title: "Work title",
         state: "merged",
         stands: { stage: true, release: "pending", reason: null, liveIn: null, since: null },
@@ -939,10 +932,7 @@ it("MN570: Where every row of a lane that waits on the reader waits for the one 
     const sections = overviewSections({
       changes: changes.map((change) => flowChange(withWork(change), "https://hq.example")),
       workAsks: new Map(
-        asks.map(([number, kind]) => [
-          changeWorkKey(accepted.repo, number),
-          { kind, since: accepted.updatedAt },
-        ]),
+        asks.map(([number, kind]) => [changeWorkKey(number), { kind, since: accepted.updatedAt }]),
       ),
       mateOf: () => ({ name: "Mate", mine: true }),
       reader: { userId: "dana", person: () => undefined, clock: (at) => at },
@@ -987,7 +977,7 @@ it("MN570: Where every row of a lane that waits on the reader waits for the one 
 function atWorkDrafts() {
   const ask = { kind: "accept", since: "2026-01-15T08:15:00.000Z" } as const;
   const drafts = [literals.drafts[1], { ...literals.drafts[2], mateProjectId: "wren" }];
-  const keys = drafts.map((change) => changeWorkKey(change.repo, change.number));
+  const keys = drafts.map((change) => changeWorkKey(change.number));
   // Its card's mark while Wren works on it (`draftMarks`).
   const marks = {
     [keys[0]!]: {
@@ -1014,7 +1004,7 @@ function atWorkDrafts() {
     mayMarkDone: () => false,
     openWork: drafts.map((change) => ({
       task: null,
-      change: { repo: change.repo, number: change.number },
+      change: change.number,
       title: change.title,
       state: "making" as const,
       ask,

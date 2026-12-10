@@ -18,8 +18,8 @@ export const hqChangeCommitsFamily: FamilySpec<"hqChangeCommits"> = {
     path: ({ ownerId }) => {
       const request = changeReadRequest(ownerId);
       if (request === null) throw new Error("Invalid change identity.");
-      const { appId, repo, number } = request.link;
-      return `/api/apps/${encodeURIComponent(appId)}/changes/${encodeURIComponent(repo)}/${number}/commits`;
+      const { appId, number } = request.link;
+      return `/api/apps/${encodeURIComponent(appId)}/changes/${number}/commits`;
     },
     freshMs: null,
     decode: (raw) => Option.getOrNull(decode(raw)),

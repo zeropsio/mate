@@ -4,7 +4,7 @@
  * work starts. Each task delivers to a change of its own, while the working copy on each dev
  * service is one local branch (zcp's `mate/<project id>`): a new task starts from `main` as HQ's
  * git holds it, and a follow-up on an earlier task from that task's change branch — in the working
- * copy of the change's own repository (its `origin` names it; numbers are per repository), every
+ * copy of the change's own repository (its `origin` names it), every
  * other working copy from `main` — so no task's work carries another's.
  *
  * On each working copy: its work kept first — uncommitted work stashed (`mate: kept before task
@@ -155,7 +155,7 @@ export const make = Effect.gen(function* () {
       if (branch === "") return yield* Effect.fail("detached");
       yield* fetched(MAIN);
       // A change's branch lives in its own repository's git: a working copy of another starts
-      // from `main` (a branch of the same number there is another change's).
+      // from `main` (a branch of the same name there is no part of the change).
       const origin = yield* vcs.run({
         operation: "ZeropsWorkingCopy.hold",
         command: "git",

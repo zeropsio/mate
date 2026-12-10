@@ -276,7 +276,7 @@ export function navigationStandingLiteral(
     hasHead: true,
     updatedAt: since,
     work: {
-      key: `c:web:${number}`,
+      key: `c:${number}`,
       title,
       state:
         lifecycle === "dropped"
@@ -530,7 +530,7 @@ const sitesPreviewRun = {
   repo: sitesChange.repo,
   part: "webstage",
   host: "webc7",
-  change: { repo: sitesChange.repo, number: sitesChange.number },
+  change: sitesChange.number,
   role: "changed",
   commit: sitesChange.acceptedVersion.head,
   address: "https://webc7-1df2-3000.prg1.zerops.app",

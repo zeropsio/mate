@@ -128,8 +128,8 @@ export interface ZeropsOperationStep {
 }
 
 /** A change in HQ: its repository's name in the application, and its number. */
+/** The change an operation handed the person, by its number in the application. */
 export interface ZeropsOperationPullRequest {
-  readonly repository: string;
   readonly number: number;
 }
 
@@ -345,7 +345,7 @@ export interface ChangeRefusal {
   readonly class?: string | undefined;
   readonly apiCode?: string | undefined;
   readonly error: string;
-  readonly work?: { readonly appId: string; readonly repo: string; readonly number: number };
+  readonly work?: { readonly appId: string; readonly number: number };
 }
 
 export interface ZeropsOperation {
@@ -418,8 +418,7 @@ export interface ZeropsOperation {
   readonly standIn?: { readonly for: string };
   /**
    * `deploy` with the git-push strategy only: the change the push lands through
-   * in HQ — the change a run's result follows — by its repository's name and its
-   * number.
+   * in HQ — the change a run's result follows — by its number.
    */
   readonly pullRequest?: ZeropsOperationPullRequest;
   readonly resultStatus?: string;

@@ -186,7 +186,7 @@ const draftRow = (number: number, title: string, stop: 1 | 2): MateBarRow => ({
   stop,
   number,
   waits: true,
-  open: { kind: "change", repo: "plant-shop", number },
+  open: { kind: "change", number },
 });
 const SORT_ROW = draftRow(11, "Sort the plant list by price", 1);
 const TIPS_ROW = draftRow(9, "Show care tips on each plant", 2);
@@ -587,7 +587,7 @@ const WREN_WHOLE: MateBar = {
       stop: 2,
       number: 3,
       waits: false,
-      open: { kind: "change", repo: "tea-house", number: 3 },
+      open: { kind: "change", number: 3 },
     },
   ],
   crew: crewsOf([

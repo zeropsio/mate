@@ -5827,7 +5827,6 @@ function ConversationView(props: ChatViewProps) {
                   <ZeropsChangeDetailPage
                     groupId={activeRightPanelSurface.groupId}
                     number={activeRightPanelSurface.number}
-                    repository={activeRightPanelSurface.repository}
                   />
                 );
               case "task":

@@ -45,7 +45,8 @@ export type BoardAsk = BoardAskBase &
   (
     | {
         readonly kind: "change";
-        readonly change: { readonly repo: string; readonly number: number };
+        /** The change's number in the application. */
+        readonly change: number;
         readonly mateProjectId: string | undefined;
         readonly ask: HqWorkAsk;
       }
@@ -127,9 +128,7 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
       if (fact.kind !== "known") continue;
       const app = fact.value;
       const appName = app.name ?? "Unknown";
-      const changes = new Map(
-        app.changes?.map((change) => [changeWorkKey(change.repo, change.number), change]),
-      );
+      const changes = new Map(app.changes?.map((change) => [changeWorkKey(change.number), change]));
       const asks = app.asks ?? {};
       // Its Work rows only while the open application's surfaces hold them: a released scope's
       // kept rows go stale; navigation's current Work names the rest.

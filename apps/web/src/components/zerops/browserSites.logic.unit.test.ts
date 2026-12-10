@@ -32,9 +32,9 @@ function addressVersionLine(version: AddressVersion) {
       : [];
   const sites: AppAddressesInput["mates"][number]["sites"] =
     version.role === "draft"
-      ? [{ ...address, kind: "draft", version, change: { repo: "web", number: 8 } }]
+      ? [{ ...address, kind: "draft", version, change: 8 }]
       : version.role === "preview"
-        ? [{ ...address, kind: "preview", change: { repo: "web", number: 8 }, has: version.has }]
+        ? [{ ...address, kind: "preview", change: 8, has: version.has }]
         : version.role === "main"
           ? [{ ...address, kind: "main" }]
           : [];

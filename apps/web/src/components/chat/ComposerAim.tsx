@@ -46,9 +46,7 @@ function AimChip({ draft, appId, onClear }: ComposerAimProps & { readonly draft:
   const orgId = useAccountOrgId();
   const mark = useProjection(
     draftMark,
-    orgId === null || appId === undefined
-      ? null
-      : { orgId, appId, repo: draft.repository, number: draft.number },
+    orgId === null || appId === undefined ? null : { orgId, appId, number: draft.number },
     NO_MARK,
   );
   return (

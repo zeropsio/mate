@@ -225,7 +225,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           projectId,
           stand: {
             state: row.state,
-            number: row.change?.number,
+            number: row.change ?? undefined,
             ...(failedOf(mark, row, told) ? { failed: true } : {}),
           },
           card: { title: row.title, conversations: row.conversations },
@@ -237,7 +237,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         projectId,
         stand: {
           state,
-          number: workReference(key).change?.number,
+          number: workReference(key).change ?? undefined,
           ...(failedOf(mark, work, told) ? { failed: true } : {}),
         },
       };
@@ -249,15 +249,11 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       for (const [sourceKey, ask] of Object.entries(app.asks ?? {})) {
         const change = workReference(sourceKey).change;
         const mark =
-          change === null ? undefined : draftMark.derive(read, { orgId, appId, ...change });
+          change === null ? undefined : draftMark.derive(read, { orgId, appId, number: change });
         // A Draft its Mate is at work on asks nobody yet: its card holds its Accept until it stops.
         if (mark?.atWork === true) continue;
         const told =
-          change === null
-            ? undefined
-            : app.changes?.find(
-                (each) => each.repo === change.repo && each.number === change.number,
-              );
+          change === null ? undefined : app.changes?.find((each) => each.number === change);
         items.push({
           kind: "work",
           appId,
@@ -294,7 +290,6 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
 /** One change of one application, as the reader sees it. */
 export interface ReaderChangeKey {
   readonly appId: string;
-  readonly repo: string;
   readonly number: number;
 }
 
@@ -304,10 +299,10 @@ export interface ReaderChangeKey {
  */
 export const changeWaitsOnViewer: Projection<ReaderChangeKey, boolean> = {
   name: "changeWaitsOnYou",
-  keyOf: ({ appId, repo, number }) => `${appId}/${repo}#${String(number)}`,
-  derive: (read, { appId, repo, number }) => {
+  keyOf: ({ appId, number }) => `${appId}#${String(number)}`,
+  derive: (read, { appId, number }) => {
     const app = read.fact("hqApp", appId);
-    return app.kind === "known" && app.value.asks?.[changeWorkKey(repo, number)] !== undefined;
+    return app.kind === "known" && app.value.asks?.[changeWorkKey(number)] !== undefined;
   },
   equals: (left, right) => left === right,
 };

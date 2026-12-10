@@ -135,13 +135,10 @@ export function useCrewValue(
  * same crew: a Draft's card reads it and is not drawn again on every frame of the crew's run.
  */
 const crewOfDraftAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.family((draft: string) =>
+  Atom.family((number: number) =>
     Atom.make((get): ProcessCrew | undefined => {
       const { snapshot } = get(crewValueAtom(environmentId)(""));
-      const at = draft.lastIndexOf("#");
-      return snapshot === null
-        ? undefined
-        : crewOfDraft(snapshot, { repo: draft.slice(0, at), number: Number(draft.slice(at + 1)) });
+      return snapshot === null ? undefined : crewOfDraft(snapshot, { number });
     }).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:crew-of-draft")),
   ),
 );
@@ -152,12 +149,10 @@ const NO_CREW_OF_DRAFT_ATOM = Atom.make<ProcessCrew | undefined>(undefined).pipe
 /** The crew whose run worked in a Draft; `undefined` for a Draft the Mate built alone. */
 export function useCrewOfDraft(
   environmentId: EnvironmentId | null,
-  draft: { readonly repo: string; readonly number: number },
+  draft: { readonly number: number },
 ): ProcessCrew | undefined {
   return useAtomValue(
-    environmentId === null
-      ? NO_CREW_OF_DRAFT_ATOM
-      : crewOfDraftAtom(environmentId)(`${draft.repo}#${String(draft.number)}`),
+    environmentId === null ? NO_CREW_OF_DRAFT_ATOM : crewOfDraftAtom(environmentId)(draft.number),
   );
 }
 
