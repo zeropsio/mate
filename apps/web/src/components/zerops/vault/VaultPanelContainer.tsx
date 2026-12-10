@@ -37,17 +37,10 @@ import { useAccountDataOptional, useDetailDemand } from "~/zerops/ZeropsAccountD
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
-import {
-  VaultPanelBody,
-  type VaultPanelBodyProps,
-  type VaultPending,
-  type VaultWriteOutcome,
-} from "./VaultPanel";
+import { VaultPanelBody, type VaultPanelBodyProps, type VaultWriteOutcome } from "./VaultPanel";
 import { vaultOutcome } from "./vaultOutcome.logic";
 import { restartInTurn } from "./readerRestarts";
 
-const NO_PENDING: ReadonlyMap<string, VaultPending> = new Map();
-const NO_RESTARTS: ReadonlySet<string> = new Set();
 const UNREAD = Atom.make(NOT_READ_VAULT);
 
 /** Which Zerops project a vault is, with the organization that lists it. */
@@ -265,8 +258,6 @@ export function ProjectVaultPanel({
       onRetry={onRetry}
       onWrite={onWrite}
       restartsOf={restartsOf}
-      pending={NO_PENDING}
-      restarting={NO_RESTARTS}
       view={shown}
       who={who}
       {...(renderDeployConfig === undefined ? {} : { renderDeployConfig })}
