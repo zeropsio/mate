@@ -1013,7 +1013,6 @@ export const projectHomeFixtures = {
   "mates-wizzard": wizzard({ tab: "mates" }),
   "access-wizzard": wizzard({ tab: "access" }),
   "code-wizzard": wizzard({ tab: "code" }),
-  "general-wizzard": wizzard({ tab: "general" }),
 };
 
 /** Wizzard's page as each read lands: all held at once, a cold load, a slow one. */

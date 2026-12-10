@@ -17,7 +17,7 @@ import type { ReactNode } from "react";
 
 import { Button } from "../../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import { ApplicationSites, MateSites, PlaceSites } from "./SitesPopovers";
+import { MateSites, PlaceSites } from "./SitesPopovers";
 import type { MateSitesDoor, PlaceSitesDoor } from "./placeDoors.logic";
 
 type Look = "line" | "beside-verb" | "page" | "card";
@@ -130,33 +130,6 @@ export function PlaceDoors({
       {sitesDoor}
       {vaultDoor}
     </span>
-  );
-}
-
-/**
- * The whole project's Sites, in its page's header: the worded door a place's page has, opening
- * every address of the project grouped by where it runs (`ApplicationSites`). It says **All sites**: the
- * page has a Sites door on every place and every Mate, each opening only its own (the owner,
- * 2026-11-11: "now we have ten sites button which each do something diff"). The door is available
- * once the menu has drawn the project. Its Draft addresses are read when opened.
- */
-export function ProjectSitesDoor({
-  groupId,
-  name,
-}: {
-  readonly groupId: string;
-  readonly name: string;
-}) {
-  return (
-    <Door label={`All sites · ${name}`} look="page">
-      {(button) => (
-        <ApplicationSites groupId={groupId} name={name} trigger={button}>
-          <GlobeIcon aria-hidden="true" />
-          <span>All sites</span>
-          <ChevronDownIcon aria-hidden="true" className={MARK.page} />
-        </ApplicationSites>
-      )}
-    </Door>
   );
 }
 

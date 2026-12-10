@@ -14,14 +14,6 @@ import { cardChanges, type CardChange, type PlaceLine } from "../projects/projec
 /** How many recent changes the page holds for *All changes*. */
 export const CHANGES_HELD = 40;
 
-/** Main's pending work before a project has a production place. */
-export function firstReleaseWaiting({ main, production }: Pick<GroupFlow, "main" | "production">) {
-  const { releaseSummary } = main;
-  const count = releaseSummary === undefined ? main.notLive : releaseSummary.changeCount;
-  if (production.kind !== "absent" || count === 0) return undefined;
-  return { count, atLeast: releaseSummary === undefined && main.notLiveAtLeast };
-}
-
 /**
  * The page's recent changes: the open ones first, then the merged ones newest first, each by where
  * it went — "Merged · waits for production", "Live in v0.1.3".

@@ -22,6 +22,7 @@ import { applicationOperationsAtom } from "~/zerops/useEnvironmentOperation";
 import { RestartMateWarning } from "./mateActions/MateVerbConfirmation";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useMateUpgradeRecovery, type UpgradeRecovery } from "~/zerops/useMateUpgradeRecovery";
+import { mateSettingsOf } from "~/components/settingsNext/mates/mates.logic";
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 /**
  * `/zerops` — the project picker for a signed-in Zerops account: an existing
@@ -142,7 +143,6 @@ import { environmentSetupStep } from "./ZeropsEnvironmentCreation";
 import { Failure } from "../ui/failure";
 import { ZeropsProjectMenu, type ZeropsMenuEntry } from "./ZeropsProjectMenu";
 import { GitMirrorDialog } from "./GitMirrorDialog";
-import { ZeropsProjectRenameMenu } from "./ZeropsProjectRenameMenu";
 import { useEnableRoute } from "~/zerops/useEnableRoute";
 import { useMateActions } from "./mateActions/useMateActions";
 import { useMateStates } from "./mateActions/useMateStates";
@@ -1674,6 +1674,13 @@ export function ZeropsProjectsContent({
     const busy = busyKeys.has(candidate.key);
     const live = activityOfNow(activityOf(candidate));
     const select = mateOpenerOf(candidate);
+    // On its project's page the card opens the Mate's detail (Aleš 12-10): its chat is one press
+    // from there and from the menu.
+    const detail =
+      layout === "page-card" && groupId !== undefined
+        ? mateSettingsOf(menuTree.groups, groupId, candidate.project.id)
+        : null;
+    const openDetail = detail === null ? select : () => void navigate(detail);
     // Not a hover-only verb on the line: a real, always-visible button
     // at the card's trailing edge, next to where the menu sits.
     const startAction =
@@ -1737,7 +1744,7 @@ export function ZeropsProjectsContent({
           signInAsked={
             layout === "row" ? signInAsked(waiting.items, candidate.project.id) : undefined
           }
-          onOpen={layout === "page-card" ? mateCardPress(action, select) : select}
+          onOpen={layout === "page-card" ? mateCardPress(action, openDetail) : select}
           // Its card's Vault door, on its project's page: the page's one drawer, on its own values,
           // told to the Mate where it is connected.
           onVault={
@@ -1802,10 +1809,7 @@ export function ZeropsProjectsContent({
    * is optional, neither comes before the other, and each is offered where the
    * tier is available to this person (`applicationEnvironments`).
    */
-  const renderGroupMenu = (
-    entry: ProjectsFlowGroup<ZeropsCandidatePresentation>,
-    options?: { readonly page?: boolean },
-  ) => {
+  const renderGroupMenu = (entry: ProjectsFlowGroup<ZeropsCandidatePresentation>) => {
     const { group, flow } = entry;
     // Each Mate's stages, one per service and named by it: links out, so the menu's, not the
     // row's. Its Mate is named where the project has more than one with a stage.
@@ -1934,17 +1938,6 @@ export function ZeropsProjectsContent({
             },
           })),
     ];
-    // On the project's own page every other verb has its one place there: the stage it lacks,
-    // and the project's rename and deletion, stay here.
-    if (options?.page === true)
-      return (
-        <ZeropsProjectRenameMenu
-          actions={actions.filter(
-            (action) => action.id === "add-stage" || action.id === "delete-group",
-          )}
-          group={group}
-        />
-      );
     // On its card, production's rarer verbs too: the card no longer carries them (P2).
     return (
       <CardGroupMenu actions={actions} group={group} production={overview.productionVerbs(entry)} />

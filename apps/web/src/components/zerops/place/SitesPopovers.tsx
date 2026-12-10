@@ -1,7 +1,6 @@
 /**
- * The project page's Sites popovers: the whole project's (`All sites`), one place's and one Mate's.
- * Each lists the addresses `useApplicationAddresses` reads for the project, grouped by where they
- * run, each opening in a new tab and copying on its button or on `c`. They are read when opened.
+ * The project page's Sites popovers: one place's and one Mate's. Each lists the addresses
+ * `useApplicationAddresses` reads for the project where they run, each opening in a new tab and copying on its button or on `c`. They are read when opened.
  */
 import { ArrowUpRightIcon, CheckIcon, CopyIcon } from "lucide-react";
 import { useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
@@ -21,34 +20,8 @@ const COPIED_MS = 1_200;
 
 /** Which of the project's addresses a popover lists. */
 type Narrow =
-  | { readonly kind: "all" }
   | { readonly kind: "place"; readonly projectId: string }
   | { readonly kind: "mate"; readonly mateProjectId: string };
-
-/** Every address of the project, grouped by where it runs. */
-export function ApplicationSites({
-  groupId,
-  name,
-  trigger,
-  children,
-}: {
-  readonly groupId: string;
-  readonly name: string;
-  readonly trigger: ReactElement;
-  readonly children: ReactNode;
-}) {
-  return (
-    <SitesPopover
-      groupId={groupId}
-      label={`Sites of ${name}`}
-      narrow={{ kind: "all" }}
-      surface="project-sites"
-      trigger={trigger}
-    >
-      {children}
-    </SitesPopover>
-  );
-}
 
 /** One place's addresses: production, or the stage on this Zerops project. */
 export function PlaceSites({
@@ -139,18 +112,9 @@ function SitesPopover({
   );
 }
 
-/** Where an address runs, as its section says it. */
-function sectionOf(address: AppAddress): { readonly key: string; readonly title: string } {
-  if (address.mate !== undefined)
-    return { key: `mate:${address.mate.projectId}`, title: address.mate.name };
-  if (address.place === "production") return { key: "production", title: "Production" };
-  return { key: `stage:${address.projectId ?? ""}`, title: "Stage" };
-}
-
 function narrowed(addresses: ReadonlyArray<AppAddress>, narrow: Narrow) {
   return addresses.filter((address) => {
     if (!isListed(address)) return false;
-    if (narrow.kind === "all") return true;
     if (narrow.kind === "mate") return address.mate?.projectId === narrow.mateProjectId;
     return address.mate === undefined && address.projectId === narrow.projectId;
   });
@@ -183,38 +147,17 @@ function SitesList({ groupId, narrow }: { readonly groupId: string; readonly nar
         No public address yet
       </Text>
     );
-  const sections = new Map<string, { title: string; rows: AppAddress[] }>();
-  for (const address of listed) {
-    const { key, title } = sectionOf(address);
-    const section = sections.get(key) ?? { title, rows: [] };
-    section.rows.push(address);
-    sections.set(key, section);
-  }
   return (
     <div className="flex max-h-[min(70vh,32rem)] flex-col overflow-y-auto p-1">
-      {[...sections].map(([key, section]) => (
-        <section data-sites-section={key} key={key}>
-          {narrow.kind === "all" ? (
-            <div className="sticky top-0 z-1 flex items-center gap-0.5 bg-popover">
-              <Row
-                className="flex-1"
-                data-zerops-surface="sidebar-project-sites-place"
-                size="xs"
-                title={section.title}
-              />
-            </div>
-          ) : null}
-          {section.rows.map((address) => (
-            <SitesLinkRow
-              address={address}
-              done={copied === address.key}
-              key={address.key}
-              onCopy={() => {
-                copy(address);
-              }}
-            />
-          ))}
-        </section>
+      {listed.map((address) => (
+        <SitesLinkRow
+          address={address}
+          done={copied === address.key}
+          key={address.key}
+          onCopy={() => {
+            copy(address);
+          }}
+        />
       ))}
     </div>
   );

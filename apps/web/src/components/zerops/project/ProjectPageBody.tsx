@@ -1,8 +1,8 @@
 /**
- * A project's own page, in the place page's frame: the project's overview. A header (its state
- * beside its name where not calm, the Board's door with what waits there), then going live or its
- * places, its Mates (the automated ones among them, and the doors that add either) and the one
- * card of what is set up once: who has access, merging, spend, code.
+ * A project's own page, in the place page's frame: the project's overview, a signpost. Going live
+ * or its production and stage, its Mates (each card opens its detail; one *Add a Mate* for either
+ * kind) and the one card of what is set up once: who has access, merging, spend, code; last, the
+ * project's quiet verbs (rename, delete).
  * The work itself (what waits on the person, changes, the next release) is the Board's. It reads
  * the group the overview's flow reads and draws through the same slots and system components its
  * card does, so a place and a Mate say the same on both; nothing on it is said twice.
@@ -12,7 +12,6 @@ import { ZeropsMateVerb } from "../ZeropsMateCard";
 import { GlobeIcon } from "lucide-react";
 import { Fragment, useRef, useState, type ReactElement, type ReactNode } from "react";
 
-import { Badge } from "~/components/ui/badge";
 import { Card } from "~/components/ui/card";
 import { cn } from "~/lib/utils";
 
@@ -24,16 +23,11 @@ import { usePlaceLines } from "../system/usePlaceLines";
 import { comingKeyOf } from "~/zerops/projectsInventory";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
-import { PageHeader } from "../../ui/page-header";
 import { Button, InlineButton } from "../../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
 import { Skeleton } from "../../ui/skeleton";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
-import {
-  ENVIRONMENT_NOT_ADDED,
-  firstAddress,
-  PRODUCTION_OUTSIDE_MATE,
-} from "@t3tools/client-runtime/zerops";
+import { ENVIRONMENT_NOT_ADDED, firstAddress } from "@t3tools/client-runtime/zerops";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { ComingMateFace, drawn, matesOf, type FlowMateEntry } from "../projects/flowSteps";
 import {
@@ -52,17 +46,15 @@ import { AddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
-import { PlaceDoors, ProjectSitesDoor } from "../place/PlaceDoors";
+import { PlaceDoors } from "../place/PlaceDoors";
 import { placeSitesOf } from "../place/placeDoors.logic";
 import {
   automatedMatesLine,
   BROUGHT_SHOWN,
-  firstReleaseWaiting,
   linesProductionFirst,
   productionFirst,
 } from "./projectPage.logic";
 import { SetupCard } from "./SetupCard";
-import { BoardDoor } from "../projectAutomation/BoardDoor";
 import {
   ALREADY_LIVE_ELSEWHERE,
   ProductionOutside,
@@ -157,23 +149,12 @@ export interface ProjectPageAutomated {
 export function AutomatedMatesLine({
   names,
   spend,
-  onAdd,
   settings,
 }: {
   readonly names: ReadonlyArray<string>;
   readonly spend: string | null;
-  readonly onAdd?: (() => void) | undefined;
   readonly settings?: ReactElement | undefined;
 }) {
-  if (names.length === 0)
-    return (
-      <span data-zerops-surface="project-automated-line">
-        <InlineButton data-zerops-surface="add-automated-mate" onClick={onAdd}>
-          {ADD_AUTOMATED_MATE}
-        </InlineButton>{" "}
-        {AUTOMATED_MATE_GIVES}
-      </span>
-    );
   return (
     <span data-zerops-surface="project-automated-line">
       {automatedMatesLine(names)}
@@ -182,17 +163,6 @@ export function AutomatedMatesLine({
         <>
           {" "}
           <span className="whitespace-nowrap tabular-nums">· {spend}</span>
-        </>
-      )}
-      {onAdd === undefined ? null : (
-        <>
-          {" "}
-          <span className="whitespace-nowrap">
-            ·{" "}
-            <InlineButton data-zerops-surface="add-automated-mate" onClick={onAdd}>
-              Add another
-            </InlineButton>
-          </span>
         </>
       )}
       {settings === undefined ? null : (
@@ -207,21 +177,12 @@ export function AutomatedMatesLine({
   );
 }
 
-const ADD_AUTOMATED_MATE = "Add an automated Mate";
-/** What an automated Mate does, after the press that adds the first. */
-const AUTOMATED_MATE_GIVES = "to take tasks from the Board by itself";
-
 /** The side column's rows, and what their *Manage* opens: each a dialog over the page. */
 export interface ProjectPageSetup {
   /** Code, Who has access, Merging and Spend, in that order; each given its *Manage*. */
   readonly rows: (open: { readonly access: () => void; readonly merging: () => void }) => ReactNode;
   /** Who has access where: opened from People, or by a place's link to its column. */
   readonly access: ReactNode;
-  /**
-   * Its Board's Needs you count, shown at the header's
-   * *Board* says; `undefined` until the Board is read.
-   */
-  readonly boardWaiting: number | undefined;
   /** Who can merge: opened from the Merging row. */
   readonly merging: ReactNode;
 }
@@ -234,7 +195,9 @@ interface ProjectPageBodyProps<T> {
   /** The person only reads here: *Add a Mate* is not theirs to want, and is not drawn. */
   readonly addMateHidden?: boolean;
   readonly onAddMate: () => void;
-  /** Its automated Mates, where it has some or the reader may add one. */
+  /** Adds an automated Mate, where the reader may: *Add a Mate* then asks which kind. */
+  readonly onAddAutomated?: (() => void) | undefined;
+  /** Its automated Mates, where it has some. */
   readonly automated?: ProjectPageAutomated | undefined;
   readonly facts: ProjectPageFacts;
   readonly setup: ProjectPageSetup;
@@ -246,12 +209,12 @@ export function ProjectPageBody<T>({
   addMateWhy,
   addMateHidden = false,
   onAddMate,
+  onAddAutomated,
   automated,
   facts,
   setup,
 }: ProjectPageBodyProps<T>) {
-  const { group, flow } = entry;
-  const firstRelease = firstReleaseWaiting(flow);
+  const { flow } = entry;
   const placeFacts = props.cardPlaces?.(entry);
   const lines = linesProductionFirst(usePlaceLines(flow, placeFacts));
   const hash = useRouterState({ select: (state) => state.location.hash });
@@ -260,32 +223,6 @@ export function ProjectPageBody<T>({
   const navigate = useNavigate();
   return (
     <div className={PAGE} data-zerops-surface="project-page">
-      <PageHeader
-        actions={
-          // *Add a Mate* is the Mates grid's last card: one door on the page.
-          <>
-            <BoardDoor count={setup.boardWaiting} groupId={group.groupId} place="page" />
-            {/* Every address of the project, by where it runs: an address is reached through a
-                Sites door, the project's own here. */}
-            <ProjectSitesDoor groupId={group.groupId} name={group.name} />
-            {props.renderGroupMenu(entry, { page: true })}
-          </>
-        }
-        placeholder={entry.placeholder}
-        tag={
-          // Its state where it is not calm; a live project's places say theirs.
-          flow.production.kind === "absent" ? (
-            <ProjectState>
-              {firstRelease === undefined
-                ? "Not live yet"
-                : nextReleaseTitle(firstRelease.count, firstRelease.atLeast)}
-            </ProjectState>
-          ) : flow.production.kind === "outside" ? (
-            <ProjectState>{PRODUCTION_OUTSIDE_MATE}</ProjectState>
-          ) : undefined
-        }
-        title={group.name}
-      />
       <div className={PAGE_COLS}>
         <div className={PAGE_MAIN}>
           {facts.readFailures}
@@ -297,6 +234,7 @@ export function ProjectPageBody<T>({
             addMateWhy={addMateWhy}
             automated={automated}
             entry={entry}
+            onAddAutomated={onAddAutomated}
             onAddMate={onAddMate}
             props={props}
           />
@@ -592,7 +530,7 @@ function ProjectPlaces<T>({
           className={PAGE_GROUP}
           data-zerops-surface="project-places"
         >
-          <SectionHeader id="pp-places" title="Places" />
+          <SectionHeader id="pp-places" title="Production and stage" />
           <Card>
             {!facts.declared ? (
               lines.length === 0 ? (
@@ -813,6 +751,7 @@ function ProjectMates<T>({
   addMateWhy,
   addMateHidden,
   onAddMate,
+  onAddAutomated,
   automated,
 }: {
   readonly entry: ProjectsFlowGroup<T>;
@@ -821,6 +760,7 @@ function ProjectMates<T>({
   readonly addMateWhy: string | null;
   readonly addMateHidden: boolean;
   readonly onAddMate: () => void;
+  readonly onAddAutomated: (() => void) | undefined;
   readonly automated: ProjectPageAutomated | undefined;
 }) {
   const mates = matesOf(entry);
@@ -864,6 +804,7 @@ function ProjectMates<T>({
             alone={mates.length === 0}
             line={mates.length === 0 ? NO_MATES_YET : ADD_MATE_GIVES}
             onAdd={onAddMate}
+            onAddAutomated={onAddAutomated}
             why={addMateWhy}
           />
         )}
@@ -963,15 +904,6 @@ function SetupDialog({
 }
 
 /** The project's state beside its title, where it is not calm: "Not live yet" on a hollow dot. */
-function ProjectState({ children }: { readonly children: ReactNode }) {
-  return (
-    <Text className="whitespace-nowrap" variant="description" data-zerops-project-state="">
-      <Badge dot hollow tone="neutral">
-        {children}
-      </Badge>
-    </Text>
-  );
-}
 
 /**
  * A place's card: its line, then what its release brought, then what goes to it next, 4 px under
@@ -993,11 +925,6 @@ function PlaceCard({
 }
 
 /** "2 changes ready for production", "At least 3 changes ready for production". */
-function nextReleaseTitle(count: number | undefined, atLeast = false): string {
-  if (count === undefined) return "Changes ready for production";
-  const changes = `${String(count)} ${count === 1 ? "change" : "changes"}`;
-  return `${atLeast ? `At least ${changes}` : changes} ready for production`;
-}
 
 /**
  * A place whose line is not read, or whose project the grant withholds: its title, which opens it,

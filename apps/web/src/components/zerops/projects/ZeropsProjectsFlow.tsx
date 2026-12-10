@@ -178,11 +178,7 @@ export interface ZeropsProjectsFlowProps<T> {
    */
   readonly renderReleaseVerb?: ((entry: ProjectsFlowGroup<T>) => ReactNode) | undefined;
   /** The row's ··· menu: the project's quiet verbs, and its Mates' previews (`flow.mates`). */
-  readonly renderGroupMenu: (
-    entry: ProjectsFlowGroup<T>,
-    /** On the project's own page: only what has no other place there (`page`). */
-    options?: { readonly page?: boolean },
-  ) => ReactNode;
+  readonly renderGroupMenu: (entry: ProjectsFlowGroup<T>) => ReactNode;
   /** Re-probes the containers not answering. */
   readonly onRetryContainers: (items: ReadonlyArray<T>) => void;
   /** The organization's HQ, the page's quiet end (`ZeropsHqCard`). */

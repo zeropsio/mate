@@ -20,6 +20,7 @@ import { cloneElement, type ComponentProps, type ReactElement, type ReactNode } 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 
@@ -297,45 +298,73 @@ export function ComingMateCard({
  */
 export function AddMateCard({
   onAdd,
+  onAddAutomated,
   why,
   line,
   alone = false,
 }: {
   readonly onAdd: () => void;
+  /** Where the reader may add an automated Mate: the card asks which kind (Aleš 12-10, one door). */
+  readonly onAddAutomated?: (() => void) | undefined;
   readonly why: string | null;
   readonly line: string;
   readonly alone?: boolean;
 }) {
+  const card = (
+    <Button
+      className="group/add grid"
+      data-zerops-surface="add-mate"
+      disabled={why !== null}
+      onClick={onAddAutomated === undefined ? onAdd : undefined}
+      variant="bare"
+    >
+      <span className="relative grid min-w-0 grid-cols-[40px_minmax(0,1fr)] content-center gap-x-3 gap-y-1.5 rounded-card px-4 py-3.5 text-start outline-1 -outline-offset-1 outline-foreground/16 outline-dashed transition-colors duration-150 ease-out-strong group-enabled/add:group-hover/add:bg-item-hover">
+        <span
+          aria-hidden="true"
+          className="row-span-2 flex size-10 items-center justify-center self-center rounded-full bg-foreground/4 text-muted-foreground group-disabled/add:opacity-55 *:size-5"
+        >
+          <PlusIcon />
+        </span>
+        <span className="min-h-5 max-w-full truncate text-emphasis leading-5 font-medium text-foreground group-disabled/add:opacity-55">
+          Add a Mate
+        </span>
+        <span
+          className={cn(
+            "max-w-full text-body leading-4.5 text-muted-foreground",
+            // Why it stands off is read whole; its one quiet line is cut at the card's edge.
+            why === null ? "truncate" : "line-clamp-2 text-pretty",
+          )}
+        >
+          {why ?? line}
+        </span>
+      </span>
+    </Button>
+  );
   return (
     <li className={cn("grid", alone && "col-span-full")}>
-      <Button
-        className="group/add grid"
-        data-zerops-surface="add-mate"
-        disabled={why !== null}
-        onClick={onAdd}
-        variant="bare"
-      >
-        <span className="relative grid min-w-0 grid-cols-[40px_minmax(0,1fr)] content-center gap-x-3 gap-y-1.5 rounded-card px-4 py-3.5 text-start outline-1 -outline-offset-1 outline-foreground/16 outline-dashed transition-colors duration-150 ease-out-strong group-enabled/add:group-hover/add:bg-item-hover">
-          <span
-            aria-hidden="true"
-            className="row-span-2 flex size-10 items-center justify-center self-center rounded-full bg-foreground/4 text-muted-foreground group-disabled/add:opacity-55 *:size-5"
-          >
-            <PlusIcon />
-          </span>
-          <span className="min-h-5 max-w-full truncate text-emphasis leading-5 font-medium text-foreground group-disabled/add:opacity-55">
-            Add a Mate
-          </span>
-          <span
-            className={cn(
-              "max-w-full text-body leading-4.5 text-muted-foreground",
-              // Why it stands off is read whole; its one quiet line is cut at the card's edge.
-              why === null ? "truncate" : "line-clamp-2 text-pretty",
-            )}
-          >
-            {why ?? line}
-          </span>
-        </span>
-      </Button>
+      {onAddAutomated === undefined ? (
+        card
+      ) : (
+        <Menu>
+          <MenuTrigger render={card} />
+          <MenuPopup align="start" width="fit">
+            <MenuItem data-zerops-surface="add-mate-kind" onClick={onAdd}>
+              <span className="grid">
+                <span>A Mate</span>
+                <span className="text-muted-foreground">
+                  Its own workspace and preview, for you to work with
+                </span>
+              </span>
+            </MenuItem>
+            <MenuItem data-zerops-surface="add-automated-mate" onClick={onAddAutomated}>
+              <span className="grid">
+                <span>An automated Mate</span>
+                <span className="text-muted-foreground">Takes tasks from the Board by itself</span>
+              </span>
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+      )}
     </li>
   );
 }

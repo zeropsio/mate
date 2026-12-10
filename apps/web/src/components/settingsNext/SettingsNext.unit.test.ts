@@ -62,7 +62,7 @@ it("SNP4: On a Mate's settings page the pill names that Mate, not the project's 
 });
 
 // witness: apps/web/src/components/settingsNext/SettingsNext.tsx | {tab === "overview" ? ( → {tab !== "overview" ? (
-it("SNP5: The project page is the project page of before Settings: one title, the project's, with its Board press, no trail, no tab row and no way back; a part opened from it carries one press back to the project.", async () => {
+it("SNP5: The project page is a signpost with no title row: no title, no Board press, no trail, no tab row and no way back; a part opened from it carries one press back to the project.", async () => {
   const head = (container: HTMLElement) => {
     const surface = container.querySelector('[data-zerops-surface="project-settings-next"]');
     return {
@@ -76,9 +76,9 @@ it("SNP5: The project page is the project page of before Settings: one title, th
     };
   };
   expect(await drawn("overview-wizzard", head)).toEqual({
-    titles: ["Wizzard"],
+    titles: [],
     trails: 0,
-    boardLinks: 1,
+    boardLinks: 0,
     tabRows: 0,
     back: [],
   });
@@ -119,7 +119,7 @@ it("SNP6: A Mate's page stands under the project's pill with its way back to the
   });
 });
 
-/** General's page as drawn: the name it shows and its presses. */
+/** The overview's project section as drawn: the name it shows and its presses. */
 function general(page: HTMLElement) {
   const body = page.querySelector<HTMLElement>("[data-settings-general]");
   return {
@@ -129,8 +129,8 @@ function general(page: HTMLElement) {
 }
 
 // witness: apps/web/src/components/settingsNext/GeneralSection.tsx | actions.includes("rename") ? ( → !actions.includes("rename") ? (
-it("SNP7: General shows the project's name with its Rename… press and ends with Delete project….", async () => {
-  const drawnGeneral = await drawn("general-wizzard", general);
+it("SNP7: The overview ends with the project's name, its Rename… press and Delete project….", async () => {
+  const drawnGeneral = await drawn("overview-wizzard", general);
   expect(drawnGeneral).toEqual({
     named: true,
     presses: ["Rename…", "Delete project…"],
@@ -138,8 +138,8 @@ it("SNP7: General shows the project's name with its Rename… press and ends wit
 });
 
 // witness: apps/web/src/components/settingsNext/GeneralSection.tsx | to="/projects/$projectKey/delete" → to="/projects/$projectKey"
-it("SNP8: General's Delete project… opens the project's delete page.", async () => {
-  const href = await drawn("general-wizzard", (page) =>
+it("SNP8: The overview's Delete project… opens the project's delete page.", async () => {
+  const href = await drawn("overview-wizzard", (page) =>
     [...page.querySelectorAll("[data-settings-general] a")]
       .find((press) => press.textContent === "Delete project…")
       ?.getAttribute("href"),

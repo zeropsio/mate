@@ -29,7 +29,6 @@ import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { useOpenAddStage, useOpenPutLive } from "~/zerops/placeSheet";
 import { useProjectName } from "~/zerops/projectDoor";
-import { useBoardNeedsYou } from "~/zerops/useNeedsYou";
 import { unreadFlowWords, type UnreadFlowWords } from "~/zerops/hqRead.logic";
 import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";
 import { orgMateRows, projectMates } from "@t3tools/client-runtime/data/projections/mate";
@@ -155,13 +154,10 @@ function ProjectPage<T>({
   const recipeFailure = useHqAppFailure(groupId);
   // A person who only reads here is offered no Mate to add (`addMateDoor`).
   const addMateDoor = useAddMateDoor();
-  // *Add an automated Mate* stands in the Mates' heading line where the menu offers it.
+  // *Add a Mate* asks which kind where the reader may add an automated one.
   const addAutomatedMates = useAddAutomatedMates();
   const automatedOffered = addMateDoor(groupId).kind === "offered";
-  const automated = useProjectAutomated(
-    groupId,
-    automatedOffered ? () => addAutomatedMates(groupId) : undefined,
-  );
+  const automated = useProjectAutomated(groupId);
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
   // Read access asked from the page while the person reaches none of its stages and productions.
@@ -206,7 +202,6 @@ function ProjectPage<T>({
       </>
     ),
     access: <ProjectAccess groupId={groupId} />,
-    boardWaiting: useBoardNeedsYou(groupId).length,
     merging: <ProjectMerging ladder={flow?.ladder} merging={merging} open={openOnGithub} />,
   };
   return (
@@ -216,6 +211,7 @@ function ProjectPage<T>({
       automated={automated}
       entry={entry}
       facts={facts}
+      onAddAutomated={automatedOffered ? () => addAutomatedMates(groupId) : undefined}
       onAddMate={onAddMate}
       props={props}
       setup={setup}
@@ -228,32 +224,23 @@ const AUTOMATION_SETTINGS = "/settings/automation" as const;
 
 /**
  * The project's automated Mates, as its Mates' section says them: what they do, what the
- * organization's automated Mates spent this month against what they may, the press that adds one
- * (`onAdd`, where the reader may), the way to Settings › Automation for an Owner or Admin, and what
- * each spent this month. Its spend is read only while the project has one; with none and nothing
- * to add, the section says nothing of them.
+ * organization's automated Mates spent this month against what they may, the way to Settings ›
+ * Automation for an Owner or Admin, and what each spent this month. With none, the section says
+ * nothing of them; *Add a Mate* adds one.
  */
-function useProjectAutomated(
-  groupId: string,
-  onAdd: (() => void) | undefined,
-): ProjectPageAutomated | undefined {
+function useProjectAutomated(groupId: string): ProjectPageAutomated | undefined {
   const pool = useAutomatedMateNames(groupId);
   const shown = pool.length > 0;
   const limits = useOrgTaskSource("hqTaskLimits", shown);
   const spent = useAutomatedSpend(groupId, shown);
   const { automation } = viewerOffers(useZeropsSession());
-  if (!shown && onAdd === undefined) return undefined;
+  if (!shown) return undefined;
   return {
     line: (
       <AutomatedMatesLine
         names={pool}
-        onAdd={onAdd}
-        settings={shown && automation ? <Link to={AUTOMATION_SETTINGS} /> : undefined}
-        spend={
-          shown && limits.read.setting.state === "known"
-            ? spendLine(limits.read.setting.held)
-            : null
-        }
+        settings={automation ? <Link to={AUTOMATION_SETTINGS} /> : undefined}
+        spend={limits.read.setting.state === "known" ? spendLine(limits.read.setting.held) : null}
       />
     ),
     // A Mate the month's report holds nothing of spent nothing; no report, no figure.

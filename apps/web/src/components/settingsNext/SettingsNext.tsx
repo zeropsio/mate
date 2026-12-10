@@ -109,7 +109,14 @@ function ProjectSettings({
           {groupName ?? "Project"}
         </InlineButton>
       )}
-      {tab === "overview" ? <ProjectPageContent groupId={groupId} /> : null}
+      {tab === "overview" ? (
+        <>
+          <ProjectPageContent groupId={groupId} />
+          {/* The project itself, last and quiet: its rename and deletion (Karel 12-10: the title
+              row went; the overview is a signpost). */}
+          <GeneralSection actions={offers.actions} groupId={groupId} name={groupName} />
+        </>
+      ) : null}
       {tab === "places" ? (
         <PlacesSection
           addresses={{ domain: search.domain, intent: search.intent }}
@@ -150,9 +157,6 @@ function ProjectSettings({
           projectName={groupName}
           search={search}
         />
-      ) : null}
-      {tab === "general" ? (
-        <GeneralSection actions={offers.actions} groupId={groupId} name={groupName} />
       ) : null}
     </div>
   );
