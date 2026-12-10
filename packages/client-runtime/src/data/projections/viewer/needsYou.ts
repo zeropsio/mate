@@ -94,8 +94,17 @@ interface NeedsYouList {
   readonly count: number;
 }
 
+/** What waits on the reader through one Mate. */
+interface NeedsYouMate extends NeedsYouList {
+  /**
+   * Its changes whose Work asks the reader, by number in the list's order: the one answer of
+   * whether a review of the reader's waits on it, which its menu row, rail tile, face and card read.
+   */
+  readonly changes: ReadonlyArray<number>;
+}
+
 export interface NeedsYouRead extends NeedsYouList {
-  readonly byMate: Readonly<Record<string, NeedsYouList>>;
+  readonly byMate: Readonly<Record<string, NeedsYouMate>>;
   /**
    * Every read the count sums has answered: HQ's placements, applications and Mates' summaries,
    * one navigation. Before then the count is a part of the whole.
@@ -279,7 +288,17 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       items,
       count: items.length,
       byMate: Object.fromEntries(
-        [...byMate].map(([projectId, waits]) => [projectId, { items: waits, count: waits.length }]),
+        [...byMate].map(([projectId, waits]) => [
+          projectId,
+          {
+            items: waits,
+            count: waits.length,
+            changes: waits.flatMap((item) => {
+              const change = item.kind === "work" ? workReference(item.sourceKey).change : null;
+              return change === null ? [] : [change];
+            }),
+          },
+        ]),
       ),
       whole,
     };

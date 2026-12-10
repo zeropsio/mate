@@ -161,7 +161,11 @@ it("PJ204: Needs you follows navigation Work asks even when another Work has rev
       card: { title: pulled.title, conversations: [] },
     },
   ];
-  expect(read()).toEqual({ items, count: 1, byMate: { [projectId]: { items, count: 1 } } });
+  expect(read()).toEqual({
+    items,
+    count: 1,
+    byMate: { [projectId]: { items, count: 1, changes: [1] } },
+  });
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | for (const question of current.attention.questions) → for (const question of current.attention.questions.slice(0, 1))
@@ -205,7 +209,7 @@ it("PJ206: Needs you lists each keyed conversation question even when Mate repor
     question: "approval",
     turnId: turn,
   });
-  expect(byMate[projectId]).toEqual({ items, count });
+  expect(byMate[projectId]).toEqual({ items, count, changes: [] });
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | .filter((row) => row.kind !== "ready-to-land") → .filter((row) => row.kind !== "review-wait")
@@ -246,7 +250,11 @@ it("PJ207: Needs you shows the crew question and the ready task once each", () =
     },
     { kind: "crew", projectId, sourceKey: "piece", handle: "lead", need: "ready" },
   ];
-  expect(read()).toEqual({ items, count: 2, byMate: { [projectId]: { items, count: 2 } } });
+  expect(read()).toEqual({
+    items,
+    count: 2,
+    byMate: { [projectId]: { items, count: 2, changes: [] } },
+  });
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (mateSignInNeeded(signIn) && signIn.waitsOnViewer) → if (mateSignInNeeded(signIn))
@@ -495,7 +503,7 @@ it("PJ233: Needs you lists a waiting change that is not its Mate's current Work 
     ask,
   };
   expect(read().items).toEqual([item]);
-  expect(read().byMate[projectId]).toEqual({ items: [item], count: 1 });
+  expect(read().byMate[projectId]).toEqual({ items: [item], count: 1, changes: [1] });
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |         if (mark?.atWork === true) continue; →         if (mark !== undefined) continue;
@@ -693,4 +701,70 @@ it("PJ308: A change brought over before the Preview existed, which HQ's Work lis
     board: "attention",
     menu: [false, false],
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | changes: waits.flatMap((item) => { → changes: waits.slice(0, 1).flatMap((item) => {
+it("PJ+2: A Mate's changes that wait on the reader's review are read from its Needs you even when a question of its asks first; breaks: a Mate with a question first and a change in review shows no review wait on its rail tile", () => {
+  const { store, read } = account();
+  seedHqNavigation(store, orgId, {
+    person,
+    mates: { [projectId]: { presence } },
+    attention: {
+      [projectId]: {
+        source: {
+          environmentId: EnvironmentId.make("env"),
+          epoch: 1,
+          incarnation: "mate",
+          revision: 1,
+        },
+        mainThreadId: main,
+        lastThreadId: main,
+        working: 0,
+        waiting: 1,
+        results: [],
+        questions: [{ threadId: main, kind: "input", turnId: null }],
+        truncated: false,
+      },
+    },
+  });
+  // HQ's word on the application after the seed's: a second baseline of its scope.
+  const generation = (store.state().streams.get(hqAppsScope(orgId))?.generation ?? 0) + 1;
+  store.dispatch({ kind: "stream", key: hqAppsScope(orgId), event: { kind: "attempt" }, now: 0 });
+  store.dispatch({ kind: "stream", key: hqAppsScope(orgId), event: { kind: "handshake" }, now: 0 });
+  const value: HqAppValue = {
+    id: appId,
+    asks: { "c:3": { kind: "accept", since: at } },
+    changes: [
+      {
+        repo: "api",
+        number: 3,
+        title: "Checkout",
+        mateProjectId: projectId,
+        state: "open",
+        standing: { draft: { kind: "ready" }, change: null },
+        asks: true,
+        may: ["review", "accept"],
+        next: { move: "accept", who: [viewer] },
+        hasHead: true,
+        updatedAt: at,
+      },
+    ],
+  };
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: hqAppsScope(orgId),
+    generation,
+    via: "hq-stream",
+    members: [appId],
+    rows: [{ family: "hqApp", id: appId, revision, value }],
+  });
+  store.dispatch({
+    kind: "stream",
+    key: hqAppsScope(orgId),
+    event: { kind: "baseline-committed" },
+    now: 0,
+  });
+  const mate = read().byMate[projectId];
+  expect(mate?.items.map(({ kind }) => kind)).toEqual(["mate", "work"]);
+  expect(mate?.changes).toEqual([3]);
 });
