@@ -95,6 +95,7 @@ const makeServerEnvironmentCapabilities = (
     ...(options?.agentLoginCode === undefined ? {} : { agentLoginCode: options.agentLoginCode }),
     ...(options?.agentSignOut === undefined ? {} : { agentSignOut: options.agentSignOut }),
     ...(options?.mateLogins === undefined ? {} : { mateLogins: options.mateLogins }),
+    mcpSignInAwait: true,
     mateEngine: { protocol: MATE_ENGINE_PROTOCOL },
   };
 };

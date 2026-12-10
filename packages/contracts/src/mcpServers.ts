@@ -316,6 +316,18 @@ export const McpServerFinishSignInInput = Schema.Struct({
 });
 export type McpServerFinishSignInInput = typeof McpServerFinishSignInInput.Type;
 
+/**
+ * Waits on a `mate` sign-in until its landing on the Mate's sign-in page is taken or refused,
+ * then answers the list as it stands; a refusal answers the landing's own words. Bounded by the
+ * sign-in's own lifetime. Offered where the environment advertises `capabilities.mcpSignInAwait`.
+ */
+export const McpServerAwaitSignInInput = Schema.Struct({
+  name: McpServerName,
+  flow: TrimmedNonEmptyString,
+  threadId: Schema.optionalKey(ThreadId),
+});
+export type McpServerAwaitSignInInput = typeof McpServerAwaitSignInInput.Type;
+
 const LOOPBACK_SIGN_IN_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /**

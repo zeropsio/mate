@@ -7,6 +7,7 @@ export const mcpServersEnvironment = {
   reconnect: workspaceCommand("mate-mcp-reconnect"),
   signIn: workspaceCommand("mate-mcp-sign-in"),
   finishSignIn: workspaceCommand("mate-mcp-finish-sign-in"),
+  awaitSignIn: workspaceCommand("mate-mcp-await-sign-in"),
   signOut: workspaceCommand("mate-mcp-sign-out"),
   update: workspaceCommand("mate-mcp-update"),
 };

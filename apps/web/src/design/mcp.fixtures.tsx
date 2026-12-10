@@ -108,6 +108,7 @@ const settings = {
   onRetry: ignore,
   presentation: { kind: "sheet", close: ignore },
   signIn: async () => ({ ok: true, signIn: { kind: "signed-in" } }) as const,
+  awaitSignIn: null,
   state: { ...idle, list: servers },
   writable: true,
 } satisfies McpFixtureProps;

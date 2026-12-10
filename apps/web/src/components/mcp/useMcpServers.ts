@@ -61,6 +61,11 @@ interface UseMcpServers {
   readonly act: (action: McpAction) => Promise<McpActionResult>;
   /** Starts the conversation's agent's sign-in to a server: the page to open. */
   readonly signIn: (name: string) => Promise<McpSignInResult>;
+  /**
+   * Waits until a sign-in landing on the Mate's own page finished, its list then in place. Only
+   * where the Mate advertises `capabilities.mcpSignInAwait`.
+   */
+  readonly awaitSignIn: (name: string, flow: string) => Promise<McpActionResult>;
 }
 
 /**
@@ -152,11 +157,8 @@ export function useMcpServers(input: {
                     )
                   : await runAtomCommand(
                       registry,
-                      action.kind === "remove"
-                        ? mcpServersEnvironment.remove
-                        : action.kind === "signOut"
-                          ? mcpServersEnvironment.signOut
-                          : mcpServersEnvironment.reconnect,
+                      // Remove, sign out and reconnect: each the command of its own name.
+                      mcpServersEnvironment[action.kind],
                       { environmentId, input: { name: action.name, ...scope } },
                       options,
                     );
@@ -188,6 +190,20 @@ export function useMcpServers(input: {
     },
     [environmentId, registry, target],
   );
+  const awaitSignIn = useCallback(
+    async (name: string, flow: string): Promise<McpActionResult> => {
+      const result = await runAtomCommand(
+        registry,
+        mcpServersEnvironment.awaitSignIn,
+        { environmentId, input: { name, flow, ...target.input } },
+        { reportFailure: false },
+      );
+      if (result._tag === "Success") return { ok: true };
+      refresh();
+      return { ok: false, message: describeMcpFailure(squashAtomCommandFailure(result)) };
+    },
+    [environmentId, refresh, registry, target],
+  );
   useReadAgainWhen(input.runKey ?? "", refresh);
   return {
     state: {
@@ -207,5 +223,6 @@ export function useMcpServers(input: {
     refresh,
     act,
     signIn,
+    awaitSignIn,
   };
 }

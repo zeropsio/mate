@@ -12,6 +12,8 @@ export const WORKSPACE_MUTATIONS = {
   "mate-mcp-reconnect": WS_METHODS.mcpServersReconnect,
   "mate-mcp-sign-in": WS_METHODS.mcpServersSignIn,
   "mate-mcp-finish-sign-in": WS_METHODS.mcpServersFinishSignIn,
+  /** Writes nothing: waits on a sign-in's landing, and its list lands as any MCP action's. */
+  "mate-mcp-await-sign-in": WS_METHODS.mcpServersAwaitSignIn,
   "mate-mcp-sign-out": WS_METHODS.mcpServersSignOut,
   "mate-mcp-update": WS_METHODS.mcpServersUpdate,
   "mate-vcs-pull": WS_METHODS.vcsPull,
@@ -28,11 +30,13 @@ export type WorkspaceMutation = keyof typeof WORKSPACE_MUTATIONS;
  * above that bound so the Mate's own words reach the person when it gives up: a sign-in's
  * start and a sign-out wait on the agent for up to 15 s, a sign-in's finish on its token
  * exchange for up to 60 s (and a relay to its listener for 10), each then answering the list.
+ * A wait on a sign-in's landing lasts the sign-in's 10 minutes and that finish.
  */
 export const WORKSPACE_MUTATION_DEADLINE_MS: Partial<Record<WorkspaceMutation, number>> = {
   "mate-mcp-sign-in": 40_000,
   "mate-mcp-sign-out": 40_000,
   "mate-mcp-finish-sign-in": 100_000,
+  "mate-mcp-await-sign-in": 720_000,
 };
 export type MutationTarget<K extends WorkspaceMutation> = {
   readonly environmentId: EnvironmentId;

@@ -222,6 +222,7 @@ import {
   McpServerAddInput,
   McpServerFinishSignInInput,
   McpServerSetEnabledInput,
+  McpServerAwaitSignInInput,
   McpServerSignIn,
   McpServerSignInInput,
   McpServerUpdateInput,
@@ -281,6 +282,7 @@ export const WS_METHODS = {
   mcpServersReconnect: "mcp.servers.reconnect",
   mcpServersSignIn: "mcp.servers.signIn",
   mcpServersFinishSignIn: "mcp.servers.finishSignIn",
+  mcpServersAwaitSignIn: "mcp.servers.awaitSignIn",
   mcpServersSignOut: "mcp.servers.signOut",
   mcpServersUpdate: "mcp.servers.update",
 
@@ -694,6 +696,12 @@ const WsMcpServersSignInRpc = Rpc.make(WS_METHODS.mcpServersSignIn, {
 
 const WsMcpServersFinishSignInRpc = Rpc.make(WS_METHODS.mcpServersFinishSignIn, {
   payload: McpServerFinishSignInInput,
+  success: McpServersList,
+  error: McpServersRpcError,
+});
+
+const WsMcpServersAwaitSignInRpc = Rpc.make(WS_METHODS.mcpServersAwaitSignIn, {
+  payload: McpServerAwaitSignInInput,
   success: McpServersList,
   error: McpServersRpcError,
 });
@@ -1412,6 +1420,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsMcpServersReconnectRpc,
   WsMcpServersSignInRpc,
   WsMcpServersFinishSignInRpc,
+  WsMcpServersAwaitSignInRpc,
   WsMcpServersSignOutRpc,
   WsMcpServersUpdateRpc,
   WsSubscribeVcsStatusRpc,

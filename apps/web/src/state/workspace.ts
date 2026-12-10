@@ -89,7 +89,8 @@ export function workspaceCommand<
             import("@t3tools/client-runtime/data").MutationValue<K>
           >({ outcome: "definitive-refusal", message: "Sign in before using workspace actions." }),
         );
-      if (kind.startsWith("mate-mcp-"))
+      // A wait on a sign-in's landing lasts minutes and writes nothing: it holds no other back.
+      if (kind.startsWith("mate-mcp-") && kind !== "mate-mcp-await-sign-in")
         return mcpCommands.schedule(
           registry,
           { mode: "serial", key: (target) => target.environmentId },

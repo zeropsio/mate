@@ -81,6 +81,8 @@ const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.mcpServersReconnect]: AuthOrchestrationOperateScope,
   [WS_METHODS.mcpServersSignIn]: AuthOrchestrationOperateScope,
   [WS_METHODS.mcpServersFinishSignIn]: AuthOrchestrationOperateScope,
+  // Hears how a sign-in already started ended, and reads the list.
+  [WS_METHODS.mcpServersAwaitSignIn]: AuthOrchestrationReadScope,
   [WS_METHODS.mcpServersSignOut]: AuthOrchestrationOperateScope,
   [WS_METHODS.mcpServersUpdate]: AuthOrchestrationOperateScope,
   [WS_METHODS.subscribeVcsStatus]: AuthOrchestrationReadScope,
@@ -277,6 +279,7 @@ const RPC_DOORS = {
   [WS_METHODS.mcpServersReconnect]: "operate",
   [WS_METHODS.mcpServersSignIn]: "operate",
   [WS_METHODS.mcpServersFinishSignIn]: "operate",
+  [WS_METHODS.mcpServersAwaitSignIn]: "read",
   [WS_METHODS.mcpServersSignOut]: "operate",
   [WS_METHODS.mcpServersUpdate]: "operate",
   [WS_METHODS.subscribeVcsStatus]: "read",

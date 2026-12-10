@@ -142,14 +142,17 @@ export function McpPanel(props: {
   readonly focus?: { readonly server: string } | undefined;
 }) {
   const { conversation } = props;
-  const { state, refresh, act, signIn } = useMcpServers({
+  const { state, refresh, act, signIn, awaitSignIn } = useMcpServers({
     environmentId: props.environmentId,
     threadId: conversation?.threadId,
     ...(conversation === undefined ? {} : { runKey: mcpRunKey(conversation.run) }),
   });
   const knownMate = useKnownMate(props.environmentId);
   const mateName = props.mateName ?? knownMate?.name;
-  const connection = useEnvironment(props.environmentId)?.connection.phase;
+  const environment = useEnvironment(props.environmentId);
+  const connection = environment?.connection.phase;
+  // An older Mate can't tell when a sign-in on its page finished: the list's next read shows it.
+  const tells = environment?.serverConfig?.environment?.capabilities.mcpSignInAwait === true;
   const offline =
     connection === "offline" || connection === "reconnecting" || connection === "error";
   const all = conversation?.proposals ?? [];
@@ -189,6 +192,7 @@ export function McpPanel(props: {
   return (
     <McpPanelBody
       act={act}
+      awaitSignIn={tells ? awaitSignIn : null}
       driver={conversation?.driver ?? null}
       focus={props.focus}
       mateName={mateName}
@@ -213,6 +217,7 @@ export function McpPanelBody(props: {
   readonly offline?: boolean | undefined;
   readonly act: (action: McpAction) => Promise<McpActionResult>;
   readonly signIn: (name: string) => Promise<McpSignInResult>;
+  readonly awaitSignIn: ((name: string, flow: string) => Promise<McpActionResult>) | null;
   readonly onRetry: () => void;
   readonly mateName?: string | undefined;
   readonly proposals?: ReadonlyArray<McpProposalRow> | undefined;
@@ -372,6 +377,7 @@ export function McpPanelBody(props: {
   const signInDialog = !signInOpen ? null : (
     <ToolSignInDialog
       act={props.act}
+      awaitSignIn={props.awaitSignIn}
       close={() => setSigning(null)}
       disabled={unavailable}
       key={signingTool.name}

@@ -17,7 +17,8 @@ type McpRpcTag =
   | typeof WS_METHODS.mcpServersSignIn
   | typeof WS_METHODS.mcpServersUpdate
   | typeof WS_METHODS.mcpServersSignOut
-  | typeof WS_METHODS.mcpServersFinishSignIn;
+  | typeof WS_METHODS.mcpServersFinishSignIn
+  | typeof WS_METHODS.mcpServersAwaitSignIn;
 
 type McpRpc = Extract<RpcGroup.Rpcs<typeof WsRpcGroup>, { readonly _tag: McpRpcTag }>;
 
@@ -84,5 +85,8 @@ export const registerMcpRpc = ({ mcpServers, admit }: RegisterMcpRpcDeps) => {
         WS_METHODS.mcpServersFinishSignIn,
         withMcpServers(WS_METHODS.mcpServersFinishSignIn, (mcp) => mcp.finishSignIn(input)),
       ),
+    // A wait on the person, not a change: never holds back an update (`admit`).
+    [WS_METHODS.mcpServersAwaitSignIn]: (input) =>
+      withMcpServers(WS_METHODS.mcpServersAwaitSignIn, (mcp) => mcp.awaitSignIn(input)),
   } satisfies McpRpcHandlers;
 };

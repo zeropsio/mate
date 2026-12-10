@@ -30,6 +30,8 @@ export function ToolSignInDialog(props: {
   readonly disabled: boolean;
   readonly signIn: (name: string) => Promise<McpSignInResult>;
   readonly act: (action: McpAction) => Promise<McpActionResult>;
+  /** Waits on a sign-in landing on the Mate's own page; `null` where the Mate can't tell. */
+  readonly awaitSignIn: ((name: string, flow: string) => Promise<McpActionResult>) | null;
   readonly refresh: () => void;
   readonly close: () => void;
 }) {
@@ -70,6 +72,14 @@ export function ToolSignInDialog(props: {
       url: signIn.url,
       flow: signIn.flow,
     });
+    if (signIn.landing !== "mate" || props.awaitSignIn === null) return;
+    // The Mate answers once its page took the landing; the list is in place by then.
+    const landed = await props.awaitSignIn(name, signIn.flow);
+    if (landed.ok) close();
+    else {
+      setFailure(landed.message);
+      setFlow({ kind: "ready" });
+    }
   };
 
   const finish = async () => {

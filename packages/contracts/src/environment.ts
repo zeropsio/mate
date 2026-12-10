@@ -84,6 +84,10 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       login RPCs. Absent on older servers, so a client offers *Add another
       login* only where it would work. */
   mateLogins: Schema.optionalKey(Schema.Boolean),
+  /** Server understands `mcp.servers.awaitSignIn`, so a sign-in that lands on
+      the Mate's own page tells the waiting client when it finished. Absent on
+      older servers, where the client waits for its next read of the list. */
+  mcpSignInAwait: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 

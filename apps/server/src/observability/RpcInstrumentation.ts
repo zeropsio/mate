@@ -67,6 +67,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.mcpServersReconnect]: "server",
   [WS_METHODS.mcpServersSignIn]: "server",
   [WS_METHODS.mcpServersFinishSignIn]: "server",
+  [WS_METHODS.mcpServersAwaitSignIn]: "server",
   [WS_METHODS.mcpServersSignOut]: "server",
   [WS_METHODS.mcpServersUpdate]: "server",
   [WS_METHODS.subscribeVcsStatus]: "vcs",
