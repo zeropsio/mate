@@ -1726,11 +1726,14 @@ function motionChanges(step: number): BoardChangesView {
   });
   return {
     ...GRAMMAR_CHANGES,
-    sections: {
-      inProgress: step < 2 ? [change] : [],
-      inReview: step === 2 ? [change] : [],
-      dropped: [],
-      merged: step < 3 ? [] : [{ ...change, release: "waiting" }],
+    read: {
+      state: "known",
+      sections: {
+        inProgress: step < 2 ? [change] : [],
+        inReview: step === 2 ? [change] : [],
+        dropped: [],
+        merged: step < 3 ? [] : [{ ...change, release: "waiting" }],
+      },
     },
   };
 }
@@ -1839,33 +1842,44 @@ const waitingChange = (
 });
 /** Three of the shop's changes that ask Mara, each in its stop's lane: a merge, a conflict, a Draft. */
 const WAITING_CHANGES = {
-  sections: {
-    inProgress: [
-      waitingChange(
-        59,
-        "Show care tips on each plant",
-        "p-lark",
-        "You",
-        "draft",
-        "ready",
-        "Accept it",
-      ),
-    ],
-    inReview: [
-      waitingChange(47, WISHLIST.title, "p-quill", "You", "preview", "ready to merge", "Merge it"),
-      waitingChange(
-        56,
-        "Fix the search on phones",
-        SOL.projectId,
-        "Sol",
-        "preview",
-        "conflicts with main",
-        undefined,
-        true,
-      ),
-    ],
-    dropped: [],
-    merged: [],
+  read: {
+    state: "known" as const,
+    sections: {
+      inProgress: [
+        waitingChange(
+          59,
+          "Show care tips on each plant",
+          "p-lark",
+          "You",
+          "draft",
+          "ready",
+          "Accept it",
+        ),
+      ],
+      inReview: [
+        waitingChange(
+          47,
+          WISHLIST.title,
+          "p-quill",
+          "You",
+          "preview",
+          "ready to merge",
+          "Merge it",
+        ),
+        waitingChange(
+          56,
+          "Fix the search on phones",
+          SOL.projectId,
+          "Sol",
+          "preview",
+          "conflicts with main",
+          undefined,
+          true,
+        ),
+      ],
+      dropped: [],
+      merged: [],
+    },
   },
   mateOf: (projectId: string) => {
     const face = faceOf(projectId);
@@ -1886,39 +1900,45 @@ const githubHeld = (number: number, title: string, mateProjectId: string, who: s
 });
 const HELD_CHANGES: BoardChangesView = {
   ...WAITING_CHANGES,
-  sections: {
-    inProgress: [
-      {
-        ...waitingChange(
-          64,
-          "Mark plants that are safe for pets",
-          "p-lark",
-          "You",
-          "draft",
-          "ready",
-          undefined,
-        ),
-        need: "accept",
-      },
-    ],
-    inReview: [
-      githubHeld(52, "Remember the basket between visits", "p-quill", "You"),
-      githubHeld(53, "Show the delivery day before paying", "p-lark", "You"),
-      githubHeld(57, "Let buyers add a card message", SOL.projectId, "Sol"),
-      githubHeld(58, "Group pots by size on the shop page", "p-quill", "You"),
-    ],
-    dropped: [],
-    merged: [],
+  read: {
+    state: "known",
+    sections: {
+      inProgress: [
+        {
+          ...waitingChange(
+            64,
+            "Mark plants that are safe for pets",
+            "p-lark",
+            "You",
+            "draft",
+            "ready",
+            undefined,
+          ),
+          need: "accept",
+        },
+      ],
+      inReview: [
+        githubHeld(52, "Remember the basket between visits", "p-quill", "You"),
+        githubHeld(53, "Show the delivery day before paying", "p-lark", "You"),
+        githubHeld(57, "Let buyers add a card message", SOL.projectId, "Sol"),
+        githubHeld(58, "Group pots by size on the shop page", "p-quill", "You"),
+      ],
+      dropped: [],
+      merged: [],
+    },
   },
 } satisfies BoardChangesView;
 
 /** One change waiting for the reader, the merge of `WAITING_CHANGES`, beside the Mates' questions. */
 const ONE_WAITING_CHANGE: BoardChangesView = {
   ...WAITING_CHANGES,
-  sections: {
-    ...WAITING_CHANGES.sections,
-    inProgress: [],
-    inReview: WAITING_CHANGES.sections.inReview.slice(0, 1),
+  read: {
+    state: "known",
+    sections: {
+      ...WAITING_CHANGES.read.sections,
+      inProgress: [],
+      inReview: WAITING_CHANGES.read.sections.inReview.slice(0, 1),
+    },
   },
 };
 
@@ -2016,78 +2036,81 @@ const CARE_TIPS = grammarChange({
   minutes: 20,
 });
 const GRAMMAR_CHANGES: BoardChangesView = {
-  sections: {
-    inProgress: [
-      CARE_TIPS,
-      grammarChange({
-        number: 61,
-        title: "Tidy the footer links",
-        mate: "p-quill",
-        who: "You",
-        state: "making",
-        place: "draft",
-        kind: "building",
-        word: "building",
-        next: { who: "mate", move: "wait-build" },
-        minutes: 5,
-      }),
-      grammarChange({
-        number: 62,
-        title: "Add care reminders by e-mail",
-        mate: "p-moss",
-        who: "Rhea",
-        state: "making",
-        place: "draft",
-        kind: "open",
-        word: "ready",
-        next: { who: [RHEA], move: "accept" },
-        minutes: 50,
-      }),
-    ],
-    inReview: [
-      grammarChange({
-        number: 47,
-        title: "Wishlist",
-        mate: "p-quill",
-        who: "You",
-        state: "checked",
-        place: "preview",
-        kind: "open",
-        word: "ready to merge",
-        next: { who: "mergers", move: "merge" },
-        minutes: 90,
-      }),
-      grammarChange({
-        number: 56,
-        title: "Fix the search on phones",
-        mate: SOL.projectId,
-        who: "Sol",
-        state: "checked",
-        place: "preview",
-        kind: "stuck",
-        word: "conflicts with main",
-        next: { who: "mate", move: "merge-main" },
-        stuck: true,
-        minutes: 2 * HOUR,
-      }),
-    ],
-    dropped: [],
-    merged: [
-      {
-        ...grammarChange({
-          number: 57,
-          title: "Show the watering schedule on each plant",
-          mate: WREN.projectId,
-          who: "Wren",
-          state: "merged",
-          place: "stage",
-          kind: "arrived",
-          word: "on Stage",
-          minutes: 3 * HOUR,
+  read: {
+    state: "known",
+    sections: {
+      inProgress: [
+        CARE_TIPS,
+        grammarChange({
+          number: 61,
+          title: "Tidy the footer links",
+          mate: "p-quill",
+          who: "You",
+          state: "making",
+          place: "draft",
+          kind: "building",
+          word: "building",
+          next: { who: "mate", move: "wait-build" },
+          minutes: 5,
         }),
-        release: "waiting",
-      },
-    ],
+        grammarChange({
+          number: 62,
+          title: "Add care reminders by e-mail",
+          mate: "p-moss",
+          who: "Rhea",
+          state: "making",
+          place: "draft",
+          kind: "open",
+          word: "ready",
+          next: { who: [RHEA], move: "accept" },
+          minutes: 50,
+        }),
+      ],
+      inReview: [
+        grammarChange({
+          number: 47,
+          title: "Wishlist",
+          mate: "p-quill",
+          who: "You",
+          state: "checked",
+          place: "preview",
+          kind: "open",
+          word: "ready to merge",
+          next: { who: "mergers", move: "merge" },
+          minutes: 90,
+        }),
+        grammarChange({
+          number: 56,
+          title: "Fix the search on phones",
+          mate: SOL.projectId,
+          who: "Sol",
+          state: "checked",
+          place: "preview",
+          kind: "stuck",
+          word: "conflicts with main",
+          next: { who: "mate", move: "merge-main" },
+          stuck: true,
+          minutes: 2 * HOUR,
+        }),
+      ],
+      dropped: [],
+      merged: [
+        {
+          ...grammarChange({
+            number: 57,
+            title: "Show the watering schedule on each plant",
+            mate: WREN.projectId,
+            who: "Wren",
+            state: "merged",
+            place: "stage",
+            kind: "arrived",
+            word: "on Stage",
+            minutes: 3 * HOUR,
+          }),
+          release: "waiting",
+        },
+      ],
+    },
   },
   mateOf: (projectId) => {
     const face = faceOf(projectId);
@@ -2152,75 +2175,81 @@ const rowEndsMerged = (
 });
 const ROW_ENDS_CHANGES: BoardChangesView = {
   ...GRAMMAR_CHANGES,
-  sections: {
-    inProgress: [CARE_TIPS],
-    inReview: [
-      grammarChange({
-        number: 63,
-        title: "Show which plants are safe for pets",
-        mate: "p-moss",
-        who: "Rhea",
-        state: "checked",
-        place: "preview",
-        kind: "open",
-        word: "ready to merge",
-        next: { who: [RHEA], move: "merge" },
-        minutes: 3 * HOUR,
-      }),
-      grammarChange({
-        number: 65,
-        title: "Sort plants by light needs",
-        mate: SOL.projectId,
-        who: "Sol",
-        state: "checked",
-        place: "preview",
-        kind: "building",
-        word: "checking",
-        next: { who: "mate", move: "wait-build" },
-        minutes: 6,
-      }),
-    ],
-    dropped: [],
-    merged: [
-      rowEndsMerged(57, "Show the watering schedule on each plant", WREN.projectId, "Wren", 3),
-      rowEndsMerged(55, "Name the page Plant shop", SOL.projectId, "Sol", 20),
-      rowEndsMerged(54, "Trim spaces around a name", PIM.projectId, "Pim", 30),
-    ],
+  read: {
+    state: "known",
+    sections: {
+      inProgress: [CARE_TIPS],
+      inReview: [
+        grammarChange({
+          number: 63,
+          title: "Show which plants are safe for pets",
+          mate: "p-moss",
+          who: "Rhea",
+          state: "checked",
+          place: "preview",
+          kind: "open",
+          word: "ready to merge",
+          next: { who: [RHEA], move: "merge" },
+          minutes: 3 * HOUR,
+        }),
+        grammarChange({
+          number: 65,
+          title: "Sort plants by light needs",
+          mate: SOL.projectId,
+          who: "Sol",
+          state: "checked",
+          place: "preview",
+          kind: "building",
+          word: "checking",
+          next: { who: "mate", move: "wait-build" },
+          minutes: 6,
+        }),
+      ],
+      dropped: [],
+      merged: [
+        rowEndsMerged(57, "Show the watering schedule on each plant", WREN.projectId, "Wren", 3),
+        rowEndsMerged(55, "Name the page Plant shop", SOL.projectId, "Sol", 20),
+        rowEndsMerged(54, "Trim spaces around a name", PIM.projectId, "Pim", 30),
+      ],
+    },
   },
 };
 
 /** Two ready Drafts asking the reader to accept them; Lark is at work on #66 again (its mark, `draftMarks`). */
 const AT_WORK_CHANGES: BoardChangesView = {
   ...GRAMMAR_CHANGES,
-  sections: {
-    inProgress: [
-      grammarChange({
-        number: 66,
-        title: "Email a reminder when a plant needs water",
-        mate: "p-lark",
-        who: "Lark",
-        state: "making",
-        place: "draft",
-        kind: "building",
-        word: "Lark is changing it",
-        minutes: 12,
-      }),
-      grammarChange({
-        number: 67,
-        title: "Show each plant's pot size",
-        mate: "p-quill",
-        who: "You",
-        state: "making",
-        place: "draft",
-        kind: "asks",
-        word: "ready",
-        asks: "Accept it",
-        minutes: 30,
-      }),
-    ],
-    inReview: [],
-    dropped: [],
-    merged: [],
+  read: {
+    state: "known",
+    sections: {
+      inProgress: [
+        grammarChange({
+          number: 66,
+          title: "Email a reminder when a plant needs water",
+          mate: "p-lark",
+          who: "Lark",
+          state: "making",
+          place: "draft",
+          kind: "building",
+          word: "Lark is changing it",
+          minutes: 12,
+        }),
+        grammarChange({
+          number: 67,
+          title: "Show each plant's pot size",
+          mate: "p-quill",
+          who: "You",
+          state: "making",
+          place: "draft",
+          kind: "asks",
+          word: "ready",
+          asks: "Accept it",
+          minutes: 30,
+        }),
+      ],
+      inReview: [],
+      dropped: [],
+      merged: [],
+    },
   },
 };
 
@@ -2339,11 +2368,19 @@ function loadedBoard(step: number): {
   const view: BoardView = {
     ...known,
     read: tasks ? known.read : { state: "reading" },
-    versions: navigation ? loadVersions : "reading",
+    ...(navigation ? { versions: loadVersions } : {}),
   };
   return {
     view,
-    changes: { ...GRAMMAR_CHANGES, sections: step >= 1 ? LOAD_SECTIONS : "reading" },
+    changes: {
+      ...GRAMMAR_CHANGES,
+      read:
+        step < 1
+          ? { state: "reading" }
+          : navigation
+            ? { state: "known", sections: LOAD_SECTIONS }
+            : { state: "reading", sections: LOAD_SECTIONS },
+    },
   };
 }
 function BoardLoadPage() {

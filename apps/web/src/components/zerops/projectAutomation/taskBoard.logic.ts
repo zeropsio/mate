@@ -68,7 +68,7 @@ import { recordStatus } from "@t3tools/client-runtime/zerops/work/taskWork";
 import { lineChangeKey } from "../system/projectLine.logic";
 import { withWorkBuilds } from "@t3tools/client-runtime/zerops/work/workStep";
 import { type BoardChangeOverview, type BoardChangeRow, type WorkRows } from "./boardChanges.logic";
-import type { BoardView } from "./boardView";
+import type { BoardChangesView, BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import {
   pullRequestLink,
@@ -883,8 +883,8 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  * was dropped, among the tasks that stopped, where no task on the Board carries it: one a task
  * carries is that task's row.
  *
- * Until the Board stands read (`boardRead`) no lane holds a row or a count, so nothing is drawn
- * that the read Board would take back. While its tasks read there is no lane at all: nothing else
+ * Until the Board stands read, its tasks and its changes (`changeRead`), no lane holds a row or
+ * a count, so nothing is drawn that the read Board would take back. While its tasks read there is no lane at all: nothing else
  * says how many rows each will hold. Once the tasks are in, each lane stands with its heading and
  * a placeholder for each row it would show from what is in hand, an ended lane no more than its
  * latest few.
@@ -896,17 +896,18 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  */
 export function boardLanes(
   read: BoardView["read"],
-  sections: BoardChangeOverview | "reading" | undefined,
+  changeRead: BoardChangesView["read"] | undefined,
   opened: ReadonlySet<Lane>,
   nowMs = Date.now(),
   stages?: BoardStages,
-  version?: PickedVersion | "reading",
+  version?: PickedVersion,
   failure?: string,
 ) {
-  const known = boardRead(read, sections, version);
+  // What a lane holds is decided only once the tasks and the changes have both answered.
+  const known = read.state !== "reading" && changeRead?.state !== "reading";
   const lanes = read.state === "known" ? read.board.lanes : undefined;
   const tasks = lanes === undefined ? [] : Object.values(lanes).flat();
-  const held = sections === "reading" ? undefined : sections;
+  const held = changeRead?.sections;
   const changes = [
     ...(held?.inProgress ?? []).map((row) => ({ row, lane: "progress" as const })),
     ...(held?.inReview ?? []).map((row) => ({ row, lane: "review" as const })),
@@ -1000,7 +1001,7 @@ export function boardLanes(
             .sort((left, right) => right.at.localeCompare(left.at))
             .map(({ item }) => item);
     const changes = lane.id === "progress" ? progress : lane.id === "review" ? review : [];
-    const picked = lane.id === "live" && version !== "reading" ? version : undefined;
+    const picked = lane.id === "live" ? version : undefined;
     const all = [...changes, ...tasksInLane];
     if (lane.id === "live")
       for (const item of all)
@@ -1092,19 +1093,6 @@ export function boardLanes(
     // withheld from the reader, or that it still reads.
     empty: emptyBoard({ known, tasks: read.state, failure }),
   };
-}
-
-/**
- * Whether the Board stands read: its tasks' read has answered (or failed, or is not the reader's),
- * and so have the application's changes with their Work and HQ's word on its releases, each
- * `"reading"` until it has. What a lane holds is decided only once all have answered.
- */
-export function boardRead<Versions>(
-  read: BoardView["read"],
-  sections: BoardChangeOverview | "reading" | undefined,
-  versions: Versions | "reading" | undefined,
-): boolean {
-  return read.state !== "reading" && sections !== "reading" && versions !== "reading";
 }
 
 /** The version the reader picked over Live (`liveVersions`). */
