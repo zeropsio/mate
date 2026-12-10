@@ -15,7 +15,7 @@ import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
 import type { ReactElement } from "react";
 
-import { AddCard } from "~/components/ui/add-card";
+import { AddCard, AddCardStandIn } from "~/components/ui/add-card";
 import { MateCard } from "~/components/zerops/primitives/MateCard";
 import { useAccountDataOptional, useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
@@ -72,7 +72,7 @@ export function MatesSection({
     );
   }
   if (members === undefined || cards.read === "reading") {
-    return <MatesView kind="loading" add={add} />;
+    return <MatesView add={add} count={members?.length} kind="loading" />;
   }
   const items = members.flatMap((member) => {
     const card = cards.cards.find(({ key }) => key === member.key);
@@ -155,6 +155,8 @@ export function AddMateCard({
 }) {
   const door = useAddMateDoor()(groupId);
   const addMate = useAddMate();
+  // While HQ has not said, its place is held, so the list does not grow when it says.
+  if (door.kind === "unknown") return <AddCardStandIn wide={wide} />;
   if (!mateTabOffers(door.kind).addMate) return null;
   return (
     <AddCard

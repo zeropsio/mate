@@ -67,6 +67,8 @@ export interface DevWorkRead {
   readonly line: string;
   /** Every open Draft once, in the Mates' order, then HQ's. */
   readonly drafts: ReadonlyArray<DevDraft>;
+  /** Present while HQ's Drafts are unread: `drafts` is then empty for want of an answer, not of Drafts. */
+  readonly draftsUnread?: true;
   readonly previews: ReadonlyArray<DevPreview>;
   /** What every Draft shares, said once in the list's head and left out of the rows. */
   readonly together: {
@@ -76,6 +78,8 @@ export interface DevWorkRead {
     readonly noAddress: boolean;
   };
 }
+
+const UNREAD_DRAFTS = { draftsUnread: true } as const;
 
 /** The store's half (`devWork`): HQ's Mates in their order, and its open Drafts once read. */
 export interface DevWorkFacts {
@@ -234,6 +238,7 @@ export function devWorkOf(
   return {
     line,
     drafts,
+    ...(facts.drafts !== undefined ? {} : UNREAD_DRAFTS),
     previews,
     together: {
       state: shared === undefined ? undefined : { ...shared, word: togetherWord(shared.word) },

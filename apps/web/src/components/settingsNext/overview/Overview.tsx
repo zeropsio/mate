@@ -18,7 +18,7 @@ import { StatusMark } from "~/components/ui/status-mark";
 import { StepCard } from "~/components/ui/step-card";
 import { Text } from "~/components/ui/text";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
-import { MateGrid } from "~/components/zerops/primitives/MateCard";
+import { MateCardStandIn, MateGrid } from "~/components/zerops/primitives/MateCard";
 import { PersonAvatarStack } from "~/components/zerops/primitives/PersonAvatar";
 import { SpendBars } from "~/components/zerops/projects/ProjectSpend";
 import { cn } from "~/lib/utils";
@@ -47,7 +47,11 @@ const STEP_ICONS = {
 
 /** The Mates block: its cards in the menu's order, or why there are none to show. */
 export type OverviewMates =
-  | { readonly kind: "reading" }
+  | {
+      readonly kind: "reading";
+      /** The Mates the project is known to have while their cards are read. */
+      readonly count?: number | undefined;
+    }
   | {
       readonly kind: "cards";
       /** Every Mate's card; the view shows six, or five and the door to the rest. */
@@ -114,6 +118,7 @@ export function Overview({
   access,
   spend,
   code,
+  held = false,
 }: {
   /** The link a block's door opens its tab with (`overviewTabLink`). */
   readonly open: (tab: OverviewTab) => ReactElement;
@@ -133,7 +138,20 @@ export function Overview({
   readonly spend: OverviewSpend;
   /** `repositoryLines`. */
   readonly code: RepositoryLinesRead;
+  /**
+   * Whether what the page's top stands on (the step, Places with Dev's Drafts, the Mates) is still
+   * read. The page then stands as one stand-in and draws its blocks together when they land: a
+   * block drawn early grows by what lands later and pushes every block below it down.
+   */
+  readonly held?: boolean;
 }) {
+  if (held)
+    return (
+      <div className={PAGE_TAB_BODY} data-zerops-surface="project-overview">
+        {setups}
+        <Loading label="Overview" shape="page" />
+      </div>
+    );
   return (
     <div
       className={cn(PAGE_TAB_BODY, "@container/overview")}
@@ -209,9 +227,14 @@ function OverviewMatesBlock({
     return (
       <Section open={open("mates")} title="Mates">
         <Loading label="Mates" shape="rows">
-          <Card size="rows">
-            <OverviewStandInRow lead />
-          </Card>
+          <MateGrid>
+            {Array.from(
+              { length: Math.min(OVERVIEW_MATES, Math.max(1, mates.count ?? 1)) },
+              (_, index) => (
+                <MateCardStandIn key={index} />
+              ),
+            )}
+          </MateGrid>
         </Loading>
       </Section>
     );
@@ -238,8 +261,20 @@ function AccessCard({ access }: { readonly access: OverviewAccess }) {
     return (
       <Card className="min-w-0" size="md">
         {access.kind === "reading" ? (
+          // The card's shape with stand-ins: faces, its two lines and who merges, at its height.
           <Loading label="People" shape="rows">
-            <Skeleton className="h-3 w-32" surface="card" />
+            <div className="grid gap-3">
+              <div className="flex min-w-0 items-center gap-x-3">
+                <Skeleton className="h-7 w-16" shape="pill" surface="card" />
+                <div className="grid gap-1.5">
+                  <Skeleton className="h-3.5 w-28" surface="card" />
+                  <Skeleton className="h-3 w-40 max-w-full" surface="card" />
+                </div>
+              </div>
+              <div className="border-t border-border pt-2">
+                <Skeleton className="h-3 w-56 max-w-full" surface="card" />
+              </div>
+            </div>
           </Loading>
         ) : (
           <Text render={<p />} variant="description">
@@ -283,9 +318,23 @@ function SpendCard({ spend }: { readonly spend: Exclude<OverviewSpend, { kind: "
   if (spend.kind === "reading")
     return (
       <Card className="min-w-0" size="md">
+        {/* The card's shape with stand-ins: its figure, its bars over their axis and its three parts. */}
         <Loading label="Spend" shape="rows">
-          <Skeleton className="h-6 w-24" surface="card" />
-          <Skeleton className="h-12 w-full" surface="card" />
+          <div className="grid gap-3">
+            <Skeleton className="h-7 w-28" surface="card" />
+            <div className="grid gap-1.5">
+              <Skeleton className="h-12 w-full" surface="card" />
+              <Skeleton className="h-3 w-full" still surface="card" />
+            </div>
+            <div className="grid grid-cols-3 gap-x-4">
+              {["production", "stages", "mates"].map((part) => (
+                <div className="grid gap-1.5" key={part}>
+                  <Skeleton className="h-3 w-14" surface="card" />
+                  <Skeleton className="h-4 w-12" surface="card" />
+                </div>
+              ))}
+            </div>
+          </div>
         </Loading>
       </Card>
     );

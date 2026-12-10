@@ -128,6 +128,7 @@ function PlacesCards({
         row.kind === "dev" && !devSums ? null : <PlaceFooter groupId={groupId} row={row} />
       }
       groupId={groupId}
+      held={offers.app === undefined}
       onAction={onAction}
       rows={rows}
       soleMate={undefined}
@@ -149,7 +150,8 @@ function PlaceFooter({ groupId, row }: { readonly groupId: string; readonly row:
 
 /** Dev's cost: its Mates' computers, as their cards say them, and the model tokens they spent. */
 function DevFooter({ groupId }: { readonly groupId: string }) {
-  const cents = useProjectSpend({ appId: groupId }).places?.devCents;
+  const { state, places } = useProjectSpend({ appId: groupId });
+  const cents = places?.devCents;
   const facts =
     cents === undefined || cents.tokens === 0
       ? []
@@ -157,5 +159,7 @@ function DevFooter({ groupId }: { readonly groupId: string }) {
           `Mate computers ${formatCents(cents.computers)}`,
           `Model tokens ${formatCents(cents.tokens)}`,
         ];
-  return <PlaceFooterLine footer={{ facts, cents: cents?.total }} />;
+  return (
+    <PlaceFooterLine footer={{ facts, cents: cents?.total }} reading={state.kind === "loading"} />
+  );
 }

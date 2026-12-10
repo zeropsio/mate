@@ -9,6 +9,7 @@ import {
   isZeropsAgentId,
   type CrewSnapshot,
   type EnvironmentId,
+  ZEROPS_AGENT_LOGIN_COMMANDS,
 } from "@t3tools/contracts";
 import { mateSigners } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
@@ -34,6 +35,9 @@ import { AgentSettingsRow } from "./AgentSettingsRow";
 import { OpenCodeAgentKeys } from "./OpenCodeAgentKeys";
 import { ZeropsAgentAuthCard, type AgentSettingsActions } from "./ZeropsAgentAuthCard";
 import { recordedAgentRows } from "./ZeropsAgentAuthCard.logic";
+
+/** Rows a Mate's Agents card holds while it is read: each agent, and OpenCode's keys, which every Mate image carries. */
+const ARRIVING_ROWS = Object.keys(ZEROPS_AGENT_LOGIN_COMMANDS).length + 1;
 
 const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
 const EMPTY = Atom.make(() => undefined);
@@ -68,6 +72,10 @@ export function ZeropsAgentSettings({
   const snapshot = authView.snapshot?.available === true ? authView.snapshot : null;
   const environment = useEnvironment(environmentId);
   const capabilities = environment?.serverConfig?.environment?.capabilities;
+  // Its first connection is under way: the rows it will show hold their place, so nothing below moves
+  // when they arrive (a Mate's page was 300 px shorter for its first half second).
+  const arriving =
+    environment?.connection.phase === "available" || environment?.connection.phase === "connecting";
   const available =
     environment?.connection.phase === "connected" &&
     auth?.state === "known" &&
@@ -185,9 +193,9 @@ export function ZeropsAgentSettings({
         ))}
         {recorded.length === 0 &&
           unknown !== null &&
-          (auth?.state === "reading" ? (
+          (auth?.state === "reading" || arriving ? (
             <div role="status" aria-label={unknown.text}>
-              {Array.from({ length: 5 }, (_, index) => (
+              {Array.from({ length: ARRIVING_ROWS }, (_, index) => (
                 <div aria-hidden="true" className="flex h-14 items-center gap-3 px-3" key={index}>
                   <Skeleton className="size-8" />
                   <Skeleton className="h-4 w-24" />

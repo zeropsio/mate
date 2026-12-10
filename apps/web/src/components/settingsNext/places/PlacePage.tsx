@@ -412,6 +412,7 @@ export function PlaceProjectFooter({ projectId }: { readonly projectId: string }
   const count = resources?.services.length;
   return (
     <PlaceFooterLine
+      reading={count === undefined}
       footer={{
         facts: [
           ...(count === undefined ? [] : [`${count} ${count === 1 ? "service" : "services"}`]),

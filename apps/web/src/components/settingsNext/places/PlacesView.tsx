@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { Card } from "~/components/ui/card";
 import { Loading } from "~/components/ui/loading";
 import { MoneyRow } from "~/components/ui/money";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { MateGrid } from "~/components/zerops/primitives/MateCard";
 import { PlaceRow } from "~/components/zerops/primitives/PlaceRow";
@@ -37,9 +38,15 @@ export function PlacesView({
   devMates,
   addStage,
   footer,
+  held = false,
 }: {
   readonly groupId: string;
   readonly rows: PlaceRowsRead;
+  /**
+   * Whether what decides the cards' order is still read (HQ's offer of Add a Stage, which stands
+   * between Stage and Dev): the cards wait for it, so Dev is not pushed down when it lands.
+   */
+  readonly held?: boolean;
   readonly onAction: ((action: PlaceRowAction) => void) | undefined;
   readonly when: (at: string | undefined) => string | undefined;
   /** The Mate beside whose conversation addresses open, where the project has one. */
@@ -53,7 +60,8 @@ export function PlacesView({
   /** A place's footer: its services, Vault and cost (`PlaceFooterLine`). */
   readonly footer: (row: PlaceRowRead) => ReactNode;
 }) {
-  if (rows.read === "reading") return <Loading count={3} label="Reading places" shape="rows" />;
+  if (rows.read === "reading" || held)
+    return <Loading count={3} label="Reading places" shape="rows" />;
   // The offer of another Stage stands after the last Stage that is one; the row that says there
   // is none offers it itself.
   const lastStage = [...rows.rows]
@@ -109,15 +117,29 @@ export function PlacesView({
   );
 }
 
-/** A place card's last line: its services and Vault, then its last 30 days' cost. */
-export function PlaceFooterLine({ footer }: { readonly footer: PlaceFooterFacts }) {
-  if (footer.facts.length === 0 && footer.cents === undefined) return null;
+/**
+ * A place card's last line: its services and Vault, then its last 30 days' cost. While they are
+ * read it holds its line, so the card does not grow when they land.
+ */
+export function PlaceFooterLine({
+  footer,
+  reading = false,
+}: {
+  readonly footer: PlaceFooterFacts;
+  /** Whether its facts are still read. */
+  readonly reading?: boolean;
+}) {
+  if (footer.facts.length === 0 && footer.cents === undefined && !reading) return null;
   return (
     <div
       className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 border-t border-border px-3 py-2.5"
       data-place-footer=""
     >
-      <Text variant="meta">{footer.facts.join(" · ")}</Text>
+      {footer.facts.length === 0 && reading ? (
+        <Skeleton className="my-0.5 h-3 w-40" still surface="card" />
+      ) : (
+        <Text variant="meta">{footer.facts.join(" · ")}</Text>
+      )}
       {footer.cents === undefined ? null : (
         <Text className="whitespace-nowrap" data-place-spend="" variant="meta">
           <MoneyRow usd={footer.cents / 100} /> last 30 days

@@ -2,6 +2,7 @@ import { PlusIcon } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
+import { Skeleton } from "~/components/ui/skeleton";
 import { cn } from "~/lib/utils";
 
 /**
@@ -40,6 +41,24 @@ export function AddCard({
           </span>
         </span>
       </Button>
+    </li>
+  );
+}
+
+/**
+ * An add card's stand-in while whether it is offered is read: its dashed box at its height, so the
+ * list does not grow when the answer lands.
+ */
+export function AddCardStandIn({ wide = false }: { readonly wide?: boolean }) {
+  return (
+    <li aria-hidden="true" className={cn("grid", wide && "col-span-full")}>
+      <span className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-x-3 rounded-card px-4 py-3 outline-1 -outline-offset-1 outline-foreground/16 outline-dashed">
+        <Skeleton className="size-10" shape="pill" still />
+        <span className="grid gap-2">
+          <Skeleton className="h-3.5 w-24" still />
+          <Skeleton className="h-3 w-40 max-w-full" still />
+        </span>
+      </span>
     </li>
   );
 }

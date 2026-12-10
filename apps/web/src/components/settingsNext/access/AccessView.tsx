@@ -129,11 +129,11 @@ export function AccessView({
           <Roles roles={people.roles} />
         )}
       </Section>
-      <Section title="Who merges and releases">
-        <Card size="rows">
-          {people.kind === "reading" ? (
-            <Loading count={1} label="Reading who merges and releases" />
-          ) : (
+      {/* While people are read only their stand-in stands: its answer is taller than any stand-in, so
+          blocks drawn below it would jump down when it lands. They come in under it instead. */}
+      {people.kind === "reading" ? null : (
+        <Section title="Who merges and releases">
+          <Card size="rows">
             <MergingRow
               limited={access.merging.limited === true}
               panel={access.merging.canChange ? merging : undefined}
@@ -143,16 +143,10 @@ export function AccessView({
                 )
               }
             />
-          )}
-        </Card>
-      </Section>
-      {people.kind === "reading" ? (
-        <Section line={GRANT_RULE} title="By a grant">
-          <Card size="rows">
-            <Loading count={2} label="Reading grants" />
           </Card>
         </Section>
-      ) : people.kind === "ready" ? (
+      )}
+      {people.kind === "reading" ? null : people.kind === "ready" ? (
         <Grants actions={grantActions} activeChanges={access.activeChanges} people={people}>
           {grantDetails}
         </Grants>

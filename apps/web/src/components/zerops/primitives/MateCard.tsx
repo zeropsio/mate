@@ -45,6 +45,27 @@ export function MateGrid({
 }
 
 /**
+ * A Mate's card while the list is read: its face, name and line as stand-ins at a card's height, so
+ * the cards that land move nothing below the grid. A list draws one for each Mate it already knows.
+ */
+export function MateCardStandIn() {
+  const nested = useContext(MateGridNested);
+  return (
+    <li aria-hidden="true" className="grid" data-slot="mate-card-stand-in">
+      <Card variant={nested ? "well" : "default"}>
+        <div className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-x-3 py-3 ps-4 pe-3">
+          <Skeleton className="size-10" shape="pill" surface="card" />
+          <span className="grid gap-2">
+            <Skeleton className="h-3.5 w-28" surface="card" />
+            <Skeleton className="h-3 w-40 max-w-full" surface="card" />
+          </span>
+        </div>
+      </Card>
+    </li>
+  );
+}
+
+/**
  * One Mate in any list (`mateCards`): its face; its name and whose it is; what it works on, or in
  * red why it cannot work; its state; its one fix where the reader may press it; its cost where cost
  * is the list's topic. The whole card opens its page (`render`), and its › says so as a place row's

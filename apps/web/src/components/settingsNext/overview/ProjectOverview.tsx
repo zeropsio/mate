@@ -18,7 +18,7 @@ import { useOverviewProjectAccess } from "~/components/settingsNext/access/usePr
 import { useProjectSpend } from "~/components/zerops/projects/ProjectSpend";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { projectStepAtom } from "~/zerops/applicationFlow";
+import { placeRowsAtom, projectStepAtom } from "~/zerops/applicationFlow";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useProjectName } from "~/zerops/projectDoor";
@@ -79,7 +79,7 @@ export function ProjectOverview({
   const cards = useProjectMateCards(groupId, false);
   const mates: OverviewMates =
     cards.read === "reading"
-      ? { kind: "reading" }
+      ? { kind: "reading", count: members?.length }
       : {
           kind: "cards",
           whoseTogether: cards.whoseTogether,
@@ -127,6 +127,7 @@ export function ProjectOverview({
 
   const name = useProjectName(groupId);
   const dev = useProjectDevWork(groupId, application);
+  const places = useAtomValue(placeRowsAtom(groupId));
   const setupGroups = useMemo(() => [{ groupId, name: name ?? "this project" }], [groupId, name]);
   return (
     <Overview
@@ -146,6 +147,13 @@ export function ProjectOverview({
       setups={<EnvironmentSetupCards groups={setupGroups} />}
       spend={spend}
       onStep={onStep}
+      held={
+        read.kind === "reading" ||
+        places.read === "reading" ||
+        dev === undefined ||
+        dev.draftsUnread === true ||
+        cards.read === "reading"
+      }
       step={read.kind === "reading" ? "held" : step}
       stepLink={stepLink}
     />

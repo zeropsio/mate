@@ -327,3 +327,4 @@ next: PJ367
 - PJ364 — Needs you says a change's state as the Board's row does, the failed run of the task that made it before its Draft's standing; breaks: Needs you says Working for a task its row shows Failed
 - PJ365 — A Mate in progress's empty heading names is free only while it is signed in; one waiting for its sign-in is said to need it; breaks: the Board says a Mate is free while it can take nothing until someone signs it in
 - PJ366 — A Backlog whose top task is named for one Mate says that Mate takes it next, the automated Mates only where the top task is any Mate's; breaks: the Backlog says Auto takes the top one next while its top task waits for p2-git alone
+- PJ+1 — Dev's work says its Drafts are unread until HQ lists them, so a page waits for them rather than growing by each Draft when it lands; breaks: the Overview draws Dev's row without its Drafts and pushes every block below it down when they arrive

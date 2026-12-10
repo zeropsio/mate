@@ -5,7 +5,7 @@ import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
-import { MateGrid } from "~/components/zerops/primitives/MateCard";
+import { MateCardStandIn, MateGrid } from "~/components/zerops/primitives/MateCard";
 import type { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 
@@ -22,7 +22,12 @@ export type MatesViewProps =
       /** How every Mate's drafts start, under the grid (`MatesDraftRule`). */
       readonly drafts?: ReactNode;
     }
-  | { readonly kind: "loading"; readonly add?: ReactNode }
+  | {
+      readonly kind: "loading";
+      /** The Mates the project is known to have while their cards are read; one where unknown. */
+      readonly count?: number | undefined;
+      readonly add?: ReactNode;
+    }
   | {
       readonly kind: "failure";
       readonly cause: string;
@@ -42,15 +47,25 @@ export function MatesView(props: MatesViewProps) {
       <div className={PAGE_TAB_BODY} data-slot="settings-mates-list">
         <Section title="Mates">
           {props.kind === "loading" ? (
-            <Loading shape="rows" label="Reading Mates" />
+            // The grid the cards land in, a stand-in for each Mate it knows and the add after them.
+            <Loading label="Reading Mates" shape="rows">
+              <MateGrid>
+                {Array.from({ length: Math.max(1, props.count ?? 1) }, (_, index) => (
+                  <MateCardStandIn key={index} />
+                ))}
+                {props.add}
+              </MateGrid>
+            </Loading>
           ) : (
-            <Failure
-              size="line"
-              cause={props.cause}
-              action={props.retry && <InlineButton onClick={props.retry}>Try again</InlineButton>}
-            />
+            <>
+              <Failure
+                size="line"
+                cause={props.cause}
+                action={props.retry && <InlineButton onClick={props.retry}>Try again</InlineButton>}
+              />
+              {props.add && <MateGrid>{props.add}</MateGrid>}
+            </>
           )}
-          {props.add && <MateGrid>{props.add}</MateGrid>}
         </Section>
       </div>
     );

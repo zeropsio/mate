@@ -83,7 +83,9 @@ export function OverviewPlacesView({
         size="rows"
         tone={rows.failed ? "failed" : undefined}
       >
-        {rows.read === "reading" ? (
+        {/* Dev's Drafts stand under its row, so the card waits for them too: rows drawn first would
+            grow by each Draft when it lands and push every block below down. */}
+        {rows.read === "reading" || dev === undefined ? (
           <Loading label="Places" shape="rows">
             <OverviewStandInRow lead />
             <OverviewStandInRow lead />

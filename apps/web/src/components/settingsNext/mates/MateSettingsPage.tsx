@@ -287,7 +287,11 @@ function ExistingMatePage({
   const agentEnvironment = automatedKey === undefined ? (controlsEnvironment ?? null) : null;
   const crew = useCrew(agentEnvironment);
   const signIn = useZeropsAgentSignInDialog(agentEnvironment);
-  const connected = useEnvironment(controlsEnvironment ?? null)?.connection.phase === "connected";
+  const phase = useEnvironment(controlsEnvironment ?? null)?.connection.phase;
+  const connected = phase === "connected";
+  // Its first connection is under way: How it works draws the rows it will have, held, rather than
+  // "They open when … runs" for half a second before they push the page down.
+  const arriving = phase === "available" || phase === "connecting";
   const spent = useAutomatedSpend(groupId, member.automated);
   const recovering = offers.recovery.length > 0;
   const operationReason =
@@ -439,6 +443,7 @@ function ExistingMatePage({
           />
         ) : (
           <LiveMateHowItWorks
+            arriving={arriving}
             connected={connected}
             environmentId={controlsEnvironment}
             name={name}
@@ -474,6 +479,7 @@ function ExistingMatePage({
 /** How it works wired to the Mate's own server: its persona, its tools, and its Vault's count. */
 function LiveMateHowItWorks({
   environmentId,
+  arriving,
   connected,
   name,
   open,
@@ -481,6 +487,7 @@ function LiveMateHowItWorks({
 }: {
   readonly environmentId: EnvironmentId;
   readonly name: string;
+  readonly arriving: boolean;
   readonly connected: boolean;
   readonly open: (page: MateSubPage) => ReactElement;
   readonly vault: string | undefined;
@@ -499,7 +506,7 @@ function LiveMateHowItWorks({
             : enabledMateToolNames(servers)
       }
       vault={vault}
-      connected={connected}
+      connected={connected || arriving}
       name={name}
       open={open}
     />
