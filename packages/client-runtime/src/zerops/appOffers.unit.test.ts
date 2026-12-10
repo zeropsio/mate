@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { releaseAskOf, releaserOf } from "./appOffers.ts";
+import { releaseAskOf, releaseOfferWords, releaserOf } from "./appOffers.ts";
 
 // witness: packages/client-runtime/src/zerops/appOffers.ts | const releaser = app?.releaseOffer?.releaser; → const releaser = app?.releaseOffer?.gate;
 it("ZV-RELEASER: Who may release or roll back Production is HQ's releaser for the reader, whatever the offer holds, its refusal in HQ's words; while HQ says nothing of it nothing is claimed; breaks: a reader who may roll back is told someone else must, because nothing new waits to release", () => {
@@ -49,4 +49,35 @@ it("ZV590: A developer the release permission refuses (not_releaser, not_app_mer
     kind: "none",
   });
   expect(releaseAskOf(null)).toEqual({ kind: "none" });
+});
+
+// witness: packages/client-runtime/src/zerops/appOffers.ts | const code = codeOf(decision); → const code = decision.reason;
+it("ZV-GATE-CODE: A release HQ refuses reads in the web's words from the code HQ sends beside its sentence: the Board's gate says why, a reader under the application's merge limit is told who releases by name, a developer HQ refuses may ask, and a code the web does not word keeps HQ's sentence; breaks: a closed release reads HQ's sentence where the web has its own words, and a developer is never offered the ask", () => {
+  const closed = (code: string, reason = "HQ's sentence.") => ({
+    gate: { allow: false, reason, code } as const,
+  });
+  expect(releaseOfferWords(closed("nothing-merged"))).toBe("Nothing is merged to release.");
+  expect(releaseOfferWords(closed("git-unsettled"))).toBe(
+    "The last production hand-over needs to be settled.",
+  );
+  const mergers = {
+    mergers: { people: ["u1"] },
+    nameOf: (id: string) => (id === "u1" ? "Ada" : undefined),
+  };
+  expect(releaseOfferWords(closed("not_app_merger"), mergers)).toBe(
+    "Only Ada and the organization's Owner and Admins release here.",
+  );
+  expect(
+    releaserOf({ releaseOffer: { releaser: closed("not_app_merger").gate } }, mergers),
+  ).toMatchObject({ allowed: false, reason: "Only Ada and the organization's Owner and Admins release here." });
+  expect(releaseAskOf(closed("not_releaser", "Your role does not allow releasing to Production."))).toEqual({
+    kind: "ask",
+  });
+  expect(releaseOfferWords(closed("a-later-code", "A later HQ's sentence."))).toBe(
+    "A later HQ's sentence.",
+  );
+  // An HQ before the code sends its sentence alone, which is read as it is.
+  expect(
+    releaseOfferWords({ gate: { allow: false, reason: "Production already runs what is merged." } }),
+  ).toBe("Production already runs what is merged.");
 });

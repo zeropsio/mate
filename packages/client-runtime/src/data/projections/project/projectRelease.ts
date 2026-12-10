@@ -11,6 +11,8 @@ import { hqAppsScope } from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
+import { releaseOfferWords } from "../../../zerops/appOffers.ts";
+import { RELEASE_FROM_ROOT } from "../../../zerops/release.ts";
 
 export interface ProjectReleaseRead {
   /** HQ said of the application's next release (its `releaseOffer` is present). */
@@ -28,8 +30,8 @@ export interface ProjectReleaseRead {
   /** The tag of Production's last release when it ended without landing, for every reader. */
   readonly failed: string | null;
   /**
-   * HQ's own words on its gate (`gate.reason`): why it is closed, or what an open one is read with
-   * (a release taking all of main); `null` where it said none.
+   * HQ's gate in words (`releaseOfferWords`): why it is closed, or what an open one is read with
+   * where HQ counts from the root (a release taking all of main); `null` otherwise.
    */
   readonly says: string | null;
   /**
@@ -95,7 +97,11 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     inFlight: offer.inFlight,
     suggestion: offer.suggestion,
     failed,
-    says: offer.gate.reason ?? null,
+    says: offer.gate.allow
+      ? offer.fromRoot === true
+        ? RELEASE_FROM_ROOT
+        : null
+      : (releaseOfferWords(offer) ?? null),
     releasers: offer.releasers ?? null,
     asked: offer.asked ?? null,
     putLiveBy,

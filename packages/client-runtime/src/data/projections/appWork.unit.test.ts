@@ -475,18 +475,38 @@ it("PJ232: The release offer reads navigation's offer, its count and HQ's gate, 
   expect(readsOfState(store.state()).stream(workScope).demanded).toBe(false);
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | says: offer.gate.reason ?? null, → says: null,
-it("PJ306: The release offer carries HQ's own words on its gate, an open one's as well as a closed one's; breaks: the Board offers Release without saying it takes all of main, or hides why HQ offers none", () => {
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | : (releaseOfferWords(offer) ?? null), → : offer.gate.reason,
+it("PJ306: The release offer says its gate in the web's words from HQ's codes: an open one HQ counts from the root says a release takes all of main, a closed one says why, naming the release under way or what Production runs and the repositories the merged changes are in, and a reader HQ refuses reads that refusal; breaks: the Board offers Release without saying it takes all of main, or hides why HQ offers none", () => {
   const { store, app } = navigationStore();
   const read = () => projectRelease.derive(readsOfState(store.state()), { orgId: ORG, appId });
-  const fromRoot =
-    "Mate can't tell which of these Production already has · a release takes all of main";
-  app({ ...releaseOffer, gate: { allow: true, reason: fromRoot } }, 1);
-  expect(read()).toMatchObject({ offered: true, says: fromRoot });
-  const notRun = "The merged changes are in firma, which Production does not run.";
-  app({ ...releaseOffer, gate: { allow: false, reason: notRun } }, 2);
-  expect(read()).toMatchObject({ refused: true, says: notRun });
-  app(releaseOffer, 3);
+  const closed = (reason: string) => ({ allow: false, reason }) as const;
+  app({ ...releaseOffer, fromRoot: true }, 1);
+  expect(read()).toMatchObject({
+    offered: true,
+    says: "Mate can't tell which of these Production already has · a release takes all of main",
+  });
+  const says: ReadonlyArray<[HqAppValue["releaseOffer"], string]> = [
+    [
+      { ...releaseOffer, gate: closed("nothing-new"), runs: ["dakar"], elsewhere: ["firma"] },
+      "Production runs only dakar · the merged changes are in firma, which it does not run.",
+    ],
+    [
+      { ...releaseOffer, gate: closed("nothing-new"), elsewhere: ["firma", "zeta"] },
+      "The merged changes are in firma and zeta, which Production does not run.",
+    ],
+    [{ ...releaseOffer, gate: closed("nothing-new") }, "Production already runs what is merged."],
+    [{ ...releaseOffer, gate: closed("in-flight"), inFlight: "v1.4.0" }, "Releasing v1.4.0…"],
+    [{ ...releaseOffer, gate: closed("first-setup") }, "There is no production to release to."],
+    [
+      { ...releaseOffer, gate: closed("not_releaser") },
+      "You need more than Read access to production to release.",
+    ],
+  ];
+  says.forEach(([offer, words], index) => {
+    app(offer, index + 2);
+    expect(read()).toMatchObject({ refused: true, says: words });
+  });
+  app(releaseOffer, 9);
   expect(read()).toMatchObject({ offered: true, says: null });
 });
 

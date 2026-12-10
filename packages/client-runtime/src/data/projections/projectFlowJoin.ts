@@ -56,7 +56,7 @@ import type {
 } from "../../zerops/groupDeploys.ts";
 import type { Release, HqReleaseTarget } from "@t3tools/shared/hqRelease";
 import type { GitReleaseReviewFacts } from "../../zerops/release.ts";
-import { releaseAskOf, type ReleaseAsk } from "../../zerops/appOffers.ts";
+import { releaseAskOf, releaseOfferWords, type ReleaseAsk } from "../../zerops/appOffers.ts";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 
 type ComparedCommits = MovedCommits & { readonly again?: (() => void) | undefined };
@@ -579,7 +579,7 @@ function projectFlow(
             ? permission
             : navigation.gate.allow
               ? { allowed: true }
-              : { allowed: false, reason: navigation.gate.reason };
+              : { allowed: false, reason: releaseOfferWords(navigation) ?? "" };
   const gate: ReleaseGate =
     gitTarget && !ownerGate.allowed
       ? ownerGate

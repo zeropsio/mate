@@ -42,6 +42,23 @@ export const HqWorkRow = Schema.Struct({
 });
 export type HqWorkRow = typeof HqWorkRow.Type;
 
+/**
+ * Why the Board's release gate is closed (HQ's `work.GateReason`): the Work panel's
+ * `release.reason`, a release offer's closed `gate.reason` and a release press HQ refuses.
+ */
+export const HqGateReason = Schema.Literals([
+  "first-setup",
+  "outside-production",
+  "pending",
+  "in-flight",
+  "no-group-main",
+  "nothing-merged",
+  "nothing-new",
+  "git-unsettled",
+  "git-credential",
+]);
+export type HqGateReason = typeof HqGateReason.Type;
+
 const LiveRelease = Schema.Struct({ tag: Schema.String, at: Schema.NullOr(Schema.String) });
 /** The lists the panel draws: open work by phase, and the latest landed release's membership (`live`). */
 export const HqWork = Schema.Struct({
@@ -51,19 +68,7 @@ export const HqWork = Schema.Struct({
     candidate: Schema.NullOr(Schema.String),
     carries: Schema.NullOr(Keys),
     gate: Schema.Literals(["open", "closed"]),
-    reason: Schema.NullOr(
-      Schema.Literals([
-        "first-setup",
-        "outside-production",
-        "pending",
-        "in-flight",
-        "no-group-main",
-        "nothing-merged",
-        "nothing-new",
-        "git-unsettled",
-        "git-credential",
-      ]),
-    ),
+    reason: Schema.NullOr(HqGateReason),
     tag: Schema.NullOr(Schema.String),
     inFlight: Schema.NullOr(Schema.String),
     outside: Schema.NullOr(Schema.Int),

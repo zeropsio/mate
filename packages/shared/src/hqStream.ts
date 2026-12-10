@@ -689,6 +689,12 @@ export const HqNavigationReleaseOffer = Schema.Struct({
   releasers: Schema.optionalKey(Schema.Array(Schema.String)),
   releaseTarget: Schema.optionalKey(HqReleaseTarget),
   inFlight: Schema.NullOr(Schema.String),
+  /**
+   * With a `nothing-new` gate whose merged changes are only in repositories Production does not
+   * run: what Production runs, by name, and those repositories, sorted; absent otherwise.
+   */
+  runs: Schema.optionalKey(Schema.Array(Schema.String)),
+  elsewhere: Schema.optionalKey(Schema.Array(Schema.String)),
   /** The ask to release this candidate (`POST /api/apps/:appId/release/ask`); `null` for none. */
   asked: Schema.optionalKey(Schema.NullOr(HqReleaseAsk)),
   /**

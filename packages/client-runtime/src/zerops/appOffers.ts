@@ -2,9 +2,17 @@
  * Whether the reader of an application may release its production: HQ's own answers, its
  * navigation `releaseOffer`. Drawn, never decided here; HQ decides the write again at the press.
  */
-import type { ReleaseGate } from "./release.ts";
-import { hqMergeOfferWords } from "./hq/refusals.ts";
+import { releaseInFlightReason, type ReleaseGate } from "./release.ts";
+import { knownRefusalWords, mergeLimitWords, RELEASE_GATE_WORDS } from "./hq/refusals.ts";
 import type { HqDecision } from "@t3tools/shared/hqOffers";
+
+/**
+ * A closed decision's code: HQ's `code` beside the sentence it sends as `reason`; an HQ before the code
+ * sends only the sentence, which is then what is read.
+ */
+function codeOf(decision: Extract<HqDecision, { readonly allow: false }>): string {
+  return decision.code ?? decision.reason;
+}
 
 /** Who merges an application's changes where it limits that, and what each of them is called. */
 interface ReleaseMergers {
@@ -29,12 +37,56 @@ export function releaserOf(
   const releaser = app?.releaseOffer?.releaser;
   if (releaser === undefined) return undefined;
   if (releaser.allow) return { allowed: true };
-  // HQ's sentence, which a person reads; a merge limit's refusal names who releases.
-  const reason =
-    releaser.reason === "not_app_merger"
-      ? hqMergeOfferWords({ kind: "refused", reason: releaser.reason }, mergers, nameOf, "release")
-      : releaser.reason;
-  return { allowed: false, reason: reason ?? releaser.reason, refusedBy: "hq" };
+  return {
+    allowed: false,
+    reason: decisionWords(releaser, { mergers, nameOf }),
+    refusedBy: "hq",
+  };
+}
+
+/** A release offer as its gate is said: the gate, and what it names besides its code. */
+interface GatedOffer {
+  readonly gate: HqDecision;
+  readonly inFlight?: string | null | undefined;
+  readonly runs?: ReadonlyArray<string> | undefined;
+  readonly elsewhere?: ReadonlyArray<string> | undefined;
+}
+
+const andList = new Intl.ListFormat("en-GB", { type: "conjunction" });
+
+/**
+ * Why HQ's release offer is closed, in words; `undefined` while it is open. HQ's gate `code` is the
+ * Board's gate (`HqGateReason`) or the reader's own refusal (a release permission's reason): a release
+ * under way says its tag, merged changes only in repositories Production does not run say what it
+ * runs and where they are, the application's merge limit says who releases by name where `mergers`
+ * is given, every other code in the web's words, and a code the web does not word in HQ's sentence.
+ */
+export function releaseOfferWords(offer: GatedOffer, mergers?: ReleaseMergers): string | undefined {
+  const { gate } = offer;
+  if (gate.allow) return undefined;
+  const code = codeOf(gate);
+  if (code === "in-flight" && offer.inFlight != null) return releaseInFlightReason(offer.inFlight);
+  if (code === "nothing-new" && offer.elsewhere !== undefined && offer.elsewhere.length > 0) {
+    const elsewhere = andList.format(offer.elsewhere);
+    const runs = offer.runs ?? [];
+    return runs.length === 0
+      ? `The merged changes are in ${elsewhere}, which Production does not run.`
+      : `Production runs only ${andList.format(runs)} · the merged changes are in ${elsewhere}, which it does not run.`;
+  }
+  return decisionWords(gate, mergers);
+}
+
+/** A closed gate or releaser in words: by its code where the web words it, else HQ's sentence. */
+function decisionWords(
+  decision: Extract<HqDecision, { readonly allow: false }>,
+  mergers: ReleaseMergers | undefined,
+): string {
+  const code = codeOf(decision);
+  if (code === "not_app_merger" && mergers !== undefined)
+    return mergeLimitWords(mergers.mergers?.people ?? [], mergers.nameOf, "release");
+  if (Object.hasOwn(RELEASE_GATE_WORDS, code))
+    return RELEASE_GATE_WORDS[code as keyof typeof RELEASE_GATE_WORDS];
+  return knownRefusalWords({ code: "forbidden", reason: code }) ?? decision.reason;
 }
 
 /**
@@ -72,6 +124,6 @@ export function releaseAskOf(
 ): ReleaseAsk {
   if (offer == null) return NO_ASK;
   if (offer.asked != null) return { kind: "asked", by: offer.asked.by, at: offer.asked.at };
-  if (offer.gate.allow || !ASKING_REFUSALS.has(offer.gate.reason)) return NO_ASK;
+  if (offer.gate.allow || !ASKING_REFUSALS.has(codeOf(offer.gate))) return NO_ASK;
   return offer.releasers?.length === 0 ? { kind: "nobody" } : { kind: "ask" };
 }

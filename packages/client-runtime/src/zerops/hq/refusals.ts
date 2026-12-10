@@ -23,6 +23,7 @@ import { CHAT_LINK_NOT_FOUND } from "@t3tools/shared/hqChatLinks";
 import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
 import { fileSize } from "../gitBrowse/blob.ts";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
+import type { HqGateReason } from "@t3tools/shared/hqWork";
 import type { ReleaseAskRefusal, ReleaseRefusal } from "@t3tools/shared/hqRelease";
 import type { HqZeropsAnswer } from "@t3tools/shared/hqOperationFailure";
 import type { Reason } from "@t3tools/shared/zeropsPermissions";
@@ -436,6 +437,27 @@ export const ZEROPS_NO_CREDENTIAL =
 /** What anything asked of the organization's HQ says where its official HQ is not open here. */
 export const HQ_NOT_OPEN = "This organization's HQ is not open here.";
 
+/**
+ * The Board's release gate closed (`HqGateReason`), in words: a release offer's gate, a release
+ * press HQ refuses. A release under way and merged changes Production does not run say more where
+ * the offer names them (`releaseOfferWords`).
+ */
+export const RELEASE_GATE_WORDS: { readonly [R in HqGateReason]: string } = {
+  "first-setup": "There is no production to release to.",
+  "outside-production":
+    "This project's production runs outside Mate, so Mate releases nothing to it.",
+  pending: "Reading what a release would carry…",
+  "in-flight": "A release is on its way.",
+  "no-group-main":
+    "This project's recipe has no main yet, so there is nothing to tag. Its first main comes from a merged change to the recipe.",
+  "nothing-merged": "Nothing is merged to release.",
+  "nothing-new": "Production already runs what is merged.",
+  "git-unsettled": "The last production hand-over needs to be settled.",
+  "git-credential": "A repository has no usable token. Replace the token before releasing.",
+};
+
+const isGateReason = (reason: string): reason is HqGateReason =>
+  Object.hasOwn(RELEASE_GATE_WORDS, reason);
 const isPermissionReason = (reason: string): reason is Reason =>
   Object.hasOwn(PERMISSION_WORDS, reason);
 const isMergeRefusal = (reason: string): reason is keyof typeof MERGE_WORDS =>
@@ -525,6 +547,7 @@ export function knownRefusalWords(refusal: {
     if (isPermissionReason(reason)) return PERMISSION_WORDS[reason];
     if (isMergeRefusal(reason)) return MERGE_WORDS[reason];
     if (isReleaseRefusal(reason)) return RELEASE_WORDS[reason];
+    if (isGateReason(reason)) return RELEASE_GATE_WORDS[reason];
     const words = STRUCTURE_WORDS[reason];
     if (words !== undefined) return words;
     if (isAutomationRefusal(reason)) return AUTOMATION_WORDS[reason];

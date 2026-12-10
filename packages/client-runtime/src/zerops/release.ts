@@ -49,6 +49,7 @@ import type { GitDelivery } from "./gitDelivery.ts";
 import type { HqJob } from "./hq/environments.ts";
 
 import type { ReleaseDeployFailure } from "./groupDeploys.ts";
+import { RELEASE_GATE_WORDS } from "./hq/refusals.ts";
 import type { EnvironmentRow } from "./groupRows.ts";
 import { sameCommit } from "./versionName.ts";
 
@@ -256,14 +257,14 @@ export type ReleaseGate =
     };
 
 /** Nothing is on `main` to release — a group whose Mates have landed nothing. */
-export const RELEASE_NOTHING_MERGED = "Nothing is merged to release.";
+export const RELEASE_NOTHING_MERGED = RELEASE_GATE_WORDS["nothing-merged"];
 /**
  * Production already runs every commit `main` holds, so the release would list
  * production's own state back to it and HQ would redeploy what is live. A
  * release still lists an unchanged service (that is what a release is); one
  * where *nothing* moved is not a release.
  */
-export const RELEASE_NOTHING_NEW_ON_MAIN = "Production already runs what is merged.";
+export const RELEASE_NOTHING_NEW_ON_MAIN = RELEASE_GATE_WORDS["nothing-new"];
 /** The owner's nothing-to-release verdict, in its existing words, for every review surface. */
 export function releaseNothingReason(gate: ReleaseGate | undefined): string | undefined {
   if (gate === undefined || gate.allowed) return undefined;
@@ -272,7 +273,13 @@ export function releaseNothingReason(gate: ReleaseGate | undefined): string | un
     : undefined;
 }
 /** A release is a production's: an application with none has nothing to release to. */
-export const RELEASE_NO_PRODUCTION = "There is no production to release to.";
+export const RELEASE_NO_PRODUCTION = RELEASE_GATE_WORDS["first-setup"];
+/**
+ * HQ records nothing some Production part runs (its offer's `fromRoot`): beside an open gate, what
+ * nobody can tell and what a release takes.
+ */
+export const RELEASE_FROM_ROOT =
+  "Mate can't tell which of these Production already has · a release takes all of main";
 /** Who may release is not known yet: HQ's rule has nothing to be asked over. */
 export const RELEASE_CHECKING = "Checking what can be released…";
 /** A release tagged and not yet running: another tag now would be a second release of it. */
