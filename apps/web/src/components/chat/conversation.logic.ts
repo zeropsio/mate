@@ -299,6 +299,11 @@ export interface TurnSpan {
   readonly turnId: TurnId | null;
   /** Its card's turn, the engine's: none between a send and its run's record. */
   readonly turnIds: ReadonlyArray<TurnId>;
+  /**
+   * Where it stands among the timeline's entries: its opener's or first entry's index; one the
+   * page holds nothing of, half a step after the card before it in its runs' order.
+   */
+  readonly at: number;
   readonly opener: MessageEntry | null;
   readonly openerIndex: number | null;
   /** Timeline indexes of the turn's own entries, in order. */
@@ -454,7 +459,9 @@ function deriveTurnSpans(input: {
   }
   const startOf = (span: MutableSpan) =>
     placed.get(span) ?? span.openerIndex ?? span.entryIndexes[0] ?? Infinity;
-  return spans.toSorted((left, right) => startOf(left) - startOf(right));
+  return spans
+    .map((span) => ({ ...span, at: startOf(span) }))
+    .toSorted((left, right) => left.at - right.at);
 }
 
 // ---------------------------------------------------------------------------

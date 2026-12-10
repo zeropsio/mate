@@ -17,6 +17,7 @@ import { expect, it } from "vite-plus/test";
 import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
 import { engineRunCards } from "@t3tools/client-runtime/data";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import { deriveConversationStructure } from "./conversation.logic";
 import { helperRecord } from "./helpers.logic";
 
 const key = { environmentId: "e1", conversationId: "c1" };
@@ -94,6 +95,27 @@ const states: Record<string, () => EngineRecords> = {
       at(personItem(r(2), 1, "Two."), 5),
       at(noteItem(r(1), 3, "Done."), 9),
       at(callItem(r(2), 2), 11),
+    ],
+  }),
+  unheld: () => ({
+    runs: [
+      run(1, 0, 10, {
+        summary: { items: 3, calls: { Bash: 1 }, answerItemId: `${r(1)}/i/3`, lastItemSeq: 3 },
+      }),
+      run(2, 30, 35, {
+        trigger: { kind: "wake", cause: "work-finished", wakeId: "w1" },
+        summary: { items: 1, calls: { Bash: 1 }, answerItemId: null, lastItemSeq: 1 },
+      }),
+      run(3, 60, 70, {
+        summary: { items: 2, calls: {}, answerItemId: `${r(3)}/i/2`, lastItemSeq: 2 },
+      }),
+    ],
+    items: [
+      at(personItem(r(1), 1, "One."), 0),
+      at(callItem(r(1), 2), 2),
+      at(noteItem(r(1), 3, "Done."), 9),
+      at(personItem(r(3), 1, "Three."), 60),
+      at(noteItem(r(3), 2, "Also done."), 69),
     ],
   }),
   woken: () => ({
@@ -488,4 +510,27 @@ it("CS+8: A person's message sent before its conversation's record has come has 
       "now=",
     ],
   });
+});
+
+// witness: apps/web/src/components/chat/conversation.logic.ts | placed.set(span, after); → placed.set(span, Infinity);
+it("CS+9: A settled card the page holds none of yet, its lines to page in as it opens, stands after the card before it in its runs' order, between the rows it came between; breaks: a card whose lines page in later stands at the conversation's top or end, or by its clock", () => {
+  seq = 0;
+  const records = states.unheld!();
+  const thread = engineThreadOfRecords(key, records)!;
+  const structure = deriveConversationStructure({
+    timelineEntries: deriveTimelineEntries(
+      thread.messages,
+      [],
+      deriveWorkLogEntries(thread.activities),
+    ),
+    runCards: engineRunCardsOfRecords(key, records),
+    isWorking: false,
+    latestTurn: thread.latestTurn,
+    runningTurnId: null,
+  });
+  expect(structure.turns.map((turn) => [turn.key, turn.span.at])).toEqual([
+    ["msg:send-c1/r/1-1", 0],
+    ["turn:c1/r/2", 2.5],
+    ["msg:send-c1/r/3-1", 3],
+  ]);
 });
