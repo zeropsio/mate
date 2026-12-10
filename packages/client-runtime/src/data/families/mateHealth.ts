@@ -7,9 +7,7 @@
  * @module data/families/mateHealth
  */
 import type { MateHealth } from "@t3tools/contracts";
-import { HqMateSummary } from "@t3tools/shared/hqStream";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
+import { readHqMateSummary } from "@t3tools/shared/hqStream";
 
 import { mateSummaryIdOf, mateSummaryKeyOf } from "./hqMate.ts";
 import type { FamilySpec } from "./spec.ts";
@@ -26,8 +24,6 @@ declare module "../model.ts" {
   }
 }
 
-const decodeSummary = Schema.decodeUnknownOption(HqMateSummary);
-
 export const mateHealthFamily: FamilySpec<"mateHealth"> = {
   family: "mateHealth",
   authority: "mate",
@@ -37,9 +33,10 @@ export const mateHealthFamily: FamilySpec<"mateHealth"> = {
     idOf: mateSummaryIdOf,
     keyOf: mateSummaryKeyOf,
     decode: (raw) => {
-      const summary = Option.getOrNull(decodeSummary(raw));
-      if (summary?.health == null) return null;
-      return { health: summary.health, live: summary.healthState === "live" };
+      const summary = readHqMateSummary(raw);
+      const health = summary?.sections.health;
+      if (summary === null || health == null) return null;
+      return { health, live: summary.healthState === "live" };
     },
   },
 };

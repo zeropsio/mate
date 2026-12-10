@@ -6,6 +6,7 @@ import { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Logger from "effect/Logger";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { AtomRegistry } from "effect/reactivity";
@@ -67,7 +68,7 @@ const draftsOf = (store: ReturnType<typeof makeAccountStore>) => {
   return fact.kind === "known" && fact.value.kind === "changes" ? fact.value.value : undefined;
 };
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | yield* Effect.logWarning("HQ sent an unreadable Mate entry", { projectId: id }); → return;
+// witness: packages/client-runtime/src/data/adapters/hq.ts | unreadLogged.add(said); → return;
 it.effect(
   "AD100: One unreadable Mate entry leaves other placements readable, including a watcher, and leaves the affected project's other facts readable",
   () =>
@@ -1141,7 +1142,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/families/hqMate.ts | main: summary.main, → ...(summary.main === null ? {} : { main: summary.main }),
+// witness: packages/client-runtime/src/data/families/hqMate.ts | (value !== null || section === "main") → value !== null
 it.effect(
   "AD140: A Mate's summary naming no main conversation is read as the Mate holding none, never as a section HQ has not said; breaks: the menu row of a Mate nobody asked anything stays empty until its conversation opens",
   () =>
@@ -1177,6 +1178,106 @@ it.effect(
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),
+);
+
+// witness: packages/client-runtime/src/data/families/hqMate.ts | const value = unread.includes(section) ? held?.overview[section] : sections[section]; → const value = sections[section];
+it.effect(
+  "AD+1: A Mate's summary with one section this build cannot read still moves the Mate's presence, attention and other sections; that section keeps the value read before it, reads unknown where none was, and is logged once; breaks: one section from a newer Mate blanks or freezes that Mate in the menu",
+  () => {
+    const warnings: Array<unknown> = [];
+    const collector = Logger.make(({ logLevel, message }) => {
+      if (logLevel === "Warn") warnings.push(message);
+    });
+    return Effect.gen(function* () {
+      const { store, fixture, link, fiber } = yield* opened("v9");
+      const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      const values = recorded("scope-values", "mate-hq/navigation.scope-values");
+      const attention = (working: number) => ({
+        source: { environmentId: "v7", epoch: 1, incarnation: "run", revision: working },
+        mainThreadId: "main",
+        lastThreadId: "main",
+        working,
+        waiting: 0,
+        results: [],
+        questions: [],
+        truncated: false,
+      });
+      const summary = {
+        identity: { environmentId: "v7", serverVersion: "v8" },
+        main: null,
+        threads: { list: [], omitted: 0 },
+        conversations: null,
+        crew: null,
+        logins: null,
+        presence: { online: true, since: "2026-12-08T10:00:00Z", overview: "live" },
+        health: null,
+        healthState: "none",
+        attention: attention(1),
+        attentionState: "live",
+      };
+      const outOfRange = { list: [], omitted: -1 };
+      const moved = {
+        ...summary,
+        threads: outOfRange,
+        crew: { status: "off" },
+        presence: { online: false, since: "2026-12-08T11:00:00Z", overview: "stored" },
+        attention: attention(2),
+        attentionState: "stored",
+      };
+      yield* fixture.send({
+        ...reset,
+        commitCursor: "41",
+        values: [...reset.values, { key: "mate:v2", value: summary }],
+      });
+      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      yield* settle;
+      yield* fixture.send({
+        ...values,
+        values: [
+          { key: "mate:v2", value: moved },
+          { key: "mate:v33", value: { ...summary, threads: outOfRange } },
+        ],
+      });
+      yield* settle;
+      yield* fixture.send({ ...values, values: [{ key: "mate:v2", value: moved }] });
+      yield* settle;
+
+      const reads = readsOfState(store.state());
+      const warm = reads.fact(hqMateFamily.family, "v2");
+      expect(warm.kind === "known" && warm.value).toEqual({
+        presence: moved.presence,
+        overview: {
+          identity: summary.identity,
+          main: null,
+          threads: summary.threads,
+          crew: { status: "off" },
+        },
+        attention: moved.attention,
+        attentionState: "stored",
+        unread: ["threads"],
+      });
+      expect(reads.fact("mateAttention", "v2")).toMatchObject({ value: moved.attention });
+      const cold = reads.fact(hqMateFamily.family, "v33");
+      expect(cold.kind === "known" && cold.value.overview).toEqual({
+        identity: summary.identity,
+        main: null,
+      });
+      expect(cold.kind === "known" && cold.value.unread).toEqual(["threads"]);
+      expect(warnings).toEqual([
+        [
+          "HQ sent a part of a record this build cannot read",
+          { family: "hqMate", id: "v2", part: "threads" },
+        ],
+        [
+          "HQ sent a part of a record this build cannot read",
+          { family: "hqMate", id: "v33", part: "threads" },
+        ],
+      ]);
+
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }).pipe(Effect.provide(Logger.layer([collector])));
+  },
 );
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts | if (message.disposition !== "refused") wakeAttempt?.(); → if (message.disposition === "refused") wakeAttempt?.();

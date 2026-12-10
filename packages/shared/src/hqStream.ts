@@ -1,6 +1,7 @@
 import { MateHealth, ZeropsUserId } from "@t3tools/contracts";
 import { MateAttention as HqAttentionValue } from "@t3tools/contracts";
 import { HqProblem } from "./hqProblems.ts";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { HqDirectGitTarget, HqEnvironmentIdentity } from "./hqEnvironment.ts";
@@ -218,7 +219,7 @@ export const HqCoreProtocol = Schema.Struct({
   build: Schema.optionalKey(Schema.String),
   autoUpdatePolicy: Schema.Literal(AUTO_UPDATE_POLICY_PROTOCOL),
   agentUsage: Schema.Literal(AGENT_USAGE_REPORT_PROTOCOL),
-  appWork: Schema.optionalKey(Schema.Literal(APP_WORK_PROTOCOL)),
+  appWork: Schema.Literal(APP_WORK_PROTOCOL),
 });
 export type HqCoreProtocol = typeof HqCoreProtocol.Type;
 
@@ -857,25 +858,71 @@ export type HqAttentionScopeValue = typeof HqAttentionScopeValue.Type;
 /** The navigation key of a Mate's summary: `mate:<projectId>`. */
 export const HQ_MATE_SUMMARY_PREFIX = "mate";
 
+/** HQ's own words in a Mate's summary: its presence, and whether it hears health and attention now. */
+const HqMateSummaryWords = Schema.Struct({
+  presence: MatePresence,
+  healthState: Schema.Literals(["live", "stored", "none"]),
+  attentionState: Schema.Literals(["live", "stored", "none"]),
+});
+
 /**
- * A Mate's summary as navigation carries it to a subscription following scope positions
- * (`mate:<projectId>`): the sections of its report the reader renders, `null` where the report
- * holds none, and its presence, health and attention as HQ relays them.
+ * The sections of a Mate's summary that carry what the Mate sent: the sections of its report the
+ * reader renders, its health and its attention, `null` where the Mate sent none.
  */
-export const HqMateSummary = Schema.Struct({
+const HqMateSummarySections = {
   identity: MateSummaryIdentity,
   main: Schema.NullOr(OverviewMain),
   threads: Schema.NullOr(OverviewThreads),
   conversations: Schema.NullOr(OverviewConversations),
   crew: Schema.NullOr(OverviewCrew),
   logins: Schema.NullOr(OverviewLogins),
-  presence: MatePresence,
   health: Schema.NullOr(MateHealth),
-  healthState: Schema.Literals(["live", "stored", "none"]),
   attention: Schema.NullOr(HqAttentionValue),
-  attentionState: Schema.Literals(["live", "stored", "none"]),
-});
-export type HqMateSummary = typeof HqMateSummary.Type;
+};
+export type HqMateSummarySection = keyof typeof HqMateSummarySections;
+type HqMateSummarySectionValues = {
+  readonly [K in HqMateSummarySection]: (typeof HqMateSummarySections)[K]["Type"];
+};
+
+/**
+ * A Mate's summary as navigation carries it to a subscription following scope positions
+ * (`mate:<projectId>`), read section by section: a section this build cannot read is in
+ * `unread` and absent from `sections`, so it is neither its value nor the Mate's none
+ * (`null`), and it never takes its neighbours with it.
+ */
+export type HqMateSummary = typeof HqMateSummaryWords.Type & {
+  readonly sections: Partial<HqMateSummarySectionValues>;
+  readonly unread: ReadonlyArray<HqMateSummarySection>;
+};
+
+const readSummaryWords = Schema.decodeUnknownOption(HqMateSummaryWords);
+const sectionReaders = Object.entries(HqMateSummarySections).map(
+  ([section, schema]) =>
+    [
+      section as HqMateSummarySection,
+      Schema.decodeUnknownOption(schema as Schema.Codec<unknown>),
+    ] as const,
+);
+
+/** A Mate's summary, each section read on its own; `null` when HQ's own words in it are unreadable. */
+export function readHqMateSummary(raw: unknown): HqMateSummary | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const words = readSummaryWords(raw);
+  if (Option.isNone(words)) return null;
+  const sent = raw as Readonly<Record<string, unknown>>;
+  const sections: Partial<Record<HqMateSummarySection, unknown>> = {};
+  const unread: HqMateSummarySection[] = [];
+  for (const [section, read] of sectionReaders) {
+    const value = read(sent[section]);
+    if (Option.isSome(value)) sections[section] = value.value;
+    else unread.push(section);
+  }
+  return {
+    ...words.value,
+    sections: sections as Partial<HqMateSummarySectionValues>,
+    unread,
+  };
+}
 /** The key of a Mate's health in its attention scope, for a reader that takes health apart. */
 export const HQ_ATTENTION_HEALTH_KEY = "health";
 /** A Mate's health as its own value: the sample, and whether HQ hears it from the Mate now. */

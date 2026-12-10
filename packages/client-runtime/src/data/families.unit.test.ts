@@ -454,8 +454,7 @@ const readSummary = (raw: unknown) => {
   };
 };
 
-// witness: packages/client-runtime/src/data/families/hqMate.ts | ...(threads === null ? {} : { threads }), → threads,
-it.each([
+const summaryStates = [
   {
     state: "every section said, relayed live",
     raw: said,
@@ -491,15 +490,17 @@ it.each([
     attention: relayedAttention,
     health: { health: relayedHealth, live: false },
   },
-])(
-  "ST+1: A Mate's summary reads into its menu state, its attention and its health as HQ relays them: $state; breaks: the menu, the badge or the strain warning shows a section other than the one HQ relayed",
-  ({ raw, overview, attention, health }) => {
+];
+
+// witness: packages/client-runtime/src/data/families/hqMate.ts | if (value !== undefined && (value !== null || section === "main")) overview[section] = value; → if (value !== undefined) overview[section] = value;
+it("ST+1: A Mate's summary reads into its menu state, its attention and its health as HQ relays them, whether every section is said live, none is said, or every section is stored while the Mate is away; breaks: the menu, the badge or the strain warning shows a section other than the one HQ relayed", () => {
+  for (const { state, raw, overview, attention, health } of summaryStates) {
     const read = readSummary(raw);
-    expect(read.mate?.presence).toEqual(raw.presence);
-    expect(read.mate?.overview).toEqual(overview);
-    expect(read.mate?.attention).toEqual(raw.attention);
-    expect(read.mate?.attentionState).toEqual(raw.attentionState);
-    expect(read.attention).toEqual(attention);
-    expect(read.health).toEqual(health);
-  },
-);
+    expect(read.mate?.presence, state).toEqual(raw.presence);
+    expect(read.mate?.overview, state).toEqual(overview);
+    expect(read.mate?.attention, state).toEqual(raw.attention);
+    expect(read.mate?.attentionState, state).toEqual(raw.attentionState);
+    expect(read.attention, state).toEqual(attention);
+    expect(read.health, state).toEqual(health);
+  }
+});

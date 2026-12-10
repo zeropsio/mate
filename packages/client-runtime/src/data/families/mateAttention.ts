@@ -7,9 +7,7 @@
  * @module data/families/mateAttention
  */
 import type { MateAttention } from "@t3tools/contracts";
-import { HqMateSummary } from "@t3tools/shared/hqStream";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
+import { readHqMateSummary } from "@t3tools/shared/hqStream";
 
 import { mateSummaryIdOf, mateSummaryKeyOf } from "./hqMate.ts";
 import type { FamilySpec } from "./spec.ts";
@@ -20,8 +18,6 @@ declare module "../model.ts" {
   }
 }
 
-const decodeSummary = Schema.decodeUnknownOption(HqMateSummary);
-
 export const mateAttentionFamily: FamilySpec<"mateAttention"> = {
   family: "mateAttention",
   authority: "mate",
@@ -30,6 +26,6 @@ export const mateAttentionFamily: FamilySpec<"mateAttention"> = {
     scope: "navigation",
     idOf: mateSummaryIdOf,
     keyOf: mateSummaryKeyOf,
-    decode: (raw) => Option.getOrNull(decodeSummary(raw))?.attention ?? null,
+    decode: (raw) => readHqMateSummary(raw)?.sections.attention ?? null,
   },
 };

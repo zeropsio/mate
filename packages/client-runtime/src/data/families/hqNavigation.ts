@@ -250,8 +250,17 @@ export const placementFamily: FamilySpec<"placement"> = {
     scope: "navigation",
     ...prefixed("project"),
     decode: (raw) => Option.getOrNull(decodeProject(raw)),
+    unread: (value, raw) =>
+      value?.person?.entry === undefined && sentEntry(raw) ? ["person.entry"] : [],
   },
 };
+
+/** The navigation entry HQ sent for the reader, whether or not this build reads it. */
+function sentEntry(raw: unknown): boolean {
+  if (typeof raw !== "object" || raw === null || !("person" in raw)) return false;
+  const person = raw.person;
+  return typeof person === "object" && person !== null && "entry" in person;
+}
 
 export const mateInventoryFamily: FamilySpec<"mateInventory"> = {
   family: "mateInventory",
