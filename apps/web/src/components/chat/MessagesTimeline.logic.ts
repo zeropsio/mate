@@ -3856,7 +3856,13 @@ export function deriveMessagesTimelineRows(input: {
       });
     }
     if (input.draftlessWork === true && turn.key === placement.draftless) {
-      const request = turn.stretches[0]?.lead?.message.text ?? "";
+      // A turn nobody wrote to (its background work woke it, a usage limit's resume) goes on with
+      // the latest request's work: that request names it.
+      const at = turnIndex.get(turn) ?? -1;
+      const lead = structure.turns
+        .slice(0, at + 1)
+        .findLast((candidate) => candidate.stretches[0]?.lead != null)?.stretches[0]?.lead;
+      const request = lead?.message.text ?? "";
       rows.push({
         kind: "draftless-work",
         id: `draftless-work:${turn.key}`,

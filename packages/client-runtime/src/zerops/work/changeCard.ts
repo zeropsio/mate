@@ -170,9 +170,12 @@ export const CHANGE_CARD_WORDS = {
     line: `Built and checked: ${mate} opens its Draft.`,
     word: `${mate} opens its Draft`,
   }),
-  unsaved: (mate: string) => ({
-    line: `Not a Draft yet: it gets its number once ${mate} saves it.`,
-    word: "Not a Draft yet",
+  /** Before its Draft: not begun, its Mate making it, its Mate opening its Draft. */
+  notStarted: { line: "Not started yet.", word: "Not started yet" },
+  making: (mate: string) => ({ line: `${mate} is making it.`, word: `${mate} is making it` }),
+  opening: (mate: string) => ({
+    line: `${mate} is opening its Draft.`,
+    word: `${mate} is opening its Draft`,
   }),
   /** Changed after an Accept: the reader's ("you"), a person's by name, or a rule's. */
   changedSinceAccept: (mate: string, by: string | undefined) => ({
@@ -390,8 +393,22 @@ export function changeCard(
       case "building":
       case "opening": {
         if (process.part !== undefined) return pieceModel(own, process.part, mate);
-        const words = CHANGE_CARD_WORDS.unsaved(mate);
-        return own(said(words.line, words.word), { pulse: true });
+        if (process.at === "planning") {
+          const words = CHANGE_CARD_WORDS.notStarted;
+          return own(said(words.line, words.word));
+        }
+        // Its Mate at work on it leads the line with its face, as when it changes a Draft.
+        const words =
+          process.at === "opening"
+            ? CHANGE_CARD_WORDS.opening(mate)
+            : CHANGE_CARD_WORDS.making(mate);
+        return own(
+          {
+            line: { said: words.line, working: true },
+            word: { said: words.word, working: true },
+          },
+          { pulse: true },
+        );
       }
       case "draft": {
         if (process.hold !== undefined)
