@@ -37,6 +37,7 @@ import type { OpenZeropsAgentSignIn } from "./useZeropsAgentSignInDialog";
 import {
   agentRowView,
   agentsInCatalogueOrder,
+  extraLoginOffers,
   primaryAgentSignIn,
   type AgentRowView,
 } from "./ZeropsAgentAuthCard.logic";
@@ -138,6 +139,7 @@ export function ZeropsAgentAuthCard({
                   <AgentControl
                     agentId={id}
                     action={view.action}
+                    signOut={view.signOut === true}
                     actions={actions}
                     primary={id === primary}
                     pending={status?.pending ?? false}
@@ -159,6 +161,7 @@ export function ZeropsAgentAuthCard({
                     <AgentControl
                       agentId={id}
                       action={defaultView.action}
+                      signOut={defaultView.signOut === true}
                       actions={actions}
                       pending={status?.pending ?? false}
                       onAddLogin={() => setAddingLogin(id)}
@@ -241,10 +244,13 @@ function AgentControl({
   actions,
   pending,
   primary = false,
+  signOut = false,
   onAddLogin,
 }: {
   readonly agentId: ZeropsAgentId;
   readonly action: NonNullable<AgentRowView["action"]>;
+  /** Sign out beside the action, behind the row's menu. */
+  readonly signOut?: boolean;
   readonly actions: AgentSettingsActions;
   readonly pending: boolean;
   readonly primary?: boolean;
@@ -297,9 +303,9 @@ function AgentControl({
         actions.signIn(agentId, undefined, OVER_A_CREDENTIAL.has(action) ? addLogin : undefined);
     }
   };
-  return (
+  const button = (
     <Button
-      className="w-full"
+      className={signOut && actions.signOut ? "min-w-0 flex-1" : "w-full"}
       data-agent-action={action}
       disabled={disabled}
       onClick={press}
@@ -308,6 +314,29 @@ function AgentControl({
     >
       {label}
     </Button>
+  );
+  if (!signOut || actions.signOut === undefined) return button;
+  return (
+    <span className="flex w-full items-center gap-1">
+      {button}
+      <Menu>
+        <MenuTrigger
+          disabled={disabled}
+          render={
+            <Button
+              aria-label={ZEROPS_AGENT_NAMES[agentId] + " account actions"}
+              size="icon-sm"
+              variant="ghost"
+            />
+          }
+        >
+          <EllipsisIcon aria-hidden="true" />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          <MenuItem onClick={() => actions.signOut?.(agentId)}>Sign out</MenuItem>
+        </MenuPopup>
+      </Menu>
+    </span>
   );
 }
 
@@ -332,45 +361,38 @@ function ExtraLoginRow({
 }) {
   const standing = agentSignInStanding(login, login.login);
   const signer = mateLoginSignerLine(login, viewer, nameOf);
-  const other = login.signedInBy !== undefined && login.signedInBy !== viewer;
   const status = actions?.loginStatus?.(login.id);
   const disabled = actions?.available !== true || status?.pending === true;
   const offers: ReadonlyArray<{ readonly label: string; readonly press: () => void }> = actions
-    ? [
-        ...(standing.action === "continue"
-          ? [
-              { label: "Continue sign-in", press: () => actions.signIn(login.agent, login.id) },
-              { label: "Cancel", press: () => actions.cancel(login.agent, login.id) },
-            ]
-          : []),
-        ...(standing.action === "check-again" && !other
-          ? [{ label: "Check again", press: () => actions.recheck(login.agent, login.id) }]
-          : []),
-        ...(standing.action === "sign-in" || standing.action === "review"
-          ? [
-              {
-                label: other ? AGENT_OWNERSHIP_RECOVERY_LABEL : "Sign in",
-                press: () => actions.signIn(login.agent, login.id),
-              },
-            ]
-          : []),
-        ...(standing.action === "none" &&
-        login.state === "authorized" &&
-        login.kind === "subscription"
-          ? [
-              {
-                label: other ? AGENT_OWNERSHIP_RECOVERY_LABEL : "Switch account…",
-                press: () => actions.signIn(login.agent, login.id),
-              },
-              ...(!other && actions.signOutLogin
-                ? [{ label: "Sign out", press: () => actions.signOutLogin?.(login) }]
-                : []),
-            ]
-          : []),
-        ...(!other && actions.removeLogin
-          ? [{ label: "Remove…", press: () => actions.removeLogin?.(login) }]
-          : []),
-      ]
+    ? extraLoginOffers(login, viewer, {
+        signOut: actions.signOutLogin !== undefined,
+        remove: actions.removeLogin !== undefined,
+      }).map((offer) => {
+        switch (offer) {
+          case "continue":
+            return {
+              label: "Continue sign-in",
+              press: () => actions.signIn(login.agent, login.id),
+            };
+          case "cancel":
+            return { label: "Cancel", press: () => actions.cancel(login.agent, login.id) };
+          case "check-again":
+            return { label: "Check again", press: () => actions.recheck(login.agent, login.id) };
+          case "sign-in":
+            return { label: "Sign in", press: () => actions.signIn(login.agent, login.id) };
+          case "use-my-account":
+            return {
+              label: AGENT_OWNERSHIP_RECOVERY_LABEL,
+              press: () => actions.signIn(login.agent, login.id),
+            };
+          case "switch-account":
+            return { label: "Switch account…", press: () => actions.signIn(login.agent, login.id) };
+          case "sign-out":
+            return { label: "Sign out", press: () => actions.signOutLogin?.(login) };
+          case "remove":
+            return { label: "Remove…", press: () => actions.removeLogin?.(login) };
+        }
+      })
     : [];
   return (
     <Row
