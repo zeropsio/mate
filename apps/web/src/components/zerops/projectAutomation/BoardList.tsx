@@ -9,11 +9,7 @@
  * a task's panel or a change's review.
  */
 import type { LiveVersion } from "@t3tools/client-runtime/zerops";
-import {
-  PLACE_STOP,
-  WORK_PHASE_WORDS,
-  type WorkStop,
-} from "@t3tools/client-runtime/zerops/phaseWords";
+import { PLACE_STOP, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { WORK_ASK_PRESSES } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import {
@@ -21,7 +17,7 @@ import {
   crewBudgetWord,
   crewHoursWord,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import { ChevronDownIcon, ClockIcon, DollarSignIcon, SquareKanbanIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronDownIcon, ClockIcon, DollarSignIcon } from "lucide-react";
 
 import {
   Fragment,
@@ -62,18 +58,21 @@ import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
 import { StateWord } from "../../ui/state-word";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import { Chip } from "../../ui/chip";
-import { StopGlyph, stopInk, WaitsOnYou } from "../../ui/stops";
-import { CrewMeter, HolderMark, useHolderMood, useTaskLife } from "../board/TaskLine";
+import { StopGlyph, stopInk } from "../../ui/stops";
+import { CrewMeter, HolderMark, PutMark, useHolderMood, useTaskLife } from "../board/TaskLine";
 import { holderWords, type NamedHolder } from "../board/taskLife.logic";
-import { MateFace } from "../primitives";
 import { MergedGate } from "../board/MergedGate";
 import { useRowMotion } from "./useRowMotion";
 import type { HeadingLineView } from "@t3tools/client-runtime/data/projections/work";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import type { TakeMenu } from "./takeMenu.logic";
-import type { BoardRow, HeadingPress, Lane } from "@t3tools/client-runtime/data/projections/work";
+import type {
+  BoardOrigin,
+  BoardRow,
+  HeadingPress,
+  Lane,
+} from "@t3tools/client-runtime/data/projections/work";
 import {
   NO_TASKS_WORDS,
   activeTask,
@@ -491,7 +490,7 @@ interface RowOption {
 
 /**
  * One row of the Board, in the pill's list's anatomy: one press across it — which opens what the
- * row is beside the page, `onOpen` — its `#N` (`WorkMark`), its title, and at its end what its
+ * row is beside the page, `onOpen` — the face of who has it (`TaskRowLead`), its title, and at its end what its
  * card says of where it stands (`RowWords`); past that the reader's press where the Board offers
  * one (`end`), a press of its own.
  */
@@ -575,31 +574,21 @@ function BoardItemRow({
 }
 
 /**
- * What leads a row, as the pill's list leads it: a Draft's `#N` in its stop's ink, else the
- * Board's mark for work with no Draft; the reader's mark on it where its next step is theirs.
+ * Who asked for a row's work, or where it came from, at the end of its words: a person's face and
+ * name, or a source's mark and words, with the way out where it has an address.
  */
-function WorkMark({
-  number,
-  phase,
-  ink,
-  asks,
-}: {
-  /** Its Draft's `#N`; `null` before it has one. */
-  readonly number: string | null;
-  readonly phase: WorkStop | null;
-  readonly ink: "own" | "failed";
-  /** Its next step is the reader's. */
-  readonly asks: boolean;
-}) {
-  const mark =
-    number !== null && phase !== null ? (
-      <Chip form="change" ink={{ stop: phase, tone: ink }}>
-        {number}
-      </Chip>
-    ) : (
-      <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-    );
-  return asks ? <WaitsOnYou>{mark}</WaitsOnYou> : mark;
+function OriginMark({ origin }: { readonly origin: BoardOrigin }) {
+  const words = origin.putBy ?? origin.words;
+  if (words === "") return null;
+  return (
+    <span className="ms-auto flex min-w-0 max-w-44 shrink items-center gap-1.5 ps-2">
+      <PutMark putBy={{ kind: "origin", origin }} />
+      <span className="truncate">{words}</span>
+      {origin.url === null ? null : (
+        <ArrowUpRightIcon aria-hidden="true" className="size-3 shrink-0" />
+      )}
+    </span>
+  );
 }
 
 /**
@@ -607,14 +596,28 @@ function WorkMark({
  * works on it (`holder`), and its card's words in the pill's muted ink (a failure's in its own),
  * its recorded details on hover. Nothing here presses.
  */
-function RowWords({ look, holder }: { readonly look: RowLook; readonly holder: ReactNode }) {
-  const { word, reason, state } = look;
+function RowWords({
+  look,
+  age,
+  from,
+}: {
+  readonly look: RowLook;
+  /** How long it has stood where it is ("2 d"); empty where not known. */
+  readonly age: string;
+  /** Who asked for it, or where it came from; `null` where nothing says. */
+  readonly from: ReactNode;
+}) {
+  const { word, reason, state, number } = look;
   const failed = word?.tone === "failed";
   return (
     <Tooltip>
-      <TooltipTrigger render={<span className="flex min-w-0 items-center justify-end gap-2" />}>
+      <TooltipTrigger
+        render={
+          <span className="flex w-full min-w-0 items-center gap-x-2 text-line text-muted-foreground tabular-nums" />
+        }
+      >
+        {number === null ? null : <span className="shrink-0">{number}</span>}
         <CrewMeter life={look} />
-        {holder}
         {state === null || state.word === null ? null : (
           <StateWord pulse={state.pulse} tone={state.tone}>
             {state.word}
@@ -629,36 +632,10 @@ function RowWords({ look, holder }: { readonly look: RowLook; readonly holder: R
             {reason === null ? word.text : `${word.text} · ${reason}`}
           </Text>
         )}
+        {age === "" ? null : <span className="shrink-0">{age}</span>}
+        {from}
       </TooltipTrigger>
       <TooltipPopup>{look.said}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
-/**
- * Who works on a row's piece of work, which the Board says on every row it holds since its rows
- * span the application's Mates (the pill's list is one Mate's and leaves it out): the face of the
- * Mate that has it in its menu's mood, as the row led with it before, named on hover.
- */
-function HolderFace({
-  face,
-  state,
-  words,
-}: {
-  readonly face: BoardFace | undefined;
-  readonly state: MateMarkState;
-  readonly words: string | null;
-}) {
-  const drawn = (
-    <MateFace shape={face?.shape} size={16} state={state} tint={face?.tint ?? "slate"} />
-  );
-  if (words === null) return drawn;
-  return (
-    <Tooltip>
-      <TooltipTrigger aria-label={words} render={<span className="flex shrink-0" role="img" />}>
-        {drawn}
-      </TooltipTrigger>
-      <TooltipPopup>{words}</TooltipPopup>
     </Tooltip>
   );
 }
@@ -755,7 +732,16 @@ function TaskItem({
   return (
     <BoardItemRow
       end={end}
-      mark={<WorkMark asks={look.asks} ink={look.ink} number={look.number} phase={look.phase} />}
+      mark={
+        <TaskRowLead
+          face={face}
+          holderWords={holding}
+          lead={rowLead(row)}
+          look={look}
+          size={20}
+          state={state}
+        />
+      }
       onOpen={
         pick === undefined
           ? undefined
@@ -769,16 +755,7 @@ function TaskItem({
       state={`${row.lane}:${row.status}`}
       task={row.id}
       title={row.title}
-      words={
-        <RowWords
-          holder={
-            rowLead(row).kind === "mate" ? (
-              <HolderFace face={face} state={state} words={holding} />
-            ) : null
-          }
-          look={look}
-        />
-      }
+      words={<RowWords age={row.age} from={<OriginMark origin={row.origin} />} look={look} />}
     />
   );
 }
@@ -833,7 +810,16 @@ function ChangeItem({
           <AskChangeMate ask={ask} item={item} mateName={mate.name} />
         )
       }
-      mark={<WorkMark asks={look.asks} ink={look.ink} number={look.number} phase={look.phase} />}
+      mark={
+        <TaskRowLead
+          face={face}
+          holderWords={holderWords(named, null)}
+          lead={lead}
+          look={look}
+          size={20}
+          state={state}
+        />
+      }
       onOpen={open}
       option={option}
       picked={task !== null && task.id === board.selected}
@@ -843,11 +829,8 @@ function ChangeItem({
       title={change.title}
       words={
         <RowWords
-          holder={
-            lead.kind === "mate" ? (
-              <HolderFace face={face} state={state} words={holderWords(named, null)} />
-            ) : null
-          }
+          age={task?.age ?? item.age ?? ""}
+          from={task === null ? null : <OriginMark origin={task.origin} />}
           look={look}
         />
       }
@@ -1340,7 +1323,7 @@ function NoTasks() {
  * every `#N` stands on its head's glyph's edge, and every title on one edge down the lane.
  */
 const ROWS =
-  "-mx-2.5 my-0 grid min-w-0 list-none grid-cols-[minmax(3.5rem,auto)_minmax(0,1fr)_auto_auto] gap-y-0.5 p-0 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(3)]";
+  "-mx-2.5 my-0 grid min-w-0 list-none grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-y-0.5 p-0 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(3)]";
 
 /**
  * A row: its press across it, its end over it. It stays lit while its press is pointed at, unless
@@ -1355,14 +1338,16 @@ const PRESS = "col-span-full row-start-1 grid grid-cols-subgrid items-center";
  * row's own padding (a subgrid's first track holds it), so every title starts on one edge down the
  * page; a longer `#N` widens its own lane.
  */
-const LEAD = "col-start-1 row-start-1 me-2.5 flex h-5 items-center";
+const LEAD =
+  "col-start-1 row-start-1 me-3 flex size-6 items-center justify-center @max-xl:row-span-2 @max-xl:self-start";
 const TITLE = "col-start-2 row-start-1 min-w-0";
 /**
  * The card's words at the row's end, right-aligned; a press after them keeps its own column. The
  * column runs down the lane, so its widest words never take more than two fifths of the lanes'
  * width: on a phone one long failure would otherwise cut every title above and below it.
  */
-const WORDS = "col-start-3 row-start-1 ms-4 flex min-w-0 max-w-[min(18rem,40cqi)] justify-end";
+const WORDS =
+  "col-start-3 row-start-1 ms-4 flex w-[min(24rem,42cqi)] min-w-0 items-center @max-xl:col-start-2 @max-xl:row-start-2 @max-xl:ms-0 @max-xl:w-auto";
 
 /** The row's end, inside its ground: the reader's press. */
 const SEAT = "z-1 col-start-4 row-start-1 ms-3 me-2.5 self-center justify-self-end";
