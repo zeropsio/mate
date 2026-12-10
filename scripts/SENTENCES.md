@@ -1,4 +1,4 @@
-next: GA64
+next: GA65
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -62,4 +62,4 @@ next: GA64
 - GA60 — A test target's web deploy sends the files from where the build leaves them; breaks: zcli deploys an empty or wrong directory
 - GA62 — A Ratchet-grows trailer lets grow only the ledger it names, and only with a reason; breaks: a bare trailer or a misspelt one lets any ledger grow unexplained
 - GA63 — A landing's numbering paragraph stands before the message's closing trailer block, which stays the last paragraph; breaks: a numbered commit's Ratchet-grows or Drops-test-file trailers are no longer read as trailers
-- GA+1 — The gate's autofix turns a sentence the branch numbered with an id main has since given another sentence back into a lane-local id, leaving main's sentence and its case as they stand; breaks: two branches that numbered the same id are refused at landing, or the autofix renumbers main's sentence
+- GA64 — The gate's autofix turns a sentence the branch numbered with an id main has since given another sentence back into a lane-local id, leaving main's sentence and its case as they stand; breaks: two branches that numbered the same id are refused at landing, or the autofix renumbers main's sentence

@@ -37,7 +37,7 @@ it("GA54: The gate's autofix gives a list back its base's next: line and turns e
 });
 
 // witness: scripts/check-sentences.ts |     else if (text !== entry.sentence && stands.has(entry.id)) →     else if (text !== entry.sentence && stands.has(entry.sentence))
-it("GA+1: The gate's autofix turns a sentence the branch numbered with an id main has since given another sentence back into a lane-local id, leaving main's sentence and its case as they stand; breaks: two branches that numbered the same id are refused at landing, or the autofix renumbers main's sentence", () => {
+it("GA64: The gate's autofix turns a sentence the branch numbered with an id main has since given another sentence back into a lane-local id, leaving main's sentence and its case as they stand; breaks: two branches that numbered the same id are refused at landing, or the autofix renumbers main's sentence", () => {
   const main = "next: AB8\n\n- AB6 — A landed sentence\n- AB7 — Main's own\n";
   // The branch numbered its sentence AB7 on an older main; the rebase kept both lines.
   const rebased =

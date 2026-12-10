@@ -49,8 +49,9 @@ How mate reaches users. Each step names the file that owns its detail.
   files, the owner map's ledger and pruned baseline), so none of these is refused. It checks the
   branch's sentence diff and numbers its lane-local ids inside the rebased branch's last commit
   (amended with what the autofix wrote, never a commit of its own, so a landing pushes only the
-  branch's commits). The gate covers the numbered tip, and each `<unit>: <old> → <new>` is printed to stderr and added to that commit's body; a landing that does
-  not land leaves its branch on its own rebased commit, before the numbering.
+  branch's commits). The gate covers the numbered tip, and each `<unit>: <old> → <new>` is
+  printed to stderr and added to that commit's body; a landing that does not land leaves its
+  branch on its own rebased commit, before the numbering.
 - **Hosted web client.** A `web-v*` tag deploys https://mate.zerops.io through `zerops.yml`'s `prod`
   setup. A successful CI run on `main` runs the release cutter for its commit automatically.
   The cutter verifies the triggering run and its jobs by run ID. For a minor release or a chosen
