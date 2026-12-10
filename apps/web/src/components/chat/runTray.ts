@@ -87,14 +87,15 @@ export const ANSWER_CARD_BODY =
 export const RUN_LINE_BARE = "border-x border-t border-transparent px-4 pt-2.75 max-sm:px-3";
 
 /**
- * The run's line, the well's foot or head: the Mate's face in a 20 px slot on the text edge, then
- * what it is doing and the run's one clock on the right edge; once it is over, the same face at
+ * The run's line, the well's foot or head: the Mate's face in a 20 px slot on the text edge (the
+ * mark column every line of the card shares, `MARK_COLUMN`), then what it is doing and the run's
+ * one clock on the right text edge, as the clocks of the steps under it; once it is over, the same face at
  * rest and grey words ("Worked 16m · 15 commands"), with no name. A hairline 16 px under the
  * log sets it off and its words stand 20 px from it; heading the well — first, or after the work
  * folding shut — it has no hairline and stands 4 px down.
  */
 export const RUN_NOW_LINE =
-  "grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2 mt-4 border-t border-rule pt-5 pe-3.5 pb-1 [&:nth-child(1_of_:not([hidden]))]:mt-0 [&:nth-child(1_of_:not([hidden]))]:border-t-0 [&:nth-child(1_of_:not([hidden]))]:pt-1 [[data-folding]+&]:mt-0 [[data-folding]+&]:border-t-0 [[data-folding]+&]:pt-1";
+  "grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2 mt-4 border-t border-rule pt-5 pb-1 [&:nth-child(1_of_:not([hidden]))]:mt-0 [&:nth-child(1_of_:not([hidden]))]:border-t-0 [&:nth-child(1_of_:not([hidden]))]:pt-1 [[data-folding]+&]:mt-0 [[data-folding]+&]:border-t-0 [[data-folding]+&]:pt-1";
 
 /**
  * The line's words, in its flexible column, so the clock never moves for them: at the size of the

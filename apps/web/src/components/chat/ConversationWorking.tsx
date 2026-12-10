@@ -392,7 +392,7 @@ function InstrumentDetail({ children }: { readonly children: ReactNode }) {
   return (
     <div className="grid animate-room-open motion-reduce:animate-none" data-working-detail>
       <div className="min-h-0 overflow-hidden">
-        <div className="ps-9 pe-3.5 pt-1 pb-3">{children}</div>
+        <div className="ps-8.5 pe-1.5 pt-1 pb-3">{children}</div>
       </div>
     </div>
   );
@@ -762,7 +762,8 @@ function Instruments({
     });
   };
   return (
-    <ul className="grid empty:hidden" data-working-instruments>
+    // Its rows' grounds reach past the card's text edges, their marks and words on them (`bar`).
+    <ul className="-mx-1.5 grid empty:hidden" data-working-instruments>
       {operations.map((operation) => {
         const detail = (
           <OperationDetail
@@ -962,7 +963,8 @@ function HelpersTray({
         if (event.target === event.currentTarget) setEntered(true);
       }}
     >
-      {children}
+      {/* Its line's ground reaches past the tray's text edges, its mark and words on them. */}
+      <div className="-mx-1.5">{children}</div>
     </section>
   );
 }

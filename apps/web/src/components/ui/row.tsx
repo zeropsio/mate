@@ -21,8 +21,10 @@ import { cn } from "~/lib/utils";
  * - `md` — a person, a service: a 32 px mark;
  * - `lg` — the menu's Mates and projects: a 36 px face, 15 px names and 14 px lines;
  * - `lg-line` — a one-line row among them: their 36 px column and 15 px names, one line tall;
- * - `bar` — the run card's line: a 28 px lead column (kept with no lead), 32 px tall, its title in
- *   the body's own ink and its meta (a time, a count) on the card's right edge.
+ * - `bar` — the run card's line: the card's 20 px mark column as its lead (kept with no lead),
+ *   32 px tall, its title in the body's own ink and its meta (a time, a count) and control on the
+ *   card's right text edge. Its ground reaches 6 px past the text edges, so its list stands
+ *   `-mx-1.5`, as the card's head's press does.
  *
  * With `columns` the row is a list's line of cells instead (`RowColumns`).
  */
@@ -37,7 +39,7 @@ const rowVariants = cva("group/row relative flex min-w-0 gap-3 text-left outline
       lg: "min-h-15.75 rounded-card px-2.5 py-2.75 [--row-head-height:--spacing(5.5)] [--row-line-height:--spacing(5.5)]",
       "lg-line":
         "min-h-12 rounded-card px-2.5 py-1.5 [--row-head-height:--spacing(5.5)] [--row-line-height:--spacing(5.5)]",
-      bar: "min-h-8 w-full gap-2 rounded-control pe-3.5",
+      bar: "min-h-8 w-full gap-2 rounded-control px-1.5",
     },
     /**
      * The whole row opens or picks something: `true` lights its own ground (`bg-item-hover`) under
@@ -85,7 +87,7 @@ const LEAD_CLASS: Record<RowSize, string> = {
   md: "size-8 [&>svg:not([class*='size-'])]:size-4",
   lg: "size-9 [&>svg:not([class*='size-'])]:size-4",
   "lg-line": "size-9 [&>svg:not([class*='size-'])]:size-4",
-  bar: "w-7 [&>svg:not([class*='size-'])]:size-4",
+  bar: "w-5 [&>svg:not([class*='size-'])]:size-4",
 };
 
 const HEAD_CLASS: Record<RowSize, string> = {

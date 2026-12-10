@@ -16,14 +16,7 @@ import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { HelperFace } from "./RunMarks";
 import { keyedByOccurrence } from "./keyedByOccurrence";
 import { RunShimmer } from "./RunShimmer";
-import {
-  NOW_DOTS,
-  RUN_NOW_HEAD,
-  RUN_NOW_LINE,
-  RUN_NOW_VERB,
-  RUN_NOW_WORDS,
-  RUN_TRAY_GLYPH,
-} from "./runTray";
+import { NOW_DOTS, RUN_NOW_HEAD, RUN_NOW_LINE, RUN_NOW_VERB, RUN_NOW_WORDS } from "./runTray";
 import { TypingDots } from "./RunTypingDots";
 import { MateFace } from "../zerops/primitives";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
@@ -425,7 +418,7 @@ export function NowLine({
     <div
       className={cn(
         RUN_NOW_LINE,
-        status.live && "min-h-8 grid-cols-[28px_minmax(0,1fr)_auto]",
+        status.live && "min-h-8",
         // A line under the run's line: the head hangs from its first line.
         (sub !== null || restWords !== null) && "items-start",
         // The whole head is the work's toggle: its words stand over the press.
@@ -461,21 +454,19 @@ export function NowLine({
       )}
       {/* The Mate's face opens its turn's line, at work and after: it is what tells the Mate's
           line from every other grey line, and at work it carries the run's state. */}
-      <span className={cn("flex", status.live && "justify-center")}>
-        {ctx.speaker.helper ? (
-          <HelperFace />
-        ) : (
-          <MateFace
-            gaze={face.gaze}
-            greets
-            known={ctx.arrivedAfter !== null && !ctx.syncing}
-            shape={ctx.speaker.shape}
-            size={20}
-            state={face.state}
-            tint={ctx.speaker.tint}
-          />
-        )}
-      </span>
+      {ctx.speaker.helper ? (
+        <HelperFace />
+      ) : (
+        <MateFace
+          gaze={face.gaze}
+          greets
+          known={ctx.arrivedAfter !== null && !ctx.syncing}
+          shape={ctx.speaker.shape}
+          size={20}
+          state={face.state}
+          tint={ctx.speaker.tint}
+        />
+      )}
       <div
         className={cn(
           RUN_NOW_WORDS,
@@ -526,9 +517,9 @@ export function NowLine({
               : null}
           </span>
         ) : null}
-        {/* Over, its chevron stands after its time: the name line's one press opens its work,
-            and what the work came to stands under the line once it is open. */}
-        {toggle === null || line.kind !== "worked" ? null : (
+        {/* Its chevron stands after its words, at work and after: the line's one press opens its
+            work, and the clock keeps the right edge whether there is work to open yet or not. */}
+        {toggle === null ? null : (
           // A word joiner holds the chevron to the line's last word: wrapped on a phone, it never
           // stands alone on a line of its own.
           <span className="whitespace-nowrap">
@@ -571,14 +562,12 @@ export function NowLine({
         ) : null}
       </div>
       {head !== undefined ? (
-        // The head's right edge: what it does when pressed, its chevron turning over; a run that
-        // waits on a Continue offers that too.
+        // The head's right edge, the card's: its clock while it works; a run that waits on a
+        // Continue offers that too.
         <span
           className={cn(
-            "flex items-center gap-3 *:not-aria-hidden:pointer-events-auto",
-            status.live && "gap-2",
+            "flex items-center gap-2 *:not-aria-hidden:pointer-events-auto",
             (sub !== null || restWords !== null) && "h-5",
-            toggle !== null && line.kind === "worked" && "gap-2",
           )}
         >
           {status.paused !== undefined ? (
@@ -612,26 +601,11 @@ export function NowLine({
               <RunTicker status={status} />
             </Text>
           ) : null}
-          {toggle === null || line.kind === "worked" ? (
-            status.live ? (
-              <span aria-hidden="true" className={RUN_TRAY_GLYPH} />
-            ) : null
-          ) : (
-            <ChevronDownIcon
-              aria-hidden="true"
-              className={cn(
-                RUN_TRAY_GLYPH,
-                "text-muted-foreground transition-[rotate] duration-150 ease-out-strong data-open:rotate-180 motion-reduce:transition-none",
-              )}
-              data-open={toggle.open ? "" : undefined}
-            />
-          )}
         </span>
       ) : status.live ? (
         (end ?? (
-          <Text className="flex items-center gap-2" variant="description" data-run-now-meta="">
+          <Text variant="description" data-run-now-meta="">
             <RunTicker status={status} />
-            <span aria-hidden="true" className={RUN_TRAY_GLYPH} />
           </Text>
         ))
       ) : restartPending && ctx.queueBlockedByAnswer ? (
