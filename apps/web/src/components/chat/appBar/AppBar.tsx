@@ -878,7 +878,7 @@ export function AppBarView({
 
 /**
  * Release's slot: the Merged gate's word for its state (`mergedGateView`), a press where the gate
- * opens the release or its log, its steps while a release runs, a quiet word otherwise.
+ * opens the release or its log, its steps while a release runs; absent where the gate offers none.
  */
 function ReleasePart({
   release,
@@ -926,17 +926,6 @@ function ReleasePart({
       </Said>
     );
   }
-  if (pill.press === null)
-    return word === undefined ? null : (
-      <Said said={said}>
-        <Text
-          className="inline-flex h-8 flex-none items-center px-3 whitespace-nowrap group-data-tight/pill:px-2.5"
-          variant="meta"
-        >
-          <span className={folds(word)}>{word.words}</span>
-        </Text>
-      </Said>
-    );
   return (
     <ReleasePress danger={pill.tone === "danger"} onRelease={onRelease} said={said} word={word} />
   );

@@ -213,13 +213,14 @@ export type MergedGatePress = "release" | "log" | "setUp" | "ask";
 
 /**
  * The pill's Release segment: the gate's word for its state, its ink, whether it breathes while a
- * release runs, and what pressing it opens (the release's review, its log); `null`: a word only.
+ * release runs, and what pressing it opens (the release's review, its log). It stands only where
+ * it does something; a gate with no press stands none, and the version chip ends the pill.
  */
 export interface MergedGatePill {
   readonly word: string;
   readonly tone: "neutral" | "info" | "danger";
   readonly pulse: boolean;
-  readonly press: Exclude<MergedGatePress, "setUp" | "ask"> | null;
+  readonly press: Exclude<MergedGatePress, "setUp" | "ask">;
 }
 
 /**
@@ -230,20 +231,14 @@ export interface MergedGateView {
   readonly head: string;
   readonly detail: string | null;
   readonly tone: "neutral" | "info" | "ok" | "danger";
-  readonly pill: MergedGatePill;
+  /** `null`: the gate offers no press from the pill, which then stands no Release segment. */
+  readonly pill: MergedGatePill | null;
   readonly presses: ReadonlyArray<{
     readonly press: MergedGatePress;
     readonly label: string;
     readonly primary: boolean;
   }>;
 }
-
-const quiet = (word: string): MergedGatePill => ({
-  word,
-  tone: "neutral",
-  pulse: false,
-  press: null,
-});
 
 /** "Dec 9, 14:02": when a release landed, as the gate says it. */
 const landedAt = new Intl.DateTimeFormat("en-US", {
@@ -298,7 +293,7 @@ export function mergedGateView(gate: MergedGateState, nowMs: number): MergedGate
             : `Production runs ${gate.runs} · nothing new to release`,
         detail: null,
         tone: "neutral",
-        pill: quiet("Release"),
+        pill: null,
         presses: [],
       };
     case "released": {
@@ -312,8 +307,8 @@ export function mergedGateView(gate: MergedGateState, nowMs: number): MergedGate
             : `${gate.version} is live · ${changes(gate.count)}`,
         detail: `In Production since ${landedAt.format(landed)}`,
         tone: "ok",
-        // The pill names Production's version already: its Release segment stays quiet.
-        pill: quiet("Release"),
+        // The pill names Production's version already: it stands no Release segment.
+        pill: null,
         presses: [],
       };
     }
@@ -338,7 +333,7 @@ export function mergedGateView(gate: MergedGateState, nowMs: number): MergedGate
             ? "What it runs is hidden from you · an Owner can give you access"
             : `What it runs and whether these ${changes(gate.count)} went out are hidden from you · an Owner can give you access`,
         tone: "neutral",
-        pill: quiet("Production hidden"),
+        pill: null,
         presses: [],
       };
     case "ready": {
@@ -361,7 +356,7 @@ export function mergedGateView(gate: MergedGateState, nowMs: number): MergedGate
         head: waiting(gate.count),
         detail: releasers === null ? gate.says : `${releasers} can release`,
         tone: "neutral",
-        pill: quiet("Release"),
+        pill: null,
         presses:
           gate.g === "ask"
             ? [
@@ -383,7 +378,7 @@ export function mergedGateView(gate: MergedGateState, nowMs: number): MergedGate
             ? `${who(gate.by, "You")} asked for a release`
             : `${who(gate.by, "You")} asked ${releasers} to release`,
         tone: "neutral",
-        pill: quiet("Release asked"),
+        pill: null,
         presses: [],
       };
     }
@@ -392,7 +387,7 @@ export function mergedGateView(gate: MergedGateState, nowMs: number): MergedGate
         head: waiting(gate.count),
         detail: "Nobody can release this now · an Owner or Admin can change who releases here",
         tone: "neutral",
-        pill: quiet("Release"),
+        pill: null,
         presses: [],
       };
     case "releasing":
@@ -430,7 +425,7 @@ export function mergedGateView(gate: MergedGateState, nowMs: number): MergedGate
             : `No Production yet · ${changes(gate.count)} in main`,
         detail: "Production is made once, then each release goes there",
         tone: "neutral",
-        pill: quiet("No Production"),
+        pill: null,
         presses: [{ press: "setUp", label: "Set up Production", primary: true }],
       };
     case "outside":
@@ -438,7 +433,7 @@ export function mergedGateView(gate: MergedGateState, nowMs: number): MergedGate
         head: "Production runs outside Mate",
         detail: "Your own deploy takes these out; the Board can't say what Production runs",
         tone: "neutral",
-        pill: quiet("Production outside Mate"),
+        pill: null,
         presses: [],
       };
   }

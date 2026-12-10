@@ -126,7 +126,7 @@ function gateFor(release: Partial<MergedGateRelease>, develops = true) {
     : {
         detail: view.detail,
         presses: view.presses.map(({ press, label, primary }) => ({ press, label, primary })),
-        pill: view.pill.word,
+        pill: view.pill?.word ?? null,
       };
 }
 
@@ -141,18 +141,18 @@ it("WSA189: Where HQ's gate refuses the reader, the Merged gate names who may re
     developer: {
       detail: "Ben or Ana can release",
       presses: [{ press: "ask", label: "Ask Ben or Ana", primary: false }],
-      pill: "Release",
+      pill: null,
     },
-    reader: { detail: "Ben or Ana can release", presses: [], pill: "Release" },
+    reader: { detail: "Ben or Ana can release", presses: [], pill: null },
     noLimit: {
       detail: "Only Ben and Ana release here.",
       presses: [{ press: "ask", label: "Ask to release", primary: false }],
-      pill: "Release",
+      pill: null,
     },
     nobody: {
       detail: "Nobody can release this now · an Owner or Admin can change who releases here",
       presses: [],
-      pill: "Release",
+      pill: null,
     },
   });
 });
@@ -166,9 +166,9 @@ it("WSA190: An ask to release reads the same to every reader while its candidate
     other: gateFor({ ...refused, asked: { ...byMara, by: "u-ana" } }),
     releaser: gateFor({ asked: { ...byMara, by: "u-ana" } })?.detail,
   }).toEqual({
-    asker: { detail: "You asked Ben or Ana to release", presses: [], pill: "Release asked" },
-    reader: { detail: "Ana asked Ben or Ana to release", presses: [], pill: "Release asked" },
-    other: { detail: "Ana asked Ben or Ana to release", presses: [], pill: "Release asked" },
+    asker: { detail: "You asked Ben or Ana to release", presses: [], pill: null },
+    reader: { detail: "Ana asked Ben or Ana to release", presses: [], pill: null },
+    other: { detail: "Ana asked Ben or Ana to release", presses: [], pill: null },
     releaser: "Ana asked for this release",
   });
 });
@@ -179,17 +179,19 @@ function pill(release: Partial<MergedGateRelease>, reason?: HqWork["release"]["r
 }
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   word: `Release ${next}`, →   word: "Release",
-it("WSA187: The pill's Release segment says the Merged gate's state: Release with the next version, opening the release, where the reader may release; Releasing with the version, breathing and opening its log, while one runs; the version failed, in red with its log; a quiet word with no press where the reader may not release; breaks: the pill offers Release to a reader HQ refuses, or still says Release over a release that failed", () => {
+it("WSA187: The pill's Release segment says the Merged gate's state: Release with the next version, opening the release, where the reader may release; Releasing with the version, breathing and opening its log, while one runs; the version failed, in red with its log; no segment where the gate offers no press, so a project with nothing to release ends at its version; breaks: the pill offers Release to a reader HQ refuses, still says Release over a release that failed, or stands a word that does nothing", () => {
   expect({
     open: pill({}),
     going: pill({ inFlight: "v0.4.2", offered: false }),
     failed: pill({ failed: "v0.4.2", offered: false }),
     refused: pill({ offered: false, refused: true }),
+    nothing: pill({ offered: false }, "nothing-new"),
   }).toEqual({
     open: { word: "Release v0.4.2", tone: "neutral", pulse: false, press: "release" },
     going: { word: "Releasing v0.4.2", tone: "info", pulse: true, press: "log" },
     failed: { word: "v0.4.2 failed", tone: "danger", pulse: false, press: "log" },
-    refused: { word: "Release", tone: "neutral", pulse: false, press: null },
+    refused: null,
+    nothing: null,
   });
 });
 
