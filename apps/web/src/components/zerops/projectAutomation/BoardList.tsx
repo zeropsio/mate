@@ -82,7 +82,6 @@ import type { RowPress } from "./projectAutomation.logic";
 import type { TakeMenu } from "./takeMenu.logic";
 import {
   NO_TASKS_WORDS,
-  emptyBoard,
   activeTask,
   boardLanes,
   changeLead,
@@ -1201,13 +1200,14 @@ export function BoardLanes({
   const [pickedTag, setPickedTag] = useState<string | null>(null);
   const versions = board.versions === "reading" ? NO_VERSIONS : (board.versions ?? NO_VERSIONS);
   const version = useMemo(() => livePick(versions, pickedTag), [versions, pickedTag]);
-  const { lanes, known, brought } = boardLanes(
+  const { lanes, known, brought, empty } = boardLanes(
     read,
     changes?.sections,
     opened,
     undefined,
     changes?.stages,
     board.versions === "reading" ? "reading" : version,
+    changes?.failure,
   );
   // Primed from the lanes' first paint, placeholders or rows: as the read lands, its rows arrive in
   // their lanes' places and the headings below glide to theirs.
@@ -1287,8 +1287,9 @@ export function BoardLanes({
       />
     );
   if (lanes.length === 0) {
-    const empty = emptyBoard({ known, tasks: read.state, failure: changes?.failure });
     if (empty === "none") return <NoTasks />;
+    // Its tasks are withheld from the reader: the page's access line says why; no rows to come.
+    if (empty === "withheld") return null;
     // While its rows are read the Board stands as rows to come, never a blank page.
     if (empty === "reading") return <Loading count={6} label="Reading the Board" shape="rows" />;
   }

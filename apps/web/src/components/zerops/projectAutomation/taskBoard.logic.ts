@@ -902,6 +902,7 @@ export function boardLanes(
   nowMs = Date.now(),
   stages?: BoardStages,
   version?: PickedVersion | "reading",
+  failure?: string,
 ) {
   const known = boardRead(read, sections, version);
   const lanes = read.state === "known" ? read.board.lanes : undefined;
@@ -1062,7 +1063,14 @@ export function boardLanes(
       },
     ];
   });
-  return { lanes: listed, known, brought: brought as ReadonlyMap<string, number> };
+  return {
+    lanes: listed,
+    known,
+    brought: brought as ReadonlyMap<string, number>,
+    // With no lane to draw: its read's failure, that it holds no task yet, that its tasks are
+    // withheld from the reader, or that it still reads.
+    empty: emptyBoard({ known, tasks: read.state, failure }),
+  };
 }
 
 /**
@@ -1670,14 +1678,16 @@ export function taskRowPress(input: {
 /**
  * What a Board with no lane to draw shows: its read failure, where its tasks' read failed or its
  * changes' read failed or is not whole (`failure`), since what was not read is never "nothing";
- * else, once everything is read, that it holds no task yet; else nothing while it reads.
+ * that its tasks are withheld from the reader (`withheld`: HQ answered, and nothing more comes);
+ * else, once everything is read, that it holds no task yet; else that it still reads.
  */
 export function emptyBoard(input: {
   readonly known: boolean;
-  readonly tasks: BoardView["read"]["state"];
+  readonly tasks: "reading" | "known" | "failed" | "none";
   readonly failure: string | undefined;
-}): "failed" | "none" | "reading" {
+}): "failed" | "withheld" | "none" | "reading" {
   if (input.tasks === "failed" || input.failure !== undefined) return "failed";
+  if (input.tasks === "none") return "withheld";
   return input.known && input.tasks === "known" ? "none" : "reading";
 }
 

@@ -1220,9 +1220,11 @@ it("MN540: A checked change reads Ready to merge only to its merger: a task whos
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (input.tasks === "failed" || input.failure !== undefined) return "failed"; → if (input.tasks === "failed") return "failed";
-it("MN+1: A Board with no row whose changes' read failed or left changes out says that read's failure, never that nothing is on the Board; breaks: changes this page could not read show as an empty Board", () => {
+it("MN573: A Board with no row whose changes' read failed or left changes out says that read's failure, never that nothing is on the Board; breaks: changes this page could not read show as an empty Board", () => {
   expect(emptyBoard({ known: true, tasks: "known", failure: "2 changes could not be read" })).toBe(
     "failed",
   );
   expect(emptyBoard({ known: true, tasks: "known", failure: undefined })).toBe("none");
+  expect(emptyBoard({ known: true, tasks: "none", failure: undefined })).toBe("withheld");
+  expect(emptyBoard({ known: false, tasks: "reading", failure: undefined })).toBe("reading");
 });
