@@ -153,7 +153,7 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
 });
 
 // witness: apps/web/src/components/zerops/review/releaseSheet.logic.ts |   if (input.putLiveBy !== undefined) →   if (input.putLiveBy === undefined)
-it("RV+1: A release's first step names who releases it: a Put it live's maker while it makes production and its first release, as you for that maker, else the people HQ names who may release where the reader may not, and only where HQ names nobody the role; breaks: the person putting a project live reads that its release waits on someone with Full access to production", () => {
+it("RV48: A release's first step names who releases it: a Put it live's maker while it makes production and its first release, as you for that maker, else the people HQ names who may release where the reader may not, and only where HQ names nobody the role; breaks: the person putting a project live reads that its release waits on someone with Full access to production", () => {
   const names: Record<string, string> = { karel: "Karel", dana: "Dana", ann: "Ann" };
   const nameOf = (id: string) => names[id];
   const of = (over: Partial<Parameters<typeof releaserOf>[0]>) =>

@@ -246,7 +246,7 @@ it("PJ198: A failed production release asks the requester even when it created n
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | if (offer == null) return failed === null ? UNREAD : { ...UNREAD, failed }; → if (offer == null) return UNREAD;
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | return failed === null && putLiveBy === null ? UNREAD : { ...UNREAD, failed, putLiveBy }; → return failed === null && putLiveBy === null ? UNREAD : { ...UNREAD, putLiveBy };
 it("PJ276: A failed release reads failed to everyone who sees the project, whoever pressed it and whether or not a next release is offered; breaks: the pill hides a failed release from a colleague, or once HQ offers nothing to release", () => {
   const release = {
     id: "rollout",
@@ -721,7 +721,7 @@ it("PJ171: An application whose navigation record carries no change list this bu
 });
 
 // witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |     operation?.kind === "put_live" && →     operation?.kind === "environment" &&
-it("PJ+1: A Put it live that runs names its maker as the one releasing to everyone who sees the project, and one stopped or ended at its review names nobody; breaks: the release sheet says a role releases while a named person puts the project live, or still names them after it stopped", () => {
+it("PJ359: A Put it live that runs names its maker as the one releasing to everyone who sees the project, and one stopped or ended at its review names nobody; breaks: the release sheet says a role releases while a named person puts the project live, or still names them after it stopped", () => {
   const putLive = (extra: Record<string, unknown>) =>
     hqAppFamily.hq!.decode(
       {
