@@ -162,30 +162,36 @@ export function McpProposalCard(props: McpProposalCardProps) {
           ),
         );
 
-  // What it connects and how it signs in: unfolded under its head while it waits.
-  const details = (
-    <>
-      <AskFacts
-        rows={[
+  // What it connects and how it signs in: unfolded under its head while it waits. The steps name
+  // the address under Add when they show, so the facts leave it out.
+  const steps = props.progress ?? null;
+  const facts = [
+    ...(steps !== null
+      ? []
+      : [
           {
             label: view.connects.startsWith("Runs") ? "runs" : "connects",
             value: view.connects.replace(/^(Connects to|Runs) /u, ""),
           },
-          ...(view.signsIn === null ? [] : [{ label: "signs in", value: view.signsIn }]),
-        ]}
-      />
-      {view.scopeLine === null ? null : (
-        <Text render={<p />} variant="note">
-          {view.scopeLine}
-        </Text>
-      )}
-    </>
-  );
+        ]),
+    ...(view.signsIn === null ? [] : [{ label: "signs in", value: view.signsIn }]),
+  ];
+  const details =
+    facts.length === 0 && view.scopeLine === null ? null : (
+      <>
+        {facts.length === 0 ? null : <AskFacts rows={facts} />}
+        {view.scopeLine === null ? null : (
+          <Text render={<p />} variant="note">
+            {view.scopeLine}
+          </Text>
+        )}
+      </>
+    );
   const body = (
     <>
-      {props.progress === null || props.progress === undefined ? null : (
+      {steps === null ? null : (
         <AskSteps
-          steps={props.progress.map((step) => ({
+          steps={steps.map((step) => ({
             id: step.id,
             label: step.label,
             ...(step.detail === null ? {} : { detail: step.detail }),
