@@ -23,6 +23,9 @@ export function ProjectPagePill({
   readonly mateRoute?: string | undefined;
 }) {
   const pill = projectPagePill(page, useCurrentMate(groupId, mateRoute));
+  // Before the project's name is read the pill would stand as Board alone and then grow; its seat
+  // stays empty until the pill can stand whole.
+  if (pill.bar === "project" && projectName === undefined) return <AppBarSeat>{null}</AppBarSeat>;
   return (
     <AppBarSeat>
       {pill.bar === "mate" ? (

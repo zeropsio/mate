@@ -163,9 +163,6 @@ const PART = `${PART_BOX} transition-colors duration-150 ease-out-strong pointer
 /** A held-out part's tuck inside a part's box: its gap, as each fold draws it (`PART_BOX`). */
 const TUCK_PART_GAP = "-ms-2 group-data-tight/pill:-ms-1.5";
 
-/** A stop's figure's tuck while it has none: the stop's gap, as each fold draws it (`Stop`). */
-const TUCK_FIGURE_GAP = "-ms-1.5 group-data-tight/pill:-ms-1.25";
-
 /** A slot that gives way at a fold (`PillSlot.goes`): gone from that fold on. */
 const GOES: Readonly<Record<PillFoldId, string>> = {
   "stop-names": "group-data-fold-stop-names/pill:hidden",
@@ -382,15 +379,13 @@ function Stop({
       <span aria-hidden="true" className={folds(name)}>
         {name.words}
       </span>
-      {/* Its figure takes room only while it counts something: the pill opens by one figure as the
-          stop's first work comes, in one glide, and a figure's change keeps its width. */}
-      <Reveal shown={figure !== undefined} tuck={TUCK_FIGURE_GAP}>
-        {figure === undefined ? null : (
-          <Badge count tone="neutral">
-            {figure.words}
-          </Badge>
-        )}
-      </Reveal>
+      {/* Its figure's room is held while it counts nothing, so the work that comes fills it in
+          place and nothing in the pill moves; a figure's change keeps its width. */}
+      <span aria-hidden={figure === undefined ? true : undefined} className="flex">
+        <Badge className={figure === undefined ? "invisible" : undefined} count tone="neutral">
+          {figure?.words ?? "0"}
+        </Badge>
+      </span>
       {queued === undefined ? null : (
         <span className={cn("flex", folds(queued))}>
           <Badge aria-label={queuedSaid} count hollow>
@@ -453,7 +448,7 @@ export function AppBarView({
   const mateSlots = parts.find((part) => part.id === "mate")?.slots ?? [];
   const inProgress = slotOf(mateSlots, "in-progress");
   const inReview = slotOf(mateSlots, "in-review");
-  // The stops stand once either has something: a Mate with no work carries no names for nothing.
+  // The stops stand from the first frame (`pillParts`), bare until work fills them.
   const stopsShown = inProgress !== undefined && inReview !== undefined;
   const release = bar.release;
   // The chip: the version production runs; a coming one is the release's words.

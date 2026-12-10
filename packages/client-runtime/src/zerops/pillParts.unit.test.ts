@@ -165,7 +165,8 @@ it("ZV569: In a project with several Mates the pill names the current Mate in it
     project: "p2-team",
     bar: bar({ board: 3, version: "v0.1.1" }),
   });
-  expect(words(parts).slice(0, 1)).toEqual([["mate", ["mate-name: Rw"]]]);
+  expect(parts[0]?.id).toBe("mate");
+  expect(parts[0]?.slots[0]).toMatchObject({ id: "mate-name", words: "Rw" });
   expect(projectSlots(parts)[0]).toMatchObject({ id: "project-mark", words: "p2-team" });
 });
 
@@ -188,5 +189,23 @@ it("ZV570: However narrow the pill, the project's part holds its name or its mar
     "project-name version",
     ...PILL_FOLDS.slice(1, PILL_FOLDS.indexOf("version")).map(() => "project-mark version"),
     ...PILL_FOLDS.slice(PILL_FOLDS.indexOf("version")).map(() => "project-mark"),
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/pillParts.ts |   return [ →   if (inProgress + inReview + bar.queued === 0) return [slot("mate-name", name, "mate-name")]; return [
+it("ZV+1: A Mate's pill draws its two stops from its first frame, bare while its work is read or there is none, and work that comes fills them; breaks: the pill widens and its centre moves when the Mate's work arrives", () => {
+  const stops = (over: Partial<MateBar>) =>
+    words(pillParts({ here: "project", mate: "Yves", project: "Address", bar: bar(over) }))[0];
+  expect(stops({ inProgress: null, inReview: null })).toEqual([
+    "mate",
+    ["mate-name: Yves", "in-progress: In progress", "in-review: In review"],
+  ]);
+  expect(stops({})).toEqual([
+    "mate",
+    ["mate-name: Yves", "in-progress: In progress", "in-review: In review"],
+  ]);
+  expect(stops({ inReview: [row(2)] })).toEqual([
+    "mate",
+    ["mate-name: Yves", "in-progress: In progress", "in-review: In review", "in-review-count: 1"],
   ]);
 });

@@ -90,11 +90,13 @@ const slot = (
 const figure = (id: PillSlotId, count: number): ReadonlyArray<PillSlot> =>
   count > 0 ? [slot(id, String(count), null)] : [];
 
-/** The Mate's name, and its two stops once either has something. */
+/**
+ * The Mate's name and its two stops, from the pill's first frame: bare while nothing is there or
+ * its work is still read, so the work that comes fills them in place and the pill never widens.
+ */
 function mateSlots(name: string, bar: MateBar): ReadonlyArray<PillSlot> {
   const inProgress = bar.inProgress?.length ?? 0;
   const inReview = bar.inReview?.length ?? 0;
-  if (inProgress + inReview + bar.queued === 0) return [slot("mate-name", name, "mate-name")];
   return [
     slot("mate-name", name, "mate-name"),
     slot("in-progress", WORK_PHASE_WORDS[1], "stop-names"),
