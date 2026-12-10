@@ -141,16 +141,18 @@ function accessPeople(
   const list = projectPeopleList(table, viewerUserId);
   // Each person a role reaches says whether the viewer may give them another role: the rule their
   // Team page, where the role is changed, holds (`teamActions`).
+  const roleChange = (person: {
+    readonly key: string;
+    readonly organizationRole: (typeof list.granted)[number]["organizationRole"];
+    readonly pending: boolean;
+  }) =>
+    teamActions({
+      viewer: roleChanger,
+      member: { id: person.key, roleCode: person.organizationRole, pending: person.pending },
+    }) !== null;
   const roles = list.groups.map((group) => ({
     ...group,
-    people: group.people.map((person) => ({
-      ...person,
-      roleChange:
-        teamActions({
-          viewer: roleChanger,
-          member: { id: person.key, roleCode: person.organizationRole, pending: person.pending },
-        }) !== null,
-    })),
+    people: group.people.map((person) => ({ ...person, roleChange: roleChange(person) })),
   }));
   const granted = list.granted
     .flatMap((person) => {
@@ -176,6 +178,7 @@ function accessPeople(
             .map(({ column, level }) => `${column.label}: ${level}`)
             .join(" · "),
           editable: places.some(({ edit }) => edit !== null),
+          roleChange: roleChange(person),
         },
       ];
     })

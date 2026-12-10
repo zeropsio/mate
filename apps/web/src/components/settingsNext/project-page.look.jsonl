@@ -6,3 +6,5 @@
 ["/group/{app.id}/settings",".logs/look/project-page-empty-390.png","--width","390","--wait","[data-zerops-surface=\"project-settings-next\"]","--within","60s"]
 ["/group/{checks.appId}/board",".logs/look/project-page-before-390.png","--width","390","--wait","[data-zerops-board]","--within","60s"]
 ["/group/{checks.appId}/settings",".logs/look/project-page-entered-390.png","--width","390","--frames","12","--every","100ms"]
+["/group/{checks.appId}/settings",".logs/look/project-page-access-1440.png","--reload","--width","1440","--click","button:has-text(\"Manage access\")","--within","60s","--wait","[role=\"dialog\"] a[href^=\"/settings/team/\"]","--within","60s"]
+["/group/{checks.appId}/settings",".logs/look/project-page-access-390.png","--reload","--width","390","--click","button:has-text(\"Manage access\")","--within","60s","--wait","[role=\"dialog\"] a[href^=\"/settings/team/\"]","--within","60s"]

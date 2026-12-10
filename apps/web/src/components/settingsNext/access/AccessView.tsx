@@ -445,7 +445,7 @@ function GrantRow({
   readonly activeChanges: ReadonlySet<string>;
 }) {
   const [changing, setChanging] = useState(false);
-  const { person, places, line, editable } = grant;
+  const { person, places, line, editable, roleChange } = grant;
   const change = editable && actions !== undefined;
   const busy = person.userId !== undefined && activeChanges.has(person.userId);
   const trouble = places
@@ -455,10 +455,21 @@ function GrantRow({
     <li>
       <Row
         badges={person.you ? <Badge>You</Badge> : person.pending ? <Badge>Invited</Badge> : null}
+        // Their grants change in the dialog, their role on their Team page, where the viewer may change it.
         control={
           change ? (
             <Button onClick={() => setChanging(true)} size="sm" variant="secondary">
               Change…
+            </Button>
+          ) : roleChange ? (
+            <Button
+              render={
+                <Link params={{ clientUserId: person.key }} to="/settings/team/$clientUserId" />
+              }
+              size="sm"
+              variant="secondary"
+            >
+              Change role…
             </Button>
           ) : null
         }
@@ -481,6 +492,29 @@ function GrantRow({
             </DialogHeader>
             <DialogPanel>
               <Card render={<ul role="list" />} size="rows">
+                {roleChange ? (
+                  <Row
+                    control={
+                      <Button
+                        render={
+                          <Link
+                            params={{ clientUserId: person.key }}
+                            to="/settings/team/$clientUserId"
+                          />
+                        }
+                        size="sm"
+                        variant="secondary"
+                      >
+                        Change role…
+                      </Button>
+                    }
+                    controlStays
+                    line="Changed on their Team page"
+                    render={<li />}
+                    size="sm"
+                    title={`Role: ${person.role}`}
+                  />
+                ) : null}
                 {places.map(({ column, level, edit }) => {
                   const key = cellKey(person, column.projectId);
                   const failure = actions.troubles[key];
