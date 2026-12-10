@@ -146,6 +146,7 @@ import { NewestReleaseAskContext } from "../zerops/proposal/ProposalCardContaine
 import { type MirrorAskPlace } from "../zerops/mirror/mirrorAsk.logic";
 import type { StartAskPlace } from "../ask/startAsk.logic";
 import { type BoardAskPlace } from "../zerops/board/boardAsk.logic";
+import { useBoardPutsHere } from "~/zerops/useComposerTask";
 import { type OriginAskPlace } from "../zerops/origin/originAsk.logic";
 import { type TimelinePersonInput, useTimelinePersonInput } from "./useTimelinePersonInput";
 
@@ -495,6 +496,13 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     inCrewmate ? null : (timelineThread?.environmentId ?? null),
     timelineThread?.threadId ?? null,
   );
+  // The tasks the person put from here as written: their trace cards, from HQ's Board.
+  const boardPuts = useBoardPutsHere(
+    inCrewmate ? null : (appId ?? null),
+    mateProjectId,
+    timelineThread?.threadId,
+    boardAsks,
+  );
   const rawRows = useMemo(
     () =>
       deriveMessagesTimelineRows({
@@ -515,6 +523,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         queuedMessages,
         upNext,
         crewRuns,
+        boardPuts,
         notices: noticeIds,
         afterTurnWork,
         afterWorkHasRows,
@@ -562,6 +571,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       queuedMessages,
       upNext,
       crewRuns,
+      boardPuts,
       noticeIds,
       afterTurnWork,
       afterWorkHasRows,

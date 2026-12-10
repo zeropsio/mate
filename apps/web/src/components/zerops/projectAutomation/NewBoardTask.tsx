@@ -2,7 +2,8 @@
  * **New task**, the Board's head press: a dialog that is a composer for the task — its title on a
  * line of its own and its brief in the composer's editor (`BoardTaskFields`) — and *Put on board*,
  * which puts the task on the Board itself (source `board`, no conversation behind it). Offered to
- * everyone who sees the application (`BoardOffers.put`).
+ * everyone who sees the application (`BoardOffers.put`). It is the composer's task as written put
+ * from no conversation: the same check and write (`useManualTaskPut`), for any Mate, not urgent.
  *
  * The draft lives while the Board is drawn and nowhere else: each draft has its own id, the card
  * its put is recorded and sent under (`boardPutRequestId`), so a second press or a Try again after
@@ -26,8 +27,9 @@ import { DraftId } from "~/composerDraftId";
 import { picturesBlockReason } from "~/lib/composerPictures";
 import { randomUUID } from "~/lib/utils";
 import { BRIEF_PICTURE_CHARACTERS, briefOfDraft, briefOverBy } from "~/zerops/boardBrief";
+import { ANY_MATE_NORMAL, manualTaskPut } from "~/zerops/composerTask";
 import { useBoardOffers } from "~/zerops/useBoardTasks";
-import { useAppTaskPut, useBoardTaskWrites } from "~/zerops/useTaskSourceSettings";
+import { useManualTaskPut } from "~/zerops/useComposerTask";
 
 import { Button } from "../../ui/button";
 import { Dialog, DialogFooter, DialogPanel, DialogPopup } from "../../ui/dialog";
@@ -64,11 +66,11 @@ const PUT_SAID = "Put on the Board.";
  */
 export function NewBoardTask({ appId }: { readonly appId: string }) {
   const offers = useBoardOffers(appId);
-  const writes = useBoardTaskWrites(appId);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Draft>(() => freshDraft());
   const [said, setSaid] = useState("");
-  const put = useAppTaskPut(appId, draft.id);
+  const manual = useManualTaskPut(appId, draft.id);
+  const { put } = manual;
   // A draft's pictures go with it — put, dropped, or the Board left: none waits in the store.
   useEffect(() => () => dropPictures(draft.id), [draft.id]);
   // Put, and the Board read after HQ's answer holds it: the dialog closes, a new draft waits.
@@ -117,18 +119,24 @@ export function NewBoardTask({ appId }: { readonly appId: string }) {
           }}
           onCancel={cancel}
           onPut={
-            writes === null
-              ? undefined
-              : () => {
+            manual.ready
+              ? () => {
                   const images =
                     useComposerDraftStore.getState().getComposerDraft(draftPictures(draft.id))
                       ?.images ?? [];
-                  void writes.put(
-                    draft.id,
-                    { title: draft.title.trim(), brief: briefOfDraft(draft.brief, images) },
-                    images.map((image) => image.file),
-                  );
+                  const checked = manual.check({
+                    title: draft.title,
+                    draft: draft.brief,
+                    pictures: images,
+                    choice: ANY_MATE_NORMAL,
+                  });
+                  if (checked.kind === "ready")
+                    void manual.send(
+                      checked.request,
+                      images.map((image) => image.file),
+                    );
                 }
+              : undefined
           }
           pictures={draftPictures(draft.id)}
           onTitle={(title) => {
@@ -226,12 +234,12 @@ export function NewBoardTaskView({
   const { images } = useComposerThreadDraft(pictures);
   const preparing = picturesBlockReason(images);
   const over = briefOverBy(brief, images);
+  // The composer's own check of a task as written (`manualTaskPut`): the press waits on the same.
   const ready =
     onPut !== undefined &&
-    title.trim() !== "" &&
-    briefOfDraft(brief, images) !== "" &&
-    over === 0 &&
-    preparing === null;
+    preparing === null &&
+    manualTaskPut({ title, brief: briefOfDraft(brief, images), over, choice: ANY_MATE_NORMAL })
+      .kind === "ready";
   const submit = () => {
     if (ready && !putting) onPut?.();
   };
