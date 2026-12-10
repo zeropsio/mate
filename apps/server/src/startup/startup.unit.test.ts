@@ -1,6 +1,11 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ProjectId } from "@t3tools/contracts";
+import {
+  defaultInstanceIdForAgent,
+  ProjectId,
+  ProviderDriverKind,
+  type ServerProvider,
+} from "@t3tools/contracts";
 import { assert, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -12,11 +17,16 @@ import * as Result from "effect/Result";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
+import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
+import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as ServerConfig from "../config.ts";
 import { inertMateEngine } from "../engine/testing/inertEngine.ts";
 import * as OrchestrationEngine from "../orchestration/Services/OrchestrationEngine.ts";
 import * as ProjectionSnapshotQuery from "../orchestration/Services/ProjectionSnapshotQuery.ts";
+import { makeManagedServerProvider } from "../provider/makeManagedServerProvider.ts";
 import * as ServerRuntimeStartup from "../serverRuntimeStartup.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
+import { ServerCommandReadiness } from "../spi/serverCommandReadiness.ts";
 import {
   formatZeropsServeOutput,
   resolveHeadlessConnectionHost,
@@ -262,3 +272,56 @@ it("BT9: A Zerops container announces its address and the HQ it is opened throug
     "Open this Mate through HQ at https://hq.example.test",
   );
 });
+
+const claudeAnswer: ServerProvider = {
+  instanceId: defaultInstanceIdForAgent("claude-code"),
+  driver: ProviderDriverKind.make("claudeAgent"),
+  enabled: true,
+  installed: true,
+  version: "2.1.0",
+  status: "ready",
+  auth: { status: "authenticated" },
+  checkedAt: "2026-12-11T00:00:00Z",
+  models: [],
+  slashCommands: [],
+  skills: [],
+};
+
+// witness: apps/server/src/provider/makeManagedServerProvider.ts |   yield* backgroundPolicy.startupSettled.pipe( →   yield* Effect.void.pipe(
+it.effect(
+  "BT10: An agent's first probe waits until the server accepts commands, then answers. Breaks: on a one-core Mate the agents' CLIs started during a restart's boot take its CPU, and the person waits on a restarting Mate twice as long",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const readiness = yield* ServerCommandReadiness;
+        const provider = yield* makeManagedServerProvider({
+          resolveMaintenance: () => Effect.die("not read"),
+          getSettings: Effect.succeed({}),
+          streamSettings: Stream.never,
+          haveSettingsChanged: () => false,
+          initialSnapshot: () => Effect.succeed({ ...claudeAnswer, status: "warning" }),
+          checkProvider: Effect.succeed(claudeAnswer),
+          refreshOnInterval: false,
+        });
+        for (let turn = 0; turn < 50; turn++) yield* Effect.yieldNow;
+        assert.equal(yield* provider.probe, "pending");
+
+        yield* readiness.complete;
+        const answered = yield* provider.probeChanges.pipe(
+          Stream.filter((state) => state !== "pending"),
+          Stream.runHead,
+        );
+        assert.deepStrictEqual(answered, Option.some("answered"));
+        assert.equal((yield* provider.getSnapshot).status, "ready");
+      }).pipe(
+        Effect.provide(
+          BackgroundPolicy.layer.pipe(
+            Layer.provide(Layer.effect(HostPowerMonitor.HostPowerMonitor, HostPowerMonitor.make())),
+            Layer.provideMerge(
+              Layer.merge(ServerCommandReadiness.layer, ServerSettingsService.layerTest()),
+            ),
+          ),
+        ),
+      ),
+    ),
+);

@@ -130,6 +130,17 @@ export const bootStep: ServerCommandReadinessShape["step"] = (name, effect) =>
   );
 
 /**
+ * Runs an effect once the server accepts commands; outside a server, at once. Work no boot step
+ * needs (an agent's probe, a login check) waits here: on a Mate's single shared core every process
+ * it starts during the boot takes its CPU from the boot itself.
+ */
+export const afterBoot = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  Effect.serviceOption(ServerCommandReadiness).pipe(
+    Effect.flatMap((readiness) => (Option.isSome(readiness) ? readiness.value.await : Effect.void)),
+    Effect.andThen(effect),
+  );
+
+/**
  * One schema migration about to run is one unit of boot work: a release that migrates a large
  * Mate's database keeps its receipt moving from one migration to the next. A single migration
  * reports nothing while it runs (its statements hold the event loop).

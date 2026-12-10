@@ -81,6 +81,7 @@ import * as ProcessRunner from "../processRunner.ts";
 import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
 import { readCodexAccountAuth } from "../spi/codexAccount.ts";
 import { ProviderInstances } from "../spi/providerInstances.ts";
+import { afterBoot } from "../spi/serverCommandReadiness.ts";
 import { subscribeBeforeSnapshot } from "../utils/subscribeBeforeSnapshot.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import * as ZeropsAgentFlagModule from "./ZeropsAgentFlag.ts";
@@ -629,10 +630,12 @@ export const make = (options: ZeropsAgentAuthOptions) =>
     for (const agentId of KNOWN_AGENT_IDS) {
       const queue = yield* Queue.unbounded<void>();
       providerCheckQueues.set(agentId, queue);
+      // A check runs the agent's CLI: the first waits for the server to accept commands.
       yield* Stream.fromQueue(queue).pipe(
         Stream.debounce(Duration.millis(PROVIDER_CHECK_DEBOUNCE_MS)),
         Stream.mapEffect(() => checkProviderAuth(agentId)),
         Stream.runDrain,
+        afterBoot,
         Effect.catchCause((cause) =>
           Effect.logWarning("zerops agent auth: provider check stopped", { agentId, cause }),
         ),

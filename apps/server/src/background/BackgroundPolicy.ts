@@ -16,6 +16,7 @@ import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
@@ -23,6 +24,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import { ServerSettingsService } from "../serverSettings.ts";
+import { ServerCommandReadiness } from "../spi/serverCommandReadiness.ts";
 import { subscribeBeforeSnapshot } from "../utils/subscribeBeforeSnapshot.ts";
 import * as HostPowerMonitor from "./HostPowerMonitor.ts";
 
@@ -52,6 +54,12 @@ export class BackgroundPolicy extends Context.Service<
     readonly hasDemand: (scope: BackgroundScope) => Effect.Effect<boolean>;
     readonly shouldRunScopeWork: (scope: BackgroundScope) => Effect.Effect<boolean>;
     readonly shouldRunOpportunisticWork: Effect.Effect<boolean>;
+    /**
+     * Resolves once the server accepts commands, at once outside a server. Work a service starts
+     * when it is built and no boot step needs (an agent's first probe) waits here: on a Mate's one
+     * shared core every process started during the boot takes its CPU from the boot itself.
+     */
+    readonly startupSettled: Effect.Effect<void>;
   }
 >()("t3/background/BackgroundPolicy") {}
 
@@ -212,6 +220,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
   const leasesRef = yield* Ref.make(new Map<string, ClientActivityLease>());
   const changes = yield* PubSub.sliding<BackgroundPolicySnapshot>(1);
   const publishMutex = yield* Semaphore.make(1);
+  const readiness = yield* Effect.serviceOption(ServerCommandReadiness);
 
   const backgroundActivitySettings = serverSettings.getSettings.pipe(
     Effect.map(resolveServerBackgroundActivitySettings),
@@ -315,6 +324,7 @@ export const make = Effect.fn("background.policy.make")(function* () {
     hasDemand,
     shouldRunScopeWork,
     shouldRunOpportunisticWork,
+    startupSettled: Option.isSome(readiness) ? readiness.value.await : Effect.void,
   });
 });
 

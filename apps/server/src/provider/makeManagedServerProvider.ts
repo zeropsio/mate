@@ -293,7 +293,9 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
     ),
   ).pipe(Effect.forkScoped);
 
-  yield* applySnapshot(initialSettings, { forceRefresh: true }).pipe(
+  // The first probe starts the agent's CLI: it waits for the server to accept commands.
+  yield* backgroundPolicy.startupSettled.pipe(
+    Effect.andThen(applySnapshot(initialSettings, { forceRefresh: true })),
     Effect.ignoreCause({ log: true }),
     Effect.forkScoped,
   );
