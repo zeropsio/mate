@@ -50,6 +50,7 @@ const relayed = (revision: number, attentionState: "live" | "stored"): ReadonlyA
         },
         attention,
         attentionState,
+        unread: [],
       },
     } as Row,
     { family: "mateAttention", id: PROJECT, revision: hq, value: attention } as Row,

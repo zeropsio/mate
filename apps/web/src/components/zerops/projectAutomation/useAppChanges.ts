@@ -27,7 +27,7 @@ const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
 
 /**
  * The application's changes for this reader, as the Board draws them: HQ's standing of each
- * (`sections`, `"reading"` until HQ said the changes and the Work they stand in) and the Mate each
+ * (`read`: reading until HQ said the changes and the Work they stand in) and the Mate each
  * is by (`mateOf`).
  */
 export function useAppChanges(
@@ -96,26 +96,29 @@ export function useAppChanges(
   const reading =
     (detail.read !== "read" && detail.failure === null) ||
     (work.answer === undefined && !work.unavailable);
-  const sections = useMemo(
+  const read = useMemo(
     () =>
       reading
-        ? ("reading" as const)
-        : overviewSections({
-            changes: applicationChangeStandings(changes)?.map((change) =>
-              flowChange(change, address),
-            ),
-            workAsks: workAsksOf(waits),
-            workRows,
-            listed,
-            marks,
-            mateOf,
-            ladder: placement.ladder,
-            reader: {
-              userId: user?.id,
-              person,
-              clock: (at) => formatShortTimestamp(at, timestampFormat),
-            },
-          }),
+        ? { state: "reading" as const }
+        : {
+            state: "known" as const,
+            sections: overviewSections({
+              changes: applicationChangeStandings(changes)?.map((change) =>
+                flowChange(change, address),
+              ),
+              workAsks: workAsksOf(waits),
+              workRows,
+              listed,
+              marks,
+              mateOf,
+              ladder: placement.ladder,
+              reader: {
+                userId: user?.id,
+                person,
+                clock: (at) => formatShortTimestamp(at, timestampFormat),
+              },
+            }),
+          },
     [
       address,
       changes,
@@ -131,5 +134,5 @@ export function useAppChanges(
       marks,
     ],
   );
-  return { sections, stages, mateOf };
+  return { read, stages, mateOf };
 }

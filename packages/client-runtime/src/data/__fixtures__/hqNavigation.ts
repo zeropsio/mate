@@ -266,6 +266,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
             overview,
             attention: attention ?? null,
             attentionState: attention === undefined ? "none" : "live",
+            unread: [],
           },
         },
         ...(attention === undefined

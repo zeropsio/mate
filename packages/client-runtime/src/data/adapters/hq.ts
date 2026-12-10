@@ -63,7 +63,12 @@ import {
 } from "../families/hqProtocol.ts";
 import { FAMILIES, forgottenOnRelease, scopeSpec } from "../families/index.ts";
 import { type PlacementValue } from "../families/hqNavigation.ts";
-import { scopeOf, type AnyFamilySpec, type ScopeOwner } from "../families/spec.ts";
+import {
+  scopeOf,
+  type AnyFamilySpec,
+  type HqFamilySource,
+  type ScopeOwner,
+} from "../families/spec.ts";
 import { factKey, linkKeys, type LinkKey, type Revision, type ScopeKey } from "../model.ts";
 import { hqDeliveryKey } from "../operations/applied.ts";
 import { sameValue } from "../projections/equal.ts";
@@ -186,12 +191,6 @@ function hasNavigationChanges(key: string, value: unknown): value is { changes: 
   );
 }
 
-function hasNavigationEntry(value: unknown): boolean {
-  if (typeof value !== "object" || value === null || !("person" in value)) return false;
-  const person = value.person;
-  return typeof person === "object" && person !== null && "entry" in person;
-}
-
 const isChangeDetail = (scope: HqScope, key: string): boolean =>
   scope.kind === "discussion" ||
   (scope.kind === "app-detail" && (key === "changes" || key === "releaseChanges"));
@@ -281,6 +280,8 @@ export function hqNavigationLink(options: {
    * link's facts are another lifetime's: only a baseline replaces them.
    */
   const lifetime = `${key}#${(lifetimes += 1)}`;
+  /** The unreadable parts of records already logged, each once while the link lives. */
+  const unreadLogged = new Set<string>();
   let applied = 0;
   const appliedRevision = (incarnation: string): Revision => ({
     kind: "hq",
@@ -548,12 +549,17 @@ export function hqNavigationLink(options: {
               const id = spec.hq!.idOf(recordKey, entry.registered.owner);
               if (id === null) continue;
               const decoded = spec.hq!.decode(input, recordKey, entry.registered.owner);
-              if (
-                spec.family === "placement" &&
-                (decoded as PlacementValue | null)?.person?.entry === undefined &&
-                hasNavigationEntry(value)
-              ) {
-                yield* Effect.logWarning("HQ sent an unreadable Mate entry", { projectId: id });
+              // Each family's `unread` reads its own value: the union of families narrows it to none.
+              const unread = spec.hq!.unread as HqFamilySource<unknown>["unread"];
+              for (const part of unread?.(decoded, input) ?? []) {
+                const said = `${spec.family}/${id}/${part}`;
+                if (unreadLogged.has(said)) continue;
+                unreadLogged.add(said);
+                yield* Effect.logWarning("HQ sent a part of a record this build cannot read", {
+                  family: spec.family,
+                  id,
+                  part,
+                });
               }
               // A record this build cannot read changes nothing: its last value stays.
               if (decoded !== null)

@@ -6,6 +6,7 @@ import { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Logger from "effect/Logger";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { AtomRegistry } from "effect/reactivity";
@@ -55,6 +56,38 @@ const opened = (orgId: string, reads: Pick<HqWire, "metadata"> = {}) =>
     return { store, fixture, link, fiber };
   });
 
+/**
+ * The navigation delivery HQ sent a person after a persona template was saved, the frame whole as
+ * mate-hq recorded it (`navigation.scope-values`, recorded 2026-11-23); mate-hq 2416412f68
+ * retired that recording when HQ began answering such retries with a whole `scope-reset`.
+ */
+const templateSaved = {
+  type: "scope-values",
+  scope: {
+    kind: "navigation",
+  },
+  incarnation: "336bf58c-f0a4-4b94-97f0-84a1c7b4ae05:1",
+  revision: 2,
+  values: [
+    {
+      key: "persona-templates",
+      value: {
+        orgId: "v1",
+        templates: [
+          {
+            id: "v2",
+            name: "v2",
+            description: "",
+            instructions: "v3",
+            revision: 1,
+          },
+        ],
+      },
+    },
+  ],
+  removals: [],
+} as const;
+
 const draftFrame = (changes: ReadonlyArray<unknown>, revision = 1) => ({
   type: revision === 1 ? ("scope-reset" as const) : ("scope-values" as const),
   scope: APPLICATION_DETAIL,
@@ -67,7 +100,7 @@ const draftsOf = (store: ReturnType<typeof makeAccountStore>) => {
   return fact.kind === "known" && fact.value.kind === "changes" ? fact.value.value : undefined;
 };
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | yield* Effect.logWarning("HQ sent an unreadable Mate entry", { projectId: id }); → return;
+// witness: packages/client-runtime/src/data/adapters/hq.ts | unreadLogged.add(said); → return;
 it.effect(
   "AD100: One unreadable Mate entry leaves other placements readable, including a watcher, and leaves the affected project's other facts readable",
   () =>
@@ -724,7 +757,7 @@ it.effect(
       yield* settle;
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
       yield* settle;
-      yield* fixture.send(recorded("scope-values", "mate-hq/navigation.scope-values"));
+      yield* fixture.send(templateSaved);
       yield* settle;
 
       const reads = readsOfState(store.state());
@@ -932,7 +965,7 @@ it.effect(
       });
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
       yield* settle;
-      yield* fixture.send(recorded("scope-values", "mate-hq/navigation.scope-values"));
+      yield* fixture.send(templateSaved);
       yield* settle;
 
       yield* fixture.endSegment;
@@ -1056,38 +1089,42 @@ it.effect(
       const frame = recorded("scope-reset", "mate-hq/navigation.scope-reset.placed");
       const { store, fixture, link, fiber } = yield* opened("v265");
       yield* fixture.send(frame);
+      // The applications carry their changes, so they are read once HQ has declared its Core.
+      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
       yield* settle;
 
-      const rows: [Family, string][] = [
-        ["hqOrganization", "v265"],
-        ["hqStatus", "v265"],
-        ["hqAutoUpdatePolicy", "v265"],
-        ["hqPersonaTemplates", "v265"],
-        ["hqApp", "v2"],
-        ["hqApp", "v30"],
-        ["hqApp", "v44"],
-        ["hqApp", "v69"],
-        ["hqApp", "v204"],
-        ["hqApp", "v235"],
-        ["placement", "v33"],
-        ["placement", "v198"],
-        ["placement", "v71"],
-        ["placement", "v148"],
-        ["placement", "v5"],
-        ["placement", "v207"],
-        ["placement", "v238"],
-        ["placement", "v55"],
-      ];
-      expect(rows).toHaveLength(frame.values.length);
+      // Each value's key names its record: the organization's own by its kind alone, the others by
+      // their kind and id.
+      const owned: Readonly<Record<string, Family>> = {
+        org: "hqOrganization",
+        status: "hqStatus",
+        "auto-update-policy": "hqAutoUpdatePolicy",
+        "persona-templates": "hqPersonaTemplates",
+      };
+      const kinds: Readonly<Record<string, Family>> = {
+        app: "hqApp",
+        project: "placement",
+      };
+      // A Mate's summary here names its states by the recorder's stand-ins (`healthState: "v91"`),
+      // which no build reads; the Mates' own cases read summaries.
+      const placed = frame.values.filter(({ key }) => !key.startsWith("mate:"));
+      expect(frame.values.length - placed.length).toBe(18);
+      const rows = placed.map(({ key }): [Family | undefined, string] => {
+        const [kind = "", id] = key.split(":");
+        return id === undefined ? [owned[kind], "v265"] : [kinds[kind], id];
+      });
+      expect(rows).toHaveLength(45);
       const reads = readsOfState(store.state());
       for (const [family, id] of rows) {
-        expect.soft(reads.fact(family, id).kind, `${family} ${id}`).toBe("known");
+        expect.soft(family, id).toBeDefined();
+        if (family !== undefined)
+          expect.soft(reads.fact(family, id).kind, `${family} ${id}`).toBe("known");
       }
-      expect(reads.fact("hqApp", "v69")).toMatchObject({
-        value: { projectIds: ["v198", "v71", "v148"] },
+      expect(reads.fact("hqApp", "v84")).toMatchObject({
+        value: { projectIds: ["v137", "v86"] },
       });
-      expect(reads.fact("placement", "v71")).toMatchObject({ value: { appId: "v69" } });
-      expect(reads.fact("placement", "v33")).toMatchObject({ value: { appId: "v30" } });
+      expect(reads.fact("placement", "v86")).toMatchObject({ value: { appId: "v84" } });
+      expect(reads.fact("placement", "v72")).toMatchObject({ value: { appId: "v69" } });
 
       const scopes = fixture.sent.flatMap(({ request }) =>
         request.type === "subscribe" ? request.scopes.map(({ scope }) => scope) : [],
@@ -1141,7 +1178,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/families/hqMate.ts | main: summary.main, → ...(summary.main === null ? {} : { main: summary.main }),
+// witness: packages/client-runtime/src/data/families/hqMate.ts | (value !== null || section === "main") → value !== null
 it.effect(
   "AD140: A Mate's summary naming no main conversation is read as the Mate holding none, never as a section HQ has not said; breaks: the menu row of a Mate nobody asked anything stays empty until its conversation opens",
   () =>
@@ -1177,6 +1214,106 @@ it.effect(
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),
+);
+
+// witness: packages/client-runtime/src/data/families/hqMate.ts | keepUnsaid: keepUnread, → keepUnsaid: (_held, row) => row,
+it.effect(
+  "AD+1: A Mate's summary with one section this build cannot read still moves the Mate's presence, attention and other sections; that section keeps the value read before it, reads unknown where none was, and is logged once; breaks: one section from a newer Mate blanks or freezes that Mate in the menu",
+  () => {
+    const warnings: Array<unknown> = [];
+    const collector = Logger.make(({ logLevel, message }) => {
+      if (logLevel === "Warn") warnings.push(message);
+    });
+    return Effect.gen(function* () {
+      const { store, fixture, link, fiber } = yield* opened("v9");
+      const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      const values = templateSaved;
+      const attention = (working: number) => ({
+        source: { environmentId: "v7", epoch: 1, incarnation: "run", revision: working },
+        mainThreadId: "main",
+        lastThreadId: "main",
+        working,
+        waiting: 0,
+        results: [],
+        questions: [],
+        truncated: false,
+      });
+      const summary = {
+        identity: { environmentId: "v7", serverVersion: "v8" },
+        main: null,
+        threads: { list: [], omitted: 0 },
+        conversations: null,
+        crew: null,
+        logins: null,
+        presence: { online: true, since: "2026-12-08T10:00:00Z", overview: "live" },
+        health: null,
+        healthState: "none",
+        attention: attention(1),
+        attentionState: "live",
+      };
+      const outOfRange = { list: [], omitted: -1 };
+      const moved = {
+        ...summary,
+        threads: outOfRange,
+        crew: { status: "off" },
+        presence: { online: false, since: "2026-12-08T11:00:00Z", overview: "stored" },
+        attention: attention(2),
+        attentionState: "stored",
+      };
+      yield* fixture.send({
+        ...reset,
+        commitCursor: "41",
+        values: [...reset.values, { key: "mate:v2", value: summary }],
+      });
+      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      yield* settle;
+      yield* fixture.send({
+        ...values,
+        values: [
+          { key: "mate:v2", value: moved },
+          { key: "mate:v33", value: { ...summary, threads: outOfRange } },
+        ],
+      });
+      yield* settle;
+      yield* fixture.send({ ...values, values: [{ key: "mate:v2", value: moved }] });
+      yield* settle;
+
+      const reads = readsOfState(store.state());
+      const warm = reads.fact(hqMateFamily.family, "v2");
+      expect(warm.kind === "known" && warm.value).toEqual({
+        presence: moved.presence,
+        overview: {
+          identity: summary.identity,
+          main: null,
+          threads: summary.threads,
+          crew: { status: "off" },
+        },
+        attention: moved.attention,
+        attentionState: "stored",
+        unread: ["threads"],
+      });
+      expect(reads.fact("mateAttention", "v2")).toMatchObject({ value: moved.attention });
+      const cold = reads.fact(hqMateFamily.family, "v33");
+      expect(cold.kind === "known" && cold.value.overview).toEqual({
+        identity: summary.identity,
+        main: null,
+      });
+      expect(cold.kind === "known" && cold.value.unread).toEqual(["threads"]);
+      expect(warnings).toEqual([
+        [
+          "HQ sent a part of a record this build cannot read",
+          { family: "hqMate", id: "v2", part: "threads" },
+        ],
+        [
+          "HQ sent a part of a record this build cannot read",
+          { family: "hqMate", id: "v33", part: "threads" },
+        ],
+      ]);
+
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }).pipe(Effect.provide(Logger.layer([collector])));
+  },
 );
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts | if (message.disposition !== "refused") wakeAttempt?.(); → if (message.disposition === "refused") wakeAttempt?.();
@@ -1234,12 +1371,12 @@ it.effect(
       yield* fixture.send(reset);
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
       yield* settle;
-      const shop = reset.values.find(({ key }) => key === "app:v2")!.value as object;
+      const shop = reset.values.find(({ key }) => key === "app:v5")!.value as object;
       const delivered = () =>
         fixture.send({
           type: "scope-values",
           scope: { kind: "navigation" },
-          values: [{ key: "app:v2", value: { ...shop, environments: [gitEnvironment] } }],
+          values: [{ key: "app:v5", value: { ...shop, environments: [gitEnvironment] } }],
           removals: [],
         });
       const environments = () =>
@@ -1252,19 +1389,19 @@ it.effect(
         );
       yield* delivered();
       yield* settle;
-      expect(environments()["v2"]).toMatchObject([{ id: gitEnvironment.id }]);
+      expect(environments()["v5"]).toMatchObject([{ id: gitEnvironment.id }]);
 
       link.stop();
       expect(environments()).toEqual({});
       expect(holdsGit()).toBe(false);
 
-      const release = link.demandDetail({ family: "hqAppDetail", ownerId: "v2" });
+      const release = link.demandDetail({ family: "hqAppDetail", ownerId: "v5" });
       yield* delivered();
       yield* settle;
       expect(environments()).toEqual({});
       expect(holdsGit()).toBe(false);
       expect(link.details!()).toEqual([]);
-      expect(streamOf(store.state(), hqAppDetailScope("v265", "v2")).demanded).toBe(false);
+      expect(streamOf(store.state(), hqAppDetailScope("v265", "v5")).demanded).toBe(false);
 
       release();
       yield* Fiber.interrupt(fiber);

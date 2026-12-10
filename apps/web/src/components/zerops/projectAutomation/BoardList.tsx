@@ -1209,15 +1209,15 @@ export function BoardLanes({
         };
   // The version Live holds: the one the reader picked; none picked, every change that is live.
   const [pickedTag, setPickedTag] = useState<string | null>(null);
-  const versions = board.versions === "reading" ? NO_VERSIONS : (board.versions ?? NO_VERSIONS);
+  const versions = board.versions ?? NO_VERSIONS;
   const version = useMemo(() => livePick(versions, pickedTag), [versions, pickedTag]);
   const { lanes, known, brought, empty } = boardLanes(
     read,
-    changes?.sections,
+    changes?.read,
     opened,
     undefined,
     changes?.stages,
-    board.versions === "reading" ? "reading" : version,
+    version,
     changes?.failure,
   );
   // Primed from the lanes' first paint, placeholders or rows: as the read lands, its rows arrive in
