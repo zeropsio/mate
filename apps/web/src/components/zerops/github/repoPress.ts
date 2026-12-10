@@ -5,13 +5,14 @@
  * same press: closing the dialog mid-connect leaves the row on the same step, and a refusal
  * (`remote_taken`) stays on the row in HQ's words until dismissed or pressed again.
  *
- * Every wait ends: an answer whose outcome the record does not show within `RECORD_DEADLINE_MS`
- * reads as unconfirmed, with what to check.
+ * Every wait ends on an event, never a clock: the account says when an answer was lost or an
+ * accepted press went out of sight (`pressProgress`), and the press then reads as unconfirmed,
+ * with what to check.
  */
-import { operationProgress, type OperationProgress } from "@t3tools/client-runtime/data";
+import { pressProgress, type PressProgress } from "@t3tools/client-runtime/data";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { Atom } from "effect/reactivity";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import { useProjection } from "~/zerops/accountData";
 
@@ -28,11 +29,6 @@ export interface HeldPress {
   /** The app a connect goes through, as its steps name it. */
   readonly appName: string | null;
 }
-
-/** How long HQ's record may lag its answer before the press says it can't confirm the outcome. */
-const RECORD_DEADLINE_MS = 30_000;
-/** How long HQ may take to answer at all. */
-const ANSWER_DEADLINE_MS = 90_000;
 
 const presses = new Map<string, HeldPress>();
 const listeners = new Set<() => void>();
@@ -77,13 +73,13 @@ const subscribe = (listener: () => void) => {
 export type PressState =
   | { readonly kind: "none" }
   /** Sent, and HQ's record does not show its outcome yet. */
-  | { readonly kind: "working"; readonly press: HeldPress; readonly answered: boolean }
+  | { readonly kind: "working"; readonly press: HeldPress }
   /** HQ refused it, in its words. */
   | { readonly kind: "refused"; readonly press: HeldPress; readonly words: string }
   /** Its outcome could not be told: what to check. */
   | { readonly kind: "unconfirmed"; readonly press: HeldPress; readonly words: string };
 
-const UNKNOWN = Atom.make<OperationProgress>({ stage: "unknown" });
+const SENDING = Atom.make<PressProgress>({ stage: "sending" });
 
 /** Whether the repository's record shows the press's outcome. */
 export function pressShown(press: HeldPress, entry: RepoListEntry | undefined): boolean {
@@ -118,63 +114,40 @@ export function useRepoPress(
     subscribe,
     () => presses.get(keyOf(orgId, project, repo)) ?? null,
   );
-  const progress = useProjection(operationProgress, press?.requestId ?? null, UNKNOWN);
+  const requestId = press?.requestId ?? null;
+  const progress = useProjection(
+    pressProgress,
+    orgId !== null && requestId !== null ? { requestId, orgId } : null,
+    SENDING,
+  );
   const shown = press !== null && pressShown(press, entry);
-  const answered =
-    progress.stage === "accepted" ||
-    progress.stage === "reflected" ||
-    (progress.stage === "done" && progress.outcome === "succeeded");
-  const [lagging, setLagging] = useState<HeldPress | null>(null);
   // Shown in the record, the press is done: the record says the rest.
   useEffect(() => {
     if (press !== null && shown) dropPress(orgId, project, repo, press);
   }, [orgId, press, project, repo, shown]);
-  // Not shown: HQ's answer, then its record, each get a deadline; past it the press can't confirm.
-  useEffect(() => {
-    if (press === null || shown) return;
-    const timer = window.setTimeout(
-      () => setLagging(press),
-      answered ? RECORD_DEADLINE_MS : ANSWER_DEADLINE_MS,
-    );
-    return () => window.clearTimeout(timer);
-  }, [answered, press, shown]);
   if (press === null || shown) return { kind: "none" };
   const verb = press.kind === "connect" ? "connection" : "disconnect";
   switch (progress.stage) {
     case "refused":
-      return { kind: "refused", press, words: progress.reason };
-    case "done":
-      if (progress.outcome !== "succeeded")
-        return {
-          kind: "refused",
-          press,
-          words:
-            progress.reason ?? `HQ didn't finish the ${verb}. Check the row before trying again.`,
-        };
-      break;
-    case "unsent":
       return {
         kind: "refused",
         press,
-        words: progress.reason ?? `HQ didn't take the ${verb}. Try again.`,
+        words:
+          progress.reason ??
+          (progress.taken
+            ? `HQ didn't finish the ${verb}. Check the row before trying again.`
+            : `HQ didn't take the ${verb}. Try again.`),
       };
-    case "uncertain":
-    case "unresolved":
+    case "unconfirmed":
       return {
         kind: "unconfirmed",
         press,
-        words: `HQ couldn't confirm the ${verb}. Check the row before trying again.`,
+        words: progress.taken
+          ? `HQ took the ${verb}, but its record doesn't show it yet. Check again in a moment.`
+          : `HQ couldn't confirm the ${verb}. Check the row before trying again.`,
       };
     default:
-      break;
+      // On its way, or applied while the record catches up: shown, it is dropped above.
+      return { kind: "working", press };
   }
-  if (lagging === press)
-    return {
-      kind: "unconfirmed",
-      press,
-      words: answered
-        ? `HQ took the ${verb}, but its record doesn't show it yet. Check again in a moment.`
-        : `HQ hasn't answered about the ${verb}. Check the row before trying again.`,
-    };
-  return { kind: "working", press, answered };
 }
