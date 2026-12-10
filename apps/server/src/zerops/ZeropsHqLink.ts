@@ -593,9 +593,9 @@ const makeInventoryReporter = (source: InventorySource) =>
     };
   });
 
-/** HQ's opening of a link (`welcome`, or a `state`), read past what of it this build cannot decode. */
+/** HQ's opening of a link, its `welcome`, read past what of it this build cannot decode. */
 const decodeHeardOpening = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ type: Schema.Literals(["welcome", "state"]) })),
+  Schema.fromJsonString(Schema.Struct({ type: Schema.Literal("welcome") })),
 );
 /** The task a `task` frame names, read past what of it the Mate cannot decode. */
 const decodeNamedTask = Schema.decodeUnknownOption(
@@ -765,10 +765,7 @@ export const makeZeropsHqLink = (
         lastInboundAt = clock.monotonicTimeNanosUnsafe();
         const raw = String(event.data);
         const frame = decodeDown(raw);
-        if (
-          Result.isSuccess(frame) &&
-          (frame.success.type === "welcome" || frame.success.type === "state")
-        ) {
+        if (Result.isSuccess(frame) && frame.success.type === "welcome") {
           Deferred.doneUnsafe(handshake.welcomed, Effect.void);
           if (frame.success.pingIntervalMs !== undefined) {
             // The first announcement owns this generation's cadence; older HQs never arm it.
@@ -1055,8 +1052,8 @@ export const makeZeropsHqLink = (
         });
       const heldAt = (kind: VersionOnlyKind, version: number | undefined) =>
         version === undefined ? Effect.void : values.held(kind, version);
-      /** HQ opened this link: its `welcome`, or a `state` an HQ still sends, read for the same fields. */
-      const opening = (frame: Extract<KeyLinkDown, { type: "welcome" | "state" }>) =>
+      /** HQ opened this link: its `welcome`. */
+      const opening = (frame: Extract<KeyLinkDown, { type: "welcome" }>) =>
         // One naming the dead admission has not heard the refusal: it is told again. One naming
         // another is a new admission, even of the same key, and lifts the fence.
         Effect.sync(() => {
@@ -1084,10 +1081,6 @@ export const makeZeropsHqLink = (
             return send({ type: "pong" }).pipe(Effect.andThen(usage?.ping ?? Effect.void));
           case "welcome":
             return opening(frame);
-          case "state":
-            // An HQ's state after its welcome: read for the opening's fields alone, and as a
-            // move of the Mate's changes, which a conflict notice waits on.
-            return opening(frame).pipe(Effect.andThen(messages?.standingChanged ?? Effect.void));
           case "owner":
             return values
               .holdOwner(frame.version, frame.userId)
@@ -1280,9 +1273,7 @@ export const makeZeropsHqLink = (
           // The raw frame, ahead of the decode: an opening a newer HQ sent still says the link is
           // up.
           const stated =
-            Result.isFailure(frame) ||
-            frame.success.type === "welcome" ||
-            frame.success.type === "state"
+            Result.isFailure(frame) || frame.success.type === "welcome"
               ? decodeHeardOpening(event.raw)
               : Option.none();
           if (Option.isSome(stated) && options.mateState !== undefined) {

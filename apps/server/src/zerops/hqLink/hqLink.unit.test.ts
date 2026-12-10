@@ -19,7 +19,6 @@ import {
   LINK_COMMAND_PROTOCOL,
   MATE_INVENTORY_LINES_MAX,
   MATE_LINK_FRAME_MAX,
-  type LinkedMate,
   type MateOperator,
   type MateOverview,
   type TaskStopAckUp,
@@ -161,18 +160,6 @@ const overview = (title: string): MateOverview => ({
   logins: {},
   crew: { status: "off" },
 });
-
-/** A Mate in no application, with no changes yet, its organisation's Chief mark on none: the `state` an HQ still sends after its welcome. */
-const STATE: LinkedMate = {
-  projectId: "P_MATE",
-  name: "Ada",
-  face: "face-1",
-  standupRequestedBy: ZeropsUserId.make("owner"),
-  appId: null,
-  appName: null,
-  changes: [],
-  chief: null,
-};
 
 /** The admission of the project's key HQ names in each welcome. */
 const ADMISSION = "6d0c2f4e-3b1a-4c8d-9e7f-5a2b1c0d9e8f";
@@ -1780,38 +1767,6 @@ it.effect(
         second.hear({ type: "welcome", admission: ADMISSION });
         yield* TestClock.adjust(Duration.zero);
         assert.deepStrictEqual(senders, [sender, undefined]);
-      }),
-    ),
-);
-
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | (frame.success.type === "welcome" || frame.success.type === "state") → frame.success.type === "welcome"
-it.effect(
-  "HL34: A link whose HQ sends its welcome and then a state, or a state alone, is up as one that heard the welcome: the overview goes once and the link is kept past the welcome's wait; breaks: a Mate dialling an HQ that still sends the state frame never links, or sends its overview twice",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const { link, sockets } = yield* rig({ everyMs: 10_000_000 });
-        const first = yield* opened(sockets, 0);
-        first.hear({ type: "welcome", admission: ADMISSION });
-        first.hear({ type: "state", mate: STATE, admission: ADMISSION });
-        hqHolds(first);
-        yield* TestClock.adjust(Duration.zero);
-        first.emit("close");
-        yield* TestClock.adjust(Duration.millis(30));
-        const older = yield* opened(sockets, 1);
-        older.hear({ type: "state", mate: STATE, admission: ADMISSION });
-        hqHolds(older);
-        yield* TestClock.adjust(Duration.minutes(1));
-        assert.deepStrictEqual(
-          {
-            overviews: [first, older].map(
-              (socket) => socket.sent.filter(({ type }) => type === "overview").length,
-            ),
-            closed: older.closed,
-            standing: yield* link.standing,
-          },
-          { overviews: [1, 1], closed: false, standing: { kind: "linked" } },
-        );
       }),
     ),
 );
