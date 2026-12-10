@@ -9,7 +9,6 @@ import {
   isZeropsAgentId,
   type CrewSnapshot,
   type EnvironmentId,
-  ZEROPS_AGENT_LOGIN_COMMANDS,
 } from "@t3tools/contracts";
 import { mateSigners } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
@@ -36,8 +35,11 @@ import { OpenCodeAgentKeys } from "./OpenCodeAgentKeys";
 import { ZeropsAgentAuthCard, type AgentSettingsActions } from "./ZeropsAgentAuthCard";
 import { recordedAgentRows } from "./ZeropsAgentAuthCard.logic";
 
-/** Rows a Mate's Agents card holds while it is read: each agent, and OpenCode's keys, which every Mate image carries. */
-const ARRIVING_ROWS = Object.keys(ZEROPS_AGENT_LOGIN_COMMANDS).length + 1;
+/**
+ * Rows a Mate's Agents card holds while it is read: the agents a Mate offers (Claude Code, Codex,
+ * Antigravity, Grok, Cursor) and OpenCode's keys, as a reader's card lists them.
+ */
+const ARRIVING_ROWS = 6;
 
 const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
 const EMPTY = Atom.make(() => undefined);
