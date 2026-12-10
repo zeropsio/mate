@@ -548,7 +548,7 @@ const zeropsMateUpdateFixtureLayer = () =>
         read: "answered",
         update: undefined,
         previews: undefined,
-        changeNumbers: undefined,
+        changesProtocol: undefined,
       }),
       changes: Stream.make(undefined),
       check: Effect.succeed(undefined),

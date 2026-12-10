@@ -49,11 +49,12 @@ export const zcpPreviewsProtocol = (status: MateStatusResult | undefined): numbe
 };
 
 /**
- * The change-numbering protocol zcp's capabilities allow (spec-mate §2.8e, "Who names changes by
- * number"): it names a change by its application's number alone (`change-numbers`); none otherwise.
+ * The changes protocol zcp's capabilities allow (spec-mate §2.8e, "Who reads a change across
+ * repositories"): it names a change by its application's number alone and reads its repositories
+ * (`change-repos`); none otherwise.
  */
 export const zcpChangesProtocol = (status: MateStatusResult | undefined): number | undefined =>
-  status?.capabilities?.includes("change-numbers") === true ? MATE_CHANGES_PROTOCOL : undefined;
+  status?.capabilities?.includes("change-repos") === true ? MATE_CHANGES_PROTOCOL : undefined;
 
 const RawMateStatusResult = Schema.Struct({
   installed: Schema.String,

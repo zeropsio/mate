@@ -36,14 +36,14 @@ type MateUpdateObservation =
       readonly update: ExecutionEnvironmentUpdate | undefined;
       /** The previews protocol the installed zcp's capabilities allow; none without `previews`. */
       readonly previews: number | undefined;
-      /** The change-numbering protocol the installed zcp's capabilities allow; none without it. */
-      readonly changeNumbers: number | undefined;
+      /** The changes protocol the installed zcp's capabilities allow; none without it. */
+      readonly changesProtocol: number | undefined;
     }
   | {
       readonly read: Extract<ReadState, "failed">;
       readonly update: undefined;
       readonly previews: undefined;
-      readonly changeNumbers: undefined;
+      readonly changesProtocol: undefined;
     };
 
 export class ZeropsMateUpdate extends Context.Service<
@@ -105,7 +105,7 @@ const answered = (status: MateStatusResult | undefined) => ({
   status,
   update: status === undefined ? undefined : toDescriptorUpdate(status),
   previews: zcpPreviewsProtocol(status),
-  changeNumbers: zcpChangesProtocol(status),
+  changesProtocol: zcpChangesProtocol(status),
 });
 
 const noTooling = answered(undefined);
@@ -114,7 +114,7 @@ const failed = {
   status: undefined,
   update: undefined,
   previews: undefined,
-  changeNumbers: undefined,
+  changesProtocol: undefined,
 } as const;
 
 export const make = (options: ZeropsMateUpdateOptions) =>

@@ -2198,7 +2198,7 @@ const zcp = {
   contract: 2,
   updateAvailable: false,
   checkedAt: "2026-12-10T09:00:00Z",
-  capabilities: ["previews", "previews-wake", "pools-sleep", "change-numbers"],
+  capabilities: ["previews", "previews-wake", "pools-sleep", "change-repos"],
 };
 
 // witness: apps/server/src/zerops/hqOverview/mateOverviewFeed.ts | ...(sources.command === undefined ? {} : { command: sources.command }), → ...(sources.command === undefined ? {} : {}),
@@ -2235,7 +2235,7 @@ it.effect(
         messages: { protocol: MATE_MESSAGES_PROTOCOL },
         board: { protocol: MATE_BOARD_PROTOCOL },
         previews: Effect.succeed(zcpPreviewsProtocol(zcp)),
-        changeNumbers: Effect.succeed(zcpChangesProtocol(zcp)),
+        changesProtocol: Effect.succeed(zcpChangesProtocol(zcp)),
       });
       yield* TestClock.adjust(Duration.zero);
       const summary = Option.getOrThrow(yield* feed.report).summary;

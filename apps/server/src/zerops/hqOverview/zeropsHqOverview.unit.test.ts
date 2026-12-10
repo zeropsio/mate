@@ -271,9 +271,9 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | status?.capabilities?.includes("change-numbers") === true ? MATE_CHANGES_PROTOCOL : undefined; → status?.capabilities?.includes("previews") === true ? MATE_CHANGES_PROTOCOL : undefined;
+// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | status?.capabilities?.includes("change-repos") === true ? MATE_CHANGES_PROTOCOL : undefined; → status?.capabilities?.includes("previews") === true ? MATE_CHANGES_PROTOCOL : undefined;
 it.effect(
-  "HO50: The overview says the Mate names a change by its application's number at protocol 1 while its zcp lists change-numbers, and nothing of it while its zcp does not; breaks: HQ refuses every change write of an updated Mate as mate_needs_update, or serves number-only routes to a zcp that still names a repository",
+  "HO50: The overview says the Mate reads a change across repositories at protocol 2 while its zcp lists change-repos, and nothing of it while its zcp does not; breaks: HQ refuses every change write of an updated Mate as mate_needs_update, or serves several-repository changes to a zcp that reads one",
   () =>
     Effect.gen(function* () {
       const capabilities = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -288,7 +288,7 @@ it.effect(
         logins: { latest: Effect.succeed([]), changes: Stream.empty },
         update: { current: Effect.undefined, changes: Stream.empty },
         domainEvents: Stream.empty,
-        changeNumbers: Effect.map(Ref.get(capabilities), (listed) =>
+        changesProtocol: Effect.map(Ref.get(capabilities), (listed) =>
           zcpChangesProtocol({
             installed: "1.0.0",
             latest: "1.0.0",
@@ -305,9 +305,10 @@ it.effect(
           Effect.map((report) => Option.getOrThrow(report).summary.identity.changes),
         );
       expect({
-        numbers: yield* said(["previews", "change-numbers"]),
+        repos: yield* said(["previews", "change-repos"]),
+        numbersOnly: yield* said(["previews", "change-numbers"]),
         none: yield* said(["previews", "previews-wake"]),
-      }).toStrictEqual({ numbers: { protocol: 1 }, none: undefined });
+      }).toStrictEqual({ repos: { protocol: 2 }, numbersOnly: undefined, none: undefined });
     }).pipe(Effect.scoped),
 );
 
