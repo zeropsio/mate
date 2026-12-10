@@ -17,7 +17,8 @@
  * source of its ids; no report line participates in the landing's verdict.
  *
  * Main is as safe as a gate under the lock: the pushed tree is the one a gate in this process passed,
- * either before the lock on the same commit or under it after `main` moved. Nothing carries that
+ * either before the lock on the same commit or under it after `main` moved, and the worktree still
+ * held that commit's files when the gate ended. Nothing carries that
  * verdict but the gated commit's id in this process: the gate keeps no receipt and reuses no stage.
  *
  * This command owns the repository's landing queue, so every caller (a lane, a person, a script)
@@ -75,7 +76,6 @@ const noticeMs = 30_000;
 const termGraceMs = 2_000;
 const fetchMs = 20_000;
 const remoteReadMs = 2_000;
-/** The gate before the lock runs at this niceness, so the landing holding the lock gets the CPU. */
 
 /**
  * Why a landing refused: `conflict` (its commits conflict with `origin/main`, at a rebase or found
@@ -827,6 +827,18 @@ async function verify(root: string, seen: Seen, passed: string | undefined): Pro
         : `gate red on ${tip} (rebased onto ${base} after the gate passed ${passed})${red}`,
     );
   }
+  // The gate read the worktree's files, so its verdict is the tip's only while they are still the tip's.
+  const after = await gitOk(["rev-parse", "HEAD"], "HEAD unavailable", root);
+  const edited = await gitOk(
+    ["status", "--porcelain", "--untracked-files=no"],
+    "git status failed",
+    root,
+  );
+  if (after !== tip || edited !== "")
+    throw new Refusal(
+      "branch",
+      `the worktree changed while the gate ran on ${tip}, so its verdict is not the commit's; land again from a still worktree`,
+    );
   return { seen, base, own, tip };
 }
 
@@ -890,7 +902,7 @@ async function land(args: ReadonlyArray<string>): Promise<string> {
           `origin/${target} moved ${attempts} times while this landing held the lock`,
         );
       process.stderr.write(
-        `land: origin/${target} moved since the gate passed ${verified.tip}; gating what it changed\n`,
+        `land: origin/${target} moved since the gate passed ${verified.tip}; gating again\n`,
       );
       await reset(root, verified.own);
       verified = await verify(root, seen, verified.tip);
