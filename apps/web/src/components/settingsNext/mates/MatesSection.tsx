@@ -11,6 +11,7 @@ import {
 } from "@t3tools/client-runtime/data/projections/mate";
 import { mateCards } from "@t3tools/client-runtime/data/projections/work";
 import type { ApplicationLadder } from "@t3tools/client-runtime/zerops";
+import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
 import type { ReactElement } from "react";
 
@@ -21,6 +22,7 @@ import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAddMate } from "~/zerops/newMate";
 import { useAppMergers } from "~/zerops/useAppMergers";
+import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
 import { MatesDraftRule } from "./MatesDraftRule";
@@ -183,6 +185,8 @@ export function MateCardItem({
 }) {
   const navigate = useNavigate();
   const page = mateSettingsLocation(groupId, member.key);
+  const projectId = member.projectId ?? undefined;
+  const platform = useProjectCapabilities(projectId).read;
   return (
     <MateRowReading member={member}>
       {(read) =>
@@ -193,6 +197,9 @@ export function MateCardItem({
             face={card.opens || read.coming ? read.face : { ...read.face, state: "idle" }}
             name={read.name}
             onFix={card.opens ? () => void navigate(page) : undefined}
+            platformHref={
+              platform && projectId !== undefined ? zeropsProjectUrl(projectId) : undefined
+            }
             render={card.opens ? <Link {...page} /> : undefined}
             state={mateCardState(card, read.chip)}
             whose={whose ? card.whose : undefined}

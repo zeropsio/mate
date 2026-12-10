@@ -1,5 +1,5 @@
 import type { MateCardState } from "@t3tools/client-runtime/data/mateCard";
-import { BotIcon } from "lucide-react";
+import { BotIcon, ChevronRightIcon } from "lucide-react";
 import {
   cloneElement,
   createContext,
@@ -17,6 +17,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 
 import { MateFace } from "./MateFace";
+import { PlatformLink } from "./PlatformLink";
 
 type Face = Pick<ComponentProps<typeof MateFace>, "tint" | "shape" | "state">;
 
@@ -46,8 +47,9 @@ export function MateGrid({
 /**
  * One Mate in any list (`mateCards`): its face; its name and whose it is; what it works on, or in
  * red why it cannot work; its state; its one fix where the reader may press it; its cost where cost
- * is the list's topic. The whole card opens its page (`render`); a Mate whose page the reader may
- * not open stands without one.
+ * is the list's topic. The whole card opens its page (`render`), and its › says so as a place row's
+ * does; a Mate whose page the reader may not open stands without either. Its ↗ opens its project on
+ * Zerops where the reader may open it there (`platformHref`).
  */
 export function MateCard({
   name,
@@ -58,6 +60,7 @@ export function MateCard({
   state,
   cost,
   render,
+  platformHref,
   onFix,
 }: {
   readonly name: string;
@@ -74,6 +77,8 @@ export function MateCard({
   readonly render?:
     | ReactElement<{ readonly "aria-label"?: string; readonly className?: string }>
     | undefined;
+  /** Its project on Zerops, where the reader may open it there. */
+  readonly platformHref?: string | undefined;
   readonly onFix?: (() => void) | undefined;
 }) {
   const fix = state.fix?.offered === true ? state.fix : undefined;
@@ -81,7 +86,7 @@ export function MateCard({
   return (
     <li className="@container grid" data-slot="mate-card">
       <Card variant={nested ? "well" : "default"}>
-        <div className="relative grid min-w-0 grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 py-3 ps-4 pe-3 @max-[22rem]:grid-cols-[40px_minmax(0,1fr)]">
+        <div className="relative grid min-w-0 grid-cols-[40px_minmax(0,1fr)_auto_auto] items-center gap-x-3 py-3 ps-4 pe-3 @max-[22rem]:grid-cols-[40px_minmax(0,1fr)_auto]">
           {render === undefined
             ? null
             : cloneElement(render, {
@@ -127,6 +132,14 @@ export function MateCard({
               </span>
             )}
           </span>
+          {platformHref === undefined && render === undefined ? null : (
+            <span className="-me-1 flex items-center gap-0.5 text-muted-foreground @max-[22rem]:col-start-3 @max-[22rem]:row-start-1">
+              {platformHref === undefined ? null : <PlatformLink compact href={platformHref} />}
+              {render === undefined ? null : (
+                <ChevronRightIcon aria-hidden="true" className="size-4" />
+              )}
+            </span>
+          )}
         </div>
       </Card>
     </li>
