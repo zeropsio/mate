@@ -231,3 +231,45 @@ export function slackChannelForm(
   if (read.kind === "none") return { kind: "type", invite: read.words };
   return typing ? { kind: "type", invite: null } : { kind: "pick", channels: read.channels };
 }
+
+/**
+ * The head's sources chip (the concept's "2 sources · 1 down"): one source by its name and mark,
+ * several by their count and how many are down, in the failed ink while any is: a GitHub intake or
+ * a Discord channel HQ marks down, or a channel whose organization connection is missing. `null`
+ * while the project has none.
+ */
+export interface SourcesChip {
+  readonly words: string;
+  /** The one source's kind, for its mark; `null` for several. */
+  readonly kind: SourceKind | null;
+  readonly down: boolean;
+}
+
+export function sourcesChip(
+  rows: ReadonlyArray<SourceRow>,
+  down: { readonly intake: boolean; readonly discord: boolean },
+): SourcesChip | null {
+  const sources = rows.filter(
+    (row): row is Exclude<SourceRow, { readonly kind: "failed" }> => row.kind !== "failed",
+  );
+  const isDown = (row: (typeof sources)[number]): boolean =>
+    row.kind === "github"
+      ? down.intake
+      : row.kind === "discord"
+        ? down.discord || row.disconnected
+        : row.kind === "slack" && row.disconnected;
+  const downs = sources.filter(isDown).length;
+  const only = sources.length === 1 ? sources[0] : undefined;
+  if (only !== undefined)
+    return {
+      words: only.kind === "github" ? "GitHub issues" : only.title,
+      kind: only.kind,
+      down: downs > 0,
+    };
+  if (sources.length === 0) return null;
+  return {
+    words: `${String(sources.length)} sources${downs === 0 ? "" : ` · ${String(downs)} down`}`,
+    kind: null,
+    down: downs > 0,
+  };
+}

@@ -43,7 +43,12 @@ import {
   mergedGateView,
   type MergedGateState,
 } from "@t3tools/client-runtime/zerops/work/mergedGate";
-import { BoardPageHead, BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
+import {
+  BoardPageHead,
+  BoardPageView,
+  SourcesChipWords,
+} from "~/components/zerops/projectAutomation/BoardPage";
+import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { BoardBlockers } from "~/components/zerops/board/BoardBlockers";
 import { AcceptAllDialog } from "~/components/zerops/board/AcceptAllDialog";
 import type { AcceptAllState } from "~/zerops/useAcceptAll";
@@ -77,7 +82,9 @@ import type { BoardMate, PermissionFacts } from "@t3tools/shared/zeropsPermissio
 import {
   connectionMissing,
   sourceRows,
+  sourcesChip,
   type SourceKind,
+  type SourcesChip,
 } from "~/components/zerops/projectAutomation/projectAutomation.logic";
 import {
   AppChannelView,
@@ -1289,6 +1296,45 @@ const STATES: ReadonlyArray<{
         admin={undefined}
         onBoard={nothing}
         sources={{ rows: SOURCES(1).rows.slice(0, 1), withheld: true }}
+      />
+    ),
+  },
+  {
+    id: "board-sources",
+    title: "The head's sources chip: seven sources, the Discord channel down",
+    view: (
+      <BoardPageAt
+        chip={sourcesChip(SEVEN.rows, { intake: false, discord: false })}
+        open={null}
+        view={board(BOARD_TASKS, "$9.12 of $50")}
+      />
+    ),
+  },
+  {
+    id: "board-sources-one",
+    title: "The head's sources chip: GitHub issues alone, working",
+    view: (
+      <BoardPageAt
+        chip={sourcesChip(
+          SOURCES(0).rows.filter((row) => row.kind === "github"),
+          { intake: false, discord: false },
+        )}
+        open={null}
+        view={board(BOARD_TASKS, "$9.12 of $50")}
+      />
+    ),
+  },
+  {
+    id: "board-sources-one-down",
+    title: "The head's sources chip: GitHub issues alone, down",
+    view: (
+      <BoardPageAt
+        chip={sourcesChip(
+          SOURCES(0).rows.filter((row) => row.kind === "github"),
+          { intake: true, discord: false },
+        )}
+        open={null}
+        view={board(BOARD_TASKS, "$9.12 of $50")}
       />
     ),
   },
@@ -3079,8 +3125,11 @@ function BoardPageAt({
   changes,
   aside,
   blockers,
+  chip,
 }: {
   readonly view: BoardView;
+  /** The head's sources chip (`sourcesChip`); without it the head holds no action. */
+  readonly chip?: SourcesChip | null;
   /** The blocker band between the head and the lanes (`BoardBlockers`). */
   readonly blockers?: ReactNode;
   /** What stands in the menu's place: a harness's own controls. */
@@ -3115,7 +3164,15 @@ function BoardPageAt({
             }
             list={<ProjectAutomationView board={board} changes={changes} />}
             blockers={blockers}
-            actions={null}
+            actions={
+              chip === undefined ? null : (
+                <ToggleGroup size="segmented-body" value={[]} variant="inked">
+                  <Toggle data-zerops-press="sources" value="sources">
+                    <SourcesChipWords chip={chip} />
+                  </Toggle>
+                </ToggleGroup>
+              )
+            }
             onClose={() => {
               setSelected(null);
             }}

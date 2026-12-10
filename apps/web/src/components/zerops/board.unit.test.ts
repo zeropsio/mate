@@ -24,7 +24,11 @@ import {
   taskVerbs,
   emptyBoard,
 } from "./projectAutomation/taskBoard.logic.ts";
-import type { RowPress } from "./projectAutomation/projectAutomation.logic.ts";
+import {
+  sourcesChip,
+  type RowPress,
+  type SourceRow,
+} from "./projectAutomation/projectAutomation.logic.ts";
 import { takeMenu } from "./projectAutomation/takeMenu.logic.ts";
 import type { TakeCrew } from "../../zerops/crew/useBoardCrewGive.ts";
 import { APPROVAL_WORDS, sheetFacts, taskLife } from "./board/taskLife.logic.ts";
@@ -1231,4 +1235,44 @@ it("MN563: A Board with no row whose changes' read failed or left changes out sa
     "failed",
   );
   expect(emptyBoard({ known: true, tasks: "known", failure: undefined })).toBe("none");
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/projectAutomation.logic.ts |         ? down.discord || row.disconnected →         ? down.discord
+it("MN+1: The Board's head names its task sources in one chip: one source by its own name and mark, several by their count and how many are down, in the failed ink while any is: a source HQ marks down or a channel whose organization connection is missing; with none it says Task sources; breaks: a source that takes no tasks reads as working in the head, or the head counts a source it could not read", () => {
+  const github: SourceRow = {
+    key: "github",
+    kind: "github",
+    title: "GitHub issues labelled",
+    label: "mate",
+    detail: "acme/shop",
+    meta: null,
+  };
+  const discord: SourceRow = {
+    key: "discord",
+    kind: "discord",
+    title: "#greenhouse",
+    detail: "Discord",
+    meta: null,
+    disconnected: true,
+  };
+  const failed: SourceRow = {
+    key: "failed:webhook",
+    kind: "failed",
+    source: "webhook",
+    title: "Couldn't read its webhooks",
+    detail: null,
+    meta: null,
+  };
+  const up = { intake: false, discord: false };
+  expect({
+    none: sourcesChip([failed], up),
+    one: sourcesChip([github, failed], up),
+    oneDown: sourcesChip([github], { intake: true, discord: false }),
+    several: sourcesChip([github, discord, failed], up),
+  }).toEqual({
+    none: null,
+    one: { words: "GitHub issues", kind: "github", down: false },
+    oneDown: { words: "GitHub issues", kind: "github", down: true },
+    several: { words: "2 sources · 1 down", kind: null, down: true },
+  });
 });

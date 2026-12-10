@@ -46,14 +46,16 @@ import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { githubConnectLocation } from "../gitMirror.logic";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
-import { ProjectAutomation, useAppBoard } from "./ProjectAutomation";
+import { ProjectAutomation, useAppBoard, useSourcesChip } from "./ProjectAutomation";
+import { SourceMark } from "./TaskSourcesPage";
+import { Dot } from "../../ui/dot";
 import { SpendMeterLine } from "./SpendMeterLine";
 import { ShowingLine, TeamLine } from "../board/TeamLine";
 import { BoardNeeds } from "../board/BoardNeeds";
 import { AcceptAllDialog } from "../board/AcceptAllDialog";
 import { useAcceptAll } from "~/zerops/useAcceptAll";
 import { BoardBlockers } from "../board/BoardBlockers";
-import { SOURCES_WORDS } from "./projectAutomation.logic";
+import { SOURCES_WORDS, type SourcesChip } from "./projectAutomation.logic";
 import { sourcesToggle, type SourcesAt } from "./boardSearch";
 import { useWorkSheetWide, WorkSheetCard, type ReviewWide } from "../review/WorkSheet";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
@@ -107,6 +109,8 @@ export function BoardPage({
   const team = useBoardTeam(groupId);
   const whose = useBoardWhose(groupId, who);
   const needs = useBoardNeeds(groupId);
+  // The head's sources chip: one source by name, several by count and how many are down.
+  const chip = useSourcesChip(groupId);
   // What the reader may do about the organization: its billing and its task sources.
   const session = useZeropsSession();
   const blockers = useBoardBlockers(
@@ -285,7 +289,9 @@ export function BoardPage({
               value={toggle.pressed ? [SOURCES_VALUE] : []}
               variant="inked"
             >
-              <Toggle value={SOURCES_VALUE}>{SOURCES_WORDS.name}</Toggle>
+              <Toggle data-zerops-press="sources" value={SOURCES_VALUE}>
+                <SourcesChipWords chip={chip} />
+              </Toggle>
             </ToggleGroup>
           </span>
         }
@@ -418,6 +424,18 @@ export function BoardPageView({
  * The Board's head under its pill: the team line, then the Board's actions at the line's end. No trail
  * and no title: the pill names the project and the Board, and its project part is the way up.
  */
+/** The sources segment's words: the chip (`sourcesChip`), or *Task sources* while there is none. */
+export function SourcesChipWords({ chip }: { readonly chip: SourcesChip | null }) {
+  if (chip === null) return SOURCES_WORDS.name;
+  return (
+    <>
+      {chip.kind === null ? null : <SourceMark kind={chip.kind} />}
+      <span className="max-w-40 truncate">{chip.words}</span>
+      <Dot tone={chip.down ? "danger" : "success"} />
+    </>
+  );
+}
+
 export function BoardPageHead({
   line,
   actions,

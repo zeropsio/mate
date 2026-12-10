@@ -35,7 +35,7 @@ import {
 } from "./projectAutomation.logic";
 
 /** A source's mark: GitHub's, a channel's, a webhook, a schedule, as a task's card has them. */
-function SourceMark({ kind }: { readonly kind: SourceKind }) {
+export function SourceMark({ kind }: { readonly kind: SourceKind }) {
   const Icon =
     kind === "github"
       ? GitHubIcon

@@ -62,9 +62,7 @@ it("MN560: The Board's head under its pill draws no trail, no title and no New t
   ]);
 });
 
-/** The head's Task sources press: whether it stands pressed. */
+/** The head's sources press (its words or its chip): whether it stands pressed. */
 function sourcesPressed(board: HTMLElement | null): string | null | undefined {
-  return [...(board?.querySelectorAll("button") ?? [])]
-    .find((press) => press.textContent.trim() === SOURCES_WORDS.name)
-    ?.getAttribute("aria-pressed");
+  return board?.querySelector('[data-zerops-press="sources"]')?.getAttribute("aria-pressed");
 }
