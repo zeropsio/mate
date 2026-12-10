@@ -312,7 +312,7 @@ it.effect(
 );
 
 // witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | return MATE_PREVIEWS_PROTOCOL.pools; → return MATE_PREVIEWS_PROTOCOL.wake;
-it("HO+2: The overview says the Mate builds previews at protocol 3 while its zcp lists previews, previews-wake and pools-sleep, and at protocol 1 while it lists previews and pools-sleep without previews-wake; breaks: HQ refuses every wake of a Draft's asleep dev copy, or a person is offered a wake of previews no zcp wakes", () => {
+it("HO51: The overview says the Mate builds previews at protocol 3 while its zcp lists previews, previews-wake and pools-sleep, and at protocol 1 while it lists previews and pools-sleep without previews-wake; breaks: HQ refuses every wake of a Draft's asleep dev copy, or a person is offered a wake of previews no zcp wakes", () => {
   const protocolOf = (capabilities: ReadonlyArray<string>) =>
     zcpPreviewsProtocol({
       installed: "1.0.0",

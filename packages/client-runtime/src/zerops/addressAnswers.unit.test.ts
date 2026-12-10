@@ -315,7 +315,7 @@ it("ZV471: A held Draft's published address stays out of the list until its dev 
 });
 
 // witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | const draftUrl = url ?? reported?.[0]?.url ?? asleep?.address; → const draftUrl = url ?? reported?.[0]?.url;
-it("ZV+1: A Draft whose dev copy's pool sleeps, of a Mate that wakes dev copies, stays listed asleep or waking by its dev run at the address it last served, not open, and is what its review opens; a Mate that cannot wake dev copies lists no asleep Draft; breaks: a person cannot open an asleep Draft to wake it, or opens its address before it runs and meets an error page", () => {
+it("ZV598: A Draft whose dev copy's pool sleeps, of a Mate that wakes dev copies, stays listed asleep or waking by its dev run at the address it last served, not open, and is what its review opens; a Mate that cannot wake dev copies lists no asleep Draft; breaks: a person cannot open an asleep Draft to wake it, or opens its address before it runs and meets an error page", () => {
   const { value: held } = draft10Read;
   const { repo } = sitesDraftLiterals;
   const change = {

@@ -88,7 +88,7 @@ it.effect(
 
 // witness: apps/server/src/engine/read/conversationView.ts | WHERE c.owner_kind = 'conversation' AND ${sql.in("r.state", ON_STATES)} LIMIT 1 → WHERE c.owner_kind = 'conversation' LIMIT 1
 it.effect(
-  "RS+1: The Mate reads a run running from a conversation's run admission until its turn ended, and none before any run or after the last ended; breaks: zcp puts a dev pool to sleep under a running turn, or never lets a pool sleep once one turn ran",
+  "RS34: The Mate reads a run running from a conversation's run admission until its turn ended, and none before any run or after the last ended; breaks: zcp puts a dev pool to sleep under a running turn, or never lets a pool sleep once one turn ran",
   () =>
     Effect.gen(function* () {
       const store = yield* EngineStore;

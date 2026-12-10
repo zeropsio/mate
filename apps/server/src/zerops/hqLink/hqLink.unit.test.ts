@@ -2044,7 +2044,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsMateStateFile.ts | if (running !== turn.running) turn = { running, at: DateTime.formatIso(now) }; → turn = { running, at: DateTime.formatIso(now) };
 it.effect(
-  "HL+1: state.json says from its first write that no turn runs since the start, and says a turn runs or stopped with the time it changed, keeping that time while it holds; breaks: zcp puts a dev pool to sleep under a running turn, or wakes every pool on each turn event though no turn started",
+  "HL49: state.json says from its first write that no turn runs since the start, and says a turn runs or stopped with the time it changed, keeping that time while it holds; breaks: zcp puts a dev pool to sleep under a running turn, or wakes every pool on each turn event though no turn started",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
