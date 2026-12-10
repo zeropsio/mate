@@ -26,7 +26,7 @@ const token = {
 } as const;
 const destination = { label: "acme/code", href: "https://github.com/acme/code" };
 const actions: RepoRowActions = {
-  sendDisconnect: async () => {},
+  sendDisconnect: () => ({ requestId: "r1", sent: Promise.resolve() }),
   replaceToken: async () => ({ ok: false, reason: "refused" }),
   unfollow: async () => {},
   deleteRepository: async () => {},

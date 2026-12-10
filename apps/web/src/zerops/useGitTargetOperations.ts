@@ -5,9 +5,18 @@ import type { HqOffers } from "@t3tools/shared/hqOffers";
 import type { HqGitReleaseCut } from "@t3tools/shared/hqRelease";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "./ZeropsAccountData";
-import { useAccountOperationsOptional } from "./accountOperations";
+import {
+  useAccountOperationsOptional,
+  type AccountOperations,
+  type PressIntent,
+} from "./accountOperations";
 import { hqProjectIdOf } from "./hqWrites";
 const NONE = Atom.make(null);
+
+/** A press whose request id is read before it is sent, so its row can hold it at once. */
+function pressed(operations: AccountOperations, intent: PressIntent) {
+  return { requestId: operations.pressId(intent).requestId, sent: operations.press(intent) };
+}
 const NO_OFFERS = Atom.make<HqOffers | undefined>(undefined);
 
 /** What the client can offer for this environment from the account's existing place facts. */
@@ -35,47 +44,36 @@ export function useGitTargetOperations(appId: string) {
     orgId,
     can: app?.can,
     /**
-     * Records and sends a remote write under `requestId` without waiting for its end: the press
-     * follows it through its operation's record (`useRepoPress`).
+     * Presses a remote write (`press`) without waiting for its end: `requestId`, the press's own,
+     * is there at once, so the press follows it through its operation's record (`useRepoPress`),
+     * and `sent` settles once its owner answered.
      */
     send:
       scope === null || operations === null
         ? undefined
         : {
-            disconnect: (repo: string, requestId: string) =>
-              operations.submit({ kind: "disconnect-git-remote", ...scope, repo }, requestId),
-            viaApp: (repo: string, repository: string, githubAppId: number, requestId: string) =>
-              operations.submit(
-                {
-                  kind: "connect-git-remote-via-app",
-                  orgId: scope.orgId,
-                  appId,
-                  repo,
-                  repository,
-                  githubAppId,
-                },
-                requestId,
-              ),
+            disconnect: (repo: string) =>
+              pressed(operations, { kind: "disconnect-git-remote", ...scope, repo }),
+            viaApp: (repo: string, repository: string, githubAppId: number) =>
+              pressed(operations, {
+                kind: "connect-git-remote-via-app",
+                orgId: scope.orgId,
+                appId,
+                repo,
+                repository,
+                githubAppId,
+              }),
             // HQ creates `account/name` through the installation's app, then connects to it.
-            createViaApp: (
-              repo: string,
-              installationId: number,
-              account: string,
-              name: string,
-              requestId: string,
-            ) =>
-              operations.submit(
-                {
-                  kind: "create-git-remote-via-app",
-                  orgId: scope.orgId,
-                  appId,
-                  repo,
-                  installationId,
-                  account,
-                  name,
-                },
-                requestId,
-              ),
+            createViaApp: (repo: string, installationId: number, account: string, name: string) =>
+              pressed(operations, {
+                kind: "create-git-remote-via-app",
+                orgId: scope.orgId,
+                appId,
+                repo,
+                installationId,
+                account,
+                name,
+              }),
           },
     actions:
       scope === null || operations === null
