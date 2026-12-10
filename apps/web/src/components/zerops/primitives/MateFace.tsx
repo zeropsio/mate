@@ -76,15 +76,16 @@ const STROKE_PX: Record<MateFaceSize, number> = {
   64: 3,
 };
 
+/** Its colour, unless what wears the face paints it over (`--mate-face-paint`: the menu's grey). */
 const TINT_CLASS: Record<MateTintId, string> = {
-  coral: "fill-[var(--zerops-mate-tint-coral)]",
-  amber: "fill-[var(--zerops-mate-tint-amber)]",
-  olive: "fill-[var(--zerops-mate-tint-olive)]",
-  sky: "fill-[var(--zerops-mate-tint-sky)]",
-  violet: "fill-[var(--zerops-mate-tint-violet)]",
-  rose: "fill-[var(--zerops-mate-tint-rose)]",
-  sand: "fill-[var(--zerops-mate-tint-sand)]",
-  slate: "fill-[var(--zerops-mate-tint-slate)]",
+  coral: "fill-[var(--mate-face-paint,var(--zerops-mate-tint-coral))]",
+  amber: "fill-[var(--mate-face-paint,var(--zerops-mate-tint-amber))]",
+  olive: "fill-[var(--mate-face-paint,var(--zerops-mate-tint-olive))]",
+  sky: "fill-[var(--mate-face-paint,var(--zerops-mate-tint-sky))]",
+  violet: "fill-[var(--mate-face-paint,var(--zerops-mate-tint-violet))]",
+  rose: "fill-[var(--mate-face-paint,var(--zerops-mate-tint-rose))]",
+  sand: "fill-[var(--mate-face-paint,var(--zerops-mate-tint-sand))]",
+  slate: "fill-[var(--mate-face-paint,var(--zerops-mate-tint-slate))]",
 };
 
 /** Below this an eye is shut, and a shut eye is a hairline, not a sliver of a pill. */

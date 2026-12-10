@@ -2973,7 +2973,9 @@ function MateRowView<T extends RosterCandidate>({
                 ))}
               </span>
             )}
-            {crewFacts === undefined ? null : <SidebarCrewMinis facts={crewFacts} />}
+            {crewFacts === undefined ? null : (
+              <SidebarCrewMinis facts={crewFacts} grey={notYours} />
+            )}
             {actions?.muted === true ? (
               <BellOffIcon
                 aria-label="Notifications muted"

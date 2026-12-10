@@ -13,7 +13,10 @@
  */
 import type { ReactNode } from "react";
 
+import { cn } from "~/lib/utils";
+
 import { useMateCrews, type MateCrewRead } from "../../../zerops/crew/useCrew";
+import { FACE_GREY } from "../menuFace";
 import { FaceCluster } from "../primitives";
 import { crewRowFacts, type CrewRowFacts, type SidebarCrewRead } from "./SidebarCrewMinis.logic";
 
@@ -72,12 +75,21 @@ export function useCrewRows(mates: ReadonlyArray<CrewRowMate>): ReadonlyMap<stri
   return rows;
 }
 
-/** The cluster: inline, after the Mate's name, on its first line; nothing for no crew. */
-export function SidebarCrewMinis({ facts }: { readonly facts: CrewRowFacts }): ReactNode {
+/**
+ * The cluster: inline, after the Mate's name, on its first line; nothing for no crew. Under a Mate
+ * that is not the viewer's its faces wear its grey (`FACE_GREY`).
+ */
+export function SidebarCrewMinis({
+  facts,
+  grey = false,
+}: {
+  readonly facts: CrewRowFacts;
+  readonly grey?: boolean;
+}): ReactNode {
   const { cluster } = facts;
   return (
     <span
-      className="ms-0.5 inline-flex h-5.5 flex-none items-center gap-0.75"
+      className={cn("ms-0.5 inline-flex h-5.5 flex-none items-center gap-0.75", grey && FACE_GREY)}
       data-zerops-surface="sidebar-crew-minis"
     >
       <span className="sr-only">{facts.words}</span>

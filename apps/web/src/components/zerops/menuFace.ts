@@ -12,24 +12,26 @@ export const FACE_CUT_KID =
   "[mask-image:radial-gradient(circle_10px_at_26px_26px,transparent_9.5px,currentColor_10px)]";
 
 /**
- * A Mate that is not the viewer's — a colleague's, or nobody's yet — wears a pale grey for its
- * colour, its eyes and mouth in full ink, so the owner's picture is the strongest mark on its row
- * (the owner's board, 2026-09-30, A); its own colour comes back, whole, under the pointer or the
- * keyboard on its row or rail tile (the owner, 2026-12-10).
+ * A Mate that is not the viewer's — a colleague's, or nobody's yet — and its crew's faces wear one
+ * neutral grey, the same whatever their colour, with their eyes and mouth faded into it: greyed
+ * out, never read as a grey Mate (the owner, 2026-12-10), so the owner's picture is the strongest
+ * mark on its row (the owner's board, 2026-09-30, A). Their own colours come back, whole, under the
+ * pointer or the keyboard on its row or rail tile.
  */
 export const FACE_GREY = [
-  "[&_[data-mate-face-body]_svg]:grayscale",
-  "[&_[data-mate-face-body]_path]:[fill-opacity:0.55]",
-  "[&_[data-mate-face-body]_:is(svg,path)]:transition-[filter,fill-opacity]",
-  "[&_[data-mate-face-body]_:is(svg,path)]:duration-150",
-  "[&_[data-mate-face-body]_:is(svg,path)]:ease-out-strong",
-  "motion-reduce:[&_[data-mate-face-body]_:is(svg,path)]:transition-none",
-  "group-hover/row:[&_[data-mate-face-body]_svg]:grayscale-0",
-  "group-hover/row:[&_[data-mate-face-body]_path]:[fill-opacity:1]",
-  "group-focus-visible/row:[&_[data-mate-face-body]_svg]:grayscale-0",
-  "group-focus-visible/row:[&_[data-mate-face-body]_path]:[fill-opacity:1]",
-  "group-hover/rail:[&_[data-mate-face-body]_svg]:grayscale-0",
-  "group-hover/rail:[&_[data-mate-face-body]_path]:[fill-opacity:1]",
-  "group-focus-visible/rail:[&_[data-mate-face-body]_svg]:grayscale-0",
-  "group-focus-visible/rail:[&_[data-mate-face-body]_path]:[fill-opacity:1]",
+  "[--mate-face-paint:color-mix(in_oklab,var(--zerops-mate-face-ink)_24%,var(--menu-ground,var(--color-sidebar)))]",
+  "[&_[data-mate-face-look]_svg]:opacity-45",
+  "[&_[data-mate-face-body]_path]:transition-[fill]",
+  "[&_[data-mate-face-look]_svg]:transition-opacity",
+  "[&_:is([data-mate-face-body]_path,[data-mate-face-look]_svg)]:duration-150",
+  "[&_:is([data-mate-face-body]_path,[data-mate-face-look]_svg)]:ease-out-strong",
+  "motion-reduce:[&_:is([data-mate-face-body]_path,[data-mate-face-look]_svg)]:transition-none",
+  "group-hover/row:[--mate-face-paint:initial]",
+  "group-hover/row:[&_[data-mate-face-look]_svg]:opacity-100",
+  "group-focus-visible/row:[--mate-face-paint:initial]",
+  "group-focus-visible/row:[&_[data-mate-face-look]_svg]:opacity-100",
+  "group-hover/rail:[--mate-face-paint:initial]",
+  "group-hover/rail:[&_[data-mate-face-look]_svg]:opacity-100",
+  "group-focus-visible/rail:[--mate-face-paint:initial]",
+  "group-focus-visible/rail:[&_[data-mate-face-look]_svg]:opacity-100",
 ].join(" ");
