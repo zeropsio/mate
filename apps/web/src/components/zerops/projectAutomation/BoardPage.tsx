@@ -5,9 +5,10 @@
  * the task sources, and Task sources at its end. Task sources is a toggle in that place, a
  * segment that stands in the ink while pressed over its page (`?sub=sources`), where a second
  * press or Esc gives the lanes back (`sourcesToggle`). Then the whole Board (`ProjectAutomation`). The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
- * `c:<repo>:<n>` once it made a change in Mate) opens in its one sheet over the page (`WorkSheet`), which never moves for it:
- * the task's own before any change, the change's (the one the chat opens) after, so a link or reload
- * restores it. The page stands in the project page's column, centred at its width, so its head
+ * `c:<repo>:<n>` once it made a change in Mate, or a change no task made) opens in the Board's panel
+ * at the window's right edge (`WorkSheetCard`), the page standing beside it from a laptop up and
+ * the panel the whole screen on a phone: the task's own sheet before any change, the change's
+ * after, so a link or reload restores it. The page stands in the project page's column, centred at its width, so its head
  * stays where the project page's tabs were. Esc closes the sheet and gives the keyboard back to
  * its row.
  */
@@ -36,7 +37,6 @@ import { changeWorkKey, taskWorkKey, workReference } from "@t3tools/shared/hqWor
 
 import { useProjectFlows } from "~/zerops/projectFlows";
 import { useNowMs } from "~/zerops/useNowMs";
-import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { ProjectPagePill } from "../ProjectPagePill";
 
@@ -130,7 +130,6 @@ export function BoardPage({
     [releases, nowMs],
   );
   const detail = useHqAppDetail(groupId);
-  const openReview = useOpenReview();
   const navigate = useNavigate();
   const { sections, stages, mateOf } = useAppChanges(groupId, detail, board.faceOf);
   const picked = work === null ? null : workReference(work);
@@ -187,8 +186,10 @@ export function BoardPage({
     failure:
       flow?.changesFailure ?? detail.failure?.message ?? unreadChangesWords(detail.unreadChanges),
     mateOf,
-    onOpenChange: ({ repository, number }, from) =>
-      openReview({ kind: "change", groupId, repository, number }, { from }),
+    // A change opens in the Board's own panel, as a task does.
+    onOpenChange: ({ repository, number }) => {
+      onWork(changeWorkKey(repository, number));
+    },
   };
   const pill = <ProjectPagePill groupId={groupId} page="board" projectName={name} />;
   // HQ refuses this project to the reader: the page says so, and draws no Board under it.

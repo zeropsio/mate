@@ -92,6 +92,7 @@ import { ChangeCardExpanded, NumberChip } from "../process/ChangeCard";
 import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";
+import { SheetBarPresses } from "./SheetBar";
 import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
 import { mirrorDivergedSince } from "@t3tools/client-runtime/zerops/repoState";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
@@ -1151,74 +1152,79 @@ export function ChangeReviewView({
         basePresses.length > 0 ||
         githubRecovery !== undefined ||
         footReconnect !== undefined ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {extraPresses.map((action) => (
-            <PressWithSentence
-              disabled={writeDisabled || (action.press === "send-back" && sendingBack)}
-              key={
-                action.write.kind === "ask-version-merge"
-                  ? `ask:${action.write.userId}`
-                  : action.press
-              }
-              label={action.label}
-              onClick={() =>
-                action.write.kind === "send-back-draft" ? setSendingBack(true) : pressWrite(action)
-              }
-              sentence={action.sentence}
-              size="sm"
-              variant={unmapped && leads(action) ? "primary" : "secondary"}
-            />
-          ))}
-          {basePresses.map(({ press, label }, index) => {
-            const viewing = press.kind === "view-base";
-            return (
-              <Button
-                disabled={
-                  viewing ? props.onViewBase === undefined : props.operation?.changing === true
+        // In the Board's panel they stand in its foot bar, before the reader's next act.
+        <SheetBarPresses at="secondary">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {extraPresses.map((action) => (
+              <PressWithSentence
+                disabled={writeDisabled || (action.press === "send-back" && sendingBack)}
+                key={
+                  action.write.kind === "ask-version-merge"
+                    ? `ask:${action.write.userId}`
+                    : action.press
                 }
-                key={press.kind}
+                label={action.label}
+                onClick={() =>
+                  action.write.kind === "send-back-draft"
+                    ? setSendingBack(true)
+                    : pressWrite(action)
+                }
+                sentence={action.sentence}
                 size="sm"
-                variant={index === 0 ? "primary" : "secondary"}
-                onClick={(event) => {
-                  const from = event.currentTarget;
-                  actOnBasePress(change, press, {
-                    mate: mateName,
-                    title: `"${look.title}"`,
-                    titleOf,
-                    askMate: (mateProjectId, prompt, subject) =>
-                      setBaseRefusal(props.onAskMate?.(mateProjectId, prompt, subject)),
-                    view: (base) => props.onViewBase?.(base, from),
-                  });
-                }}
+                variant={unmapped && leads(action) ? "primary" : "secondary"}
+              />
+            ))}
+            {basePresses.map(({ press, label }, index) => {
+              const viewing = press.kind === "view-base";
+              return (
+                <Button
+                  disabled={
+                    viewing ? props.onViewBase === undefined : props.operation?.changing === true
+                  }
+                  key={press.kind}
+                  size="sm"
+                  variant={index === 0 ? "primary" : "secondary"}
+                  onClick={(event) => {
+                    const from = event.currentTarget;
+                    actOnBasePress(change, press, {
+                      mate: mateName,
+                      title: `"${look.title}"`,
+                      titleOf,
+                      askMate: (mateProjectId, prompt, subject) =>
+                        setBaseRefusal(props.onAskMate?.(mateProjectId, prompt, subject)),
+                      view: (base) => props.onViewBase?.(base, from),
+                    });
+                  }}
+                >
+                  {label}
+                </Button>
+              );
+            })}
+            {githubRecovery === undefined ? null : (
+              <Button
+                disabled={props.operation?.changing === true}
+                onClick={() =>
+                  setBaseRefusal(
+                    props.onAskMate?.(
+                      change.mateProjectId,
+                      githubRecovery.prompt,
+                      { appId: change.appId, repo: change.repo, number: change.number },
+                      githubRecovery.branch,
+                    ),
+                  )
+                }
+                size="sm"
               >
-                {label}
+                Ask {mateName} to {githubRecovery.label}
               </Button>
-            );
-          })}
-          {githubRecovery === undefined ? null : (
-            <Button
-              disabled={props.operation?.changing === true}
-              onClick={() =>
-                setBaseRefusal(
-                  props.onAskMate?.(
-                    change.mateProjectId,
-                    githubRecovery.prompt,
-                    { appId: change.appId, repo: change.repo, number: change.number },
-                    githubRecovery.branch,
-                  ),
-                )
-              }
-              size="sm"
-            >
-              Ask {mateName} to {githubRecovery.label}
-            </Button>
-          )}
-          {footReconnect === undefined ? null : (
-            <Button render={<Link {...footReconnect} onClick={props.onClose} />} size="sm">
-              {RECONNECT_GITHUB}
-            </Button>
-          )}
-        </div>
+            )}
+            {footReconnect === undefined ? null : (
+              <Button render={<Link {...footReconnect} onClick={props.onClose} />} size="sm">
+                {RECONNECT_GITHUB}
+              </Button>
+            )}
+          </div>
+        </SheetBarPresses>
       ) : null}
       {offeredSendBack === undefined || !sendingBack || moved ? null : (
         <SendBackField

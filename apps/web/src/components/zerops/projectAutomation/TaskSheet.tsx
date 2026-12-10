@@ -51,6 +51,7 @@ import { sheetFacts } from "../board/taskLife.logic";
 import { ChangeCardExpanded, WorkPath } from "../process/ChangeCard";
 import { ProcessLine } from "../process/ProcessLine";
 import { ReviewSection, useReviewFold } from "../review/ZeropsReviewSurface";
+import { SheetBarPresses, useSheetBar } from "../review/SheetBar";
 import {
   useReviewWide,
   WorkCardSheet,
@@ -143,6 +144,7 @@ export function TaskSheet({
   };
   const pressesShown =
     press.kind !== "idle" || (verbs !== undefined && (primary !== null || (editable && !editing)));
+  // In the Board's panel they stand in its foot bar (`SheetBarPresses`); its refusal stays here.
   const presses = !pressesShown ? null : (
     <Presses
       board={board}
@@ -766,14 +768,39 @@ function Presses({
         </Button>
       </div>
     );
+  // In the Board's panel they stand in its foot bar, whose ··· holds what ends the work.
+  const bar = useSheetBar();
   const own = verbs !== undefined && (primary !== null || edit !== null);
   if (!own) return press.kind === "idle" ? null : <PressWords press={press} />;
+  const lead =
+    verbs === undefined || primary === null ? null : (
+      <VerbPress board={board} row={row} variant="primary" verb={primary} verbs={verbs} />
+    );
+  if (bar)
+    return (
+      <>
+        <SheetBarPresses at="secondary">
+          {verbs !== undefined && can.dismiss ? (
+            <Button
+              onClick={() => {
+                verbs.onDismiss(row.id);
+              }}
+              size="sm"
+              variant="secondary"
+            >
+              Dismiss
+            </Button>
+          ) : null}
+          {edit}
+        </SheetBarPresses>
+        <SheetBarPresses>{lead}</SheetBarPresses>
+        <PressWords press={press} />
+      </>
+    );
   return (
     <div className="grid min-w-0 gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        {verbs === undefined || primary === null ? null : (
-          <VerbPress board={board} row={row} variant="primary" verb={primary} verbs={verbs} />
-        )}
+        {lead}
         {verbs !== undefined && can.dismiss ? (
           <Button
             onClick={() => {

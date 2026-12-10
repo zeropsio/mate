@@ -59,6 +59,7 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { MateFace } from "../primitives";
+import { SheetBarPresses, useSheetBar } from "../review/SheetBar";
 
 /** How long a finger rests on a press before it shows where the press takes the card. */
 const LONG_PRESS_MS = 450;
@@ -1056,6 +1057,8 @@ export function ChangeCardExpanded({
   const model = useChangeCard(process, reader, facts);
   // The press hovered or long-pressed: the arrow and the band say where it takes the card.
   const [hovered, setHovered] = useState<ChangeCardPress | undefined>(undefined);
+  // In the Board's panel the reader's presses stand in its foot bar, not on their step.
+  const bar = useSheetBar();
   const presses =
     model.presses.length === 0 ? null : (
       <CardPresses
@@ -1080,7 +1083,8 @@ export function ChangeCardExpanded({
         waits={waits && !model.mateAtIt}
       />
       {note}
-      <div className="min-w-0 pt-2">{steps(model.run, presses)}</div>
+      <div className="min-w-0 pt-2">{steps(model.run, bar ? null : presses)}</div>
+      {bar && presses !== null ? <SheetBarPresses>{presses}</SheetBarPresses> : null}
     </>
   );
 }

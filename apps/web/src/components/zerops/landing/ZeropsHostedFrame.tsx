@@ -91,7 +91,9 @@ export function ZeropsHostedFrame({
 
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none isolate">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
+      {/* A panel standing at the page's right edge (`data-page-panel`, the Board's) has its
+          room beside the page from a laptop up: the pill and the page centre in what is left. */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground lg:has-[[data-page-panel]]:pe-[28rem]">
         {/* The bar's own padding goes; its content sits in the page's column,
             so the lockup lines up with the title and the account with the
             title row's action, at every width. */}
