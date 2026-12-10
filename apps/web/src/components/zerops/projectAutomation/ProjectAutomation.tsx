@@ -419,6 +419,12 @@ function useTaskBoard(groupId: string, pool: ReadonlyArray<PoolMate>): BoardView
             onRetry: (taskId) => {
               void writes?.retry(taskId);
             },
+            onHand: (taskId, mateProjectId) => {
+              void writes?.hand(taskId, mateProjectId);
+            },
+            onTop: (taskId) => {
+              void writes?.top(taskId);
+            },
 
             onDropNeed: (taskId, neededId) => {
               void writes?.dropNeed(taskId, neededId);

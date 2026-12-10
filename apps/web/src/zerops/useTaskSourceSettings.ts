@@ -296,6 +296,10 @@ export interface BoardTaskWrites {
   readonly approve: (taskId: string) => Promise<HqAppTask | null>;
   /** Dismisses a task held for approval: it ends stopped. */
   readonly dismiss: (taskId: string) => Promise<HqAppTask | null>;
+  /** Hands a task to another Mate of its application. */
+  readonly hand: (taskId: string, mateProjectId: string) => Promise<HqAppTask | null>;
+  /** Moves a queued task to the top of its line. */
+  readonly top: (taskId: string) => Promise<HqAppTask | null>;
   /** Asks a failed standalone task's Mate to try it again, on HQ's `retry` ask. */
   readonly retry: (taskId: string) => Promise<unknown>;
 }
@@ -319,6 +323,8 @@ export function useBoardTaskWrites(appId: string | null): BoardTaskWrites | null
       done: (taskId) => host.doneTask(key, taskId),
       approve: (taskId) => host.approveTask(key, taskId),
       dismiss: (taskId) => host.dismissTask(key, taskId),
+      hand: (taskId, mateProjectId) => host.handTask(key, taskId, mateProjectId),
+      top: (taskId) => host.topTask(key, taskId),
       retry: (taskId) => host.retryTask(key, taskId),
     };
   }, [host, key]);

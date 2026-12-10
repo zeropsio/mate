@@ -44,6 +44,10 @@ export interface BoardVerbs {
   readonly onDismiss: (taskId: string) => void;
   /** Lets a failed standalone task's Mate try it again, on HQ's `retry` ask (`retryAppTask`). */
   readonly onRetry: (taskId: string) => void;
+  /** Hands the task to another Mate of its application (`handAppTask`). */
+  readonly onHand: (taskId: string, mateProjectId: string) => void;
+  /** Moves a queued task to the top of Backlog (`topAppTask`). */
+  readonly onTop: (taskId: string) => void;
   /** Drops one of a held task's needs that broke (`dropNeed`). */
   readonly onDropNeed: (taskId: string, neededId: string) => void;
   /** Where the task's words stand in its panel: read, edited in place, or told (`taskWordsPress`). */

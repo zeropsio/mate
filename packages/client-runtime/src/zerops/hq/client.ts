@@ -1115,6 +1115,17 @@ export interface HqApi {
   readonly doneAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
   /** A task held for approval accepted by an Owner or Admin (`POST …/tasks/:taskId/approve`): queued. */
   readonly approveAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
+  /**
+   * A task handed to another Mate of its application (`POST …/tasks/:taskId/hand`): the task as it is
+   * now in line, a failed one's copy.
+   */
+  readonly handAppTask: (
+    appId: string,
+    taskId: string,
+    mateProjectId: string,
+  ) => Promise<HqAppTask>;
+  /** A queued task moved to the top of its line (`POST …/tasks/:taskId/top`). */
+  readonly topAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
   /** A task held for approval dismissed by an Owner or Admin (`POST …/tasks/:taskId/dismiss`): stopped. */
   readonly dismissAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
   /**
@@ -2931,6 +2942,26 @@ export function makeHqApi(input: {
         await readTaskAnswer(
           await authorized(
             `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/done`,
+            { method: "POST", body: JSON.stringify({}) },
+            true,
+          ),
+        )
+      ).task,
+    handAppTask: async (appId, taskId, mateProjectId) =>
+      (
+        await readTaskAnswer(
+          await authorized(
+            `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/hand`,
+            { method: "POST", body: JSON.stringify({ mateProjectId }) },
+            true,
+          ),
+        )
+      ).task,
+    topAppTask: async (appId, taskId) =>
+      (
+        await readTaskAnswer(
+          await authorized(
+            `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/top`,
             { method: "POST", body: JSON.stringify({}) },
             true,
           ),

@@ -17,6 +17,7 @@ import type { RowStateView } from "@t3tools/client-runtime/zerops/work/rowState"
  * organization's spend this month against its budget as a meter (`monthSpend`).
  */
 import { changeWorkKey } from "@t3tools/shared/hqWork";
+import type { BoardMate } from "@t3tools/shared/zeropsPermissions";
 import {
   workLiveSince,
   type BoardTaskOffer,
@@ -758,10 +759,22 @@ export function taskVerbs(input: {
   readonly stop: boolean;
   /** Dismiss a task held for approval, beside its Accept. */
   readonly dismiss: boolean;
+  /** The Mates its ··· Hand to… offers; empty, none. */
+  readonly handTo: ReadonlyArray<BoardMate>;
+  /** Its ··· Move to the top of Backlog. */
+  readonly top: boolean;
 } {
   const { row, offer, press } = input;
   if (offer === undefined || press.kind === "working")
-    return { primary: null, release: false, done: false, stop: false, dismiss: false };
+    return {
+      primary: null,
+      release: false,
+      done: false,
+      stop: false,
+      dismiss: false,
+      handTo: [],
+      top: false,
+    };
   const answersOnBoard = row.answer !== undefined && row.question !== null;
   // Only HQ's ask says who may accept a task from outside the team.
   const approves = row.status === "approval" && row.need === "approve";
@@ -786,6 +799,8 @@ export function taskVerbs(input: {
     done: offer.done && primary !== "done",
     stop: offer.stop && row.status !== "stopping",
     dismiss: approves,
+    handTo: offer.handTo,
+    top: offer.top,
   };
 }
 
@@ -801,6 +816,8 @@ const UNDER_WAY: Readonly<Partial<Record<TaskSourceWrite["kind"], string>>> = {
   "task-done": "Marking it done…",
   "task-approve": "Accepting…",
   "task-dismiss": "Dismissing…",
+  "task-hand": "Handing it on…",
+  "task-top": "Moving it to the top…",
   "task-retry": "Asking it to try again…",
 };
 

@@ -541,6 +541,7 @@ export const boardTaskOf = (task: HqAppTask): BoardTask => ({
   protocol: task.source === undefined ? 1 : mateBoardProtocolOf(task.source),
   taker: task.taker ?? null,
   forMate: task.forMate ?? null,
+  changed: (task.changes?.length ?? 0) > 0,
 });
 
 /**

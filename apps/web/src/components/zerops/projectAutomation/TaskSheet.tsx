@@ -61,6 +61,7 @@ import {
 import { WorkSheetFacts } from "../review/WorkSheetFacts";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
 import { TaskBrief } from "../TaskBrief";
+import type { BoardMate } from "@t3tools/shared/zeropsPermissions";
 import type { BoardVerbs, BoardView } from "./boardView";
 import { faceOfRow, holderName, TaskLead, VerbPress } from "./BoardList";
 import { useTaskSheetWork } from "./useTaskSheetWork";
@@ -123,6 +124,8 @@ export function TaskSheet({
   const press = words.kind === "editing" ? RESTS : (verbs?.pressOf(row.id) ?? RESTS);
   const offer = verbs?.offerOf(row.id);
   const can = taskVerbs({ row, offer, press });
+  // Its ··· Hand to…: the Mates it may go to, open in its card until one is picked or it closes.
+  const [handing, setHanding] = useState(false);
   const { life, holder } = useTaskLife(row, face, null);
   const asker = holder ?? "Its Mate";
   const question = row.asks === null ? null : row.question;
@@ -169,10 +172,27 @@ export function TaskSheet({
       verbs={verbs}
     />
   );
-  // What waits on the reader, before any other way to act: its Mate's question, why it failed, a
-  // need that broke.
+  const handCard =
+    !handing || verbs === undefined || can.handTo.length === 0 ? null : (
+      <HandTo
+        board={board}
+        mates={can.handTo}
+        onCancel={() => {
+          setHanding(false);
+        }}
+        onHand={(mateProjectId) => {
+          setHanding(false);
+          verbs.onHand(row.id, mateProjectId);
+        }}
+        rows={rows}
+      />
+    );
+  // What waits on the reader, before any other way to act: the Mates Hand to… offers once opened,
+  // its Mate's question, why it failed, a need that broke.
   const waiting =
-    question !== null ? (
+    handCard !== null ? (
+      handCard
+    ) : question !== null ? (
       <BoardTaskQuestion answer={row.answer} asker={asker} question={question} wash />
     ) : row.status === "failed" && row.why !== null ? (
       <Card size="sm" tone="failed" variant="wash">
@@ -244,6 +264,12 @@ export function TaskSheet({
             : []),
           ...(can.done
             ? [{ label: TAKEN_TASK_PRESSES.done, onPress: () => verbs.onDone(row.id) }]
+            : []),
+          ...(can.handTo.length > 0
+            ? [{ label: "Hand to…", onPress: () => setHanding(true) }]
+            : []),
+          ...(can.top
+            ? [{ label: "Move to the top of Backlog", onPress: () => verbs.onTop(row.id) }]
             : []),
           ...(can.stop
             ? [{ label: "Stop…", destructive: true, onPress: () => verbs.onAsk(row.id) }]
@@ -879,4 +905,72 @@ function stopQuestion(row: BoardRow, holder: string | null): string {
     return "Stop this task? Nobody has taken it yet.";
   if (row.holder?.kind === "person") return "Stop this task? It leaves the Board.";
   return `Stop this task? ${holder ?? "Its Mate"} stops where it got to.`;
+}
+
+/** A Mate the reader's Hand to… lists is busy on the task it holds, else free. */
+const BUSY: ReadonlySet<string> = new Set(["starting", "working", "waiting", "taken", "stopping"]);
+
+/**
+ * Hand to…: the application's Mates the task may go to, each with whose it is and what it does now;
+ * a press hands it to that Mate, and who asked stays the same.
+ */
+function HandTo({
+  board,
+  mates,
+  rows,
+  onHand,
+  onCancel,
+}: {
+  readonly board: BoardView;
+  readonly mates: ReadonlyArray<BoardMate>;
+  readonly rows: ReadonlyMap<string, BoardRow>;
+  readonly onHand: (mateProjectId: string) => void;
+  readonly onCancel: () => void;
+}) {
+  const doing = (projectId: string) => {
+    for (const each of rows.values())
+      if (each.holder?.projectId === projectId && BUSY.has(each.status))
+        return `on “${each.title}”`;
+    return "free";
+  };
+  return (
+    <Card size="sm" variant="wash">
+      <Text render={<p />} variant="description">
+        <span className="font-medium text-foreground">Hand this task to…</span> The Mate you pick
+        takes it on; who asked stays the same.
+      </Text>
+      <ul className="m-0 grid list-none gap-0.5 p-0">
+        {mates.map((mate) => {
+          const face = board.faceOf?.(mate.projectId);
+          return (
+            <li key={mate.projectId}>
+              <Button
+                className="w-full justify-start"
+                onClick={() => {
+                  onHand(mate.projectId);
+                }}
+                size="lg"
+                variant="ghost"
+              >
+                <TaskLead
+                  face={face}
+                  lead={{ kind: "mate", projectId: mate.projectId, state: "idle" }}
+                  size={20}
+                />
+                <span className="truncate text-foreground">{face?.name ?? "A Mate"}</span>
+                <Text variant="meta">
+                  {mate.automated ? "automated" : "a person's own"} · {doing(mate.projectId)}
+                </Text>
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex justify-end">
+        <Button onClick={onCancel} size="sm" variant="ghost">
+          Cancel
+        </Button>
+      </div>
+    </Card>
+  );
 }

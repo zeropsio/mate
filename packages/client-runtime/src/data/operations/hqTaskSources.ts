@@ -80,6 +80,10 @@ export type TaskSourceWrite =
   | { readonly kind: "task-approve"; readonly taskId: string }
   /** A task held for approval dismissed by an Owner or Admin: it ends stopped. */
   | { readonly kind: "task-dismiss"; readonly taskId: string }
+  /** A task handed to another Mate of its application by whoever may stop it. */
+  | { readonly kind: "task-hand"; readonly taskId: string; readonly mateProjectId: string }
+  /** A queued task moved to the top of its line by whoever may stop it. */
+  | { readonly kind: "task-top"; readonly taskId: string }
   /** A failed standalone task's Mate asked by its putter to try it again (HQ's `retry` ask). */
   | { readonly kind: "task-retry"; readonly taskId: string }
   /** The reader's answer to an open task question HQ addresses to them (an `answer` in `asks`). */
@@ -149,6 +153,8 @@ export function taskSourceWriteSetting(write: TaskSourceWrite): TaskSourceSettin
     case "task-done":
     case "task-approve":
     case "task-dismiss":
+    case "task-hand":
+    case "task-top":
     case "task-retry":
     case "task-message":
       return "hqAppTasks";

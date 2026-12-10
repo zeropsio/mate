@@ -174,6 +174,10 @@ export function workingWords(verb: TaskSourceWrite["kind"]): string {
       return "Accepting…";
     case "task-dismiss":
       return "Dismissing…";
+    case "task-hand":
+      return "Handing it on…";
+    case "task-top":
+      return "Moving it to the top…";
     case "task-retry":
       return "Asking its Mate to try again…";
     case "task-message":

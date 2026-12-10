@@ -57,6 +57,8 @@ import {
   operateMatePermission,
   releaseTaskPermission,
   stopTaskPermission,
+  handTaskPermission,
+  topTaskPermission,
   structurePermission,
   takeTaskPermission,
   type BoardTask,
@@ -886,6 +888,7 @@ it("SH16: A task still on the Board is offered Stop by an owner or admin, by the
     stored: state,
     putBy: "ana",
     givenBack: false,
+    changed: false,
     protocol: 1,
     taker: { kind: "person", userId: "ben", mateProjectId: "mate-ben" },
     forMate: null,
@@ -938,6 +941,7 @@ it("SH17: Take is offered on a queued task only to a person with a Mate of their
     stored: "queued",
     putBy: null,
     givenBack: false,
+    changed: false,
     protocol: 1,
     taker: null,
     forMate: null,
@@ -1130,6 +1134,7 @@ it("SH23: A held task's need is dropped by the person who put it or by an owner 
     stored: state,
     putBy: "ana",
     givenBack: false,
+    changed: false,
     protocol: 1,
     taker: null,
     forMate: null,
@@ -1300,6 +1305,7 @@ it("SH37: The Board offers Edit on a person's put to its putter or an owner or a
     stored,
     putBy: "ana",
     givenBack: false,
+    changed: false,
     protocol: 1,
     taker: null,
     forMate: null,
@@ -1368,6 +1374,7 @@ it("SH55: Take of a task its put named a Mate for is offered only into that Mate
     stored: "queued",
     putBy: "ben",
     givenBack: false,
+    changed: false,
     protocol: 1,
     taker: null,
     forMate,
@@ -1412,5 +1419,43 @@ it("SH56: A Reader of an application puts no task on its Board, directly or from
     readerFromChat: "not_app_developer",
     basicDirect: "allow",
     basicFromChat: "allow",
+  });
+});
+
+// witness: packages/shared/src/zeropsPermissions.ts | if (task.stored !== "queued" && (task.stored !== "failed" || task.changed)) → if (task.stored !== "queued" && task.stored !== "failed")
+it("SH+1: Hand to… is offered by the stop rule on a queued task or a failed one without a change, into the application's Mates that read it other than the one it failed on, and Move to the top on a queued one alone; breaks: a task is handed away from its open change, or offered back to the Mate it failed on", () => {
+  const mates = [
+    { projectId: "pool-1", ownerUserId: undefined, automated: true, boardProtocol: 2 },
+    { projectId: "pool-2", ownerUserId: undefined, automated: true, boardProtocol: 2 },
+    { projectId: "old", ownerUserId: "ben", automated: false, boardProtocol: 0 },
+  ];
+  const task = (stored: string, changed: boolean): BoardTask => ({
+    stored,
+    putBy: "ana",
+    givenBack: false,
+    changed,
+    protocol: 1,
+    taker: { kind: "pool", mateProjectId: "pool-1" },
+    forMate: null,
+  });
+  const owner = boardMember("olga", "OWNER");
+  const hands = (facts: PermissionFacts, of: BoardTask) =>
+    mates
+      .filter((mate) => handTaskPermission(facts, of, mates, mate.projectId).allow)
+      .map((mate) => mate.projectId);
+  expect({
+    failed: hands(owner, task("failed", false)),
+    failedChanged: hands(owner, task("failed", true)),
+    working: hands(owner, task("working", false)),
+    colleague: hands(boardMember("cyril", "BASIC_USER"), task("failed", false)),
+    topQueued: topTaskPermission(owner, task("queued", false)).allow,
+    topFailed: topTaskPermission(owner, task("failed", false)).allow,
+  }).toEqual({
+    failed: ["pool-2"],
+    failedChanged: [],
+    working: [],
+    colleague: [],
+    topQueued: true,
+    topFailed: false,
   });
 });

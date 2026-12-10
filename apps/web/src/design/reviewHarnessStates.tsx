@@ -3237,6 +3237,8 @@ function sheetBoard(
         stop: listed.find((each) => each.id === id)?.endedAt === null,
         dropNeed: false,
         words: queued(id) ? "edit" : "none",
+        handTo: [],
+        top: false,
       }),
       takeMenuOf: (id) =>
         takeMenu({
@@ -3255,6 +3257,8 @@ function sheetBoard(
       onApprove: noop,
       onDismiss: noop,
       onRetry: noop,
+      onHand: noop,
+      onTop: noop,
       onDropNeed: noop,
       wordsOf: () => ({ kind: "reading" }),
       onWords: noop,

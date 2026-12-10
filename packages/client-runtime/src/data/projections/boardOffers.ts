@@ -14,11 +14,13 @@ import { boardTaskOf } from "@t3tools/shared/hqIntake";
 import {
   doneTaskPermission,
   dropNeedPermission,
+  handTaskPermission,
   putTaskPermission,
   releaseTaskPermission,
   stopTaskPermission,
   takeTaskPermission,
   taskEditable,
+  topTaskPermission,
   type BoardMate,
   type BoardTask,
   type PermissionFacts,
@@ -46,6 +48,10 @@ export interface BoardTaskOffer {
   readonly dropNeed: boolean;
   /** Whether its title and brief can be edited in place (`taskEditable`). */
   readonly words: TaskWords;
+  /** The application's Mates Hand to… may give it to (`handTaskPermission`); empty, none. */
+  readonly handTo: ReadonlyArray<BoardMate>;
+  /** Move to the top of Backlog (`topTaskPermission`). */
+  readonly top: boolean;
 }
 
 /** One task's verbs for the person, by the verb rules over its record and the application's Mates. */
@@ -63,6 +69,8 @@ export function boardTaskOffer(
     stop: stopTaskPermission(facts, task).allow,
     dropNeed: dropNeedPermission(facts, task).allow,
     words: taskEditable(facts, task),
+    handTo: mates.filter((mate) => handTaskPermission(facts, task, mates, mate.projectId).allow),
+    top: topTaskPermission(facts, task).allow,
   };
 }
 

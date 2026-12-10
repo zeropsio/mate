@@ -100,6 +100,8 @@ it("MN389: A taken task promotes Mark done in its detail once its Mate answers. 
     stop: false,
     dropNeed: false,
     words: "none" as const,
+    handTo: [],
+    top: false,
   };
   const press = (record: HqAppTask, working: boolean) => {
     const board = boardRowsOf([record], NOW, { viewerId: ivo.userId, working: () => working });
@@ -129,6 +131,8 @@ it("MN500: A task its taker still holds whose every Draft closed unmerged is its
     stop: true,
     dropNeed: false,
     words: "none" as const,
+    handTo: [],
+    top: false,
   };
   // Ivo's Fern opened Draft #7 for the task, then dropped it: HQ still lists the Draft.
   const withDraft = { ...taken, change: { repo: "shop", number: 7 } };
@@ -1042,6 +1046,8 @@ it("MN499: A failed task that made no change offers its putter Let its Mate try 
     stop: false,
     dropNeed: false,
     words: "none" as const,
+    handTo: [],
+    top: false,
   };
   const failed = task({ id: "404", state: "failed", mate: sol, endedAt: NOW_ISO });
   const primary = (asks: BoardFacts["asks"], press: RowPress) => {
@@ -1069,6 +1075,8 @@ it("MN559: A task from outside the team held for approval stands in Backlog and,
     stop: false,
     dropNeed: false,
     words: "none" as const,
+    handTo: [],
+    top: false,
   };
   const held = task({
     id: "9",
