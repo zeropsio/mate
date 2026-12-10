@@ -614,20 +614,27 @@ function RowWords({
     <Tooltip>
       <TooltipTrigger
         render={
-          <span className="flex w-full min-w-0 items-center gap-x-2 text-line text-muted-foreground tabular-nums" />
+          <span className="flex w-full min-w-0 items-center gap-x-2 text-line text-muted-foreground tabular-nums @max-xl:flex-wrap" />
         }
       >
         {number === null ? null : <span className="shrink-0">{number}</span>}
         <CrewMeter life={look} />
         {state === null || state.word === null ? null : (
-          <StateWord pulse={state.pulse} tone={state.tone}>
+          <StateWord
+            // A failure's why is read whole on a phone: its own line under the row's words.
+            className={state.tone === "danger" ? WHOLE_ON_PHONE : undefined}
+            pulse={state.pulse}
+            tone={state.tone}
+            wrap={state.tone === "danger" ? "container" : undefined}
+          >
             {state.word}
           </StateWord>
         )}
         {word === null ? null : (
           <Text
+            className={failed ? `${WHOLE_ON_PHONE} ${WRAP_ON_PHONE}` : undefined}
             render={<span role={failed ? "alert" : undefined} />}
-            truncate
+            truncate={!failed}
             variant={failed ? "error" : "meta"}
           >
             {reason === null ? word.text : `${word.text} · ${reason}`}
@@ -646,6 +653,10 @@ function RowWords({
  * row does. Every other move of the reader's is said by the row's word and pressed in the task's
  * panel or the change's review, which the row opens.
  */
+/** A failure's words on a narrow Board: a line of their own, wrapped; one line cut where wide. */
+const WHOLE_ON_PHONE = "@max-xl:order-first @max-xl:basis-full @max-xl:items-baseline";
+const WRAP_ON_PHONE = "@max-xl:[text-wrap-style:pretty] @xl:truncate";
+
 const ROW_VERBS: ReadonlySet<TaskVerb> = new Set(["approve", "take", "retry"]);
 
 /**
@@ -783,10 +794,10 @@ function ChangeItem({
   const { change, task } = item;
   const { pull } = change;
   const mate = changes.mateOf(pull.mateProjectId);
+  // Its face only once the Mate's face is read, as a task's row draws it: a letter of another
+  // read's name would stand there first and change under the reader.
   const face: BoardFace | undefined =
-    mate === undefined
-      ? undefined
-      : { name: mate.name, tint: mate.tint ?? "slate", shape: mate.shape };
+    mate?.tint === undefined ? undefined : { name: mate.name, tint: mate.tint, shape: mate.shape };
   const lead = task?.status === "failed" ? rowLead(task) : changeLead(item);
   const mood = useHolderMood(lead.kind === "mate" ? pull.mateProjectId : null, face).state;
   // A move that is the reader's puts its Mate's face in the needs mood, whatever its menu says.

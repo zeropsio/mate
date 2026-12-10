@@ -14,11 +14,23 @@ const INK = {
 
 type StateWordTone = keyof typeof INK;
 
+/** Its words' wrap by where the room narrows (`wrap`). */
+const WRAP = {
+  container: "@max-xl:[text-wrap-style:pretty] @xl:truncate",
+  phone: "max-sm:[text-wrap-style:pretty] sm:truncate",
+} as const;
+
 type StateWordProps = Omit<ComponentProps<"span">, "children"> & {
   readonly tone: StateWordTone;
   /** Something runs now: a breathing dot leads the word. */
   readonly pulse?: boolean;
   readonly children: string;
+  /**
+   * Where its words wrap whole instead of cut to one line: below the Board's wide container
+   * (`"container"`, a row's words) or on a phone (`"phone"`); cut everywhere by default. A failure's
+   * why is read whole on a phone.
+   */
+  readonly wrap?: keyof typeof WRAP | undefined;
 };
 
 /**
@@ -27,7 +39,7 @@ type StateWordProps = Omit<ComponentProps<"span">, "children"> & {
  * words come from its answer (`rowStateView`); this draws them the same on a Board row, a card's
  * head, Needs you and the phone. A failure is its word and a dot, never a coloured edge.
  */
-function StateWord({ tone, pulse = false, className, children, ...props }: StateWordProps) {
+function StateWord({ tone, pulse = false, className, wrap, children, ...props }: StateWordProps) {
   return (
     <span
       {...props}
@@ -37,7 +49,9 @@ function StateWord({ tone, pulse = false, className, children, ...props }: State
       role={tone === "danger" ? "alert" : props.role}
     >
       {pulse ? <Dot pulse tone="info" /> : tone === "danger" ? <Dot tone="danger" /> : null}
-      <span className="min-w-0 truncate">{children}</span>
+      <span className={cn("min-w-0", wrap === undefined ? "truncate" : WRAP[wrap])}>
+        {children}
+      </span>
     </span>
   );
 }

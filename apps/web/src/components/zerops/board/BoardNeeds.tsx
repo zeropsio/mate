@@ -81,8 +81,14 @@ function NeedRow({
         {need.title}
         {need.view.word === null ? null : (
           <>
-            {" · "}
-            <StateWord pulse={need.view.pulse} tone={need.view.tone}>
+            {/* On a phone the state stands on its own line under the title, read whole. */}
+            <span className="max-sm:hidden">{" · "}</span>
+            <StateWord
+              className="max-sm:flex max-sm:items-baseline"
+              pulse={need.view.pulse}
+              tone={need.view.tone}
+              wrap="phone"
+            >
               {need.view.word}
             </StateWord>
           </>

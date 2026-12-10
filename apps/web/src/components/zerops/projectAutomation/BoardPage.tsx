@@ -173,9 +173,11 @@ export function BoardPage({
           },
         }),
     // Until HQ's navigation says the application, its releases and where its work ends are read.
+    // Which version Production runs is known once its environments are read: until then Live
+    // offers no versions, so its heading never stands without the line that names the one running.
     ...(flow === undefined && !groupsRead
       ? { versions: "reading" as const }
-      : versions === undefined || versions.length === 0
+      : versions === undefined || versions.length === 0 || flow?.declarationsRead === false
         ? {}
         : { versions }),
   };
