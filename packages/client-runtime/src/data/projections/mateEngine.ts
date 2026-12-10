@@ -87,6 +87,7 @@ import { rowInterruption } from "./mate/agentActivity.ts";
 import { placedMateName } from "./mate/mateName.ts";
 import { sameValue } from "./equal.ts";
 import { liveRunActivity } from "../liveRunActivity.ts";
+import { drawnItemId } from "@t3tools/shared/engineItems";
 
 const iso = (ms: number | null | undefined) =>
   DateTime.formatIso(DateTime.makeUnsafe(ms === null || ms === undefined ? 0 : ms));
@@ -133,20 +134,8 @@ const latestTurnOf = (run: RunRecord, card: RunRecord): OrchestrationLatestTurn 
           .answerItemId as OrchestrationLatestTurn["assistantMessageId"],
       };
 
-const RESENT = "#next";
-
-/**
- * The send id of a message whose steer the engine refused as its run ended: it goes as the next
- * run instead, under its own id with this mark, since the engine keeps the steer's refusal as the
- * receipt of the message's id (a duplicate returns it).
- */
-export const engineResendId = (messageId: string) => `${messageId}${RESENT}`;
-
 /** The message id a person's words go by: the send's own id, so its pending bubble is this row. */
-const personMessageId = (item: Extract<Item, { kind: "person" }>) => {
-  const id = item.sendId ?? item.id;
-  return id.endsWith(RESENT) ? id.slice(0, -RESENT.length) : id;
-};
+const personMessageId = (item: Extract<Item, { kind: "person" }>) => drawnItemId(item);
 
 /**
  * The card an item draws on: its run's, or — for a run that continues another (`joins`) — the

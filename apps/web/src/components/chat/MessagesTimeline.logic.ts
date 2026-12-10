@@ -2985,52 +2985,36 @@ export function livePauseStageId(
   return last?.kind === "pause" && last.resumedAt === null ? last.id : null;
 }
 
-/** How far the turn's clock may run behind the crew's when a message opens a piece. */
-const PIECE_SKEW_MS = 5_000;
-
 /**
- * A piece opened by the person's message stands under the first turn that message began: the first
- * turn starting at or after the piece, give or take the clocks' skew. A piece whose turn is not in
- * the conversation yet stands nowhere.
+ * Which turn each builder piece's card stands under, by the crew's cards that open the builder's
+ * turns on it (their `taskId`): a piece the person's message opened (`own`) under the first turn
+ * its card opened; a piece the builder was handed (`handed`) at its chapter's foot, under the last
+ * turn from that card on, before the turn of a card about another piece. A piece whose card is not
+ * in the conversation, or not loaded yet, stands nowhere. No clock places one: the crew's and the
+ * turn's disagree.
  */
-function builderPiecePlacement<Piece extends { readonly createdAt: string }>(
+function piecePlacement<Piece extends { readonly id: string }>(
   turns: ReadonlyArray<ConversationTurn>,
-  pieces: ReadonlyArray<Piece>,
+  own: ReadonlyArray<Piece>,
+  handed: ReadonlyArray<Piece>,
 ): ReadonlyMap<string, ReadonlyArray<Piece>> {
-  const placed = new Map<string, Piece[]>();
-  for (const piece of pieces) {
-    const from = Date.parse(piece.createdAt) - PIECE_SKEW_MS;
-    const turn = turns.find((candidate) => {
-      const started = Date.parse(candidate.stretches[0]?.startedAt ?? "");
-      return Number.isFinite(started) && started >= from;
-    });
-    if (turn !== undefined) placed.set(turn.key, [...(placed.get(turn.key) ?? []), piece]);
-  }
-  return placed;
-}
-
-/**
- * A piece the builder was handed stands at its chapter's foot: under the last turn from the crew's
- * card that handed it on, before the turn of a card about another task. A piece whose card is not
- * in the conversation yet stands nowhere.
- */
-function handedPiecePlacement<Piece extends { readonly id: string }>(
-  turns: ReadonlyArray<ConversationTurn>,
-  pieces: ReadonlyArray<Piece>,
-): ReadonlyMap<string, ReadonlyArray<Piece>> {
-  const lastTurn = new Map<string, string>();
+  const first = new Map<string, string>();
+  const last = new Map<string, string>();
   let chapter: string | null = null;
   for (const turn of turns) {
     const opener = turn.span.opener?.message;
     if (opener !== undefined && crewCardOf(opener) !== null)
       chapter = opener.crewCard?.taskId ?? null;
-    if (chapter !== null) lastTurn.set(chapter, turn.key);
+    if (chapter === null) continue;
+    if (!first.has(chapter)) first.set(chapter, turn.key);
+    last.set(chapter, turn.key);
   }
   const placed = new Map<string, Piece[]>();
-  for (const piece of pieces) {
-    const key = lastTurn.get(piece.id);
+  const place = (piece: Piece, key: string | undefined) => {
     if (key !== undefined) placed.set(key, [...(placed.get(key) ?? []), piece]);
-  }
+  };
+  for (const piece of own) place(piece, first.get(piece.id));
+  for (const piece of handed) place(piece, last.get(piece.id));
   return placed;
 }
 
@@ -3058,82 +3042,57 @@ function foldFailureRows(rows: MessagesTimelineRow[]): ReadonlySet<number> {
   return drops;
 }
 
-/**
- * The crews' runs that report to the conversation, each its own card among its history: at the
- * foot of its task's chapter (before the next task's heading, and the date over it), whatever else
- * the chapter holds (the Mate's own turns on the task, their Drafts); a run whose task has no
- * chapter here, or that is for none, where it started, before the first thing that opened after.
- * Never inside another card: a card's rows (`cardRanges`) move down under it. A live run's card is
- * never above the loaded turns' line (`seam:earlier`), however early it started: its Stop stays in
- * reach without loading earlier turns.
- */
-function placeCrewRuns(
-  rows: MessagesTimelineRow[],
-  cardRanges: Array<readonly [start: number, end: number]>,
-  runs: ReadonlyArray<CrewRunHere>,
-): void {
-  for (const run of runs) {
-    const head =
-      run.taskId === null
-        ? -1
-        : rows.findLastIndex((row) => headedTask(row)?.taskId === run.taskId);
-    const startedMs = Date.parse(run.startedAt);
-    const next =
-      head >= 0
-        ? rows.findIndex((row, index) => index > head && headedTask(row) !== null)
-        : rows.findIndex(
-            (row) =>
-              (headedTask(row) !== null || isPersonRow(row) || opensRun(row)) &&
-              Date.parse(row.createdAt) > startedMs,
-          );
-    const floor = run.live ? rows.findIndex((row) => row.id === EARLIER_SEAM_ID) + 1 : 0;
-    let at = Math.max(next < 0 ? rows.length : next, floor);
-    while (at > Math.max(head + 1, floor) && rows[at - 1]?.kind === "seam") at -= 1;
-    for (const [start, end] of cardRanges) if (start < at && at < end) at = end;
-    rows.splice(at, 0, {
-      kind: "crew-run",
-      id: `crew-run:${run.runId}`,
-      createdAt: run.startedAt,
-      run,
-    });
-    cardRanges.forEach(([start, end], index) => {
-      if (start >= at) cardRanges[index] = [start + 1, end + 1];
-    });
-  }
+/** A row another part made in the conversation, and the keys its maker gave it. */
+interface AttachedRow {
+  readonly row: MessagesTimelineRow;
+  /** The item it was made at; `null` where its maker named none (an older Mate's). */
+  readonly itemId: string | null;
+  /** The Board task whose chapter it closes; `null` for none. */
+  readonly taskId: string | null;
+  /** It runs or waits on the person: never above the loaded turns' line, so its Stop stays in reach. */
+  readonly live?: boolean;
 }
 
 /**
- * The tasks the person put from the conversation as written, each a card where it was put: after
- * the item it was put at, before the first thing that opened after that, never inside another
- * card. One whose put named no item (an older Mate's) stands at the conversation's end, in the
- * order HQ holds them; one whose item is in the turns not loaded yet stands there, not here. No
- * clock places one: HQ's, the Mate's and the browser's disagree.
+ * The rows other parts made in the conversation, each where its keys say: at the foot of its
+ * task's chapter (before the next task's heading, and the date over it), whatever else the chapter
+ * holds; else after the item it was made at, before the first thing that opened after that; one
+ * that names neither at the conversation's end, in the order given. One whose item is in the turns
+ * not loaded yet stands there, not here, unless it is live: a live one stands no higher than the
+ * loaded turns' line (`seam:earlier`), right under it when its item is above. Never inside another card: a card's rows (`cardRanges`)
+ * move down under it. No clock places one: HQ's, the crew's, the Mate's and the browser's
+ * disagree.
  */
-function placeBoardPuts(
+function placeAttached(
   rows: MessagesTimelineRow[],
   cardRanges: Array<readonly [start: number, end: number]>,
-  puts: ReadonlyArray<BoardPutHere>,
+  attached: ReadonlyArray<AttachedRow>,
   allLoaded: boolean,
 ): void {
-  for (const put of puts) {
+  for (const { row, itemId, taskId, live } of attached) {
+    const head =
+      taskId === null ? -1 : rows.findLastIndex((other) => headedTask(other)?.taskId === taskId);
     const item =
-      put.itemId === null
+      head >= 0 || itemId === null
         ? -1
         : rows.findIndex(
-            (row) =>
-              row.id === put.itemId || (row.kind === "message" && row.message.id === put.itemId),
+            (other) =>
+              other.id === itemId || (other.kind === "message" && other.message.id === itemId),
           );
-    if (put.itemId !== null && item < 0 && !allLoaded) continue;
-    const next = item < 0 ? -1 : rows.findIndex((row, index) => index > item && opens(row));
-    let at = next < 0 ? rows.length : next;
-    while (at > item + 1 && rows[at - 1]?.kind === "seam") at -= 1;
+    const floor = live === true ? rows.findIndex((other) => other.id === EARLIER_SEAM_ID) + 1 : 0;
+    const above = head < 0 && itemId !== null && item < 0 && !allLoaded;
+    if (above && floor === 0) continue;
+    const anchor = above ? floor - 1 : Math.max(head, item);
+    const next =
+      head >= 0
+        ? rows.findIndex((other, index) => index > head && headedTask(other) !== null)
+        : item >= 0
+          ? rows.findIndex((other, index) => index > item && opens(other))
+          : -1;
+    let at = Math.max(above ? floor : next < 0 ? rows.length : next, floor);
+    while (at > Math.max(anchor + 1, floor) && rows[at - 1]?.kind === "seam") at -= 1;
     for (const [start, end] of cardRanges) if (start < at && at < end) at = end;
-    rows.splice(at, 0, {
-      kind: "board-put",
-      id: `board-put:${put.taskId}`,
-      createdAt: put.createdAt,
-      taskId: put.taskId,
-    });
+    rows.splice(at, 0, row);
     cardRanges.forEach(([start, end], index) => {
       if (start >= at) cardRanges[index] = [start + 1, end + 1];
     });
@@ -3320,8 +3279,11 @@ export function deriveMessagesTimelineRows(input: {
     structure.turns.flatMap((turn) => turn.stretches.slice(0, 1).map((each) => each.startedAt)),
   );
   // Which turn each change's card, and the work no Draft holds yet, stands under.
-  const ownByTurn = builderPiecePlacement(structure.turns, input.builderPieces ?? []);
-  const handedByTurn = handedPiecePlacement(structure.turns, input.handedPieces ?? []);
+  const piecesByTurn = piecePlacement(
+    structure.turns,
+    input.builderPieces ?? [],
+    input.handedPieces ?? [],
+  );
   const placement = conversationWorkPlacement(structure.turns, (turn) => {
     const card = input.runCards[turn.turnId ?? ""];
     const effort = card === undefined ? NO_EFFORT : engineCardEffort(card.runs);
@@ -3823,10 +3785,7 @@ export function deriveMessagesTimelineRows(input: {
     }
     afterImported = imported;
     emitTurnRows(turn);
-    for (const piece of [
-      ...(ownByTurn.get(turn.key) ?? []),
-      ...(handedByTurn.get(turn.key) ?? []),
-    ]) {
+    for (const piece of piecesByTurn.get(turn.key) ?? []) {
       rows.push({
         kind: "builder-piece",
         id: `builder-piece:${piece.id}`,
@@ -4668,8 +4627,34 @@ export function deriveMessagesTimelineRows(input: {
     emitted.add(turn.key);
     emitTurn(turn);
   }
-  placeCrewRuns(rows, cardRanges, input.crewRuns ?? []);
-  placeBoardPuts(rows, cardRanges, input.boardPuts ?? [], (input.earlierFrom ?? null) === null);
+  placeAttached(
+    rows,
+    cardRanges,
+    [
+      ...(input.crewRuns ?? []).map((run) => ({
+        row: {
+          kind: "crew-run" as const,
+          id: `crew-run:${run.runId}`,
+          createdAt: run.startedAt,
+          run,
+        },
+        itemId: run.itemId,
+        taskId: run.taskId,
+        live: run.live,
+      })),
+      ...(input.boardPuts ?? []).map((put) => ({
+        row: {
+          kind: "board-put" as const,
+          id: `board-put:${put.taskId}`,
+          createdAt: put.createdAt,
+          taskId: put.taskId,
+        },
+        itemId: put.itemId,
+        taskId: null,
+      })),
+    ],
+    (input.earlierFrom ?? null) === null,
+  );
 
   // The after-turn tray stands under the last answer while helpers work on.
   if (drawAfterWork) {

@@ -381,12 +381,14 @@ export interface RunRecord {
   /**
    * The conversation that card stands in: the run reports to it once when it ends. `task`: the
    * Board task whose chapter the card stands in, which HQ is told the run's progress on.
+   * `itemId`: the conversation's item it was started at, where a run with no card stands.
    */
   readonly from?: {
     readonly conversationId: ConversationId;
     readonly task?: string;
     /** The item its card stands in: its conversation keeps it in view while the run lives. */
     readonly item?: string;
+    readonly itemId?: string;
   };
   /**
    * The open Draft it works in, by HQ's keys, and the Draft's head as the crew last put it: where

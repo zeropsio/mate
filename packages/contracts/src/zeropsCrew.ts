@@ -464,6 +464,12 @@ export const CrewRunFrom = Schema.Struct({
    * run lives. Absent where the press came from no card.
    */
   item: Schema.optionalKey(TrimmedNonEmptyString),
+  /**
+   * The conversation's last item drawn when the run was started (a message's or a note's id as
+   * the conversation shows it), which the Mate names as it takes the start: where a run with no
+   * chapter for its task stands. Absent from an older Mate, and before the conversation has one.
+   */
+  itemId: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type CrewRunFrom = typeof CrewRunFrom.Type;
 

@@ -139,10 +139,15 @@ export interface CrewRunHere {
   readonly taskId: string | null;
   /** The crew's brief's title: the card's name while its Board task is unread or for a run for none. */
   readonly title: string;
-  /** When it started: where its card stands in a conversation with no chapter for its task. */
+  /** When it started. */
   readonly startedAt: string;
   /** It runs, or waits on the person: its card and its Stop stay in reach (`crewRunActive`). */
   readonly live: boolean;
+  /**
+   * The conversation's item it was started at: where its card stands with no chapter for its
+   * task; `null` where its crew named none (an older Mate's), and it stands at the end.
+   */
+  readonly itemId: string | null;
 }
 
 /**
@@ -170,6 +175,7 @@ export function crewRunsIn(
         title: snapshot?.crew?.briefTitle ?? "",
         startedAt: run.startedAt,
         live: crewRunActive(run),
+        itemId: run.from.itemId ?? null,
       },
     ];
   });

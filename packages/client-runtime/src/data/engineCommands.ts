@@ -40,12 +40,12 @@ import { EngineOperationFailed } from "./operations/executors/mateEngine.ts";
 import type { EngineAcceptance } from "./operations/mateEngine.ts";
 import {
   ENGINE_UPDATE_WORDS,
-  engineResendId,
   engineSteerTarget,
   engineStopTarget,
 } from "./projections/mateEngine.ts";
 import { fitContextLine } from "./projections/agentContext.ts";
 import { readsOfState } from "./store.ts";
+import { engineResendId } from "@t3tools/shared/engineItems";
 
 type Command<T extends ClientOrchestrationCommand["type"]> = Omit<
   Extract<ClientOrchestrationCommand, { readonly type: T }>,

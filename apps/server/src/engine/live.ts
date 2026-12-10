@@ -69,6 +69,7 @@ import { recoverV1HistoryAtStart } from "./history/v1Recover.ts";
 import { watchProviderUsage } from "./usageWatch.ts";
 import { makeEngineWire, type EngineWireOptions } from "./wire/EngineWire.ts";
 import { makeHeldConversations } from "./read/heldConversations.ts";
+import { readLastDrawn } from "./read/lastDrawn.ts";
 
 const ENGINE = { kind: "engine" } as const;
 
@@ -377,6 +378,12 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         return undefined;
       }).pipe(Effect.orElseSucceed(() => undefined));
 
+    const lastDrawn: MateEngineService["lastDrawn"] = (conversationId) =>
+      readLastDrawn(conversationId).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.orElseSucceed(() => undefined),
+      );
+
     /**
      * Whether the run is the one the message opened (never a run carrying its work on), and
      * whether any run of it reached the agent.
@@ -611,6 +618,7 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       itemOfCall,
       callData,
       askedIn,
+      lastDrawn,
       runOf,
       followUpRuns,
       deliver,

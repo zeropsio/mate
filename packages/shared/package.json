@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./engineItems": {
+      "types": "./src/engineItems.ts",
+      "import": "./src/engineItems.ts"
+    },
     "./crewBranches": {
       "types": "./src/crewBranches.ts",
       "import": "./src/crewBranches.ts"

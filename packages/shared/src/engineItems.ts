@@ -1,0 +1,24 @@
+/**
+ * How the conversation names an engine record's item where it draws it: the id a reader joins an
+ * attached object's anchor on, the same on the Mate and in the client.
+ *
+ * Pure: no I/O.
+ */
+
+const RESENT = "#next";
+
+/**
+ * The send id of a message whose steer the engine refused as its run ended: it goes as the next
+ * run instead, under its own id with this mark, since the engine keeps the steer's refusal as the
+ * receipt of the message's id (a duplicate returns it).
+ */
+export const engineResendId = (messageId: string) => `${messageId}${RESENT}`;
+
+/**
+ * The id an item is drawn by: a person's message by its send's own id (so its pending bubble is
+ * that row), a resend by the message's; any other item by its own id.
+ */
+export const drawnItemId = (item: { readonly id: string; readonly sendId?: string | null }) => {
+  const id = item.sendId ?? item.id;
+  return id.endsWith(RESENT) ? id.slice(0, -RESENT.length) : id;
+};

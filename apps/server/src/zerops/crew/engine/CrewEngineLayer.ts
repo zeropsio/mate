@@ -132,6 +132,7 @@ import {
 } from "./decide.run.ts";
 import { makeCrewEngineEffectHandlers } from "./CrewEffectBridge.ts";
 import { movedPlanUsage } from "./planUsage.ts";
+import { placedFrom } from "./placedFrom.ts";
 import {
   crewFrameContent,
   crewSnapshotOf,
@@ -1578,13 +1579,14 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             // Apply from a card can queue the lead's first turn in the same decision.
             if (press._tag === "apply") yield* activate;
             const id = yield* commandId("Press");
+            const placed = yield* placedFrom(press, engine.lastDrawn);
             yield* askAs(
               {
                 _tag: "Press",
                 press:
-                  claimed === undefined || press._tag !== "message"
-                    ? press
-                    : { ...press, attachments: claimed },
+                  claimed === undefined || placed._tag !== "message"
+                    ? placed
+                    : { ...placed, attachments: claimed },
                 door: { refusal: null, ...(endedCopies.length ? { endedCopies } : {}) },
                 ...(definition === undefined ? {} : { home: definition }),
                 ...(seen === undefined ? {} : { seen }),

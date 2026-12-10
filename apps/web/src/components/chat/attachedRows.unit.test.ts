@@ -1,0 +1,178 @@
+import { crewRunsIn } from "@t3tools/client-runtime/zerops/crew/crews";
+import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
+import { MessageId, TurnId, type CrewSnapshot } from "@t3tools/contracts";
+import { expect, it } from "vite-plus/test";
+
+import type { TimelineEntry } from "../../session-logic";
+import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import { turnRunCards } from "./__fixtures__/runCards";
+
+// Lark works the plant shop's code with a crew; its builder Fen has a conversation of its own.
+const at = (time: string) => `2026-12-10T${time}.000Z`;
+
+/** The person's message, or the Mate's answer in turn `turn`. */
+const said = (id: string, time: string, turn?: string): TimelineEntry => ({
+  id,
+  kind: "message",
+  createdAt: at(time),
+  message: {
+    id: MessageId.make(id),
+    role: turn === undefined ? "user" : "assistant",
+    text: turn === undefined ? `Asked ${id}` : `Answered ${id}`,
+    turnId: turn === undefined ? null : TurnId.make(turn),
+    streaming: false,
+    createdAt: at(time),
+    updatedAt: at(time),
+  },
+});
+
+/** The crew's card that opens a turn of the builder's on piece `taskId`, as the crew sends it. */
+const card = (id: string, time: string, taskId: string): TimelineEntry => ({
+  id,
+  kind: "message",
+  createdAt: at(time),
+  message: {
+    id: MessageId.make(id),
+    role: "user",
+    text: `[Crew task]\n${taskId}`,
+    turnId: null,
+    streaming: false,
+    createdAt: at(time),
+    updatedAt: at(time),
+    crewCard: {
+      kind: "task",
+      taskId,
+      number: 1,
+      title: `Piece ${taskId}`,
+      why: "Show opening hours",
+      doneWhen: null,
+      links: [],
+    },
+  },
+});
+
+/** The crew's latest run, reporting to conversation main for no Board task, started where its crew says. */
+const crew = (startedAt: string, itemId?: string): Pick<CrewSnapshot, "run" | "crew"> => {
+  const base = crewSnapshotFixture();
+  return {
+    crew: base.crew,
+    run: {
+      ...base.run!,
+      id: "run-1",
+      state: "running",
+      startedAt: at(startedAt),
+      from: { conversationId: "main", ...(itemId === undefined ? {} : { itemId }) },
+    },
+  };
+};
+
+const main = [
+  said("ask-1", "10:00:00"),
+  said("answer-1", "10:01:00", "turn-1"),
+  said("ask-2", "10:20:00"),
+  said("answer-2", "10:21:00", "turn-2"),
+];
+
+const runOrder = (snapshot: Pick<CrewSnapshot, "run" | "crew">) =>
+  deriveMessagesTimelineRows({
+    runCards: turnRunCards(main),
+    isWorking: false,
+    activeTurnStartedAt: null,
+    timelineEntries: main,
+    crewRuns: crewRunsIn([{ crewId: "", snapshot }], "main"),
+  }).flatMap((row) =>
+    row.kind === "crew-run" ? ["run"] : row.kind === "message" ? [row.message.id] : [],
+  );
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         itemId: run.itemId, →         itemId: null,
+it("CS+12: A crew's run for no Board task stands after the item its conversation had last when the run was started, whatever the crew's clock stamped on it, and one whose start named no item at the conversation's end; breaks: a run the crew's clock dates a minute behind the Mate's stands above the words that came before its start", () => {
+  // Started while Lark's first answer was the last word, the crew's clock in step.
+  expect(runOrder(crew("10:10:00", "answer-1"))).toEqual([
+    "ask-1",
+    "answer-1",
+    "run",
+    "ask-2",
+    "answer-2",
+  ]);
+  // The same start with the crew's clock a minute behind.
+  expect(runOrder(crew("09:59:00", "answer-1"))).toEqual([
+    "ask-1",
+    "answer-1",
+    "run",
+    "ask-2",
+    "answer-2",
+  ]);
+  // An older Mate's crew names no item.
+  expect(runOrder(crew("10:10:00"))).toEqual(["ask-1", "answer-1", "ask-2", "answer-2", "run"]);
+});
+
+const fen = [
+  card("card-1", "10:00:00", "task-1"),
+  said("answer-1", "10:05:00", "turn-1"),
+  said("more-1", "10:06:00"),
+  said("answer-more", "10:07:00", "turn-1b"),
+  card("card-2", "10:10:00", "task-2"),
+  said("answer-2", "10:15:00", "turn-2"),
+];
+
+const pieceOrder = (
+  builderPieces: ReadonlyArray<{ readonly id: string; readonly createdAt: string }>,
+  handedPieces: ReadonlyArray<{ readonly id: string; readonly createdAt: string }>,
+) =>
+  deriveMessagesTimelineRows({
+    crewmate: true,
+    runCards: turnRunCards(fen),
+    isWorking: false,
+    activeTurnStartedAt: null,
+    timelineEntries: fen,
+    builderPieces,
+    handedPieces,
+  }).flatMap((row) =>
+    row.kind === "builder-piece"
+      ? [`piece:${row.taskId}`]
+      : row.kind === "message"
+        ? [row.message.id]
+        : row.kind === "crew-card"
+          ? [row.id]
+          : [],
+  );
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   for (const piece of own) place(piece, first.get(piece.id)); →   for (const piece of own) place(piece, last.get(piece.id));
+it("CS+13: A builder's own piece stands under the first turn its crew's card opened, whatever the crew's clock stamped on the piece, and a piece the builder was handed at the foot of its card's chapter, before the turn of a card about another piece; a piece whose card is not in the conversation stands nowhere; breaks: a piece the crew dates seconds after its turn began stands under the next piece's turn", () => {
+  expect(pieceOrder([{ id: "task-1", createdAt: at("10:00:00") }], [])).toEqual([
+    "card-1",
+    "answer-1",
+    "piece:task-1",
+    "more-1",
+    "answer-more",
+    "card-2",
+    "answer-2",
+  ]);
+  // The crew's clock six seconds ahead of the turn's.
+  expect(pieceOrder([{ id: "task-1", createdAt: at("10:00:06") }], [])).toEqual([
+    "card-1",
+    "answer-1",
+    "piece:task-1",
+    "more-1",
+    "answer-more",
+    "card-2",
+    "answer-2",
+  ]);
+  expect(
+    pieceOrder(
+      [],
+      [
+        { id: "task-1", createdAt: at("10:00:00") },
+        { id: "task-9", createdAt: at("10:00:00") },
+      ],
+    ),
+  ).toEqual(["card-1", "answer-1", "more-1", "answer-more", "piece:task-1", "card-2", "answer-2"]);
+  expect(pieceOrder([{ id: "task-9", createdAt: at("10:00:00") }], [])).toEqual([
+    "card-1",
+    "answer-1",
+    "more-1",
+    "answer-more",
+    "card-2",
+    "answer-2",
+  ]);
+});

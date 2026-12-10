@@ -158,7 +158,7 @@ const said = (id: string, time: string, role: "user" | "assistant"): TimelineEnt
   },
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | (row, index) => index > item && opens(row) → (row, index) => index > -1 && opens(row)
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | (other, index) => index > item && opens(other) → (other, index) => index > -1 && opens(other)
 it("CS50: A task put as written stands in its conversation where it was put, after the talk before it and before the message sent after it; breaks: its trace card jumps to the conversation's bottom or above the words that led to it", () => {
   const timelineEntries = [
     said("ask", "10:00", "user"),
@@ -178,7 +178,7 @@ it("CS50: A task put as written stands in its conversation where it was put, aft
   expect(order).toEqual(["ask", "answer", "put", "next"]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |               row.id === put.itemId || (row.kind === "message" && row.message.id === put.itemId), →               false,
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |               other.id === itemId || (other.kind === "message" && other.message.id === itemId), →               false,
 it("CS+10: A task put as written stands after the item it was put at, whatever HQ's clock stamped on it, one whose put named no item at the conversation's end, and one whose item is in the turns not loaded yet not among those loaded; breaks: a put HQ stamped a minute behind the Mate stands above the words that led to it, or an older Mate's put stands before a message sent after it", () => {
   const timelineEntries = [
     said("ask", "10:00", "user"),
@@ -209,7 +209,7 @@ it("CS+10: A task put as written stands after the item it was put at, whatever H
 });
 
 // witness: apps/web/src/zerops/composerTask.ts |   return last === undefined ? {} : { itemId: last }; →   return {};
-it("CS+11: A task put as written from a conversation names the conversation's last item, and HQ's Board gives it back with the put; breaks: its trace card has no item to stand after and falls to the conversation's end", () => {
+it("CS+11: A task put as written from a conversation names the conversation's last message, never a thought drawn after it, and HQ's Board gives it back with the put; breaks: its trace card has no item to stand after and falls to the conversation's end", () => {
   const from = { ...FROM, ...putAtItem([{ id: "m-ask" }, { id: "m-answer" }]) };
   expect(
     manualTaskPut({ title: "Fix", brief: "the cart", over: 0, from, choice: ANY_MATE_NORMAL }),
@@ -218,6 +218,13 @@ it("CS+11: A task put as written from a conversation names the conversation's la
     request: { title: "Fix", brief: "the cart", from: { ...FROM, itemId: "m-answer" } },
   });
   expect(putAtItem([])).toEqual({});
+  // The Mate's thought after its answer stands inside the answer's turn: no row to stand after.
+  expect(
+    putAtItem([
+      { id: "m-answer", role: "assistant" },
+      { id: "m-thought", role: "reasoning" },
+    ]),
+  ).toEqual({ itemId: "m-answer" });
   const put = task("t-put", at("10:10"), { ...fromHere, itemId: "m-answer" });
   expect(boardPutsHere([put], FROM, new Set())).toEqual([
     { taskId: "t-put", createdAt: at("10:10"), itemId: "m-answer" },

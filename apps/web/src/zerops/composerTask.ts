@@ -155,12 +155,15 @@ export function manualTaskPut(input: {
 
 /**
  * Where in its conversation a task is put: at the conversation's last item, the newest of its
- * messages; none in a conversation with none yet.
+ * messages, never a thought (drawn inside its turn, no row of its own); none in a conversation
+ * with none yet.
  */
-export function putAtItem(messages: ReadonlyArray<{ readonly id: string }>): {
+export function putAtItem(
+  messages: ReadonlyArray<{ readonly id: string; readonly role?: string }>,
+): {
   readonly itemId?: string;
 } {
-  const last = messages.at(-1)?.id;
+  const last = messages.findLast((message) => message.role !== "reasoning")?.id;
   return last === undefined ? {} : { itemId: last };
 }
 

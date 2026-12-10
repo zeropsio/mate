@@ -47,6 +47,7 @@ const crew = (
   conversationId: string,
   task: string,
   ask?: string,
+  itemId?: string,
 ): Pick<CrewSnapshot, "run" | "crew"> => {
   const base = crewSnapshotFixture();
   return {
@@ -56,7 +57,7 @@ const crew = (
       id: `run-${task}`,
       state: "running",
       startedAt: at("10:02"),
-      from: { conversationId, task },
+      from: { conversationId, task, ...(itemId === undefined ? {} : { itemId }) },
       ...(ask === undefined ? {} : { ask }),
     },
   };
@@ -136,12 +137,18 @@ const report = (id: string, time: string, run: string): TimelineEntry => ({
 it("CS11: A crew run's end report standing right under its own run's card, with nothing but dated lines between, is that card's one line, and a report with a turn between it and its run's card, or with no card of its run here, is a card of its own; breaks: a finished run says itself twice in a row, as its card and as its report", () => {
   const told = (timelineEntries: ReadonlyArray<TimelineEntry>, runs: boolean) =>
     deriveMessagesTimelineRows({
-      runCards: {},
+      runCards: turnRunCards(timelineEntries),
       isWorking: false,
       activeTurnStartedAt: null,
       mate: { name: "Lark", projectId: "p-lark" },
       timelineEntries,
-      crewRuns: runs ? crewRunsIn([{ crewId: "", snapshot: crew("main", "t-hours") }], "main") : [],
+      // Started right after the Mate's early answer, the conversation's last item then.
+      crewRuns: runs
+        ? crewRunsIn(
+            [{ crewId: "", snapshot: crew("main", "t-hours", undefined, "answer-early") }],
+            "main",
+          )
+        : [],
     }).flatMap((row): ReadonlyArray<string | boolean> =>
       row.kind === "crew-card"
         ? [row.toldByRunCard === true]

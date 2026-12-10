@@ -227,6 +227,11 @@ export interface MateEngineService {
    * record holds it.
    */
   readonly askedIn: (messageId: string) => Effect.Effect<ConversationId | undefined>;
+  /**
+   * The id the conversation draws its last person's message or note by (`drawnItemId`): the
+   * item a crew run started from it stands after. None when it has neither, or it cannot be read.
+   */
+  readonly lastDrawn: (conversationId: ConversationId) => Effect.Effect<string | undefined>;
   /** The conversation wire the clients subscribe to and call (`registerEngineRpc`). */
   readonly wire: EngineWireShape;
   /**
