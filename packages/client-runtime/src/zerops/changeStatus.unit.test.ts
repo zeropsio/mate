@@ -7,6 +7,7 @@ import { applicationLadder } from "./applicationLadder.ts";
 import { changeStageDeployment, changeWorkStatus } from "./changeStatus.ts";
 import type { HqJob } from "./hq/environments.ts";
 import {
+  changeNoticeLiterals,
   rebuildingPreviewLiteral,
   sitesStandingLiterals,
   standingLiterals,
@@ -316,6 +317,27 @@ it("ZV490: A mergeable accepted version away from its Preview keeps its merge st
   expect(status.previewNote).not.toBe(changeWorkStatus(acceptedChange, reader).previewNote);
   const { open: _open, ...unsaid } = acceptedChange;
   expect(changeWorkStatus(unsaid, reader).previewNote).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | environments?.filter(({ id }) => mainStages.some((stage) => stage.id === id)), → environments,
+it("ZV+1: A merged change names Stage only for a matching deploy to a Stage that follows main", () => {
+  const mergedChange = changeNoticeLiterals.merged;
+  const stage = {
+    id: HqEnvironmentId.make("stage"),
+    tier: "stage",
+    sources: ["main"],
+    jobs: [{ ...stageNoticeEvidence.jobs.live, sha: mergedChange.mergedSha, ref: null }],
+  } as const;
+  const draftStage = { ...stage, sources: ["mate-project"] };
+  for (const environments of [[], [draftStage]]) {
+    const ladder = applicationLadder({ environments });
+    expect(changeStageDeployment(mergedChange, { ladder, environments })).toBeUndefined();
+  }
+  const environments = [stage];
+  const ladder = applicationLadder({ environments });
+  expect(changeStageDeployment(mergedChange, { ladder, environments })).toMatchObject({
+    kind: "live",
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/stageMarks.ts | return { kind: "failed", step: { part }, reason: job.reason, job }; → return { kind: "failed", step: { part }, reason: job.state === "unresolved" ? null : job.reason, job };

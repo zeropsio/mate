@@ -313,6 +313,7 @@ next: ZV601
 - ZV556 — A Stage or Production address whose routing does not serve yet answers nothing, however its service runs, and stays out of the open addresses; breaks: a switch just turned on opens a place at an address that answers nothing
 - ZV489 — An accepted change stands at its preview only while HQ's open is that preview; breaks: a change whose newer work stopped its preview says it runs there
 - ZV490 — A mergeable accepted version away from its Preview keeps its merge standing and says where it no longer runs
+- ZV+1 — A merged change names Stage only for a matching deploy to a Stage that follows main
 - ZV495 — Under Last activity a project stands at the moment a Mate of it started coming up, before that Mate did any work, and falls back to its Mates' own work once that making failed; breaks: a project being made sinks below quieter ones until its Mate is set up
 - ZV496 — Under Last activity a Mate in no project stands among the Mates in no project at the moment its making started, before it did any work, and falls back once that making failed; breaks: a Mate being made outside any project stays below quieter ones until it is set up
 - ZV498 — A conversation with several leased checkouts opens a new terminal at the shared workspace when it has no launch folder or worktree.
