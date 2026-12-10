@@ -17,7 +17,8 @@ on:
         required: false
 
 permissions:
-  actions: read
+  # actions: write dispatches Deploy alfa web for the tag cut here.
+  actions: write
   contents: write
 
 jobs:
@@ -54,4 +55,17 @@ jobs:
           if [[ "$RELEASE_MINOR" == "true" ]]; then args+=(--minor); fi
           if [[ -n "$RELEASE_SHA" ]]; then args+=(--from-sha "$RELEASE_SHA"); fi
           if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then args+=(--ci-run-id "$RELEASE_CI_RUN_ID"); fi
-          node scripts/release-web.ts "${args[@]}"
+          node scripts/release-web.ts "${args[@]}" | tee "$RUNNER_TEMP/release-web.log"
+          exit "${PIPESTATUS[0]}"
+
+      # A tag pushed with GITHUB_TOKEN starts no workflow, so Deploy alfa web's push trigger never sees
+      # the tags this job cuts (web-v0.1.858-894 left alfa behind). A dispatch is the one event that
+      # token may start; production's Zerops git trigger sees the tag itself.
+      - name: Deploy alfa's web from the new tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(sed -n 's/^RELEASED \(web-v[0-9.]*\) .*/\1/p' "$RUNNER_TEMP/release-web.log")
+          if [[ -z "$tag" ]]; then echo "no new tag: alfa keeps its web"; exit 0; fi
+          gh workflow run deploy-alfa-web.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"
+          echo "dispatched Deploy alfa web at $tag"

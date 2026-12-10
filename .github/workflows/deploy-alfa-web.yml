@@ -1,5 +1,6 @@
-# Alfa's web follows each hosted web release: on a web-v* tag it builds zerops.yml's staging setup of the
-# tagged commit here and sends the files to alfa's web service with zcli (scripts/deploy-web.ts), the
+# Alfa's web follows each hosted web release: on a web-v* tag pushed by hand, or dispatched at the
+# tag by Release hosted web (whose GITHUB_TOKEN tag push starts no workflow), it builds zerops.yml's
+# staging setup of the tagged commit here and sends the files to alfa's web service with zcli (scripts/deploy-web.ts), the
 # one path that deploys alfa's web. Alfa's web has no Zerops git trigger. A manual run deploys any
 # commit of this repository.
 name: Deploy alfa web

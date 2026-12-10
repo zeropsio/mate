@@ -80,7 +80,9 @@ How mate reaches users. Each step names the file that owns its detail.
   the built files per commit, in `~/.cache/mate-web-deploy`). It is the one way a test target's
   web is deployed: by a person, by CI and by the board's `env prepare`.
   Alfa's web follows web releases, so its web and HQ speak one protocol: **Deploy alfa web**
-  (`.github/workflows/deploy-alfa-web.yml`) runs the script on each `web-v*` tag with the
+  (`.github/workflows/deploy-alfa-web.yml`) runs the script on each `web-v*` tag (a tag pushed by hand
+  starts it; **Release hosted web** dispatches it at the tag it cuts, since a tag pushed with
+  `GITHUB_TOKEN` starts no workflow) with the
   repository secret `ZEROPS_ALFA_TOKEN`; a manual run deploys any commit. Alfa's web service has
   no Zerops git trigger. CI cannot see who is checking a candidate on alfa: a release replaces a
   candidate deployed there, and whoever checks one deploys it again after the release.
