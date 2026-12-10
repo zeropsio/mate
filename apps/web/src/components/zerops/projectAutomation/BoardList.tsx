@@ -1390,9 +1390,9 @@ const SEAT = "z-1 col-start-4 row-start-1 ms-3 me-2.5 self-center justify-self-e
  * The lanes: each a group 32 px under the last, its head hugging its rows, so its words stand
  * more than twice as far from the rows above as from its own.
  */
-const LANES_CLASS = "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8";
+const LANES_CLASS = "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6";
 /** A lane, on the page's edge: its head's glyph and its rows' `#N` stand on one edge. */
-const LANE = "grid min-w-0 gap-0.5";
+const LANE = "grid min-w-0 gap-0.5 border-rule border-t pt-4";
 /** A lane's head on the page's edge, hugging its first row. */
 const LANE_HEADING = "flex min-w-0 flex-wrap items-center gap-x-3";
 

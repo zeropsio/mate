@@ -331,5 +331,15 @@ letter. Every phase was looked at, at 390 and 1360, in the harness and on alfa. 
 words (`rowLook`, `rowLead`, `taskLife`, `TaskRowState`, `WorkStateLine`, `TaskRowLead`) still draw
 the rows beside `StateWord`; deleting them is the sweep's next step.
 
+The concept sweep (12-10) brought every row to the concept's grammar: it leads with the face of
+the Mate that has it (`TaskRowLead`, else its stop's glyph), then its title, then one words
+column down the lane: `#N`, its `StateWord`, how long it has stood there (`BoardRow.age`) and who
+asked for it or where it came from (`BoardOrigin`); on a phone the words stand under the title. The
+phases stand apart by a hairline. Needs you offers one press per need, named by
+`NeedOnBoard.act` (`needAct`: Answer a question, Review a Draft or a merge, else Open), each
+opening its card. History stands folded to "Done N · Stopped M" until opened. While a release
+runs the gate names HQ's steps (`ReleaseRollout.steps` through `gateStepsView`). A Board HQ
+refuses to the reader is its own page in words (`APP_DENIED_WORDS`), never HQ's reason code.
+
 S1, S2, S5 and S6 need no gap. S3 draws every gate state but `choosing`, `deps`, `parts`
 (G1, G2); "who else can" on `ready` (G5) is still to come.
