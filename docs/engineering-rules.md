@@ -49,6 +49,13 @@ pattern of this principle.
 - A patch for an edge case shows the construction is wrong: fix the construction and delete the
   patch.
 
+**As simple as possible, but no simpler.** Every part, layer, dependency, process, state and
+mechanism is a place where the system can fail. A design holds only what the problem needs to work
+and be correct, each part as reliable as it can be: a part the problem does not need is a defect,
+and a construction with fewer parts beats a guarded one with many. Correct by construction is
+reached by removing what can fail, never by adding guards. The limits below on concepts and
+interfaces and [the smallest thing that is correct](#3-the-change-itself) are this principle.
+
 - **One name and one type per concept**, defined where its owner lives and in the vocabulary:
   `zeropsio/mate-hq:docs/architecture/vocabulary.md` for the system's concepts, this repository's
   [domain terms](internals/zerops/primer.md) and [runtime terms](internals/glossary.md) for the
@@ -113,8 +120,7 @@ pattern of this principle.
   cache or a polling loop it is never automatic and never proposed as a solution; at most a
   maintainer is told it exists as a conscious last-resort hack. Where the source a behaviour needs
   is missing, it is a gap: the rule above.
-- **The smallest thing that is correct.** Solve the problem at its source and simplify on existing
-  foundations. Add a mechanism (abstraction, flag, cache, timer, retry layer) only for a current,
+- **The smallest thing that is correct.** Add a mechanism (abstraction, flag, cache, timer, retry layer) only for a current,
   concrete constraint and name it in one line of the commit message. Remove shallow wrappers
   that add caller knowledge. A fix uses the events and parts that already exist; a new part (a
   route, secret, trigger or deploy change) names its consequences and waits for a maintainer's
