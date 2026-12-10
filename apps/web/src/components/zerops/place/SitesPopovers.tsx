@@ -5,7 +5,7 @@
 import { ArrowUpRightIcon, CheckIcon, CopyIcon } from "lucide-react";
 import { useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 
-import { isListed, type AppAddress } from "@t3tools/client-runtime/zerops/placeAddresses";
+import { type AppAddress } from "@t3tools/client-runtime/zerops/placeAddresses";
 
 import { Button } from "../../ui/button";
 import { Loading } from "../../ui/loading";
@@ -125,7 +125,9 @@ function SitesPopover({
 
 function narrowed(addresses: ReadonlyArray<AppAddress>, narrow: Narrow) {
   return addresses.filter((address) => {
-    if (!isListed(address)) return false;
+    // Only open addresses: a sleeping preview is always a change's, which belongs to its task, where
+    // the Browser wakes it (`usePreviewWake`); a plain link here would open a dead tab.
+    if (!address.open) return false;
     // A Mate's own addresses are its stable ones; a Draft's address belongs to its task (Ales 12-10).
     if (narrow.kind === "mate")
       return address.mate?.projectId === narrow.mateProjectId && address.change === undefined;

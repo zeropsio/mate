@@ -66,8 +66,8 @@ export function HiddenEnvironmentAsks({
         </div>
       ))}
       {/* An ask HQ failed or refused says why, where it was asked. */}
-      {Object.values(asks.troubles).map((said) => (
-        <Text key={said} render={<p />} role="alert" variant="error">
+      {Object.entries(asks.troubles).map(([projectId, said]) => (
+        <Text key={projectId} render={<p />} role="alert" variant="error">
           {said}
         </Text>
       ))}
