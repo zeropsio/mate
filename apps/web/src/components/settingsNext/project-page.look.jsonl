@@ -1,0 +1,8 @@
+["/group/{checks.appId}/settings",".logs/look/project-page-full-1440.png","--width","1440","--wait","[data-zerops-surface=\"project-settings-next\"]","--within","60s"]
+["/group/{app.id}/settings",".logs/look/project-page-empty-1440.png","--width","1440","--wait","[data-zerops-surface=\"project-settings-next\"]","--within","60s"]
+["/group/{checks.appId}/board",".logs/look/project-page-before-1440.png","--width","1440","--wait","[data-zerops-board]","--within","60s"]
+["/group/{checks.appId}/settings",".logs/look/project-page-entered-1440.png","--width","1440","--frames","12","--every","100ms"]
+["/group/{checks.appId}/settings",".logs/look/project-page-full-390.png","--width","390","--wait","[data-zerops-surface=\"project-settings-next\"]","--within","60s"]
+["/group/{app.id}/settings",".logs/look/project-page-empty-390.png","--width","390","--wait","[data-zerops-surface=\"project-settings-next\"]","--within","60s"]
+["/group/{checks.appId}/board",".logs/look/project-page-before-390.png","--width","390","--wait","[data-zerops-board]","--within","60s"]
+["/group/{checks.appId}/settings",".logs/look/project-page-entered-390.png","--width","390","--frames","12","--every","100ms"]

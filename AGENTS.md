@@ -20,7 +20,7 @@ Read `CLAUDE.local.md` when present. In a linked worktree, use the main checkout
    and record what you saw. For UI, use the [looks below](#verification).
 4. Update the [owning docs](docs/engineering-rules.md#6-knowledge-and-secrets) with the change.
    Format Markdown tables with `vp fmt <file>` before committing.
-5. In every tier, run `node scripts/gate-changed.ts --no-build` to completion for the changed
+5. Run `node scripts/gate-changed.ts --no-build` to completion for the changed
    packages, then commit. A part built to land with others as one whole runs `--item` instead:
    its sentences, touched files, owner map, typecheck and the units it reaches. The whole's
    landing gate checks the rest.
@@ -48,18 +48,22 @@ For release commands, see [Release and deploy](docs/operations/release-and-deplo
 
 ## Verification
 
-Name the tier before the first tool call. Both follow [the same delivery steps](#start-here).
+Check the finished change once, by its kind, on your dev server against your test environment:
 
-- **Tweak** covers CSS, spacing, colour, copy, icons or one component's layout. Look at its key
-  state (`/design-<flow>.html?state=<state>`) in the report's theme. Delete tests pinning the old
-  class, pixel or colour.
-- **Change** covers the rest, including behaviour and changes across surfaces. For UI, look at
-  each added or changed key state and exercise the real flow once.
+- **Logic**: a T1 case that turns red when the change is undone (`docs/testing-rules.md`).
+- **Screen**: the states people meet, at 1440 and 390 wide: entered by switching from the page
+  before (frames right after the switch show what arrives late), an empty and a full project, and
+  each key state (`/design-<flow>.html?state=<state>`). A surface keeps them as
+  `<surface>.look.jsonl` beside it (`board.look.jsonl`, `project-page.look.jsonl`): one browser
+  shot per line, its rows named by fixture (`{checks.appId}`), never by id. Maintainers run it with
+  their `look --batch`; others take the same states in their own browser. View every shot, and add
+  the state you changed. Delete tests pinning the old class, pixel or colour.
+- **Data**: the rows before and after.
+- **A seam between services**: a recording.
 
-Use the `test-t3-app` test browser at 1786 × 1000 with the menu at 435 px. Get consent to use
-the person's desktop.
+Get consent before using the person's desktop.
 
-## The three ways to hurt yourself
+## The four ways to hurt yourself
 
 1. Stop a server by the PID captured at spawn, or by its port after checking that its cwd is this
    worktree. On Linux use `ss -H -ltnp` and `/proc/<pid>/cwd`. On macOS use
@@ -67,6 +71,9 @@ the person's desktop.
 2. Treat the live `~/.t3/userdata` as read-only. Point dev servers at isolated state.
 3. Leave `VITE_HTTP_URL` and `VITE_WS_URL` unset for dev. Vite proxies `/api`, `/ws`, `/oauth` and
    `/.well-known` on the same origin.
+4. Prove a change to `zerops.yml` or the web build (`apps/web/vite.config.ts`, `apps/web/scripts/`)
+   by a real Zerops build in a test project of your own before it lands: every Mate stage building this repo
+   rebuilds from main on each push, so one broken build breaks all of them at once.
 
 ## Dev servers and test data
 
@@ -145,4 +152,3 @@ Use list items for paragraph-sized doc entries and the gitignored `.plans/` for 
 
 - In large files, search for the symbol and read that range.
 - Keep command output to failures and crop screenshots to the surface under review.
-- Name the model and harness at the end of pull request descriptions.
