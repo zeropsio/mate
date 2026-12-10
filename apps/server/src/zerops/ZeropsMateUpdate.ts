@@ -24,19 +24,19 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { ServerConfig } from "../config.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { ZeropsCli, type ZeropsCliError } from "./ZeropsCli.ts";
-import { zcpSupportsPreviews, type MateStatusResult } from "./zeropsMateUpdateParse.ts";
+import { zcpPreviewsProtocol, type MateStatusResult } from "./zeropsMateUpdateParse.ts";
 
 type MateUpdateObservation =
   | {
       readonly read: Extract<ReadState, "answered">;
       readonly update: ExecutionEnvironmentUpdate | undefined;
-      /** The installed zcp lists the `previews` capability. */
-      readonly previews: boolean;
+      /** The previews protocol the installed zcp's capabilities allow; none without `previews`. */
+      readonly previews: number | undefined;
     }
   | {
       readonly read: Extract<ReadState, "failed">;
       readonly update: undefined;
-      readonly previews: false;
+      readonly previews: undefined;
     };
 
 export class ZeropsMateUpdate extends Context.Service<
@@ -97,7 +97,7 @@ const answered = (status: MateStatusResult | undefined) => ({
   read: "answered" as const,
   status,
   update: status === undefined ? undefined : toDescriptorUpdate(status),
-  previews: zcpSupportsPreviews(status),
+  previews: zcpPreviewsProtocol(status),
 });
 
 const noTooling = answered(undefined);
@@ -105,7 +105,7 @@ const failed = {
   read: "failed",
   status: undefined,
   update: undefined,
-  previews: false,
+  previews: undefined,
 } as const;
 
 export const make = (options: ZeropsMateUpdateOptions) =>

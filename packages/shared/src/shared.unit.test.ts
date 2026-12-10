@@ -1209,7 +1209,7 @@ it("SH35: A Board read carries a taken task's crew progress as HQ answers it, an
   ]);
 });
 
-// witness: packages/shared/src/hqChanges.ts | state: Schema.Literals(["building", "running", "asleep", "failed", "unknown"]), → state: Schema.Literals(["building", "running", "failed", "unknown"]),
+// witness: packages/shared/src/hqChanges.ts | state: Schema.Literals(["building", "waking", "running", "asleep", "failed", "unknown"]), → state: Schema.Literals(["building", "waking", "running", "failed", "unknown"]),
 it("SH54: A Mate's navigation value reads its runs report whole, a stopped preview and a run zcp could not read among them, and a change reads HQ's open and its Accept build's parts with each preview's service, commit and address; breaks: a Mate whose newer work stopped a preview loses every run, or the change card cannot open its preview", () => {
   const head = "a".repeat(40);
   const main = "b".repeat(40);

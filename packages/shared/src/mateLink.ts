@@ -31,8 +31,9 @@
  * - **Down deliveries**: an automated task's `task`, `task-message` and `task-stop` carry `delivery`,
  *   which the Mate answers `delivery-ack` once it worked the frame; a `task-stop` once the crews let
  *   go of the task, with its `task-stop-ack`. A Preview build (`build`), a merge (`merged`), a
- *   change leaving `open` (`change-ended`) and a change's previews stopping (`preview-closed`) are
- *   answered once zcp's state file names them.
+ *   change leaving `open` (`change-ended`), a change's previews stopping (`preview-closed`) and a
+ *   person opening a change's asleep previews (`wake`) are answered once zcp's state file names
+ *   them.
  * - **Down**, the Mate's own state in HQ: its record, who asked for its stand-up,
  *   and its changes with their outcome (`hqChanges.ts`).
  *
@@ -101,8 +102,12 @@ export const DOWN_VALUE_KINDS = [
 export type DownValueKind = (typeof DOWN_VALUE_KINDS)[number];
 /** The values the Mate holds for HQ, latest by kind. */
 export type UpValueKind = "summary" | "operator" | "health" | "attention" | "inventory" | "runs";
-/** The protocol of the previews a Mate builds (`OverviewIdentity.previews`). */
-export const MATE_PREVIEWS_PROTOCOL = 1;
+/**
+ * The protocols of the previews a Mate builds (`OverviewIdentity.previews`): from `build` its zcp
+ * builds them; from `wake` it also relays HQ's `wake`, and its zcp puts unused previews to sleep and
+ * wakes them on it (zcp `docs/spec-mate.md` §2.8e).
+ */
+export const MATE_PREVIEWS_PROTOCOL = { build: 1, wake: 2 } as const;
 /** A delivery's id, a UUID: heard once, and acknowledged by `delivery-ack`. */
 export const DeliveryId = Schema.String.check(Schema.isUUID());
 
@@ -171,8 +176,9 @@ export const OverviewIdentity = Schema.Struct({
   board: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
   /**
    * That it builds previews (`MATE_PREVIEWS_PROTOCOL`): its zcp lists the `previews` capability,
-   * and it relays `runs` and writes HQ's `change-ended` and `preview-closed` where zcp reads them.
-   * Absent: HQ queues it no Preview build.
+   * and it relays `runs` and writes HQ's `change-ended` and `preview-closed` where zcp reads them;
+   * at `wake` its zcp also lists `previews-wake` and it writes HQ's `wake` there too. Absent: HQ
+   * queues it no Preview build.
    */
   previews: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
 });
@@ -894,6 +900,16 @@ export const KeyLinkDown = Schema.Union([
     repo: Schema.String,
     number: Schema.Number,
     version: Schema.Number,
+    delivery: DeliveryId,
+  }),
+  /**
+   * A delivery: a person opened the open change `repo` #`number`'s asleep previews; zcp starts every
+   * stopped preview of the change.
+   */
+  Schema.Struct({
+    type: Schema.Literal("wake"),
+    repo: Schema.String,
+    number: Schema.Number,
     delivery: DeliveryId,
   }),
   Schema.Struct({

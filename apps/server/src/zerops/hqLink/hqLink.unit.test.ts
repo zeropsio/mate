@@ -49,7 +49,7 @@ import {
   nextMateEpoch,
 } from "../ZeropsMateAttention.ts";
 import { make, requestWithMateKey } from "../ZeropsMateKey.ts";
-import { makeMateStateFile } from "../ZeropsMateStateFile.ts";
+import { makeMateStateFile, type MateWake } from "../ZeropsMateStateFile.ts";
 
 const decodeJson = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown));
 const encodeHeard = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -1739,6 +1739,7 @@ const stateFile = () => {
       merged: (delivery: string) => wrote(`merged ${delivery}`),
       ended: (delivery: string) => wrote(`ended ${delivery}`),
       closed: (delivery: string) => wrote(`closed ${delivery}`),
+      wake: ({ delivery, repo, number }: MateWake) => wrote(`wake ${repo}#${number} ${delivery}`),
     },
   };
 };
@@ -1904,6 +1905,31 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.flatMap((woken) => (woken ? ackDelivery(delivery) : Effect.void)) → Effect.flatMap(() => ackDelivery(delivery))
+it.effect(
+  "HL+1: A wake HQ delivers is named in state.json with the change it wakes and then acknowledged, while one the file could not name is not acknowledged; breaks: a person opens an asleep preview and it never wakes, while HQ takes the wake as told",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { file, mateState } = stateFile();
+        const { sockets } = yield* rig({ mateState });
+        const socket = yield* linked(sockets, 0);
+        socket.hear({ type: "wake", repo: "app", number: 15, delivery: deliveryIdOf(7) });
+        yield* TestClock.adjust(Duration.zero);
+        file.failing = true;
+        socket.hear({ type: "wake", repo: "app", number: 16, delivery: deliveryIdOf(8) });
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(
+          { writes: file.writes, acks: acksOf(socket) },
+          {
+            writes: ["linked", `wake app#15 ${deliveryIdOf(7)}`],
+            acks: [{ type: "delivery-ack", id: deliveryIdOf(7) }],
+          },
+        );
+      }),
+    ),
+);
+
 /** state.json as it stands at `path`, read as zcp reads it. */
 const stateAt = (path: string) =>
   Effect.gen(function* () {
@@ -1937,6 +1963,7 @@ it.effect(
               merged: [deliveryIdOf(2), deliveryIdOf(1)],
               ended: [],
               closed: [],
+              wake: [],
             },
             capped: {
               link: "not-linked",
@@ -1945,6 +1972,7 @@ it.effect(
               merged: Array.from({ length: 32 }, (_, n) => deliveryIdOf(n + 3)),
               ended: [],
               closed: [],
+              wake: [],
             },
           },
         );
@@ -1972,7 +2000,40 @@ it.effect(
           merged: [],
           ended: [deliveryIdOf(3), deliveryIdOf(1)],
           closed: [deliveryIdOf(2)],
+          wake: [],
         });
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsMateStateFile.ts | ...wake.filter(({ delivery }) => delivery !== delivered.delivery), → ...wake,
+it.effect(
+  "HL+2: state.json carries its wake list from its first write, empty before any wake, and names each wake HQ delivered with its change, the latest last and a delivery once; breaks: zcp never puts a preview to sleep on a Mate that relays wakes, or works one wake twice",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const dir = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+        const path = `${dir}/state.json`;
+        const file = yield* makeMateStateFile(path);
+        const wakeAt = Effect.map(
+          stateAt(path),
+          (state) => (state as { readonly wake: unknown }).wake,
+        );
+        const first = yield* wakeAt;
+        yield* file.wake({ delivery: deliveryIdOf(1), repo: "app", number: 15 });
+        yield* file.wake({ delivery: deliveryIdOf(2), repo: "api", number: 4 });
+        yield* file.wake({ delivery: deliveryIdOf(1), repo: "app", number: 15 });
+        const named = yield* wakeAt;
+        assert.deepStrictEqual(
+          { first, named },
+          {
+            first: [],
+            named: [
+              { delivery: deliveryIdOf(2), repo: "api", number: 4 },
+              { delivery: deliveryIdOf(1), repo: "app", number: 15 },
+            ],
+          },
+        );
       }),
     ).pipe(Effect.provide(NodeServices.layer)),
 );
@@ -1992,7 +2053,13 @@ it.effect(
         const up = yield* stateAt(path);
         yield* file.notLinked("closed");
         const down = yield* stateAt(path);
-        const ids = { builds: ["build-1"], merged: [deliveryIdOf(1)], ended: [], closed: [] };
+        const ids = {
+          builds: ["build-1"],
+          merged: [deliveryIdOf(1)],
+          ended: [],
+          closed: [],
+          wake: [],
+        };
         assert.deepStrictEqual(
           { up, down },
           {

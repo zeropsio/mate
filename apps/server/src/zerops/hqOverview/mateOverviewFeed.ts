@@ -1,11 +1,6 @@
 import type { CrewSnapshot, ModelSelection, ZeropsUserId } from "@t3tools/contracts";
 import type { HqRun } from "@t3tools/shared/hqChanges";
-import {
-  MATE_PREVIEWS_PROTOCOL,
-  type MateOperator,
-  type MateOverview,
-  type OverviewIdentity,
-} from "@t3tools/shared/mateLink";
+import type { MateOperator, MateOverview, OverviewIdentity } from "@t3tools/shared/mateLink";
 import {
   loginSeat,
   signInIdentity,
@@ -86,11 +81,11 @@ export interface OverviewSources {
   /** The Board frames it reads (`MATE_BOARD_PROTOCOL`). */
   readonly board?: { readonly protocol: number };
   /**
-   * Whether its zcp lists the `previews` capability, the overview then saying it builds previews
-   * (`MATE_PREVIEWS_PROTOCOL`); none where it relays no runs or writes no deliveries where zcp
+   * The previews protocol its zcp's capabilities allow (`zcpPreviewsProtocol`), which the overview
+   * says it builds previews at; none where it relays no runs or writes no deliveries where zcp
    * reads them.
    */
-  readonly previews?: Effect.Effect<boolean>;
+  readonly previews?: Effect.Effect<number | undefined>;
 }
 
 /**
@@ -116,7 +111,7 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
         sources.agentLogin.latest,
       ]);
       const status = sources.zcpStatus === undefined ? undefined : yield* sources.zcpStatus.read;
-      const previews = sources.previews === undefined ? false : yield* sources.previews;
+      const previews = sources.previews === undefined ? undefined : yield* sources.previews;
       let signInAnswer: ReturnType<typeof signInIdentity> = {};
       if (sources.providers !== undefined) {
         const defaultModel = yield* sources.providers.defaultModel;
@@ -138,7 +133,7 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           ...(sources.command === undefined ? {} : { command: sources.command }),
           ...(sources.messages === undefined ? {} : { messages: sources.messages }),
           ...(sources.board === undefined ? {} : { board: sources.board }),
-          ...(previews ? { previews: { protocol: MATE_PREVIEWS_PROTOCOL } } : {}),
+          ...(previews === undefined ? {} : { previews: { protocol: previews } }),
           ...signInAnswer,
         },
         ...(yield* sources.chats),

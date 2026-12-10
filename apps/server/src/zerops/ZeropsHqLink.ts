@@ -41,8 +41,9 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  * - **Down deliveries,** each acted on, then answered `delivery-ack`: a Preview build HQ queued
  *   (`build`), named in the state file, which wakes zcp to take it; a merge that moved `main`
  *   (`merged`), named there by its delivery, which wakes zcp and the conflict notices; a change
- *   that left `open` (`change-ended`) and a change's previews stopping (`preview-closed`), named
- *   there by their deliveries, which wake zcp's preview pass; a session HQ ended
+ *   that left `open` (`change-ended`), a change's previews stopping (`preview-closed`) and a
+ *   person opening a change's asleep previews (`wake`), named there by their deliveries, which wake
+ *   zcp's preview pass; a session HQ ended
  *   (`close-session`), whose connections and tickets end.
  * - **Down:** tickets (`ticket`), each with the role HQ read for
  *   its person at Zerops, kept and answered `ticket-ack`, or not at all when the key it came
@@ -390,7 +391,7 @@ interface ZeropsHqLinkOptions {
   /** The fingerprint of the Observe credential held now, read afresh for every dial; HQ mints none while it names a live one. */
   readonly observeFingerprint?: Effect.Effect<Option.Option<string>>;
   /**
-   * Keeps how the link stands and the builds, merges, ended changes and closed previews HQ
+   * Keeps how the link stands and the builds, merges, ended changes, closed previews and wakes HQ
    * delivered where zcp wakes; none: no file.
    */
   readonly mateState?: MateStateFile;
@@ -1126,6 +1127,14 @@ export const makeZeropsHqLink = (
             return (options.mateState?.closed(frame.delivery) ?? Effect.succeed(true)).pipe(
               Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)),
             );
+          case "wake": {
+            // Named in the file first: zcp's preview pass, woken by the new delivery, starts the
+            // change's asleep previews; one the file could not name is told again.
+            const { repo, number, delivery } = frame;
+            return (
+              options.mateState?.wake({ delivery, repo, number }) ?? Effect.succeed(true)
+            ).pipe(Effect.flatMap((woken) => (woken ? ackDelivery(delivery) : Effect.void)));
+          }
           case "acked":
             // Another run's versions name nothing this run sent.
             return Effect.suspend(() => {

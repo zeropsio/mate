@@ -24,6 +24,7 @@ import * as Stream from "effect/Stream";
 
 import type { ProviderProbeSnapshot } from "../../spi/providerInstances.ts";
 import type { EngineChat } from "../engineOverview.ts";
+import { zcpPreviewsProtocol } from "../zeropsMateUpdateParse.ts";
 import { heldRuns, parseZcpStatus, type ZcpStatus } from "../zeropsSetupSteps.ts";
 import { mateOverviewFeed } from "./mateOverviewFeed.ts";
 import { emptySummaryOutbox, summaryFrameOf } from "./summaryOutbox.ts";
@@ -229,12 +230,12 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-// witness: apps/server/src/zerops/hqOverview/mateOverviewFeed.ts | ...(previews ? { previews: { protocol: MATE_PREVIEWS_PROTOCOL } } : {}), → ...{ previews: { protocol: MATE_PREVIEWS_PROTOCOL } },
+// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | ? MATE_PREVIEWS_PROTOCOL.wake → ? MATE_PREVIEWS_PROTOCOL.build
 it.effect(
-  "HO49: The overview says the Mate builds previews at protocol 1 only while its zcp lists the previews capability, and says nothing of previews once it does not; breaks: HQ queues an Accept the Mate's zcp builds onto the old stage, or refuses every Accept of a Mate that builds previews",
+  "HO49: The overview says the Mate builds previews at protocol 2 while its zcp lists previews and previews-wake, at protocol 1 while it lists previews alone, and nothing of previews while it lists no previews; breaks: HQ queues an Accept the Mate's zcp builds onto the old stage, refuses every Accept of a Mate that builds previews, or offers to wake previews no zcp wakes",
   () =>
     Effect.gen(function* () {
-      const capable = yield* Ref.make(true);
+      const capabilities = yield* Ref.make<ReadonlyArray<string>>([]);
       const feed = yield* mateOverviewFeed({
         environmentId: IDENTITY.environmentId,
         serverVersion: IDENTITY.serverVersion,
@@ -246,16 +247,27 @@ it.effect(
         logins: { latest: Effect.succeed([]), changes: Stream.empty },
         update: { current: Effect.undefined, changes: Stream.empty },
         domainEvents: Stream.empty,
-        previews: Ref.get(capable),
+        previews: Effect.map(Ref.get(capabilities), (listed) =>
+          zcpPreviewsProtocol({
+            installed: "1.0.0",
+            latest: "1.0.0",
+            contract: 2,
+            updateAvailable: false,
+            checkedAt: "2026-12-09T10:00:00Z",
+            capabilities: listed,
+          }),
+        ),
       });
-      const previewsSaid = Effect.map(
-        feed.report,
-        (report) => Option.getOrThrow(report).summary.identity.previews,
-      );
-      const listed = yield* previewsSaid;
-      yield* Ref.set(capable, false);
-      const unlisted = yield* previewsSaid;
-      expect({ listed, unlisted }).toStrictEqual({ listed: { protocol: 1 }, unlisted: undefined });
+      const previewsSaid = (listed: ReadonlyArray<string>) =>
+        Ref.set(capabilities, listed).pipe(
+          Effect.andThen(feed.report),
+          Effect.map((report) => Option.getOrThrow(report).summary.identity.previews),
+        );
+      expect({
+        wakes: yield* previewsSaid(["previews", "previews-wake"]),
+        builds: yield* previewsSaid(["previews"]),
+        none: yield* previewsSaid(["previews-wake"]),
+      }).toStrictEqual({ wakes: { protocol: 2 }, builds: { protocol: 1 }, none: undefined });
     }).pipe(Effect.scoped),
 );
 

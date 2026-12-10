@@ -516,6 +516,7 @@ export type HqChangeNext = typeof HqChangeNext.Type;
  * `host` the copy's alias or dev service or the service it runs in. `branch` is a dev copy's;
  * `role` a preview's; `change` a preview's own, and in a person's Mate value also a dev copy's
  * open change. `commit` is `null` where zcp cannot tell; `address` is present while it serves one.
+ * `state` is `asleep` while it is stopped and `waking` while a start of it runs.
  */
 export const HqRun = Schema.Struct({
   slot: Schema.Literals(["dev", "preview", "main"]),
@@ -527,7 +528,7 @@ export const HqRun = Schema.Struct({
   role: Schema.optionalKey(Schema.Literals(["changed", "caller"])),
   commit: Schema.NullOr(Sha),
   address: Schema.optionalKey(Schema.String),
-  state: Schema.Literals(["building", "running", "asleep", "failed", "unknown"]),
+  state: Schema.Literals(["building", "waking", "running", "asleep", "failed", "unknown"]),
 });
 export type HqRun = typeof HqRun.Type;
 

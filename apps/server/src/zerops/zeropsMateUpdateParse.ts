@@ -12,6 +12,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { ExecutionEnvironmentUpdate, ExecutionEnvironmentZcp } from "@t3tools/contracts";
+import { MATE_PREVIEWS_PROTOCOL } from "@t3tools/shared/mateLink";
 import { zcpVersionText } from "./zcpVersion.ts";
 
 export interface MateStatusResult {
@@ -31,9 +32,18 @@ export interface MateStatusResult {
   readonly why?: string | undefined;
 }
 
-/** zcp builds a change's previews in services of its own (spec-mate §2.8e, "Who builds previews"). */
-export const zcpSupportsPreviews = (status: MateStatusResult | undefined): boolean =>
-  status?.capabilities?.includes("previews") === true;
+/**
+ * The previews protocol zcp's capabilities allow (spec-mate §2.8e, "Who builds previews"): it
+ * builds a change's previews in services of its own (`previews`), and also puts them to sleep and
+ * wakes them (`previews-wake` beside it); none where it lists no `previews`.
+ */
+export const zcpPreviewsProtocol = (status: MateStatusResult | undefined): number | undefined => {
+  const capabilities = status?.capabilities ?? [];
+  if (!capabilities.includes("previews")) return undefined;
+  return capabilities.includes("previews-wake")
+    ? MATE_PREVIEWS_PROTOCOL.wake
+    : MATE_PREVIEWS_PROTOCOL.build;
+};
 
 const RawMateStatusResult = Schema.Struct({
   installed: Schema.String,
