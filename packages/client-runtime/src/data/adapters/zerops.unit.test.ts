@@ -10,14 +10,15 @@ import { fixtureWire, settle, type WireRequest } from "../__fixtures__/zeropsWir
 import { makeAccountRuntime } from "../accountRuntime/accountRuntime.ts";
 import type { DoorRequest } from "../accountRuntime/environments.ts";
 import { detailScopeOf } from "../demand.ts";
-import { projectsScope } from "../families/project.ts";
-import { ROUTE_SERVICE, servicesScope } from "../families/service.ts";
+import { projectsScope, ROUTE_PROJECT } from "../families/project.ts";
+import { ROUTE_SERVICE, ROUTE_SERVICES, servicesScope } from "../families/service.ts";
 import { activeScope } from "../families/version.ts";
 import { linkKeys } from "../model.ts";
 import { mateArrival } from "../projections/mateArrival.ts";
 import { mateRecovery } from "../projections/mateRecovery.ts";
 import { platformMembership } from "../projections/platformCapabilities.ts";
 import { platformInventory } from "../projections/platformInventory.ts";
+import { projectServices } from "../projections/services.ts";
 import { organizationProjects } from "../projections/projects.ts";
 import { accountReadsAtom } from "../reads.ts";
 import { factOf } from "../reducer.ts";
@@ -1006,6 +1007,45 @@ it.effect(
       expect(
         fixture.requests.slice(afterDeletion).filter((request) => request.path === path),
       ).toEqual([]);
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | return servicesListingCovers(read, orgId, owner.ownerId); → return read.coverage(servicesScope(orgId)) === "complete";
+it.effect(
+  "AD146: A project just made, which the organization's lists read whole before it existed do not name, keeps its own row and services read ahead; breaks: a birth's Mate opens only once the platform's socket lists its project, seconds after its services were read",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const listed = { id: "v2", clientId: ORG, name: "Shop", status: "ACTIVE", _version: 1 };
+      const born = { id: "v9", clientId: ORG, name: "Fresh", status: "ACTIVE" };
+      const fixture = fixtureWire(
+        platform(
+          (path) => ({ items: path === PROJECT_SEARCH ? [listed] : [] }),
+          (path) =>
+            path === `/project/${born.id}`
+              ? { status: 200, body: born }
+              : path === `/project/${born.id}/service-stack?limit=500`
+                ? { status: 200, body: { list: [{ id: "v10", name: "mate", status: "ACTIVE" }] } }
+                : { status: 404, body: null },
+        ),
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      const before = readsOfState(store.state());
+      expect([before.coverage(projectsScope(ORG)), before.coverage(servicesScope(ORG))]).toEqual([
+        "complete",
+        "complete",
+      ]);
+
+      link.demandDetail({ family: "project", listing: ROUTE_PROJECT, ownerId: born.id });
+      link.demandDetail({ family: "service", listing: ROUTE_SERVICES, ownerId: born.id });
+      yield* settle;
+
+      const services = projectServices.derive(readsOfState(store.state()), {
+        orgId: ORG,
+        projectId: born.id,
+      }).services;
+      expect(services?.map((service) => service.id)).toEqual(["v10"]);
       yield* Fiber.interrupt(fiber);
     }),
 );

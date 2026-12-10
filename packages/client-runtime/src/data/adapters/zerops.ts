@@ -49,6 +49,7 @@ import { familySpec, scopeListing, scopeSpec } from "../families/index.ts";
 import { organizationUserFamily } from "../families/organizationUser.ts";
 import { projectsScope } from "../families/project.ts";
 import { servicesScope } from "../families/service.ts";
+import { servicesListingCovers } from "../projections/services.ts";
 import { factKey, linkKeys, type Family, type LinkKey, type ScopeKey } from "../model.ts";
 import { factOf, isFinalDeletion, streamOf, type Row, type RuntimeDirective } from "../reducer.ts";
 import { readsOfState, type AccountStore, type ProjectionReads } from "../store.ts";
@@ -323,8 +324,19 @@ export function zeropsNavigationLink(options: {
     const { spec, detail } = scopeListing(scope);
     if (read === undefined || detail?.ahead !== true) return null;
     const owner = { orgId, ownerId: scope.split(":").slice(3).join(":") };
-    const coveredWhole = () =>
-      store.state().memberships.get(scopeOf(spec, orgId))?.coverage === "complete";
+    // Read whole, the family's own scope says what this read would only if it was read with the
+    // owner in it: a project just made, which the search still trails, is new here.
+    const coveredWhole = () => {
+      const read = readsOfState(store.state());
+      // A project's services: the listing speaks for the project. Else the read names its owner.
+      if (spec.family === "service" && detail.member !== true)
+        return servicesListingCovers(read, orgId, owner.ownerId);
+      const members = read.members(scopeOf(spec, orgId));
+      return (
+        members.coverage === "complete" &&
+        (members.ids.includes(owner.ownerId) || members.unverified.includes(owner.ownerId))
+      );
+    };
     return Effect.gen(function* () {
       const generation = streamOf(store.state(), scope).generation;
       const path = detail.zerops.path(owner);

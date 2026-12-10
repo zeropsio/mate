@@ -1,4 +1,4 @@
-next: PJ371
+next: PJ372
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -310,3 +310,4 @@ next: PJ371
 - PJ368 — Places waits for what Production's release brought before it draws Production's row, so the row does not grow by its titles when they land; breaks: Production's card grows by a line of titles a moment after Places opens and pushes every place below it down
 - PJ369 — An application HQ refuses to the reader reads as denied in words, never HQ's reason code; breaks: a Board the reader may not open shows "no-access" in red and nothing else
 - PJ370 — A Put it live that runs names its maker as the one releasing to everyone who sees the project, and one stopped or ended at its review names nobody; breaks: the release sheet says a role releases while a named person puts the project live, or still names them after it stopped
+- PJ371 — A project known only by its own row, which the organization's services were read whole without, has its services unknown, never none; breaks: a birth's new project reads as having no services, so its Mate's screen waits for the platform's socket to list it
