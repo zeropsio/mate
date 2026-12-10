@@ -573,18 +573,12 @@ export const LinkUsageSender = Schema.Struct({
 });
 export type LinkUsageSender = typeof LinkUsageSender.Type;
 
-/** What opens a link, in the `welcome` and in the `state` an HQ still sends: the ping period and the usage sender. */
+/** What opens a link, in HQ's `welcome`: the ping period and the usage sender. */
 const OpeningFields = {
   /** HQ's ping period on this link; absent on older HQs, which have no receive-silence guard. */
   pingIntervalMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
   /** Absent while HQ names no usage sender for the link. */
   usage: Schema.optionalKey(LinkUsageSender),
-};
-
-/** What a `state` frame carries beside the Mate: the opening's fields and the org's update policy. */
-const StateExtras = {
-  ...OpeningFields,
-  autoUpdate: Schema.optionalKey(HqAutoUpdatePolicy),
 };
 
 /** A task for an automated Mate to work: told again until the Mate says it took it. */
@@ -673,9 +667,9 @@ const ProviderKeysDown = Schema.Struct({
  */
 
 /**
- * The Mate as a `state` frame brings it: its record, its stand-up ask, its owner where HQ records
- * one, and the application it is in with its changes there; `chief` names the mark's project. A
- * field this build does not read (the frame's `rev`, `repos`) is passed by.
+ * The Mate as HQ records it: its record, its stand-up ask, its owner where HQ records one, and the
+ * application it is in with its changes there; `chief` names the mark's project. A field this build
+ * does not read is passed by.
  */
 export const LinkedMate = Schema.Struct({
   projectId: Schema.String,
@@ -701,8 +695,7 @@ export const LinkedMate = Schema.Struct({
 export type LinkedMate = typeof LinkedMate.Type;
 
 /**
- * What the Mate reads of HQ's `GET /api/mate/state` answer, the state its link's `state` frame
- * carried: the application, its changes, who asked for its stand-up with the persona chosen then,
+ * What the Mate reads of HQ's `GET /api/mate/state` answer: the application, its changes, who asked for its stand-up with the persona chosen then,
  * and whether it is automated. The rest of the answer is passed by.
  */
 export const MateStateAnswer = Schema.Struct({
@@ -859,13 +852,6 @@ export const KeyLinkDown = Schema.Union([
     type: Schema.Literal("welcome"),
     admission: Admission,
     ...OpeningFields,
-  }),
-  /** The Mate's whole state, which an HQ still sends after its welcome: read for the opening alone. */
-  Schema.Struct({
-    type: Schema.Literal("state"),
-    mate: LinkedMate,
-    admission: Admission,
-    ...StateExtras,
   }),
   ...TicketDown.members,
   /**

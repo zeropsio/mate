@@ -2,17 +2,23 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, it } from "@effect/vitest";
 import {
   ConversationId,
+  ConversationRow,
+  CrewSnapshot,
   EnvironmentId,
+  MATE_BOARD_PROTOCOL,
+  MATE_ENGINE_PROTOCOLS,
+  MATE_MESSAGES_PROTOCOL,
   type MateAttention,
   OrchestrationThreadShell,
   ProjectId,
+  ServerProvider,
   type ThreadId,
   ZeropsUserId,
 } from "@t3tools/contracts";
 import {
+  LINK_COMMAND_PROTOCOL,
   MATE_INVENTORY_LINES_MAX,
   MATE_LINK_FRAME_MAX,
-  type LinkedMate,
   type MateOperator,
   type MateOverview,
   type TaskStopAckUp,
@@ -36,6 +42,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { ProcessRunner } from "../../processRunner.ts";
 import type { EngineChat } from "../engineOverview.ts";
 import type { InventoryWriters } from "../hqInventory/composeInventory.ts";
+import { mateOverviewFeed } from "../hqOverview/mateOverviewFeed.ts";
 // zcp 046e9c2bc539ec6f1505a92f92da82a4a62ca09b:internal/tools/testdata/mate-contract/inventory.json
 import inventoryFixture from "../hqInventory/inventory.fixture.json" with { type: "json" };
 import { make as makeZeropsCli, type ZcpInventory } from "../ZeropsCli.ts";
@@ -50,6 +57,7 @@ import {
 } from "../ZeropsMateAttention.ts";
 import { make, requestWithMateKey } from "../ZeropsMateKey.ts";
 import { makeMateStateFile, type MateWake } from "../ZeropsMateStateFile.ts";
+import { zcpChangesProtocol, zcpPreviewsProtocol } from "../zeropsMateUpdateParse.ts";
 
 const decodeJson = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown));
 const encodeHeard = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -152,18 +160,6 @@ const overview = (title: string): MateOverview => ({
   logins: {},
   crew: { status: "off" },
 });
-
-/** A Mate in no application, with no changes yet, its organisation's Chief mark on none: the `state` an HQ still sends after its welcome. */
-const STATE: LinkedMate = {
-  projectId: "P_MATE",
-  name: "Ada",
-  face: "face-1",
-  standupRequestedBy: ZeropsUserId.make("owner"),
-  appId: null,
-  appName: null,
-  changes: [],
-  chief: null,
-};
 
 /** The admission of the project's key HQ names in each welcome. */
 const ADMISSION = "6d0c2f4e-3b1a-4c8d-9e7f-5a2b1c0d9e8f";
@@ -1775,38 +1771,6 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | (frame.success.type === "welcome" || frame.success.type === "state") → frame.success.type === "welcome"
-it.effect(
-  "HL34: A link whose HQ sends its welcome and then a state, or a state alone, is up as one that heard the welcome: the overview goes once and the link is kept past the welcome's wait; breaks: a Mate dialling an HQ that still sends the state frame never links, or sends its overview twice",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const { link, sockets } = yield* rig({ everyMs: 10_000_000 });
-        const first = yield* opened(sockets, 0);
-        first.hear({ type: "welcome", admission: ADMISSION });
-        first.hear({ type: "state", mate: STATE, admission: ADMISSION });
-        hqHolds(first);
-        yield* TestClock.adjust(Duration.zero);
-        first.emit("close");
-        yield* TestClock.adjust(Duration.millis(30));
-        const older = yield* opened(sockets, 1);
-        older.hear({ type: "state", mate: STATE, admission: ADMISSION });
-        hqHolds(older);
-        yield* TestClock.adjust(Duration.minutes(1));
-        assert.deepStrictEqual(
-          {
-            overviews: [first, older].map(
-              (socket) => socket.sent.filter(({ type }) => type === "overview").length,
-            ),
-            closed: older.closed,
-            standing: yield* link.standing,
-          },
-          { overviews: [1, 1], closed: false, standing: { kind: "linked" } },
-        );
-      }),
-    ),
-);
-
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.flatMap((named) => (named ? ackDelivery(frame.delivery) : Effect.void)), → Effect.flatMap(() => ackDelivery(frame.delivery)),
 it.effect(
   "HL35: A build HQ delivers is named in state.json and then acknowledged, while one the file could not name is not acknowledged; breaks: zcp never takes a build HQ sent, or HQ takes as delivered a build no file names",
@@ -2169,4 +2133,177 @@ it.effect(
         );
       }
     }),
+);
+
+/** Where the frames a Mate sends HQ are recorded, for HQ's tests to decode at the z3 commit it pins. */
+const HQ_RECORDINGS = "../../../../../recordings/hq";
+
+/** A recording of `frame` as the link sent it, with the steps that write it again. */
+const recordedFrame = (capture: string, frame: unknown) =>
+  `${JSON.stringify(
+    {
+      $provenance: {
+        producer: "mate",
+        target: "This build's own link and overview feed, run in process on the test's clock.",
+        capture,
+        command:
+          "cd apps/server && vp test run src/zerops/hqLink/hqLink.unit.test.ts -t 'recordings HQ decodes' -u",
+        steps: [
+          "The case builds the overview with mateOverviewFeed over sources wired as on Zerops: every capability the link layer sets, the previews and change-numbering protocols of a zcp listing every capability it has, one stand-in provider, a signed-in login, a working chat, an engine conversation and an applied crew.",
+          "It dials makeZeropsHqLink against a socket that keeps each frame the link sends, as JSON, and admits the link with HQ's welcome and an empty acked.",
+          "Written with -u; a run without it fails while a frame differs from its recording.",
+        ],
+      },
+      frame,
+    },
+    null,
+    2,
+  )}\n`;
+
+/** The inputs of the recorded Mate, as its sources would read them on Zerops. */
+const provider = Schema.decodeUnknownSync(ServerProvider)({
+  instanceId: "opencode",
+  driver: "opencode",
+  enabled: true,
+  installed: true,
+  version: "1.0.0",
+  status: "ready",
+  auth: { status: "authenticated" },
+  checkedAt: "2026-12-10T09:00:00Z",
+  models: [{ slug: "opencode/free", name: "Free", isCustom: false, capabilities: null }],
+});
+const login = {
+  id: "claude-work",
+  agent: "claude-code",
+  label: "Work",
+  kind: "subscription",
+  default: false,
+  token: false,
+  state: "authorized",
+  verification: { status: "authenticated" },
+} as const;
+const shell = Schema.decodeUnknownSync(OrchestrationThreadShell)({
+  id: "chat-1",
+  projectId: "project-1",
+  title: "Add a login page",
+  modelSelection: { instanceId: "claudeAgent", model: "claude-opus-5" },
+  runtimeMode: "approval-required",
+  branch: null,
+  worktreePath: null,
+  latestTurn: null,
+  createdAt: "2026-12-10T08:00:00Z",
+  updatedAt: "2026-12-10T08:30:00Z",
+  session: null,
+  latestUserMessageAt: null,
+  hasPendingApprovals: false,
+  hasPendingUserInput: false,
+  hasActionableProposedPlan: false,
+});
+const conversation = Schema.decodeUnknownSync(ConversationRow)({
+  conversationId: "conversation-1",
+  agent: null,
+  revision: { environmentId: "env-1", epoch: 1, seq: 4 },
+  state: { kind: "idle" },
+  activeRunId: null,
+  latestRun: null,
+  subject: "Fix the checkout",
+  snippet: null,
+  at: 1_791_000_000_000,
+  askedAt: null,
+});
+const crew = Schema.decodeUnknownSync(CrewSnapshot)({
+  crewId: "main",
+  crews: [],
+  status: "applied",
+  seq: 1,
+  crew: { name: "Shop", briefTitle: "", briefVersion: 1, briefExcerpt: "" },
+  crewmates: [],
+  hosts: [],
+  board: { tasks: [] },
+  run: null,
+  attention: [],
+  devHosts: [],
+  landedNotDelivered: 0,
+  lastError: null,
+});
+const zcp = {
+  installed: "1.0.0",
+  latest: "1.0.0",
+  contract: 2,
+  updateAvailable: false,
+  checkedAt: "2026-12-10T09:00:00Z",
+  capabilities: ["previews", "previews-wake", "pools-sleep", "change-numbers"],
+};
+
+// witness: apps/server/src/zerops/hqOverview/mateOverviewFeed.ts | ...(sources.command === undefined ? {} : { command: sources.command }), → ...(sources.command === undefined ? {} : {}),
+it.effect(
+  "HL+1: The hello and the first whole overview a Mate wired as on Zerops sends are the recordings HQ decodes, written by this link and feed; breaks: HQ's readers pass on a frame no Mate sends while every real Mate's report is refused",
+  () =>
+    Effect.gen(function* () {
+      const feed = yield* mateOverviewFeed({
+        environmentId: EnvironmentId.make("env-1"),
+        serverVersion: "0.18.0",
+        providers: {
+          probes: Effect.succeed([{ provider, probe: "answered" }]),
+          defaultModel: Effect.succeed(null),
+          changes: Stream.empty,
+        },
+        chats: Effect.succeed({
+          threads: [{ state: { kind: "working", waitsOnHelpers: false, since: 1 }, shell }],
+          conversations: [conversation],
+        }),
+        engine: { protocol: Math.max(...MATE_ENGINE_PROTOCOLS) },
+        crew: { snapshot: () => Stream.make(crew) },
+        agentAuth: {
+          latest: Effect.succeed({ available: true, agents: [] }),
+          changes: Stream.empty,
+        },
+        agentLogin: { latest: Effect.succeed({}), changes: Stream.empty },
+        logins: { latest: Effect.succeed([login]), changes: Stream.empty },
+        lastSigners: Effect.succeed({ "claude-work": ZeropsUserId.make("user-1") }),
+        signedAt: Effect.succeed({ "claude-work": "2026-12-10T08:00:00Z" }),
+        update: { current: Effect.undefined, changes: Stream.empty },
+        domainEvents: Stream.empty,
+        setupMarker: Effect.succeed(true),
+        command: { protocol: LINK_COMMAND_PROTOCOL },
+        messages: { protocol: MATE_MESSAGES_PROTOCOL },
+        board: { protocol: MATE_BOARD_PROTOCOL },
+        previews: Effect.succeed(zcpPreviewsProtocol(zcp)),
+        changeNumbers: Effect.succeed(zcpChangesProtocol(zcp)),
+      });
+      yield* TestClock.adjust(Duration.zero);
+      const summary = Option.getOrThrow(yield* feed.report).summary;
+      const { sockets } = yield* rig({
+        overview: () => summary,
+        run: "3f9b2c1e-7a4d-4e8f-9b6a-2d1c0e5f4a3b",
+      });
+      const socket = yield* linked(sockets, 0);
+      const [hello, overview] = socket.sent;
+      const frames = {
+        "hello.json": recordedFrame(
+          "The link's first frame, its hello, once its socket opened.",
+          hello,
+        ),
+        "overview.json": recordedFrame(
+          "The link's first overview frame after HQ's welcome and acked: the whole overview, version 1.",
+          overview,
+        ),
+      };
+      const fs = yield* FileSystem.FileSystem;
+      // A run with -u writes each recording as the case ends; any other run holds the committed one.
+      const held: Record<string, string> = {};
+      for (const [name, text] of Object.entries(frames)) {
+        const path = new URL(`${HQ_RECORDINGS}/${name}`, import.meta.url).pathname;
+        const written = yield* Effect.promise(() =>
+          expect(text)
+            .toMatchFileSnapshot(path)
+            .then(
+              () => true,
+              () => false,
+            ),
+        );
+        held[name] = written ? text : yield* fs.readFileString(path);
+      }
+      expect(frames).toStrictEqual(held);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
