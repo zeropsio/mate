@@ -147,11 +147,16 @@ export const CHANGE_CARD_WORDS = {
   /** Under the panel's running check; the chat card's compact check says none. */
   leaveRuns: "It goes on if you leave.",
   checkingLabel: CHECKING_WORD,
-  /** One part's check is the Preview's; several are counted, each by its part's name. */
-  checkStep: (part: string, index: number, total: number) =>
+  /**
+   * One part's check is the Preview's; several are counted, each by its part's name. A recheck HQ
+   * started because a repository's main moved says so in its place.
+   */
+  checkStep: (part: string, index: number, total: number, mainMoved?: string) =>
     total === 1
-      ? `Building the ${PLACE_WORDS.preview}`
-      : `Building ${part} · ${String(index + 1)} of ${String(total)}`,
+      ? mainMoved === undefined
+        ? `Building the ${PLACE_WORDS.preview}`
+        : `Checking again: ${mainMoved}’s main moved`
+      : `${mainMoved === undefined ? "Building" : "Checking again ·"} ${part} · ${String(index + 1)} of ${String(total)}`,
   changing: (mate: string) => ({ line: `${mate} is changing it.`, word: `${mate} is changing it` }),
   /** A builder's own piece before its Draft: built on its part, checked there, then its Mate's Draft. */
   pieceBuilding: (builder: string) => ({
@@ -457,17 +462,19 @@ export function changeCard(
         const total = process.check.length;
         const running = process.check.findIndex((part) => part.state !== "done");
         const steps = process.check.map((part, index) =>
-          CHANGE_CARD_WORDS.checkStep(part.name, index, total),
+          CHANGE_CARD_WORDS.checkStep(part.name, index, total, process.mainMoved),
         );
         const index = running === -1 ? Math.max(0, total - 1) : running;
         const step = steps[index];
+        // Its clock runs from the build that runs: a recheck's began long after its Accept.
+        const from = process.checkFrom ?? process.accepted.at;
         // Its progress says it on the card; its folded row says the step it is on.
         return own(step === undefined ? {} : { word: { said: step } }, {
           run: {
             label: CHANGE_CARD_WORDS.checkingLabel,
             steps,
             at: index,
-            ...(process.accepted.at === undefined ? {} : { startedAt: process.accepted.at }),
+            ...(from === undefined ? {} : { startedAt: from }),
             ...(facts.checkUsualMs === undefined ? {} : { usualMs: facts.checkUsualMs }),
             meter: facts.checkUsualMs !== undefined || total > 1,
           },

@@ -139,6 +139,10 @@ type WorkMoment =
       };
       readonly pullRequest?: ProcessPullRequest | undefined;
       readonly check: ReadonlyArray<ProcessCheckPart>;
+      /** When the check that runs began, its build's start: a recheck's is not its Accept's. */
+      readonly checkFrom?: string | undefined;
+      /** HQ checks it again because this repository's main moved under its check. */
+      readonly mainMoved?: string | undefined;
       readonly hold?: ProcessHold | undefined;
       /** Its check failed and its Mate pushes to it again. */
       readonly changing?: true | undefined;

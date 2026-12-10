@@ -517,7 +517,7 @@ export interface WorkChangeRecord {
   readonly standing?:
     | {
         readonly draft?: { readonly kind: string } | null | undefined;
-        readonly change?: { readonly kind: string } | null | undefined;
+        readonly change?: { readonly kind: string; readonly repo?: string } | null | undefined;
       }
     | null
     | undefined;
@@ -623,6 +623,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
             at: "checking",
             accepted,
             check: change.check,
+            ...runningCheck(record),
             ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
             ...(change.hold === undefined ? {} : { hold: change.hold }),
             ...(change.hold?.failed === true && change.changing === true ? { changing: true } : {}),
@@ -656,6 +657,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
           // Checked with no accept HQ recorded: done, by nobody named, at no time.
           accepted: accepted ?? {},
           check: change.check,
+          ...runningCheck(record),
           ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
         };
       return {
@@ -805,6 +807,18 @@ export function openedPullRequest(
  * Whether its Preview check is under way: HQ stands its Draft at accepting (from the Accept's own
  * answer on, before any build exists), or its build is queued or building.
  */
+/** The check that runs: its build's start, and whose main moved where HQ checks it again. */
+function runningCheck(change: WorkChangeRecord): { checkFrom?: string; mainMoved?: string } {
+  const build = change.previewBuild;
+  const moved = change.standing?.change;
+  return {
+    ...(build !== undefined && (build.state === "queued" || build.state === "building")
+      ? { checkFrom: build.at }
+      : {}),
+    ...(moved?.kind === "rebuilding" && moved.repo !== undefined ? { mainMoved: moved.repo } : {}),
+  };
+}
+
 function previewRuns(change: WorkChangeRecord): boolean {
   const state = change.previewBuild?.state;
   return change.standing?.draft?.kind === "accepting" || state === "queued" || state === "building";

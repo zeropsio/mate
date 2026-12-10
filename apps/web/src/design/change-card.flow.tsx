@@ -187,6 +187,19 @@ export default defineFlow(states, {
       },
       facts: facts({ checkUsualMs: 540_000 }),
     },
+    // Accepted long before; HQ checks it again because main moved: its clock runs from the recheck.
+    rechecking: {
+      process: {
+        ...work,
+        step: hqStep("making", "checking", { tone: "busy" }),
+        at: "checking",
+        accepted: { by: dana, at: at("15:10") },
+        check: [{ name: "app", state: "running" }],
+        checkFrom: at("16:39"),
+        mainMoved: "shop",
+      },
+      facts: facts({ checkUsualMs: 120_000 }),
+    },
     "checking-first": {
       process: {
         ...work,
