@@ -1797,8 +1797,10 @@ function runSpanStart(run: RunRecord): number | null {
 }
 
 /**
- * Live, an engine card's runs so far: the time the runs over ran, and when the one on was
- * admitted.
+ * An engine card's runs as the engine recorded them: the time the runs over ran, each from its
+ * admission to its end, and when the one on, if any, was admitted. Over, less what it waited on the
+ * person, it is the card's worked time; the wait on its jobs between the runs is not work (V1
+ * already leaves a wait on helpers out, review of pass 42).
  */
 function engineRanSoFar(runs: ReadonlyArray<RunRecord>): {
   readonly ms: number;
@@ -1813,22 +1815,6 @@ function engineRanSoFar(runs: ReadonlyArray<RunRecord>): {
     else ms += Math.max(0, run.endedAt - start);
   }
   return { ms, since };
-}
-
-/**
- * How long an engine card's runs worked, as the engine recorded them: each run from its admission
- * to its end, less what it waited on the person. The wait on its jobs between the runs is not work
- * (V1 already leaves a wait on helpers out, review of pass 42).
- */
-function engineWorkedMs(runs: ReadonlyArray<RunRecord>, personMs: number): number | undefined {
-  let ran = 0;
-  for (const run of runs) {
-    const start = runSpanStart(run);
-    if (start === null) continue;
-    if (run.endedAt === null) return undefined;
-    ran += Math.max(0, run.endedAt - start);
-  }
-  return Math.max(0, ran - personMs);
 }
 
 /** A call of the stretch, as the batch rule reads it: a call of the Mate's own, or an operation's. */
@@ -4141,8 +4127,11 @@ export function deriveMessagesTimelineRows(input: {
           : null;
     rows.push(...exchanges);
     const { personMs, ...waited } = waitedOn(turn);
+    const engineRan = engineCard === undefined ? undefined : engineRanSoFar(engineCard.runs);
     const engineWorked =
-      engineCard === undefined || turn.live ? undefined : engineWorkedMs(engineCard.runs, personMs);
+      engineRan === undefined || turn.live || engineRan.since !== null
+        ? undefined
+        : Math.max(0, engineRan.ms - personMs);
     // Words to the person, held or counted by its summary: a run with no call wrote.
     const wrote =
       (paging?.counts.answered ?? false) ||
@@ -4188,9 +4177,7 @@ export function deriveMessagesTimelineRows(input: {
         ? { waitingSince: waited.waitingSince ?? input.away.since, away: input.away.words }
         : {}),
       ...(engineWorked === undefined ? {} : { workedMs: engineWorked }),
-      ...(engineCard !== undefined && turn.live
-        ? { ran: { ...engineRanSoFar(engineCard.runs), personMs } }
-        : {}),
+      ...(engineCard !== undefined && turn.live ? { ran: { ...engineRan!, personMs } } : {}),
       // A question it asked is work too: a run that only asked read "thought". A card not held
       // whole worked when its summary counts a call: its notes alone are no work (it read
       // "worked" after a reload where it had "thought" live).
