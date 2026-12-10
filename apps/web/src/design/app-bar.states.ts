@@ -17,6 +17,11 @@ export default {
       id: "p131-draft-at-work-list",
       label: "Two ready Drafts ask the reader; Lark is at work on one again, its list open",
     },
+    {
+      id: "p132-unread-changes-list",
+      label:
+        "Two of the project's changes could not be read: the stops say so, and the list under it",
+    },
     { id: "p1-calm", label: "Nothing in flight: no stops" },
     { id: "p114-both-stops", label: "Work at both stops, In progress waiting on the reader" },
     {

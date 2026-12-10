@@ -142,6 +142,11 @@ export interface MateBarInput {
   /** The version production runs; `null` where nothing runs there yet. */
   readonly live: string | null;
   readonly release: MateBarRelease;
+  /**
+   * HQ sent changes of the application this build could not read, in the words every surface says
+   * it (`unreadChangesWords`): the stops' counts are not whole. None where all were read.
+   */
+  readonly unread?: string | undefined;
 }
 
 /** Where a row of the Mate's popover goes when pressed. */
@@ -206,6 +211,8 @@ export interface MateBar {
   readonly crew: MateBarCrews | null;
   readonly version: string | null;
   readonly release: MateBarRelease;
+  /** The stops' counts are not whole: HQ's changes this build could not read, in words; none: all read. */
+  readonly unread?: string | undefined;
 }
 
 /** Where HQ's Work state stands a work on the pill. */
@@ -503,6 +510,7 @@ export function mateBar(input: MateBarInput): MateBar {
     queued: upNext.length,
     crew,
     version: input.live,
+    ...(input.unread === undefined ? {} : { unread: input.unread }),
     release: input.release,
   };
 }

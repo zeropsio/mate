@@ -80,6 +80,7 @@ import { CARD_ROOM, RAIL, ROW, ROW_CARD } from "./overviewLayout";
 import { Card } from "~/components/ui/card";
 import { cn } from "~/lib/utils";
 import { Text } from "~/components/ui/text";
+import { useUnreadChangesWords } from "~/zerops/useHqAppDetail";
 import { SectionHeader } from "~/components/ui/section";
 
 const cardId = (groupId: string) => `project-${groupId}`;
@@ -748,6 +749,8 @@ function ProjectCard<T>({
   const { group, flow } = entry;
   const { tasks: boardTasks, ...board } = useBoardWhileSeen(group.groupId, ahead);
   const quiet = entry.line ?? props.heldWords?.(group.groupId);
+  // HQ sent changes this build could not read, where the page holds them: its lines are not whole.
+  const unread = useUnreadChangesWords(group.groupId);
   const ready = cardReady(flow);
   const releaseDoor = props.renderReleaseVerb?.(entry);
   const releaseCarries = useReleaseOffers().get(group.groupId);
@@ -885,6 +888,11 @@ function ProjectCard<T>({
               </Text>
             )}
             <ProjectCreditLine projectIds={flowProjectIds(entry.flow)} />
+            {unread === undefined ? null : (
+              <Text className="m-0" render={<p />} role="status" variant="note">
+                {unread}
+              </Text>
+            )}
           </header>
           {/* Its places, a line each, hugging its name; a finger's lines stand 36 px apart, each name
           and address a 36 px touch. */}

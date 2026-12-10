@@ -13,6 +13,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { appRecipeOf, type AppRecipe } from "@t3tools/client-runtime/zerops";
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
+import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { Release } from "@t3tools/shared/hqRelease";
 import { Atom } from "effect/reactivity";
@@ -51,6 +52,15 @@ const appDetailDemand = (ownerId: string): DetailDemand => ({ family: "hqAppDeta
 export function useHqAppDetail(appId: string | null): HqAppDetailRead {
   useHqAppDetailHold(appId === null ? [] : [appId]);
   return useHeldHqAppDetail(appId);
+}
+
+/**
+ * What a surface that counts or lists the application's changes says where HQ sent some this build
+ * could not read (`unreadChangesWords`), as far as a detail surface holds them: a surface that
+ * reads none of them says nothing of them. `undefined` where all were read.
+ */
+export function useUnreadChangesWords(appId: string | null): string | undefined {
+  return unreadChangesWords(useHeldHqAppDetail(appId).unreadChanges);
 }
 
 /** One application's detail, as far as a detail surface already holds it. */

@@ -73,7 +73,7 @@ import { useCrewRunTask } from "~/zerops/crew/useCrewRunTask";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { mateProjectPage, type ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { useAppWork } from "~/zerops/useAppWork";
-import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useHeldHqAppDetail, useUnreadChangesWords } from "~/zerops/useHqAppDetail";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useMateMainConversation, useOpenAskedTask } from "~/zerops/useBoardTasks";
 import { useMateFaceFacts } from "~/zerops/useMateFace";
@@ -339,10 +339,13 @@ function useProjectParts(groupId: string | null) {
     orgId === null || groupId === null ? null : { orgId, appId: groupId },
     NO_MARKS,
   );
+  // HQ sent changes this build could not read: the stops' counts are not whole.
+  const unread = useUnreadChangesWords(groupId);
   return {
     tasks,
     openWork,
     marks,
+    unread,
     live: answer?.live?.tag ?? null,
     release: {
       pill: gateView?.pill ?? null,
@@ -385,6 +388,7 @@ export function ProjectAppBar({
     mayMarkDone: NOBODY_MARKS_DONE,
     openWork: parts.openWork,
     marks: parts.marks,
+    unread: parts.unread,
     builderWork: [],
     crews: [],
     live: parts.live,
@@ -546,6 +550,7 @@ export function MateAppBar({
     mayMarkDone: watching ? NOBODY_MARKS_DONE : ANY_TAKEN_HERE,
     openWork: projectParts.openWork,
     marks: projectParts.marks,
+    unread: projectParts.unread,
     builderWork: pieces,
     crews: crewsInput,
     live: projectParts.live,
@@ -671,7 +676,11 @@ export function MateAppBar({
         crewmate={crewmateFace}
         mate={mateBarFace}
         matePopover={
-          <MatePopover groups={listed(groups, draftWordsOf(groupId))} mateName={mate.name} />
+          <MatePopover
+            groups={listed(groups, draftWordsOf(groupId))}
+            mateName={mate.name}
+            unread={bar.unread}
+          />
         }
         mateFaceSlot={openingSlot}
         onSettings={settings === null ? null : () => void navigate(settings)}

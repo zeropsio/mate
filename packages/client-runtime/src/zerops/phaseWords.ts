@@ -592,3 +592,13 @@ export function workCellText(id: WorkCellId, evidence: CellEvidence): CellText {
 export function pullRequestName(pullRequest: { readonly number: number }): string {
   return `PR #${String(pullRequest.number)}`;
 }
+
+/**
+ * Changes HQ sent that this build could not read (`hqAppDetail.unreadChanges`), in the words every
+ * surface that counts or lists a project's changes says them (the Board, its project's card on the
+ * Overview, the pill): what is shown is not whole. None where all were read.
+ */
+export function unreadChangesWords(unread: number): string | undefined {
+  if (unread === 0) return undefined;
+  return `${String(unread)} of this project's changes could not be read, so what is shown is not whole. Reload the page; if it stays, tell us.`;
+}

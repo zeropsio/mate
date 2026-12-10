@@ -475,6 +475,23 @@ export function AppBarView({
           stop={2}
           waits={bar.inReview?.some((row) => row.waits) === true}
         />
+        {bar.unread === undefined ? null : (
+          // HQ sent changes this build could not read: the counts beside it are not whole.
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <span
+                  aria-label={bar.unread}
+                  className="inline-flex text-status-attention-text"
+                  role="img"
+                />
+              }
+            >
+              <TriangleAlertIcon aria-hidden="true" className="size-3.5" />
+            </TooltipTrigger>
+            <TooltipPopup side="bottom">{bar.unread}</TooltipPopup>
+          </Tooltip>
+        )}
       </span>
     );
 

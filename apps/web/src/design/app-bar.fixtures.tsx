@@ -5,6 +5,7 @@ import type {
   MateBarRow,
   MateBarSeat,
 } from "@t3tools/client-runtime/zerops/mateBar";
+import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { AppBarViewProps, BarFace } from "~/components/chat/appBar/AppBar";
 import {
   CrewPopover,
@@ -710,7 +711,9 @@ const theoStage = (open: boolean) =>
 
 const draftsStage = (bar: MateBar, words: Readonly<Record<string, string>>, open: boolean) =>
   stage(WIDE, bar, {
-    matePopover: <MatePopover groups={groupsOf(bar, words)} mateName={LARK.name} />,
+    matePopover: (
+      <MatePopover groups={groupsOf(bar, words)} mateName={LARK.name} unread={bar.unread} />
+    ),
     ...(open ? { open: "mate" } : {}),
   });
 
@@ -730,6 +733,11 @@ export const appBarFixtures = {
   "p129-drafts-later": draftsStage(DRAFTS_LATER, DRAFTS_LATER_WORDS, false),
   "p130-drafts-later-list": draftsStage(DRAFTS_LATER, DRAFTS_LATER_WORDS, true),
   "p131-draft-at-work-list": draftsStage(AT_WORK_BAR, AT_WORK_WORDS, true),
+  "p132-unread-changes-list": draftsStage(
+    { ...THREE_DRAFTS, unread: unreadChangesWords(2) },
+    DRAFTS_WORDS,
+    true,
+  ),
   "p110-wren-opens": wrenStage(WREN_OPENS),
   "p111-wren-tasks": wrenStage(WREN_TASKS),
   "p112-wren-hq": wrenStage(WREN_HQ),

@@ -841,12 +841,6 @@ export function emptyBoard(input: {
   return input.known && input.tasks === "known" ? "none" : "reading";
 }
 
-/** The Board's words for changes HQ sent that this build could not read; none: all were read. */
-export function unreadChangesWords(unread: number): string | undefined {
-  if (unread === 0) return undefined;
-  return `${String(unread)} of this project's changes could not be read, so the Board is not whole. Reload the page; if it stays, tell us.`;
-}
-
 /** A Board with no task yet: what a task is for, how one gets here and how it gets done. */
 export const NO_TASKS_WORDS = {
   name: "Tasks",
