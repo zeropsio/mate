@@ -49,8 +49,6 @@ const reader: VaultPanelBodyProps = {
   view: { status: "ready", complete: true, scopes: [shared], notLive: [] },
   actor: "environment",
   who: { kind: "environment", name: "Production" },
-  pending: new Map(),
-  restarting: new Set(),
   impactOf: () => ({ restart: [], unread: false, literal: [] }),
   onWrite: async () => ({ ok: false, code: null, message: null }),
   onRestart: async () => {},

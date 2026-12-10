@@ -75,12 +75,6 @@ import { Text } from "~/components/ui/text";
 import { List } from "~/components/ui/list";
 import { Separator } from "~/components/ui/separator";
 
-/** What the account knows of one row's write: in flight, or refused with the platform's code. */
-export type VaultPending =
-  | { readonly kind: "saving" }
-  | { readonly kind: "removing" }
-  | { readonly kind: "refused"; readonly code: string | null; readonly message: string | null };
-
 export type VaultWriteOutcome =
   | { readonly ok: true }
   | { readonly ok: false; readonly code: string | null; readonly message: string | null };
@@ -104,10 +98,6 @@ export interface VaultPanelBodyProps {
         readonly shape?: MateShapeId | undefined;
       }
     | { readonly kind: "environment"; readonly name: string };
-  /** Writes in flight or refused, by `vaultRowKey(scope id, key)`. */
-  readonly pending: ReadonlyMap<string, VaultPending>;
-  /** Services restarting now, by id. */
-  readonly restarting: ReadonlySet<string>;
   readonly impactOf: (scope: VaultScopeRef, write: VaultWrite) => VaultImpact;
   readonly onWrite: (scope: VaultScopeRef, write: VaultWrite) => Promise<VaultWriteOutcome>;
   /**
@@ -177,7 +167,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
   const [mode, setMode] = useState<Mode>({ kind: "list" });
   const [applying, setApplying] = useState(false);
   const [local, setLocal] = useState<Local>(EMPTY_LOCAL);
-  const [restartingLocal, setRestartingLocal] = useState<ReadonlySet<string>>(() => new Set());
+  const [restarting, setRestarting] = useState<ReadonlySet<string>>(() => new Set());
   // A removal's restarts, said on the panel since its row is gone: held while they run.
   const [notice, setNotice] = useState<{ readonly line: string; readonly held: boolean } | null>(
     null,
@@ -186,7 +176,6 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
   const [scrolled, setScrolled] = useState(false);
 
   const mateName = props.who.kind === "mate" ? props.who.name : null;
-  const restarting = new Set([...props.restarting, ...restartingLocal]);
   const q = query.trim();
   const writable = view.scopes.filter((scope) => scope.editable);
 
@@ -233,18 +222,9 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
 
   const activityOf = (scope: VaultScope, key: string): VaultRowActivity => {
     const rowKey = vaultRowKey(scope.id, key);
-    const pending = props.pending.get(rowKey);
-    if (local.sending.has(rowKey) || pending?.kind === "saving" || pending?.kind === "removing") {
-      return { kind: "busy" };
-    }
-    const refusedHere = local.refused.get(rowKey);
-    if (refusedHere !== undefined) return { kind: "refused", reason: refusedHere };
-    if (pending?.kind === "refused") {
-      return {
-        kind: "refused",
-        reason: refusalWords(pending.code, scope, key, pending.message, mateName),
-      };
-    }
+    if (local.sending.has(rowKey)) return { kind: "busy" };
+    const refused = local.refused.get(rowKey);
+    if (refused !== undefined) return { kind: "refused", reason: refused };
     const settled = local.settled.get(rowKey);
     if (settled !== undefined) {
       return { kind: "settled", line: settled.line, check: nowMs - settled.at < SETTLE_MS };
@@ -351,9 +331,9 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
   };
 
   const restart = (serviceId: string) => {
-    setRestartingLocal((current) => new Set(current).add(serviceId));
+    setRestarting((current) => new Set(current).add(serviceId));
     void props.onRestart(serviceId).finally(() =>
-      setRestartingLocal((current) => {
+      setRestarting((current) => {
         const next = new Set(current);
         next.delete(serviceId);
         return next;

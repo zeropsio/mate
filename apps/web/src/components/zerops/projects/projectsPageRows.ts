@@ -1,9 +1,6 @@
-import { mateSignInAttention } from "@t3tools/client-runtime/zerops/mateSignIn";
-import { mateStatusOf, mateStatusWords } from "@t3tools/client-runtime/data/mateStatus";
-import { formatDayAwareTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
 /** Projects presentation joins each row's keyed owner evidence, independently of its neighbors. */
 import { useAtomValue } from "@effect/atom-react";
-import { accountReadsAtom, projectSummary, mateSignIn } from "@t3tools/client-runtime/data";
+import { accountReadsAtom, projectSummary } from "@t3tools/client-runtime/data";
 import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import { groupFlow, type CanonicalGroupTreeView } from "@t3tools/client-runtime/zerops";
 import { changeStandingLine, type StandingReader } from "@t3tools/client-runtime/zerops";
@@ -11,7 +8,6 @@ import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
-import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
 import { groupNameUnread } from "../ZeropsGroupTree.logic";
@@ -48,7 +44,7 @@ interface ProjectsRowsInput {
   readonly lines: ReadonlyMap<string, string | undefined>;
 }
 
-export function projectsRowsAtom(input: ProjectsRowsInput, viewer?: string) {
+export function projectsRowsAtom(input: ProjectsRowsInput) {
   const rows = input.groups.map(({ group, environments: allEnvironments }) =>
     Atom.make((get): Row => {
       const environments = allEnvironments.flatMap((entry) =>
@@ -97,49 +93,9 @@ export function projectsRowsAtom(input: ProjectsRowsInput, viewer?: string) {
           pending: group.pending,
         }),
       );
-      const statuses = environments.flatMap(({ item }, index) => {
-        const name = members[index]?.mate?.name;
-        if (name === undefined) return [];
-        const signIn =
-          account?.orgId == null
-            ? undefined
-            : get(
-                account.data.project(mateSignIn, {
-                  orgId: account.orgId,
-                  projectId: item.project.id,
-                  viewer,
-                }),
-              );
-        const status = mateStatusOf(
-          activityOf(item),
-          signIn === undefined ? null : mateSignInAttention(signIn, name),
-        );
-        return status === null ? [] : [{ projectId: item.project.id, name, status }];
-      });
-      const attention =
-        statuses.find(({ status }) => status.kind === "answer" || status.kind === "sign-in") ??
-        statuses[0];
-      const words =
-        attention === undefined
-          ? undefined
-          : mateStatusWords(attention.status, attention.name, {
-              upcoming: (iso) => formatUpcomingTimestamp(iso, "locale"),
-              past: (iso) => formatDayAwareTimestamp(iso, "locale"),
-            });
       return {
         group,
-        flow:
-          attention === undefined || words === undefined
-            ? flow
-            : {
-                ...flow,
-                nextStep: {
-                  kind: attention.status.severity === "danger" ? "fix-mate" : "answer-mate",
-                  text: words.cause,
-                  verb: words.action,
-                  target: { kind: "mate", projectId: attention.projectId },
-                },
-              },
+        flow,
         awaiting: awaiting.steps,
         changesAwaiting: awaiting.changes,
         mates: new Map(
@@ -175,10 +131,6 @@ export function projectsRowsAtom(input: ProjectsRowsInput, viewer?: string) {
 
 export function useProjectsPageRows(input: ProjectsRowsInput): ReadonlyArray<Row> {
   const { groups, flows, lines } = input;
-  const viewer = useZeropsSessionOptional()?.user?.id;
-  const atom = useMemo(
-    () => projectsRowsAtom({ groups, flows, lines }, viewer),
-    [groups, flows, lines, viewer],
-  );
+  const atom = useMemo(() => projectsRowsAtom({ groups, flows, lines }), [groups, flows, lines]);
   return useAtomValue(atom);
 }

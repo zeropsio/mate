@@ -18,7 +18,6 @@ import { agoWords } from "@t3tools/shared/timeWords";
 import { pullRequestLinkWords, pullRequestName } from "~/zerops/automatedMate.logic";
 import { useNowMs } from "~/zerops/useNowMs";
 
-import { compactSidebarTimeLabel } from "../../Sidebar.logic";
 import { Button, InlineButton } from "../../ui/button";
 import { Row } from "../../ui/row";
 import { cn } from "~/lib/utils";
@@ -93,10 +92,7 @@ export function ChangeAge({
   readonly className?: string;
 }) {
   const nowMs = useNowMs();
-  const when =
-    at === undefined
-      ? ""
-      : compactSidebarTimeLabel(agoWords(at, nowMs, { style: "compact" }) ?? "");
+  const when = agoWords(at, nowMs, { style: "bare" }) ?? "";
   return when.length === 0 ? null : <span className={className}>{when}</span>;
 }
 

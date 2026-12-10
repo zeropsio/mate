@@ -204,8 +204,6 @@ function Harness() {
                 ? { ok: false, code: "projectEnvDuplicateKey", message: null }
                 : { ok: true };
             }}
-            pending={new Map()}
-            restarting={new Set()}
             view={VIEW}
             who={
               ACTOR === "mate"

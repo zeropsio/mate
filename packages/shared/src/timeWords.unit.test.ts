@@ -38,3 +38,19 @@ it("SH49: A sentence age switches from days to weeks at two full weeks", () => {
   expect(ages("2026-11-18T10:00:00Z")).toEqual(["13d ago", "13 days ago"]);
   expect(ages("2026-11-17T10:00:00Z")).toEqual(["14d ago", "2 weeks ago"]);
 });
+
+// witness: packages/shared/src/timeWords.ts | if (options.style === "bare") return parts.suffix === null ? "now" : parts.value; → if (options.style === "bare") return parts.suffix === null ? "just now" : parts.value;
+it("SH+1: A bare age is the compact age without its ago: now through its first minute, a future time now too, and nothing for a time it cannot read", () => {
+  const bare = (at: string | null) => agoWords(at, now, { style: "bare" });
+  expect(
+    [
+      "2026-12-01T10:05:00Z",
+      "2026-12-01T09:59:01Z",
+      "2026-12-01T09:59:00Z",
+      "2026-12-01T08:00:00Z",
+      "2026-11-29T10:00:00Z",
+      "2025-11-01T10:00:00Z",
+    ].map(bare),
+  ).toEqual(["now", "now", "1m", "2h", "2d", "395d"]);
+  expect([null, "not a time"].map(bare)).toEqual([undefined, undefined]);
+});
