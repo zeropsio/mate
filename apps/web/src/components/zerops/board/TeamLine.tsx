@@ -12,7 +12,6 @@ import type {
 } from "@t3tools/client-runtime/data/projections/work";
 
 import { Button, InlineButton } from "../../ui/button";
-import { Dot } from "../../ui/dot";
 import { StateWord } from "../../ui/state-word";
 import { Text } from "../../ui/text";
 import { MateFace, PersonAvatar } from "../primitives";
@@ -70,8 +69,9 @@ function TeamEntryView({
   readonly onWho: (who: string | null) => void;
 }) {
   const words = (
-    // A phone keeps the faces only: the words stay for a screen reader.
-    <StateWord className="max-w-56 max-sm:sr-only" tone={entry.tone}>
+    // A phone reads the same words as a laptop, the line wrapping under the pill: a bare face says
+    // nothing of who waits on whom.
+    <StateWord className="max-w-56" tone={entry.tone}>
       {entry.words}
     </StateWord>
   );
@@ -93,14 +93,11 @@ function TeamEntryView({
         variant="ghost"
       >
         <PersonAvatar aria-hidden="true" name={entry.name} size={20} />
-        <span className="flex min-w-0 gap-1 font-medium text-foreground max-sm:sr-only">
+        <span className="flex min-w-0 gap-1 font-medium text-foreground">
           <span className="max-w-48 truncate">{entry.name}</span>
           {entry.you ? <span className="shrink-0">(you)</span> : null}
         </span>
         {words}
-        {entry.waits === 0 ? null : (
-          <Dot className="sm:hidden" tone={entry.you ? "warning" : "neutral"} />
-        )}
       </Button>
     );
   }
@@ -127,7 +124,7 @@ function TeamEntryView({
           />
         )}
       </Button>
-      <span className="font-medium text-foreground max-sm:sr-only">{entry.name}</span>
+      <span className="font-medium text-foreground">{entry.name}</span>
       {words}
     </span>
   );

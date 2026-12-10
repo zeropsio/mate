@@ -337,8 +337,6 @@ export type TeamEntry =
       /** "2 wait on you", "1 waits on Ales", "Hana on #7", "free". */
       readonly words: string;
       readonly tone: "neutral" | "warning";
-      /** How many rows wait on them: a phone marks it with a dot. */
-      readonly waits: number;
     }
   | {
       readonly kind: "mate";

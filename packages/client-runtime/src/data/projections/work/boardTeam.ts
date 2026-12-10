@@ -127,7 +127,6 @@ export function boardTeamOf(
         you,
         words: `${String(count)} ${count === 1 ? "waits" : "wait"} on ${you ? "you" : name}`,
         tone: you ? "warning" : "neutral",
-        waits: count,
       };
     const working = busyOf.get(userId);
     return {
@@ -137,7 +136,6 @@ export function boardTeamOf(
       you,
       words: working === undefined ? "free" : `${working.mate} on ${working.on}`,
       tone: "neutral",
-      waits: 0,
     };
   });
   for (const [projectId, mate] of facts.mates) {
