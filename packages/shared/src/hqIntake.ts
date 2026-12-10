@@ -542,6 +542,8 @@ export const nextOnItsMate = (task: Pick<HqAppTask, "state" | "startedAt">): boo
 /** The longest title and brief a person puts on the Board (`HqPutTaskRequest`). */
 export const BOARD_TITLE_MAX = 120;
 export const BOARD_BRIEF_MAX = 8_000;
+/** The longest item id a put names as where in its conversation it was put (`from.itemId`). */
+export const TASK_ITEM_MAX = 256;
 /** The maximum length of a task message (`HqTaskMessageRequest`). */
 export const BOARD_MESSAGE_MAX = 8_000;
 
@@ -558,6 +560,8 @@ export const HqPutTaskRequest = Schema.Struct({
     Schema.Struct({
       mateProjectId: TrimmedNonEmptyString,
       conversationId: TrimmedNonEmptyString,
+      /** The conversation's item it is put at, where its trace card stands; HQ keeps up to 256. */
+      itemId: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(TASK_ITEM_MAX))),
     }),
   ),
   /**

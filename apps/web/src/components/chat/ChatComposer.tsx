@@ -203,7 +203,12 @@ import { getTraitsSectionVisibility } from "./TraitsPicker";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterPrimaryActions";
 import { ComposerAttachFilesButton } from "./ComposerAttachFilesButton";
 import { ComposerModeChip } from "./ComposerModeChip";
-import { ANY_MATE_NORMAL, type ComposerMode, type ComposerTaskChoice } from "~/zerops/composerTask";
+import {
+  ANY_MATE_NORMAL,
+  putAtItem,
+  type ComposerMode,
+  type ComposerTaskChoice,
+} from "~/zerops/composerTask";
 import { type ComposerBoardTask, useManualTaskPut } from "~/zerops/useComposerTask";
 import { ComposerVaultAddButton, useComposerVaultKeys } from "../zerops/vault/ComposerVaultAdd";
 import { ComposerFullScreenToggle } from "./ComposerFullScreenToggle";
@@ -1291,7 +1296,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       title: taskTitle,
       draft,
       pictures: images,
-      from: { mateProjectId: boardTask.mateProjectId, conversationId: activeThreadId },
+      from: {
+        mateProjectId: boardTask.mateProjectId,
+        conversationId: activeThreadId,
+        ...putAtItem(promptHistoryMessages),
+      },
       choice: taskChoice,
     });
     if (put.kind === "blocked") {
@@ -1317,6 +1326,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerDraftTarget,
     composerImagesRef,
     leaveTaskMode,
+    promptHistoryMessages,
     promptRef,
     resetComposerTrigger,
     taskChoice,

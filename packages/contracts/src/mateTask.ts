@@ -91,6 +91,11 @@ export const ConversationSource = Schema.Struct({
   putBy: TrimmedNonEmptyString,
   mateProjectId: TrimmedNonEmptyString,
   conversationId: TrimmedNonEmptyString,
+  /**
+   * The conversation's item it was put at: its trace card stands after it. Null or absent where the
+   * put named none (an older Mate, an older HQ): the card stands at the conversation's end.
+   */
+  itemId: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString)),
   title: SourceTitle,
 });
 export type ConversationSource = typeof ConversationSource.Type;

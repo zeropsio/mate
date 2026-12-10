@@ -1369,6 +1369,11 @@ export function rowChapters(rows: ReadonlyArray<MessagesTimelineRow>): Array<Row
  * a command, a resume, the task handed to a crewmate, the crew's report, what woke the Mate
  * (`woke:` — background work no run owns is a line of its own, not an opener).
  */
+/** Something opened in the conversation: a task's heading, the person's words, or a run's start. */
+function opens(row: MessagesTimelineRow): boolean {
+  return headedTask(row) !== null || isPersonRow(row) || opensRun(row);
+}
+
 function opensRun(row: MessagesTimelineRow): boolean {
   return (
     (row.kind === "background" && row.id.startsWith("woke:")) ||
@@ -3098,23 +3103,30 @@ function placeCrewRuns(
 }
 
 /**
- * The tasks the person put from the conversation as written, each a card where it was put: before
- * the first thing that opened after it, never inside another card.
+ * The tasks the person put from the conversation as written, each a card where it was put: after
+ * the item it was put at, before the first thing that opened after that, never inside another
+ * card. One whose put named no item (an older Mate's) stands at the conversation's end, in the
+ * order HQ holds them; one whose item is in the turns not loaded yet stands there, not here. No
+ * clock places one: HQ's, the Mate's and the browser's disagree.
  */
 function placeBoardPuts(
   rows: MessagesTimelineRow[],
   cardRanges: Array<readonly [start: number, end: number]>,
   puts: ReadonlyArray<BoardPutHere>,
+  allLoaded: boolean,
 ): void {
   for (const put of puts) {
-    const putMs = Date.parse(put.createdAt);
-    const next = rows.findIndex(
-      (row) =>
-        (headedTask(row) !== null || isPersonRow(row) || opensRun(row)) &&
-        Date.parse(row.createdAt) > putMs,
-    );
+    const item =
+      put.itemId === null
+        ? -1
+        : rows.findIndex(
+            (row) =>
+              row.id === put.itemId || (row.kind === "message" && row.message.id === put.itemId),
+          );
+    if (put.itemId !== null && item < 0 && !allLoaded) continue;
+    const next = item < 0 ? -1 : rows.findIndex((row, index) => index > item && opens(row));
     let at = next < 0 ? rows.length : next;
-    while (at > 0 && rows[at - 1]?.kind === "seam") at -= 1;
+    while (at > item + 1 && rows[at - 1]?.kind === "seam") at -= 1;
     for (const [start, end] of cardRanges) if (start < at && at < end) at = end;
     rows.splice(at, 0, {
       kind: "board-put",
@@ -4657,7 +4669,7 @@ export function deriveMessagesTimelineRows(input: {
     emitTurn(turn);
   }
   placeCrewRuns(rows, cardRanges, input.crewRuns ?? []);
-  placeBoardPuts(rows, cardRanges, input.boardPuts ?? []);
+  placeBoardPuts(rows, cardRanges, input.boardPuts ?? [], (input.earlierFrom ?? null) === null);
 
   // The after-turn tray stands under the last answer while helpers work on.
   if (drawAfterWork) {

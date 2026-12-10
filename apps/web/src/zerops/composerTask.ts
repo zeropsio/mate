@@ -107,7 +107,14 @@ export function manualTaskPut(input: {
   readonly brief: string;
   /** How many characters the brief runs past what HQ keeps, its pictures counted. */
   readonly over: number;
-  readonly from?: { readonly mateProjectId: string; readonly conversationId: string } | undefined;
+  readonly from?:
+    | {
+        readonly mateProjectId: string;
+        readonly conversationId: string;
+        /** The conversation's last item when it was put: its trace card stands after it. */
+        readonly itemId?: string | undefined;
+      }
+    | undefined;
   readonly choice: ComposerTaskChoice;
 }):
   | { readonly kind: "ready"; readonly request: HqPutTaskRequest }
@@ -137,6 +144,7 @@ export function manualTaskPut(input: {
             from: {
               mateProjectId: input.from.mateProjectId,
               conversationId: input.from.conversationId,
+              ...(input.from.itemId === undefined ? {} : { itemId: input.from.itemId }),
             },
           }),
       ...(input.choice.forMate === null ? {} : { forMate: input.choice.forMate }),
@@ -145,10 +153,23 @@ export function manualTaskPut(input: {
   };
 }
 
+/**
+ * Where in its conversation a task is put: at the conversation's last item, the newest of its
+ * messages; none in a conversation with none yet.
+ */
+export function putAtItem(messages: ReadonlyArray<{ readonly id: string }>): {
+  readonly itemId?: string;
+} {
+  const last = messages.at(-1)?.id;
+  return last === undefined ? {} : { itemId: last };
+}
+
 /** A task put from this conversation by the person as written: its trace card's place. */
 export interface BoardPutHere {
   readonly taskId: string;
   readonly createdAt: string;
+  /** The item it was put at; `null` where its put named none. */
+  readonly itemId: string | null;
 }
 
 /** What a trace card needs of a Board task: its id, when it was put, and where it came from. */
@@ -160,6 +181,7 @@ interface PutTask {
         readonly kind: string;
         readonly mateProjectId?: string | undefined;
         readonly conversationId?: string | undefined;
+        readonly itemId?: string | null | undefined;
       }
     | null
     | undefined;
@@ -182,6 +204,10 @@ export function boardPutsHere(
         task.source.conversationId === here.conversationId &&
         !asked.has(task.id),
     )
-    .map((task) => ({ taskId: task.id, createdAt: task.createdAt }))
+    .map((task) => ({
+      taskId: task.id,
+      createdAt: task.createdAt,
+      itemId: task.source?.itemId ?? null,
+    }))
     .toSorted((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 }

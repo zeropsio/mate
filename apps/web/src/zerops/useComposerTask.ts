@@ -62,7 +62,13 @@ export interface ManualTaskDraft {
   readonly title: string;
   readonly draft: string;
   readonly pictures: DraftPictures;
-  readonly from?: { readonly mateProjectId: string; readonly conversationId: string } | undefined;
+  readonly from?:
+    | {
+        readonly mateProjectId: string;
+        readonly conversationId: string;
+        readonly itemId?: string | undefined;
+      }
+    | undefined;
   readonly choice: ComposerTaskChoice;
 }
 
@@ -123,7 +129,7 @@ export function useBoardPutsHere(
             { mateProjectId, conversationId },
             new Set(asked === "" ? [] : asked.split("\n")),
           )
-            .map((put) => `${put.taskId}\t${put.createdAt}`)
+            .map((put) => `${put.taskId}\t${put.createdAt}\t${put.itemId ?? ""}`)
             .join("\n"),
     [asked, conversationId, mateProjectId, tasks],
   );
@@ -132,8 +138,8 @@ export function useBoardPutsHere(
       key === ""
         ? NONE
         : key.split("\n").map((line) => {
-            const [taskId = "", createdAt = ""] = line.split("\t");
-            return { taskId, createdAt };
+            const [taskId = "", createdAt = "", itemId = ""] = line.split("\t");
+            return { taskId, createdAt, itemId: itemId === "" ? null : itemId };
           }),
     [key],
   );
