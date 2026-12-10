@@ -150,14 +150,14 @@ export function PersonaPicker({
         ) : (
           <MenuRadioItem
             data-persona-choice={choice.id}
+            detail={choice.detail}
             disabled={!canPick}
             key={choice.id}
             closeOnClick
             value={choice.id}
             variant="check"
           >
-            <span className="block truncate">{title}</span>
-            {choice.detail === undefined ? null : <Text variant="note">{choice.detail}</Text>}
+            {title}
           </MenuRadioItem>
         );
       })}
@@ -221,7 +221,7 @@ export function PersonaPicker({
       ) : (
         <Menu open={open} onOpenChange={onOpenChange}>
           <MenuTrigger render={trigger} />
-          <MenuPopup align="start" data-persona-picker="" side="top" width="md">
+          <MenuPopup align="start" data-persona-picker="" side="top" width="lg">
             <div className="grid gap-0.5 px-2 py-1.5">
               <Text variant="heading">Persona</Text>
               <Text variant="note">{description}</Text>

@@ -263,15 +263,23 @@ function MenuRadioItem({
   className,
   children,
   variant = "fill",
+  detail,
   ...props
 }: MenuPrimitive.RadioItem.Props & {
   variant?: MenuRadioItemVariant;
+  /**
+   * `check` only: what the choice does, under its name and wrapping whole; the name keeps one line
+   * and the check stands beside it.
+   */
+  detail?: React.ReactNode;
 }) {
+  const described = variant === "check" && detail !== undefined && detail !== null;
   return (
     <MenuPrimitive.RadioItem
       className={cn(
         "cursor-pointer outline-none data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-disabled:opacity-64 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         RADIO_ITEM_VARIANT[variant],
+        described && "items-start py-1.5",
         className,
       )}
       data-slot="menu-radio-item"
@@ -280,7 +288,9 @@ function MenuRadioItem({
     >
       {variant === "check" ? (
         <>
-          <MenuPrimitive.RadioItemIndicator className="col-start-1">
+          <MenuPrimitive.RadioItemIndicator
+            className={cn("col-start-1", described && "flex h-lh items-center")}
+          >
             <svg
               fill="none"
               height="24"
@@ -295,7 +305,14 @@ function MenuRadioItem({
               <path d="M5.252 12.7 10.2 18.63 18.748 5.37" />
             </svg>
           </MenuPrimitive.RadioItemIndicator>
-          <span className="col-start-2 min-w-0 truncate">{children}</span>
+          {described ? (
+            <span className="col-start-2 grid min-w-0 gap-0.5">
+              <span className="truncate">{children}</span>
+              <span className="text-caption text-muted-foreground">{detail}</span>
+            </span>
+          ) : (
+            <span className="col-start-2 min-w-0 truncate">{children}</span>
+          )}
         </>
       ) : (
         <span className={variant === "segment" ? undefined : "min-w-0 flex-1"}>{children}</span>

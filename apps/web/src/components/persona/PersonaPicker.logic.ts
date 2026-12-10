@@ -41,14 +41,14 @@ interface PersonaChoiceGroup {
   readonly total?: number;
 }
 
-const NONE = { id: "none", persona: null } satisfies PersonaChoice;
 const ACTIVE = "in-use";
 const WRITTEN = "written";
 const MENU_ORG_LIMIT = 5;
 
 /**
  * The saved persona supplies the checked row, including when its template can no longer be read.
- * The Mate's written persona stands as its own row while another persona is in use.
+ * The Mate's written persona stands as its own row while another persona is in use. Each template
+ * says what it does under its name, and No persona what having none means.
  */
 export function personaChoices(
   mate: string,
@@ -58,14 +58,16 @@ export function personaChoices(
 ) {
   const groups = personaTemplateGroups(PREMADE_PERSONA_TEMPLATES, org, persona?.template);
   const templateInUse = groups.flatMap((group) => group.rows).find((row) => row.current !== null);
-  const active = persona === null ? NONE : { id: templateInUse?.key ?? ACTIVE, persona };
+  const none: PersonaChoice = { id: "none", persona: null, detail: PERSONA_WORDS.noneLine(mate) };
+  const active = persona === null ? none : { id: templateInUse?.key ?? ACTIVE, persona };
   const [withYou, onWork, organization] = groups;
   const toChoices = (group: (typeof groups)[number]) =>
-    group.rows.map((row): PersonaChoice =>
-      row.key === active.id
-        ? active
-        : { id: row.key, persona: personaFromTemplate(row.source, row.template) },
-    );
+    group.rows.map((row): PersonaChoice => {
+      const said = row.template.description === "" ? {} : { detail: row.template.description };
+      return row.key === active.id
+        ? { ...active, ...said }
+        : { id: row.key, persona: personaFromTemplate(row.source, row.template), ...said };
+    });
   const orgChoices = toChoices(organization);
   if (persona?.template?.source === "org" && templateInUse === undefined) {
     orgChoices.push({
@@ -83,7 +85,7 @@ export function personaChoices(
     if (b.id === active.id) return 1;
     return (a.persona?.name ?? NO_PERSONA).localeCompare(b.persona?.name ?? NO_PERSONA);
   });
-  const list: PersonaChoiceGroup[] = [{ id: "none", title: "", choices: [NONE] }];
+  const list: PersonaChoiceGroup[] = [{ id: "none", title: "", choices: [none] }];
   const own =
     persona !== null && persona.template === undefined
       ? active
@@ -97,7 +99,7 @@ export function personaChoices(
   if (orgChoices.length > 0 || (orgNote !== null && orgNote.kind !== "empty")) {
     list.push({
       id: "org",
-      title: PERSONA_WORDS.orgTemplates(org.orgName),
+      title: organization.title,
       choices: orgChoices.slice(0, MENU_ORG_LIMIT),
       note: orgNote,
       ...(orgChoices.length > MENU_ORG_LIMIT ? { total: organization.rows.length } : {}),

@@ -79,6 +79,8 @@ export const PERSONA_WORDS = {
   orgTemplates: (org: string | null) =>
     org === null ? "Your organization's templates" : `${org}'s templates`,
   writtenFor: (mate: MateName) => `Written for ${mateIn(mate)}`,
+  /** What no persona means: the line under "No persona". */
+  noneLine: (mate: MateName) => `${mateLeads(mate)} answers as its agent does`,
   noTemplates: "No templates yet",
   orgStale: (failure: string) => `This list may be out of date: ${failure}`,
   orgFailed: (org: string | null, cause: string) =>
@@ -230,7 +232,7 @@ export function personaSheet({
   const none: PersonaRow = {
     key: NONE,
     name: NO_PERSONA,
-    description: `${mateLeads(mate)} answers as its agent does`,
+    description: PERSONA_WORDS.noneLine(mate),
     persona: null,
   };
   const own: PersonaRow | null =

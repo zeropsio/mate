@@ -65,3 +65,26 @@ it("CS27: The composer list keeps the Mate's written persona as its own row whil
   expect(personaChoices("Amos", own, null, org).requiresConfirmation).toBe(true);
   expect(personaChoices("Amos", own, undefined, org).requiresConfirmation).toBe(true);
 });
+
+// witness: apps/web/src/components/persona/PersonaPicker.logic.ts | const said = row.template.description === "" ? {} : { detail: row.template.description }; → const said = {};
+it("CS+1: Every persona in the composer list says what it does under its name, the one in use too, and No persona says what having none means; breaks: a person picks Direct or Reviewer from bare names, not knowing what either does", () => {
+  const teacher = {
+    name: "Teacher",
+    instructions: "Explain why.",
+    template: { source: "premade", id: "teacher", revision: 1 },
+  } satisfies MatePersona;
+  const list = personaChoices("Amos", teacher, null, {
+    state: "ready",
+    orgName: "KRLS",
+    templates: [],
+    failure: null,
+    mayWrite: false,
+  });
+  const choices = list.groups.flatMap((group) => group.choices);
+  const detailOf = (name: string | null) =>
+    choices.find((choice) => (choice.persona?.name ?? null) === name)?.detail;
+
+  expect(detailOf(null)).toBe("Amos answers as its agent does");
+  expect(detailOf("Teacher")).toBe("Builds with you and explains why, so you learn as you go.");
+  expect(choices.every((choice) => choice.detail !== undefined)).toBe(true);
+});
