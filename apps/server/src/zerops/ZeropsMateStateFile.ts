@@ -45,7 +45,7 @@ export type MateLinkEnd =
   | "no_key";
 
 export interface MateStateFile {
-  /** HQ opened the link (its `welcome`, or a `state`). */
+  /** HQ opened the link (its `welcome`). */
   readonly linked: Effect.Effect<void>;
   readonly notLinked: (reason: MateLinkEnd) => Effect.Effect<void>;
   /** HQ delivered the Preview build `id`; whether the file now names it. */

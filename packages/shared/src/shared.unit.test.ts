@@ -235,19 +235,19 @@ it("SH1: A link frame from a newer HQ or Mate is read by the keys this build kno
     kind: "message",
     message: { type: "overview", full: true, overview },
   });
-  // A newer HQ's state of the Mate, read the same way down the link.
-  const state = decodeDown(
+  // A newer HQ's welcome, read the same way down the link.
+  const welcome = decodeDown(
     JSON.stringify({
-      type: "state",
-      mate: { ...mate, releases: [] },
+      type: "welcome",
       admission: "admission",
+      pingIntervalMs: 30_000,
       laterExtra: 1,
     }),
   );
-  expect(state._tag === "Success" ? state.value : state._tag).toEqual({
-    type: "state",
-    mate,
+  expect(welcome._tag === "Success" ? welcome.value : welcome._tag).toEqual({
+    type: "welcome",
     admission: "admission",
+    pingIntervalMs: 30_000,
   });
 
   // A frame of a type this build does not know is passed by, the link kept.
@@ -270,7 +270,7 @@ it("SH1: A link frame from a newer HQ or Mate is read by the keys this build kno
     expect(readLinkUp(frame), frame.slice(0, 60)).toEqual({ kind: "invalid" });
   }
   const broken = decodeDown(
-    JSON.stringify({ type: "state", mate: { ...mate, changes: [{ repo: "appdev" }] } }),
+    JSON.stringify({ type: "welcome", admission: "admission", pingIntervalMs: 0 }),
   );
   expect(broken._tag).toBe("Failure");
 });
