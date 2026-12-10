@@ -1039,6 +1039,9 @@ export const makeZeropsHqLink = (
       const onceStated = (heard: Effect.Effect<void>) =>
         Effect.asVoid(Effect.forkChild(afterState(heard)));
       const taskFrames = yield* Semaphore.make(1);
+      // Observe credentials are written in their own lane, in socket order: each one's
+      // acknowledgement waits on its own file, while a ticket and the frames after it do not.
+      const observeFrames = yield* Semaphore.make(1);
       // Join this lane in socket order, even while waiting for HQ's welcome. Pictures or
       // receipts can wait here while the link keeps handling its welcome, pings and other frames.
       const taskFrame = (heard: Effect.Effect<void>) =>
@@ -1140,6 +1143,9 @@ export const makeZeropsHqLink = (
             return (options.observeCredential?.(frame.credential) ?? Effect.succeed(false)).pipe(
               Effect.tap((ok) => (ok ? heldAt("observe-credential", frame.version) : Effect.void)),
               Effect.flatMap((ok) => send({ type: "observe-credential-ack", id: frame.id, ok })),
+              observeFrames.withPermit,
+              Effect.forkChild({ startImmediately: true }),
+              Effect.asVoid,
             );
           case "provider-keys":
             return (options.automation?.keysHeard(frame.keys, frame.model) ?? Effect.void).pipe(

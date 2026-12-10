@@ -230,6 +230,7 @@ const rig = (
     readonly mateRecord?: Parameters<typeof makeZeropsHqLink>[0]["mateRecord"];
     readonly usage?: UsageLink;
     readonly end?: Parameters<typeof makeZeropsHqLink>[0]["end"];
+    readonly ticket?: Parameters<typeof makeZeropsHqLink>[0]["ticket"];
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -309,6 +310,7 @@ const rig = (
       ...(options.mateRecord === undefined ? {} : { mateRecord: options.mateRecord }),
       ...(options.usage === undefined ? {} : { usage: options.usage }),
       ...(options.end === undefined ? {} : { end: options.end }),
+      ...(options.ticket === undefined ? {} : { ticket: options.ticket }),
       reconnectDelaysMs: options.reconnectDelaysMs ?? [20],
       ...(options.everyMs === undefined ? {} : { overviewEveryMs: options.everyMs }),
     });
@@ -1189,6 +1191,54 @@ it.effect(
         }),
       );
     }),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts |               Effect.forkChild({ startImmediately: true }), →               Effect.tap(() => Effect.void),
+it.effect(
+  "HL46: A ticket HQ sends after an Observe credential is acknowledged while that credential is still being written, and the credential's own acknowledgement still waits for its write; breaks: a new Mate's first ticket waits on the credential's file write while its owner watches it come up",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const written = yield* Deferred.make<void>();
+        const { sockets } = yield* rig({
+          observeCredential: () => Deferred.await(written).pipe(Effect.as(true)),
+          ticket: () => Effect.succeed(Effect.succeed("open" as const)),
+        });
+        const socket = yield* linked(sockets, 0);
+        socket.hear({
+          type: "observe-credential",
+          id: "o-1",
+          credential: "zobs.value",
+          version: 1,
+        });
+        socket.hear({
+          type: "ticket",
+          ticket: "t-1",
+          userId: "jan",
+          sessionId: "s-1",
+          expiresIn: 60,
+          grantSeconds: 900,
+        });
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(
+          socket.sent.filter(
+            (message) => message.type === "ticket-ack" || message.type === "observe-credential-ack",
+          ),
+          [{ type: "ticket-ack", ticket: "t-1" }],
+        );
+        yield* Deferred.succeed(written, undefined);
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(
+          socket.sent.filter(
+            (message) => message.type === "ticket-ack" || message.type === "observe-credential-ack",
+          ),
+          [
+            { type: "ticket-ack", ticket: "t-1" },
+            { type: "observe-credential-ack", id: "o-1", ok: true },
+          ],
+        );
+      }),
+    ),
 );
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | yield* keyStore.changedSince(mark); → yield* Effect.sleep(Duration.minutes(15));
