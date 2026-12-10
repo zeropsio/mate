@@ -213,3 +213,31 @@ it("ZV321: Accepting, merging and waiting give blue for an unseen reply and othe
     expect([mateDot(line, true), mateDot(line, false)]).toEqual(["unread", undefined]);
   }
 });
+
+// witness: packages/client-runtime/src/zerops/mateLine.ts | rowStop: stop === WORK_PHASE.making || stop === WORK_PHASE.checked ? stop : null, → rowStop: stop,
+it("ZV595: A Mate's menu row marks its selected Work only In progress or In review, the stops its app bar counts; breaks: the row wears a green merged glyph and #16 for a change that is long in main", () => {
+  const rowStopOf = (state: string) =>
+    currentWorkLine(
+      {
+        work: {
+          key: "c:shop:7",
+          state,
+          standing: { draft: null, change: null },
+          title: workTitle,
+          liveTag: null,
+          busy: [],
+          failed: [],
+        },
+      },
+      [],
+      {},
+    )?.rowStop;
+  expect(["notStarted", "making", "checked", "merged", "live", "ended"].map(rowStopOf)).toEqual([
+    null,
+    1,
+    2,
+    null,
+    null,
+    null,
+  ]);
+});

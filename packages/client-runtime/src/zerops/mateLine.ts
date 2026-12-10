@@ -9,6 +9,12 @@ export type MateLineStanding = Pick<WorkStep, "word" | "tone"> & {
   readonly repo?: string;
   readonly number?: number;
   readonly stop?: WorkStop | null | undefined;
+  /**
+   * The stop its Mate's menu row marks: In progress and In review only, the stops its app bar
+   * counts. A Work merged, live or not yet started is no mark on the row; a failed one keeps its
+   * dot (`mateDot`).
+   */
+  readonly rowStop?: WorkStop | null;
   readonly asks: boolean;
   /** It failed, as its Mate's mark says (`mateWorkMarks`); before that is read, as its step does. */
   readonly failed: boolean;
@@ -56,9 +62,11 @@ export function currentWorkLine(
     mate: projectId,
   } satisfies WorkStepRow;
   const { state, word, tone, cell } = workStep(row, reader);
+  const stop = state === undefined || state === "unknown" ? null : WORK_PHASE[state];
   return {
     ...link,
-    stop: state === undefined || state === "unknown" ? null : WORK_PHASE[state],
+    stop,
+    rowStop: stop === WORK_PHASE.making || stop === WORK_PHASE.checked ? stop : null,
     title,
     word,
     tone,

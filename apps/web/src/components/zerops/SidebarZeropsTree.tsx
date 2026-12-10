@@ -97,11 +97,7 @@ import type { SidebarMateActions } from "./mateActions/useSidebarMateActions";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { stopInk, StopGlyph } from "../ui/stops";
-import {
-  showsWorkNumber,
-  WORK_PHASE_WORDS,
-  WORK_CARD_WORDS,
-} from "@t3tools/client-runtime/zerops/phaseWords";
+import { WORK_PHASE_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateAutomatedMark } from "./MateAutomatedMark";
@@ -2733,7 +2729,7 @@ function MateRowView<T extends RosterCandidate>({
     change,
   });
   const { automated } = useMateRow(candidate.project.id);
-  const workStop = change?.stop ?? null;
+  const workStop = change?.rowStop ?? null;
   const workTone = change?.tone === "failed" ? "failed" : "own";
   const warmIntent = useWarmIntent(activity?.threadKey);
   const mayOpen = !deleting && !outsideHq && !noAccess;
@@ -2967,7 +2963,7 @@ function MateRowView<T extends RosterCandidate>({
                   tone={workTone}
                   waits={workWaits}
                 />
-                {change?.number === undefined || !showsWorkNumber(workStop) ? null : (
+                {change?.number === undefined ? null : (
                   <span className={cn("text-caption tabular-nums", stopInk(workStop, workTone))}>
                     {WORK_CARD_WORDS.number(change.number)}
                   </span>
