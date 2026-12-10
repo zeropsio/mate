@@ -1,4 +1,4 @@
-next: PJ368
+next: PJ369
 
 - PJ359 — A Put it live that runs names its maker as the one releasing to everyone who sees the project, and one stopped or ended at its review names nobody; breaks: the release sheet says a role releases while a named person puts the project live, or still names them after it stopped
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
@@ -328,3 +328,4 @@ next: PJ368
 - PJ365 — A Mate in progress's empty heading names is free only while it is signed in; one waiting for its sign-in is said to need it; breaks: the Board says a Mate is free while it can take nothing until someone signs it in
 - PJ366 — A Backlog whose top task is named for one Mate says that Mate takes it next, the automated Mates only where the top task is any Mate's; breaks: the Backlog says Auto takes the top one next while its top task waits for p2-git alone
 - PJ367 — Dev's work says its Drafts are unread until HQ lists them, so a page waits for them rather than growing by each Draft when it lands; breaks: the Overview draws Dev's row without its Drafts and pushes every block below it down when they arrive
+- PJ368 — Places waits for what Production's release brought before it draws Production's row, so the row does not grow by its titles when they land; breaks: Production's card grows by a line of titles a moment after Places opens and pushes every place below it down

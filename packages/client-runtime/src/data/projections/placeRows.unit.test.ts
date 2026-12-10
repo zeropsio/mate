@@ -100,6 +100,13 @@ it("PJ310: A live Production's row says its release, what that release brought a
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | !facts.told || facts.broughtUnread === true → !facts.told
+it("PJ368: Places waits for what Production's release brought before it draws Production's row, so the row does not grow by its titles when they land; breaks: Production's card grows by a line of titles a moment after Places opens and pushes every place below it down", () => {
+  const served = facts({ production: { kind: "place", place: place({ served: "v0.1.0" }) } });
+  expect(placeRowsOf({ ...served, broughtUnread: true }).read).toBe("reading");
+  expect(placeRowsOf(served).read).toBe("known");
+});
+
 // witness: packages/client-runtime/src/data/projections/place/placeRows.ts | failed: rows.some(({ state }) => state?.tone === "danger") → failed: rows.some(({ state }) => state?.tone === "warning")
 it("PJ311: A failed release puts HQ's words for it in the row's cause, in danger, and the card that holds the rows is failed; breaks: a failed Production reads calm or its card stays calm", () => {
   const read = placeRowsOf(

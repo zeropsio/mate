@@ -36,10 +36,11 @@ import { ZeropsAgentAuthCard, type AgentSettingsActions } from "./ZeropsAgentAut
 import { recordedAgentRows } from "./ZeropsAgentAuthCard.logic";
 
 /**
- * Rows a Mate's Agents card holds while it is read: the agents a Mate offers (Claude Code, Codex,
- * Antigravity, Grok, Cursor) and OpenCode's keys, as a reader's card lists them.
+ * Rows a Mate's Agents card holds while it is read. A reader who may sign it in gets the usual agent,
+ * "Sign in another agent" and OpenCode's keys; any other reader gets each agent (Claude Code, Codex,
+ * Antigravity, Grok, Cursor) and OpenCode.
  */
-const ARRIVING_ROWS = 6;
+const ARRIVING_ROWS = { writable: 3, reading: 6 } as const;
 
 const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
 const EMPTY = Atom.make(() => undefined);
@@ -197,12 +198,15 @@ export function ZeropsAgentSettings({
           unknown !== null &&
           (auth?.state === "reading" || arriving ? (
             <div role="status" aria-label={unknown.text}>
-              {Array.from({ length: ARRIVING_ROWS }, (_, index) => (
-                <div aria-hidden="true" className="flex h-14 items-center gap-3 px-3" key={index}>
-                  <Skeleton className="size-8" />
-                  <Skeleton className="h-4 w-24" />
-                </div>
-              ))}
+              {Array.from(
+                { length: ARRIVING_ROWS[writable ? "writable" : "reading"] },
+                (_, index) => (
+                  <div aria-hidden="true" className="flex h-14 items-center gap-3 px-3" key={index}>
+                    <Skeleton className="size-8" />
+                    <Skeleton className="h-4 w-24" />
+                  </div>
+                ),
+              )}
             </div>
           ) : (
             <Text className="px-3 py-2" render={<p />} variant="description">

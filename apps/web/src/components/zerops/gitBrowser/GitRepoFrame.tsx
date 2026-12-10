@@ -25,6 +25,8 @@ import { PageHeader } from "~/components/ui/page-header";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Card } from "~/components/ui/card";
 import { Fact, Facts } from "~/components/ui/facts";
+import { Loading } from "~/components/ui/loading";
+import { Skeleton } from "~/components/ui/skeleton";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { SectionHeader } from "~/components/ui/section";
 import { Tab, TabLabel, TabPress, TabStrip, useTabFolded } from "~/components/ui/tab-strip";
@@ -55,9 +57,12 @@ const mirrorLine = (mirror: NonNullable<GitHomeAbout["mirror"]>) =>
 export function GitRepoFacts({
   about,
   storage,
+  reading = false,
 }: {
   readonly about: GitHomeAbout | null;
   readonly storage: ReactNode;
+  /** While the repository's home is read its facts keep their place, so the storage under them stays put. */
+  readonly reading?: boolean;
 }) {
   const where =
     about?.remote === null
@@ -69,7 +74,22 @@ export function GitRepoFacts({
     <Card size="md" variant="sheet">
       <div className="flex min-w-0 flex-col gap-4">
         <SectionHeader level={3} size="panel" title="About" />
-        {about === null ? null : (
+        {about === null ? (
+          reading ? (
+            <Loading label="Reading the repository" shape="rows">
+              <div className="grid gap-4">
+                <Skeleton className="my-0.5 h-3 w-28" still surface="card" />
+                <Facts>
+                  {["Updated", "Branches", "Tags"].map((label) => (
+                    <Fact key={label} label={label}>
+                      <Skeleton className="h-4 w-10" still surface="card" />
+                    </Fact>
+                  ))}
+                </Facts>
+              </div>
+            </Loading>
+          ) : null
+        ) : (
           <>
             <Text variant="note">
               {about.remote !== null && about.mirror?.syncedAt ? (
@@ -373,6 +393,7 @@ export function GitRepoFrame({
                 about={
                   <GitRepoFacts
                     about={about}
+                    reading={home.state === "unread"}
                     storage={
                       <GitStorageFigure limit={limit} storage={about?.storage} view={storage} />
                     }

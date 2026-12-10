@@ -182,6 +182,8 @@ export interface PlaceRowFacts {
 export interface PlaceRowsFacts {
   /** HQ told the application's places (`projectPlaces`). */
   readonly told: boolean;
+  /** Production serves a release whose Work is not read yet, so what it brought is unknown. */
+  readonly broughtUnread?: true;
   /** Production as the application's flow says it. */
   readonly production:
     | { readonly kind: "place"; readonly place: PlaceRowFacts }
@@ -340,7 +342,9 @@ function emptyRow(id: string, kind: PlaceRowRead["kind"]): PlaceRowRead {
  * with Add a Stage), then Dev. Each action is offered only where HQ offers it.
  */
 export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
-  if (!facts.told) return { read: "reading", rows: [], failed: false };
+  // Production's line waits for what its release brought, so the row does not grow when it lands.
+  if (!facts.told || facts.broughtUnread === true)
+    return { read: "reading", rows: [], failed: false };
   // An action HQ does not offer is not drawn; one asked already is drawn as asked.
   const putLive: PlaceRowAction | undefined = facts.offers.putLive
     ? { kind: "putLive", label: PLACE_ROW_WORDS.putLive, offered: true }
@@ -506,6 +510,12 @@ export function placeRowsOfApplication(
   const production = flow.production;
   return placeRowsOf({
     told: projectPlacesOf(read, app).read === "answered",
+    ...("stop" in production &&
+    production.stop.served !== undefined &&
+    work.answer === undefined &&
+    !work.unavailable
+      ? { broughtUnread: true as const }
+      : {}),
     production:
       "stop" in production
         ? { kind: "place", place: factsOf(production.stop, true) }
