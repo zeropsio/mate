@@ -57,7 +57,7 @@ it("PJ44: An application record read under another record's key is not known", (
     ),
     deliver([
       row("releases", { kind: "releases", value: [] }),
-      row("changes", { kind: "changes", value: [], unread: 0 }),
+      row("changes", { kind: "changes", value: [] }),
       row("recipe:production", { kind: "recipe", value: { state: "absent" } }),
     ]),
     { kind: "hq-ready", scopes: [{ scope: SCOPE, generation: 1 }] },
@@ -74,23 +74,4 @@ it("PJ44: An application record read under another record's key is not known", (
   expect(hqAppDetail.derive(readsOfState(crossed), { orgId: ORG, appId: "shop" }).releases).toBe(
     undefined,
   );
-});
-
-// witness: packages/client-runtime/src/data/projections/hqAppDetail.ts | message: denied ? APP_DENIED_WORDS : message, → message,
-it('PJ362: An application HQ refuses to the reader reads as denied in words, never HQ\'s reason code; breaks: a Board the reader may not open shows "no-access" in red and nothing else', () => {
-  const read = apply(emptyAccount, [
-    stream(linkKeys.hq(ORG), { kind: "demand", demanded: true }),
-    stream(linkKeys.hq(ORG), { kind: "handshake" }),
-    stream(linkKeys.hq(ORG), { kind: "baseline-committed" }),
-    stream(SCOPE, { kind: "demand", demanded: true }),
-    stream(SCOPE, { kind: "attempt" }),
-    stream(SCOPE, {
-      kind: "fault",
-      fault: { outcome: "definitive-refusal", message: "no-access", code: "forbidden" },
-      jitter: 0,
-    }),
-  ]);
-  const failure = hqAppDetail.derive(readsOfState(read), { orgId: ORG, appId: "shop" }).failure;
-  expect(failure?.kind).toBe("denied");
-  expect(failure?.message).not.toBe("no-access");
 });

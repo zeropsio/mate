@@ -288,11 +288,6 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       inFlight !== undefined
         ? {
             inFlight,
-            ...(rollout?.tag === inFlight &&
-            rollout?.steps !== undefined &&
-            rollout.steps.length > 0
-              ? { steps: rollout.steps }
-              : {}),
             rollsBackTo: flow.releases.find(({ tag }) => tag === inFlight)?.rollbackOf,
             requestedBy:
               requester == null

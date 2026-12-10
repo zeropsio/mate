@@ -677,11 +677,27 @@ async function numberLanding(root: string, sha: string): Promise<string> {
   await gitOk(["add", "--", ...result.files], "git add of the numbered sentences failed", root);
   const message = await gitOk(["log", "-1", "--format=%B", sha], "git log of HEAD failed", root);
   await gitOk(
-    ["commit", "-q", "--amend", "-m", message, "-m", `Numbered on landing:\n${lines.join("\n")}`],
+    ["commit", "-q", "--amend", "-m", numberedMessage(message, lines)],
     "git commit of the numbered sentences failed",
     root,
   );
   return gitOk(["rev-parse", "HEAD"], "HEAD unavailable", root);
+}
+
+/**
+ * A landed commit's message with its numbering paragraph: before the message's closing trailer
+ * block (each line a `Key: value`), which git reads as trailers only while it is the last
+ * paragraph (Ratchet-grows, Drops-test-file), else at the end.
+ */
+export function numberedMessage(message: string, lines: ReadonlyArray<string>): string {
+  const numbering = `Numbered on landing:\n${lines.join("\n")}`;
+  const paragraphs = message.trim().split(/\n\s*\n/u);
+  const last = paragraphs.at(-1) ?? "";
+  const trailers =
+    paragraphs.length > 1 && last.split("\n").every((line) => /^[A-Za-z][\w-]*: \S/u.test(line));
+  return trailers
+    ? [...paragraphs.slice(0, -1), numbering, last].join("\n\n")
+    : [...paragraphs, numbering].join("\n\n");
 }
 
 const usage = "usage: node scripts/land.ts";

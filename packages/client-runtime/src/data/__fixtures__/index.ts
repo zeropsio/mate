@@ -32,4 +32,3 @@ export {
 export { membershipInputs } from "./membership.ts";
 export { taskAnswerInputs } from "./operations.ts";
 export { hqFixtureWire } from "./hqWire.ts";
-export { acceptAllHeadings, blockedBoard, blockedHeadings, freeHeadings } from "./boardBlockers.ts";

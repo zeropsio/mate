@@ -269,9 +269,8 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
 
   return (
     <>
-      {/* Sent as a task the Mate writes (the composer's Task: Moss writes it, or `/board`): said
-          over the bubble, on its side, so it never reads as an ordinary message the Mate is about
-          to work on. */}
+      {/* Sent to be put on the Board: said over the bubble, on its side, so it never reads as an
+          ordinary message the Mate is about to work on. */}
       {row.message.forBoard === true ? (
         <Text
           className="flex items-center justify-end gap-1.5 pb-1.5"
@@ -280,7 +279,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
           variant="voice"
         >
           <SquareKanbanIcon aria-hidden="true" className="size-3.5" />
-          {`Task · ${ctx.speaker.name} writes it`}
+          For the Board
         </Text>
       ) : null}
       {/* The time and actions sit beside the bubble's foot rather than under it:

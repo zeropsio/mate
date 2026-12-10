@@ -195,10 +195,7 @@ it("MN293: An ask a Mate made in a turn (where its code lives, connecting a repo
         ],
       },
     ],
-    [
-      "board-request",
-      { boardAsks: [{ requestId: "board", turnId, createdAt: at, taskId: null, put: [] }] },
-    ],
+    ["board-request", { boardAsks: [{ requestId: "board", turnId, createdAt: at, taskId: null }] }],
   ];
   const stands = (kind: string, asks: Asks, answered: boolean) => {
     const rows = deriveMessagesTimelineRows({

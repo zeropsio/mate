@@ -198,7 +198,8 @@ import { useZeropsMate, useZeropsMateDirectory } from "../zerops/useZeropsMates"
 import { mateMentionNotes, useMentionableMates } from "../zerops/mateMentions";
 import { mirrorAskPlaces, mirrorAskPlacesKey } from "./zerops/mirror/mirrorAsk.logic";
 import { boardAskPlaces, boardAskPlacesKey } from "./zerops/board/boardAsk.logic";
-import { useComposerBoardTask } from "~/zerops/useComposerTask";
+import { useBoardOffers } from "../zerops/useBoardTasks";
+import { useMateRow } from "~/zerops/useMateRow";
 import { MirrorAskWatch } from "./zerops/mirror/MirrorAskWatch";
 import { originAskPlaces, originAskPlacesKey } from "./zerops/origin/originAsk.logic";
 import { MateFaceAsMark } from "./zerops/primitives";
@@ -2055,9 +2056,10 @@ function ConversationView(props: ChatViewProps) {
     ownMate.kind === "mate" && !ownMateAutomated && (activeThreadShell?.crew ?? null) === null
       ? ownMate.mate.projectId
       : undefined;
-  // The composer's task entry: where the rule lets the person put from this Mate (never a
-  // Reader), with who may take the task.
-  const boardTask = useComposerBoardTask(boardMateProjectId);
+  const boardApp = useMateRow(boardMateProjectId).application;
+  const boardPutFrom = useBoardOffers(boardApp?.id ?? null)?.putFrom;
+  const boardOffered =
+    boardMateProjectId !== undefined && boardPutFrom?.includes(boardMateProjectId) === true;
   const mentionableMates = useMentionableMates(
     ownMate.kind === "mate" ? ownMate.mate.projectId : undefined,
     (activeThreadShell?.crew ?? null) === null,
@@ -6443,7 +6445,7 @@ function ConversationView(props: ChatViewProps) {
                                   : undefined
                               }
                               onMcpCommand={openConversationTools}
-                              boardTask={boardTask}
+                              boardOffered={boardOffered}
                               externalDrawerAttached={externalComposerDrawerAttached}
                               environmentUnavailable={activeEnvironmentUnavailable}
                               activePendingApproval={activePendingApproval}

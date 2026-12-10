@@ -22,6 +22,57 @@ export const githubRatchetRevision = (event: typeof GitHubEvent.Type, base: stri
 };
 
 /**
+ * The ledgers a commit lets grow: each `Ratchet-grows: <ledger> - <reason>` trailer value names one
+ * ledger path and why (only for a revert Karel decided, AGENTS.md). A value without a reason allows
+ * nothing.
+ */
+export const ratchetGrowsOf = (trailerValues: ReadonlyArray<string>): ReadonlyArray<string> =>
+  trailerValues.flatMap((value) => {
+    const match = /^(\S+) - \S/u.exec(value.trim());
+    return match === null ? [] : [match[1]!];
+  });
+
+/**
+ * Where each grown ledger's baseline stands: the newest commit in `revision..head` whose
+ * `Ratchet-grows` trailer names it, so that commit's ledger is the baseline and only growth past
+ * it is refused. A ledger no commit names is absent: it compares with `revision`.
+ */
+export function ratchetGrowth(
+  root: string,
+  revision: string,
+  head: string,
+): ReadonlyMap<string, string> {
+  const log = NodeChildProcess.execFileSync(
+    "git",
+    [
+      "log",
+      "--format=%H%x00%(trailers:key=Ratchet-grows,valueonly,separator=%x01)%x02",
+      `${revision}..${head}`,
+    ],
+    { cwd: root, encoding: "utf8" },
+  );
+  // The trailer allows only its own commit's growth: one whose parent already holds a grown ledger
+  // allows nothing, so an earlier commit's growth is never bought by a later trailer.
+  const sameBlob = (left: string, right: string): boolean => {
+    const blob = (object: string) =>
+      NodeChildProcess.spawnSync("git", ["rev-parse", "--verify", "-q", object], {
+        cwd: root,
+        encoding: "utf8",
+      }).stdout.trim();
+    return blob(left) === blob(right);
+  };
+  const grown = new Map<string, string>();
+  for (const record of log.split("\u0002")) {
+    const [commit, values] = record.trim().split("\u0000");
+    if (commit === undefined || commit === "" || values === undefined) continue;
+    for (const ledger of ratchetGrowsOf(values.split("\u0001")))
+      if (!grown.has(ledger) && sameBlob(`${commit}^:${ledger}`, `${revision}:${ledger}`))
+        grown.set(ledger, commit);
+  }
+  return grown;
+}
+
+/**
  * The commit a ratchet's committed baseline is compared with: the merge base of `base` and HEAD,
  * or, in a GitHub run, of the run's own comparison, fetched first when the checkout lacks it.
  */

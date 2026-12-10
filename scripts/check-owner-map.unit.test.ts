@@ -15,6 +15,7 @@ import {
   makeResolver,
   prunedBaseline,
 } from "./check-owner-map.ts";
+import { ratchetGrowsOf } from "./lib/github-ratchet.ts";
 
 const place = "apps/web/src/place.ts";
 const project = "packages/client-runtime/src/project.ts";
@@ -390,4 +391,15 @@ export const projectRepositories: Projection<ProjectKey, number> = { name: "r", 
       new Map([[door, `${answers}\nexport function shownOf(repos: string[]) { return repos; }`]]),
     ),
   ).toHaveLength(1);
+});
+
+// witness: scripts/lib/github-ratchet.ts | const match = /^(\S+) - \S/u.exec(value.trim()); → const match = /^(\S+)/u.exec(value.trim());
+it("GA62: A Ratchet-grows trailer lets grow only the ledger it names, and only with a reason; breaks: a bare trailer or a misspelt one lets any ledger grow unexplained", () => {
+  expect(
+    ratchetGrowsOf([
+      "oxlint-plugin-t3code/exceptions/raw-reads.json - Karel 12-10: the old Board restored",
+      "scripts/owner-map-baseline.json",
+      "scripts/owner-map-baseline.json -",
+    ]),
+  ).toEqual(["oxlint-plugin-t3code/exceptions/raw-reads.json"]);
 });

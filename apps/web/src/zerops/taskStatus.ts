@@ -5,18 +5,17 @@
  * the task worked (`workedWords`, never the wall time since it came), and for one that ended,
  * when it ended (`endedWords`).
  */
-import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
+import type { ReleaseStanding } from "@t3tools/client-runtime/data";
+import { knownWorkState, type WorkState } from "@t3tools/client-runtime/zerops";
+import {
+  taskWorkStep,
+  taskWorkWord,
+  type TaskStatus,
+} from "@t3tools/client-runtime/zerops/work/taskWork";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { workReference } from "@t3tools/shared/hqWork";
-import { formatUsd } from "@t3tools/shared/usageFormat";
-
-import { knownWorkState, pullRequestName, type WorkState } from "../phaseWords.ts";
-import { taskWorkStep, taskWorkWord, type TaskStatus } from "./taskWork.ts";
 
 export type { TaskStatus };
-
-/** Where a merged task's change stands in production, as HQ's Work says it (`taskReleaseStanding`). */
-export type ReleaseStanding = "live" | "waiting" | "final" | "merged";
 
 /**
  * The change that is a task's work, as HQ's verdict names it (`work.key`): its open change, else
@@ -103,64 +102,4 @@ export function endedWords(endedAt: string | null, nowMs: number): string | null
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${String(hours)}h ago`;
   return `${String(Math.floor(hours / 24))}d ago`;
-}
-
-/** "4m", "3h", "2d": an age as the board's numbers column shows it. */
-export function shortAge(fromIso: string | null, nowMs: number): string {
-  const from = fromIso === null ? Number.NaN : Date.parse(fromIso);
-  if (!Number.isFinite(from)) return "—";
-  const minutes = Math.max(0, Math.floor((nowMs - from) / 60_000));
-  if (minutes < 1) return "now";
-  if (minutes < 60) return `${String(minutes)}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${String(hours)}h`;
-  return `${String(Math.floor(hours / 24))}d`;
-}
-
-/** A cost as the board says it, in spend's money words (`formatUsd`); "—" where its Mate reported none. */
-export function costWords(usd: number | null | undefined): string {
-  return usd == null ? "—" : formatUsd(usd);
-}
-
-/** A pull request on GitHub as every sheet links it out: GitHub's name for it, and its page. */
-export type PullRequestLink = { readonly label: string; readonly href: string } | null;
-
-/** A pull request on GitHub as every sheet links it out: GitHub's name for it, and its page. */
-export const pullRequestLink = (
-  pullRequest: { readonly number: number; readonly url: string } | null,
-): PullRequestLink =>
-  pullRequest === null ? null : { label: pullRequestName(pullRequest), href: pullRequest.url };
-
-/** A conversation in Mate, in the environment of the Mate it is in. */
-export interface TakenConversationAt {
-  readonly environmentId: string;
-  readonly conversationId: string;
-}
-
-/** Where a task's link opens inside Mate: its path, where it was made for Mate's own address. */
-export function taskRoute(link: string | null): string | null {
-  if (link === null || !link.startsWith(`${DEFAULT_HOSTED_APP_URL}/`)) return null;
-  return link.slice(DEFAULT_HOSTED_APP_URL.length);
-}
-
-/**
- * Where a task's conversation opens inside Mate, as an in-app path. A task a person took opens at
- * its card (`?task=`): in the conversation of their Mate it was taken into, where this page holds
- * it; else where HQ's link leads, their Mate (`/mate/<project>`), whose main conversation every Take
- * goes into and which hands the card on to it. Every other task opens where HQ's link leads
- * (`taskRoute`).
- */
-export function taskConversationRoute(
-  task: Pick<HqAppTask, "id" | "link" | "taker">,
-  carried: TakenConversationAt | undefined,
-): string | null {
-  if (task.taker?.kind !== "person") return taskRoute(task.link);
-  if (carried !== undefined) return takenConversationRoute(task.id, carried);
-  const route = taskRoute(task.link);
-  return route === null ? null : `${route}?task=${encodeURIComponent(task.id)}`;
-}
-
-/** A taken task's card in the conversation of the Mate it was taken into, where this page holds it. */
-export function takenConversationRoute(taskId: string, carried: TakenConversationAt): string {
-  return `/${encodeURIComponent(carried.environmentId)}/${encodeURIComponent(carried.conversationId)}?task=${encodeURIComponent(taskId)}`;
 }

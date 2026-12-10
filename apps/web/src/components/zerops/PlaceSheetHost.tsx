@@ -66,7 +66,7 @@ import { ZeropsEnvironmentCreationDialog } from "./ZeropsEnvironmentCreationDial
 import { PutLiveSheet } from "./PutLiveSheet";
 import { StageSheet } from "./StageSheet";
 import { OutsideProductionDialog } from "./project/OutsideProduction";
-import { releaseSheetRows, type ReleaseChangeRow } from "./review/ZeropsReview.logic";
+import { releaseOfferRows, type ReleaseChangeRow } from "./review/ZeropsReview.logic";
 import { ProjectAccessDraft, useDraftPeople } from "./projects/ProjectPeople";
 import {
   creationRecipe,
@@ -74,7 +74,7 @@ import {
   proposedEnvironmentName,
   READING_PEOPLE,
 } from "./ZeropsEnvironmentCreationDialog.logic";
-import { useProjectOffers, useReleaseSheet } from "~/zerops/projectDoor";
+import { useProjectOffers } from "~/zerops/projectDoor";
 
 /** The dialog either sheet stands in, over the page. */
 export function PlaceSheetDialog({
@@ -445,8 +445,7 @@ function PutLiveSheetContainer({
   const work = useAppWork(ask.groupId);
   const setUpOffered = useProjectOffers(ask.groupId).putLive;
   const detail = useHqAppDetail(ask.groupId);
-  const carried = useReleaseSheet(ask.groupId);
-  const current = useMemo(() => releaseSheetRows(carried), [carried]);
+  const current = useMemo(() => releaseOfferRows(work), [work]);
   const changes = "changes" in press ? press.changes : current;
   const only = changes?.length === 1 ? changes[0] : undefined;
   const seeCode = only?.change;

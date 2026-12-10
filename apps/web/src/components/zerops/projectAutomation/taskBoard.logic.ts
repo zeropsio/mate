@@ -1,79 +1,379 @@
 import { WORK_EMPTY_WORDS, works, type LiveVersion } from "@t3tools/client-runtime/zerops";
 import {
+  heldMoveStanding,
   workPhase,
   workWordWithoutTurn,
   FAILED_WORD,
   NOT_LIVE_WORD,
   showsWorkNumber,
+  STOPPED_WORD,
+  WORK_CARD_WORDS,
+  WORK_ENDED_WORD,
   WORK_PHASE,
   WORK_PHASE_WORDS,
   type WorkStop,
 } from "@t3tools/client-runtime/zerops/phaseWords";
-import type { RowStateView } from "@t3tools/client-runtime/zerops/work/rowState";
+import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
+import {
+  answeredByItsMate,
+  taskInHand,
+  taskWorkStep,
+} from "@t3tools/client-runtime/zerops/work/taskWork";
+import {
+  sameHold,
+  sharedHold,
+  type SharedHold,
+} from "@t3tools/client-runtime/zerops/work/workStep";
 /**
  * An application's Board groups tasks and changes by phase, with Backlog before work starts
- * and History for tasks that ended. A row says what needs attention in its phase,
+ * and Done or Stopped for tasks that ended. A row says what needs attention in its phase,
  * alongside its change number. The Board's head shows its automated Mates' faces and the
  * organization's spend this month against its budget as a meter (`monthSpend`).
  */
-import { changeWorkKey } from "@t3tools/shared/hqWork";
-import {
-  workLiveSince,
-  type BoardTaskOffer,
-  type TaskSourceWrite,
-  type TaskWriteAction,
-  type WorkRows,
+import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
+import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
+import { nextOnItsMate, type HqAppTask, type HqTaskProgress } from "@t3tools/shared/hqIntake";
+import { formatUsd } from "@t3tools/shared/usageFormat";
+import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
+import { changeWorkKey, taskWorkKey } from "@t3tools/shared/hqWork";
+import type { WORK_ASK_PRESSES } from "@t3tools/client-runtime/zerops/work/workStep";
+import type {
+  BoardTaskOffer,
+  BoardWait,
+  ReleaseStanding,
+  TaskSourceWrite,
+  TaskWriteAction,
 } from "@t3tools/client-runtime/data";
-import { withWorkBuilds } from "@t3tools/client-runtime/zerops/work/workStep";
+import { workLiveSince } from "@t3tools/client-runtime/data";
+import { changeNumberLabel } from "@t3tools/client-runtime/zerops/standingTable";
+import type { BoardSource, ConversationSource, MateTaskSource } from "@t3tools/contracts";
 
+import { pullRequestName } from "~/zerops/automatedMate.logic";
 import {
   stageWorkStatus,
   type ChangeStatus,
   type WorkState,
   type ChangePlacement,
 } from "@t3tools/client-runtime/zerops";
-import { releasedStatus, shortAge } from "@t3tools/client-runtime/zerops/work/taskStatus";
 import {
-  countRecent,
-  isEndedLane,
-  laneOf,
-  RECENT_SHOWN,
-} from "@t3tools/client-runtime/zerops/work/boardLane";
-import type {
-  BoardChangeRow,
-  BoardChanges,
-  BoardHeadingsRead,
-  BoardNeed,
-  BoardRow,
-  DetailChange,
-  HandMate,
-  Lane,
-} from "@t3tools/client-runtime/data/projections/work";
+  endedWords,
+  releasedStatus,
+  taskStatusWords,
+  taskWorkChange,
+  workedWords,
+  type TaskStatus,
+} from "~/zerops/taskStatus";
+import { recordStatus } from "@t3tools/client-runtime/zerops/work/taskWork";
 
-import { lineChangeKey } from "@t3tools/client-runtime/zerops/projectFlow";
+import { lineChangeKey } from "../system/projectLine.logic";
+import { withWorkBuilds } from "@t3tools/client-runtime/zerops/work/workStep";
+import { type BoardChangeOverview, type BoardChangeRow, type WorkRows } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
-import type { TaskLife } from "../board/taskLife.logic";
+import {
+  pullRequestLink,
+  type SheetFacts,
+  type TaskLife,
+  type WaitsOn,
+} from "../board/taskLife.logic";
 
-/** Backlog, the change phases, then History: every task that ended, done or stopped. */
+/** A Work ask HQ makes of the reader, by the press that answers it. */
+type WorkAskKind = keyof typeof WORK_ASK_PRESSES;
+
+/** How many tasks Done shows until the rest are asked for, and Merged and Live at least; HQ answers more. */
+export const RECENT_SHOWN = 5;
+
+/** How far back Merged and Live show their tasks until the earlier ones are asked for: a week. */
+export const LIVE_SHOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
+function countRecent(
+  rows: ReadonlyArray<{ readonly endedAt?: string | null | undefined }>,
+  nowMs: number,
+) {
+  return rows.filter(({ endedAt }) => nowMs - Date.parse(endedAt ?? "") < LIVE_SHOWN_MS).length;
+}
+
+/** The Board's lanes. */
+export type Lane = "queued" | "progress" | "review" | "merged" | "live" | "done" | "stopped";
+
+/** Backlog, the change phases, then the two outcomes for tasks that ended. */
 export const LANES: ReadonlyArray<{ readonly id: Lane; readonly name: string }> = [
   { id: "queued", name: WORK_PHASE_WORDS[0] },
   { id: "progress", name: WORK_PHASE_WORDS[1] },
   { id: "review", name: WORK_PHASE_WORDS[2] },
   { id: "merged", name: WORK_PHASE_WORDS[3] },
   { id: "live", name: WORK_PHASE_WORDS[4] },
-  { id: "history", name: "History" },
+  { id: "done", name: WORK_ENDED_WORD },
+  { id: "stopped", name: STOPPED_WORD },
 ];
 
-/** The stop a lane stands for, whose glyph leads its heading; `null`: History. */
+/** The stop a lane stands for, whose glyph leads its heading; `null`: an outcome lane (Done, Stopped). */
 export const LANE_STOP: Readonly<Record<Lane, WorkStop | null>> = {
   queued: 0,
   progress: 1,
   review: 2,
   merged: 3,
   live: 4,
-  history: null,
+  done: null,
+  stopped: null,
 };
+
+/** A lane of ended tasks, which shows its latest few until the rest are asked for (`Board.shown`). */
+export const isEndedLane = (lane: Lane): boolean =>
+  lane === "merged" || lane === "live" || lane === "done" || lane === "stopped";
+
+/** The lane a status stands in: its stop's, whether or not it waits on the reader. */
+export function laneOf(status: TaskStatus, standing?: WorkState): Lane {
+  return workLane(status, taskWorkStep(status, standing).state);
+}
+
+function workLane(status: TaskStatus, state: WorkState): Lane {
+  switch (state) {
+    case "notStarted":
+      return "queued";
+    case "checked":
+      return "review";
+    case "merged":
+      return "merged";
+    case "live":
+      return "live";
+    case "ended":
+      return status === "closed" || status === "stopped" ? "stopped" : "done";
+    case "making":
+      return "progress";
+  }
+}
+
+/** Who has a task: a Mate of the pool, or a person and their own Mate. */
+export type BoardHolder =
+  | { readonly kind: "pool"; readonly projectId: string; readonly name: string | null }
+  | {
+      readonly kind: "person";
+      readonly userId: string;
+      /** What every surface calls them; "you" for the reader. */
+      readonly name: string;
+      /** Their name as the member list says it, for their face; `null` where it says none. */
+      readonly called: string | null;
+      readonly projectId: string;
+      /** Their Mate's name, where the reader's list holds it. */
+      readonly mate: string | null;
+    };
+
+/** Where a task came from, as its row says it, and the way there where there is one. */
+export interface BoardOrigin {
+  /** What sent it to the Board: a person's put (a conversation's or the Board's own), else its source. */
+  readonly kind: MateTaskSource["kind"] | null;
+  readonly words: string;
+  /** Who put it, for a person's Put on board or New task: "you", their name; `null` otherwise. */
+  readonly putBy: string | null;
+  /** Their Zerops user id, for their face; `null` where no person put it. */
+  readonly putter: string | null;
+  /** Whose chat it was put from, where the reader's list holds that Mate: its name; else `null`. */
+  readonly chat: string | null;
+  /** Said in full where there is room, and to a screen reader: whose chat a Put on board came from. */
+  readonly full: string;
+  /** Its address outside Mate (an issue, a webhook's page). */
+  readonly url: string | null;
+  /** The conversation it was put from, where the reader can open its Mate. */
+  readonly conversation: {
+    readonly mateProjectId: string;
+    readonly conversationId: string;
+  } | null;
+}
+
+/** One task a row's task needs, as its row says it. */
+export interface BoardNeed {
+  readonly taskId: string;
+  /** Its title as HQ names it, else as the Board's read holds it; `null` where neither does. */
+  readonly title: string | null;
+  readonly state: "waiting" | "met" | "broken";
+  /** A broken need's outcome ("failed", "stopped" or "dropped"), when known. */
+  readonly ended: string | null;
+}
+
+/** A task the Board names beside another: one that waits for it. */
+export interface BoardTaskRef {
+  readonly taskId: string;
+  readonly title: string;
+}
+
+/** One moment of a task, as its history says it: what happened, and how long ago. */
+export interface BoardEvent {
+  readonly kind: "put" | "taken" | "handed" | "asked" | "answered" | "ready" | "edited" | "ended";
+  readonly words: string;
+  /** "4m ago", "2d ago". */
+  readonly at: string;
+}
+
+export interface BoardRow {
+  readonly id: string;
+  readonly lane: Lane;
+  /** The Work section HQ stands it in: where its line is lit (`workLine`). */
+  readonly work: WorkState;
+  /** Whether its work can reach Production, as HQ says of its Work (`task.work`): its Live stop. */
+  readonly reach?: { readonly production: boolean } | undefined;
+  readonly status: TaskStatus;
+  readonly linkedStanding?: WorkState | undefined;
+  readonly title: string;
+  readonly origin: BoardOrigin;
+  readonly holder: BoardHolder | null;
+  /** Its place in the queue while queued. */
+  readonly position: number | null;
+  /** Its state in words where the lane does not say it ("Taken by Ana", "Failed"); `null`: none. */
+  readonly state: string | null;
+  /**
+   * Whom its Mate asks while it waits on a person: "you", or the person who put it; "you" too where
+   * its Mate answered it and the reader may mark it done (`answeredByItsMate`).
+   */
+  readonly asks: string | null;
+  /** Whose and how long or when (`time`): "Sol · 12m", "Lark · 6d", "Pim · 3h ago", "4m". */
+  readonly who: string;
+  /**
+   * How long or when alone: queued for "4m", its holder has had it for "12m", it ended "3h ago";
+   * empty where not known.
+   */
+  readonly time: string;
+  /**
+   * Its row's end while no press is due: how long it has been queued or held, or since it ended,
+   * short ("4m", "3h", "2d"); empty where not known.
+   */
+  readonly age: string;
+  readonly endedAt?: string | undefined;
+  /** How long its pool Mate reports it worked ("9m"), which is not how long it has had it; `null`: none. */
+  readonly worked: string | null;
+  /**
+   * How long its Mate's runs worked on it, as its Mate reported to HQ: its Draft's build, which its
+   * change's sheet says beside Worked; absent where none was reported.
+   */
+  readonly workedMs?: number | undefined;
+  readonly cost: string;
+  /** Its conversation in Mate, as an in-app path; `null` while none. */
+  readonly route: string | null;
+  /** The conversation of the person's Mate it was taken into, where the reader's page holds it. */
+  readonly conversationId?: string | undefined;
+  /**
+   * A task a person took whose brief still waits in their Mate's conversation behind the turn under
+   * way, as HQ says it (`nextOnItsMate`). Its row says Up next.
+   */
+  readonly briefQueued: boolean;
+  readonly atWork: boolean;
+  /** Its Mate answered it without a change (`answeredByItsMate`): its row says Replied. */
+  readonly answered: boolean;
+  /** HQ's identities of the task's linked changes, including where its door links to GitHub. */
+  readonly changeKeys?: ReadonlyArray<string> | undefined;
+  /**
+   * The landed release HQ's Work on the task says brought it live (`workLiveSince`); absent where
+   * HQ attributes it to none.
+   */
+  readonly liveSince?: string | undefined;
+  /** Merged and waiting for production, its changes run on the stage, as HQ's positions say. */
+  readonly onStage?: boolean | undefined;
+  /**
+   * Its work: its change in Mate, whether or not GitHub mirrors it; else, for a task with only a
+   * pull request on GitHub, that pull request; `null` where it made neither.
+   */
+  readonly change: {
+    readonly label: string;
+    /** As its row's line says it, in the grammar of every change's row: "#14", or "PR #358". */
+    readonly said: string;
+    readonly href: string;
+    readonly external: boolean;
+    /** Its change in Mate, which its sheet is: absent for a pull request on GitHub alone. */
+    readonly work?: { readonly repo: string; readonly number: number } | undefined;
+  } | null;
+  /** Its change's pull request on GitHub, where GitHub mirrors it ("PR #386"); `null`: none. */
+  readonly pullRequest: SheetFacts["pullRequest"];
+  /** Why it failed or stopped, as its Mate or the person who stopped it said; `null`: not said. */
+  readonly why: string | null;
+  /** What its Mate asks, while it waits on a person's answer; `null`: it asks nothing. */
+  readonly question: string | null;
+  /**
+   * Its putter answers it here, in its row: a task put on the Board itself, which has no chat. A
+   * task put from a conversation is answered on its card in that chat, never here.
+   */
+  readonly answer?: BoardWait | undefined;
+  /** The tasks it needs, each with where that need stands; none for most. */
+  readonly needs: ReadonlyArray<BoardNeed>;
+  /** Its needs that broke: what Drop the need offers to drop. */
+  readonly broken: ReadonlyArray<BoardNeed>;
+  /** The Board's tasks that wait for this one. */
+  readonly waiters: ReadonlyArray<BoardTaskRef>;
+  /**
+   * HQ's Work ask of the reader on the task itself, before any change (`retry`: let its Mate try
+   * a failed run again); absent: it asks nothing of them.
+   */
+  readonly need?: WorkAskKind | undefined;
+  /** Its brief, as its Mate gets it; `null` where HQ answered none. */
+  readonly brief: string | null;
+  /** What its Mate said it did once it was done, for everyone; `null`: it said nothing, or not yet. */
+  readonly result: string | null;
+  /** What happened to it so far, oldest first (`historyOf`). */
+  readonly history: ReadonlyArray<BoardEvent>;
+  /**
+   * A taken task's crew, as its Mate last told HQ: where it stands and its count of pieces, the
+   * Mate it works in, and whether that Mate opens for the reader, whose press then leads to its
+   * Crew tab; `null` where its Mate told none.
+   */
+  readonly crew: {
+    readonly state: HqTaskProgress["state"];
+    readonly done: number;
+    readonly total: number;
+    readonly projectId: string;
+    readonly opens: boolean;
+  } | null;
+}
+
+export interface Board {
+  /** Each lane's rows: Queued by place, Done the latest first (the board shows the first few). */
+  readonly lanes: Readonly<Record<Lane, ReadonlyArray<BoardRow>>>;
+  /**
+   * How many rows each ended lane shows until the rest are asked for: Merged and Live, the tasks
+   * that merged this week (`LIVE_SHOWN_MS`); Done, its latest few (`RECENT_SHOWN`).
+   */
+  readonly shown: Readonly<Record<"merged" | "live" | "done" | "stopped", number>>;
+}
+
+/** "4m", "3h", "2d": an age as the board's numbers column shows it. */
+function shortAge(fromIso: string | null, nowMs: number): string {
+  const from = fromIso === null ? Number.NaN : Date.parse(fromIso);
+  if (!Number.isFinite(from)) return "—";
+  const minutes = Math.max(0, Math.floor((nowMs - from) / 60_000));
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${String(minutes)}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${String(hours)}h`;
+  return `${String(Math.floor(hours / 24))}d`;
+}
+
+/** A cost as the board says it, in spend's money words (`formatUsd`); "—" where its Mate reported none. */
+export function costWords(usd: number | null | undefined): string {
+  return usd == null ? "—" : formatUsd(usd);
+}
+
+/** Where a task's link opens inside Mate: its path, where it was made for Mate's own address. */
+export function taskRoute(link: string | null): string | null {
+  if (link === null || !link.startsWith(`${DEFAULT_HOSTED_APP_URL}/`)) return null;
+  return link.slice(DEFAULT_HOSTED_APP_URL.length);
+}
+
+/**
+ * Where a task's conversation opens inside Mate, as an in-app path. A task a person took opens at
+ * its card (`?task=`): in the conversation of their Mate it was taken into, where this page holds
+ * it; else where HQ's link leads, their Mate (`/mate/<project>`), whose main conversation every Take
+ * goes into and which hands the card on to it. Every other task opens where HQ's link leads
+ * (`taskRoute`).
+ */
+export function taskConversationRoute(
+  task: Pick<HqAppTask, "id" | "link" | "taker">,
+  carried: TakenConversationAt | undefined,
+): string | null {
+  if (task.taker?.kind !== "person") return taskRoute(task.link);
+  const atCard = `?task=${encodeURIComponent(task.id)}`;
+  if (carried !== undefined)
+    return `/${encodeURIComponent(carried.environmentId)}/${encodeURIComponent(carried.conversationId)}${atCard}`;
+  const route = taskRoute(task.link);
+  return route === null ? null : `${route}${atCard}`;
+}
 
 /**
  * The change in Mate a Board task's sheet is, wherever it opens — the Board's page, beside a
@@ -83,7 +383,411 @@ export const LANE_STOP: Readonly<Record<Lane, WorkStop | null>> = {
 export const taskSheetChange = (
   row: Pick<BoardRow, "change" | "lane" | "status">,
 ): { readonly repo: string; readonly number: number } | undefined =>
-  row.lane === "history" || row.status === "failed" ? undefined : row.change?.work;
+  row.lane === "stopped" || row.lane === "done" || row.status === "failed"
+    ? undefined
+    : row.change?.work;
+
+/**
+ * A task's work, as the Board links it: its change in Mate (`taskWorkChange`), else its pull
+ * request on GitHub where it has nothing else. A pull request HQ names beside a change is that
+ * change's on GitHub (`pullRequestLink`), never its work.
+ */
+function changeLink(task: HqAppTask, context: BoardContext): BoardRow["change"] {
+  const change = taskWorkChange(task);
+  if (change === null) {
+    if (task.pullRequest === null) return null;
+    const label = pullRequestName(task.pullRequest);
+    return { label, said: label, href: task.pullRequest.url, external: true };
+  }
+  const key = lineChangeKey({ repository: change.repo, number: change.number });
+  return {
+    label: context.changeLabels?.get(key) ?? changeNumberLabel(change.number, undefined),
+    said: `#${String(change.number)}`,
+    href: changeRoutePath(context.appId ?? "", change.repo, change.number),
+    external: false,
+    work: { repo: change.repo, number: change.number },
+  };
+}
+
+/**
+ * Where a live task stands, with what HQ's navigation says of it (a stop taken, a question), and a
+ * merged one with where its change stands in production; merged while HQ has not answered that.
+ */
+function liveStatus(
+  task: HqAppTask,
+  live: HqNavigationMateTask | undefined,
+  released: ((task: HqAppTask) => ReleaseStanding | undefined) | undefined,
+): TaskStatus {
+  if (live?.stopping === true || task.state === "stopping") return "stopping";
+  if (live?.waiting === true) return "waiting";
+  const status = recordStatus(task);
+  return releasedStatus(status, released?.(task) ?? "merged") ?? status;
+}
+
+/** What the Board reads besides HQ's tasks: the names it says and what HQ's navigation says now. */
+export interface BoardContext {
+  readonly appId?: string;
+  /** What navigation says of the tasks the pool is on now, by id. */
+  readonly live?: ReadonlyMap<string, HqNavigationMateTask>;
+  /** Numbered labels from HQ's standing, keyed by repository and number. */
+  readonly changeLabels?: ReadonlyMap<string, string>;
+  /**
+   * Where a merged task's change stands in production (`useReleaseStanding`); `undefined`, or
+   * none given: merged, claiming nothing about production.
+   */
+  readonly released?: (task: HqAppTask) => ReleaseStanding | undefined;
+  /** Whether every change of a merged task runs on the stage (`useStageStanding`). */
+  readonly onStage?: (task: HqAppTask) => boolean;
+  /** The reader's Zerops user id: a task they put or took says "you". */
+  /**
+   * An automated Mate takes the Board's queued tasks in their order: a queued row says its place
+   * in line. `false`: none does, there is no line, and a queued task waits for someone to take it.
+   */
+  readonly inLine?: boolean;
+  readonly viewerId?: string | undefined;
+  readonly answers?: ReadonlyArray<BoardWait> | undefined;
+  readonly waitingTasks?: ReadonlySet<string> | undefined;
+  /** HQ's Work asks of the reader, by Work key (`workAsksOf`): a task's is its own Work's key's. */
+  readonly asks?: ReadonlyMap<string, { readonly kind: WorkAskKind }> | undefined;
+  /** What every surface calls a person, by their Zerops user id. */
+  readonly personName?: (userId: string) => string | undefined;
+  /** A Mate the reader's list holds, by its project: its name; `undefined` where it holds none. */
+  readonly mateName?: (projectId: string) => string | undefined;
+  /** Whether a Mate works now, as the menu draws its face; none: not known, and no task is answered. */
+  readonly working?: (projectId: string) => boolean;
+  /** Whether the reader may mark a task done, by its id (`BoardTaskOffer.done`); none: they may not. */
+  readonly mayMarkDone?: (taskId: string) => boolean;
+  /**
+   * The conversation a task the reader took was taken into, by the task (`takenConversationsAtom`):
+   * the Mate's rows this page holds say it; `undefined` where none does.
+   */
+  readonly takenConversation?: (taskId: string) => TakenConversationAt | undefined;
+  /** Whether a Mate opens for the reader, as HQ says it (`shownMateVisibilityAtom`); none: it does not. */
+  readonly mateOpens?: (projectId: string) => boolean;
+}
+
+/** A conversation in Mate, in the environment of the Mate it is in. */
+export interface TakenConversationAt {
+  readonly environmentId: string;
+  readonly conversationId: string;
+}
+
+const nobody = () => undefined;
+
+/** "you", their name, or "someone" where the member list does not name them. */
+function personWords(userId: string, context: BoardContext): string {
+  if (userId === context.viewerId) return "you";
+  return (context.personName ?? nobody)(userId) ?? "someone";
+}
+
+/**
+ * Where a task came from, in the reader's words: an issue, a channel, a schedule as its source
+ * names it, linked out where it has an address; a person's Put on board by who put it, linked back
+ * to the chat it came from (whose, said in full) only where the reader's list holds that Mate, and
+ * a New task put on the Board itself by who put it, with no way back: it came from nowhere else.
+ */
+export function originOf(task: HqAppTask, context: BoardContext): BoardOrigin {
+  const source = task.source;
+  if (source?.kind !== "conversation" && source?.kind !== "board") {
+    // Who asked, where the source names them (a Discord asker an approver judges).
+    const author = source !== undefined && "author" in source ? source.author : null;
+    return {
+      kind: source?.kind ?? null,
+      words: task.label,
+      putBy: null,
+      putter: null,
+      chat: null,
+      full: author === null ? task.label : `${task.label}, asked by ${author}`,
+      url: task.url,
+      conversation: null,
+    };
+  }
+  return putOrigin(source, context);
+}
+
+/** A person's Put on board, as every surface says where the task came from (`originOf`). */
+export function putOrigin(
+  source: ConversationSource | BoardSource,
+  context: BoardContext,
+): BoardOrigin {
+  const putBy = personWords(source.putBy, context);
+  const words = `Put on board by ${putBy}`;
+  const putter = source.putBy;
+  if (source.kind === "board")
+    return {
+      kind: source.kind,
+      words,
+      putBy,
+      putter,
+      chat: null,
+      full: words,
+      url: null,
+      conversation: null,
+    };
+  const mate = (context.mateName ?? nobody)(source.mateProjectId);
+  return {
+    kind: source.kind,
+    words,
+    putBy,
+    putter,
+    chat: mate ?? null,
+    full: mate === undefined ? words : `${words} in ${mate}’s chat`,
+    url: null,
+    conversation:
+      mate === undefined
+        ? null
+        : { mateProjectId: source.mateProjectId, conversationId: source.conversationId },
+  };
+}
+
+/** Who has a task: the person who took it, else the pool's Mate HQ handed it to. */
+function holderOf(task: HqAppTask, context: BoardContext): BoardHolder | null {
+  const taker = task.taker;
+  if (taker?.kind === "person")
+    return {
+      kind: "person",
+      userId: taker.userId,
+      name: personWords(taker.userId, context),
+      called: (context.personName ?? nobody)(taker.userId) ?? null,
+      projectId: taker.mateProjectId,
+      mate: (context.mateName ?? nobody)(taker.mateProjectId) ?? null,
+    };
+  if (taker?.kind === "pool")
+    return {
+      kind: "pool",
+      projectId: taker.mateProjectId,
+      name: task.mate?.projectId === taker.mateProjectId ? task.mate.name : null,
+    };
+  return task.mate === null
+    ? null
+    : { kind: "pool", projectId: task.mate.projectId, name: task.mate.name };
+}
+
+/** "Sol · 12m": whose, and how long or when; either alone where the other is not known. */
+const whoWords = (name: string | null, time: string): string =>
+  [name, time === "—" ? null : time].filter((part) => part !== null).join(" · ");
+
+/** "Taken by you", "Taken by Ana": a taken task's state, beside its Mate and how long it is held. */
+const takenWords = (holder: BoardHolder | null): string =>
+  holder?.kind === "person" ? `Taken by ${holder.name}` : taskStatusWords("taken");
+
+/**
+ * A row's state in words, where its lane does not already say it: a pool task's start or stop, who
+ * took it, or Up next while its Mate has not started it (`nextOnItsMate`), as its panel's head says;
+ * whom a person's put asks; how an ended task ended. A working pool task says nothing (its face
+ * does), nor a queued, waiting or up-for-review one beyond its lane.
+ */
+function stateOf(
+  status: TaskStatus,
+  holder: BoardHolder | null,
+  task: HqAppTask,
+  word: string,
+): string | null {
+  switch (status) {
+    case "taken":
+      return nextOnItsMate(task) ? WORK_CARD_WORDS.upNext : takenWords(holder);
+    case "starting":
+    case "stopping":
+    case "waiting":
+      return word;
+    case "review":
+      return holder?.kind === "person" ? takenWords(holder) : null;
+    case "merged":
+    case "unreleased":
+    case "live":
+    case "final":
+    case "closed":
+    case "done":
+    case "failed":
+    case "stopped":
+      return word;
+    case "approval":
+      return word;
+    case "held":
+    case "queued":
+    case "working":
+      return null;
+  }
+}
+
+/**
+ * The Board's rows from HQ's tasks of the application, as of `nowMs`, each in its lane: a live
+ * pool task's cost, time and state from HQ's navigation (`context.live`), so they move as each
+ * report lands without the Board read again; a taken task's time since it was taken.
+ */
+export function boardOf(
+  tasks: ReadonlyArray<HqAppTask>,
+  nowMs: number,
+  context: BoardContext,
+): Board {
+  const lanes: Record<Lane, Array<BoardRow>> = {
+    queued: [],
+    progress: [],
+    review: [],
+    merged: [],
+    live: [],
+    done: [],
+    stopped: [],
+  };
+  const live = context.live ?? new Map<string, HqNavigationMateTask>();
+  const byId = new Map(tasks.map((task) => [task.id, task] as const));
+  const waiters = waitersOf(tasks, byId);
+  const answers = new Map(context.answers?.map((wait) => [wait.taskId, wait]));
+  const inHand = new Map<string, string | null>();
+  const inHandOf = (projectId: string) => {
+    if (!inHand.has(projectId)) inHand.set(projectId, taskInHand(tasks, projectId));
+    return inHand.get(projectId);
+  };
+  for (const task of tasks) {
+    const now = live.get(task.id);
+    const status = liveStatus(task, now, context.released);
+    const linkedStanding =
+      status === "review" || status === "failed"
+        ? task.work?.state === "checked" || task.work?.state === "making"
+          ? task.work.state
+          : undefined
+        : undefined;
+    const needs = needsOf(task, byId);
+    const broken = status === "held" ? needs.filter((need) => need.state === "broken") : [];
+    // A held task whose need broke waits on a person: drop that need, or stop the task.
+    const holder = holderOf(task, context);
+    const change = changeLink(task, context);
+    const briefQueued = nextOnItsMate(task);
+    const atWork =
+      holder?.kind === "pool"
+        ? status === "working"
+        : holder?.kind === "person" &&
+          context.working?.(holder.projectId) === true &&
+          inHandOf(holder.projectId) === task.id;
+    // Only a reader who knows whether its Mate works can tell that its Mate answered it.
+    const answered =
+      context.working === undefined
+        ? null
+        : answeredByItsMate({
+            status,
+            change: taskWorkChange(task),
+            briefQueued,
+            workingOnIt: atWork,
+            crew: task.progress?.state,
+            mayMarkDone: context.mayMarkDone?.(task.id) === true,
+          });
+    const step = taskWorkStep(
+      status,
+      status === "failed" ? (linkedStanding ?? task.work) : (task.work ?? linkedStanding),
+      (holder?.kind === "person" ? holder.mate : holder?.name) ?? undefined,
+    );
+    const waits = context.waitingTasks?.has(task.id) ?? step.waits;
+    // HQ's ask of the task's own Work: its change's once a Draft of it exists.
+    const need = context.asks?.get(task.work?.key ?? taskWorkKey(task.id))?.kind;
+    const work = step.state;
+    const lane = workLane(status, work);
+    const changeKeys = (
+      task.change === null ? (task.changes ?? []) : [task.change, ...(task.changes ?? [])]
+    ).map(({ repo, number }) => lineChangeKey({ repository: repo, number }));
+    const liveSince = workLiveSince(task);
+    const workedMs = now?.workedMs ?? task.workedMs;
+    const time =
+      lane === "queued"
+        ? shortAge(task.createdAt, nowMs)
+        : isEndedLane(lane)
+          ? (endedWords(task.endedAt, nowMs) ?? "—")
+          : // How long its holder has had it, on the history's clock: since a person took it, or
+            // since HQ handed it to a pool Mate.
+            shortAge((holder?.kind === "person" ? task.takenAt : task.startedAt) ?? null, nowMs);
+    const age = isEndedLane(lane) ? shortAge(task.endedAt, nowMs) : time;
+    const holderName = holder?.kind === "person" ? holder.mate : (holder?.name ?? null);
+    const carried = context.takenConversation?.(task.id);
+    lanes[lane].push({
+      id: task.id,
+      lane,
+      work,
+      ...(task.work?.reach === undefined ? {} : { reach: task.work.reach }),
+      status,
+      ...(linkedStanding === undefined ? {} : { linkedStanding }),
+      title: task.title,
+      origin: originOf(task, context),
+      holder,
+      position:
+        lane === "queued" && status === "queued"
+          ? (task.position ?? (context.inLine === false ? null : lanes.queued.length + 1))
+          : null,
+      // Its putter drops the need or stops it (an owner or admin may too).
+      state:
+        broken.length > 0
+          ? task.source?.kind === "conversation"
+            ? `Waits on ${personWords(task.source.putBy, context)}`
+            : "Waits on a person"
+          : answered !== null
+            ? WORK_CARD_WORDS.replied
+            : stateOf(
+                status,
+                holder,
+                task,
+                step.word.replace(/^./u, (first) => first.toUpperCase()),
+              ),
+      asks: waits || answered?.yours === true ? "you" : null,
+      who: whoWords(holderName, time),
+      time: time === "—" ? "" : time,
+      age: age === "—" ? "" : age,
+      endedAt: task.endedAt ?? undefined,
+      // A pool Mate's own count of the minutes it worked, which its panel says as such.
+      worked: holder?.kind === "pool" && workedMs != null ? workedWords(workedMs) : null,
+      ...(workedMs == null ? {} : { workedMs }),
+      // Nothing spent while queued; a person's own Mate spends their subscription, never the
+      // organization's budget.
+      cost:
+        lane === "queued" || holder?.kind === "person"
+          ? ""
+          : costWords(now?.spentUsd ?? task.spentUsd),
+      route: taskConversationRoute(task, carried),
+      ...(carried === undefined ? {} : { conversationId: carried.conversationId }),
+      briefQueued,
+      atWork,
+      answered: answered !== null,
+      change,
+      pullRequest: pullRequestLink(task.pullRequest),
+      ...(changeKeys.length === 0 ? {} : { changeKeys }),
+      ...(liveSince === null ? {} : { liveSince }),
+      ...(status === "unreleased" && context.onStage?.(task) === true ? { onStage: true } : {}),
+      why:
+        status === "failed" || status === "stopped" || status === "closed" || status === "done"
+          ? task.detail
+          : null,
+      // A task whose need broke asks nothing: it waits on its putter to drop the need or stop it.
+      question: status === "waiting" ? task.detail : null,
+      answer: answers.get(task.id),
+      ...(need === undefined ? {} : { need }),
+      needs,
+      broken,
+      waiters: waiters.get(task.id) ?? [],
+      brief: task.brief ?? null,
+      result: task.result ?? null,
+      history: historyOf(task, status, holder, holderName, nowMs, context),
+      crew:
+        holder?.kind === "person" && task.progress != null
+          ? {
+              state: task.progress.state,
+              done: task.progress.done,
+              total: task.progress.total,
+              projectId: holder.projectId,
+              opens: context.mateOpens?.(holder.projectId) === true,
+            }
+          : null,
+    });
+  }
+  // A held task stands after every task the queue hands out, in the order HQ answered them.
+  const placeOf = (row: BoardRow) => row.position ?? Number.MAX_SAFE_INTEGER;
+  lanes.queued.sort((a, b) => placeOf(a) - placeOf(b));
+  return {
+    lanes,
+    shown: {
+      merged: countRecent(lanes.merged, nowMs),
+      live: countRecent(lanes.live, nowMs),
+      done: RECENT_SHOWN,
+      stopped: RECENT_SHOWN,
+    },
+  };
+}
 
 /** A change on the Board: HQ's standing of it, and the task it became where the Board holds it. */
 export interface BoardChangeItem {
@@ -95,6 +799,8 @@ export interface BoardChangeItem {
   readonly work: WorkState;
   readonly age?: string;
   readonly stage?: ChangeStatus | undefined;
+  /** Its lane's heading says what it waits for (`laneHold`): its row does not say it again. */
+  readonly heldByLane?: true;
 }
 
 /**
@@ -111,6 +817,33 @@ export function changeRowAsk(
   return null;
 }
 
+/**
+ * A row waits on someone: a change whose ask is the reader's, or a task that asks, is held, or
+ * that its Mate answered, whose Mark done waits on its taker.
+ */
+const waitsOnSomeone = (item: BoardItem): boolean =>
+  item.kind === "change"
+    ? item.change.button !== undefined && item.change.need !== undefined
+    : item.row.question !== null || item.row.broken.length > 0 || item.row.answered;
+
+/**
+ * The hold a lane's heading says once (`SharedHold`): where two or more of its rows wait and every
+ * one of them is a change held by the same hold, freed by one press. Waits that differ, or a row
+ * that waits alone, say their own words on their rows.
+ */
+export function laneHold(items: ReadonlyArray<BoardItem>): SharedHold | undefined {
+  const holds = items
+    .filter(waitsOnSomeone)
+    .map((item) =>
+      item.kind === "change" && item.change.need !== undefined
+        ? sharedHold(item.change.need, item.change.pull.repository)
+        : undefined,
+    );
+  const [first] = holds;
+  if (holds.length < 2 || first === undefined) return undefined;
+  return holds.every((hold) => hold !== undefined && sameHold(hold, first)) ? first : undefined;
+}
+
 export type BoardStages = ReadonlyMap<string, ChangeStatus>;
 
 /**
@@ -118,7 +851,7 @@ export type BoardStages = ReadonlyMap<string, ChangeStatus>;
  * change's `app-work` row records (`withWorkBuilds`).
  */
 export function boardStagesOf(
-  changes: ReadonlyArray<DetailChange> | undefined,
+  changes: ReadonlyArray<HqChange> | undefined,
   placement: ChangePlacement,
   workRows?: WorkRows,
 ): BoardStages {
@@ -164,13 +897,11 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  */
 export function boardLanes(
   read: BoardView["read"],
-  sections: BoardChanges | "reading" | undefined,
+  sections: BoardChangeOverview | "reading" | undefined,
   opened: ReadonlySet<Lane>,
   nowMs = Date.now(),
   stages?: BoardStages,
   version?: PickedVersion | "reading",
-  headings?: Exclude<BoardHeadingsRead, "reading">,
-  failure?: string,
 ) {
   const known = boardRead(read, sections, version);
   const lanes = read.state === "known" ? read.board.lanes : undefined;
@@ -193,8 +924,7 @@ export function boardLanes(
     tasks,
     changes,
     joins: (task, change) =>
-      // A stopped or dropped task never stands in for its change.
-      !(task.lane === "history" && task.status !== "done") &&
+      task.lane !== "stopped" &&
       (task.status !== "failed" ||
         (task.lane === change.lane &&
           task.change?.work?.repo === change.repository &&
@@ -275,13 +1005,19 @@ export function boardLanes(
           earlier: 0,
           placeholders,
           more: false,
-          heading: undefined,
         },
       ];
     }
-    const heading = headings?.[lane.id];
-    // A phase with no row stands only where its heading says something of it (In progress free).
-    if (items.length === 0 && picked === undefined && heading?.standsEmpty !== true) return [];
+    const hold = laneHold(items);
+    const rows =
+      hold === undefined
+        ? items
+        : items.map((item) =>
+            item.kind === "change" && waitsOnSomeone(item)
+              ? { ...item, heldByLane: true as const }
+              : item,
+          );
+    if (items.length === 0 && picked === undefined) return [];
     const weekly = picked === undefined && (lane.id === "merged" || lane.id === "live");
     // Merged and Live hold what merged this week, and never fewer than their latest few: a lane
     // that merged nothing this week still shows its last merges, never a heading over a Show more.
@@ -294,9 +1030,10 @@ export function boardLanes(
     const fold =
       week === null || picked !== undefined ? null : weekly ? Math.max(week, RECENT_SHOWN) : week;
     const more = fold !== null && items.length > fold;
-    // HQ's read holds only the tasks that ended last, so History's heading never counts its rows once
+    // HQ's read holds only the tasks that ended last, so Done's heading never counts its rows once
     // it folds: it says how many ended this week, or nothing.
-    const endedThisWeek = lane.id === "history" && more ? countRecent(tasks, nowMs) : null;
+    const endedThisWeek =
+      (lane.id === "done" || lane.id === "stopped") && more ? countRecent(tasks, nowMs) : null;
     return [
       {
         ...lane,
@@ -311,27 +1048,21 @@ export function boardLanes(
               : items.length === 0
                 ? undefined
                 : String(items.length),
-        items: more ? items.slice(0, fold) : items,
+        items: more ? rows.slice(0, fold) : rows,
         // Past its latest few, the rest, opened in place while the reader asked for them (`open`).
-        rest: more ? items.slice(fold) : [],
+        rest: more ? rows.slice(fold) : [],
         open: opened.has(lane.id),
         earlier: more && fold !== null ? items.length - fold : 0,
         placeholders: 0,
         more,
-        heading,
+        ...(hold === undefined ? {} : { hold }),
         ...(picked !== undefined && items.length === 0
           ? { note: WORK_EMPTY_WORDS.offBoard(picked.tag) }
           : {}),
       },
     ];
   });
-  return {
-    lanes: listed,
-    known,
-    brought: brought as ReadonlyMap<string, number>,
-    // With no lane to draw: its read's failure, that it holds no task yet, or nothing while it reads.
-    empty: emptyBoard({ known, tasks: read.state, failure }),
-  };
+  return { lanes: listed, known, brought: brought as ReadonlyMap<string, number> };
 }
 
 /**
@@ -341,7 +1072,7 @@ export function boardLanes(
  */
 export function boardRead<Versions>(
   read: BoardView["read"],
-  sections: BoardChanges | "reading" | undefined,
+  sections: BoardChangeOverview | "reading" | undefined,
   versions: Versions | "reading" | undefined,
 ): boolean {
   return read.state !== "reading" && sections !== "reading" && versions !== "reading";
@@ -410,7 +1141,7 @@ export type RowLead =
 
 /**
  * The lead of a task's row (`RowLead`): its Mate while one has it, in the Backlog as under way;
- * else its mark — under Merged and Live theirs, under History how it ended, queued or waiting for
+ * else its mark — under Merged and Live theirs, under Done how it ended, queued or waiting for
  * others.
  */
 export function rowLead(
@@ -418,9 +1149,9 @@ export function rowLead(
 ): RowLead {
   const { holder } = row;
   if (row.status === "failed") return { kind: "glyph", glyph: "failed" };
-  if (row.lane === "history")
-    return { kind: "glyph", glyph: row.status === "done" ? "done" : "stopped" };
+  if (row.lane === "stopped") return { kind: "glyph", glyph: "stopped" };
   if (row.lane === "merged" || row.lane === "live") return { kind: "glyph", glyph: row.lane };
+  if (row.lane === "done") return { kind: "glyph", glyph: "done" };
   // A queued task's Mate is the one that dropped it, never one that holds it.
   if (holder === null || row.status === "queued" || row.status === "held")
     return { kind: "glyph", glyph: row.status === "held" ? "held" : "queued" };
@@ -512,6 +1243,9 @@ export interface RowWord {
   readonly tone: "failed" | "quiet";
 }
 
+/** Another person a row waits on, by their face and the words that name them. */
+export type RowWaits = { readonly kind: "person"; readonly said: string } & WaitsOn;
+
 /**
  * The phase mark, number and state of a Board row, the reader's mark on its phase mark where HQ
  * asks them, and at its end the colleague it waits on.
@@ -523,12 +1257,11 @@ export interface RowLook {
    * move, or HQ's waiting list naming the task (`TaskLife.yours`): its phase mark wears their mark.
    */
   readonly asks: boolean;
+  readonly waits: RowWaits | null;
   /** Its phase mark's ink: its stop's own, or a failure's, never the wait's. */
   readonly ink: "own" | "failed";
   readonly number: string | null;
   readonly word: RowWord | null;
-  /** The row's named state as it draws it (`StateWord`): an open change's, a task's wait on a person. */
-  readonly state: RowStateView | null;
   readonly reason: string | null;
   readonly said: string;
   /** A task's crew's count of pieces, where its Mate told HQ one (`TaskLife.crew`); a change has none. */
@@ -555,11 +1288,13 @@ const saidOnce = (parts: ReadonlyArray<string | null | undefined>): string =>
 /**
  * A row's look (`RowLook`): a task's from its life (`taskLife`), a change's — a Draft with no task,
  * or the task it carries — from where the change stands. What waits on the reader (`RowLook.asks`)
- * is the reader's mark on its phase mark. An open change ends in its named state (`state`), whom
- * it waits on said in its words; a merged one by
- * where Stage stands with it; a task by the colleague it waits on as a mark, then its card's word
- * where it has one (`TaskLife.standing`). A failure says itself in its ink wherever it stands; a
- * press of the reader's under way, its word. Under a lane's heading (`heading`) its word never says that
+ * is the reader's mark on its phase mark. Its end is never the act it needs: the colleague it
+ * waits on as a mark (where its lead is not already that person), then where its work stands in
+ * one quiet word — a change under way by its Work's word, where its lane's heading does not say
+ * its hold; a merged one by where Stage stands with it; a task by its card's word where it has
+ * one (`TaskLife.standing`). A change led by the person it waits on says where it stands while
+ * they hold it (`heldMoveStanding`). A failure says itself in its ink wherever it stands; a press
+ * of the reader's under way, its word. Under a lane's heading (`heading`) its word never says that
  * heading's name again: its phase mark and number say it.
  */
 export function rowLook(input: {
@@ -568,10 +1303,11 @@ export function rowLook(input: {
         readonly kind: "task";
         readonly life: TaskLife;
         readonly press: RowPress;
-        /** The task's row: its named state (`BoardRow.state`) and its view. */
-        readonly row: TaskLookRow;
+        readonly change?: BoardRow["change"] | undefined;
+        /** HQ's ask of the reader on the task's Work (`BoardRow.need`). */
+        readonly need?: BoardRow["need"];
       }
-    | Pick<BoardChangeItem, "kind" | "change" | "task" | "work" | "stage">;
+    | Pick<BoardChangeItem, "kind" | "change" | "task" | "work" | "stage" | "heldByLane">;
   /** Merged, its changes' Stage build in a line's words (`taskStageWords`); none: not said. */
   readonly stage?: { readonly words: string; readonly failed: boolean } | null | undefined;
   readonly age: string;
@@ -582,94 +1318,98 @@ export function rowLook(input: {
   return look.word === null || look.word.text !== input.heading ? look : { ...look, word: null };
 }
 
-/** What of a task's row its look reads. */
-export type TaskLookRow = Pick<BoardRow, "change" | "need" | "state" | "view">;
-
 function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLook {
   const { item } = input;
   if (item.kind === "change") {
     const { change } = item;
+    const { holder } = change;
     const status = item.stage ?? change.status;
     const phase = WORK_PHASE[item.work];
     const failedTask = item.task?.status === "failed" ? item.task : null;
-    // An open change says its named state (`BoardChangeRow.view`): whom it waits on is in its
-    // words, never a face.
-    const view = failedTask === null ? change.view : (failedTask.view ?? undefined);
-    const failed =
-      failedTask !== null ||
-      (change.view === undefined ? change.tone === "failed" : change.view.tone === "danger");
+    const failed = failedTask !== null || change.tone === "failed";
     const landed = item.work === "merged" || item.work === "live" || item.work === "ended";
-    // Where landed work stands: only by where Stage stands with it, or its failure.
+    const ongoing = status.kind === "building" || status.kind === "waiting";
+    // A lead that already is the person it waits on says them once: its end draws no face, and
+    // says where the work stands while they hold it, never words that name them again.
+    const lead = changeLead(item);
+    const ledByHolder =
+      holder.kind === "person" && lead.kind === "person" && lead.userId === holder.userId;
+    // Where it stands: a landed change only by where Stage stands with it, or its failure.
     const standing =
       failedTask !== null
-        ? view === undefined
-          ? FAILED_WORD
-          : null
-        : change.view !== undefined || (landed && item.stage === undefined && !failed)
+        ? FAILED_WORD
+        : item.heldByLane === true || (landed && item.stage === undefined && !failed)
           ? null
           : failed
             ? capitalized(workWordWithoutTurn(status.word))
-            : standingWord(status);
+            : ((ledByHolder ? heldMoveStanding(change.pull.next?.move) : undefined) ??
+              standingWord(status));
     return {
       phase,
-      // Its amber state word says that it waits on the reader; its phase mark never repeats it.
-      asks: change.view === undefined && change.need !== undefined,
+      asks: change.need !== undefined || (holder.kind === "person" && holder.name === "you"),
+      waits:
+        holder.kind !== "person" || ledByHolder || holder.name === "you"
+          ? null
+          : {
+              kind: "person",
+              userId: holder.userId,
+              name: holder.name,
+              said: change.waitsOnAuthor ?? WORK_CARD_WORDS.waitsOn(holder.name),
+            },
       ink: failed ? "failed" : "own",
       number: showsWorkNumber(phase) ? change.numberLabel : null,
-      reason: view === undefined ? (failedTask?.why ?? null) : null,
+      reason: failedTask?.why ?? null,
       word:
         standing === null
           ? null
           : { text: standing, tone: failed || status.kind === "failed" ? "failed" : "quiet" },
-      state: view ?? null,
       crew: null,
       yours: change.button !== undefined,
       said: saidOnce([
         phase === null ? null : WORK_PHASE_WORDS[phase],
         change.who,
         showsWorkNumber(phase) ? change.numberLabel : null,
-        failedTask === null ? (view?.word ?? status.word) : FAILED_WORD,
+        failedTask === null ? status.word : FAILED_WORD,
         failedTask?.why,
+        ongoing ? null : (change.waitsOnAuthor ?? change.next),
         input.age,
       ]),
     };
   }
-  const { life, press, row } = item;
+  const { life, press } = item;
   const number =
-    showsWorkNumber(life.phase) && row.change?.work !== undefined ? row.change.said : null;
+    showsWorkNumber(life.phase) && item.change?.work !== undefined ? item.change.said : null;
   const pressWord: RowWord | null =
     press.kind === "refused"
       ? { text: press.words, tone: "failed" }
       : press.kind === "working"
         ? { text: press.words ?? "…", tone: "quiet" }
         : null;
-  // Its named state where the task names it (`BoardRow.state`): whom it waits on ("Asks you",
-  // "Waits on Ana"), what it waits for, No Draft yet, how it ended. A press under way says itself.
-  const named = pressWord === null ? row.state : null;
-  const view = named === null ? null : row.view;
-  const state = view?.word == null ? null : view;
+  // Whom it waits on is a mark at the row's end, never words; where it stands follows it.
   const word: RowWord | null =
-    named !== null
-      ? null
-      : (pressWord ??
-        (input.stage?.failed === true
-          ? { text: input.stage.words, tone: "failed" }
-          : life.tone === "danger"
-            ? { text: life.words, tone: "failed" }
-            : input.stage != null
-              ? { text: input.stage.words, tone: "quiet" }
-              : life.standing !== null
-                ? { text: life.standing, tone: "quiet" }
-                : null));
+    pressWord ??
+    (input.stage?.failed === true
+      ? { text: input.stage.words, tone: "failed" }
+      : life.tone === "danger"
+        ? { text: life.words, tone: "failed" }
+        : input.stage != null
+          ? { text: input.stage.words, tone: "quiet" }
+          : life.outcome?.glyph === "stopped"
+            ? { text: life.words, tone: "quiet" }
+            : life.standing !== null
+              ? { text: life.standing, tone: "quiet" }
+              : // Under way with no Draft of it yet, as the pill's list says it.
+                life.phase === 1 && item.change == null
+                ? { text: MATE_BAR_WORDS.noDraft, tone: "quiet" }
+                : null);
   return {
     phase: life.phase,
-    // Its amber state word says that it waits on the reader; its phase mark never repeats it.
-    asks: named === null && (row.need !== undefined || life.yours),
-    ink: word?.tone === "failed" || state?.tone === "danger" ? "failed" : "own",
-    state,
+    asks: item.need !== undefined || life.yours,
+    waits: life.waitsOn === null ? null : { kind: "person", ...life.waitsOn, said: life.words },
+    ink: word?.tone === "failed" ? "failed" : "own",
     number,
     word,
-    reason: named === null && life.words === FAILED_WORD ? life.fact : null,
+    reason: life.words === FAILED_WORD ? life.fact : null,
     crew: life.crew,
     yours: life.yours,
     said: saidOnce([
@@ -759,22 +1499,10 @@ export function taskVerbs(input: {
   readonly stop: boolean;
   /** Dismiss a task held for approval, beside its Accept. */
   readonly dismiss: boolean;
-  /** The Mates its ··· Hand to… offers; empty, none. */
-  readonly handTo: ReadonlyArray<HandMate>;
-  /** Its ··· Move to the top of Backlog. */
-  readonly top: boolean;
 } {
   const { row, offer, press } = input;
   if (offer === undefined || press.kind === "working")
-    return {
-      primary: null,
-      release: false,
-      done: false,
-      stop: false,
-      dismiss: false,
-      handTo: [],
-      top: false,
-    };
+    return { primary: null, release: false, done: false, stop: false, dismiss: false };
   const answersOnBoard = row.answer !== undefined && row.question !== null;
   // Only HQ's ask says who may accept a task from outside the team.
   const approves = row.status === "approval" && row.need === "approve";
@@ -799,9 +1527,106 @@ export function taskVerbs(input: {
     done: offer.done && primary !== "done",
     stop: offer.stop && row.status !== "stopping",
     dismiss: approves,
-    handTo: offer.handTo,
-    top: offer.top,
   };
+}
+
+/** How a task ended, in the word a broken need says it with; `null` while it has not. */
+function endedWord(task: HqAppTask | undefined): string | null {
+  if (task === undefined) return null;
+  switch (task.state) {
+    case "failed":
+      return "failed";
+    case "stopped":
+      return "stopped";
+    case "closed":
+      return "dropped";
+    default:
+      return null;
+  }
+}
+
+/** A task's needs in the Board's words: each task it needs by title, as HQ names it or the read holds it. */
+function needsOf(task: HqAppTask, byId: ReadonlyMap<string, HqAppTask>): ReadonlyArray<BoardNeed> {
+  return (task.needs ?? []).map((need) => {
+    const needed = byId.get(need.taskId);
+    return {
+      taskId: need.taskId,
+      title: need.title ?? needed?.title ?? null,
+      state: need.state,
+      ended: need.state === "broken" ? endedWord(needed) : null,
+    };
+  });
+}
+
+/** The tasks that wait for each task, by its id: every task whose need on it is not met yet. */
+function waitersOf(
+  tasks: ReadonlyArray<HqAppTask>,
+  byId: ReadonlyMap<string, HqAppTask>,
+): ReadonlyMap<string, ReadonlyArray<BoardTaskRef>> {
+  const waiting = new Map<string, Array<BoardTaskRef>>();
+  for (const task of tasks)
+    for (const need of task.needs ?? [])
+      if (need.state === "waiting" && byId.has(need.taskId)) {
+        const those = waiting.get(need.taskId) ?? [];
+        those.push({ taskId: task.id, title: task.title });
+        waiting.set(need.taskId, those);
+      }
+  return waiting;
+}
+
+/**
+ * What happened to a task so far, from what the Board's read carries, oldest first: where it came
+ * from, its needs met, a person taking it or HQ handing it to a pool Mate, each question its Mate
+ * asked and each answer its putter gave (who, never what), each edit of its words (who), and how it
+ * ended.
+ */
+export function historyOf(
+  task: HqAppTask,
+  status: TaskStatus,
+  holder: BoardHolder | null,
+  holderName: string | null,
+  nowMs: number,
+  context: BoardContext,
+): ReadonlyArray<BoardEvent> {
+  const events: Array<{ readonly event: BoardEvent; readonly ms: number }> = [];
+  const add = (kind: BoardEvent["kind"], words: string, iso: string | null | undefined) => {
+    const at = endedWords(iso ?? null, nowMs);
+    if (at === null || iso == null) return;
+    events.push({ event: { kind, words, at }, ms: Date.parse(iso) });
+  };
+  const source = task.source;
+  add(
+    "put",
+    source?.kind === "conversation" || source?.kind === "board"
+      ? `Put on board by ${personWords(source.putBy, context)}`
+      : `Came from ${task.label}`,
+    task.createdAt,
+  );
+  if (holder?.kind === "person")
+    add(
+      "taken",
+      `Taken by ${holder.name}${holder.mate === null ? "" : ` into ${holder.mate}`}`,
+      task.takenAt,
+    );
+  else if (task.startedAt !== null)
+    add("handed", `Handed to ${holderName ?? "a Mate"}`, task.startedAt);
+  const putter =
+    source?.kind === "conversation" || source?.kind === "board"
+      ? personWords(source.putBy, context)
+      : "someone";
+  for (const event of task.history ?? []) {
+    if (event === undefined) continue;
+    if (event.kind === "asked")
+      add("asked", `${task.mate?.name ?? "Its Mate"} asked: ${event.question}`, event.at);
+    else if (event.kind === "answered")
+      add("answered", `${putter.charAt(0).toUpperCase()}${putter.slice(1)} answered`, event.at);
+    else if (event.kind === "edited")
+      add("edited", `Edited by ${personWords(event.by, context)}`, event.at);
+    else add("ready", "Its needs were met", event.at);
+  }
+  add("ended", taskStatusWords(status === "review" ? "done" : status), task.endedAt);
+  // Oldest first; moments at one time keep the order they happen in (a stable sort).
+  return [...events].sort((a, b) => a.ms - b.ms).map(({ event }) => event);
 }
 
 /** “Set up the database”, or “a task that ended” where the read no longer holds it. */
@@ -816,8 +1641,6 @@ const UNDER_WAY: Readonly<Partial<Record<TaskSourceWrite["kind"], string>>> = {
   "task-done": "Marking it done…",
   "task-approve": "Accepting…",
   "task-dismiss": "Dismissing…",
-  "task-hand": "Handing it on…",
-  "task-top": "Moving it to the top…",
   "task-retry": "Asking it to try again…",
 };
 
@@ -844,24 +1667,10 @@ export function taskRowPress(input: {
   return { kind: "idle" };
 }
 
-/**
- * What a Board with no lane to draw shows: its read failure, where its tasks' read failed or its
- * changes' read failed or is not whole (`failure`), since what was not read is never "nothing";
- * else, once everything is read, that it holds no task yet; else nothing while it reads.
- */
-export function emptyBoard(input: {
-  readonly known: boolean;
-  readonly tasks: "reading" | "known" | "failed" | "none";
-  readonly failure: string | undefined;
-}): "failed" | "none" | "reading" {
-  if (input.tasks === "failed" || input.failure !== undefined) return "failed";
-  return input.known && input.tasks === "known" ? "none" : "reading";
-}
-
 /** A Board with no task yet: what a task is for, how one gets here and how it gets done. */
 export const NO_TASKS_WORDS = {
   name: "Tasks",
-  none: "Nothing on the Board yet. Write a task in a Mate's chat: it goes from Backlog through review to Production here.",
+  none: "None yet. Keep work here for later: add a task with New task, or ask a Mate to put one on the Board. Take a task into your Mate when you want it done.",
 } as const;
 
 /**

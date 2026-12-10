@@ -15,8 +15,7 @@ import { use, useEffect, useRef, useState, type ReactNode } from "react";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { agoWords } from "@t3tools/shared/timeWords";
-import { pullRequestName } from "@t3tools/client-runtime/zerops/phaseWords";
-import { pullRequestLinkWords } from "~/zerops/automatedMate.logic";
+import { pullRequestLinkWords, pullRequestName } from "~/zerops/automatedMate.logic";
 import { useNowMs } from "~/zerops/useNowMs";
 
 import { compactSidebarTimeLabel } from "../../Sidebar.logic";
@@ -26,8 +25,7 @@ import { cn } from "~/lib/utils";
 import type { CardChange } from "../projects/projectCard.logic";
 import { BeadMark } from "./BeadMark";
 import { ChangeLookRows, LedgerRows, PageRows, type ChangeLook } from "./pageRows";
-import { lineChangeKey } from "@t3tools/client-runtime/zerops/projectFlow";
-import type { LineBead } from "./projectLine.logic";
+import { lineChangeKey, type LineBead } from "./projectLine.logic";
 import { List } from "~/components/ui/list";
 
 /** How long a cut line is pointed at before its whole shows, as a tooltip waits. */

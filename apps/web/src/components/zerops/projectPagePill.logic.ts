@@ -3,18 +3,17 @@
  * the project has one, else the project's own pill with no Mate part, and the level the person
  * stands on for that page. The project's own page (every tab, a Mate's settings) stands on the
  * project, whose press unfolds its places. A place's page and a change's page stand on none of the
- * three levels, so every part's press goes to its level. The Board's page stands on the Board.
+ * three levels, so every part's press goes to its level.
  *
  * Pure: `ProjectPagePill` mounts this answer.
  */
 import type { PillHere } from "@t3tools/client-runtime/zerops/pillParts";
 
 /** A project's page off the chat that stands the pill. */
-export type ProjectPage = "project" | "board" | "place" | "change";
+export type ProjectPage = "project" | "place" | "change";
 
 const HERE: Readonly<Record<ProjectPage, PillHere>> = {
   project: "project",
-  board: "board",
   place: null,
   change: null,
 };

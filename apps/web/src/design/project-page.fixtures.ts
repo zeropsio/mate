@@ -504,7 +504,6 @@ const stageMerge = {
       mergedAt: new Date(2026, 11, 1, 14, 2).toISOString(),
     },
   ],
-  unread: 0,
 } satisfies DetailRecord;
 
 /** The shared example with addresses on Production and two stages. */

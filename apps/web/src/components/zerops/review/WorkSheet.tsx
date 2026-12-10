@@ -33,7 +33,6 @@ import { cn } from "~/lib/utils";
 
 import { MateFace } from "../primitives";
 
-import { SheetBarContext } from "./SheetBar";
 import { ReviewQueueSteps, type ReviewQueueLine } from "./ZeropsReviewSurface";
 
 /**
@@ -82,22 +81,11 @@ export function conversationLeft(): number {
 }
 
 /**
- * The Board's panel: the whole height of the window at its right edge, 28 rem wide, its page
- * standing beside it; on a phone the whole screen. Its sheet stands in it as a panel
- * (`WorkCardSheet`): `#N` and × over a column that scrolls, the reader's presses in a bar pinned
- * at its foot.
- */
-const WORK_SHEET_PANEL =
-  "fixed inset-y-0 end-0 z-50 flex w-112 max-w-full flex-col border-s border-border bg-popover text-foreground outline-none max-sm:inset-x-0 max-sm:w-full";
-
-/** A sheet stands in the Board's panel (`WorkSheetCard`), not over a conversation. */
-const WorkSheetPanelContext = createContext(false);
-
-/**
- * The sheet standing on a page that hosts it itself (the Board's page): its panel at the right
- * edge (`WORK_SHEET_PANEL`), or wide over the page as its reader asks (`wide`, the host's). The
- * page stays in use beside it: another row picked shows that work in it. It arrives a few pixels
- * from the right and a fade (only the fade under reduced motion).
+ * The sheet standing on a page that hosts it itself (the Board's page): fixed at its place over
+ * the page, which never moves for it, at the right edge or wide as its reader asks (`wide`, the
+ * host's). The page stays in use around it: another row picked shows that work in it. It arrives
+ * as the review's dialog does, a few pixels from the right and a fade (only the fade under reduced
+ * motion), at the same place (`WORK_SHEET_PLACE`).
  */
 export function WorkSheetCard({
   label,
@@ -114,9 +102,9 @@ export function WorkSheetCard({
       aria-label={label}
       className={cn(
         "fixed z-40 transition-[opacity,translate] duration-260 ease-out-strong starting:opacity-0 motion-safe:starting:translate-x-3",
-        wide.wide ? [WORK_SHEET_CARD, WORK_SHEET_PLACE.wide] : WORK_SHEET_PANEL,
+        WORK_SHEET_CARD,
+        WORK_SHEET_PLACE[wide.wide ? "wide" : "beside"],
       )}
-      data-page-panel={wide.wide ? undefined : ""}
       role="region"
       style={
         wide.wide
@@ -124,11 +112,7 @@ export function WorkSheetCard({
           : undefined
       }
     >
-      <ReviewWideContext.Provider value={wide}>
-        <WorkSheetPanelContext.Provider value={!wide.wide}>
-          {children}
-        </WorkSheetPanelContext.Provider>
-      </ReviewWideContext.Provider>
+      <ReviewWideContext.Provider value={wide}>{children}</ReviewWideContext.Provider>
     </div>
   );
 }
@@ -269,24 +253,13 @@ function HeadPress({
   );
 }
 
-function WorkMenu({
-  items,
-  bar = false,
-}: {
-  readonly items: ReadonlyArray<WorkSheetMenuItem>;
-  /** In a panel's foot bar: it opens upward, from the bar's start. */
-  readonly bar?: boolean;
-}) {
+function WorkMenu({ items }: { readonly items: ReadonlyArray<WorkSheetMenuItem> }) {
   return (
     <Menu>
-      <MenuTrigger
-        render={
-          <Button aria-label="More" size={bar ? "icon-md" : "icon-sm"} variant="ghost-muted" />
-        }
-      >
+      <MenuTrigger render={<Button aria-label="More" size="icon-sm" variant="ghost-muted" />}>
         <EllipsisIcon aria-hidden="true" />
       </MenuTrigger>
-      <MenuPopup align={bar ? "start" : "end"} side={bar ? "top" : "bottom"}>
+      <MenuPopup align="end">
         {items.map((item) => (
           <MenuItem
             key={item.label}
@@ -502,11 +475,6 @@ export function WorkCardSheet({
 }: WorkCardSheetProps) {
   const Title = frame === "page" ? "h1" : "h2";
   const page = frame === "page";
-  // In the Board's panel its head is `#N` and ×, its ··· stands in the foot bar.
-  const panel = useContext(WorkSheetPanelContext) && frame === "sheet";
-  const [secondary, setSecondary] = useState<HTMLElement | null>(null);
-  const [primary, setPrimary] = useState<HTMLElement | null>(null);
-  const slots = useMemo(() => ({ secondary, primary }), [secondary, primary]);
   const items: ReadonlyArray<WorkSheetMenuItem> =
     onExpand === undefined || page
       ? menu
@@ -532,9 +500,7 @@ export function WorkCardSheet({
           </div>
         )}
         <div className="flex min-w-0 items-start gap-2">
-          {number === undefined || panel ? null : (
-            <span className="flex h-7 items-center">{number}</span>
-          )}
+          {number === undefined ? null : <span className="flex h-7 items-center">{number}</span>}
           {titleField === undefined ? null : <span className="min-w-0 flex-1">{titleField}</span>}
           <Title
             className="m-0 line-clamp-3 min-w-0 flex-1 text-title font-semibold text-balance wrap-anywhere text-foreground outline-none"
@@ -545,7 +511,7 @@ export function WorkCardSheet({
           >
             {titleWords ?? title}
           </Title>
-          {page || panel ? null : (
+          {page ? null : (
             <span className="-me-2 flex h-7 shrink-0 items-center gap-0.5">
               {walk === undefined ? null : <ReviewQueueSteps queue={walk} />}
               {items.length === 0 ? null : <WorkMenu items={items} />}
@@ -586,41 +552,6 @@ export function WorkCardSheet({
   );
   const scrolls =
     "scrollbar-gutter-stable min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain";
-  if (panel)
-    return (
-      <div
-        className="flex h-full min-h-0 min-w-0 flex-col [--mark-ground:var(--color-popover)]"
-        data-work-sheet-frame="panel"
-        data-zerops-surface="work-sheet"
-      >
-        <header className="flex min-h-14 flex-none items-center gap-2 border-b border-rule ps-6 pe-4 max-sm:ps-4">
-          <span className="flex min-w-0 flex-1 items-center">{number}</span>
-          {walk === undefined ? null : <ReviewQueueSteps queue={walk} />}
-          {onClose === undefined ? null : (
-            <HeadPress label="Close" onPress={onClose} tip="Close · Esc">
-              <XIcon aria-hidden="true" />
-            </HeadPress>
-          )}
-        </header>
-        <SheetBarContext.Provider value={slots}>
-          <div className={cn("flex-auto", scrolls)}>{column}</div>
-        </SheetBarContext.Provider>
-        {/* The reader's presses, pinned at the foot: ··· at its start, the next act last. With
-            nothing to press it takes no room. */}
-        <footer
-          className="flex-none border-t border-rule bg-popover pb-safe [&:not(:has(button,a))]:hidden"
-          data-work-sheet-bar=""
-        >
-          <div className="flex items-end gap-2 px-4 py-3">
-            {items.length === 0 ? null : <WorkMenu bar items={items} />}
-            <span className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-              <span className="contents" ref={setSecondary} />
-              <span className="contents" ref={setPrimary} />
-            </span>
-          </div>
-        </footer>
-      </div>
-    );
   if (frame === "wide" && aside !== undefined)
     return (
       <div

@@ -19,7 +19,7 @@ const row = (stop: 1 | 2, waits = false): MateBarRow => ({
   open: { kind: "change", repo: "t1", number: 2 },
 });
 
-const NONE: MateBarRelease = { pill: null, said: null, progress: null };
+const NONE: MateBarRelease = { kind: "none" };
 
 /** A bar as `mateBar` answers it, read whole. */
 const bar = (over: Partial<MateBar> = {}): MateBar => ({
@@ -133,7 +133,7 @@ it("ZV566: A project with no Production version yet has no version slot: its par
 });
 
 // witness: packages/client-runtime/src/zerops/pillParts.ts | slot("version", bar.version, "version") → slot("version", name, "version")
-it("ZV567: A project whose Production runs a version shows its name and then that version in the version slot, which gives way at the version's fold, and Release says the gate's word; breaks: the version slot holds the project's name", () => {
+it("ZV567: A project whose Production runs a version shows its name and then that version in the version slot, which gives way at the version's fold, and Release counts the merged changes waiting; breaks: the version slot holds the project's name", () => {
   const parts = pillParts({
     here: "mate",
     mate: "Rw",
@@ -142,17 +142,13 @@ it("ZV567: A project whose Production runs a version shows its name and then tha
       board: 3,
       inProgress: [row(1), row(1)],
       version: "v0.1.1",
-      release: {
-        pill: { word: "Release v0.1.2", tone: "neutral", pulse: false, press: "release" },
-        said: null,
-        progress: null,
-      },
+      release: { kind: "ready", count: 2, tag: "v0.1.2" },
     }),
   });
   expect(words(parts).slice(1)).toEqual([
     ["board", ["board-word: Board", "board-count: 3"]],
     ["project", ["project-mark: p2-team", "project-name: p2-team", "version: v0.1.1"]],
-    ["release", ["release-word: Release v0.1.2"]],
+    ["release", ["release-word: Release", "release-count: 2"]],
   ]);
   expect(projectSlots(parts).at(-1)?.goes).toBe("version");
 });

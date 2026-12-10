@@ -1,13 +1,12 @@
 import { useProjectOffers, useProjectRelease } from "~/zerops/projectDoor";
 import { useOpenPutLive } from "~/zerops/placeSheet";
 import { useAppWork } from "~/zerops/useAppWork";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { flowVerbKey, flowVerbLabel } from "@t3tools/client-runtime/zerops";
 import type { ProductionStandingInput } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
 import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
 import { Button } from "../ui/button";
-import type { MergedGateAsk } from "./board/MergedGate";
 
 /**
  * The next release of a group as HQ's navigation offers it (`projectRelease`): one offered state
@@ -15,22 +14,9 @@ import type { MergedGateAsk } from "./board/MergedGate";
  * (`release.carries`).
  */
 export function useReleaseOffer(groupId: string, standing?: ProductionStandingInput): ReleaseOffer {
-  const { pending, askRelease } = useFlowVerbs();
+  const { pending } = useFlowVerbs();
   const openReview = useOpenReview();
   const release = useProjectRelease(groupId);
-  // The reader's ask to release: on its way while HQ takes it, or refused in HQ's words.
-  const [askRefused, setAskRefused] = useState<string | null>(null);
-  const onAsk = useCallback(() => {
-    setAskRefused(null);
-    void askRelease(groupId).then((outcome) => {
-      if (!outcome.ok) setAskRefused(outcome.reason);
-    });
-  }, [askRelease, groupId]);
-  const ask: MergedGateAsk = pending.has(flowVerbKey({ kind: "ask-release", groupId }))
-    ? { s: "asking" }
-    : askRefused === null
-      ? { s: "idle" }
-      : { s: "refused", words: askRefused };
   // HQ lets the reader set up the Production it lacks: what is merged has nowhere to go yet.
   const { putLive } = useProjectOffers(groupId);
   const openPutLive = useOpenPutLive();
@@ -50,6 +36,7 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
     offered: release.offered,
     // With no Production, Put it live says what HQ's closed gate would.
     reason: release.refused && !putLive ? (release.says ?? undefined) : undefined,
+    note: release.refused ? undefined : (release.says ?? undefined),
     releasing: inFlight !== undefined || pending.has(flowVerbKey({ kind: "release", groupId })),
     failed: release.failed ?? undefined,
     tag: release.suggestion ?? undefined,
@@ -58,8 +45,6 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
     inFlight,
     standing,
     onReview,
-    ask,
-    onAsk,
     ...(putLive ? { onPutLive: () => openPutLive(groupId) } : {}),
   };
 }
@@ -118,12 +103,10 @@ export interface ReleaseOffer {
   readonly standing?: ProductionStandingInput | undefined;
   /** Why it is not offered, in HQ's gate's words (`projectRelease.says`); `undefined` while it is. */
   readonly reason: string | undefined;
+  /** What HQ's open gate says beside the release (`projectRelease.says`); `undefined` where none. */
+  readonly note?: string | undefined;
   /** Opens the release's review from what was pressed: nothing is tagged from a page (R1). */
   readonly onReview: (from: HTMLElement) => void;
   /** No Production yet, and HQ lets the reader set it up: opens *Put it live*. */
   readonly onPutLive?: (() => void) | undefined;
-  /** Where the reader's ask to release stands (`ask-release`); absent where no page asks. */
-  readonly ask?: MergedGateAsk | undefined;
-  /** Asks the releasers to release the candidate HQ's offer proposes now. */
-  readonly onAsk?: (() => void) | undefined;
 }

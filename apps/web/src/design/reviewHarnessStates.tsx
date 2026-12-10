@@ -3,7 +3,6 @@
  * the app runs, with made-up reads. Fixtures only — no route imports this module.
  */
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
-import { boardRowsById } from "~/zerops/useBoardRows";
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { HqEnvironmentId } from "@t3tools/contracts";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
@@ -58,9 +57,10 @@ import { Button, InlineButton } from "~/components/ui/button";
 import { DraftPaneView } from "~/components/zerops/DraftPanel";
 import type { BoardView } from "~/components/zerops/projectAutomation/boardView";
 import type { BoardFace } from "~/zerops/useBoardTasks";
-import { boardRowsOf } from "@t3tools/client-runtime/data/projections/work/boardRows";
+import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { takeMenu } from "~/components/zerops/projectAutomation/takeMenu.logic";
 import {
+  boardRows,
   LiveTaskSheet,
   TaskSheetBesideView,
 } from "~/components/zerops/projectAutomation/TaskSheet";
@@ -823,17 +823,7 @@ export function ChangeKitState({
         key: `c:${KIT_LINK.repo}:${String(KIT_LINK.number)}`,
         title: "Work title",
         state: id === "B-merged-live" ? "live" : kitWorkState(answer.standing),
-        // Merged and on Stage: HQ stands its Work on Stage, which Try it on Stage opens.
-        stands:
-          state.stage === "live"
-            ? {
-                stage: true,
-                release: "not-carried",
-                reason: "no-candidate",
-                liveIn: null,
-                since: null,
-              }
-            : null,
+        stands: null,
       },
       ...(showingBase ? { number: layout.number } : {}),
       ...(work === undefined ? {} : { number: work.number }),
@@ -912,20 +902,6 @@ export function ChangeKitState({
             versionKey: undefined,
           },
         ];
-  if (state.stage === "live")
-    addresses.push({
-      key: "stage.sprig.example",
-      host: "stage.sprig.example",
-      url: "https://stage.sprig.example",
-      place: "stage",
-      kind: "stage",
-      state: "live",
-      answers: "serves",
-      open: true,
-      tab: "Stage",
-      line: ["Stage"],
-      versionKey: undefined,
-    });
   if (hasDraft && id !== "B-dropped-draft") {
     addresses.push({
       key: "draft.sprig.example",
@@ -1548,33 +1524,6 @@ const PLANT_ROWS = [
     sub: "Merged on GitHub by Rhea",
   },
 ];
-/** HQ's sheet of those three changes on web, newest first, each needing the earlier ones. */
-const PLANT_SHEET = {
-  s: "known" as const,
-  count: 3,
-  choosable: true,
-  repos: [
-    {
-      repo: "web",
-      changes: PLANT_ROWS.map((row, index) => ({
-        key: row.key,
-        repo: "web",
-        number: row.change.number,
-        title: row.title,
-        mate: row.mateProjectId ?? null,
-        mergedAt: row.mergedAt,
-        stage: row.stage,
-        needs: PLANT_ROWS.slice(index + 1).map((earlier) => earlier.key),
-      })),
-    },
-  ],
-};
-/** Release only part of main, Lark's newest change left in Merged. */
-const PLANT_CHOOSING = {
-  sheet: PLANT_SHEET,
-  choice: { c: "some" as const, goes: new Set(["n2", "g3"]) },
-  onChoice: noop,
-};
 const PLANT = {
   tag: "v0.4.2",
   fixer: "Lark",
@@ -1948,11 +1897,6 @@ const KEY_DEPLOYS = [
 export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
   { id: "release-reading-project", label: "Release · the project is not read yet", props: {} },
   { id: "p65-ready", label: "P65 · Plant shop's v0.4.2, ready: the offer", props: { over: PLANT } },
-  {
-    id: "p65-choosing",
-    label: "P65 · v0.4.2 of part of main: the newest change stays in Merged",
-    props: { over: { ...PLANT, choosing: PLANT_CHOOSING } },
-  },
   {
     id: "p66-releasing",
     label: "P66 · Releasing v0.4.2: web deployed, api deploying",
@@ -3236,7 +3180,7 @@ function sheetBoard(
   return {
     read: {
       state: "known",
-      board: boardRowsOf(listed, NOW, {
+      board: boardOf(listed, NOW, {
         appId: "plant-shop",
         ...(released === undefined ? {} : { released: () => released }),
         viewerId: "u-dana",
@@ -3262,8 +3206,6 @@ function sheetBoard(
         stop: listed.find((each) => each.id === id)?.endedAt === null,
         dropNeed: false,
         words: queued(id) ? "edit" : "none",
-        handTo: [],
-        top: false,
       }),
       takeMenuOf: (id) =>
         takeMenu({
@@ -3282,8 +3224,6 @@ function sheetBoard(
       onApprove: noop,
       onDismiss: noop,
       onRetry: noop,
-      onHand: noop,
-      onTop: noop,
       onDropNeed: noop,
       wordsOf: () => ({ kind: "reading" }),
       onWords: noop,
@@ -3301,7 +3241,7 @@ function SheetTask({
   readonly released?: ReleaseStanding | undefined;
 }) {
   const board = sheetBoard(task, released);
-  const rows = boardRowsById(board.read.state === "known" ? board.read.board : null);
+  const rows = boardRows(board);
   const row = rows.get(task.id);
   return row === undefined ? null : (
     <HarnessSheetCard label={row.title}>
@@ -3604,7 +3544,7 @@ function BoardLanesState({
         />
       )}
       list={<ProjectAutomationView board={board} />}
-      head={null}
+      newTask={null}
       onClose={() => setSelected(null)}
       wide={wide}
     />
@@ -3646,7 +3586,7 @@ function BoardMergedTask() {
         />
       )}
       list={<ProjectAutomationView board={board} />}
-      head={null}
+      newTask={null}
       onClose={() => setSelected(null)}
       wide={wide}
     />

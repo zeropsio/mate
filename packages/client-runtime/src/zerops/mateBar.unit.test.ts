@@ -70,7 +70,14 @@ const input = (extra: Partial<MateBarInput>): MateBarInput => ({
   builderWork: [],
   crews: [],
   live: "v0.4.1",
-  release: { pill: null, said: null, progress: null },
+  release: {
+    offered: false,
+    releasing: false,
+    failed: false,
+    carries: 0,
+    tag: null,
+    progress: null,
+  },
   ...extra,
 });
 

@@ -17,7 +17,7 @@ import { parseSync, Visitor, type Node, type ParserOptions, type Program } from 
 import { LanguageVariant, SyntaxKind } from "typescript/unstable/ast";
 import { createScanner } from "typescript/unstable/ast/scanner";
 import { ownerMapBaseline } from "./gate-input-scopes.ts";
-import { ratchetBase } from "./lib/github-ratchet.ts";
+import { ratchetBase, ratchetGrowth } from "./lib/github-ratchet.ts";
 
 const sourcePath = /^(?:apps\/web\/src|packages\/[^/]+\/src)\/.+\.[cm]?[jt]sx?$/u;
 // TanStack's file router requires every route module to export its route as `Route`; files
@@ -1097,8 +1097,12 @@ function run(root: string, args: ReadonlyArray<string>): number {
   }
 
   const base = ratchetBase(root, args[1] ?? "origin/main");
-  // A branch introducing a ledger compares with its first committed seed until it lands.
+  const grown = ratchetGrowth(root, base, "HEAD");
+  // A branch introducing a ledger compares with its first committed seed until it lands; a ledger
+  // a Ratchet-grows trailer names compares with the commit that carries it.
   const committedAt = (ledger: string) => {
+    const growth = grown.get(ledger);
+    if (growth !== undefined) return growth;
     if (git("ls-tree", "--name-only", base, "--", ledger).trim()) return base;
     return git("log", "--reverse", "--format=%H", "--diff-filter=A", `${base}..HEAD`, "--", ledger)
       .trim()

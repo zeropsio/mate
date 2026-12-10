@@ -17,7 +17,6 @@
  * in HQ's words over them.
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { boardRowsById } from "~/zerops/useBoardRows";
 import type {
   ProcessInput,
   ProcessCrew,
@@ -42,7 +41,6 @@ import { Loading } from "../../ui/loading";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { Spinner } from "../../ui/spinner";
-import { StateWord } from "../../ui/state-word";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
@@ -51,7 +49,6 @@ import { sheetFacts } from "../board/taskLife.logic";
 import { ChangeCardExpanded, WorkPath } from "../process/ChangeCard";
 import { ProcessLine } from "../process/ProcessLine";
 import { ReviewSection, useReviewFold } from "../review/ZeropsReviewSurface";
-import { SheetBarPresses, useSheetBar } from "../review/SheetBar";
 import {
   useReviewWide,
   WorkCardSheet,
@@ -61,23 +58,20 @@ import {
 import { WorkSheetFacts } from "../review/WorkSheetFacts";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
 import { TaskBrief } from "../TaskBrief";
-import type { BoardFace } from "~/zerops/useBoardTasks";
 import type { BoardVerbs, BoardView } from "./boardView";
 import { faceOfRow, holderName, TaskLead, VerbPress } from "./BoardList";
 import { useTaskSheetWork } from "./useTaskSheetWork";
 import { useAppBoard } from "./ProjectAutomation";
 import type { RowPress } from "./projectAutomation.logic";
-import type {
-  BoardNeed,
-  BoardRow,
-  BoardTaskRef,
-  HandMate,
-} from "@t3tools/client-runtime/data/projections/work";
 import {
   brokenWords,
   refLead,
   taskVerbs,
+  type BoardNeed,
+  type BoardRow,
+  type BoardTaskRef,
   TAKEN_TASK_PRESSES,
+  LANES,
   taskSheetChange,
   type TaskVerb,
   type WordsPress,
@@ -86,6 +80,13 @@ import {
 const RESTS: RowPress = { kind: "idle" };
 const WHAT_CHANGED = PROCESS_PRESS_WORDS.whatChanged.label;
 const READING: WordsPress = { kind: "reading" };
+
+/** Every row of the Board, by its task. */
+export function boardRows(board: BoardView): ReadonlyMap<string, BoardRow> {
+  if (board.read.state !== "known") return new Map();
+  const { lanes } = board.read.board;
+  return new Map(LANES.flatMap((lane) => lanes[lane.id].map((row) => [row.id, row] as const)));
+}
 
 /** The work's steps, where its host knows them: the same steps its card in the chat draws. */
 export interface TaskSheetWork {
@@ -125,8 +126,6 @@ export function TaskSheet({
   const press = words.kind === "editing" ? RESTS : (verbs?.pressOf(row.id) ?? RESTS);
   const offer = verbs?.offerOf(row.id);
   const can = taskVerbs({ row, offer, press });
-  // Its ··· Hand to…: the Mates it may go to, open in its card until one is picked or it closes.
-  const [handing, setHanding] = useState(false);
   const { life, holder } = useTaskLife(row, face, null);
   const asker = holder ?? "Its Mate";
   const question = row.asks === null ? null : row.question;
@@ -148,7 +147,6 @@ export function TaskSheet({
   };
   const pressesShown =
     press.kind !== "idle" || (verbs !== undefined && (primary !== null || (editable && !editing)));
-  // In the Board's panel they stand in its foot bar (`SheetBarPresses`); its refusal stays here.
   const presses = !pressesShown ? null : (
     <Presses
       board={board}
@@ -173,28 +171,10 @@ export function TaskSheet({
       verbs={verbs}
     />
   );
-  const handCard =
-    !handing || verbs === undefined || can.handTo.length === 0 ? null : (
-      <HandTo
-        faceOf={board.faceOf}
-        its={row.change?.work === undefined ? "this task" : row.change.said}
-        mates={can.handTo}
-        onCancel={() => {
-          setHanding(false);
-        }}
-        onHand={(mateProjectId) => {
-          setHanding(false);
-          verbs.onHand(row.id, mateProjectId);
-        }}
-        rows={rows}
-      />
-    );
-  // What waits on the reader, before any other way to act: the Mates Hand to… offers once opened,
-  // its Mate's question, why it failed, a need that broke.
+  // What waits on the reader, before any other way to act: its Mate's question, why it failed, a
+  // need that broke.
   const waiting =
-    handCard !== null ? (
-      handCard
-    ) : question !== null ? (
+    question !== null ? (
       <BoardTaskQuestion answer={row.answer} asker={asker} question={question} wash />
     ) : row.status === "failed" && row.why !== null ? (
       <Card size="sm" tone="failed" variant="wash">
@@ -267,30 +247,15 @@ export function TaskSheet({
           ...(can.done
             ? [{ label: TAKEN_TASK_PRESSES.done, onPress: () => verbs.onDone(row.id) }]
             : []),
-          ...(can.handTo.length > 0
-            ? [{ label: "Hand to…", onPress: () => setHanding(true) }]
-            : []),
-          ...(can.top
-            ? [{ label: "Move to the top of Backlog", onPress: () => verbs.onTop(row.id) }]
-            : []),
           ...(can.stop
             ? [{ label: "Stop…", destructive: true, onPress: () => verbs.onAsk(row.id) }]
             : []),
         ];
-  // Under its path: how it ended, else its named state as its row says it, else where it stands
-  // where the path does not say it; then its facts.
+  // Under its path: where it stands where the path does not say it, and its facts.
   const note = (
     <div className="grid min-w-0 gap-2">
       {life.outcome !== null ? (
         <TaskOutcomeLine outcome={life.outcome} />
-      ) : row.view?.word != null && row.state?.s !== "runFailed" ? (
-        // A failed run's why stands in its card above; here it says only that it failed.
-        // Its named state, in the words and ink its row says it (`BoardRow.view`).
-        <Text render={<p />} variant="description">
-          <StateWord pulse={row.view.pulse} tone={row.view.tone}>
-            {row.view.word}
-          </StateWord>
-        </Text>
       ) : life.phase === 0 || row.status === "failed" ? (
         <Text render={<p />} variant={row.status === "failed" ? "error" : "description"}>
           {life.words}
@@ -575,7 +540,7 @@ export function TaskSheetBesideView({
   readonly changeSheet?: ChangeSheet | undefined;
 }) {
   const view: BoardView = { ...board, selected: taskId };
-  const rows = boardRowsById(view.read.state === "known" ? view.read.board : null);
+  const rows = boardRows(view);
   const row = rows.get(taskId);
   if (row !== undefined)
     return (
@@ -796,39 +761,14 @@ function Presses({
         </Button>
       </div>
     );
-  // In the Board's panel they stand in its foot bar, whose ··· holds what ends the work.
-  const bar = useSheetBar();
   const own = verbs !== undefined && (primary !== null || edit !== null);
   if (!own) return press.kind === "idle" ? null : <PressWords press={press} />;
-  const lead =
-    verbs === undefined || primary === null ? null : (
-      <VerbPress board={board} row={row} variant="primary" verb={primary} verbs={verbs} />
-    );
-  if (bar)
-    return (
-      <>
-        <SheetBarPresses at="secondary">
-          {verbs !== undefined && can.dismiss ? (
-            <Button
-              onClick={() => {
-                verbs.onDismiss(row.id);
-              }}
-              size="sm"
-              variant="secondary"
-            >
-              Dismiss
-            </Button>
-          ) : null}
-          {edit}
-        </SheetBarPresses>
-        <SheetBarPresses>{lead}</SheetBarPresses>
-        <PressWords press={press} />
-      </>
-    );
   return (
     <div className="grid min-w-0 gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        {lead}
+        {verbs === undefined || primary === null ? null : (
+          <VerbPress board={board} row={row} variant="primary" verb={primary} verbs={verbs} />
+        )}
         {verbs !== undefined && can.dismiss ? (
           <Button
             onClick={() => {
@@ -907,87 +847,4 @@ function stopQuestion(row: BoardRow, holder: string | null): string {
     return "Stop this task? Nobody has taken it yet.";
   if (row.holder?.kind === "person") return "Stop this task? It leaves the Board.";
   return `Stop this task? ${holder ?? "Its Mate"} stops where it got to.`;
-}
-
-/** Whose a Mate Hand to… lists is: automated, the reader's, or its owner's by name. */
-const whose = (mate: HandMate) =>
-  mate.automated
-    ? "automated"
-    : mate.yours
-      ? "yours"
-      : mate.owner === undefined
-        ? "a person's own"
-        : `${mate.owner}'s`;
-
-/** A Mate the reader's Hand to… lists is busy on the task it holds, else free. */
-const BUSY: ReadonlySet<string> = new Set(["starting", "working", "waiting", "taken", "stopping"]);
-
-/**
- * Hand to…: the application's Mates the task may go to, each with whose it is and what it does now;
- * a press hands it to that Mate, and who asked stays the same.
- */
-function HandTo({
-  faceOf,
-  its,
-  mates,
-  rows,
-  onHand,
-  onCancel,
-}: {
-  readonly faceOf: ((projectId: string) => BoardFace | undefined) | undefined;
-  /** What it hands, as its head names it: "#25" for a task with its change, else "this task". */
-  readonly its: string;
-  readonly mates: ReadonlyArray<HandMate>;
-  readonly rows: ReadonlyMap<string, BoardRow>;
-  readonly onHand: (mateProjectId: string) => void;
-  readonly onCancel: () => void;
-}) {
-  const doing = (projectId: string) => {
-    for (const each of rows.values())
-      if (each.holder?.projectId === projectId && BUSY.has(each.status))
-        return `on “${each.title}”`;
-    return "free";
-  };
-  return (
-    <Card size="sm" variant="wash">
-      <Text render={<p />} variant="description">
-        <span className="font-medium text-foreground">{`Hand ${its} to…`}</span> The Mate you pick
-        takes it on; who asked stays the same.
-      </Text>
-      <ul className="m-0 grid min-w-0 list-none gap-0.5 p-0">
-        {mates.map((mate) => {
-          const face = faceOf?.(mate.projectId);
-          return (
-            <li className="min-w-0" key={mate.projectId}>
-              <Button
-                className="w-full min-w-0 justify-start"
-                onClick={() => {
-                  onHand(mate.projectId);
-                }}
-                size="lg"
-                variant="ghost"
-              >
-                <TaskLead
-                  face={face}
-                  lead={{ kind: "mate", projectId: mate.projectId, state: "idle" }}
-                  size={20}
-                />
-                <span className="shrink-0 text-foreground">{face?.name ?? "A Mate"}</span>
-                <span className="min-w-0 truncate">
-                  <Text variant="meta">
-                    {whose(mate)} · {doing(mate.projectId)}
-                  </Text>
-                </span>
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="flex justify-end">
-        <Button onClick={onCancel} size="sm" variant="ghost">
-          Cancel
-        </Button>
-      </div>
-    </Card>
-  );
 }

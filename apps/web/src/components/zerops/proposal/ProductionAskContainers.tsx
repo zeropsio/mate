@@ -1,6 +1,6 @@
 import { useAppWork } from "~/zerops/useAppWork";
-import { useProjectRelease, useReleaseSheet } from "~/zerops/projectDoor";
-import { releaseSheetRows } from "../review/ZeropsReview.logic";
+import { useProjectRelease } from "~/zerops/projectDoor";
+import { releaseOfferRows } from "../review/ZeropsReview.logic";
 /**
  * The release offer reads HQ's plan and how releases made since the ask ended. Its action opens
  * the release review. HQ keeps the person's decision by proposal id (`proposalRecord.ts`).
@@ -98,7 +98,7 @@ export function ReleaseOfferAsk({
   const work = useAppWork(reading ? (groupId ?? null) : null);
   const offered = useProjectRelease(reading ? (groupId ?? "") : "").offered;
   const release = work.answer?.release;
-  const carried = releaseSheetRows(useReleaseSheet(reading ? (groupId ?? "") : "")) ?? [];
+  const carried = releaseOfferRows(work) ?? [];
   const openReview = useOpenReview();
   const live = productionRelease(flow);
   const host = usePlaceAddresses(live?.projectId).open[0]?.host;

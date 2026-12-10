@@ -134,6 +134,8 @@ Use list items for paragraph-sized doc entries and the gitignored `.plans/` for 
 - RPC handlers (`register*Rpc.ts`), HTTP routes and CLI commands decode input, call one service
   method and map errors.
 - Important invariants get deterministic checks with an exception ledger that may only shrink.
+  Only a revert Karel decided may grow one: its commit carries `Ratchet-grows: <ledger path> - <reason>`
+  per ledger, and the owner map and guard ledgers compare that ledger with that commit.
 - Bound waits across HQ, containers, Zerops and providers. Show the real state and recover when
   the dependency returns.
 - Prefer inferred types and avoid `any`. Keep comments about use with the code they describe.

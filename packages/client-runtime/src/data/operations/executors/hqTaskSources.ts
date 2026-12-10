@@ -37,8 +37,6 @@ export type TaskSourceWrites = Pick<
   | "doneAppTask"
   | "approveAppTask"
   | "dismissAppTask"
-  | "handAppTask"
-  | "topAppTask"
   | "retryAppTask"
   | "messageAppTask"
   | "githubManifest"
@@ -91,6 +89,9 @@ function boardRefusal(cause: HqError, write: TaskSourceWrite["kind"]): string | 
     return "This task can't be tried again now. Look at the Board again.";
   if (cause.reason === "too_many_messages")
     return "Its Mate has too many messages waiting. Try again in a while.";
+  // A Take into a Mate whose server reads no task of the task's source (a New task, protocol 2).
+  if (cause.reason === "mate_cannot_read_source")
+    return "That Mate can’t take this task until it is updated.";
   if (cause.reason === "plan_cycle")
     return "Tasks of this plan wait for each other, so it cannot go on the Board. Ask the Mate to propose it again.";
   if (cause.reason === "plan_key")
@@ -115,16 +116,7 @@ function boardRefusal(cause: HqError, write: TaskSourceWrite["kind"]): string | 
   if (cause.reason === "not_need_dropper")
     return "Only the person who put this task on the Board, or an owner or admin, drops what it waits for.";
   // The permission's own words (`hq/refusals`), before a conflict's general ones.
-  // A Take or a hand into a Mate whose server reads no task of the task's source (a New task,
-  // protocol 2), and a hand HQ refuses, in the permission's own words too.
-  if (
-    cause.reason === "task_started" ||
-    cause.reason === "not_editor" ||
-    cause.reason === "mate_cannot_read_source" ||
-    cause.reason === "task_not_handable" ||
-    cause.reason === "task_on_this_mate"
-  )
-    return cause.message;
+  if (cause.reason === "task_started" || cause.reason === "not_editor") return cause.message;
   if (write === "task-message") return cause.message;
   // An HQ older than the edit answers its route as an unknown path.
   if (write === "task-edit" && cause.status === 404 && cause.reason === undefined)
@@ -329,14 +321,6 @@ export function makeTaskSourceExecutor(options: {
               return api.dismissAppTask(appId, write.taskId).then((task) => {
                 options.answeredTask(requestId, task);
               });
-            case "task-hand":
-              return api.handAppTask(appId, write.taskId, write.mateProjectId).then((task) => {
-                options.answeredTask(requestId, task);
-              });
-            case "task-top":
-              return api.topAppTask(appId, write.taskId).then((task) => {
-                options.answeredTask(requestId, task);
-              });
             case "task-retry":
               return api.retryAppTask(appId, write.taskId);
             case "task-message":
@@ -388,8 +372,6 @@ export function makeTaskSourceExecutor(options: {
                           write.kind === "task-done" ||
                           write.kind === "task-approve" ||
                           write.kind === "task-dismiss" ||
-                          write.kind === "task-hand" ||
-                          write.kind === "task-top" ||
                           write.kind === "task-retry" ||
                           write.kind === "task-message"
                         ? boardRefusal(cause, write.kind)

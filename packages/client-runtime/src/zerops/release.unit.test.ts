@@ -6,7 +6,6 @@ import {
   rollBackTarget,
   type FlowRelease,
   type ReleaseEntry,
-  liveSince,
   liveVersions,
   releaseRow,
   releaseRunBy,
@@ -94,32 +93,6 @@ it("ZV534: The Board's Live lane offers the version production runs and every re
       ["v0.4.0", false],
       ["v0.3.9", false],
     ],
-  });
-});
-
-// witness: packages/client-runtime/src/zerops/release.ts |   const runs = versions.find((version) => version.live); →   const runs = versions[0];
-it("ZV592: Live's heading says which version Production runs and since which day, and nothing where no release says it runs; breaks: the Live lane names a newer release Production never ran, or a version where Mate can't tell what runs", () => {
-  const versions = (live: boolean) =>
-    liveVersions(
-      [
-        {
-          tag: "v0.5.0",
-          verdict: "approved",
-          standing: undefined,
-          taggedAt: "2026-11-03T08:00:00Z",
-        },
-        {
-          tag: "v0.4.2",
-          verdict: "approved",
-          standing: live ? "live" : undefined,
-          taggedAt: "2026-11-01T08:00:00Z",
-        },
-      ],
-      Date.parse("2026-11-04T08:00:00Z"),
-    );
-  expect({ known: liveSince(versions(true)), unknown: liveSince(versions(false)) }).toEqual({
-    known: "v0.4.2 since Nov 1",
-    unknown: null,
   });
 });
 

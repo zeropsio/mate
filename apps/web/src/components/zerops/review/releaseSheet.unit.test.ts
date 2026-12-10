@@ -11,7 +11,7 @@ import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { rollbackCommitFacts } from "../../../design/rollback.fixtures";
 import { historyReleases } from "../projects/projectHistory.logic.ts";
-import { releaseProcessOf, releaserOf, releaseStopReason } from "./releaseSheet.logic.ts";
+import { releaseProcessOf, releaseStopReason } from "./releaseSheet.logic.ts";
 import { RollbackReviewView } from "./ZeropsReleaseReview.tsx";
 
 // witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx |         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.live } →         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.where[0]?.line ?? props.live }
@@ -150,24 +150,4 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
     ),
   ).toEqual([["deploy", words]]);
   expect(history).toMatchObject({ state: "deploy-failed", failure: words });
-});
-
-// witness: apps/web/src/components/zerops/review/releaseSheet.logic.ts |   if (input.putLiveBy !== undefined) →   if (input.putLiveBy === undefined)
-it("RV48: A release's first step names who releases it: a Put it live's maker while it makes production and its first release, as you for that maker, else the people HQ names who may release where the reader may not, and only where HQ names nobody the role; breaks: the person putting a project live reads that its release waits on someone with Full access to production", () => {
-  const names: Record<string, string> = { karel: "Karel", dana: "Dana", ann: "Ann" };
-  const nameOf = (id: string) => names[id];
-  const of = (over: Partial<Parameters<typeof releaserOf>[0]>) =>
-    releaserOf({
-      putLiveBy: undefined,
-      mayRelease: false,
-      releasers: null,
-      viewer: "dana",
-      nameOf,
-      ...over,
-    });
-  expect(of({ putLiveBy: "karel" })).toBe("Karel");
-  expect(of({ putLiveBy: "dana", mayRelease: true })).toBe("you");
-  expect(of({ releasers: ["karel", "ann"] })).toBe("Karel or Ann");
-  expect(of({ releasers: ["karel"], mayRelease: true })).toBeUndefined();
-  expect(of({ releasers: [] })).toBeUndefined();
 });

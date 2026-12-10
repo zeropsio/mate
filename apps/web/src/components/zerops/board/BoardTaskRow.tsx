@@ -12,7 +12,7 @@ import { useState, type ReactNode, type Ref } from "react";
 
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
-import type { BoardRow } from "@t3tools/client-runtime/data/projections/work";
+import type { BoardRow } from "../projectAutomation/taskBoard.logic";
 import { Button, InlineButton } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { ComposerFrame } from "../../ui/composer-frame";

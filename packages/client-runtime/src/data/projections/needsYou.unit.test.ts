@@ -675,7 +675,7 @@ it("PJ308: A change brought over before the Preview existed, which HQ's Work lis
       family: "hqAppDetail",
       id: `${appId}/changes`,
       revision,
-      value: { kind: "changes", value: [changeDetailLiteral(brought, appId)], unread: 0 },
+      value: { kind: "changes", value: [changeDetailLiteral(brought, appId)] },
     },
   ]);
   const card = project(draftMark, { orgId, appId, repo: "shop", number: 44 });

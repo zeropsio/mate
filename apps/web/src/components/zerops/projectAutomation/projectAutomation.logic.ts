@@ -1,6 +1,6 @@
 /**
- * A project's Automation section, in words: the sources its tasks come from, one row each, from
- * what is read of them.
+ * A project's Automation section, in words: its pool of automated Mates — each with what it is
+ * on — and the sources its tasks come from, one row each, from what is read of them.
  */
 import type { SettingValue } from "@t3tools/client-runtime/data";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
@@ -10,9 +10,33 @@ import type {
   HqScheduleView,
   HqSlackChannels,
 } from "@t3tools/shared/hqIntake";
+import type { MateMarkState } from "@t3tools/shared/brand";
 import type { HqNavigationIntake } from "@t3tools/shared/hqStream";
 
 import { slackChannelChoices } from "../../settings/taskSourcesSettings.logic";
+import { mateAutomatedLine, type MateAutomationLine } from "../SidebarMateRow.logic";
+
+/**
+ * An automated Mate's face in the Board's head, which says whether HQ would hand it the next task:
+ * asking while its task waits on a person, awake while it works or is on a task, and idle only
+ * when it is free.
+ */
+export function poolMateMark(input: {
+  readonly working: boolean;
+  readonly task: {
+    readonly waiting?: boolean | undefined;
+    readonly done?: true | undefined;
+  } | null;
+}): MateMarkState {
+  if (input.task?.waiting === true && !input.working) return "needs";
+  if (input.working || (input.task !== null && input.task.done !== true)) return "working";
+  return "idle";
+}
+
+/** What an automated Mate of the pool is on, as its row in the menu says it. */
+export function poolMateLine(automation: MateAutomationLine, working: boolean): string {
+  return mateAutomatedLine(automation, working ? "working" : "idle").text;
+}
 
 /** A kind of source a project takes tasks from. */
 export type SourceKind = "github" | "slack" | "discord" | "webhook" | "schedule";
@@ -230,46 +254,4 @@ export function slackChannelForm(
   const read = slackChannelChoices(choices.held);
   if (read.kind === "none") return { kind: "type", invite: read.words };
   return typing ? { kind: "type", invite: null } : { kind: "pick", channels: read.channels };
-}
-
-/**
- * The head's sources chip (the concept's "2 sources · 1 down"): one source by its name and mark,
- * several by their count and how many are down, in the failed ink while any is: a GitHub intake or
- * a Discord channel HQ marks down, or a channel whose organization connection is missing. `null`
- * while the project has none.
- */
-export interface SourcesChip {
-  readonly words: string;
-  /** The one source's kind, for its mark; `null` for several. */
-  readonly kind: SourceKind | null;
-  readonly down: boolean;
-}
-
-export function sourcesChip(
-  rows: ReadonlyArray<SourceRow>,
-  down: { readonly intake: boolean; readonly discord: boolean },
-): SourcesChip | null {
-  const sources = rows.filter(
-    (row): row is Exclude<SourceRow, { readonly kind: "failed" }> => row.kind !== "failed",
-  );
-  const isDown = (row: (typeof sources)[number]): boolean =>
-    row.kind === "github"
-      ? down.intake
-      : row.kind === "discord"
-        ? down.discord || row.disconnected
-        : row.kind === "slack" && row.disconnected;
-  const downs = sources.filter(isDown).length;
-  const only = sources.length === 1 ? sources[0] : undefined;
-  if (only !== undefined)
-    return {
-      words: only.kind === "github" ? "GitHub issues" : only.title,
-      kind: only.kind,
-      down: downs > 0,
-    };
-  if (sources.length === 0) return null;
-  return {
-    words: `${String(sources.length)} sources${downs === 0 ? "" : ` · ${String(downs)} down`}`,
-    kind: null,
-    down: downs > 0,
-  };
 }

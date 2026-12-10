@@ -59,7 +59,6 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { MateFace } from "../primitives";
-import { SheetBarPresses, useSheetBar } from "../review/SheetBar";
 
 /** How long a finger rests on a press before it shows where the press takes the card. */
 const LONG_PRESS_MS = 450;
@@ -1060,15 +1059,8 @@ export function ChangeCardExpanded({
   const model = useChangeCard(process, reader, facts);
   // The press hovered or long-pressed: the arrow and the band say where it takes the card.
   const [hovered, setHovered] = useState<ChangeCardPress | undefined>(undefined);
-  // In the Board's panel the reader's presses stand in its foot bar, not on their step; there the
-  // change goes back one way, its review's Send back…, so the card's Ask ‹Mate› to change it stays
-  // in the chat's sheet.
-  const bar = useSheetBar();
-  const shown = bar
-    ? model.presses.filter((press) => press.act !== "ask-to-change")
-    : model.presses;
   const presses =
-    shown.length === 0 ? null : (
+    model.presses.length === 0 ? null : (
       <CardPresses
         at={model.at}
         disabled={pressing}
@@ -1076,7 +1068,7 @@ export function ChangeCardExpanded({
         number={number}
         onHover={setHovered}
         onPress={onPress}
-        presses={shown}
+        presses={model.presses}
       />
     );
   return (
@@ -1091,8 +1083,7 @@ export function ChangeCardExpanded({
         waits={waits && !model.mateAtIt}
       />
       {note}
-      <div className="min-w-0 pt-2">{steps(model.run, bar ? null : presses)}</div>
-      {bar && presses !== null ? <SheetBarPresses>{presses}</SheetBarPresses> : null}
+      <div className="min-w-0 pt-2">{steps(model.run, presses)}</div>
     </>
   );
 }

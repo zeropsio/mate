@@ -1,3 +1,10 @@
+/**
+ * A work's door: the one module a surface imports for an answer about one application's changes
+ * and tasks. Each export answers one question by its key and reads its own inputs; what it is made
+ * of stays in this directory.
+ *
+ * @module data/projections/work
+ */
 import type { ProcessMate } from "../../../zerops/work/processSteps.ts";
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
@@ -28,6 +35,8 @@ import { mateRow, projectMatesInOrder, readerReach } from "../mate/index.ts";
 import { mateCardsOf, type MateCardFacts, type MateCardsRead } from "../mate/mateCard.ts";
 import { hqProjectPerson } from "../hqProjectPeople.ts";
 import { platformCapabilities, platformMembership } from "../platformCapabilities.ts";
+// The place door draws the project's step, which reads Needs you, which reads this door's marks:
+// these two read their own modules, so the doors form no cycle.
 import { productionPlaceOf as productionPlace } from "../place/productionPlace.ts";
 import { spendTotalsOfPlaces as placeSpendTotals } from "../place/placeSpend.ts";
 import { releasesEnded } from "../releasesEnded.ts";
@@ -38,25 +47,6 @@ import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
 import { setupChangeOf, workChangesOf } from "./workReading.ts";
-import type { HqTaskProgress } from "@t3tools/shared/hqIntake";
-import type { BoardMate } from "@t3tools/shared/zeropsPermissions";
-import type { Lane } from "../../../zerops/work/boardLane.ts";
-import type { BoardOrigin } from "../../../zerops/work/boardOrigin.ts";
-import type { PullRequestLink, TaskStatus } from "../../../zerops/work/taskStatus.ts";
-import type { WORK_ASK_PRESSES } from "../../../zerops/work/workStep.ts";
-import type { WorkState } from "../../../zerops/phaseWords.ts";
-import type { RowState, RowStateView } from "../../../zerops/work/rowState.ts";
-import type { BoardWait } from "../boardWaits.ts";
-/**
- * A work's door: the one module a surface imports for an answer about one application's changes
- * and tasks. Each export answers one question by its key and reads its own inputs; what it is made
- * of stays in this directory.
- *
- * @module data/projections/work
- */
-// The place door draws the project's step, which reads Needs you, which reads this door's marks:
-// these two read their own modules, so the doors form no cycle.
-export type { HeadingAccept, HeadingPress } from "./boardHeadings.ts";
 
 /** A change as its card draws it: a navigation row or, once navigation dropped it, its detail record. */
 export type WorkChange = (HqNavigationChange | HqChange) & {
@@ -499,20 +489,6 @@ export const draftMarks: Projection<
   ],
 };
 
-/**
- * The application's changes HQ sent that this build could not read (`hqAppDetail.unreadChanges`),
- * as far as a detail surface holds the application: every surface that counts or lists its changes
- * says so in one sentence (`unreadChangesWords`); a surface that read none of them says nothing.
- * Holds nothing.
- */
-export const unreadChanges: Projection<{ readonly orgId: string; readonly appId: string }, number> =
-  {
-    name: "unreadChanges",
-    keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
-    derive: (read, key) => hqAppDetail.derive(read, key).unreadChanges,
-    equals: (before, after) => before === after,
-  };
-
 /** A repository of one application, as its Preview check is timed. */
 export interface PreviewRepoKey {
   readonly orgId: string;
@@ -629,208 +605,3 @@ export const noticeQuote: Projection<NoticeKey, string> = {
   },
   equals: sameValue,
 };
-
-export type { BoardOrigin, Lane };
-
-/** A change as HQ's detail of the application records it: its Work verdict and Stage standing. */
-export type DetailChange = HqChange;
-
-/** Who has a task: a Mate of the pool, or a person and their own Mate. */
-export type BoardHolder =
-  | { readonly kind: "pool"; readonly projectId: string; readonly name: string | null }
-  | {
-      readonly kind: "person";
-      readonly userId: string;
-      /** What every surface calls them; "you" for the reader. */
-      readonly name: string;
-      /** Their name as the member list says it, for their face; `null` where it says none. */
-      readonly called: string | null;
-      readonly projectId: string;
-      /** Their Mate's name, where the reader's list holds it. */
-      readonly mate: string | null;
-    };
-
-/** One task a row's task needs, as its row says it. */
-export interface BoardNeed {
-  readonly taskId: string;
-  /** Its title as HQ names it, else as the Board's read holds it; `null` where neither does. */
-  readonly title: string | null;
-  readonly state: "waiting" | "met" | "broken";
-  /** A broken need's outcome ("failed", "stopped" or "dropped"), when known. */
-  readonly ended: string | null;
-}
-
-/** A task the Board names beside another: one that waits for it. */
-export interface BoardTaskRef {
-  readonly taskId: string;
-  readonly title: string;
-}
-
-/** One moment of a task, as its history says it: what happened, and how long ago. */
-export interface BoardEvent {
-  readonly kind: "put" | "taken" | "handed" | "asked" | "answered" | "ready" | "edited" | "ended";
-  readonly words: string;
-  /** "4m ago", "2d ago". */
-  readonly at: string;
-}
-
-export interface BoardRow {
-  readonly id: string;
-  readonly lane: Lane;
-  /** The Work section HQ stands it in: where its line is lit (`workLine`). */
-  readonly work: WorkState;
-  /** Whether its work can reach Production, as HQ says of its Work (`task.work`): its Live stop. */
-  readonly reach?: { readonly production: boolean } | undefined;
-  readonly status: TaskStatus;
-  readonly linkedStanding?: WorkState | undefined;
-  readonly title: string;
-  readonly origin: BoardOrigin;
-  readonly holder: BoardHolder | null;
-  /** Its place in the queue while queued. */
-  readonly position: number | null;
-  /**
-   * Its one named state where the task names it (`taskRowState`): whom it waits on, what it waits
-   * for, No Draft yet, how it ended; `null` where its change's row or its phase says it.
-   */
-  readonly state: RowState | null;
-  /** That state as every surface draws it for the reader (`rowStateView`); `null` with no state. */
-  readonly view: RowStateView | null;
-  /**
-   * Whom its Mate asks while it waits on a person: "you", or the person who put it; "you" too where
-   * its Mate answered it and the reader may mark it done (`answeredByItsMate`).
-   */
-  readonly asks: string | null;
-  /** Whose and how long or when (`time`): "Sol · 12m", "Lark · 6d", "Pim · 3h ago", "4m". */
-  readonly who: string;
-  /**
-   * How long or when alone: queued for "4m", its holder has had it for "12m", it ended "3h ago";
-   * empty where not known.
-   */
-  readonly time: string;
-  /**
-   * Its row's end while no press is due: how long it has been queued or held, or since it ended,
-   * short ("4m", "3h", "2d"); empty where not known.
-   */
-  readonly age: string;
-  readonly endedAt?: string | undefined;
-  /** How long its pool Mate reports it worked ("9m"), which is not how long it has had it; `null`: none. */
-  readonly worked: string | null;
-  /**
-   * How long its Mate's runs worked on it, as its Mate reported to HQ: its Draft's build, which its
-   * change's sheet says beside Worked; absent where none was reported.
-   */
-  readonly workedMs?: number | undefined;
-  readonly cost: string;
-  /** Its conversation in Mate, as an in-app path; `null` while none. */
-  readonly route: string | null;
-  /** The conversation of the person's Mate it was taken into, where the reader's page holds it. */
-  readonly conversationId?: string | undefined;
-  /**
-   * A task a person took whose brief still waits in their Mate's conversation behind the turn under
-   * way, as HQ says it (`nextOnItsMate`). Its row says Up next.
-   */
-  readonly briefQueued: boolean;
-  readonly atWork: boolean;
-  /** Its Mate answered it without a change (`answeredByItsMate`): its row says Replied. */
-  readonly answered: boolean;
-  /** HQ's identities of the task's linked changes, including where its door links to GitHub. */
-  readonly changeKeys?: ReadonlyArray<string> | undefined;
-  /**
-   * The landed release HQ's Work on the task says brought it live (`workLiveSince`); absent where
-   * HQ attributes it to none.
-   */
-  readonly liveSince?: string | undefined;
-  /** Merged and waiting for production, its changes run on the stage, as HQ's positions say. */
-  readonly onStage?: boolean | undefined;
-  /**
-   * Its work: its change in Mate, whether or not GitHub mirrors it; else, for a task with only a
-   * pull request on GitHub, that pull request; `null` where it made neither.
-   */
-  readonly change: {
-    readonly label: string;
-    /** As its row's line says it, in the grammar of every change's row: "#14", or "PR #358". */
-    readonly said: string;
-    readonly href: string;
-    readonly external: boolean;
-    /** Its change in Mate, which its sheet is: absent for a pull request on GitHub alone. */
-    readonly work?: { readonly repo: string; readonly number: number } | undefined;
-  } | null;
-  /** Its change's pull request on GitHub, where GitHub mirrors it ("PR #386"); `null`: none. */
-  readonly pullRequest: PullRequestLink;
-  /** Why it failed or stopped, as its Mate or the person who stopped it said; `null`: not said. */
-  readonly why: string | null;
-  /** What its Mate asks, while it waits on a person's answer; `null`: it asks nothing. */
-  readonly question: string | null;
-  /**
-   * Its putter answers it here, in its row: a task put on the Board itself, which has no chat. A
-   * task put from a conversation is answered on its card in that chat, never here.
-   */
-  readonly answer?: BoardWait | undefined;
-  /** The tasks it needs, each with where that need stands; none for most. */
-  readonly needs: ReadonlyArray<BoardNeed>;
-  /** Its needs that broke: what Drop the need offers to drop. */
-  readonly broken: ReadonlyArray<BoardNeed>;
-  /** The Board's tasks that wait for this one. */
-  readonly waiters: ReadonlyArray<BoardTaskRef>;
-  /**
-   * HQ's Work ask of the reader on the task itself, before any change (`retry`: let its Mate try
-   * a failed run again); absent: it asks nothing of them.
-   */
-  readonly need?: keyof typeof WORK_ASK_PRESSES | undefined;
-  /** Its brief, as its Mate gets it; `null` where HQ answered none. */
-  readonly brief: string | null;
-  /** What its Mate said it did once it was done, for everyone; `null`: it said nothing, or not yet. */
-  readonly result: string | null;
-  /** What happened to it so far, oldest first (`historyOf`). */
-  readonly history: ReadonlyArray<BoardEvent>;
-  /**
-   * A taken task's crew, as its Mate last told HQ: where it stands and its count of pieces, the
-   * Mate it works in, and whether that Mate opens for the reader, whose press then leads to its
-   * Crew tab; `null` where its Mate told none.
-   */
-  readonly crew: {
-    readonly state: HqTaskProgress["state"];
-    readonly done: number;
-    readonly total: number;
-    readonly projectId: string;
-    readonly opens: boolean;
-  } | null;
-}
-
-export interface Board {
-  /** Each lane's rows: Queued by place, History the latest ended first (the board shows the first few). */
-  readonly lanes: Readonly<Record<Lane, ReadonlyArray<BoardRow>>>;
-  /**
-   * How many rows each ended lane shows until the rest are asked for: Merged and Live, the tasks
-   * that merged this week (`LIVE_SHOWN_MS`); History, its latest few (`RECENT_SHOWN`).
-   */
-  readonly shown: Readonly<Record<"merged" | "live" | "history", number>>;
-}
-
-export type {
-  BoardRowsKey,
-  BoardRowsRead,
-  BoardChangeRow,
-  LandedChangeRow,
-  BoardChanges,
-  BoardChangesKey,
-  BoardChangesRead,
-  TeamEntry,
-  BoardTeamRead,
-  BoardWhose,
-  BoardWhoseRead,
-  NeedOnBoard,
-  NeedAct,
-  BoardNeedsRead,
-  BoardHeadingsRead,
-  HeadingLineView,
-  BoardBlockersRead,
-} from "./boardProjections.ts";
-
-/** A Mate a task's Hand to… lists, with whose it is: the reader's own, a named person's, or nobody's. */
-export interface HandMate extends BoardMate {
-  /** Its owner as the organization's member list calls them; `undefined` automated or unnamed. */
-  readonly owner: string | undefined;
-  /** It is the reader's own Mate. */
-  readonly yours: boolean;
-}

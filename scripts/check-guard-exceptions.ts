@@ -32,7 +32,7 @@ import {
   webModulePaths,
 } from "@t3tools/oxlint-plugin-t3code/kitModules";
 
-import { decodeGitHubEvent, githubRatchetRevision } from "./lib/github-ratchet.ts";
+import { decodeGitHubEvent, githubRatchetRevision, ratchetGrowth } from "./lib/github-ratchet.ts";
 import {
   guardCacheKey,
   hashGuardContext,
@@ -491,6 +491,10 @@ export const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline 
     contents.set(ledgerPath, objects.stdout.subarray(start, end));
     offset = end + 1;
   }
+  // A ledger a Ratchet-grows trailer names compares with the commit that carries it.
+  for (const [ledgerPath, commit] of ratchetGrowth(cwd, revision, head))
+    if (ledgerPaths.includes(ledgerPath))
+      contents.set(ledgerPath, Buffer.from(git(["show", `${commit}:${ledgerPath}`])));
   const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "guard-baseline-"));
   try {
     const ledgers = new Map(

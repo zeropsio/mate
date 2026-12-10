@@ -6,7 +6,7 @@ import { expect, it } from "vite-plus/test";
 import { numberLocalEntries, unnumberList } from "./check-sentences.ts";
 import { requireHqMain } from "./hq-ref.ts";
 import { lockedFetch } from "./land-fetch.ts";
-import { landingArguments, landingGateCommand } from "./land.ts";
+import { landingArguments, landingGateCommand, numberedMessage } from "./land.ts";
 
 // witness: scripts/check-sentences.ts | return new Map(entries.map((entry, index) => [sentenceKey(entry), `${prefix}${start + index}`])); → return new Map(entries.map((entry, index) => [sentenceKey(entry), `${prefix}${start + index + 1}`]));
 it("GA2: A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta", () => {
@@ -128,4 +128,16 @@ it("GA56: A landing's gate reuses passed stages only before the lock and only wh
   expect(landingGateCommand("/checkout", "base", undefined, true)).not.toContain("--full");
   expect(landingGateCommand("/checkout", "base", undefined, false)).toContain("--full");
   expect(landingGateCommand("/checkout", "base", "verified", true)).toContain("--full");
+});
+
+// witness: scripts/land.ts |   return trailers → return false
+it("GA63: A landing's numbering paragraph stands before the message's closing trailer block, which stays the last paragraph; breaks: a numbered commit's Ratchet-grows or Drops-test-file trailers are no longer read as trailers", () => {
+  expect(
+    numberedMessage(
+      "fix: a thing\n\nWhy it was so.\n\nRatchet-grows: a.json - why\nClaude-Session: s\n",
+      ["scripts: GA+1 → GA62"],
+    ),
+  ).toBe(
+    "fix: a thing\n\nWhy it was so.\n\nNumbered on landing:\nscripts: GA+1 → GA62\n\nRatchet-grows: a.json - why\nClaude-Session: s",
+  );
 });

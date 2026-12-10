@@ -277,15 +277,7 @@ export function changeSheetVerdict(
       };
     });
   const notice = changeNoticeWords(look.row?.notice, mateName);
-  const {
-    draft: draftSite,
-    preview: previewSite,
-    stage: stageSite,
-    live,
-  } = reviewAddresses(addresses, change, {
-    ...look,
-    onStage: status.place === "stage" && status.kind === "arrived",
-  });
+  const { draft: draftSite, live } = reviewAddresses(addresses, change, look);
   const sheet = (words: Omit<ReviewSheetWords, "title">, offeredBases = basePresses) => ({
     ...words,
     title,
@@ -304,8 +296,6 @@ export function changeSheetVerdict(
     reconnect: reconnect === "reconnect" ? githubConnectLocation(change.appId, repo) : undefined,
     firstAccept,
     draftSite,
-    previewSite,
-    stageSite,
     live,
   });
   const acceptedAt = change.acceptedVersion?.acceptedAt;

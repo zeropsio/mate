@@ -68,10 +68,6 @@ const PERMISSION_WORDS: { readonly [R in Reason]: string } = {
   no_production: "This project has no production yet.",
   not_releaser: "You need more than Read access to production to release.",
   no_own_mate: "Only a person with a Mate of their own in this project takes its tasks.",
-  task_not_handable:
-    "Only a task waiting in Backlog, or one that failed before it made a change, can be handed on.",
-  task_on_this_mate: "That Mate has this task already. Pick another, or let it try again.",
-  mate_cannot_read_source: "That Mate can’t take this task until it is updated.",
   task_not_queued: "This task is no longer waiting in the queue.",
   task_for_other_mate: "This task was put for another Mate, so only that Mate takes it.",
   task_not_taken: "Nobody has this task taken now.",

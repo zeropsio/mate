@@ -20,10 +20,6 @@ type HqAnswer =
   | Pick<HqScopeFailure, "disposition" | "code">
   | { readonly outcome: StreamOutcome; readonly code?: string };
 
-/** What a person is told where HQ refuses them an application: whose it is is HQ's to keep, what to do is theirs. */
-export const APP_DENIED_WORDS =
-  "Your Zerops account has no access to this project. An Owner or Admin of its organization can give you access.";
-
 /** What a person is told once HQ has refused the session the client just renewed. */
 export const SESSION_REFUSED_WORDS =
   "HQ refused the renewed session. Try again, or sign in to Zerops again.";

@@ -30,10 +30,13 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, use, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
-import { pullRequestName } from "@t3tools/client-runtime/zerops/phaseWords";
-import { taskAskBeyondTitle, type ConversationTask } from "~/zerops/automatedMate.logic";
+import {
+  pullRequestName,
+  taskAskBeyondTitle,
+  type ConversationTask,
+} from "~/zerops/automatedMate.logic";
 import { spentWords, type TaskSession } from "~/zerops/taskSession.logic";
-import { workedWords } from "@t3tools/client-runtime/zerops/work/taskStatus";
+import { workedWords } from "~/zerops/taskStatus";
 import { useMateAppId, useTaskSession } from "~/zerops/useTaskSession";
 import { useOpenTaskConversation } from "~/zerops/useBoardTasks";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
@@ -43,8 +46,7 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
 import { useMateRow } from "~/zerops/useMateRow";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import { putOrigin } from "@t3tools/client-runtime/zerops/work/boardOrigin";
-import { TAKEN_TASK_PRESSES } from "./projectAutomation/taskBoard.logic";
+import { putOrigin, TAKEN_TASK_PRESSES } from "./projectAutomation/taskBoard.logic";
 import { taskChapterPress } from "./taskChapter.logic";
 import {
   taskMessageOrigin,

@@ -68,11 +68,6 @@ export interface FlowPullRequest extends ChangeStandingRecord {
   readonly task?: HqChange["task"];
   readonly recipeValidation?: HqChange["recipeValidation"] | undefined;
   readonly problems?: HqChange["problems"] | undefined;
-  /**
-   * The Draft's revision HQ admits the reader to, its head and text: what an Accept pins. Only the
-   * detail record carries it.
-   */
-  readonly revision?: HqChange["revision"] | undefined;
   /** The repository's name in the group's org. */
   readonly repository: string;
   /**
@@ -167,7 +162,6 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
     ...(change.task === undefined ? {} : { task: change.task }),
     ...(change.recipeValidation === undefined ? {} : { recipeValidation: change.recipeValidation }),
     ...(change.problems === undefined ? {} : { problems: change.problems }),
-    ...(change.revision === undefined ? {} : { revision: change.revision }),
     repository: change.repo,
     repositoryUrl: repoUrl(hqAddress, change.appId, change.repo),
     number: change.number,
@@ -785,7 +779,3 @@ export function flowVerbLabel(
       return running ? "Adding…" : "Add";
   }
 }
-
-/** A change by its repository and number. */
-export const lineChangeKey = (pull: Pick<FlowPullRequest, "repository" | "number">) =>
-  `${pull.repository}#${String(pull.number)}`;

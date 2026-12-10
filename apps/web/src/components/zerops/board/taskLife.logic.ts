@@ -18,12 +18,9 @@ import {
   type WorkStop,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
-import {
-  pullRequestLink,
-  type PullRequestLink,
-  type TaskStatus,
-} from "@t3tools/client-runtime/zerops/work/taskStatus";
-import type { BoardOrigin, BoardRow } from "@t3tools/client-runtime/data/projections/work";
+import type { TaskStatus } from "~/zerops/taskStatus";
+import { pullRequestName } from "~/zerops/automatedMate.logic";
+import type { BoardOrigin, BoardRow } from "../projectAutomation/taskBoard.logic";
 
 /** A stop of a piece of work's line: what it is, and its name, its lane's heading. */
 export type WorkLineStops = ReturnType<typeof workLine>["stops"];
@@ -219,13 +216,19 @@ export interface SheetFacts {
   /** Its change in Mate, as its card tags it ("#20"); `null` where it made none. */
   readonly change: string | null;
   /** Its pull request on GitHub, linked out; `null` where it has none. */
-  readonly pullRequest: PullRequestLink;
+  readonly pullRequest: { readonly label: string; readonly href: string } | null;
   /**
    * Who put its task on the Board, or the source it came from, by its mark and in words ("Put on
    * board by Rhea"); `null` for a change no task made, whose Mate made it.
    */
   readonly put: { readonly origin: BoardOrigin; readonly words: string } | null;
 }
+
+/** A pull request on GitHub as every sheet links it out: GitHub's name for it, and its page. */
+export const pullRequestLink = (
+  pullRequest: { readonly number: number; readonly url: string } | null,
+): SheetFacts["pullRequest"] =>
+  pullRequest === null ? null : { label: pullRequestName(pullRequest), href: pullRequest.url };
 
 /** The work a sheet is of: a Board task, by its row, or a change in Mate no task made. */
 export type SheetSubject =

@@ -98,8 +98,6 @@ function requestRecordOf(
       change.kind === "task-done" ||
       change.kind === "task-approve" ||
       change.kind === "task-dismiss" ||
-      change.kind === "task-hand" ||
-      change.kind === "task-top" ||
       change.kind === "task-retry"
     )
       return {
@@ -489,8 +487,6 @@ export function makeTaskSourceSettings(options: {
           | "task-done"
           | "task-approve"
           | "task-dismiss"
-          | "task-hand"
-          | "task-top"
           | "task-need-drop"
           | "task-edit";
       }
@@ -567,11 +563,6 @@ export function makeTaskSourceSettings(options: {
     /** Dismisses a task held for approval: the task stopped, or `null`. */
     dismissTask: (key: AppSettingKey, taskId: string) =>
       taskWrite(key, { kind: "task-dismiss", taskId }),
-    /** Hands a task to another Mate of its application: the task as it is now in line, or `null`. */
-    handTask: (key: AppSettingKey, taskId: string, mateProjectId: string) =>
-      taskWrite(key, { kind: "task-hand", taskId, mateProjectId }),
-    /** Moves a queued task to the top of its line: the task, or `null`. */
-    topTask: (key: AppSettingKey, taskId: string) => taskWrite(key, { kind: "task-top", taskId }),
     /** Asks a failed standalone task's Mate to try it again: HQ keeps the retry, or refuses it. */
     retryTask: (key: AppSettingKey, taskId: string) => write(key, { kind: "task-retry", taskId }),
     /** Stops a task and returns this stop's receipt. */

@@ -17,9 +17,8 @@ import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import { useTaskLife } from "../board/TaskLine";
 import { TaskRowLead, WorkStateLine } from "../projectAutomation/BoardList";
-import { useBoardGlance } from "../projectAutomation/ProjectAutomation";
-import type { BoardRow } from "@t3tools/client-runtime/data/projections/work";
-import { LANES, rowLead, rowLook } from "../projectAutomation/taskBoard.logic";
+import { useBoardGlance, type BoardTasks } from "../projectAutomation/ProjectAutomation";
+import { LANES, rowLead, rowLook, type BoardRow } from "../projectAutomation/taskBoard.logic";
 import { CardMoreLink } from "./CardMoreLink";
 
 /** The lanes a card shows, in the Board's order, and how many of each lane's tasks stand on it. */
@@ -31,12 +30,15 @@ const CARD_LANES = [
 export function CardBoard({
   groupId,
   project,
+  tasks,
 }: {
   readonly groupId: string;
   /** The project's name, for what "+ N more" says to a screen reader. */
   readonly project: string;
+  /** HQ's tasks of the project as the card read them. */
+  readonly tasks: BoardTasks;
 }) {
-  const glance = useBoardGlance(groupId);
+  const glance = useBoardGlance(groupId, tasks);
   return CARD_LANES.map((lane) => (
     <CardLane
       faceOf={glance.faceOf}
@@ -117,7 +119,7 @@ function CardTaskRow({
   const { life, state, holderWords } = useTaskLife(row, face, null);
   const lead = rowLead(row);
   const look = rowLook({
-    item: { kind: "task", life, press: { kind: "idle" }, row },
+    item: { kind: "task", life, press: { kind: "idle" }, change: row.change, need: row.need },
     age: row.age,
   });
   const mark = lead.kind !== "glyph" && look.phase !== null;
@@ -135,11 +137,7 @@ function CardTaskRow({
         />
       }
       line={
-        mark ||
-        look.number !== null ||
-        look.word !== null ||
-        look.state !== null ||
-        look.crew !== null ? (
+        mark || look.number !== null || look.word !== null || look.crew !== null ? (
           <WorkStateLine look={look} mark={mark} />
         ) : undefined
       }

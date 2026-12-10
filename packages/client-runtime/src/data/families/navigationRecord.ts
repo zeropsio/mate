@@ -18,17 +18,11 @@ export function navigationRecord<F extends Schema.Struct.Fields>(fields: F) {
 
 /**
  * A list of independent records, each read on its own: one this build cannot read (one HQ kept in
- * an older shape) is left out, never taking the others down, and counted (`unread`), so a reader
- * can say the list is not whole instead of showing what is left as all there is. `undefined` for
- * what is no list.
+ * an older shape) is left out, never taking the others down. `undefined` for what is no list.
  */
 export const readEach =
   <S extends Schema.Decoder<unknown>>(record: S) =>
-  (
-    raw: unknown,
-  ): { readonly records: ReadonlyArray<S["Type"]>; readonly unread: number } | undefined => {
+  (raw: unknown): ReadonlyArray<S["Type"]> | undefined => {
     const read = Schema.decodeUnknownOption(record);
-    if (!Array.isArray(raw)) return undefined;
-    const records = raw.flatMap((sent) => Option.toArray(read(sent)));
-    return { records, unread: raw.length - records.length };
+    return Array.isArray(raw) ? raw.flatMap((sent) => Option.toArray(read(sent))) : undefined;
   };

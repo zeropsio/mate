@@ -26,7 +26,6 @@ import {
   type FlowPullRequest,
   type GroupFlow,
 } from "@t3tools/client-runtime/zerops";
-import { lineChangeKey } from "@t3tools/client-runtime/zerops/projectFlow";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { changeWorkKey } from "@t3tools/shared/hqWork";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
@@ -139,6 +138,10 @@ export interface ProjectLineInput {
   readonly mine: string;
   readonly work?: ReadonlyArray<LineWork> | undefined;
 }
+
+/** A change by its repository and number. */
+export const lineChangeKey = (pull: Pick<FlowPullRequest, "repository" | "number">) =>
+  `${pull.repository}#${String(pull.number)}`;
 
 /**
  * A change's mark, on the line and on its row under it: the ring of one that waits on the person

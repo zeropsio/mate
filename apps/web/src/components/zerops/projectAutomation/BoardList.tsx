@@ -8,16 +8,21 @@
  * stop's lane; Needs you is the menu's list. The keyboard walks every row (↑ ↓ or j k): Enter opens
  * a task's panel or a change's review.
  */
-import { liveSince, type LiveVersion } from "@t3tools/client-runtime/zerops";
-import { PLACE_STOP, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { WORK_ASK_PRESSES } from "@t3tools/client-runtime/zerops/work/workStep";
+import { environmentDoorLabel } from "~/zerops/putLive.logic";
+import { changePressWords, flowVerbLabel, type LiveVersion } from "@t3tools/client-runtime/zerops";
+import {
+  PLACE_STOP,
+  WORK_PHASE_WORDS,
+  type WorkStop,
+} from "@t3tools/client-runtime/zerops/phaseWords";
+import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import {
   CREW_WORDS,
   crewBudgetWord,
   crewHoursWord,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import { ArrowUpRightIcon, ChevronDownIcon, ClockIcon, DollarSignIcon } from "lucide-react";
+import { ChevronDownIcon, ClockIcon, DollarSignIcon, SquareKanbanIcon } from "lucide-react";
 
 import {
   Fragment,
@@ -56,24 +61,24 @@ import {
 import { Row } from "../../ui/row";
 import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
-import { StateWord } from "../../ui/state-word";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import { StopGlyph, stopInk } from "../../ui/stops";
-import { CrewMeter, HolderMark, PutMark, useHolderMood, useTaskLife } from "../board/TaskLine";
+import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../../ui/tooltip";
+import { Chip } from "../../ui/chip";
+import { StopGlyph, stopInk, WaitsOnYou } from "../../ui/stops";
+import { TaskGlyph } from "../board/TaskGlyph";
+import {
+  BoardPersonMark,
+  CrewMeter,
+  HolderMark,
+  useHolderMood,
+  useTaskLife,
+} from "../board/TaskLine";
 import { holderWords, type NamedHolder } from "../board/taskLife.logic";
-import { MergedGate } from "../board/MergedGate";
+import { MateFace } from "../primitives";
+import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { useRowMotion } from "./useRowMotion";
-import type { HeadingLineView } from "@t3tools/client-runtime/data/projections/work";
-import { Loading } from "../../ui/loading";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import type { TakeMenu } from "./takeMenu.logic";
-import type {
-  BoardOrigin,
-  BoardRow,
-  HeadingPress,
-  Lane,
-} from "@t3tools/client-runtime/data/projections/work";
 import {
   NO_TASKS_WORDS,
   activeTask,
@@ -87,7 +92,9 @@ import {
   taskVerbs,
   type BoardChangeItem,
   type BoardItem,
+  type BoardRow,
   type BoardStages,
+  type Lane,
   type RowLead,
   type RowLook,
   type TaskVerb,
@@ -138,7 +145,7 @@ export function holderName(row: Pick<BoardRow, "holder">, face: BoardFace | unde
  * its recorded details on hover. Nothing here is a press.
  */
 export function WorkStateLine({ look, mark }: { readonly look: RowLook; readonly mark: boolean }) {
-  const { word, phase, ink, number, reason, asks, state } = look;
+  const { word, waits, phase, ink, number, reason, asks } = look;
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="flex min-w-0 items-center gap-2" />}>
@@ -151,10 +158,15 @@ export function WorkStateLine({ look, mark }: { readonly look: RowLook; readonly
           </span>
         )}
         <CrewMeter life={look} />
-        {state === null || state.word === null ? null : (
-          <StateWord pulse={state.pulse} tone={state.tone}>
-            {state.word}
-          </StateWord>
+        {/* The colleague it waits on, a mark and never words. */}
+        {waits === null ? null : (
+          <span aria-label={waits.said} className="flex shrink-0" role="img">
+            {/* Nobody's seat where HQ names no one. */}
+            <BoardPersonMark
+              named={waits.userId === null ? null : waits.name}
+              userId={waits.userId}
+            />
+          </span>
         )}
         {word === null ? null : (
           <span
@@ -491,7 +503,7 @@ interface RowOption {
 
 /**
  * One row of the Board, in the pill's list's anatomy: one press across it — which opens what the
- * row is beside the page, `onOpen` — the face of who has it (`TaskRowLead`), its title, and at its end what its
+ * row is beside the page, `onOpen` — its `#N` (`WorkMark`), its title, and at its end what its
  * card says of where it stands (`RowWords`); past that the reader's press where the Board offers
  * one (`end`), a press of its own.
  */
@@ -575,21 +587,31 @@ function BoardItemRow({
 }
 
 /**
- * Who asked for a row's work, or where it came from, at the end of its words: a person's face and
- * name, or a source's mark and words, with the way out where it has an address.
+ * What leads a row, as the pill's list leads it: a Draft's `#N` in its stop's ink, else the
+ * Board's mark for work with no Draft; the reader's mark on it where its next step is theirs.
  */
-function OriginMark({ origin }: { readonly origin: BoardOrigin }) {
-  const words = origin.putBy ?? origin.words;
-  if (words === "") return null;
-  return (
-    <span className="ms-auto flex min-w-0 max-w-44 shrink items-center gap-1.5 ps-2">
-      <PutMark putBy={{ kind: "origin", origin }} />
-      <span className="truncate">{words}</span>
-      {origin.url === null ? null : (
-        <ArrowUpRightIcon aria-hidden="true" className="size-3 shrink-0" />
-      )}
-    </span>
-  );
+function WorkMark({
+  number,
+  phase,
+  ink,
+  asks,
+}: {
+  /** Its Draft's `#N`; `null` before it has one. */
+  readonly number: string | null;
+  readonly phase: WorkStop | null;
+  readonly ink: "own" | "failed";
+  /** Its next step is the reader's. */
+  readonly asks: boolean;
+}) {
+  const mark =
+    number !== null && phase !== null ? (
+      <Chip form="change" ink={{ stop: phase, tone: ink }}>
+        {number}
+      </Chip>
+    ) : (
+      <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+    );
+  return asks ? <WaitsOnYou>{mark}</WaitsOnYou> : mark;
 }
 
 /**
@@ -597,53 +619,62 @@ function OriginMark({ origin }: { readonly origin: BoardOrigin }) {
  * works on it (`holder`), and its card's words in the pill's muted ink (a failure's in its own),
  * its recorded details on hover. Nothing here presses.
  */
-function RowWords({
-  look,
-  age,
-  from,
-}: {
-  readonly look: RowLook;
-  /** How long it has stood where it is ("2 d"); empty where not known. */
-  readonly age: string;
-  /** Who asked for it, or where it came from; `null` where nothing says. */
-  readonly from: ReactNode;
-}) {
-  const { word, reason, state, number } = look;
+function RowWords({ look, holder }: { readonly look: RowLook; readonly holder: ReactNode }) {
+  const { word, waits, reason } = look;
   const failed = word?.tone === "failed";
   return (
     <Tooltip>
-      <TooltipTrigger
-        render={
-          <span className="flex w-full min-w-0 items-center gap-x-2 text-line text-muted-foreground tabular-nums @max-xl:flex-wrap" />
-        }
-      >
-        {number === null ? null : <span className="shrink-0">{number}</span>}
+      <TooltipTrigger render={<span className="flex min-w-0 items-center justify-end gap-2" />}>
         <CrewMeter life={look} />
-        {state === null || state.word === null ? null : (
-          <StateWord
-            // A failure's why is read whole on a phone: its own line under the row's words.
-            className={state.tone === "danger" ? WHOLE_ON_PHONE : undefined}
-            pulse={state.pulse}
-            tone={state.tone}
-            wrap={state.tone === "danger" ? "container" : undefined}
-          >
-            {state.word}
-          </StateWord>
+        {waits === null ? null : (
+          <span aria-label={waits.said} className="flex shrink-0" role="img">
+            {/* Nobody's seat where HQ names no one. */}
+            <BoardPersonMark
+              named={waits.userId === null ? null : waits.name}
+              userId={waits.userId}
+            />
+          </span>
         )}
+        {holder}
         {word === null ? null : (
           <Text
-            className={failed ? `${WHOLE_ON_PHONE} ${WRAP_ON_PHONE}` : undefined}
             render={<span role={failed ? "alert" : undefined} />}
-            truncate={!failed}
+            truncate
             variant={failed ? "error" : "meta"}
           >
             {reason === null ? word.text : `${word.text} · ${reason}`}
           </Text>
         )}
-        {age === "" ? null : <span className="shrink-0">{age}</span>}
-        {from}
       </TooltipTrigger>
       <TooltipPopup>{look.said}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/**
+ * Who works on a row's piece of work, which the Board says on every row it holds since its rows
+ * span the application's Mates (the pill's list is one Mate's and leaves it out): the face of the
+ * Mate that has it in its menu's mood, as the row led with it before, named on hover.
+ */
+function HolderFace({
+  face,
+  state,
+  words,
+}: {
+  readonly face: BoardFace | undefined;
+  readonly state: MateMarkState;
+  readonly words: string | null;
+}) {
+  const drawn = (
+    <MateFace shape={face?.shape} size={16} state={state} tint={face?.tint ?? "slate"} />
+  );
+  if (words === null) return drawn;
+  return (
+    <Tooltip>
+      <TooltipTrigger aria-label={words} render={<span className="flex shrink-0" role="img" />}>
+        {drawn}
+      </TooltipTrigger>
+      <TooltipPopup>{words}</TooltipPopup>
     </Tooltip>
   );
 }
@@ -653,10 +684,6 @@ function RowWords({
  * row does. Every other move of the reader's is said by the row's word and pressed in the task's
  * panel or the change's review, which the row opens.
  */
-/** A failure's words on a narrow Board: a line of their own, wrapped; one line cut where wide. */
-const WHOLE_ON_PHONE = "@max-xl:order-first @max-xl:basis-full @max-xl:items-baseline";
-const WRAP_ON_PHONE = "@max-xl:[text-wrap-style:pretty] @xl:truncate";
-
 const ROW_VERBS: ReadonlySet<TaskVerb> = new Set(["approve", "take", "retry"]);
 
 /**
@@ -736,7 +763,13 @@ function TaskItem({
       </span>
     );
   const look = rowLook({
-    item: { kind: "task", life, press, row },
+    item: {
+      kind: "task",
+      life,
+      press,
+      change: row.change,
+      need: row.need,
+    },
     stage,
     age: row.age,
     heading,
@@ -744,16 +777,7 @@ function TaskItem({
   return (
     <BoardItemRow
       end={end}
-      mark={
-        <TaskRowLead
-          face={face}
-          holderWords={holding}
-          lead={rowLead(row)}
-          look={look}
-          size={20}
-          state={state}
-        />
-      }
+      mark={<WorkMark asks={look.asks} ink={look.ink} number={look.number} phase={look.phase} />}
       onOpen={
         pick === undefined
           ? undefined
@@ -767,7 +791,16 @@ function TaskItem({
       state={`${row.lane}:${row.status}`}
       task={row.id}
       title={row.title}
-      words={<RowWords age={row.age} from={<OriginMark origin={row.origin} />} look={look} />}
+      words={
+        <RowWords
+          holder={
+            rowLead(row).kind === "mate" ? (
+              <HolderFace face={face} state={state} words={holding} />
+            ) : null
+          }
+          look={look}
+        />
+      }
     />
   );
 }
@@ -794,10 +827,10 @@ function ChangeItem({
   const { change, task } = item;
   const { pull } = change;
   const mate = changes.mateOf(pull.mateProjectId);
-  // Its face only once the Mate's face is read, as a task's row draws it: a letter of another
-  // read's name would stand there first and change under the reader.
   const face: BoardFace | undefined =
-    mate?.tint === undefined ? undefined : { name: mate.name, tint: mate.tint, shape: mate.shape };
+    mate === undefined
+      ? undefined
+      : { name: mate.name, tint: mate.tint ?? "slate", shape: mate.shape };
   const lead = task?.status === "failed" ? rowLead(task) : changeLead(item);
   const mood = useHolderMood(lead.kind === "mate" ? pull.mateProjectId : null, face).state;
   // A move that is the reader's puts its Mate's face in the needs mood, whatever its menu says.
@@ -822,16 +855,7 @@ function ChangeItem({
           <AskChangeMate ask={ask} item={item} mateName={mate.name} />
         )
       }
-      mark={
-        <TaskRowLead
-          face={face}
-          holderWords={holderWords(named, null)}
-          lead={lead}
-          look={look}
-          size={20}
-          state={state}
-        />
-      }
+      mark={<WorkMark asks={look.asks} ink={look.ink} number={look.number} phase={look.phase} />}
       onOpen={open}
       option={option}
       picked={task !== null && task.id === board.selected}
@@ -841,8 +865,11 @@ function ChangeItem({
       title={change.title}
       words={
         <RowWords
-          age={task?.age ?? item.age ?? ""}
-          from={task === null ? null : <OriginMark origin={task.origin} />}
+          holder={
+            lead.kind === "mate" ? (
+              <HolderFace face={face} state={state} words={holderWords(named, null)} />
+            ) : null
+          }
           look={look}
         />
       }
@@ -901,6 +928,93 @@ function AskChangeMate({
     >
       {WORK_ASK_PRESSES[ask].label(mateName)}
     </Button>
+  );
+}
+
+/**
+ * The next release as the Merged lane's heading offers it: a small quiet press with its tag
+ * ("Release v0.4.2"), saying on hover what it puts live, or that it is on its way; either opens the
+ * release's review. An offer, never a wait: it asks nothing of the reader. HQ's gate words stand
+ * one line beside an open press (`note`) or in place of a closed one (`reason`), as HQ wrote them;
+ * where there is no Production yet, Put it live stands in their place.
+ */
+function ReleaseOfferPress({ offer }: { readonly offer: ReleaseOffer }) {
+  if (!offer.offered && !offer.releasing) {
+    if (offer.onPutLive !== undefined)
+      return (
+        <Button onClick={offer.onPutLive} size="xs" variant="ghost-muted">
+          {environmentDoorLabel("production", "")}
+        </Button>
+      );
+    return offer.reason === undefined ? null : <ReleaseGateWords words={offer.reason} />;
+  }
+  const words = offer.releasing
+    ? { label: flowVerbLabel("release", true), sentence: undefined }
+    : changePressWords("release", { tag: offer.tag, carries: offer.carries });
+  const press = (
+    <Button
+      onClick={(event) => {
+        offer.onReview(event.currentTarget);
+      }}
+      size="xs"
+      variant="ghost-muted"
+    >
+      {words.label}
+    </Button>
+  );
+  const offered =
+    words.sentence === undefined ? (
+      press
+    ) : (
+      <Tooltip>
+        <TooltipTrigger render={press} />
+        <TooltipPopup>{words.sentence}</TooltipPopup>
+      </Tooltip>
+    );
+  if (offer.releasing || offer.note === undefined) return offered;
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <ReleaseGateWords words={offer.note} />
+      {offered}
+    </span>
+  );
+}
+
+/** HQ's release gate words, one line, its whole sentence on hover where it is cut. */
+function ReleaseGateWords({ words }: { readonly words: string }) {
+  return (
+    <TooltipWhole render={<Text className="min-w-0 truncate" render={<span />} variant="remark" />}>
+      {words}
+    </TooltipWhole>
+  );
+}
+
+/**
+ * What holds every waiting row of a lane, said once beside its count (`laneHold`): the cause in its
+ * few words and the one press that frees them all.
+ */
+function LaneHoldPress({
+  hold,
+  changes,
+}: {
+  readonly hold: SharedHold;
+  readonly changes: BoardChangesView;
+}) {
+  return (
+    <span className="flex items-center gap-2">
+      <Text render={<span />} variant="remark">
+        {hold.cause}
+      </Text>
+      <Button
+        onClick={() => {
+          changes.onReconnectGithub(hold.repo);
+        }}
+        size="xs"
+        variant="secondary"
+      >
+        {hold.press}
+      </Button>
+    </span>
   );
 }
 
@@ -1017,7 +1131,6 @@ export function LaneHeading({
   lane,
   name,
   count,
-  line,
   action,
 }: {
   readonly id?: string | undefined;
@@ -1025,8 +1138,6 @@ export function LaneHeading({
   readonly lane?: Lane | undefined;
   readonly name: string;
   readonly count?: string | number | undefined;
-  /** What its phase's heading says of it beside its count (`HeadingLine`). */
-  readonly line?: ReactNode;
   /** Its one action, right after its count (the sources' *Add*). */
   readonly action?: ReactNode;
 }) {
@@ -1034,49 +1145,16 @@ export function LaneHeading({
   return (
     <div className={LANE_HEADING} data-zerops-lane={lane}>
       <Text className="flex h-7 min-w-0 items-center gap-2" id={id} render={<h3 />} variant="meta">
-        {stop !== null ? <StopGlyph label={name} stop={stop} /> : null}
+        {stop !== null ? (
+          <StopGlyph label={name} stop={stop} />
+        ) : lane === "done" || lane === "stopped" ? (
+          <TaskGlyph className="size-3.5" glyph={lane} />
+        ) : null}
         {name}
         {count === undefined ? null : <span>{count}</span>}
       </Text>
-      {line}
       {action}
     </div>
-  );
-}
-
-/**
- * A phase heading's one line (`boardHeadingView`): its words in the description ink, a problem in
- * the failed ink with its dot, and its one quiet press where the reader may press it.
- */
-function HeadingLine({
-  view,
-  onAct,
-}: {
-  readonly view: HeadingLineView;
-  readonly onAct: ((press: HeadingPress) => void) | undefined;
-}) {
-  const { press } = view;
-  return (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-3">
-      {view.words === null ? null : view.tone === "danger" ? (
-        <StateWord tone="danger">{view.words}</StateWord>
-      ) : (
-        <Text render={<span />} variant="remark">
-          {view.words}
-        </Text>
-      )}
-      {press === null || onAct === undefined ? null : (
-        <Button
-          onClick={() => {
-            onAct(press);
-          }}
-          size="xs"
-          variant="ghost-muted"
-        >
-          {press.label}
-        </Button>
-      )}
-    </span>
   );
 }
 
@@ -1095,8 +1173,6 @@ export function BoardLanes({
   const { read } = board;
   // The ended lanes opened past their latest few.
   const [opened, setOpened] = useState<ReadonlySet<Lane>>(() => new Set());
-  // History stands folded to its counts until the reader opens it.
-  const [historyOpen, setHistoryOpen] = useState(false);
   // The row the keyboard stands on: the task picked, else the one focused last, else the first.
   const [cursor, setCursor] = useState<string | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
@@ -1123,27 +1199,21 @@ export function BoardLanes({
   const [pickedTag, setPickedTag] = useState<string | null>(null);
   const versions = board.versions === "reading" ? NO_VERSIONS : (board.versions ?? NO_VERSIONS);
   const version = useMemo(() => livePick(versions, pickedTag), [versions, pickedTag]);
-  // Live's line while no version is picked: what Production runs and since when.
-  const since = liveSince(versions);
-  const { lanes, known, brought, empty } = boardLanes(
+  const { lanes, known, brought } = boardLanes(
     read,
     changes?.sections,
     opened,
     undefined,
     changes?.stages,
     board.versions === "reading" ? "reading" : version,
-    board.headings === undefined || board.headings.views === "reading"
-      ? undefined
-      : board.headings.views,
-    changes?.failure,
   );
   // Primed from the lanes' first paint, placeholders or rows: as the read lands, its rows arrive in
   // their lanes' places and the headings below glide to theirs.
   useRowMotion(list, lanes.length > 0);
   const keyOf = (item: BoardItem) => item.key;
-  const shown = lanes
-    .filter((lane) => lane.id !== "history" || historyOpen)
-    .flatMap((lane) => [...lane.items, ...(lane.open ? lane.rest : [])].map(keyOf));
+  const shown = lanes.flatMap((lane) =>
+    [...lane.items, ...(lane.open ? lane.rest : [])].map(keyOf),
+  );
   const stop = activeTask(shown, cursor, selected);
   useLayoutEffect(() => {
     keys.current = { shown, stop };
@@ -1215,9 +1285,8 @@ export function BoardLanes({
       />
     );
   if (lanes.length === 0) {
-    if (empty === "none") return <NoTasks />;
-    // While its rows are read the Board stands as rows to come, never a blank page.
-    if (empty === "reading") return <Loading count={6} label="Reading the Board" shape="rows" />;
+    if (known && read.state === "known") return <NoTasks />;
+    if (read.state !== "failed") return null;
   }
   return (
     <div className={LANES_CLASS} data-zerops-surface="project-automation-board" ref={list}>
@@ -1229,12 +1298,6 @@ export function BoardLanes({
       )}
       {lanes.map((lane) => {
         const heading = `${ids}-${lane.id}`;
-        const history = lane.id === "history";
-        const folded = history && !historyOpen;
-        const ended = [...lane.items, ...lane.rest];
-        const stopped = ended.filter(
-          (item) => item.kind === "task" && item.row.status !== "done",
-        ).length;
         return (
           <section
             aria-labelledby={heading}
@@ -1244,65 +1307,30 @@ export function BoardLanes({
           >
             <LaneHeading
               action={
-                history ? (
-                  <InlineButton
-                    aria-expanded={historyOpen}
-                    onClick={() => {
-                      setHistoryOpen((was) => !was);
-                    }}
-                    tone="muted"
-                  >
-                    {historyOpen ? "Hide" : "Show"}
-                    <ChevronDownIcon
-                      aria-hidden="true"
-                      className={cn(
-                        "transition-transform duration-150",
-                        historyOpen && "rotate-180",
-                      )}
-                    />
-                  </InlineButton>
-                ) : !known ? undefined : lane.id === "live" && versions.length > 0 ? (
-                  <>
-                    {version === undefined && since !== null ? (
-                      <span className="text-line text-muted-foreground tabular-nums">{since}</span>
-                    ) : null}
-                    <LiveVersionPicker
-                      brought={brought}
-                      onPick={setPickedTag}
-                      picked={version?.tag ?? null}
-                      versions={versions}
-                    />
-                  </>
+                !known ? undefined : lane.hold !== undefined && changes !== undefined ? (
+                  <LaneHoldPress changes={changes} hold={lane.hold} />
+                ) : lane.id === "merged" && board.release !== undefined ? (
+                  <ReleaseOfferPress offer={board.release} />
+                ) : lane.id === "live" && versions.length > 0 ? (
+                  <LiveVersionPicker
+                    brought={brought}
+                    onPick={setPickedTag}
+                    picked={version?.tag ?? null}
+                    versions={versions}
+                  />
                 ) : undefined
               }
-              count={
-                history
-                  ? `Done ${String(ended.length - stopped)} · Stopped ${String(stopped)}`
-                  : lane.count
-              }
+              count={lane.count}
               id={heading}
               lane={lane.id}
-              line={
-                !known || lane.heading === undefined ? undefined : (
-                  <HeadingLine onAct={board.headings?.onAct} view={lane.heading} />
-                )
-              }
               name={lane.name}
             />
-            {lane.id === "merged" && known && board.gate !== undefined ? (
-              <MergedGate
-                acts={board.gate.acts}
-                ask={board.gate.ask}
-                steps={board.gate.steps}
-                view={board.gate.view}
-              />
-            ) : null}
-            {folded ? null : lane.items.length === 0 ? null : (
+            {lane.items.length === 0 ? null : (
               <ul aria-labelledby={heading} className={ROWS} role="listbox">
                 {lane.items.map((item) => itemRow(item, lane.name))}
               </ul>
             )}
-            {folded || lane.rest.length === 0 ? null : (
+            {lane.rest.length === 0 ? null : (
               // The rest, opened and shut in place: its room eases open and what stands under it
               // moves with it. The grounds reach past the page's edge as the rows' above do.
               <div className="-mx-2.5">
@@ -1325,7 +1353,7 @@ export function BoardLanes({
               </Text>
             )}
             {lane.placeholders > 0 ? <Placeholders count={lane.placeholders} /> : null}
-            {!folded && lane.more ? (
+            {lane.more ? (
               // An ended lane past its latest few: opened in place, its words on the titles' edge
               // in the rows' line ink, so it reads as the list going on rather than a link of its own.
               <Text className={MORE} render={<div />} variant="remark">
@@ -1377,7 +1405,7 @@ function NoTasks() {
  * every `#N` stands on its head's glyph's edge, and every title on one edge down the lane.
  */
 const ROWS =
-  "-mx-2.5 my-0 grid min-w-0 list-none grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-y-0.5 p-0 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(3)]";
+  "-mx-2.5 my-0 grid min-w-0 list-none grid-cols-[minmax(3.5rem,auto)_minmax(0,1fr)_auto_auto] gap-y-0.5 p-0 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(3)]";
 
 /**
  * A row: its press across it, its end over it. It stays lit while its press is pointed at, unless
@@ -1392,16 +1420,10 @@ const PRESS = "col-span-full row-start-1 grid grid-cols-subgrid items-center";
  * row's own padding (a subgrid's first track holds it), so every title starts on one edge down the
  * page; a longer `#N` widens its own lane.
  */
-const LEAD =
-  "col-start-1 row-start-1 me-3 flex size-6 items-center justify-center @max-xl:row-span-2 @max-xl:self-start";
+const LEAD = "col-start-1 row-start-1 me-2.5 flex h-5 items-center";
 const TITLE = "col-start-2 row-start-1 min-w-0";
-/**
- * The card's words at the row's end, right-aligned; a press after them keeps its own column. The
- * column runs down the lane, so its widest words never take more than two fifths of the lanes'
- * width: on a phone one long failure would otherwise cut every title above and below it.
- */
-const WORDS =
-  "col-start-3 row-start-1 ms-4 flex w-[min(24rem,42cqi)] min-w-0 items-center @max-xl:col-start-2 @max-xl:row-start-2 @max-xl:ms-0 @max-xl:w-auto";
+/** The card's words at the row's end, right-aligned; a press after them keeps its own column. */
+const WORDS = "col-start-3 row-start-1 ms-4 flex min-w-0 max-w-72 justify-end";
 
 /** The row's end, inside its ground: the reader's press. */
 const SEAT = "z-1 col-start-4 row-start-1 ms-3 me-2.5 self-center justify-self-end";
@@ -1410,11 +1432,11 @@ const SEAT = "z-1 col-start-4 row-start-1 ms-3 me-2.5 self-center justify-self-e
  * The lanes: each a group 32 px under the last, its head hugging its rows, so its words stand
  * more than twice as far from the rows above as from its own.
  */
-const LANES_CLASS = "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6";
+const LANES_CLASS = "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8";
 /** A lane, on the page's edge: its head's glyph and its rows' `#N` stand on one edge. */
-const LANE = "grid min-w-0 gap-0.5 border-rule border-t pt-4";
+const LANE = "grid min-w-0 gap-0.5";
 /** A lane's head on the page's edge, hugging its first row. */
-const LANE_HEADING = "flex min-w-0 flex-wrap items-center gap-x-3";
+const LANE_HEADING = "flex min-w-0 items-center gap-3";
 
 /** A row's quiet words on the Overview's card and the Board's other lists. */
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";

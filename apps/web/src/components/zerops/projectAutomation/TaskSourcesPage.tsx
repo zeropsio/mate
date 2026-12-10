@@ -32,9 +32,7 @@ import {
   SOURCES_WORDS,
   type SourceKind,
   type SourceRow,
-  type SourcesChip,
 } from "./projectAutomation.logic";
-import { Dot } from "../../ui/dot";
 
 /** A source's mark: GitHub's, a channel's, a webhook, a schedule, as a task's card has them. */
 function SourceMark({ kind }: { readonly kind: SourceKind }) {
@@ -49,18 +47,6 @@ function SourceMark({ kind }: { readonly kind: SourceKind }) {
             ? WebhookIcon
             : CalendarClockIcon;
   return <Icon aria-hidden="true" className="size-4 text-muted-foreground" />;
-}
-
-/** The sources segment's words: the chip (`sourcesChip`), or *Task sources* while there is none. */
-export function SourcesChipWords({ chip }: { readonly chip: SourcesChip | null }) {
-  if (chip === null) return SOURCES_WORDS.name;
-  return (
-    <>
-      {chip.kind === null ? null : <SourceMark kind={chip.kind} />}
-      <span className="max-w-40 truncate">{chip.words}</span>
-      <Dot tone={chip.down ? "danger" : "success"} />
-    </>
-  );
 }
 
 /** What each kind's form is for, over the form. */

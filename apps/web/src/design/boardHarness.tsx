@@ -25,8 +25,7 @@ import { createRoot } from "react-dom/client";
 
 import type { AskState } from "~/components/ask/ask.logic";
 import { ComposerPrimaryActions } from "~/components/chat/ComposerPrimaryActions";
-import { ComposerModeChip } from "~/components/chat/ComposerModeChip";
-import type { ComposerMode } from "~/zerops/composerTask";
+import { ComposerPutOnBoardButton } from "~/components/chat/ComposerPutOnBoardButton";
 import { TaskChapterView, TaskHeadingEnd } from "~/components/zerops/MateTaskCard";
 import { BoardAskCardView } from "~/components/zerops/board/BoardAskCard";
 import { TaskLeadMark } from "~/components/zerops/board/TaskLine";
@@ -39,8 +38,7 @@ import {
   boardPlanState,
   planNeedsWords,
 } from "~/components/zerops/board/boardAsk.logic";
-import { boardRowsOf } from "@t3tools/client-runtime/data/projections/work/boardRows";
-import type { BoardRow } from "@t3tools/client-runtime/data/projections/work";
+import { boardOf, type BoardRow } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import type { TaskSession } from "~/zerops/taskSession.logic";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import "../index.css";
@@ -103,7 +101,7 @@ const CHANGE_WORK: Readonly<Record<number, HqAppTask["work"]>> = {
 function rowOf(given: HqAppTask, waiting = false, released?: "unreleased" | "live"): BoardRow {
   const work = given.change == null ? undefined : CHANGE_WORK[given.change.number];
   const record = given.work !== undefined || work === undefined ? given : { ...given, work };
-  const lanes = boardRowsOf([record], NOW, {
+  const lanes = boardOf([record], NOW, {
     ...(released === undefined
       ? {}
       : { released: () => (released === "live" ? ("live" as const) : ("waiting" as const)) }),
@@ -617,7 +615,7 @@ const PLAN_LATER = [
 
 /** The plan's tasks as the card follows them, read from the whole Board as the card reads it. */
 function planRows(records: ReadonlyArray<HqAppTask>): ReadonlyArray<BoardRow> {
-  const lanes = boardRowsOf(records, NOW, {
+  const lanes = boardOf(records, NOW, {
     viewerId: ME,
     personName: (userId) => PEOPLE[userId],
     mateName: (projectId) => FACES[projectId]?.name,
@@ -760,37 +758,17 @@ const TAKEN_IN_REVIEW: TaskSession = {
 /** A task Rhea put on the Board itself (New task): no conversation behind it. */
 const TAKEN_FROM_BOARD: MateTaskSource = { kind: "board", putBy: "u-rhea", title: TITLE };
 
-/** Who a manual task may be put for, in the harness's application. */
-const TAKERS = (["p-moss", "p-wren"] as const).map((projectId) => ({
-  projectId,
-  face: FACES[projectId]!,
-}));
-
-function Composer({ mode }: { readonly mode: ComposerMode | null }) {
+function Composer({ board, empty = false }: { readonly board: boolean; readonly empty?: boolean }) {
   return (
     <div className="flex items-center justify-end gap-2 rounded-card border border-border bg-card px-3 py-2">
       <span className="me-auto text-body text-muted-foreground">
-        Offer gift wrapping at checkout
+        {empty ? "Ask Moss anything" : "Offer gift wrapping at checkout"}
       </span>
-      {mode === null ? null : (
-        <ComposerModeChip
-          choice={
-            mode === "manual"
-              ? { forMate: "p-wren", urgent: true }
-              : { forMate: null, urgent: false }
-          }
-          disabled={false}
-          mateName="Moss"
-          mode={mode}
-          onChoice={nothing}
-          onMode={nothing}
-          takers={TAKERS}
-        />
-      )}
+      {board ? <ComposerPutOnBoardButton disabled={empty} onPress={nothing} /> : null}
       <ComposerPrimaryActions
         away={null}
         compact={false}
-        hasSendableContent
+        hasSendableContent={!empty}
         isPreparingWorktree={false}
         isRunning={false}
         isSendBusy={false}
@@ -809,20 +787,16 @@ const STATES: ReadonlyArray<{
   readonly title: string;
   readonly view: ReactNode;
 }> = [
+  { id: "composer", title: "Send, with Put on board beside it", view: <Composer board /> },
   {
-    id: "composer",
-    title: "Send, with the mode chip in Chat beside it",
-    view: <Composer mode="chat" />,
-  },
-  {
-    id: "composer-manual",
-    title: "A task as written: the chip names Wren and Urgent",
-    view: <Composer mode="manual" />,
+    id: "composer-empty",
+    title: "An empty draft: Put on board held back, its tooltip still there",
+    view: <Composer board empty />,
   },
   {
     id: "composer-plain",
-    title: "Send where the Mate cannot put on a Board: no mode chip",
-    view: <Composer mode={null} />,
+    title: "Send where the Mate cannot put on a Board",
+    view: <Composer board={false} />,
   },
   ...CARDS.map((card) => ({
     id: `card-${card.id}`,

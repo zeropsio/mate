@@ -659,11 +659,6 @@ export const HqNavigationReleaseOffer = Schema.Struct({
   inFlight: Schema.NullOr(Schema.String),
   /** The ask to release this candidate (`POST /api/apps/:appId/release/ask`); `null` for none. */
   asked: Schema.optionalKey(Schema.NullOr(HqReleaseAsk)),
-  /**
-   * HQ records nothing some Production part runs (no deploy receipt or push there), so its
-   * candidate counts that part from the root; absent from an HQ before it said so.
-   */
-  fromRoot: Schema.optionalKey(Schema.Boolean),
 });
 export type HqNavigationReleaseOffer = typeof HqNavigationReleaseOffer.Type;
 export const HqNavigationRelease = Schema.NullOr(HqNavigationReleaseOffer);

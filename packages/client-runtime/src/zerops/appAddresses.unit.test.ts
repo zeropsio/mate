@@ -364,24 +364,6 @@ it("ZV434: A first version offers its Draft site only while it is offered.", () 
   });
 });
 
-// witness: packages/client-runtime/src/zerops/draftAddress.ts |       look.onStage === true → true
-it("ZV593: A merged change offers the first open Stage address only while its work stands on Stage; breaks: Try it on Stage opens a Stage that does not run the change yet", () => {
-  const listed = appAddresses({ places: [], mates: [wren], ...unreadServices });
-  const first = listed[0]!;
-  const stage = {
-    ...first,
-    key: "stage",
-    url: "https://stage.sprig.example",
-    place: "stage",
-    open: true,
-  } as const;
-  const addresses = [...listed, { ...stage, key: "stage-off", open: false }, stage];
-  const change = { mateProjectId: wren.projectId, repo, number: 8 };
-  const at = (onStage: boolean) => reviewAddresses(addresses, change, { draft: false, onStage });
-  expect(at(true).stage?.url).toBe(stage.url);
-  expect(at(false).stage).toBeUndefined();
-});
-
 // witness: packages/client-runtime/src/zerops/addressFirst.ts | return addressAt(list, new URL(url).hostname); → return addressAt(list, new URL(url).host);
 it("ZV41: A web link resolves to the listed application address with its host, whatever its path, port or scheme", () => {
   const outside = {

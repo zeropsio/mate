@@ -17,7 +17,7 @@ import type { ComponentProps } from "react";
 import type { BoardPage } from "~/components/zerops/projectAutomation/BoardPage";
 import type { BoardView } from "~/components/zerops/projectAutomation/boardView";
 import type { SourceRow } from "~/components/zerops/projectAutomation/projectAutomation.logic";
-import type { BoardRow } from "@t3tools/client-runtime/data/projections/work";
+import type { BoardRow } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 import type states from "./project-board.states";
 import {
@@ -74,15 +74,7 @@ function board(
   ];
   return {
     kind: "evidence",
-    props: {
-      groupId: appId,
-      work: null,
-      onWork: () => {},
-      who: null,
-      onWho: () => {},
-      sources,
-      onSources: () => {},
-    },
+    props: { groupId: appId, work: null, onWork: () => {}, sources, onSources: () => {} },
     route: { path: "/group/$groupId/board", entry: "/group/postcards/board" },
     evidence: projectEvidence({
       viewerId,
@@ -107,7 +99,7 @@ function board(
       commits: [
         ...(changes === undefined
           ? []
-          : [projectDetail(appId, [{ kind: "changes", value: changes, unread: 0 }])]),
+          : [projectDetail(appId, [{ kind: "changes", value: changes }])]),
         ...commits,
       ],
     }),
@@ -226,7 +218,7 @@ export const boardStageEvidence = {
 };
 
 const [draft, accepted] = overviewStandingLiterals.author;
-const boardPreviewChanges: ReadonlyArray<HqChange> = [
+export const boardPreviewChanges: ReadonlyArray<HqChange> = [
   {
     ...draft,
     ...standingLiterals.acceptingThenMerges,
@@ -335,7 +327,6 @@ const queuedRow = {
   holder: null,
   position: queuedTask.position,
   state: null,
-  view: null,
   asks: null,
   who: "5m",
   time: "5m",
@@ -363,7 +354,7 @@ const doneRow = {
   ...queuedRow,
   id: doneTask.id,
   title: doneTask.title,
-  lane: "history",
+  lane: "done",
   work: "ended",
   status: "done",
   origin: {
@@ -394,9 +385,10 @@ const readerBoard = {
           review: [],
           merged: [],
           live: [],
-          history: [doneRow],
+          done: [doneRow],
+          stopped: [],
         },
-        shown: { merged: 0, live: 0, history: 1 },
+        shown: { merged: 0, live: 0, done: 1, stopped: 0 },
       },
     },
     spend: null,
@@ -450,11 +442,6 @@ export const projectBoardFixtures = {
     sources: { kind: null },
   }),
   "sources-reader": readerBoard,
-  "head-none-admin": board("dana", [], {
-    roleCode: "OWNER",
-    intake: null,
-    commits: sourceCommits(false),
-  }),
   "sources-none-admin": board("dana", [], {
     roleCode: "OWNER",
     intake: null,

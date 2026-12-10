@@ -92,9 +92,6 @@ import { ChangeCardExpanded, NumberChip } from "../process/ChangeCard";
 import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";
-import { DEV_WORK_WORDS } from "@t3tools/client-runtime/data/devWork";
-import { ArrowUpRightIcon } from "lucide-react";
-import { SheetBarPresses, useSheetBar } from "./SheetBar";
 import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
 import { mirrorDivergedSince } from "@t3tools/client-runtime/zerops/repoState";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
@@ -938,15 +935,6 @@ export function ChangeReviewView({
   const readout = props.files?.readout ?? changeReadoutOfRecord(change, detail.review);
   const repoAt = props.code;
   const writeDisabled = props.operation?.blocked === true;
-  // The address Try it ↗ opens: merged and on Stage, its Stage's (main, as it goes out); else its
-  // Draft's, or its accepted version's Preview.
-  const trySite = copy.draftSite ?? copy.previewSite;
-  const tryIt =
-    copy.stageSite !== undefined
-      ? { url: copy.stageSite.url, label: DEV_WORK_WORDS.tryItOnStage }
-      : trySite === undefined
-        ? undefined
-        : { url: trySite.url, label: DEV_WORK_WORDS.tryIt };
   const selected = props.selectedVersion;
   const latest =
     props.onSelect === undefined
@@ -1130,7 +1118,6 @@ export function ChangeReviewView({
           You can let {mateName}'s drafts move by themselves. {props.modeHintLink}
         </Text>
       )}
-      {moved || tryIt === undefined ? null : <PanelTryIt label={tryIt.label} url={tryIt.url} />}
       {dropConfirmation !== undefined ? (
         <Alert surface="tint" variant="warning">
           <AlertTitle>{dropConfirmation.question}</AlertTitle>
@@ -1164,79 +1151,74 @@ export function ChangeReviewView({
         basePresses.length > 0 ||
         githubRecovery !== undefined ||
         footReconnect !== undefined ? (
-        // In the Board's panel they stand in its foot bar, before the reader's next act.
-        <SheetBarPresses at="secondary">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {extraPresses.map((action) => (
-              <PressWithSentence
-                disabled={writeDisabled || (action.press === "send-back" && sendingBack)}
-                key={
-                  action.write.kind === "ask-version-merge"
-                    ? `ask:${action.write.userId}`
-                    : action.press
-                }
-                label={action.label}
-                onClick={() =>
-                  action.write.kind === "send-back-draft"
-                    ? setSendingBack(true)
-                    : pressWrite(action)
-                }
-                sentence={action.sentence}
-                size="sm"
-                variant={unmapped && leads(action) ? "primary" : "secondary"}
-              />
-            ))}
-            {basePresses.map(({ press, label }, index) => {
-              const viewing = press.kind === "view-base";
-              return (
-                <Button
-                  disabled={
-                    viewing ? props.onViewBase === undefined : props.operation?.changing === true
-                  }
-                  key={press.kind}
-                  size="sm"
-                  variant={index === 0 ? "primary" : "secondary"}
-                  onClick={(event) => {
-                    const from = event.currentTarget;
-                    actOnBasePress(change, press, {
-                      mate: mateName,
-                      title: `"${look.title}"`,
-                      titleOf,
-                      askMate: (mateProjectId, prompt, subject) =>
-                        setBaseRefusal(props.onAskMate?.(mateProjectId, prompt, subject)),
-                      view: (base) => props.onViewBase?.(base, from),
-                    });
-                  }}
-                >
-                  {label}
-                </Button>
-              );
-            })}
-            {githubRecovery === undefined ? null : (
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {extraPresses.map((action) => (
+            <PressWithSentence
+              disabled={writeDisabled || (action.press === "send-back" && sendingBack)}
+              key={
+                action.write.kind === "ask-version-merge"
+                  ? `ask:${action.write.userId}`
+                  : action.press
+              }
+              label={action.label}
+              onClick={() =>
+                action.write.kind === "send-back-draft" ? setSendingBack(true) : pressWrite(action)
+              }
+              sentence={action.sentence}
+              size="sm"
+              variant={unmapped && leads(action) ? "primary" : "secondary"}
+            />
+          ))}
+          {basePresses.map(({ press, label }, index) => {
+            const viewing = press.kind === "view-base";
+            return (
               <Button
-                disabled={props.operation?.changing === true}
-                onClick={() =>
-                  setBaseRefusal(
-                    props.onAskMate?.(
-                      change.mateProjectId,
-                      githubRecovery.prompt,
-                      { appId: change.appId, repo: change.repo, number: change.number },
-                      githubRecovery.branch,
-                    ),
-                  )
+                disabled={
+                  viewing ? props.onViewBase === undefined : props.operation?.changing === true
                 }
+                key={press.kind}
                 size="sm"
+                variant={index === 0 ? "primary" : "secondary"}
+                onClick={(event) => {
+                  const from = event.currentTarget;
+                  actOnBasePress(change, press, {
+                    mate: mateName,
+                    title: `"${look.title}"`,
+                    titleOf,
+                    askMate: (mateProjectId, prompt, subject) =>
+                      setBaseRefusal(props.onAskMate?.(mateProjectId, prompt, subject)),
+                    view: (base) => props.onViewBase?.(base, from),
+                  });
+                }}
               >
-                Ask {mateName} to {githubRecovery.label}
+                {label}
               </Button>
-            )}
-            {footReconnect === undefined ? null : (
-              <Button render={<Link {...footReconnect} onClick={props.onClose} />} size="sm">
-                {RECONNECT_GITHUB}
-              </Button>
-            )}
-          </div>
-        </SheetBarPresses>
+            );
+          })}
+          {githubRecovery === undefined ? null : (
+            <Button
+              disabled={props.operation?.changing === true}
+              onClick={() =>
+                setBaseRefusal(
+                  props.onAskMate?.(
+                    change.mateProjectId,
+                    githubRecovery.prompt,
+                    { appId: change.appId, repo: change.repo, number: change.number },
+                    githubRecovery.branch,
+                  ),
+                )
+              }
+              size="sm"
+            >
+              Ask {mateName} to {githubRecovery.label}
+            </Button>
+          )}
+          {footReconnect === undefined ? null : (
+            <Button render={<Link {...footReconnect} onClick={props.onClose} />} size="sm">
+              {RECONNECT_GITHUB}
+            </Button>
+          )}
+        </div>
       ) : null}
       {offeredSendBack === undefined || !sendingBack || moved ? null : (
         <SendBackField
@@ -1575,22 +1557,4 @@ function reviewCheckRows(
           } satisfies ProcessSubRow,
         ]),
   ];
-}
-
-/** Try it ↗ in the Board panel's foot bar, at the change's own running address; nowhere else. */
-function PanelTryIt({ label, url }: { readonly label: string; readonly url: string }) {
-  const bar = useSheetBar();
-  if (!bar) return null;
-  return (
-    <SheetBarPresses at="secondary">
-      <Button
-        render={<a href={url} rel="noreferrer" target="_blank" />}
-        size="sm"
-        variant="secondary"
-      >
-        {label}
-        <ArrowUpRightIcon aria-hidden="true" />
-      </Button>
-    </SheetBarPresses>
-  );
 }

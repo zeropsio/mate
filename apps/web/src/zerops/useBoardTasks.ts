@@ -17,6 +17,7 @@ import {
 import { findCandidate, heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { EnvironmentId, type ScopedThreadRef, type ThreadId } from "@t3tools/contracts";
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { useRouter } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
@@ -28,6 +29,7 @@ import { hqPlacementsAtom } from "../state/zerops";
 import { useRightPanelStore } from "../rightPanelStore";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useAccountOrgId, useProjection } from "./accountData";
+import { matesWorkingAtom } from "./mateActivityAtoms";
 import { useOpenMate } from "./useOpenMate";
 import { useZeropsCandidates, useZeropsDetailCandidates } from "./useZeropsCandidates";
 
@@ -176,6 +178,36 @@ export function useMateFaces(): ReadonlyMap<string, BoardFace> {
       }),
     );
   }, [rows]);
+}
+
+/**
+ * Whether each person's Mate that holds one of `tasks` works now, by its project, as the reader's
+ * menu draws its face (`matesWorkingAtom`); a Mate the menu does not list (`faces`) is at rest.
+ */
+export function useMatesWorking(
+  tasks: ReadonlyArray<HqAppTask> | null | undefined,
+  faces: ReadonlyMap<string, BoardFace>,
+): (projectId: string) => boolean {
+  const ids = useMemo(
+    () =>
+      [
+        ...new Set(
+          (tasks ?? []).flatMap((task) =>
+            task.taker?.kind === "person" && faces.has(task.taker.mateProjectId)
+              ? [task.taker.mateProjectId]
+              : [],
+          ),
+        ),
+      ]
+        .sort()
+        .join(","),
+    [tasks, faces],
+  );
+  const working = useAtomValue(matesWorkingAtom(ids));
+  return useMemo(() => {
+    const set = new Set(working.split(","));
+    return (projectId) => set.has(projectId);
+  }, [working]);
 }
 
 /**

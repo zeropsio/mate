@@ -607,19 +607,6 @@ export function liveVersions(
   });
 }
 
-const sinceDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-
-/**
- * Live's line beside its heading while no version is picked: the version Production runs and the
- * day it was released ("v0.4.2 since Nov 1"); `null` while nothing says which version runs.
- */
-export function liveSince(versions: ReadonlyArray<LiveVersion>): string | null {
-  const runs = versions.find((version) => version.live);
-  if (runs === undefined) return null;
-  const at = Date.parse(runs.at);
-  return Number.isNaN(at) ? runs.tag : `${runs.tag} since ${sinceDay.format(at)}`;
-}
-
 /**
  * A release's row, given its place in the newest-first list and what production runs.
  *

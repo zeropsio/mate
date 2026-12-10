@@ -323,7 +323,7 @@ export function noticeWithChange(
         family: "hqAppDetail",
         id,
         revision: hqRevision,
-        value: { kind: "changes", value: [change], unread: 0 },
+        value: { kind: "changes", value: [change] },
       },
     ]),
   ]);

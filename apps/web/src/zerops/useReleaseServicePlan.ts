@@ -34,8 +34,6 @@ export function useReleaseServicePlan(
    * HQ follows the answer it keeps on production.
    */
   shape?: ProductionShape,
-  /** The changes a release of part of main takes (`releaseSelection`); absent, all of it. */
-  selection?: ReadonlyArray<string>,
 ) {
   const account = useAccountDataOptional();
   const orgId = useAccountOrgId();
@@ -44,7 +42,7 @@ export function useReleaseServicePlan(
   const key =
     !reviewing || flow === undefined || candidate == null || tag === undefined
       ? null
-      : JSON.stringify([flow.groupId, candidate, tag, shape ?? null, selection ?? null]);
+      : JSON.stringify([flow.groupId, candidate, tag, shape ?? null]);
   const [held, setHeld] = useState<{ readonly key: string; readonly owner: string }>();
   const proposed =
     flow !== undefined &&
@@ -64,7 +62,6 @@ export function useReleaseServicePlan(
               .map(({ service, commit }) => ({ service, sha: commit }))
               .toSorted((a, b) => a.service.localeCompare(b.service)),
             ...(shape === undefined ? {} : { productionShape: shape }),
-            ...(selection === undefined ? {} : { selection }),
             ...(offer.releaseTarget === undefined
               ? {}
               : {

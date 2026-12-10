@@ -4,7 +4,6 @@
  * and wires each part's press as `pillParts` answers for where the person stands (`here`). With a
  * current Mate it is `MateAppBar`; without one, `ProjectAppBar`. It decides nothing itself.
  */
-import { useNowMs } from "~/zerops/useNowMs";
 import { Atom } from "effect/reactivity";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -32,7 +31,6 @@ import { releaseMeter, rolloutStepsOf } from "@t3tools/client-runtime/zerops/wor
 import {
   draftMark,
   draftMarks,
-  unreadChanges,
   type DraftMark,
 } from "@t3tools/client-runtime/data/projections/work";
 import type { PillHere } from "@t3tools/client-runtime/zerops/pillParts";
@@ -55,7 +53,6 @@ import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
 import { useProjectMarkFaces } from "~/components/zerops/useProjectMarkFaces";
 import type { MateFaceProps } from "~/components/zerops/primitives";
 import { panelDraws, panelLaunches } from "~/components/zerops/panelDoors.logic";
-import { mergedGateView } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { useReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import {
   SurfaceMenuItems,
@@ -75,7 +72,6 @@ import { mateFace } from "~/zerops/mateFace.logic";
 import { mateProjectPage, type ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
-import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useMateMainConversation, useOpenAskedTask } from "~/zerops/useBoardTasks";
 import { useMateFaceFacts } from "~/zerops/useMateFace";
@@ -94,7 +90,7 @@ import {
   type CrewPopoverCrewmate,
   type MatePopoverGroup,
 } from "./AppBarPopovers";
-import { useMergedGate, useProjectName } from "~/zerops/projectDoor";
+import { useProjectName } from "~/zerops/projectDoor";
 
 /**
  * Where a Mate's pill stands in its header: centred on the header's whole width. Below md the
@@ -153,8 +149,6 @@ export interface AppBarSidePanel {
 }
 
 const NO_PRODUCTION = Atom.make<ProductionPlace | undefined>(undefined);
-/** Every change HQ sent was read, until a held detail says otherwise. */
-const ALL_READ = Atom.make(0);
 const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
 
 /** A crew run that works now, or is getting ready to: its faces stand on the pill. */
@@ -326,11 +320,7 @@ function useProjectParts(groupId: string | null) {
     const { making, checked } = appWorkActiveRows(work);
     return [...making, ...checked];
   }, [groupId, work]);
-  // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
-  const gate = useMergedGate(groupId ?? "");
-  const nowMs = useNowMs(false);
-  const gateView = mergedGateView(gate, nowMs);
-  const { onReview } = useReleaseOffer(groupId ?? "");
+  const offer = useReleaseOffer(groupId ?? "");
   const orgId = useAccountOrgId();
   const production = useProjection(
     productionPlace,
@@ -343,26 +333,18 @@ function useProjectParts(groupId: string | null) {
     orgId === null || groupId === null ? null : { orgId, appId: groupId },
     NO_MARKS,
   );
-  // HQ sent changes this build could not read: the stops' counts are not whole.
-  const unread = unreadChangesWords(
-    useProjection(
-      unreadChanges,
-      orgId === null || groupId === null ? null : { orgId, appId: groupId },
-      ALL_READ,
-    ),
-  );
   return {
     tasks,
     openWork,
     marks,
-    unread,
     live: answer?.live?.tag ?? null,
     release: {
-      pill: gateView?.pill ?? null,
-      said: gateView?.head ?? null,
-      progress: releaseMeter(
-        rolloutStepsOf(production?.release, gate.g === "releasing" ? gate.version : null),
-      ),
+      offered: offer.offered,
+      releasing: offer.releasing,
+      failed: offer.failed !== undefined,
+      carries: offer.carries ?? 0,
+      tag: offer.inFlight ?? offer.tag ?? null,
+      progress: releaseMeter(rolloutStepsOf(production?.release, offer.inFlight)),
     },
     onBoard: () => {
       if (groupId === null) return;
@@ -372,7 +354,7 @@ function useProjectParts(groupId: string | null) {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/settings", params: { groupId } });
     },
-    onRelease: onReview,
+    onRelease: offer.onReview,
   };
 }
 
@@ -398,7 +380,6 @@ export function ProjectAppBar({
     mayMarkDone: NOBODY_MARKS_DONE,
     openWork: parts.openWork,
     marks: parts.marks,
-    unread: parts.unread,
     builderWork: [],
     crews: [],
     live: parts.live,
@@ -560,7 +541,6 @@ export function MateAppBar({
     mayMarkDone: watching ? NOBODY_MARKS_DONE : ANY_TAKEN_HERE,
     openWork: projectParts.openWork,
     marks: projectParts.marks,
-    unread: projectParts.unread,
     builderWork: pieces,
     crews: crewsInput,
     live: projectParts.live,
@@ -686,11 +666,7 @@ export function MateAppBar({
         crewmate={crewmateFace}
         mate={mateBarFace}
         matePopover={
-          <MatePopover
-            groups={listed(groups, draftWordsOf(groupId))}
-            mateName={mate.name}
-            unread={bar.unread}
-          />
+          <MatePopover groups={listed(groups, draftWordsOf(groupId))} mateName={mate.name} />
         }
         mateFaceSlot={openingSlot}
         onSettings={settings === null ? null : () => void navigate(settings)}

@@ -120,12 +120,9 @@ function WorkRow({ row }: { readonly row: MatePopoverRow }) {
 export function MatePopover({
   mateName,
   groups,
-  unread,
 }: {
   readonly mateName: string;
   readonly groups: ReadonlyArray<MatePopoverGroup>;
-  /** HQ sent changes this build could not read: the list is not whole, said under it. */
-  readonly unread?: string | undefined;
 }) {
   const anyRow = groups.some((group) => group.rows.length > 0);
   return (
@@ -165,17 +162,6 @@ export function MatePopover({
       {anyRow ? null : (
         <Text className="col-span-full mx-3 px-2 py-1.5" render={<p />} variant="description">
           {WORK_EMPTY_WORDS.draft}
-        </Text>
-      )}
-      {unread === undefined ? null : (
-        <Text
-          // It wraps to the rows' width rather than widening the list.
-          className="col-span-full mx-3 px-2 py-1.5 contain-inline-size"
-          render={<p />}
-          role="status"
-          variant="note"
-        >
-          {unread}
         </Text>
       )}
     </div>

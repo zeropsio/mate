@@ -14,13 +14,11 @@ import { boardTaskOf } from "@t3tools/shared/hqIntake";
 import {
   doneTaskPermission,
   dropNeedPermission,
-  handTaskPermission,
   putTaskPermission,
   releaseTaskPermission,
   stopTaskPermission,
   takeTaskPermission,
   taskEditable,
-  topTaskPermission,
   type BoardMate,
   type BoardTask,
   type PermissionFacts,
@@ -31,8 +29,6 @@ import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
 import { settingId } from "../families/hqTaskSources.ts";
 import type { Projection } from "../store.ts";
 import { mateTakers } from "./mate/index.ts";
-import type { HandMate } from "./work/index.ts";
-import { zeropsPeople } from "./zeropsPeople.ts";
 import { sameValue } from "./equal.ts";
 import { decided, livePermissionFacts } from "./permissionFacts.ts";
 
@@ -50,21 +46,13 @@ export interface BoardTaskOffer {
   readonly dropNeed: boolean;
   /** Whether its title and brief can be edited in place (`taskEditable`). */
   readonly words: TaskWords;
-  /** The application's Mates Hand to… may give it to (`handTaskPermission`); empty, none. */
-  readonly handTo: ReadonlyArray<HandMate>;
-  /** Move to the top of Backlog (`topTaskPermission`). */
-  readonly top: boolean;
 }
 
-/**
- * One task's verbs for the person, by the verb rules over its record and the application's Mates;
- * `ownerName` names a Mate's owner by their user id.
- */
+/** One task's verbs for the person, by the verb rules over its record and the application's Mates. */
 export function boardTaskOffer(
   facts: PermissionFacts,
   task: BoardTask,
   mates: ReadonlyArray<BoardMate>,
-  ownerName: (userId: string) => string | undefined,
 ): BoardTaskOffer {
   return {
     takeInto: mates
@@ -75,17 +63,6 @@ export function boardTaskOffer(
     stop: stopTaskPermission(facts, task).allow,
     dropNeed: dropNeedPermission(facts, task).allow,
     words: taskEditable(facts, task),
-    handTo: mates
-      .filter((mate) => handTaskPermission(facts, task, mates, mate.projectId).allow)
-      .map((mate) => ({
-        ...mate,
-        owner:
-          mate.automated || mate.ownerUserId === undefined
-            ? undefined
-            : ownerName(mate.ownerUserId),
-        yours: !mate.automated && mate.ownerUserId === facts.member?.userId,
-      })),
-    top: topTaskPermission(facts, task).allow,
   };
 }
 
@@ -117,8 +94,6 @@ export const boardOffers: Projection<
     const mates = mateTakers.derive(read, { orgId, appId });
     const tasks = read.fact("hqAppTasks", settingId({ orgId, appId }));
     const known = tasks.kind === "known";
-    const people = zeropsPeople(read, orgId);
-    const ownerName = (userId: string) => people.get(userId)?.called;
     return decided(livePermissionFacts(read, orgId), projectIds, (facts) => ({
       put: putTaskPermission(facts, projectIds).allow,
       // Its agent proposes the work and its card puts it: only a Mate whose server draws that card.
@@ -132,7 +107,7 @@ export const boardOffers: Projection<
         ? undefined
         : Object.fromEntries(
             tasks.value.map((task) => {
-              return [task.id, boardTaskOffer(facts, boardTaskOf(task), mates, ownerName)];
+              return [task.id, boardTaskOffer(facts, boardTaskOf(task), mates)];
             }),
           ),
     }));

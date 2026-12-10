@@ -536,7 +536,7 @@ it("PJ241: A named change takes its Work title from its own record, the applicat
         family: "hqAppDetail",
         id: `${appId}/changes`,
         revision: { kind: "hq", incarnation: "test", revision: 1 },
-        value: { kind: "changes", value: [record(1, "Checkout")], unread: 0 },
+        value: { kind: "changes", value: [record(1, "Checkout")] },
       },
     ],
   });
@@ -619,7 +619,7 @@ it("PJ302: Each open Draft HQ lists stands as its work card stands it, from its 
         family: "hqAppDetail",
         id: `${appId}/changes`,
         revision: { kind: "hq", incarnation: "test", revision: 1 },
-        value: { kind: "changes", value: [open(1), open(2), open(3)], unread: 0 },
+        value: { kind: "changes", value: [open(1), open(2), open(3)] },
       },
     ],
   });

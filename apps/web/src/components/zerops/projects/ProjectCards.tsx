@@ -80,16 +80,9 @@ import { CARD_ROOM, RAIL, ROW, ROW_CARD } from "./overviewLayout";
 import { Card } from "~/components/ui/card";
 import { cn } from "~/lib/utils";
 import { Text } from "~/components/ui/text";
-import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
-import { unreadChanges } from "@t3tools/client-runtime/data/projections/work";
-import { Atom } from "effect/reactivity";
-import { useProjection } from "~/zerops/accountData";
 import { SectionHeader } from "~/components/ui/section";
 
 const cardId = (groupId: string) => `project-${groupId}`;
-
-/** Every change HQ sent was read, until a held detail says otherwise. */
-const ALL_READ = Atom.make(0);
 
 /** The Zerops projects a card's flow lists, whose credit its line watches: its Mates', stages' and production's. */
 const flowProjectIds = (flow: Pick<GroupFlow, "mates" | "stages" | "production">) => [
@@ -755,11 +748,6 @@ function ProjectCard<T>({
   const { group, flow } = entry;
   const { tasks: boardTasks, ...board } = useBoardWhileSeen(group.groupId, ahead);
   const quiet = entry.line ?? props.heldWords?.(group.groupId);
-  // HQ sent changes this build could not read, where the page holds them: its lines are not whole.
-  const orgId = useAccountOrgId();
-  const unread = unreadChangesWords(
-    useProjection(unreadChanges, orgId === null ? null : { orgId, appId: group.groupId }, ALL_READ),
-  );
   const ready = cardReady(flow);
   const releaseDoor = props.renderReleaseVerb?.(entry);
   const releaseCarries = useReleaseOffers().get(group.groupId);
@@ -897,11 +885,6 @@ function ProjectCard<T>({
               </Text>
             )}
             <ProjectCreditLine projectIds={flowProjectIds(entry.flow)} />
-            {unread === undefined ? null : (
-              <Text className="m-0" render={<p />} role="status" variant="note">
-                {unread}
-              </Text>
-            )}
           </header>
           {/* Its places, a line each, hugging its name; a finger's lines stand 36 px apart, each name
           and address a 36 px touch. */}
@@ -990,7 +973,7 @@ function ProjectCard<T>({
               />
             ) : null}
             {boardTasks === null ? null : (
-              <CardBoard groupId={group.groupId} project={group.name} />
+              <CardBoard groupId={group.groupId} project={group.name} tasks={boardTasks} />
             )}
             <CardMates
               addWhy={addMate?.why ?? null}

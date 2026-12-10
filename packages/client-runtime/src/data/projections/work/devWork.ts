@@ -114,7 +114,6 @@ export const DEV_WORK_WORDS = {
   draftNotRunning: "Not running on an address now",
   noneOnAddress: "none on an address now",
   tryIt: "Try it",
-  tryItOnStage: `Try it on ${PLACE_WORDS.stage}`,
 } as const;
 
 const TONE: Readonly<Record<WorkStanding["tone"], DevState["tone"]>> = {

@@ -1,4 +1,4 @@
-next: GA62
+next: GA64
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -60,3 +60,5 @@ next: GA62
 - GA58 — A test target's web deploy builds what zerops.yml's staging setup of that commit declares, through extends, with the service's own variables; breaks: alfa's web is built with other commands or another HQ than a Zerops build of the same setup
 - GA59 — A test target's web deploy refuses a build variable its service lacks and a backend pin; breaks: a deploy ships a web pointed at no HQ or at one backend
 - GA60 — A test target's web deploy sends the files from where the build leaves them; breaks: zcli deploys an empty or wrong directory
+- GA62 — A Ratchet-grows trailer lets grow only the ledger it names, and only with a reason; breaks: a bare trailer or a misspelt one lets any ledger grow unexplained
+- GA63 — A landing's numbering paragraph stands before the message's closing trailer block, which stays the last paragraph; breaks: a numbered commit's Ratchet-grows or Drops-test-file trailers are no longer read as trailers

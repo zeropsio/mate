@@ -5,14 +5,21 @@
  * holds (`BOARD_BRIEF_MAX`) counts those markdown lines.
  */
 import { BOARD_BRIEF_MAX } from "@t3tools/shared/hqIntake";
-import { briefWithPictures, taskPicturePath } from "@t3tools/shared/taskPictures";
+import {
+  briefWithPictures,
+  taskPictureMarkdown,
+  taskPicturePath,
+} from "@t3tools/shared/taskPictures";
 
 import { materializePicturePrompt, type ComposerPicture } from "~/lib/composerPictures";
+
+type DraftPicture = { readonly picture?: Pick<ComposerPicture, "marks"> | undefined };
 
 /** A task picture's path at its longest, as a brief names it: two lowercase UUIDs. */
 const PATH_AT_MOST = taskPicturePath("0".repeat(36), "0".repeat(36));
 
-type DraftPicture = { readonly picture?: Pick<ComposerPicture, "marks"> | undefined };
+/** The characters one picture takes of a brief: its markdown line. */
+export const BRIEF_PICTURE_CHARACTERS = taskPictureMarkdown(1, PATH_AT_MOST).length;
 
 /** The brief a put sends of the draft's words `brief` and its pictures: their labels where they stand. */
 export const briefOfDraft = (brief: string, pictures: ReadonlyArray<DraftPicture>): string =>

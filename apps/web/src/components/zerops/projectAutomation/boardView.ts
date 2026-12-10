@@ -8,19 +8,11 @@ import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import type { OpenLineChange } from "../system/ProjectLineParts";
+import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
-import type { GateStepView, MergedGateView } from "@t3tools/client-runtime/zerops/work/mergedGate";
-import type { MergedGateActs, MergedGateAsk } from "../board/MergedGate";
+import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import type { TakeMenu } from "./takeMenu.logic";
-import type {
-  Board,
-  BoardChanges,
-  BoardHeadingsRead,
-  BoardRow,
-  HeadingPress,
-} from "@t3tools/client-runtime/data/projections/work";
-import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { type BoardStages, type WordsPress } from "./taskBoard.logic";
+import type { Board, BoardRow, BoardStages, WordsPress } from "./taskBoard.logic";
 
 /** What the reader may do with each task on the Board, and the presses; absent: a reader only. */
 export interface BoardVerbs {
@@ -44,10 +36,6 @@ export interface BoardVerbs {
   readonly onDismiss: (taskId: string) => void;
   /** Lets a failed standalone task's Mate try it again, on HQ's `retry` ask (`retryAppTask`). */
   readonly onRetry: (taskId: string) => void;
-  /** Hands the task to another Mate of its application (`handAppTask`). */
-  readonly onHand: (taskId: string, mateProjectId: string) => void;
-  /** Moves a queued task to the top of Backlog (`topAppTask`). */
-  readonly onTop: (taskId: string) => void;
   /** Drops one of a held task's needs that broke (`dropNeed`). */
   readonly onDropNeed: (taskId: string, neededId: string) => void;
   /** Where the task's words stand in its panel: read, edited in place, or told (`taskWordsPress`). */
@@ -73,11 +61,8 @@ export interface BoardView {
     | { readonly state: "none" };
   /** The application whose Board it is; absent where a harness draws one. */
   readonly appId?: string | undefined;
-  /**
-   * The organization's spend this month against its budget (`monthSpend`); `"reading"` while its
-   * read is under way, when the head holds its place; `null` where it cannot be read.
-   */
-  readonly spend: MonthSpend | "reading" | null;
+  /** The organization's spend this month against its budget (`monthSpend`); `null` unknown. */
+  readonly spend: MonthSpend | null;
   readonly onReadAgain: () => void;
   /** Opens a task's conversation or its change, by its in-app path. */
   readonly onOpen: (route: string) => void;
@@ -100,26 +85,11 @@ export interface BoardView {
   /** Where picking a task leads, for a press opened elsewhere (a new tab); absent: in place only. */
   readonly pickHref?: ((taskId: string) => string) | undefined;
   /**
-   * The Merged gate (`mergedGate`) and what its presses do here: Merged's first block. Absent: the
-   * view draws no gate (the project page's short Board).
+   * What goes to production next (`useReleaseOffer`), which the Merged lane's heading offers with
+   * its tag, opening the release's review, or why HQ offers none. Absent: HQ said nothing of it, or
+   * the view offers none (the project page's short Board).
    */
-  readonly gate?:
-    | {
-        readonly view: MergedGateView;
-        readonly acts: MergedGateActs;
-        /** Where the reader's ask to release stands; absent: not pressed. */
-        readonly ask?: MergedGateAsk | undefined;
-        /** The release on its way: its steps as HQ names them; absent: HQ names none. */
-        readonly steps?: ReadonlyArray<GateStepView> | undefined;
-      }
-    | undefined;
-  /**
-   * Each phase's heading line (`boardHeadings`) and what its press does here. Absent: the view
-   * draws its phases' names and counts only (the project page's short Board).
-   */
-  readonly headings?:
-    | { readonly views: BoardHeadingsRead; readonly onAct: (press: HeadingPress) => void }
-    | undefined;
+  readonly release?: ReleaseOffer | undefined;
   /**
    * The versions Live offers to pick, newest first (`liveVersions`); Live holds what HQ says the
    * picked one brought live, and every live change while none is picked. Absent: no release is
@@ -141,16 +111,6 @@ export interface SourceControls {
   readonly onOpenSettings: () => void;
 }
 
-/** A change's Mate as its row's face draws it; an automated Mate's rows name it, not a person. */
-export type BoardChangeMateOf = (projectId: string) =>
-  | {
-      readonly name: string;
-      readonly tint?: MateTintId | undefined;
-      readonly shape?: MateShapeId | undefined;
-      readonly automated?: boolean | undefined;
-    }
-  | undefined;
-
 /**
  * The application's open changes as the Board draws them, beside its tasks: HQ's standing of each
  * (`sections`: the ones that ask the reader, the rest open), the Mate each is by (`mateOf`, its
@@ -158,10 +118,12 @@ export type BoardChangeMateOf = (projectId: string) =>
  */
 export interface BoardChangesView {
   /** `"reading"` until HQ said the application's changes and the Work they stand in. */
-  readonly sections: BoardChanges | "reading";
+  readonly sections: BoardChangeOverview | "reading";
   readonly stages?: BoardStages;
   /** HQ's words where the changes could not be read. */
   readonly failure?: string | undefined;
   readonly mateOf: BoardChangeMateOf;
   readonly onOpenChange: OpenLineChange;
+  /** Opens where GitHub is connected again for a repository (`laneHold`'s press). */
+  readonly onReconnectGithub: (repo: string) => void;
 }

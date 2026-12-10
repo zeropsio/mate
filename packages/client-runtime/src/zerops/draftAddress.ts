@@ -137,19 +137,13 @@ export interface DraftAddressVersion {
 /**
  * What a review opens: the Draft copy that serves the work it shows; an accepted version's Preview
  * only while that Preview serves exactly this version of this change (a Preview is its Mate's and
- * holds whatever its latest Accept put there); the first open Stage address while its merged work
- * stands on Stage, which Stage builds from main; and once the work is live the Production's first
+ * holds whatever its latest Accept put there); and once the work is live the Production's first
  * open address.
  */
 export function reviewAddresses(
   addresses: ReadonlyArray<AppAddress>,
   change: Pick<HqChange, "mateProjectId" | "repo" | "number">,
-  look: {
-    readonly draft: boolean;
-    readonly version?: { readonly number: number } | undefined;
-    /** Merged, its work stands on Stage (`changeWorkStatus`: arrived on Stage). */
-    readonly onStage?: boolean;
-  },
+  look: { readonly draft: boolean; readonly version?: { readonly number: number } | undefined },
 ) {
   const matching = addresses.filter(
     (address) =>
@@ -168,10 +162,6 @@ export function reviewAddresses(
             served?.preview?.kind === "version" &&
             served.preview.number === look.version?.number,
         ),
-    stage:
-      look.onStage === true
-        ? addresses.find(({ open, place }) => open && place === "stage")
-        : undefined,
     live: addresses.find(({ open, place }) => open && place === "production"),
   };
 }

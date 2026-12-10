@@ -24,7 +24,6 @@ export function releaseReviewId(orgId: string, owner: string): string {
         input.request.candidateKey,
         input.request.tag,
         input.request.productionShape ?? null,
-        input.request.selection ?? null,
       ]);
 }
 const Review = Schema.Struct({ request: CreateReleaseRequest, plan: ReleaseServicePlan });

@@ -58,7 +58,6 @@ import {
 type FlowWrites = Pick<
   HqApi,
   | "rollback"
-  | "askRelease"
   | "redeploy"
   | "addService"
   | "askRelease"

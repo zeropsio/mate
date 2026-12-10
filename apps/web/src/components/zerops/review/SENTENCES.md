@@ -1,6 +1,5 @@
 next: RV49
 
-- RV48 — A release's first step names who releases it: a Put it live's maker while it makes production and its first release, as you for that maker, else the people HQ names who may release where the reader may not, and only where HQ names nobody the role; breaks: the person putting a project live reads that its release waits on someone with Full access to production
 - RV26 — Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets
 - RV2 — A description picture is read as the person's only when it is a change's picture at the official HQ's own origin, and none is while the official HQ is unknown
 - RV3 — A release's rows open each change in the repository it was compared in, change numbers being per repository
