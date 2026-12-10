@@ -6,9 +6,12 @@
 import type { MonthSpend } from "@t3tools/client-runtime/data";
 
 import { Meter } from "~/components/ui/meter";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
-export function SpendMeterLine({ spend }: { readonly spend: MonthSpend }) {
+export function SpendMeterLine({ spend }: { readonly spend: MonthSpend | "reading" }) {
+  // Its place while the spend is read, the size of a meter and its figures, so nothing moves.
+  if (spend === "reading") return <Skeleton aria-hidden className="h-4 w-36" shape="pill" still />;
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="flex min-w-0 items-center gap-2" tabIndex={0} />}>

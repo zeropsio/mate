@@ -350,7 +350,13 @@ function useTaskBoard(groupId: string, pool: ReadonlyArray<PoolMate>): BoardView
           : rows.state === "none"
             ? { state: "none" }
             : { state: "reading" },
-    spend: limits.read.setting.state === "known" ? monthSpend(limits.read.setting.held) : null,
+    // While its read is under way the head holds the meter's place, so it never jumps in.
+    spend:
+      limits.read.setting.state === "known"
+        ? monthSpend(limits.read.setting.held)
+        : limits.read.setting.state === "unread" || limits.read.setting.state === "reading"
+          ? "reading"
+          : null,
     onReadAgain: again,
     onOpen: (route) => {
       void navigate({ href: route });

@@ -73,8 +73,11 @@ export interface BoardView {
     | { readonly state: "none" };
   /** The application whose Board it is; absent where a harness draws one. */
   readonly appId?: string | undefined;
-  /** The organization's spend this month against its budget (`monthSpend`); `null` unknown. */
-  readonly spend: MonthSpend | null;
+  /**
+   * The organization's spend this month against its budget (`monthSpend`); `"reading"` while its
+   * read is under way, when the head holds its place; `null` where it cannot be read.
+   */
+  readonly spend: MonthSpend | "reading" | null;
   readonly onReadAgain: () => void;
   /** Opens a task's conversation or its change, by its in-app path. */
   readonly onOpen: (route: string) => void;
