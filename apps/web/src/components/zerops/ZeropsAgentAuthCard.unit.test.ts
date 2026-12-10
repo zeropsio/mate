@@ -6,6 +6,7 @@ import {
   agentViewer,
   mateAgents,
 } from "~/design/project-settings-mates.fixtures";
+import { fixtureNow } from "~/design/mount";
 
 import type { ZeropsAgentAuth } from "@t3tools/contracts";
 
@@ -83,6 +84,16 @@ it("MN+1: A login held on the Mate, an agent's own or one beyond the defaults, o
   expect(
     agentRowView({ ...own, authorizedBy: { subject: agentColleague } }, options).signOut,
   ).toBeUndefined();
+  const failedAttempt = {
+    ...own,
+    providerAuth: "unauthenticated",
+    verification: { status: "unauthenticated", checkedAt: 1_765_000_000_000 },
+    login: { phase: "failed", startedAt: fixtureNow },
+  } as const satisfies ZeropsAgentAuth;
+  expect(agentRowView(failedAttempt, options)).toMatchObject({
+    action: "retry-sign-in",
+    signOut: true,
+  });
 
   const extra = {
     agent: "claude-code",

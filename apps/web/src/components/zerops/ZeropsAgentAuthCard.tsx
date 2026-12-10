@@ -305,7 +305,7 @@ function AgentControl({
   };
   const button = (
     <Button
-      className={signOut && actions.signOut ? "min-w-0 flex-1" : "w-full"}
+      className={signOut ? "min-w-0 flex-1" : "w-full"}
       data-agent-action={action}
       disabled={disabled}
       onClick={press}
@@ -315,7 +315,7 @@ function AgentControl({
       {label}
     </Button>
   );
-  if (!signOut || actions.signOut === undefined) return button;
+  if (!signOut) return button;
   return (
     <span className="flex w-full items-center gap-1">
       {button}

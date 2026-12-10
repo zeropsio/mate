@@ -110,18 +110,20 @@ export function agentRowView(agent: ZeropsAgentAuth, options: AgentRowOptions): 
       action: "continue",
     };
   }
-  if (standing.action === "review")
-    return { line: standing.label, tone: "danger", action: "retry-sign-in" };
-  if (standing.action === "registering" || standing.phase === "confirming")
-    return { line: standing.label };
-  // A login that is held but not working still signs out: a failed check is exactly when someone wants out.
+  // A login that is held but not working still signs out: a failed check or sign-in is exactly
+  // when someone wants out. Only its signer, or anyone where none is recorded, ends it.
   const signOut =
     canSignOut &&
     ownership !== "someone-else" &&
+    (signer === undefined || signer.subject === viewer) &&
     !agent.flagToken &&
     (agent.credPresent || agent.flagOAuth)
       ? ({ signOut: true } as const)
       : {};
+  if (standing.action === "review")
+    return { line: standing.label, tone: "danger", action: "retry-sign-in", ...signOut };
+  if (standing.action === "registering" || standing.phase === "confirming")
+    return { line: standing.label };
   if (standing.action === "check-again" || standing.action === "register-again") {
     if (ownership === "someone-else")
       return {
