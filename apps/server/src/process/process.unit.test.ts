@@ -270,7 +270,7 @@ it.effect(
 
 // witness: apps/server/src/process/externalLauncher.ts |     return isZeropsEnvironment(yield* ServerConfig) → return !isZeropsEnvironment(yield* ServerConfig)
 it.effect(
-  "CH+1: On a Zerops container the server offers no editors of its host, even one on its PATH, while elsewhere it offers what its PATH holds",
+  "CH9: On a Zerops container the server offers no editors of its host, even one on its PATH, while elsewhere it offers what its PATH holds; breaks: a new Mate's first connect waits up to 0.6 s on a PATH scan for editors no browser can open",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
