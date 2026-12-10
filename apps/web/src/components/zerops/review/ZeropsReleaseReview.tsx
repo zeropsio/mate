@@ -105,7 +105,7 @@ import {
   useReviewFold,
   type ReviewReleaseRow,
 } from "./ZeropsReviewSurface";
-import { deployKeyTrouble, NOBODY_RELEASES } from "@t3tools/client-runtime/zerops/hq";
+import { NOBODY_RELEASES } from "@t3tools/client-runtime/zerops/hq";
 import { PressWithSentence } from "../PressWithSentence";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
@@ -1048,7 +1048,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   // HQ's steps once production's rollout is this release's; before, each is still to come.
   const steps =
     props.steps ?? (offered || outcome.kind === "releasing" ? RELEASE_STEPS_AHEAD : NO_STEPS);
-  const stopReason = releaseStopReason(props.progress);
+  const stop = releaseStopReason(props.progress);
+  const stopReason = stop?.reason;
   const vaultReading = offered && props.gate.allowed && props.values?.state === "reading";
   // What production's vault lacks is added first: the release waits on each, named.
   const values = props.values?.state === "known" ? props.values : undefined;
@@ -1185,8 +1186,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     props.comparisonFailure !== undefined;
   const foot = (stoppedAt: StoppedStep | undefined) => {
     // Stopped on production's deploy key: releasing again cannot help, renewing the key does.
-    const keyStop =
-      stoppedAt?.reason === undefined ? undefined : deployKeyTrouble(stoppedAt.reason);
+    const keyStop = stoppedAt === undefined ? undefined : stop?.deployKey;
     return (
       <>
         <HqProblems problems={problems} />

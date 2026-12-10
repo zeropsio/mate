@@ -89,6 +89,8 @@ export interface ReleaseCreation {
   readonly refused?: true;
   /** HQ's words for a creation that failed, where they say something (`creationReason`). */
   readonly reason: string | undefined;
+  /** Why HQ would not use production's deploy key, where that stopped it (its job's `deployKey`). */
+  readonly deployKey?: "missing" | "dead" | "widened";
   /** The services it creates, as HQ names them; `undefined` from an HQ that names none. */
   readonly services: ReadonlyArray<string> | undefined;
   /** When HQ began it, and when it ended; ISO 8601. */
@@ -318,6 +320,7 @@ export function canonicalEnvironmentRowInputsOf(input: {
                       state,
                       ...(job.state === "refused" ? { refused: true } : {}),
                       reason: creationReason(job.reason),
+                      ...(job.deployKey === undefined ? {} : { deployKey: job.deployKey }),
                       services: job.services,
                       at: job.at,
                       endedAt: job.endedAt,

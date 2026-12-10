@@ -818,6 +818,7 @@ export function useReleaseSheetData({
           service,
           state: job.state,
           reason: job.reason?.trim() || undefined,
+          ...(job.deployKey === undefined ? {} : { deployKey: job.deployKey }),
           at: job.at,
           endedAt: job.endedAt,
           processId: job.processId,

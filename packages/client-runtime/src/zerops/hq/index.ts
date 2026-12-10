@@ -62,8 +62,6 @@ export {
 export {
   birthRefusalWords,
   couldntRead,
-  deployKeyTrouble,
-  type DeployKeyTrouble,
   enrollmentRefusalWords,
   HQ_NOT_OPEN,
   hqMergeOfferWords,

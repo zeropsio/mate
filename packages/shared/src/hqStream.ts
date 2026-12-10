@@ -517,6 +517,13 @@ export const HqNavigationJob = Schema.Struct({
   ref: Schema.NullOr(Schema.String),
   /** HQ's words for how it ended. */
   reason: HqDeployOutcome.fields.reason,
+  /**
+   * Why HQ would not use the environment's deploy key, on a job that ended on it: it keeps none
+   * (`missing`), the one it keeps no longer answers (`dead`), or the key reaches more than the
+   * environment's project (`widened`). Asking again changes nothing until the key is renewed. Absent
+   * on every other job, and on one that ended before HQ said it.
+   */
+  deployKey: Schema.optionalKey(Schema.Literals(["missing", "dead", "widened"])),
   sourceArchiveBytes: HqDeployOutcome.fields.sourceArchiveBytes,
   /** The platform's version and job it is followed by: its log. */
   appVersionId: Schema.NullOr(Schema.String),

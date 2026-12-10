@@ -81,6 +81,8 @@ export interface ReleaseDeployProgress {
   readonly state: HqJob["state"];
   /** HQ's words for how it ended: the platform's message, or HQ's refusal. */
   readonly reason: string | undefined;
+  /** Why HQ would not use production's deploy key, where that stopped it. */
+  readonly deployKey?: ReleaseCreation["deployKey"];
   /** When HQ began it; `undefined` for one only the press's answer has said so far. */
   readonly at: string | undefined;
   readonly endedAt: string | null;
@@ -123,11 +125,18 @@ export function inProductionWords(words: string, environmentName: string | undef
   }
 }
 
-/** HQ's words for what stopped the release in production, as its jobs say them; none where none. */
-export function releaseStopReason(progress: ReleaseProgress | undefined): string | undefined {
+/**
+ * What stopped the release in production, as the job that stopped it says (its creation that failed,
+ * else a deploy that failed or was refused): HQ's words, and `deployKey` where production's deploy key
+ * stopped it, when releasing again changes nothing and renewing the key does. None where none.
+ */
+export function releaseStopReason(progress: ReleaseProgress | undefined) {
   if (progress === undefined) return undefined;
-  if (progress.creation?.state === "failed") return progress.creation.reason;
-  return progress.deploys.find((job) => job.state === "failed" || job.state === "refused")?.reason;
+  const job =
+    progress.creation?.state === "failed"
+      ? progress.creation
+      : progress.deploys.find((deploy) => deploy.state === "failed" || deploy.state === "refused");
+  return job === undefined ? undefined : { reason: job.reason, deployKey: job.deployKey };
 }
 
 /**

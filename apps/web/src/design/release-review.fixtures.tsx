@@ -844,6 +844,7 @@ const RELEASE_SHEETS = [
         progress: {
           creation: creationOf("failed", {
             reason: KEY_WIDENED,
+            deployKey: "widened",
             services: ["cache"],
             at: minutesAgo(42),
             endedAt: minutesAgo(41.7),
@@ -885,6 +886,7 @@ const RELEASE_SHEETS = [
           deploys: [
             deployOf("app", "refused", {
               reason: `${KEY_ENVIRONMENT}'s deploy token no longer answers; renew it in Zerops Mate`,
+              deployKey: "dead",
               endedAt: secondsAgo(40),
             }),
             deployOf("api", "failed", {

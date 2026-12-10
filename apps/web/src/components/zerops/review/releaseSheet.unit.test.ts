@@ -2,10 +2,13 @@ import { expect, it } from "vite-plus/test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import {
+  canonicalEnvironmentRowInputsOf,
   releaseFailure,
   releaseOutcomeOf,
   type FlowReleaseRow,
 } from "@t3tools/client-runtime/zerops";
+import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
@@ -128,7 +131,7 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
       released: { by: dana, at: release.taggedAt },
       mayRelease: true,
       fixer: { id: "mira", name: "Mira", tint: "slate" },
-      why,
+      why: why?.reason,
     }),
     { person: dana, now: 0, clock: () => "" },
   );
@@ -149,4 +152,74 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
     ),
   ).toEqual([["deploy", words]]);
   expect(history).toMatchObject({ state: "deploy-failed", failure: words });
+});
+
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts | ...(job.deployKey === undefined ? {} : { deployKey: job.deployKey }), → ...{},
+it("RV+1: A release stopped in production on its deploy key is told so by the key HQ's job names, its creation's or its deploy's, and never by HQ's words alone; breaks: the release sheet offers no Renew for a key renewing repairs, or offers it where renewing changes nothing", () => {
+  const said =
+    "acme-production's deploy token reaches more than its project; renew it in Zerops Mate";
+  const creation: HqJob = {
+    id: "job-create",
+    kind: "delta",
+    service: null,
+    sha: null,
+    state: "refused",
+    cause: "release",
+    ref: "v0.1.57",
+    reason: said,
+    deployKey: "widened",
+    appVersionId: null,
+    processId: null,
+    requestedBy: null,
+    at: "2026-12-10T20:00:00Z",
+    endedAt: "2026-12-10T20:00:01Z",
+    supersededBy: null,
+    services: ["cache"],
+  };
+  const environment: HqNavigationEnvironment = {
+    id: HqEnvironmentId.make("production"),
+    target: { kind: "zerops", projectId: ProjectId.make("project") },
+    tier: "production",
+    name: "acme-production",
+    sources: ["release"],
+    order: 1,
+    keyHeld: true,
+    keyInvalid: false,
+    jobs: [creation],
+    release: null,
+    birth: null,
+  };
+  const creationOf = (job: HqJob) =>
+    canonicalEnvironmentRowInputsOf({
+      environments: [{ ...environment, jobs: [job] }],
+      projectNames: new Map(),
+      services: [],
+      versions: new Map(),
+    })[0]?.releaseCreations?.[0];
+  const { deployKey: _named, ...unnamed } = creation;
+  const deploy = (deployKey?: HqJob["deployKey"]) => ({
+    service: "app",
+    state: "refused" as const,
+    reason: said,
+    ...(deployKey === undefined ? {} : { deployKey }),
+    at: creation.at,
+    endedAt: creation.endedAt,
+  });
+  const failed = { ...deploy(), service: "api", state: "failed" as const, reason: "Build failed" };
+
+  expect(releaseStopReason({ creation: creationOf(creation), deploys: [] })?.deployKey).toBe(
+    "widened",
+  );
+  expect(
+    releaseStopReason({ creation: creationOf(unnamed), deploys: [] })?.deployKey,
+  ).toBeUndefined();
+  expect(
+    releaseStopReason({ creation: undefined, deploys: [deploy("dead"), failed] })?.deployKey,
+  ).toBe("dead");
+  expect(
+    releaseStopReason({ creation: undefined, deploys: [deploy(), failed] })?.deployKey,
+  ).toBeUndefined();
+  expect(
+    releaseStopReason({ creation: undefined, deploys: [failed, deploy("dead")] })?.deployKey,
+  ).toBeUndefined();
 });
