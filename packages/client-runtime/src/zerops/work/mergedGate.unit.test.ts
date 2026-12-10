@@ -8,6 +8,9 @@ import {
   type MergedGateRelease,
 } from "./mergedGate.ts";
 
+/** The reader's clock: two days after Production's v0.4.1 landed. */
+const NOW = Date.parse("2026-12-03T10:00:00Z");
+
 /** HQ's release offer to the reader, as `projectRelease` reads it: open, three changes. */
 const open: MergedGateRelease = {
   known: true,
@@ -20,10 +23,15 @@ const open: MergedGateRelease = {
   says: null,
   releasers: null,
   asked: null,
+  fromRoot: false,
+  hidden: false,
 };
 
 /** The application's Work answer: Production runs v0.4.1, its gate says nothing more. */
-const work = (reason: HqWork["release"]["reason"] = null): Pick<HqWork, "release" | "live"> => ({
+const work = (
+  reason: HqWork["release"]["reason"] = null,
+): Pick<HqWork, "release" | "live" | "phases"> => ({
+  phases: { making: [], checked: [], live: ["c:app:7", "c:app:8"] },
   release: {
     candidate: null,
     carries: null,
@@ -38,7 +46,7 @@ const work = (reason: HqWork["release"]["reason"] = null): Pick<HqWork, "release
 
 /** What the gate says and offers. */
 function gate(release: Partial<MergedGateRelease>, reason?: HqWork["release"]["reason"]) {
-  const view = mergedGateView(mergedGateOf({ ...open, ...release }, work(reason)));
+  const view = mergedGateView(mergedGateOf({ ...open, ...release }, work(reason)), NOW);
   return view === null
     ? null
     : { head: view.head, detail: view.detail, presses: view.presses.map(({ label }) => label) };
@@ -112,7 +120,7 @@ const refused: Partial<MergedGateRelease> = {
 
 /** What the gate says, offers and puts in the pill, for Mara. */
 function gateFor(release: Partial<MergedGateRelease>, develops = true) {
-  const view = mergedGateView(mergedGateOf({ ...open, ...release }, work(), reader(develops)));
+  const view = mergedGateView(mergedGateOf({ ...open, ...release }, work(), reader(develops)), NOW);
   return view === null
     ? null
     : {
@@ -167,10 +175,10 @@ it("WSA190: An ask to release reads the same to every reader while its candidate
 
 /** The pill's Release segment for a gate state. */
 function pill(release: Partial<MergedGateRelease>, reason?: HqWork["release"]["reason"]) {
-  return mergedGateView(mergedGateOf({ ...open, ...release }, work(reason)))?.pill ?? null;
+  return mergedGateView(mergedGateOf({ ...open, ...release }, work(reason)), NOW)?.pill ?? null;
 }
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts | pill: { word: `Release ${next}`, tone: "neutral", pulse: false, press: "release" }, → pill: { word: `Release ${next}`, tone: "neutral", pulse: false, press: null },
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   word: `Release ${next}`, →   word: "Release",
 it("WSA187: The pill's Release segment says the Merged gate's state: Release with the next version, opening the release, where the reader may release; Releasing with the version, breathing and opening its log, while one runs; the version failed, in red with its log; a quiet word with no press where the reader may not release; breaks: the pill offers Release to a reader HQ refuses, or still says Release over a release that failed", () => {
   expect({
     open: pill({}),
@@ -182,5 +190,38 @@ it("WSA187: The pill's Release segment says the Merged gate's state: Release wit
     going: { word: "Releasing v0.4.2", tone: "info", pulse: true, press: "log" },
     failed: { word: "v0.4.2 failed", tone: "danger", pulse: false, press: "log" },
     refused: { word: "Release", tone: "neutral", pulse: false, press: null },
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (release.offered && release.fromRoot) →   if (release.offered && release.hidden)
+it("WSA192: Where HQ records nothing some Production part runs, the gate says a release takes all of main and that Mate can't tell which of the merged changes Production already has, still with its Release press; where Production is hidden from the reader it says so with no press; breaks: an unknown Production reads as a plain release of the merged changes, or a reader who cannot see Production is told what it runs", () => {
+  expect({
+    unknown: gate({ fromRoot: true }),
+    hidden: gate({ hidden: true, offered: false, refused: true }),
+  }).toEqual({
+    unknown: {
+      head: "You can release v0.4.2 · it takes all of main",
+      detail: "Mate can't tell which of these 3 changes Production already has · it runs v0.4.1",
+      presses: ["Release v0.4.2…"],
+    },
+    hidden: {
+      head: "You can't see Production",
+      detail:
+        "What it runs and whether these 3 changes went out are hidden from you · an Owner can give you access",
+      presses: [],
+    },
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts | const RELEASED_FOR_MS = 24 * 60 * 60 * 1000; → const RELEASED_FOR_MS = 60 * 60 * 1000;
+it("WSA193: For a day after Production's latest release landed, with nothing new to release, the gate names that release as live with the changes it took; after that it says what Production runs and that nothing is new; breaks: a release from weeks ago reads as just released", () => {
+  const state = mergedGateOf(
+    { ...open, offered: false, refused: true, count: 0 },
+    work("nothing-new"),
+  );
+  const head = (nowMs: number) => mergedGateView(state, nowMs)?.head;
+  expect({ today: head(Date.parse("2026-12-01T20:00:00Z")), later: head(NOW) }).toEqual({
+    today: "v0.4.1 is live · 2 changes",
+    later: "Production runs v0.4.1 · nothing new to release",
   });
 });

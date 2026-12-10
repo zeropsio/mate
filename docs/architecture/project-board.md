@@ -144,23 +144,23 @@ holds, or a gap (§8). "Who may press" names the offer that decides it.
 
 Every gate state answers, in order: can the viewer go now · with what · to where · who else can.
 
-| State              | Fact → source                                                                                                                     | Press → who                                             |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `nothing`          | gate closed, `nothing-new`/`nothing-merged` → HQ Work `release.reason`                                                            | –                                                       |
-| `ready`            | `projectRelease.offered`, `count`, `suggestion`; Production's address → `applicationPlaces`; runs → `live.tag`; who else → **G5** | Release vX… → `projectRelease.offered`; opens the sheet |
-| `choosing`, `deps` | a chosen subset and its dependencies → **G1**                                                                                     | –                                                       |
-| `releasing`        | `inFlight` → `projectRelease`; steps → **G6** (`ReleaseRollout` says planned, ended, landed only)                                 | Show the log                                            |
-| `released`         | the last rollout landed within a day → `ReleaseRollout` (`landed`, `endedAt`)                                                     | Open Production ↗                                       |
-| `failed`           | `projectRelease.failed`, cause → `ReleaseRollout.failed[].reason`                                                                 | See why; Release again → `offered`                      |
-| `noRelease`        | gate refused for a viewer who does not develop in it → `projectRelease.refused`; who may release → `releasers`                    | –                                                       |
-| `ask`              | gate refused for a developer (`merge_change` theirs or refused `not_app_merger`) → `projectOffers`; who may release → `releasers` | Ask Ben or Ana (quiet) → `POST …/release/ask`           |
-| `asked`            | an ask stands for this candidate → `releaseOffer.asked` (`by`), the same to every reader                                          | –                                                       |
-| `noReleaser`       | the limit names nobody who may release now → `releasers` `[]`                                                                     | –                                                       |
-| `noProduction`     | reason `first-setup`                                                                                                              | Set up Production → `projectOffers`                     |
-| `outside`          | reason `outside-production`                                                                                                       | –                                                       |
-| `unknown`          | HQ's `says`: a release takes all of main; `history-unknown`                                                                       | Release vX… · Compare with Production                   |
-| `parts`            | several parts, some outside Production → **G2**                                                                                   | Add parts to Production…                                |
-| `hidden`           | Production is in `hiddenEnvironments`                                                                                             | Ask for access → `readAccess`                           |
+| State              | Fact → source                                                                                                                              | Press → who                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| `nothing`          | gate closed, `nothing-new`/`nothing-merged` → HQ Work `release.reason`                                                                     | –                                                                     |
+| `ready`            | `projectRelease.offered`, `count`, `suggestion`; Production's address → `applicationPlaces`; runs → `live.tag`; who else → **G5**          | Release vX… → `projectRelease.offered`; opens the sheet               |
+| `choosing`, `deps` | a chosen subset and its dependencies → **G1**                                                                                              | –                                                                     |
+| `releasing`        | `inFlight` → `projectRelease`; steps → **G6** (`ReleaseRollout` says planned, ended, landed only)                                          | Show the log                                                          |
+| `released`         | nothing new, and Work's `live` (the latest landed release) ended within a day; its changes → `phases.live`; after a day it reads `nothing` | – (Open Production ↗ waits for the gate to read Production's address) |
+| `failed`           | `projectRelease.failed`, cause → `ReleaseRollout.failed[].reason`                                                                          | See why; Release again → `offered`                                    |
+| `noRelease`        | gate refused for a viewer who does not develop in it → `projectRelease.refused`; who may release → `releasers`                             | –                                                                     |
+| `ask`              | gate refused for a developer (`merge_change` theirs or refused `not_app_merger`) → `projectOffers`; who may release → `releasers`          | Ask Ben or Ana (quiet) → `POST …/release/ask`                         |
+| `asked`            | an ask stands for this candidate → `releaseOffer.asked` (`by`), the same to every reader                                                   | –                                                                     |
+| `noReleaser`       | the limit names nobody who may release now → `releasers` `[]`                                                                              | –                                                                     |
+| `noProduction`     | reason `first-setup`                                                                                                                       | Set up Production → `projectOffers`                                   |
+| `outside`          | reason `outside-production`                                                                                                                | –                                                                     |
+| `unknown`          | open, and HQ records nothing some Production part runs → `releaseOffer.fromRoot`                                                           | Release vX… (Compare with Production: no web surface yet)             |
+| `parts`            | several parts, some outside Production → **G2**                                                                                            | Add parts to Production…                                              |
+| `hidden`           | Production is in `hiddenEnvironments` (tier `production`)                                                                                  | – (Ask for access is still to come)                                   |
 
 ### 3.10 Places
 

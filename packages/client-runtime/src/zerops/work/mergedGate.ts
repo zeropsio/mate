@@ -22,6 +22,13 @@ export interface MergedGateRelease {
   readonly releasers: ReadonlyArray<string> | null;
   /** The ask that the releasers release this candidate. */
   readonly asked: HqReleaseAsk | null;
+  /**
+   * HQ records nothing some Production part runs, so its candidate counts that part from the root
+   * and nobody can tell which merged changes Production already has (HQ's `fromRoot`).
+   */
+  readonly fromRoot: boolean;
+  /** Production is a project Zerops does not list to the reader (HQ's `hiddenEnvironments`). */
+  readonly hidden: boolean;
 }
 
 /** A person the gate names, by their Zerops user id and name; `you`: the reader. */
@@ -50,6 +57,29 @@ export type MergedGateState =
   | { readonly g: "unread" }
   /** Nothing merged that Production lacks. `runs`: Production's version, where HQ names it. */
   | { readonly g: "nothing"; readonly runs: string | null }
+  /**
+   * Nothing merged that Production lacks, and its last release, `version`, landed at `at` carrying
+   * `count` changes.
+   */
+  | {
+      readonly g: "released";
+      readonly version: string;
+      readonly count: number;
+      readonly at: string | null;
+    }
+  /**
+   * The reader may release `next` now, and nobody can tell which of the merged changes Production
+   * already has: a release takes all of main.
+   */
+  | {
+      readonly g: "unknown";
+      readonly next: string | null;
+      readonly count: number;
+      readonly runs: string | null;
+      readonly asked: GatePerson | null;
+    }
+  /** Production is hidden from the reader: what it runs, and whether merged work went out. */
+  | { readonly g: "hidden"; readonly count: number }
   /**
    * The reader may release `next` now; `says`: HQ's words on its open gate; `asked`: who asked for
    * this release.
@@ -110,7 +140,7 @@ export type MergedGateState =
  */
 export function mergedGateOf(
   release: MergedGateRelease,
-  work: Pick<HqWork, "release" | "live"> | undefined,
+  work: Pick<HqWork, "release" | "live" | "phases"> | undefined,
   reader: MergedGateReader = NO_READER,
 ): MergedGateState {
   const person = (id: string): GatePerson => ({
@@ -132,6 +162,7 @@ export function mergedGateOf(
       next: release.offered ? release.suggestion : null,
       count,
     };
+  if (release.hidden) return { g: "hidden", count };
   switch (work?.release.reason) {
     case "first-setup":
       return { g: "noProduction", count };
@@ -139,10 +170,20 @@ export function mergedGateOf(
       return { g: "outside" };
     case "nothing-merged":
     case "nothing-new":
-      return { g: "nothing", runs };
+      // Production runs its latest landed release: the gate says that release, and the changes it took.
+      return work?.live == null
+        ? { g: "nothing", runs }
+        : {
+            g: "released",
+            version: work.live.tag,
+            count: work.phases.live?.length ?? 0,
+            at: work.live.at,
+          };
     default:
       break;
   }
+  if (release.offered && release.fromRoot)
+    return { g: "unknown", next: release.suggestion, count, runs, asked };
   if (release.offered)
     return { g: "ready", next: release.suggestion, count, runs, says: release.says, asked };
   if (!release.refused || count === 0) return { g: "nothing", runs };
@@ -188,7 +229,7 @@ export interface MergedGatePill {
 export interface MergedGateView {
   readonly head: string;
   readonly detail: string | null;
-  readonly tone: "neutral" | "info" | "danger";
+  readonly tone: "neutral" | "info" | "ok" | "danger";
   readonly pill: MergedGatePill;
   readonly presses: ReadonlyArray<{
     readonly press: MergedGatePress;
@@ -202,6 +243,23 @@ const quiet = (word: string): MergedGatePill => ({
   tone: "neutral",
   pulse: false,
   press: null,
+});
+
+/** "Dec 9, 14:02": when a release landed, as the gate says it. */
+const landedAt = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** The pill's Release segment where the reader may release `next`: it opens the release. */
+const releasePill = (next: string): MergedGatePill => ({
+  word: `Release ${next}`,
+  tone: "neutral",
+  pulse: false,
+  press: "release",
 });
 
 const changes = (count: number): string => (count === 1 ? "1 change" : `${String(count)} changes`);
@@ -220,8 +278,14 @@ const named = (people: ReadonlyArray<GatePerson> | null): string | null =>
 /** What merged work waiting for someone else's release says. */
 const waiting = (count: number): string => `${changes(count)} in main wait for a release`;
 
-/** A gate state as the Merged gate draws it; `null` while HQ has said nothing of it. */
-export function mergedGateView(gate: MergedGateState): MergedGateView | null {
+/** How long a landed release reads as just released: a day; after it, the gate says what Production runs. */
+const RELEASED_FOR_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A gate state as the Merged gate draws it, as of the reader's clock `nowMs` (a release reads as
+ * just released for a day); `null` while HQ has said nothing of it.
+ */
+export function mergedGateView(gate: MergedGateState, nowMs: number): MergedGateView | null {
   const who = (person: GatePerson, you: string): string => (person.you ? you : person.name);
   switch (gate.g) {
     case "unread":
@@ -237,6 +301,46 @@ export function mergedGateView(gate: MergedGateState): MergedGateView | null {
         pill: quiet("Release"),
         presses: [],
       };
+    case "released": {
+      const landed = gate.at === null ? Number.NaN : Date.parse(gate.at);
+      if (!(nowMs - landed <= RELEASED_FOR_MS))
+        return mergedGateView({ g: "nothing", runs: gate.version }, nowMs);
+      return {
+        head:
+          gate.count === 0
+            ? `${gate.version} is live`
+            : `${gate.version} is live · ${changes(gate.count)}`,
+        detail: `In Production since ${landedAt.format(landed)}`,
+        tone: "ok",
+        // The pill names Production's version already: its Release segment stays quiet.
+        pill: quiet("Release"),
+        presses: [],
+      };
+    }
+    case "unknown": {
+      const next = gate.next ?? "the next version";
+      return {
+        head: `You can release ${next} · it takes all of main`,
+        detail:
+          gate.asked === null
+            ? `Mate can't tell which of these ${changes(gate.count)} Production already has${gate.runs === null ? "" : ` · it runs ${gate.runs}`}`
+            : `${who(gate.asked, "You")} asked for this release`,
+        tone: "neutral",
+        pill: releasePill(next),
+        presses: [{ press: "release", label: `Release ${next}…`, primary: true }],
+      };
+    }
+    case "hidden":
+      return {
+        head: "You can't see Production",
+        detail:
+          gate.count === 0
+            ? "What it runs is hidden from you · an Owner can give you access"
+            : `What it runs and whether these ${changes(gate.count)} went out are hidden from you · an Owner can give you access`,
+        tone: "neutral",
+        pill: quiet("Production hidden"),
+        presses: [],
+      };
     case "ready": {
       const next = gate.next ?? "the next version";
       return {
@@ -246,7 +350,7 @@ export function mergedGateView(gate: MergedGateState): MergedGateView | null {
             ? (gate.says ?? toProduction(gate.runs))
             : `${who(gate.asked, "You")} asked for this release`,
         tone: "neutral",
-        pill: { word: `Release ${next}`, tone: "neutral", pulse: false, press: "release" },
+        pill: releasePill(next),
         presses: [{ press: "release", label: `Release ${next}…`, primary: true }],
       };
     }

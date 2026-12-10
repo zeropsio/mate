@@ -121,11 +121,11 @@ export function BoardPage({
   // One person's rows, while the address names one and their rows are in hand.
   const only = whose === null || whose === "reading" ? null : new Set(whose.keys);
   // The Merged gate's state, and the release's review and Put it live its presses open.
-  const gate = mergedGateView(useMergedGate(groupId));
+  const nowMs = useNowMs(false);
+  const gate = mergedGateView(useMergedGate(groupId), nowMs);
   const release = useReleaseOffer(groupId, flow?.productionRelease);
   // Live's heading picks among the versions production ran, from the release history.
   const releases = flow?.releases;
-  const nowMs = useNowMs(false);
   const versions = useMemo(
     () => (releases === undefined ? undefined : liveVersions(releases, nowMs)),
     [releases, nowMs],

@@ -48,6 +48,8 @@ const release = {
   releasers: null,
   asked: null,
   putLiveBy: null,
+  fromRoot: false,
+  hidden: false,
 } as const;
 
 const waitingTask = {

@@ -1,4 +1,4 @@
-next: WSA192
+next: WSA194
 
 - WSA144 — A work's sheet offers its Description once, as its own section: the steps it stands, drawn from the card's, carry no Description press, and every other press stays; breaks: the sheet shows a Description link a few lines above its Description section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
@@ -132,3 +132,5 @@ next: WSA192
 - WSA189 — Where HQ's gate refuses the reader, the Merged gate names who may release: a developer gets a quiet Ask naming them, a reader who does not develop gets no press, and a limit that names nobody who may release says so with no press; breaks: a reader HQ would refuse is offered Ask, or an ask nobody can answer is offered
 - WSA190 — An ask to release reads the same to every reader while its candidate stands: You asked for the asker, the asker's name for anyone else, with no second Ask; a releaser's open gate says who asked for the release; breaks: a second person is offered Ask over a standing ask, or a releaser cannot tell someone asked
 - WSA191 — A task whose run failed says Failed and why in the failure's ink, also where it made a Draft; breaks: a run that ended in failure reads as its Draft at work, or as waiting on the reader
+- WSA192 — Where HQ records nothing some Production part runs, the gate says a release takes all of main and that Mate can't tell which of the merged changes Production already has, still with its Release press; where Production is hidden from the reader it says so with no press; breaks: an unknown Production reads as a plain release of the merged changes, or a reader who cannot see Production is told what it runs
+- WSA193 — For a day after Production's latest release landed, with nothing new to release, the gate names that release as live with the changes it took; after that it says what Production runs and that nothing is new; breaks: a release from weeks ago reads as just released

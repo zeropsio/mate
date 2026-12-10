@@ -44,6 +44,10 @@ export interface ProjectReleaseRead {
    * makes production; `null` while none runs.
    */
   readonly putLiveBy: string | null;
+  /** HQ records nothing some Production part runs, so nobody can tell what it already has (`fromRoot`). */
+  readonly fromRoot: boolean;
+  /** Zerops does not list Production to the reader (HQ's `hiddenEnvironments`). */
+  readonly hidden: boolean;
 }
 
 const UNREAD: ProjectReleaseRead = {
@@ -58,6 +62,8 @@ const UNREAD: ProjectReleaseRead = {
   releasers: null,
   asked: null,
   putLiveBy: null,
+  fromRoot: false,
+  hidden: false,
 };
 
 function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
@@ -73,9 +79,13 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     operation.needs === undefined
       ? (operation.madeBy ?? null)
       : null;
+  const hidden =
+    app.value.hiddenEnvironments?.some((environment) => environment.tier === "production") ?? false;
   const offer = app.value.releaseOffer;
   if (offer == null)
-    return failed === null && putLiveBy === null ? UNREAD : { ...UNREAD, failed, putLiveBy };
+    return failed === null && putLiveBy === null && !hidden
+      ? UNREAD
+      : { ...UNREAD, failed, putLiveBy, hidden };
   return {
     known: true,
     offered: offer.gate.allow && offer.inFlight === null,
@@ -88,6 +98,8 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     releasers: offer.releasers ?? null,
     asked: offer.asked ?? null,
     putLiveBy,
+    fromRoot: offer.fromRoot === true,
+    hidden,
   };
 }
 

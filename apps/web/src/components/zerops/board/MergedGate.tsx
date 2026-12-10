@@ -22,7 +22,7 @@ export type MergedGateAsk =
 
 const IDLE: MergedGateAsk = { s: "idle" };
 
-const TONE = { neutral: "default", info: "busy", danger: "failed" } as const;
+const TONE = { neutral: "default", info: "busy", ok: "ok", danger: "failed" } as const;
 
 const STEP_MARKS = { done: " ✓", now: " …", next: "", failed: " ✗" } as const;
 

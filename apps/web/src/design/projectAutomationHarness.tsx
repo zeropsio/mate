@@ -472,7 +472,7 @@ function spendOf(words: string) {
 
 /** The Board's gate for a state, its presses doing nothing in the harness; `ask`: where Ask stands. */
 function gateOf(gate: MergedGateState, ask?: MergedGateAsk): Pick<BoardView, "gate"> {
-  const view = mergedGateView(gate);
+  const view = mergedGateView(gate, NOW);
   return view === null
     ? {}
     : {
@@ -902,15 +902,24 @@ const RELEASE_READY: MergedGateState = {
   asked: null,
 };
 const RELEASE_GOING: MergedGateState = { g: "releasing", version: "v0.4.2", count: 3 };
-/** HQ's words on its gate, as it writes them (`gateOf`): open, and closed. */
+/** HQ records nothing Production runs (`fromRoot`): a release takes all of main. */
 const RELEASE_FROM_ROOT: MergedGateState = {
-  g: "ready",
+  g: "unknown",
   next: "v0.1.31",
   count: 19,
-  runs: null,
-  says: "Mate can't tell which of these Production already has · a release takes all of main",
+  runs: "v0.1.30",
   asked: null,
 };
+/** v0.4.1 landed two hours ago with two changes, and nothing new is merged. */
+const RELEASE_LANDED: MergedGateState = {
+  g: "released",
+  version: "v0.4.1",
+  count: 2,
+  at: new Date(NOW - 2 * 60 * 60 * 1000).toISOString(),
+};
+/** Production is a project Zerops does not list to the reader. */
+const RELEASE_HIDDEN: MergedGateState = { g: "hidden", count: 3 };
+/** HQ's words on its closed gate, as it writes them (`gateOf`). */
 const RELEASE_NOT_RUN: MergedGateState = {
   g: "noRelease",
   count: 3,
@@ -1339,8 +1348,18 @@ const STATES: ReadonlyArray<{
       ],
       [
         "board-release-unknown",
-        "Production's content unknown: HQ's words under You can release v0.1.31, a release takes all of main",
+        "Production's content unknown: You can release v0.1.31 · it takes all of main, and Mate can't tell which of these Production has",
         RELEASE_FROM_ROOT,
+      ],
+      [
+        "board-release-landed",
+        "v0.4.1 landed two hours ago: the gate says it is live with its two changes, in the ok wash",
+        RELEASE_LANDED,
+      ],
+      [
+        "board-release-hidden",
+        "Production hidden from the reader: the gate says so, with no press",
+        RELEASE_HIDDEN,
       ],
       [
         "board-release-not-run",

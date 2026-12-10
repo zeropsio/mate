@@ -4,6 +4,7 @@
  * and wires each part's press as `pillParts` answers for where the person stands (`here`). With a
  * current Mate it is `MateAppBar`; without one, `ProjectAppBar`. It decides nothing itself.
  */
+import { useNowMs } from "~/zerops/useNowMs";
 import { Atom } from "effect/reactivity";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -323,7 +324,8 @@ function useProjectParts(groupId: string | null) {
   }, [groupId, work]);
   // The pill's Release segment is the Merged gate's word (`mergedGateView`), as the Board's gate.
   const gate = useMergedGate(groupId ?? "");
-  const gateView = mergedGateView(gate);
+  const nowMs = useNowMs(false);
+  const gateView = mergedGateView(gate, nowMs);
   const { onReview } = useReleaseOffer(groupId ?? "");
   const orgId = useAccountOrgId();
   const production = useProjection(

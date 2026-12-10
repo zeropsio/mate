@@ -41,4 +41,6 @@ export const UNREAD_PROJECT_RELEASE = Atom.make({
   releasers: null,
   asked: null,
   putLiveBy: null,
+  fromRoot: false,
+  hidden: false,
 });
