@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import type { MateChip } from "./mate/mateStatus.ts";
+import { mateStateChip, type MateChip } from "./mate/mateStatus.ts";
 import { mateCardState, mateCardsOf, type MateCardFacts } from "./mate/mateCard.ts";
 
 const mate = (fields: Partial<MateCardFacts>): MateCardFacts => ({
@@ -22,6 +22,7 @@ const cardOf = (fields: Partial<MateCardFacts>) => mateCardsOf([mate(fields)]).c
 // Mate with no agent signed in.
 const WORK_STOPPED: MateChip = {
   label: "Work stopped",
+  kind: "work-stopped",
   tone: "danger",
   needsAttention: true,
   cannotWork: true,
@@ -29,6 +30,7 @@ const WORK_STOPPED: MateChip = {
 };
 const NO_AGENT: MateChip = {
   label: "No agent signed in",
+  kind: "sign-in",
   tone: "warning",
   needsAttention: true,
   cannotWork: true,
@@ -86,4 +88,48 @@ it("PJ320: Whose the Mates are is said once above them only when there are sever
 it("PJ321: A Mate's card carries what its project cost only where billing answered, never $0 in its place; breaks: a reader without billing sees every Mate cost $0", () => {
   expect(cardOf({ costCents: undefined }).costCents).toBe(undefined);
   expect(cardOf({ costCents: 4462 }).costCents).toBe(4462);
+});
+
+type ChipFacts = Parameters<typeof mateStateChip>[0];
+const calm: ChipFacts = {
+  name: "Dax",
+  operation: undefined,
+  stop: undefined,
+  running: true,
+  signIn: { kind: "signed-in", viewerCanRun: true, signedInAgents: [], keyAgents: [] },
+  working: false,
+  needsInput: false,
+};
+const verbOf = (facts: Partial<ChipFacts>) =>
+  mateCardState(cardOf({}), mateStateChip({ ...calm, ...facts }).canWork).fix?.verb;
+
+// witness: packages/client-runtime/src/data/projections/mate/mateCard.ts | "out-of-credit": "topUp", → "out-of-credit": "restart",
+it("PJ+1: A Mate's card offers the fix its state names: Start for a stopped Mate, Sign in for one signed out or with no agent signed in, Top up for work stopped out of credit, Restart for other stopped work, a failed update, a failed restart or no answer, and none where no press fixes it; breaks: a Mate out of credit is offered Restart, or a state loses its fix when its words change", () => {
+  const table: ReadonlyArray<readonly [Partial<ChipFacts>, string | undefined]> = [
+    [{ stop: "stopped" }, "start"],
+    [
+      {
+        signIn: {
+          kind: "needs-sign-in",
+          need: "sign-in-again",
+          canSignIn: true,
+          waitsOnViewer: true,
+          line: "Sign in again",
+        },
+      },
+      "signIn",
+    ],
+    [{ signIn: { kind: "unknown", signedInAgents: [], keyAgents: [] } }, "signIn"],
+    [{ failedRun: { errorLine: "Payment Required: You have exhausted your budget." } }, "topUp"],
+    [{ failedRun: { errorLine: "Something broke" } }, "restart"],
+    [{ updateFailed: true }, "restart"],
+    [{ connection: "not-answering" }, "restart"],
+    [{ operation: { kind: "restart-failed", text: "Restart failed" } }, "restart"],
+    [{ operation: { kind: "move-stopped", text: "The move stopped" } }, undefined],
+    [{ operation: { kind: "deletion-failed", text: "Delete failed" } }, undefined],
+    [{ paused: true }, undefined],
+    [{ stop: "starting" }, undefined],
+    [{}, undefined],
+  ];
+  expect(table.map(([facts]) => verbOf(facts))).toEqual(table.map(([, verb]) => verb));
 });
