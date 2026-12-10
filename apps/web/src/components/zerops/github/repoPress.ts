@@ -6,10 +6,10 @@
  * (`remote_taken`) stays on the row in HQ's words until dismissed or pressed again.
  *
  * Every wait ends on an event, never a clock: the account says when an answer was lost or an
- * accepted press went out of sight (`pressProgress`), and the press then reads as unconfirmed,
+ * accepted press went out of sight (`repositoryPress`), and the press then reads as unconfirmed,
  * with what to check.
  */
-import { pressProgress, type PressProgress } from "@t3tools/client-runtime/data";
+import { repositoryPress, type RepositoryPressRead } from "@t3tools/client-runtime/data";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { Atom } from "effect/reactivity";
 import { useEffect, useSyncExternalStore } from "react";
@@ -79,7 +79,7 @@ export type PressState =
   /** Its outcome could not be told: what to check. */
   | { readonly kind: "unconfirmed"; readonly press: HeldPress; readonly words: string };
 
-const SENDING = Atom.make<PressProgress>({ stage: "sending" });
+const SENDING = Atom.make<RepositoryPressRead>({ stage: "sending" });
 
 /** Whether the repository's record shows the press's outcome. */
 export function pressShown(press: HeldPress, entry: RepoListEntry | undefined): boolean {
@@ -116,7 +116,7 @@ export function useRepoPress(
   );
   const requestId = press?.requestId ?? null;
   const progress = useProjection(
-    pressProgress,
+    repositoryPress,
     orgId !== null && requestId !== null ? { requestId, orgId } : null,
     SENDING,
   );

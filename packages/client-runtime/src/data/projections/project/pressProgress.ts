@@ -7,13 +7,13 @@
  * No clock decides it: the HQ client's own write bound turns a lost answer uncertain, and a link
  * or detail that stops observing ends an accepted wait (`outOfSight`).
  *
- * @module data/projections/pressProgress
+ * @module data/projections/project/pressProgress
  */
-import { committedReached } from "../operations/applied.ts";
-import type { Projection } from "../store.ts";
-import { sameValue } from "./equal.ts";
-import { operationProgress } from "./operation.ts";
-import { outOfSight } from "./operationEnd.ts";
+import { committedReached } from "../../operations/applied.ts";
+import type { Projection } from "../../store.ts";
+import { sameValue } from "../equal.ts";
+import { operationProgress } from "../operation.ts";
+import { outOfSight } from "../operationEnd.ts";
 
 export type PressProgress =
   | { readonly stage: "sending" }

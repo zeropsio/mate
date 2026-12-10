@@ -6,7 +6,7 @@ import { detailScopeOf } from "../demand.ts";
 import type { OperationIntent } from "../model.ts";
 import { hqDeliveryKey } from "../operations/applied.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
-import { pressProgress } from "./pressProgress.ts";
+import { pressProgress } from "./project/pressProgress.ts";
 
 const APP = "app-1";
 const DISCONNECT = {
@@ -19,7 +19,7 @@ const DISCONNECT = {
 const progress = (store: AccountStore) =>
   pressProgress.derive(readsOfState(store.state()), { requestId: "r1", orgId: ORG });
 
-// witness: packages/client-runtime/src/data/projections/pressProgress.ts | return UNSURE; → return SENDING;
+// witness: packages/client-runtime/src/data/projections/project/pressProgress.ts | return UNSURE; → return SENDING;
 it("PJ+1: A press whose answer was lost is unconfirmed, and applied once its receipt says it succeeded and every HQ delivery the receipt names has arrived; breaks: a lost answer reads as still sending, or a press reads applied while its row still shows what it changed", () => {
   const store = makeAccountStore(AtomRegistry.make());
   store.dispatch({ kind: "operation-recorded", requestId: "r1", intent: DISCONNECT });

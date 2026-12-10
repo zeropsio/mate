@@ -18,6 +18,7 @@ import { projectPlacesOf } from "./places.ts";
 import { listOfProjects, type ProjectListRead } from "./projectList.ts";
 import { offersOfProject, type ProjectOffersRead } from "./projectOffers.ts";
 import { setupOfProject } from "./projectSetup.ts";
+import { pressProgress, type PressProgress } from "./pressProgress.ts";
 import { repositoryLinesOf, type RepositoryLinesRead } from "./repositoryLines.ts";
 import { intakeDownOfProject } from "./projectIntakeDown.ts";
 import { discordDownOfProject } from "./projectDiscordDown.ts";
@@ -63,6 +64,15 @@ export const projectRelease: Projection<HqAppKey, ProjectReleaseRead> = releaseO
 /** The application's Merged gate: its one state on the way to Production (`mergedGateOf`). */
 export const mergedGate: Projection<HqAppKey, MergedGateState> = gateOfMerged;
 /** The application's Stage, Production or deploy key setup HQ runs, or none (`project.setup`). */
+/** A repository press's stage (`repositoryPress`). */
+export type RepositoryPressRead = PressProgress;
+
+/** Where a press on one of the project's repositories stands: sending, refused, applied or unconfirmed. */
+export const repositoryPress: Projection<
+  { readonly requestId: string; readonly orgId: string },
+  RepositoryPressRead
+> = pressProgress;
+
 export const projectSetup: Projection<HqAppKey, HqOperation | null> = setupOfProject;
 /** A down task source: since the attempt that took it down, and why, where HQ names it. */
 export interface SourceDown {

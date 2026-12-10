@@ -58,6 +58,8 @@ export {
   releaseFailures,
   mergedGate,
   releaseOffers,
+  repositoryPress,
+  type RepositoryPressRead,
   type ProjectListRead,
   type ProjectOffersRead,
   type ProjectReleaseRead,
@@ -362,7 +364,6 @@ export { operationProgress } from "./projections/operation.ts";
 export type { OperationProgress } from "../zerops/operationProgress.ts";
 export { operationResult } from "./model.ts";
 export { operationEnd, type OperationEnd } from "./projections/operationEnd.ts";
-export { pressProgress, type PressProgress } from "./projections/pressProgress.ts";
 export { operationWait, type OperationWait } from "./projections/operationWait.ts";
 export {
   accountReadsAtom,
