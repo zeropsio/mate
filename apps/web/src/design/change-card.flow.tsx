@@ -74,7 +74,7 @@ function ChangeCardView({
       minimised={minimised}
       nowMs={Date.parse(at("16:40"))}
       number={unsaved ? undefined : NUMBER}
-      onClose={nothing}
+      onDrop={nothing}
       onCopyLink={nothing}
       onFixMain={nothing}
       onLatest={nothing}

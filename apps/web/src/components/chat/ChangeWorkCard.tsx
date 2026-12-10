@@ -424,7 +424,7 @@ function PressingChatChangeCard({
       minimised={minimised}
       number={link.number}
       onLatest={jumpToLatest}
-      onClose={mayDrop ? () => openReview(target, { confirmDrop: true }) : undefined}
+      onDrop={mayDrop ? () => openReview(target, { confirmDrop: true }) : undefined}
       onCopyLink={() => copyToClipboard(changeUrl(hqAddress, link.appId, link.number), undefined)}
       onFixMain={mainFailed === undefined ? undefined : () => fixMain(mainFailed)}
       onMinimised={onMinimised}

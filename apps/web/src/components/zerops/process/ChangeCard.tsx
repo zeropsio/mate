@@ -80,8 +80,8 @@ export interface ChangeCardProps {
   readonly onPress: (act: ProcessAct) => void;
   readonly onStop?: (() => void) | undefined;
   readonly onCopyLink?: (() => void) | undefined;
-  /** Close, where HQ offers it the reader. */
-  readonly onClose?: (() => void) | undefined;
+  /** Drop's confirmation, where HQ offers the reader Drop. */
+  readonly onDrop?: (() => void) | undefined;
   /** Opens a Draft it includes or waits on, by its number. */
   readonly onRelated?: ((number: number) => void) | undefined;
   /** Asks its Mate to fix its main's preview, which did not build. */
@@ -383,7 +383,7 @@ function OpenCard({
   onPress,
   onStop,
   onCopyLink,
-  onClose,
+  onDrop,
   onRelated,
   onFixMain,
   onLatest,
@@ -439,7 +439,7 @@ function OpenCard({
                 <TooltipPopup>{CHANGE_CARD_WORDS.minimise}</TooltipPopup>
               </Tooltip>
               {number === undefined ? null : (
-                <CardMenu number={number} onClose={onClose} onCopyLink={onCopyLink} />
+                <CardMenu number={number} onCopyLink={onCopyLink} onDrop={onDrop} />
               )}
             </div>
           </div>
@@ -517,13 +517,13 @@ function OpenCard({
 function CardMenu({
   number,
   onCopyLink,
-  onClose,
+  onDrop,
 }: {
   readonly number: number;
   readonly onCopyLink?: (() => void) | undefined;
-  readonly onClose?: (() => void) | undefined;
+  readonly onDrop?: (() => void) | undefined;
 }) {
-  if (onCopyLink === undefined && onClose === undefined) return null;
+  if (onCopyLink === undefined && onDrop === undefined) return null;
   return (
     <Menu modal={false}>
       <MenuTrigger
@@ -535,9 +535,9 @@ function CardMenu({
         {onCopyLink === undefined ? null : (
           <MenuItem onClick={onCopyLink}>{CHANGE_CARD_WORDS.copyLink}</MenuItem>
         )}
-        {onCopyLink === undefined || onClose === undefined ? null : <MenuSeparator />}
-        {onClose === undefined ? null : (
-          <MenuItem onClick={onClose}>{CHANGE_CARD_WORDS.close(number)}</MenuItem>
+        {onCopyLink === undefined || onDrop === undefined ? null : <MenuSeparator />}
+        {onDrop === undefined ? null : (
+          <MenuItem onClick={onDrop}>{CHANGE_CARD_WORDS.drop(number)}</MenuItem>
         )}
       </MenuPopup>
     </Menu>

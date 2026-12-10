@@ -282,7 +282,7 @@ it("WSA204: An accepted change with no Preview build open and no Accept answer s
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | const open = build.state === "queued" || build.state === "building"; → const open = true;
-it("WSA+1: A Preview build that ended runs none of its parts: a step it left started reads done where it passed and failed where it did not, so a stopped or timed-out Accept leaves no check running; breaks: a Draft accepted again and stopped reads Building the Preview, with a clock from its earlier Accept, and hides the Accept HQ offers", () => {
+it("WSA208: A Preview build that ended runs none of its parts: a step it left started reads done where it passed and failed where it did not, so a stopped or timed-out Accept leaves no check running; breaks: a Draft accepted again and stopped reads Building the Preview, with a clock from its earlier Accept, and hides the Accept HQ offers", () => {
   const build = (state: "building" | "stopped" | "unavailable" | "passed") =>
     ({
       id: "b",
@@ -324,7 +324,7 @@ it("WSA+1: A Preview build that ended runs none of its parts: a step it left sta
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |               work.mayStop === true →               work.mayStop !== false
-it("WSA+2: A running check offers Stop only to a reader HQ offers it to; breaks: a teammate who did not start the build reads Stop on the check, and pressing it does nothing", () => {
+it("WSA209: A running check offers Stop only to a reader HQ offers it to; breaks: a teammate who did not start the build reads Stop on the check, and pressing it does nothing", () => {
   const stops = (mayStop: boolean) => {
     const process = workMoment(
       { mate: lark, owner: dana },
@@ -349,7 +349,7 @@ it("WSA+2: A running check offers Stop only to a reader HQ offers it to; breaks:
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (reader.asks === false) return presses; →   if (false) return presses;
-it("WSA+3: A reader who cannot ask the work's Mate is drawn no Ask press, on its card or on its steps; breaks: a merger reviewing an automated Mate's Draft reads Ask Lark to change it, and pressing it does nothing", () => {
+it("WSA207: A reader who cannot ask the work's Mate is drawn no Ask press, on its card or on its steps; breaks: a merger reviewing an automated Mate's Draft reads Ask Lark to change it, and pressing it does nothing", () => {
   const process = workMoment(
     { mate: lark, owner: dana },
     {
@@ -380,7 +380,7 @@ it("WSA+3: A reader who cannot ask the work's Mate is drawn no Ask press, on its
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |             label: WORK_ASK_PRESSES[act === "ask-to-fix" ? "fix" : ask.kind].label(mateName), →             label: WORK_ASK_PRESSES[ask.kind].label(mateName),
-it("WSA+4: HQ's ask to try again on a change's hold is a press that asks its Mate and says so, Ask its Mate to fix it, as its fix ask does; breaks: Let Lark try again opens a composer on a change while the same words make HQ run a task again", () => {
+it("WSA206: HQ's ask to try again on a change's hold is a press that asks its Mate and says so, Ask its Mate to fix it, as its fix ask does; breaks: Let Lark try again opens a composer on a change while the same words make HQ run a task again", () => {
   const press = (kind: "retry" | "fix") =>
     workHold(
       { cell: "M2", word: "Stage failed", tone: "failed", waits: true },

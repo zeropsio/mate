@@ -155,7 +155,8 @@ export const CHANGE_CARD_WORDS = {
   minimise: "Minimise",
   expand: "Expand",
   copyLink: "Copy link",
-  close: (number: number) => `Close #${String(number)}…`,
+  /** The ··· item that opens Drop's confirmation, in Drop's own word. */
+  drop: (number: number) => `Drop #${String(number)}…`,
   /** Before its Mate saves it, the card's number stands as a dash. */
   unnumbered: "#–",
   merge: "Merge",
