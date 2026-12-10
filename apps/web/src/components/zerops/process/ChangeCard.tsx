@@ -436,20 +436,23 @@ function OpenCard({
             {model.relation === undefined ? null : (
               <RelationNote onRelated={onRelated} relation={model.relation} />
             )}
+            {/* One line as tall as the presses it takes the place of: the card keeps its height. */}
             {run === undefined ? null : (
-              <div className="flex min-w-0 items-start gap-3">
+              <div className="flex min-h-8 min-w-0 items-center gap-4">
                 <Progress
                   at={run.at}
-                  className="min-w-0 flex-1"
+                  className="min-w-0"
+                  estimateMs={run.usualMs ?? null}
                   identity={run.label}
                   label={run.label}
+                  meter={run.meter}
                   nowMs={nowMs}
-                  size="sm"
+                  size="inline"
                   startedAtMs={run.startedAt === undefined ? null : Date.parse(run.startedAt)}
                   steps={run.steps}
                 />
                 {onStop === undefined || !model.stoppable ? null : (
-                  <Text className="flex min-h-5 items-center" render={<span />} variant="remark">
+                  <Text className="flex shrink-0 items-center" render={<span />} variant="remark">
                     <InlineButton onClick={onStop} tone="muted">
                       <SquareIcon /> {CHANGE_CARD_WORDS.stop}
                     </InlineButton>

@@ -49,3 +49,33 @@ export function reviewPreviewOf(change: {
   const version = change.acceptedVersion?.number;
   return change.open?.slot === "preview" && version !== undefined ? [version] : [];
 }
+
+/** How many of a repository's latest passed builds its usual check time is read from. */
+const USUAL_OF = 5;
+
+/**
+ * How long a repository's Preview check usually takes: the middle of its latest passed builds, each
+ * from its start to its last part's health probe, as the application's changes keep them. None
+ * before one has passed.
+ */
+export function previewCheckUsualMs(
+  changes: ReadonlyArray<Pick<HqChange, "repo" | "previewBuild">> | undefined,
+  repo: string,
+): number | undefined {
+  const latest = (changes ?? [])
+    .flatMap((change) => {
+      const build = change.previewBuild;
+      if (change.repo !== repo || build?.state !== "passed") return [];
+      const start = Date.parse(build.at);
+      const probed = (build.parts ?? []).flatMap((part) =>
+        part.probe === undefined ? [] : [Date.parse(part.probe.at)],
+      );
+      const ms = Math.max(...probed) - start;
+      return probed.length === 0 || !(ms > 0) ? [] : [{ start, ms }];
+    })
+    .sort((left, right) => right.start - left.start)
+    .slice(0, USUAL_OF)
+    .map(({ ms }) => ms)
+    .sort((left, right) => left - right);
+  return latest[Math.floor(latest.length / 2)];
+}

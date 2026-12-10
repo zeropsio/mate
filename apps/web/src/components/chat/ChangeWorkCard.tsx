@@ -12,6 +12,7 @@
  * (`piece`), named after the builder who built it, its steps in its side panel.
  */
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
+import { previewCheckUsual } from "@t3tools/client-runtime/data/projections/work";
 import { changeReviewActions, reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
@@ -37,7 +38,7 @@ import { useOpenReview, useReviewShowsChange, type ReviewTarget } from "../../ze
 import { useAskMate } from "../../zerops/useAskMate";
 import { useCrewOfDraft } from "../../zerops/crew/useCrew";
 import { useWorkChange } from "../../zerops/useAppWork";
-import { useProjection } from "../../zerops/accountData";
+import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { useStopPreviewBuild } from "../../zerops/useStopPreviewBuild";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { changeCardId } from "../ask/askReveal";
@@ -56,6 +57,7 @@ type ChangeOfRow = NonNullable<ResultRow["change"]>;
 type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 
 const NOT_WAITING = Atom.make(false);
+const NOT_TIMED = Atom.make<number | undefined>(undefined);
 
 type PressMap = Partial<Record<ProcessPress["act"], ReadonlyArray<HqChangePress>>>;
 
@@ -311,12 +313,29 @@ interface ChatCardProps {
   readonly picked: boolean;
 }
 
-/** What the change card's phase tips read beside its moment: the application's name. */
+/**
+ * What the change card reads beside its moment: the application's name for its phase tips, and how
+ * long its check usually takes there, for the bar of a running one.
+ */
 function useChangeCardFacts(change: ChangeOfRow): ChangeCardFacts {
   const { link } = change;
   const app = useProjectName(link.appId) ?? link.repo;
   const production = change.work.production;
-  return useMemo(() => ({ number: link.number, app, production }), [app, link.number, production]);
+  const orgId = useAccountOrgId();
+  const checkUsualMs = useProjection(
+    previewCheckUsual,
+    orgId === null ? null : { orgId, appId: link.appId, repo: link.repo },
+    NOT_TIMED,
+  );
+  return useMemo(
+    () => ({
+      number: link.number,
+      app,
+      production,
+      ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
+    }),
+    [app, checkUsualMs, link.number, production],
+  );
 }
 
 /**

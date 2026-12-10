@@ -136,3 +136,4 @@ next: WSA196
 - WSA193 — For a day after Production's latest release landed, with nothing new to release, the gate names that release as live with the changes it took; after that it says what Production runs and that nothing is new; breaks: a release from weeks ago reads as just released
 - WSA194 — A task from a GitHub issue says it short on its row, issue and number, and its repository with who opened it in full; breaks: every issue row repeats the repository's whole name and the issue's number drowns in it
 - WSA195 — A queued task its put or a hand named for one Mate says For that Mate; breaks: a task only one Mate may take reads like one any Mate takes next
+- WSA+1 — A running check's bar is paced by its application's usual check time where one is measured, counts its parts where it has several, and is not drawn for one part with nothing to pace it; breaks: a nine-minute build shows a bar that sits empty the whole time

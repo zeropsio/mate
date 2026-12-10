@@ -330,6 +330,52 @@ it("WSA149: An accepted change whose Preview check still runs stands at its chec
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | meter: facts.checkUsualMs !== undefined || total > 1, → meter: true,
+it("WSA+1: A running check's bar is paced by its application's usual check time where one is measured, counts its parts where it has several, and is not drawn for one part with nothing to pace it; breaks: a nine-minute build shows a bar that sits empty the whole time", () => {
+  const runOf = (parts: number, checkUsualMs: number | undefined) => {
+    const record: WorkChangeRecord = {
+      acceptedVersion: { acceptedAt: "2026-12-10T06:59:34Z" },
+      previewBuild: {
+        id: "b",
+        repo: "shop",
+        number: 7,
+        head: "a".repeat(40),
+        origin: "accept",
+        at: "2026-12-10T06:59:34Z",
+        state: "building",
+        steps: Array.from({ length: parts }, (_, index) => ({
+          part: `part${String(index)}stage`,
+          phase: "build" as const,
+          state: "started" as const,
+        })),
+      },
+    };
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 7,
+        step: hq("checked"),
+        record,
+        check: previewCheck(record.previewBuild),
+        merger: { kind: "role", words: "a merger" },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    const run = changeCard(process, reader(dana), {
+      number: 7,
+      app: "shop",
+      production: true,
+      ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
+    }).run;
+    return run === undefined ? undefined : { meter: run.meter, usualMs: run.usualMs };
+  };
+  expect([runOf(1, 570_000), runOf(1, undefined), runOf(2, undefined)]).toEqual([
+    { meter: true, usualMs: 570_000 },
+    { meter: false, usualMs: undefined },
+    { meter: true, usualMs: undefined },
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | ({ name: partName(hostname), state }) → ({ name: hostname, state })
 it("WSA177: A running Preview check names each part as people read it, its stage hostname without the trailing stage, counting them only where the build has several, and one part's check is the Preview's own; breaks: the card reads Building appstage · 1 of 1 while the change's own preview service builds", () => {
   const runOf = (

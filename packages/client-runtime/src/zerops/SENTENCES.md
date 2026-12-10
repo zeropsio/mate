@@ -374,3 +374,4 @@ next: ZV594
 - ZV587 — A settled import's line says how it ended, a failed one that the import of its services failed, never the words it ran with; breaks: a failed import's card heads its running words beside its failure
 - ZV592 — Live's heading says which version Production runs and since which day, and nothing where no release says it runs; breaks: the Live lane names a newer release Production never ran, or a version where Mate can't tell what runs
 - ZV593 — A merged change offers the first open Stage address only while its work stands on Stage; breaks: Try it on Stage opens a Stage that does not run the change yet
+- ZV+1 — A repository's usual Preview check is the middle of its latest five passed builds, each from its start to its last part's health probe, and none before one passed; breaks: a slow app's bar runs full in a minute, or one ancient build sets the pace forever

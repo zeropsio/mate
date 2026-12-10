@@ -175,6 +175,26 @@ export default defineFlow(states, {
           { name: "db", state: "queued" },
         ],
       },
+      facts: facts({ checkUsualMs: 300_000 }),
+    },
+    "checking-one": {
+      process: {
+        ...work,
+        step: hqStep("making", "checking", { tone: "busy" }),
+        at: "checking",
+        accepted: { by: dana, at: at("16:36") },
+        check: [{ name: "app", state: "running" }],
+      },
+      facts: facts({ checkUsualMs: 540_000 }),
+    },
+    "checking-first": {
+      process: {
+        ...work,
+        step: hqStep("making", "checking", { tone: "busy" }),
+        at: "checking",
+        accepted: { by: dana, at: at("16:39") },
+        check: [{ name: "app", state: "running" }],
+      },
     },
     checked: { process: checked },
     "built-on": {

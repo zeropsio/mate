@@ -1,5 +1,6 @@
 import type { ProcessMate } from "../../../zerops/work/processSteps.ts";
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
+import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import type { ChangePlacement } from "../../../zerops/changeStatus.ts";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import type { MateMessageAbout } from "@t3tools/contracts";
@@ -511,6 +512,26 @@ export const unreadChanges: Projection<{ readonly orgId: string; readonly appId:
     derive: (read, key) => hqAppDetail.derive(read, key).unreadChanges,
     equals: (before, after) => before === after,
   };
+
+/** A repository of one application, as its Preview check is timed. */
+export interface PreviewRepoKey {
+  readonly orgId: string;
+  readonly appId: string;
+  readonly repo: string;
+}
+
+/**
+ * How long a repository's Preview check usually takes (`previewCheckUsualMs`), so a running
+ * check's bar is paced by it; none before one has passed. Holds the application's detail.
+ */
+export const previewCheckUsual: Projection<PreviewRepoKey, number | undefined> = {
+  name: "previewCheckUsual",
+  keyOf: ({ orgId, appId, repo }) => JSON.stringify([orgId, appId, repo]),
+  derive: (read, { orgId, appId, repo }) =>
+    previewCheckUsualMs(hqAppDetail.derive(read, { orgId, appId }).changes, repo),
+  equals: (before, after) => before === after,
+  demand: (_read, { appId }) => [{ family: "hqAppDetail", ownerId: appId }],
+};
 
 /** Whether a Mate's current Work (HQ's selection) failed, as every surface of the Mate says it. */
 export interface MateWorkMark {

@@ -64,6 +64,10 @@ export interface ChangeCardRun {
   readonly at: number;
   /** When it began, where HQ says: its clock runs from there. */
   readonly startedAt?: string | undefined;
+  /** How long its application's check usually takes (`previewCheckUsualMs`): the bar's pace. */
+  readonly usualMs?: number | undefined;
+  /** A meter only where it can move: several parts to count, or a usual time to pace one by. */
+  readonly meter: boolean;
 }
 
 /** A stop's tooltip: what the phase is, where the work is, what happens and what it means. */
@@ -118,6 +122,8 @@ export interface ChangeCardFacts {
   readonly app: string;
   /** The application has a Production; unknown before its Draft. */
   readonly production: boolean | undefined;
+  /** How long the application's Preview check usually takes (`previewCheckUsualMs`); none unmeasured. */
+  readonly checkUsualMs?: number | undefined;
 }
 
 const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>
@@ -445,6 +451,8 @@ export function changeCard(
             steps,
             at: index,
             ...(process.accepted.at === undefined ? {} : { startedAt: process.accepted.at }),
+            ...(facts.checkUsualMs === undefined ? {} : { usualMs: facts.checkUsualMs }),
+            meter: facts.checkUsualMs !== undefined || total > 1,
           },
           stoppable: true,
         });

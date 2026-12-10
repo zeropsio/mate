@@ -60,6 +60,7 @@ function Progress({
   renderSurface,
   size = "md",
   glyph = true,
+  meter: drawsMeter = true,
 }: {
   /** Each step's words while it runs: "Deploying HQ". */
   readonly steps: readonly string[];
@@ -88,12 +89,15 @@ function Progress({
   /** Places the meter with the surface accompanying the progress row. */
   readonly renderSurface?: ((meter: ReactElement) => ReactNode) | undefined;
   /**
-   * `md` a row of its own; `sm` inside a line of text (a card's check): its glyph, words and clock
-   * at the line's size, the row no taller than the line, the meter close under it.
+   * `md` a row of its own; `sm` inside a line of text: its glyph, words and clock at the line's
+   * size, the row no taller than the line, the meter close under it; `inline` one line (a card's
+   * check), a short meter between its words and its clock.
    */
-  readonly size?: "md" | "sm";
+  readonly size?: "md" | "sm" | "inline";
   /** Its state's mark before its words; none where the row stands in a list whose marks say it. */
   readonly glyph?: boolean | undefined;
+  /** No meter where it could not move: one step, with no estimate or pace to move it by. */
+  readonly meter?: boolean | undefined;
 }) {
   const state: ProgressState = view.state;
   // A step once reached stays reached: an input that lags behind never takes the row back.
@@ -124,9 +128,11 @@ function Progress({
   const action = view.state === "running" ? null : (view.action ?? null);
   const time = [clock.elapsed, clock.note].filter((part) => part !== null).join(" · ");
   const attached = renderSurface !== undefined;
-  const meter = (
+  const inline = size === "inline";
+  const line = size !== "md";
+  const meter = !drawsMeter ? null : (
     <Meter
-      className={attached ? "h-[3px]" : undefined}
+      className={attached ? "h-[3px]" : inline ? "w-28 shrink-0" : undefined}
       color={attached && state === "running" ? "var(--foreground)" : undefined}
       label={label}
       role="progressbar"
@@ -138,7 +144,7 @@ function Progress({
     <div
       className={cn(
         "flex min-w-0 flex-col",
-        attached ? "gap-4 sm:gap-5" : size === "sm" ? "gap-1.5" : "gap-2",
+        attached ? "gap-4 sm:gap-5" : line ? "gap-1.5" : "gap-2",
         className,
       )}
       data-progress-state={state}
@@ -147,7 +153,8 @@ function Progress({
       <div
         className={cn(
           "flex min-w-0 items-center gap-2",
-          attached ? "min-h-5 justify-center px-5" : size === "sm" ? "min-h-5" : "min-h-7",
+          attached ? "min-h-5 justify-center px-5" : line ? "min-h-5" : "min-h-7",
+          inline && "gap-3",
         )}
       >
         <span
@@ -155,7 +162,7 @@ function Progress({
           hidden={!glyph}
           className={cn(
             "flex shrink-0 items-center justify-center *:size-full",
-            size === "sm" ? "size-3.5" : "size-4",
+            line ? "size-3.5" : "size-4",
             state === "running" && "text-primary",
             state === "done" && "text-success",
             state === "failed" && "text-status-failed-text",
@@ -173,19 +180,20 @@ function Progress({
           aria-live="polite"
           className={cn(
             "min-w-0 text-foreground",
-            size === "sm" ? "text-line" : "text-body",
-            !attached && "flex-1",
+            line ? "text-line" : "text-body",
+            inline ? "truncate" : !attached && "flex-1",
           )}
           data-slot="progress-words"
           role={state === "failed" ? "alert" : "status"}
         >
           {words}
         </span>
+        {inline ? meter : null}
         {time === "" ? null : (
           <span
             className={cn(
               "shrink-0 tabular-nums",
-              size === "sm" ? "text-line" : "text-caption",
+              line ? "text-line" : "text-caption",
               clock.overrun ? "text-foreground" : "text-muted-foreground",
             )}
             data-slot="progress-time"
@@ -195,7 +203,7 @@ function Progress({
         )}
         {action === null ? null : <span className="shrink-0">{action}</span>}
       </div>
-      {renderSurface === undefined ? meter : renderSurface(meter)}
+      {inline || meter === null ? null : renderSurface === undefined ? meter : renderSurface(meter)}
       {view.state === "failed" && view.details !== undefined && view.details !== null ? (
         <FailureDetails>{view.details}</FailureDetails>
       ) : null}
