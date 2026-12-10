@@ -281,7 +281,7 @@ it("PJ187: A message queued behind a working run draws its run on that run's car
   expect(thread(answered)?.session?.activeTurnId).toBe(run2);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateEngine.ts | status: header?.runStatus === "unknown" ? "stopped" : (header?.runStatus ?? "stopped"), → status: header?.runStatus === "unknown" ? "stopped" : (header?.runStatus ?? "running"),
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const status = header?.runStatus === "unknown" ? "stopped" : (header?.runStatus ?? "stopped"); → const status = header?.runStatus === "unknown" ? "stopped" : (header?.runStatus ?? "running");
 it("PJ106: A missing or unknown run verdict from the server reads stopped, and no turn is guessed from the run records; breaks: a conversation on a Mate that does not say its run state reads as working, with a Stop that ends nothing", () => {
   for (const runStatus of [undefined, "unknown"] as const) {
     const view = thread(

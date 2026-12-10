@@ -1234,11 +1234,20 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   // The turn the compaction joined stays the latest one, over as it ended.
   const latest =
     latestRun !== null && hidden(latestRun) ? (byId.get(latestRun.joins ?? "") ?? null) : latestRun;
+  const status = header?.runStatus === "unknown" ? "stopped" : (header?.runStatus ?? "stopped");
+  // Its latest run queued with nothing at work and no usage limit holding the queue: the engine
+  // is taking the person's message up, so the session is starting, not ready.
+  const starting =
+    status === "ready" &&
+    active === null &&
+    latest?.state === "queued" &&
+    header?.pausedUntil === null;
   const turn: HeldTurn = {
     latestTurn: latest === null ? null : latestTurnOf(latest, rootOf(latest)),
-    status: header?.runStatus === "unknown" ? "stopped" : (header?.runStatus ?? "stopped"),
+    status: starting ? "starting" : status,
     activeTurnId: active === null ? null : rootOf(active).id,
     runtimeMode: known(header?.runtimeMode) ?? null,
+    sessionAt: iso(latest?.endedAt ?? latest?.queuedAt ?? 0),
   };
   // Nothing of the person's is at work while the engine compacts.
   return {
@@ -1291,8 +1300,14 @@ export function engineSteerTarget(
 /** A held conversation's turn as its own records say it: the live run, on the card it draws on. */
 interface HeldTurn {
   readonly latestTurn: OrchestrationLatestTurn | null;
-  readonly status: "running" | "error" | "ready" | "stopped";
+  readonly status: "starting" | "running" | "error" | "ready" | "stopped";
   readonly activeTurnId: string | null;
+  /**
+   * When its session last moved: its latest run queued or ended. It moves with the runs alone, never
+   * with the menu row's changes, which include the person's own queued message; the composer reads
+   * a moved session as the engine taking its send (`hasServerAcknowledgedLocalDispatch`).
+   */
+  readonly sessionAt: string;
   /** The access the engine's record holds once a person set it: what the next run works with. */
   readonly runtimeMode?: RuntimeMode | null;
   /** Archived, as its header says: the menu's row never says so. */
@@ -1416,14 +1431,6 @@ export function engineThreadOf(
   const agent = header.agent;
   const crew = engineCrewOrigin(key.conversationId, agent);
   const updatedAt = iso(Math.max(items.at(-1)?.at ?? 0, latest?.endedAt ?? latest?.queuedAt ?? 0));
-  // The session moves with the Mate's side alone: the person's own message recorded is no sign the
-  // engine took their send up — its run is (`hasServerAcknowledgedLocalDispatch`).
-  const sessionAt = iso(
-    Math.max(
-      items.findLast((item) => item.kind !== "person")?.at ?? 0,
-      latest?.endedAt ?? latest?.queuedAt ?? 0,
-    ),
-  );
   const session: OrchestrationSession = {
     threadId: key.conversationId as OrchestrationSession["threadId"],
     status: turn.status,
@@ -1442,7 +1449,7 @@ export function engineThreadOf(
             latest?.end?.kind === "crashed"
           ? (latest.end.reason as OrchestrationSession["lastError"])
           : null,
-    updatedAt: sessionAt,
+    updatedAt: turn.sessionAt,
   };
   return {
     id: key.conversationId as OrchestrationThread["id"],
@@ -2056,7 +2063,8 @@ export function overlayEngineRow(
       // A restart that cut its run and left it waiting for its person, as a V1 session says one.
       interruption: rowInterruption(row),
       lastError: row.state.kind === "failed" ? row.state.errorLine : null,
-      updatedAt: iso(row.at),
+      // Held, when its runs last moved (`HeldTurn.sessionAt`); the row's every change is no sign.
+      updatedAt: held?.sessionAt ?? iso(row.at),
     },
     hasPendingApprovals: row.state.kind === "waiting" && row.state.on === "approval",
     hasPendingUserInput:
