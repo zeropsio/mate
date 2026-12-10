@@ -44,7 +44,6 @@ import {
 
 import { placeWork } from "@t3tools/client-runtime/zerops/work/workPlacement";
 import { turnSubject, type TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
-import { brokeOffReason } from "@t3tools/shared/threadStatus";
 import {
   isActivityWork,
   workLogEntryIsToolLike,
@@ -368,15 +367,6 @@ function endsOnALimit(
 }
 
 /**
- * How soon after the last thing a run showed the person's next message may
- * come and still be what interrupted it: a run thinks for minutes between
- * the paragraphs it shows (Noibit, run 11: 79 s after its last one, the
- * message that stopped it read "stopped"). Said wrongly, "until your
- * message" stands for a Stop the person pressed just before writing.
- */
-const INTERRUPTING_MESSAGE_MS = 180_000;
-
-/**
  * How far apart two of the person's messages may stand and still be one
  * start: the later one sent into a run that has said nothing yet. A run says
  * something within seconds of beginning — its first thought — and the
@@ -404,7 +394,7 @@ function endsTheWait(entry: TimelineEntry): boolean {
 function deriveTurnSpans(input: {
   readonly timelineEntries: ReadonlyArray<TimelineEntry>;
   readonly terminalAssistantMessageIds: ReadonlySet<string>;
-  readonly runCards?: Readonly<Record<string, EngineRunCard>>;
+  readonly runCards: Readonly<Record<string, EngineRunCard>>;
   readonly unsettledTurnId: TurnId | null;
   readonly isWorking: boolean;
 }): TurnSpan[] {
@@ -489,14 +479,14 @@ function deriveTurnSpans(input: {
   };
   const calls = callTurns(input.timelineEntries);
   const cardByOpener = new Map(
-    Object.entries(input.runCards ?? {}).flatMap(([id, card]) =>
+    Object.entries(input.runCards).flatMap(([id, card]) =>
       card.openerMessageId === undefined ? [] : [[card.openerMessageId, TurnId.make(id)] as const],
     ),
   );
   for (const [index, entry] of input.timelineEntries.entries()) {
     if (isUserMessageEntry(entry)) {
       const turnId = entry.message.turnId ?? cardByOpener.get(entry.message.id) ?? null;
-      if (input.runCards !== undefined && turnId != null && input.runCards[turnId] !== undefined) {
+      if (turnId != null && input.runCards[turnId] !== undefined) {
         if (!byTurnId.has(turnId)) open(turnId, { entry, index });
         continue;
       }
@@ -539,9 +529,7 @@ function deriveTurnSpans(input: {
       unclaimed = [];
     } else {
       const opener = openerOf(unclaimed);
-      span =
-        (input.runCards === undefined && opener === null ? wake(turnId, index) : null) ??
-        open(turnId, opener);
+      span = open(turnId, opener);
       unclaimed = [];
     }
     span.entryIndexes.push(index);
@@ -555,7 +543,7 @@ function deriveTurnSpans(input: {
   // with it the word of what woke it (the run-card oracle, seed 42203311). A live one is the
   // unsettled turn's, below.
   const placed = new Map<MutableSpan, number>();
-  for (const [id, card] of Object.entries(input.runCards ?? {})) {
+  for (const [id, card] of Object.entries(input.runCards)) {
     const turnId = TurnId.make(id);
     const first = card.runs[0];
     if (first === undefined || byTurnId.has(turnId) || turnId === input.unsettledTurnId) continue;
@@ -633,21 +621,13 @@ export interface ConversationTurn {
    */
   readonly writing: MessageEntry | null;
   readonly live: boolean;
-  /**
-   * No turn of it runs, and what it started still does — a helper, a
-   * background job: the run is not over (run 11, "finished, but background
-   * running").
-   */
-  readonly waiting: boolean;
   readonly run?: RunRecord;
   readonly interrupted: boolean;
   readonly interruption?: import("@t3tools/contracts").MateInterruption;
-  /** Interrupted by the person's next message, not by their Stop. */
-  readonly byMessage: boolean;
   /**
    * The run broke off on an error it did nothing after — its agent's process
    * died, or its turn failed: why, and on the latest run what to do next
-   * (`brokeOffOn`). Such a run
+   * (its run's end). Such a run
    * has no answer: its last words were on the way, never its last word.
    */
   readonly brokeOff: BrokeOff | null;
@@ -687,28 +667,6 @@ export function timelineEntryEnd(entry: TimelineEntry): string {
     default:
       return entry.createdAt;
   }
-}
-
-/**
- * Whether a settled turn ended on a step rather than a word: the person
- * stopped it, or it was cut off, mid-work. The server says so only of the
- * latest turn; read from how the turn ended, every turn says it the same way
- * once another follows. An error, a plan the Mate proposed, or its own last
- * word ends a turn. A background task reporting in, a landing, the harness
- * condensing the context, or a row that only tells — a question waiting on
- * the person, a warning — is not the Mate's step.
- */
-function endedOnAStep(entries: ReadonlyArray<TimelineEntry>): boolean {
-  const last = lastOwnEntry(entries);
-  if (last === undefined) return false;
-  if (last.kind === "message") return last.message.role === "reasoning";
-  if (last.kind === "proposed-plan") return false;
-  return !(last.kind === "work" && last.entry.tone === "error");
-}
-
-/** A turn's last entry of the Mate's own: what `endedOnAStep` reads. */
-function lastOwnEntry(entries: ReadonlyArray<TimelineEntry>): TimelineEntry | undefined {
-  return entries.findLast(isOwnEntry);
 }
 
 /**
@@ -803,26 +761,6 @@ const refusedAttemptWords = (end: Parameters<typeof isRefusedAttempt>[0]): strin
     ? end.reason
     : NOT_THE_SENDERS_LOGIN;
 
-function brokeOffOn(input: {
-  readonly entries: ReadonlyArray<TimelineEntry>;
-  readonly latest: boolean;
-  readonly refused: boolean;
-}): BrokeOff | null {
-  if (input.refused) return null;
-  const terminalFailure = input.entries.findLast(
-    (entry) =>
-      entry.kind === "work" &&
-      entry.entry.sourceActivityKind === "runtime.error" &&
-      (entry.entry.turnEnd === "crash" || entry.entry.turnEnd === "failed"),
-  );
-  const last = terminalFailure ?? lastOwnEntry(input.entries);
-  if (last?.kind !== "work" || last.entry.sourceActivityKind !== "runtime.error") return null;
-  const words = last.entry.detail?.trim() || last.entry.label;
-  const reason = brokeOffReason(words);
-  const next = words.slice(reason.length).trim();
-  return { entryId: last.id, reason, next: input.latest && next.length > 0 ? next : null };
-}
-
 /** A background task or a helper reporting in: the task's word, never the Mate's step. */
 function isTaskReport(entry: TimelineEntry): boolean {
   return (
@@ -836,31 +774,6 @@ function hasMeaningfulContent(entry: TimelineEntry): boolean {
     return entry.message.role === "assistant" && entry.message.text.trim().length > 0;
   }
   return entry.kind !== "turn-plan";
-}
-
-/**
- * The running turn the session has not named yet: while the thread works, a
- * turn whose entries came after the latest one finished. A finished
- * background task wakes the Mate that way — its first words carry the new
- * turn's id before the session says which turn runs, and they are notes on
- * the way, never already its answer.
- */
-function unnamedRunningTurnId(
-  entries: ReadonlyArray<TimelineEntry>,
-  latestTurn: TimelineLatestTurnLike | null,
-): TurnId | null {
-  const finishedMs = parseMs(latestTurn?.completedAt);
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const entry = entries[index]!;
-    // The person wrote since: the work is for their message's turn.
-    if (isUserMessageEntry(entry)) return null;
-    const turnId = timelineEntryTurnId(entry);
-    if (turnId === null) continue;
-    if (turnId === latestTurn?.turnId) return null;
-    const atMs = parseMs(entry.createdAt);
-    return finishedMs === null || (atMs !== null && atMs >= finishedMs) ? turnId : null;
-  }
-  return null;
 }
 
 /**
@@ -928,7 +841,7 @@ export function engineWorkRunsOn(cards: Readonly<Record<string, EngineRunCard>>)
 
 export function deriveConversationStructure(given: {
   readonly timelineEntries: ReadonlyArray<TimelineEntry>;
-  readonly runCards?: Readonly<Record<string, EngineRunCard>>;
+  readonly runCards: Readonly<Record<string, EngineRunCard>>;
   readonly latestTurn: TimelineLatestTurnLike | null;
   readonly runningTurnId: TurnId | null;
   readonly isWorking: boolean;
@@ -936,25 +849,15 @@ export function deriveConversationStructure(given: {
   readonly provider?: string | null | undefined;
   /** The clock the last words' wait is read against; without it nothing waits. */
   readonly nowMs?: number;
-  /**
-   * Whether a helper still works, by its task id; unset while a turn runs.
-   * The latest run waits on the helpers it launched, its turns over (run 11)
-   * — never on a background command or a watch, which may run for hours.
-   */
-  readonly helperWorks?: (taskId: string) => boolean;
 }): ConversationStructure {
   const entries = given.timelineEntries;
   const input = given;
-  const unsettledTurnId =
-    deriveUnsettledTurnId(input.latestTurn, input.runningTurnId) ??
-    (input.runCards === undefined && input.isWorking
-      ? unnamedRunningTurnId(entries, input.latestTurn)
-      : null);
+  const unsettledTurnId = deriveUnsettledTurnId(input.latestTurn, input.runningTurnId);
   const terminalIds = deriveTerminalAssistantMessageIds(entries);
   const spans = deriveTurnSpans({
     timelineEntries: entries,
     terminalAssistantMessageIds: terminalIds,
-    ...(input.runCards === undefined ? {} : { runCards: input.runCards }),
+    runCards: input.runCards,
     unsettledTurnId,
     isWorking: input.isWorking,
   });
@@ -963,19 +866,6 @@ export function deriveConversationStructure(given: {
     ? (spans.find((span) => unsettledTurnId !== null && span.turnIds.includes(unsettledTurnId)) ??
       spans.find((span) => span.turnId === null))
     : undefined;
-  // The latest run, its turns over, while what it started goes on.
-  const latestSpan = spans.at(-1);
-  const helperWorks = input.helperWorks;
-  // An engine card is done once its runs are: what they left running is the after-turn tray's.
-  const waitingSpan =
-    input.runCards !== undefined
-      ? undefined
-      : liveSpan === undefined &&
-          helperWorks !== undefined &&
-          latestSpan !== undefined &&
-          latestSpan.helpers.some((taskId) => helperWorks(taskId))
-        ? latestSpan
-        : undefined;
   const openerIndexes = new Set(
     spans.flatMap((span) => (span.openerIndex === null ? [] : [span.openerIndex])),
   );
@@ -986,10 +876,7 @@ export function deriveConversationStructure(given: {
   const ranges = spans.map((span) => ({
     span,
     start: span.openerIndex ?? span.entryIndexes[0] ?? entries.length,
-    end:
-      span === liveSpan || span === waitingSpan
-        ? Infinity
-        : (span.entryIndexes.at(-1) ?? span.openerIndex ?? -1),
+    end: span === liveSpan ? Infinity : (span.entryIndexes.at(-1) ?? span.openerIndex ?? -1),
   }));
   const ownerOf = (index: number) => {
     let owner: (typeof ranges)[number] | undefined;
@@ -1049,30 +936,24 @@ export function deriveConversationStructure(given: {
   const turns: ConversationTurn[] = [];
   for (const [spanIndex, span] of spans.entries()) {
     const members = membersBySpan.get(span) ?? [];
-    const cardRuns = span.turnIds.flatMap((id) => input.runCards?.[id]?.runs ?? []);
+    const cardRuns = span.turnIds.flatMap((id) => input.runCards[id]?.runs ?? []);
     const run = cardRuns.at(-1);
-    const typed = input.runCards !== undefined;
     // Any of its runs working: a message waiting behind the work is the card's last run, unstarted.
     // The person's message just sent, its Mate at work and no run of it named yet, is the live turn
     // too: its card stands under it from the send, never a moment later as a second move.
-    const live = typed
-      ? cardRuns.some((each) => each.turnState === "running") ||
-        (cardRuns.length === 0 && span === liveSpan && spanIndex === spans.length - 1)
-      : span === liveSpan;
+    const live =
+      cardRuns.some((each) => each.turnState === "running") ||
+      (cardRuns.length === 0 && span === liveSpan && spanIndex === spans.length - 1);
     const turnEntries = members
       .map((index) => entries[index]!)
       .filter((entry) => !isUserMessageEntry(entry));
     const firstMember = members[0];
-    const waiting = !live && span === waitingSpan;
     const latestTurnId = input.latestTurn?.turnId ?? null;
     const isLatestTurn = latestTurnId !== null && span.turnIds.at(-1) === latestTurnId;
-    const interruption = turnEntries.findLast(
-      (entry) => entry.kind === "work" && entry.entry.interruption !== undefined,
-    );
     const cutRun = cardRuns.findLast((run) => run.end?.kind === "cut-by-restart");
     const cut = cutRun?.end;
-    const restart = typed
-      ? cut?.kind === "cut-by-restart"
+    const restart =
+      cut?.kind === "cut-by-restart"
         ? {
             turnId: span.turnId!,
             restart: cut.restart ?? {
@@ -1086,38 +967,9 @@ export function deriveConversationStructure(given: {
                   ? ("none" as const)
                   : ("automatic" as const),
           }
-        : undefined
-      : interruption?.kind === "work"
-        ? interruption.entry.interruption
         : undefined;
     const interrupted =
-      !live &&
-      !waiting &&
-      (typed
-        ? run?.end?.kind === "stopped" || run?.end?.kind === "cut-by-restart"
-        : isLatestTurn
-          ? input.latestTurn?.state === "interrupted"
-          : endedOnAStep(turnEntries));
-    // The person's next message came while it ran: their message interrupted
-    // it, never their Stop (Noibit, run 11: "stopped after 8m 11s").
-    const next = spans[spanIndex + 1];
-    const lastOwn = turnEntries.at(-1);
-    // The person's Stop ends every task the run started (stop-everything);
-    // their message leaves them running.
-    const stoppedTasks = turnEntries.some(
-      (entry) =>
-        (entry.kind === "work" || entry.kind === "generic-call") &&
-        entry.entry.toolLifecycleStatus === "stopped",
-    );
-    const byMessage =
-      !typed &&
-      restart === undefined &&
-      interrupted &&
-      !stoppedTasks &&
-      next?.opener != null &&
-      lastOwn !== undefined &&
-      (parseMs(next.opener.createdAt) ?? Infinity) <=
-        (parseMs(timelineEntryEnd(lastOwn)) ?? -Infinity) + INTERRUPTING_MESSAGE_MS;
+      !live && (run?.end?.kind === "stopped" || run?.end?.kind === "cut-by-restart");
 
     // D4 (run 11): the answer is decided when the run ends. Until then its
     // words stream in the working row, however much they read as an answer:
@@ -1127,42 +979,32 @@ export function deriveConversationStructure(given: {
       entries: turnEntries,
       answer: span.terminalEntry,
       live,
-      waiting,
       driver: given.provider,
     });
-    const brokeOff =
-      live || waiting
-        ? null
-        : typed
-          ? isRefusedAttempt(run?.end)
-            ? {
-                entryId: null,
-                reason: refusedAttemptWords(run?.end),
-                next: null,
-                quiet: true as const,
-              }
-            : run?.end?.kind === "failed" || run?.end?.kind === "crashed"
-              ? {
-                  entryId: null,
-                  reason: run.end.reason,
-                  next: run.end.kind === "failed" && isLatestTurn ? run.end.next : null,
-                  ...(run.summary.items === 0 ? { beforeStart: true as const } : {}),
-                }
-              : null
-          : brokeOffOn({
-              entries: turnEntries,
-              latest: span === spans.at(-1),
-              refused: refusal.hasRefusal,
-            });
+    const brokeOff = live
+      ? null
+      : isRefusedAttempt(run?.end)
+        ? {
+            entryId: null,
+            reason: refusedAttemptWords(run?.end),
+            next: null,
+            quiet: true as const,
+          }
+        : run?.end?.kind === "failed" || run?.end?.kind === "crashed"
+          ? {
+              entryId: null,
+              reason: run.end.reason,
+              next: run.end.kind === "failed" && isLatestTurn ? run.end.next : null,
+              ...(run.summary.items === 0 ? { beforeStart: true as const } : {}),
+            }
+          : null;
     // The words an engine card stands over: its runs' answers nothing in the card follows. The
     // engine names a run's last whole words its answer as they close, steps after them or not.
-    const under = typed ? wordsUnderCard(turnEntries, cardRuns) : [];
+    const under = wordsUnderCard(turnEntries, cardRuns);
     const answer =
-      live || waiting || brokeOff !== null
+      live || brokeOff !== null
         ? null
-        : typed
-          ? (under.find((entry) => String(entry.message.id) === run?.summary.answerItemId) ?? null)
-          : span.terminalEntry;
+        : (under.find((entry) => String(entry.message.id) === run?.summary.answerItemId) ?? null);
     const earlierAnswers = under.filter((entry) => entry !== answer);
     // Words still streaming, nothing after them: the working row's, as they
     // come. Anything after them — a step, a thought — makes them a note in
@@ -1194,9 +1036,7 @@ export function deriveConversationStructure(given: {
     // When an engine card's runs began, by their records: a stretch nobody wrote to start begins
     // where its run did, never at its first held line — a closed card holds only the lines its
     // result draws, often a later one first.
-    const runStarts = typed
-      ? cardRuns.flatMap((each) => (each.startedAt === null ? [] : [each.startedAt]))
-      : [];
+    const runStarts = cardRuns.flatMap((each) => (each.startedAt === null ? [] : [each.startedAt]));
     /** The start of the latest of the card's runs to begin by `at`, else of its first. */
     const runStartBy = (at: string | undefined): string | null => {
       const by = at === undefined ? Number.POSITIVE_INFINITY : (parseMs(at) ?? Infinity);
@@ -1210,14 +1050,14 @@ export function deriveConversationStructure(given: {
       turnEntries[0]?.createdAt ??
       (live ? input.activeTurnStartedAt : null) ??
       // A card the page holds nothing of yet began where its first run did.
-      (typed && firstRun?.startedAt != null ? new Date(firstRun.startedAt).toISOString() : null);
+      (firstRun?.startedAt != null ? new Date(firstRun.startedAt).toISOString() : null);
     // Settled, a turn ends where the Mate's own entries did — whether it is
     // the latest or not, so its "worked for" never changes after the fact. A
     // helper or a background task it left working reports in on the turn,
     // but that is the task's time, not the Mate's.
     const turnEnd = live
       ? null
-      : typed && run?.endedAt != null
+      : run?.endedAt != null
         ? new Date(run.endedAt).toISOString()
         : (latestEndOf(turnEntries, true) ?? turnStart);
 
@@ -1263,7 +1103,7 @@ export function deriveConversationStructure(given: {
           : null;
       const startedAt =
         draft.lead?.createdAt ??
-        (typed && draft.lead === null && (position === 0 || stretchEntries.length > 0)
+        (draft.lead === null && (position === 0 || stretchEntries.length > 0)
           ? position === 0
             ? turnStart
             : runStartBy(stretchEntries[0]?.createdAt)
@@ -1319,11 +1159,9 @@ export function deriveConversationStructure(given: {
       earlierAnswers,
       writing,
       live,
-      waiting,
       ...(run === undefined ? {} : { run }),
       interrupted,
       ...(restart === undefined ? {} : { interruption: restart }),
-      byMessage,
       brokeOff,
       limit,
       limitOnly,
@@ -1707,7 +1545,7 @@ export function stretchFace(input: {
   if (stretch.live) return "working";
   if (turn.brokeOff !== null && turn.brokeOff.quiet !== true && stretch.last) return "brokeOff";
   if (turn.interruption?.continuation === "manual" && stretch.last) return "interrupted";
-  if (turn.interrupted && stretch.last) return turn.byMessage ? "interrupted" : "stopped";
+  if (turn.interrupted && stretch.last) return "stopped";
   if (input.pausedHere) return "paused";
   const operations = stretchOperations(stretch);
   if (unrecoveredFailures(operations).length > 0) return "failed";

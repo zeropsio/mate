@@ -7,6 +7,7 @@ import {
   unresolvedChangeConversation,
 } from "../../design/conversation.fixtures";
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
+import { turnRunCards } from "~/components/chat/__fixtures__/runCards";
 import { fixRequestPrompt } from "../../zerops/fixRequest";
 import { setupFailureEvidence } from "../../design/mate-notice.fixtures";
 import { setupFailedNotice } from "../chat/conversationNotices";
@@ -19,7 +20,7 @@ it("MN357: Failed handovers without an active refusal stay visible in the conver
     activeTurnStartedAt: null,
     mate: { name: "Nova", projectId: "design-nova" },
   };
-  const rows = deriveMessagesTimelineRows({ ...input, timelineEntries });
+  const rows = deriveMessagesTimelineRows({ runCards: {}, ...input, timelineEntries });
   const failed = rows.flatMap((row) =>
     row.kind === "record"
       ? row.items.flatMap((item) =>
@@ -37,7 +38,7 @@ it("MN357: Failed handovers without an active refusal stay visible in the conver
       ? [{ ...entry, operation: { ...entry.operation, turnId: null } }]
       : [],
   );
-  const looseRows = deriveMessagesTimelineRows({ ...input, timelineEntries: loose });
+  const looseRows = deriveMessagesTimelineRows({ runCards: {}, ...input, timelineEntries: loose });
   expect(looseRows.filter((row) => row.kind === "operation")).toMatchObject([
     { kind: "operation", operation: { key: "op:failed-no-error", phase: "failed" } },
   ]);
@@ -47,6 +48,7 @@ it("MN357: Failed handovers without an active refusal stay visible in the conver
 it("MN265: A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer", () => {
   const timeline = unresolvedChangeConversation.props.timeline.timeline;
   const rows = deriveMessagesTimelineRows({
+    runCards: {},
     timelineEntries: timeline.timelineEntries,
     isWorking: timeline.isWorking,
     activeTurnStartedAt: timeline.activeTurnStartedAt,
@@ -79,6 +81,7 @@ it("MN267: A setup failure offers a repair only while its conversation is at res
 it('MN291: A turn that failed to prepare a draft more than once tells its last refusal, once; breaks: the same "Draft needs attention" line repeats under the answer for every try', () => {
   const timeline = unresolvedChangeConversation.props.timeline.timeline;
   const rows = deriveMessagesTimelineRows({
+    runCards: {},
     timelineEntries: timeline.timelineEntries,
     isWorking: timeline.isWorking,
     activeTurnStartedAt: timeline.activeTurnStartedAt,
@@ -111,6 +114,7 @@ it("MN379: A later ready draft or the end of the named work retires its repair l
   };
   const notice = (extra: Entry) =>
     deriveMessagesTimelineRows({
+      runCards: {},
       timelineEntries: [
         ...timeline.timelineEntries.flatMap((entry) =>
           entry === refusal
@@ -201,11 +205,13 @@ it("MN293: An ask a Mate made in a turn (where its code lives, connecting a repo
     ],
   ];
   const stands = (kind: string, asks: Asks, answered: boolean) => {
+    const entries = answered ? timeline.timelineEntries : unanswered;
     const rows = deriveMessagesTimelineRows({
-      timelineEntries: answered ? timeline.timelineEntries : unanswered,
+      timelineEntries: entries,
       isWorking: false,
       activeTurnStartedAt: null,
       mate: { name: "Nova", projectId: "design-nova" },
+      runCards: turnRunCards(entries),
       ...asks,
     });
     const own = rows.findIndex((row) => row.kind === kind);
@@ -219,6 +225,7 @@ it("MN293: An ask a Mate made in a turn (where its code lives, connecting a repo
   ).toEqual(kinds.map(([kind]) => [kind, "under", "under"]));
   // The key state's three asks, in the order the Mate asked them.
   const asked = deriveMessagesTimelineRows({
+    runCards: turnRunCards(timeline.timelineEntries),
     timelineEntries: timeline.timelineEntries,
     isWorking: false,
     activeTurnStartedAt: null,
@@ -238,7 +245,7 @@ it("MN480: The notice that HQ's open limit is reached stands until one of the Ma
     mate: { name: "Nova", projectId: "design-nova" },
   };
   const limitNotices = (entries: typeof timelineEntries) =>
-    deriveMessagesTimelineRows({ ...input, timelineEntries: entries }).filter(
+    deriveMessagesTimelineRows({ runCards: {}, ...input, timelineEntries: entries }).filter(
       (row) => row.kind === "event" && row.event.type === "failed",
     ).length;
   const ended = (at: string): (typeof timelineEntries)[number] => ({
@@ -283,6 +290,7 @@ it("MN553: A refused Draft call is told only once its run stops working: nothing
   };
   const notices = (working: boolean, after: typeof timelineEntries = []) =>
     deriveMessagesTimelineRows({
+      runCards: turnRunCards([...timelineEntries, ...after], working),
       timelineEntries: [...timelineEntries, ...after],
       isWorking: working,
       activeTurnStartedAt: working ? startedAt : null,

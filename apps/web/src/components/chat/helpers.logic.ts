@@ -8,14 +8,13 @@
  * Cursor; Claude and Codex before the server forwarded them) leaves a helper
  * with no steps: its card is its task, its progress and its report.
  */
-import type { MessageId, OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
+import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 import {
   isActiveSubagentStatus,
   type RuntimeSubagent,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 
 import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
-import type { ChatMessage } from "../../types";
 import { deriveMessagesTimelineRows, type MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { phraseWords, stepOf } from "~/zerops/runSteps/steps";
 
@@ -84,26 +83,12 @@ export function helperRecord(input: {
   const live = isActiveSubagentStatus(helper.status);
   const turnId = helperTurnId(helper);
   const startedAt = helper.startedAt ?? helper.firstSeenAt;
-  // Its report is its last word, as the Mate's answer is its run's: a run
-  // that ends on a step reads as cut off.
+  // Its report is its last word, as the Mate's answer is its run's: it wrote. Cancelled, it
+  // stopped mid-work. A helper has no engine run to say either, so its own status does.
   const report = live ? null : (helper.result ?? helper.error);
-  const endedAt = helper.completedAt ?? helper.updatedAt;
-  const answer: ChatMessage[] =
-    report === null
-      ? []
-      : [
-          {
-            id: `helper-report:${helper.id}` as MessageId,
-            role: "assistant",
-            text: report,
-            turnId,
-            streaming: false,
-            createdAt: endedAt,
-            updatedAt: endedAt,
-          },
-        ];
+  const stopped = helper.status === "interrupted" || helper.status === "cancelled";
   const rows = deriveMessagesTimelineRows({
-    timelineEntries: deriveTimelineEntries(answer, [], deriveWorkLogEntries(steps)),
+    timelineEntries: deriveTimelineEntries([], [], deriveWorkLogEntries(steps)),
     latestTurn: {
       turnId,
       state: live
@@ -119,6 +104,8 @@ export function helperRecord(input: {
     runningTurnId: live ? turnId : null,
     isWorking: live,
     activeTurnStartedAt: live ? startedAt : null,
+    // A helper has no engine card: its record is at work while the helper runs.
+    runCards: {},
     ...(input.nowMs === undefined ? {} : { nowMs: input.nowMs }),
   });
   const record = rows.find((row): row is HelperRecord => row.kind === "record") ?? null;
@@ -130,6 +117,9 @@ export function helperRecord(input: {
     turnKey: `helper:${helper.id}`,
     status: {
       ...record.status,
+      ...(live ? { atWork: true as const } : {}),
+      ...(report === null ? {} : { wrote: true as const }),
+      ...(stopped ? { face: "stopped" as const } : {}),
       startedAt,
       endedAt: live ? null : (helper.completedAt ?? record.status.endedAt),
     },

@@ -33,6 +33,7 @@ const message = (id: string, time: string, turn?: string): TimelineEntry => ({
 /** The conversation's row ids, with the branch-changed notice standing at its end. */
 const order = (timelineEntries: ReadonlyArray<TimelineEntry>) =>
   deriveMessagesTimelineRows({
+    runCards: {},
     isWorking: false,
     activeTurnStartedAt: null,
     timelineEntries,

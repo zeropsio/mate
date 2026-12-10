@@ -137,6 +137,7 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
   const first = TurnId.make("two-drafts");
   const next = TurnId.make("update-one-draft");
   const { turns } = deriveConversationStructure({
+    runCards: {},
     timelineEntries: [
       handover(first, "open-change", 5),
       handover(first, "describe-change", 5),

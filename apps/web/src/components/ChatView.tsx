@@ -4,7 +4,7 @@ import {
   useMateReadOnly,
 } from "../zerops/useMateReadOnly";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
-import { isUsageLimitError } from "@t3tools/client-runtime/data";
+import { isUsageLimitError, mateEngineHostAtom } from "@t3tools/client-runtime/data";
 import { zeropsCommands } from "../state/zeropsCommands";
 import {
   agentAdmission,
@@ -2170,7 +2170,7 @@ function ConversationView(props: ChatViewProps) {
   // started writing something else there.
   const sentHereRef = useRef(new Set<string>());
   useEffect(() => {
-    for (const card of Object.values(engineCards ?? {})) {
+    for (const card of Object.values(engineCards)) {
       const refused = card.refused;
       if (refused === undefined || !sentHereRef.current.delete(refused.messageId)) continue;
       if (promptRef.current.length > 0) continue;
@@ -2200,11 +2200,7 @@ function ConversationView(props: ChatViewProps) {
         ? localServerErrorsByThreadKey[routeThreadKey]?.refusalSource
         : localDraftError !== null
           ? localDraftErrorsByDraftId[draftId ?? ""]?.refusalSource
-          : engineRunRefusal(
-              engineCards === null
-                ? undefined
-                : Object.values(engineCards).flatMap((card) => card.runs),
-            ),
+          : engineRunRefusal(Object.values(engineCards).flatMap((card) => card.runs)),
     providers: providerStatuses,
     mateName: admissionMate.kind === "mate" ? admissionMate.mate.name : "This Mate",
     // It runs on the organization's key: no sign-in, and with no agent to run, it says so.
@@ -3782,7 +3778,8 @@ function ConversationView(props: ChatViewProps) {
   const shellTaskIds = activeThreadShell?.backgroundTaskIds;
   const shellLiveness = activeThreadShell?.backgroundLiveness ?? null;
   const shellTaskKey = shellTaskIds === undefined ? null : shellTaskIds.join("\n");
-  const engineConversation = engineCards !== null;
+  // Every conversation is the engine's once the account's engine is up, its record come or not.
+  const engineConversation = useAtomValue(mateEngineHostAtom) !== null;
   const liveJobsNow = useMemo(
     () =>
       liveJobsOf({
@@ -3799,8 +3796,7 @@ function ConversationView(props: ChatViewProps) {
   // comes a moment later (recheck on 0.15.41: the job's strip left at the turn's end, then came
   // back with the row's word 0.4 s later).
   const afterTurnLiveness =
-    activeBackgroundLiveness ??
-    (!isWorking && engineCards !== null && engineWorkRunsOn(engineCards) ? "working" : null);
+    activeBackgroundLiveness ?? (!isWorking && engineWorkRunsOn(engineCards) ? "working" : null);
   const backgroundRunsOn = afterTurnLiveness !== null;
   interruptContextRef.current.afterTurn = backgroundRunsOn;
   // One Stop for every control (`conversationStop`): the composer's, the menu row's, the

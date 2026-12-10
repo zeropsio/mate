@@ -13,6 +13,7 @@ import {
   manualTaskPut,
 } from "~/zerops/composerTask";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import { turnRunCards } from "./__fixtures__/runCards";
 
 // Mara's Moss sits in the plant shop's application with Wren; she writes in conversation c-moss.
 const FROM = { mateProjectId: "p-moss", conversationId: "c-moss" } as const;
@@ -157,12 +158,14 @@ const said = (id: string, time: string, role: "user" | "assistant"): TimelineEnt
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         Date.parse(row.createdAt) > putMs, →         Date.parse(row.createdAt) > Number.POSITIVE_INFINITY,
 it("CS50: A task put as written stands in its conversation where it was put, after the talk before it and before the message sent after it; breaks: its trace card jumps to the conversation's bottom or above the words that led to it", () => {
+  const timelineEntries = [
+    said("ask", "10:00", "user"),
+    said("answer", "10:01", "assistant"),
+    said("next", "10:20", "user"),
+  ];
   const rows = deriveMessagesTimelineRows({
-    timelineEntries: [
-      said("ask", "10:00", "user"),
-      said("answer", "10:01", "assistant"),
-      said("next", "10:20", "user"),
-    ],
+    runCards: turnRunCards(timelineEntries),
+    timelineEntries,
     isWorking: false,
     activeTurnStartedAt: null,
     boardPuts: [{ taskId: "t-put", createdAt: at("10:10") }],

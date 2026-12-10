@@ -287,11 +287,10 @@ export function projectLimitHistory(input: {
   readonly entries: ReadonlyArray<LimitHistoryEntry>;
   readonly answer: LimitHistoryEntry | null;
   readonly live: boolean;
-  readonly waiting: boolean;
   readonly driver?: string | null | undefined;
 }) {
   const { entries, live, driver } = input;
-  const answer = live || input.waiting ? null : input.answer;
+  const answer = live ? null : input.answer;
   const terminalLimit = input.answer === null ? null : projectLimitEntry(input.answer, driver);
   const answerLimit = answer === null ? null : terminalLimit;
   let structured: HistoricalLimit | null = null;

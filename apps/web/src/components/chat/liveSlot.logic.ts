@@ -122,12 +122,6 @@ interface SlotOffer {
   readonly at: number;
   readonly final: boolean;
   /**
-   * Its turn is over and the run waits on what it started: what is neither live nor in the
-   * record left the card — the turn's answer, drawn under it — and leaves the slot at once.
-   * While the turn runs, such an entry only waits for its line (`useLiveSlot`'s pass 35 rule).
-   */
-  readonly turnOver?: boolean;
-  /**
    * When the quiet began, from the data — the record's newest line, else
    * the run's start — for a slot drawn or caught up mid-quiet: its
    * "Thinking" never restarts with a reload or a resync.
@@ -370,20 +364,15 @@ export function slotOffer(slot: LiveSlot, offer: SlotOffer): LiveSlot {
   }
   const live = new Set(offer.live);
   const held = new Set(offer.record);
-  // What left the card has no line to plop into: it leaves the slot as it leaves the card,
-  // never drawn twice.
-  const stays = (key: string) => offer.turnOver !== true || live.has(key) || held.has(key);
   // The live header may advance before its note arrives in the record. Keep its words
   // until they can land; calls can instead be folded or filed elsewhere.
-  const entries = slot.entries
-    .filter((entry) => stays(entry.key))
-    .map((entry) =>
-      entry.endedAt === null &&
-      !live.has(entry.key) &&
-      (!entry.key.startsWith("note:") || held.has(entry.key))
-        ? { ...entry, endedAt: offer.at }
-        : entry,
-    );
+  const entries = slot.entries.map((entry) =>
+    entry.endedAt === null &&
+    !live.has(entry.key) &&
+    (!entry.key.startsWith("note:") || held.has(entry.key))
+      ? { ...entry, endedAt: offer.at }
+      : entry,
+  );
   const fresh = offer.record.filter((key) => !slot.seen.has(key));
   // What arrives before the newest line the slot has seen is the run's earlier lines read in (a
   // live card's scroll paging back, around a person's message the window pinned however old):

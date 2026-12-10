@@ -1583,10 +1583,17 @@ export interface EngineCardWait {
   readonly commands: number;
 }
 
-/** The typed runs and the active run's open calls, joined to their card. */
+/** An engine conversation whose record has not come yet: it holds no runs. */
+const NO_CARDS: Readonly<Record<string, EngineRunCard>> = Object.freeze({});
+
+/**
+ * The typed runs and the active run's open calls, joined to their card. A conversation whose record
+ * has not come holds none yet: its cards are empty, never missing, so a run is drawn the same way
+ * before its record lands and after.
+ */
 export const engineRunCards: Projection<
   EngineConversationKey,
-  Readonly<Record<string, EngineRunCard>> | null
+  Readonly<Record<string, EngineRunCard>>
 > = {
   name: "engineRunCards",
   keyOf: engineConversationId,
@@ -1594,7 +1601,7 @@ export const engineRunCards: Projection<
   derive: (read, key) => {
     const id = engineConversationId(key);
     const conversation = read.fact("mateEngineConversation", id);
-    if (conversation.kind !== "known") return null;
+    if (conversation.kind !== "known") return NO_CARDS;
     const activeRunId = conversation.value.header.activeRunId;
     const { runs, cardOf } = cardsOf(read, id);
     const cards: Record<
@@ -1689,10 +1696,10 @@ export const engineRunCards: Projection<
  * reason on its card. One refused before anything of it ran has no card line; the banner says it.
  */
 export function engineCardsShowError(
-  cards: Readonly<Record<string, EngineRunCard>> | null,
+  cards: Readonly<Record<string, EngineRunCard>>,
   error: string | null,
 ): boolean {
-  if (cards === null || error === null) return false;
+  if (error === null) return false;
   const latest = Object.values(cards)
     .flatMap((card) => card.runs)
     .reduce<RunRecord | undefined>(

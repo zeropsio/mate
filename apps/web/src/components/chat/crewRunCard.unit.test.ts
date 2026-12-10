@@ -6,6 +6,7 @@ import { expect, it } from "vite-plus/test";
 import type { TimelineEntry } from "../../session-logic";
 import { crewRunCardId, rowCardAnchors } from "./conversationCards.logic";
 import { deriveMessagesTimelineRows, headedTask } from "./MessagesTimeline.logic";
+import { turnRunCards } from "./__fixtures__/runCards";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
 
@@ -63,16 +64,18 @@ const crew = (
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts |     if (run == null || run.ask !== undefined || run.from?.conversationId !== conversationId) →     if (run == null || run.ask === undefined || run.from?.conversationId !== conversationId)
 it("CS9: A crew's run given a Board task stands as its own card at the foot of that task's chapter in the conversation it reports to, beside the Mate's own turn on the same task, and holds the anchor its ask is revealed by; breaks: the Mate's own work on the task leaves the crew's run with no card, so its plan ask and Stop are out of reach", () => {
+  const timelineEntries = [
+    message("brief-hours", "10:00", { task: hours }),
+    message("answer-hours", "10:05", { turn: "turn-hours" }),
+    message("brief-tips", "11:00", { task: tips }),
+    message("answer-tips", "11:05", { turn: "turn-tips" }),
+  ];
   const rows = deriveMessagesTimelineRows({
+    runCards: turnRunCards(timelineEntries),
     isWorking: false,
     activeTurnStartedAt: null,
     mate: { name: "Lark", projectId: "p-lark" },
-    timelineEntries: [
-      message("brief-hours", "10:00", { task: hours }),
-      message("answer-hours", "10:05", { turn: "turn-hours" }),
-      message("brief-tips", "11:00", { task: tips }),
-      message("answer-tips", "11:05", { turn: "turn-tips" }),
-    ],
+    timelineEntries,
     crewRuns: crewRunsIn(
       [
         { crewId: "", snapshot: crew("main", hours.id) },
@@ -133,6 +136,7 @@ const report = (id: string, time: string, run: string): TimelineEntry => ({
 it("CS11: A crew run's end report standing right under its own run's card, with nothing but dated lines between, is that card's one line, and a report with a turn between it and its run's card, or with no card of its run here, is a card of its own; breaks: a finished run says itself twice in a row, as its card and as its report", () => {
   const told = (timelineEntries: ReadonlyArray<TimelineEntry>, runs: boolean) =>
     deriveMessagesTimelineRows({
+      runCards: {},
       isWorking: false,
       activeTurnStartedAt: null,
       mate: { name: "Lark", projectId: "p-lark" },

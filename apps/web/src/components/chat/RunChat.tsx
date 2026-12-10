@@ -225,7 +225,7 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   // then the card eased shut and the page moved).
   const watchedRef = useRef(false);
   const cardEasesRef = useRef(false);
-  const turnOver = !row.live || row.status?.waitingOnHelpers === true;
+  const turnOver = !row.live;
   // Unless nothing in the slot becomes the answer — it came with the run's end, the slot said
   // Thinking — then the card eases shut as anything else in it: the strip under it travels,
   // never a 124 px cut (recheck on 0.15.45, +4:14.0).
@@ -255,8 +255,6 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   // nothing, and the head travelled 120 px). Only words the slot's cap cut keep their last line
   // instead (`onAnswerLands`).
   const turnOverRef = useRef(turnOver);
-  // How tall the card stood as last painted while its turn went on.
-  const paintedHeightRef = useRef<number | null>(null);
   // Where its history's scroll stood as last painted, while the run goes on: a landing's lines
   // glide from where they stood then (`Landing.scrollTop`).
   const paintedScrollRef = useRef<number | null>(null);
@@ -270,41 +268,10 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
     if (!live || root === null || typeof root.querySelector !== "function") return;
     return watchPainted(root, () => {
       paintedScrollRef.current = scrollIn(aboveRef.current)?.scrollTop ?? null;
-      // Its turn over while what it started runs on, the card stands at the height it showed then.
-      if (turnOver) return;
       const head = root.querySelector<HTMLElement>(":scope > [data-run-head]");
       if (head !== null) headStood(head, head.getBoundingClientRect().top);
-      paintedHeightRef.current = heightOf(root);
     });
-  }, [live, turnOver]);
-  // Its turn over while what it started runs on, the card stands at the height it showed without
-  // its slot: its history never grows into the room the slot gave back, which pushed the answer
-  // landing under it a slot's height down (recheck on 0.15.44, +15:38: 305 px).
-  const [waitCap, setWaitCap] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    if (!turnOver || !row.live) {
-      if (waitCap !== null) setWaitCap(null);
-      return;
-    }
-    if (waitCap === null && liveHeightRef.current !== null) setWaitCap(liveHeightRef.current);
-  }, [turnOver, row.live, waitCap]);
-  // Capped with nothing of its slot becoming the answer, the card travels to its new height from
-  // the one it was last painted at (recheck on 0.15.45: the strip under it moved 124 px in a frame).
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    const from = paintedHeightRef.current;
-    if (waitCap === null || swapsRef.current || root === null || from === null) return;
-    if (!motionAllowedNow() || typeof root.animate !== "function") return;
-    const to = heightOf(root);
-    if (to === null || from - to < 2) return;
-    root.animate(
-      [
-        { height: `${from}px`, maxHeight: `${from}px`, overflow: "hidden" },
-        { height: `${to}px`, maxHeight: `${to}px`, overflow: "hidden" },
-      ],
-      { duration: CARD_SHUT_MS, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
-    );
-  }, [waitCap]);
+  }, [live]);
   const { onTurnLands } = ctx;
   useLayoutEffect(() => {
     const was = turnOverRef.current;
@@ -394,7 +361,6 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
     // question waiting never rides into the history as ended.
     record: liveHeld.size === 0 ? recordKeys : recordKeys.filter((key) => !liveHeld.has(key)),
     final: !slotted,
-    turnOver: row.status?.waitingOnHelpers === true,
     // Kept out of sight, nobody watches either: what arrives is history at once, so coming back
     // shows it, never a backlog still playing one line at a time.
     syncing: ctx.syncing || outOfSight,
@@ -778,7 +744,6 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
           style={
             {
               "--mate-tint": `var(--zerops-mate-tint-${ctx.speaker.tint})`,
-              ...(waitCap === null ? {} : { maxHeight: `${waitCap}px` }),
             } as CSSProperties
           }
         >
@@ -930,17 +895,6 @@ function chatLines(
   if (cache.size > drawn.size)
     for (const key of cache.keys()) if (!drawn.has(key)) cache.delete(key);
   return lines;
-}
-
-/** How long a card whose turn ended takes to stand at its new height. */
-const CARD_SHUT_MS = 220;
-
-/** Whether motion plays: never under reduced motion, nor in a hidden tab. */
-function motionAllowedNow(): boolean {
-  return (
-    !prefersReducedMotion() &&
-    (typeof document === "undefined" || document.visibilityState !== "hidden")
-  );
 }
 
 /** Where an element stands on screen; null drawn outside a page (a test's renderer). */

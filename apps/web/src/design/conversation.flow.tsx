@@ -13,10 +13,11 @@ import { backgroundJobStates } from "./backgroundJobs.fixtures";
 import { helperTrayStates } from "./helpersTray.fixtures";
 import { refusedCallStates } from "./refusedCall.fixtures";
 import states from "./conversation.states";
-import { defineFlow } from "./mount";
+import { defineFlow, withRunCards } from "./mount";
 
 export default defineFlow(states, {
-  view: ConversationTranscript,
+  // The runs its entries tell, as the engine hands a Mate's conversation them.
+  view: withRunCards(ConversationTranscript, (props) => props.timeline.timeline),
   frame: "page",
   states: {
     "answer-pictures": {

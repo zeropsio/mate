@@ -55,6 +55,8 @@ import { StatusPage } from "~/components/ui/status-page";
 import { ToastProvider } from "~/components/ui/toast";
 import { cn } from "~/lib/utils";
 import { deriveTimelineEntries } from "~/session-logic";
+import { harnessRunCards, type HarnessTimeline } from "~/components/chat/__fixtures__/runCards";
+import { GivenRunCards } from "~/components/chat/useEngineCardPaging";
 import { environmentThreadStateAtom } from "~/state/threads";
 import type { ChatMessage } from "~/types";
 import { AccountDataContext, AccountStoreContext, type AccountData } from "~/zerops/accountData";
@@ -717,4 +719,21 @@ function FlowPage({ flow, initial }: { readonly flow: DesignFlow; readonly initi
 export function pageElement(flow: DesignFlow, id: string): ReactElement {
   if (new URLSearchParams(location.search).get("bare") === "1") return stateElement(flow, id);
   return <FlowPage flow={flow} initial={id} />;
+}
+
+/**
+ * A flow's conversation with the runs its entries tell, as the engine hands a Mate's conversation
+ * them: `timelineOf` finds the timeline in the view's props.
+ */
+export function withRunCards<Props extends object>(
+  View: ComponentType<Props>,
+  timelineOf: (props: Props) => HarnessTimeline,
+): ComponentType<Props> {
+  return function WithRunCards(props: Props) {
+    return (
+      <GivenRunCards value={harnessRunCards(timelineOf(props))}>
+        <View {...props} />
+      </GivenRunCards>
+    );
+  };
 }

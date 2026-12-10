@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 import type { TimelineEntry } from "../../session-logic";
 import { changeAnchor, rowCardAnchors } from "./conversationCards.logic";
 import { agentSwitchesShown, deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import { turnRunCards } from "./__fixtures__/runCards";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
 const turnId = TurnId.make("turn-filter");
@@ -57,15 +58,17 @@ const opened: TimelineEntry = {
 
 // witness: apps/web/src/components/chat/conversationCards.logic.ts |     case "message": →     case "record":
 it("CS13: A turn's change card is anchored to the row that draws it, the answer under whose words it stands, so a row of the Needs you list goes to that row and finds the card in it; breaks: the list goes to the turn's work line above a long answer, the card stays under the composer and never rings", () => {
+  const timelineEntries = [
+    said("ask-filter", "10:00", "user", "Hide the sold-out products from the shop."),
+    opened,
+    said("answer-filter", "10:05", "assistant", "The shop lists only what is in stock now."),
+  ];
   const rows = deriveMessagesTimelineRows({
+    runCards: turnRunCards(timelineEntries),
     isWorking: false,
     activeTurnStartedAt: null,
     mate: { name: "Lark", projectId: "p-lark" },
-    timelineEntries: [
-      said("ask-filter", "10:00", "user", "Hide the sold-out products from the shop."),
-      opened,
-      said("answer-filter", "10:05", "assistant", "The shop lists only what is in stock now."),
-    ],
+    timelineEntries,
   });
   const holding = rows.filter((row) => rowCardAnchors(row).includes(changeAnchor(8)));
   expect(holding.map((row) => row.id)).toEqual(["answer-filter"]);
@@ -97,19 +100,22 @@ const offered: TimelineEntry = {
   },
 };
 
-const offerRows = (isWorking: boolean) =>
-  deriveMessagesTimelineRows({
+const offerRows = (isWorking: boolean) => {
+  const timelineEntries = [
+    said("ask-offer", "10:00", "user", "Put the new opening hours live."),
+    offered,
+    ...(isWorking
+      ? []
+      : [said("answer-offer", "10:05", "assistant", "Release v0.1.1 is ready for you.")]),
+  ];
+  return deriveMessagesTimelineRows({
+    runCards: turnRunCards(timelineEntries, isWorking),
     isWorking,
     activeTurnStartedAt: isWorking ? at("10:00") : null,
     mate: { name: "Lark", projectId: "p-lark" },
-    timelineEntries: [
-      said("ask-offer", "10:00", "user", "Put the new opening hours live."),
-      offered,
-      ...(isWorking
-        ? []
-        : [said("answer-offer", "10:05", "assistant", "Release v0.1.1 is ready for you.")]),
-    ],
+    timelineEntries,
   }).flatMap((row) => rowCardAnchors(row));
+};
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         atWork && →         !atWork &&
 it("CS33: A release the Mate offers mid-run stands in the conversation only once that run stops working, under its answer; breaks: the release card stands under a run still working, as if the Mate were done", () => {

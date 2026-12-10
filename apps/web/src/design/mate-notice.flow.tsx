@@ -10,10 +10,11 @@ import {
   wokenByNotice,
 } from "./mate-notice.fixtures";
 import states from "./mate-notice.states";
-import { defineFlow } from "./mount";
+import { defineFlow, withRunCards } from "./mount";
 
 export default defineFlow(states, {
-  view: MessagesTimeline,
+  // The runs its entries tell, as the engine hands a Mate's conversation them.
+  view: withRunCards(MessagesTimeline, (props) => props),
   frame: "page",
   states: {
     "N-mate": noticeWithChange(noticeChanges.conflict),

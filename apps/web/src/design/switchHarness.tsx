@@ -2147,7 +2147,8 @@ function WorkFacts({ children }: { readonly children: ReactNode }) {
 }
 
 const inventoryRegistry = emptyInventoryRegistry();
-if (SENDS) inventoryRegistry.set(mateEngineHostAtom, harnessEngine);
+// Every thread's runs are the engine's, as a Mate's conversations are (a send adds its own).
+inventoryRegistry.set(mateEngineHostAtom, harnessEngine);
 
 function standingMenu(state: "M-rows" | "M-app") {
   const app = { id: "postcards", name: "Postcards" };

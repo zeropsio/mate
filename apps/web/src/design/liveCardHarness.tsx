@@ -105,6 +105,8 @@ import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import type { TimelineEntry, WorkLogEntry } from "~/session-logic";
 import { RegistryContext } from "@effect/atom-react";
 import { emptyInventoryRegistry } from "./harnessKit";
+import { harnessRunCards } from "~/components/chat/__fixtures__/runCards";
+import { GivenRunCards } from "~/components/chat/useEngineCardPaging";
 import "../index.css";
 import { harnessAppearance } from "./harnessPage";
 
@@ -2330,6 +2332,12 @@ function Pane() {
     [asked, beforeWorks, ended, second],
   );
   const runningTurnId = ended ? null : second ? TURN2 : beforeWorks ? TURN_BEFORE : TURN;
+  // The script's runs, as the engine hands a Mate's conversation them.
+  const runCards = useMemo(
+    () =>
+      harnessRunCards({ timelineEntries: entries, isWorking: !ended, runningTurnId, latestTurn }),
+    [entries, ended, runningTurnId, latestTurn],
+  );
   const dock = useMemo(
     () =>
       deriveDock({
@@ -2343,70 +2351,72 @@ function Pane() {
     [entries, ended, runningTurnId],
   );
   return (
-    <StandupReadings value={standing}>
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <KeptTimelines
-            open={routeThreadKey}
-            alive={keptForever}
-            Reader={readsNothing}
-            crewTimeline={null}
-            timeline={{
-              isWorking: !ended,
-              activeTurnStartedAt: ended
-                ? null
-                : second
-                  ? iso(RUN.interrupt!.at + 0.5)
-                  : iso(beforeWorks ? 0 : (RUN.from ?? RUN.sendAt ?? 0)),
-              listRef,
-              timelineEntries: entries,
-              latestTurn,
-              runningTurnId,
-              working: dock,
-              routeThreadKey,
-              // Its calls name no response: Codex's timing rule reads its
-              // batches, unless `?provider=claudeAgent` (nothing goes stale).
-              provider: PROVIDER,
-              onImageExpand: () => undefined,
-              activeThreadEnvironmentId: ENVIRONMENT,
-              markdownCwd: undefined,
-              resolvedTheme: harnessAppearance,
-              timestampFormat: "locale",
-              workspaceRoot: undefined,
-              anchorMessageId: null,
-              onAnchorReady: () => undefined,
-              contentInsetEndAdjustment: composerHeight,
-              liveFollowEnabled: follows,
-              cancelPositionRestoreRef,
-              onIsAtEndChange,
-              onPersonInput,
-              onManualNavigation,
-              hideEmptyPlaceholder: false,
-              loading: false,
-              // The `deep` run's rows are handed over as a catch-up brings them: there at once.
-              syncing: syncing || (RUN.entries !== undefined && step < 1),
-              topFadeEnabled: true,
-            }}
-          />
-        </div>
-        <div
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pt-2"
-          style={{ height: composerHeight }}
-          data-harness-composer=""
-        >
+    <GivenRunCards value={runCards}>
+      <StandupReadings value={standing}>
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <KeptTimelines
+              open={routeThreadKey}
+              alive={keptForever}
+              Reader={readsNothing}
+              crewTimeline={null}
+              timeline={{
+                isWorking: !ended,
+                activeTurnStartedAt: ended
+                  ? null
+                  : second
+                    ? iso(RUN.interrupt!.at + 0.5)
+                    : iso(beforeWorks ? 0 : (RUN.from ?? RUN.sendAt ?? 0)),
+                listRef,
+                timelineEntries: entries,
+                latestTurn,
+                runningTurnId,
+                working: dock,
+                routeThreadKey,
+                // Its calls name no response: Codex's timing rule reads its
+                // batches, unless `?provider=claudeAgent` (nothing goes stale).
+                provider: PROVIDER,
+                onImageExpand: () => undefined,
+                activeThreadEnvironmentId: ENVIRONMENT,
+                markdownCwd: undefined,
+                resolvedTheme: harnessAppearance,
+                timestampFormat: "locale",
+                workspaceRoot: undefined,
+                anchorMessageId: null,
+                onAnchorReady: () => undefined,
+                contentInsetEndAdjustment: composerHeight,
+                liveFollowEnabled: follows,
+                cancelPositionRestoreRef,
+                onIsAtEndChange,
+                onPersonInput,
+                onManualNavigation,
+                hideEmptyPlaceholder: false,
+                loading: false,
+                // The `deep` run's rows are handed over as a catch-up brings them: there at once.
+                syncing: syncing || (RUN.entries !== undefined && step < 1),
+                topFadeEnabled: true,
+              }}
+            />
+          </div>
           <div
-            className="mx-auto max-w-3xl rounded-sheet border border-border bg-card shadow-sm"
-            style={{ height: composerHeight - 20 }}
-          />
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pt-2"
+            style={{ height: composerHeight }}
+            data-harness-composer=""
+          >
+            <div
+              className="mx-auto max-w-3xl rounded-sheet border border-border bg-card shadow-sm"
+              style={{ height: composerHeight - 20 }}
+            />
+          </div>
+          <p
+            className="absolute top-2 right-4 z-30 font-mono text-muted-foreground text-caption tabular-nums"
+            data-live-harness-clock
+          >
+            {SCRIPT} · {seconds.toFixed(1)} s
+          </p>
         </div>
-        <p
-          className="absolute top-2 right-4 z-30 font-mono text-muted-foreground text-caption tabular-nums"
-          data-live-harness-clock
-        >
-          {SCRIPT} · {seconds.toFixed(1)} s
-        </p>
-      </div>
-    </StandupReadings>
+      </StandupReadings>
+    </GivenRunCards>
   );
 }
 

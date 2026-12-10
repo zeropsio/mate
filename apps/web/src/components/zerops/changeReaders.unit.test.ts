@@ -192,6 +192,7 @@ it("MN341: A merged change's line in its turn says where it runs now, on Stage o
 it("MN249: A Merge or Drop in the transcript also settles the repair notice for that exact change, and draws no row of its own: the change's box says how it ended", () => {
   const visible = (timelineEntries: ReadonlyArray<TimelineEntry>) =>
     deriveMessagesTimelineRows({
+      runCards: {},
       timelineEntries,
       isWorking: false,
       activeTurnStartedAt: null,
@@ -301,6 +302,7 @@ it("MN183: Chat keeps each reader-visible Merge and Drop of a change it named on
     mateChangesByNumber([], "mate"),
   );
   const rows = deriveMessagesTimelineRows({
+    runCards: {},
     timelineEntries: deriveTimelineEntries([], [], [], [], [], placed),
     isWorking: false,
     activeTurnStartedAt: null,

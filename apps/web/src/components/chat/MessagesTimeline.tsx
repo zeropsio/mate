@@ -497,7 +497,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         cache: rowsCache,
         crewmate: inCrewmate,
         mate: mateName === undefined ? undefined : { name: mateName, projectId: mateProjectId },
-        ...(runCards === null ? {} : { runCards }),
+        runCards,
         limit,
         away: away ?? null,
         nowMs,
@@ -1080,7 +1080,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // attempt waiting to start keeps it there until the Mate begins.
   const standUpStopped = useMemo(
     () =>
-      crew !== null || runCards === null || queuedMessages.length > 0
+      crew !== null || queuedMessages.length > 0
         ? null
         : mateStandUpStopped(
             Object.values(runCards).flatMap((card) => card.runs),

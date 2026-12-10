@@ -84,6 +84,7 @@ it("CS17: An open request keeps its waiting helper in the tray below the answer 
   )?.helpers;
   expect(helpers).toMatchObject({ count: 1, helperId: "tests", waiting: 1, clock: null });
   const rows = deriveMessagesTimelineRows({
+    runCards: {},
     timelineEntries: [],
     activeTurnStartedAt: null,
     isWorking: false,
@@ -122,6 +123,7 @@ it("CS18: When helpers wait and fail together the tray names neither and opens t
 it("CS34: After a turn the conversation's tray stands only for helpers still at work, never for the Mate's own background jobs, which stand on the run that sent them; breaks: a running job is said twice, on its run's card and again in a tray under it", () => {
   const after = (afterWorkHasRows: boolean) =>
     deriveMessagesTimelineRows({
+      runCards: {},
       timelineEntries: [],
       activeTurnStartedAt: null,
       isWorking: false,

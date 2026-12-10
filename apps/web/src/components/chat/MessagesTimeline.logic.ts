@@ -420,8 +420,6 @@ export interface RunStatus {
   };
   /** Live, when the wait still open began: the clock stands still until the person answers. */
   readonly waitingSince: string | null;
-  /** The open wait is on its helpers, after its turn: never a wait on the person. */
-  readonly waitingOnHelpers?: true;
   /** It did something — a call, a helper, an operation: it "worked", never only "thought". */
   readonly worked: boolean;
   /** It made no call, and wrote to the person: its line says it wrote, never that it thought. */
@@ -1761,7 +1759,6 @@ function waitedOn(turn: ConversationTurn): {
   /** Of it, what it waited on the person alone: their answers and approvals. */
   personMs: number;
   waitingSince: string | null;
-  waitingOnHelpers?: true;
 } {
   let waitedMs = 0;
   let personMs = 0;
@@ -1783,10 +1780,7 @@ function waitedOn(turn: ConversationTurn): {
   }
   waitedMs += personMs;
   if (since === null) {
-    const waitingSince = turn.waiting ? (turn.stretches.at(-1)?.endedAt ?? null) : null;
-    return waitingSince === null
-      ? { waitedMs, personMs, waitingSince }
-      : { waitedMs, personMs, waitingSince, waitingOnHelpers: true };
+    return { waitedMs, personMs, waitingSince: null };
   }
   if (turn.live) return { waitedMs, personMs, waitingSince: since.createdAt };
   const end = turn.stretches.at(-1)?.endedAt ?? null;
@@ -3226,7 +3220,8 @@ export function deriveMessagesTimelineRows(input: {
   readonly limit?: MateLimit;
   /** The Mate is out of reach: a live card says so and its clock stands (`MateAway`). */
   readonly away?: MateAway | null;
-  readonly runCards?: Readonly<Record<string, EngineRunCard>>;
+  /** The engine's cards of the conversation's runs, by run; none while its record has not come. */
+  readonly runCards: Readonly<Record<string, EngineRunCard>>;
   timelineEntries: ReadonlyArray<TimelineEntry>;
   latestTurn?: TimelineLatestTurn | null;
   runningTurnId?: TurnId | null;
@@ -3335,25 +3330,13 @@ export function deriveMessagesTimelineRows(input: {
   const reading = batchReadingOf(entries, { byTiming: batchesByTiming(input.provider) });
   const structure = deriveConversationStructure({
     timelineEntries: entries,
-    ...(input.runCards === undefined ? {} : { runCards: input.runCards }),
+    runCards: input.runCards,
     latestTurn: input.latestTurn ?? null,
     runningTurnId: input.runningTurnId ?? null,
     isWorking: input.isWorking,
     activeTurnStartedAt: input.activeTurnStartedAt,
     provider: input.provider,
     ...(input.nowMs === undefined ? {} : { nowMs: input.nowMs }),
-    // The helpers a run launched work on with no turn running: it waits on
-    // them. The server's live tasks say which — a moment past their end
-    // (`LIVE_JOB_GRACE_MS`), so the turn a finish wakes finds the run still
-    // open; a server from before says only that some helper works.
-    ...(input.isWorking
-      ? {}
-      : {
-          helperWorks: (taskId: string) =>
-            input.liveJobs != null
-              ? input.liveJobs.ids.has(taskId)
-              : input.afterTurnWork === "working",
-        }),
   });
   const turnByKey = new Map(structure.turns.map((turn) => [turn.key, turn]));
   // Where another agent took the conversation over: a line between turns.
@@ -3369,7 +3352,7 @@ export function deriveMessagesTimelineRows(input: {
   const ownByTurn = builderPiecePlacement(structure.turns, input.builderPieces ?? []);
   const handedByTurn = handedPiecePlacement(structure.turns, input.handedPieces ?? []);
   const placement = conversationWorkPlacement(structure.turns, (turn) => {
-    const card = input.runCards?.[turn.turnId ?? ""];
+    const card = input.runCards[turn.turnId ?? ""];
     const effort = card === undefined ? turnActivity(turn) : engineCardEffort(card.runs);
     return effort.some(({ kind }) => kind === "edit");
   });
@@ -3854,7 +3837,7 @@ export function deriveMessagesTimelineRows(input: {
    */
   // Turns brought over from the Mate's first version stand under one line that says so.
   const importedTurn = (turn: ConversationTurn) =>
-    turn.turnId !== null && input.runCards?.[turn.turnId]?.runs[0]?.trigger.kind === "imported";
+    turn.turnId !== null && input.runCards[turn.turnId]?.runs[0]?.trigger.kind === "imported";
   let afterImported = false;
   const emitTurn = (turn: ConversationTurn) => {
     const imported = importedTurn(turn);
@@ -3893,7 +3876,7 @@ export function deriveMessagesTimelineRows(input: {
         id: `draftless-work:${turn.key}`,
         createdAt: turn.stretches.at(-1)?.endedAt ?? turn.stretches[0]?.startedAt ?? "",
         title: request.trim().split("\n")[0] ?? "",
-        running: turn.live || turn.waiting,
+        running: turn.live,
       });
     }
   };
@@ -4070,7 +4053,7 @@ export function deriveMessagesTimelineRows(input: {
     });
     const paging = input.cardPaging?.[turn.turnId ?? ""] ?? null;
     // An engine Mate's card: the runs it draws, as the engine records them.
-    const engineCard = input.runCards?.[turn.turnId ?? ""];
+    const engineCard = input.runCards[turn.turnId ?? ""];
     // Where a usage limit cut a run of the card and the card went on: its history says the wait,
     // at the seam, and its clock leaves it out (the owner's B5, 2026-10-12).
     let limitWaitMs = 0;
@@ -4098,9 +4081,7 @@ export function deriveMessagesTimelineRows(input: {
       !hasRecord &&
       answer !== null &&
       (engineCard?.liveCalls.length ?? batch.open.length) === 0;
-    // Its turns over, what it started goes on: the card stays open on it.
-    const waiting = turn.waiting && !drawAfterWork;
-    const working = (last.live && !answeredAlone) || waiting;
+    const working = last.live && !answeredAlone;
     // A run an engine Mate answered with words alone is a run all the same: its card says it
     // wrote, live and after a reload (Milo's stress run 5: wake 92's answer stood bare under the
     // answer before it; run 6: a person's "no tools" run lost its "Milo wrote" card).
@@ -4108,7 +4089,6 @@ export function deriveMessagesTimelineRows(input: {
     const carded =
       spokeOnly ||
       (turn.live && !answeredAlone) ||
-      waiting ||
       hasRecord ||
       pausedHere ||
       turn.interruption !== undefined ||
@@ -4131,29 +4111,27 @@ export function deriveMessagesTimelineRows(input: {
       cutByLimit &&
       hasRecord &&
       !turn.live &&
-      !waiting &&
       input.limit !== undefined &&
       input.limit.kind !== "none";
-    const outcome =
-      turn.live || waiting
-        ? null
-        : deriveOutcome({
-            turn,
-            landed: landedByTurnKey.get(turn.key) ?? [],
-            activity:
-              engineCard === undefined
-                ? remembered(
-                    cache?.activities,
-                    cache?.generation ?? 0,
-                    turn.key,
-                    () => [turn.live, ...runEntries],
-                    () => turnActivity(turn),
-                  )
-                : engineCardEffort(engineCard.runs),
-            later: turnsAfter(structure, turn.key),
-            cards: placement.cards.get(turn.key),
-            ...(unheld ? { unheld } : {}),
-          });
+    const outcome = turn.live
+      ? null
+      : deriveOutcome({
+          turn,
+          landed: landedByTurnKey.get(turn.key) ?? [],
+          activity:
+            engineCard === undefined
+              ? remembered(
+                  cache?.activities,
+                  cache?.generation ?? 0,
+                  turn.key,
+                  () => [turn.live, ...runEntries],
+                  () => turnActivity(turn),
+                )
+              : engineCardEffort(engineCard.runs),
+          later: turnsAfter(structure, turn.key),
+          cards: placement.cards.get(turn.key),
+          ...(unheld ? { unheld } : {}),
+        });
     // What the result draws under the line: an outcome of what its calls came
     // to alone is said on the line (`outcomeDraws`).
     // A card waiting on the limit is live for it too: its result stands once it settles.
@@ -4199,9 +4177,7 @@ export function deriveMessagesTimelineRows(input: {
     rows.push(...exchanges);
     const { personMs, ...waited } = waitedOn(turn);
     const engineWorked =
-      engineCard === undefined || turn.live || waiting
-        ? undefined
-        : engineWorkedMs(engineCard.runs, personMs);
+      engineCard === undefined || turn.live ? undefined : engineWorkedMs(engineCard.runs, personMs);
     // Words to the person, held or counted by its summary: a run with no call wrote.
     const wrote =
       (paging?.counts.answered ?? false) ||
@@ -4209,28 +4185,20 @@ export function deriveMessagesTimelineRows(input: {
       items.some((item) => item.kind === "note" && item.message.text.trim().length > 0);
     // How its engine recorded the end of the card's last run, where it has one.
     const endKind = engineCard?.runs.at(-1)?.end?.kind;
-    // Whether its Mate is at work on it: an engine conversation's card says (`EngineRunCard.atWork`);
-    // one off the engine, while its turn runs or what it
-    // started runs on, short of a wait on the person.
-    const atWork =
-      input.runCards !== undefined
-        ? engineCard?.atWork === true
-        : working &&
-          !(turn.live && waited.waitingSince !== null && waited.waitingOnHelpers !== true);
+    // Whether its Mate is at work on it: its engine card says (`EngineRunCard.atWork`).
+    const atWork = engineCard?.atWork === true;
     const status: RunStatus = {
-      // A run that waits on what it started, or for the limit to reset, is not over.
-      live: turn.live || waiting || waitsOnLimit,
+      // A run that waits for the limit to reset is not over.
+      live: turn.live || waitsOnLimit,
       ...(atWork ? { atWork: true as const } : {}),
-      face: waiting
-        ? "working"
-        : pausedHere
-          ? input.limit?.kind === "limited"
-            ? "paused"
-            : "idle"
-          : stretchFace({ stretch: last, turn, pausedHere: false }),
+      face: pausedHere
+        ? input.limit?.kind === "limited"
+          ? "paused"
+          : "idle"
+        : stretchFace({ stretch: last, turn, pausedHere: false }),
       startedAt: first.startedAt,
-      endedAt: waiting || waitsOnLimit ? null : last.endedAt,
-      ...(turn.brokeOff === null || waiting ? {} : { brokeOff: turn.brokeOff }),
+      endedAt: waitsOnLimit ? null : last.endedAt,
+      ...(turn.brokeOff === null ? {} : { brokeOff: turn.brokeOff }),
       ...(cutByLimit || (endKind !== undefined && endKind !== "completed")
         ? { unfinished: true as const }
         : {}),
@@ -4251,11 +4219,11 @@ export function deriveMessagesTimelineRows(input: {
       // Out of reach, the run's records stop where the Mate was last heard: the card holds there,
       // its clock standing, and says what the notice says (Milo's stress run 6: "Thinking", 0:06 →
       // 0:36, through a planned restart).
-      ...((turn.live || waiting) && input.away != null
+      ...(turn.live && input.away != null
         ? { waitingSince: waited.waitingSince ?? input.away.since, away: input.away.words }
         : {}),
       ...(engineWorked === undefined ? {} : { workedMs: engineWorked }),
-      ...(engineCard !== undefined && (turn.live || waiting)
+      ...(engineCard !== undefined && turn.live
         ? { ran: { ...engineRanSoFar(engineCard.runs), personMs } }
         : {}),
       // A question it asked is work too: a run that only asked read "thought". A card not held
@@ -4321,10 +4289,7 @@ export function deriveMessagesTimelineRows(input: {
         // Not started yet, it says what it does first: never "Thinking" (Milo's stress run sat
         // 22 s "Thinking" while its engine held the run for a snapshot). Sent and not taken up yet,
         // it says the engine's first step already, so its words only ever go forward.
-        const starting =
-          input.runCards !== undefined && engineCard === undefined
-            ? "workspace"
-            : engineStartOf(engineCard);
+        const starting = engineCard === undefined ? "workspace" : engineStartOf(engineCard);
         const now =
           status.away !== undefined
             ? { kind: "away" as const, words: status.away }
@@ -4334,16 +4299,11 @@ export function deriveMessagesTimelineRows(input: {
                   key:
                     items.findLast((item) => chatItemHasLine(item, input.liveLines))?.key ?? null,
                 }
-              : waiting
-                ? {
-                    kind: "after" as const,
-                    ...(engineCard?.waitsOn === undefined ? {} : { on: engineCard.waitsOn }),
-                  }
-                : working
-                  ? starting === null
-                    ? liveActivity(last, turn.writing, tracked, batch, engineCard?.liveCalls)
-                    : { kind: "starting" as const, on: starting }
-                  : null;
+              : working
+                ? starting === null
+                  ? liveActivity(last, turn.writing, tracked, batch, engineCard?.liveCalls)
+                  : { kind: "starting" as const, on: starting }
+                : null;
         const source = {
           kind: "record" as const,
           id: `record:${first.key}`,
@@ -4351,7 +4311,7 @@ export function deriveMessagesTimelineRows(input: {
           ...(runWoke === null ? {} : { woke: runWoke }),
           turnKey: turn.key,
           turnId: turn.turnId,
-          live: turn.live || waiting || waitsOnLimit,
+          live: turn.live || waitsOnLimit,
           items,
           now,
           answering: answer !== null,
@@ -4420,7 +4380,6 @@ export function deriveMessagesTimelineRows(input: {
           turnKey: turn.key,
           cardKey: first.key,
           incidents: standingIncidents(wholeRun),
-          ...(waiting ? { waiting: true } : {}),
         });
       }
       // Settled with no words, what runs alongside becomes the run's result, where it was — its
@@ -4436,7 +4395,7 @@ export function deriveMessagesTimelineRows(input: {
       // What it sent to the background, on its own card: one line, the jobs
       // as they stand now — reported since. While they run, the card waits
       // on them, and what runs alongside says them.
-      if (!turn.live && !waiting && !waitsOnLimit) {
+      if (!turn.live && !waitsOnLimit) {
         const jobs = turn.stretches.flatMap((stretch) =>
           stretch.entries.flatMap((candidate) => {
             if (candidate.kind !== "work") return [];
@@ -4775,9 +4734,7 @@ export function deriveMessagesTimelineRows(input: {
   const cardSaysStopped =
     lastTurn !== undefined &&
     (lastTurn.brokeOff !== null ||
-      (lastTurn.interrupted &&
-        !lastTurn.byMessage &&
-        lastTurn.interruption?.continuation !== "manual"));
+      (lastTurn.interrupted && lastTurn.interruption?.continuation !== "manual"));
   // A failure the last card already says under its line is said once, there.
   const cardSaysFailure =
     input.endNotice != null &&
