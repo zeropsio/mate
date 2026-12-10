@@ -3,7 +3,8 @@
  * each Stage's and the Production's doors as `placePage` answers them, open where it says so, then
  * Dev's: each Mate's Drafts, its changes' previews and its main's previews as its runs report
  * names them (HQ's `runs`), each said open by the one rule (`isOpen`) where it is listed. A preview
- * of a Mate that wakes previews stands by its run, and stays listed asleep (`isListed`).
+ * of a Mate that wakes previews stands by its run, and stays listed asleep (`isListed`); so does a
+ * Draft whose dev copy's pool sleeps, of a Mate that wakes dev copies, at the address it last served.
  *
  * @module data/projections/place/appAddresses
  */
@@ -155,6 +156,8 @@ type AddressSite = {
       readonly kind: "draft";
       readonly change: number;
       readonly version: Extract<AddressVersion, { role: "draft" }>;
+      /** Its dev run asleep or waking, where its Mate wakes dev copies: then it says how it stands. */
+      readonly run?: Extract<HqRun["state"], "asleep" | "waking">;
     }
   | {
       readonly kind: "preview";
@@ -181,6 +184,8 @@ export interface MateAddressFacts {
   readonly repositories?: ReadonlyArray<RepoListEntry> | undefined;
   /** Its overview says it wakes previews (`mateWakesPreviews`): an asleep one is still listed. */
   readonly wakesPreviews?: boolean;
+  /** Its overview says it wakes dev copies (`mateWakesDevCopies`): an asleep Draft is still listed. */
+  readonly wakesDevCopies?: boolean;
 }
 
 export type MateAddressSite = { readonly key: string } & (
@@ -211,6 +216,16 @@ export function mateAddressSites(mate: MateAddressFacts) {
   const { projectId, yourApp } = mate;
   const drafts = (yourApp?.history ?? []).filter((change) => isMateDraft(change, projectId));
   const leasesByAlias = new Map(mate.leases?.map((lease) => [lease.alias, lease]));
+  // A copy's dev run, by its lease alias or dev service (zcp's runs `host`), while its pool sleeps.
+  const asleepCopies = new Map(
+    mate.wakesDevCopies === true
+      ? (yourApp?.runs ?? []).flatMap((run) =>
+          run.slot === "dev" && (run.state === "asleep" || run.state === "waking")
+            ? [[run.host, { state: run.state, address: run.address }] as const]
+            : [],
+        )
+      : [],
+  );
   const sites = new Map<string, MateAddressSite>();
   const add = (
     site: MateAddressSite,
@@ -231,7 +246,8 @@ export function mateAddressSites(mate: MateAddressFacts) {
       const poolServers =
         part.pooled && lease !== undefined ? poolWorkspaceServers(lease).servers : undefined;
       const reported = poolServers?.filter(({ status }) => !knownNotServing(status));
-      const draftUrl = url ?? reported?.[0]?.url;
+      const asleep = asleepCopies.get(service);
+      const draftUrl = url ?? reported?.[0]?.url ?? asleep?.address;
       const draft =
         draftUrl === undefined
           ? undefined
@@ -259,6 +275,7 @@ export function mateAddressSites(mate: MateAddressFacts) {
             number: draft.number,
           },
           unsaved: unsaved !== undefined && (unsaved.fileCount > 0 || unsaved.unpushedCommits > 0),
+          ...(asleep === undefined ? {} : { run: asleep.state }),
         },
         reported?.filter((server) => server.url !== draftUrl) ?? otherAddresses,
       );
@@ -418,7 +435,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
     if (host === undefined || byHost.has(host)) return;
     const { place } = address;
     const stands = standsAt(host);
-    if (place === "draft" && !stands.open) return;
+    if (place === "draft" && !isListed(stands)) return;
     const line = answerLine(version, stands, versionLine(version, input.formatMoment));
     const serviceType =
       projectId === undefined
@@ -467,7 +484,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
             projectId,
             standsAt: (host) => {
               const run =
-                site.kind === "preview" && site.run !== undefined
+                site.kind !== "main" && site.run !== undefined
                   ? previewRunStands(site.run)
                   : undefined;
               const answers =

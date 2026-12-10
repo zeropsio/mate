@@ -91,7 +91,7 @@ function rows(
   return { services, preview: preview?.kind === "preview" ? preview : undefined };
 }
 
-// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | const draftUrl = url ?? reported?.[0]?.url; → const draftUrl = mate.routes === undefined ? undefined : (url ?? reported?.[0]?.url);
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | const draftUrl = url ?? reported?.[0]?.url ?? asleep?.address; → const draftUrl = mate.routes === undefined ? undefined : (url ?? reported?.[0]?.url ?? asleep?.address);
 it("MN279: The project's addresses show a running address matched to an open Draft while the platform routes are still being read", () => {
   const { change } = L.version;
   const pendingRoutes = rows({ change }, { routes: undefined });

@@ -65,6 +65,7 @@ import {
   hqMateLinkRefusal,
   hqMatePresence,
   hqMates,
+  mateWakesDevCopies,
   mateWakesPreviews,
   type HqMatesRead,
 } from "./projections/hqMates.ts";
@@ -757,6 +758,7 @@ export const hqMateRefusalAtom = projectReader(hqMateRefusal, mateKey, null);
 export const hqMateAnsweredAtom = projectReader(hqMateAnswered, mateKey, false);
 export const hqMatePresenceAtom = projectReader(hqMatePresence, mateKey, null);
 export const mateWakesPreviewsAtom = projectReader(mateWakesPreviews, mateKey, false);
+export const mateWakesDevCopiesAtom = projectReader(mateWakesDevCopies, mateKey, false);
 export const hqMateLinkAtom = projectReader(hqMateLink, mateKey, null);
 export const hqMateLinkRefusalAtom = projectReader(hqMateLinkRefusal, mateKey, null);
 export const mateHealthAtom = projectReader(mateHealth, mateKey, {

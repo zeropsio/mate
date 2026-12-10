@@ -1314,9 +1314,10 @@ export interface HqApi {
     request: ChangePressRequest<ChangeVersionPin>,
   ) => Promise<CommittedAnswer<RebuildChangeReceipt>>;
   /**
-   * Wakes a change's asleep previews (`POST …/changes/:n/wake`), allowed to every reader of
-   * the change; HQ answers `202` once it delivered the wake to the change's Mate. Whether they woke
-   * is the Mate's runs value to say (`waking`, then `running`), never this answer.
+   * Wakes a change's asleep previews, or its Draft's asleep dev copies where its `open` is the dev
+   * copy (`POST …/changes/:n/wake`), allowed to every reader of the change; HQ answers `202` once
+   * it delivered the wake to the change's Mate. Whether they woke is the Mate's runs value to say
+   * (`waking`, then `running`), never this answer.
    */
   readonly wakePreviews: (link: ChangeLink) => Promise<void>;
   readonly mergeReviewedChange: (

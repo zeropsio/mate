@@ -9,8 +9,9 @@ export type AddressKind = AddressPlace | "crew";
 export type Answers = "serves" | "unknown" | "empty" | "stopped";
 
 /**
- * A preview of a Mate that wakes previews, by its run: stopped after an hour unused (`asleep`), or
- * started again on a press (`waking`). zcp's runs own it (`previewRunStands`).
+ * A preview of a Mate that wakes previews, or a Draft's dev copy of a Mate that wakes dev copies,
+ * by its run: stopped after an hour unused (`asleep`), or started again on a press (`waking`).
+ * zcp's runs own it (`previewRunStands`).
  */
 export type PreviewSleep = "asleep" | "waking";
 
@@ -44,8 +45,8 @@ export interface AppAddress {
    */
   readonly open: boolean;
   /**
-   * A preview its Mate wakes, asleep or waking: listed though not open (`isListed`), and opening
-   * it wakes it. Absent on every other address.
+   * A preview or a Draft its Mate wakes, asleep or waking: listed though not open (`isListed`),
+   * and opening it wakes it. Absent on every other address.
    */
   readonly sleep?: PreviewSleep;
   readonly tab: string;
@@ -53,7 +54,7 @@ export interface AppAddress {
   readonly versionKey: string | undefined;
 }
 
-/** Whether a surface lists an address: open, or a preview its Mate wakes when it is opened. */
+/** Whether a surface lists an address: open, or a preview or Draft its Mate wakes when opened. */
 export const isListed = (address: Pick<AppAddress, "open" | "sleep">): boolean =>
   address.open || address.sleep !== undefined;
 

@@ -123,7 +123,10 @@ declare module "../model.ts" {
     readonly "ask-mate": ChangePressTarget & ChangeVersionPin;
     readonly "send-back-draft": ChangePressTarget & SendBackNote;
     readonly "close-reviewed-change": ChangePressTarget & CloseChangePin;
-    /** A person opened a change's asleep previews: HQ delivers the wake to its Mate. */
+    /**
+     * A person opened a change's asleep previews, or its Draft's asleep dev copy: HQ delivers the
+     * wake to its Mate, which wakes what the change's `open` is.
+     */
     readonly "wake-previews": ChangePressTarget;
   }
   interface OperationResults {

@@ -181,6 +181,19 @@ export const mateWakesPreviews: Projection<MateProjectKey, boolean> = {
   equals: sameValue,
 };
 
+/**
+ * Facts: `hqMate`'s overview identity. Question: does this Mate also wake a Draft's asleep dev copy
+ * when a person opens it (`MATE_PREVIEWS_PROTOCOL.pools`)? Demand: the address lists, which list an
+ * asleep Draft only of such a Mate.
+ */
+export const mateWakesDevCopies: Projection<MateProjectKey, boolean> = {
+  name: "mateWakesDevCopies",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, key) =>
+    (overviewOf(read, key)?.identity?.previews?.protocol ?? 0) >= MATE_PREVIEWS_PROTOCOL.pools,
+  equals: sameValue,
+};
+
 /** Field readers retain access/freshness dependencies without publishing unrelated overview sections. */
 export const hqMatePresence: Projection<MateProjectKey, MateLiveView["presence"] | null> = {
   name: "hqMatePresence",

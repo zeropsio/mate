@@ -1,7 +1,7 @@
 import { changeOfZcpAnswer, type ChangeLink, type HqChange } from "@t3tools/shared/hqChanges";
 
 import { addressAt } from "./addressFirst.ts";
-import type { AppAddress } from "./placeAddresses.ts";
+import { isListed, type AppAddress } from "./placeAddresses.ts";
 import { readRecord, readStringArray, readZeropsCardSource } from "./cards/decode.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
@@ -138,7 +138,7 @@ export interface DraftAddressVersion {
  * What a review opens: the Draft copy that serves the work it shows; an accepted version's Preview
  * only while that Preview serves exactly this version of this change (a Preview is its Mate's and
  * holds whatever its latest Accept put there); and once the work is live the Production's first
- * open address.
+ * open address. A Draft or Preview its Mate wakes is opened asleep too, where opening wakes it.
  */
 export function reviewAddresses(
   addresses: ReadonlyArray<AppAddress>,
@@ -147,7 +147,7 @@ export function reviewAddresses(
 ) {
   const matching = addresses.filter(
     (address) =>
-      address.open &&
+      isListed(address) &&
       address.mate?.projectId === change.mateProjectId &&
       address.change?.number === change.number,
   );

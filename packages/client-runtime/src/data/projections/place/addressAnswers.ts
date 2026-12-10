@@ -105,9 +105,10 @@ export function isOpen({
 }
 
 /**
- * How a preview of a Mate that wakes previews stands, by its run (zcp's runs own preview state):
- * asleep or waking it is stopped and named so; running it serves. Any other state leaves it to the
- * platform's word (`serviceAnswers`), as a preview of a Mate that cannot wake is.
+ * How a preview of a Mate that wakes previews, or a Draft's asleep dev copy of a Mate that wakes
+ * dev copies, stands by its run (zcp's runs own their state): asleep or waking it is stopped and
+ * named so; running it serves. Any other state leaves it to the platform's word (`serviceAnswers`),
+ * as a preview of a Mate that cannot wake is.
  */
 export function previewRunStands(
   state: HqRun["state"],

@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import type { ZeropsMateCopies } from "@t3tools/contracts";
-import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
 
 import {
   classicDevRead,
@@ -264,7 +264,7 @@ it("ZV470: A Draft route to a running classic dev port is offered even without t
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (place === "draft" && !stands.open) return; → if (place === "draft" && stands.answers === "empty") return;
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (place === "draft" && !isListed(stands)) return; → if (place === "draft" && stands.answers === "empty") return;
 it("ZV471: A held Draft's published address stays out of the list until its dev server serves.", () => {
   const { value: lease } = draft10Read;
   const { repo } = sitesDraftLiterals;
@@ -312,6 +312,69 @@ it("ZV471: A held Draft's published address stays out of the list until its dev 
       changes: [change],
     }),
   ).toMatchObject({ kind: "unavailable" });
+});
+
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | const draftUrl = url ?? reported?.[0]?.url ?? asleep?.address; → const draftUrl = url ?? reported?.[0]?.url;
+it("ZV+1: A Draft whose dev copy's pool sleeps, of a Mate that wakes dev copies, stays listed asleep or waking by its dev run at the address it last served, not open, and is what its review opens; a Mate that cannot wake dev copies lists no asleep Draft; breaks: a person cannot open an asleep Draft to wake it, or opens its address before it runs and meets an error page", () => {
+  const { value: held } = draft10Read;
+  const { repo } = sitesDraftLiterals;
+  const change = {
+    ...sitesDraftLiterals.change,
+    ...standingLiterals.ready,
+    number: 10,
+    branch: held.branch,
+  };
+  const url = held.devServers![0]!.url!;
+  // A slept pool's copy is parked: it publishes no address of its own.
+  const lease = { ...held, state: "parked" as const, acquiredAt: change.openedAt, repo: repo.url };
+  const input = copiesInput({ devServices: [], leases: [lease] }, change.mateProjectId);
+  const listed = (state: HqRun["state"], wakesDevCopies: boolean) => {
+    const run: HqRun = {
+      slot: "dev",
+      repo: repo.name,
+      part: "web",
+      host: lease.alias,
+      branch: change.branch,
+      commit: null,
+      address: url,
+      state,
+    };
+    const mates = input.mates.map((mate) => ({
+      ...mate,
+      sites: mateAddressSites({
+        ...mate,
+        routes: [],
+        hostnames: [lease.pool],
+        controlPlane: undefined,
+        pools: [lease.pool],
+        leases: [lease],
+        poolPairs: undefined,
+        repositories: [repo],
+        yourApp: { history: [change], runs: [run], changes: undefined },
+        wakesDevCopies,
+      }).sites,
+    }));
+    const addresses = appAddresses({ ...input, mates });
+    return {
+      addresses: addresses.map(({ url, place, open, sleep }) => ({ url, place, open, sleep })),
+      opens: reviewAddresses(addresses, change, { draft: true }).draft?.url,
+    };
+  };
+  expect({
+    asleep: listed("asleep", true),
+    waking: listed("waking", true),
+    cannotWake: listed("asleep", false),
+  }).toStrictEqual({
+    asleep: {
+      addresses: [{ url, place: "draft", open: false, sleep: "asleep" }],
+      opens: url,
+    },
+    waking: {
+      addresses: [{ url, place: "draft", open: false, sleep: "waking" }],
+      opens: url,
+    },
+    cannotWake: { addresses: [], opens: undefined },
+  });
 });
 
 function firstPreview(runtime: Runtime | undefined, version: AddressVersion) {
