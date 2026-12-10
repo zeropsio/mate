@@ -1130,11 +1130,6 @@ function run(root: string, args: ReadonlyArray<string>): number {
       decodeRawReads(ledger),
     ),
   );
-  if (
-    (!NodeFS.existsSync(ledgerPath) || ledger !== current) &&
-    process.env.GITHUB_ACTIONS !== "true"
-  )
-    NodeFS.writeFileSync(ledgerPath, current);
   if (problems.length) {
     console.error(problems.join("\n"));
     return 1;

@@ -14,11 +14,11 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   its id, removes the id from `SENTENCES.md` and deletes the case; it is never skipped or retried.
 - The gate (`scripts/gate-changed.ts`) and CI's required jobs run the same stage table. T1, the
   sentence check, guard ledgers, the data-path ledger and the repository guards cover every diff.
-  A builder gate can reuse T1 and unit witness replay from a completed receipt in the same
-  worktree when their inputs and toolchain match. The landing runs its own T1 and witness replay. Other stages run when
-  the diff touches their inputs: these include workflow schema, lockfile policy, release smoke,
-  typecheck, the runtime cycle ratchet, the engine state shapes, the web build with kit render,
-  and the server pack. A part built to land with others as one whole runs `--item`: the sentence
+  The gate keeps no receipt and reuses no stage's verdict; the tools keep their own incremental
+  caches (tsgo, the lint cache, Go's build cache). Every stage runs for any diff except the web
+  build, the server pack, release smoke, the lockfile policy and the resource monitor's checks,
+  which run when the diff touches what they read. The runtime cycle ratchet and kit render run in
+  CI only. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set. A part built to land with others as one whole runs `--item`: the sentence
   check, its touched files, the owner map, typecheck of its packages and T1's cases of the units its
   diff reaches (`t1.ts units`); the whole's landing runs the rest and T1 whole. Before a board
   builder's gate, the runner runs `--fix` and commits what it wrote: lane-local ids for sentences a

@@ -1,37 +1,14 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off globalJsonInEffect:off -- host gate runner.
-import { OWNER_MAP } from "@t3tools/oxlint-plugin-t3code/ownerMap";
-import { HostProcessArchitecture, HostProcessPlatform } from "@t3tools/shared/hostProcess";
 import { Jsonc } from "effect/encoding";
 import { getOrThrow } from "effect/Result";
 import * as NodeChildProcess from "node:child_process";
-import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
-import {
-  failureEnrollmentSnapshots,
-  guardScopePaths,
-  ownerMapBaseline,
-  runtimeCycleExcludes,
-  runtimeCycleSourceRoots,
-  sourceAliases,
-  stateShapeOwners,
-  witnessOwners,
-} from "./gate-input-scopes.ts";
 import { fileReadInputs, hasFileReads } from "./gate-file-inputs.ts";
 import { staleDependencies } from "./gate-installed-dependencies.ts";
-import {
-  canReuseStage,
-  checkoutIndex,
-  documentation,
-  stageKey,
-  stageInputHash,
-  testStageInputs,
-  toolchainIdentity,
-  worktreeTestStages,
-} from "./gate/stage-reuse.ts";
 import type { TimeoutRisk } from "./gate-timing-reporter.ts";
 import {
   caseCount,
@@ -42,7 +19,6 @@ import {
   stageSummary,
   type StageRun,
 } from "./gate-log.ts";
-import { kitRenderArguments } from "./kit-render.ts";
 import { readUnits, unnumberBranch } from "./check-sentences.ts";
 import { unitReplaySelection } from "./t1.ts";
 import { parseSync, Visitor } from "oxc-parser";
@@ -65,6 +41,7 @@ const rootManifests = [
   "pnpm-workspace.yaml",
   "tsconfig.base.json",
 ];
+const documentation = (path: string) => /^(?:docs|\.plans)\//u.test(path) || /\.md$/iu.test(path);
 const testFile = (path: string) => /\.(?:test|spec)\.[^/]*$/u.test(path);
 
 function sourceShape(path: string, text: string): string | undefined {
@@ -723,32 +700,15 @@ const readGit = async (root: string, args: ReadonlyArray<string>) =>
   (await execFile("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }))
     .stdout;
 
-/** Everything a receipt reads from Git about the lane, read concurrently once per evaluation. */
+/** The lane's changed paths and the worktree's inventory, read concurrently once per run. */
 async function laneSnapshot(root: string, comparison: string) {
-  const [changes, index, dirty, head, committedPaths, surfaceLedger] = await Promise.all([
+  const [changes, tracked] = await Promise.all([
     Promise.all(laneReads(comparison).map((args) => readGit(root, args))),
-    readGit(root, ["ls-files", "--stage", "-v", "-z"]),
-    readGit(root, ["diff", "--name-only", "--no-renames", "-z"]),
-    readGit(root, ["rev-parse", "--verify", "HEAD^{commit}"]),
-    readGit(root, ["diff", "--name-only", "-z", comparison, "HEAD"]),
-    readGit(root, [
-      "ls-tree",
-      "-z",
-      "HEAD",
-      "--",
-      "oxlint-plugin-t3code/exceptions/surface-in-flow.json",
-    ]),
+    readGit(root, ["ls-files", "-z"]),
   ]);
-  const { tracked, cleanBlobs } = checkoutIndex(index, dirty);
   return {
-    headSha: head.trim(),
     paths: lanePaths(changes),
-    // R26 reads the committed diff and ledger even when the working tree has the same contents.
-    guardGitInputs: [committedPaths, surfaceLedger],
-    inventory: [...tracked, ...(changes[1]?.split("\0") ?? [])].filter(
-      (path) => path && !path.startsWith(".gate-receipt.json"),
-    ),
-    cleanBlobs,
+    inventory: [...tracked.split("\0"), ...(changes[1]?.split("\0") ?? [])].filter(Boolean),
   };
 }
 
@@ -819,23 +779,6 @@ export interface GateStage {
   readonly env?: Readonly<Record<string, string>>;
 }
 
-interface GateReceipt {
-  readonly version: 1;
-  readonly context: "gate";
-  readonly paths: ReadonlyArray<string>;
-  readonly headSha: string;
-  readonly baseSha: string;
-  readonly stageHashes?: Readonly<Record<string, string>>;
-  readonly diffHash: string;
-  readonly selectionHash: string;
-  readonly selectedStages: GateStage[];
-  readonly selectionMs: number;
-  results: { name: string; status: number; durationMs: number }[];
-  durationMs: number;
-  completed: boolean;
-  atRisk: TimeoutRisk[];
-}
-
 const baseTreeArgs = (comparison: string) => ["ls-tree", "-r", "-t", "-z", comparison];
 
 // Every blob and tree entry of the comparison commit by path; the commit is immutable, so one read
@@ -849,302 +792,6 @@ function baseEntries(listing: string): ReadonlyMap<string, string> {
   );
 }
 
-const baseIdentity = (base: ReadonlyMap<string, string>, paths: ReadonlyArray<string>) =>
-  JSON.stringify(paths.flatMap((path) => base.get(path) ?? []));
-
-// Hash before/after file identities, independent of whether additions are untracked, staged or committed.
-// Only the lane's changed paths participate, so unchanged stages can be reused after a rebase.
-function diffHash(
-  root: string,
-  base: ReadonlyMap<string, string>,
-  paths: ReadonlyArray<string>,
-): string {
-  const hash = NodeCrypto.createHash("sha256");
-  hash.update(baseIdentity(base, paths));
-  for (const path of paths) {
-    const absolute = NodePath.join(root, path);
-    const stat = NodeFS.lstatSync(absolute, { throwIfNoEntry: false });
-    if (!stat) {
-      hash.update(JSON.stringify([path, "deleted"]));
-      continue;
-    }
-    const bytes = stat.isSymbolicLink()
-      ? Buffer.from(NodeFS.readlinkSync(absolute))
-      : NodeFS.readFileSync(absolute);
-    hash.update(
-      JSON.stringify([
-        path,
-        stat.isSymbolicLink() ? "symlink" : "file",
-        Boolean(stat.mode & 0o111),
-        bytes.length,
-      ]),
-    );
-    hash.update(bytes);
-  }
-  return hash.digest("hex");
-}
-
-/**
- * The gate's own selection inputs: the selector, its scopes and the configuration every stage's
- * choice and command read. A workspace package added or removed changes `pnpm-lock.yaml`, so the
- * list read from one tree names every change to it.
- */
-function selectionInputs(root: string): string[] {
-  return [
-    gateDefinition,
-    "scripts/gate-input-scopes.ts",
-    "scripts/gate-file-inputs.ts",
-    "scripts/gate/stage-reuse.ts",
-    "scripts/gate-timing-reporter.ts",
-    "scripts/gate-log.ts",
-    "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
-    "tsconfig.base.json",
-    ".oxlintrc.json",
-    ...[".", ...workspacePackages(root).map((pkg) => pkg.directory)].flatMap((directory) =>
-      ["package.json", "vite.config.ts", "tsconfig.json"].map((file) =>
-        NodePath.posix.join(directory, file),
-      ),
-    ),
-  ];
-}
-
-// A rebase can update the selector or its configuration without changing the lane patch.
-function selectionHash(root: string): string {
-  const hash = NodeCrypto.createHash("sha256");
-  hash.update(process.version);
-  for (const path of selectionInputs(root)) {
-    const absolute = NodePath.join(root, path);
-    hash.update(
-      JSON.stringify([
-        path,
-        NodeFS.existsSync(absolute) ? NodeFS.readFileSync(absolute, "utf8") : null,
-      ]),
-    );
-  }
-  return hash.digest("hex");
-}
-
-/**
- * Never a stage input wherever it sits under a scanned root: dependencies, Git's store and the
- * output of builds and test runs, which the stages themselves write (the server bundle builds
- * `apps/web/dist`), so hashing it would fail a run on its own output.
- */
-const nonInputDirectories = new Set([
-  "node_modules",
-  ".git",
-  ".tanstack",
-  "dist",
-  "build",
-  "coverage",
-]);
-
-// The scanners walk the filesystem, including ignored source files that Git's inventory omits.
-function scanned(root: string, roots: ReadonlyArray<string>): string[] {
-  const files: string[] = [];
-  const visit = (directory: string) => {
-    const absolute = NodePath.join(root, directory);
-    if (!NodeFS.existsSync(absolute)) return;
-    for (const entry of NodeFS.readdirSync(absolute, { withFileTypes: true })) {
-      const path = NodePath.posix.join(directory, entry.name);
-      if (entry.isDirectory() && !nonInputDirectories.has(entry.name)) visit(path);
-      else if (
-        entry.isSymbolicLink() ||
-        /\.(?:[cm]?[jt]sx?|css)$/u.test(entry.name) ||
-        /^(?:components\.json|package\.json|[jt]sconfig(?:\.[^/]*)?\.json|\.gitignore|\.ignore|\.oxlintignore|\.oxlintrc\.jsonc?)$/u.test(
-          entry.name,
-        )
-      )
-        files.push(path);
-    }
-  };
-  roots.forEach(visit);
-  return files;
-}
-
-/**
- * The files a stage reads: `files` by their content, `baseline` by their entry in the comparison
- * tree (a directory there stands for everything under it). An input-scoped stage reads its input
- * set; a typecheck reads its package and every workspace package it depends on; the guard ledgers
- * read their scopes, the lint plugin and the ignore and config files; every stage without an input
- * set but `check touched files` reads its files' import closure too. `universe` is every path the
- * caller names, deleted ones included where it lists them. The stage fingerprints (`stageHashes`)
- * and the selection against a commit this landing gated (`--passed`) read this one definition.
- */
-function stageReads(
-  root: string,
-  stage: GateStage,
-  {
-    universe,
-    paths,
-    graph,
-    inputSets,
-  }: {
-    readonly universe: ReadonlyArray<string>;
-    /** The lane's changed paths: the witness replay reads the changed tests. */
-    readonly paths: ReadonlyArray<string>;
-    readonly graph: ReturnType<typeof buildGateGraph>;
-    readonly inputSets: StageInputSets;
-  },
-): { readonly files: ReadonlyArray<string>; readonly baseline: ReadonlyArray<string> } {
-  let files = stage.args
-    .filter((arg) => /\.[cm]?[jt]sx?$|\.md$/u.test(arg) && !arg.startsWith("--"))
-    .map((arg) => NodePath.posix.join(stage.cwd ?? ".", arg));
-  if (stage.command === "vp" && stage.args[0] === "test") {
-    const explicitConfig = stage.args.indexOf("--config");
-    files.push(
-      NodePath.posix.join(
-        stage.cwd ?? ".",
-        explicitConfig >= 0 ? stage.args[explicitConfig + 1]! : "vite.config.ts",
-      ),
-    );
-  }
-  let baseline: string[] = [];
-  const inputSet = inputSets.get(stage.name);
-  if (inputSet) {
-    files = [...inputSet];
-    if (stage.name === runtimeCycleStage)
-      baseline = ["scripts/runtime-cycles.json", "scripts/check-runtime-cycles.ts"];
-    if (stage.name === stateShapeStage)
-      baseline = [stateShapeLedger, "scripts/check-state-shapes.ts"];
-  } else if (stage.name === "check touched files") {
-    files.push(...universe.filter((path) => path.startsWith("oxlint-plugin-t3code/")));
-  } else if (stage.name.startsWith("typecheck ")) {
-    const owners = new Set(
-      graph.workspace.filter((pkg) => pkg.directory === stage.cwd).map((pkg) => pkg.name),
-    );
-    for (const name of owners)
-      graph.workspace
-        .find((pkg) => pkg.name === name)
-        ?.dependencies?.forEach((dependency) => owners.add(dependency));
-    const directories = graph.workspace
-      .filter((pkg) => owners.has(pkg.name))
-      .map((pkg) => pkg.directory);
-    files.push(
-      ...universe.filter((path) =>
-        directories.some((directory) => path.startsWith(`${directory}/`)),
-      ),
-    );
-  } else if (stage.name === "guard ledgers") {
-    files.push(
-      "vite.config.ts",
-      ...scanned(root, ["apps/web", ...guardScopePaths]),
-      ...universe.filter(
-        (path) =>
-          guardScopePaths.some((directory) => path.startsWith(`${directory}/`)) ||
-          path.startsWith("oxlint-plugin-t3code/") ||
-          /(?:^|\/)(?:\.gitignore|\.ignore|\.oxlintignore|\.oxlintrc\.jsonc?|components\.json|[jt]sconfig(?:\.[^/]*)?\.json)$/u.test(
-            path,
-          ),
-      ),
-    );
-    baseline = [
-      "oxlint-plugin-t3code/exceptions",
-      ...Object.values(failureEnrollmentSnapshots),
-      "oxlint-plugin-t3code/rules/no-failure-to-empty.ts",
-    ];
-  } else if (stage.name === "witness replay") {
-    // Which witnesses are new depends on the base tests; replays read owners and configs too.
-    const present = new Set(universe);
-    const replayed = paths.filter((path) => /\.test\.tsx?$/u.test(path));
-    files.push(...replayed);
-    for (const [test, owners] of witnessOwners(root))
-      if (replayed.includes(test)) files.push(...[...owners].filter((owner) => present.has(owner)));
-    for (const placement of testStages(replayed, graph.workspace)) {
-      const config = placement.args.indexOf("--config");
-      files.push(
-        NodePath.posix.join(
-          placement.cwd ?? ".",
-          config >= 0 ? placement.args[config + 1]! : "vite.config.ts",
-        ),
-      );
-    }
-    baseline = replayed;
-  }
-  // An input set is already whole; every other stage reads its files' import closure too.
-  if (!inputSet && stage.name !== "check touched files")
-    files = graph.files.inputFiles(files, universe);
-  return { files, baseline };
-}
-
-/**
- * The command a stage's fingerprint names: the comparison base as `<comparison>`, and no path a
- * single run makes for itself (lockfile policy's pnpm cache under its pid), so a verdict on the same
- * inputs is the same key in every gate.
- */
-export function stageCommand(stage: GateStage, comparison: string): GateStage {
-  const { PNPM_CONFIG_CACHE_DIR: _perRun, ...env } = stage.env ?? {};
-  return {
-    ...stage,
-    args: stage.args.map((arg) => (arg === comparison ? "<comparison>" : arg)),
-    ...(stage.env === undefined ? {} : { env }),
-  };
-}
-
-/** Each stage proves its own inputs, rather than invalidating every success on a lane edit. */
-function stageHashes(
-  root: string,
-  comparison: string,
-  base: ReadonlyMap<string, string>,
-  { paths, inventory, guardGitInputs, cleanBlobs }: Awaited<ReturnType<typeof laneSnapshot>>,
-  stages: GateStage[],
-  graph: ReturnType<typeof buildGateGraph>,
-  inputSets: StageInputSets,
-  selection: string,
-  toolchain: string | undefined,
-): Record<string, string> {
-  const testInputs =
-    toolchain === undefined ? undefined : testStageInputs(root, inventory, cleanBlobs, toolchain);
-  return Object.fromEntries(
-    stages.flatMap((stage) => {
-      const command = stageCommand(stage, comparison);
-      if (worktreeTestStages.has(stage.name)) {
-        return testInputs === undefined
-          ? []
-          : [[stage.name, stageKey(JSON.stringify(command), testInputs)] as const];
-      }
-      const { files, baseline } = stageReads(root, stage, {
-        universe: inventory,
-        paths,
-        graph,
-        inputSets,
-      });
-      const inputs = stageInputHash(
-        root,
-        files,
-        baseIdentity(base, [...baseline].sort()),
-        stage.name === "guard ledgers" ? cleanBlobs : undefined,
-      );
-      return [
-        [
-          stage.name,
-          stageKey(
-            JSON.stringify([stage.name === "guard ledgers" ? guardGitInputs : selection, command]),
-            inputs,
-          ),
-        ] as const,
-      ];
-    }),
-  );
-}
-
-const sharedStageNames = new Set(["guard ledgers", "runtime cycle ratchet", "lockfile policy"]);
-// A stage is reused only when its fingerprint covers every input its verdict reads; a stage whose
-// inputs the gate cannot name without repeating the stage always runs, and is never taken from or
-// written to the shared stage cache. The CI guard stages cost under 2 s together, less than naming
-// their inputs would.
-const alwaysRunStages = new Set([
-  "sentences",
-  "check touched files",
-  "imported lock",
-  "showcase scenes",
-  "css motion",
-  "css theme tokens",
-  "generated theme tokens",
-  "doc paths",
-  // The first committed owner-map seed can be in branch history rather than the comparison tree.
-  "owner map",
-]);
 // The stages that cost seconds and fail most often: one ending red stops every stage still
 // running, so a landing holds its lock for seconds, not for the slowest stage, to report a red
 // already known. A red anywhere else lets the rest run to their end, so one run shows each heavy
@@ -1162,7 +809,6 @@ const signalledStopGraceMs = 1_000;
  *   while its tests run;
  * - the `related …` stages run Vitest in the packages `t1` runs it in,
  *   and Vitest writes each package's results cache (`node_modules/.vite/vitest`).
- * `kit render` runs alongside this sequence using the built web client and inputs read beforehand.
  * The first phase reads the tree and writes only its own temporary directory or, for the two
  * builds, its own output (`apps/web/dist`, `apps/server/dist`; the server pack bundles sources,
  * not the web client's output; the web build rewrites its route tree only
@@ -1175,49 +821,6 @@ const exclusiveStage = (name: string) =>
   name === "unit witness replay" ||
   name === "witness replay" ||
   name.startsWith("related ");
-
-/** Tool overrides and symlinks into source scopes can move reads outside the checkout. */
-function identifiesCheckout(
-  root: string,
-  { inventory, cleanBlobs }: Awaited<ReturnType<typeof laneSnapshot>>,
-): boolean {
-  if (
-    process.env.CI ||
-    process.env.GITHUB_ACTIONS ||
-    process.env.NODE_OPTIONS ||
-    process.env.NODE_PATH ||
-    process.env.NAPI_RS_NATIVE_LIBRARY_PATH ||
-    process.env.NAPI_RS_FORCE_WASI ||
-    process.env.NAPI_RS_WASI_FLAVOR ||
-    process.env.VP_OVERRIDE_PACKAGES ||
-    Object.keys(process.env).some((key) => /^T3CODE_.*LEDGER_DIRECTORY$/u.test(key))
-  ) {
-    return false;
-  }
-
-  // The checks can follow links, whereas Git inventories the link text, not its target.
-  const hasLink = (directory: string): boolean => {
-    const absolute = NodePath.join(root, directory);
-    if (!NodeFS.existsSync(absolute)) return false;
-    return NodeFS.readdirSync(absolute, { withFileTypes: true }).some((entry) => {
-      if (nonInputDirectories.has(entry.name)) return false;
-      return (
-        entry.isSymbolicLink() ||
-        (entry.isDirectory() && hasLink(NodePath.posix.join(directory, entry.name)))
-      );
-    });
-  };
-  return (
-    !["apps/web", ...guardScopePaths, ...runtimeCycleReadRoots(root)].some(hasLink) &&
-    !inventory.some((file) => {
-      if (!/^(?:scripts|oxlint-plugin-t3code|apps|packages)\//u.test(file)) return false;
-      const blob = cleanBlobs.get(file);
-      return blob === undefined
-        ? NodeFS.lstatSync(NodePath.join(root, file), { throwIfNoEntry: false })?.isSymbolicLink()
-        : blob.startsWith("120000 ");
-    })
-  );
-}
 
 /**
  * The lockfile policy's pnpm cache: a fresh directory per run, since pnpm records a passed check in
@@ -1246,61 +849,6 @@ const lockPolicyMetadata = () =>
     process.env.XDG_CACHE_HOME || NodePath.join(NodeOS.homedir(), ".cache"),
     "mate-gate-pnpm-metadata",
   );
-
-/** Successful guard and cycle checks may also be reused across worktrees. */
-function sharedStageCache() {
-  const directory = NodePath.join(
-    process.env.XDG_CACHE_HOME || NodePath.join(NodeOS.homedir(), ".cache"),
-    "mate-gate-stages",
-  );
-  const has = (value: string) => {
-    try {
-      return NodeFS.readFileSync(NodePath.join(directory, `${value}.json`), "utf8") === value;
-    } catch {
-      return false;
-    }
-  };
-  const put = (value: string) => {
-    let temporary: string | undefined;
-    try {
-      NodeFS.mkdirSync(directory, { recursive: true });
-      temporary = NodePath.join(directory, `${value}.${NodeCrypto.randomUUID()}.tmp`);
-      NodeFS.writeFileSync(temporary, value, { flag: "wx" });
-      NodeFS.renameSync(temporary, NodePath.join(directory, `${value}.json`));
-    } catch {
-      // An unavailable cache never prevents the actual checks from running.
-    } finally {
-      if (temporary) NodeFS.rmSync(temporary, { force: true });
-    }
-  };
-  return { has, put };
-}
-
-function readReceipt(path: string): GateReceipt | undefined {
-  try {
-    const receipt = JSON.parse(NodeFS.readFileSync(path, "utf8")) as GateReceipt | null;
-    return receipt &&
-      receipt.version === 1 &&
-      receipt.context === "gate" &&
-      Array.isArray(receipt.paths) &&
-      receipt.paths.every((path) => typeof path === "string") &&
-      Number.isFinite(receipt.selectionMs) &&
-      receipt.selectionMs >= 0 &&
-      Array.isArray(receipt.selectedStages) &&
-      Array.isArray(receipt.results) &&
-      receipt.selectedStages.every((stage) => stage && typeof stage.name === "string") &&
-      receipt.results.every((result) => result && typeof result.name === "string")
-      ? receipt
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function writeReceipt(path: string, receipt: GateReceipt): void {
-  NodeFS.writeFileSync(`${path}.tmp`, `${JSON.stringify(receipt, null, 2)}\n`);
-  NodeFS.renameSync(`${path}.tmp`, path);
-}
 
 /** Unit selection follows transitive imports and Vitest mocks. */
 function unitFiles(root: string): string[] {
@@ -1347,19 +895,6 @@ export function buildGateGraph(
 
 const runtimeCycleStage = "runtime cycle ratchet";
 const stateShapeStage = "state shapes";
-const stateShapeLedger = "scripts/state-shapes.json";
-
-/** The ratchet scans its source roots and follows every workspace alias into that package's `src`. */
-function runtimeCycleReadRoots(root: string): string[] {
-  return [
-    ...new Set([
-      ...runtimeCycleSourceRoots,
-      ...Object.values(sourceAliases(root))
-        .flat()
-        .map((target) => target.slice(0, target.indexOf("/src/") + "/src".length)),
-    ]),
-  ];
-}
 
 /**
  * The two builds of the hosted product, run at once: the web client's and the server's pack (the
@@ -1451,8 +986,9 @@ function deployedBuild(root: string, stage: GateStage): GateStage {
 export type StageInputSets = ReadonlyMap<string, ReadonlySet<string>>;
 
 /**
- * The input sets of the builds and scoped guards. A stage runs only when the diff touches its set:
- * every other file it reads is the same as on `main`, which passed it.
+ * The input sets of the few stages scoped by path (the builds, release smoke, the lockfile policy
+ * and the resource monitor's): such a stage runs only when the diff touches its set, since every
+ * other file it reads is the same as on `main`, which passed it. Every other stage always runs.
  * `files` is the worktree's inventory with the diff's paths, so a deleted input still selects.
  */
 export function stageInputSets(
@@ -1480,17 +1016,6 @@ export function stageInputSets(
     return names;
   };
   const sets = new Map<string, ReadonlySet<string>>();
-  sets.set(
-    "owner map",
-    new Set([
-      ownerMapBaseline,
-      "imported.lock",
-      ...manifests,
-      ...OWNER_MAP.flatMap((row) => row.owner),
-      ...under(["apps/web", "apps/mobile", "packages", "oxlint-plugin-t3code"]),
-      ...graph.files.inputFiles(["scripts/check-owner-map.ts"], universe),
-    ]),
-  );
   for (const { packageName, stage, readsAsRoute, deployed } of buildStages) {
     // Every kind of workspace dependency, transitively: the server pack bundles its devDependencies.
     const owners = new Set([packageName]);
@@ -1533,50 +1058,7 @@ export function stageInputSets(
       ),
     );
     sets.set(stage.name, inputs);
-    // Both stages must be rerun when the build or the sweep reads a changed input.
-    if (stage.name === webBuildName) sets.set(kitRenderName, inputs);
   }
-  const cycleRoots = runtimeCycleReadRoots(root);
-  sets.set(
-    runtimeCycleStage,
-    new Set(
-      [
-        "scripts/runtime-cycles.json",
-        ...manifests,
-        ...graph.files.inputFiles(["scripts/check-runtime-cycles.ts"], universe),
-        ...[...scanned(root, cycleRoots), ...under(cycleRoots)].filter((path) =>
-          sourceFile.test(path),
-        ),
-        ...universe.filter((path) => /^(?:apps|packages)\/[^/]+\/package\.json$/u.test(path)),
-      ].filter(
-        (path) =>
-          !documentation(path) && !runtimeCycleExcludes.some((exclude) => exclude.test(path)),
-      ),
-    ),
-  );
-  // The owners' state types and what they import, the server project's configuration, and every
-  // server source the check scans for an owner's version.
-  sets.set(
-    stateShapeStage,
-    new Set(
-      [
-        stateShapeLedger,
-        "apps/server/tsconfig.json",
-        ...manifests,
-        ...graph.files.inputFiles(
-          ["scripts/check-state-shapes.ts", ...stateShapeOwners.map(({ module }) => module)].filter(
-            (path) => present.has(path) || NodeFS.existsSync(NodePath.join(root, path)),
-          ),
-          universe,
-        ),
-        ...under(["apps/server/src"]).filter((path) => sourceFile.test(path) && !testFile(path)),
-      ].filter((path) => present.has(path) && !documentation(path)),
-    ),
-  );
-  sets.set(
-    "workflow schema",
-    new Set(universe.filter((path) => /^\.github\/workflows\/.*\.ya?ml$/u.test(path))),
-  );
   const releaseScripts = [
     "scripts/release-smoke.ts",
     "scripts/update-release-package-versions.ts",
@@ -1594,15 +1076,6 @@ export function stageInputSets(
     new Set([...installInputs, ...graph.files.inputFiles(releaseScripts, universe)]),
   );
   sets.set("lockfile policy", new Set(installInputs));
-  sets.set(
-    "package shells",
-    new Set(
-      universe.filter(
-        (path) => path.startsWith("packages/ssh/") || path.startsWith("packages/tailscale/"),
-      ),
-    ),
-  );
-  sets.set("PR assets", new Set(universe.filter((path) => path.startsWith(".github/pr-assets/"))));
   sets.set(
     "resource monitor formatting",
     new Set(universe.filter((path) => path.startsWith("native/resource-monitor/"))),
@@ -1648,30 +1121,19 @@ const gateStageTable = {
   "data-paths": (c: StageContext): GateStage[] => [
     nodeCheck("data paths", "scripts/check-data-paths.ts", c.ci ? [] : ["--base", c.comparison!]),
   ],
-  "owner-map": (c: StageContext): GateStage[] =>
-    c.ci || c.touched.has("owner map")
-      ? [
-          nodeCheck(
-            "owner map",
-            "scripts/check-owner-map.ts",
-            c.ci ? [] : ["--base", c.comparison!],
-          ),
-        ]
-      : [],
-  "runtime-cycles": scopedStage(runtimeCycleStage, (c): GateStage[] => [
-    nodeCheck(
-      runtimeCycleStage,
-      "scripts/check-runtime-cycles.ts",
-      c.ci ? [] : ["--base", c.comparison!],
-    ),
-  ]),
-  "state-shapes": scopedStage(stateShapeStage, (c): GateStage[] => [
+  "owner-map": (c: StageContext): GateStage[] => [
+    nodeCheck("owner map", "scripts/check-owner-map.ts", c.ci ? [] : ["--base", c.comparison!]),
+  ],
+  // CI only: it has caught nothing a landing gate needed, and main's CI still holds it.
+  "runtime-cycles": (c: StageContext): GateStage[] =>
+    c.ci ? [nodeCheck(runtimeCycleStage, "scripts/check-runtime-cycles.ts")] : [],
+  "state-shapes": (c: StageContext): GateStage[] => [
     nodeCheck(
       stateShapeStage,
       "scripts/check-state-shapes.ts",
       c.ci ? [] : ["--base", c.comparison!],
     ),
-  ]),
+  ],
   sentences: (c: StageContext): GateStage[] => [
     nodeCheck("sentences", "scripts/check-sentences.ts", [
       ...(c.comparison ? ["--base", c.comparison] : []),
@@ -1690,14 +1152,14 @@ const gateStageTable = {
     nodeCheck("generated theme tokens", "scripts/generate-theme-tokens.ts", ["--check"]),
   ],
   "doc-paths": (): GateStage[] => [nodeCheck("doc paths", "scripts/check-doc-paths.ts")],
+  // Kit render runs in CI only: it reads the built bundle in a browser and has caught nothing locally.
   "web-build": buildStage(webBuildName, (c): GateStage[] => [
     deployedBuild(c.root, buildStages[0]!.stage),
-    nodeCheck(kitRenderName, kitRenderScript),
+    ...(c.ci ? [nodeCheck(kitRenderName, kitRenderScript)] : []),
   ]),
   t1: (): GateStage[] => {
     const stage = nodeCheck("t1", "scripts/t1.ts", ["--budget"]);
-    const cores = process.env.MATE_TEST_JOBS;
-    if (cores === undefined) return [stage];
+    const cores = process.env.MATE_TEST_JOBS ?? defaultTestJobs;
     // Leave a core for the Vitest runner and apply the fork limit to every package config.
     const workers = Math.max(1, Number(cores) - 1);
     return [{ ...stage, env: { VITEST_MAX_WORKERS: String(workers) } }];
@@ -1734,7 +1196,7 @@ const gateStageTable = {
         cwd: pkg.directory,
       })),
   "server-build": buildStage("pack server", (): GateStage[] => [buildStages[1]!.stage]),
-  "workflow-schema": scopedStage("workflow schema", (c): GateStage[] => [
+  "workflow-schema": (c: StageContext): GateStage[] => [
     {
       name: "workflow schema",
       command: "go",
@@ -1748,7 +1210,7 @@ const gateStageTable = {
           .map((file) => `.github/workflows/${file}`),
       ],
     },
-  ]),
+  ],
   "release-smoke": scopedStage("release smoke", (): GateStage[] => [
     nodeCheck("release smoke", "scripts/release-smoke.ts"),
   ]),
@@ -1764,16 +1226,16 @@ const gateStageTable = {
       },
     },
   ]),
-  "package-shells": scopedStage("package shells", (): GateStage[] => [
+  "package-shells": (): GateStage[] => [
     nodeCheck("package shells", "-e", [
       `const fs = require("node:fs"), cp = require("node:child_process"); if (cp.execFileSync("git", ["ls-files", "packages/ssh", "packages/tailscale"], {encoding:"utf8"}).trim() || fs.existsSync("packages/ssh") || fs.existsSync("packages/tailscale")) { console.error("packages/ssh and packages/tailscale were deleted at the freeze"); process.exit(1); }`,
     ]),
-  ]),
-  "pr-assets": scopedStage("PR assets", (): GateStage[] => [
+  ],
+  "pr-assets": (): GateStage[] => [
     nodeCheck("PR assets", "-e", [
       `const cp = require("node:child_process"); const files = cp.execFileSync("git", ["ls-files", ".github/pr-assets"], {encoding:"utf8"}).trim(); if (files) { console.error("PR evidence must be uploaded to GitHub, not committed:\\n" + files); process.exit(1); }`,
     ]),
-  ]),
+  ],
   "rust-format": scopedStage("resource monitor formatting", (): GateStage[] => [
     {
       name: "resource monitor formatting",
@@ -1794,8 +1256,8 @@ const gateStageTable = {
 } satisfies Record<string, (context: StageContext) => GateStage[]>;
 type StageId = keyof typeof gateStageTable;
 /**
- * `--item`: a whole's part checks its own items with these stages and `t1 units`; guard ledgers,
- * runtime cycles, witness replay, builds, kit render and T1 whole stay with the landing gate.
+ * `--item`: a part checks its own items with these stages and `t1 units`; guard ledgers, witness
+ * replay, builds and T1 whole stay with the landing gate, runtime cycles and kit render with CI.
  */
 const itemStageIds: ReadonlyArray<StageId> = ["sentences", "files", "owner-map", "typecheck"];
 const requiredJobs = ["check", "check_types", "check_build", "check_guards", "t1"] as const;
@@ -1870,7 +1332,9 @@ export function selectGateSteps(
     root: graph.root,
     comparison,
     existing,
-    packages: gateChanged ? workspace : typecheckPackages(paths, workspace),
+    // A landing typechecks every package (tsgo's incremental build skips what did not change); a
+    // part's item check, its touched packages.
+    packages: item ? typecheckPackages(paths, workspace) : workspace,
     landing,
     ci: false,
     unitReplays,
@@ -1890,11 +1354,7 @@ export function selectGateSteps(
   }
   const steps = Object.values(gateStageTable).flatMap((make) => make(context));
   const buildsSelected = buildStages.filter(({ stage }) => touched.has(stage.name));
-  const buildsSkipped = build
-    ? []
-    : buildsSelected.flatMap(({ stage }) =>
-        stage.name === webBuildName ? [webBuildName, kitRenderName] : [stage.name],
-      );
+  const buildsSkipped = build ? [] : buildsSelected.map(({ stage }) => stage.name);
   if (!tests) return { steps, ownedUnits: [], buildsSkipped };
   // Explicit owned files avoid Vitest's manifest/lockfile fallback to full suites.
   const manifestPaths = new Set(paths.filter(packageManifest));
@@ -1968,76 +1428,49 @@ export function testStages(
   return steps;
 }
 
+/** The test runners' worker budget when MATE_TEST_JOBS does not set one. */
+const defaultTestJobs = "8";
+
+/**
+ * One row per stage run in the laptop's log of check outcomes, when `MATE_GATE_CHECKS_LOG` names it
+ * (bench ship sets it for a landing, with `MATE_GATE_CHECKS_WHO`): time, who, `gate <stage>`,
+ * passed or caught, minutes. A failed write is ignored: the log never stops a gate.
+ */
+function checkRow(result: {
+  readonly name: string;
+  readonly status: number;
+  readonly durationMs: number;
+}) {
+  const path = process.env.MATE_GATE_CHECKS_LOG;
+  if (!path) return;
+  const at = new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const zone =
+    new Intl.DateTimeFormat("en-GB", { timeZoneName: "short" })
+      .formatToParts(at)
+      .find((part) => part.type === "timeZoneName")?.value ?? "";
+  const time = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())} ${zone}`;
+  const outcome = result.status === 0 ? "passed" : "caught";
+  try {
+    NodeFS.appendFileSync(
+      path,
+      `${time}\t${process.env.MATE_GATE_CHECKS_WHO ?? "gate"}\tgate ${result.name}\t${outcome}\t${(result.durationMs / 60_000).toFixed(3)}\n`,
+    );
+  } catch {
+    // The log is the laptop's measure, never the gate's verdict.
+  }
+}
+
 /** The environment a stage runs under; the witness replay runs its test files the same way. */
 export function stageEnvironment(root: string, stage?: GateStage): NodeJS.ProcessEnv {
   return {
     ...process.env,
-    MATE_TEST_JOBS: process.env.MATE_TEST_JOBS ?? "8",
+    MATE_TEST_JOBS: process.env.MATE_TEST_JOBS ?? defaultTestJobs,
     PATH: [NodePath.join(root, "node_modules/.bin"), process.env.PATH ?? ""].join(
       NodePath.delimiter,
     ),
     ...stage?.env,
   };
-}
-
-/**
- * `--passed <commit>`: the selected stages a landing re-runs on HEAD after its own gate passed
- * `<commit>` (`scripts/land.ts`, under its lock, once `main` moved). The always-run stages run as
- * they would without it; every other stage runs only when a path that differs between the two
- * trees is one it reads (`stageReads`, deleted paths included), because a stage that reads none of
- * them gives HEAD the verdict it gave `<commit>`. When a selection input (`selectionInputs`)
- * differs, the selection itself may differ, so every selected stage runs.
- */
-async function sinceGated(
-  root: string,
-  commit: string,
-  selected: ReadonlyArray<GateStage>,
-  {
-    lane,
-    graph,
-  }: {
-    readonly lane: Awaited<ReturnType<typeof laneSnapshot>>;
-    readonly graph: ReturnType<typeof buildGateGraph>;
-  },
-): Promise<GateStage[]> {
-  const differing = (
-    await readGit(root, ["diff", "--name-only", "--no-renames", "-z", commit, "HEAD"])
-  )
-    .split("\0")
-    .filter(Boolean);
-  const differs = new Set(differing);
-  const selector = selectionInputs(root).find((path) => differs.has(path));
-  if (selector !== undefined) {
-    console.log(`Passed ${commit}: ${selector} differs, a selection input, so every stage runs.`);
-    return [...selected];
-  }
-  const universe = [...new Set([...lane.inventory, ...lane.paths, ...differing])];
-  const inputSets = stageInputSets(root, universe, graph);
-  const reads = (stage: GateStage) => {
-    const { files, baseline } = stageReads(root, stage, {
-      universe,
-      paths: lane.paths,
-      graph,
-      inputSets,
-    });
-    return (
-      files.some((path) => differs.has(path)) ||
-      baseline.some((entry) =>
-        differing.some((path) => path === entry || path.startsWith(`${entry}/`)),
-      )
-    );
-  };
-  const steps = selected.filter(
-    (stage) =>
-      alwaysRunStages.has(stage.name) || worktreeTestStages.has(stage.name) || reads(stage),
-  );
-  const left = selected.filter((stage) => !steps.includes(stage)).map((stage) => stage.name);
-  console.log(
-    `Passed ${commit}: ${differing.length} files differ from HEAD; ${
-      left.length ? `not run, reading none of them: ${left.join(", ")}` : "every stage reads one"
-    }.`,
-  );
-  return steps;
 }
 
 /**
@@ -2082,20 +1515,17 @@ function fixTree(
 export async function runGate(root: string, args: ReadonlyArray<string>): Promise<number> {
   if (args.includes("--help")) {
     console.log(
-      "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--full] [--force] [--no-build] [--item] [--tests] [--landing] [--passed <commit>] [--fix]\n" +
+      "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--no-build] [--item] [--tests] [--landing] [--fix]\n" +
         "Default: lint, typecheck and build of the changed packages. Tests run only when the owner asks:\n" +
         "--tests adds changed-test witness replay and related units.\n" +
-        "--no-build leaves build web client, kit render and pack server to the landing.\n" +
+        "--no-build leaves build web client and pack server to the landing.\n" +
         "--item is a whole's part checking its items: sentences, touched files, owner map, typecheck of the\n" +
         "touched packages and T1's cases of the units the diff touches; the landing gate checks the rest.\n" +
-        "--full reuses no passed stage, from the worktree receipt or the shared cache; the landing passes it\n" +
-        "unless the board's runner passed the change.\n" +
+        "Every stage runs each time, except the builds, release smoke, the lockfile policy and the resource\n" +
+        "monitor's checks, which run when the diff touches what they read; the tools keep their own caches.\n" +
         "--landing judges the tree as a landing's numbered tip: the sentences stage applies the landing rule\n" +
         "instead of the branch rule; only scripts/land.ts passes it, after judging each branch by the branch\n" +
         "rule before numbering it.\n" +
-        "--passed <commit>: this landing's own gate passed <commit>. The always-run stages run; every other\n" +
-        "stage runs only when a file it reads differs between <commit> and HEAD, and every stage runs when a\n" +
-        "selection input differs. It needs --full; only scripts/land.ts passes it, holding its lock.\n" +
         "--fix writes only what follows from the diff and commits nothing: lane-local sentence ids and\n" +
         "the base's next: lines, the formatter on the touched files, the owner map's ledger and pruned\n" +
         "baseline. The board's runner runs it and commits what it wrote before its gate.",
@@ -2157,18 +1587,14 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     console.error(`gate refused: ${stale}`);
     return 1;
   }
-  const selectionStarted = process.hrtime.bigint();
   const verbose = args.includes("--verbose");
   const tests = args.includes("--tests");
   const build = !args.includes("--no-build");
   let base = "origin/main";
-  let passed: string | undefined;
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (
       arg === "--list" ||
-      arg === "--force" ||
-      arg === "--full" ||
       arg === "--verbose" ||
       arg === "--no-build" ||
       arg === "--item" ||
@@ -2181,34 +1607,18 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       const ref = args[++index];
       if (!ref || ref.startsWith("--")) throw new Error("--base needs a git ref");
       base = ref;
-    } else if (arg === "--passed") {
-      const commit = args[++index];
-      if (!commit || commit.startsWith("--")) throw new Error("--passed needs a commit");
-      passed = commit;
     } else {
       throw new Error(
-        "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--full] [--force] [--no-build] [--item] [--tests] [--landing] [--passed <commit>] [--fix]",
+        "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--no-build] [--item] [--tests] [--landing] [--fix]",
       );
     }
   }
-  // What `--passed` leaves out ran in the landing's own gate, never in a receipt or the shared cache.
-  if (passed !== undefined && !args.includes("--full"))
-    throw new Error(
-      "--passed needs --full: the stages it leaves out ran in the landing's own gate",
-    );
   const item = args.includes("--item");
   const fix = args.includes("--fix");
-  if (
-    fix &&
-    (item || passed !== undefined || args.includes("--landing") || args.includes("--list"))
-  )
-    throw new Error(
-      "--fix repairs a branch before its gate: --item, --landing, --passed and --list are not",
-    );
-  if (item && (tests || passed !== undefined || args.includes("--landing")))
-    throw new Error(
-      "--item is a part's check: --tests, --landing and --passed belong to the landing",
-    );
+  if (fix && (item || args.includes("--landing") || args.includes("--list")))
+    throw new Error("--fix repairs a branch before its gate: --item, --landing and --list are not");
+  if (item && (tests || args.includes("--landing")))
+    throw new Error("--item is a part's check: --tests and --landing belong to the landing");
   const comparison = comparisonBase(root, base);
   const [lane, baseTree] = await Promise.all([
     laneSnapshot(root, comparison),
@@ -2230,7 +1640,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
   const inputSetsFor = (snapshot: typeof lane) =>
     stageInputSets(root, [...snapshot.inventory, ...snapshot.paths], graph);
   const inputSets = inputSetsFor(lane);
-  const { steps: selected, buildsSkipped } = selectGateSteps(graph, {
+  const { steps, buildsSkipped } = selectGateSteps(graph, {
     comparison,
     existing,
     paths: meaningful.paths,
@@ -2242,10 +1652,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     unitReplays: unitReplaySelection(root, paths),
     ...(item ? { item: { units: readUnits(root).flatMap((unit) => unit.files) } } : {}),
   });
-  const steps =
-    passed === undefined ? selected : await sinceGated(root, passed, selected, { lane, graph });
   if (fix) return fixTree(root, comparison, existing, steps);
-  const selectionMs = Number(process.hrtime.bigint() - selectionStarted) / 1_000_000;
   if (item)
     console.log(
       `Item check: ${steps.map((step) => step.name).join(", ")}; the landing gate checks the rest.`,
@@ -2265,123 +1672,16 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
           .join("")}${step.command} ${step.args.join(" ")}`,
       );
   } else {
-    const receiptPath = NodePath.join(root, ".gate-receipt.json");
-    const hash = diffHash(root, baseTree, paths);
-    const selection = selectionHash(root);
-    // Stage inputs normalize the ancestor so unchanged checks can survive a rebase.
-    const selectedStages = steps.map((step) => ({
-      ...step,
-      args: step.args.map((arg) => (arg === comparison ? "<comparison>" : arg)),
-    }));
-    const full = args.includes("--full") || args.includes("--force");
-    const tools = full || !identifiesCheckout(root, lane) ? undefined : toolchainIdentity(root);
-    const toolchain =
-      tools === undefined
-        ? undefined
-        : JSON.stringify([
-            tools,
-            HostProcessPlatform.defaultValue(),
-            HostProcessArchitecture.defaultValue(),
-            stageEnvironment(root).MATE_TEST_JOBS,
-          ]);
-    const shared = toolchain === undefined ? undefined : sharedStageCache();
-    // Before enrollment the guard also reads the lane's Git history.
-    const shareable = (name: string) =>
-      sharedStageNames.has(name) &&
-      (name !== "guard ledgers" ||
-        Object.values(failureEnrollmentSnapshots).every((snapshot) => baseTree.has(snapshot)));
-    const fingerprintsFor = (snapshot: typeof lane) => {
-      const fingerprints = stageHashes(
-        root,
-        comparison,
-        baseTree,
-        snapshot,
-        steps,
-        graph,
-        snapshot === lane ? inputSets : inputSetsFor(snapshot),
-        selection,
-        toolchain,
-      );
-      if (toolchain !== undefined)
-        for (const step of steps) {
-          if (shareable(step.name)) {
-            fingerprints[step.name] = stageKey(fingerprints[step.name]!, toolchain);
-          }
-        }
-      return fingerprints;
-    };
-    const fingerprints = fingerprintsFor(lane);
-    // The base ref is shared with every worktree and moves on any fetch; the gate checks against
-    // the ancestor it resolved at start, so only this worktree's own inputs can invalidate a run.
-    const unchanged = async () => {
-      const after = await laneSnapshot(root, comparison);
-      return (
-        after.headSha === lane.headSha &&
-        diffHash(root, baseTree, after.paths) === hash &&
-        selectionHash(root) === selection &&
-        JSON.stringify(fingerprintsFor(after)) === JSON.stringify(fingerprints) &&
-        (tools === undefined || toolchainIdentity(root) === tools)
-      );
-    };
-    const previousReceipt = full ? undefined : readReceipt(receiptPath);
-    // The always-run stages (`alwaysRunStages`) run every time, so no receipt is reused whole; the
-    // other stages are reused one by one.
-    const reusable = new Map(
-      steps
-        .filter(
-          (step) =>
-            !alwaysRunStages.has(step.name) &&
-            (!sharedStageNames.has(step.name) || (shared !== undefined && shareable(step.name))) &&
-            canReuseStage(
-              step.name,
-              fingerprints[step.name],
-              selection,
-              previousReceipt,
-              shared !== undefined && shareable(step.name),
-            ),
-        )
-        .map((step) => [step.name, { name: step.name, status: 0, durationMs: 0 }]),
-    );
-    // A render reads the bundle from this run. Reuse the two successes together or rebuild it.
-    if (!reusable.has(webBuildName) || !reusable.has(kitRenderName)) {
-      reusable.delete(webBuildName);
-      reusable.delete(kitRenderName);
-    }
-    if (shared)
-      for (const step of steps) {
-        const key = shareable(step.name) ? fingerprints[step.name] : undefined;
-        if (!reusable.has(step.name) && key && shared.has(key))
-          reusable.set(step.name, { name: step.name, status: 0, durationMs: 0 });
-      }
     const gateStarted = Date.now();
-    const receipt: GateReceipt = {
-      version: 1,
-      context: "gate",
-      paths,
-      headSha: lane.headSha,
-      baseSha: comparison,
-      diffHash: hash,
-      stageHashes: fingerprints,
-      selectionHash: selection,
-      selectedStages,
-      selectionMs,
-      results: [...reusable.values()],
-      durationMs: 0,
-      completed: false,
-      atRisk: [],
-    };
-    // Retain only proven unchanged successes; pending stages are invalidated before any check.
-    writeReceipt(receiptPath, receipt);
+    const results: Array<{
+      readonly name: string;
+      readonly status: number;
+      readonly durationMs: number;
+    }> = [];
     const logs = gateLogDirectory("gate-changed");
-    const record = (result: GateReceipt["results"][number]) => {
-      receipt.results = [
-        ...receipt.results.filter((prior) => prior.name !== result.name),
-        result,
-      ].sort(
-        (left, right) =>
-          steps.findIndex((stage) => stage.name === left.name) -
-          steps.findIndex((stage) => stage.name === right.name),
-      );
+    const record = (result: (typeof results)[number]) => {
+      results.push(result);
+      checkRow(result);
     };
     const running = new Set<StageRun>();
     let ran = 0;
@@ -2428,21 +1728,12 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
           .split("\n")
           .filter(Boolean)
           .map((line) => JSON.parse(line) as TimeoutRisk);
-        receipt.atRisk.push(...risks);
         for (const risk of risks)
           console.log(
             `at-risk: ${risk.file} > ${risk.test}: ${risk.durationMs}ms / ${risk.timeoutMs}ms`,
           );
       }
       record({ name: step.name, status, durationMs: Date.now() - started });
-      receipt.durationMs = Date.now() - gateStarted;
-      // A freshly run guard is reusable only after its complete input snapshot is checked again.
-      writeReceipt(receiptPath, {
-        ...receipt,
-        results: receipt.results.filter(
-          (result) => result.name !== "guard ledgers" || reusable.has(result.name),
-        ),
-      });
       const output = NodeFS.readFileSync(logPath, "utf8");
       if (verbose) process.stdout.write(output);
       // A green stage prints its one line only with --verbose; the gate's last line counts it.
@@ -2465,12 +1756,9 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       }
       return status;
     };
-    const pending = steps.flatMap((step, index) =>
-      reusable.has(step.name) ? [] : [{ index, step }],
-    );
-    if (verbose && reusable.size) console.log(`reused: ${[...reusable.keys()].join(", ")}`);
+    const pending = steps.map((step, index) => ({ index, step }));
     // Every stage must pass. The first phase runs concurrently unless one of `stopsTheRestWhenRed`
-    // ends red. The render and the exclusive sequence start after it passes. A signal to the gate
+    // ends red. The exclusive sequence starts after it passes. A signal to the gate
     // stops the stages too: each runs in its own process group, out of reach
     // of a signal sent to the gate's. Only a SIGKILL of the gate leaves them running to their end.
     const forwarded = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
@@ -2483,7 +1771,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     try {
       const concurrent = await Promise.all(
         pending
-          .filter(({ step }) => step.name !== kitRenderName && !exclusiveStage(step.name))
+          .filter(({ step }) => !exclusiveStage(step.name))
           .map(async ({ index, step }) => {
             const code = await runStage(index, step);
             if (code !== undefined && code !== 0 && stopsTheRestWhenRed.has(step.name))
@@ -2493,42 +1781,21 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       );
       status = interrupted || (concurrent.find((code) => code !== undefined && code !== 0) ?? 0);
       if (status === 0) {
-        const kit = pending.find(({ step }) => step.name === kitRenderName);
-        const kitArgs = kit && (await kitRenderArguments(root, process.env.MATE_CHROME_BIN));
-        const runExclusive = async () => {
-          for (const { index, step } of pending.filter(({ step }) => exclusiveStage(step.name))) {
-            if (interrupted) return interrupted;
-            const code = await runStage(index, step);
-            if (code) return code;
-          }
-          return 0;
-        };
-        if (!interrupted) {
-          const [render, exclusive] = await Promise.all([
-            kit &&
-              kitArgs &&
-              runStage(kit.index, { ...kit.step, args: [...kit.step.args, ...kitArgs] }),
-            runExclusive(),
-          ]);
-          status = interrupted || render || exclusive;
-        } else {
-          status = interrupted;
+        for (const { index, step } of pending.filter(({ step }) => exclusiveStage(step.name))) {
+          if (interrupted) break;
+          status = (await runStage(index, step)) ?? 0;
+          if (status) break;
         }
+        status = interrupted || status;
       }
     } finally {
       for (const signal of forwarded) process.off(signal, onSignal);
     }
-    const stageMs = receipt.results.reduce((sum, result) => sum + result.durationMs, 0);
+    const stageMs = results.reduce((sum, result) => sum + result.durationMs, 0);
     const verdict = (word: "ok" | "FAIL") =>
-      `gate ${word} · ${ran} stages passed, ${red.length} failed, ${reusable.size} reused${cases ? ` · ${cases} cases` : ""} · ${((Date.now() - gateStarted) / 1000).toFixed(2)}s wall · ${(stageMs / 1000).toFixed(2)}s of stage time${word === "ok" ? "" : ` · logs ${logs}`}`;
+      `gate ${word} · ${ran} stages passed, ${red.length} failed${cases ? ` · ${cases} cases` : ""} · ${((Date.now() - gateStarted) / 1000).toFixed(2)}s wall · ${(stageMs / 1000).toFixed(2)}s of stage time${word === "ok" ? "" : ` · logs ${logs}`}`;
     if (status !== 0) {
       console.log(verdict("FAIL"));
-      if (
-        !reusable.has("guard ledgers") &&
-        receipt.results.some((result) => result.name === "guard ledgers" && result.status === 0) &&
-        (await unchanged())
-      )
-        writeReceipt(receiptPath, receipt);
       // The last stderr line: `land.ts` names these stages in its `gate` refusal.
       if (red.length > 0)
         console.error(
@@ -2539,24 +1806,9 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         );
       return status;
     }
-    if (!(await unchanged())) {
-      removeGateLogs(logs);
-      throw new Error(
-        "Lane revision, diff or selection inputs changed during the gate; run again for the changed code.",
-      );
-    }
-    // The verdict follows the check that the gate judged the lane as it still is. A green gate's
-    // logs have no reader, so they leave with it.
+    // A green gate's logs have no reader, so they leave with it.
     console.log(verdict("ok"));
     removeGateLogs(logs);
-    if (shared)
-      for (const step of steps) {
-        const key = shareable(step.name) ? fingerprints[step.name] : undefined;
-        if (key) shared.put(key);
-      }
-    receipt.completed = true;
-    receipt.durationMs = Date.now() - gateStarted;
-    writeReceipt(receiptPath, receipt);
   }
   return 0;
 }

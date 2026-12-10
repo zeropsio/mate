@@ -3,15 +3,12 @@
 /**
  * Lands the checked-out HEAD on `origin/main`. It verifies first, without the landing lock: fetch, rebase
  * onto `origin/main`, the sentence delta, the mate-hq pin, sentence numbering, the dependency
- * check and one gate (`gate-changed.ts`, under `nice`, so it yields to the landing that
- * holds the lock). That gate runs `--full` unless the board's runner passed this change
- * (`boardPassed`); then the stage fingerprints decide what it reuses from the board's cache. Every refusal from the first gate is given without
- * taking the landing lock.
+ * check and one gate (`gate-changed.ts --landing`), the change's one full local run. Every refusal
+ * from that gate is given without taking the landing lock.
  * Then it queues and takes the lock; holding it, it fetches again: when `origin/main` is still the
  * commit it rebased onto, it pushes the tree it gated; otherwise it rebases onto the new
- * `origin/main`, repeats the sentence, pin, numbering and dependency steps and gates again with
- * `--passed <the HEAD its gate passed>`, which runs only the always-run stages and the stages that
- * read a file `main`'s new commits changed, then pushes. The last stdout line is `LANDED <sha>`
+ * `origin/main`, repeats the sentence, pin, numbering and dependency steps and gates again, then
+ * pushes. The last stdout line is `LANDED <sha>`
  * (exit 0), the pushed tip; a refusal's last stderr line is `land: refused <class>: <reason>`, it
  * exits non-zero and has pushed nothing unless its reason says the push may have landed. The line
  * before the last one is `land: waited <s> s, held the lock <s> s`. Everything else goes to
@@ -19,12 +16,9 @@
  * class to decide whether the builder gets the refusal back. The branch's sentence diff is the
  * source of its ids; no report line participates in the landing's verdict.
  *
- * Main is as safe as a gate under the lock: every stage either runs under the lock on the tree that
- * is pushed, or ran in this same process on a tree that differs from it in no file the stage reads.
- * Nothing carries that verdict but the gated commit's id in this process: no receipt, no cache, no
- * file another process can write, and the gate under the lock runs `--full`. The first gate reuses
- * only when the board passed the change: the board runs this command in a station it cleaned of
- * every receipt, with `XDG_CACHE_HOME` in its own gate cache, which no worker writes.
+ * Main is as safe as a gate under the lock: the pushed tree is the one a gate in this process passed,
+ * either before the lock on the same commit or under it after `main` moved. Nothing carries that
+ * verdict but the gated commit's id in this process: the gate keeps no receipt and reuses no stage.
  *
  * This command owns the repository's landing queue, so every caller (a lane, a person, a script)
  * gets the same behaviour and none adds a clock or lock of its own. A landing joins the queue with
@@ -82,7 +76,6 @@ const termGraceMs = 2_000;
 const fetchMs = 20_000;
 const remoteReadMs = 2_000;
 /** The gate before the lock runs at this niceness, so the landing holding the lock gets the CPU. */
-const verifyNiceness = "5";
 
 /**
  * Why a landing refused: `conflict` (its commits conflict with `origin/main`, at a rebase or found
@@ -789,60 +782,21 @@ type Verified = {
   readonly tip: string;
 };
 
-/** The landing's gate command: the first gate, and the gate run under the landing lock. */
-export function landingGateCommand(
-  root: string,
-  base: string,
-  passed: string | undefined,
-  reused: boolean,
-) {
-  const gate = [
+/** The landing's gate command: the change's one full local run, before the lock and again under it. */
+function landingGateCommand(root: string, base: string) {
+  return [
     process.execPath,
     NodePath.join(root, "scripts/gate-changed.ts"),
     "--base",
     base,
-    ...(passed === undefined && reused ? [] : ["--full"]),
     "--landing",
-    ...(passed === undefined ? [] : ["--passed", passed]),
   ] as const;
-  return passed === undefined ? (["/usr/bin/nice", "-n", verifyNiceness, ...gate] as const) : gate;
-}
-
-/**
- * Whether the board's runner passed this change: `ZBOARD_GATE_PASSED` names the reviewed head whose
- * runner-written gate receipt passed (dev-board LW-GATE-PASSED), and `own`, rebased onto `base`,
- * changes exactly the files that head changed against its own base, to the same contents.
- */
-async function boardPassed(root: string, base: string, own: string): Promise<boolean> {
-  const head = process.env.ZBOARD_GATE_PASSED;
-  if (!head) return false;
-  const since = await git(["merge-base", head, base], root);
-  if (since.status !== 0) return false;
-  const changed = async (from: string, to: string) =>
-    (
-      await gitOk(
-        ["diff", "--name-only", "--no-renames", "-z", from.trim(), to],
-        "git diff failed",
-        root,
-      )
-    )
-      .split("\0")
-      .filter(Boolean);
-  const theirs = await changed(since.stdout, head);
-  const ours = await changed(base, own);
-  if (theirs.join("\0") !== ours.join("\0")) return false;
-  const same =
-    (await git(["--literal-pathspecs", "diff", "--quiet", head, own, "--", ...ours], root))
-      .status === 0;
-  if (same)
-    process.stderr.write(`land: the board passed ${head}; the gate reuses what its cache passed\n`);
-  return same;
 }
 
 /**
  * Verifies the checked-out commit on what it saw of origin: rebase, sentence delta, mate-hq pin,
- * numbering, dependencies, gate. Before the lock (`passed` undefined) the gate runs whole under
- * `nice`; holding it, it runs with `--passed`, the tip this landing's gate passed before.
+ * numbering, dependencies, gate. `passed` is the tip this landing's gate passed before the lock,
+ * when `main` moved and the gate runs again under it.
  */
 async function verify(root: string, seen: Seen, passed: string | undefined): Promise<Verified> {
   const base = seen.main;
@@ -856,12 +810,9 @@ async function verify(root: string, seen: Seen, passed: string | undefined): Pro
   await requireSentences(root, base);
   await requirePin(root, await fetchHq(), base);
   const tip = await numberLanding(root, own);
-  // A worker can write its worktree's receipt and its own stage cache, so a landing's gate reuses
-  // only what the board's gate cache holds, and only when the board passed this change; otherwise
-  // `--full`. The tip carries the numbers this landing wrote after `requireSentences` judged the
-  // branch by the branch rule: `--landing`.
-  const reused = passed === undefined && (await boardPassed(root, base, own));
-  const [command, ...args] = landingGateCommand(root, base, passed, reused);
+  // The tip carries the numbers this landing wrote after `requireSentences` judged the branch by
+  // the branch rule: `--landing`.
+  const [command, ...args] = landingGateCommand(root, base);
   const result = await run(command, args, { cwd: root, stderrTail: true }).catch((error: Error) => {
     throw new Refusal("env", error.message);
   });

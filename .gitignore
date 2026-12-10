@@ -46,5 +46,3 @@ node_modules/
 .claude/worktrees/
 
 # Local gate evidence must not become part of its own lane diff.
-/.gate-receipt.json
-/.gate-receipt.json.tmp

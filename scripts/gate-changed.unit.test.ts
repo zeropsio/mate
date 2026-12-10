@@ -7,87 +7,88 @@ import {
   buildGateGraph,
   prepareLockPolicyCache,
   selectGateSteps,
-  stageCommand,
   stageInputSets,
 } from "./gate-changed.ts";
-import {
-  canReuseStage,
-  checkoutIndex,
-  stageInputHash,
-  stageKey,
-  testStageInputs,
-  toolchainIdentity,
-} from "./gate/stage-reuse.ts";
 import { failureSummary } from "./gate-log.ts";
+
+/** A workspace of two typechecked packages and the gate's selection for a diff of `paths`. */
+function stageFixture() {
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-stages-"));
+  for (const directory of ["scripts", "apps/app", "packages", "infra", ".github/workflows"])
+    NodeFS.mkdirSync(NodePath.join(root, directory), { recursive: true });
+  NodeFS.writeFileSync(
+    NodePath.join(root, "scripts/package.json"),
+    JSON.stringify({ name: "scripts", scripts: { typecheck: "tsc" } }),
+  );
+  NodeFS.writeFileSync(
+    NodePath.join(root, "apps/app/package.json"),
+    JSON.stringify({ name: "app", scripts: { typecheck: "tsc" } }),
+  );
+  const graph = buildGateGraph(root);
+  const select = (paths: string[], build = true) =>
+    selectGateSteps(graph, {
+      comparison: "base",
+      existing: paths,
+      paths,
+      tests: false,
+      inputs: stageInputSets(root, paths, graph),
+      build,
+    });
+  return { root, select };
+}
 
 // witness: scripts/gate-changed.ts | gateChanged || paths.some((path) => files.has(path)) → paths.some((path) => files.has(path))
 it("GA3: a diff that changes a stage's definition selects that stage", () => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-stages-"));
+  const { root, select } = stageFixture();
   try {
-    for (const directory of ["scripts", "apps/app", "packages", "infra", ".github/workflows"])
-      NodeFS.mkdirSync(NodePath.join(root, directory), { recursive: true });
-    NodeFS.writeFileSync(
-      NodePath.join(root, "scripts/package.json"),
-      JSON.stringify({ name: "scripts", scripts: { typecheck: "tsc" } }),
+    const names = select(["scripts/gate-changed.ts"]).steps.map((stage) => stage.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "release smoke",
+        "lockfile policy",
+        "resource monitor formatting",
+        "build web client",
+        "pack server",
+      ]),
     );
-    NodeFS.writeFileSync(
-      NodePath.join(root, "apps/app/package.json"),
-      JSON.stringify({ name: "app", scripts: { typecheck: "tsc" } }),
-    );
-    NodeFS.writeFileSync(
-      NodePath.join(root, "scripts/check-runtime-cycles.ts"),
-      'import "./gate-input-scopes.ts";',
-    );
-    NodeFS.writeFileSync(NodePath.join(root, "scripts/gate-input-scopes.ts"), "export {};");
-    const graph = buildGateGraph(root);
-    const select = (paths: string[], build = true) => {
-      const inputs = stageInputSets(root, paths, graph);
-      return selectGateSteps(graph, {
-        comparison: "base",
-        existing: paths,
-        paths,
-        tests: false,
-        inputs,
-        build,
-      });
-    };
+    expect(names).not.toContain("resource monitor tests");
+    const noBuild = select(["scripts/gate-changed.ts"], false);
+    expect(noBuild.buildsSkipped).toEqual(["build web client", "pack server"]);
+    expect(noBuild.steps.map((stage) => stage.name)).not.toContain("pack server");
+    const release = select(["scripts/release-smoke.ts"]).steps.map((stage) => stage.name);
+    expect(release).toContain("release smoke");
+    expect(release).not.toContain("build web client");
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
 
-    const gate = select(["scripts/gate-changed.ts"]);
-    const names = gate.steps.map((stage) => stage.name);
+// witness: scripts/gate-changed.ts | packages: item ? typecheckPackages(paths, workspace) : workspace, → packages: typecheckPackages(paths, workspace),
+it("GA+1: Every gate stage runs for any diff and typechecks every package, except the builds, release smoke, the lockfile policy and the resource monitor's checks, which run when the diff touches what they read, and the runtime cycle ratchet and kit render, which run in CI only; breaks: a landing skips a check by a hand-kept input list, or runs a check that has only ever caught in CI", () => {
+  const { root, select } = stageFixture();
+  try {
+    const names = select(["scripts/unrelated.ts"]).steps.map((stage) => stage.name);
     expect(names).toEqual(
       expect.arrayContaining([
         "PR assets",
         "package shells",
         "workflow schema",
-        "release smoke",
-        "lockfile policy",
         "owner map",
-        "runtime cycle ratchet",
-        "resource monitor formatting",
-        "build web client",
-        "kit render",
-        "pack server",
+        "state shapes",
         "typecheck scripts",
         "typecheck app",
       ]),
     );
-    expect(names).not.toContain("resource monitor tests");
-    const noBuild = select(["scripts/gate-changed.ts"], false);
-    expect(noBuild.buildsSkipped).toEqual(["build web client", "kit render", "pack server"]);
-    const noBuildNames = noBuild.steps.map((stage) => stage.name);
-    expect(noBuildNames).toContain("owner map");
-    expect(noBuildNames).not.toContain("kit render");
-    expect(noBuildNames).not.toContain("pack server");
-
-    const release = select(["scripts/release-smoke.ts"]).steps.map((stage) => stage.name);
-    expect(release).toContain("release smoke");
-    expect(release).not.toContain("PR assets");
-    const runtime = select(["scripts/gate-input-scopes.ts"]).steps.map((stage) => stage.name);
-    expect(runtime).toContain("runtime cycle ratchet");
-    expect(runtime).not.toContain("PR assets");
-    const ordinary = select(["scripts/unrelated.ts"]).steps.map((stage) => stage.name);
-    expect(ordinary).not.toContain("PR assets");
-    expect(ordinary).not.toContain("typecheck app");
+    for (const scoped of [
+      "release smoke",
+      "lockfile policy",
+      "resource monitor formatting",
+      "build web client",
+      "pack server",
+      "runtime cycle ratchet",
+      "kit render",
+    ])
+      expect(names).not.toContain(scoped);
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }
@@ -122,6 +123,7 @@ it("GA38: A whole's part checks its items with the sentences, touched files, own
     expect(selection.steps.map((stage) => stage.name)).toEqual([
       "sentences",
       "check touched files",
+      "owner map",
       "typecheck app",
       "t1 units",
     ]);
@@ -139,7 +141,7 @@ it("GA38: A whole's part checks its items with the sentences, touched files, own
 it("GA6: a diff touching a design harness page builds the web client with the harness beside it, as prod does", () => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-harness-"));
   try {
-    for (const directory of ["apps/web", "packages", "infra", "docs"])
+    for (const directory of ["apps/web", "packages", "infra", "docs", ".github/workflows"])
       NodeFS.mkdirSync(NodePath.join(root, directory), { recursive: true });
     NodeFS.writeFileSync(
       NodePath.join(root, "apps/web/package.json"),
@@ -187,106 +189,6 @@ it("GA6: a diff touching a design harness page builds the web client with the ha
   }
 });
 
-// witness: scripts/gate/stage-reuse.ts | hash.update(bytes); → hash.update(Buffer.alloc(0));
-it("GA4: a passing guard stage is reused only while its identified inputs match", () => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-guard-"));
-  try {
-    NodeFS.writeFileSync(NodePath.join(root, "guarded.ts"), "one");
-    NodeFS.writeFileSync(NodePath.join(root, "guard.ts"), "guard code");
-    const fingerprint = () => stageInputHash(root, ["guarded.ts", "guard.ts"], "baseline");
-    const previous = {
-      selectionHash: "old selection",
-      stageHashes: { "guard ledgers": fingerprint() },
-      selectedStages: [{ name: "guard ledgers" }],
-      results: [{ name: "guard ledgers", status: 0, durationMs: 1 }],
-    };
-    const reuse = (identified = true) =>
-      canReuseStage("guard ledgers", fingerprint(), "new selection", previous, identified);
-    expect(reuse()).toBe(true);
-    expect(reuse(false)).toBe(false);
-    NodeFS.writeFileSync(NodePath.join(root, "guarded.ts"), "two");
-    expect(reuse()).toBe(false);
-  } finally {
-    NodeFS.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-const passedStage = (name: string, fingerprint: string) => ({
-  completed: true,
-  selectionHash: "selection",
-  stageHashes: { [name]: fingerprint },
-  selectedStages: [{ name }],
-  results: [{ name, status: 0, durationMs: 1 }],
-});
-
-// witness: scripts/gate/stage-reuse.ts | previous.completed !== true → previous.completed === true
-it("GA19: T1 reuses a completed worktree receipt with matching inputs", () => {
-  const index = "H 100644 78981922613b2afb6025042ff6bd878ac1994e85 0\tsource.ts\0";
-  const { tracked, cleanBlobs } = checkoutIndex(index, "");
-  const fingerprint = () => testStageInputs(".", [...tracked], cleanBlobs, "installed tools");
-  const passed = passedStage("t1", fingerprint());
-  expect(canReuseStage("t1", fingerprint(), "selection", passed, false)).toBe(true);
-  expect(
-    canReuseStage("t1", fingerprint(), "selection", { ...passed, completed: false }, false),
-  ).toBe(false);
-});
-
-// witness: scripts/gate/stage-reuse.ts | stage === "0" && !dirty.has(path) → stage === "0"
-it("GA20: editing one indexed source runs T1 and unit witness replay again", () => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-tests-"));
-  try {
-    const index = "H 100644 78981922613b2afb6025042ff6bd878ac1994e85 0\tsource.ts\0";
-    const fingerprint = (changed: string) => {
-      const { tracked, cleanBlobs } = checkoutIndex(index, changed);
-      return testStageInputs(root, [...tracked], cleanBlobs, "installed tools");
-    };
-    const before = fingerprint("");
-    NodeFS.writeFileSync(NodePath.join(root, "source.ts"), "export const tick = 2;\n");
-    const after = fingerprint("source.ts\0");
-    for (const name of ["t1", "unit witness replay"]) {
-      expect(canReuseStage(name, after, "selection", passedStage(name, before), false)).toBe(false);
-    }
-  } finally {
-    NodeFS.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-// witness: scripts/gate/stage-reuse.ts | const bytes = NodeFS.readFileSync(absolute); → const bytes = path === "node_modules/.bin/vp" ? Buffer.alloc(0) : NodeFS.readFileSync(absolute);
-it("GA21: a changed lockfile or vp executable invalidates a shared guard result", () => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-tools-"));
-  try {
-    for (const path of [
-      "vite.config.ts",
-      "pnpm-lock.yaml",
-      "node_modules/.modules.yaml",
-      "node_modules/.bin/vp",
-      "scripts/node_modules/vite-plus/package.json",
-      "scripts/node_modules/madge/package.json",
-      "scripts/node_modules/effect/package.json",
-      "scripts/node_modules/@effect/platform-node/package.json",
-    ]) {
-      const file = NodePath.join(root, path);
-      NodeFS.mkdirSync(NodePath.dirname(file), { recursive: true });
-      NodeFS.writeFileSync(file, "original");
-    }
-    const sharedKey = () => {
-      const tools = toolchainIdentity(root);
-      expect(tools).toBeDefined();
-      return stageKey("guard inputs", tools!);
-    };
-    const original = sharedKey();
-    const passed = passedStage("guard ledgers", original);
-    for (const path of ["pnpm-lock.yaml", "node_modules/.bin/vp"]) {
-      const file = NodePath.join(root, path);
-      NodeFS.writeFileSync(file, "changed");
-      expect(canReuseStage("guard ledgers", sharedKey(), "selection", passed, true)).toBe(false);
-      NodeFS.writeFileSync(file, "original");
-    }
-  } finally {
-    NodeFS.rmSync(root, { recursive: true, force: true });
-  }
-});
-
 // witness: scripts/gate-log.ts | (?!ledger reconciled\b) → (?=ledger reconciled\b)
 it("GA5: a failed stage reports its first actionable error", () => {
   const output = [
@@ -322,23 +224,6 @@ it("GA53: A red check shows at most ten failures and names the log that holds th
   );
   expect(failureSummary(errors.join("\n"), "/tmp/stage.log")).toBe(
     [...errors.slice(0, 10), "+2 more in /tmp/stage.log"].join("\n"),
-  );
-});
-
-// witness: scripts/gate-changed.ts |     ...(stage.env === undefined ? {} : { env }), →     env: stage.env,
-it("GA57: A stage's fingerprint names its command without the paths one run makes for itself, so a lockfile policy that passed is reused while the lockfile and manifests match; breaks: every gate and landing runs the lockfile policy again", () => {
-  const policy = (cache: string, args: string[]) => ({
-    name: "lockfile policy",
-    command: "vp",
-    args,
-    env: { PNPM_CONFIG_TRUST_LOCKFILE: "false", PNPM_CONFIG_CACHE_DIR: cache },
-  });
-  const args = ["install", "--frozen-lockfile", "--lockfile-only", "--ignore-scripts"];
-  expect(stageCommand(policy("/tmp/mate-lock-policy-101", args), "base")).toEqual(
-    stageCommand(policy("/tmp/mate-lock-policy-202", args), "base"),
-  );
-  expect(stageCommand(policy("/tmp/mate-lock-policy-101", args), "base")).not.toEqual(
-    stageCommand(policy("/tmp/mate-lock-policy-101", ["install"]), "base"),
   );
 });
 

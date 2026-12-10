@@ -6,7 +6,7 @@ import { expect, it } from "vite-plus/test";
 import { numberLocalEntries, unnumberList } from "./check-sentences.ts";
 import { requireHqMain } from "./hq-ref.ts";
 import { lockedFetch } from "./land-fetch.ts";
-import { landingArguments, landingGateCommand, numberedMessage } from "./land.ts";
+import { landingArguments, numberedMessage } from "./land.ts";
 
 // witness: scripts/check-sentences.ts | return new Map(entries.map((entry, index) => [sentenceKey(entry), `${prefix}${start + index}`])); → return new Map(entries.map((entry, index) => [sentenceKey(entry), `${prefix}${start + index + 1}`]));
 it("GA2: A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta", () => {
@@ -134,13 +134,6 @@ it("GA17: A landing refuses a pin that joins HQ main only after the landing's fe
   } finally {
     NodeFS.rmSync(checkout, { force: true, recursive: true });
   }
-});
-
-// witness: scripts/land.ts |     ...(passed === undefined && reused ? [] : ["--full"]), →     ...(reused ? [] : ["--full"]),
-it("GA56: A landing's gate reuses passed stages only before the lock and only when the board passed the change; the gate under the lock and every other landing run --full; breaks: a hand landing or the gate under the lock takes a stage's verdict from a cache", () => {
-  expect(landingGateCommand("/checkout", "base", undefined, true)).not.toContain("--full");
-  expect(landingGateCommand("/checkout", "base", undefined, false)).toContain("--full");
-  expect(landingGateCommand("/checkout", "base", "verified", true)).toContain("--full");
 });
 
 // witness: scripts/land.ts |   return trailers → return false

@@ -3,7 +3,6 @@ next: GA66
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
 - GA3 — a diff that changes a stage's definition selects that stage
-- GA4 — a passing guard stage is reused only while its identified inputs match
 - GA5 — a failed stage reports its first actionable error
 - GA6 — a diff touching a design harness page builds the web client with the harness beside it, as prod does
 - GA7 — Every kit module is imported by a section and a playground; breaks: a component ships without a specimen or playground.
@@ -18,9 +17,6 @@ next: GA66
 - GA16 — A failure turned into a value in the Mate's Zerops code is reported unless the ledger holds it; breaks: the next reader's failure reads as no
 - GA17 — A landing refuses a pin that joins HQ main only after the landing's fetch
 - GA18 — A witness replay exhausts its file allowance only when the file exceeds its CPU budget, twice its unmutated CPU and never under half a CPU-second per witness; breaks: a few milliseconds of noise mark a tiny file's witnesses not witnessed
-- GA19 — T1 reuses a completed worktree receipt with matching inputs
-- GA20 — editing one indexed source runs T1 and unit witness replay again
-- GA21 — a changed lockfile or vp executable invalidates a shared guard result
 - GA22 — A client that repeats a mapped verdict gets the owner and answer in the lint finding
 - GA23 — The owner map guard permits an owner's derivation, its reader's input read, a family's decoding, and synthetic test and design inputs
 - GA24 — A ledgered owner map finding covers one occurrence and cannot hide another occurrence in the same file
@@ -55,8 +51,6 @@ next: GA66
 - GA53 — A red check shows at most ten failures and names the log that holds the rest; breaks: a red typecheck or test run pours every error into the reader's context
 - GA54 — The gate's autofix gives a list back its base's next: line and turns each id the branch numbered itself into the list's next lane-local id, leaving every sentence's text and every id the base holds; breaks: a branch that numbered its own sentence goes back to its builder for a round, or the autofix renames a landed id
 - GA55 — The owner map's autofix lowers each baseline allowance to the tree's count and drops one the tree no longer needs, never adding or raising one; breaks: an unused allowance sends a head back to its builder, or the autofix grants a new duplicate
-- GA56 — A landing's gate reuses passed stages only before the lock and only when the board passed the change; the gate under the lock and every other landing run --full; breaks: a hand landing or the gate under the lock takes a stage's verdict from a cache
-- GA57 — A stage's fingerprint names its command without the paths one run makes for itself, so a lockfile policy that passed is reused while the lockfile and manifests match; breaks: every gate and landing runs the lockfile policy again
 - GA58 — A test target's web deploy builds what zerops.yml's staging setup of that commit declares, through extends, with the service's own variables; breaks: alfa's web is built with other commands or another HQ than a Zerops build of the same setup
 - GA59 — A test target's web deploy refuses a build variable its service lacks and a backend pin; breaks: a deploy ships a web pointed at no HQ or at one backend
 - GA60 — A test target's web deploy sends the files from where the build leaves them; breaks: zcli deploys an empty or wrong directory
@@ -64,3 +58,4 @@ next: GA66
 - GA63 — A landing's numbering paragraph stands before the message's closing trailer block, which stays the last paragraph; breaks: a numbered commit's Ratchet-grows or Drops-test-file trailers are no longer read as trailers
 - GA64 — The gate's autofix turns a sentence the branch numbered with an id main has since given another sentence back into a lane-local id, leaving main's sentence and its case as they stand; breaks: two branches that numbered the same id are refused at landing, or the autofix renumbers main's sentence
 - GA65 — The lockfile policy's run starts with no recorded pass and keeps the registry metadata the runs before it fetched; breaks: a recorded pass skips a later run's check, or every gate downloads the registry's metadata again
+- GA+1 — Every gate stage runs for any diff and typechecks every package, except the builds, release smoke, the lockfile policy and the resource monitor's checks, which run when the diff touches what they read, and the runtime cycle ratchet and kit render, which run in CI only; breaks: a landing skips a check by a hand-kept input list, or runs a check that has only ever caught in CI
