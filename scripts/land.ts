@@ -17,8 +17,9 @@
  * source of its ids; no report line participates in the landing's verdict.
  *
  * Main is as safe as a gate under the lock: the pushed tree is the one a gate in this process passed,
- * either before the lock on the same commit or under it after `main` moved, and the worktree still
- * held that commit's files when the gate ended. Nothing carries that
+ * either before the lock on the same commit or under it after `main` moved. The landing starts only
+ * in a worktree with no uncommitted change and no untracked file, and refuses a verdict when either
+ * appears or HEAD moves while the gate runs; an edit saved and reverted within one gate is not seen. Nothing carries that
  * verdict but the gated commit's id in this process: the gate keeps no receipt and reuses no stage.
  *
  * This command owns the repository's landing queue, so every caller (a lane, a person, a script)
@@ -829,11 +830,7 @@ async function verify(root: string, seen: Seen, passed: string | undefined): Pro
   }
   // The gate read the worktree's files, so its verdict is the tip's only while they are still the tip's.
   const after = await gitOk(["rev-parse", "HEAD"], "HEAD unavailable", root);
-  const edited = await gitOk(
-    ["status", "--porcelain", "--untracked-files=no"],
-    "git status failed",
-    root,
-  );
+  const edited = await gitOk(["status", "--porcelain"], "git status failed", root);
   if (after !== tip || edited !== "")
     throw new Refusal(
       "branch",
@@ -846,10 +843,11 @@ async function verify(root: string, seen: Seen, passed: string | undefined): Pro
 async function land(args: ReadonlyArray<string>): Promise<string> {
   landingArguments(args);
   const root = await gitOk(["rev-parse", "--show-toplevel"], "not inside a git worktree");
+  // The gate reads the worktree, untracked files too, so it judges the commit only in a still, clean one.
   const clean = async () =>
-    (await gitOk(["status", "--porcelain", "--untracked-files=no"], "git status failed", root)) ===
-    "";
-  if (!(await clean())) throw new Refusal("branch", "the worktree has uncommitted changes");
+    (await gitOk(["status", "--porcelain"], "git status failed", root)) === "";
+  if (!(await clean()))
+    throw new Refusal("branch", "the worktree has uncommitted changes or untracked files");
   startedOn = {
     sha: await gitOk(["rev-parse", "HEAD"], "HEAD unavailable", root),
     modules: loadedModules(),
@@ -885,7 +883,8 @@ async function land(args: ReadonlyArray<string>): Promise<string> {
 
   const now = await gitOk(["rev-parse", "HEAD"], "HEAD unavailable", root);
   if (now !== verified.tip) {
-    if (!(await clean())) throw new Refusal("branch", "the worktree has uncommitted changes");
+    if (!(await clean()))
+      throw new Refusal("branch", "the worktree has uncommitted changes or untracked files");
     process.stderr.write(
       `land: HEAD moved to ${now} while queued; landing ${verified.tip}, the tree it verified\n`,
     );

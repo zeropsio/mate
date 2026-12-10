@@ -64,7 +64,7 @@ it("GA3: a diff that changes a stage's definition selects that stage", () => {
 });
 
 // witness: scripts/gate-changed.ts | packages: item ? typecheckPackages(paths, workspace) : workspace, → packages: typecheckPackages(paths, workspace),
-it("GA+1: Every gate stage runs for any diff and typechecks every package, except the builds, release smoke, the lockfile policy and the resource monitor's checks, which run when the diff touches what they read, and the runtime cycle ratchet and kit render, which run in CI only; breaks: a landing skips a check by a hand-kept input list, or runs a check that has only ever caught in CI", () => {
+it("GA66: Every gate stage runs for any diff and typechecks every package, except the builds, release smoke, the lockfile policy and the resource monitor's checks, which run when the diff touches what they read, and the runtime cycle ratchet and kit render, which run in CI only; breaks: a landing skips a check by a hand-kept input list, or runs a check that has only ever caught in CI", () => {
   const { root, select } = stageFixture();
   try {
     const names = select(["scripts/unrelated.ts"]).steps.map((stage) => stage.name);
