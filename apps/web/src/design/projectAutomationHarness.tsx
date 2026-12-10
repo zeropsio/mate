@@ -414,7 +414,9 @@ function offers(
   const who = facts(roleCode);
   return (taskId: string): BoardTaskOffer | undefined => {
     const board = byId.get(taskId);
-    return board === undefined ? undefined : boardTaskOffer(who, board, mates);
+    return board === undefined
+      ? undefined
+      : boardTaskOffer(who, board, mates, (userId) => (userId === RHEA ? "Rhea" : undefined));
   };
 }
 /** Lark's crews as Take reads them: two that can take a task, the second ran last; one at work. */

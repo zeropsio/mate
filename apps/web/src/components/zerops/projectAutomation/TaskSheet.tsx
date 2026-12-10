@@ -61,7 +61,7 @@ import {
 import { WorkSheetFacts } from "../review/WorkSheetFacts";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
 import { TaskBrief } from "../TaskBrief";
-import type { BoardMate } from "@t3tools/shared/zeropsPermissions";
+import type { BoardFace } from "~/zerops/useBoardTasks";
 import type { BoardVerbs, BoardView } from "./boardView";
 import { faceOfRow, holderName, TaskLead, VerbPress } from "./BoardList";
 import { useTaskSheetWork } from "./useTaskSheetWork";
@@ -71,6 +71,7 @@ import type {
   BoardNeed,
   BoardRow,
   BoardTaskRef,
+  HandMate,
 } from "@t3tools/client-runtime/data/projections/work";
 import {
   brokenWords,
@@ -175,7 +176,7 @@ export function TaskSheet({
   const handCard =
     !handing || verbs === undefined || can.handTo.length === 0 ? null : (
       <HandTo
-        board={board}
+        faceOf={board.faceOf}
         mates={can.handTo}
         onCancel={() => {
           setHanding(false);
@@ -907,6 +908,16 @@ function stopQuestion(row: BoardRow, holder: string | null): string {
   return `Stop this task? ${holder ?? "Its Mate"} stops where it got to.`;
 }
 
+/** Whose a Mate Hand to… lists is: automated, the reader's, or its owner's by name. */
+const whose = (mate: HandMate) =>
+  mate.automated
+    ? "automated"
+    : mate.yours
+      ? "yours"
+      : mate.owner === undefined
+        ? "a person's own"
+        : `${mate.owner}'s`;
+
 /** A Mate the reader's Hand to… lists is busy on the task it holds, else free. */
 const BUSY: ReadonlySet<string> = new Set(["starting", "working", "waiting", "taken", "stopping"]);
 
@@ -915,14 +926,14 @@ const BUSY: ReadonlySet<string> = new Set(["starting", "working", "waiting", "ta
  * a press hands it to that Mate, and who asked stays the same.
  */
 function HandTo({
-  board,
+  faceOf,
   mates,
   rows,
   onHand,
   onCancel,
 }: {
-  readonly board: BoardView;
-  readonly mates: ReadonlyArray<BoardMate>;
+  readonly faceOf: ((projectId: string) => BoardFace | undefined) | undefined;
+  readonly mates: ReadonlyArray<HandMate>;
   readonly rows: ReadonlyMap<string, BoardRow>;
   readonly onHand: (mateProjectId: string) => void;
   readonly onCancel: () => void;
@@ -939,13 +950,13 @@ function HandTo({
         <span className="font-medium text-foreground">Hand this task to…</span> The Mate you pick
         takes it on; who asked stays the same.
       </Text>
-      <ul className="m-0 grid list-none gap-0.5 p-0">
+      <ul className="m-0 grid min-w-0 list-none gap-0.5 p-0">
         {mates.map((mate) => {
-          const face = board.faceOf?.(mate.projectId);
+          const face = faceOf?.(mate.projectId);
           return (
-            <li key={mate.projectId}>
+            <li className="min-w-0" key={mate.projectId}>
               <Button
-                className="w-full justify-start"
+                className="w-full min-w-0 justify-start"
                 onClick={() => {
                   onHand(mate.projectId);
                 }}
@@ -957,10 +968,12 @@ function HandTo({
                   lead={{ kind: "mate", projectId: mate.projectId, state: "idle" }}
                   size={20}
                 />
-                <span className="truncate text-foreground">{face?.name ?? "A Mate"}</span>
-                <Text variant="meta">
-                  {mate.automated ? "automated" : "a person's own"} · {doing(mate.projectId)}
-                </Text>
+                <span className="shrink-0 text-foreground">{face?.name ?? "A Mate"}</span>
+                <span className="min-w-0 truncate">
+                  <Text variant="meta">
+                    {whose(mate)} · {doing(mate.projectId)}
+                  </Text>
+                </span>
               </Button>
             </li>
           );

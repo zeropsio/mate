@@ -17,7 +17,6 @@ import type { RowStateView } from "@t3tools/client-runtime/zerops/work/rowState"
  * organization's spend this month against its budget as a meter (`monthSpend`).
  */
 import { changeWorkKey } from "@t3tools/shared/hqWork";
-import type { BoardMate } from "@t3tools/shared/zeropsPermissions";
 import {
   workLiveSince,
   type BoardTaskOffer,
@@ -47,6 +46,7 @@ import type {
   BoardNeed,
   BoardRow,
   DetailChange,
+  HandMate,
   Lane,
 } from "@t3tools/client-runtime/data/projections/work";
 
@@ -760,7 +760,7 @@ export function taskVerbs(input: {
   /** Dismiss a task held for approval, beside its Accept. */
   readonly dismiss: boolean;
   /** The Mates its ··· Hand to… offers; empty, none. */
-  readonly handTo: ReadonlyArray<BoardMate>;
+  readonly handTo: ReadonlyArray<HandMate>;
   /** Its ··· Move to the top of Backlog. */
   readonly top: boolean;
 } {

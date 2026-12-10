@@ -38,6 +38,7 @@ import { draftMarkOf } from "./draftMark.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
 import { setupChangeOf, workChangesOf } from "./workReading.ts";
 import type { HqTaskProgress } from "@t3tools/shared/hqIntake";
+import type { BoardMate } from "@t3tools/shared/zeropsPermissions";
 import type { Lane } from "../../../zerops/work/boardLane.ts";
 import type { BoardOrigin } from "../../../zerops/work/boardOrigin.ts";
 import type { PullRequestLink, TaskStatus } from "../../../zerops/work/taskStatus.ts";
@@ -804,3 +805,11 @@ export type {
   HeadingLineView,
   BoardBlockersRead,
 } from "./boardProjections.ts";
+
+/** A Mate a task's Hand to… lists, with whose it is: the reader's own, a named person's, or nobody's. */
+export interface HandMate extends BoardMate {
+  /** Its owner as the organization's member list calls them; `undefined` automated or unnamed. */
+  readonly owner: string | undefined;
+  /** It is the reader's own Mate. */
+  readonly yours: boolean;
+}
