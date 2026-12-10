@@ -603,7 +603,9 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   const merging = change.merging === true || record.standing?.change?.kind === "merging";
   const stage = workStage(record.work);
   const release = carryingRelease(record.work, change.nextRelease);
-  const checking = change.check.some((part) => part.state !== "done");
+  // A check runs where HQ says one does (the Accept's answer, an open build) or one of its parts is
+  // under way; with no build at all its one part only waits, and nothing runs.
+  const checking = checkRuns || change.check.some((part) => part.state === "running");
   switch (state) {
     // A work HQ has not stood anywhere draws no stop and no step.
     case undefined:

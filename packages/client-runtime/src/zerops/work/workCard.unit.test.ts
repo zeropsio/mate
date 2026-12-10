@@ -258,6 +258,29 @@ it("WSA163: An accepted Draft whose HQ Work state is still making stands In prog
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | const checking = checkRuns || change.check.some((part) => part.state === "running"); → const checking = change.check.some((part) => part.state !== "done");
+it("WSA204: An accepted change with no Preview build open and no Accept answer standing has no check running: its card stands where HQ's answer puts it, never at a check with a Stop and a clock counting from its Accept; breaks: a change whose main moved reads Building the Preview for days, with a Stop that stops nothing", () => {
+  const process = workMoment(
+    { mate: lark, owner: dana },
+    {
+      number: 20,
+      step: hq("making"),
+      record: {
+        acceptedVersion: { acceptedAt: "2026-12-07T09:48:00Z" },
+        standing: { change: { kind: "main-moved", repo: "shop" } },
+      },
+      check: previewCheck(undefined),
+      merger: { kind: "person", person: dana },
+    },
+  );
+  if (process === null) throw new Error("no moment");
+  const steps = processSteps(process, reader(dana)).steps;
+  expect([
+    process.at,
+    ...steps.map((item) => `${item.key}:${item.kind === "step" ? item.mark : item.kind}`),
+  ]).toEqual(["draft", "build:done", "accept:person"]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | : { ...record, liveStop: workLiveStop(record.stop === 4 ? "live" : undefined, task.reach) }; → : { ...record, liveStop: workLiveStop(undefined, undefined) };
 it("WSA161: A task's chapter heading has a Live stop wherever HQ says its work can reach Production, from its change once read and from its own record before, and keeps it at Live; breaks: an In progress task with no Draft yet draws 3 stops where its Board sheet draws 4, or a live task's heading drops the Live stop it stands at", () => {
   const record = (stop: 1 | 4) => ({ status: stop === 1 ? "working" : "live" }) as const;
@@ -516,7 +539,7 @@ it("WSA117: While the check its Accept started runs, the Accepted row names nobo
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (change.standing?.change?.kind === "newer-work") return undefined; →   if (false) return undefined;
-it("WSA151: A Draft its Mate added work to after its Accept stands at its Accept again, the earlier Accept drawn on no step; breaks: the card keeps the earlier Accept as done and a check nobody started as running, with only Stop to press", () => {
+it("WSA151: A Draft its Mate added work to after its Accept stands at its Accept again, the earlier Accept drawn on no step, even where that Accept's check failed; breaks: the card keeps the earlier Accept as done and stands at its failed check, though the new work waits for its Accept", () => {
   expect(
     workMoment(
       { mate: lark, owner: dana },
@@ -529,6 +552,7 @@ it("WSA151: A Draft its Mate added work to after its Accept stands at its Accept
         },
         check: previewCheck(undefined),
         merger: { kind: "role", words: "a merger" },
+        hold: { word: "no longer builds on main", failed: true, who: { kind: "mate" } },
       },
     )?.at,
   ).toBe("draft");
