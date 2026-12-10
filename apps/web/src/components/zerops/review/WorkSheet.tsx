@@ -608,7 +608,7 @@ export function WorkCardSheet({
         {/* The reader's presses, pinned at the foot: ··· at its start, the next act last. With
             nothing to press it takes no room. */}
         <footer
-          className="flex-none border-t border-rule bg-popover pb-safe [&:not(:has(button))]:hidden"
+          className="flex-none border-t border-rule bg-popover pb-safe [&:not(:has(button,a))]:hidden"
           data-work-sheet-bar=""
         >
           <div className="flex items-end gap-2 px-4 py-3">

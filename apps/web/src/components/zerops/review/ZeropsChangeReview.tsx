@@ -92,7 +92,9 @@ import { ChangeCardExpanded, NumberChip } from "../process/ChangeCard";
 import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";
-import { SheetBarPresses } from "./SheetBar";
+import { DEV_WORK_WORDS } from "@t3tools/client-runtime/data/devWork";
+import { ArrowUpRightIcon } from "lucide-react";
+import { SheetBarPresses, useSheetBar } from "./SheetBar";
 import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
 import { mirrorDivergedSince } from "@t3tools/client-runtime/zerops/repoState";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
@@ -936,6 +938,8 @@ export function ChangeReviewView({
   const readout = props.files?.readout ?? changeReadoutOfRecord(change, detail.review);
   const repoAt = props.code;
   const writeDisabled = props.operation?.blocked === true;
+  // The address Try it ↗ opens: its Draft's, or its accepted version's Preview.
+  const trySite = copy.draftSite ?? copy.previewSite;
   const selected = props.selectedVersion;
   const latest =
     props.onSelect === undefined
@@ -1119,6 +1123,7 @@ export function ChangeReviewView({
           You can let {mateName}'s drafts move by themselves. {props.modeHintLink}
         </Text>
       )}
+      {moved ? null : <PanelTryIt url={trySite?.url} />}
       {dropConfirmation !== undefined ? (
         <Alert surface="tint" variant="warning">
           <AlertTitle>{dropConfirmation.question}</AlertTitle>
@@ -1563,4 +1568,22 @@ function reviewCheckRows(
           } satisfies ProcessSubRow,
         ]),
   ];
+}
+
+/** Try it ↗ in the Board panel's foot bar, at the change's own running address; nowhere else. */
+function PanelTryIt({ url }: { readonly url: string | undefined }) {
+  const bar = useSheetBar();
+  if (!bar || url === undefined) return null;
+  return (
+    <SheetBarPresses at="secondary">
+      <Button
+        render={<a href={url} rel="noreferrer" target="_blank" />}
+        size="sm"
+        variant="secondary"
+      >
+        {DEV_WORK_WORDS.tryIt}
+        <ArrowUpRightIcon aria-hidden="true" />
+      </Button>
+    </SheetBarPresses>
+  );
 }
