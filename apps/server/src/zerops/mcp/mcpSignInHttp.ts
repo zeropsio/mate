@@ -22,12 +22,13 @@ export const mcpSignInRouteLayer = HttpRouter.add(
     if (Option.isNone(mcp) || Option.isNone(url)) {
       return signInPage(404, "Nothing to sign in to here", "This Mate has no MCP servers.");
     }
+    // The Mate knows a server by its config key, not its name: the page names neither.
     return yield* mcp.value.landed(url.value).pipe(
-      Effect.map((name) =>
+      Effect.as(
         signInPage(
           200,
-          `Signed in to ${name}`,
-          `This Mate's agents can use ${name}'s tools now. You can close this tab and go back to Mate.`,
+          "Signed in",
+          "This Mate's agents can use its tools now. You can close this tab and go back to Mate.",
         ),
       ),
       Effect.catchTags({

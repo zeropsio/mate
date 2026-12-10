@@ -86,7 +86,7 @@ const landing = (state: string, query: Readonly<Record<string, string>>) => {
 
 // witness: apps/server/src/zerops/mcp/McpServers.ts | Effect.onExit((exit) => Deferred.done(flow.outcome, exit)), → Effect.onExit(() => Effect.void),
 it.effect(
-  "RH+1: A sign-in that lands on the Mate's own page answers the client waiting on it once the agent took the landing, with the list as it then stands, or with the page's own refusal; breaks: the card and Tools stay at Sign in after the person signed in",
+  "RH25: A sign-in that lands on the Mate's own page answers the client waiting on it once the agent took the landing, with the list as it then stands, or with the page's own refusal; breaks: the card and Tools stay at Sign in after the person signed in",
   () =>
     Effect.gen(function* () {
       const { mcp, entered, release } = yield* signingIn;
@@ -94,11 +94,11 @@ it.effect(
       expect(first).toMatchObject({ kind: "open", landing: "mate" });
       if (first.kind !== "open") return;
       const waiter = yield* Effect.forkChild(mcp.awaitSignIn({ name, flow: first.flow, threadId }));
-      const page = yield* Effect.forkChild(mcp.landed(landing("s1", { code: "c1" })));
+      const shown = yield* Effect.forkChild(mcp.landed(landing("s1", { code: "c1" })));
       yield* Deferred.await(entered);
       expect(waiter.pollUnsafe()).toBeUndefined();
       yield* Deferred.succeed(release, undefined);
-      expect(yield* Fiber.join(page)).toBe(name);
+      yield* Fiber.join(shown);
       yield* TestClock.adjust("12 minutes");
       expect(yield* Fiber.await(waiter)).toEqual(Exit.succeed(yield* mcp.list({ threadId })));
 

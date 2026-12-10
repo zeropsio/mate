@@ -219,9 +219,9 @@ export class McpServers extends Context.Service<
     ) => Effect.Effect<McpServersList, McpServersError>;
     /**
      * Finishes a `mate` sign-in from its landing on the sign-in page, found by
-     * its OAuth `state`; answers the server's name.
+     * its OAuth `state`.
      */
-    readonly landed: (url: URL) => Effect.Effect<string, McpServersError>;
+    readonly landed: (url: URL) => Effect.Effect<void, McpServersError>;
     /**
      * Waits until a `mate` sign-in's landing is taken or refused, at most for the sign-in's
      * lifetime, and answers the list as it then stands: the receipt of a landing the browser
@@ -724,7 +724,6 @@ const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions)
       yield* complete(operation, flow, url).pipe(
         Effect.onExit((exit) => Deferred.done(flow.outcome, exit)),
       );
-      return flow.name;
     });
 
   const awaitSignIn: McpServers["Service"]["awaitSignIn"] = (input) =>
