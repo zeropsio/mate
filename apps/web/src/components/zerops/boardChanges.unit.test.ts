@@ -1,6 +1,7 @@
 import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { applicationLadder, flowChange } from "@t3tools/client-runtime/zerops";
 import {
+  DROPPED_WORD,
   STOP_WORDS,
   WORK_PHASE_WORDS,
   workCellText,
@@ -409,6 +410,7 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
       lanes: [
         ["progress", ["question"], 0],
         ["review", ["#25", "#24 layout-task", "other-repo"], 0],
+        ["stopped", ["#20"], 0],
       ],
     },
     {
@@ -417,6 +419,7 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
       lanes: [
         ["progress", ["question"], 0],
         ["review", ["#25", "#24 layout-task", "other-repo"], 0],
+        ["stopped", ["#20"], 0],
       ],
     },
     {
@@ -539,6 +542,65 @@ it("MN299: The Board's open lanes hold only the open changes HQ's Work lists, so
     ["merged", [`${change.repo}#30`]],
     ["live", [`${change.repo}#31`]],
   ]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (work.change.lane !== "merged" && work.change.lane !== "stopped") return []; → if (work.change.lane !== "merged") return [];
+it("MN574: A change dropped from chat stands in Stopped by when it was dropped, among the tasks that stopped, saying it was dropped, while a dropped change a task on the Board carries is that task's one row; breaks: a change dropped from chat vanishes from the Board once dropped, or a task's dropped change stands beside its task as a second row", () => {
+  const [, change] = literals.author;
+  const dropped = (number: number, closedAt: string): HqChange => ({
+    ...change,
+    ...standingLiterals.droppedInMate,
+    number,
+    state: "closed",
+    closedAt,
+  });
+  const sections = overviewSections({
+    changes: [dropped(40, "2026-12-02T10:00:00Z"), dropped(41, "2026-12-02T11:00:00Z")].map((row) =>
+      flowChange(row, "https://hq.example"),
+    ),
+    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+  });
+  const ended = (id: string, state: HqAppTask["state"], endedAt: string): HqAppTask => ({
+    id,
+    title: id,
+    label: "Board",
+    url: null,
+    state,
+    mate: null,
+    requestedBy: null,
+    createdAt: "2026-11-30T08:00:00.000Z",
+    startedAt: null,
+    endedAt,
+    spentUsd: null,
+    workedMs: null,
+    detail: null,
+    change: null,
+    pullRequest: null,
+    link: null,
+  });
+  const board = boardOf(
+    [
+      ended("earlier-stop", "stopped", "2026-12-01T09:00:00Z"),
+      {
+        ...ended("task-drop", "closed", "2026-12-02T12:00:00Z"),
+        change: { repo: change.repo, number: 41 },
+      },
+    ],
+    0,
+    {},
+  );
+  const lanes = boardLanes(
+    { state: "known", board },
+    sections,
+    new Set(),
+    Date.parse("2026-12-03T00:00:00Z"),
+  ).lanes;
+  const stopped = lanes.find(({ id }) => id === "stopped")?.items ?? [];
+  expect(stopped.map(({ key }) => key)).toEqual(["task-drop", `${change.repo}#40`, "earlier-stop"]);
+  const chat = stopped[1]!;
+  expect(
+    chat.kind === "change" ? rowLook({ item: chat, age: chat.age ?? "" }).word?.text : undefined,
+  ).toBe(DROPPED_WORD);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return tag !== null && versions.some((each) => each.tag === tag) ? { tag } : undefined; → return versions.find((each) => each.tag === tag) ?? versions[0];

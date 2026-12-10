@@ -668,7 +668,7 @@ it("MN343: A Merged or Live lane that merged nothing this week still shows its l
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | (lane.id === "done" || lane.id === "stopped") && more ? countRecent(tasks, nowMs) : null; → null;
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | (lane.id === "done" || lane.id === "stopped") && more ? countRecent(endedRows, nowMs) : null; → null;
 it("MN491: A Done lane past its latest five says in its heading how many of its tasks ended this week, or no figure where none did, and offers the rest behind Show earlier; breaks: its heading counts the ended tasks the Board holds, a figure that stays the same however many tasks are marked done", () => {
   const done = (ended: ReadonlyArray<string>) => {
     const board = boardOf(

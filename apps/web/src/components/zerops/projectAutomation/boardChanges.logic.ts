@@ -103,7 +103,8 @@ export type BoardChangeMateOf = (projectId: string) =>
  * an open change HQ's Work does not list (`listed`): a Draft another Draft holds moves with its
  * holder. Merged changes
  * carry their production position for the ended lanes, where their Stage or release build stands
- * by their `app-work` row (`workRows`), and HQ's ask of the reader.
+ * by their `app-work` row (`workRows`), and HQ's ask of the reader. Changes HQ stands dropped are
+ * `dropped`, for the lane of work that stopped.
  */
 export function overviewSections(input: {
   readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
@@ -219,47 +220,54 @@ export function overviewSections(input: {
       else drafts.push(row);
     }
   }
-  const merged: LandedBoardRow[] = (input.changes ?? []).flatMap((pull) => {
-    if (!pull.merged) return [];
-    const release = workReleaseStanding(pull.work);
-    if (release === undefined) return [];
+  // Ended changes: merged ones with their production position, and dropped ones, as their Work's
+  // step stands them (a change another one landed with stands merged, as its part).
+  const ended = (input.changes ?? []).flatMap((pull) => {
+    const release = pull.merged ? workReleaseStanding(pull.work) : undefined;
+    if (pull.merged && release === undefined) return [];
     const key = changeWorkKey(pull.repository, pull.number);
     const work = withWorkBuilds(pull.work, input.workRows?.get(key));
-    const ask = input.workAsks?.get(key);
     const status = changeWorkStatus(
-      {
-        repo: pull.repository,
-        number: pull.number,
-        title: pull.title,
-        state: "merged",
-        standing: pull.standing,
-        work,
-      },
+      pull.merged
+        ? {
+            repo: pull.repository,
+            number: pull.number,
+            title: pull.title,
+            state: "merged",
+            standing: pull.standing,
+            work,
+          }
+        : { ...pull, repo: pull.repository, work },
       unnamedStandingReader,
       { ladder: input.ladder },
     );
-    return [
-      {
-        pull,
-        title: changeWorkTitle(pull),
-        state: "merged" as const,
-        holder: { kind: "nobody" } as const,
-        who: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
-        numberLabel: `#${pull.number}`,
-        status,
-        next: undefined,
-        button: undefined,
-        tone: status.rung,
-        ...(ask === undefined ? {} : { need: ask.kind }),
-        release,
-      },
-    ];
+    if (release === undefined && status.step.cell !== "C12") return [];
+    const ask = input.workAsks?.get(key);
+    const row: BoardChangeRow = {
+      pull,
+      title: changeWorkTitle(pull),
+      state: release === undefined ? "ended" : "merged",
+      holder: { kind: "nobody" },
+      who: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
+      numberLabel: `#${pull.number}`,
+      status,
+      next: undefined,
+      button: undefined,
+      tone: status.rung,
+      ...(ask === undefined ? {} : { need: ask.kind }),
+    };
+    return [{ row, release }];
   });
-  const labels = boardNumberLabels([...drafts, ...open, ...merged]);
+  const merged: LandedBoardRow[] = ended.flatMap(({ row, release }) =>
+    release === undefined ? [] : [{ ...row, release }],
+  );
+  const dropped = ended.flatMap(({ row, release }) => (release === undefined ? [row] : []));
+  const labels = boardNumberLabels([...drafts, ...open, ...merged, ...dropped]);
   return {
     inProgress: labels(drafts),
     inReview: labels(open),
     merged: labels(merged),
+    dropped: labels(dropped),
   };
 }
 

@@ -101,6 +101,8 @@ export interface FlowPullRequest extends ChangeStandingRecord {
   readonly merged: boolean;
   /** When it landed — the moment a timeline places it. Absent unless `merged`. */
   readonly mergedAt: string | undefined;
+  /** When it closed (`HqChange.closedAt`): a dropped change's ended lane orders it by this. */
+  readonly closedAt?: string | undefined;
   /**
    * The commit it landed as on its base — what a release's list of commits names it by. Numbers
    * are per repository, so this, not `#N`, is what ties a commit to its change.
@@ -173,6 +175,7 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
     url: changeUrl(hqAddress, change.appId, change.repo, change.number),
     merged,
     mergedAt: change.mergedAt ?? undefined,
+    ...(change.closedAt === null ? {} : { closedAt: change.closedAt }),
     ...(merged && change.mergedSha !== null ? { mergeCommitSha: change.mergedSha } : {}),
     ...(change.firstCodeMerge === undefined ? {} : { firstCodeMerge: change.firstCodeMerge }),
     state: change.state,

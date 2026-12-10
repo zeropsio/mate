@@ -882,7 +882,9 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  * In review; what waits on the reader stands in its stop's lane like any other. An ended lane
  * shows its latest few (`Board.shown`), the rest (`rest`) once the reader opens it (`opened`);
  * Merged and Live show the ones that merged this week, never fewer than their latest few, and
- * count the week's while they hold earlier ones too.
+ * count the week's while they hold earlier ones too. A dropped change stands in Stopped by when it
+ * was dropped, among the tasks that stopped, where no task on the Board carries it: one a task
+ * carries is that task's row.
  *
  * Until the Board stands read (`boardRead`) no lane holds a row or a count, so nothing is drawn
  * that the read Board would take back. While its tasks read there is no lane at all: nothing else
@@ -916,6 +918,7 @@ export function boardLanes(
       lane: "merged" as const,
       release: row.release,
     })),
+    ...(held?.dropped ?? []).map((row) => ({ row, lane: "stopped" as const })),
   ].map((entry) => ({ ...entry, ...entry.row.pull }));
   // The release HQ's Work says brought each landed change live; `null`: none it attributes.
   const since = new Map(
@@ -925,6 +928,7 @@ export function boardLanes(
     tasks,
     changes,
     joins: (task, change) =>
+      change.lane !== "stopped" &&
       task.lane !== "stopped" &&
       (task.status !== "failed" ||
         (task.lane === change.lane &&
@@ -948,11 +952,32 @@ export function boardLanes(
     );
   const progress = inLane("progress");
   const review = inLane("review");
-  const merged = joined.flatMap((work) => {
-    if (work.kind !== "change" || work.change.lane !== "merged") return [];
-    const { row: change, release } = work.change;
+  // A dropped change a task on the Board carries is that task's row, wherever the task stands.
+  const taskIds = new Set(tasks.map(({ id }) => id));
+  const taskChanges = new Set(tasks.flatMap(({ changeKeys }) => changeKeys ?? []));
+  const ended = joined.flatMap((work): Array<{ lane: Lane; at: string; item: BoardItem }> => {
+    if (work.kind !== "change") return [];
+    if (work.change.lane !== "merged" && work.change.lane !== "stopped") return [];
+    const { row: change } = work.change;
     const key = lineChangeKey(change.pull);
-    const status = releasedStatus("merged", release) ?? "merged";
+    if (work.change.lane === "stopped") {
+      if (taskIds.has(change.pull.task?.id ?? "") || taskChanges.has(key)) return [];
+      return [
+        {
+          lane: "stopped",
+          at: change.pull.closedAt ?? "",
+          item: {
+            kind: "change",
+            key,
+            change,
+            task: null,
+            work: "ended",
+            age: shortAge(change.pull.closedAt ?? null, nowMs),
+          } satisfies BoardChangeItem,
+        },
+      ];
+    }
+    const status = releasedStatus("merged", work.change.release) ?? "merged";
     return [
       {
         lane: laneOf(status),
@@ -972,7 +997,7 @@ export function boardLanes(
   const brought = new Map<string, number>();
   const listed = LANES.flatMap((lane) => {
     const tasks = taskItems.filter((row) => row.lane === lane.id);
-    const landed = merged.filter((change) => change.lane === lane.id);
+    const landed = ended.filter((change) => change.lane === lane.id);
     const tasksInLane =
       landed.length === 0
         ? tasks.map(taskItem)
@@ -1020,13 +1045,14 @@ export function boardLanes(
           );
     if (items.length === 0 && picked === undefined) return [];
     const weekly = picked === undefined && (lane.id === "merged" || lane.id === "live");
+    const endedRows = [...tasks, ...landed.map(({ at }) => ({ endedAt: at }))];
     // Merged and Live hold what merged this week, and never fewer than their latest few: a lane
     // that merged nothing this week still shows its last merges, never a heading over a Show more.
     const week =
       read.state !== "known" || !isEndedLane(lane.id)
         ? null
         : weekly
-          ? countRecent([...tasks, ...landed.map(({ at }) => ({ endedAt: at }))], nowMs)
+          ? countRecent(endedRows, nowMs)
           : RECENT_SHOWN;
     const fold =
       week === null || picked !== undefined ? null : weekly ? Math.max(week, RECENT_SHOWN) : week;
@@ -1034,7 +1060,7 @@ export function boardLanes(
     // HQ's read holds only the tasks that ended last, so Done's heading never counts its rows once
     // it folds: it says how many ended this week, or nothing.
     const endedThisWeek =
-      (lane.id === "done" || lane.id === "stopped") && more ? countRecent(tasks, nowMs) : null;
+      (lane.id === "done" || lane.id === "stopped") && more ? countRecent(endedRows, nowMs) : null;
     return [
       {
         ...lane,
@@ -1299,10 +1325,10 @@ const saidOnce = (parts: ReadonlyArray<string | null | undefined>): string =>
  * is the reader's mark on its phase mark. Its end is never the act it needs: the colleague it
  * waits on as a mark (where its lead is not already that person), then where its work stands in
  * one quiet word — a change under way by its Work's word, where its lane's heading does not say
- * its hold; a merged one by where Stage stands with it; a task by its card's word where it has
- * one (`TaskLife.standing`). A change led by the person it waits on says where it stands while
- * they hold it (`heldMoveStanding`). A failure says itself in its ink wherever it stands; a press
- * of the reader's under way, its word. Under a lane's heading (`heading`) its word never says that
+ * its hold; a merged one by where Stage stands with it; a dropped one by its word; a task by its
+ * card's word where it has one (`TaskLife.standing`). A change led by the person it waits on says
+ * where it stands while they hold it (`heldMoveStanding`). A failure says itself in its ink
+ * wherever it stands; a press of the reader's under way, its word. Under a lane's heading (`heading`) its word never says that
  * heading's name again: its phase mark and number say it.
  */
 export function rowLook(input: {
@@ -1335,7 +1361,7 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
     const phase = WORK_PHASE[item.work];
     const failedTask = item.task?.status === "failed" ? item.task : null;
     const failed = failedTask !== null || change.tone === "failed";
-    const landed = item.work === "merged" || item.work === "live" || item.work === "ended";
+    const landed = item.work === "merged" || item.work === "live";
     const ongoing = status.kind === "building" || status.kind === "waiting";
     // A lead that already is the person it waits on says them once: its end draws no face, and
     // says where the work stands while they hold it, never words that name them again.
@@ -1376,7 +1402,7 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
       said: saidOnce([
         phase === null ? null : WORK_PHASE_WORDS[phase],
         change.who,
-        showsWorkNumber(phase) ? change.numberLabel : null,
+        change.numberLabel,
         failedTask === null ? status.word : FAILED_WORD,
         failedTask?.why,
         ongoing ? null : (change.waitsOnAuthor ?? change.next),

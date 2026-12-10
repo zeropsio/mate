@@ -1729,6 +1729,7 @@ function motionChanges(step: number): BoardChangesView {
     sections: {
       inProgress: step < 2 ? [change] : [],
       inReview: step === 2 ? [change] : [],
+      dropped: [],
       merged: step < 3 ? [] : [{ ...change, release: "waiting" }],
     },
   };
@@ -1863,6 +1864,7 @@ const WAITING_CHANGES = {
         true,
       ),
     ],
+    dropped: [],
     merged: [],
   },
   mateOf: (projectId: string) => {
@@ -1905,6 +1907,7 @@ const HELD_CHANGES: BoardChangesView = {
       githubHeld(57, "Let buyers add a card message", SOL.projectId, "Sol"),
       githubHeld(58, "Group pots by size on the shop page", "p-quill", "You"),
     ],
+    dropped: [],
     merged: [],
   },
 } satisfies BoardChangesView;
@@ -2068,6 +2071,7 @@ const GRAMMAR_CHANGES: BoardChangesView = {
         minutes: 2 * HOUR,
       }),
     ],
+    dropped: [],
     merged: [
       {
         ...grammarChange({
@@ -2176,6 +2180,7 @@ const ROW_ENDS_CHANGES: BoardChangesView = {
         minutes: 6,
       }),
     ],
+    dropped: [],
     merged: [
       rowEndsMerged(57, "Show the watering schedule on each plant", WREN.projectId, "Wren", 3),
       rowEndsMerged(55, "Name the page Plant shop", SOL.projectId, "Sol", 20),
@@ -2214,6 +2219,7 @@ const AT_WORK_CHANGES: BoardChangesView = {
       }),
     ],
     inReview: [],
+    dropped: [],
     merged: [],
   },
 };
@@ -2268,6 +2274,7 @@ const LOAD_SECTIONS = {
     loadDraft(81, "Group plants by room", 55),
   ],
   inReview: [],
+  dropped: [],
   merged: [
     loadMerged(80, "waiting", 2 * HOUR),
     loadMerged(79, "waiting", 3 * HOUR),
