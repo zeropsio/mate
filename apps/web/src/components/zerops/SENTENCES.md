@@ -1,4 +1,4 @@
-next: MN565
+next: MN566
 
 - MN546 — Production's next release says it didn't go live only where HQ says the last release ended without landing, as the menu's chip reads it; breaks: the place page's Next release says didn't go live, with See why, beside a menu and Overview that say nothing failed, or says ready to release where HQ says the last one failed
 - MN529 — A menu row offers its project's page wherever it stands for its project (a group's head, a project with no Mate, a project's only Mate) and its Mate's settings wherever HQ lists the Mate and the reader may open it, so a project's only Mate offers both; breaks: a project's only Mate's row drops its project's page for its Mate's settings, or a Mate's row offers settings it cannot open
@@ -309,3 +309,4 @@ next: MN565
 - MN561 — A Board task row says a failure in red with its reason, and a task its Mate asks a question of says whom in its state's words, “Asks you” in amber to the person asked and “Asks Rhea” quietly to anyone else, with no face at its end and no phase dot; a pool Mate at work on it says Working, breathing; breaks: a row's wait reads as a face to decode, the reader's own question reads like a colleague's, or a row blocked on a colleague reads like work under way
 - MN563 — A Board with no row whose changes' read failed or left changes out says that read's failure, never that nothing is on the Board; breaks: changes this page could not read show as an empty Board
 - MN564 — The Board's head names its task sources in one chip: one source by its own name and mark, several by their count and how many are down, in the failed ink while any is: a source HQ marks down or a channel whose organization connection is missing; with none it says Task sources; breaks: a source that takes no tasks reads as working in the head, or the head counts a source it could not read
+- MN565 — A merged change in a part Production does not run says Not in Production on its Board row; breaks: a change no release will take reads as merged work waiting for the next release

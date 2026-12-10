@@ -1,4 +1,4 @@
-next: PJ366
+next: PJ367
 
 - PJ359 — A Put it live that runs names its maker as the one releasing to everyone who sees the project, and one stopped or ended at its review names nobody; breaks: the release sheet says a role releases while a named person puts the project live, or still names them after it stopped
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
@@ -326,3 +326,4 @@ next: PJ366
 - PJ363 — A Needs you item's press follows its row's state: a question is answered, a Draft to accept or a change to merge is reviewed, anything else is opened; breaks: Needs you offers Review on a question, or only Open on a Draft that waits on the reader's Accept
 - PJ364 — Needs you says a change's state as the Board's row does, the failed run of the task that made it before its Draft's standing; breaks: Needs you says Working for a task its row shows Failed
 - PJ365 — A Mate in progress's empty heading names is free only while it is signed in; one waiting for its sign-in is said to need it; breaks: the Board says a Mate is free while it can take nothing until someone signs it in
+- PJ366 — A Backlog whose top task is named for one Mate says that Mate takes it next, the automated Mates only where the top task is any Mate's; breaks: the Backlog says Auto takes the top one next while its top task waits for p2-git alone

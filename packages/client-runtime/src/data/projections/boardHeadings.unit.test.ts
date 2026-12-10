@@ -15,6 +15,7 @@ const facts = (fields: Partial<HeadingFacts>): HeadingFacts => ({
   own: [],
   creditOut: false,
   signedOut: [],
+  topFor: null,
   accepts: {},
   ...fields,
 });
@@ -45,6 +46,18 @@ it("PJ351: The Backlog's heading says who takes its top task next: its automated
   });
   expect(boardHeadingView(none, NO_ADD).press).toBeNull();
   expect(words({ automated: ["Hana"] }).queued).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/work/boardHeadings.ts |       if (heading.named !== null) →       if (heading.named === "")
+it("PJ366: A Backlog whose top task is named for one Mate says that Mate takes it next, the automated Mates only where the top task is any Mate's; breaks: the Backlog says Auto takes the top one next while its top task waits for p2-git alone", () => {
+  expect(words({ queued: 2, automated: ["Auto"], topFor: "p2-git" }).queued).toBe(
+    "p2-git takes it next",
+  );
+  expect(words({ queued: 1, own: ["Kai"], topFor: "Kai" }).queued).toBe("Kai takes it next");
+  expect(words({ queued: 1, automated: ["Auto"], topFor: "Kai", creditOut: true }).queued).toBe(
+    "waits until there is credit again",
+  );
+  expect(words({ queued: 1, automated: ["Auto"] }).queued).toBe("Auto takes the top one next");
 });
 
 // witness: packages/client-runtime/src/data/projections/work/boardHeadings.ts |   if (facts.progress === 0 && !facts.creditOut && mates.length > 0) →   if (facts.progress === 0 && mates.length > 0)

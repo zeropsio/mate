@@ -15,6 +15,7 @@ import { changeRowState, rowStateView } from "../../../zerops/work/rowState.ts";
 import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
 import { withWorkBuilds } from "../../../zerops/work/workStep.ts";
 import { workReleaseStanding, type WorkRows } from "../appWork.ts";
+import { workNotInProduction } from "../stageStanding.ts";
 import type { BoardChangeRow, BoardChanges, DraftMark, LandedChangeRow } from "./index.ts";
 
 /** Its line's holder (`changeWorkPeople`) as a row's lead draws them: the reader as "you". */
@@ -169,6 +170,8 @@ export function boardChangesOf(input: {
     const key = changeWorkKey(pull.repository, pull.number);
     const work = withWorkBuilds(pull.work, input.workRows?.get(key));
     const ask = input.workAsks?.get(key);
+    // A change in a part Production does not run stands there for good: its row says so.
+    const named = workNotInProduction({ work }) ? ({ s: "notProduction" } as const) : undefined;
     const status = changeWorkStatus(
       {
         repo: pull.repository,
@@ -192,6 +195,7 @@ export function boardChangesOf(input: {
         status,
         button: undefined,
         tone: status.rung,
+        ...(named === undefined ? {} : { rowState: named, view: rowStateView(named, undefined) }),
         ...(ask === undefined ? {} : { need: ask.kind }),
         release,
       },

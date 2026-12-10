@@ -204,6 +204,37 @@ function failedOnStage() {
   return item;
 }
 
+// witness: packages/client-runtime/src/data/projections/stageStanding.ts |   return change.work?.stands?.reason === "not-production"; →   return false;
+it("MN565: A merged change in a part Production does not run says Not in Production on its Board row; breaks: a change no release will take reads as merged work waiting for the next release", () => {
+  const change = boardStageEvidence.changes.find(({ number }) => number === 34)!;
+  const key = changeWorkKey(change.repo, change.number);
+  const merged: HqChange = {
+    ...change,
+    work: {
+      key,
+      title: change.title,
+      state: "merged",
+      stands: { stage: true, release: null, reason: "not-production", liveIn: null, since: null },
+    },
+  };
+  const sections = boardChangesOf({
+    changes: [flowChange(merged, "https://hq.example")],
+    mateOf: () => ({ name: "Red" }),
+    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+  });
+  const now = Date.parse(change.updatedAt);
+  const { lanes } = boardLanes(
+    { state: "known", board: boardRowsOf([], now, {}) },
+    sections,
+    new Set(),
+    now,
+    boardStagesOf([merged], {}, new Map()),
+  );
+  const item = lanes.flatMap(({ items }) => items).find(({ key: row }) => row === "web#34");
+  if (item?.kind !== "change") throw new Error("Missing merged change #34");
+  expect(rowLook({ item, age: "" }).state?.word).toBe("Not in Production");
+});
+
 // witness: packages/client-runtime/src/data/projections/work/boardChanges.ts |     const work = withWorkBuilds(pull.work, input.workRows?.get(key)); →     const work = pull.work;
 it("MN533: A merged change whose Stage build HQ's Work row says failed stands on the Board as failed, in the failure's ink, though the change's own record names no failure; breaks: a merged change that failed on Stage reads as quiet merged work on the Board while every other surface says it failed", () => {
   const look = rowLook({ item: failedOnStage(), age: "" });

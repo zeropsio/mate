@@ -14,8 +14,16 @@ import type { RowState } from "../../../zerops/work/rowState.ts";
 
 /** A phase heading's one named state, with the facts it carries. */
 export type BoardHeading =
-  /** Who takes the Backlog's top next: its automated Mates; none takes by itself; none while out of credit. */
-  | { readonly h: "order"; readonly takers: ReadonlyArray<string>; readonly creditOut: boolean }
+  /**
+   * Who takes the Backlog's top next: the Mate its top task is named for (`named`), else its
+   * automated Mates; none takes by itself; none while out of credit.
+   */
+  | {
+      readonly h: "order";
+      readonly takers: ReadonlyArray<string>;
+      readonly named: string | null;
+      readonly creditOut: boolean;
+    }
   /** Nothing is in progress: these Mates stand free to take work, and these wait to be signed in. */
   | {
       readonly h: "free";
@@ -75,6 +83,8 @@ export interface HeadingFacts {
   readonly own: ReadonlyArray<string>;
   /** The organization is out of credit: Zerops stops every Mate. */
   readonly creditOut: boolean;
+  /** The Mate the Backlog's top task is named for (HQ's `forMate`), by name; `null`: any Mate. */
+  readonly topFor: string | null;
   /** Those of its Mates, by name, that take no work until someone signs them in. */
   readonly signedOut: ReadonlyArray<string>;
   /** The open phases' Drafts that wait on the reader's Accept, each pinned to HQ's offer. */
@@ -93,7 +103,12 @@ const OPEN_LANES: ReadonlyArray<Lane> = ["progress", "review"];
 export function boardHeadingsOf(facts: HeadingFacts): Partial<Record<Lane, BoardHeading>> {
   const headings: Partial<Record<Lane, BoardHeading>> = {};
   if (facts.queued > 0)
-    headings.queued = { h: "order", takers: facts.automated, creditOut: facts.creditOut };
+    headings.queued = {
+      h: "order",
+      takers: facts.automated,
+      named: facts.topFor,
+      creditOut: facts.creditOut,
+    };
   const mates = facts.automated.length > 0 ? facts.automated : facts.own;
   if (facts.progress === 0 && !facts.creditOut && mates.length > 0)
     headings.progress = {
@@ -145,6 +160,15 @@ const both = (names: ReadonlyArray<string>) =>
 export function boardHeadingView(heading: BoardHeading, offers: HeadingOffers): BoardHeadingView {
   switch (heading.h) {
     case "order":
+      if (heading.named !== null)
+        return {
+          words: heading.creditOut
+            ? "waits until there is credit again"
+            : `${heading.named} takes it next`,
+          tone: "neutral",
+          press: null,
+          standsEmpty: false,
+        };
       if (heading.takers.length === 0)
         return {
           words: "Nobody takes these by themselves",

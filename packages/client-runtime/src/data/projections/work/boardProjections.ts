@@ -562,6 +562,8 @@ export const boardHeadings: Projection<
         const accept = headingAcceptOf(appId, row.pull);
         return accept === null ? [] : [accept];
       });
+    // The Backlog's top task, which the next Mate takes; one named for a Mate waits for it alone.
+    const top = lanes?.queued[0]?.state;
     const headings = boardHeadingsOf({
       queued: lanes?.queued.length ?? 0,
       progress: (lanes?.progress.length ?? 0) + changes.inProgress.length,
@@ -574,6 +576,7 @@ export const boardHeadings: Projection<
         viewer !== undefined && mate.owner === viewer ? [mate.name] : [],
       ),
       creditOut: creditOut(read, orgId),
+      topFor: top?.s === "queued" ? top.forMate : null,
       signedOut: [...teamMates(read, orgId, appId)].flatMap(([projectId, mate]) =>
         viewer !== undefined &&
         mateSignInNeeded(mateSignIn.derive(read, { orgId, projectId, viewer }))

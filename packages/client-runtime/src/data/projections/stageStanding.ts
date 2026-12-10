@@ -230,6 +230,13 @@ export function workLiveSince(change: {
   return change.work?.stands?.since ?? null;
 }
 
+/** A merged change in a part Production does not run (HQ's `not-production`): no release takes it. */
+export function workNotInProduction(change: {
+  readonly work?: HqChange["work"] | undefined;
+}): boolean {
+  return change.work?.stands?.reason === "not-production";
+}
+
 /** A Work card needs evidence of this merge on this Stage, independently of other merges. */
 export function workStageStanding(
   flow: StageFlow | undefined,

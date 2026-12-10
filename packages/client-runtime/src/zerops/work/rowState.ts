@@ -53,6 +53,8 @@ export type RowState =
   | { readonly s: "runFailed"; readonly why: string | null }
   /** GitHub is disconnected: it cannot merge; its phase's heading says so once, the row nothing. */
   | { readonly s: "blocked" }
+  /** A merged change in a part Production does not run (HQ's `not-production`): no release takes it. */
+  | { readonly s: "notProduction" }
   /** A standing the Board names no state of: its work cell's own word. */
   | { readonly s: "standing"; readonly word: string; readonly failed: boolean };
 
@@ -287,6 +289,8 @@ export function rowStateView(state: RowState, readerId: string | undefined): Row
       return failure(state.why === null ? FAILED_WORD : `${FAILED_WORD} · ${state.why}`);
     case "blocked":
       return quiet(null);
+    case "notProduction":
+      return quiet("Not in Production");
     case "standing":
       return state.failed ? failure(state.word) : quiet(state.word);
   }
