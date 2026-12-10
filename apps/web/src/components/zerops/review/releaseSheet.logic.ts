@@ -247,6 +247,34 @@ export function releaseProcessOf(input: {
 const wentOut = (outcome: ReleaseOutcome) =>
   outcome.kind === "released" || outcome.kind === "superseded";
 
+/**
+ * The person who releases, named on the release's first step where the reader does not press it: a
+ * Put it live's maker while it makes production and its first release ("you" where that is the
+ * reader), else the people HQ names who may release now where the reader may not (`releasers`), or
+ * `undefined` where HQ names nobody and the step names the role (`PROCESS_STEP.releaser`).
+ */
+export function releaserOf(input: {
+  /** The maker of the Put it live under way (`madeBy`). */
+  readonly putLiveBy: string | undefined;
+  readonly mayRelease: boolean;
+  /** HQ's `releasers` (Zerops user ids); `null` where it names none. */
+  readonly releasers: ReadonlyArray<string> | null;
+  readonly viewer: string | undefined;
+  readonly nameOf: (id: string) => string | undefined;
+}): string | undefined {
+  if (input.putLiveBy !== undefined)
+    return input.putLiveBy === input.viewer ? "you" : input.nameOf(input.putLiveBy);
+  if (input.mayRelease) return undefined;
+  const named = (input.releasers ?? []).flatMap((id) => {
+    const name = id === input.viewer ? undefined : input.nameOf(id);
+    return name === undefined ? [] : [name];
+  });
+  if (named.length === 0) return undefined;
+  return named.length === 1
+    ? named[0]
+    : `${named.slice(0, -1).join(", ")} or ${named.at(-1) ?? ""}`;
+}
+
 /** The release sheet's own words: its title and its folds' names. */
 export const RELEASE_SHEET_WORDS = {
   /**

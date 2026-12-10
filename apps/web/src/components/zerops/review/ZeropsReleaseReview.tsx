@@ -138,6 +138,7 @@ import {
   releasePlanned,
   releaseProcessOf,
   RELEASE_SHEET_WORDS,
+  releaserOf,
   releaseStopReason,
   valuesHoldWords,
   valuesLacking,
@@ -182,6 +183,7 @@ import { Spinner } from "~/components/ui/spinner";
 import { GitBrowserLink, gitCodeLink } from "../gitBrowser/GitBrowserLink";
 import { Text } from "~/components/ui/text";
 import { useProjectRelease, useReleaseSheet } from "~/zerops/projectDoor";
+import { usePutLiveStanding } from "~/zerops/putLive";
 import {
   RELEASE_SHEET_CHOICE_WORDS,
   releaseSelection,
@@ -364,8 +366,16 @@ function ReleaseData({
 }) {
   const verbs = useFlowVerbs();
   const work = useAppWork(flow.groupId);
-  const { offered, failed } = useProjectRelease(flow.groupId);
+  const { offered, failed, releasers } = useProjectRelease(flow.groupId);
   const { viewer, nameOf, readerAt } = useSheetReader();
+  const putLive = usePutLiveStanding(flow.groupId);
+  const releaser = releaserOf({
+    putLiveBy: putLive.kind === "going" ? putLive.by : undefined,
+    mayRelease: flow.release.permission?.allowed !== false,
+    releasers,
+    viewer,
+    nameOf,
+  });
   const [askRefused, setAskRefused] = useState<string>();
   const { ask } = flow.release;
   const askView: ReleaseAskView = {
@@ -866,6 +876,7 @@ function ReleaseData({
           addresses: productionAddresses,
         }}
         permission={flow.release.permission}
+        releaser={releaser}
         // A stage HQ never put anything live on counts nothing: no "0 of N".
         hasStage={stage !== undefined && stageRead(stage)}
         stageSite={stageSite}
@@ -1147,6 +1158,8 @@ export interface ReleaseReviewViewProps {
   readonly gate: ReleaseGate;
   /** HQ's rule for this person, its refusal in words; `undefined` while it cannot be asked. */
   readonly permission: ReleaseGate | undefined;
+  /** The person who releases, where the reader does not press it (`releaserOf`). */
+  readonly releaser?: string | undefined;
   readonly rows: ReadonlyArray<ReviewReleaseRow>;
   /** Production's services whose commit cannot be told: what goes live on them is not said. */
   readonly untold: ReadonlyArray<string>;
@@ -1729,7 +1742,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     !vaultReading &&
     lacking.length === 0;
   // HQ does not offer this reader the release: its step names who may, and offers them nothing.
-  const releaser = props.permission?.allowed === false ? PROCESS_STEP.releaser(false) : undefined;
+  const releaser =
+    props.releaser ??
+    (props.permission?.allowed === false ? PROCESS_STEP.releaser(false) : undefined);
   const { reader } = props;
   const presser =
     props.started?.by === undefined
@@ -2029,7 +2044,9 @@ function GitReleaseView(
         : props.problems;
   const refused = press.kind === "refused" ? press.reason : undefined;
   const ready = model.verdict.state === "release-ready";
-  const releaser = props.permission?.allowed === false ? PROCESS_STEP.releaser(true) : undefined;
+  const releaser =
+    props.releaser ??
+    (props.permission?.allowed === false ? PROCESS_STEP.releaser(true) : undefined);
   const presser =
     props.started?.by === undefined || props.started.by === "you"
       ? reader.person
@@ -2241,7 +2258,15 @@ function RollbackData({
   const mates = useZeropsReviewMates(flow.groupId);
   const askMateToFix = useAskMateToFix();
   const now = useNowMs();
-  const { readerAt } = useSheetReader();
+  const { viewer, nameOf, readerAt } = useSheetReader();
+  const { releasers } = useProjectRelease(flow.groupId);
+  const releaser = releaserOf({
+    putLiveBy: undefined,
+    mayRelease: flow.release.permission?.allowed !== false,
+    releasers,
+    viewer,
+    nameOf,
+  });
   const [press, setPress] = useState<ReviewPress>({ kind: "idle" });
   // The release the roll back made — HQ's answer, not the flow's guess — which the review follows
   // through HQ's record of it and production's deploy, as a release's.
@@ -2378,6 +2403,7 @@ function RollbackData({
       // Rolling back is a release: HQ's rule for releasing decides, whatever else holds Release
       // back now.
       permission={flow.release.permission}
+      releaser={releaser}
       nextTag={followed ?? suggestion}
       now={now}
       reader={readerAt(now)}
@@ -2444,6 +2470,8 @@ export interface RollbackReviewViewProps {
   readonly onOpenChange?: ((row: ReviewReleaseRow) => void) | undefined;
   /** HQ's rule for this person, its refusal in words; `undefined` while it cannot be asked. */
   readonly permission: ReleaseGate | undefined;
+  /** The person who releases, where the reader does not press it (`releaserOf`). */
+  readonly releaser?: string | undefined;
   readonly press: ReviewPress;
   /** The person's own Mate a roll back that hasn't landed is handed to, the one they used last. */
   readonly fixer?: string | undefined;
@@ -2537,7 +2565,9 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
   const answer = useReviewDeploys(press);
   const answered = new Set(answer?.jobs.map(({ service }) => service));
   const untold = props.untold.filter((service) => !answered.has(service));
-  const releaser = props.permission?.allowed === false ? PROCESS_STEP.releaser(false) : undefined;
+  const releaser =
+    props.releaser ??
+    (props.permission?.allowed === false ? PROCESS_STEP.releaser(false) : undefined);
   const pressed = press.kind === "running" || press.kind === "done";
   const outcome =
     pressed && props.outcome.kind === "offered" ? { kind: "releasing" as const } : props.outcome;

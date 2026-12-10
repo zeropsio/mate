@@ -157,21 +157,23 @@ export const zeropsRefusedWords = (code: string, words: string | null): string =
   `Zerops refused: ${words ?? code}`;
 
 /**
- * Why HQ made no release or rollback (`RELEASE_REFUSALS`), in words: only a main that moved, or a
- * newer release, is helped by reviewing it again. A refusal left out does not compile.
+ * Why HQ made no release or rollback (`RELEASE_REFUSALS`), in words: only a main that moved, a
+ * newer release, or production once it is set up, is helped by reviewing it again. A refusal left out does not compile.
  */
 const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
   production_moved: "Production changed since the review. Open the review again.",
   group_moved: "Main moved since you opened this. Review it again.",
   no_group_main: "The project's recipe has nothing on main to tag yet.",
-  tag_taken: "A release of this name was made meanwhile. Review it again.",
-  tag_not_newer: "A newer release was made meanwhile. Review it again.",
+  tag_taken: "A release of this version exists already. Choose a newer version.",
+  tag_not_newer: "A newer release exists. Choose a version newer than every release.",
   unknown_service: "It lists a service the project's production does not have.",
   entry_not_on_main: "It lists a commit that is not on main.",
   release_not_approved: "That release was refused, so production cannot go back to it.",
   git_release_blocked:
     "Mate couldn't confirm the production branch is ready for this release, so nothing was pushed. Review it again.",
   release_running: "The previous release is still being pushed. Release again once it is pushed.",
+  production_preparing:
+    "Production is still being set up. Its first release goes out with it; review again once it's ready.",
 };
 
 /** What a release says where the application's merge limit names nobody who may release now. */

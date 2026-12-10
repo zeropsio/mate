@@ -388,7 +388,8 @@ export type RollbackRequest = typeof RollbackRequest.Type;
  * release has the name already, or one is newer by version; an entry names no production service of
  * the application, or a commit that is not its repository's `main` nor before it; the release
  * rolled back to was refused; a branch production's release came without a ready preflight of
- * what it lists, or while its previous push is still under way.
+ * what it lists, or while its previous push is still under way; production is still being set up
+ * (a Put it live or an environment's setup holds it), its deploy token not kept yet.
  */
 export const RELEASE_REFUSALS = [
   "group_moved",
@@ -401,6 +402,7 @@ export const RELEASE_REFUSALS = [
   "release_not_approved",
   "git_release_blocked",
   "release_running",
+  "production_preparing",
 ] as const;
 
 export type ReleaseRefusal = (typeof RELEASE_REFUSALS)[number];

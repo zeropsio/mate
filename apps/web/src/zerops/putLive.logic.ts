@@ -317,7 +317,8 @@ export function putLiveSheetNow(
  * navigation shows it on the application to every device (`hqOperationOf`). Nothing of it runs or
  * is remembered in a tab.
  *
- * - `going` — HQ makes production, or, `releasing`, releases to it, since `since`.
+ * - `going` — HQ makes production, or, `releasing`, releases to it, since `since`, as `by`, its
+ *   maker, whose release it makes.
  * - `review` — production is made, and its release creates something the press did not approve or
  *   reads a value production's vault lacks: the person decides it in the release's review.
  * - `waiting` — it waits for its maker: their Continue (`id`) carries it on.
@@ -329,6 +330,7 @@ export type PutLiveStanding =
       readonly kind: "going";
       readonly releasing: boolean;
       readonly since: number | undefined;
+      readonly by?: string | undefined;
     }
   | { readonly kind: "review" }
   | {
@@ -363,6 +365,7 @@ export function putLiveOf(operation: HqOperation | undefined): PutLiveStanding {
         kind: "going",
         releasing: operation !== undefined && RELEASING_PHASES.has(operation.phase),
         since: Number.isNaN(since) ? undefined : since,
+        by: operation?.madeBy,
       };
     }
     case "needs":
