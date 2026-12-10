@@ -496,9 +496,6 @@ export function AppBarView({
     const released = slotOf(part.slots, "release") !== undefined;
     const head = (
       <CardHead
-        lead={
-          <ProjectMark faces={current.faces} more={current.more} name={current.name} size={20} />
-        }
         name={current.name}
         onOpen={onProject ?? null}
         said={said}

@@ -130,8 +130,8 @@ function WorkRow({ row }: { readonly row: MatePopoverRow }) {
 }
 
 /**
- * A card's head: its part's lead (a face, a mark), the name it shows and what follows the name,
- * one press to its page where it has one, as its › says; `onOpen` `null`: it only names.
+ * A card's head: the Mate's face (a project has no picture of its own: its mark is its Mates' faces), the name,
+ * what follows the name and one press to its page where it has one, as its › says; `onOpen` `null`: it only names.
  */
 export function CardHead({
   lead,
@@ -140,7 +140,7 @@ export function CardHead({
   said,
   onOpen,
 }: {
-  readonly lead: ReactNode;
+  readonly lead?: ReactNode;
   readonly name: string;
   readonly trailing?: ReactNode;
   /** Where its press goes, as a reader who cannot see the › hears it. */
