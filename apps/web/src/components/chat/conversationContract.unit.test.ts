@@ -1,0 +1,434 @@
+// The conversation's behaviour contract (docs/internals/zerops/conversation.md): what a person
+// sees of a turn in each state of its engine records, as the rows the timeline draws from them.
+import type { OrchestrationThreadActivity } from "@t3tools/contracts";
+import {
+  callItem,
+  engineRun,
+  engineRunCardsOfRecords,
+  engineThreadOfRecords,
+  markerItem,
+  noteItem,
+  personItem,
+  workItem,
+  type EngineRecords,
+} from "@t3tools/client-runtime/data/fixtures";
+import type { RuntimeSubagent } from "@t3tools/client-runtime/state/subagentRuntime";
+import { expect, it } from "vite-plus/test";
+import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
+import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import { helperRecord } from "./helpers.logic";
+
+const key = { environmentId: "e1", conversationId: "c1" };
+const r = (n: number) => `c1/r/${n}`;
+const T = 1_760_000_000_000;
+const s = (sec: number) => T + sec * 1000;
+const run = (n: number, from: number, to: number | null, patch: object = {}) =>
+  engineRun("c1", n, {
+    queuedAt: s(from),
+    admittedAt: s(from),
+    startedAt: s(from),
+    endedAt: to === null ? null : s(to),
+    ...(to === null ? { state: "running", end: null } : {}),
+    ...patch,
+  } as never);
+let seq = 0;
+const at = <I extends { seq: number; at: number }>(item: I, sec: number): I => ({
+  ...item,
+  seq: ++seq,
+  at: s(sec),
+});
+const states: Record<string, () => EngineRecords> = {
+  wordsOnly: () => ({
+    runs: [
+      run(1, 0, 4, {
+        summary: { items: 2, calls: {}, answerItemId: `${r(1)}/i/2`, lastItemSeq: 2 },
+      }),
+    ],
+    items: [at(personItem(r(1), 1, "Add the footer."), 0), at(noteItem(r(1), 2, "Done."), 3)],
+  }),
+  ended: () => ({
+    runs: [
+      run(1, 0, 10, {
+        summary: { items: 3, calls: { Bash: 1 }, answerItemId: `${r(1)}/i/3`, lastItemSeq: 3 },
+      }),
+    ],
+    items: [
+      at(personItem(r(1), 1, "Add the footer."), 0),
+      at(callItem(r(1), 2), 2),
+      at(noteItem(r(1), 3, "Done."), 9),
+    ],
+  }),
+  running: () => ({
+    runs: [run(1, 0, null)],
+    items: [at(personItem(r(1), 1, "Add the footer."), 0), at(callItem(r(1), 2), 2)],
+  }),
+  queuedWaiting: () => ({
+    runs: [
+      run(1, 0, null),
+      engineRun("c1", 2, {
+        state: "queued",
+        queuedAt: s(5),
+        admittedAt: null,
+        startedAt: null,
+        endedAt: null,
+        end: null,
+      } as never),
+    ],
+    items: [
+      at(personItem(r(1), 1, "One."), 0),
+      at(callItem(r(1), 2), 2),
+      at(personItem(r(2), 1, "Two."), 5),
+    ],
+  }),
+  queuedAfter: () => ({
+    runs: [
+      run(1, 0, 10, {
+        summary: { items: 3, calls: { Bash: 1 }, answerItemId: `${r(1)}/i/3`, lastItemSeq: 3 },
+      }),
+      run(2, 10, null),
+    ],
+    items: [
+      at(personItem(r(1), 1, "One."), 0),
+      at(callItem(r(1), 2), 2),
+      at(personItem(r(2), 1, "Two."), 5),
+      at(noteItem(r(1), 3, "Done."), 9),
+      at(callItem(r(2), 2), 11),
+    ],
+  }),
+  woken: () => ({
+    runs: [
+      run(1, 0, 10, {
+        summary: { items: 3, calls: {}, answerItemId: `${r(1)}/i/3`, lastItemSeq: 3 },
+      }),
+      run(2, 30, 35, {
+        joins: r(1),
+        trigger: { kind: "wake", cause: "work-finished", wakeId: "w1" },
+      }),
+    ],
+    items: [
+      at(personItem(r(1), 1, "One."), 0),
+      at(workItem(r(1), 2), 2),
+      at(noteItem(r(1), 3, "Started."), 9),
+      at(noteItem(r(2), 1, "It finished."), 34),
+    ],
+  }),
+  stopped: () => ({
+    runs: [run(1, 0, 6, { end: { kind: "stopped" }, stopAsked: { at: s(5) } })],
+    items: [at(personItem(r(1), 1, "One."), 0), at(callItem(r(1), 2), 2)],
+  }),
+  limited: () => ({
+    runs: [run(1, 0, 6, { end: { kind: "usage-limit" } })],
+    items: [at(personItem(r(1), 1, "One."), 0), at(callItem(r(1), 2), 2)],
+  }),
+  restartCut: () => ({
+    runs: [run(1, 0, 6, { end: { kind: "cut-by-restart" } })],
+    items: [at(personItem(r(1), 1, "One."), 0), at(callItem(r(1), 2), 2)],
+  }),
+  compaction: () => ({
+    runs: [
+      run(1, 0, 10, {
+        summary: { items: 2, calls: {}, answerItemId: `${r(1)}/i/2`, lastItemSeq: 2 },
+      }),
+      run(2, 11, 40, {
+        trigger: { kind: "wake", cause: "compaction", wakeId: "w2" },
+        maintenance: true,
+        joins: r(1),
+      }),
+    ],
+    items: [
+      at(personItem(r(1), 1, "One."), 0),
+      at(noteItem(r(1), 2, "Done."), 9),
+      at(markerItem(r(2), 1, { kind: "compacted" } as never), 30),
+    ],
+  }),
+  nextDay: () => ({
+    runs: [
+      run(1, 0, 4, {
+        summary: { items: 2, calls: {}, answerItemId: `${r(1)}/i/2`, lastItemSeq: 2 },
+      }),
+      run(2, 90000, 90004, {
+        summary: { items: 2, calls: {}, answerItemId: `${r(2)}/i/2`, lastItemSeq: 2 },
+      }),
+    ],
+    items: [
+      at(personItem(r(1), 1, "One."), 0),
+      at(noteItem(r(1), 2, "Done."), 3),
+      at(personItem(r(2), 1, "Two."), 90000),
+      at(noteItem(r(2), 2, "Done again."), 90003),
+    ],
+  }),
+};
+const keep = [
+  "kind",
+  "seam",
+  "turnId",
+  "live",
+  "face",
+  "unfinished",
+  "worked",
+  "wrote",
+  "workedMs",
+  "receipt",
+  "aside",
+  "cardOver",
+  "cardKey",
+  "askedSince",
+  "atWork",
+  "starting",
+];
+const flat = (o: Record<string, unknown>) =>
+  keep
+    .filter((k) => o[k] !== null && o[k] !== undefined)
+    .map((k) => `${k}=${typeof o[k] === "object" ? JSON.stringify(o[k]) : String(o[k])}`)
+    .join(" ");
+/** A row as the contract reads it: what it is, whose turn, its standing, never its words' copy or its look. */
+const shapeOf = (rows: ReadonlyArray<object>) =>
+  (rows as ReadonlyArray<Record<string, unknown>>).map((row) => {
+    const st = row.status as Record<string, unknown> | undefined | null;
+    const items = Array.isArray(row.items)
+      ? " items=" + (row.items as Array<{ kind: string }>).map((i) => i.kind).join(",")
+      : "";
+    const msg = row.message as { role?: string; text?: string } | undefined;
+    return (
+      flat(row) +
+      (msg ? ` msg=${msg.role}:${msg.text}` : "") +
+      items +
+      (st
+        ? " | " + flat(st) + (st.now ? " now=" + String((st.now as { kind?: string }).kind) : "")
+        : "")
+    );
+  });
+const NOW = s(60);
+/** Each card the records draw, by its id, with the runs it holds. */
+const cardsOfState = (name: string) => {
+  seq = 0;
+  const cards = engineRunCardsOfRecords(key, states[name]!()) ?? {};
+  return Object.fromEntries(
+    Object.entries(cards).map(([id, card]) => [id, card.runs.map((run) => run.id)]),
+  );
+};
+const shapeOfState = (name: string) => {
+  seq = 0;
+  const records = states[name]!();
+  const thread = engineThreadOfRecords(key, records);
+  if (thread === null) return ["no thread"];
+  const isWorking = records.runs.some((x) => x.turnState === "running");
+  return shapeOf(
+    deriveMessagesTimelineRows({
+      timelineEntries: deriveTimelineEntries(
+        thread.messages,
+        [],
+        deriveWorkLogEntries(thread.activities),
+      ),
+      runCards: engineRunCardsOfRecords(key, records) ?? {},
+      isWorking,
+      activeTurnStartedAt: isWorking ? (thread.latestTurn?.startedAt ?? null) : null,
+      latestTurn: thread.latestTurn,
+      runningTurnId: isWorking ? (thread.latestTurn?.turnId ?? null) : null,
+      nowMs: NOW,
+    }),
+  );
+};
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (working) { → if (false) {
+it("CS51: A person's turn is one card under their message: at work, its card stands live with its working row; ended after work, a settled card with the answer under it; ended with words alone, the worked line over the answer and no card", () => {
+  expect(
+    Object.fromEntries(["running", "ended", "wordsOnly"].map((name) => [name, shapeOfState(name)])),
+  ).toEqual({
+    running: [
+      "kind=seam seam=day",
+      "kind=message receipt=seen aside=false msg=user:Add the footer.",
+      "kind=record turnId=c1/r/1 live=true items=step | live=true face=working worked=true",
+      "kind=working cardKey=msg:send-c1/r/1-1",
+      "kind=card-end",
+    ],
+    ended: [
+      "kind=seam seam=day",
+      "kind=message receipt=seen aside=false msg=user:Add the footer.",
+      "kind=record turnId=c1/r/1 live=false cardOver=msg:send-c1/r/1-1 items=step | live=false face=idle worked=true wrote=true workedMs=10000",
+      "kind=card-end cardOver=msg:send-c1/r/1-1",
+      "kind=message aside=false msg=assistant:Done.",
+    ],
+    wordsOnly: [
+      "kind=seam seam=day",
+      "kind=message receipt=seen aside=false msg=user:Add the footer.",
+      "kind=work-line turnId=c1/r/1 live=false face=idle worked=false wrote=true workedMs=4000",
+      "kind=message aside=false msg=assistant:Done.",
+    ],
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ? queuedBehind(runs, run) → ? undefined
+it("CS52: A message sent while a run works stands as a line above that run's working card, its words in the card, until a run of that card ended with an answer; then it stands under the answer and its run is a card of its own", () => {
+  expect(
+    Object.fromEntries(["queuedWaiting", "queuedAfter"].map((name) => [name, shapeOfState(name)])),
+  ).toEqual({
+    queuedWaiting: [
+      "kind=seam seam=day",
+      "kind=message receipt=seen aside=false msg=user:One.",
+      "kind=message receipt=sent aside=true msg=user:Two.",
+      "kind=record turnId=c1/r/1 live=true items=step,person | live=true face=working worked=true",
+      "kind=working cardKey=msg:send-c1/r/1-1",
+      "kind=card-end",
+    ],
+    queuedAfter: [
+      "kind=seam seam=day",
+      "kind=message receipt=seen aside=false msg=user:One.",
+      "kind=record turnId=c1/r/1 live=false cardOver=msg:send-c1/r/1-1 items=step | live=false face=idle worked=true wrote=true workedMs=10000",
+      "kind=card-end cardOver=msg:send-c1/r/1-1",
+      "kind=message aside=false askedSince=send-c1/r/2-1 msg=assistant:Done.",
+      "kind=message receipt=sent aside=true msg=user:Two.",
+      "kind=record turnId=c1/r/2 live=true items=step,person | live=true face=working worked=true",
+      "kind=working cardKey=turn:c1/r/2",
+      "kind=card-end",
+    ],
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | answerItemId !== null) answered.add → answerItemId === undefined) answered.add
+it("CS53: A run woken after its turn answered, by a background command it started, is a card of its own under that answer", () => {
+  expect(Object.fromEntries(["woken"].map((name) => [name, shapeOfState(name)]))).toEqual({
+    woken: [
+      "kind=seam seam=day",
+      "kind=message receipt=seen aside=false msg=user:One.",
+      "kind=record turnId=c1/r/1 live=false cardOver=msg:send-c1/r/1-1 items=helpers | live=false face=idle worked=true wrote=true workedMs=10000",
+      "kind=card-end cardOver=msg:send-c1/r/1-1",
+      "kind=message aside=false msg=assistant:Started.",
+      "kind=record turnId=c1/r/2 live=false cardOver=turn:c1/r/2 items=note | live=false face=idle worked=false wrote=true workedMs=5000",
+      "kind=card-end cardOver=turn:c1/r/2",
+    ],
+  });
+});
+
+// witness: apps/web/src/components/chat/conversation.logic.ts | ? run?.end?.kind === "stopped" || run?.end?.kind === "cut-by-restart" → ? run?.end?.kind === "cut-by-restart"
+it("CS54: A run its person stopped and a run a restart cut both end on the stopped face, unfinished; a run cut at a usage limit is unfinished on the plain face", () => {
+  expect(
+    Object.fromEntries(
+      ["stopped", "restartCut", "limited"].map((name) => [name, shapeOfState(name)]),
+    ),
+  ).toEqual({
+    stopped: [
+      "kind=seam seam=day",
+      "kind=message receipt=seen aside=false msg=user:One.",
+      "kind=record turnId=c1/r/1 live=false cardOver=msg:send-c1/r/1-1 items=step | live=false face=stopped unfinished=true worked=true workedMs=6000",
+      "kind=card-end cardOver=msg:send-c1/r/1-1",
+    ],
+    restartCut: [
+      "kind=seam seam=day",
+      "kind=message receipt=seen aside=false msg=user:One.",
+      "kind=record turnId=c1/r/1 live=false cardOver=msg:send-c1/r/1-1 items=step | live=false face=stopped unfinished=true worked=true workedMs=6000",
+      "kind=card-end cardOver=msg:send-c1/r/1-1",
+    ],
+    limited: [
+      "kind=seam seam=day",
+      "kind=message receipt=seen aside=false msg=user:One.",
+      "kind=record turnId=c1/r/1 live=false cardOver=msg:send-c1/r/1-1 items=step | live=false face=idle unfinished=true worked=true workedMs=6000",
+      "kind=card-end cardOver=msg:send-c1/r/1-1",
+    ],
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | run.maintenance && → !run.maintenance &&
+it("CS55: The engine's own compaction after an answer draws no card: the turn it joined reads as it did when it answered", () => {
+  expect({
+    cards: cardsOfState("compaction"),
+    ...Object.fromEntries(["compaction"].map((name) => [name, shapeOfState(name)])),
+  }).toEqual({
+    cards: { "c1/r/1": ["c1/r/1"] },
+    compaction: [
+      "kind=seam seam=day",
+      "kind=message receipt=seen aside=false msg=user:One.",
+      "kind=work-line turnId=c1/r/1 live=false face=idle worked=false wrote=true workedMs=10000",
+      "kind=message aside=false msg=assistant:Done.",
+    ],
+  });
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | day !== lastDay) { → lastDay === null) {
+it("CS56: A turn on a later day opens with that day's line, and the conversation is dated once at its top", () => {
+  expect(Object.fromEntries(["nextDay"].map((name) => [name, shapeOfState(name)]))).toEqual({
+    nextDay: [
+      "kind=seam seam=day",
+      "kind=message receipt=seen aside=false msg=user:One.",
+      "kind=work-line turnId=c1/r/1 live=false face=idle worked=false wrote=true workedMs=4000",
+      "kind=message aside=false askedSince=send-c1/r/2-1 msg=assistant:Done.",
+      "kind=seam seam=day",
+      "kind=message receipt=seen aside=false msg=user:Two.",
+      "kind=work-line turnId=c1/r/2 live=false face=idle worked=false wrote=true workedMs=4000",
+      "kind=message aside=false msg=assistant:Done again.",
+    ],
+  });
+});
+
+const iso = (sec: number) => new Date(s(sec)).toISOString();
+const helperStep = (id: string, kind: string, sec: number): OrchestrationThreadActivity =>
+  ({
+    id,
+    tone: "tool",
+    kind,
+    summary: "Ran command",
+    turnId: null,
+    createdAt: iso(sec),
+    payload: { agentId: "h1", itemType: "command_execution", title: "Ran command", detail: "ls" },
+  }) as unknown as OrchestrationThreadActivity;
+const helper = (patch: Partial<RuntimeSubagent>) =>
+  ({
+    id: "h1",
+    kind: "subagent",
+    title: "Review",
+    role: null,
+    model: null,
+    effort: null,
+    status: "running",
+    activationCount: 1,
+    usage: null,
+    progress: null,
+    lastToolName: null,
+    result: null,
+    error: null,
+    outputFile: null,
+    parentAgentId: null,
+    agentIndex: null,
+    phaseIndex: null,
+    phaseTitle: null,
+    attempt: null,
+    workflowName: null,
+    phases: [],
+    runHandles: null,
+    recentActivity: [],
+    prompt: null,
+    toolUseId: "tu1",
+    spawnedBy: null,
+    startedAt: iso(0),
+    firstSeenAt: iso(0),
+    completedAt: null,
+    updatedAt: iso(2),
+    ...patch,
+  }) as unknown as RuntimeSubagent;
+const steps = [helperStep("a1", "tool.updated", 1), helperStep("a2", "tool.completed", 2)];
+const helperShape = (patch: Partial<RuntimeSubagent>, nowSec: number) => {
+  const record = helperRecord({ helper: helper(patch), activities: steps, nowMs: s(nowSec) });
+  return record === null ? ["none"] : shapeOf([record]);
+};
+
+// witness: apps/web/src/components/chat/helpers.logic.ts | const live = isActiveSubagentStatus(helper.status); → const live = false;
+it("CS57: A helper's record is live while the helper runs and settled once it ended or failed, its steps its own", () => {
+  expect({
+    running: helperShape({}, 3),
+    ended: helperShape(
+      { status: "completed" as never, result: "All good.", completedAt: iso(3) },
+      9,
+    ),
+    failed: helperShape({ status: "failed" as never, error: "Broke.", completedAt: iso(3) }, 9),
+  }).toEqual({
+    running: [
+      "kind=record turnId=helper:h1 live=true items=step | live=true face=working worked=true atWork=true",
+    ],
+    ended: [
+      "kind=record turnId=helper:h1 live=false cardOver=turn:helper:h1 items=step | live=false face=idle worked=true wrote=true",
+    ],
+    failed: [
+      "kind=record turnId=helper:h1 live=false cardOver=turn:helper:h1 items=step | live=false face=idle worked=true wrote=true",
+    ],
+  });
+});
