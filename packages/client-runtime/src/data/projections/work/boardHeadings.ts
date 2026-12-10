@@ -16,8 +16,12 @@ import type { RowState } from "../../../zerops/work/rowState.ts";
 export type BoardHeading =
   /** Who takes the Backlog's top next: its automated Mates; none takes by itself; none while out of credit. */
   | { readonly h: "order"; readonly takers: ReadonlyArray<string>; readonly creditOut: boolean }
-  /** Nothing is in progress, and these Mates stand free to take work. */
-  | { readonly h: "free"; readonly mates: ReadonlyArray<string> }
+  /** Nothing is in progress: these Mates stand free to take work, and these wait to be signed in. */
+  | {
+      readonly h: "free";
+      readonly mates: ReadonlyArray<string>;
+      readonly signedOut: ReadonlyArray<string>;
+    }
   /** GitHub is disconnected: the phase's changes cannot merge (the blocker band says how to free it). */
   | { readonly h: "blocked" }
   /** Two or more of the phase's Drafts wait on the reader's Accept, each as HQ offers it now. */
@@ -71,6 +75,8 @@ export interface HeadingFacts {
   readonly own: ReadonlyArray<string>;
   /** The organization is out of credit: Zerops stops every Mate. */
   readonly creditOut: boolean;
+  /** Those of its Mates, by name, that take no work until someone signs them in. */
+  readonly signedOut: ReadonlyArray<string>;
   /** The open phases' Drafts that wait on the reader's Accept, each pinned to HQ's offer. */
   readonly accepts: Readonly<Partial<Record<Lane, ReadonlyArray<HeadingAccept>>>>;
 }
@@ -90,7 +96,11 @@ export function boardHeadingsOf(facts: HeadingFacts): Partial<Record<Lane, Board
     headings.queued = { h: "order", takers: facts.automated, creditOut: facts.creditOut };
   const mates = facts.automated.length > 0 ? facts.automated : facts.own;
   if (facts.progress === 0 && !facts.creditOut && mates.length > 0)
-    headings.progress = { h: "free", mates };
+    headings.progress = {
+      h: "free",
+      mates: mates.filter((name) => !facts.signedOut.includes(name)),
+      signedOut: mates.filter((name) => facts.signedOut.includes(name)),
+    };
   for (const lane of OPEN_LANES) {
     const accepts = facts.accepts[lane] ?? [];
     if (accepts.length >= 2) headings[lane] = { h: "allOnYou", accepts };
@@ -154,7 +164,17 @@ export function boardHeadingView(heading: BoardHeading, offers: HeadingOffers): 
       };
     case "free":
       return {
-        words: `nothing · ${both(heading.mates)} ${heading.mates.length === 1 ? "is" : "are"} free`,
+        words: [
+          "nothing",
+          heading.mates.length === 0
+            ? null
+            : `${both(heading.mates)} ${heading.mates.length === 1 ? "is" : "are"} free`,
+          heading.signedOut.length === 0
+            ? null
+            : `${both(heading.signedOut)} ${heading.signedOut.length === 1 ? "needs" : "need"} sign-in`,
+        ]
+          .filter((part) => part !== null)
+          .join(" · "),
         tone: "neutral",
         press: null,
         standsEmpty: true,

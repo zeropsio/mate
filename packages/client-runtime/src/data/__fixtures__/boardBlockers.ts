@@ -27,6 +27,7 @@ export const freeHeadings = Object.fromEntries(
       automated: [],
       own: ["Kai"],
       creditOut: false,
+      signedOut: [],
       accepts: {},
     }),
   ).map(([lane, heading]) => [lane, boardHeadingView(heading, { addMates: true })]),
@@ -42,6 +43,7 @@ export const blockedHeadings = Object.fromEntries(
       automated: ["Wren", "Moss"],
       own: [],
       creditOut: true,
+      signedOut: [],
       accepts: {},
     }),
   ).map(([lane, heading]) => [lane, boardHeadingView(heading, { addMates: true })]),
@@ -57,6 +59,7 @@ export const acceptAllHeadings = Object.fromEntries(
       automated: [],
       own: ["Kai"],
       creditOut: false,
+      signedOut: [],
       accepts: {
         progress: [
           ["12", "Wishlist sharing", "merge"],

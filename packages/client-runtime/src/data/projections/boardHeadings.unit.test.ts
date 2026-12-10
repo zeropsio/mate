@@ -14,6 +14,7 @@ const facts = (fields: Partial<HeadingFacts>): HeadingFacts => ({
   automated: [],
   own: [],
   creditOut: false,
+  signedOut: [],
   accepts: {},
   ...fields,
 });
@@ -60,6 +61,16 @@ it("PJ352: In progress with nothing in it stands with its Mates free, the automa
   expect(words({ own: ["Kai"], progress: 1 }).progress).toBeUndefined();
   expect(words({ automated: ["Hana"], creditOut: true }).progress).toBeUndefined();
   expect(words({}).progress).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/work/boardHeadings.ts |       mates: mates.filter((name) => !facts.signedOut.includes(name)), →       mates,
+it("PJ365: A Mate in progress's empty heading names is free only while it is signed in; one waiting for its sign-in is said to need it; breaks: the Board says a Mate is free while it can take nothing until someone signs it in", () => {
+  expect(words({ automated: ["Yan"], signedOut: ["Yan"] }).progress).toBe(
+    "nothing · Yan needs sign-in",
+  );
+  expect(words({ automated: ["Ines", "Raya"], signedOut: ["Raya"] }).progress).toBe(
+    "nothing · Ines is free · Raya needs sign-in",
+  );
 });
 
 // witness: packages/client-runtime/src/data/projections/work/boardHeadings.ts |       headings[lane] = { h: "blocked" }; →       headings.progress = { h: "blocked" };

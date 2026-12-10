@@ -574,6 +574,12 @@ export const boardHeadings: Projection<
         viewer !== undefined && mate.owner === viewer ? [mate.name] : [],
       ),
       creditOut: creditOut(read, orgId),
+      signedOut: [...teamMates(read, orgId, appId)].flatMap(([projectId, mate]) =>
+        viewer !== undefined &&
+        mateSignInNeeded(mateSignIn.derive(read, { orgId, projectId, viewer }))
+          ? [mate.name]
+          : [],
+      ),
       accepts: { progress: acceptsOf(changes.inProgress), review: acceptsOf(changes.inReview) },
     });
     const offers = { addMates: key.addMates };
