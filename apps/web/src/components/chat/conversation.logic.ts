@@ -1047,7 +1047,12 @@ export function deriveConversationStructure(given: {
     const run = cardRuns.at(-1);
     const typed = input.runCards !== undefined;
     // Any of its runs working: a message waiting behind the work is the card's last run, unstarted.
-    const live = typed ? cardRuns.some((each) => each.turnState === "running") : span === liveSpan;
+    // The person's message just sent, its Mate at work and no run of it named yet, is the live turn
+    // too: its card stands under it from the send, never a moment later as a second move.
+    const live = typed
+      ? cardRuns.some((each) => each.turnState === "running") ||
+        (cardRuns.length === 0 && span === liveSpan && spanIndex === spans.length - 1)
+      : span === liveSpan;
     const turnEntries = members
       .map((index) => entries[index]!)
       .filter((entry) => !isUserMessageEntry(entry));

@@ -4297,8 +4297,12 @@ export function deriveMessagesTimelineRows(input: {
         });
       } else if (chatted) {
         // Not started yet, it says what it does first: never "Thinking" (Milo's stress run sat
-        // 22 s "Thinking" while its engine held the run for a snapshot).
-        const starting = engineStartOf(engineCard);
+        // 22 s "Thinking" while its engine held the run for a snapshot). Sent and not taken up yet,
+        // it says the engine's first step already, so its words only ever go forward.
+        const starting =
+          input.runCards !== undefined && engineCard === undefined
+            ? "workspace"
+            : engineStartOf(engineCard);
         const now =
           status.away !== undefined
             ? { kind: "away" as const, words: status.away }
