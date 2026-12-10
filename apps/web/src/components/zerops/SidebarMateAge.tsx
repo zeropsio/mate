@@ -1,4 +1,3 @@
-import { compactSidebarTimeLabel } from "../Sidebar.logic";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { cn } from "~/lib/utils";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -18,10 +17,7 @@ export function SidebarMateAge({
   readonly unseen?: boolean;
 }) {
   const nowMs = useNowMs();
-  const when =
-    at === undefined
-      ? ""
-      : compactSidebarTimeLabel(agoWords(at, nowMs, { style: "compact" }) ?? "");
+  const when = agoWords(at, nowMs, { style: "bare" }) ?? "";
   return when.length === 0 ? null : (
     <span
       className={cn(unseen && "inline-flex items-center", className)}

@@ -34,6 +34,7 @@ import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
 import { nextOnItsMate, type HqAppTask, type HqTaskProgress } from "@t3tools/shared/hqIntake";
 import { formatUsd } from "@t3tools/shared/usageFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { changeWorkKey, taskWorkKey } from "@t3tools/shared/hqWork";
 import type { WORK_ASK_PRESSES } from "@t3tools/client-runtime/zerops/work/workStep";
@@ -56,7 +57,6 @@ import {
   type ChangePlacement,
 } from "@t3tools/client-runtime/zerops";
 import {
-  endedWords,
   releasedStatus,
   taskStatusWords,
   taskWorkChange,
@@ -331,18 +331,6 @@ export interface Board {
    * that merged this week (`LIVE_SHOWN_MS`); Done, its latest few (`RECENT_SHOWN`).
    */
   readonly shown: Readonly<Record<"merged" | "live" | "done" | "stopped", number>>;
-}
-
-/** "4m", "3h", "2d": an age as the board's numbers column shows it. */
-function shortAge(fromIso: string | null, nowMs: number): string {
-  const from = fromIso === null ? Number.NaN : Date.parse(fromIso);
-  if (!Number.isFinite(from)) return "—";
-  const minutes = Math.max(0, Math.floor((nowMs - from) / 60_000));
-  if (minutes < 1) return "now";
-  if (minutes < 60) return `${String(minutes)}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${String(hours)}h`;
-  return `${String(Math.floor(hours / 24))}d`;
 }
 
 /** A cost as the board says it, in spend's money words (`formatUsd`); "—" where its Mate reported none. */
@@ -688,13 +676,17 @@ export function boardOf(
     const workedMs = now?.workedMs ?? task.workedMs;
     const time =
       lane === "queued"
-        ? shortAge(task.createdAt, nowMs)
+        ? (agoWords(task.createdAt, nowMs, { style: "bare" }) ?? "—")
         : isEndedLane(lane)
-          ? (endedWords(task.endedAt, nowMs) ?? "—")
+          ? (agoWords(task.endedAt, nowMs, { style: "compact" }) ?? "—")
           : // How long its holder has had it, on the history's clock: since a person took it, or
             // since HQ handed it to a pool Mate.
-            shortAge((holder?.kind === "person" ? task.takenAt : task.startedAt) ?? null, nowMs);
-    const age = isEndedLane(lane) ? shortAge(task.endedAt, nowMs) : time;
+            (agoWords(holder?.kind === "person" ? task.takenAt : task.startedAt, nowMs, {
+              style: "bare",
+            }) ?? "—");
+    const age = isEndedLane(lane)
+      ? (agoWords(task.endedAt, nowMs, { style: "bare" }) ?? "—")
+      : time;
     const holderName = holder?.kind === "person" ? holder.mate : (holder?.name ?? null);
     const carried = context.takenConversation?.(task.id);
     lanes[lane].push({
@@ -967,7 +959,7 @@ export function boardLanes(
             change,
             task: null,
             work: "ended",
-            age: shortAge(change.pull.closedAt ?? null, nowMs),
+            age: agoWords(change.pull.closedAt, nowMs, { style: "bare" }) ?? "—",
           } satisfies BoardChangeItem,
         },
       ];
@@ -983,7 +975,7 @@ export function boardLanes(
           change,
           task: work.task,
           work: status === "live" ? "live" : "merged",
-          age: shortAge(change.pull.mergedAt ?? null, nowMs),
+          age: agoWords(change.pull.mergedAt, nowMs, { style: "bare" }) ?? "—",
           stage: status === "live" ? undefined : stages?.get(key),
         } satisfies BoardChangeItem,
       },
@@ -1637,8 +1629,8 @@ export function historyOf(
 ): ReadonlyArray<BoardEvent> {
   const events: Array<{ readonly event: BoardEvent; readonly ms: number }> = [];
   const add = (kind: BoardEvent["kind"], words: string, iso: string | null | undefined) => {
-    const at = endedWords(iso ?? null, nowMs);
-    if (at === null || iso == null) return;
+    const at = agoWords(iso, nowMs, { style: "compact" });
+    if (at === undefined || iso == null) return;
     events.push({ event: { kind, words, at }, ms: Date.parse(iso) });
   };
   const source = task.source;

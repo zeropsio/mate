@@ -529,10 +529,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["agoWords", "compactAgoParts", "elapsedWords"],
     derive: [],
     restricted: [
+      "compactSidebarTimeLabel",
+      "endedWords",
       "formatDuration",
       "formatElapsedDurationLabel",
       "formatRelativeTime",
       "formatRelativeTimeLabel",
+      "shortAge",
     ],
   },
   {
