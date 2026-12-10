@@ -197,7 +197,8 @@ class DevTools {
  * refuses, must draw the landing's way in (the session's status on `<html data-zerops-session>`,
  * the landing's byline under it) without an uncaught exception or console error. A bundle that
  * cannot boot, a session provider that never settles or a landing that throws leaves everyone
- * outside Mate, so it never lands.
+ * outside Mate, so it never lands. Online, the bridge at `hq.zerops.io` refuses this origin and the
+ * landing offers a device login; offline, it gives up on the bridge: both draw the signed-out landing.
  */
 const signedOutApp = "";
 const mounted = `[data-kit-state], html[data-zerops-session="signed-out"] [data-zerops-byline]`;

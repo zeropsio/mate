@@ -1019,11 +1019,17 @@ function renameTitles(
   return rewritten;
 }
 
+/** A numbered sentence by its id and text: `main` may hold the same id with another sentence. */
+const numberedKey = (entry: Pick<Sentence, "id" | "sentence">): string =>
+  JSON.stringify([entry.id, entry.sentence]);
+
 /**
  * The branch rule's mechanical repair: the list's `next:` line goes back to its base's
  * (`next: <PREFIX>+` for a new list), and each id the branch numbered itself becomes the next
  * lane-local `<PREFIX>+<k>`, in list order. A sentence's text and an id the base holds stay as
- * written. Returns the list's text and each renaming.
+ * written, unless the base's own sentence still stands under that id beside the branch's: then
+ * `main` gave the id to another sentence after the branch numbered its own, and a rebase kept both
+ * lines (`merge=union`). Returns the list's text and each renaming, keyed by `numberedKey`.
  */
 export function unnumberList(
   base: string | undefined,
@@ -1036,17 +1042,25 @@ export function unnumberList(
   const prefix = before?.prefix ?? list.prefix;
   if (prefix === undefined || !nextLine.test(lines[0] ?? ""))
     return { text: now, renamed: new Map() };
-  const held = new Set((before?.sentences ?? []).map((entry) => entry.id));
+  const landed = new Map((before?.sentences ?? []).map((entry) => [entry.id, entry.sentence]));
+  const stands = new Set(
+    list.sentences.filter((entry) => landed.get(entry.id) === entry.sentence).map(({ id }) => id),
+  );
   let local = Math.max(
     0,
     ...list.sentences.filter((entry) => entry.local).map((entry) => entry.number),
   );
   const renamed = new Map<string, string>();
-  for (const entry of list.sentences)
-    if (!entry.local && !held.has(entry.id)) renamed.set(entry.id, `${prefix}+${++local}`);
+  for (const entry of list.sentences) {
+    if (entry.local) continue;
+    const text = landed.get(entry.id);
+    if (text === undefined) renamed.set(numberedKey(entry), `${prefix}+${++local}`);
+    else if (text !== entry.sentence && stands.has(entry.id))
+      renamed.set(numberedKey(entry), `${prefix}+${++local}`);
+  }
   lines[0] = before === undefined ? `next: ${prefix}+` : headText(before);
   for (const entry of list.sentences) {
-    const to = renamed.get(entry.id);
+    const to = renamed.get(numberedKey(entry));
     if (to !== undefined) lines[entry.line - 1] = `- ${to} — ${entry.sentence}`;
   }
   return { text: lines.join("\n"), renamed };
@@ -1076,7 +1090,9 @@ export function unnumberBranch(root: string, base: string): ReadonlyArray<string
     if (renamed.size === 0) continue;
     for (const caseFile of unit.files) {
       const source = read(caseFile);
-      const rewritten = renameTitles(source, caseFile, (id) => renamed.get(id));
+      const rewritten = renameTitles(source, caseFile, (id, sentence) =>
+        renamed.get(numberedKey({ id, sentence })),
+      );
       if (rewritten !== source) writes.set(caseFile, rewritten);
     }
   }
