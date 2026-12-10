@@ -138,14 +138,13 @@ function SlotFillerWords({ filler }: { readonly filler: SlotFiller }) {
  */
 const NO_ITEMS: ReadonlyMap<string, RecordItem> = new Map();
 
-/** A wait the card's head says, never the slot. */
+/**
+ * A wait the card's head says, never the slot. A start is not one: the head says Working from the
+ * send (`cardHeadLine`) and the slot says how the start goes, so the card stands at its working
+ * height from its first frame rather than growing a row when the first thought comes.
+ */
 function headSays(filler: SlotFiller): boolean {
-  return (
-    filler.kind === "waiting" ||
-    filler.kind === "after" ||
-    filler.kind === "starting" ||
-    filler.kind === "paused"
-  );
+  return filler.kind === "waiting" || filler.kind === "after" || filler.kind === "paused";
 }
 
 /** What the empty slot says, as a key: the same words are no change. */
