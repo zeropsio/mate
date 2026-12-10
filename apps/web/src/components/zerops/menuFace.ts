@@ -12,8 +12,24 @@ export const FACE_CUT_KID =
   "[mask-image:radial-gradient(circle_10px_at_26px_26px,transparent_9.5px,currentColor_10px)]";
 
 /**
- * A Mate that is not the viewer's — a colleague's, or nobody's yet — wears its colour at 55 %, its
- * eyes and mouth in full ink, so the owner's picture is the strongest mark on its row (the owner's
- * board, 2026-09-30, A).
+ * A Mate that is not the viewer's — a colleague's, or nobody's yet — wears a pale grey for its
+ * colour, its eyes and mouth in full ink, so the owner's picture is the strongest mark on its row
+ * (the owner's board, 2026-09-30, A); its own colour comes back, whole, under the pointer or the
+ * keyboard on its row or rail tile (the owner, 2026-12-10).
  */
-export const FACE_PALE = "[&_[data-mate-face-body]_path]:[fill-opacity:0.55]";
+export const FACE_GREY = [
+  "[&_[data-mate-face-body]_svg]:grayscale",
+  "[&_[data-mate-face-body]_path]:[fill-opacity:0.55]",
+  "[&_[data-mate-face-body]_:is(svg,path)]:transition-[filter,fill-opacity]",
+  "[&_[data-mate-face-body]_:is(svg,path)]:duration-150",
+  "[&_[data-mate-face-body]_:is(svg,path)]:ease-out-strong",
+  "motion-reduce:[&_[data-mate-face-body]_:is(svg,path)]:transition-none",
+  "group-hover/row:[&_[data-mate-face-body]_svg]:grayscale-0",
+  "group-hover/row:[&_[data-mate-face-body]_path]:[fill-opacity:1]",
+  "group-focus-visible/row:[&_[data-mate-face-body]_svg]:grayscale-0",
+  "group-focus-visible/row:[&_[data-mate-face-body]_path]:[fill-opacity:1]",
+  "group-hover/rail:[&_[data-mate-face-body]_svg]:grayscale-0",
+  "group-hover/rail:[&_[data-mate-face-body]_path]:[fill-opacity:1]",
+  "group-focus-visible/rail:[&_[data-mate-face-body]_svg]:grayscale-0",
+  "group-focus-visible/rail:[&_[data-mate-face-body]_path]:[fill-opacity:1]",
+].join(" ");

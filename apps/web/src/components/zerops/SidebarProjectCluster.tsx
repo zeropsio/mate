@@ -6,6 +6,7 @@ import { BoxIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
 
+import { FACE_GREY } from "./menuFace";
 import { MateOwnerMark } from "./MateOwnerMark";
 import { FaceCluster, type FaceClusterGround, type FaceClusterSize } from "./primitives";
 import type { BadgeSeat } from "./SidebarMateRow.logic";
@@ -19,7 +20,7 @@ export interface ClusterFace {
   readonly state: MateMarkState;
   /** Its state was read, not remembered: only then does it greet a change. */
   readonly known: boolean;
-  /** A colleague's: their mark on its corner, its face paler. */
+  /** A colleague's: their mark on its corner; in the menu its face grey (`othersGrey`). */
   readonly badge: BadgeSeat | null;
 }
 
@@ -36,6 +37,7 @@ export function ProjectCluster({
   ground = "menu",
   label,
   className,
+  othersGrey = false,
 }: {
   readonly faces: ReadonlyArray<ClusterFace>;
   readonly more: number;
@@ -43,6 +45,8 @@ export function ProjectCluster({
   readonly ground?: FaceClusterGround;
   readonly label?: string | undefined;
   readonly className?: string | undefined;
+  /** In the menu, the faces of Mates not the viewer's wear grey, as a lone Mate's does. */
+  readonly othersGrey?: boolean;
 }) {
   const count = Math.min(faces.length, 3);
   return (
@@ -59,6 +63,7 @@ export function ProjectCluster({
           shape: face.shape,
           state: face.state,
           known: face.known,
+          ...(othersGrey && face.badge !== null ? { className: FACE_GREY } : {}),
           mark:
             face.badge === null ? null : (
               <MateOwnerMark

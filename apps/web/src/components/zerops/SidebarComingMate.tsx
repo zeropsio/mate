@@ -7,7 +7,7 @@ import { MateOwnerMark } from "./MateOwnerMark";
 import { mateBirthFace } from "@t3tools/client-runtime/data";
 import { memberKeyOf } from "~/zerops/menuRows";
 import { MateComingLine } from "./SidebarMateComingLine";
-import { FACE_CUT, FACE_CUT_KID, FACE_PALE } from "./menuFace";
+import { FACE_CUT, FACE_CUT_KID, FACE_GREY } from "./menuFace";
 import { MateFace } from "./primitives";
 import { rowMarks, type StoppedCreation } from "./SidebarZeropsTree.logic";
 import { projectRowKey } from "./SidebarProjectRow.logic";
@@ -81,7 +81,7 @@ export function SidebarComingMateRow({
       data-zerops-surface="sidebar-mate-coming"
       lead={
         <span className="relative flex size-9 items-center justify-center">
-          <span className={cn("relative flex", kid ? FACE_CUT_KID : FACE_CUT, FACE_PALE)}>
+          <span className={cn("relative flex", kid ? FACE_CUT_KID : FACE_CUT, FACE_GREY)}>
             <MateFace
               className={kid ? "size-7" : "size-9"}
               shape={coming.face?.shape ?? MATE_SHAPE_OF_TINT[tint]}

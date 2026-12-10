@@ -31,6 +31,8 @@ export interface FaceClusterFace {
   readonly known?: boolean | undefined;
   /** A mark on the face's own corner (the menu's owner mark), in the face's box. */
   readonly mark?: ReactNode;
+  /** How the face is worn: the menu's grey for a Mate that is not the viewer's. */
+  readonly className?: string | undefined;
 }
 
 /** 36 the menu's; 32 the pill's; 20 a row's or a sheet's; 16 the pill's project mark. */
@@ -101,7 +103,10 @@ export function FaceCluster({
   const box = (
     <span className="relative block size-9">
       {drawn.map((face) => (
-        <span className={clusterPlace(count, place.get(face.key) ?? 0)} key={face.key}>
+        <span
+          className={cn(clusterPlace(count, place.get(face.key) ?? 0), face.className)}
+          key={face.key}
+        >
           <MateFace
             className="size-full"
             greets={greets}

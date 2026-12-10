@@ -119,7 +119,7 @@ import { useTagsRoom } from "./useTagsRoom";
 import { flashOnce, focusOnceFree, revealLanding } from "./sidebarRevealLanding";
 import { ProjectNameMarks, type ProjectReviewData, RowMarksScope } from "./SidebarRowMarks";
 import { MateDeletingLine } from "./SidebarMateDeletingLine";
-import { FACE_CUT, FACE_CUT_KID, FACE_PALE } from "./menuFace";
+import { FACE_CUT, FACE_CUT_KID, FACE_GREY } from "./menuFace";
 import { PlatformProjectRow } from "./SidebarPlatformProjectRow";
 import { useRowDrag } from "./SidebarRowDrag";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
@@ -2370,7 +2370,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
             },
             type: "button" as const,
           };
-          const cluster = <ProjectCluster faces={faces} more={more} />;
+          const cluster = <ProjectCluster faces={faces} more={more} othersGrey />;
           return lead === undefined ? (
             <Row
               lineInSubgrid
@@ -2900,7 +2900,7 @@ function MateRowView<T extends RosterCandidate>({
         lead={
           <span className="relative flex size-9 items-center justify-center">
             {/* The Mate wears the card's face, and a colleague's Mate its
-                owner's picture on the face's corner, cut out of it, over a paler
+                owner's picture on the face's corner, cut out of it, over a grey
                 face (the owner, 2026-09-30: a face before the name read as the
                 name's; "the not yours should have the avatar bigger"). Your own
                 carry nothing; nobody's shows the empty seat there. Nothing
@@ -2910,7 +2910,7 @@ function MateRowView<T extends RosterCandidate>({
               className={cn(
                 "relative flex",
                 badge !== null && (kid ? FACE_CUT_KID : FACE_CUT),
-                notYours && FACE_PALE,
+                notYours && FACE_GREY,
               )}
             >
               {/* Until its socket answers the face stands in idle or asleep, the

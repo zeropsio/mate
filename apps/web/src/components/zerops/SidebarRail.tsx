@@ -50,7 +50,7 @@ import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/to
 import { MateDot } from "./MateDot";
 import { MateOwnerMark } from "./MateOwnerMark";
 import { RailTip } from "./SidebarRailTip";
-import { FACE_CUT, FACE_CUT_KID, FACE_PALE } from "./menuFace";
+import { FACE_CUT, FACE_CUT_KID, FACE_GREY } from "./menuFace";
 import { MateFace } from "./primitives";
 import {
   mateAutomation,
@@ -336,7 +336,7 @@ function RailDotMark({
   );
 }
 
-/** A Mate's face as its menu row wears it: a colleague's paler, their mark on its corner. */
+/** A Mate's face as its menu row wears it: a colleague's in grey, their mark on its corner. */
 function RailFace({ mate, kid = false }: { readonly mate: RailMate; readonly kid?: boolean }) {
   return (
     <span className="relative grid size-9 place-items-center">
@@ -344,7 +344,7 @@ function RailFace({ mate, kid = false }: { readonly mate: RailMate; readonly kid
         className={cn(
           "relative flex",
           mate.badge !== null && (kid ? FACE_CUT_KID : FACE_CUT),
-          mate.badge !== null && FACE_PALE,
+          mate.badge !== null && FACE_GREY,
         )}
       >
         <MateFace
@@ -571,6 +571,7 @@ function RailTileView({
               };
             })}
             more={tile.more}
+            othersGrey
           />
           <RailDotMark dot={tile.dot} tint={working?.tint} />
         </span>
