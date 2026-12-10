@@ -1321,6 +1321,12 @@ export interface HqApi {
     link: ChangeLink,
     request: ChangePressRequest<ChangeVersionPin>,
   ) => Promise<CommittedAnswer<RebuildChangeReceipt>>;
+  /**
+   * Wakes a change's asleep previews (`POST …/changes/:repo/:n/wake`), allowed to every reader of
+   * the change; HQ answers `202` once it delivered the wake to the change's Mate. Whether they woke
+   * is the Mate's runs value to say (`waking`, then `running`), never this answer.
+   */
+  readonly wakePreviews: (link: ChangeLink) => Promise<void>;
   readonly mergeReviewedChange: (
     link: ChangeLink,
     request: ChangePressRequest<MergeChangePin>,
@@ -2606,6 +2612,9 @@ export function makeHqApi(input: {
     stopPreviewBuild: (link, request) =>
       changePress(link, "stop", request, decodeChangeWrite(StopBuildReceipt, "a Stop receipt")),
     rebuildVersion: (link, request) => changePress(link, "rebuild", request, readRebuiltVersion),
+    wakePreviews: async (link) => {
+      await authorized(`${changePath(link)}/wake`, { method: "POST" }, true, false, "no-retry");
+    },
     mergeReviewedChange: (link, request) =>
       "expectedVersion" in request
         ? changePress(

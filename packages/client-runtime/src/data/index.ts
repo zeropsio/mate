@@ -396,6 +396,7 @@ export {
   hqMateLinkAtom,
   hqMateLinkRefusalAtom,
   hqMatePresenceAtom,
+  mateWakesPreviewsAtom,
   mateAttentionAtom,
   shownAttentionProjectsAtom,
   shownHqMatesAtom,

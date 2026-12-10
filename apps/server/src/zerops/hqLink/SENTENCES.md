@@ -1,4 +1,4 @@
-next: HL47
+next: HL49
 
 - HL29 — A relink sends only the up values HQ's acked does not hold of this run: one it holds at the last version goes in no frame, one it holds at another goes again, and the overview changed meanwhile goes as its sections; breaks: every relink sends HQ the whole Mate, or HQ misses a value it never stored
 - HL30 — After the server restarts with a new run every up value goes whole from version 1, whatever HQ holds of another run; breaks: a restarted Mate leaves HQ on the values of the run before
@@ -44,5 +44,5 @@ next: HL47
 - HL44 — state.json names each ended change and each closed preview HQ delivered in its own list, the latest last and an id once; breaks: zcp's preview pass deletes the previews of a change that only had newer work, or never hears a change ended
 - HL45 — A Mate whose container holds no key dials nothing, and dials the moment its env store changes to hold one, never after a timer; breaks: a claimed pool Mate links seconds after its key landed, its owner watching it come up
 - HL46 — A ticket HQ sends after an Observe credential is acknowledged while that credential is still being written, and the credential's own acknowledgement still waits for its write; breaks: a new Mate's first ticket waits on the credential's file write while its owner watches it come up
-- HL+1 — A wake HQ delivers is named in state.json with the change it wakes and then acknowledged, while one the file could not name is not acknowledged; breaks: a person opens an asleep preview and it never wakes, while HQ takes the wake as told
-- HL+2 — state.json carries its wake list from its first write, empty before any wake, and names each wake HQ delivered with its change, the latest last and a delivery once; breaks: zcp never puts a preview to sleep on a Mate that relays wakes, or works one wake twice
+- HL47 — A wake HQ delivers is named in state.json with the change it wakes and then acknowledged, while one the file could not name is not acknowledged; breaks: a person opens an asleep preview and it never wakes, while HQ takes the wake as told
+- HL48 — state.json carries its wake list from its first write, empty before any wake, and names each wake HQ delivered with its change, the latest last and a delivery once; breaks: zcp never puts a preview to sleep on a Mate that relays wakes, or works one wake twice

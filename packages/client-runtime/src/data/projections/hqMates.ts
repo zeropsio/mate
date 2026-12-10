@@ -7,6 +7,7 @@
  * @module data/projections/hqMates
  */
 import type { MateLiveView } from "@t3tools/shared/hqMates";
+import { MATE_PREVIEWS_PROTOCOL } from "@t3tools/shared/mateLink";
 import type { HqPresence, Reachability } from "../../zerops/environments/index.ts";
 import type { HqLinkRefusal } from "../../zerops/hq/client.ts";
 
@@ -164,6 +165,19 @@ export const hqMateRefusal: Projection<
       ? { kind: "refused-role", chiefOwnerName: chiefOwnerName(read, orgId, stream.fault.message) }
       : null;
   },
+  equals: sameValue,
+};
+
+/**
+ * Facts: `hqMate`'s overview identity. Question: does this Mate wake its asleep previews when a
+ * person opens one (`MATE_PREVIEWS_PROTOCOL.wake`)? Demand: the address lists, which list an asleep
+ * preview only of such a Mate.
+ */
+export const mateWakesPreviews: Projection<MateProjectKey, boolean> = {
+  name: "mateWakesPreviews",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, key) =>
+    (overviewOf(read, key)?.identity?.previews?.protocol ?? 0) >= MATE_PREVIEWS_PROTOCOL.wake,
   equals: sameValue,
 };
 

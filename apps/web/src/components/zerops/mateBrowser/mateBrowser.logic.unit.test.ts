@@ -18,7 +18,12 @@ import { useBrowserOverApp } from "~/zerops/browserOverApp";
 import { BrowserOverAppHost } from "./MateBrowser";
 
 import { previewFrameNavigation } from "~/zerops/previewFrame";
-import { browserVersions, browserView, deviceWidthsFor } from "./mateBrowser.logic";
+import {
+  browserVersions,
+  browserView,
+  deviceWidthsFor,
+  previewWakeView,
+} from "./mateBrowser.logic";
 
 const production: AppAddress = {
   key: "sprig.example",
@@ -69,7 +74,7 @@ it("MB1: The browser refuses an explicit host outside the application's known ad
   });
 });
 
-// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return explicit.open → return explicit.answers !== "stopped"
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (explicit.open) return → if (explicit.answers !== "stopped") return
 it("MB2: An explicit address of a known empty Preview shows why nothing runs there and opens no frame.", () => {
   const preview: AppAddress = {
     key: "mika.sprig.example",
@@ -91,6 +96,50 @@ it("MB2: An explicit address of a known empty Preview shows why nothing runs the
       message: "Nothing runs on Mika's Preview yet: nothing accepted yet.",
     });
   }
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (!isListed(address)) continue; → if (!address.open) continue;
+it("MB8: An asleep Preview its Mate wakes stays among the Mate bar's versions, and opened it shows asleep where its page would load, never a frame or why nothing runs; breaks: a person cannot reach an asleep preview to wake it", () => {
+  const asleep: AppAddress = {
+    key: "mika-12.sprig.example",
+    host: "mika-12.sprig.example",
+    url: "https://mika-12.sprig.example",
+    place: "preview",
+    kind: "preview",
+    mate: { projectId: "sprig-mika", name: "Mika" },
+    change: { repo: "web", number: 12 },
+    state: "live",
+    answers: "stopped",
+    open: false,
+    sleep: "asleep",
+    tab: "In review #12",
+    line: ["In review", "asleep"],
+    versionKey: undefined,
+  };
+  const listed = [...addresses, asleep];
+  expect({
+    versions: browserVersions(listed).map(({ place }) => place),
+    view: browserView(listed, asleep.host, "ready", application).kind,
+  }).toEqual({ versions: ["production", "stage", "preview"], view: "asleep" });
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return press.late ? { kind: "late" } : { kind: "waking" }; → return { kind: "waking" };
+it("MB9: An asleep Preview is woken when it is shown, reads Waking… while the wake has its time or its run says waking whoever woke it, says it has not woken yet once the wake outlasts its time, says HQ's refusal, and opens once its run says it runs; breaks: a person waits on Waking… for ever, or a refusal reads as waking", () => {
+  const none = { kind: "none" } as const;
+  const sent = { kind: "sent", late: false } as const;
+  const late = { kind: "sent", late: true } as const;
+  const refused = { kind: "refused", reason: "Its Mate can't wake previews yet." } as const;
+  expect(
+    [
+      previewWakeView("asleep", none),
+      previewWakeView("asleep", sent),
+      previewWakeView("asleep", late),
+      previewWakeView("asleep", refused),
+      previewWakeView("waking", none),
+      previewWakeView("waking", late),
+      previewWakeView(undefined, sent),
+    ].map((view) => view.kind),
+  ).toEqual(["wake", "waking", "late", "refused", "waking", "waking", "open"]);
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return fits.length < 2 ? [] : fits; → return fits;

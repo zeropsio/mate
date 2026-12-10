@@ -1907,7 +1907,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.flatMap((woken) => (woken ? ackDelivery(delivery) : Effect.void)) → Effect.flatMap(() => ackDelivery(delivery))
 it.effect(
-  "HL+1: A wake HQ delivers is named in state.json with the change it wakes and then acknowledged, while one the file could not name is not acknowledged; breaks: a person opens an asleep preview and it never wakes, while HQ takes the wake as told",
+  "HL47: A wake HQ delivers is named in state.json with the change it wakes and then acknowledged, while one the file could not name is not acknowledged; breaks: a person opens an asleep preview and it never wakes, while HQ takes the wake as told",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -2008,7 +2008,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsMateStateFile.ts | ...wake.filter(({ delivery }) => delivery !== delivered.delivery), → ...wake,
 it.effect(
-  "HL+2: state.json carries its wake list from its first write, empty before any wake, and names each wake HQ delivered with its change, the latest last and a delivery once; breaks: zcp never puts a preview to sleep on a Mate that relays wakes, or works one wake twice",
+  "HL48: state.json carries its wake list from its first write, empty before any wake, and names each wake HQ delivered with its change, the latest last and a delivery once; breaks: zcp never puts a preview to sleep on a Mate that relays wakes, or works one wake twice",
   () =>
     Effect.scoped(
       Effect.gen(function* () {

@@ -6,7 +6,14 @@
  */
 import type { ZeropsService } from "../../../zerops/api/service.ts";
 import { isBrowsableUrl } from "../../../zerops/mateParts.ts";
-import type { AddressPlace, Answers, PublicAddressState } from "../../../zerops/placeAddresses.ts";
+import type { HqRun } from "@t3tools/shared/hqChanges";
+
+import type {
+  AddressPlace,
+  Answers,
+  PreviewSleep,
+  PublicAddressState,
+} from "../../../zerops/placeAddresses.ts";
 import { devServersOf, lifecycleLeases } from "../../../zerops/serviceMap.ts";
 import type { AppAddressesInput } from "./appAddresses.ts";
 
@@ -95,4 +102,17 @@ export function isOpen({
   readonly answers: Answers;
 }): boolean {
   return state === "live" && (answers === "serves" || (place !== "draft" && answers === "unknown"));
+}
+
+/**
+ * How a preview of a Mate that wakes previews stands, by its run (zcp's runs own preview state):
+ * asleep or waking it is stopped and named so; running it serves. Any other state leaves it to the
+ * platform's word (`serviceAnswers`), as a preview of a Mate that cannot wake is.
+ */
+export function previewRunStands(
+  state: HqRun["state"],
+): { readonly answers: Answers; readonly sleep?: PreviewSleep } | undefined {
+  if (state === "asleep" || state === "waking") return { answers: "stopped", sleep: state };
+  if (state === "running") return { answers: "serves" };
+  return undefined;
 }

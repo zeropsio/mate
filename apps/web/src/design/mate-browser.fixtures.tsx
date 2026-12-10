@@ -103,6 +103,20 @@ const emptyPreview: AppAddress = {
   }),
   answers: "empty",
 };
+const asleepPreview: AppAddress = {
+  ...address({
+    host: "mika-12.nextstore.example",
+    place: "preview",
+    mate: { projectId: "nextstore-mika", name: "Mika" },
+    tab: "In review #12 v2",
+    line: ["In review", "Polish the checkout", "version 2", "asleep"],
+    versionKey: undefined,
+  }),
+  change: { repo: "web", number: 12, preview: { kind: "version", number: 2 } },
+  answers: "stopped",
+  open: false,
+  sleep: "asleep",
+};
 
 const ignore = () => {};
 
@@ -158,6 +172,7 @@ export function mateBrowserFixtures(Browser: typeof MateBrowser) {
     "several-addresses": fixture(twoAddresses, stage.url),
     "over-app": fixture(all, draft.url, { panel: false }),
     "empty-preview": fixture([emptyPreview, stage, production], emptyPreview.url),
+    "asleep-preview": fixture([asleepPreview, stage, production], asleepPreview.url),
     "unknown-host": fixture(all, "https://other.example/"),
     reading: fixture([], undefined, { read: "reading" }),
     empty: fixture([], undefined),

@@ -271,6 +271,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`repositoryLines` from the project door; Code's row joins it with storage and changes through `codeRowLine`",
   },
   {
+    concept: "preview wake",
+    owner: [`${WEB}/components/zerops/mateBrowser/usePreviewWake.ts`],
+    answer: ["usePreviewWake"],
+    derive: [],
+    read: "`usePreviewWake` beside the Browser: it wakes an asleep preview once it is shown, read through `previewWakeView`",
+  },
+  {
     concept: "project access",
     owner: [
       `${PROJECTIONS}/project/projectAccess.ts`,

@@ -46,7 +46,7 @@ it("ZV430: Address lists group a serving crew copy and its Draft under Draft, an
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (!address.open) continue; → if (address.answers === "stopped") continue;
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (!isListed(address)) continue; → if (address.answers === "stopped") continue;
 it("ZV431: The address lists show a read-pending address and leave out every empty or stopped place.", () => {
   const unread = address("preview-unread", "preview", "preview", "unknown");
   const empty = address("preview-empty", "preview", "preview", "empty");

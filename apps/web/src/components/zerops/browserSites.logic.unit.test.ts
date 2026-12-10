@@ -69,7 +69,7 @@ function addressVersionLine(version: AddressVersion) {
   }).addresses[0]?.line.join(" · ");
 }
 
-// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | answerLine(version, answers, versionLine(version, input.formatMoment)) → [address.tab]
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | answerLine(version, stands, versionLine(version, input.formatMoment)) → [address.tab]
 it("MN304: Each ladder address names its place and the version that runs there", () => {
   const at = new Date(2026, 10, 28, 8, 15).toISOString();
   const cases: ReadonlyArray<readonly [AddressVersion, string]> = [

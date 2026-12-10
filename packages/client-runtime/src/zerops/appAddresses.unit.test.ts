@@ -22,6 +22,7 @@ import { reviewAddresses } from "./draftAddress.ts";
 import { groupFlow } from "./groupFlow.ts";
 import { deployedVersion } from "./groupRows.ts";
 import { PHASE_WORDS, PLACE_STOP } from "./phaseWords.ts";
+import { isListed } from "./placeAddresses.ts";
 import { navigationStandingLiteral, standingLiterals } from "./standingLiterals.ts";
 import { placeVersionLines } from "../data/projections/place/placeVersion.ts";
 
@@ -570,6 +571,70 @@ it("ZV589: A Mate's runs give its changes' previews and its main's previews thei
     ["webstage.sprig.example", "main", undefined],
   ]);
   expect(PLACE_STOP.main).toBe(PLACE_STOP.stage);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | ...(mate.wakesPreviews === true ? { run: run.state } : {}), → run: run.state,
+it("ZV596: A preview of a Mate that wakes previews stands by its run: asleep or waking it stays listed and not open, and running it opens while the platform still reads its service stopped; a stopped preview of a Mate that cannot wake is not listed; breaks: a person cannot open an asleep preview to wake it, opens one before it runs, or is offered a wake its Mate never relays", () => {
+  const runAt = (host: string, state: HqRun["state"]): HqRun => ({
+    slot: "preview",
+    repo,
+    part: "webstage",
+    host,
+    change: { repo, number: 12 },
+    role: "changed",
+    commit: null,
+    address: `https://${host}.sprig.example`,
+    state,
+  });
+  const mate = (
+    projectId: string,
+    name: string,
+    wakesPreviews: boolean,
+    runs: ReadonlyArray<HqRun>,
+  ) => ({
+    projectId,
+    name,
+    sites: mateAddressSites({
+      projectId,
+      routes: [],
+      hostnames: [],
+      controlPlane: undefined,
+      pools: [],
+      leases: [],
+      poolPairs: [],
+      yourApp: { runs, changes: [], history: undefined },
+      wakesPreviews,
+    }).sites,
+    deployments: new Map<string, string>(),
+  });
+  const stopped = (name: string) => ({ ...previewStageRead.runtime, name, status: "STOPPED" });
+  const addresses = appAddresses({
+    places: [],
+    mates: [
+      mate("wakes", "Wren", true, [
+        runAt("webc12", "asleep"),
+        runAt("webc13", "waking"),
+        runAt("webc14", "running"),
+      ]),
+      mate("sleeps", "Ash", false, [runAt("webc15", "asleep")]),
+    ],
+    services: {
+      wakes: [stopped("webc12"), stopped("webc13"), stopped("webc14")],
+      sleeps: [stopped("webc15")],
+    },
+    formatMoment,
+  });
+  expect(addresses.map(({ host, open, sleep }) => [host, open, sleep])).toEqual([
+    ["webc12.sprig.example", false, "asleep"],
+    ["webc13.sprig.example", false, "waking"],
+    ["webc14.sprig.example", true, undefined],
+    ["webc15.sprig.example", false, undefined],
+  ]);
+  expect(addresses.filter(isListed).map(({ host }) => host)).toEqual([
+    "webc12.sprig.example",
+    "webc13.sprig.example",
+    "webc14.sprig.example",
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | input.services[projectId]?.find(({ name }) => name === service)?.base → input.services[projectId]?.[0]?.base

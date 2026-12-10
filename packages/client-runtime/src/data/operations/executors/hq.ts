@@ -73,6 +73,7 @@ type FlowWrites = Pick<
   | "askMate"
   | "sendBack"
   | "closeReviewedChange"
+  | "wakePreviews"
 > & {
   readonly release: (
     ...input: Parameters<HqApi["release"]>
@@ -242,6 +243,11 @@ function flowWrite(
       return Effect.map(
         Effect.tryPromise({ try: () => api.askRelease(intent.appId), catch: releaseAskFault }),
         ({ committed, ...answer }) => answered(requestId, intent.appId, answer, committed),
+      );
+    case "wake-previews":
+      return Effect.map(
+        write(() => api.wakePreviews(intent.link)),
+        () => answered(requestId, changeHandle(intent.link)),
       );
   }
 }

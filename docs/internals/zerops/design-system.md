@@ -180,6 +180,7 @@ Source words and the product words that replace them:
 - Allow → **Let it; Not now**
 - Back to my tree → **Back to {Mate}'s**
 - parked → **Stopped**
+- a change's preview stopped after an hour unused → **Asleep**; starting again → **Waking…**
 - writer, reader, lead → **Builds, Reviews, Lead**
 - backup set, backup store → **backup, backup bucket**
 - git repositories → **repositories**

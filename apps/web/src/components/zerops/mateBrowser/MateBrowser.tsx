@@ -59,6 +59,7 @@ import {
   type BrowserView,
   type DeviceWidth,
 } from "./mateBrowser.logic";
+import { usePreviewWake } from "./usePreviewWake";
 
 const WhatChanged = lazy(() =>
   import("../review/ZeropsChangeReview").then((module) => ({
@@ -123,7 +124,8 @@ export function MateBrowser({
   const [browserWidth, browserRef] = useWidth();
   const [room, roomRef] = useWidth();
   const view = browserView(addresses, hostOf(url), read, from);
-  const target = view.kind === "target" ? view.target : undefined;
+  // An asleep preview stands in the bar as an open one does; only its page waits for it to wake.
+  const target = view.kind === "target" || view.kind === "asleep" ? view.target : undefined;
   // A link to a page of the address keeps its page; a switch opens the address itself.
   const shownUrl =
     target !== undefined && url !== undefined && hostOf(url) === target.host ? url : target?.url;
@@ -145,9 +147,9 @@ export function MateBrowser({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   const frame =
-    target === undefined || shownUrl === undefined
+    view.kind !== "target" || shownUrl === undefined
       ? undefined
-      : previewFrameNavigation({ ...target, url: shownUrl }, revision);
+      : previewFrameNavigation({ ...view.target, url: shownUrl }, revision);
   // The widest width the frame shows is its whole room; a narrower one stands at its real size.
   const widths = deviceWidthsFor(room);
   const widest = widths.at(-1);
@@ -263,6 +265,8 @@ export function MateBrowser({
               style={width === undefined ? undefined : { width }}
               title={version?.label ?? target?.tab}
             />
+          ) : view.kind === "asleep" ? (
+            <PreviewWake address={view.target} appId={groupId} key={view.target.host} />
           ) : (
             <BrowserEmpty url={url} view={view} />
           )}
@@ -472,6 +476,44 @@ function BrowserEmpty({
           </InlineButton>
         </>
       ) : null}
+    </EmptyState>
+  );
+}
+
+/**
+ * An asleep preview its Mate wakes, where its page would load: opening it wakes it, and its page
+ * loads once its run says it runs (`usePreviewWake`). A refusal, or a wake that has not woken it in
+ * its time, is said with Try again.
+ */
+function PreviewWake({
+  address,
+  appId,
+}: {
+  readonly address: Extract<BrowserView, { kind: "asleep" }>["target"];
+  readonly appId: string | undefined;
+}) {
+  const { view, again } = usePreviewWake(appId, address);
+  if (view.kind === "open") return null;
+  const waking = view.kind === "wake" || view.kind === "waking";
+  return (
+    <EmptyState
+      action={
+        waking ? undefined : (
+          <Button onClick={again} size="sm" variant="secondary">
+            Try again
+          </Button>
+        )
+      }
+      data-mate-browser-state={view.kind}
+      role="status"
+      size="page"
+      title={waking ? "Waking…" : "Asleep"}
+    >
+      {waking
+        ? `${address.tab} was asleep. It opens here once it runs.`
+        : view.kind === "refused"
+          ? view.reason
+          : `${address.tab} hasn't woken yet.`}
     </EmptyState>
   );
 }

@@ -1,8 +1,9 @@
 /**
  * The writes that move an application's flow, each made at the organization's official HQ as the
  * person: a release of what its offer showed, production rolled back to an earlier release, a
- * deploy asked again, or a service its tier declares added. These writes can settle from HQ's
- * records: the release's tag or the environment's newer job. The revision and version presses have their own receipts. HQ repeats the recorded answer by request id and the
+ * deploy asked again, a service its tier declares added, or a change's asleep previews woken. These
+ * writes can settle from HQ's records: the release's tag or the environment's newer job; a wake
+ * ends at HQ's answer, and the Mate's runs value says whether the previews woke. The revision and version presses have their own receipts. HQ repeats the recorded answer by request id and the
  * change arriving in the stream describes the resulting work.
  *
  * @module data/operations/flowWrites
@@ -122,6 +123,8 @@ declare module "../model.ts" {
     readonly "ask-mate": ChangePressTarget & ChangeVersionPin;
     readonly "send-back-draft": ChangePressTarget & SendBackNote;
     readonly "close-reviewed-change": ChangePressTarget & CloseChangePin;
+    /** A person opened a change's asleep previews: HQ delivers the wake to its Mate. */
+    readonly "wake-previews": ChangePressTarget;
   }
   interface OperationResults {
     /** The release HQ made, by its tag, and where its deploys stand as HQ answered. */
@@ -334,6 +337,12 @@ const askReleaseWrite: OperationKind<"ask-release"> = {
   effectHandles: (read, intent) => (releaseAsked(read, intent.appId) ? [intent.appId] : []),
 };
 
+const wakePreviewsWrite: OperationKind<"wake-previews"> = {
+  kind: "wake-previews",
+  executor: "hq",
+  reflected: (_read, _intent, receipt) => receipt.outcome.kind === "succeeded",
+};
+
 const CHANGE_PRESS_KINDS = [
   "accept-revision",
   "stop-automatic-merge",
@@ -402,6 +411,7 @@ export const FLOW_WRITE_KINDS = [
   redeployWrite,
   addServiceWrite,
   askReleaseWrite,
+  wakePreviewsWrite,
   ...changePresses,
 ] as const;
 

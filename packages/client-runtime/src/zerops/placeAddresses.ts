@@ -8,6 +8,12 @@ export type AddressKind = AddressPlace | "crew";
 /** Whether an address's service serves, is unread, holds nothing or is stopped (`addressAnswers`). */
 export type Answers = "serves" | "unknown" | "empty" | "stopped";
 
+/**
+ * A preview of a Mate that wakes previews, by its run: stopped after an hour unused (`asleep`), or
+ * started again on a press (`waking`). zcp's runs own it (`previewRunStands`).
+ */
+export type PreviewSleep = "asleep" | "waking";
+
 /** The Accepted version a change's preview runs: its latest. */
 type PreviewPlacement = { readonly kind: "version"; readonly number: number };
 
@@ -38,10 +44,19 @@ export interface AppAddress {
    * said once where the address is listed. Every surface opens, offers and counts by it.
    */
   readonly open: boolean;
+  /**
+   * A preview its Mate wakes, asleep or waking: listed though not open (`isListed`), and opening
+   * it wakes it. Absent on every other address.
+   */
+  readonly sleep?: PreviewSleep;
   readonly tab: string;
   readonly line: ReadonlyArray<string>;
   readonly versionKey: string | undefined;
 }
+
+/** Whether a surface lists an address: open, or a preview its Mate wakes when it is opened. */
+export const isListed = (address: Pick<AppAddress, "open" | "sleep">): boolean =>
+  address.open || address.sleep !== undefined;
 
 /** One place's version line, for a place that runs a version without a public address. */
 export interface PlaceVersionLine {

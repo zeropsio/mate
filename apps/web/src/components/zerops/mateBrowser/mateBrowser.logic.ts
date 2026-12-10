@@ -1,8 +1,10 @@
 import {
   addressAt,
   firstAddress,
+  isListed,
   type AddressPlace,
   type AppAddress,
+  type PreviewSleep,
   type VersionsFrom,
 } from "@t3tools/client-runtime/zerops";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
@@ -33,13 +35,16 @@ const versionLabel = ({ tab, host }: AppAddress) => {
   return tab.endsWith(suffix) ? tab.slice(0, -suffix.length) : tab;
 };
 
-/** The open addresses as versions, in the addresses' own order (the ladder's, the reader's Mates first). */
+/**
+ * The listed addresses as versions (open, or a preview its Mate wakes, `isListed`), in the
+ * addresses' own order (the ladder's, the reader's Mates first).
+ */
 export function browserVersions(
   addresses: ReadonlyArray<AppAddress>,
 ): ReadonlyArray<BrowserVersion> {
   const versions = new Map<string, { -readonly [K in keyof BrowserVersion]: BrowserVersion[K] }>();
   for (const address of addresses) {
-    if (!address.open) continue;
+    if (!isListed(address)) continue;
     const key = versionKey(address);
     const version = versions.get(key);
     if (version === undefined)
@@ -64,6 +69,8 @@ export function versionOf(
 
 export type BrowserView =
   | { readonly kind: "target"; readonly target: AppAddress }
+  /** A preview its Mate wakes, asleep or waking: shown where its page would load, and woken. */
+  | { readonly kind: "asleep"; readonly target: AppAddress & { readonly sleep: PreviewSleep } }
   | { readonly kind: "closed-address"; readonly message: string }
   | { readonly kind: "reading" | "unknown-host" | "empty" | "unavailable" };
 
@@ -90,14 +97,46 @@ export function browserView(
 ): BrowserView {
   if (read === "unavailable") return { kind: "unavailable" };
   const explicit = host === undefined ? undefined : addressAt(addresses, host);
-  if (explicit !== undefined)
-    return explicit.open
-      ? { kind: "target", target: explicit }
-      : { kind: "closed-address", message: closedAddressMessage(explicit) };
+  if (explicit !== undefined) {
+    if (explicit.open) return { kind: "target", target: explicit };
+    const { sleep } = explicit;
+    return sleep === undefined
+      ? { kind: "closed-address", message: closedAddressMessage(explicit) }
+      : { kind: "asleep", target: { ...explicit, sleep } };
+  }
   const target = host === undefined ? firstAddress(addresses, from) : undefined;
   if (target !== undefined) return { kind: "target", target };
   if (read === "reading") return { kind: "reading" };
   return { kind: host === undefined ? "empty" : "unknown-host" };
+}
+
+/** How long an asleep preview may stay asleep after a wake HQ took before the browser says so. */
+export const WAKE_WAIT_MS = 60_000;
+
+/** Where a person's wake of the shown asleep preview stands. */
+export type WakePress =
+  | { readonly kind: "none" }
+  /** Sent, or taken by HQ; `late` once it is still asleep `WAKE_WAIT_MS` after HQ took it. */
+  | { readonly kind: "sent"; readonly late: boolean }
+  | { readonly kind: "refused"; readonly reason: string };
+
+/**
+ * What the browser shows of a preview its Mate wakes, by its run (`sleep`) and the person's press:
+ * the page once it runs; Waking… while its run says so, whoever woke it; otherwise a refusal in
+ * HQ's words, a wake to send, Waking… while the sent one has its time, and that it has not woken
+ * yet past it. A refusal and a late wake are tried again by hand.
+ */
+export function previewWakeView(
+  sleep: PreviewSleep | undefined,
+  press: WakePress,
+):
+  | { readonly kind: "open" | "wake" | "waking" | "late" }
+  | { readonly kind: "refused"; readonly reason: string } {
+  if (sleep === undefined) return { kind: "open" };
+  if (sleep === "waking") return { kind: "waking" };
+  if (press.kind === "refused") return press;
+  if (press.kind === "none") return { kind: "wake" };
+  return press.late ? { kind: "late" } : { kind: "waking" };
 }
 
 /** The widths a person tries the site at, narrowest first: a phone's, a tablet's, a desktop's. */

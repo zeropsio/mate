@@ -264,7 +264,7 @@ it("ZV470: A Draft route to a running classic dev port is offered even without t
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (place === "draft" && !open) return; → if (place === "draft" && answers === "empty") return;
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (place === "draft" && !stands.open) return; → if (place === "draft" && stands.answers === "empty") return;
 it("ZV471: A held Draft's published address stays out of the list until its dev server serves.", () => {
   const { value: lease } = draft10Read;
   const { repo } = sitesDraftLiterals;

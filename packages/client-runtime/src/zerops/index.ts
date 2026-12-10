@@ -404,8 +404,10 @@ export type {
   Answers,
   AppAddress,
   PlaceVersionLine,
+  PreviewSleep,
   VersionsFrom,
 } from "./placeAddresses.ts";
+export { isListed } from "./placeAddresses.ts";
 export { crewCopyAddress, crewCopyAddresses } from "./addressCopies.ts";
 export { addressOpenTarget } from "./addressOpen.ts";
 export { releaseCreationsFailed, releaseEndedEvents } from "./releaseEnded.ts";

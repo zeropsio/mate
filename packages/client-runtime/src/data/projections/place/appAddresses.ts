@@ -2,7 +2,8 @@
  * An application's address list, as the Browser, the pill, the panel and the Draft pane list it:
  * each Stage's and the Production's doors as `placePage` answers them, open where it says so, then
  * Dev's: each Mate's Drafts, its changes' previews and its main's previews as its runs report
- * names them (HQ's `runs`), each said open by the one rule (`isOpen`) where it is listed.
+ * names them (HQ's `runs`), each said open by the one rule (`isOpen`) where it is listed. A preview
+ * of a Mate that wakes previews stands by its run, and stays listed asleep (`isListed`).
  *
  * @module data/projections/place/appAddresses
  */
@@ -26,14 +27,14 @@ import {
   type MatePartEntry,
 } from "../../../zerops/mateParts.ts";
 import { PHASE_WORDS as addressRoleTitle } from "../../../zerops/phaseWords.ts";
-import type { AddressPlace, Answers, AppAddress } from "../../../zerops/placeAddresses.ts";
+import { isListed, type AddressPlace, type AppAddress } from "../../../zerops/placeAddresses.ts";
 import type { FlowPullRequest } from "../../../zerops/projectFlow.ts";
 import type { ZeropsPublicRoute } from "../../../zerops/publicRoutes.ts";
 import type { PoolPair } from "../../../zerops/servicePairs.ts";
 import { namedAddress } from "../../../zerops/work/placeLine.ts";
 import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
 import { yourAppHas, type YourAppHas, type YourAppRead } from "../../../zerops/yourAppHas.ts";
-import { answersOf, isOpen, knownNotServing } from "./addressAnswers.ts";
+import { answersOf, isOpen, knownNotServing, previewRunStands } from "./addressAnswers.ts";
 import {
   placeVersion,
   placeVersionLines,
@@ -159,6 +160,8 @@ type AddressSite = {
       readonly kind: "preview";
       readonly change: NonNullable<HqRun["change"]>;
       readonly has: YourAppHas | undefined;
+      /** Its run's state, where its Mate wakes previews: then the run says how it stands. */
+      readonly run?: HqRun["state"];
     }
   | { readonly kind: "main" }
 );
@@ -176,6 +179,8 @@ export interface MateAddressFacts {
   readonly yourApp?: YourAppRead | undefined;
   readonly copies?: Known<ZeropsMateCopies> | undefined;
   readonly repositories?: ReadonlyArray<RepoListEntry> | undefined;
+  /** Its overview says it wakes previews (`mateWakesPreviews`): an asleep one is still listed. */
+  readonly wakesPreviews?: boolean;
 }
 
 export type MateAddressSite = { readonly key: string } & (
@@ -271,6 +276,7 @@ export function mateAddressSites(mate: MateAddressFacts) {
           kind: "preview",
           change: run.change,
           has: yourAppHas({ ...yourApp, mateProjectId: projectId, change: run.change }),
+          ...(mate.wakesPreviews === true ? { run: run.state } : {}),
         },
         [],
       );
@@ -333,9 +339,10 @@ function versionLine(version: AddressVersion, formatMoment: PlaceMoment): Readon
 
 function answerLine(
   version: AddressVersion,
-  answers: Answers,
+  { answers, sleep }: Pick<AppAddress, "answers" | "sleep">,
   line: ReadonlyArray<string>,
 ): ReadonlyArray<string> {
+  if (sleep !== undefined) return [...line, sleep];
   return (version.role === "preview" || version.role === "main") && answers === "stopped"
     ? [...line, "stopped"]
     : line;
@@ -379,7 +386,7 @@ export function addressMatesInOrder<Mate extends { readonly mine?: boolean | und
 export function addressGroups(addresses: ReadonlyArray<AppAddress>) {
   const rowsByPlace = new Map<AddressPlace, Array<AppAddress>>();
   for (const address of addresses) {
-    if (!address.open) continue;
+    if (!isListed(address)) continue;
     const place = address.place;
     const rows = rowsByPlace.get(place);
     if (rows === undefined) rowsByPlace.set(place, [address]);
@@ -404,24 +411,27 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
       readonly projectId: string | undefined;
       /**
        * Whether it serves and is open: a place's door says both (`placePage`), a Mate's site is
-       * asked and judged by the one rule (`isOpen`).
+       * asked and judged by the one rule (`isOpen`); a preview its Mate wakes, by its run.
        */
-      readonly standsAt: (host: string) => Pick<AppAddress, "answers" | "open">;
+      readonly standsAt: (host: string) => Pick<AppAddress, "answers" | "open" | "sleep">;
     },
-    address: Omit<AppAddress, "key" | "host" | "url" | "answers" | "open" | "line" | "serviceType">,
+    address: Omit<
+      AppAddress,
+      "key" | "host" | "url" | "answers" | "open" | "sleep" | "line" | "serviceType"
+    >,
     version: AddressVersion,
   ) => {
     const host = isBrowsableUrl(url) ? new URL(url).hostname : undefined;
     if (host === undefined || byHost.has(host)) return;
     const { place } = address;
-    const { answers, open } = standsAt(host);
-    if (place === "draft" && !open) return;
-    const line = answerLine(version, answers, versionLine(version, input.formatMoment));
+    const stands = standsAt(host);
+    if (place === "draft" && !stands.open) return;
+    const line = answerLine(version, stands, versionLine(version, input.formatMoment));
     const serviceType =
       projectId === undefined
         ? undefined
         : input.services[projectId]?.find(({ name }) => name === service)?.base;
-    byHost.set(host, { ...address, key: host, host, url, answers, open, line, serviceType });
+    byHost.set(host, { ...address, key: host, host, url, ...stands, line, serviceType });
   };
   for (const kind of ["production", "stage"] as const) {
     for (const place of input.places.filter((place) => place.role === kind)) {
@@ -463,12 +473,19 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
             service,
             projectId,
             standsAt: (host) => {
-              const answers = answersOf(
-                { place: kind, projectId, service, host, routePort },
-                input,
-              );
+              const run =
+                site.kind === "preview" && site.run !== undefined
+                  ? previewRunStands(site.run)
+                  : undefined;
+              const answers =
+                run?.answers ??
+                answersOf({ place: kind, projectId, service, host, routePort }, input);
               // A Mate's sites stand on its live routes only (`MateAddressFacts.routes`).
-              return { answers, open: isOpen({ place: kind, state: "live", answers }) };
+              return {
+                answers,
+                open: isOpen({ place: kind, state: "live", answers }),
+                ...(run?.sleep === undefined ? {} : { sleep: run.sleep }),
+              };
             },
           },
           {
