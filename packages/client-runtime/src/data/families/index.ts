@@ -96,7 +96,6 @@ import { organizationCostFamily } from "./organizationCost.ts";
 import { projectStatusFamily } from "./projectStatus.ts";
 import { pipelineFamily } from "./pipeline.ts";
 import { pipelineConfigFamily } from "./pipelineConfig.ts";
-import { placeSpendFamily } from "./placeSpend.ts";
 import { projectSpendFamily } from "./projectSpend.ts";
 import { organizationCreditFamily } from "./organizationCredit.ts";
 import { organizationLocationsFamily } from "./organizationLocations.ts";
@@ -232,7 +231,6 @@ export const FAMILIES = defineFamilies([
   pipelineFamily,
   pipelineConfigFamily,
   projectSpendFamily,
-  placeSpendFamily,
   locationLatencyFamily,
   serviceAgentsFamily,
   publicRoutingFamily,

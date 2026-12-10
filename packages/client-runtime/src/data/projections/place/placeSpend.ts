@@ -5,7 +5,7 @@
  *
  * @module data/projections/place/placeSpend
  */
-import { placeSpendScope } from "../../families/placeSpend.ts";
+import { projectSpendScope } from "../../families/projectSpend.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import type { ProjectKey } from "../processes.ts";
@@ -41,10 +41,10 @@ function shareCents(usd: ReadonlyArray<number>): { total: number; parts: Array<n
 }
 
 function spendOf(read: ProjectionReads, key: ProjectKey): PlaceSpendRead {
-  const fact = read.fact("placeSpend", key.projectId);
+  const fact = read.fact("projectSpend", key.projectId);
   if (fact.kind !== "known") {
     return fact.kind === "withheld" ||
-      read.stream(placeSpendScope(key.orgId, key.projectId)).fault !== null
+      read.stream(projectSpendScope(key.orgId, key.projectId)).fault !== null
       ? { kind: "unknown" }
       : { kind: "reading" };
   }
@@ -85,7 +85,7 @@ export const spendOfPlace: Projection<ProjectKey, PlaceSpendRead> = {
   name: "placeSpend",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   equals: sameValue,
-  demand: (_read, { projectId }) => [{ family: "placeSpend", ownerId: projectId }],
+  demand: (_read, { projectId }) => [{ family: "projectSpend", ownerId: projectId }],
   derive: spendOf,
 };
 
@@ -95,7 +95,7 @@ export const spendTotalsOfPlaces: Projection<PlacesKey, Readonly<Record<string, 
   keyOf: ({ orgId, projectIds }) => `${orgId}/${projectIds.join(",")}`,
   equals: sameValue,
   demand: (_read, { projectIds }) =>
-    projectIds.map((projectId) => ({ family: "placeSpend", ownerId: projectId })),
+    projectIds.map((projectId) => ({ family: "projectSpend", ownerId: projectId })),
   derive: (read, { orgId, projectIds }) =>
     Object.fromEntries(
       projectIds.flatMap((projectId) => {

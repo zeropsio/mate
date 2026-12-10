@@ -4,7 +4,7 @@ import type { ZeropsTopologyService } from "../../zerops/topology.ts";
 import { detailScopeOf } from "../demand.ts";
 import { emptyAccount } from "../model.ts";
 import { readsOfState } from "../store.ts";
-import { placeSpendScope } from "../families/placeSpend.ts";
+import { projectSpendScope } from "../families/projectSpend.ts";
 import { usageScope } from "../families/usage.ts";
 import type { ProjectTopologySnapshot } from "./inventoryTopology.ts";
 import { mateServices, placeServices, placeSpend } from "./place/index.ts";
@@ -255,6 +255,6 @@ it("PJ283: A place's services and its spend hold, while drawn, the very reads th
   }).toEqual({
     services: [usageScope("acme", "acme/zerops-prod")],
     dev: [usageScope("acme", "acme/zerops-prod")],
-    spend: [placeSpendScope("acme", "zerops-prod")],
+    spend: [projectSpendScope("acme", "zerops-prod")],
   });
 });

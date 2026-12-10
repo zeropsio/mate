@@ -1,11 +1,15 @@
 // @effect-diagnostics globalDate:off -- calendar days of a time zone, and the read's window built when the sampled read runs, are wall-clock arithmetic.
 /**
  * What a Zerops project cost, day by day over the last 30 days, as billing answers it
- * (`POST /transaction-debit/group-by-search`, grouped by project, by the day in the viewer's time
- * zone). Its owner is what the read covers: a Zerops project's id reads that project alone, which is
- * all a project page shows; the organization's own id reads every project of it, which only the
+ * (`POST /transaction-debit/group-by-search`, by the day in the viewer's time zone). Its owner is
+ * what the read covers: a Zerops project's id reads that project alone, grouped by service, so the
+ * one read answers both the project's days and each service's share (a place in Settings, a Mate's
+ * card); the organization's own id reads every project of it grouped by project, which only the
  * organization's Billing page shows (its daily total). Billing takes at most one id filter, `eq`
- * only (measured 2026-12-08), so a project page reads each of its Zerops projects on its own.
+ * only (measured 2026-12-08), so a project page reads each of its Zerops projects on its own; one
+ * organization-wide read grouped by service is no shortcut (KRLS 2026-12-10: 12.3 MB in 13.8 s,
+ * against 0.1-0.3 s for one project's). Billing names no service reliably (its `stackName` may be
+ * empty): names come from the service owner.
  * Cost moves by the hour, so a new demand reads it again only once the last read is an hour old,
  * and a screen holding it reads nothing more often than that. A viewer billing refuses holds no
  * figure: unknown, never zero.
@@ -31,6 +35,13 @@ export interface ProjectSpendValue {
    * as an object storage (measured 2026-11-11: rows with a null `projectId`, cents a month).
    */
   readonly outsideProjects: Readonly<Record<SpendDay, number>>;
+  /**
+   * A project's own read: each service's cost over the window, in dollars, by its id; a service with
+   * no row cost nothing. An organization's read, grouped by project, has none.
+   */
+  readonly byService: Readonly<Record<string, number>>;
+  /** A project's own read: what it cost outside any service (a row with no service), in dollars. */
+  readonly outsideServices: number;
   /**
    * Whether the answer held every row it counted (`totalHits`): a project missing from a partial
    * answer is unknown, never free.
@@ -110,18 +121,20 @@ function spendWindow(now: number, timeZone: string) {
 }
 
 /** The window's last day: a `till` at midnight ends the day before it. */
-export const lastDayOf = (till: string): SpendDay =>
+const lastDayOf = (till: string): SpendDay =>
   /^\d{4}-\d{2}-\d{2}T00:00:00(?:\.0+)?(?:Z|[+-]\d{2}:\d{2})$/u.test(till)
     ? addDays(till.slice(0, 10), -1)
     : till.slice(0, 10);
 
 const Item = Schema.Struct({
   projectId: Schema.NullOr(Schema.String),
+  stackId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   from: Schema.String.check(Schema.isPattern(DAY)),
   sumTotalPrice: Schema.Finite,
 });
 const Answer = Schema.Struct({
   items: Schema.Array(Schema.Unknown),
+  groupBy: Schema.optionalKey(Schema.String),
   totalHits: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
   from: Schema.String.check(Schema.isPattern(DAY)),
   till: Schema.String.check(Schema.isPattern(DAY)),
@@ -139,6 +152,9 @@ function decodeProjectSpend(answer: unknown): ProjectSpendValue | null {
     onSome: (listing) => {
       const byProject: Record<string, Record<SpendDay, number>> = {};
       const outsideProjects: Record<SpendDay, number> = {};
+      const byService: Record<string, number> = {};
+      let outsideServices = 0;
+      const byStack = listing.groupBy === "stackId";
       let read = 0;
       for (const raw of listing.items) {
         const item = Option.getOrNull(decodeItem(raw));
@@ -150,11 +166,16 @@ function decodeProjectSpend(answer: unknown): ProjectSpendValue | null {
             ? outsideProjects
             : (byProject[item.projectId] ??= {});
         days[day] = (days[day] ?? 0) + item.sumTotalPrice;
+        if (!byStack) continue;
+        if (item.stackId == null || item.stackId === "") outsideServices += item.sumTotalPrice;
+        else byService[item.stackId] = (byService[item.stackId] ?? 0) + item.sumTotalPrice;
       }
       return {
         lastDay: lastDayOf(listing.till),
         byProject,
         outsideProjects,
+        byService,
+        outsideServices,
         complete:
           read === listing.items.length &&
           (listing.totalHits == null || listing.totalHits <= listing.items.length),
@@ -164,13 +185,12 @@ function decodeProjectSpend(answer: unknown): ProjectSpendValue | null {
 }
 
 /**
- * A billing spend read over the last 30 days, by day in the viewer's time zone and by `groupBy`
- * (`clientId` is required): of the one Zerops project its owner names, or of the whole
- * organization where the owner is the organization itself.
+ * A billing spend read over the last 30 days, by day in the viewer's time zone (`clientId` is
+ * required): of the one Zerops project its owner names, grouped by service, or of the whole
+ * organization grouped by project where the owner is the organization itself.
  */
-export function spendSource<Value>(read: {
+function spendSource<Value>(read: {
   readonly subscriptionName: string;
-  readonly groupBy: "projectId" | "stackId";
   readonly decode: (answer: unknown) => Value | null;
 }): SampledSource<Value> {
   return {
@@ -184,7 +204,7 @@ export function spendSource<Value>(read: {
         ],
         receiverId: orgId,
         subscriptionName: read.subscriptionName,
-        groupBy: read.groupBy,
+        groupBy: ownerId === orgId ? "projectId" : "stackId",
         timeGroupBy: "1d",
         timeZone,
         ...spendWindow(Date.now(), timeZone),
@@ -201,7 +221,6 @@ export const projectSpendFamily: FamilySpec<"projectSpend"> = {
   scope: { source: "zerops", suffix: "project-spend", leaving: "removed", demand: "detail" },
   sampled: spendSource({
     subscriptionName: "project-spend",
-    groupBy: "projectId",
     decode: decodeProjectSpend,
   }),
 };

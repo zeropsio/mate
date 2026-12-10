@@ -351,7 +351,7 @@ export const mateCards: Projection<MateCardsKey, MateCardsRead> = {
   demand: (read, { orgId, groupId, cost }) =>
     cost
       ? (projectMatesInOrder.derive(read, { orgId, groupId }) ?? []).flatMap(({ projectId }) =>
-          projectId === null ? [] : [{ family: "placeSpend" as const, ownerId: projectId }],
+          projectId === null ? [] : [{ family: "projectSpend" as const, ownerId: projectId }],
         )
       : [],
   derive: (read, { orgId, groupId, cost }) => {
