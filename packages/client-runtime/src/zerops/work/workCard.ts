@@ -283,7 +283,7 @@ export function chapterStanding(
     : { ...record, liveStop: workLiveStop(record.stop === 4 ? "live" : undefined, task.reach) };
 }
 
-/** How the card runs what HQ asks of the reader; its label is the ask's press (`WORK_ASK_PRESSES`). */
+/** How the card runs what HQ asks of the reader; its label is its act's press (`WORK_ASK_PRESSES`). */
 const ASK_ACTS: Partial<Record<HqWorkAsk["kind"], ProcessPress["act"]>> = {
   fix: "ask-to-fix",
   retry: "ask-to-fix",
@@ -344,7 +344,15 @@ export function workHold(
     ...(failed && told === true ? { told: true } : {}),
     ...(act === undefined || ask == null
       ? {}
-      : { press: { act, label: WORK_ASK_PRESSES[ask.kind].label(mateName), look: "primary" } }),
+      : {
+          press: {
+            act,
+            // The press asks the Mate in the reader's conversation, whichever ask HQ named: it
+            // says so (Ask ‹Mate› to fix it), never Let ‹Mate› try again, which HQ runs.
+            label: WORK_ASK_PRESSES[act === "ask-to-fix" ? "fix" : ask.kind].label(mateName),
+            look: "primary",
+          },
+        }),
   };
 }
 

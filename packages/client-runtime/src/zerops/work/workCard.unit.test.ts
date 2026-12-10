@@ -379,6 +379,20 @@ it("WSA+3: A reader who cannot ask the work's Mate is drawn no Ask press, on its
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |             label: WORK_ASK_PRESSES[act === "ask-to-fix" ? "fix" : ask.kind].label(mateName), →             label: WORK_ASK_PRESSES[ask.kind].label(mateName),
+it("WSA+4: HQ's ask to try again on a change's hold is a press that asks its Mate and says so, Ask its Mate to fix it, as its fix ask does; breaks: Let Lark try again opens a composer on a change while the same words make HQ run a task again", () => {
+  const press = (kind: "retry" | "fix") =>
+    workHold(
+      { cell: "M2", word: "Stage failed", tone: "failed", waits: true },
+      { kind, since: "2026-12-10T08:00:00Z" },
+      { mateName: "Lark", who: { kind: "person", person: dana } },
+    )?.press;
+  expect([press("retry"), press("fix")].map((given) => [given?.act, given?.label])).toEqual([
+    ["ask-to-fix", "Ask Lark to fix it"],
+    ["ask-to-fix", "Ask Lark to fix it"],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | : { ...record, liveStop: workLiveStop(record.stop === 4 ? "live" : undefined, task.reach) }; → : { ...record, liveStop: workLiveStop(undefined, undefined) };
 it("WSA161: A task's chapter heading has a Live stop wherever HQ says its work can reach Production, from its change once read and from its own record before, and keeps it at Live; breaks: an In progress task with no Draft yet draws 3 stops where its Board sheet draws 4, or a live task's heading drops the Live stop it stands at", () => {
   const record = (stop: 1 | 4) => ({ status: stop === 1 ? "working" : "live" }) as const;

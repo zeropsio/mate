@@ -459,7 +459,7 @@ export function VerbPress({
       );
     }
     case "retry":
-      // The same press a change's row offers on HQ's `retry` ask (`RetryChangeTask`).
+      // HQ runs the task again; a change's row asks its Mate instead (`AskChangeMate`).
       return (
         <Button
           className="max-w-40 wrap-anywhere whitespace-normal"
@@ -901,7 +901,11 @@ function changeAskProblem(ask: "retry" | "fix", item: BoardChangeItem): FixProbl
   };
 }
 
-/** HQ's Work ask on a change's row opens the affected Mate's composer with the failure and branch. */
+/**
+ * HQ's Work ask on a change's row opens the affected Mate's composer with the failure and branch, a
+ * `retry` as a `fix`: it says what it does, Ask ‹Mate› to fix it, never the task row's Let ‹Mate›
+ * try again, which HQ runs.
+ */
 function AskChangeMate({
   ask,
   item,
@@ -932,7 +936,7 @@ function AskChangeMate({
       size="sm"
       variant="secondary"
     >
-      {WORK_ASK_PRESSES[ask].label(mateName)}
+      {WORK_ASK_PRESSES.fix.label(mateName)}
     </Button>
   );
 }
