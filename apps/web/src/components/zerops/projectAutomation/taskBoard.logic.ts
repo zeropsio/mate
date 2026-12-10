@@ -1511,6 +1511,8 @@ export const TAKEN_TASK_PRESSES = {
   releaseName: "Put back on the Board",
   /** What pressing a task's holder on its sheet does: its conversation opens. */
   conversation: "Open its conversation",
+  /** The way to what its Mate answered, in its chat at the task: the Mate by name where known. */
+  reply: (mate: string | null) => (mate === null ? "Read the reply" : `Read ${mate}’s reply`),
 } as const;
 
 /** A press the reader makes on a task. */
@@ -1536,10 +1538,22 @@ export function taskVerbs(input: {
   readonly stop: boolean;
   /** Dismiss a task held for approval, beside its Accept. */
   readonly dismiss: boolean;
+  /**
+   * Its Mate answered without a change and Mark done is the reader's: what it said, in its chat at
+   * the task, comes first, since only that tells them whether it is done; Mark done stands beside.
+   */
+  readonly reply: boolean;
 } {
   const { row, offer, press } = input;
   if (offer === undefined || press.kind === "working")
-    return { primary: null, release: false, done: false, stop: false, dismiss: false };
+    return {
+      primary: null,
+      release: false,
+      done: false,
+      stop: false,
+      dismiss: false,
+      reply: false,
+    };
   const answersOnBoard = row.answer !== undefined && row.question !== null;
   // Only HQ's ask says who may accept a task from outside the team.
   const approves = row.status === "approval" && row.need === "approve";
@@ -1564,6 +1578,7 @@ export function taskVerbs(input: {
     done: offer.done && primary !== "done",
     stop: offer.stop && row.status !== "stopping",
     dismiss: approves,
+    reply: primary === "done" && row.answered && row.route !== null,
   };
 }
 

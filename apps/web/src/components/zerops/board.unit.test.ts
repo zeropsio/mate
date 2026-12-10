@@ -87,7 +87,7 @@ const linked = task({
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | offer.done && row.answered → offer.done
-it("MN389: A taken task promotes Mark done in its detail once its Mate answers. While its Mate or crew is at work on it, Mark done stays among the taker's other choices; breaks: a task its Mate is still working on offers Mark done as the reader's next move", () => {
+it("MN389: A taken task promotes Mark done in its detail once its Mate answers, led by the way to that answer in its chat. While its Mate or crew is at work on it, Mark done stays among the taker's other choices; breaks: a task its Mate is still working on offers Mark done as the reader's next move, or one its Mate answered offers Mark done with no way to what it said", () => {
   const offer = {
     takeInto: [],
     release: true,
@@ -100,18 +100,20 @@ it("MN389: A taken task promotes Mark done in its detail once its Mate answers. 
     const board = boardOf([record], NOW, { viewerId: ivo.userId, working: () => working });
     const [row] = board.lanes.progress;
     if (row === undefined) throw new Error("Missing taken task");
-    const { primary, done } = taskVerbs({ row, offer, press: { kind: "idle" } });
-    return { primary, done };
+    const { primary, done, reply } = taskVerbs({ row, offer, press: { kind: "idle" } });
+    return { primary, done, reply };
   };
   const progress = { state: "working" as const, done: 2, total: 5, at: NOW_ISO };
+  // HQ links Ivo's task to his Fern, where its conversation opens.
+  const reached = { ...taken, link: `${DEFAULT_HOSTED_APP_URL}/mate/p-fern` };
   expect({
-    answered: press(taken, false),
-    atWork: press(taken, true),
-    crewAtIt: press({ ...taken, progress }, false),
+    answered: press(reached, false),
+    atWork: press(reached, true),
+    crewAtIt: press({ ...reached, progress }, false),
   }).toEqual({
-    answered: { primary: "done", done: false },
-    atWork: { primary: null, done: true },
-    crewAtIt: { primary: null, done: true },
+    answered: { primary: "done", done: false, reply: true },
+    atWork: { primary: null, done: true, reply: false },
+    crewAtIt: { primary: null, done: true, reply: false },
   });
 });
 
@@ -456,7 +458,7 @@ it("MN567: A face in the Board's head shows its automated Mate free to take the 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const change = taskWorkChange(task); → const change = task.pullRequest === null ? taskWorkChange(task) : null;
-it("MN489: A task's sheet says under its stops, in words, who holds it, opening its conversation, its change in Mate by the number its card tags, that change's pull request on GitHub as a link out, and who put it; a task that has only a pull request is linked by that alone, and one nobody took says who put it; breaks: a task GitHub mirrors names its pull request in place of its change in Mate, and its sheet is not its change's", () => {
+it("MN489: A task's sheet says under its stops, in words, who holds it, opening its conversation, its change in Mate by the number its card tags, that change's pull request on GitHub as a link out, and where it came from only where that was outside the team; a task that has only a pull request is linked by that alone; breaks: a task GitHub mirrors names its pull request in place of its change in Mate, its sheet is not its change's, or a person's put is said in its head and again in its History", () => {
   const pr = { number: 386, url: "https://github.com/acme/shop/pull/386" };
   const source = { kind: "board" as const, putBy: "u-rhea", title: "Mirrored" };
   // Sol, a pool Mate, merged its change #20, which GitHub mirrors as PR #386; Rhea put the task.
@@ -472,7 +474,14 @@ it("MN489: A task's sheet says under its stops, in words, who holds it, opening 
   // An older task of Sol's that HQ links by its pull request alone.
   const prOnly = task({ ...mirrored, id: "p", pullRequest: { ...pr, number: 12 }, change: null });
   const queued = task({ id: "q", state: "queued", source });
-  const board = boardOf([mirrored, prOnly, queued], NOW, {
+  // An issue a GitHub source sent: where it came from is a link out, said in its head.
+  const issue = task({
+    id: "i",
+    state: "queued",
+    label: "Issue #31",
+    url: "https://github.com/acme/shop/issues/31",
+  });
+  const board = boardOf([mirrored, prOnly, queued, issue], NOW, {
     appId: "a-shop",
     personName: (userId) => (userId === "u-rhea" ? "Rhea" : undefined),
   });
@@ -488,25 +497,31 @@ it("MN489: A task's sheet says under its stops, in words, who holds it, opening 
       holder: said.holder,
       change: said.change,
       pullRequest: said.pullRequest?.href ?? null,
-      put: said.put?.words === row.origin.full && row.origin.full.includes("Rhea"),
+      put: said.put?.words ?? null,
     };
   };
-  expect({ mirrored: facts("m"), prOnly: facts("p"), queued: facts("q") }).toEqual({
+  expect({
+    mirrored: facts("m"),
+    prOnly: facts("p"),
+    queued: facts("q"),
+    issue: facts("i"),
+  }).toEqual({
     mirrored: {
       work: { repo: "shop", number: 20 },
       holder: { kind: "mate", words: "Sol", opens: "/mate/p-sol" },
       change: "#20",
       pullRequest: pr.url,
-      put: true,
+      put: null,
     },
     prOnly: {
       work: null,
       holder: { kind: "mate", words: "Sol", opens: "/mate/p-sol" },
       change: null,
       pullRequest: pr.url,
-      put: true,
+      put: null,
     },
-    queued: { work: null, holder: null, change: null, pullRequest: null, put: true },
+    queued: { work: null, holder: null, change: null, pullRequest: null, put: null },
+    issue: { work: null, holder: null, change: null, pullRequest: null, put: "Issue #31" },
   });
 });
 

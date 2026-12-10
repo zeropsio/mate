@@ -5,9 +5,10 @@
  * `#N` stands, its title, ··· and ×; under it the card's path (In progress lit once a Mate has
  * it, no stop before), where it stands where the path does not say it, and its facts in words
  * (`TaskSheetFacts`): who holds it, which leads to its conversation, its pull request on GitHub,
- * who put it — no step says who put it. Then its card's line grown into its steps where its host
- * knows them (`ChangeCardExpanded`), else what waits on the reader and its presses — a task nobody
- * has taken, what it needs and Take (Edit and ··· beside it). Its folds: Description (what its Mate
+ * where it came from outside the team (who put it is History's). Then its card's line grown into
+ * its steps where its host knows them (`ChangeCardExpanded`), else what waits on the reader and its
+ * presses — a task nobody has taken, what it needs and Take (Edit and ··· beside it); a task its
+ * Mate answered, the way to that answer in its chat, Mark done beside it. Its folds: Description (what its Mate
  * said it did), Pieces, Brief (open while nobody has it), History. A task whose work is a Draft or
  * a change in Mate opens as that change's sheet, the one the chat opens (`TaskWorkSheet`).
  *
@@ -59,7 +60,7 @@ import { WorkSheetFacts } from "../review/WorkSheetFacts";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
 import { TaskBrief } from "../TaskBrief";
 import type { BoardVerbs, BoardView } from "./boardView";
-import { faceOfRow, holderName, TaskLead, VerbPress } from "./BoardList";
+import { faceOfRow, holderName, OpenPress, TaskLead, VerbPress } from "./BoardList";
 import { useTaskSheetWork } from "./useTaskSheetWork";
 import { useAppBoard } from "./ProjectAutomation";
 import type { RowPress } from "./projectAutomation.logic";
@@ -151,6 +152,7 @@ export function TaskSheet({
     <Presses
       board={board}
       can={can}
+      mate={face?.name ?? null}
       edit={
         editable && !editing ? (
           <Button
@@ -259,11 +261,6 @@ export function TaskSheet({
       ) : life.phase === 0 || row.status === "failed" ? (
         <Text render={<p />} variant={row.status === "failed" ? "error" : "description"}>
           {life.words}
-        </Text>
-      ) : row.answered ? (
-        // In progress says nobody works on it: its Mate replied, and Mark done waits.
-        <Text render={<p />} variant="description">
-          {life.fact}
         </Text>
       ) : null}
       <div className="flex min-w-0 items-center gap-2.5">
@@ -730,12 +727,15 @@ function Presses({
   primary,
   quiet,
   edit,
+  mate,
 }: {
   readonly row: BoardRow;
   readonly board: BoardView;
   readonly verbs: BoardVerbs | undefined;
   readonly press: RowPress;
   readonly can: ReturnType<typeof taskVerbs>;
+  /** Its Mate's name, where its face is known: what the way to its reply names. */
+  readonly mate: string | null;
   readonly primary: TaskVerb | null;
   /** Put back, Mark done or Stop is the reader's: ··· holds them. */
   readonly quiet: boolean;
@@ -766,7 +766,19 @@ function Presses({
   return (
     <div className="grid min-w-0 gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        {verbs === undefined || primary === null ? null : (
+        {verbs === undefined || primary === null ? null : can.reply && row.route !== null ? (
+          // Its Mate answered: what it said first, where it said it; Mark done beside it.
+          <>
+            <OpenPress
+              href={row.route}
+              label={TAKEN_TASK_PRESSES.reply(mate)}
+              onOpen={board.onOpen}
+              size="sm"
+              variant="primary"
+            />
+            <VerbPress board={board} row={row} variant="secondary" verb={primary} verbs={verbs} />
+          </>
+        ) : (
           <VerbPress board={board} row={row} variant="primary" verb={primary} verbs={verbs} />
         )}
         {verbs !== undefined && can.dismiss ? (
