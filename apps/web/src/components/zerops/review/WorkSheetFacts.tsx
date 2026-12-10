@@ -54,12 +54,16 @@ export function WorkSheetFacts({
       <Facts>
         {put === null || asker === null ? null : (
           <Fact label="Asked by">
-            <span className="flex min-w-0 items-center gap-1.5" title={put.words}>
-              <span className="flex size-4 shrink-0">
-                <PutMark putBy={{ kind: "origin", origin: put.origin }} />
-              </span>
-              {asker}
-            </span>
+            {/* Where it came from in full (whose chat it was put from) on hover. */}
+            <Tooltip>
+              <TooltipTrigger render={<span className="flex min-w-0 items-center gap-1.5" />}>
+                <span className="flex size-4 shrink-0">
+                  <PutMark putBy={{ kind: "origin", origin: put.origin }} />
+                </span>
+                {asker}
+              </TooltipTrigger>
+              <TooltipPopup>{put.words}</TooltipPopup>
+            </Tooltip>
           </Fact>
         )}
         {holder === null ? null : (

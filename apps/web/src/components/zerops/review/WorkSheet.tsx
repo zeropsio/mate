@@ -88,7 +88,7 @@ export function conversationLeft(): number {
  * at its foot.
  */
 const WORK_SHEET_PANEL =
-  "fixed inset-y-0 end-0 z-50 flex w-[min(28rem,100%)] flex-col border-s border-border bg-popover text-foreground outline-none max-sm:inset-x-0 max-sm:w-full";
+  "fixed inset-y-0 end-0 z-50 flex w-112 max-w-full flex-col border-s border-border bg-popover text-foreground outline-none max-sm:inset-x-0 max-sm:w-full";
 
 /** A sheet stands in the Board's panel (`WorkSheetCard`), not over a conversation. */
 const WorkSheetPanelContext = createContext(false);
@@ -608,14 +608,16 @@ export function WorkCardSheet({
         {/* The reader's presses, pinned at the foot: ··· at its start, the next act last. With
             nothing to press it takes no room. */}
         <footer
-          className="flex flex-none items-end gap-2 border-t border-rule bg-popover px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] [&:not(:has(button))]:hidden"
+          className="flex-none border-t border-rule bg-popover pb-safe [&:not(:has(button))]:hidden"
           data-work-sheet-bar=""
         >
-          {items.length === 0 ? null : <WorkMenu bar items={items} />}
-          <span className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-            <span className="contents" ref={setSecondary} />
-            <span className="contents" ref={setPrimary} />
-          </span>
+          <div className="flex items-end gap-2 px-4 py-3">
+            {items.length === 0 ? null : <WorkMenu bar items={items} />}
+            <span className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+              <span className="contents" ref={setSecondary} />
+              <span className="contents" ref={setPrimary} />
+            </span>
+          </div>
         </footer>
       </div>
     );

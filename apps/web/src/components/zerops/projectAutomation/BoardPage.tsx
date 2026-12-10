@@ -146,6 +146,9 @@ export function BoardPage({
             taskSheetChange(row)?.repo === picked.change?.repo &&
             taskSheetChange(row)?.number === picked.change?.number,
         )?.id ?? null));
+  const openChange = (repo: string, number: number) => {
+    onWork(changeWorkKey(repo, number));
+  };
   const view: BoardView = {
     ...board,
     selected: task,
@@ -153,7 +156,8 @@ export function BoardPage({
     onPick: (id) => {
       const row = rows.get(id);
       const made = row === undefined ? undefined : taskSheetChange(row);
-      onWork(made === undefined ? taskWorkKey(id) : changeWorkKey(made.repo, made.number));
+      if (made === undefined) onWork(taskWorkKey(id));
+      else openChange(made.repo, made.number);
     },
     headings,
     ...(gate === null
@@ -188,7 +192,7 @@ export function BoardPage({
     mateOf,
     // A change opens in the Board's own panel, as a task does.
     onOpenChange: ({ repository, number }) => {
-      onWork(changeWorkKey(repository, number));
+      openChange(repository, number);
     },
   };
   const pill = <ProjectPagePill groupId={groupId} page="board" projectName={name} />;
