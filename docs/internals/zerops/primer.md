@@ -12,8 +12,8 @@
 - An **environment** is a place an application's code runs. A Mate is for development, **stage**
   follows merged work, and **production** runs a release.
 - A change's **preview** runs its latest accepted version in services of the change's own in its
-  Mate's project, one for each part it touches and one for each **caller**, a part of another
-  repository that calls a touched part and comes along at `main`. It reaches every other part at
+  Mate's project, one for each part it touches and one for each **caller**, a part of a repository
+  it does not touch that calls a touched part and comes along at `main`. It reaches every other part at
   that part's **main's preview**, the part's stage, which runs only `main`. Accept starts the
   **Preview build**; newer work stops the preview until the next Accept, and Merge or Drop deletes
   it. A change's **Open** is its Draft's dev copy before Accept and after newer work, its preview
@@ -75,7 +75,9 @@ place's work stands at one stop (`PLACE_STOP`): Draft at In progress, a change's
 review, main's preview and Stage at Merged, Production at Live.
 
 - A change belongs to its application: its number (**#N**) is the application's, one sequence
-  across all its repositories, so #N alone names it, never a repository beside it. It keeps that
+  across all its repositories, so #N alone names it, never a repository beside it. It touches one or
+  more repositories on one branch name, with its own head in each: one Accept checks them together,
+  and one Merge lands them in order, a repository whose parts others call first. It keeps that
   number from its first Draft through In review, Merged and Live, wherever one change is named: a row, a sheet, a card, a menu mark, a browser header. Backlog and
   a task without a change have none. Production runs a release, not one change: it names the
   release by its version and lists the #N of the changes it carries. The one rule is
