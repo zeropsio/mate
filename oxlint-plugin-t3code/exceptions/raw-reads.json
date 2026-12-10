@@ -3442,7 +3442,7 @@
   "useProviderColors": 6,
   "useProviderModelSelect": 1,
   "usePullRequestResolutionState": 1,
-  "usePutLiveStanding": 2,
+  "usePutLiveStanding": 3,
   "useQuestionAttachments": 4,
   "useQueuedMessageStore": 11,
   "useQueuedMessages": 2,
