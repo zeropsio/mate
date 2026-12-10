@@ -304,8 +304,8 @@ export function AddMateCard({
   alone = false,
 }: {
   readonly onAdd: () => void;
-  /** Where the reader may add an automated Mate: the card asks which kind (Aleš 12-10, one door). */
-  readonly onAddAutomated?: (() => void) | undefined;
+  /** The card asks which kind (Aleš 12-10, one door); a menu from the first frame, so no press lands on a swap. */
+  readonly onAddAutomated: () => void;
   readonly why: string | null;
   readonly line: string;
   readonly alone?: boolean;
@@ -315,7 +315,6 @@ export function AddMateCard({
       className="group/add grid"
       data-zerops-surface="add-mate"
       disabled={why !== null}
-      onClick={onAddAutomated === undefined ? onAdd : undefined}
       variant="bare"
     >
       <span className="relative grid min-w-0 grid-cols-[40px_minmax(0,1fr)] content-center gap-x-3 gap-y-1.5 rounded-card px-4 py-3.5 text-start outline-1 -outline-offset-1 outline-foreground/16 outline-dashed transition-colors duration-150 ease-out-strong group-enabled/add:group-hover/add:bg-item-hover">
@@ -342,29 +341,25 @@ export function AddMateCard({
   );
   return (
     <li className={cn("grid", alone && "col-span-full")}>
-      {onAddAutomated === undefined ? (
-        card
-      ) : (
-        <Menu>
-          <MenuTrigger render={card} />
-          <MenuPopup align="start" width="fit">
-            <MenuItem data-zerops-surface="add-mate-kind" onClick={onAdd}>
-              <span className="grid">
-                <span>A Mate</span>
-                <span className="text-muted-foreground">
-                  Its own workspace and preview, for you to work with
-                </span>
+      <Menu>
+        <MenuTrigger render={card} />
+        <MenuPopup align="start" width="fit">
+          <MenuItem data-zerops-surface="add-mate-kind" onClick={onAdd}>
+            <span className="grid">
+              <span>A Mate</span>
+              <span className="text-muted-foreground">
+                Its own workspace and preview, for you to work with
               </span>
-            </MenuItem>
-            <MenuItem data-zerops-surface="add-automated-mate" onClick={onAddAutomated}>
-              <span className="grid">
-                <span>An automated Mate</span>
-                <span className="text-muted-foreground">Takes tasks from the Board by itself</span>
-              </span>
-            </MenuItem>
-          </MenuPopup>
-        </Menu>
-      )}
+            </span>
+          </MenuItem>
+          <MenuItem data-zerops-surface="add-automated-mate" onClick={onAddAutomated}>
+            <span className="grid">
+              <span>An automated Mate</span>
+              <span className="text-muted-foreground">Takes tasks from the Board by itself</span>
+            </span>
+          </MenuItem>
+        </MenuPopup>
+      </Menu>
     </li>
   );
 }

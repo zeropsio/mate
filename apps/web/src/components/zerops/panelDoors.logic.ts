@@ -85,11 +85,8 @@ export function panelLaunches(reach: MateReach): boolean {
 export function conversationPanel(
   state: ThreadRightPanelState,
   reach: MateReach,
-  chief = false,
 ): ConversationPanel {
-  // Only a Chief draws Tools as a tab; a Mate's open over its conversation as a sheet.
-  const draws: PanelDraws = (surface) =>
-    panelDraws(surface, reach) && (chief || surface.kind !== "mcp");
+  const draws: PanelDraws = (surface) => panelDraws(surface, reach);
   const launcher = panelLaunches(reach);
   const surfaces = state.surfaces.filter(draws);
   if (surfaces.length === state.surfaces.length) {

@@ -1058,10 +1058,7 @@ export function OpenCommandPaletteDialog(props: {
       title: "Open Tools",
       icon: <PlugIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
-        const at = zeropsMateAt(zeropsMates, ref.environmentId);
-        useConversationToolsStore
-          .getState()
-          .open(ref, { chief: at.kind === "mate" && at.mate.chief === true });
+        useConversationToolsStore.getState().open(ref);
       },
     });
   }

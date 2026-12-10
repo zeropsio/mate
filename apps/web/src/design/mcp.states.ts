@@ -3,8 +3,7 @@ export default {
   area: "Panels",
   states: [
     { id: "default", label: "Mate settings" },
-    { id: "conversation", label: "Opened on a tool from a conversation" },
-    { id: "chief", label: "Chief’s Tools page" },
+    { id: "conversation", label: "A conversation's side panel, opened on a tool" },
     { id: "read-only", label: "Mate settings for a reader" },
     { id: "loading", label: "Loading" },
     { id: "error", label: "Read failed" },

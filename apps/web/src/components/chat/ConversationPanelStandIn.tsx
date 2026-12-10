@@ -35,7 +35,7 @@ export function useConversationPanelStandIn(
   const stored = useRightPanelStore((state) =>
     threadKey === undefined ? CLOSED : (state.byThreadKey[threadKey] ?? CLOSED),
   );
-  const { panel, launcher, toggle } = conversationPanel(stored, reach, chief);
+  const { panel, launcher, toggle } = conversationPanel(stored, reach);
   const sheet = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
   const standIn = conversationPanelStandIn({ panel, sheet, chief });
   if (standIn === null || threadKey === undefined) return null;

@@ -154,9 +154,8 @@ function ProjectPage<T>({
   const recipeFailure = useHqAppFailure(groupId);
   // A person who only reads here is offered no Mate to add (`addMateDoor`).
   const addMateDoor = useAddMateDoor();
-  // *Add a Mate* asks which kind where the reader may add an automated one.
+  // *Add a Mate* asks which kind: one door for both (Aleš 12-10), read from the first frame.
   const addAutomatedMates = useAddAutomatedMates();
-  const automatedOffered = addMateDoor(groupId).kind === "offered";
   const automated = useProjectAutomated(groupId);
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
@@ -211,7 +210,7 @@ function ProjectPage<T>({
       automated={automated}
       entry={entry}
       facts={facts}
-      onAddAutomated={automatedOffered ? () => addAutomatedMates(groupId) : undefined}
+      onAddAutomated={() => addAutomatedMates(groupId)}
       onAddMate={onAddMate}
       props={props}
       setup={setup}

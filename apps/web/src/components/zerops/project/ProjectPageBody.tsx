@@ -195,8 +195,8 @@ interface ProjectPageBodyProps<T> {
   /** The person only reads here: *Add a Mate* is not theirs to want, and is not drawn. */
   readonly addMateHidden?: boolean;
   readonly onAddMate: () => void;
-  /** Adds an automated Mate, where the reader may: *Add a Mate* then asks which kind. */
-  readonly onAddAutomated?: (() => void) | undefined;
+  /** Adds an automated Mate: *Add a Mate* asks which kind. */
+  readonly onAddAutomated: () => void;
   /** Its automated Mates, where it has some. */
   readonly automated?: ProjectPageAutomated | undefined;
   readonly facts: ProjectPageFacts;
@@ -760,7 +760,7 @@ function ProjectMates<T>({
   readonly addMateWhy: string | null;
   readonly addMateHidden: boolean;
   readonly onAddMate: () => void;
-  readonly onAddAutomated: (() => void) | undefined;
+  readonly onAddAutomated: () => void;
   readonly automated: ProjectPageAutomated | undefined;
 }) {
   const mates = matesOf(entry);

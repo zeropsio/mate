@@ -199,7 +199,6 @@ next: MN575
 - MN256 — A Mate nobody signed in offers its sign-in only to a person HQ lets operate it, and tells a watcher who can; breaks: a colleague is promised the Mate and every sign-in press is refused
 - MN257 — HQ's Create refusals have plain words and distinguish an edit, a retry, and returning to an idle form
 - MN258 — Hand over tells each person apart by their address and organization role under the name; breaks: two members of one name are two identical rows
-- MN512 — Only the Chief draws Tools as a panel tab; breaks: an old Tools tab still opens beside a Mate conversation.
 - MN261 — The Board holds the author's ready Draft as theirs to review, in its own lane; an open row whose move is someone else's offers no press and names who moves next when its status has not said it; breaks: an open row invites the reader to a move that is someone else's, or leaves unsaid whose move it is
 - MN262 — A delivered check notice says only that the Mate was told; breaks: delivery promises a repair that never started
 - MN263 — A hand-over candidate's project grant is shown ahead of their organization role

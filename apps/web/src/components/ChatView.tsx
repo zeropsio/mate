@@ -1190,9 +1190,9 @@ function ConversationView(props: ChatViewProps) {
   );
   const openConversationTools = useCallback(() => {
     if (!activeThreadRef || !panelDraws({ kind: "mcp" }, reach)) return;
-    useConversationToolsStore.getState().open(activeThreadRef, { chief: chiefConversation });
-  }, [activeThreadRef, chiefConversation, reach]);
-  // A Mate's Tools sheet belongs to the conversation it opened over: leaving it closes the sheet.
+    useConversationToolsStore.getState().open(activeThreadRef);
+  }, [activeThreadRef, reach]);
+  // The tool Tools opened on belongs to the conversation: leaving it lets that go.
   useEffect(() => {
     if (activeThreadKey === null) return;
     return () => useConversationToolsStore.getState().close(activeThreadKey);
@@ -1209,8 +1209,8 @@ function ConversationView(props: ChatViewProps) {
     selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
   );
   const drawnRightPanel = useMemo(
-    () => conversationPanel(storedRightPanel, reach, chiefConversation),
-    [storedRightPanel, reach, chiefConversation],
+    () => conversationPanel(storedRightPanel, reach),
+    [storedRightPanel, reach],
   );
   const rightPanelState = drawnRightPanel.panel;
   const rightPanelOpen = rightPanelState.isOpen;
@@ -6634,22 +6634,6 @@ function ConversationView(props: ChatViewProps) {
         threadRef={activeThreadRef}
       />
 
-      {!chiefConversation && toolsRequest !== null ? (
-        <Suspense fallback={null}>
-          <McpPanel
-            conversation={conversationTools}
-            environmentId={activeThread.environmentId}
-            focus={toolsRequest.focus}
-            key={toolsRequest.threadKey}
-            mateName={pageMateName}
-            presentation={{
-              kind: "sheet",
-              close: () => useConversationToolsStore.getState().close(toolsRequest.threadKey),
-            }}
-            writable={conversationOffers.write}
-          />
-        </Suspense>
-      ) : null}
       {expandedImage && (
         <ExpandedImageDialog
           key={`${expandedImage.images[expandedImage.index]?.src ?? "image"}:${expandedImage.index}`}

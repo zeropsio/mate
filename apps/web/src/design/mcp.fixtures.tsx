@@ -106,14 +106,14 @@ const settings = {
   focus: { server: "Linear" },
   mateName,
   onRetry: ignore,
-  presentation: { kind: "sheet", close: ignore },
+  presentation: { kind: "page" },
   signIn: async () => ({ ok: true, signIn: { kind: "signed-in" } }) as const,
   awaitSignIn: null,
   state: { ...idle, list: servers },
   writable: true,
 } satisfies McpFixtureProps;
 
-const conversation = { ...settings, driver: CLAUDE };
+const conversation = { ...settings, driver: CLAUDE, presentation: { kind: "panel" } } as const;
 const signInPage = {
   kind: "open",
   url: "https://mcp.example.invalid/sign-in",
@@ -123,7 +123,6 @@ const signInPage = {
 export const mcpFixtures = {
   default: settings,
   conversation,
-  chief: { ...conversation, mateName: "Chief", presentation: { kind: "panel" } },
   "read-only": { ...settings, writable: false },
   loading: { ...settings, state: { ...idle, busy: true } },
   error: { ...settings, state: { ...idle, error: refusal } },
@@ -138,6 +137,7 @@ export const mcpFixtures = {
         id: proposal.id,
         name: proposal.params.server.title,
         line: mateName + " proposes it",
+        reason: proposal.reason,
         card: (
           <McpProposalCardContent
             agents={servers.agents}

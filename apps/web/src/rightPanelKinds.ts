@@ -179,6 +179,22 @@ export const RIGHT_PANEL_KIND_META = {
     page: { title: "Terminal", line: (mate) => `A shell on ${mate}'s computer.` },
     availability: projectAvailability,
   },
+  // Every Mate's agents take MCP servers; the page asks the Mate, not Zerops (Aleš 12-10: Tools
+  // stays in the side panel). "MCP server" is said only where one is added or inspected.
+  mcp: {
+    launcher: {
+      label: "Tools",
+      description: "Add and check the tools this Mate's agents use.",
+      // Terminal holds T.
+      shortcut: null,
+      unavailableHint: "Available from a conversation.",
+    },
+    page: {
+      title: "Tools",
+      line: (mate) => `${mate}'s agents use these while they work.`,
+    },
+    availability: () => "available",
+  },
   agents: {
     launcher: {
       label: "Helpers",
@@ -189,17 +205,6 @@ export const RIGHT_PANEL_KIND_META = {
     page: { title: "Helpers", line: (mate) => `The helpers ${mate} starts, and their work.` },
     availability: (input) =>
       input.chief === true || input.hasHelpers === true ? "available" : "hidden",
-  },
-  mcp: {
-    launcher: {
-      label: "Tools",
-      description: "Add and check the tools this Mate's agents use.",
-      // Terminal holds T.
-      shortcut: null,
-      unavailableHint: "Available in your Chief's conversation.",
-    },
-    page: null,
-    availability: (input) => (input.chief === true ? "available" : "hidden"),
   },
   crew: {
     launcher: {
