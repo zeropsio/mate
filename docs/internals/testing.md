@@ -12,6 +12,8 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   time for diagnosing runner slowdowns. A red case or an over-budget run blocks. A wrong or flaky
   case is retired forward: one commit, on a card naming
   its id, removes the id from `SENTENCES.md` and deletes the case; it is never skipped or retried.
+- `vp test run <file> -t <pattern>` (Vitest's `--testNamePattern`) takes a regular expression:
+  escape a case title's `+`, `(`, `[` and `.`, as in `-t 'PJ\+1:'`.
 - The gate (`scripts/gate-changed.ts`) and CI's required jobs run the same stage table. T1, the
   sentence check, guard ledgers, the data-path ledger and the repository guards cover every diff.
   The gate keeps no receipt and reuses no stage's verdict; the tools keep their own incremental
