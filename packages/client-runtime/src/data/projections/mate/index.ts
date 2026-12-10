@@ -12,6 +12,7 @@ import type { MateReach } from "@t3tools/shared/mateReach";
 import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts";
 import { recordedMateFace } from "../../../zerops/mateTints.ts";
 import { MATE_WORD } from "../../../zerops/mateWord.ts";
+import { mainPreviewFailure, type MainPreviewFailure } from "../../../zerops/mainPreview.ts";
 import { placementsScope, type PlacementValue } from "../../families/hqNavigation.ts";
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
 import { projectsScope } from "../../families/project.ts";
@@ -569,6 +570,23 @@ export const mateSignInAsks: Projection<MateSignInAsksKey, Readonly<Record<strin
         asks[projectId] = true;
     }
     return asks;
+  },
+  equals: sameValue,
+};
+
+/**
+ * `mate.mainPreviewFailed`, keyed by its project: the parts whose main's preview did not build, as
+ * its runs report says (`mainPreviewFailure`), which every surface showing one of its open changes
+ * reads. The line stands only on a report that names a failed main's preview: an unread placement,
+ * like a Mate with no report yet, claims nothing about main.
+ */
+export const mainPreviewFailed: Projection<string, MainPreviewFailure | undefined> = {
+  name: "mainPreviewFailed",
+  keyOf: (projectId) => projectId,
+  derive: (read, projectId) => {
+    const placement = read.fact("placement", projectId);
+    if (placement.kind !== "known") return undefined;
+    return mainPreviewFailure(placement.value.mate?.runs?.runs);
   },
   equals: sameValue,
 };

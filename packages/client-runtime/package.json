@@ -716,6 +716,10 @@
       "types": "./src/zerops/draftLook.ts",
       "default": "./src/zerops/draftLook.ts"
     },
+    "./zerops/mainPreview": {
+      "types": "./src/zerops/mainPreview.ts",
+      "default": "./src/zerops/mainPreview.ts"
+    },
     "./zerops/partLook": {
       "types": "./src/zerops/partLook.ts",
       "default": "./src/zerops/partLook.ts"

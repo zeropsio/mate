@@ -1,14 +1,15 @@
 /**
  * A change's card under its Mate's answer in the chat: where it stands on its path (In progress ·
  * In review · Merged · Live), the line under the path and the same words short for its folded row,
- * the Draft it includes or waits on, the reader's presses with how far each moves it and what each
- * does (its tooltip), its check while it runs, and each stop's phase as its tooltip says it. It
- * offers no release: a release belongs to the project and carries every merged change. Where a
- * press says it all (ready, checked) the card has no line; a failure's cause stands first. One
- * derivation over the moment `changeWorkProcess` stood and the stop `cardStanding` gave it; the
- * card draws this answer and decides nothing.
+ * the Draft it includes or waits on, its Mate's main's preview where it did not build, the
+ * reader's presses with how far each moves it and what each does (its tooltip), its check while it
+ * runs, and each stop's phase as its tooltip says it. It offers no release: a release belongs to
+ * the project and carries every merged change. Where a press says it all (ready, checked) the card
+ * has no line; a failure's cause stands first. One derivation over the moment `changeWorkProcess`
+ * stood and the stop `cardStanding` gave it; the card draws this answer and decides nothing.
  */
 import { changePressWords } from "../applicationLadder.ts";
+import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
 import { CHECKING_WORD, PLACE_WORDS, PROCESS_PRESS_WORDS, STOP_WORDS } from "../phaseWords.ts";
 import {
   draftAcceptor,
@@ -57,6 +58,16 @@ export interface ChangeCardRelation {
   readonly drafts: ReadonlyArray<ProcessNamedDraft>;
 }
 
+/**
+ * Main's preview of a part did not build, while the change is checked and tried against it: one
+ * quiet line, with the press that asks its Mate to fix it where the Mate is the reader's.
+ */
+export interface ChangeCardMainFailed {
+  readonly words: string;
+  /** The label of the press that asks its Mate to fix it; none where the Mate is not the reader's. */
+  readonly ask?: string | undefined;
+}
+
 /** A check that runs in the card, part by part. */
 export interface ChangeCardRun {
   readonly label: string;
@@ -94,6 +105,8 @@ export interface ChangeCardModel {
   /** The same, short, beside the title on its folded row; none where the press says it. */
   readonly word?: ChangeCardWords | undefined;
   readonly relation?: ChangeCardRelation | undefined;
+  /** Its Mate's main's preview did not build: a line under its own (`mainFailedLine`). */
+  readonly mainFailed?: ChangeCardMainFailed | undefined;
   /**
    * Who built it, named after the title: the crew whose work it is (`crewNameOf`), or the builder
    * whose own piece it carries.
@@ -124,6 +137,8 @@ export interface ChangeCardFacts {
   readonly production: boolean | undefined;
   /** How long the application's Preview check usually takes (`previewCheckUsualMs`); none unmeasured. */
   readonly checkUsualMs?: number | undefined;
+  /** Its Mate's main's previews that did not build (`mainPreviewFailed`); none while all built. */
+  readonly mainFailed?: MainPreviewFailure | undefined;
 }
 
 const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>
@@ -353,7 +368,26 @@ function draftPresses(
   return presses;
 }
 
-type CardState = Omit<ChangeCardModel, "tips" | "rowPress" | "mateAtIt">;
+type CardState = Omit<ChangeCardModel, "tips" | "rowPress" | "mateAtIt" | "mainFailed">;
+
+/**
+ * Main's preview failing, said on a Draft and on an accepted change short of its merge: each is
+ * tried and checked against main's previews. Merged work no longer is, and work before its Draft
+ * not yet. Its Mate is asked only by the person whose Mate it is.
+ */
+function mainFailedLine(
+  process: WorkProcess,
+  reader: ProcessReader,
+  failure: MainPreviewFailure | undefined,
+): ChangeCardMainFailed | undefined {
+  if (failure === undefined) return undefined;
+  if (process.at !== "draft" && process.at !== "checking" && process.at !== "checked")
+    return undefined;
+  const words = MAIN_PREVIEW_WORDS.failed(failure);
+  return process.owner.id === reader.person.id
+    ? { words, ask: PROCESS_PRESS_WORDS.askToFix(process.mate.name).label }
+    : { words };
+}
 
 /** Long and short words of one state, said once each. */
 const said = (line: string, word: string) => ({ line: { said: line }, word: { said: word } });
@@ -521,9 +555,11 @@ export function changeCard(
     }
   })();
   const rowPress = model.presses.find((press) => press.look === "primary");
+  const mainFailed = mainFailedLine(process, reader, facts.mainFailed);
   return {
     ...model,
     ...(rowPress === undefined ? {} : { rowPress }),
+    ...(mainFailed === undefined ? {} : { mainFailed }),
     tips: phaseTips(process, at, facts, model.presses),
     mateAtIt: process.at === "draft" && process.changing === true && process.hold === undefined,
   };
