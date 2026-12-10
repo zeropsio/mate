@@ -17,9 +17,10 @@ const MateStateDocument = Schema.Struct({
   /** Written always, empty or not: zcp puts previews to sleep only while the key is there. */
   wake: Schema.Array(Schema.Struct({ delivery: Schema.String, number: Schema.Number })),
   /**
-   * Whether a run runs in the Mate now and when that last changed (RFC 3339 UTC), written from the
-   * first write on unless the Mate's runs could not be read. zcp puts dev pools to sleep only while
-   * the key is there, and wakes them when it turns true or its time moves while true.
+   * Whether a run works in the Mate now (on and not waiting on its person) and when that last
+   * changed (RFC 3339 UTC), written from the first write on unless the Mate's runs could not be
+   * read. zcp puts dev pools to sleep only while the key is there, and wakes them when it turns true
+   * or its time moves while true.
    */
   turn: Schema.optionalKey(Schema.Struct({ running: Schema.Boolean, at: Schema.String })),
 });
@@ -35,7 +36,7 @@ const named = (ids: ReadonlyArray<string>, id: string) =>
   [...ids.filter((held) => held !== id), id].slice(-IDS_NAMED);
 
 /**
- * Whether a run runs in the Mate now and when that last changed in epoch milliseconds, as the
+ * Whether a run works in the Mate now and when that last changed in epoch milliseconds, as the
  * engine's `MateTurn` dates it.
  */
 type Turn = { readonly running: boolean; readonly at: number };
@@ -74,13 +75,13 @@ export interface MateStateFile {
    * names it.
    */
   readonly wake: (wake: MateWake) => Effect.Effect<boolean>;
-  /** Whether a run runs in the Mate now and when that last changed, as the engine dates it. */
+  /** Whether a run works in the Mate now and when that last changed, as the engine dates it. */
   readonly turn: (turn: Turn) => Effect.Effect<void>;
 }
 
 /**
  * How the Mate's link stands, the Preview builds, merges, ended changes, closed previews and
- * wakes HQ delivered, and whether a turn runs, in the one file zcp reads (zcp `docs/spec-mate.md`
+ * wakes HQ delivered, and whether a turn works, in the one file zcp reads (zcp `docs/spec-mate.md`
  * §2.8): `{link, reason?, builds, merged, ended, closed, wake, turn}`, replaced whole in one rename,
  * so zcp never reads half of one. zcp asks HQ when a list names an id it did not ask on; a link's
  * opening or end changes only `link` and `reason`, and a turn only `turn`, so neither wakes a read.

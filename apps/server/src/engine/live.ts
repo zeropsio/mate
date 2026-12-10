@@ -607,7 +607,7 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       turn: readMateTurn.pipe(
         Effect.provideService(SqlClient.SqlClient, sql),
         Effect.catchCause((cause) =>
-          Effect.logWarning("Mate engine: whether a run runs could not be read", cause).pipe(
+          Effect.logWarning("Mate engine: whether a run works could not be read", cause).pipe(
             Effect.as(undefined),
           ),
         ),

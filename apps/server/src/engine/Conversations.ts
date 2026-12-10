@@ -173,6 +173,9 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
           event._tag === "RunAdmitted" ||
           event._tag === "RunStarted" ||
           event._tag === "RunRequeued" ||
+          // Whether a run works moved, its writers did not: the turn reads again.
+          event._tag === "RunWaiting" ||
+          event._tag === "RunResumed" ||
           event._tag === "LeaseBound" ||
           event._tag === "LeaseUnbound" ||
           (event._tag === "ItemOpened" &&

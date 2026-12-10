@@ -392,7 +392,7 @@ interface ZeropsHqLinkOptions {
   readonly observeFingerprint?: Effect.Effect<Option.Option<string>>;
   /**
    * Keeps how the link stands, the builds, merges, ended changes, closed previews and wakes HQ
-   * delivered, and whether a turn runs, where zcp wakes; none: no file.
+   * delivered, and whether a turn works, where zcp wakes; none: no file.
    */
   readonly mateState?: MateStateFile;
   /** Hands on HQ's `chief` value at its version: the project its mark names, or none. */
@@ -1540,8 +1540,8 @@ export const layer = (
       const descriptor = yield* (yield* ServerEnvironment).getDescriptor;
       const statusFile = zerops.statusFile;
       const update = yield* ZeropsMateUpdate;
-      // Whether a run runs and since when, from the engine's runs, read again each time one starts
-      // or settles; the file carries it from its first write.
+      // Whether a run works and since when, from the engine's runs, read again each time one starts,
+      // waits on its person, resumes or settles; the file carries it from its first write.
       const turn = engine.turn;
       const mateState =
         zerops.mateStateFile === undefined

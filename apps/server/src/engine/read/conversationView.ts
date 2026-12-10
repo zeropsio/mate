@@ -225,40 +225,54 @@ const runOf = (row: RunRow) =>
     return run;
   });
 
+/** The states of a run that works: admitted, not yet ended, not waiting on its person. */
+const WORKING_STATES = ["admitted", "sending", "running"] as const;
 /** The states of a conversation's active run: admitted and not yet ended. */
-const ON_STATES = ["admitted", "sending", "running", "waiting"] as const;
+const ON_STATES = [...WORKING_STATES, "waiting"] as const;
 const ON: ReadonlySet<string> = new Set(ON_STATES);
 
-/** Whether a run runs in the Mate now and when that last changed, in epoch milliseconds. */
+/** Whether a run works in the Mate now and when that last changed, in epoch milliseconds. */
 export interface MateTurn {
   readonly running: boolean;
   readonly at: number;
 }
 
 /**
- * Whether any conversation, a crewmate's among them, has its active run now (`ON`), dated from the
- * record alone, so a restart moves nothing: while runs are on, the newest one's admission (a later
- * admission is a turn starting); otherwise the newest run's end; and with no run ever, the engine
- * store's creation, its first migration. Three lookups, never a view.
+ * Whether any conversation, a crewmate's among them, has a run that works now, never one only
+ * waiting on its person (the engine's `waiting`), dated from the record alone, so a restart moves
+ * nothing: while runs work, the latest admission or resumption of a working run (each is a turn
+ * starting); otherwise the later of the newest run's end and when the newest waiting run began
+ * waiting; and with no run ever, the engine store's creation, its first migration. A run's
+ * resumption and wait are its own events, read from its queueing on.
  */
 export const readMateTurn = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const runEvent = (type: "RunResumed" | "RunWaiting") => sql`
+    SELECT MAX(e.at) FROM engine_event e
+    WHERE e.conversation_id = r.conversation_id AND e.seq > r.seq AND e.run_id = r.run_id
+      AND e.type = ${type}
+  `;
   const [row] = yield* sql<{
-    readonly on_since: number | null;
+    readonly working_since: number | null;
+    readonly waiting_since: number | null;
     readonly ended_at: number | null;
     readonly created_at: number;
   }>`
     SELECT
-      (SELECT MAX(r.admitted_at) FROM engine_run r JOIN engine_conversation c ON c.conversation_id = r.conversation_id
-        WHERE c.owner_kind = 'conversation' AND ${sql.in("r.state", ON_STATES)}) AS on_since,
+      (SELECT MAX(MAX(r.admitted_at, COALESCE((${runEvent("RunResumed")}), r.admitted_at)))
+        FROM engine_run r JOIN engine_conversation c ON c.conversation_id = r.conversation_id
+        WHERE c.owner_kind = 'conversation' AND ${sql.in("r.state", WORKING_STATES)}) AS working_since,
+      (SELECT MAX((${runEvent("RunWaiting")}))
+        FROM engine_run r JOIN engine_conversation c ON c.conversation_id = r.conversation_id
+        WHERE c.owner_kind = 'conversation' AND r.state = 'waiting') AS waiting_since,
       (SELECT MAX(r.ended_at) FROM engine_run r JOIN engine_conversation c ON c.conversation_id = r.conversation_id
         WHERE c.owner_kind = 'conversation' AND r.state = 'ended') AS ended_at,
       (SELECT CAST(strftime('%s', MIN(created_at)) AS INTEGER) * 1000 FROM ${sql(ENGINE_MIGRATIONS_TABLE)}) AS created_at
   `;
   if (row === undefined) return yield* Effect.die("the turn lookup returned no row");
-  return row.on_since !== null
-    ? { running: true, at: row.on_since }
-    : { running: false, at: row.ended_at ?? row.created_at };
+  if (row.working_since !== null) return { running: true, at: row.working_since };
+  const settled = Math.max(row.ended_at ?? -Infinity, row.waiting_since ?? -Infinity);
+  return { running: false, at: Number.isFinite(settled) ? settled : row.created_at };
 });
 
 /** The view of one conversation; none when the engine has no record of it. */

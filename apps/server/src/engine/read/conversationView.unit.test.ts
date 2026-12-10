@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { effectId } from "@t3tools/contracts";
+import { effectId, RequestId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -86,9 +86,9 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
-// witness: apps/server/src/engine/read/conversationView.ts | WHERE c.owner_kind = 'conversation' AND ${sql.in("r.state", ON_STATES)}) AS on_since, → WHERE c.owner_kind = 'conversation') AS on_since,
+// witness: apps/server/src/engine/read/conversationView.ts | WHERE c.owner_kind = 'conversation' AND ${sql.in("r.state", WORKING_STATES)}) AS working_since, → WHERE c.owner_kind = 'conversation') AS working_since,
 it.effect(
-  "RS34: The Mate reads a run running from a conversation's run admission until its turn ended, and none before any run or after the last ended; breaks: zcp puts a dev pool to sleep under a running turn, or never lets a pool sleep once one turn ran",
+  "RS34: The Mate reads a run working from a conversation's run admission until its turn ended, except while it waits on its person, and none before any run or after the last ended; breaks: zcp puts a dev pool to sleep under a working turn, or never lets a pool sleep once one turn ran",
   () =>
     Effect.gen(function* () {
       const store = yield* EngineStore;
@@ -108,7 +108,7 @@ it.effect(
 
 // witness: apps/server/src/engine/read/conversationView.ts | (SELECT MAX(r.ended_at) FROM engine_run r → (SELECT MAX(r.admitted_at) FROM engine_run r
 it.effect(
-  "RS35: The Mate's turn is dated by its record alone: while a run runs, by the newest running run's admission, and otherwise by the newest run's end, so a restarted server dates it as the last one did; breaks: every Mate restart starts each dev pool's quiet hour again",
+  "RS35: The Mate's turn is dated by its record alone: while a run works, by the newest working run's admission, and with none working or waiting, by the newest run's end, so a restarted server dates it as the last one did; breaks: every Mate restart starts each dev pool's quiet hour again",
   () =>
     Effect.gen(function* () {
       const store = yield* EngineStore;
@@ -125,6 +125,53 @@ it.effect(
       expect({ settled, again }).toStrictEqual({
         settled: { running: false, at: T0 + 300_000 },
         again: { running: true, at: T0 + 600_000 },
+      });
+    }).pipe(Effect.provide(engine)),
+);
+
+/** The running turn asks the person to approve a command: the run waits on their answer. */
+const approvalAsked = signal({
+  kind: "request-opened",
+  turn: turn(1),
+  key: "approve-1",
+  ask: { kind: "approval", requestKind: "command", detail: "rm -rf dist" },
+});
+
+// witness: apps/server/src/engine/read/conversationView.ts | const WORKING_STATES = ["admitted", "sending", "running"] as const; → const WORKING_STATES = ["admitted", "sending", "running", "waiting"] as const;
+it.effect(
+  "RS+1: A run waiting on its person's answer leaves no turn working, dated from when it began waiting, and the answer that resumes it starts one, dated from its resumption; breaks: a question nobody answers holds every dev pool of the Mate awake for days",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* EngineStore;
+      const asked = yield* drive(store, initialState(conversation), [send("Clean the build")], T0);
+      const working = yield* drive(
+        store,
+        asked.state,
+        [prepared(1), opened(1), sent(1)],
+        T0 + 1_000,
+      );
+      const waits = yield* drive(store, working.state, [approvalAsked], T0 + 60_000);
+      expect(waits.state.runs[r(1)]?.state).toBe("waiting");
+      const waiting = yield* readMateTurn;
+      const request = Object.keys(waits.state.requests)[0];
+      if (request === undefined) return yield* Effect.die("the approval opened no request");
+      yield* drive(
+        store,
+        waits.state,
+        [
+          {
+            _tag: "Answer",
+            requestId: RequestId.make(request),
+            answer: "accept",
+            summary: "Allowed",
+          },
+        ],
+        T0 + 7_200_000,
+      );
+      const resumed = yield* readMateTurn;
+      expect({ waiting, resumed }).toStrictEqual({
+        waiting: { running: false, at: T0 + 60_000 },
+        resumed: { running: true, at: T0 + 7_200_000 },
       });
     }).pipe(Effect.provide(engine)),
 );
