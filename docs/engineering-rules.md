@@ -96,13 +96,17 @@ all of them.
   whether it is needed, whether its shape, owner and layer are right, and whether the area's
   design is. Then, in this order: delete what no need holds, simplify, and only then make it
   faster. A fix that tunes a wrong design is no fix.
+- **Fix the cost, not its timing** (treating symptoms, masking). When work is too slow or too
+  heavy, ask which data exists for which need and why each step exists, delete what no need reads,
+  and make the work cost what the need costs. Spreading it in time, jitter, pacing, caps, retries,
+  bigger or partitioned pools and caches hide the cost and are no fix: they belong only where the
+  work already costs what the need costs and the load is truly bursty, and the change says why. A
+  resend or diff mechanism exists only where data must live on both sides. Size every design for
+  the target scale by a back-of-the-envelope estimate written in the change: the cost per unit
+  times the target (10,000 Mates and their people).
 - **Root cause first.** Name the cause, the invariant it broke and the single place that owns the
   fix; repair that owner and remove the patches callers grew around it. A UI defect is fixed in
   the model or owner that let it happen, never where it shows.
-- **A load, data or speed problem starts from need.** Ask which data exists for which need and why
-  each step exists, delete the data and steps no need reads, and fix the cost where it arises.
-  Spreading, batching or caching on top is no fix; a resend or diff mechanism exists only where
-  data must live on both sides.
 - **A design that cannot work by its nature stops.** When a source or credential the behaviour
   needs does not exist, say so and let a maintainer choose: provide it, solve it another way or
   drop the case. Never ship a mechanism that is right only sometimes, and never move the duty
