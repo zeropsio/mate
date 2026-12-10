@@ -1,9 +1,10 @@
 /**
  * What a press came to, as every waiter on it reads it: `sending` while it is on its way and
  * followed; `refused` in its owner's words (`taken`: accepted, then not finished); `applied`
- * once its owner said it succeeded or, where its receipt names HQ deliveries, once the account
- * holds every one of them; `unconfirmed` when nothing more will be heard of it — its answer lost
- * (`taken: false`) or, accepted, its end out of sight (`taken: true`).
+ * once the account holds every HQ delivery its receipt names or, where it names none, once its
+ * owner said it succeeded while still in sight; `unconfirmed` when nothing more will be heard of it
+ * — its answer lost (`taken: false`) or, accepted, out of sight before the account shows it
+ * (`taken: true`).
  * No clock decides it: the HQ client's own write bound turns a lost answer uncertain, and a link
  * or detail that stops observing ends an accepted wait (`outOfSight`).
  *
@@ -19,7 +20,12 @@ export type PressProgress =
   | { readonly stage: "sending" }
   | { readonly stage: "refused"; readonly reason: string | null; readonly taken: boolean }
   | { readonly stage: "applied" }
-  | { readonly stage: "unconfirmed"; readonly taken: boolean };
+  | {
+      readonly stage: "unconfirmed";
+      readonly taken: boolean;
+      /** Its observation ran out (unresolved): what HQ says to do next, if anything. */
+      readonly next?: string | null;
+    };
 
 const SENDING: PressProgress = { stage: "sending" };
 const APPLIED: PressProgress = { stage: "applied" };
@@ -45,8 +51,9 @@ export const pressProgress: Projection<
         return { stage: "refused", reason: progress.reason, taken: false };
       // Its answer lost, or its observation run out with someone else to act: it may have landed.
       case "uncertain":
-      case "unresolved":
         return UNSURE;
+      case "unresolved":
+        return { ...UNSURE, next: progress.nextAction ?? progress.reason ?? null };
       case "done":
         if (progress.outcome !== "succeeded")
           return { stage: "refused", reason: progress.reason ?? null, taken: true };
@@ -59,11 +66,11 @@ export const pressProgress: Projection<
     if (record === undefined || receipt === null || receipt.acceptance.kind !== "accepted")
       return SENDING;
     const { committed } = receipt.acceptance;
-    const applied =
-      committed === undefined
-        ? progress.stage === "done"
-        : committedReached(read, orgId, committed);
-    if (applied) return APPLIED;
-    return outOfSight(read, record, receipt, orgId) ? UNSEEN : SENDING;
+    // Every delivery it names is held: what it changed is in the account, whatever the link does.
+    if (committed !== undefined && committedReached(read, orgId, committed)) return APPLIED;
+    // Out of sight before the account could show it — a done press whose receipt names no
+    // deliveries included — so nothing waiting to see it stays on its way.
+    if (outOfSight(read, record, receipt, orgId)) return UNSEEN;
+    return committed === undefined && progress.stage === "done" ? APPLIED : SENDING;
   },
 };

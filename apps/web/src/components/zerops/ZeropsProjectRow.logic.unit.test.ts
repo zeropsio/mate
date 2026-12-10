@@ -8,7 +8,7 @@ import { ASK_TO_ADD_MATES, ASK_TO_CREATE_PROJECTS, addMateDoor } from "../../zer
 import { createDialogReplies } from "../../zerops/useDialogState.ts";
 import { Dialog } from "../ui/dialog.tsx";
 import { openBirthLeft } from "./ZeropsDeleteMateDialog.logic.ts";
-import { moveAttemptFor } from "./mateActions/moveAttempt.ts";
+import { pressAttemptFor } from "../../zerops/pressAttempt.ts";
 import { mateLineOf } from "./mateFaceLine.logic.ts";
 import { moveAwaitsPlacement, movePlacementOf } from "./ZeropsMoveToGroupDialog.logic.ts";
 import { appRenameView, renameAttemptFor } from "./ZeropsRenameProjectDialog.logic.ts";
@@ -395,13 +395,13 @@ it("MN32: A move refusal reads destinations again only while the dialog that sen
   expect({ visible, destinations }).toEqual({ visible: "move:reading", destinations: "reading" });
 });
 
-// witness: apps/web/src/components/zerops/mateActions/moveAttempt.ts | return held?.body === body ? held : { body, id: newId() }; → return held ?? { body, id: newId() };
+// witness: apps/web/src/zerops/pressAttempt.ts | return held?.body === body && open(held.id) ? held : { body, id: newId() }; → return held ?? { body, id: newId() };
 it("MN29: A project's move sends its id again only for the same body, and any other body replaces it; breaks: a later move replays an old operation and reports success without moving anything", () => {
-  const first = moveAttemptFor(undefined, "A to B", () => "id-1");
-  expect(moveAttemptFor(first, "A to B", () => "id-2").id).toBe("id-1");
-  const back = moveAttemptFor(first, "B to A", () => "id-2");
+  const first = pressAttemptFor(undefined, "A to B", () => "id-1");
+  expect(pressAttemptFor(first, "A to B", () => "id-2").id).toBe("id-1");
+  const back = pressAttemptFor(first, "B to A", () => "id-2");
   expect(back.id).toBe("id-2");
-  expect(moveAttemptFor(back, "A to B", () => "id-3").id).toBe("id-3");
+  expect(pressAttemptFor(back, "A to B", () => "id-3").id).toBe("id-3");
 });
 
 // witness: apps/web/src/components/zerops/ZeropsMoveToGroupDialog.logic.ts | return now === undefined || (now.appId === refused.appId && now.kind === refused.kind); → return now === undefined;
