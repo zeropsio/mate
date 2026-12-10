@@ -29,8 +29,6 @@ import type { Reason } from "@t3tools/shared/zeropsPermissions";
 
 /** Every permission's refusal, in words: a reason left out does not compile. */
 const PERMISSION_WORDS: { readonly [R in Reason]: string } = {
-  wrong_principal: "HQ takes this only from a person signed in to Zerops.",
-  not_your_project: "A Mate speaks only for its own Zerops project.",
   not_active_member: "You are not an active member of this organization in Zerops.",
   unknown_kind:
     "HQ and this version of Mate do not know the same kinds of project, so this one is left as it is.",
@@ -49,7 +47,6 @@ const PERMISSION_WORDS: { readonly [R in Reason]: string } = {
   held_as_environment: "This Zerops project is its project's stage or production, not a Mate.",
   not_a_mate: "HQ holds this Zerops project as no Mate.",
   mate_not_in_app: "This Mate is in no project in HQ yet.",
-  unknown_change: "HQ has no such change.",
   not_your_change: "A Mate words only its own change.",
   not_your_app: "A Mate reaches only its own project's repositories.",
   changes_not_seen:
@@ -60,11 +57,7 @@ const PERMISSION_WORDS: { readonly [R in Reason]: string } = {
     "You need more than Read access to one of this project's Zerops projects to do this.",
   not_app_merger:
     "Only the organization's Owner and Admins, and the people they pick, merge and release here.",
-  not_recipe_repo: "Only the project's recipe lands by itself.",
   author_not_in_app: "Only a Mate of this project proposes its recipe.",
-  recipe_empty: "This change changes nothing, so it was closed.",
-  recipe_changes_files:
-    "This change edits the project's recipe, so it waits for someone who develops the project to merge it.",
   no_production: "This project has no production yet.",
   not_releaser: "You need more than Read access to production to release.",
   no_own_mate: "Only a person with a Mate of their own in this project takes its tasks.",
@@ -103,8 +96,6 @@ const MERGE_WORDS: { readonly [R in (typeof MERGE_REFUSALS)[number]]: string } =
   github_unreachable: "GitHub did not answer, so nothing was merged. Try again.",
   github_no_pull: "Its pull request on GitHub isn't open yet. Try again in a minute.",
   github_closed: "Its pull request was closed on GitHub.",
-  github_landing:
-    "It was merged on GitHub; Mate is still bringing main up to date. It shows as merged shortly.",
   github_wrong_base:
     "Its pull request on GitHub now merges into another branch, not the repository's default one, so Mate won't merge it. See the pull request on GitHub.",
 };
@@ -246,13 +237,9 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   name_length: NAME_LENGTH,
   face_length: "A face has at most 64 characters.",
   hq_project: "HQ's own project belongs to no project.",
-  mate_record_with_kind: "Only a Mate has a face.",
   mate_record_missing: "HQ has no record of this Mate yet.",
-  mate_record_exists: "This Mate is set up already.",
   app_name_taken: `Another project in this organization already has this name. ${NAMES_UNIQUE}`,
   app_not_found: "That project is gone from HQ.",
-  app_not_empty:
-    "This project is no longer empty: a Mate, an environment or a change is in it now.",
   app_has_mate:
     "A Mate still works on this project. Delete it first, or try again in a minute if it was just deleted.",
   mate_not_found: "HQ has no such Mate.",
@@ -263,13 +250,11 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   branch_taken: "An environment already uses this branch. Choose another branch.",
   class_move_receipt_required:
     "This Move needs a credential and job migration that HQ cannot complete yet.",
-  key_still_exists: "The original Mate key still exists. Finish its key cleanup first.",
   held_changed: "Somebody changed this project in HQ meanwhile. Try again.",
   // A Mate's hand-over (`POST /api/mates/:projectId/hand-over`).
   not_owner_or_admin:
     "Only an owner or admin of the organization, or this Mate's owner, can hand it over.",
   owner_not_member: "That person is not an active member of this organization.",
-  key_unverified: "HQ has not verified this Mate's key yet. Try again in a few minutes.",
   // A person's access change (`POST /api/access-changes`, `DELETE /api/access-changes/:id`).
   admin_required: "Only an owner or admin of the organization changes who is on the team.",
   already_member: "That address is already on the team or invited.",
@@ -311,7 +296,6 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   mate_service_unknown: "HQ could not identify the Mate's service in this project.",
   // An application's environments and their deploy keys (`mate-hq spec/protocol.md` § Git remotes,
   // environments and delivery).
-  environment_with_kind: "Only a stage or a production is an environment.",
   environment_name_missing: "An environment needs a name.",
   environment_name_long: "An environment's name has at most 63 characters.",
   environment_name_invalid:
@@ -319,8 +303,6 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   environment_name_taken:
     "This project has an environment of that name already. Close this form and open Add again to get a new name.",
   environment_not_found: "HQ has no such environment.",
-  deploy_token_refused: "Zerops did not accept this deploy key.",
-  deploy_token_scope: "This deploy key reaches more than its own project.",
   // HQ keeps every secret it is given (a deploy key, an AI key, a webhook's, an intake's, Slack's,
   // Discord's) only sealed under its own key (`mate-hq spec/protocol.md` § Health, `keys`).
   no_key_secret:

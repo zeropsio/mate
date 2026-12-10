@@ -1426,7 +1426,7 @@ export type CloseChangeReceipt = typeof CloseChangeReceipt.Type;
  * mirrored to a pull request merges on GitHub:
  * GitHub's rules (branch protection, required checks) held it back, GitHub refused it otherwise, or
  * did not answer; its pull request was moved to merge into another branch, is not open yet, or was
- * closed there; or GitHub merged it and HQ has not followed yet.
+ * closed there.
  */
 export const MERGE_REFUSALS = [
   "head_moved",
@@ -1443,7 +1443,6 @@ export const MERGE_REFUSALS = [
   "github_wrong_base",
   "github_no_pull",
   "github_closed",
-  "github_landing",
 ] as const;
 
 /**

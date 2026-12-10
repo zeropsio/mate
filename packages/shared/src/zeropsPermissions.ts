@@ -20,8 +20,6 @@ import {
 } from "./zeropsRoles.ts";
 
 const REASONS = [
-  "wrong_principal",
-  "not_your_project",
   "not_active_member",
   "unknown_kind",
   "not_project_reader",
@@ -36,17 +34,13 @@ const REASONS = [
   "held_as_environment",
   "not_a_mate",
   "mate_not_in_app",
-  "unknown_change",
   "not_your_change",
   "not_your_app",
   "changes_not_seen",
   "slot_taken",
   "not_app_developer",
   "not_app_merger",
-  "not_recipe_repo",
   "author_not_in_app",
-  "recipe_empty",
-  "recipe_changes_files",
   "no_production",
   "not_releaser",
   "no_own_mate",

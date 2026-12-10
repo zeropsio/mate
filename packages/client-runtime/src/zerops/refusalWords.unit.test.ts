@@ -1,3 +1,5 @@
+// @effect-diagnostics nodeBuiltinImport:off -- reads hq/refusals.ts, whose tables ZV+2 holds to the recording.
+import * as NodeFS from "node:fs";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import { recordedValue } from "../data/__fixtures__/recorded.ts";
@@ -20,4 +22,49 @@ it("ZV+1: Every code and reason the pinned HQ refuses with (mate-hq's recorded r
     if (none.length > 0) unsaid[code] = none;
   }
   expect(unsaid).toEqual(unworded);
+});
+
+/**
+ * The tables of words hq/refusals.ts keys by what HQ refuses with. PERMISSION_WORDS is not among
+ * them: its keys are the verb rule's reasons (`zeropsPermissions`), which Mate decides for itself too.
+ */
+const HQ_KEYED = [
+  "MERGE_WORDS",
+  "ZEROPS_REFUSAL_WORDS",
+  "RELEASE_WORDS",
+  "RELEASE_ASK_WORDS",
+  "STRUCTURE_WORDS",
+  "AUTOMATION_WORDS",
+  "GIT_ENVIRONMENT_WORDS",
+  "GIT_REQUEST_WORDS",
+  "BIRTH_WORDS",
+] as const;
+
+/** A table's keys as the formatted source spells them: its entries at the first indent, to its closing line. */
+function tableKeys(source: string, name: string): ReadonlyArray<string> {
+  const start = source.search(new RegExp(`^const ${name}\\b`, "mu"));
+  if (start === -1) throw new Error(`hq/refusals.ts has no ${name}`);
+  const table = source.slice(start);
+  const body = table.slice(0, table.search(/^(?:\}|\]\))/mu));
+  return [
+    ...body.matchAll(/^ {2}"?([a-z][a-z0-9_]*)"?:/gmu),
+    ...body.matchAll(/^ {2}\[\n? *"([a-z][a-z0-9_]*)",/gmu),
+  ].map((match) => match[1] ?? "");
+}
+
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | face_length: "A face has at most 64 characters.", → face_size: "A face has at most 64 characters.",
+it("ZV+2: Every reason hq/refusals.ts has words for, save the verb rule's, is a code or reason the pinned HQ refuses with (mate-hq's recorded refusals); breaks: words stay for a refusal HQ no longer sends, and a reader keeps them as if it could happen", () => {
+  const pinned = Schema.decodeUnknownSync(Refusals)(recordedValue("refusals", "mate-hq/refusals"));
+  const sent = new Set(
+    Object.entries(pinned.refusals).flatMap(([code, reasons]) => [code, ...reasons]),
+  );
+  const source = NodeFS.readFileSync(new URL("hq/refusals.ts", import.meta.url), "utf8");
+  const unsent: Record<string, ReadonlyArray<string>> = {};
+  for (const name of HQ_KEYED) {
+    const keys = tableKeys(source, name);
+    expect(keys.length, name).toBeGreaterThan(0);
+    const none = keys.filter((key) => !sent.has(key));
+    if (none.length > 0) unsent[name] = none;
+  }
+  expect(unsent).toEqual({});
 });
