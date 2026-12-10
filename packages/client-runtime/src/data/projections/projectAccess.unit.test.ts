@@ -212,7 +212,7 @@ it("PJ341: A project's access counts nobody while HQ has not named its places, s
 });
 
 // witness: packages/client-runtime/src/data/projections/project/projectAccess.ts | }) !== null, → }) === null,
-it("PJ373: Access offers Change role… on a person a role reaches exactly where the viewer may give them another role, as their Team page does; breaks: an Owner sees the Owners and Admins listed and cannot change anyone's role from Who has access", () => {
+it("PJ372: Access offers Change role… on a person a role reaches exactly where the viewer may give them another role, as their Team page does; breaks: an Owner sees the Owners and Admins listed and cannot change anyone's role from Who has access", () => {
   const roleChanges = (roleCode: string, membershipId: string) => {
     const access = projectAccessOf(
       { ...harbor, people: { ...harbor.people, viewer: { membershipId, roleCode } } },
