@@ -6,3 +6,4 @@
 ["/group/{l1-skeleton.appId}/board",".logs/look/board-empty-390.png","--width","390","--wait","[data-zerops-board]","--within","60s"]
 ["/group/{checks.appId}/settings",".logs/look/board-before-390.png","--width","390","--wait","[data-zerops-surface=\"project-settings-next\"]","--within","60s"]
 ["/group/{checks.appId}/board",".logs/look/board-entered-390.png","--width","390","--frames","12","--every","100ms"]
+["/design-project-automation.html?state=board",".logs/look/board-lanes-words-390.png","--viewport","390x1150"]
