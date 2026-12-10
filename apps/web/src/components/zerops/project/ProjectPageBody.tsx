@@ -42,7 +42,7 @@ import type {
   ZeropsProjectsFlowProps,
 } from "../projects/ZeropsProjectsFlow";
 import { NextRelease, nextReleaseView, PlaceLine } from "../system";
-import { AddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
+import { OverviewAddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
@@ -800,7 +800,7 @@ function ProjectMates<T>({
           />
         ))}
         {addMateHidden ? null : (
-          <AddMateCard
+          <OverviewAddMateCard
             alone={mates.length === 0}
             line={mates.length === 0 ? NO_MATES_YET : ADD_MATE_GIVES}
             onAdd={onAddMate}

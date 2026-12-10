@@ -50,7 +50,7 @@ import { Button } from "../ui/button";
 import { Loading } from "../ui/loading";
 import { Skeleton } from "../ui/skeleton";
 import { GitMirrorDialog } from "./GitMirrorDialog";
-import { ProjectRepositories } from "./github/GithubRepoRows";
+import { ProjectRepositoryRows } from "./github/GithubRepoRows";
 import { ProjectPeopleRow, useAccessChanges, useProjectBuilders } from "./projects/ProjectPeople";
 import {
   AutomatedMatesLine,
@@ -194,7 +194,7 @@ function ProjectPage<T>({
         repos === undefined ||
         repos.length === 0 ? null : (
           <SetupRow label="Code" rows surface="project-repositories" wide>
-            <ProjectRepositories groupId={groupId} groupName={groupName} repos={repos} />
+            <ProjectRepositoryRows groupId={groupId} groupName={groupName} repos={repos} />
           </SetupRow>
         )}
         <ProjectSpendRow appId={groupId} />

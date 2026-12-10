@@ -49,7 +49,7 @@ import { cardMateReading, cardSecondWords, type CardMateReading } from "./projec
 import { OverviewStandingRows } from "./OverviewStandingRows";
 import { overviewStandingRows } from "./projectsPageRows";
 import { PlaceDoors } from "../place/PlaceDoors";
-import { MateCard } from "../system/MateCard";
+import { OverviewMateCard } from "../system/MateCard";
 
 export function OverviewCardMate({
   candidate,
@@ -100,7 +100,7 @@ export function OverviewCardMate({
    */
   readonly signInAsked?: boolean | undefined;
   /**
-   * On its project's own page: the same reading as a card in the Mates grid (`MateCard`) — its
+   * On its project's own page: the same reading as a card in the Mates grid (`OverviewMateCard`) — its
    * face at 64 px, its Sites and Vault doors at the card's foot.
    */
   readonly card?: boolean;
@@ -226,13 +226,13 @@ export function OverviewCardMate({
     </MateRowTime>
   );
   if (card) {
-    // On its project's page (`MateCard`): its previews are behind its Sites door, its vault is
+    // On its project's page (`OverviewMateCard`): its previews are behind its Sites door, its vault is
     // beside it, and a change of its that waits is words of state — the Board has the change and
     // its Review. What it asks is answered in its conversation and on the Board, so the card
     // lifts nothing; only a verb its container needs (Start) stands on it.
     const doorsAvailable = view.coming === undefined && !deleting && !outsideHq;
     return (
-      <MateCard
+      <OverviewMateCard
         actions={containerActions}
         changes={!doorsAvailable || inReview === 0 ? undefined : { count: inReview, mine: true }}
         doors={

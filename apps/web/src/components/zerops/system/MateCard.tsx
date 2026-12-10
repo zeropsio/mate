@@ -28,7 +28,7 @@ import { drawn } from "../projects/flowSteps";
 import type { MateRowProps } from "./MateRow";
 import { ChangeGlyph } from "../board/ChangeGlyph";
 
-/** The grid of a project's Mates: `MateCard`s, `ComingMateCard`s, then its `AddMateCard`. */
+/** The grid of a project's Mates: `OverviewMateCard`s, `ComingMateCard`s, then its `OverviewAddMateCard`. */
 export function MateCards({ children }: { readonly children: ReactNode }) {
   return (
     <ul aria-label="Mates" className="grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">
@@ -155,7 +155,7 @@ function changesWaitLine(count: number): string {
  * end); `actions` (a verb its container needs, never an answer).
  * Its words are one line whatever they say, so no state of the Mate changes the card's height.
  */
-export function MateCard({
+export function OverviewMateCard({
   name,
   face,
   time,
@@ -296,7 +296,7 @@ export function ComingMateCard({
  * Props: `onAdd`; `why` (why the project takes no Mate now; `null` while it does); `line` (its one
  * quiet line); `alone`.
  */
-export function AddMateCard({
+export function OverviewAddMateCard({
   onAdd,
   onAddAutomated,
   why,

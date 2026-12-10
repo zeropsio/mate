@@ -31,7 +31,7 @@ import { repositoryUpkeep } from "./repoUpkeep.logic";
 type RepoEntry = NonNullable<ZeropsProjectFlow["repos"]>[number];
 
 /** The section as the project page holds it: the first connection and links to repositories. */
-export function ProjectRepositories({
+export function ProjectRepositoryRows({
   groupId,
   groupName,
   repos,
