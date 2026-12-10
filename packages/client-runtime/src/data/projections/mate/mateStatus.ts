@@ -93,17 +93,25 @@ export interface MateStoppedRun {
  * refusal in its own words, never a provider's raw error, which only its conversation and its page
  * show.
  */
-function mateStoppedReason({ errorLine: error, interruption }: MateStoppedRun, mateName: string) {
-  if (interruption != null) return mateRestartWords(mateName, interruption);
-  if (error === undefined) return "No reason reported";
-  if (mateOutOfCredit(error)) return "out of credit";
+function mateStoppedReason(
+  { errorLine: error, interruption }: MateStoppedRun,
+  mateName: string,
+): { readonly kind: "work-stopped" | "out-of-credit"; readonly words: string } {
+  if (interruption != null) {
+    return { kind: "work-stopped", words: mateRestartWords(mateName, interruption) };
+  }
+  if (error === undefined) return { kind: "work-stopped", words: "No reason reported" };
+  if (mateOutOfCredit(error)) return { kind: "out-of-credit", words: "out of credit" };
   const words = mateFailureWords(error, undefined, mateName);
-  return words === error ? "its conversation holds the error" : words;
+  return {
+    kind: "work-stopped",
+    words: words === error ? "its conversation holds the error" : words,
+  };
 }
 
 /** A Mate whose run broke off, in the one line its menu row and its card share. */
 export function mateStoppedLine(run: MateStoppedRun, mateName: string): string {
-  return `${WORK_STOPPED} · ${mateStoppedReason(run, mateName)}`;
+  return `${WORK_STOPPED} · ${mateStoppedReason(run, mateName).words}`;
 }
 
 /**
@@ -219,7 +227,17 @@ export function mateStatusWords(status: MateStatus, mateName: string, clock: Mat
 export type MateChip = {
   readonly label: string;
   readonly tone: "neutral" | "info" | "success" | "warning" | "danger";
-  readonly kind?: "needs-you" | "waits-on" | "stopped" | "not-answering" | "restart-failed";
+  /** The state's kind, which decides what fixes it (`mateCardState`); its words only say it. */
+  readonly kind?:
+    | "needs-you"
+    | "waits-on"
+    | "stopped"
+    | "not-answering"
+    | "restart-failed"
+    | "update-failed"
+    | "sign-in"
+    | "work-stopped"
+    | "out-of-credit";
   readonly powerDisabled?: true;
   readonly detail?: string;
   readonly needsAttention?: true;
@@ -350,6 +368,7 @@ export function mateStateChip(
       calm.row === undefined && mateNoAgentSignedIn(facts.signIn)
         ? mateNotice({
             label: "No agent signed in",
+            kind: "sign-in",
             tone: "warning",
             needsAttention: true,
             cannotWork: true,
@@ -435,6 +454,7 @@ function placedStateChip({
   if (updateFailed === true) {
     return mateNotice({
       label: "Update failed",
+      kind: "update-failed",
       tone: "danger",
       needsAttention: true,
       cannotWork: true,
@@ -453,7 +473,12 @@ function placedStateChip({
   }
   if (signIn.kind === "signing-in") return mateNotice({ label: "Signing in", tone: "info" });
   if (signIn.kind === "needs-sign-in") {
-    return mateNotice({ label: "Needs sign-in", tone: "warning", cannotWork: true });
+    return mateNotice({
+      label: "Needs sign-in",
+      kind: "sign-in",
+      tone: "warning",
+      cannotWork: true,
+    });
   }
   if (needsInput) {
     return waitsOnViewer
@@ -480,13 +505,15 @@ function placedStateChip({
   }
   if (failedRun !== undefined) {
     const reportedError = failedRun.errorLine;
+    const stopped = mateStoppedReason(failedRun, name);
     return mateNotice(
       {
         label: WORK_STOPPED,
+        kind: stopped.kind,
         tone: "danger",
         needsAttention: true,
         cannotWork: true,
-        stoppedReason: mateStoppedReason(failedRun, name),
+        stoppedReason: stopped.words,
         ...(reportedError && { reportedError }),
       },
       // The menu row says a broken-off run in these same words.
@@ -496,6 +523,7 @@ function placedStateChip({
   if (workFailures !== undefined && workFailures.length > 0) {
     return mateNotice({
       label: WORK_STOPPED,
+      kind: "work-stopped",
       tone: "danger",
       needsAttention: true,
       cannotWork: true,

@@ -1294,10 +1294,7 @@ export function ZeropsProjectsContent({
     return listedMateFace({
       up: mateFacts[candidate.project.id]?.up === true,
       activity: activityOf(candidate),
-      reviewWaits:
-        waitsByMate[candidate.project.id]?.items.some(
-          (item) => item.kind === "work" && item.sourceKey.startsWith("c:"),
-        ) === true,
+      reviewWaits: (waitsByMate[candidate.project.id]?.changes.length ?? 0) > 0,
       mine: projectPeople[candidate.project.id]?.waitsOnViewer === true,
       // Waking while it comes up and arrives, as its row in the menu.
       pose: matePoseOf(candidate, nowMs),

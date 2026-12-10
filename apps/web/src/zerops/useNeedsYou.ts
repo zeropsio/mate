@@ -1,10 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  needsYou,
-  workReference,
-  type NeedsYouItem,
-  type NeedsYouRead,
-} from "@t3tools/client-runtime/data";
+import { needsYou, type NeedsYouItem, type NeedsYouRead } from "@t3tools/client-runtime/data";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
@@ -37,12 +32,16 @@ export function useBoardNeedsYou(appId: string): ReadonlyArray<NeedsYouItem> {
   return useAtomValue(atom);
 }
 
-export function useMateNeedsYou(projectId: string | undefined): ReadonlyArray<NeedsYouItem> {
+type MateNeedsYou = NeedsYouRead["byMate"][string];
+const NO_MATE_WAITS: MateNeedsYou = { items: NO_WAITS, count: 0, changes: [] };
+
+/** What waits on the reader through one Mate: its list and its changes in review (`needsYou.byMate`). */
+export function useMateNeedsYou(projectId: string | undefined): MateNeedsYou {
   const source = useNeedsYouAtom();
   const atom = useMemo(
     () =>
       Atom.make((get) =>
-        projectId === undefined ? NO_WAITS : (get(source).byMate[projectId]?.items ?? NO_WAITS),
+        projectId === undefined ? NO_MATE_WAITS : (get(source).byMate[projectId] ?? NO_MATE_WAITS),
       ).pipe(Atom.withEquality(sameValue)),
     [projectId, source],
   );
@@ -55,18 +54,22 @@ export function workAsksOf(items: ReadonlyArray<NeedsYouItem>): ReadonlyMap<stri
   );
 }
 
+const NO_CHANGES: ReadonlyArray<number> = [];
+
+/** A Mate's changes that wait on the reader's review (`needsYou.byMate`'s `changes`). */
 export function useMateWaitingChanges(projectId: string | undefined): ReadonlySet<number> {
-  const waits = useMateNeedsYou(projectId);
-  return useMemo(
+  const source = useNeedsYouAtom();
+  const atom = useMemo(
     () =>
-      new Set(
-        waits.flatMap((item) => {
-          const change = item.kind === "work" ? workReference(item.sourceKey).change : null;
-          return change === null ? [] : [change];
-        }),
-      ),
-    [waits],
+      Atom.make((get) =>
+        projectId === undefined
+          ? NO_CHANGES
+          : (get(source).byMate[projectId]?.changes ?? NO_CHANGES),
+      ).pipe(Atom.withEquality(sameValue)),
+    [projectId, source],
   );
+  const changes = useAtomValue(atom);
+  return useMemo(() => new Set(changes), [changes]);
 }
 
 const UNREAD_NEEDS_YOU = Atom.make({ items: [], count: 0, byMate: {}, whole: false });
