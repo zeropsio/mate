@@ -53,6 +53,8 @@ export interface ProjectionReads {
   readonly index: (name: string, key: string) => ReadonlySet<string>;
   readonly stream: (key: StreamKey) => StreamState;
   readonly operation: (requestId: string) => OperationRecord | undefined;
+  /** The commit cursor of HQ's last delivery of one scope (`hqDeliveryKey`), while one is held. */
+  readonly delivery: (key: string) => string | undefined;
 }
 
 export interface Projection<Key, Value> {
@@ -225,6 +227,7 @@ function readsOf(read: <T>(key: ReadKey) => T): ProjectionReads {
     index: (name, key) => read(`index:${name}:${key}`),
     stream: (key) => read(`stream:${key}`),
     operation: (requestId) => read(`operation:${requestId}`),
+    delivery: (key) => read(`hq-delivery:${key}`),
   };
 }
 

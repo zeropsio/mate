@@ -11,9 +11,15 @@ export { UNOBSERVED_PHASES } from "../streamMachine.ts";
  * @module data/projections/operationEnd
  */
 import { detailScopeOf } from "../demand.ts";
-import { linkKeys, type Authority, type LinkKey, type OperationRecord } from "../model.ts";
+import {
+  linkKeys,
+  type Authority,
+  type LinkKey,
+  type OperationReceipt,
+  type OperationRecord,
+} from "../model.ts";
 import { OPERATION_KINDS, operationKind } from "../operations/kinds.ts";
-import type { Projection } from "../store.ts";
+import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { operationProgress } from "./operation.ts";
 import type { OperationProgress } from "../../zerops/operationProgress.ts";
@@ -28,6 +34,25 @@ export function organizationLink(executor: Authority, orgId: string): LinkKey | 
     case "mate":
       return null;
   }
+}
+
+/**
+ * Whether an accepted operation can no longer be followed: its executor's link for the
+ * organization, or the detail its handle is observed in (refused alone, its project gone, while
+ * the link lives), observes nothing.
+ */
+export function outOfSight(
+  read: ProjectionReads,
+  record: OperationRecord,
+  receipt: OperationReceipt,
+  orgId: string,
+): boolean {
+  const kind = operationKind(OPERATION_KINDS, record.intent);
+  // The organization's link of the kind's executor: HQ's for what HQ executes.
+  const link = organizationLink(kind.executor, orgId);
+  if (link !== null && UNOBSERVED_PHASES.has(read.stream(link).phase)) return true;
+  const demand = kind.observedIn?.(record.intent, receipt) ?? null;
+  return demand !== null && UNOBSERVED_PHASES.has(read.stream(detailScopeOf(orgId, demand)).phase);
 }
 
 export type OperationEnd = OperationProgress | { readonly stage: "unobserved" } | null;
@@ -51,18 +76,7 @@ export const operationEnd: Projection<
       case "reflected": {
         const record = read.operation(requestId);
         if (record === undefined || record.receipt === null) return null;
-        const kind = operationKind(OPERATION_KINDS, record.intent);
-        // The organization's link of the kind's executor: HQ's for what HQ executes.
-        const link = organizationLink(kind.executor, orgId);
-        if (link !== null && UNOBSERVED_PHASES.has(read.stream(link).phase))
-          return { stage: "unobserved" };
-        // The detail its handle is observed in, refused alone (its project gone) while the link
-        // lives: no end will be read there either.
-        const demand = kind.observedIn?.(record.intent, record.receipt) ?? null;
-        return demand !== null &&
-          UNOBSERVED_PHASES.has(read.stream(detailScopeOf(orgId, demand)).phase)
-          ? { stage: "unobserved" }
-          : null;
+        return outOfSight(read, record, record.receipt, orgId) ? { stage: "unobserved" } : null;
       }
       default:
         return progress;
