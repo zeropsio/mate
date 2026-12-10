@@ -987,6 +987,7 @@ export function ChangeReviewView({
     person: people.reader,
     now,
     clock: (iso) => formatDayAwareTimestamp(iso, timestampFormat),
+    ...(props.onAskChange === undefined ? { asks: false } : {}),
   };
   // The same moment, and the same hold, the work's card in the conversation draws: its steps offer
   // no Drop, which is the sheet's ··· (`menu`), and no site, which the sheet never opens.
@@ -1077,10 +1078,7 @@ export function ChangeReviewView({
   // "Not on the Preview yet", a clash, GitHub's lost connection), so under the steps stands only
   // why.
   const heading = steps.some((item) => item.key === "hold") ? undefined : copy.title;
-  const extraPresses = sheetFootPresses(writes, {
-    unmapped,
-    asksMate: props.onAskChange !== undefined,
-  });
+  const extraPresses = sheetFootPresses(writes, { unmapped, steps });
   const nowFoot = (
     <>
       {moved ? (

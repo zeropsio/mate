@@ -1,6 +1,6 @@
 next: RV50
 
-- RV49 — A reader who can ask the Draft's Mate from its steps is offered no Send back under them, and every other reader HQ offers it to keeps it, as does a sheet that draws no steps; breaks: the Mate's owner reads Ask Lark to fix it and Send back side by side, two presses for one thing
+- RV49 — Under a change sheet's steps stands each of HQ's offers no step draws: no second Let it try again, and no Send back where a step asks the Draft's Mate, while a sheet that draws no steps keeps them all; breaks: the sheet offers one thing twice, Let it try again on its step and under it, or Ask Lark to fix it beside Send back
 - RV26 — Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets
 - RV2 — A description picture is read as the person's only when it is a change's picture at the official HQ's own origin, and none is while the official HQ is unknown
 - RV4 — Land now is pressed only for a crew task still working or sent back for rework; ready, in-review and waiting-on-you tasks are landed with land

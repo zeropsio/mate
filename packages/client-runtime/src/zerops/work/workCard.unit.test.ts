@@ -348,6 +348,37 @@ it("WSA+2: A running check offers Stop only to a reader HQ offers it to; breaks:
   expect([stops(true), stops(false)]).toEqual([true, false]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (reader.asks === false) return presses; →   if (false) return presses;
+it("WSA+3: A reader who cannot ask the work's Mate is drawn no Ask press, on its card or on its steps; breaks: a merger reviewing an automated Mate's Draft reads Ask Lark to change it, and pressing it does nothing", () => {
+  const process = workMoment(
+    { mate: lark, owner: dana },
+    {
+      number: 7,
+      step: hq("making", "ready to accept", { waits: true }),
+      check: [],
+      merger: { kind: "person", person: dana },
+      accepts: draftAccepts(["accept"], {}),
+    },
+  );
+  if (process === null) throw new Error("no moment");
+  const asks = (who: ProcessReader) => {
+    const card = changeCard(process, who, { number: 7, app: "web", production: false });
+    const steps = processSteps(process, who).steps;
+    return [
+      card.presses.some((press) => press.act === "ask-to-change"),
+      steps.some(
+        (step) =>
+          step.kind === "person" &&
+          (step.quiet ?? []).some((press) => press.act === "ask-to-change"),
+      ),
+    ];
+  };
+  expect([asks(reader(dana)), asks({ ...reader(dana), asks: false })]).toEqual([
+    [true, true],
+    [false, false],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | : { ...record, liveStop: workLiveStop(record.stop === 4 ? "live" : undefined, task.reach) }; → : { ...record, liveStop: workLiveStop(undefined, undefined) };
 it("WSA161: A task's chapter heading has a Live stop wherever HQ says its work can reach Production, from its change once read and from its own record before, and keeps it at Live; breaks: an In progress task with no Draft yet draws 3 stops where its Board sheet draws 4, or a live task's heading drops the Live stop it stands at", () => {
   const record = (stop: 1 | 4) => ({ status: stop === 1 ? "working" : "live" }) as const;

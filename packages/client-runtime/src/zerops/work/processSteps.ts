@@ -60,6 +60,16 @@ export interface ProcessReader {
   readonly person: ProcessPerson;
   readonly now: number;
   readonly clock: (iso: string) => string;
+  /**
+   * `false` where the reader cannot ask the work's Mate (not their own, or a conversation they do
+   * not write): no Ask ‹Mate› press is drawn for them, which would do nothing.
+   */
+  readonly asks?: false | undefined;
+}
+
+/** A press that asks the work's Mate, drawn only for a reader who can ask it. */
+function askable(reader: ProcessReader, press: ProcessPress): boolean {
+  return reader.asks !== false || (press.act !== "ask-to-change" && press.act !== "ask-to-fix");
 }
 
 export interface ProcessCheckPart {
@@ -670,7 +680,15 @@ function acceptDraft(work: DraftWork, reader: ProcessReader, changer: string): P
       ...(work.mayTryAgain === true
         ? [{ act: "try-again" as const, ...changePressWords("try-again"), look: "quiet" as const }]
         : []),
-      { act: "ask-to-change", ...PROCESS_PRESS.askToChangeDraft(changer), look: "quiet" },
+      ...(reader.asks === false
+        ? []
+        : [
+            {
+              act: "ask-to-change" as const,
+              ...PROCESS_PRESS.askToChangeDraft(changer),
+              look: "quiet" as const,
+            },
+          ]),
       ...(work.mayDrop === true ? [dropPress("quiet")] : []),
     ],
   });
@@ -816,7 +834,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
             title: holdTitle(hold),
             tone: hold.failed ? "failed" : "attention",
-            presses: hold.press === undefined ? [] : [hold.press],
+            presses: hold.press === undefined || !askable(reader, hold.press) ? [] : [hold.press],
           }),
           step("merge", "waiting", merge.label, {
             actor:

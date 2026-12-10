@@ -27,7 +27,11 @@ import {
 import type { WorkCellId } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
-import type { ProcessAct, ProcessStepView } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type {
+  ProcessAct,
+  ProcessPress,
+  ProcessStepView,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   ACCEPTANCE_MODE_WORDS,
   changeReconnect,
@@ -684,21 +688,43 @@ export function stepPressWrite<Write extends { readonly press: string }>(
 /** What the block's person step holds, where the block draws the standing: the Accepts, Merge and Stop. */
 const PERSON_STEP_PRESSES = new Set(["accept", "accept-merge", "merge", "stop"]);
 
+/** The acts that ask the work's Mate from its steps: Ask ‹Mate› to change it, to fix it. */
+const ASK_ACTS: ReadonlySet<ProcessAct> = new Set<ProcessAct>(["ask-to-change", "ask-to-fix"]);
+
+/** Every press a step draws. */
+function stepPresses(step: ProcessStepView): ReadonlyArray<ProcessPress> {
+  switch (step.kind) {
+    case "step":
+      return step.presses;
+    case "person":
+      return [
+        ...step.presses,
+        ...(step.quiet ?? []),
+        ...(step.opens === undefined ? [] : [step.opens]),
+      ];
+    case "link":
+      return [step.press];
+  }
+}
+
 /**
- * The presses under the sheet's steps: HQ's offers no step holds (Drop stands in the menu), every
- * offer where the block draws no steps for the standing (`unmapped`). Send back returns a Draft to a
- * Mate its reviewer cannot ask; a reader who asks the Mate from its step (Ask ‹Mate› to change it, to
- * fix it) is offered that one press for it.
+ * The presses under the sheet's steps: each offer of HQ's no step draws, Drop aside (it stands in
+ * the menu), every one where the block draws no steps for the standing (`unmapped`). A step that
+ * asks the Draft's Mate (Ask ‹Mate› to change it, to fix it) is its reader's one way to send it
+ * back: Send back stands for a reviewer who cannot ask it.
  */
 export function sheetFootPresses<Write extends { readonly press: string }>(
   writes: ReadonlyArray<Write>,
-  facts: { readonly unmapped: boolean; readonly asksMate: boolean },
+  facts: { readonly unmapped: boolean; readonly steps: ReadonlyArray<ProcessStepView> },
 ): ReadonlyArray<Write> {
+  const acts = facts.steps.flatMap(stepPresses).map(({ act }) => act);
+  const drawn = new Set(acts.map((act) => WRITE_ACTS[act]));
+  const asks = acts.some((act) => ASK_ACTS.has(act));
   return writes.filter(
     ({ press }) =>
       press !== "drop" &&
-      !(facts.asksMate && !facts.unmapped && press === "send-back") &&
-      (facts.unmapped || !PERSON_STEP_PRESSES.has(press)),
+      !(asks && press === "send-back") &&
+      (facts.unmapped || (!PERSON_STEP_PRESSES.has(press) && !drawn.has(press))),
   );
 }
 

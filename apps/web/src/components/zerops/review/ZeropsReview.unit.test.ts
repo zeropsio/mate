@@ -8,7 +8,11 @@ import { FixedNowContext } from "~/zerops/useNowMs";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
 import { carriedMoved, changePressWords } from "@t3tools/client-runtime/zerops";
-import { draftSiteAct } from "@t3tools/client-runtime/zerops/work/processSteps";
+import {
+  draftSiteAct,
+  type ProcessAct,
+  type ProcessStepView,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -737,14 +741,29 @@ it("RV46: A roll back lists every change of the release Production goes back to 
   ]);
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | !(facts.asksMate && !facts.unmapped && press === "send-back") && → !(false && press === "send-back") &&
-it("RV49: A reader who can ask the Draft's Mate from its steps is offered no Send back under them, and every other reader HQ offers it to keeps it, as does a sheet that draws no steps; breaks: the Mate's owner reads Ask Lark to fix it and Send back side by side, two presses for one thing", () => {
-  const writes = ["accept", "send-back", "rebuild", "drop"].map((press) => ({ press }));
-  const foot = (asksMate: boolean, unmapped: boolean) =>
-    sheetFootPresses(writes, { asksMate, unmapped }).map(({ press }) => press);
-  expect([foot(true, false), foot(false, false), foot(true, true)]).toEqual([
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts |       (facts.unmapped || (!PERSON_STEP_PRESSES.has(press) && !drawn.has(press))), →       (facts.unmapped || !PERSON_STEP_PRESSES.has(press)),
+it("RV49: Under a change sheet's steps stands each of HQ's offers no step draws: no second Let it try again, and no Send back where a step asks the Draft's Mate, while a sheet that draws no steps keeps them all; breaks: the sheet offers one thing twice, Let it try again on its step and under it, or Ask Lark to fix it beside Send back", () => {
+  const writes = ["accept", "try-again", "send-back", "rebuild", "drop"].map((press) => ({
+    press,
+  }));
+  const step = (acts: ReadonlyArray<ProcessAct>): ProcessStepView => ({
+    kind: "person",
+    key: "accept",
+    title: "Accept",
+    person: { id: "dana", name: "Dana" },
+    tone: "attention",
+    presses: [],
+    quiet: acts.map((act) => ({ act, label: act, look: "quiet" as const })),
+  });
+  const foot = (steps: ReadonlyArray<ProcessStepView>, unmapped = false) =>
+    sheetFootPresses(writes, { unmapped, steps }).map(({ press }) => press);
+  expect([
+    foot([step(["try-again", "ask-to-change"])]),
+    foot([step(["try-again"])]),
+    foot([], true),
+  ]).toEqual([
     ["rebuild"],
     ["send-back", "rebuild"],
-    ["accept", "send-back", "rebuild"],
+    ["accept", "try-again", "send-back", "rebuild"],
   ]);
 });

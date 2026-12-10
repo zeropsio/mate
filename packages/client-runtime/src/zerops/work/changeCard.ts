@@ -358,6 +358,7 @@ function draftPresses(
       look: "secondary",
       tip: CHANGE_CARD_WORDS.tipTryAgain,
     });
+  if (reader.asks === false) return presses;
   // A builder's piece is asked of its builder, in whose conversation its card stands.
   presses.push({
     act: "ask-to-change",
