@@ -12,9 +12,14 @@
  * (`piece`), named after the builder who built it, its steps in its side panel.
  */
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
+import { mainPreviewFailed } from "@t3tools/client-runtime/data/projections/mate";
 import { previewCheckUsual } from "@t3tools/client-runtime/data/projections/work";
 import { changeReviewActions, reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import {
+  MAIN_PREVIEW_WORDS,
+  type MainPreviewFailure,
+} from "@t3tools/client-runtime/zerops/mainPreview";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type {
   ProcessPart,
@@ -58,6 +63,7 @@ type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 
 const NOT_WAITING = Atom.make(false);
 const NOT_TIMED = Atom.make<number | undefined>(undefined);
+const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
 
 type PressMap = Partial<Record<ProcessPress["act"], ReadonlyArray<HqChangePress>>>;
 
@@ -221,6 +227,12 @@ function useChangePresses({
       about: { kind: "change", number: link.number },
       failedCheck,
     });
+  // Leaves the request to fix main's preview in its Mate's composer: main is no Draft to aim at.
+  const fixMain = (failure: MainPreviewFailure) =>
+    askMate(mateProjectId, MAIN_PREVIEW_WORDS.ask(failure), {
+      send: false,
+      threadId: timeline?.threadRef?.threadId,
+    });
   const hold = "hold" in card.process ? card.process.hold : undefined;
   const pin = change.status.stop;
   const onAct = (act: ProcessPress["act"]) => {
@@ -253,6 +265,7 @@ function useChangePresses({
     // HQ offers the reader Drop.
     mayDrop: reviewed?.actions.some((action) => action.press === "drop") === true,
     onAct,
+    fixMain,
     canStop: stop !== undefined && pin !== undefined,
   };
 }
@@ -307,10 +320,14 @@ interface ChatCardProps {
 }
 
 /**
- * What the change card reads beside its moment: the application's name for its phase tips, and how
- * long its check usually takes there, for the bar of a running one.
+ * What the change card reads beside its moment: the application's name for its phase tips, how
+ * long its check usually takes there, for the bar of a running one, and its Mate's main's previews
+ * that did not build.
  */
-function useChangeCardFacts(change: ChangeOfRow): ChangeCardFacts {
+function useChangeCardFacts(
+  change: ChangeOfRow,
+  mateProjectId: string | undefined,
+): ChangeCardFacts {
   const { link } = change;
   const app = useProjectName(link.appId) ?? change.repository;
   const production = change.work.production;
@@ -320,14 +337,16 @@ function useChangeCardFacts(change: ChangeOfRow): ChangeCardFacts {
     orgId === null ? null : { orgId, appId: link.appId, repo: change.repository },
     NOT_TIMED,
   );
+  const mainFailed = useProjection(mainPreviewFailed, mateProjectId ?? null, MAIN_BUILT);
   return useMemo(
     () => ({
       number: link.number,
       app,
       production,
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
+      ...(mainFailed === undefined ? {} : { mainFailed }),
     }),
-    [app, checkUsualMs, link.number, production],
+    [app, checkUsualMs, link.number, mainFailed, production],
   );
 }
 
@@ -338,6 +357,7 @@ function useChangeCardFacts(change: ChangeOfRow): ChangeCardFacts {
 function SettledChatChangeCard({
   card,
   change,
+  mateProjectId,
   reader,
   minimised,
   onMinimised,
@@ -346,7 +366,7 @@ function SettledChatChangeCard({
 }: ChatCardProps) {
   const openReview = useOpenReview();
   const target = targetOf(change);
-  const facts = useChangeCardFacts(change);
+  const facts = useChangeCardFacts(change, mateProjectId);
   const jumpToLatest = use(JumpToLatestContext) ?? undefined;
   return (
     <ChangeCard
@@ -389,9 +409,14 @@ function PressingChatChangeCard({
   const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   const { copyToClipboard } = useCopyToClipboard({ target: "link" });
-  const { pressing, mayDrop, onAct, canStop } = useChangePresses({ card, change, mateProjectId });
+  const { pressing, mayDrop, onAct, fixMain, canStop } = useChangePresses({
+    card,
+    change,
+    mateProjectId,
+  });
   const process = useMemo(() => mergePressed(card.process, pressing), [card.process, pressing]);
-  const facts = useChangeCardFacts(change);
+  const facts = useChangeCardFacts(change, mateProjectId);
+  const { mainFailed } = facts;
   const jumpToLatest = use(JumpToLatestContext) ?? undefined;
   return (
     <ChangeCard
@@ -401,6 +426,7 @@ function PressingChatChangeCard({
       onLatest={jumpToLatest}
       onClose={mayDrop ? () => openReview(target, { confirmDrop: true }) : undefined}
       onCopyLink={() => copyToClipboard(changeUrl(hqAddress, link.appId, link.number), undefined)}
+      onFixMain={mainFailed === undefined ? undefined : () => fixMain(mainFailed)}
       onMinimised={onMinimised}
       onOpen={() => openReview(target)}
       onPress={onAct}

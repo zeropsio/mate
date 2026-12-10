@@ -1069,7 +1069,7 @@ it("WSA175: A ready Draft whose Mate is at work on it reads that its Mate is cha
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (process.at !== "draft" && process.at !== "checking" && process.at !== "checked") →   if (process.at === "planning")
-it("WSA+1: A change's card says its Mate's main's preview did not build while it is a Draft or accepted short of its merge, never once merged, and offers its Mate's fix only to the person whose Mate it is; breaks: merged work keeps a broken-main line no press of its own can act on, or a colleague is offered to write in a conversation that is not theirs", () => {
+it("WSA205: A change's card says its Mate's main's preview did not build while it is a Draft or accepted short of its merge, never once merged, and offers its Mate's fix only to the person whose Mate it is; breaks: merged work keeps a broken-main line no press of its own can act on, or a colleague is offered to write in a conversation that is not theirs", () => {
   const facts = { number: 11, app: "web", production: true, mainFailed: { parts: ["api"] } };
   const checked: WorkProcess = {
     ...draft,

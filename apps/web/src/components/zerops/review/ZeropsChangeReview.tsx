@@ -6,6 +6,7 @@ import {
   shownHqNavigationAtom,
   type HqAppDetailRead,
 } from "@t3tools/client-runtime/data";
+import { mainPreviewFailed } from "@t3tools/client-runtime/data/projections/mate";
 import {
   actOnBasePress,
   BASE_NOTE_WORDS,
@@ -20,6 +21,10 @@ import {
   type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import {
+  MAIN_PREVIEW_WORDS,
+  type MainPreviewFailure,
+} from "@t3tools/client-runtime/zerops/mainPreview";
 import {
   processSteps,
   type ProcessCheckPart,
@@ -133,6 +138,7 @@ type WriteAction = Extract<ReviewAction, { readonly write: unknown }>;
 const QUEUE_BEAT_MS = 1200;
 const UNREAD_PLACES = Atom.make<ProjectPlacesRead>({ read: "unread", places: [], delivered: [] });
 const NOT_AT_WORK = Atom.make(false);
+const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
 
 interface ChangeReviewProps {
   readonly target: ChangeTarget;
@@ -294,6 +300,7 @@ function AdmittedChangeReview({
   );
   // Its Mate at work on it holds its Accept, as its card does (`changeAtWork`).
   const atWork = useProjection(changeAtWork, atWorkKey, NOT_AT_WORK);
+  const mainFailed = useProjection(mainPreviewFailed, change.mateProjectId, MAIN_BUILT);
   const application = useApplicationPlaces(change.appId);
   const { addresses } = useApplicationAddresses(change.appId, application);
   const previewVersions = reviewPreviewOf(change);
@@ -467,6 +474,15 @@ function AdmittedChangeReview({
               operations.sendBaseRepair(orgId, () =>
                 askAbout(mateProjectId, prompt, subject, { branch, send: true }),
               )
+          : undefined
+      }
+      mainFailed={mainFailed}
+      onFixMain={
+        mainFailed !== undefined &&
+        conversation.write &&
+        person?.mine === true &&
+        change.mateGone !== true
+          ? () => askMate(change.mateProjectId, MAIN_PREVIEW_WORDS.ask(mainFailed), { send: false })
           : undefined
       }
       onAskChange={
@@ -669,6 +685,10 @@ export interface ChangeReviewViewProps {
    * Mate's composer at this Draft.
    */
   readonly onAskChange?: ((press: ProcessPress, reason: string | undefined) => void) | undefined;
+  /** Its Mate's main's previews that did not build (`mainPreviewFailed`): its card says so. */
+  readonly mainFailed?: MainPreviewFailure | undefined;
+  /** "Ask ‹Mate› to fix it" under that: the request left in its Mate's composer. */
+  readonly onFixMain?: (() => void) | undefined;
   readonly hqAddress?: string | undefined;
   readonly now?: number | undefined;
   readonly code?: (GitRepoAt & { readonly sha: string }) | undefined;
@@ -798,8 +818,15 @@ export function ChangeReviewView({
       app: appName ?? detail?.change.repo ?? "",
       production: detail?.change.work?.reach?.production === true,
       stage: false,
+      ...(props.mainFailed === undefined ? {} : { mainFailed: props.mainFailed }),
     }),
-    [appName, detail?.change.number, detail?.change.repo, detail?.change.work?.reach?.production],
+    [
+      appName,
+      detail?.change.number,
+      detail?.change.repo,
+      detail?.change.work?.reach?.production,
+      props.mainFailed,
+    ],
   );
   const clock = useNowMs(props.now === undefined && detail !== undefined);
   const now = props.now ?? clock;
@@ -1408,6 +1435,7 @@ export function ChangeReviewView({
             facts={cardFacts}
             note={note}
             number={change.number}
+            onFixMain={props.onFixMain}
             onPress={onProcessPress}
             pressing={writeDisabled || behind}
             process={process}

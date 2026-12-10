@@ -21,6 +21,14 @@ export default {
     { id: "rechecking", label: "Checked again because main moved: timed from the recheck" },
     { id: "checking-first", label: "Accepted, a first check: no usual time, no bar" },
     { id: "checked", label: "Checked: Merge is the one press" },
+    {
+      id: "main-failed",
+      label: "Checked, its Mate's main's preview did not build: Ask it to fix it",
+    },
+    {
+      id: "main-failed-draft",
+      label: "A colleague's Mate's Draft, two main's previews did not build: no press",
+    },
     { id: "built-on", label: "Checked, built on an unmerged Draft: it waits for it" },
     { id: "checked-any-merger", label: "Checked for who may not merge: a merger adds it" },
     { id: "github-disconnected", label: "Checked, GitHub disconnected: the reader reconnects" },

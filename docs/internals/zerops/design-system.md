@@ -76,7 +76,10 @@ One word for each thing:
   author writes in its conversation and accepts it. A successful Accept ends the Draft for that revision.
 - **Preview** — a change's own: it runs the change's latest accepted version and stands at In review; newer work stops
   it until the next Accept. A change's **Open** is its Draft before Accept and its preview after, never both.
-- **main's preview** — a part's stage half (`appstage`), which runs only main and stands at Merged.
+- **main's preview** — a part's stage half (`appstage`), which runs only main and stands at Merged. One whose newest
+  deploy failed **didn't build**, said on each Draft and accepted change of its Mate short of its merge, with
+  **Ask {Mate} to fix it** for whoever's Mate it is. Every surface reads one verdict, `mainPreviewFailure` in
+  client-runtime's `zerops/mainPreview.ts`.
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
 - **sign in**, **signed in**, **sign out** — never log in, logged in or log out.
 - **change** — a Draft becomes a change for review when its first version passes Accept. Name a change by its title.

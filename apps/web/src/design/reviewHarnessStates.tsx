@@ -4,6 +4,7 @@
  */
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { MainPreviewFailure } from "@t3tools/client-runtime/zerops/mainPreview";
 import { HqEnvironmentId } from "@t3tools/contracts";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
@@ -377,6 +378,8 @@ type ChangeKitStateEntry = {
   readonly atWork?: true;
   readonly stage?: Extract<HqJob["state"], "queued" | "building" | "live" | "failed">;
   readonly stageArrivesOnPress?: true;
+  /** Its Mate's main's previews that did not build (`mainPreviewFailed`). */
+  readonly mainFailed?: MainPreviewFailure;
 };
 
 const B = standingLiterals;
@@ -454,6 +457,12 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     id: "B-main-moved",
     label: "Main moved since the check",
     answer: B.mainMoved,
+  },
+  {
+    id: "B-main-failed",
+    label: "Checked, main's preview of a part did not build",
+    answer: B.mergeableAuthor,
+    mainFailed: { parts: ["api"] },
   },
   {
     id: "B-mergeable-other",
@@ -707,6 +716,7 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
       };
     case "B-mergeable":
     case "B-main-moved":
+    case "B-main-failed":
       return {
         ...WEB_PREVIEW_BUILD,
         state: "passed",
@@ -1007,6 +1017,8 @@ export function ChangeKitState({
         ) : undefined
       }
       atWork={state.atWork}
+      mainFailed={state.mainFailed}
+      onFixMain={state.mainFailed === undefined ? undefined : noop}
       nameOf={(userId) => KIT_NAMES.get(userId)}
       relatedChange={(number) => {
         if (layout.number === number) return layout;

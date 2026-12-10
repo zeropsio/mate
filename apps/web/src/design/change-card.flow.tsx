@@ -76,6 +76,7 @@ function ChangeCardView({
       number={unsaved ? undefined : NUMBER}
       onClose={nothing}
       onCopyLink={nothing}
+      onFixMain={nothing}
       onLatest={nothing}
       onMinimised={nothing}
       onOpen={nothing}
@@ -210,6 +211,11 @@ export default defineFlow(states, {
       },
     },
     checked: { process: checked },
+    "main-failed": { process: checked, facts: facts({ mainFailed: { parts: ["api"] } }) },
+    "main-failed-draft": {
+      process: { ...watched, owner: { id: "rhea", name: "Rhea" } },
+      facts: facts({ mainFailed: { parts: ["api", "web"] } }),
+    },
     "built-on": {
       process: {
         ...checked,
