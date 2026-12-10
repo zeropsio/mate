@@ -110,3 +110,4 @@ next: OP144
 - OP140 — Send back sends the person's note to the Draft's send-back route under the same request id on retry; breaks: the Mate gets other words, or the note twice
 - OP141 — A Git production's release of chosen merges names their selection and sends HQ's ready preflight of that cut, never main's, and waits while the cut has none; breaks: a Git production's Board cannot leave a merged change in main, or a release of part of main goes out on main's preflight
 - OP143 — An ask to release goes to HQ's ask route, and each refusal of it — the asker may release, the gate is closed, nobody may release — reaches the press in the ask's own words; breaks: a refused ask reads as HQ's code, or in an ask to merge's words
+- OP+1 — An accepted write's wait for the HQ deliveries its receipt names ends unconfirmed once HQ's link stops observing, and not before; breaks: a wait whose deliveries can no longer arrive never ends, or one gives up while they still can

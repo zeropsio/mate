@@ -293,7 +293,12 @@ function Upkeep({ kind }: { readonly kind: string }) {
       actions={
         reader
           ? {}
-          : { sendDisconnect: never, replaceToken: never, unfollow: never, deleteRepository: never }
+          : {
+              sendDisconnect: () => ({ requestId: "kit-press", sent: never() }),
+              replaceToken: never,
+              unfollow: never,
+              deleteRepository: never,
+            }
       }
       homeStorage={figure}
       storage={{
@@ -329,7 +334,7 @@ function Upkeep({ kind }: { readonly kind: string }) {
       }}
       pressState={
         kind === "press"
-          ? { kind: "working", press: held, answered: false }
+          ? { kind: "working", press: held }
           : kind === "refused"
             ? { kind: "refused", press: held, words: "HQ refused the disconnect." }
             : kind === "unconfirmed"
@@ -478,7 +483,7 @@ function pickerFor(dialog: string): GithubConnectPickerViewProps | null {
       return {
         ...PICKER,
         apps: TWO_APPS,
-        press: { kind: "working", press: PRESS, answered: false },
+        press: { kind: "working", press: PRESS },
       };
     case "pushing":
       return {

@@ -1,11 +1,10 @@
 import { MateRestartError } from "~/zerops/mateRestartRefusal";
 import {
   appEnvironments,
-  faceAction,
   hqOperationOf,
+  type RepositoryPressRead,
   mateDeletionOfProject,
   mateGoing,
-  NO_FACE_ACTION,
   operationFailureDetails,
   type AppEnvironmentsRead,
 } from "@t3tools/client-runtime/data";
@@ -74,7 +73,6 @@ import {
   type ReactNode,
 } from "react";
 
-import { moveAttemptFor, type MoveAttempt } from "./moveAttempt";
 import {
   mateBirthMenuOffers,
   mateMenuOffers,
@@ -100,7 +98,6 @@ import {
   deletionStart,
   deletionReview,
   everythingStays,
-  sameDeletionStart,
   type DeletionProject,
 } from "../deletion.logic";
 import {
@@ -134,7 +131,7 @@ import {
 import { handOverCandidates } from "~/zerops/mateHandOver.logic";
 import { hqNavigationAtom } from "~/state/zerops";
 import { useProjectDialog } from "~/zerops/inventoryContext";
-import { captureAccountLifetime, currentAccountEpoch } from "~/zerops/accountLifetime";
+import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
 import {
@@ -145,7 +142,6 @@ import {
 import { useRestartMate } from "~/zerops/mateRestart";
 import { Atom } from "effect/reactivity";
 import { useProjection } from "~/zerops/ZeropsAccountData";
-import { randomUUID } from "~/lib/utils";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { submitZeropsWrite, writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
@@ -212,15 +208,35 @@ interface DialogPress {
 const HELD_CHANGED = "held_changed";
 /** A move HQ refused as `held_changed`: the dialog reads where it may go again. */
 class MoveHeldChanged extends Error {}
-type FaceRequestIntent = { readonly requestId: string; readonly face: string };
-const faceRequests = Atom.family((key: string) =>
-  Atom.make<FaceRequestIntent | null>(null).pipe(
-    Atom.keepAlive,
-    Atom.withLabel(`face-intent:${key}`),
-  ),
-);
-const NO_FACE_REQUEST = Atom.make<FaceRequestIntent | null>(null);
-const EMPTY_FACE_ACTION = Atom.make(NO_FACE_ACTION);
+const faceIntent = (orgId: string, projectId: string, face: string) =>
+  ({ kind: "update-mate-face", orgId, projectId, face }) as const;
+const NO_FACE_PRESS = Atom.make<RepositoryPressRead | null>(null);
+/** What the face dialog says of its project's last face save (`progressOf`). */
+function faceWords(progress: RepositoryPressRead | null): DialogPress {
+  switch (progress?.stage) {
+    case "sending":
+      return { pending: true, error: null };
+    case "refused":
+      return {
+        pending: false,
+        error:
+          progress.reason ??
+          (progress.taken
+            ? "HQ could not save this face."
+            : "HQ did not receive this face. Try again."),
+      };
+    case "unconfirmed":
+      return {
+        pending: false,
+        error:
+          progress.next === undefined
+            ? "HQ may have saved the face. Ask HQ again before changing it."
+            : (progress.next ?? "Ask HQ to confirm this face."),
+      };
+    default:
+      return { pending: false, error: null };
+  }
+}
 const EMPTY_ENVIRONMENTS: AppEnvironmentsRead = { environments: undefined, unread: [] };
 const NO_DELETE_ENVIRONMENTS = Atom.make(EMPTY_ENVIRONMENTS);
 const UNPRESSED: DialogPress = { pending: false, error: null };
@@ -314,26 +330,16 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
       : { orgId: activeOrganization.id, appId: deleteAppId },
     NO_DELETE_ENVIRONMENTS,
   );
-  const faceRequest = useAtomValue(
-    dialog?.kind === "face" && activeOrganization !== null
-      ? faceRequests(
-          JSON.stringify([
-            currentAccountEpoch(),
-            activeOrganization.id,
-            dialog.candidate.project.id,
-          ]),
-        )
-      : NO_FACE_REQUEST,
+  const facePress = faceWords(
+    useAtomValue(
+      dialog?.kind === "face" && activeOrganization !== null
+        ? operations.progressOf(faceIntent(activeOrganization.id, dialog.candidate.project.id, ""))
+        : NO_FACE_PRESS,
+    ),
   );
-  const facePress = useProjection(faceAction, faceRequest?.requestId ?? null, EMPTY_FACE_ACTION);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   const writing = useRef(new Set<string>());
-  const projectPresses = useRef(new Map<string, string>());
-  // A move's start id by its project and body, until HQ answered it.
-  const moveAttempts = useRef(new Map<string, MoveAttempt>());
-  const handOverAttempts = useRef(new Map<string, MoveAttempt>());
-  const deletionRequests = useRef(new Map<string, NonNullable<ReturnType<typeof deletionStart>>>());
   const choiceRead = useRef({ orgId: activeOrganization?.id, attempt: 0 });
   useEffect(() => {
     if (choiceRead.current.orgId === activeOrganization?.id) return;
@@ -495,20 +501,15 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
     ) => {
       if (activeOrganization === null) return;
       const orgId = activeOrganization.id;
-      const key = JSON.stringify([currentAccountEpoch(), orgId, projectId, press]);
-      const previous = projectPresses.current.get(key);
-      const id = previous ?? randomUUID();
-      // A repeated press after a lost answer asks about the first operation.
-      const { progress, evidence } =
-        previous === undefined
-          ? await operations.submit({ ...press, orgId, projectId, id }, id)
-          : (await operations.askAgain(id),
-            { progress: operations.readProgress(id), evidence: null });
-      if (progress.stage === "uncertain" || progress.stage === "unresolved") {
-        projectPresses.current.set(key, id);
+      // A repeated press after a lost answer asks about the first operation (`press`).
+      const { progress, evidence } = await operations.press((id) => ({
+        ...press,
+        orgId,
+        projectId,
+        id,
+      }));
+      if (progress.stage === "uncertain" || progress.stage === "unresolved")
         throw new Error("HQ may have taken the request. Try again to check.");
-      }
-      projectPresses.current.delete(key);
       const trouble = writeTrouble(progress, evidence);
       if (trouble !== null) throw new Error(trouble);
     },
@@ -615,7 +616,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
    * records the person picked as its owner and replaces its key, with or without this tab; its row
    * says how that stands on every device (`mateHandOverOf`). No Zerops role is written. The dialog
    * stays open until HQ answers the start: a refusal is said there. A press again after an answer
-   * that did not come sends the same id with the same body, which HQ answers again.
+   * that did not come asks HQ about the same start (`press`), sent again where it never arrived.
    */
   const assign = useCallback(
     (candidate: ZeropsCandidatePresentation, ownerUserId: string) => {
@@ -627,27 +628,11 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
       setBusyKey(candidate.key);
       setPress({ pending: true, error: null });
       const projectId = candidate.project.id;
-      const attempt = moveAttemptFor(
-        handOverAttempts.current.get(projectId),
-        ownerUserId,
-        randomUUID,
-      );
-      handOverAttempts.current.set(projectId, attempt);
+      const orgId = activeOrganization.id;
       void operations
-        .submit({
-          kind: "start-mate-handover",
-          orgId: activeOrganization.id,
-          projectId,
-          id: attempt.id,
-          ownerUserId,
-        })
+        .press((id) => ({ kind: "start-mate-handover", orgId, projectId, id, ownerUserId }))
         .then(
           ({ progress, evidence }) => {
-            if (
-              progress.stage !== "uncertain" &&
-              handOverAttempts.current.get(projectId) === attempt
-            )
-              handOverAttempts.current.delete(projectId);
             if (!isCurrent()) return;
             const trouble = writeTrouble(progress, evidence);
             if (trouble !== null) setPress({ pending: false, error: trouble });
@@ -684,8 +669,8 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
    * after its application, with or without this tab; its row says how that stands on every device
    * (`projectMoveOf`). The dialog stays open until HQ answers the start: a refusal is said there,
    * and HQ's answer that the placement changed meanwhile reads the destinations again and holds the
-   * press until navigation shows the new placement. A press again
-   * after an answer that did not come sends the same id with the same body, which HQ answers again.
+   * press until navigation shows the new placement. A press again after an answer that did not
+   * come asks HQ about the same start (`press`), sent again where it never arrived.
    */
   const move = useCallback(
     (candidate: ZeropsCandidatePresentation, membership: MoveMembership) => {
@@ -715,25 +700,16 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
         },
         ...(membership.kind === "new" ? { newApp: { name: membership.name } } : {}),
       };
-      const attempt = moveAttemptFor(
-        moveAttempts.current.get(projectId),
-        JSON.stringify(start),
-        randomUUID,
-      );
-      const { id } = attempt;
-      moveAttempts.current.set(projectId, attempt);
       void write(
         candidate.key,
         async () => {
-          const { progress, evidence } = await operations.submit({
+          const { progress, evidence } = await operations.press((id) => ({
             kind: "start-project-move",
             orgId,
             projectId,
             id,
             ...start,
-          });
-          if (progress.stage !== "uncertain" && moveAttempts.current.get(projectId) === attempt)
-            moveAttempts.current.delete(projectId);
+          }));
           const trouble = writeTrouble(progress, evidence);
           if (trouble === null) return;
           throw progress.stage === "refused" && progress.code === HELD_CHANGED
@@ -834,30 +810,24 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
 
   /**
    * Deletes the Mate with one start at HQ (`start-mate-deletion`), on the person's access token,
-   * with a fresh operation id: HQ deletes its project, its key with it, and releases its records. The dialog stays open until HQ answers
-   * the start: a refusal is said there, and a press again after an answer that did not come sends
-   * the same id with the same body, which HQ answers again. Once HQ took it, its row says
+   * under its press's id (`press`): HQ deletes its project, its key with it, and releases its
+   * records. The dialog stays open until HQ answers the start: a refusal is said there, and a press
+   * of the same deletion again after an answer that did not come asks HQ about that start. Once HQ took it, its row says
    * *Deleting…* on every device from HQ's navigation (`mateDeletionOf`) until HQ releases it, and
    * nothing more runs in this tab.
    */
   const deleteMate = useCallback(
     (candidate: ZeropsCandidatePresentation) => {
       if (activeOrganization === null) return;
-      const projectId = candidate.project.id;
       const key = candidate.key;
       if (writing.current.has(key)) return;
       const isCurrent = captureAccountLifetime();
       const replyToDialog = captureDialogReply();
       if (!isCurrent()) return;
       const orgId = activeOrganization.id;
-      const previous = deletionRequests.current.get(projectId);
-      const shownId = candidate.project.hq?.operation?.id;
       const { offer, project } = deletionOfferFor(candidate);
-      let start = deletionStart({
-        orgId,
-        id: previous !== undefined && previous.id !== shownId ? previous.id : randomUUID(),
-        offer,
-      });
+      // Its id is the press's (`press`): the same deletion after a lost answer asks about it again.
+      const start = deletionStart({ orgId, id: "", offer });
       if (start === undefined) {
         if (project !== undefined) {
           replyToDialog(null);
@@ -865,17 +835,13 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
         }
         return;
       }
-      if (previous !== undefined && !sameDeletionStart(previous, start))
-        start = { ...start, id: randomUUID() };
-      deletionRequests.current.set(projectId, start);
       writing.current.add(key);
       setBusyKey(key);
       setPress({ pending: true, error: null });
       void (async () => {
-        const { progress, evidence } = await operations.submit(start);
+        const { progress, evidence } = await operations.press((id) => ({ ...start, id }));
         const trouble = writeTrouble(progress, evidence);
         if (trouble !== null) throw new Error(trouble);
-        deletionRequests.current.delete(projectId);
       })()
         .finally(() => {
           writing.current.delete(key);
@@ -944,35 +910,15 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
           if (!isCurrent()) return;
           if (activeOrganization === null) throw new Error("Choose an organization first.");
           const value = formatMateFace(face);
-          const key = JSON.stringify([
-            currentAccountEpoch(),
-            activeOrganization.id,
-            candidate.project.id,
-          ]);
-          const selected = atomRegistry.get(faceRequests(key));
-          const previous =
-            selected?.face === value &&
-            !["done", "refused"].includes(operations.readProgress(selected.requestId).stage)
-              ? selected.requestId
-              : undefined;
-          const requestId = previous ?? randomUUID();
-          atomRegistry.set(faceRequests(key), { requestId, face: value });
+          const intent = faceIntent(activeOrganization.id, candidate.project.id, value);
+          // The same face after a lost answer goes under its id again, asked about first (`run`).
+          const { requestId } = operations.pressId(intent);
           return (async () => {
-            if (previous !== undefined) await operations.askAgain(requestId);
-            if (!isCurrent()) return;
-            await operations.run(
-              {
-                kind: "update-mate-face",
-                orgId: activeOrganization.id,
-                projectId: candidate.project.id,
-                face: value,
-              },
-              {
-                orgId: activeOrganization.id,
-                requestId,
-                unobserved: "HQ may have saved the face. Ask HQ again before changing it.",
-              },
-            );
+            await operations.run(intent, {
+              orgId: activeOrganization.id,
+              requestId,
+              unobserved: "HQ may have saved the face. Ask HQ again before changing it.",
+            });
           })();
         })
         .then(
@@ -985,7 +931,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
           () => undefined,
         );
     },
-    [activeOrganization, atomRegistry, operations, captureDialogReply],
+    [activeOrganization, operations, captureDialogReply],
   );
 
   const selectMenuIntent = useCallback(

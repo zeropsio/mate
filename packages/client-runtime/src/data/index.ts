@@ -58,6 +58,8 @@ export {
   releaseFailures,
   mergedGate,
   releaseOffers,
+  repositoryPress,
+  type RepositoryPressRead,
   type ProjectListRead,
   type ProjectOffersRead,
   type ProjectReleaseRead,
@@ -625,7 +627,6 @@ export { makeSendTurnReceipts } from "./operations/executors/mateSendTurn.ts";
 export type { SentAsk } from "./operations/mateSendTurn.ts";
 
 export { NO_ANSWER_IN_TIME, STREAM_POLICY } from "./streamMachine.ts";
-export { faceAction, NO_FACE_ACTION } from "./projections/faceAction.ts";
 
 export {
   browserTransportFetch,

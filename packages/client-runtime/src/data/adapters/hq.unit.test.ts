@@ -652,7 +652,7 @@ it.effect(
 
         const requestId = yield* Fiber.join(submitting);
         const applying = yield* Effect.forkChild(
-          Effect.promise((signal) => waitForOperationApplied(store, requestId, signal)),
+          Effect.promise(() => waitForOperationApplied(store, requestId)),
         );
         yield* settle;
         try {

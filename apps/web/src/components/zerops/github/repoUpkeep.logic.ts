@@ -7,7 +7,11 @@ import {
 
 /** Operations available to a repository's upkeep. */
 export interface RepoRowActions {
-  readonly sendDisconnect?: (repo: string, requestId: string) => Promise<unknown>;
+  /** Presses a disconnect: its request id at once, `sent` once its owner answered. */
+  readonly sendDisconnect?: (repo: string) => {
+    readonly requestId: string;
+    readonly sent: Promise<unknown>;
+  };
   readonly replaceToken?: (repo: string, token: string) => Promise<HqRemoteProbe>;
   readonly unfollow?: (repo: string) => Promise<void>;
   readonly deleteRepository?: (repo: string) => Promise<void>;

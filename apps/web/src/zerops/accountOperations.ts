@@ -13,6 +13,8 @@ import {
   operationProgress,
   operationResult,
   waitForOperationApplied,
+  repositoryPress,
+  type RepositoryPressRead,
   type AccountStore,
   type CreationRead,
   type HqGitCandidateIntent,
@@ -25,10 +27,29 @@ import {
 import type { HqChatLink } from "@t3tools/shared/hqChatLinks";
 import type { HqRemoteProbe } from "@t3tools/shared/hqChanges";
 import * as Effect from "effect/Effect";
-import type { AtomRegistry } from "effect/reactivity";
+import { Atom, type AtomRegistry } from "effect/reactivity";
 import { createContext, useContext } from "react";
 
 import { randomUUID } from "~/lib/utils";
+
+import { currentAccountEpoch } from "./accountLifetime";
+import { pressAttemptFor, type PressAttempt } from "./pressAttempt";
+
+/**
+ * What a person presses: an intent, or one built around its request id where the intent carries
+ * the id HQ keeps for it (a project's start).
+ */
+export type PressIntent = OperationIntent | ((requestId: string) => OperationIntent);
+
+type OperationIntent = Parameters<Operations["submit"]>[0];
+
+/** What an owner answered a press, or a submit: where it stands and what it said of its end. */
+export interface PressAnswer {
+  readonly requestId: string;
+  readonly progress: OperationProgress;
+  /** What the owner said of how it ended, once it has; `null` before. */
+  readonly evidence: string | null;
+}
 
 export interface AccountOperationExecutors {
   readonly hq: OperationExecutor &
@@ -45,22 +66,36 @@ export interface AccountOperations {
   readonly submit: (
     intent: Parameters<Operations["submit"]>[0],
     requestId?: string,
-  ) => Promise<{
-    readonly requestId: string;
-    readonly progress: OperationProgress;
-    /** What the owner said of how it ended, once it has; `null` before. */
-    readonly evidence: string | null;
-  }>;
+  ) => Promise<PressAnswer>;
+  /**
+   * The request id a press of this intent goes under, keyed by the account epoch and the intent:
+   * one attempt per subject (its kind, organization, project or application, and repository).
+   * While the held press of the same body has no known outcome (not sent yet, on its way, unsent,
+   * or its answer lost) its id is reused, so a screen may read the id before it presses, and a
+   * press after a lost answer asks about that request and never starts a second one; any other
+   * body, or a press HQ answered, is a new id held from here on (`pressAttemptFor`).
+   */
+  readonly pressId: (intent: PressIntent) => { readonly requestId: string };
+  /**
+   * A person's press of one intent under its `pressId`: sent, or asked about again — and sent
+   * again where the owner's answer or facts show it never arrived.
+   */
+  readonly press: (intent: PressIntent) => Promise<PressAnswer>;
+  /**
+   * Where the last press on this intent's subject stands, whatever its body; `null` before any.
+   * It is the owner's reading (`repositoryPress`), so no row keeps its own idea of "working".
+   */
+  readonly progressOf: (intent: PressIntent) => Atom.Atom<RepositoryPressRead | null>;
   /**
    * Asks the owner again after a lost answer — by its facts where it keeps no ids: never a send.
    * What it cannot tell yet stays uncertain.
    */
   readonly askAgain: (requestId: string) => Promise<void>;
-  /** Waits for the deliveries HQ named in the receipt, within the caller's budget. */
-  readonly untilApplied: (
-    requestId: string,
-    signal: AbortSignal,
-  ) => ReturnType<typeof waitForOperationApplied>;
+  /**
+   * Waits for the deliveries HQ named in the receipt: unconfirmed once they can no longer arrive
+   * (`waitForOperationApplied`), never on a clock.
+   */
+  readonly untilApplied: (requestId: string) => ReturnType<typeof waitForOperationApplied>;
   /** Resolves once the operation is final for now, or can no longer be followed (`operationEnd`). */
   readonly untilEnd: (requestId: string, orgId: string) => Promise<NonNullable<OperationEnd>>;
   /** Runs one intent to its end: its owner's result, or what stopped it (`runToEnd`). */
@@ -146,10 +181,91 @@ export function accountOperations(
       );
       if (ended) cancel();
     });
+  const answerOf = (requestId: string): PressAnswer => {
+    // Read from the store's state, never the registry: the account may have closed meanwhile.
+    const state = store.state();
+    const outcome = state.operations.get(requestId)?.receipt?.outcome;
+    return {
+      requestId,
+      progress: operationProgress.derive(readsOfState(state), requestId),
+      evidence: outcome === undefined || outcome.kind === "pending" ? null : outcome.evidence,
+    };
+  };
+  const bodyOf = (intent: PressIntent) => (typeof intent === "function" ? intent("") : intent);
+  /**
+   * What a press acts on: its kind, in its organization, on its project or application, and on
+   * the application's repository where it names one.
+   */
+  const subjectOf = (intent: PressIntent) => {
+    const body = bodyOf(intent) as OperationIntent & {
+      readonly orgId?: string;
+      readonly projectId?: string;
+      readonly appId?: string;
+      readonly repo?: string;
+    };
+    return JSON.stringify([
+      currentAccountEpoch(),
+      body.kind,
+      body.orgId ?? null,
+      body.projectId ?? body.appId ?? null,
+      ...(body.repo === undefined ? [] : [body.repo]),
+    ]);
+  };
+  const attempts = Atom.family((subject: string) =>
+    Atom.make<PressAttempt | null>(null).pipe(Atom.keepAlive, Atom.withLabel(`press:${subject}`)),
+  );
+  const stageOf = (requestId: string) =>
+    operationProgress.derive(readsOfState(store.state()), requestId).stage;
+  // Open: not sent yet (its id read first), on its way or its answer lost, so a press again goes
+  // under it instead of starting another. Once HQ answered (accepted, refused or done) the outcome
+  // is known: a press is new.
+  const open = (requestId: string) => {
+    const stage = stageOf(requestId);
+    return (
+      stage === "unknown" ||
+      stage === "submitting" ||
+      stage === "unsent" ||
+      stage === "uncertain" ||
+      stage === "unresolved"
+    );
+  };
+  const pressId: AccountOperations["pressId"] = (intent) => {
+    const slot = attempts(subjectOf(intent));
+    const held = registry.get(slot);
+    const attempt = pressAttemptFor(held, JSON.stringify(bodyOf(intent)), randomUUID, open);
+    if (attempt !== held) registry.set(slot, attempt);
+    return { requestId: attempt.id };
+  };
+  const progressOf = Atom.family((subject: string) =>
+    Atom.make((get): RepositoryPressRead | null => {
+      const attempt = get(attempts(subject));
+      if (attempt === null) return null;
+      const { orgId } = JSON.parse(attempt.body) as { readonly orgId?: string };
+      if (orgId === undefined) return null;
+      return get(store.data.project(repositoryPress, { requestId: attempt.id, orgId }));
+    }),
+  );
   return {
+    pressId,
+    press: async (intent) => {
+      const { requestId } = pressId(intent);
+      if (stageOf(requestId) === "unknown")
+        await Effect.runPromise(
+          operations.submit(typeof intent === "function" ? intent(requestId) : intent, requestId),
+        );
+      else {
+        const asked = stageOf(requestId) === "uncertain";
+        await Effect.runPromise(operations.retry(requestId));
+        // Asked, the owner's facts showed it never arrived: this press sends it, once.
+        if (asked && stageOf(requestId) === "unsent")
+          await Effect.runPromise(operations.retry(requestId));
+      }
+      return answerOf(requestId);
+    },
+    progressOf: (intent) => progressOf(subjectOf(intent)),
     sendBaseRepair: hqExecutor.sendBaseRepair,
     readProgress: (requestId) => registry.get(store.data.project(operationProgress, requestId)),
-    untilApplied: (requestId, signal) => waitForOperationApplied(store, requestId, signal),
+    untilApplied: (requestId) => waitForOperationApplied(store, requestId),
     untilEnd,
     untilEnvironment,
     readCreation: (orgId, creationId) =>
@@ -184,17 +300,8 @@ export function accountOperations(
       };
     },
     askAgain: (requestId) => Effect.runPromise(operations.retry(requestId)),
-    submit: async (intent, named) => {
-      const requestId = await Effect.runPromise(operations.submit(intent, named));
-      // Read from the store's state, never the registry: the account may have closed meanwhile.
-      const state = store.state();
-      const outcome = state.operations.get(requestId)?.receipt?.outcome;
-      return {
-        requestId,
-        progress: operationProgress.derive(readsOfState(state), requestId),
-        evidence: outcome === undefined || outcome.kind === "pending" ? null : outcome.evidence,
-      };
-    },
+    submit: async (intent, named) =>
+      answerOf(await Effect.runPromise(operations.submit(intent, named))),
   };
 }
 
