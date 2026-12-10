@@ -117,8 +117,11 @@ export function Overview({
 }: {
   /** The link a block's door opens its tab with (`overviewTabLink`). */
   readonly open: (tab: OverviewTab) => ReactElement;
-  /** The next step (`projectStep`); none while it is held or nothing waits. */
-  readonly step: ProjectStep | undefined;
+  /**
+   * The next step (`projectStep`); `held` while what decides it is read, drawn as a stand-in of its
+   * card so the step that lands moves nothing below it; none where nothing waits.
+   */
+  readonly step: ProjectStep | "held" | undefined;
   /** Its press: the link its button renders as (`stepLink`), or what pressing it runs. */
   readonly stepLink?: ReactElement | undefined;
   readonly onStep?: ((from: HTMLElement) => void) | undefined;
@@ -136,7 +139,9 @@ export function Overview({
       className={cn(PAGE_TAB_BODY, "@container/overview")}
       data-zerops-surface="project-overview"
     >
-      {step === undefined ? null : (
+      {step === undefined ? null : step === "held" ? (
+        <StepStandIn />
+      ) : (
         <StepCard
           action={
             <Button
@@ -177,6 +182,24 @@ export function Overview({
       </Section>
     </div>
   );
+}
+
+/** The step's card while it is held: its icon, title, why and press as stand-ins, at its height. */
+function StepStandIn() {
+  return (
+    <Loading label="Next step">
+      <StepCard
+        action={<Skeleton className="h-8 w-28" surface="card" />}
+        icon={StepStandInIcon}
+        title={<Skeleton className="h-[1lh] w-48 max-w-full" surface="card" />}
+        why={<Skeleton className="h-[1lh] w-72 max-w-full" surface="card" />}
+      />
+    </Loading>
+  );
+}
+
+function StepStandInIcon({ className }: { readonly className?: string }) {
+  return <Skeleton className={className} shape="pill" surface="card" />;
 }
 
 function OverviewMatesBlock({

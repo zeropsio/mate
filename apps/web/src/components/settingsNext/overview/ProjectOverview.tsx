@@ -148,7 +148,8 @@ export function ProjectOverview({
       setups={<EnvironmentSetupCards groups={setupGroups} />}
       spend={spend}
       onStep={onStep}
-      step={step}
+      // An unreadable project's step is never decided, so it holds no stand-in.
+      step={read.kind === "reading" && !unavailable ? "held" : step}
       stepLink={stepLink}
     />
   );

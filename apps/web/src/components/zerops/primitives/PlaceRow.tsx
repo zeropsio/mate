@@ -111,7 +111,12 @@ export function PlaceRow({
           <span className="grid min-w-0 gap-1">
             {line ??
               (row.state === undefined && row.kind !== "dev" ? (
-                <Skeleton className="h-4 w-48 max-w-full" />
+                // Its state line and its addresses' line, each a line high, so the answer that
+                // lands moves nothing below.
+                <>
+                  <Skeleton className="h-[1lh] w-48 max-w-full" />
+                  <Skeleton className="h-[1lh] w-36 max-w-full" />
+                </>
               ) : (
                 // Every part leads with its dot and the parts start a dot's width left of the
                 // clipping box, so the dot of whatever opens a line, wrapped or first, is cut off.
