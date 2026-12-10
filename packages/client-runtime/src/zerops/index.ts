@@ -235,6 +235,7 @@ export {
   type ReleaseEntry,
   type ReleaseGate,
   releaseRow,
+  liveSince,
   liveVersions,
   type LiveVersion,
   releaseStalled,

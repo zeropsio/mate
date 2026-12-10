@@ -8,7 +8,7 @@
  * stop's lane; Needs you is the menu's list. The keyboard walks every row (↑ ↓ or j k): Enter opens
  * a task's panel or a change's review.
  */
-import type { LiveVersion } from "@t3tools/client-runtime/zerops";
+import { liveSince, type LiveVersion } from "@t3tools/client-runtime/zerops";
 import { PLACE_STOP, WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { WORK_ASK_PRESSES } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
@@ -1112,6 +1112,8 @@ export function BoardLanes({
   const [pickedTag, setPickedTag] = useState<string | null>(null);
   const versions = board.versions === "reading" ? NO_VERSIONS : (board.versions ?? NO_VERSIONS);
   const version = useMemo(() => livePick(versions, pickedTag), [versions, pickedTag]);
+  // Live's line while no version is picked: what Production runs and since when.
+  const since = liveSince(versions);
   const { lanes, known, brought, empty } = boardLanes(
     read,
     changes?.sections,
@@ -1249,12 +1251,17 @@ export function BoardLanes({
                     />
                   </InlineButton>
                 ) : !known ? undefined : lane.id === "live" && versions.length > 0 ? (
-                  <LiveVersionPicker
-                    brought={brought}
-                    onPick={setPickedTag}
-                    picked={version?.tag ?? null}
-                    versions={versions}
-                  />
+                  <>
+                    {version === undefined && since !== null ? (
+                      <span className="text-line text-muted-foreground tabular-nums">{since}</span>
+                    ) : null}
+                    <LiveVersionPicker
+                      brought={brought}
+                      onPick={setPickedTag}
+                      picked={version?.tag ?? null}
+                      versions={versions}
+                    />
+                  </>
                 ) : undefined
               }
               count={
