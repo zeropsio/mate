@@ -9,6 +9,7 @@ import {
   taskWriteRequestScope,
 } from "../families/hqTaskSources.ts";
 import { readsOfState } from "../store.ts";
+import { hqFiled } from "../../zerops/__fixtures__/hqTaskFiled.ts";
 import { appTaskWrites } from "./hqTaskSources.ts";
 
 const key = { orgId: "org", appId: "app" };
@@ -31,6 +32,7 @@ const queued: HqAppTask = {
   change: null,
   pullRequest: null,
   link: null,
+  ...hqFiled(taskId, "Handle returns", "queued"),
 };
 
 function taking() {

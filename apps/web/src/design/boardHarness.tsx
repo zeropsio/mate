@@ -13,6 +13,7 @@
  * this module.
  */
 import type { ConversationSource, MateTaskSource } from "@t3tools/contracts";
+import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { StrictMode, type ReactNode } from "react";
 import {
@@ -89,6 +90,13 @@ const task = (patch: Partial<HqAppTask>): HqAppTask => ({
   source: SOURCE,
   brief: BRIEF,
   taker: null,
+  ...hqFiled(
+    patch.id ?? "50",
+    patch.title ?? TITLE,
+    patch.state ?? "queued",
+    patch.change ?? null,
+    patch.work,
+  ),
   ...patch,
 });
 

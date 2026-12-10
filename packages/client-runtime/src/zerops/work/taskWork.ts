@@ -1,4 +1,4 @@
-import type { HqAppTask, HqTaskProgressState } from "@t3tools/shared/hqIntake";
+import type { HqAppTask, HqTaskLane, HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
 
 import { knownWorkState, PHASE_WORDS, type WorkState } from "../phaseWords.ts";
@@ -21,12 +21,7 @@ export function taskWorkStep(
   const verdict = typeof work === "string" ? { state: work } : work;
   // A Work verdict HQ leaves unsaid or unknown: the task's own record says where it stands.
   const said = knownWorkState(verdict?.state);
-  const state: WorkState =
-    status === "closed" || status === "stopped"
-      ? "ended"
-      : status === "failed" && (said === "ended" || said === undefined)
-        ? "making"
-        : (said ?? recordedTaskWorkState(status));
+  const state: WorkState = said ?? recordedTaskWorkState(status);
   const run =
     status === "approval" ||
     status === "starting" ||
@@ -47,6 +42,11 @@ export function taskWorkStep(
     { ...unnamedStandingReader, mateName },
   );
   return { ...step, state };
+}
+
+/** The Work state of the Board lane HQ files a task in: an open lane's own, an outcome lane's `ended`. */
+export function taskLaneWork(lane: HqTaskLane): WorkState {
+  return lane === "done" || lane === "stopped" ? "ended" : lane;
 }
 
 /**

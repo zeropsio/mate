@@ -1,4 +1,5 @@
 import { MessageId, TurnId } from "@t3tools/contracts";
+import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
@@ -33,6 +34,7 @@ const task = (id: string, createdAt: string, source: HqAppTask["source"]): HqApp
   change: null,
   pullRequest: null,
   link: null,
+  ...hqFiled(id, `Task ${id}`, "queued"),
   ...(source === undefined ? {} : { source }),
 });
 const fromHere = { kind: "conversation", putBy: "u-mara", ...FROM, title: "From Moss" } as const;
