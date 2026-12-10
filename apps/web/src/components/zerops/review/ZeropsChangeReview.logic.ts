@@ -279,7 +279,15 @@ export function changeSheetVerdict(
       };
     });
   const notice = changeNoticeWords(look.row?.notice, mateName);
-  const { draft: draftSite, preview: previewSite, live } = reviewAddresses(addresses, change, look);
+  const {
+    draft: draftSite,
+    preview: previewSite,
+    stage: stageSite,
+    live,
+  } = reviewAddresses(addresses, change, {
+    ...look,
+    onStage: status.place === "stage" && status.kind === "arrived",
+  });
   const sheet = (words: Omit<ReviewSheetWords, "title">, offeredBases = basePresses) => ({
     ...words,
     title,
@@ -299,6 +307,7 @@ export function changeSheetVerdict(
     firstAccept,
     draftSite,
     previewSite,
+    stageSite,
     live,
   });
   const acceptedAt = change.acceptedVersion?.acceptedAt;

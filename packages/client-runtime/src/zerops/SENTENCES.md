@@ -1,4 +1,4 @@
-next: ZV593
+next: ZV594
 
 - ZV414 — Build steps use the release dialog labels, a failed one with its reason, said beside the step that names its part
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -373,3 +373,4 @@ next: ZV593
 - ZV584 — A release whose deploys failed says each failed service's reason as its production rollout recorded it, whatever job the service ran since; breaks: Production says the release didn't go live with no Zerops error
 - ZV587 — A settled import's line says how it ended, a failed one that the import of its services failed, never the words it ran with; breaks: a failed import's card heads its running words beside its failure
 - ZV592 — Live's heading says which version Production runs and since which day, and nothing where no release says it runs; breaks: the Live lane names a newer release Production never ran, or a version where Mate can't tell what runs
+- ZV593 — A merged change offers the first open Stage address only while its work stands on Stage; breaks: Try it on Stage opens a Stage that does not run the change yet

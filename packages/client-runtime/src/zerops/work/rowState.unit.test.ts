@@ -91,6 +91,7 @@ const backlog: TaskRowFacts = {
   waitsOn: null,
   endedAt: null,
   why: null,
+  forMate: null,
 };
 
 /** What a task's row says of it, for the reader `lee`. */
@@ -99,7 +100,7 @@ const taskSaid = (task: Partial<TaskRowFacts>) => {
   return state === null ? null : rowStateView(state, "lee").word;
 };
 
-// witness: packages/client-runtime/src/zerops/work/rowState.ts |       return task.waitsFor.length === 0 ? null : { s: "held", on: task.waitsFor }; →       return task.waitsFor.length === 0 ? null : { s: "queued" };
+// witness: packages/client-runtime/src/zerops/work/rowState.ts |       return task.waitsFor.length === 0 ? null : { s: "held", on: task.waitsFor }; →       return task.waitsFor.length === 0 ? null : { s: "queued", forMate: null };
 it("WSA183: A queued task says nothing beyond its Backlog, a held one names the tasks it waits for, and a taken one whose Mate made nothing yet says No Draft yet; breaks: a task that cannot start reads like one anyone may take", () => {
   expect({
     queued: taskSaid({}),
@@ -111,6 +112,14 @@ it("WSA183: A queued task says nothing beyond its Backlog, a held one names the 
     held: "Waits for “Sign-up form” and “Billing page”",
     taken: "No Draft yet",
     working: "Working",
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/rowState.ts |       return quiet(state.forMate === null ? null : `For ${state.forMate}`); →       return quiet(null);
+it("WSA195: A queued task its put or a hand named for one Mate says For that Mate; breaks: a task only one Mate may take reads like one any Mate takes next", () => {
+  expect({ named: taskSaid({ forMate: "p2-git" }), any: taskSaid({}) }).toEqual({
+    named: "For p2-git",
+    any: null,
   });
 });
 
@@ -150,7 +159,8 @@ it("WSA191: A task whose run failed says Failed and why in the failure's ink, al
       waitsOn: null,
       endedAt: null,
       why: "It reached its $1 limit.",
-    }) ?? { s: "queued" },
+      forMate: null,
+    }) ?? { s: "queued", forMate: null },
     "u1",
   );
   expect(failed).toEqual({

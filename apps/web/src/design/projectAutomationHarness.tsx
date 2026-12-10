@@ -2501,6 +2501,22 @@ const PAGE_STATES: ReadonlyArray<{
     ),
   })),
   {
+    id: "page-queued-for",
+    title: "The Board's page, a queued task a hand named for Rhea's Mate: For Moss",
+    view: (
+      <BoardPageAt
+        open={GIFT_WRAP.id}
+        view={board(
+          BOARD_TASKS.map((each) =>
+            each.id === GIFT_WRAP.id ? { ...each, forMate: "p-moss" } : each,
+          ),
+          "$9.12 of $50",
+          { live: BOARD_LIVE },
+        )}
+      />
+    ),
+  },
+  {
     id: "page-blocked",
     title:
       "The Board's page blocked, every blocker at once, the worst first: out of credit, the Discord source down, GitHub disconnected, the reader's Mate signed out",

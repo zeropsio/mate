@@ -177,6 +177,7 @@ export function TaskSheet({
     !handing || verbs === undefined || can.handTo.length === 0 ? null : (
       <HandTo
         faceOf={board.faceOf}
+        its={row.change?.work === undefined ? "this task" : row.change.said}
         mates={can.handTo}
         onCancel={() => {
           setHanding(false);
@@ -927,12 +928,15 @@ const BUSY: ReadonlySet<string> = new Set(["starting", "working", "waiting", "ta
  */
 function HandTo({
   faceOf,
+  its,
   mates,
   rows,
   onHand,
   onCancel,
 }: {
   readonly faceOf: ((projectId: string) => BoardFace | undefined) | undefined;
+  /** What it hands, as its head names it: "#25" for a task with its change, else "this task". */
+  readonly its: string;
   readonly mates: ReadonlyArray<HandMate>;
   readonly rows: ReadonlyMap<string, BoardRow>;
   readonly onHand: (mateProjectId: string) => void;
@@ -947,7 +951,7 @@ function HandTo({
   return (
     <Card size="sm" variant="wash">
       <Text render={<p />} variant="description">
-        <span className="font-medium text-foreground">Hand this task to…</span> The Mate you pick
+        <span className="font-medium text-foreground">{`Hand ${its} to…`}</span> The Mate you pick
         takes it on; who asked stays the same.
       </Text>
       <ul className="m-0 grid min-w-0 list-none gap-0.5 p-0">

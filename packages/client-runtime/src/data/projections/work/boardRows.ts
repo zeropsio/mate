@@ -280,6 +280,10 @@ export function boardRowsOf(
       waitsOn: waitsOnOf(task, status, broken.length > 0, waits, holder, context),
       endedAt: task.endedAt ?? null,
       why,
+      forMate:
+        task.forMate == null
+          ? null
+          : ((context.mateName ?? nobody)(task.forMate) ?? "another Mate"),
     });
     lanes[lane].push({
       id: task.id,

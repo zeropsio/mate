@@ -35,7 +35,7 @@ export type RowState =
   /** A task waits on a person's move other than an answer: a need of it to drop, its crew's answer. */
   | { readonly s: "waits"; readonly of: RowWho }
   /** A task in the Backlog that anyone may take: its phase says it. */
-  | { readonly s: "queued" }
+  | { readonly s: "queued"; readonly forMate: string | null }
   /** A task that waits for other tasks to end first: their titles, where HQ or the Board names them. */
   | { readonly s: "held"; readonly on: ReadonlyArray<string> }
   /** A taken task whose Mate has made no Draft of it and is not at work on it. */
@@ -156,6 +156,8 @@ export interface TaskRowFacts {
   readonly endedAt: string | null;
   /** Why it stopped, as HQ's record says. */
   readonly why: string | null;
+  /** The Mate its put or a hand named to take it (HQ's `forMate`), by name; `null`: any Mate. */
+  readonly forMate: string | null;
 }
 
 /**
@@ -168,7 +170,7 @@ export function taskRowState(task: TaskRowFacts): RowState | null {
   if (task.status === "failed") return { s: "runFailed", why: task.why };
   switch (task.work) {
     case "notStarted":
-      if (task.status === "queued") return { s: "queued" };
+      if (task.status === "queued") return { s: "queued", forMate: task.forMate };
       return task.waitsFor.length === 0 ? null : { s: "held", on: task.waitsFor };
     case "making":
       if (task.drafted) return null;
@@ -266,7 +268,7 @@ export function rowStateView(state: RowState, readerId: string | undefined): Row
     case "checkFailed":
       return failure("Check didn't pass");
     case "queued":
-      return quiet(null);
+      return quiet(state.forMate === null ? null : `For ${state.forMate}`);
     case "held":
       return quiet(`Waits for ${listed(state.on.map((title) => `“${title}”`))}`);
     case "taken":

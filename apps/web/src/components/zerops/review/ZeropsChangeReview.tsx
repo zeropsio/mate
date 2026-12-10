@@ -938,8 +938,15 @@ export function ChangeReviewView({
   const readout = props.files?.readout ?? changeReadoutOfRecord(change, detail.review);
   const repoAt = props.code;
   const writeDisabled = props.operation?.blocked === true;
-  // The address Try it ↗ opens: its Draft's, or its accepted version's Preview.
+  // The address Try it ↗ opens: merged and on Stage, its Stage's (main, as it goes out); else its
+  // Draft's, or its accepted version's Preview.
   const trySite = copy.draftSite ?? copy.previewSite;
+  const tryIt =
+    copy.stageSite !== undefined
+      ? { url: copy.stageSite.url, label: DEV_WORK_WORDS.tryItOnStage }
+      : trySite === undefined
+        ? undefined
+        : { url: trySite.url, label: DEV_WORK_WORDS.tryIt };
   const selected = props.selectedVersion;
   const latest =
     props.onSelect === undefined
@@ -1123,7 +1130,7 @@ export function ChangeReviewView({
           You can let {mateName}'s drafts move by themselves. {props.modeHintLink}
         </Text>
       )}
-      {moved ? null : <PanelTryIt url={trySite?.url} />}
+      {moved || tryIt === undefined ? null : <PanelTryIt label={tryIt.label} url={tryIt.url} />}
       {dropConfirmation !== undefined ? (
         <Alert surface="tint" variant="warning">
           <AlertTitle>{dropConfirmation.question}</AlertTitle>
@@ -1571,9 +1578,9 @@ function reviewCheckRows(
 }
 
 /** Try it ↗ in the Board panel's foot bar, at the change's own running address; nowhere else. */
-function PanelTryIt({ url }: { readonly url: string | undefined }) {
+function PanelTryIt({ label, url }: { readonly label: string; readonly url: string }) {
   const bar = useSheetBar();
-  if (!bar || url === undefined) return null;
+  if (!bar) return null;
   return (
     <SheetBarPresses at="secondary">
       <Button
@@ -1581,7 +1588,7 @@ function PanelTryIt({ url }: { readonly url: string | undefined }) {
         size="sm"
         variant="secondary"
       >
-        {DEV_WORK_WORDS.tryIt}
+        {label}
         <ArrowUpRightIcon aria-hidden="true" />
       </Button>
     </SheetBarPresses>

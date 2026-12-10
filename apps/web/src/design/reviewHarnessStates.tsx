@@ -822,7 +822,17 @@ export function ChangeKitState({
         key: `c:${KIT_LINK.repo}:${String(KIT_LINK.number)}`,
         title: "Work title",
         state: id === "B-merged-live" ? "live" : kitWorkState(answer.standing),
-        stands: null,
+        // Merged and on Stage: HQ stands its Work on Stage, which Try it on Stage opens.
+        stands:
+          state.stage === "live"
+            ? {
+                stage: true,
+                release: "not-carried",
+                reason: "no-candidate",
+                liveIn: null,
+                since: null,
+              }
+            : null,
       },
       ...(showingBase ? { number: layout.number } : {}),
       ...(work === undefined ? {} : { number: work.number }),
@@ -901,6 +911,20 @@ export function ChangeKitState({
             versionKey: undefined,
           },
         ];
+  if (state.stage === "live")
+    addresses.push({
+      key: "stage.sprig.example",
+      host: "stage.sprig.example",
+      url: "https://stage.sprig.example",
+      place: "stage",
+      kind: "stage",
+      state: "live",
+      answers: "serves",
+      open: true,
+      tab: "Stage",
+      line: ["Stage"],
+      versionKey: undefined,
+    });
   if (hasDraft && id !== "B-dropped-draft") {
     addresses.push({
       key: "draft.sprig.example",
