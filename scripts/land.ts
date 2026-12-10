@@ -33,6 +33,12 @@
  * ref). The oldest live waiter takes the lock; the wait is unbounded, and so is the landing that
  * holds it.
  *
+ * A landing does the bookkeeping a tool can write instead of refusing it: on the rebased tree it
+ * runs the gate's own autofix (`gate-changed.ts --fix`: ids the branch numbered itself back to
+ * lane-local ones under the base's `next:` lines, the formatter on the touched files, the owner
+ * map's raw-reads ledger and pruned baseline) and amends what it wrote into the branch's last
+ * commit with the numbering below. Only what the fix cannot write is refused.
+ *
  * This command is the only writer of `main`, so it alone gives final sentence ids: after the
  * checks, the branch rule of `check-sentences.ts` among them (refused `gate`), it numbers every
  * lane-local id (`ED+1`) and picks a free prefix for every new list (`next: ED+`) through
@@ -651,9 +657,20 @@ function stoppedOutcome(
 }
 
 /**
+ * Writes the gate's own autofix (`gate-changed.ts --fix`) on the rebased tree against `base`, left
+ * uncommitted for `numberLanding` to amend: a branch is never refused for its ids, its formatting
+ * or the owner map's own rewrite, which follow from its diff.
+ */
+async function fixBranch(root: string, base: string): Promise<void> {
+  const script = NodePath.join(root, "scripts/gate-changed.ts");
+  const fix = await run(process.execPath, [script, "--base", base, "--fix"], { cwd: root });
+  if (fix.status !== 0) throw new Refusal("gate", "the gate's --fix failed on the rebased tree");
+}
+
+/**
  * Numbers the tree's lane-local sentence ids inside `sha`, the branch's last commit, amending it
- * with the numbers and their `<old> → <new>` lines in its body, and returns the amended commit:
- * `sha` itself when the tree has no lane-local sentences.
+ * with the numbers, their `<old> → <new>` lines in its body and what `fixBranch` wrote, and returns
+ * the amended commit: `sha` itself when neither changed the tree.
  */
 async function numberLanding(root: string, sha: string): Promise<string> {
   let result: ReturnType<typeof numberSentences>;
@@ -665,20 +682,28 @@ async function numberLanding(root: string, sha: string): Promise<string> {
       `numbering the sentences failed: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  if (result.numbered.length === 0) return sha;
   const lines = result.numbered.map(({ unit, from, to }) => `${unit}: ${from} → ${to}`);
   for (const line of lines) process.stderr.write(`land: numbered ${line}\n`);
-  const fmt = await run("vp", ["fmt", ...result.files], { cwd: root });
-  if (fmt.status !== 0) throw new Refusal("error", "vp fmt of the numbered sentences failed");
-  const check = await run(process.execPath, [NodePath.join(root, "scripts/check-sentences.ts")], {
-    cwd: root,
-  });
-  if (check.status !== 0) throw new Refusal("error", "the numbered sentences fail check-sentences");
-  await gitOk(["add", "--", ...result.files], "git add of the numbered sentences failed", root);
+  if (lines.length > 0) {
+    const fmt = await run("vp", ["fmt", ...result.files], { cwd: root });
+    if (fmt.status !== 0) throw new Refusal("error", "vp fmt of the numbered sentences failed");
+    const sentences = NodePath.join(root, "scripts/check-sentences.ts");
+    const check = await run(process.execPath, [sentences], { cwd: root });
+    if (check.status !== 0)
+      throw new Refusal("error", "the numbered sentences fail check-sentences");
+  }
+  const changed = await gitOk(
+    ["status", "--porcelain", "--untracked-files=no"],
+    "git status failed",
+    root,
+  );
+  if (changed === "") return sha;
+  process.stderr.write(`land: amending what the landing wrote:\n${changed}\n`);
+  await gitOk(["add", "-u"], "git add of what the landing wrote failed", root);
   const message = await gitOk(["log", "-1", "--format=%B", sha], "git log of HEAD failed", root);
   await gitOk(
-    ["commit", "-q", "--amend", "-m", numberedMessage(message, lines)],
-    "git commit of the numbered sentences failed",
+    ["commit", "-q", "--amend", "-m", lines.length ? numberedMessage(message, lines) : message],
+    "git commit of what the landing wrote failed",
     root,
   );
   return gitOk(["rev-parse", "HEAD"], "HEAD unavailable", root);
@@ -827,6 +852,7 @@ async function verify(root: string, seen: Seen, passed: string | undefined): Pro
   ownCommit = { root, sha: own };
   await requireOwnCode(root, own);
   await requireInstalledDependencies(root);
+  await fixBranch(root, base);
   await requireSentences(root, base);
   await requirePin(root, await fetchHq(), base);
   const tip = await numberLanding(root, own);

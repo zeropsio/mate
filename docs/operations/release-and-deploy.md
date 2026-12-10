@@ -27,7 +27,7 @@ How mate reaches users. Each step names the file that owns its detail.
   that commit id inside the landing's own process. The
   landing host needs `MATE_HQ_CHECKOUT` set to a mate-hq clone and `flock` (Homebrew `flock` or
   Linux util-linux). Each fetch holds an exclusive
-  flock on `zboard-fetch.lock` in that repository's common Git directory through the lookup of
+  flock on `land-fetch.lock` in that repository's common Git directory through the lookup of
   the fetched commit. The directory lookup, lock wait, transfer and commit lookup share a 20 s
   budget, or 2 s when checking the outcome of a push. A refusal
   (`land: refused <class>: <reason>`, non-zero exit) pushes nothing unless its
@@ -44,9 +44,12 @@ How mate reaches users. Each step names the file that owns its detail.
   caller that stops it waits 5 s before SIGKILL. Once the push has started, origin decides: when
   its `main` contains the pushed tip, the landing prints `LANDED <sha>` whatever stopped it. A lock
   directory that names no holder (no landing makes one) is refused `lock` with its path, to be
-  removed once no landing runs. The landing checks the branch's sentence diff and numbers its
+  removed once no landing runs. On the rebased tree the landing first writes the gate's autofix
+  (`gate-changed.ts --fix`: self-numbered ids back to lane-local ones, the formatter on the touched
+  files, the owner map's ledger and pruned baseline), so none of these is refused. It checks the
+  branch's sentence diff and numbers its
   lane-local ids inside the rebased branch's last commit (amended, never a commit of its own, so a
-  landing pushes only the branch's commits). The gate covers the numbered tip, and each
+  landing pushes only the branch's commits), together with what the autofix wrote. The gate covers the numbered tip, and each
   `<unit>: <old> → <new>` is printed to stderr and added to that commit's body; a landing that does
   not land leaves its branch on its own rebased commit, before the numbering.
 - **Hosted web client.** A `web-v*` tag deploys https://mate.zerops.io through `zerops.yml`'s `prod`

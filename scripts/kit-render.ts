@@ -66,7 +66,7 @@ function distServer() {
       path.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
     );
     response.setHeader("X-Content-Type-Options", "nosniff");
-    const file = NodePath.resolve(dist, `.${path}`);
+    const file = NodePath.resolve(dist, `.${path === "/" ? "/index.html" : path}`);
     const body = file.startsWith(dist + NodePath.sep)
       ? await NodeFSP.readFile(file).catch(() => undefined)
       : undefined;
@@ -192,19 +192,30 @@ class DevTools {
   }
 }
 
+/**
+ * The gate's sign-in case: the built app's own entry, opened signed out on an origin HQ's bridge
+ * refuses, must draw the landing's way in (the session's status on `<html data-zerops-session>`,
+ * the landing's byline under it) without an uncaught exception or console error. A bundle that
+ * cannot boot, a session provider that never settles or a landing that throws leaves everyone
+ * outside Mate, so it never lands.
+ */
+const signedOutApp = "";
+const mounted = `[data-kit-state], html[data-zerops-session="signed-out"] [data-zerops-byline]`;
+
 const binding = "kitRender";
 const observer = `
 if (window === window.top) {
   const report = globalThis.${binding};
   report(location.href);
   const observer = new MutationObserver(() => {
-    if (document.querySelector("[data-kit-state]")) {
+    if (document.querySelector(${JSON.stringify(mounted)})) {
       observer.disconnect();
       report("");
     }
   });
   observer.observe(document, {
-    subtree: true, childList: true, attributes: true, attributeFilter: ["data-kit-state"]
+    subtree: true, childList: true, attributes: true,
+    attributeFilter: ["data-kit-state", "data-zerops-session"]
   });
 }
 `;
@@ -374,13 +385,15 @@ async function main(args: readonly string[]) {
     });
     const address = server.address();
     if (address === null || typeof address === "string") throw new Error("No kit render HTTP port");
-    const errors = await render(executable, `http://127.0.0.1:${address.port}`, paths);
-    for (const [index, path] of paths.entries()) {
+    const pages = [signedOutApp, ...paths];
+    const errors = await render(executable, `http://127.0.0.1:${address.port}`, pages);
+    for (const [index, path] of pages.entries()) {
       const error = errors.get(index);
-      if (error !== undefined) console.error(`kit render: ${path}: ${error}`);
+      const page = path === signedOutApp ? "sign-in (the app signed out)" : path;
+      if (error !== undefined) console.error(`kit render: ${page}: ${error}`);
     }
     console.log(
-      `kit render · ${paths.length} states · ${((performance.now() - started) / 1000).toFixed(2)}s`,
+      `kit render · sign-in and ${paths.length} states · ${((performance.now() - started) / 1000).toFixed(2)}s`,
     );
     if (errors.size > 0) process.exitCode = 1;
   } finally {

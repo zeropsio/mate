@@ -36,7 +36,7 @@ it("GA54: The gate's autofix gives a list back its base's next: line and turns e
   expect(unnumberList(base, base, "SENTENCES.md").text).toBe(base);
 });
 
-// witness: scripts/land-fetch.ts | const path = NodePath.join(common, "zboard-fetch.lock"); → const path = NodePath.join(repo, "zboard-fetch.lock");
+// witness: scripts/land-fetch.ts | const path = NodePath.join(common, "land-fetch.lock"); → const path = NodePath.join(repo, "land-fetch.lock");
 it("GA15: Concurrent landing fetches from linked worktrees both advance the shared tracking ref in turn", async () => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "land-fetch-"));
   try {

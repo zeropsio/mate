@@ -26,7 +26,7 @@ export async function lockedFetch(
   });
   if (resolved.status !== 0) return resolved;
   const common = resolved.stdout.replace(/\n$/u, "");
-  const path = NodePath.join(common, "zboard-fetch.lock");
+  const path = NodePath.join(common, "land-fetch.lock");
   const { O_CREAT, O_RDWR, O_NOFOLLOW } = NodeFS.constants;
   const lockFd = NodeFS.openSync(path, O_CREAT | O_RDWR | O_NOFOLLOW, 0o600);
   try {

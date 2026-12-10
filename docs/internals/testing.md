@@ -67,7 +67,8 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   (k = 1, 2, … within the list), never touches `next:`, and starts a new unit's list
   `next: <PREFIX>+`, its prefix a proposal. `check-sentences.ts --base` (the gate's run) refuses a
   branch that changes a `next:` line, adds a numbered id or starts a list otherwise; CI applies it
-  to pull requests and the landing to its branch's rebased tree, refusing it `gate`.
+  to pull requests. The landing first writes the gate's `--fix` on its branch's rebased tree, which
+  turns such ids back into lane-local ones, and refuses `gate` only what that leaves broken.
   `SENTENCES.md merge=union` (`.gitattributes`) keeps the lines two branches append on rebase;
   lane-local ids identify their sentences by both id and text, so the same id with different text
   may occur twice in one list, but the same id and text may not.
