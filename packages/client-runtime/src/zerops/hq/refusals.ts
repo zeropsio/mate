@@ -294,7 +294,7 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   repo_not_moved:
     "This repository's Git isn't in storage of its own yet, so its limit can't be changed.",
   change_not_found: "HQ has no such change.",
-  // A wake of a change's asleep previews (`POST /api/apps/:appId/changes/:repo/:n/wake`).
+  // A wake of a change's asleep previews (`POST /api/apps/:appId/changes/:n/wake`).
   previews_stopped: "Its previews stopped for newer work. Accept it again to try it.",
   mate_cannot_wake: "Its Mate can't wake previews yet.",
   task_not_taken_or_assigned: "This change has no active task to end.",

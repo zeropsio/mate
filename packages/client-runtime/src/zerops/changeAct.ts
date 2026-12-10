@@ -116,7 +116,7 @@ export function changeReviewActions(
   change: HqChange,
   look: ChangeReviewLook,
 ): ReadonlyArray<ReviewAction> {
-  const link = { appId: change.appId, repo: change.repo, number: change.number };
+  const link = { appId: change.appId, number: change.number };
   return (look.row?.presses ?? []).flatMap<ReviewAction>((press) => {
     if (press === "review") return [reviewChangeVersion(look.version?.number)];
     const recipients =
@@ -132,7 +132,7 @@ export function changeReviewActions(
 
 /** Route one press to the change's conversation or to the base's review. */
 export function actOnBasePress(
-  change: Pick<HqChange, "appId" | "repo" | "number" | "mateProjectId">,
+  change: Pick<HqChange, "appId" | "number" | "mateProjectId">,
   press: ChangeBasePress,
   to: {
     readonly mate: string;
@@ -142,7 +142,7 @@ export function actOnBasePress(
     readonly view: (link: ChangeLink) => void;
   },
 ): void {
-  const link = { appId: change.appId, repo: change.repo, number: change.number };
+  const link = { appId: change.appId, number: change.number };
   if (press.kind === "view-base") return to.view({ ...link, number: press.number });
   const related = repairRelated(press, to.titleOf);
   const { prompt } = baseRepairWords(press.kind, to.mate, to.title, related);

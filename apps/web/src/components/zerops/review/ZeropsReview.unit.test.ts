@@ -275,7 +275,7 @@ it("RV22: A conflict sheet shows HQ's waiting or taken notice and resumes offeri
     sentence: expect.stringContaining(mateName),
     write: {
       kind: "ask-mate",
-      link: { appId: accepted.appId, repo: accepted.repo, number: accepted.number },
+      link: { appId: accepted.appId, number: accepted.number },
     },
   });
 });

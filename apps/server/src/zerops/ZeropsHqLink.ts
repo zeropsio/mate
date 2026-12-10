@@ -1130,10 +1130,10 @@ export const makeZeropsHqLink = (
           case "wake": {
             // Named in the file first: zcp's preview pass, woken by the new delivery, starts the
             // change's asleep previews; one the file could not name is told again.
-            const { repo, number, delivery } = frame;
-            return (
-              options.mateState?.wake({ delivery, repo, number }) ?? Effect.succeed(true)
-            ).pipe(Effect.flatMap((woken) => (woken ? ackDelivery(delivery) : Effect.void)));
+            const { number, delivery } = frame;
+            return (options.mateState?.wake({ delivery, number }) ?? Effect.succeed(true)).pipe(
+              Effect.flatMap((woken) => (woken ? ackDelivery(delivery) : Effect.void)),
+            );
           }
           case "acked":
             // Another run's versions name nothing this run sent.

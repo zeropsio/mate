@@ -1314,7 +1314,7 @@ export interface HqApi {
     request: ChangePressRequest<ChangeVersionPin>,
   ) => Promise<CommittedAnswer<RebuildChangeReceipt>>;
   /**
-   * Wakes a change's asleep previews (`POST …/changes/:repo/:n/wake`), allowed to every reader of
+   * Wakes a change's asleep previews (`POST …/changes/:n/wake`), allowed to every reader of
    * the change; HQ answers `202` once it delivered the wake to the change's Mate. Whether they woke
    * is the Mate's runs value to say (`waking`, then `running`), never this answer.
    */
@@ -1442,7 +1442,7 @@ const decodeRefusal = Schema.decodeUnknownOption(HqRefusal);
 interface CallAsk {
   /** A Git target's setup (`/api/git-targets/…`). */
   readonly gitSetup: boolean;
-  /** A change's merge (`POST …/changes/:repo/:n/merge`). */
+  /** A change's merge (`POST …/changes/:n/merge`). */
   readonly merge: boolean;
 }
 

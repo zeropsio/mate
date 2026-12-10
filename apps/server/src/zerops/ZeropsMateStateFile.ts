@@ -14,9 +14,7 @@ const MateStateDocument = Schema.Struct({
   ended: Schema.Array(Schema.String),
   closed: Schema.Array(Schema.String),
   /** Written always, empty or not: zcp puts previews to sleep only while the key is there. */
-  wake: Schema.Array(
-    Schema.Struct({ delivery: Schema.String, repo: Schema.String, number: Schema.Number }),
-  ),
+  wake: Schema.Array(Schema.Struct({ delivery: Schema.String, number: Schema.Number })),
 });
 type MateStateDocument = typeof MateStateDocument.Type;
 

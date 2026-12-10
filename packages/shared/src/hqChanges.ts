@@ -420,9 +420,7 @@ export const HqAcceptedChangeStanding = Schema.Union([
      * The merged change whose landing commit on `main` first changed a conflicting path; `null`
      * when that commit landed no change. Absent from an answer recorded before HQ said it.
      */
-    with: Schema.optionalKey(
-      Schema.NullOr(Schema.Struct({ repo: RepoName, number: ChangeNumber })),
-    ),
+    with: Schema.optionalKey(Schema.NullOr(ChangeNumber)),
   }),
   // `repo` names the repository whose `main` moved when HQ queued the recheck; a person's
   // Rebuild carries none.
@@ -1497,11 +1495,12 @@ export function parseAttachmentUrl(href: string, officialHqAddress: string): Att
 }
 
 /**
- * A change's address as zcp words it at HQ's origin: `/changes/<appId>/<repo>/<n>` as released zcp
- * still spells it (`zeropsio/zcp:docs/spec-mate.md`, open-change), its repository read past — the
- * number alone names the change in its application — or `/changes/<appId>/<n>` as HQ routes it.
+ * A change's address as zcp words it at HQ's origin, `/changes/<appId>/<n>`: the number alone names
+ * the change in its application (`zeropsio/zcp:docs/spec-mate.md`, open-change). A zcp of the older
+ * numbering writes no change at all (HQ refuses its Mate `mate_needs_update`), so no older address
+ * reaches this reader.
  */
-const ZCP_CHANGE_PATH = /^\/changes\/([^/]+)\/(?:[^/]+\/)?([1-9]\d{0,8})$/u;
+const ZCP_CHANGE_PATH = /^\/changes\/([^/]+)\/([1-9]\d{0,8})$/u;
 
 /**
  * The change a zcp answer about one change names (`zerops_workflow` open-change, describe-change,

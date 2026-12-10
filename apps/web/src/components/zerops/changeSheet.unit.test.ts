@@ -169,7 +169,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
   const blocked = { ...draft, ...S.blockedBaseNotAccepted };
   const blockedReader = { ...blocked, asks: false, may: [] };
   const cutover = { ...record, acceptedVersion, previewBuild: cutoverPreviewBuild };
-  const baseLink = { appId: "app", repo: "web", number: 6 };
+  const baseLink = { appId: "app", number: 6 };
   const repairs = ["keep-base-work", "take-out-base-work", "drop"] as const;
   const rows = [
     {

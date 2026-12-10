@@ -161,7 +161,7 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
         write: {
           kind: "ask-mate",
           expectedVersion: accepted.number,
-          link: { appId: change.appId, repo: change.repo, number: change.number },
+          link: { appId: change.appId, number: change.number },
         },
       });
     }
@@ -181,7 +181,7 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
         press: "drop",
         write: {
           kind: "close-reviewed-change",
-          link: { appId: change.appId, repo: change.repo, number: change.number },
+          link: { appId: change.appId, number: change.number },
           ...(hasVersion
             ? { expectedVersion: accepted.number }
             : { expectedHead: revision.head, expectedText: revision.text }),
@@ -224,7 +224,7 @@ const stopWith = (pin: object) => ({
   write: {
     kind: "stop-preview-build",
     buildId: "running",
-    link: { appId: change.appId, repo: change.repo, number: change.number },
+    link: { appId: change.appId, number: change.number },
     ...pin,
   },
 });
@@ -345,7 +345,7 @@ it("ZV313: A base repair sends its chosen instruction once to the change's Mate 
       opened.push(link);
     },
   };
-  const link = { appId: "app", repo: "web", number: baseFirst.number };
+  const link = { appId: "app", number: baseFirst.number };
   const prompts = new Map<string, string>();
   for (const answer of [draftBaseDropped, holdsOtherWork, baseNewer]) {
     for (const press of standingFacts(answer, true)?.basePresses ?? []) {

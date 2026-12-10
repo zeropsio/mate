@@ -15,7 +15,7 @@ const handovers = handedDraftAddresses([
     settledAt: "2026-12-01T10:00:02Z",
     resultText: JSON.stringify({
       pullRequest: change.number,
-      pullRequestUrl: "https://hq.example.test/changes/sprig/web/8",
+      pullRequestUrl: "https://hq.example.test/changes/sprig/8",
       draftUrls: [`https://${host}`],
     }),
   },
@@ -81,12 +81,12 @@ it("ZV582: A Draft handed over by an open-change carrying its description keeps 
         service: "apppool-1",
         branch: "contact-page",
         pullRequest: change.number,
-        pullRequestUrl: "https://hq.example.test/changes/sprig/web/8",
+        pullRequestUrl: "https://hq.example.test/changes/sprig/8",
         created: true,
         description: {
           service: "apppool-1",
           pullRequest: change.number,
-          pullRequestUrl: "https://hq.example.test/changes/sprig/web/8",
+          pullRequestUrl: "https://hq.example.test/changes/sprig/8",
           described: true,
           draftUrls: [`https://${host}`],
         },

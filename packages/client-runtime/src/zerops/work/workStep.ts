@@ -696,7 +696,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     if (ask === "ask-mate" || change?.kind === "conflict" || notMergedBecauseOfConflict) {
       const taken =
         (change?.kind === "conflict" || change?.kind === "not-merged") && change.notice === "taken";
-      const clashWith = change?.kind === "conflict" ? change.with?.number : undefined;
+      const clashWith = change?.kind === "conflict" ? (change.with ?? undefined) : undefined;
       return cell(
         "C8",
         {

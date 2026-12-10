@@ -900,12 +900,11 @@ export const KeyLinkDown = Schema.Union([
     delivery: DeliveryId,
   }),
   /**
-   * A delivery: a person opened the open change `repo` #`number`'s asleep previews; zcp starts every
+   * A delivery: a person opened the open change #`number`'s asleep previews; zcp starts every
    * stopped preview of the change.
    */
   Schema.Struct({
     type: Schema.Literal("wake"),
-    repo: Schema.String,
     number: Schema.Number,
     delivery: DeliveryId,
   }),

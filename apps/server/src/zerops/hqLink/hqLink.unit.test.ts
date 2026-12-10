@@ -1739,7 +1739,7 @@ const stateFile = () => {
       merged: (delivery: string) => wrote(`merged ${delivery}`),
       ended: (delivery: string) => wrote(`ended ${delivery}`),
       closed: (delivery: string) => wrote(`closed ${delivery}`),
-      wake: ({ delivery, repo, number }: MateWake) => wrote(`wake ${repo}#${number} ${delivery}`),
+      wake: ({ delivery, number }: MateWake) => wrote(`wake #${number} ${delivery}`),
     },
   };
 };
@@ -1911,15 +1911,15 @@ it.effect(
         const { file, mateState } = stateFile();
         const { sockets } = yield* rig({ mateState });
         const socket = yield* linked(sockets, 0);
-        socket.hear({ type: "wake", repo: "app", number: 15, delivery: deliveryIdOf(7) });
+        socket.hear({ type: "wake", number: 15, delivery: deliveryIdOf(7) });
         yield* TestClock.adjust(Duration.zero);
         file.failing = true;
-        socket.hear({ type: "wake", repo: "app", number: 16, delivery: deliveryIdOf(8) });
+        socket.hear({ type: "wake", number: 16, delivery: deliveryIdOf(8) });
         yield* TestClock.adjust(Duration.zero);
         assert.deepStrictEqual(
           { writes: file.writes, acks: acksOf(socket) },
           {
-            writes: ["linked", `wake app#15 ${deliveryIdOf(7)}`],
+            writes: ["linked", `wake #15 ${deliveryIdOf(7)}`],
             acks: [{ type: "delivery-ack", id: deliveryIdOf(7) }],
           },
         );
@@ -2017,17 +2017,17 @@ it.effect(
           (state) => (state as { readonly wake: unknown }).wake,
         );
         const first = yield* wakeAt;
-        yield* file.wake({ delivery: deliveryIdOf(1), repo: "app", number: 15 });
-        yield* file.wake({ delivery: deliveryIdOf(2), repo: "api", number: 4 });
-        yield* file.wake({ delivery: deliveryIdOf(1), repo: "app", number: 15 });
+        yield* file.wake({ delivery: deliveryIdOf(1), number: 15 });
+        yield* file.wake({ delivery: deliveryIdOf(2), number: 4 });
+        yield* file.wake({ delivery: deliveryIdOf(1), number: 15 });
         const named = yield* wakeAt;
         assert.deepStrictEqual(
           { first, named },
           {
             first: [],
             named: [
-              { delivery: deliveryIdOf(2), repo: "api", number: 4 },
-              { delivery: deliveryIdOf(1), repo: "app", number: 15 },
+              { delivery: deliveryIdOf(2), number: 4 },
+              { delivery: deliveryIdOf(1), number: 15 },
             ],
           },
         );

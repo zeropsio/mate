@@ -34,7 +34,6 @@ it("ZV217: The change a call hands the person is the one zcp's answer to its ope
   const seven = { number: 7 };
   expect(call("open-change", answer(7))).toEqual(seven);
   expect(call("describe-change", answer(7))).toEqual(seven);
-  expect(call("open-change", answer(7, "app-1/site/7"))).toEqual(seven);
   expect(call("open-change", answer(7, "app-1/7/extra"))).toBeNull();
   expect(call("close-change", answer(7))).toBeNull();
   expect(call("open-change", answer(8))).toBeNull();
@@ -187,7 +186,7 @@ it("ZV246: A later handover settles a draft refusal in the same turn when its se
   const otherTurn = refused("c", { branch }, "turn-2");
   const address = {
     pullRequest: 7,
-    pullRequestUrl: "https://hq.example.invalid/changes/app-1/site/7",
+    pullRequestUrl: "https://hq.example.invalid/changes/app-1/7",
   };
   const completed = (
     action: "open-change" | "describe-change",
@@ -214,7 +213,7 @@ it("ZV246: A later handover settles a draft refusal in the same turn when its se
       "completed",
       JSON.stringify({
         pullRequest: 7,
-        pullRequestUrl: "https://hq.example.invalid/changes/app-2/site/7",
+        pullRequestUrl: "https://hq.example.invalid/changes/app-2/7",
         service: "api-dev",
         branch,
         created: true,
@@ -283,7 +282,7 @@ it("ZV246: A later handover settles a draft refusal in the same turn when its se
     ...earlierPart,
     resultText: JSON.stringify({
       ...address,
-      pullRequestUrl: "https://hq.example.invalid/changes/app-2/site/7",
+      pullRequestUrl: "https://hq.example.invalid/changes/app-2/7",
       service: "apppool-7",
       branch,
     }),

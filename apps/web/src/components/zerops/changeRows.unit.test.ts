@@ -126,7 +126,7 @@ function handover(
       toolLifecycleStatus: "completed",
       detail: JSON.stringify({
         pullRequest: number,
-        pullRequestUrl: `https://hq.example.test/changes/project/web/${number}`,
+        pullRequestUrl: `https://hq.example.test/changes/project/${number}`,
       }),
     },
   };
