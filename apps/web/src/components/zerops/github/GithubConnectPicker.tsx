@@ -41,7 +41,7 @@ import { Spinner } from "~/components/ui/spinner";
 import { StepNumber } from "~/components/ui/step-number";
 import { Toggle } from "~/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
-import { cn, randomUUID } from "~/lib/utils";
+import { cn } from "~/lib/utils";
 import { useFixMates } from "~/zerops/fixMates";
 import { useHqAddress } from "~/zerops/projectFlows";
 import { useAskMate } from "~/zerops/useAskMate";
@@ -209,16 +209,18 @@ export function GithubConnectPicker({
           ? {}
           : {
               connectViaApp: async (repository, app) => {
+                // Its id is the press's own (`press`): again after a lost answer, it asks.
+                const { requestId, sent } = send.viaApp(repo, repository, app.appId);
                 const held: HeldPress = {
                   kind: "connect",
-                  requestId: randomUUID(),
+                  requestId,
                   target: repository,
                   via: "app",
                   appName: app.name,
                 };
                 holdPress(orgId, project, repo, held);
                 try {
-                  await send.viaApp(repo, repository, app.appId, held.requestId!);
+                  await sent;
                   return null;
                 } catch (cause) {
                   // Never recorded: nothing follows it, so the picker says what stopped it.
@@ -228,22 +230,22 @@ export function GithubConnectPicker({
               },
               createViaApp: async (name, installation, app) => {
                 // Followed as a connect to the repository HQ creates: its record shows it there.
+                const { requestId, sent } = send.createViaApp(
+                  repo,
+                  installation.installationId,
+                  installation.account,
+                  name,
+                );
                 const held: HeldPress = {
                   kind: "connect",
-                  requestId: randomUUID(),
+                  requestId,
                   target: `${installation.account}/${name}`,
                   via: "app",
                   appName: app.name,
                 };
                 holdPress(orgId, project, repo, held);
                 try {
-                  await send.createViaApp(
-                    repo,
-                    installation.installationId,
-                    installation.account,
-                    name,
-                    held.requestId!,
-                  );
+                  await sent;
                   return null;
                 } catch (cause) {
                   dropPress(orgId, project, repo, held);

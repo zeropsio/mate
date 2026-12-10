@@ -24,7 +24,6 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/compone
 import { Popover, PopoverPopup } from "~/components/ui/popover";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
-import { randomUUID } from "~/lib/utils";
 import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
@@ -205,15 +204,17 @@ export function RepositoryUpkeepView({
     if (actions.sendDisconnect === undefined) return;
     setPanel(null);
     setAnswer(null);
+    // Its id is the press's own (`press`): pressed again after a lost answer, it asks about it.
+    const { requestId, sent } = actions.sendDisconnect(entry.name);
     const held: HeldPress = {
       kind: "disconnect",
-      requestId: randomUUID(),
+      requestId,
       target: null,
       via: null,
       appName: null,
     };
     holdPress(orgId, project, entry.name, held);
-    actions.sendDisconnect(entry.name, held.requestId!).catch((cause: unknown) => {
+    sent.catch((cause: unknown) => {
       dropPress(orgId, project, entry.name, held);
       setAnswer(
         stoppedWords(

@@ -293,7 +293,12 @@ function Upkeep({ kind }: { readonly kind: string }) {
       actions={
         reader
           ? {}
-          : { sendDisconnect: never, replaceToken: never, unfollow: never, deleteRepository: never }
+          : {
+              sendDisconnect: () => ({ requestId: "kit-press", sent: never() }),
+              replaceToken: never,
+              unfollow: never,
+              deleteRepository: never,
+            }
       }
       homeStorage={figure}
       storage={{
