@@ -44,17 +44,25 @@ export function compactAgoParts(
     : { value: `${Math.floor(age / unit.ms)}${unit.short}`, suffix: "ago" };
 }
 
-type AgoStyle = { style: "compact" } | { style: "sentence"; future?: "relative" };
+type AgoStyle =
+  | { style: "compact" }
+  | { style: "bare" }
+  | { style: "sentence"; future?: "relative" };
 
-/** Relative to the caller's clock. Dates of past events may be ahead because of clock skew. */
+/**
+ * Relative to the caller's clock. Dates of past events may be ahead because of clock skew.
+ * Bare is compact without its "ago", for a column of ages: "now", "4m", "3h", "2d".
+ */
 export function agoWords(
   at: string | null | undefined,
   now: number,
   options: AgoStyle,
 ): string | undefined {
-  if (options.style === "compact") {
+  if (options.style === "compact" || options.style === "bare") {
     const parts = compactAgoParts(at, now);
-    return parts?.suffix ? `${parts.value} ${parts.suffix}` : parts?.value;
+    if (parts === undefined) return undefined;
+    if (options.style === "bare") return parts.suffix === null ? "now" : parts.value;
+    return parts.suffix === null ? parts.value : `${parts.value} ${parts.suffix}`;
   }
 
   const age = ageAt(at, now);

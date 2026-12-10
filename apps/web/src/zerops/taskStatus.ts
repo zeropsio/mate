@@ -2,8 +2,7 @@
  * Where an automated Mate's task stands, in one vocabulary for every surface that says it — the
  * task conversation's session band, the project's Automation board, the menu row, Usage: the
  * same word for the same state, and the same dot beside it. Time means one thing too: how long
- * the task worked (`workedWords`, never the wall time since it came), and for one that ended,
- * when it ended (`endedWords`).
+ * the task worked (`workedWords`, never the wall time since it came).
  */
 import type { ReleaseStanding } from "@t3tools/client-runtime/data";
 import { knownWorkState, type WorkState } from "@t3tools/client-runtime/zerops";
@@ -90,16 +89,4 @@ export function workedWords(ms: number): string {
   if (minutes < 1) return "<1m";
   if (minutes < 60) return `${String(minutes)}m`;
   return `${String(Math.floor(minutes / 60))}h ${String(minutes % 60).padStart(2, "0")}m`;
-}
-
-/** When a task ended, as of `nowMs`: "just now", "4m ago", "3h ago", "2d ago"; null unknown. */
-export function endedWords(endedAt: string | null, nowMs: number): string | null {
-  const at = endedAt === null ? Number.NaN : Date.parse(endedAt);
-  if (!Number.isFinite(at)) return null;
-  const minutes = Math.max(0, Math.floor((nowMs - at) / 60_000));
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${String(minutes)}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${String(hours)}h ago`;
-  return `${String(Math.floor(hours / 24))}d ago`;
 }
