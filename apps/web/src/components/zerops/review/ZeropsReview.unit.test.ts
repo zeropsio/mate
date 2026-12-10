@@ -27,6 +27,7 @@ import {
   sheetFoldsOpen,
   stepAheadOfRead,
   stepPressWrite,
+  sheetFootPresses,
 } from "./ZeropsChangeReview.logic.ts";
 import { crewLandCommand, descriptionPicture, releaseChangeRows } from "./ZeropsReview.logic.ts";
 
@@ -733,5 +734,17 @@ it("RV46: A roll back lists every change of the release Production goes back to 
   expect(rows.map(({ change, title }) => [change, title])).toEqual([
     [{ number: 4 }, "Bigger loaves"],
     [{ number: 2 }, "Faster checkout"],
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | !(facts.asksMate && !facts.unmapped && press === "send-back") && → !(false && press === "send-back") &&
+it("RV49: A reader who can ask the Draft's Mate from its steps is offered no Send back under them, and every other reader HQ offers it to keeps it, as does a sheet that draws no steps; breaks: the Mate's owner reads Ask Lark to fix it and Send back side by side, two presses for one thing", () => {
+  const writes = ["accept", "send-back", "rebuild", "drop"].map((press) => ({ press }));
+  const foot = (asksMate: boolean, unmapped: boolean) =>
+    sheetFootPresses(writes, { asksMate, unmapped }).map(({ press }) => press);
+  expect([foot(true, false), foot(false, false), foot(true, true)]).toEqual([
+    ["rebuild"],
+    ["send-back", "rebuild"],
+    ["accept", "send-back", "rebuild"],
   ]);
 });

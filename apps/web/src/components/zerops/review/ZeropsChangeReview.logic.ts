@@ -681,6 +681,27 @@ export function stepPressWrite<Write extends { readonly press: string }>(
   );
 }
 
+/** What the block's person step holds, where the block draws the standing: the Accepts, Merge and Stop. */
+const PERSON_STEP_PRESSES = new Set(["accept", "accept-merge", "merge", "stop"]);
+
+/**
+ * The presses under the sheet's steps: HQ's offers no step holds (Drop stands in the menu), every
+ * offer where the block draws no steps for the standing (`unmapped`). Send back returns a Draft to a
+ * Mate its reviewer cannot ask; a reader who asks the Mate from its step (Ask ‹Mate› to change it, to
+ * fix it) is offered that one press for it.
+ */
+export function sheetFootPresses<Write extends { readonly press: string }>(
+  writes: ReadonlyArray<Write>,
+  facts: { readonly unmapped: boolean; readonly asksMate: boolean },
+): ReadonlyArray<Write> {
+  return writes.filter(
+    ({ press }) =>
+      press !== "drop" &&
+      !(facts.asksMate && !facts.unmapped && press === "send-back") &&
+      (facts.unmapped || !PERSON_STEP_PRESSES.has(press)),
+  );
+}
+
 /**
  * Whether the reader's step draws a press its sheet cannot run yet: HQ's Work already gives the
  * reader the step (Merge, after an Accept), while the sheet's read of the change was made before

@@ -106,6 +106,7 @@ import {
   reviewGithubRecovery,
   sheetFilesOpen,
   sheetFoldsOpen,
+  sheetFootPresses,
   stepAheadOfRead,
   stepPressWrite,
   versionTime,
@@ -1049,18 +1050,10 @@ export function ChangeReviewView({
   // "Not on the Preview yet", a clash, GitHub's lost connection), so under the steps stands only
   // why.
   const heading = steps.some((item) => item.key === "hold") ? undefined : copy.title;
-  // The block's person step holds the Accepts, Merge and Stop; under it stands nothing they do.
-  const extraPresses = writes.filter(
-    (action) =>
-      action.press !== "drop" &&
-      (unmapped ||
-        !(
-          action.press === "accept" ||
-          action.press === "accept-merge" ||
-          action.press === "merge" ||
-          action.press === "stop"
-        )),
-  );
+  const extraPresses = sheetFootPresses(writes, {
+    unmapped,
+    asksMate: props.onAskChange !== undefined,
+  });
   const nowFoot = (
     <>
       {moved ? (
