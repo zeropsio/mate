@@ -77,6 +77,7 @@ import { MateFace } from "../primitives";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
+import { Loading } from "../../ui/loading";
 import type { RowPress } from "./projectAutomation.logic";
 import type { TakeMenu } from "./takeMenu.logic";
 import {
@@ -1288,7 +1289,8 @@ export function BoardLanes({
   if (lanes.length === 0) {
     const empty = emptyBoard({ known, tasks: read.state, failure: changes?.failure });
     if (empty === "none") return <NoTasks />;
-    if (empty === "reading") return null;
+    // While its rows are read the Board stands as rows to come, never a blank page.
+    if (empty === "reading") return <Loading count={6} label="Reading the Board" shape="rows" />;
   }
   return (
     <div className={LANES_CLASS} data-zerops-surface="project-automation-board" ref={list}>

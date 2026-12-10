@@ -1,6 +1,6 @@
 /**
  * An application's Board on its own page, `/group/$groupId/board`: the project's pill standing on
- * the Board over it (`boardHead`), then the head, which, like the project page's, repeats neither
+ * the Board over it (`ProjectPagePill`), then the head, which, like the project page's, repeats neither
  * the way up nor the name the pill already gives: the pool where an automated Mate works it
  * (`PoolLine`) and Task sources and New task at its end. Task sources is a toggle in that place, a
  * segment that stands in the ink while pressed over its page (`?sub=sources`), where a second
@@ -25,14 +25,13 @@ import { useProjectFlows } from "~/zerops/projectFlows";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
-import { AppBarSeat, MateAppBarOffChat, ProjectAppBar } from "~/components/chat/appBar/MateAppBar";
+import { ProjectPagePill } from "../ProjectPagePill";
 
 import { Text } from "../../ui/text";
 import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 import { StatusPage } from "../../ui/status-page";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { githubConnectLocation } from "../gitMirror.logic";
-import { useCurrentMate } from "../useCurrentMate";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { NewBoardTask } from "./NewBoardTask";
@@ -43,7 +42,6 @@ import { useWorkSheetWide, WorkSheetCard, type ReviewWide } from "../review/Work
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
 import { boardRows, TaskWorkSheet, type BoardChangeRef, type ChangeSheet } from "./TaskSheet";
 import { boardRead, taskSheetChange } from "./taskBoard.logic";
-import { boardHead } from "./boardHead.logic";
 import { useAppChanges } from "./useAppChanges";
 import { useProjectName } from "~/zerops/projectDoor";
 
@@ -72,7 +70,6 @@ export function BoardPage({
 }) {
   const toggle = sourcesToggle(sources);
   const name = useProjectName(groupId);
-  const head = boardHead(useCurrentMate(groupId, undefined));
   const appIds = useMemo(() => [groupId], [groupId]);
   const { flows, groupsRead } = useProjectFlows(appIds);
   const flow = flows.get(groupId);
@@ -138,20 +135,7 @@ export function BoardPage({
       openReview({ kind: "change", groupId, repository, number }, { from }),
     onReconnectGithub: (repo) => void navigate(githubConnectLocation(groupId, repo)),
   };
-  const pill = (
-    <AppBarSeat>
-      {head.bar.kind === "mate" ? (
-        <MateAppBarOffChat
-          key={head.bar.mate.environmentId}
-          environmentId={head.bar.mate.environmentId}
-          here={head.bar.here}
-          mate={head.bar.mate.mate}
-        />
-      ) : (
-        <ProjectAppBar groupId={groupId} here={head.bar.here} projectName={name ?? null} />
-      )}
-    </AppBarSeat>
-  );
+  const pill = <ProjectPagePill groupId={groupId} page="board" projectName={name} />;
   // HQ refuses this project to the reader: the page says so, and draws no Board under it.
   if (detail.failure?.kind === "denied")
     return (
