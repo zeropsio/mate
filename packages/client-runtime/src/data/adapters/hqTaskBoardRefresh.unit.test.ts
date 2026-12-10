@@ -1,5 +1,6 @@
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
+import { hqFiled } from "../../zerops/__fixtures__/hqTaskFiled.ts";
 import type { PublicRead } from "../model.ts";
 import { namedTasksAsk } from "./hqTaskBoardRefresh.ts";
 
@@ -20,6 +21,7 @@ const task = (id: string): HqAppTask => ({
   change: null,
   pullRequest: null,
   link: null,
+  ...hqFiled(id, `v-task-${id}`, "done"),
 });
 /** The application's tasks' read, as HQ answered it. */
 const read = (...ids: ReadonlyArray<string>): PublicRead<ReadonlyArray<HqAppTask>> => ({

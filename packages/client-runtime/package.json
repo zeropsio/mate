@@ -760,6 +760,10 @@
       "types": "./src/zerops/__fixtures__/acceptingPreviewBuild.ts",
       "default": "./src/zerops/__fixtures__/acceptingPreviewBuild.ts"
     },
+    "./zerops/__fixtures__/hqTaskFiled": {
+      "types": "./src/zerops/__fixtures__/hqTaskFiled.ts",
+      "default": "./src/zerops/__fixtures__/hqTaskFiled.ts"
+    },
     "./zerops/__fixtures__/changeNotices": {
       "types": "./src/zerops/__fixtures__/changeNotices.ts",
       "default": "./src/zerops/__fixtures__/changeNotices.ts"

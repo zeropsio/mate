@@ -2,6 +2,7 @@ import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 import { makeHqApi } from "../../zerops/hq/client.ts";
+import { hqFiled } from "../../zerops/__fixtures__/hqTaskFiled.ts";
 import {
   hqAppsScope,
   placementsScope,
@@ -40,6 +41,7 @@ const task = (id: string, state: HqAppTask["state"], number: number): HqAppTask 
   change: { repo: "v4", number },
   pullRequest: null,
   link: null,
+  ...hqFiled(id, `v-task-${id}`, state, { repo: "v4", number }),
 });
 
 /** Resolves once the store says `holds`. */

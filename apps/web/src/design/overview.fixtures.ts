@@ -1,3 +1,4 @@
+import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { ComponentProps } from "react";
 
@@ -91,6 +92,7 @@ function task(
     change: null,
     pullRequest: null,
     link: null,
+    ...hqFiled(id, title, facts.state ?? "queued", facts.change ?? null, facts.work),
     ...facts,
   };
 }

@@ -8,6 +8,7 @@
  * Fixtures only. Nothing here ships — `design-usage-tasks.html` is not `index.html`, and no route
  * imports this module.
  */
+import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -42,6 +43,7 @@ const task = (at: number, mate: "tea-raya" | "tea-nova"): HqAppTask => {
     change: null,
     pullRequest: null,
     link: null,
+    ...hqFiled(`task-${String(at)}`, "", at % 4 === 0 ? "done" : "merged"),
   };
 };
 // HQ's list: the application's 20 newest ended tasks, Raya's three among them.

@@ -984,6 +984,9 @@ it("SH18: A person can still release, finish or stop a task they took when every
     change: null,
     pullRequest: null,
     link: null,
+    // HQ files a closed task whose Work nothing moved as ended, in the stopped lane.
+    work: { key: "t:t-1", title: "Cache the menu", state: "ended", stands: null },
+    lane: "stopped",
     ...patch,
   });
   const ben = boardMember("ben", "BASIC_USER");
@@ -1051,6 +1054,9 @@ const boardRecord = (patch: Partial<HqAppTask>): HqAppTask => ({
   change: null,
   pullRequest: null,
   link: null,
+  // HQ files a queued task as not started, in its first lane.
+  work: { key: "t:t-2", title: "Offer gift wrapping", state: "notStarted", stands: null },
+  lane: "notStarted",
   ...patch,
 });
 

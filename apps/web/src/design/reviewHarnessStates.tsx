@@ -36,6 +36,7 @@ import { changeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import { type HqJob, mergeLimitWords, NOBODY_RELEASES } from "@t3tools/client-runtime/zerops/hq";
 import type { CrewTask } from "@t3tools/contracts";
+import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { ReleaseStep } from "@t3tools/shared/hqRelease";
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -3192,6 +3193,7 @@ function sheetTask(
     link: null,
     source: { kind: "board", putBy: "u-rhea", title: patch.title },
     taker: null,
+    ...hqFiled(patch.id, patch.title, patch.state, patch.change ?? null, patch.work),
     ...patch,
   };
 }

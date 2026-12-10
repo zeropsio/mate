@@ -1,4 +1,5 @@
 import { changeWorkKey } from "@t3tools/client-runtime/data";
+import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
 import { applicationLadder, flowChange } from "@t3tools/client-runtime/zerops";
 import {
   DROPPED_WORD,
@@ -358,6 +359,7 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
     url: null,
     // HQ sets this state for a task whose linked change is open (`with=review`).
     state: "review",
+    ...hqFiled("layout-task", "Layout", "review", { repo: "web", number: 24 }),
     mate: null,
     requestedBy: null,
     createdAt: "2026-01-15T08:00:00.000Z",
@@ -379,17 +381,19 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
   });
   const board = boardOf(
     [
-      { ...task, work: checked("c:24") },
+      { ...task, work: checked("c:24"), lane: "checked" },
       {
         ...task,
         id: "other-change",
         change: { repo: "docs", number: 26 },
         work: checked("c:26"),
+        lane: "checked",
       },
       {
         ...task,
         id: "question",
         state: "waiting",
+        ...hqFiled("question", "Layout", "waiting"),
         change: null,
         pullRequest: null,
         detail: "Which colour should we use?",
@@ -449,6 +453,7 @@ it("MN337: Drafts lead the progress lane and accepted changes lead the review la
     state: "working",
     endedAt: null,
     change: null,
+    ...hqFiled(boardStageEvidence.stageTask.id, boardStageEvidence.stageTask.title, "working"),
   } as const;
   const board = boardOf([task], 0, {});
   const { lanes } = boardLanes(
@@ -571,6 +576,7 @@ it("MN574: A change dropped from chat stands in Stopped by when it was dropped, 
     reader: { userId: "dana", person: () => undefined, clock: (at) => at },
   });
   const ended = (id: string, state: HqAppTask["state"], endedAt: string): HqAppTask => ({
+    ...hqFiled(id, id, state),
     id,
     title: id,
     label: "Board",
@@ -662,6 +668,7 @@ it("MN551: A live task whose change the Board does not list goes with the versio
       state: "live",
       stands: { stage: true, release: null, reason: null, liveIn: "v0.4.2", since },
     },
+    lane: "live",
   });
   const tasks = [live("70", 70, "v0.4.2"), live("69", 69, "v0.4.1"), live("68", 68, null)];
   const board = {
@@ -739,9 +746,20 @@ it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on
       state,
       endedAt: mergedAt,
       change: number === undefined ? null : { repo: "web", number },
+      ...hqFiled(
+        id,
+        boardStageEvidence.stageTask.title,
+        state,
+        number === undefined ? null : { repo: "web", number },
+      ),
     }) as const;
   const tasks = [
-    { ...ended("working", "done"), state: "working", endedAt: null } as const,
+    {
+      ...ended("working", "done"),
+      state: "working",
+      endedAt: null,
+      ...hqFiled("working", boardStageEvidence.stageTask.title, "working"),
+    } as const,
     ...["a", "b", "c", "d", "e", "f", "g"].map((id) => ended(id, "done")),
   ];
   const known = { state: "known", board: boardOf(tasks, Date.parse(mergedAt), {}) } as const;
@@ -792,6 +810,7 @@ it("MN+1: How the Board stands, over each state of its tasks' read, its changes'
         state: "done",
         endedAt: mergedAt,
         change: null,
+        ...hqFiled(id, boardStageEvidence.stageTask.title, "done"),
       }) as const,
   );
   const reads: Record<string, BoardView["read"]> = {
@@ -851,6 +870,7 @@ it("MN472: A task's line has a Live stop only where HQ says its work can reach P
     label: "the Board",
     url: null,
     state: "working",
+    ...hqFiled("w", "Show delivery dates", "working"),
     mate: { projectId: "p-sol", name: "Sol" },
     requestedBy: null,
     createdAt: "2026-11-20T12:00:00Z",
