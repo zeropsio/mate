@@ -7,8 +7,6 @@ import type { repositoryStorage } from "@t3tools/client-runtime/zerops/gitBrowse
 import type { StatusTone } from "~/components/ui/status-mark";
 import { STORAGE_TONE } from "~/components/zerops/gitBrowser/GitRepositoryStorage";
 
-import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
-
 import type { RepositoryQuery } from "../settingsNext.logic";
 
 type CodeRepositories<Repo> =
