@@ -427,6 +427,16 @@ export const HqCurrentWork = Schema.Struct({
 });
 export type HqCurrentWork = typeof HqCurrentWork.Type;
 
+/**
+ * A Mate's open Work by stop (`project:<id>.mate.open`): the Work keys it has In progress
+ * (`making`) and In review (`checked`), a task it has not started left out, each sorted by key.
+ */
+export const HqMateOpenWork = Schema.Struct({
+  making: Schema.Array(Schema.String),
+  checked: Schema.Array(Schema.String),
+});
+export type HqMateOpenWork = typeof HqMateOpenWork.Type;
+
 export const HqNavigationMate = Schema.Struct({
   face: Schema.String,
   madeBy: Schema.NullOr(Schema.String),
@@ -445,6 +455,8 @@ export const HqNavigationMate = Schema.Struct({
   runs: Schema.optionalKey(Schema.Struct({ at: Schema.String, runs: Schema.Array(HqRun) })),
   /** Current Work is absent until HQ answers and null when it selects none. */
   work: Schema.optionalKey(Schema.NullOr(HqCurrentWork)),
+  /** Its open Work by stop; absent until HQ answers, as `work` is. */
+  open: Schema.optionalKey(HqMateOpenWork),
   inventoryWork: Schema.optionalKey(HqMateWork),
   /**
    * Zerops refused the Mate's key and HQ has admitted none since: it cannot connect until somebody

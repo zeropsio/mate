@@ -1,4 +1,4 @@
-next: ZV597
+next: ZV598
 
 - ZV414 — Build steps use the release dialog labels, a failed one with its reason, said beside the step that names its part
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -374,5 +374,5 @@ next: ZV597
 - ZV592 — Live's heading says which version Production runs and since which day, and nothing where no release says it runs; breaks: the Live lane names a newer release Production never ran, or a version where Mate can't tell what runs
 - ZV593 — A merged change offers the first open Stage address only while its work stands on Stage; breaks: Try it on Stage opens a Stage that does not run the change yet
 - ZV594 — A repository's usual Preview check is the middle of its latest five passed builds, each from its start to its last part's health probe, and none before one passed; breaks: a slow app's bar runs full in a minute, or one ancient build sets the pace forever
-- ZV595 — A Mate's menu row marks its selected Work only In progress or In review, the stops its app bar counts; breaks: the row wears a green merged glyph and #16 for a change that is long in main
 - ZV596 — A preview of a Mate that wakes previews stands by its run: asleep or waking it stays listed and not open, and running it opens while the platform still reads its service stopped; a stopped preview of a Mate that cannot wake is not listed; breaks: a person cannot open an asleep preview to wake it, opens one before it runs, or is offered a wake its Mate never relays
+- ZV597 — A Mate's menu row draws its In progress and In review stops as its app bar does, each with how many of its works HQ holds there and marked where one asks the reader, and no stop where it holds none; breaks: the row names one change's #16 while its Mate has three Drafts in review, one waiting on the reader

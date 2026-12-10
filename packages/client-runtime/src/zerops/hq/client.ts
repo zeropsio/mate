@@ -94,6 +94,7 @@ import {
   HqWriteCommit,
   type HqCurrentWork,
   type HqHiddenEnvironment,
+  type HqMateOpenWork,
   type HqNavigationApp,
   type HqNavigationIntake,
   type HqNavigationMateTask,
@@ -206,6 +207,8 @@ export interface HqMateRecord {
  */
 export interface HqMate extends Partial<HqMateRecord> {
   readonly work?: HqCurrentWork | null | undefined;
+  /** Its open Work's keys In progress and In review; absent until HQ answers. */
+  readonly open?: HqMateOpenWork | undefined;
   /** What runs for its application, its latest runs report; absent before its first. */
   readonly runs?: { readonly at: string; readonly runs: ReadonlyArray<HqRun> } | undefined;
   readonly birthId?: string | null;

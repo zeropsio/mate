@@ -96,8 +96,9 @@ import { type SharedBirthRow } from "./SidebarComingEnds";
 import type { SidebarMateActions } from "./mateActions/useSidebarMateActions";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
-import { stopInk, StopGlyph } from "../ui/stops";
-import { WORK_PHASE_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { StopGlyph } from "../ui/stops";
+import { Badge } from "../ui/badge";
+import { WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateAutomatedMark } from "./MateAutomatedMark";
@@ -2729,8 +2730,7 @@ function MateRowView<T extends RosterCandidate>({
     change,
   });
   const { automated } = useMateRow(candidate.project.id);
-  const workStop = change?.rowStop ?? null;
-  const workTone = change?.tone === "failed" ? "failed" : "own";
+  const stops = change?.stops ?? [];
   const warmIntent = useWarmIntent(activity?.threadKey);
   const mayOpen = !deleting && !outsideHq && !noAccess;
   const marks = rowMarks({
@@ -2750,13 +2750,13 @@ function MateRowView<T extends RosterCandidate>({
   const titleEnd = controls === 0 ? TITLE_END.none : TITLE_END.controls;
   const unread = activity?.unread === true;
   const dotStanding = second.dotStanding;
-  // Its line never says its Work (`mateLineOf`): a broken Work paints its phase glyph and #N in the
-  // failed ink and stands a dot before the time.
+  // Its line never says its Work (`mateLineOf`): a broken Work paints its stop's glyph in the failed
+  // ink and stands a dot before the time.
   const standingDot = dotStanding === undefined ? undefined : mateDot(dotStanding, unread);
   const dot = dotStanding === undefined ? conversationDot : standingDot;
-  // That HQ asks the reader for its Work's next step is the mark on its phase glyph (`WaitsOnYou`),
-  // never a dot of its own before the time; a Work with no stop to draw keeps the dot.
-  const workWaits = change?.asks === true && workStop !== null;
+  // That HQ asks the reader for a work's next step is the mark on its stop's glyph (`WaitsOnYou`),
+  // never a dot of its own before the time; an ask at no stop drawn keeps the dot.
+  const workWaits = stops.some((stop) => stop.waits);
   const dotLabel = mateRowDotLabel({
     dot,
     standing: dotStanding,
@@ -2955,19 +2955,22 @@ function MateRowView<T extends RosterCandidate>({
               <ProjectNameMarks />
             )}
             {automated ? <MateAutomatedMark /> : null}
-            {workStop === null ? null : (
-              <span className="flex shrink-0 items-center gap-1 [--mark-ground:var(--menu-ground)]">
-                <StopGlyph
-                  label={WORK_PHASE_WORDS[workStop]}
-                  stop={workStop}
-                  tone={workTone}
-                  waits={workWaits}
-                />
-                {change?.number === undefined ? null : (
-                  <span className={cn("text-caption tabular-nums", stopInk(workStop, workTone))}>
-                    {WORK_CARD_WORDS.number(change.number)}
+            {/* Its two stops as its app bar draws them folded: each glyph with its count. */}
+            {stops.length === 0 ? null : (
+              <span className="flex shrink-0 items-center gap-2 [--mark-ground:var(--menu-ground)]">
+                {stops.map(({ stop, count, waits, failed }) => (
+                  <span className="flex items-center gap-1" key={stop}>
+                    <StopGlyph
+                      label={`${WORK_PHASE_WORDS[stop]} ${String(count)}`}
+                      stop={stop}
+                      tone={failed ? "failed" : "own"}
+                      waits={waits}
+                    />
+                    <Badge aria-hidden="true" count tone="neutral">
+                      {count}
+                    </Badge>
                   </span>
-                )}
+                ))}
               </span>
             )}
             {crewFacts === undefined ? null : <SidebarCrewMinis facts={crewFacts} />}

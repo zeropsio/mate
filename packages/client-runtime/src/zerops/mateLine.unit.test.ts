@@ -214,30 +214,41 @@ it("ZV321: Accepting, merging and waiting give blue for an unseen reply and othe
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | rowStop: stop === WORK_PHASE.making || stop === WORK_PHASE.checked ? stop : null, → rowStop: stop,
-it("ZV595: A Mate's menu row marks its selected Work only In progress or In review, the stops its app bar counts; breaks: the row wears a green merged glyph and #16 for a change that is long in main", () => {
-  const rowStopOf = (state: string) =>
+// witness: packages/client-runtime/src/zerops/mateLine.ts | waits: keys.some((key) => asks?.[key] !== undefined), → waits: false,
+it("ZV597: A Mate's menu row draws its In progress and In review stops as its app bar does, each with how many of its works HQ holds there and marked where one asks the reader, and no stop where it holds none; breaks: the row names one change's #16 while its Mate has three Drafts in review, one waiting on the reader", () => {
+  const stopsOf = (
+    open:
+      | { readonly making: ReadonlyArray<string>; readonly checked: ReadonlyArray<string> }
+      | undefined,
+    asks: Readonly<Record<string, { readonly kind: "review"; readonly since: string }>>,
+  ) =>
     currentWorkLine(
       {
         work: {
           key: "c:shop:7",
-          state,
+          state: "checked",
           standing: { draft: null, change: null },
           title: workTitle,
           liveTag: null,
           busy: [],
           failed: [],
         },
+        ...(open === undefined ? {} : { open }),
       },
       [],
-      {},
-    )?.rowStop;
-  expect(["notStarted", "making", "checked", "merged", "live", "ended"].map(rowStopOf)).toEqual([
-    null,
-    1,
-    2,
-    null,
-    null,
-    null,
+      asks,
+    )?.stops;
+  const asked = { "c:shop:7": { kind: "review", since: "2026-12-10T08:00:00Z" } } as const;
+  expect([
+    stopsOf({ making: ["c:shop:3", "t:a", "t:b"], checked: ["c:shop:7", "c:shop:8"] }, asked),
+    stopsOf({ making: [], checked: ["c:shop:8"] }, {}),
+    stopsOf(undefined, asked),
+  ]).toEqual([
+    [
+      { stop: 1, count: 3, waits: false, failed: false },
+      { stop: 2, count: 2, waits: true, failed: false },
+    ],
+    [{ stop: 2, count: 1, waits: false, failed: false }],
+    [],
   ]);
 });

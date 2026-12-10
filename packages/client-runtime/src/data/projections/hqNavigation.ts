@@ -161,7 +161,7 @@ function listed<F extends "hqApp" | "placement">(
 
 /** A Mate's record as the old surfaces read it: what HQ leaves unsaid is absent. */
 function mateOf(mate: NonNullable<PlacementValue["mate"]>): HqMate {
-  const { work } = mate;
+  const { work, open } = mate;
   return {
     ...(mate.face === undefined ? {} : { face: mate.face }),
     madeBy: mate.madeBy,
@@ -172,6 +172,7 @@ function mateOf(mate: NonNullable<PlacementValue["mate"]>): HqMate {
     ...(mate.runs === undefined ? {} : { runs: mate.runs }),
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(work === undefined ? {} : { work }),
+    ...(open === undefined ? {} : { open }),
   };
 }
 
