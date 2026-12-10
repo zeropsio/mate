@@ -352,8 +352,12 @@ function ExtraLoginRow({
   const status = actions?.loginStatus?.(login.id);
   const disabled = actions?.available !== true || status?.pending === true;
   const other = login.signedInBy !== undefined && login.signedInBy !== viewer;
-  // A subscription with its credential on disk holds a login: it signs out whatever its check says.
-  const holds = login.kind === "subscription" && login.state !== "not-authorized";
+  // A subscription with its credential in this container holds a login, whatever its check says;
+  // reconnect names a login the project had that this container lacks (ZeropsTurnAdmission).
+  const holds =
+    login.kind === "subscription" &&
+    login.state !== "not-authorized" &&
+    login.state !== "reconnect";
   const offers: ReadonlyArray<{ readonly label: string; readonly press: () => void }> = actions
     ? [
         ...(standing.action === "continue"

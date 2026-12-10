@@ -83,6 +83,9 @@ it("MN566: An agent's login held on the Mate offers its signer, or anyone where 
   expect(
     agentRowView({ ...own, authorizedBy: { subject: agentColleague } }, options).signOut,
   ).toBeUndefined();
+  expect(
+    agentRowView({ ...own, credPresent: false, state: "reconnect" }, options).signOut,
+  ).toBeUndefined();
   const failedAttempt = {
     ...own,
     providerAuth: "unauthenticated",

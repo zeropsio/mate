@@ -116,7 +116,7 @@ export function agentRowView(agent: ZeropsAgentAuth, options: AgentRowOptions): 
     ownership !== "someone-else" &&
     (signer === undefined || signer.subject === viewer) &&
     !agent.flagToken &&
-    (agent.credPresent || agent.flagOAuth)
+    agent.credPresent
       ? ({ signOut: true } as const)
       : {};
   if (standing.action === "review")
