@@ -1421,7 +1421,8 @@ export type CloseChangeReceipt = typeof CloseChangeReceipt.Type;
 
 /**
  * Why HQ does not merge: the head moved since it was shown; the change conflicts with `main`, would
- * change nothing, is on `main` already, shares no history with it, has nothing pushed; `main` moved
+ * change nothing, is on `main` already, shares no history with it, has nothing pushed; Git could not
+ * check it (`unknown`: nothing to judge, or too large to check); `main` moved
  * past its latest check, or kept moving while it landed; or the change is merged or closed. A change
  * mirrored to a pull request merges on GitHub:
  * GitHub's rules (branch protection, required checks) held it back, GitHub refused it otherwise, or
@@ -1435,6 +1436,7 @@ export const MERGE_REFUSALS = [
   "already_merged",
   "unrelated",
   "no_change",
+  "unknown",
   "main_moved",
   "change_not_open",
   "github_blocked",

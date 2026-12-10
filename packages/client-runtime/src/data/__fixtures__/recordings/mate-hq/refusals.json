@@ -11,7 +11,7 @@
       "value.open names each place whose code or reason is not a constant (a formatted message, a stored row, a box's message): its words are made at run time.",
       "internal/door's test of this file fails when the code refuses with a pair or an open place the file does not hold, or the file holds one the code no longer makes."
     ],
-    "recordedAt": "2026-12-10T22:21:01Z"
+    "recordedAt": "2026-12-10T22:38:23Z"
   },
   "value": {
     "refusals": {
@@ -142,6 +142,10 @@
         "holds_other_work",
         "identity_invalid",
         "in-flight",
+        "in_use:deploy",
+        "in_use:git_environment",
+        "in_use:open_change",
+        "in_use:remote",
         "kind_class_change",
         "main_moved",
         "mate_cannot_preview",
@@ -281,6 +285,7 @@
         "too_many_messages",
         "too_many_open",
         "too_many_templates",
+        "unknown",
         "unknown_service",
         "unknown_verb",
         "unrelated",
@@ -347,6 +352,10 @@
         "held_work_dropped",
         "holds_other_work",
         "in-flight",
+        "in_use:deploy",
+        "in_use:git_environment",
+        "in_use:open_change",
+        "in_use:remote",
         "kind_class_change",
         "main_moved",
         "mate_not_in_app",
@@ -402,15 +411,18 @@
         "slot_taken",
         "task_not_taken_or_assigned",
         "too_large",
+        "unknown",
         "unknown_verb",
         "unregistered_chief_proposal",
         "unrelated"
       ],
       "git_credential_refused": [
         "app_not_installed",
+        "bad_access",
         "needs_owner_seal",
         "no_access",
-        "not_mounted"
+        "not_mounted",
+        "read_only_remote"
       ],
       "git_probe_refused": [
         "archived",
@@ -721,14 +733,6 @@
         ""
       ]
     },
-    "open": [
-      "internal/changes/presses.go: code is set by no code",
-      "internal/changes/presses.go: reason is set by no code",
-      "internal/changes/rows.go: SummaryMergeability is set by no code",
-      "internal/gitdelivery/remotes/refusals.go: refusal is set by no code",
-      "internal/github/pulls.Service.Merge.func: s.Production.Refusal()",
-      "internal/structure/delete.go: holder is set by no code",
-      "internal/structure/repos.go: holder is set by no code"
-    ]
+    "open": []
   }
 }

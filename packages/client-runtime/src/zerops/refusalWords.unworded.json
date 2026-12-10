@@ -172,7 +172,13 @@
     "unknown_verb",
     "unregistered_chief_proposal"
   ],
-  "git_credential_refused": ["app_not_installed", "no_access", "not_mounted"],
+  "git_credential_refused": [
+    "app_not_installed",
+    "bad_access",
+    "no_access",
+    "not_mounted",
+    "read_only_remote"
+  ],
   "git_probe_refused": [
     "archived",
     "classic_scope",
