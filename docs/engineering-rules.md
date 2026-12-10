@@ -144,6 +144,9 @@ interfaces and [the smallest thing that is correct](#3-the-change-itself) are th
   shape; maintainers bring the data over by hand when the change goes live, stopping the service
   if they must. A seam between independently released parts keeps exactly the version rules its
   owning spec states, and no others.
+- **Short, clear code in modules.** Code is split into modules with defined interfaces, so parallel
+  changes do not collide; a very long file is split along its responsibilities. A shape the near future
+  needs (storage, a private API) is left room for in the design, not built before it is needed.
 - **Atomic commits.** Each compiles, runs and makes sense on its own. English, a conventional
   plain-language title, reasons and reversals in the body, no `Co-Authored-By` trailer.
 

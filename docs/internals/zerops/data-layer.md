@@ -273,7 +273,9 @@ says what follows: a Mate's close code never signs anyone out.
    joined from two answers is a new answer at the owner.
 5. Two values are two facts only when their door's doc lines name the different question each
    answers; otherwise the second is deleted, not aligned.
-6. An owner that starts answering takes the old derivations and the raw reads out of every
+6. Mate lists and the overview read HQ's metadata only; git is fetched only to browse code, merge or
+   release, because a git read on every open is what makes opening a Mate slow.
+7. An owner that starts answering takes the old derivations and the raw reads out of every
    surface's reach in the same whole (expand, move, cut); a wire member leaves when its last reader
    has moved; the whole is not done until the cut has landed.
 

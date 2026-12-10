@@ -33,6 +33,8 @@ this page adds only what a design needs on top. User-facing words are the
   everything in it. A read-only colleague cannot start a run. A person without a Production token
   is not offered a release. V: **Person standing**.
 - When a person leaves, their work stays as it is.
+- Team communication is a light note on a conversation, for the person running its agent; Mate
+  does not duplicate what a team already does in its other tools.
 
 ## 3. What a project holds
 
@@ -105,6 +107,16 @@ Pending the maintainer's answer, the recommended split of addresses:
 - Help sits behind a press, in a tooltip, or is built in. It never tracks what a user has already
   done.
 - No permanently lit icon.
+- The Mate is named in the third person. Its personality shows through its own body's animation,
+  made to impress, never through props or icons.
+- People are shown on every surface that shows work, or on none.
+- The pill's controls never move when the view changes; a control that does nothing in a view
+  stays in place, greyed out.
+- Notices sit in one place, by the composer, stacked and expandable. One event shows as one
+  coherent thing, and an HQ outage shows as one calm notice, never as a flicker of many.
+- The UI is instant and live: the menu changes the moment its data does and never re-renders
+  without new data; a Mate opens nearly at once ([data layer](data-layer.md#where-a-fact-lives), 6).
+- A table fits the viewport, sorts by its columns and pages; the operator's pages share one width.
 - People are told reliably when their Mate must update.
 - Design for mobile first, with realistic data from the kit, and deliver one right variant, not
   A/B.
@@ -112,6 +124,18 @@ Pending the maintainer's answer, the recommended split of addresses:
   first.
 - An accepted design holds only as what it landed in the kit and on this page; its canvas is not
   read afterwards.
+
+Targets, not built yet (a design for the surface builds toward them):
+
+- A task is made only in the chat's composer: it switches to Task, then to auto (Mate puts it on
+  the Board and analyses it) or manual (exactly as written), with the difference explained, and
+  optionally who takes it.
+- The agent's browser shows inside its chat card: its live movement, then the final screenshot,
+  with its steps condensed and no separate panel.
+- The wait for a Mate's birth is a 60–90 s film from the person's view: they type, Mate builds,
+  Draft, Preview, Production (Stage skipped). Few elements, no made-up app output, and each
+  sentence true at its moment.
+- The move to Production guides the person, at least through setting a domain.
 
 ## 7. Words
 
