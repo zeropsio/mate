@@ -1416,6 +1416,14 @@ export function engineThreadOf(
   const agent = header.agent;
   const crew = engineCrewOrigin(key.conversationId, agent);
   const updatedAt = iso(Math.max(items.at(-1)?.at ?? 0, latest?.endedAt ?? latest?.queuedAt ?? 0));
+  // The session moves with the Mate's side alone: the person's own message recorded is no sign the
+  // engine took their send up — its run is (`hasServerAcknowledgedLocalDispatch`).
+  const sessionAt = iso(
+    Math.max(
+      items.findLast((item) => item.kind !== "person")?.at ?? 0,
+      latest?.endedAt ?? latest?.queuedAt ?? 0,
+    ),
+  );
   const session: OrchestrationSession = {
     threadId: key.conversationId as OrchestrationSession["threadId"],
     status: turn.status,
@@ -1434,7 +1442,7 @@ export function engineThreadOf(
             latest?.end?.kind === "crashed"
           ? (latest.end.reason as OrchestrationSession["lastError"])
           : null,
-    updatedAt,
+    updatedAt: sessionAt,
   };
   return {
     id: key.conversationId as OrchestrationThread["id"],
