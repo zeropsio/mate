@@ -1,7 +1,10 @@
 import { assert, expect, it } from "@effect/vitest";
 import { ExecError } from "@t3tools/contracts";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -12,6 +15,7 @@ import * as ProcessRunner from "../processRunner.ts";
 import { runExecCommand } from "../zerops/ExecService.ts";
 import { resolveZeropsEnvironment } from "../zerops/ZeropsEnvironment.ts";
 import { makeChildHomeSpawner } from "./childHome.ts";
+import * as ExternalLauncher from "./externalLauncher.ts";
 
 const PROCESS_HOME = "/home/developer";
 const MATE_HOME = "/tmp/scenario-mate/home";
@@ -262,4 +266,41 @@ it.effect(
         assert.strictEqual(outcome.failure.reason, "spawn_failed");
       }
     }),
+);
+
+// witness: apps/server/src/process/externalLauncher.ts |     return isZeropsEnvironment(yield* ServerConfig) → return !isZeropsEnvironment(yield* ServerConfig)
+it.effect(
+  "CH9: On a Zerops container the server offers no editors of its host, even one on its PATH, while elsewhere it offers what its PATH holds",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const bin = yield* fs.makeTempDirectoryScoped();
+        yield* fs.writeFileString(`${bin}/code`, "#!/bin/sh\n");
+        yield* fs.chmod(`${bin}/code`, 0o755);
+        const editorsOn = (zerops: boolean) =>
+          Effect.gen(function* () {
+            const launcher = yield* ExternalLauncher.ExternalLauncher;
+            return yield* launcher.resolveAvailableEditors();
+          }).pipe(
+            Effect.provide(
+              ExternalLauncher.layer.pipe(
+                Layer.provideMerge(
+                  Layer.mergeAll(
+                    Layer.succeed(
+                      ServerConfig.ServerConfig,
+                      (zerops
+                        ? zeropsConfig
+                        : { cwd: "/srv/workspace", zerops: undefined }) as never,
+                    ),
+                    ConfigProvider.layer(ConfigProvider.fromEnv({ env: { PATH: bin } })),
+                  ),
+                ),
+              ),
+            ),
+          );
+        assert.deepStrictEqual(yield* editorsOn(true), []);
+        assert.include(yield* editorsOn(false), "vscode");
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
 );

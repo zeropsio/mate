@@ -39,6 +39,9 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import { ServerConfig } from "../config.ts";
+import { isZeropsEnvironment } from "../zerops/ZeropsEnvironment.ts";
+
 // ==============================
 // Definitions
 // ==============================
@@ -801,4 +804,22 @@ export const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(ExternalLauncher, make);
+/**
+ * On a Zerops container no client runs on the host: the web reaches it from another machine and
+ * offers that machine's editors, never the server's. So its launcher offers no editors and reads
+ * nothing of the host's PATH for them; the scan cost a new Mate's first connect up to 0.6 s.
+ */
+export const layer = Layer.effect(
+  ExternalLauncher,
+  Effect.gen(function* () {
+    const launcher = yield* make;
+    return isZeropsEnvironment(yield* ServerConfig)
+      ? ExternalLauncher.of({
+          ...launcher,
+          resolveAvailableEditors: () => Effect.succeed([]),
+          resolveFileManagerRevealKind: () => Effect.succeed(undefined),
+          rediscoverEditors: () => Effect.void,
+        })
+      : launcher;
+  }),
+);
