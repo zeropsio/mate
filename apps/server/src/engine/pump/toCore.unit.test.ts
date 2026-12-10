@@ -77,3 +77,36 @@ it("PU9: An MCP tool call's record carries no words from its driver's title, whi
     ),
   ).toMatchObject([{ kind: "item-opened", body: { kind: "call", words: "Review the change" } }]);
 });
+
+// witness: apps/server/src/engine/pump/toCore.ts | const woken = endedBetween.splice(0); → const woken: string[] = [];
+it("PU+1: A turn the agent opens itself names the agent's own work that ended since the last turn closed, in the order it ended, once; work that ended while a turn ran, a helper's own work, and what a turn the engine sent took in are never named; breaks: a woken run cannot say what woke it, or names a task the run before it took in", () => {
+  const session = SessionId.make("s1");
+  const core = makeToCore({ selfTurns: true });
+  let seq = 0;
+  const step = (signal: object) => core.step({ session, seq: ++seq, ...signal } as never, 0);
+  const work = (key: string, status: "running" | "completed", extra: object = {}) =>
+    step({ type: "work.upsert", work: key, origin: "t1", kind: "shell", status, ...extra });
+  const open = (turn: string, origin: "engine" | "self") =>
+    step({ type: "turn.opened", turn, origin }).signals.find(
+      (each) => each.kind === "turn-started",
+    );
+  const close = (turn: string) =>
+    step({ type: "turn.ended", turn, outcome: { kind: "completed" }, source: "agent" });
+
+  open("t1", "engine");
+  for (const key of ["tests", "build", "lint", "mine"]) work(key, "running");
+  work("helper-step", "running", { helper: "h1" });
+  work("lint", "completed");
+  close("t1");
+  work("build", "completed");
+  work("tests", "completed");
+  work("helper-step", "completed", { helper: "h1" });
+  expect(open("t2", "self")).toMatchObject({ origin: "self", wokenBy: ["build", "tests"] });
+  close("t2");
+  expect(open("t3", "self")).not.toHaveProperty("wokenBy");
+  close("t3");
+  work("mine", "completed");
+  open("t4", "engine");
+  close("t4");
+  expect(open("t5", "self")).not.toHaveProperty("wokenBy");
+});

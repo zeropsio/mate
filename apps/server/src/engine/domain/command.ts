@@ -101,6 +101,8 @@ export type ProviderSignal =
       readonly providerTurnId: string | null;
       /** For a turn the agent started itself: the run whose work it reports, when the bridge knows. */
       readonly reportsOn?: RunId | null;
+      /** For a turn the agent started itself: the work whose end woke it, as the bridge saw it end. */
+      readonly wokenBy?: ReadonlyArray<string>;
     }
   | {
       readonly kind: "item-opened";

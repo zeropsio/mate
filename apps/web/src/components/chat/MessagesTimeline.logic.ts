@@ -2682,13 +2682,6 @@ function stretchRecord(input: {
 const NO_EFFORT: OutcomeActivity[] = [];
 
 /**
- * How long after a run nobody wrote to start the word that woke it may land:
- * a helper's finish reaches the thread a moment after the run it woke began
- * (Bodhi woke into "thought 5s" cards with nothing above them).
- */
-const WOKE_LAG_MS = 10_000;
-
-/**
  * A run of background work, by task: a watch that reported three times and
  * then finished is one task, and it failed if its last word was a failure.
  */
@@ -3623,139 +3616,49 @@ export function deriveMessagesTimelineRows(input: {
   };
   /** When a background task or a helper finished: a helper's row takes each report as it comes. */
   const finishedAt = (work: WorkLogEntry) => Date.parse(work.updatedAt ?? work.createdAt);
-  // Helpers one launch started together share its row, so which of them
-  // finished is the helpers panel's to say. Each finish wakes the Mate once:
-  // the runs nothing else woke take them in the order they finished. A helper
-  // that reported in a row of its own is that row's (`wokeBy`).
-  const reported = new Set(
-    entries.flatMap((entry) =>
-      entry.kind === "work" &&
-      entry.entry.sourceActivityKind === "task.completed" &&
-      entry.entry.taskId !== undefined &&
-      (entry.entry.agentSpawn?.agentTaskIds.length ?? 1) <= 1
-        ? [entry.entry.taskId]
-        : [],
-    ),
-  );
-  const gathered = new Set(
-    entries.flatMap((entry) =>
-      entry.kind === "work" && (entry.entry.agentSpawn?.agentTaskIds.length ?? 0) > 1
-        ? entry.entry.agentSpawn!.agentTaskIds
-        : [],
-    ),
-  );
-  // One that finished while a run worked was that run's to take in, never
-  // what woke a later one (run 9: a helper done mid-run woke a run twenty
-  // minutes on, as a line of its own).
-  // Each stretch on its own: a run that went on over several turns did not
-  // work between them, while its helpers did (run 11).
-  const working = structure.turns.flatMap((turn) =>
-    turn.stretches.map((stretch) => {
-      const end = stretch.endedAt;
-      return [
-        Date.parse(stretch.startedAt),
-        end === null ? Number.POSITIVE_INFINITY : Date.parse(end),
-      ] as const;
-    }),
-  );
-  const takenIn = (finishedMs: number) =>
-    working.some(([from, to]) => finishedMs >= from && finishedMs <= to);
-  const helperQueue = (input.helperFinishes ?? [])
-    .filter((finish) => gathered.has(finish.id) && !reported.has(finish.id))
-    .toSorted((left, right) => Date.parse(left.finishedAt) - Date.parse(right.finishedAt));
-  // When each person's message started a run or a turn of one: a finish before it went to the
-  // agent with that message, never what woke a later run.
-  const ledStarts = structure.turns
-    .flatMap((turn) =>
-      turn.stretches.flatMap((stretch) =>
-        stretch.lead === null ? [] : [Date.parse(stretch.startedAt)],
-      ),
-    )
-    .filter((ms) => !Number.isNaN(ms))
-    .toSorted((left, right) => left - right);
-  /**
-   * The gathered helper that woke a run nothing else woke, taken: the first
-   * that finished between runs, before it began — else, `lagging`, the
-   * first whose word landed in its first moments (`WOKE_LAG_MS`). Never one
-   * that finished before a person's message started a run since: it reached
-   * the agent with that message (Eli, 2026-10-14: a wake titled by a helper
-   * done three hours and a dozen messages before). Only the one taken is
-   * spared from having been taken in by the run it landed in.
-   */
-  const helperWoke = (startedAt: string, lagging: boolean): HelperFinish | null => {
-    const startMs = Date.parse(startedAt);
-    const sinceMs = ledStarts.findLast((ms) => ms < startMs) ?? -Infinity;
-    const at = helperQueue.findIndex((finish) => {
-      const ms = Date.parse(finish.finishedAt);
-      return lagging
-        ? ms > startMs && ms <= startMs + WOKE_LAG_MS
-        : ms > sinceMs && ms <= startMs && !takenIn(ms);
-    });
-    if (at < 0) return null;
-    return helperQueue.splice(at, 1)[0] ?? null;
-  };
-  // The tasks that finished in a turn, in the order they finished: read once, and each run asks
-  // only of its own moments. A command's own job is among them: its end is told on its command's
-  // step, never as a line, and when it ended between runs it is what woke the next, quoted there:
-  // without it a turn nobody wrote to opened on reading its tests' output, woken by nothing.
-  const finishedTasks = entries
-    .flatMap((entry, index) => {
-      if (
-        entry.kind !== "work" ||
-        entry.entry.sourceActivityKind !== "task.completed" ||
-        structure.looseIndexes.has(index) ||
-        (entry.entry.agentSpawn?.agentTaskIds.length ?? 1) > 1
-      ) {
-        return [];
-      }
-      const ms = finishedAt(entry.entry);
-      return Number.isNaN(ms) ? [] : [{ work: entry.entry, ms }];
-    })
-    .toSorted((left, right) => left.ms - right.ms);
-  /** When the run before `turn` ended: what finished since is what may have woken it. */
+  // The tasks that finished, by their task. A command's own job is among them: its end is told on
+  // its command's step, never as a line, and when its end woke a run it is quoted there: without
+  // it a turn nobody wrote to opened on reading its tests' output, woken by nothing. Rows
+  // gathering several helpers say only the latest report: which of them finished is the helpers
+  // panel's to say (`helperFinishes`).
+  const finishedTasks = new Map<string, WorkLogEntry[]>();
+  entries.forEach((entry, index) => {
+    if (
+      entry.kind !== "work" ||
+      entry.entry.sourceActivityKind !== "task.completed" ||
+      entry.entry.taskId === undefined ||
+      structure.looseIndexes.has(index) ||
+      (entry.entry.agentSpawn?.agentTaskIds.length ?? 1) > 1 ||
+      Number.isNaN(finishedAt(entry.entry))
+    ) {
+      return;
+    }
+    const reports = finishedTasks.get(entry.entry.taskId);
+    if (reports === undefined) finishedTasks.set(entry.entry.taskId, [entry.entry]);
+    else reports.push(entry.entry);
+  });
+  const helperFinishes = new Map((input.helperFinishes ?? []).map((finish) => [finish.id, finish]));
   const turnIndex = new Map(structure.turns.map((turn, index) => [turn, index] as const));
-  const previousEndMs = (turn: ConversationTurn): number => {
-    const previous = structure.turns[(turnIndex.get(turn) ?? -1) - 1];
-    return previous === undefined
-      ? -Infinity
-      : Date.parse(previous.stretches.at(-1)?.endedAt ?? "");
-  };
   /**
-   * What woke a run nobody wrote to start: the helpers and background tasks
-   * that finished after the run before it ended and before it began, for a
-   * result delivered then wakes the Mate. What finished while the run before
-   * still worked was that run's to take in. Rows gathering several helpers
-   * say only the latest report: which of them finished is the helpers
-   * panel's to say (`helperWoke`). Work no turn owns says itself in its own
-   * line, and is never said again here.
+   * What woke a run nobody wrote to start, as its record names it: the background work whose end
+   * the engine saw wake it (`trigger.wokenBy`). Its tasks, in the order they finished; with none
+   * of them a line of its own, a helper of a row that gathers several. A run whose record names
+   * nothing says nothing of what woke it.
    */
-  const wokeBy = (turn: ConversationTurn, lagging: boolean): WorkLogEntry[] =>
-    wokeBetween(Date.parse(turn.stretches[0]?.startedAt ?? ""), previousEndMs(turn), lagging);
-  /**
-   * What finished after `fromMs` and before a run — or one of its turns
-   * nobody wrote to start — began at `startMs`; `lagging`, in its first
-   * moments instead (`WOKE_LAG_MS`).
-   */
-  const wokeBetween = (
-    startMs: number,
-    previousEndMs: number,
-    lagging: boolean,
-  ): WorkLogEntry[] => {
-    const fromMs = lagging ? startMs : previousEndMs;
-    const untilMs = lagging ? startMs + WOKE_LAG_MS : startMs;
-    if (!Number.isFinite(untilMs) || Number.isNaN(fromMs)) return [];
-    let low = 0;
-    let high = finishedTasks.length;
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      if (finishedTasks[middle]!.ms > fromMs) high = middle;
-      else low = middle + 1;
-    }
-    const found: WorkLogEntry[] = [];
-    for (let at = low; at < finishedTasks.length && finishedTasks[at]!.ms <= untilMs; at += 1) {
-      found.push(finishedTasks[at]!.work);
-    }
-    return found;
+  const wokeBy = (
+    turn: ConversationTurn,
+  ): { readonly woke: WorkLogEntry[]; readonly helper: HelperFinish | null } => {
+    const runs = input.runCards[turn.turnId ?? ""]?.runs ?? [];
+    const trigger = (runs.find((run) => String(run.id) === turn.turnId) ?? runs[0])?.trigger;
+    const named = trigger?.kind === "wake" ? (trigger.wokenBy ?? []) : [];
+    const woke = named
+      .flatMap((task) => finishedTasks.get(task) ?? [])
+      .toSorted((left, right) => finishedAt(left) - finishedAt(right));
+    const helper =
+      woke.length > 0
+        ? null
+        : (named.flatMap((task) => helperFinishes.get(task) ?? []).at(0) ?? null);
+    return { woke, helper };
   };
   /**
    * One run of the Mate as the conversation draws it — a turn, from the
@@ -3876,43 +3779,12 @@ export function deriveMessagesTimelineRows(input: {
     // where each reached the Mate (the owner, 2026-09-28, of the card
     // breaking around them: "these split working groups have no chance to
     // stay like this when the work is done").
-    // What woke a run nobody wrote to start: what finished before it began,
-    // tasks first, then a helper; only with none, what landed in its first
-    // moments (`WOKE_LAG_MS`) — a word that reached the thread late.
-    let woke: WorkLogEntry[] = [];
-    let helper: HelperFinish | null = null;
+    // What woke a run nobody wrote to start, as its record names it (`wokeBy`).
+    const { woke, helper } = lead === null ? wokeBy(turn) : { woke: [], helper: null };
     /** What woke a run nobody wrote to, and whether its card quotes it. */
     let wokeFacts: BackgroundOpener | null = null;
     let quoted = false;
-    if (lead === null) {
-      woke = wokeBy(turn, false);
-      if (woke.length === 0) helper = helperWoke(first.startedAt, false);
-      if (woke.length === 0 && helper === null) {
-        woke = wokeBy(turn, true);
-        if (woke.length === 0) helper = helperWoke(first.startedAt, true);
-      }
-    }
-    // Where a turn nobody wrote to start took the run on, what woke it is
-    // said there, inside the card, once (run 11: "in the background" and
-    // "helper" lines between cards, connected to nothing).
-    const wakes = new Map<string, { woke: WorkLogEntry[]; helper: HelperFinish | null }>();
-    turn.stretches.forEach((stretch, index) => {
-      if (index === 0 || stretch.lead !== null) return;
-      const startMs = Date.parse(stretch.startedAt);
-      const fromMs = Date.parse(turn.stretches[index - 1]?.endedAt ?? "") || -Infinity;
-      let found = wokeBetween(startMs, fromMs, false);
-      let finish: HelperFinish | null = null;
-      if (found.length === 0) finish = helperWoke(stretch.startedAt, false);
-      if (found.length === 0 && finish === null) {
-        found = wokeBetween(startMs, fromMs, true);
-        if (found.length === 0) finish = helperWoke(stretch.startedAt, true);
-      }
-      wakes.set(stretch.key, { woke: found, helper: finish });
-    });
-    const wokeIds = new Set([
-      ...woke.map((entry) => entry.id),
-      ...[...wakes.values()].flatMap((wake) => wake.woke.map((entry) => entry.id)),
-    ]);
+    const wokeIds = new Set(woke.map((entry) => entry.id));
     const exchanges: MessagesTimelineRow[] = [];
     // What the card holds besides its record: a plan to approve, a pause.
     const extras: MessagesTimelineRow[] = [];
@@ -3928,20 +3800,6 @@ export function deriveMessagesTimelineRows(input: {
       () => stretchBatch({ entries: runEntries }, reading),
     );
     turn.stretches.forEach((stretch, index) => {
-      const wake = wakes.get(stretch.key);
-      if (wake !== undefined && (wake.woke.length > 0 || wake.helper !== null)) {
-        items.push({
-          kind: "event",
-          key: `woke:${stretch.key}`,
-          at: stretch.startedAt,
-          event: {
-            type: "woke",
-            ...(wake.woke.length > 0
-              ? backgroundRunSummary(wake.woke)
-              : helperFinishedSummary(wake.helper!)),
-          },
-        });
-      }
       const person =
         index > 0 && stretch.lead !== null && stretch.leadIndex !== null
           ? personRow(stretch.lead, stretch.leadIndex, stretch.aside)

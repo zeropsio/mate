@@ -217,6 +217,13 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
   const closedKeys = new Map<string, ItemStatus>();
   const selfReports = new Map<string, RunId | null>();
   let lastEndedWorkOrigin: string | null = null;
+  /**
+   * The agent's own work that ended between turns, in the order it ended: the next turn the agent
+   * opens itself takes its results in (Claude hands what finished over at once), so that turn
+   * names them as what woke it. Work that ended while a turn ran was that turn's to take in, and
+   * a turn the engine sent takes every one before it in with its message.
+   */
+  const endedBetween: string[] = [];
   const openTurns = new Set<string>();
   /**
    * The agent's own work that ended with no turn taken its result yet: Claude hands each over in a
@@ -272,6 +279,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
       case "agent.caught-up":
         // Every finished result reached the agent, however many one turn took.
         reportDue = null;
+        endedBetween.length = 0;
         signals.push({ kind: "agent-caught-up" });
         break;
       case "session.closed": {
@@ -285,6 +293,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         // own schedule after it reports on no run (Milo's cron reply was filed under a helpers run
         // the person had stopped four turns before, whose helpers' end was the last remembered).
         lastEndedWorkOrigin = null;
+        endedBetween.length = 0;
         if (!asked) signals.push({ kind: "session-exited", reason: words });
         break;
       }
@@ -309,12 +318,15 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         if (signal.origin === "engine") keep(engineTurns, signal.turn, true, KEPT_TURNS);
         const reports = signal.origin === "self" ? reportsOn() : null;
         if (signal.origin === "self") keep(selfReports, signal.turn, reports, KEPT_TURNS);
+        const woken = endedBetween.splice(0);
         signals.push({
           kind: "turn-started",
           turn: signal.turn,
           origin: signal.origin,
           providerTurnId: options.nativeTurn?.(signal.turn) ?? null,
-          ...(signal.origin === "self" ? { reportsOn: reports } : {}),
+          ...(signal.origin === "self"
+            ? { reportsOn: reports, ...(woken.length === 0 ? {} : { wokenBy: woken }) }
+            : {}),
         });
         break;
       }
@@ -465,6 +477,8 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         else {
           const ended = liveWork.delete(signal.work);
           if (signal.origin !== "unknown") lastEndedWorkOrigin = signal.origin;
+          if (ended && signal.helper === undefined && openTurns.size === 0)
+            endedBetween.push(signal.work);
           // A helper's own work reports to its helper; the agent's own wakes the agent.
           if (ended && options.selfTurns === true && signal.helper === undefined)
             reportDue = {

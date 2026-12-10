@@ -347,6 +347,13 @@ export const RunTrigger = forwardCompatibleUnion({
       kind: Schema.Literal("wake"),
       cause: Schema.String,
       wakeId: Schema.NullOr(WakeId),
+      /**
+       * A turn the agent opened itself (`cause: "self"`): the background work (by `work` key)
+       * whose end woke it, as the engine saw it end between turns, in the order it ended. Absent
+       * where none did, and on a run recorded before the engine kept it: then nothing says what
+       * woke it.
+       */
+      wokenBy: Schema.optionalKey(Schema.Array(Schema.String)),
     }),
     Schema.Struct({
       kind: Schema.Literal("imported"),

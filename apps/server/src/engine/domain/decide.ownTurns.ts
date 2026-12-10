@@ -89,9 +89,15 @@ export const selfStarted = (
   turn: TurnHandle,
   providerTurnId: string | null,
   joined: { readonly joins: RunId | null; readonly principal: Principal },
+  wokenBy: ReadonlyArray<string> | undefined,
 ) => {
   const run = queueRun(b, {
-    trigger: () => ({ kind: "wake", cause: "self", wakeId: null }),
+    trigger: () => ({
+      kind: "wake",
+      cause: "self",
+      wakeId: null,
+      ...(wokenBy === undefined ? {} : { wokenBy: [...wokenBy] }),
+    }),
     joins: joined.joins,
     principal: joined.principal,
     maintenance: false,

@@ -151,7 +151,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
           });
         }
       }
-      return selfStarted(b, signal.turn, signal.providerTurnId, joined);
+      return selfStarted(b, signal.turn, signal.providerTurnId, joined, signal.wokenBy);
     }
     case "activity": {
       const run = routed(b, signal.turn);
