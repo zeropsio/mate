@@ -27,11 +27,14 @@ it("GA13: T1 budgets the total Vitest worker user and system time across package
 });
 
 // witness: scripts/lib/witness-allowance.ts | if (used.cpuMs <= limitMs) → if (used.wallMs <= limitMs)
-it("GA18: A witness replay exhausts its file allowance only when the file exceeds its CPU budget", () => {
-  const unmutated = { cpuMs: 50, wallMs: 100 };
-  const withinBudget = { cpuMs: 90, wallMs: 90 + 210 }; // A 210 ms wait uses no CPU.
+it("GA18: A witness replay exhausts its file allowance only when the file exceeds its CPU budget, twice its unmutated CPU and never under half a CPU-second per witness; breaks: a few milliseconds of noise mark a tiny file's witnesses not witnessed", () => {
+  const unmutated = { cpuMs: 1000, wallMs: 1100 };
+  const withinBudget = { cpuMs: 1900, wallMs: 1900 + 210 }; // A 210 ms wait uses no CPU.
   expect(replayAllowanceFailure(unmutated, 1, withinBudget)).toBeUndefined();
-  expect(replayAllowanceFailure(unmutated, 1, { cpuMs: 110, wallMs: 110 })).toBeDefined();
+  expect(replayAllowanceFailure(unmutated, 1, { cpuMs: 2100, wallMs: 2100 })).toBeDefined();
+  const tiny = { cpuMs: 20, wallMs: 30 };
+  expect(replayAllowanceFailure(tiny, 1, { cpuMs: 90, wallMs: 90 })).toBeUndefined();
+  expect(replayAllowanceFailure(tiny, 1, { cpuMs: 600, wallMs: 600 })).toBeDefined();
 });
 
 // witness: scripts/witness-replay.ts | `${seen.message}; ${run.errors.join("; ")}` → seen.message

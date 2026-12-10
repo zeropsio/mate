@@ -54,9 +54,9 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   (`t1.ts replay <base>`) only the cases new or changed against the base and the witnesses whose
   mutated owner lines changed; the sentence check holds that every witness's `<old>` still occurs
   once in its owner.
-  Replay allows twice each file's unmutated CPU time per witness, adding user and system time
-  from the runner and its Vitest workers. Wall time is diagnostic. After a file crosses its
-  allowance, replay reports its outstanding cases as not witnessed.
+  Replay allows each witness twice its file's unmutated CPU time and at least 0.5 CPU-s, adding
+  user and system time from the runner and its Vitest workers. Wall time is diagnostic. After a
+  file crosses its allowance, replay reports its outstanding cases as not witnessed.
 - The server's engine cases that need the store run on `engineDatabase`
   (`apps/server/src/engine/testing/fixtures.ts`): the engine's migrated tables on an in-process
   SQLite, in memory, or on a temporary file when a case spans a restart (two lifetimes over one

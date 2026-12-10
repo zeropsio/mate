@@ -17,7 +17,7 @@ next: GA65
 - GA15 — Concurrent landing fetches from linked worktrees both advance the shared tracking ref in turn
 - GA16 — A failure turned into a value in the Mate's Zerops code is reported unless the ledger holds it; breaks: the next reader's failure reads as no
 - GA17 — A landing refuses a pin that joins HQ main only after the landing's fetch
-- GA18 — A witness replay exhausts its file allowance only when the file exceeds its CPU budget
+- GA18 — A witness replay exhausts its file allowance only when the file exceeds its CPU budget, twice its unmutated CPU and never under half a CPU-second per witness; breaks: a few milliseconds of noise mark a tiny file's witnesses not witnessed
 - GA19 — T1 reuses a completed worktree receipt with matching inputs
 - GA20 — editing one indexed source runs T1 and unit witness replay again
 - GA21 — a changed lockfile or vp executable invalidates a shared guard result

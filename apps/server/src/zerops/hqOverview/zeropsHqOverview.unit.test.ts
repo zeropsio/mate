@@ -273,7 +273,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | status?.capabilities?.includes("change-numbers") === true ? MATE_CHANGES_PROTOCOL : undefined; → status?.capabilities?.includes("previews") === true ? MATE_CHANGES_PROTOCOL : undefined;
 it.effect(
-  "HO+1: The overview says the Mate names a change by its application's number at protocol 1 while its zcp lists change-numbers, and nothing of it while its zcp does not; breaks: HQ refuses every change write of an updated Mate as mate_needs_update, or serves number-only routes to a zcp that still names a repository",
+  "HO50: The overview says the Mate names a change by its application's number at protocol 1 while its zcp lists change-numbers, and nothing of it while its zcp does not; breaks: HQ refuses every change write of an updated Mate as mate_needs_update, or serves number-only routes to a zcp that still names a repository",
   () =>
     Effect.gen(function* () {
       const capabilities = yield* Ref.make<ReadonlyArray<string>>([]);
