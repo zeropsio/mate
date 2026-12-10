@@ -502,7 +502,7 @@ export interface McpAskFace {
   readonly notNow: boolean;
   /** The next press after a failure. */
   readonly action: "signInAgain" | "changeKey" | "tryAgain" | null;
-  /** A quiet note after the presses ("as Claude"). */
+  /** A quiet note after the presses ("as Claude"), where no steps say whose access. */
   readonly note: string | null;
 }
 
@@ -546,7 +546,8 @@ export function mcpAskFace(input: {
       return {
         ...none,
         main: { label: `Sign in to ${title}`, does: "signIn" },
-        note: `as ${status.agent}`,
+        // A server that signs in when asked shows its steps, whose Sign in says whose access.
+        note: input.signsIn ? null : `as ${status.agent}`,
         state: { kind: "waiting" },
       };
     case "connected":
