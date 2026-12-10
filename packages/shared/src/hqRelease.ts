@@ -402,7 +402,8 @@ export type RollbackRequest = typeof RollbackRequest.Type;
  * what it lists, or while its previous push is still under way; production is still being set up
  * (a Put it live or an environment's setup holds it), its deploy token not kept yet; production's review
  * blocks it (its finding beside the refusal says what), lacks a service the release needs and no
- * reviewed plan creates it, or the reviewed plan is no longer the one the current facts make.
+ * reviewed plan creates it, or the reviewed plan is no longer the one the current facts make; an
+ * entry's commit has no setup for its service's tier (its finding beside the refusal names which).
  */
 export const RELEASE_REFUSALS = [
   "group_moved",
@@ -419,6 +420,7 @@ export const RELEASE_REFUSALS = [
   "release_review_blocked",
   "release_creation_review_required",
   "release_plan_changed",
+  "release_setup_missing",
 ] as const;
 
 export type ReleaseRefusal = (typeof RELEASE_REFUSALS)[number];

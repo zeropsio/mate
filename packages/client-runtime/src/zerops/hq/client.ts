@@ -1537,6 +1537,8 @@ async function errorOf(response: Response, { gitSetup, merge }: CallAsk): Promis
         code,
         reason,
         gitSetup,
+        tag: refusal?.tag,
+        services: refusal?.services,
         ...(isRemoteRefusal(body) ? { remote: body } : {}),
         ...(refusal?.zerops !== undefined ? { zerops: refusal.zerops } : {}),
       }),

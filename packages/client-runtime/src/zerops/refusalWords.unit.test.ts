@@ -68,3 +68,16 @@ it("ZV+2: Every reason hq/refusals.ts has words for, save the verb rule's, is a 
   }
   expect(unsent).toEqual({});
 });
+
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | creating ${it} in Production → creating it in Production
+it("ZV+4: A deploy HQ will not run again because its release could not create services reads, in the web's words, the release's tag and those services HQ names in fields, as HQ once said them in a sentence; breaks: Run again says only that HQ refused it (release_creation_unresolved)", () => {
+  const said = (tag?: string, services?: ReadonlyArray<string>) =>
+    knownRefusalWords({ code: "release_creation_unresolved", reason: undefined, tag, services });
+  const after =
+    "in Production did not succeed. Review a new release: it creates what Production lacks before it deploys.";
+  expect(said("v0.1.5", ["db"])).toBe(`v0.1.5 needs db, and creating it ${after}`);
+  expect(said("", ["db", "cache", "queue"])).toBe(
+    `This release needs db, cache and queue, and creating them ${after}`,
+  );
+  expect(said()).toBe(`This release needs a service, and creating it ${after}`);
+});

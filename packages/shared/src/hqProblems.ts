@@ -61,6 +61,9 @@ export const HqRefusal = Schema.Struct({
   /** A merge's file limit in bytes and the largest file above it (`too_large`). */
   limit: added(Schema.Number),
   size: added(Schema.Number),
+  /** A deploy's release and the services it could not create (`release_creation_unresolved`). */
+  tag: added(Schema.String),
+  services: added(Schema.Array(Schema.String)),
   /** Zerops' answer to the call it refused (`zerops_refused`; spec "Refusals and retries", Zerops' answer). */
   zerops: added(HqZeropsAnswer),
 });

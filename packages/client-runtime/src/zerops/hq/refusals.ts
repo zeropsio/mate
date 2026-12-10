@@ -173,6 +173,31 @@ const RELEASE_WORDS: { readonly [R in ReleaseRefusal]: string } = {
     "Production lacks a service this release needs. Review the release, with that service's settings and cost, then approve it.",
   release_plan_changed:
     "What this release would change in production is not what was reviewed. Review it again.",
+  release_setup_missing:
+    "A service this release lists has no matching setup in its zerops.yaml at that commit; its finding names which.",
+};
+
+/** HQ's code for a deploy it will not run again: its release could not create services in Production. */
+const CREATION_UNRESOLVED = "release_creation_unresolved";
+
+/**
+ * A deploy HQ will not run again (`release_creation_unresolved`), in words: the release by the tag
+ * HQ names (`This release` where it has none) and the services whose creation did not succeed.
+ */
+const creationUnresolvedWords = (
+  tag: string | undefined,
+  services: ReadonlyArray<string> | undefined,
+) => {
+  const named = services ?? [];
+  const last = named.at(-1);
+  const names =
+    last === undefined
+      ? "a service"
+      : named.length === 1
+        ? last
+        : `${named.slice(0, -1).join(", ")} and ${last}`;
+  const it = named.length > 1 ? "them" : "it";
+  return `${tag === undefined || tag === "" ? "This release" : tag} needs ${names}, and creating ${it} in Production did not succeed. Review a new release: it creates what Production lacks before it deploys.`;
 };
 
 /** What a release says where the application's merge limit names nobody who may release now. */
@@ -534,8 +559,13 @@ export function knownRefusalWords(refusal: {
   readonly gitSetup?: boolean;
   /** Zerops' answer, where HQ carried one (`zerops_refused`). */
   readonly zerops?: HqZeropsAnswer | undefined;
+  /** The release and the services HQ names beside `release_creation_unresolved`. */
+  readonly tag?: string | undefined;
+  readonly services?: ReadonlyArray<string> | undefined;
 }): string | undefined {
   const { reason } = refusal;
+  if (refusal.code === CREATION_UNRESOLVED)
+    return creationUnresolvedWords(refusal.tag, refusal.services);
   if (refusal.zerops !== undefined)
     return zeropsRefusedWords(reason ?? refusal.code, refusal.zerops.words);
   if (refusal.code === "remote_refused")

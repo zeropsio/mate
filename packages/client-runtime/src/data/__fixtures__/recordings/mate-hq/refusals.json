@@ -11,7 +11,7 @@
       "value.open names each place whose code or reason is not a constant (a formatted message, a stored row, a box's message): its words are made at run time.",
       "internal/door's test of this file fails when the code refuses with a pair or an open place the file does not hold, or the file holds one the code no longer makes."
     ],
-    "recordedAt": "2026-12-10T22:02:34Z"
+    "recordedAt": "2026-12-10T22:12:01Z"
   },
   "value": {
     "refusals": {
@@ -238,6 +238,7 @@
         "release_plan_changed",
         "release_review_blocked",
         "release_running",
+        "release_setup_missing",
         "repo_being_deleted",
         "repo_mirrored",
         "repo_not_connected",
@@ -608,6 +609,9 @@
       "project_write_in_flight": [
         "project_write_in_flight"
       ],
+      "release_creation_unresolved": [
+        ""
+      ],
       "release_not_found": [
         "release_not_found"
       ],
@@ -834,8 +838,6 @@
       "internal/changes/presses.go: code is set by no code",
       "internal/changes/presses.go: reason is set by no code",
       "internal/changes/rows.go: SummaryMergeability is set by no code",
-      "internal/deploys.unresolvedCreation.reason: fmt.Sprintf()",
-      "internal/deploys/source.SetupProblem: fmt.Sprintf()",
       "internal/git.BoxGit.Start.func: \"Git \" + operationOf(args) + \" failed\"",
       "internal/gitbox.OpenBoxes: \"The git box workspace \" + ws.Hostname + \" did not answer: \" + err.Error()",
       "internal/gitbox.OpenBoxes: \"The git box workspace \" + ws.Hostname + \" publishes no domain, so no box port can be reached\"",
