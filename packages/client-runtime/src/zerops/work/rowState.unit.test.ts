@@ -136,3 +136,26 @@ it("WSA188: An accepted change GitHub's lost connection holds says nothing on it
     pulse: false,
   });
 });
+
+// witness: packages/client-runtime/src/zerops/work/rowState.ts |   if (task.status === "failed") return { s: "runFailed", why: task.why }; →   if (task.status === "failed" && !task.drafted) return { s: "runFailed", why: task.why };
+it("WSA+1: A task whose run failed says Failed and why in the failure's ink, also where it made a Draft; breaks: a run that ended in failure reads as its Draft at work, or as waiting on the reader", () => {
+  const failed = rowStateView(
+    taskRowState({
+      status: "failed",
+      work: "making",
+      drafted: true,
+      atWork: false,
+      answered: null,
+      waitsFor: [],
+      waitsOn: null,
+      endedAt: null,
+      why: "It reached its $1 limit.",
+    }) ?? { s: "queued" },
+    "u1",
+  );
+  expect(failed).toEqual({
+    word: "Failed · It reached its $1 limit.",
+    tone: "danger",
+    pulse: false,
+  });
+});

@@ -64,6 +64,7 @@ import { holderWords, type NamedHolder } from "../board/taskLife.logic";
 import { MergedGate } from "../board/MergedGate";
 import { useRowMotion } from "./useRowMotion";
 import type { HeadingLineView } from "@t3tools/client-runtime/data/projections/work";
+import { Loading } from "../../ui/loading";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import type { TakeMenu } from "./takeMenu.logic";
@@ -1202,7 +1203,8 @@ export function BoardLanes({
     );
   if (lanes.length === 0) {
     if (empty === "none") return <NoTasks />;
-    if (empty === "reading") return null;
+    // While its rows are read the Board stands as rows to come, never a blank page.
+    if (empty === "reading") return <Loading count={6} label="Reading the Board" shape="rows" />;
   }
   return (
     <div className={LANES_CLASS} data-zerops-surface="project-automation-board" ref={list}>

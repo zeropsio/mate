@@ -222,7 +222,7 @@ Each new `ui/` piece lands with its kit section and playground.
 | the Board's New task dialog and press                                                         | the empty Board's line pointing to the main chat                       | S2         |
 | the Merged lane's release step and release words on rows                                      | `mergedGate` + `MergedGate`                                            | S3         |
 | row Accept / Accept and merge / Merge / Answer presses                                        | the card's presses                                                     | S4         |
-| `PoolLine`, `boardHead.logic.ts`, `SpendMeterLine` on the Board head                          | `TeamLine`, spend in the Sources panel                                 | S5         |
+| `PoolLine`, `ProjectPagePill`, `SpendMeterLine` on the Board head                             | `TeamLine`, spend in the Sources panel                                 | S5         |
 | lane step bands, the failed-release band                                                      | blockers and headings                                                  | S6         |
 
 ## 8. Gaps
@@ -340,6 +340,10 @@ phases stand apart by a hairline. Needs you offers one press per need, named by
 opening its card. History stands folded to "Done N · Stopped M" until opened. While a release
 runs the gate names HQ's steps (`ReleaseRollout.steps` through `gateStepsView`). A Board HQ
 refuses to the reader is its own page in words (`APP_DENIED_WORDS`), never HQ's reason code.
+A task whose run failed is one named state, `runFailed` ("Failed · its reason", the failure's
+ink): it outranks the standing of the Draft it made (`madeWorkState`), so its row, its card and
+Needs you say the same. While its rows are read the Board stands as rows to come (`Loading`),
+and its pill is `ProjectPagePill`'s, whose seat stays empty until the project's name is read.
 
 S1, S2, S5 and S6 need no gap. S3 draws every gate state but `choosing`, `deps`, `parts`
 (G1, G2); "who else can" on `ready` (G5) is still to come.

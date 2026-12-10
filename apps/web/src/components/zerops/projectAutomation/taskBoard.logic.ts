@@ -593,7 +593,7 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
     const failedTask = item.task?.status === "failed" ? item.task : null;
     // An open change says its named state (`BoardChangeRow.view`): whom it waits on is in its
     // words, never a face.
-    const view = failedTask === null ? change.view : undefined;
+    const view = failedTask === null ? change.view : (failedTask.view ?? undefined);
     const failed =
       failedTask !== null ||
       (change.view === undefined ? change.tone === "failed" : change.view.tone === "danger");
@@ -601,7 +601,9 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
     // Where landed work stands: only by where Stage stands with it, or its failure.
     const standing =
       failedTask !== null
-        ? FAILED_WORD
+        ? view === undefined
+          ? FAILED_WORD
+          : null
         : change.view !== undefined || (landed && item.stage === undefined && !failed)
           ? null
           : failed
@@ -613,7 +615,7 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
       asks: change.view === undefined && change.need !== undefined,
       ink: failed ? "failed" : "own",
       number: showsWorkNumber(phase) ? change.numberLabel : null,
-      reason: failedTask?.why ?? null,
+      reason: view === undefined ? (failedTask?.why ?? null) : null,
       word:
         standing === null
           ? null
@@ -662,11 +664,11 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
     phase: life.phase,
     // Its amber state word says that it waits on the reader; its phase mark never repeats it.
     asks: named === null && (row.need !== undefined || life.yours),
-    ink: word?.tone === "failed" ? "failed" : "own",
+    ink: word?.tone === "failed" || state?.tone === "danger" ? "failed" : "own",
     state,
     number,
     word,
-    reason: life.words === FAILED_WORD ? life.fact : null,
+    reason: named === null && life.words === FAILED_WORD ? life.fact : null,
     crew: life.crew,
     yours: life.yours,
     said: saidOnce([

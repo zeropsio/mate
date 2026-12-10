@@ -253,7 +253,8 @@ export function TaskSheet({
     <div className="grid min-w-0 gap-2">
       {life.outcome !== null ? (
         <TaskOutcomeLine outcome={life.outcome} />
-      ) : row.view?.word != null ? (
+      ) : row.view?.word != null && row.state?.s !== "runFailed" ? (
+        // A failed run's why stands in its card above; here it says only that it failed.
         // Its named state, in the words and ink its row says it (`BoardRow.view`).
         <Text render={<p />} variant="description">
           <StateWord pulse={row.view.pulse} tone={row.view.tone}>

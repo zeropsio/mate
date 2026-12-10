@@ -4,7 +4,12 @@
  */
 import { changeWorkKey, workReference } from "@t3tools/shared/hqWork";
 
-import { rowStateView, type RowState, type RowStateView } from "../../../zerops/work/rowState.ts";
+import {
+  madeWorkState,
+  rowStateView,
+  type RowState,
+  type RowStateView,
+} from "../../../zerops/work/rowState.ts";
 import type { BoardChangeRow, NeedAct, NeedOnBoard, BoardRow } from "./index.ts";
 
 /** What of a task row Needs you reads. */
@@ -69,14 +74,21 @@ export function boardNeedsOf(
   return asks.map((ask): NeedOnBoard => {
     const reference = workReference(ask.sourceKey);
     const change = byChange.get(ask.sourceKey);
-    if (change !== undefined)
+    if (change !== undefined) {
+      // The row the Board draws for it: the task's that made it, where its run failed.
+      const maker = madeBy.get(ask.sourceKey);
+      const made = madeWorkState(
+        { named: change.rowState, view: change.view },
+        maker === undefined ? undefined : { named: maker.state, view: maker.view },
+      );
       return {
         key: ask.sourceKey,
         title: change.title,
         number: change.numberLabel,
-        view: change.view ?? madeBy.get(ask.sourceKey)?.view ?? waitsOnReader(),
-        act: needAct(change.rowState ?? madeBy.get(ask.sourceKey)?.state),
+        view: made.view ?? waitsOnReader(),
+        act: needAct(made.named),
       };
+    }
     const task = reference.task === null ? madeBy.get(ask.sourceKey) : byTask.get(reference.task);
     if (task !== undefined) {
       const made = task.change?.work;

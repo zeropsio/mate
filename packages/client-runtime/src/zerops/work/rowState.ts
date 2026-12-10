@@ -12,7 +12,7 @@
 import type { HqChangeOffer, HqChangeStanding } from "@t3tools/shared/hqChanges";
 
 import type { ChangeStandingLine } from "../mateNextStep.ts";
-import { WORK_CARD_WORDS, type WorkState } from "../phaseWords.ts";
+import { FAILED_WORD, WORK_CARD_WORDS, type WorkState } from "../phaseWords.ts";
 import type { StandingReader } from "../standingReader.ts";
 import type { ProcessPerson, ProcessWho } from "./processSteps.ts";
 import type { TaskAnswered, TaskStatus } from "./taskWork.ts";
@@ -46,6 +46,11 @@ export type RowState =
   | { readonly s: "done"; readonly at: string | null }
   /** A task stopped or dropped, and why, as its Mate or the person who stopped it said. */
   | { readonly s: "stopped"; readonly why: string | null }
+  /**
+   * A task whose run failed (HQ `failed`), and why: it outranks the state of the Draft it made,
+   * since its Mate no longer works on it.
+   */
+  | { readonly s: "runFailed"; readonly why: string | null }
   /** GitHub is disconnected: it cannot merge; its phase's heading says so once, the row nothing. */
   | { readonly s: "blocked" }
   /** A standing the Board names no state of: its work cell's own word. */
@@ -160,12 +165,13 @@ export interface TaskRowFacts {
 export function taskRowState(task: TaskRowFacts): RowState | null {
   if (task.waitsOn !== null)
     return { s: task.status === "waiting" ? "asks" : "waits", of: task.waitsOn };
+  if (task.status === "failed") return { s: "runFailed", why: task.why };
   switch (task.work) {
     case "notStarted":
       if (task.status === "queued") return { s: "queued" };
       return task.waitsFor.length === 0 ? null : { s: "held", on: task.waitsFor };
     case "making":
-      if (task.drafted || task.status === "failed") return null;
+      if (task.drafted) return null;
       if (task.atWork || task.status === "working" || task.status === "starting")
         return { s: "working" };
       if (task.answered !== null) return { s: "replied", yours: task.answered.yours };
@@ -275,9 +281,24 @@ export function rowStateView(state: RowState, readerId: string | undefined): Row
       return quiet(state.at === null ? "Done" : `Done · ${endedDay.format(Date.parse(state.at))}`);
     case "stopped":
       return quiet(state.why === null ? "Stopped" : `Stopped · ${state.why}`);
+    case "runFailed":
+      return failure(state.why === null ? FAILED_WORD : `${FAILED_WORD} · ${state.why}`);
     case "blocked":
       return quiet(null);
     case "standing":
       return state.failed ? failure(state.word) : quiet(state.word);
   }
+}
+
+/**
+ * The named state of a change a task made, as every surface says it: the task's own where its run
+ * failed (its Draft's standing no longer moves), else the change's, else the task's.
+ */
+export function madeWorkState<V>(
+  change: { readonly named: RowState | undefined; readonly view: V | undefined },
+  task: { readonly named: RowState | null; readonly view: V | null } | undefined,
+): { readonly named: RowState | undefined; readonly view: V | undefined } {
+  if (task?.named?.s === "runFailed") return { named: task.named, view: task.view ?? undefined };
+  if (change.named !== undefined || change.view !== undefined) return change;
+  return { named: task?.named ?? undefined, view: task?.view ?? undefined };
 }

@@ -40,3 +40,33 @@ it("PJ363: A Needs you item's press follows its row's state: a question is answe
     needAct(null),
   ]).toEqual(["answer", "review", "review", "open", "open"]);
 });
+
+const FAILED = { word: "Failed · It reached its $1 limit.", tone: "danger", pulse: false } as const;
+const WORKING = { word: "Working", tone: "info", pulse: true } as const;
+
+// witness: packages/client-runtime/src/zerops/work/rowState.ts |   if (task?.named?.s === "runFailed") return { named: task.named, view: task.view ?? undefined }; →   if (task?.named?.s === "done") return { named: task.named, view: task.view ?? undefined };
+it("PJ+1: Needs you says a change's state as the Board's row does, the failed run of the task that made it before its Draft's standing; breaks: Needs you says Working for a task its row shows Failed", () => {
+  const task: NeedTaskRow = {
+    id: "t1",
+    title: "Add a footer with the year",
+    view: FAILED,
+    state: { s: "runFailed", why: "It reached its $1 limit." },
+    change: { said: "app #1", work: { repo: "app", number: 1 } },
+  };
+  const change: NeedChangeRow = {
+    title: "Add a footer with the year",
+    numberLabel: "app #1",
+    view: WORKING,
+    rowState: { s: "working" },
+    pull: { repository: "app", number: 1 },
+  };
+  expect(boardNeedsOf([{ sourceKey: "c:app:1" }], [task], [change], "u1")).toEqual([
+    {
+      key: "c:app:1",
+      title: "Add a footer with the year",
+      number: "app #1",
+      view: FAILED,
+      act: "open",
+    },
+  ]);
+});

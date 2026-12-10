@@ -31,7 +31,7 @@ import { APPROVAL_WORDS, sheetFacts, taskLife } from "./board/taskLife.logic.ts"
 import { taskSession } from "../../zerops/taskSession.logic.ts";
 import { taskBeside } from "./board/boardAsk.logic.ts";
 import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
-import { boardHead } from "./projectAutomation/boardHead.logic.ts";
+import { projectPagePill } from "./projectPagePill.logic.ts";
 
 const NOW = Date.parse("2026-11-27T12:00:00Z");
 
@@ -915,8 +915,7 @@ it("MN561: A Board task row says a failure in red with its reason, and a task it
   expect({
     asksYou: look("a"),
     asksRhea: look("b"),
-    failed: look("f")?.word,
-    reason: look("f")?.reason,
+    failed: look("f")?.state,
     working: look("w"),
   }).toEqual({
     asksYou: {
@@ -931,8 +930,7 @@ it("MN561: A Board task row says a failure in red with its reason, and a task it
       state: { word: "Asks Rhea", tone: "neutral", pulse: false },
       reason: null,
     },
-    failed: { text: "Failed", tone: "failed" },
-    reason: "No catalogue file.",
+    failed: { word: "Failed · No catalogue file.", tone: "danger", pulse: false },
     working: {
       asks: false,
       word: null,
@@ -1117,11 +1115,11 @@ it("MN559: A task from outside the team held for approval stands in Backlog and,
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardHead.logic.ts | current === undefined → true
+// witness: apps/web/src/components/zerops/projectPagePill.logic.ts |   return current === undefined ? { bar: "project", here } : { bar: "mate", current, here }; →   return true ? { bar: "project", here } : { bar: "mate", current, here };
 it("MN502: The Board mounts the project's pill standing on the Board: with the project's current Mate where there is one, so its Mate part goes back to that Mate's conversation in one press, and without a Mate part where there is none; breaks: the Board has no way back to the Mate the person opened last, or lights the Mate instead of the Board", () => {
   const skye = { environmentId: "env-skye", mate: { name: "Skye", projectId: "p-skye" } };
-  expect(boardHead(skye).bar).toEqual({ kind: "mate", here: "board", mate: skye });
-  expect(boardHead(undefined).bar).toEqual({ kind: "project", here: "board" });
+  expect(projectPagePill("board", skye)).toEqual({ bar: "mate", here: "board", current: skye });
+  expect(projectPagePill("board", undefined)).toEqual({ bar: "project", here: "board" });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |   crew.current && crew.line.kind === "give" && crew.line.off === null; →   crew.current && crew.line.kind === "give";
