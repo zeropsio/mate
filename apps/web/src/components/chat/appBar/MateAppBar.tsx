@@ -32,6 +32,7 @@ import { releaseMeter, rolloutStepsOf } from "@t3tools/client-runtime/zerops/wor
 import {
   draftMark,
   draftMarks,
+  unreadChanges,
   type DraftMark,
 } from "@t3tools/client-runtime/data/projections/work";
 import type { PillHere } from "@t3tools/client-runtime/zerops/pillParts";
@@ -73,7 +74,8 @@ import { useCrewRunTask } from "~/zerops/crew/useCrewRunTask";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { mateProjectPage, type ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { useAppWork } from "~/zerops/useAppWork";
-import { useHeldHqAppDetail, useUnreadChangesWords } from "~/zerops/useHqAppDetail";
+import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
+import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useMateMainConversation, useOpenAskedTask } from "~/zerops/useBoardTasks";
 import { useMateFaceFacts } from "~/zerops/useMateFace";
@@ -151,6 +153,8 @@ export interface AppBarSidePanel {
 }
 
 const NO_PRODUCTION = Atom.make<ProductionPlace | undefined>(undefined);
+/** Every change HQ sent was read, until a held detail says otherwise. */
+const ALL_READ = Atom.make(0);
 const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
 
 /** A crew run that works now, or is getting ready to: its faces stand on the pill. */
@@ -340,7 +344,13 @@ function useProjectParts(groupId: string | null) {
     NO_MARKS,
   );
   // HQ sent changes this build could not read: the stops' counts are not whole.
-  const unread = useUnreadChangesWords(groupId);
+  const unread = unreadChangesWords(
+    useProjection(
+      unreadChanges,
+      orgId === null || groupId === null ? null : { orgId, appId: groupId },
+      ALL_READ,
+    ),
+  );
   return {
     tasks,
     openWork,

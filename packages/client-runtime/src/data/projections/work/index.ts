@@ -497,6 +497,20 @@ export const draftMarks: Projection<
   ],
 };
 
+/**
+ * The application's changes HQ sent that this build could not read (`hqAppDetail.unreadChanges`),
+ * as far as a detail surface holds the application: every surface that counts or lists its changes
+ * says so in one sentence (`unreadChangesWords`); a surface that read none of them says nothing.
+ * Holds nothing.
+ */
+export const unreadChanges: Projection<{ readonly orgId: string; readonly appId: string }, number> =
+  {
+    name: "unreadChanges",
+    keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
+    derive: (read, key) => hqAppDetail.derive(read, key).unreadChanges,
+    equals: (before, after) => before === after,
+  };
+
 /** Whether a Mate's current Work (HQ's selection) failed, as every surface of the Mate says it. */
 export interface MateWorkMark {
   /** It failed: where its card stands failed (`draftMark`), the one verdict its card reads. */

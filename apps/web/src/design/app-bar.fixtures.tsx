@@ -5,7 +5,6 @@ import type {
   MateBarRow,
   MateBarSeat,
 } from "@t3tools/client-runtime/zerops/mateBar";
-import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { AppBarViewProps, BarFace } from "~/components/chat/appBar/AppBar";
 import {
   CrewPopover,
@@ -734,7 +733,11 @@ export const appBarFixtures = {
   "p130-drafts-later-list": draftsStage(DRAFTS_LATER, DRAFTS_LATER_WORDS, true),
   "p131-draft-at-work-list": draftsStage(AT_WORK_BAR, AT_WORK_WORDS, true),
   "p132-unread-changes-list": draftsStage(
-    { ...THREE_DRAFTS, unread: unreadChangesWords(2) },
+    {
+      ...THREE_DRAFTS,
+      unread:
+        "2 of this project's changes could not be read, so what is shown is not whole. Reload the page; if it stays, tell us.",
+    },
     DRAFTS_WORDS,
     true,
   ),
