@@ -83,16 +83,10 @@ export interface HqFamilySource<Value> {
   readonly keyOf: (id: string, owner: ScopeOwner) => string;
   /**
    * A record's value, its key naming which record it is (an application detail's `releases` or
-   * `recipe:stage`); `null` for one this build cannot read, which then changes nothing. `previous`
-   * reads the store as it stood before the delivery, for a family whose unreadable part keeps the
-   * value read before it.
+   * `recipe:stage`); `null` for one this build cannot read, which then changes nothing. A part it cannot
+   * read while the rest reads keeps the value read before it through the family's `keepUnsaid`.
    */
-  readonly decode: (
-    raw: unknown,
-    key: string,
-    owner?: ScopeOwner,
-    previous?: ProjectionReads,
-  ) => Value | null;
+  readonly decode: (raw: unknown, key: string, owner?: ScopeOwner) => Value | null;
   /**
    * The parts of a record this build could not read, by name, while the rest of it reads: the
    * adapter logs each once per record.

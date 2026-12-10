@@ -19,6 +19,7 @@ import {
   HqNavigationBirthStart,
   HqNavigationUngroupedMate,
 } from "@t3tools/shared/hqStream";
+import { withoutUnknownStandingOffers } from "@t3tools/shared/hqChanges";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -37,7 +38,7 @@ import {
   type UnreadEnvironment,
 } from "../../zerops/hq/environments.ts";
 import type { ScopeKey } from "../model.ts";
-import { navigationRecord, readEach } from "./navigationRecord.ts";
+import { keepUnreadParts, navigationRecord, readEach } from "./navigationRecord.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
 const Viewer = Schema.Struct({
@@ -85,7 +86,8 @@ const Birth = Schema.Struct({
 const NavigationBirth = Schema.Struct({ ...Birth.fields, ...HqNavigationBirthStart.fields });
 // The environments arrive raw: the family reads each on its own (`readDeliveryEnvironments`), so
 // one this build cannot read is said beside the readable ones, never taking them down. So do the
-// changes (`readEach`): one HQ kept in an older shape never takes the application's others away.
+// changes (`readEach`): one whose core HQ kept in an older shape never takes the application's
+// others away, and one section of a change this build cannot read never takes the change away.
 const App = navigationRecord({
   ...HqNavigationApp.fields,
   environments: Schema.Array(Schema.Unknown),
@@ -112,6 +114,11 @@ const Project = navigationRecord({
 export type HqAppValue = Omit<typeof App.Type, "environments" | "changes"> & {
   /** Its open changes this build can read, in HQ's order; absent while unsaid. */
   readonly changes?: ReadonlyArray<HqNavigationChange>;
+  /**
+   * Each section of an open change this build could not read, left out of the change, as
+   * `<number>.<member>` (`readEach`); absent when none.
+   */
+  readonly unreadChanges?: ReadonlyArray<string>;
   /** The readable environments in HQ's order, the outside production among them; absent while unsaid. */
   readonly environments?: ReadonlyArray<HqDeliveryEnvironment | HqOutsideEnvironment>;
   /** The environments HQ sent that this build cannot read; absent when none. */
@@ -148,14 +155,26 @@ declare module "../model.ts" {
 const decodeOrganization = Schema.decodeUnknownOption(Organization);
 const decodeStatus = Schema.decodeUnknownOption(HqNavigationStatus);
 const decodeAppRecord = Schema.decodeUnknownOption(App);
+const changeName = (change: { readonly number: number }) => String(change.number);
+const readChanges = readEach(HqNavigationChange.from.fields, {
+  finish: withoutUnknownStandingOffers,
+  nameOf: changeName,
+});
 const idOfSent = (row: unknown): unknown =>
   typeof row === "object" && row !== null ? Reflect.get(row, "id") : undefined;
 const decodeApp = (raw: unknown): Option.Option<HqAppValue> =>
   Option.map(
     decodeAppRecord(raw),
     ({ environments, changes: sentChanges, ...record }): HqAppValue => {
-      const changes = readEach(HqNavigationChange)(sentChanges)?.records;
-      const app = changes === undefined ? record : { ...record, changes };
+      const read = readChanges(sentChanges);
+      const app =
+        read === undefined
+          ? record
+          : {
+              ...record,
+              changes: read.records,
+              ...(read.unreadParts.length === 0 ? {} : { unreadChanges: read.unreadParts }),
+            };
       if (environments === undefined) return app;
       const sent = readDeliveryEnvironments(environments);
       const order = environments.map(idOfSent);
@@ -223,6 +242,9 @@ export const hqAppFamily: FamilySpec<"hqApp"> = {
   // HQ leaves unread fields unsaid. An explicit null withdraws its release offer.
   keepUnsaid: (held, row) => ({
     ...row,
+    ...(row.changes === undefined || row.unreadChanges === undefined
+      ? {}
+      : { changes: keepUnreadParts(held?.changes, row.changes, row.unreadChanges, changeName) }),
     ...(row.environments === undefined && held?.environments !== undefined
       ? {
           environments: held.environments,
@@ -239,6 +261,7 @@ export const hqAppFamily: FamilySpec<"hqApp"> = {
     scope: "navigation",
     ...prefixed("app"),
     decode: (raw) => Option.getOrNull(decodeApp(raw)),
+    unread: (value) => value?.unreadChanges ?? [],
   },
 };
 

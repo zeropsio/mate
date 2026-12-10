@@ -16,7 +16,6 @@ import {
 } from "@t3tools/shared/hqStream";
 
 import type { ScopeKey } from "../model.ts";
-import type { ProjectionReads } from "../store.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
 /** A Mate's summary as its readers read it: its presence, the report sections HQ holds, its attention. */
@@ -51,20 +50,18 @@ const OVERVIEW_SECTIONS = [
   "logins",
 ] as const;
 
-const valueOf = (summary: HqMateSummary, held: HqMateValue | undefined): HqMateValue => {
+const valueOf = (summary: HqMateSummary): HqMateValue => {
   const { sections, unread } = summary;
   const overview: Record<string, unknown> = {};
   for (const section of OVERVIEW_SECTIONS) {
-    const value = unread.includes(section) ? held?.overview[section] : sections[section];
+    const value = sections[section];
     // No main conversation is a fact the menu says ("Nothing asked yet"), never a section unsaid.
     if (value !== undefined && (value !== null || section === "main")) overview[section] = value;
   }
   return {
     presence: summary.presence,
     overview: overview as HqMateValue["overview"],
-    attention: unread.includes("attention")
-      ? (held?.attention ?? null)
-      : (sections.attention ?? null),
+    attention: sections.attention ?? null,
     attentionState: summary.attentionState,
     unread,
   };
@@ -78,23 +75,32 @@ export const mateSummaryIdOf = (key: string): string | null =>
 export const mateSummaryKeyOf = (projectId: string): string =>
   `${HQ_MATE_SUMMARY_PREFIX}:${projectId}`;
 
-const heldOf = (previous: ProjectionReads | undefined, key: string): HqMateValue | undefined => {
-  const id = mateSummaryIdOf(key);
-  const fact = id === null ? undefined : previous?.fact("hqMate", id);
-  return fact?.kind === "known" ? fact.value : undefined;
+/** Each section HQ's summary sent unreadable keeps the one read before it, where one was. */
+const keepUnread = (held: HqMateValue | undefined, row: HqMateValue): HqMateValue => {
+  if (held === undefined || row.unread.length === 0) return row;
+  const overview: Record<string, unknown> = { ...row.overview };
+  for (const section of OVERVIEW_SECTIONS)
+    if (row.unread.includes(section) && held.overview[section] !== undefined)
+      overview[section] = held.overview[section];
+  return {
+    ...row,
+    overview: overview as HqMateValue["overview"],
+    attention: row.unread.includes("attention") ? held.attention : row.attention,
+  };
 };
 
 export const hqMateFamily: FamilySpec<"hqMate"> = {
   family: "hqMate",
   authority: "hq",
   scope: { source: "hq", suffix: "hq-mates", leaving: "removed", demand: "navigation" },
+  keepUnsaid: keepUnread,
   hq: {
     scope: "navigation",
     idOf: mateSummaryIdOf,
     keyOf: mateSummaryKeyOf,
-    decode: (raw, key, _owner, previous) => {
+    decode: (raw) => {
       const summary = readHqMateSummary(raw);
-      return summary === null ? null : valueOf(summary, heldOf(previous, key));
+      return summary === null ? null : valueOf(summary);
     },
     unread: (value) => value?.unread ?? [],
   },

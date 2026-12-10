@@ -536,7 +536,6 @@ export function hqNavigationLink(options: {
           const entry = subscribed.get(scopeKey);
           if (entry === undefined) return;
           const revision = appliedRevision(lifetime);
-          const previous = readsOfState(store.state());
           const rows: Row[] = [];
           for (const { key: recordKey, value } of message.values) {
             if (supportsChanges !== true && isChangeDetail(message.scope, recordKey)) continue;
@@ -549,7 +548,7 @@ export function hqNavigationLink(options: {
             for (const { spec } of entry.registered.families) {
               const id = spec.hq!.idOf(recordKey, entry.registered.owner);
               if (id === null) continue;
-              const decoded = spec.hq!.decode(input, recordKey, entry.registered.owner, previous);
+              const decoded = spec.hq!.decode(input, recordKey, entry.registered.owner);
               // Each family's `unread` reads its own value: the union of families narrows it to none.
               const unread = spec.hq!.unread as HqFamilySource<unknown>["unread"];
               for (const part of unread?.(decoded, input) ?? []) {
