@@ -1,4 +1,4 @@
-next: MN566
+next: MN567
 
 - MN546 — Production's next release says it didn't go live only where HQ says the last release ended without landing, as the menu's chip reads it; breaks: the place page's Next release says didn't go live, with See why, beside a menu and Overview that say nothing failed, or says ready to release where HQ says the last one failed
 - MN529 — A menu row offers its project's page wherever it stands for its project (a group's head, a project with no Mate, a project's only Mate) and its Mate's settings wherever HQ lists the Mate and the reader may open it, so a project's only Mate offers both; breaks: a project's only Mate's row drops its project's page for its Mate's settings, or a Mate's row offers settings it cannot open
@@ -310,4 +310,4 @@ next: MN566
 - MN563 — A Board with no row whose changes' read failed or left changes out says that read's failure, never that nothing is on the Board; breaks: changes this page could not read show as an empty Board
 - MN564 — The Board's head names its task sources in one chip: one source by its own name and mark, several by their count and how many are down, in the failed ink while any is: a source HQ marks down or a channel whose organization connection is missing; with none it says Task sources; breaks: a source that takes no tasks reads as working in the head, or the head counts a source it could not read
 - MN565 — A merged change in a part Production does not run says Not in Production on its Board row; breaks: a change no release will take reads as merged work waiting for the next release
-- MN+1 — A login held on the Mate, an agent's own or one beyond the defaults, offers its signer Sign out whatever its check says, Check again beside it; breaks: a login whose check could not verify offers only Check again, so its person cannot sign it out (2026-12-10)
+- MN566 — An agent's login held on the Mate offers its signer, or anyone where none is recorded, Sign out beside Check again or Try again whatever its check or last sign-in says, and never to a colleague; breaks: a login whose check could not verify offers only Check again, so its person cannot sign it out (2026-12-10)

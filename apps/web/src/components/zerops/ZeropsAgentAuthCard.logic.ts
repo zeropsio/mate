@@ -5,7 +5,6 @@ import {
 } from "@t3tools/client-runtime/zerops/agentOwnership";
 import { ZeropsAgentId, type ZeropsAgentAuth, type ZeropsUserId } from "@t3tools/contracts";
 import type { RecordedAgentSignIn } from "@t3tools/client-runtime/zerops/mateSignIn";
-import type { MateLoginRow } from "@t3tools/client-runtime/zerops/logins";
 
 type AgentRowAction =
   | "sign-in"
@@ -166,39 +165,4 @@ export function primaryAgentSignIn(
 ): ZeropsAgentId | undefined {
   const offers = rows.filter(({ view }) => view.action === "sign-in");
   return (offers.find(({ id }) => id === conversationAgent) ?? offers[0])?.id;
-}
-
-/** What a login beyond the defaults offers, in order; the card gives each its words and press. */
-export type ExtraLoginOffer =
-  | "continue"
-  | "cancel"
-  | "check-again"
-  | "sign-in"
-  | "use-my-account"
-  | "switch-account"
-  | "sign-out"
-  | "remove";
-
-export function extraLoginOffers(
-  login: Pick<
-    MateLoginRow,
-    "kind" | "state" | "signedInBy" | "agent" | "label" | "default" | "verification" | "login"
-  >,
-  viewer: ZeropsUserId | undefined,
-  can: { readonly signOut: boolean; readonly remove: boolean },
-): ReadonlyArray<ExtraLoginOffer> {
-  const standing = agentSignInStanding(login, login.login);
-  const other = login.signedInBy !== undefined && login.signedInBy !== viewer;
-  // A subscription with a credential on disk holds a login, whatever its check says.
-  const holds = login.kind === "subscription" && login.state !== "not-authorized";
-  const offers: ExtraLoginOffer[] = [];
-  if (standing.action === "continue") offers.push("continue", "cancel");
-  if (standing.action === "check-again" && !other) offers.push("check-again");
-  if (standing.action === "sign-in" || standing.action === "review")
-    offers.push(other ? "use-my-account" : "sign-in");
-  if (standing.action === "none" && login.state === "authorized" && login.kind === "subscription")
-    offers.push(other ? "use-my-account" : "switch-account");
-  if (holds && !other && can.signOut && standing.action !== "continue") offers.push("sign-out");
-  if (!other && can.remove) offers.push("remove");
-  return offers;
 }

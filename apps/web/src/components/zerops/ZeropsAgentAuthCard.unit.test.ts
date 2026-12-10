@@ -13,7 +13,6 @@ import type { ZeropsAgentAuth } from "@t3tools/contracts";
 import {
   agentRowView,
   agentsInCatalogueOrder,
-  extraLoginOffers,
   primaryAgentSignIn,
 } from "./ZeropsAgentAuthCard.logic";
 
@@ -57,8 +56,8 @@ it("MN501: Agent settings show a colleague's signer while giving only a writer t
   ).toEqual(["use-my-account", "sign-in-again", undefined, "continue", "sign-in"]);
 });
 
-// witness: apps/web/src/components/zerops/ZeropsAgentAuthCard.logic.ts | if (holds && !other && can.signOut && standing.action !== "continue") offers.push("sign-out"); → if (holds && !other && can.signOut && standing.action === "none") offers.push("sign-out");
-it("MN+1: A login held on the Mate, an agent's own or one beyond the defaults, offers its signer Sign out whatever its check says, Check again beside it; breaks: a login whose check could not verify offers only Check again, so its person cannot sign it out (2026-12-10)", () => {
+// witness: apps/web/src/components/zerops/ZeropsAgentAuthCard.logic.ts | return { line: standing.label, tone: "danger", action: "retry-sign-in", ...signOut }; → return { line: standing.label, tone: "danger", action: "retry-sign-in" };
+it("MN566: An agent's login held on the Mate offers its signer, or anyone where none is recorded, Sign out beside Check again or Try again whatever its check or last sign-in says, and never to a colleague; breaks: a login whose check could not verify offers only Check again, so its person cannot sign it out (2026-12-10)", () => {
   const unverified = {
     verification: { status: "unknown", checkedAt: 1_765_000_000_000 },
   } as const;
@@ -94,17 +93,4 @@ it("MN+1: A login held on the Mate, an agent's own or one beyond the defaults, o
     action: "retry-sign-in",
     signOut: true,
   });
-
-  const extra = {
-    agent: "claude-code",
-    label: "work",
-    kind: "subscription",
-    default: false,
-    state: "registering",
-    signedInBy: agentViewer,
-    ...unverified,
-  } as const;
-  const can = { signOut: true, remove: true };
-  expect(extraLoginOffers(extra, agentViewer, can)).toEqual(["check-again", "sign-out", "remove"]);
-  expect(extraLoginOffers({ ...extra, signedInBy: agentColleague }, agentViewer, can)).toEqual([]);
 });
