@@ -33,6 +33,8 @@ import {
   TooltipPopup,
   TooltipTrigger,
 } from "~/components/ui/tooltip";
+import { Skeleton } from "~/components/ui/skeleton";
+import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import {
   useAccountDataOptional,
@@ -42,6 +44,9 @@ import {
 } from "~/zerops/accountData";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
+
+import { SetupRow } from "../project/SetupCard";
+import { spendDaily } from "../project/projectSetup.logic";
 
 const READING_COMPUTE = Atom.make<ProjectsComputeRead>({ kind: "reading" });
 const READING_TOKENS = Atom.make<AgentUsageRead>({ kind: "reading" });
@@ -168,6 +173,8 @@ const BARS = {
 } satisfies Omit<BarsGeometry, "height">;
 /** The bars at a page's height: billing's 30 days, read at a glance. */
 export const PAGE_BARS = { ...BARS, height: 88 } satisfies BarsGeometry;
+/** The bars on the project page's Spend panel: as tall as the panel leaves. */
+const PANEL_BARS: BarsGeometry = { ...BARS, height: null };
 
 const DAY_PARTS = new Intl.DateTimeFormat("en-US", {
   weekday: "short",
@@ -332,4 +339,122 @@ export function useAutomatedSpend(
     READING_TOKENS,
   );
   return useMemo(() => automatedSpendByMate(read), [read]);
+}
+
+/** "$64" at the figure's size, ".30" smaller and quiet. */
+function Money({ usd }: { readonly usd: number }) {
+  const text = formatUsd(usd);
+  const point = text.lastIndexOf(".");
+  const whole = point === -1 ? text : text.slice(0, point);
+  const cents = point === -1 ? "" : text.slice(point);
+  return (
+    <span className="text-title font-semibold tabular-nums tracking-tight text-foreground">
+      {whole}
+      <span className="text-emphasis font-medium text-muted-foreground">{cents}</span>
+    </span>
+  );
+}
+
+/** The chart's two fills, named once at the panel label's end. */
+function SpendLegend({ series }: { readonly series: SpendSeries }) {
+  const kinds = [
+    { label: "Compute", fill: COMPUTE_FILL.today, usd: series.computeUsd },
+    { label: "Model tokens", fill: TOKENS_FILL.today, usd: series.tokensUsd },
+  ].filter((kind) => kind.usd > 0);
+  return (
+    <span className="flex items-center gap-3" data-zerops-surface="project-spend-legend">
+      {kinds.map((kind) => (
+        <Text className="inline-flex items-center gap-1.5" key={kind.label} variant="meta">
+          <span aria-hidden="true" className={cn("size-1.5 rounded-full", kind.fill)} />
+          {kind.label}
+        </Text>
+      ))}
+    </span>
+  );
+}
+
+/** One part of where the spend went, as the Spend panel names it under its bars. */
+interface SpendPart {
+  readonly label: string;
+  readonly usd: number;
+}
+
+/**
+ * Where the 30 days' spend went: production's compute, the stages', and the Mates' compute with
+ * every model token, so the parts add up to the figure; none where only the Mates spent.
+ */
+function spendSplit(places: PlaceTotals | undefined): ReadonlyArray<SpendPart> | undefined {
+  if (places === undefined) return undefined;
+  const named: Array<SpendPart> = [];
+  if (places.productionUsd > 0) named.push({ label: "Production", usd: places.productionUsd });
+  if (places.stagesUsd > 0) named.push({ label: "Stages", usd: places.stagesUsd });
+  if (named.length === 0) return undefined;
+  return [...named, { label: "Mates", usd: places.devUsd }];
+}
+
+/**
+ * The project page's Spend panel: the 30-day figure and what it is a day, a bar a day as tall as
+ * the panel leaves — each bar's tooltip the day's split, its two fills named at the label's end —
+ * and under the bars where it went. Holds its room while read; not drawn where it is unknown.
+ */
+export function ProjectSpendRowView({
+  state,
+  split,
+}: {
+  readonly state: SpendState;
+  /** Where it went: production, the stages, the Mates — the same projects the figure sums. */
+  readonly split?: ReadonlyArray<SpendPart> | undefined;
+}) {
+  if (state.kind === "unknown") return null;
+  if (state.kind === "loading")
+    return (
+      <SetupRow busy label="Spend" side surface="project-spend">
+        <Skeleton className="h-7 w-40" />
+        <Skeleton className="min-h-12 w-full flex-1" />
+      </SetupRow>
+    );
+  const { series } = state;
+  return (
+    <SetupRow
+      action={series.totalUsd === 0 ? undefined : <SpendLegend series={series} />}
+      label="Spend"
+      side
+      surface="project-spend"
+    >
+      {series.totalUsd === 0 ? (
+        <Text render={<p />} variant="remark">
+          No spend in the last 30 days
+        </Text>
+      ) : (
+        <>
+          <p className="flex h-7 min-w-0 flex-wrap items-baseline gap-x-2">
+            <Money usd={series.totalUsd} />
+            <Text variant="meta">{spendDaily(series.averageUsd, series.days.length)}</Text>
+          </p>
+          <SpendBars geometry={PANEL_BARS} series={series} />
+          {split === undefined ? null : (
+            // Where it went, each place's share under its name.
+            <dl className="m-0 grid grid-cols-3 gap-x-4" data-zerops-surface="project-spend-split">
+              {split.map((part) => (
+                <div className="grid min-w-0 gap-0.5" key={part.label}>
+                  <Text render={<dt />} variant="meta">
+                    {part.label}
+                  </Text>
+                  <dd className="m-0 text-body leading-5 tabular-nums text-foreground">
+                    {formatUsd(part.usd)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </>
+      )}
+    </SetupRow>
+  );
+}
+
+/** The project page's Spend panel, on the project's own read (`useProjectSpend`). */
+export function ProjectSpendRow(input: ProjectSpendInput) {
+  const { state, places } = useProjectSpend(input);
+  return <ProjectSpendRowView split={spendSplit(places)} state={state} />;
 }

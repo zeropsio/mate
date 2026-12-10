@@ -1,8 +1,4 @@
-import {
-  projectAccessOf,
-  type ProjectAccessFacts,
-  type ProjectAccessRead,
-} from "@t3tools/client-runtime/data/projectAccess";
+import type { ProjectAccessFacts } from "@t3tools/client-runtime/data/projectAccess";
 import { projectOffers } from "@t3tools/client-runtime/data";
 import { useMemo } from "react";
 
@@ -41,30 +37,4 @@ export function useProjectAccessReads(groupId: string) {
     availability,
     editAccess,
   };
-}
-
-const NO_PRESSES = { grants: false, requests: false, merging: false, invite: false };
-
-/** The Overview's Access card: `projectAccess` with no press, over the reads it shares. */
-export function useOverviewProjectAccess(groupId: string): ProjectAccessRead {
-  const { availability, base, places, editAccess, merging } = useProjectAccessReads(groupId);
-  const mergers = merging.people;
-  const mergingEditable = merging.editable;
-  return useMemo(
-    () =>
-      projectAccessOf(
-        {
-          appId: groupId,
-          availability,
-          people: { ...base, projects: places },
-          offers: {},
-          requests: { state: "unread" },
-          changes: [],
-          merging: { people: mergers, editable: mergingEditable },
-          editAccess,
-        },
-        NO_PRESSES,
-      ),
-    [availability, base, editAccess, groupId, mergers, mergingEditable, places],
-  );
 }

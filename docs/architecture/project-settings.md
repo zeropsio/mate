@@ -59,14 +59,14 @@ Release and Board, and the tabs sit directly under it. The concept's Frame head 
 trail, the title with its version, the Release and Board buttons) is carried into no slice (Karel,
 2026-12-09). The frame adds only these:
 
-| Element                          | Fact                                            | Source → owner                                                                                     | Who may act | States                                         |
-| -------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------- | ---------------------------------------------- |
-| `You can read this project` pill | the reader may change nothing                   | `projectOffers` → new `projectOffers.readOnly`, replacing web `projectPageHeader`                  | none        | absent while offers are unread (never a guess) |
-| Tabs                             | six tabs                                        | `settingsTabs`                                                                                     | anyone      | the open tab is `aria-current`                 |
-| Tab dot (E13)                    | the worst tone among what needs a person inside | `placeRows`, `mateCards`, `repositoryLines` → new `projectTabMarks` (`project/projectTabMarks.ts`) | none        | none while its inputs are unread               |
+| Element                          | Fact                          | Source → owner                                                                    | Who may act | States                                         |
+| -------------------------------- | ----------------------------- | --------------------------------------------------------------------------------- | ----------- | ---------------------------------------------- |
+| `You can read this project` pill | the reader may change nothing | `projectOffers` → new `projectOffers.readOnly`, replacing web `projectPageHeader` | none        | absent while offers are unread (never a guess) |
+| Tabs                             | six tabs                      | `settingsTabs`                                                                    | anyone      | the open tab is `aria-current`                 |
 
-The tab dot's worst tone is `projectTabMarks`' answer and is tested there. Each tab says what it
-holds: the open one in a line under the row, the others on hover (SNP10).
+Since 2026-12-10 (Karel) the tabs are gone: the page is the project page of before Settings,
+restored as it was and fed from today's reads, under today's pill; each part opens as its own page
+with a way back to the project, and no tab dot is drawn.
 
 ## 4. Blocks and elements
 
@@ -192,7 +192,6 @@ The words a list says once are answers, not kit code: `whoseTogether`, `devWork.
   (R27).
 - **Fixtures are answers.** They hold the concept's 14 records (ten production projects read on
   2026-12-09 plus four marked variants), rewritten as the answers' own types:
-  - `projectTabMarks` in the `project-head` fixtures;
   - `placeRows` in `project-places.fixtures.ts`;
   - `mateCards` in the `project-mates` fixtures;
   - `devWork` in the `project-work` fixtures.

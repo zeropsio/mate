@@ -412,10 +412,6 @@
       "types": "./src/data/projections/mateLimit.ts",
       "default": "./src/data/projections/mateLimit.ts"
     },
-    "./data/projectStep": {
-      "types": "./src/data/projections/project/projectStep.ts",
-      "default": "./src/data/projections/project/projectStep.ts"
-    },
     "./data/projectAccess": {
       "types": "./src/data/projections/project/projectAccess.ts",
       "default": "./src/data/projections/project/projectAccess.ts"

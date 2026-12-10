@@ -86,9 +86,18 @@ import {
   type ProjectPerson,
 } from "@t3tools/client-runtime/zerops/projectPeople";
 import { appAccessProjects } from "./accessView";
-import { accessTable, columnPeople } from "@t3tools/client-runtime/zerops/accessTable";
+import {
+  accessTable,
+  columnPeople,
+  type AccessTableView,
+} from "@t3tools/client-runtime/zerops/accessTable";
+import { Skeleton } from "~/components/ui/skeleton";
+import { Text } from "~/components/ui/text";
+import { PersonAvatarStack } from "../primitives";
+import { buildersCount, peopleSummary } from "../project/projectSetup.logic";
+import { SetupRow } from "../project/SetupCard";
 import { AccessUnread, PlaceAccessSummary } from "./ProjectAccessTable";
-import { InlineButton } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
 
 const NO_ACCESS_MATES = Atom.make<ReadonlyArray<AccessMate>>([]);
 
@@ -802,3 +811,71 @@ export function ProjectAccessDraft({
     </div>
   );
 }
+
+/**
+ * The People row of a project page's side column: how many people reach the project and how many
+ * its production, and *Manage*, which opens who has access where (`ProjectPeople`).
+ */
+export function ProjectPeopleRow({
+  groupId,
+  onManage,
+}: {
+  readonly groupId: string;
+  readonly onManage: (from: HTMLElement) => void;
+}) {
+  const projects = useGroupProjects(groupId);
+  const { base } = useAccessReads(projects);
+  const view = useMemo(() => accessTable({ ...base, projects }), [base, projects]);
+  return <ProjectPeopleRowView onManage={onManage} view={view} />;
+}
+/** How many people work in a project (`buildersCount`), for the rows beside the People row. */
+export function useProjectBuilders(groupId: string): number | null {
+  const projects = useGroupProjects(groupId);
+  const { base } = useAccessReads(projects);
+  return useMemo(() => buildersCount(accessTable({ ...base, projects })), [base, projects]);
+}
+export function ProjectPeopleRowView({
+  view,
+  onManage,
+}: {
+  readonly view: AccessTableView;
+  readonly onManage: (from: HTMLElement) => void;
+}) {
+  const summary = peopleSummary(view);
+  const people = view.kind === "table" ? view.rows : [];
+  return (
+    <SetupRow
+      action={
+        // Whoever cannot change it reads it, as Merging's row offers: *View*, never a *Manage*
+        // that opens on a table they may not touch.
+        <Button
+          onClick={(event) => {
+            onManage(event.currentTarget);
+          }}
+          size="sm"
+          variant="secondary"
+        >
+          {view.kind === "table" && !view.editable ? "View access" : "Manage access"}
+        </Button>
+      }
+      busy={view.kind === "reading"}
+      label="Who has access"
+      surface="project-people"
+    >
+      <div className="flex min-h-7 min-w-0 items-center gap-3.5">
+        {view.kind === "unreadable" ? (
+          <Text variant="remark">{view.line}</Text>
+        ) : summary === null ? (
+          <Skeleton className="h-5 w-48" />
+        ) : (
+          <>
+            {people.length === 0 ? null : <PersonAvatarStack people={people} shown={FACES_SHOWN} />}
+            <span className="text-body text-foreground">{summary}</span>
+          </>
+        )}
+      </div>
+    </SetupRow>
+  );
+}
+/** How many faces stand for who has access before "+N" says the rest. */
+const FACES_SHOWN = 5;

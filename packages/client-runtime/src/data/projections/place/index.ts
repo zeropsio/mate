@@ -23,19 +23,10 @@ import { placeAnswersOf } from "./placeAnswers.ts";
 import { productionPlaceOf, zeropsEnvironments } from "./productionPlace.ts";
 import { placeLineOf, type PlaceLineRead } from "./placeLine.ts";
 import { placeRowsOfApplication, type PlaceRowsRead } from "./placeRows.ts";
-import { tabMarksOfApplication, type ProjectTabMarks } from "../project/projectTabMarks.ts";
-import { stepOfApplication, type ProjectStepRead } from "../project/projectStep.ts";
 import { placeReadersOf } from "./placeReaders.ts";
 import { mateServicesOf, placeResourcesOf } from "./placeServices.ts";
 import { spendOfPlace, spendTotalsOfPlaces, type PlacesKey } from "./placeSpend.ts";
 
-export type { ProjectTabMarks, TabMark } from "../project/projectTabMarks.ts";
-export type {
-  ProjectStep,
-  ProjectStepProblem,
-  ProjectStepRead,
-  ProjectStepTarget,
-} from "../project/projectStep.ts";
 export type {
   PlaceRowRead,
   PlaceRowAction,
@@ -328,27 +319,6 @@ export const placeRows: Projection<ApplicationFlowKey, PlaceRowsRead> = {
   name: "placeRows",
   keyOf: (key) => JSON.stringify(key),
   derive: placeRowsOfApplication,
-  equals: sameValue,
-  demand: (read, key) => applicationFlow.demand?.(read, key) ?? [],
-};
-
-/** Which of the project page's tabs hold something that needs a person (`project.tabMarks`). */
-export const projectTabMarks: Projection<ApplicationFlowKey, ProjectTabMarks> = {
-  name: "projectTabMarks",
-  keyOf: (key) => JSON.stringify(key),
-  derive: tabMarksOfApplication,
-  equals: sameValue,
-  demand: (read, key) => applicationFlow.demand?.(read, key) ?? [],
-};
-
-/**
- * The project page's one next step (`project.step`). It stands on this door for the reason
- * `projectTabMarks` does: the project door would close a cycle through `placeAnswers`.
- */
-export const projectStep: Projection<ApplicationFlowKey, ProjectStepRead> = {
-  name: "projectStep",
-  keyOf: (key) => JSON.stringify(key),
-  derive: stepOfApplication,
   equals: sameValue,
   demand: (read, key) => applicationFlow.demand?.(read, key) ?? [],
 };

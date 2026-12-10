@@ -1,29 +1,16 @@
 import { projectOffers } from "@t3tools/client-runtime/data";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
-import { useAtomValue } from "@effect/atom-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-  Code2Icon,
-  FolderXIcon,
-  LayoutGridIcon,
-  ServerIcon,
-  SettingsIcon,
-  UsersIcon,
-} from "lucide-react";
-import { useEffect, useRef, useState, type ComponentType } from "react";
-
-import { MateMark } from "~/components/MateMark";
+import { ChevronLeftIcon, FolderXIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
 import { LogoTile } from "~/components/ui/logo-tile";
-import { Tab, TabLabel, TabPress, TabStrip } from "~/components/ui/tab-strip";
-import { Text } from "~/components/ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
-import { ProjectOverview } from "./overview/ProjectOverview";
+import { ProjectPageContent } from "~/components/zerops/ProjectPage";
 import { ProjectPagePill } from "~/components/zerops/ProjectPagePill";
 import { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
 import {
@@ -32,7 +19,6 @@ import {
 } from "~/components/zerops/system/useApplicationPlaces";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
-import { projectTabMarksAtom } from "~/zerops/applicationFlow";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 
 import { AccessSection } from "./access/AccessSection";
@@ -43,65 +29,11 @@ import { GeneralSection } from "./GeneralSection";
 import { MateSettingsPage } from "./mates/MateSettingsPage";
 import { MatesSection } from "./mates/MatesSection";
 import { PlacesSection } from "./places/PlacesSection";
-import {
-  placeSubPages,
-  settingsTabs,
-  type RepositoryQuery,
-  type SettingsSearch,
-  type SettingsTab,
-} from "./settingsNext.logic";
+import { placeSubPages, type RepositoryQuery, type SettingsSearch } from "./settingsNext.logic";
 import { useAddressTime } from "~/components/zerops/system/useAddressTime";
 import { useProjectName } from "~/zerops/projectDoor";
 import { UNREAD_PROJECT_OFFERS } from "~/zerops/projectFallback";
 
-/**
- * Each tab's name, icon and what it holds, said on the tab before it opens and under the row once
- * open; on a phone every tab but the open one folds to its icon, its dot beside it.
- */
-const TABS = {
-  overview: {
-    label: "Overview",
-    Icon: LayoutGridIcon,
-    holds: "What needs you, where the project runs and a door to each part",
-  },
-  places: {
-    label: "Places",
-    Icon: ServerIcon,
-    holds: "Dev, each Stage and Production: their services, addresses and cost",
-  },
-  mates: {
-    label: "Mates",
-    Icon: MateMark,
-    holds: "The Mates on this project and whether each can work",
-  },
-  access: {
-    label: "Access",
-    Icon: UsersIcon,
-    holds: "Who reaches this project and what each person may change",
-  },
-  code: {
-    label: "Code",
-    Icon: Code2Icon,
-    holds: "The project's repositories and where each is kept",
-  },
-  general: { label: "General", Icon: SettingsIcon, holds: "The project's name, and deleting it" },
-} satisfies Record<
-  SettingsTab,
-  {
-    readonly label: string;
-    readonly Icon: ComponentType<{ className?: string }>;
-    readonly holds: string;
-  }
->;
-const TAB_ITEMS = settingsTabs.map((id) => {
-  const { label, Icon } = TABS[id];
-  return { id, label, icon: <Icon className="size-4" /> };
-});
-/** What a tab's dot says to a screen reader. */
-const TAB_MARK_WORDS = {
-  danger: "Something here failed",
-  warning: "Something here needs you",
-} as const;
 export function SettingsNext({
   groupId,
   search,
@@ -145,7 +77,6 @@ function ProjectSettings({
     orgId === null ? null : { orgId, appId: groupId },
     UNREAD_PROJECT_OFFERS,
   );
-  const marks = useAtomValue(projectTabMarksAtom(groupId));
   const accessChanges = useAccessChanges();
   // Moments on the reader's clock, one reading for every tab.
   const when = useAddressTime();
@@ -162,60 +93,23 @@ function ProjectSettings({
     return <ProjectNotHere failure={application.readFailure} />;
   return (
     <div className="grid min-w-0 gap-4" data-zerops-surface="project-settings-next">
-      <nav aria-label="Project tabs" className="min-w-0">
-        <TabStrip
-          action={offers.readOnly ? <Badge>You can read this project</Badge> : undefined}
-          activeId={tab}
-          items={TAB_ITEMS}
-        >
-          {TAB_ITEMS.map(({ id, label, icon }) => {
-            const mark = id === "places" ? marks.places : undefined;
-            return (
-              <Tab
-                active={id === tab}
-                key={id}
-                mark={mark === undefined ? undefined : { tone: mark, label: TAB_MARK_WORDS[mark] }}
-                size="md"
-                tabId={id}
-              >
-                {/* The open tab's line stands under the row; only the others say theirs on hover. */}
-                <Tooltip disabled={id === tab}>
-                  <TabPress
-                    aria-current={id === tab ? "page" : undefined}
-                    render={
-                      <TooltipTrigger
-                        render={
-                          <Link
-                            activeOptions={{ exact: true }}
-                            params={{ groupId }}
-                            search={id === "overview" ? {} : { tab: id }}
-                            to="/group/$groupId/settings"
-                          />
-                        }
-                      />
-                    }
-                  >
-                    {icon}
-                    <TabLabel>{label}</TabLabel>
-                  </TabPress>
-                  <TooltipPopup side="bottom">{TABS[id].holds}</TooltipPopup>
-                </Tooltip>
-              </Tab>
-            );
-          })}
-        </TabStrip>
-        <Text className="mt-1.5 block px-2.5" data-settings-tab-holds render={<p />} variant="note">
-          {TABS[tab].holds}
-        </Text>
-      </nav>
       {tab === "overview" ? (
-        <ProjectOverview
-          application={application}
-          askRead={requests.ask}
-          groupId={groupId}
-          when={when}
-        />
-      ) : null}
+        offers.readOnly ? (
+          <Badge className="justify-self-start">You can read this project</Badge>
+        ) : null
+      ) : (
+        // A part of the project opens under the pill as its own page; its way back is the project.
+        <InlineButton
+          className="justify-self-start"
+          data-zerops-surface="project-back"
+          render={<Link params={{ groupId }} to="/group/$groupId/settings" />}
+          tone="muted"
+        >
+          <ChevronLeftIcon aria-hidden="true" />
+          {groupName ?? "Project"}
+        </InlineButton>
+      )}
+      {tab === "overview" ? <ProjectPageContent groupId={groupId} /> : null}
       {tab === "places" ? (
         <PlacesSection
           addresses={{ domain: search.domain, intent: search.intent }}

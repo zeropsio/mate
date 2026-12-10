@@ -786,3 +786,8 @@ export function deployRowTone(tone: GroupRowTone): ServiceStatusToneId | undefin
       return undefined;
   }
 }
+
+/** What a press on a Mate's card opens: none where its line holds a verb, a button of its own. */
+export function mateCardPress<Open>(action: ZeropsRowAction, open: Open): Open | undefined {
+  return mateLineHoldsVerb(action) ? undefined : open;
+}

@@ -229,27 +229,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`devWork` from the work door, joined with the application's addresses through `devWorkOf`",
   },
   {
-    concept: "project tab marks",
-    owner: [`${PROJECTIONS}/project/projectTabMarks.ts`, `${WEB}/zerops/applicationFlow.ts`],
-    answer: ["ProjectTabMarks", "TabMark", "projectTabMarksAtom"],
-    derive: [],
-    read: "`projectTabMarksAtom` from `zerops/applicationFlow.ts`",
-  },
-  {
-    concept: "project step",
-    owner: [`${PROJECTIONS}/project/projectStep.ts`, `${WEB}/zerops/applicationFlow.ts`],
-    answer: [
-      "ProjectStep",
-      "ProjectStepRead",
-      "ProjectStepTarget",
-      "ProjectStepProblem",
-      "projectStepAtom",
-      "projectStepFixed",
-    ],
-    derive: [],
-    read: "`projectStepAtom` from `zerops/applicationFlow.ts`, joined with the reader's fixing Mate through `projectStepFixed`",
-  },
-  {
     concept: "repository lines",
     owner: [
       `${PROJECTIONS}/project/repositoryLines.ts`,
@@ -289,10 +268,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ProjectAccessPresses",
       "projectAccessOf",
       "useProjectAccessReads",
-      "useOverviewProjectAccess",
     ],
     derive: [],
-    read: "`projectAccessOf` over the reads `useProjectAccessReads` holds; the Overview through `useOverviewProjectAccess`",
+    read: "`projectAccessOf` over the reads `useProjectAccessReads` holds",
   },
   {
     concept: "project sites",

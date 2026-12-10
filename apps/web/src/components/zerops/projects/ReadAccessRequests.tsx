@@ -4,9 +4,11 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import type { ReadAccessRequest } from "@t3tools/client-runtime/zerops/hq";
+import type { HqHiddenEnvironment } from "@t3tools/shared/hqStream";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 
 import { hqNavigationAtom } from "~/state/zerops";
-import type { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
+import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 
 import { Button } from "../../ui/button";
 import { Text } from "~/components/ui/text";
@@ -40,5 +42,29 @@ export function ReadAccessAsk({
     >
       Ask for read access
     </Button>
+  );
+}
+
+/**
+ * The asks in the main column of the drawn project page of a person who reaches none of its
+ * stages and productions: `hidden` is all HQ names of it, each place with its *Ask for read access*.
+ */
+export function HiddenEnvironmentAsks({
+  hidden,
+}: {
+  readonly hidden: ReadonlyArray<HqHiddenEnvironment>;
+}) {
+  const asks = useReadAccessRequests(hidden.length > 0);
+  if (hidden.length === 0 || !asks.available || asks.read.state !== "known") return null;
+  const open = asks.read.requests;
+  return (
+    <div className="grid gap-2" data-zerops-surface="read-access-asks">
+      {hidden.map(({ id, tier }) => (
+        <div className="flex min-w-0 items-center justify-between gap-3" key={id}>
+          <Text variant="description">{environmentTitle(tier, "")}</Text>
+          <ReadAccessAsk asks={asks} open={open} projectId={id} />
+        </div>
+      ))}
+    </div>
   );
 }

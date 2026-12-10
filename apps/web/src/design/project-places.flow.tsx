@@ -9,7 +9,7 @@ import { MateCard } from "~/components/zerops/primitives/MateCard";
 import { organizationEvidence } from "./add-mate.fixtures";
 import { defineFlow } from "./mount";
 import { placeFooterRecords } from "./project-place.fixtures";
-import { overviewRecords } from "./project-overview.fixtures";
+import { overviewMates } from "./project-overview.fixtures";
 import { devWorkFixtures } from "./project-work.fixtures";
 import { placeRowsFixtures, placeRowsWhen, type PlaceRowsRecord } from "./project-places.fixtures";
 import states from "./project-places.states";
@@ -25,9 +25,7 @@ export function PlacesFlowView({
   readonly groupId: string;
 }) {
   const mates =
-    record in overviewRecords
-      ? overviewRecords[record as keyof typeof overviewRecords].mates
-      : undefined;
+    record in overviewMates ? overviewMates[record as keyof typeof overviewMates] : undefined;
   const footers = placeFooterRecords[record] ?? {};
   const dev =
     record in devWorkFixtures ? devWorkFixtures[record as keyof typeof devWorkFixtures] : undefined;

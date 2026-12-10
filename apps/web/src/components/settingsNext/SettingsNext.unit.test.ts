@@ -42,7 +42,7 @@ function pill(page: HTMLElement) {
 }
 
 // witness: apps/web/src/components/settingsNext/SettingsNext.tsx | page="project" → page="place"
-it("SNP3: The project page stands the project's pill over its tabs, the project lit and the project's current Mate in it.", async () => {
+it("SNP3: The project page stands the project's pill over its page, the project lit and the project's current Mate in it.", async () => {
   for (const state of ["overview-wizzard", "mates-wizzard", "code-wizzard"]) {
     expect(await drawn(state, pill)).toEqual({
       mate: expect.stringContaining("Amos"),
@@ -61,33 +61,37 @@ it("SNP4: On a Mate's settings page the pill names that Mate, not the project's 
   expect(finch.here).toContain("Harbor shop");
 });
 
-// witness: apps/web/src/components/settingsNext/SettingsNext.tsx | <nav aria-label="Project tabs" className="min-w-0"> → <h1>{groupName}</h1><nav aria-label="Project tabs" className="min-w-0">
-it("SNP5: The project page starts with its tabs and repeats nothing the pill holds: no project title, no trail and no Board press, and its head holds no actions menu.", async () => {
-  const page = await drawn("overview-wizzard", (container) => {
+// witness: apps/web/src/components/settingsNext/SettingsNext.tsx | {tab === "overview" ? ( → {tab !== "overview" ? (
+it("SNP5: The project page is the project page of before Settings: one title, the project's, with its Board press, no trail, no tab row and no way back; a part opened from it carries one press back to the project.", async () => {
+  const head = (container: HTMLElement) => {
     const surface = container.querySelector('[data-zerops-surface="project-settings-next"]');
     return {
-      first: surface?.firstElementChild?.getAttribute("aria-label"),
-      titles: surface?.querySelectorAll("h1").length,
+      titles: [...(surface?.querySelectorAll("h1") ?? [])].map((title) => title.textContent),
       trails: surface?.querySelectorAll('[aria-label="Breadcrumb"]').length,
       boardLinks: surface?.querySelectorAll('a[href$="/board"]').length,
-      menus: surface?.querySelectorAll('[aria-label="Project tabs"] [aria-haspopup="menu"]').length,
+      tabRows: surface?.querySelectorAll('[aria-label="Project tabs"]').length,
+      back: [...(surface?.querySelectorAll('[data-zerops-surface="project-back"]') ?? [])].map(
+        (press) => press.getAttribute("href"),
+      ),
     };
-  });
-  expect(page).toEqual({
-    first: "Project tabs",
-    titles: 0,
+  };
+  expect(await drawn("overview-wizzard", head)).toEqual({
+    titles: ["Wizzard"],
     trails: 0,
-    boardLinks: 0,
-    menus: 0,
+    boardLinks: 1,
+    tabRows: 0,
+    back: [],
   });
+  expect((await drawn("code-wizzard", head)).back).toEqual([
+    expect.stringMatching(/^\/group\/[^/]+\/settings$/),
+  ]);
 });
 
 // witness: apps/web/src/components/settingsNext/SettingsNext.tsx | {tab === "mates" && search.mate !== undefined ? ( → {tab === "mates" && search.mate !== undefined && search.mate === "" ? (
-it("SNP6: A Mate's page stands under the project's pill and tabs, Mates active, and its sub-pages open in that column with a trail back to the Mate.", async () => {
+it("SNP6: A Mate's page stands under the project's pill with its way back to the project, and its sub-pages open in that column with a trail back to the Mate.", async () => {
   const tabs = (container: HTMLElement) => ({
     head: pill(container).here,
-    active: container.querySelector('[aria-label="Project tabs"] [data-active-tab="true"]')
-      ?.textContent,
+    back: container.querySelector('[data-zerops-surface="project-back"]')?.textContent,
   });
   const mate = await drawn("mate-harbor", (container) => ({
     ...tabs(container),
@@ -97,7 +101,7 @@ it("SNP6: A Mate's page stands under the project's pill and tabs, Mates active, 
   }));
   expect(mate).toEqual({
     head: expect.stringContaining("Harbor shop"),
-    active: "Mates",
+    back: "Harbor shop",
     finch: true,
   });
   const tools = await drawn("mate-harbor-tools", (container) => ({
@@ -110,28 +114,24 @@ it("SNP6: A Mate's page stands under the project's pill and tabs, Mates active, 
   }));
   expect(tools).toEqual({
     head: expect.stringContaining("Harbor shop"),
-    active: "Mates",
+    back: "Harbor shop",
     trail: ["Finch", "Tools"],
   });
 });
 
-/** General's tab as drawn: where it stands in the row, the name it shows and its presses. */
+/** General's page as drawn: the name it shows and its presses. */
 function general(page: HTMLElement) {
   const body = page.querySelector<HTMLElement>("[data-settings-general]");
   return {
-    tabs: [...page.querySelectorAll('[aria-label="Project tabs"] a')].map((tab) => tab.textContent),
-    active: page.querySelector('[aria-label="Project tabs"] [data-active-tab="true"]')?.textContent,
     named: body?.textContent?.includes("Wizzard") ?? false,
     presses: [...(body?.querySelectorAll("button, a") ?? [])].map((press) => press.textContent),
   };
 }
 
 // witness: apps/web/src/components/settingsNext/GeneralSection.tsx | actions.includes("rename") ? ( → !actions.includes("rename") ? (
-it("SNP7: General, the last tab, shows the project's name with its Rename… press and ends with Delete project….", async () => {
+it("SNP7: General shows the project's name with its Rename… press and ends with Delete project….", async () => {
   const drawnGeneral = await drawn("general-wizzard", general);
   expect(drawnGeneral).toEqual({
-    tabs: ["Overview", "Places", "Mates", "Access", "Code", "General"],
-    active: "General",
     named: true,
     presses: ["Rename…", "Delete project…"],
   });
@@ -145,16 +145,4 @@ it("SNP8: General's Delete project… opens the project's delete page.", async (
       ?.getAttribute("href"),
   );
   expect(href).toBe("/projects/wizzard/delete");
-});
-
-// witness: apps/web/src/components/settingsNext/SettingsNext.tsx | {TABS[tab].holds} → {null}
-it("SNP10: Each project tab says what it holds: the open one in a line under the row, the others on hover, so no tab is only a word; breaks: the row names its tabs without saying what one holds", async () => {
-  const holds = (page: HTMLElement) =>
-    page.querySelector('[aria-label="Project tabs"] [data-settings-tab-holds]')?.textContent;
-  expect(await drawn("code-wizzard", holds)).toBe(
-    "The project's repositories and where each is kept",
-  );
-  expect(await drawn("access-wizzard", holds)).toBe(
-    "Who reaches this project and what each person may change",
-  );
 });

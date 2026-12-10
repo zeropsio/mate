@@ -85,7 +85,7 @@ import { SectionHeader } from "~/components/ui/section";
 const cardId = (groupId: string) => `project-${groupId}`;
 
 /** The Zerops projects a card's flow lists, whose credit its line watches: its Mates', stages' and production's. */
-const flowProjectIds = (flow: Pick<GroupFlow, "mates" | "stages" | "production">) => [
+export const flowProjectIds = (flow: Pick<GroupFlow, "mates" | "stages" | "production">) => [
   ...flow.mates.map((mate) => mate.projectId),
   ...flow.stages.map((stage) => stage.id),
   ...("stop" in flow.production ? [flow.production.stop.id] : []),

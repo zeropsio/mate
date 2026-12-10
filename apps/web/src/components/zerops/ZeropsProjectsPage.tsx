@@ -162,6 +162,7 @@ import { environmentRoleTag, groupNameUnread } from "./ZeropsGroupTree.logic";
 import {
   ZeropsProjectsFlow,
   type MateRenderOptions,
+  type ProjectPageSlot,
   type ProjectsFlowGroup,
 } from "./projects/ZeropsProjectsFlow";
 import { projectWaits, signInAsked } from "./projects/projectCard.logic";
@@ -191,6 +192,7 @@ import {
   environmentSummaryLine,
   groupAddsOffered,
   mateCardHoldsMenu,
+  mateCardPress,
   mateLineHoldsVerb,
   mateRowCan,
   plainEvidenceOf,
@@ -677,11 +679,14 @@ export function ZeropsProjectsContent({
   search,
   onShow,
   painted = true,
+  project,
 }: {
   readonly search: ProjectsSearch;
   readonly onShow?: ((show: OverviewShow | undefined) => void) | undefined;
   /** The page shows it now, past the overview's one wait (`overviewPaints`). */
   readonly painted?: boolean;
+  /** One project's own page in place of the overview (`ProjectPageSlot`). */
+  readonly project?: Omit<ProjectPageSlot, "addMateWhy"> | undefined;
 }) {
   const openMate = useOpenMate();
   // A place's vault, opened from its line on a card: one drawer over the page.
@@ -1702,10 +1707,11 @@ export function ZeropsProjectsContent({
     const line = renderMateLine(candidate, presentation, action, live, busy);
 
     // On its project's card: read as its menu row reads it — one face, one line 2, one time.
-    if (layout === "row") {
+    if (layout === "row" || layout === "page-card") {
       return (
         <OverviewCardMate
           candidate={candidate}
+          card={layout === "page-card"}
           coming={input.coming}
           // A Mate whose container has something to say first says it: coming up, a failed
           // connect and its retry.
@@ -1729,7 +1735,22 @@ export function ZeropsProjectsContent({
           signInAsked={
             layout === "row" ? signInAsked(waiting.items, candidate.project.id) : undefined
           }
-          onOpen={layout === "row" ? select : undefined}
+          onOpen={layout === "page-card" ? mateCardPress(action, select) : select}
+          // Its card's Vault door, on its project's page: the page's one drawer, on its own values,
+          // told to the Mate where it is connected.
+          onVault={
+            layout === "page-card" && placeVault.open !== undefined
+              ? () =>
+                  placeVault.open?.({
+                    projectId: candidate.project.id,
+                    name,
+                    ...(connected && candidate.environmentId !== undefined
+                      ? { environmentId: candidate.environmentId }
+                      : {}),
+                  })
+              : undefined
+          }
+          spent={layout === "page-card" ? options.spent : undefined}
           outsideHq={input.outsideHq === true}
           quiet={layout === "row" && options.quiet === true}
           shape={shape}
@@ -1944,8 +1965,11 @@ export function ZeropsProjectsContent({
     })),
   );
 
-  // The containers outside the projects drawn, unless the page shows only some projects.
-  const drawnUngrouped = search.show === undefined ? ungroupedRows : NO_ROWS;
+  // What the flow is given: the projects drawn, and the containers outside them, unless the page
+  // shows only some projects or one project's own page.
+  const drawnGroups = project === undefined ? keptGroups : flowGroups;
+  const drawnUngrouped =
+    project === undefined && search.show === undefined ? ungroupedRows : NO_ROWS;
 
   const body = (
     // The page's end clears the app's fixed "Open main sidebar" control, so
@@ -1973,7 +1997,7 @@ export function ZeropsProjectsContent({
           {notice}
         </Text>
       ))}
-      {activeOrganization !== null ? (
+      {project === undefined && activeOrganization !== null ? (
         <ArrivalWelcome
           apps={arrivalApps}
           signIn={hqOrganization?.viewer}
@@ -1986,7 +2010,7 @@ export function ZeropsProjectsContent({
           viewer={activeOrganization}
         />
       ) : null}
-      {flowGroups.some((entry) => entry.flow.mates.length > 0) ? (
+      {project === undefined && flowGroups.some((entry) => entry.flow.mates.length > 0) ? (
         <OverviewFilters
           mine={flowGroups.filter((entry) => filterFacts.mine.has(entry.group.groupId)).length}
           onShow={onShow}
@@ -1997,13 +2021,13 @@ export function ZeropsProjectsContent({
           withCards={painted && keptGroups.length > 0}
         />
       ) : null}
-      {search.show !== undefined && keptGroups.length === 0 ? (
+      {project === undefined && search.show !== undefined && keptGroups.length === 0 ? (
         <OverviewFilterEmpty onShow={onShow} show={search.show} />
       ) : null}
       <ZeropsProjectsFlow
         focusGroup={search.group}
         getKey={(candidate: ZeropsCandidatePresentation) => candidate.key}
-        groups={keptGroups}
+        groups={drawnGroups}
         heldWords={(groupId) => {
           const line = codeStandingLine(codeStandings(groupId).standing);
           return line?.notice === true ? line.words : undefined;
@@ -2016,6 +2040,12 @@ export function ZeropsProjectsContent({
         }}
         renderEnvironment={renderEnvironment}
         openPlaceVault={placeVault.open}
+        page={
+          project === undefined
+            ? undefined
+            : { ...project, addMateWhy: addMateWhy(project.groupId) }
+        }
+        undrawn={groupTree.undrawn}
         renderGroupMenu={renderGroupMenu}
         renderMate={renderMate}
         renderComingBirth={(projectId) => {
@@ -2213,7 +2243,9 @@ export function ZeropsProjectsContent({
       {/* A running stage has its progress on the project's Stage line. */}
       <EnvironmentSetupCards
         groups={setupGroups}
-        onStageLine={(groupId) => keptGroups.some((entry) => entry.group.groupId === groupId)}
+        onStageLine={(groupId) =>
+          project === undefined && drawnGroups.some((entry) => entry.group.groupId === groupId)
+        }
       />
       {trouble === null ? null : <Failure cause={trouble} role="alert" size="line" />}
     </div>
@@ -2221,7 +2253,8 @@ export function ZeropsProjectsContent({
   return (
     <>
       {/* Its head stands with the page's one wait (`overviewPaints`), never under it. */}
-      {painted ? (
+      {/* A project's own page heads itself (`ProjectPageBody`). */}
+      {painted && project === undefined ? (
         <ZeropsProjectsHeader
           newProject={newProjectDoor}
           noMateCount={noMateCount}

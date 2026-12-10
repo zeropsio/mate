@@ -276,7 +276,6 @@ next: PJ372
 - PJ313 — A Production outside Mate says so and offers Put it live only where HQ offers it; breaks: a reader HQ does not offer Put it live is shown it
 - PJ314 — A place's row shows its own domain first, then counts all its open addresses, each host once; breaks: the platform's address stands before the place's own domain, or the count leaves addresses out
 - PJ315 — A project page offers the organization's rename and delete to whom it allows them, and reads as read-only only where every verb on the application is refused and no release is offered; breaks: a Basic user is offered Delete, or a reader who may release reads as read-only
-- PJ316 — A project tab's dot is the worst tone among the places inside it, and none while its places are read; breaks: a failed Production's tab shows a warning dot, or a tab dots before its places are read
 - PJ317 — A Mate whose work stopped offers Restart to a Basic-user colleague and not to a Read-only one, who is told who fixes it; breaks: a Read-only colleague is shown a Restart Zerops refuses them
 - PJ318 — Sign in is offered only to a Mate's operator; another reader is told only its operator can fix it, by name; breaks: a colleague is offered the operator's agent sign-in
 - PJ319 — An automated Mate's card says it is automated and never names a person as its owner, even where HQ names one; breaks: an automated Mate reads as a colleague's
@@ -287,10 +286,6 @@ next: PJ372
 - PJ324 — What every Draft shares is said once for the list only when there are several and all share it, never for one Draft; breaks: a lone Draft's standing moves out of its row, or a mixed list claims one standing
 - PJ325 — A Preview of a many-part application names its part and what it runs; breaks: four Previews of one Mate read the same
 - PJ326 — Dev says no Draft is open only once HQ's Drafts are read, and no Mates yet where the project has none, never a guess; breaks: Dev says no Draft is open while its Drafts are read
-- PJ327 — A project's next step puts a failing place before a release ready to go live, and a change ready to try before a task that waits, each opening its own sheet on the Board; breaks: a failed Production hides behind a waiting release
-- PJ328 — A release ready to go live is the step that names its version, its press Release with that version opens the release's review, and its line names the one change it brings; breaks: the step's button says another verb than Release
-- PJ329 — A reader who may change nothing gets no next step, even where a place failed or a change waits; breaks: a Reader is offered a press HQ refuses
-- PJ330 — The next step is held while the places, the reader's offers, the waits or the release's changes are read, never a guess from a part; breaks: a step flips from one press to another as the reads land
 - PJ331 — A project's repositories list one whose sync stopped before the healthy ones, and a line all of them share is said once only where there are several; breaks: a stopped repository hides below healthy ones, or one repository's line moves to the list's head
 - PJ332 — Who merges and releases names the people HQ limits it to, and says everyone where HQ limits nobody; breaks: a limit reads as a count nobody can check, or as everyone
 - PJ333 — The people count counts each person once, whether a role or grants on several places reach them; breaks: a person given two places is counted twice

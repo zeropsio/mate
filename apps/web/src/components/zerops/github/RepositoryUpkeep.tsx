@@ -502,10 +502,10 @@ export function StateLine({ state }: { readonly state: RepoState }) {
 }
 
 /** Where something stopped or needs the person: its line is said whole, never cut. */
-const stateSays = (state: RepoState) => state.tone === "warn" || state.tone === "bad";
+export const stateSays = (state: RepoState) => state.tone === "warn" || state.tone === "bad";
 
 /** The state's mark and words, in the ink its tone takes; the line around them is the caller's. */
-function StateWords({ state }: { readonly state: RepoState }) {
+export function StateWords({ state }: { readonly state: RepoState }) {
   return (
     <span
       className={
@@ -536,7 +536,7 @@ function StateWords({ state }: { readonly state: RepoState }) {
 }
 
 /** The row's one button: the fix its state offers this person, or nothing. */
-function FixButton({
+export function FixButton({
   state,
   ...input
 }: {
