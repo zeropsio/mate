@@ -93,7 +93,10 @@ export function runLogged(
 
 const LOG_RETENTION_MS = 24 * 60 * 60 * 1000;
 
-/** A fresh log directory; those of the same check older than a day are pruned here. */
+/**
+ * A fresh log directory. Its creator removes it when the check is green (`removeGateLogs`), since
+ * only a red check's log has a reader; those of the same check older than a day are pruned here.
+ */
 export function gateLogDirectory(name: string): string {
   const parent = NodeOS.tmpdir();
   const prefix = `mate-${name}-`;
@@ -111,7 +114,7 @@ export function gateLogDirectory(name: string): string {
   return NodeFS.mkdtempSync(NodePath.join(parent, prefix));
 }
 
-/** A witnessed replay has nothing to show; its logs go with it. */
+/** A green check or a witnessed replay has nothing to show; its logs go with it. */
 export function removeGateLogs(logs: string): void {
   NodeFS.rmSync(logs, { recursive: true, force: true });
 }

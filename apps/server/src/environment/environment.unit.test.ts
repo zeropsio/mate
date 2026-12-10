@@ -102,9 +102,7 @@ it.effect(
   "EV6: The descriptor says whether the update read answered and carries only observed update facts; breaks: failed tooling reads as no newer Mate",
   () =>
     Effect.gen(function* () {
-      const config = yield* ServerConfig.ServerConfig.pipe(
-        Effect.provide(ServerConfig.layerTest(process.cwd(), { prefix: "mate-update-read-" })),
-      );
+      const config = yield* ServerConfig.ServerConfig;
       const descriptor = descriptorUnder(config);
       const encode = Schema.encodeEffect(ExecutionEnvironmentDescriptor);
       const update = {
@@ -155,7 +153,12 @@ it.effect(
         expect(later.updateRead).toEqual(after.read);
         expect(later.update).toEqual(after.update);
       }
-    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+    }).pipe(
+      // The config's temporary directory lives as long as the case that writes into it.
+      Effect.provide(ServerConfig.layerTest(process.cwd(), { prefix: "mate-update-read-" })),
+      Effect.scoped,
+      Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+    ),
 );
 
 // witness: apps/server/src/zerops/ZeropsEnvironment.ts | const projectId = input.projectId?.trim() ?? ""; → const projectId = input.projectId ?? "";

@@ -30,8 +30,8 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
 - A check is quiet when green and precise when red. The gate, a package's `typecheck` script
   (`scripts/typecheck.ts`) and a local Vitest run (`scripts/lib/check-reporter.ts`) print one line
   when green; when red they print each failing test with its assertion or each type error with its
-  file and line, at most ten, then `+N more in <log>`. The whole output goes to the printed log
-  under the temporary directory, kept for a day. `--verbose` replays the gate's stage logs. CI runs each
+  file and line, at most ten, then `+N more in <log>`. A red check's whole output goes to the
+  printed log under the temporary directory, kept for a day; a green check removes its log. `--verbose` replays the gate's stage logs. CI runs each
   stage as `--stage <id>`, whose output goes whole to the job log; Vitest under the gate keeps its
   default report.
 - When removing duplicate client exports or clones, shrink `scripts/owner-map-baseline.json`.

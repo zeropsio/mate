@@ -3,7 +3,13 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
-import { buildGateGraph, selectGateSteps, stageCommand, stageInputSets } from "./gate-changed.ts";
+import {
+  buildGateGraph,
+  prepareLockPolicyCache,
+  selectGateSteps,
+  stageCommand,
+  stageInputSets,
+} from "./gate-changed.ts";
 import {
   canReuseStage,
   checkoutIndex,
@@ -334,4 +340,22 @@ it("GA57: A stage's fingerprint names its command without the paths one run make
   expect(stageCommand(policy("/tmp/mate-lock-policy-101", args), "base")).not.toEqual(
     stageCommand(policy("/tmp/mate-lock-policy-101", ["install"]), "base"),
   );
+});
+
+// witness: scripts/gate-changed.ts | NodeFS.symlinkSync(NodePath.join(shared, "v11"), NodePath.join(cache, "v11"), "dir"); → NodeFS.mkdirSync(NodePath.join(cache, "v11"));
+it("GA65: The lockfile policy's run starts with no recorded pass and keeps the registry metadata the runs before it fetched; breaks: a recorded pass skips a later run's check, or every gate downloads the registry's metadata again", () => {
+  const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-lock-policy-"));
+  try {
+    const cache = NodePath.join(home, "run");
+    const shared = NodePath.join(home, "shared");
+    prepareLockPolicyCache(cache, shared);
+    NodeFS.writeFileSync(NodePath.join(cache, "lockfile-verified.jsonl"), "{}\n");
+    NodeFS.mkdirSync(NodePath.join(cache, "v11/metadata"), { recursive: true });
+    NodeFS.writeFileSync(NodePath.join(cache, "v11/metadata/react.json"), "{}");
+    prepareLockPolicyCache(cache, shared);
+    expect(NodeFS.existsSync(NodePath.join(cache, "lockfile-verified.jsonl"))).toBe(false);
+    expect(NodeFS.existsSync(NodePath.join(cache, "v11/metadata/react.json"))).toBe(true);
+  } finally {
+    NodeFS.rmSync(home, { recursive: true, force: true });
+  }
 });

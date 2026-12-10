@@ -37,6 +37,7 @@ import {
   caseCount,
   failureSummary,
   gateLogDirectory,
+  removeGateLogs,
   runLoggedAsync,
   stageSummary,
   type StageRun,
@@ -1218,6 +1219,34 @@ function identifiesCheckout(
   );
 }
 
+/**
+ * The lockfile policy's pnpm cache: a fresh directory per run, since pnpm records a passed check in
+ * the cache's `lockfile-verified.jsonl` and a recorded pass must never skip a later run's check.
+ * Registry metadata is only an input of the check, so outside a landing the run's `v11` (pnpm 11's
+ * metadata) links to the host's `shared` directory: a cold run costs about 0.5 GB of downloads and
+ * 25 s, a warm one 2.6 s. pnpm trusts cached metadata that lists a locked version, so a landing
+ * fetches it whole and sees a version the registry has since withdrawn. A host where the link
+ * cannot be made, and a pnpm major with another layout, run cold, never skipped.
+ */
+export function prepareLockPolicyCache(cache: string, shared: string | undefined): void {
+  NodeFS.rmSync(cache, { recursive: true, force: true });
+  NodeFS.mkdirSync(cache, { recursive: true });
+  if (shared === undefined) return;
+  try {
+    NodeFS.mkdirSync(NodePath.join(shared, "v11"), { recursive: true });
+    NodeFS.symlinkSync(NodePath.join(shared, "v11"), NodePath.join(cache, "v11"), "dir");
+  } catch {
+    // Sharing only saves downloads; the run fetches its own metadata.
+  }
+}
+
+/** The host's registry metadata the lockfile policy runs share. */
+const lockPolicyMetadata = () =>
+  NodePath.join(
+    process.env.XDG_CACHE_HOME || NodePath.join(NodeOS.homedir(), ".cache"),
+    "mate-gate-pnpm-metadata",
+  );
+
 /** Successful guard and cycle checks may also be reused across worktrees. */
 function sharedStageCache() {
   const directory = NodePath.join(
@@ -1723,7 +1752,7 @@ const gateStageTable = {
   "release-smoke": scopedStage("release smoke", (): GateStage[] => [
     nodeCheck("release smoke", "scripts/release-smoke.ts"),
   ]),
-  "lockfile-policy": scopedStage("lockfile policy", (): GateStage[] => [
+  "lockfile-policy": scopedStage("lockfile policy", (c): GateStage[] => [
     {
       name: "lockfile policy",
       command: "vp",
@@ -1731,6 +1760,7 @@ const gateStageTable = {
       env: {
         PNPM_CONFIG_TRUST_LOCKFILE: "false",
         PNPM_CONFIG_CACHE_DIR: NodePath.join(NodeOS.tmpdir(), `mate-lock-policy-${process.pid}`),
+        ...(c.landing ? {} : { MATE_LOCK_POLICY_METADATA: lockPolicyMetadata() }),
       },
     },
   ]),
@@ -2105,7 +2135,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     };
     for (const stage of gateStageTable[id as StageId](context)) {
       const cache = stage.name === "lockfile policy" ? stage.env?.PNPM_CONFIG_CACHE_DIR : undefined;
-      if (cache) NodeFS.rmSync(cache, { recursive: true, force: true });
+      if (cache) prepareLockPolicyCache(cache, stage.env?.MATE_LOCK_POLICY_METADATA);
       let result: NodeChildProcess.SpawnSyncReturns<Buffer>;
       try {
         result = NodeChildProcess.spawnSync(stage.command, stage.args, {
@@ -2377,7 +2407,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         MATE_GATE_TIMINGS: timingPath,
       };
       const cache = step.name === "lockfile policy" ? step.env?.PNPM_CONFIG_CACHE_DIR : undefined;
-      if (cache) NodeFS.rmSync(cache, { recursive: true, force: true });
+      if (cache) prepareLockPolicyCache(cache, step.env?.MATE_LOCK_POLICY_METADATA);
       const run = runLoggedAsync(
         step.command,
         step.args,
@@ -2490,7 +2520,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     }
     const stageMs = receipt.results.reduce((sum, result) => sum + result.durationMs, 0);
     const verdict = (word: "ok" | "FAIL") =>
-      `gate ${word} · ${ran} stages passed, ${red.length} failed, ${reusable.size} reused${cases ? ` · ${cases} cases` : ""} · ${((Date.now() - gateStarted) / 1000).toFixed(2)}s wall · ${(stageMs / 1000).toFixed(2)}s of stage time · logs ${logs}`;
+      `gate ${word} · ${ran} stages passed, ${red.length} failed, ${reusable.size} reused${cases ? ` · ${cases} cases` : ""} · ${((Date.now() - gateStarted) / 1000).toFixed(2)}s wall · ${(stageMs / 1000).toFixed(2)}s of stage time${word === "ok" ? "" : ` · logs ${logs}`}`;
     if (status !== 0) {
       console.log(verdict("FAIL"));
       if (
@@ -2509,12 +2539,16 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         );
       return status;
     }
-    if (!(await unchanged()))
+    if (!(await unchanged())) {
+      removeGateLogs(logs);
       throw new Error(
         "Lane revision, diff or selection inputs changed during the gate; run again for the changed code.",
       );
-    // The verdict follows the check that the gate judged the lane as it still is.
+    }
+    // The verdict follows the check that the gate judged the lane as it still is. A green gate's
+    // logs have no reader, so they leave with it.
     console.log(verdict("ok"));
+    removeGateLogs(logs);
     if (shared)
       for (const step of steps) {
         const key = shareable(step.name) ? fingerprints[step.name] : undefined;

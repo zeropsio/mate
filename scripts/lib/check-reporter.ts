@@ -2,7 +2,7 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { Reporter, TestCase, TestModule, Vitest } from "vite-plus/test/node";
-import { failureItemCap, gateLogDirectory } from "../gate-log.ts";
+import { failureItemCap, gateLogDirectory, removeGateLogs } from "../gate-log.ts";
 
 type Failure = { readonly title: string; readonly error?: TestErrorLike | undefined };
 type TestErrorLike = {
@@ -17,9 +17,9 @@ type TestErrorLike = {
 const plain = (text: string) => text.replace(/\u001b\[[\d;]*m/gu, "");
 
 /**
- * A run's report for the person or agent who started it: one line when green; when red, each
- * failing test with its assertion, capped, and the path of the log that holds every test, error
- * and console line.
+ * A run's report for the person or agent who started it: one line when green, its log removed;
+ * when red, each failing test with its assertion, capped, and the path of the log that holds every
+ * test, error and console line.
  */
 class CheckReporter implements Reporter {
   private ctx: Vitest | undefined;
@@ -28,12 +28,13 @@ class CheckReporter implements Reporter {
 
   onInit(ctx: Vitest): void {
     this.ctx = ctx;
-    this.logPath = NodePath.join(gateLogDirectory("vitest"), "vitest.log");
-    NodeFS.writeFileSync(this.logPath, "", { mode: 0o600 });
   }
 
+  // Each run gets its own log, so a watch run's next one has a log after a green one removed its.
   onTestRunStart(): void {
     this.started = Date.now();
+    this.logPath = NodePath.join(gateLogDirectory("vitest"), "vitest.log");
+    NodeFS.writeFileSync(this.logPath, "", { mode: 0o600 });
   }
 
   onUserConsoleLog(log: { content: string; type: "stdout" | "stderr" }): void {
@@ -82,7 +83,8 @@ class CheckReporter implements Reporter {
       .join(", ");
     const head = `vitest ${failures.length ? "FAIL" : "ok"} · ${tally} · ${modules.length} files · ${seconds}s`;
     if (!failures.length) {
-      process.stdout.write(`${head} · log ${this.logPath}\n`);
+      removeGateLogs(NodePath.dirname(this.logPath));
+      process.stdout.write(`${head}\n`);
       return;
     }
     const shown = failures
