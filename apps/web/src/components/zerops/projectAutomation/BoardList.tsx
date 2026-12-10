@@ -81,6 +81,7 @@ import type { RowPress } from "./projectAutomation.logic";
 import type { TakeMenu } from "./takeMenu.logic";
 import {
   NO_TASKS_WORDS,
+  emptyBoard,
   activeTask,
   boardLanes,
   changeLead,
@@ -1285,8 +1286,9 @@ export function BoardLanes({
       />
     );
   if (lanes.length === 0) {
-    if (known && read.state === "known") return <NoTasks />;
-    if (read.state !== "failed") return null;
+    const empty = emptyBoard({ known, tasks: read.state, failure: changes?.failure });
+    if (empty === "none") return <NoTasks />;
+    if (empty === "reading") return null;
   }
   return (
     <div className={LANES_CLASS} data-zerops-surface="project-automation-board" ref={list}>

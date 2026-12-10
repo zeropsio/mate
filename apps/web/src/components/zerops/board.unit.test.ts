@@ -14,6 +14,7 @@ import {
   activeTask,
   boardLanes,
   boardOf,
+  emptyBoard,
   type BoardContext,
   LANES,
   rowLead,
@@ -1216,4 +1217,12 @@ it("MN540: A checked change reads Ready to merge only to its merger: a task whos
   };
   expect(words(new Map([[shopWork.key, { kind: "merge" }]]))).toBe(WORK_CARD_WORDS.readyToMerge);
   expect(words()).toBe(WORK_PHASE_WORDS[2]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (input.tasks === "failed" || input.failure !== undefined) return "failed"; → if (input.tasks === "failed") return "failed";
+it("MN+1: A Board with no row whose changes' read failed or left changes out says that read's failure, never that nothing is on the Board; breaks: changes this page could not read show as an empty Board", () => {
+  expect(emptyBoard({ known: true, tasks: "known", failure: "2 changes could not be read" })).toBe(
+    "failed",
+  );
+  expect(emptyBoard({ known: true, tasks: "known", failure: undefined })).toBe("none");
 });

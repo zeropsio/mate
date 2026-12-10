@@ -116,6 +116,16 @@ const detailRefused: Commit = {
     fault: { outcome: "authoritative-denial", message: "HQ refused the changes read." },
   },
 };
+const detailDenied: Commit = {
+  kind: "stream",
+  key: detailScope,
+  now: 0,
+  event: {
+    kind: "fault",
+    jitter: 0,
+    fault: { outcome: "definitive-refusal", message: "no-access", code: "forbidden" },
+  },
+};
 const detailReading: Commit = {
   kind: "stream",
   key: detailScope,
@@ -435,6 +445,10 @@ export const projectBoardFixtures = {
   "tea-reading": board("ada", undefined, { commits: [detailReading] }),
   "changes-unread": board("lee", undefined),
   "changes-refused": board("lee", [visibleToColleague], { commits: [detailRefused] }),
+  "changes-not-whole": board("lee", undefined, {
+    commits: [projectDetail(appId, [{ kind: "changes", value: [], unread: 2 }])],
+  }),
+  "board-denied": board("lee", undefined, { commits: [detailDenied] }),
   "sources-admin": board("dana", [], {
     roleCode: "OWNER",
     intake,

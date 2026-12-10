@@ -17,6 +17,7 @@ import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
 import { liveVersions } from "@t3tools/client-runtime/zerops";
+import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
 import { useNavigate } from "@tanstack/react-router";
 import { changeWorkKey, taskWorkKey, workReference } from "@t3tools/shared/hqWork";
 
@@ -28,6 +29,7 @@ import { AppBarSeat, MateAppBarOffChat, ProjectAppBar } from "~/components/chat/
 
 import { Text } from "../../ui/text";
 import { Toggle, ToggleGroup } from "../../ui/toggle-group";
+import { StatusPage } from "../../ui/status-page";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { githubConnectLocation } from "../gitMirror.logic";
 import { useCurrentMate } from "../useCurrentMate";
@@ -129,30 +131,38 @@ export function BoardPage({
   const changes: BoardChangesView = {
     sections,
     stages,
-    failure: flow?.changesFailure ?? detail.failure?.message,
+    failure:
+      flow?.changesFailure ?? detail.failure?.message ?? unreadChangesWords(detail.unreadChanges),
     mateOf,
     onOpenChange: ({ repository, number }, from) =>
       openReview({ kind: "change", groupId, repository, number }, { from }),
     onReconnectGithub: (repo) => void navigate(githubConnectLocation(groupId, repo)),
   };
+  const pill = (
+    <AppBarSeat>
+      {head.bar.kind === "mate" ? (
+        <MateAppBarOffChat
+          key={head.bar.mate.environmentId}
+          environmentId={head.bar.mate.environmentId}
+          here={head.bar.here}
+          mate={head.bar.mate.mate}
+        />
+      ) : (
+        <ProjectAppBar groupId={groupId} here={head.bar.here} projectName={name ?? null} />
+      )}
+    </AppBarSeat>
+  );
+  // HQ refuses this project to the reader: the page says so, and draws no Board under it.
+  if (detail.failure?.kind === "denied")
+    return (
+      <ZeropsHostedFrame pill={pill} width="full">
+        <StatusPage data-board="denied" title="You can't open this Board">
+          {detail.failure.message}
+        </StatusPage>
+      </ZeropsHostedFrame>
+    );
   return (
-    <ZeropsHostedFrame
-      pill={
-        <AppBarSeat>
-          {head.bar.kind === "mate" ? (
-            <MateAppBarOffChat
-              key={head.bar.mate.environmentId}
-              environmentId={head.bar.mate.environmentId}
-              here={head.bar.here}
-              mate={head.bar.mate.mate}
-            />
-          ) : (
-            <ProjectAppBar groupId={groupId} here={head.bar.here} projectName={name ?? null} />
-          )}
-        </AppBarSeat>
-      }
-      width="full"
-    >
+    <ZeropsHostedFrame pill={pill} width="full">
       <BoardPageView
         board={view}
         wide={wide}

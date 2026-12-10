@@ -18,6 +18,12 @@ export default {
     { id: "tea-reading", shows: "reading", label: "HQ is reading changes" },
     { id: "changes-unread", shows: "unread", label: "HQ's changes are still unread" },
     { id: "changes-refused", shows: "read", label: "HQ refused a changes refresh" },
+    {
+      id: "changes-not-whole",
+      shows: "read",
+      label: "No task, and changes this build could not read",
+    },
+    { id: "board-denied", shows: "read", label: "HQ refuses the project to the reader" },
     { id: "sources-admin", shows: "read", label: "Owner with GitHub issues and a schedule" },
     { id: "sources-reader", shows: "read", label: "Task sources without edit access" },
     { id: "sources-none-admin", shows: "read", label: "Owner choosing the first task source" },
