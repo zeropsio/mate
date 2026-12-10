@@ -1,5 +1,5 @@
 import type { MatePersona } from "@t3tools/contracts";
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, DramaIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { useMediaQuery } from "~/hooks/useMediaQuery";
@@ -97,14 +97,16 @@ export function PersonaPicker({
   const trigger = (
     <Button
       aria-label={persona === undefined ? "Reading persona" : `Persona: ${label}`}
-      className="min-w-[calc(6ch+2.5rem)] max-w-full shrink in-data-[chat-composer-mobile-collapsed=true]:max-w-[45%]"
-      data-chat-composer-collapsed-controls="true"
+      // A toolbar as narrow as a phone's composer (under 28rem) keeps the persona mark and drops
+      // the name: the name beside the model and the presses did not fit in one row there.
+      className="min-w-[calc(6ch+3.75rem)] max-w-full shrink @max-md:min-w-fit"
       data-composer-persona=""
       disabled={!canPick}
       size="sm"
       variant={persona != null && pending === undefined ? "ghost" : "ghost-muted"}
     >
-      <span className="min-w-0 truncate">{label}</span>
+      <DramaIcon aria-hidden="true" />
+      <span className="min-w-0 truncate @max-md:hidden">{label}</span>
       {pending !== undefined || persona === undefined ? (
         <Spinner aria-label={pending === undefined ? "Reading" : "Switching"} size="xs" />
       ) : (
@@ -189,7 +191,6 @@ export function PersonaPicker({
         <Sheet open={open} onOpenChange={onOpenChange}>
           <SheetTrigger render={trigger} />
           <SheetPopup
-            data-chat-composer-collapsed-controls="true"
             data-composer-drawer-layer="true"
             data-persona-picker=""
             grab
@@ -244,10 +245,7 @@ export function PersonaPicker({
         open={currentConfirmation !== null}
         onOpenChange={(shown) => !shown && setConfirmation(null)}
       >
-        <AlertDialogPopup
-          data-chat-composer-collapsed-controls="true"
-          data-composer-drawer-layer="true"
-        >
+        <AlertDialogPopup data-composer-drawer-layer="true">
           <AlertDialogHeader>
             <AlertDialogTitle>Switch persona?</AlertDialogTitle>
             <AlertDialogDescription>

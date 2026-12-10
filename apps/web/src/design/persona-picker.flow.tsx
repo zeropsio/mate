@@ -1,6 +1,5 @@
 import type { ComponentProps } from "react";
 
-import { ComposerFoldedPromptRow } from "~/components/chat/ComposerFoldedPromptRow";
 import { PersonaPicker } from "~/components/persona/PersonaPicker";
 import { Text } from "~/components/ui/text";
 
@@ -14,10 +13,11 @@ type Fixture = Pick<
   "automated" | "available" | "org" | "pending" | "persona" | "written"
 > & {
   readonly open?: boolean;
-  readonly folded?: boolean;
+  /** As wide as a phone's composer, whose toolbar is under 28rem. */
+  readonly phone?: boolean;
 };
 
-function View({ open = false, folded = false, ...props }: Fixture) {
+function View({ open = false, phone = false, ...props }: Fixture) {
   const control = (
     <PersonaPicker
       {...props}
@@ -30,32 +30,16 @@ function View({ open = false, folded = false, ...props }: Fixture) {
   );
   return (
     <div
-      className="fixed inset-x-4 bottom-4 mx-auto max-w-3xl rounded-sheet border border-border bg-card"
-      data-chat-composer-mobile-collapsed={folded ? "true" : "false"}
+      className={`fixed inset-x-4 bottom-4 mx-auto rounded-sheet border border-border bg-card ${phone ? "max-w-[22.5rem]" : "max-w-3xl"}`}
     >
-      {folded ? (
-        <ComposerFoldedPromptRow
-          availability={null}
-          onExpand={() => undefined}
-          onSend={() => undefined}
-          personaControl={control}
-          placeholder="Ask Amos…"
-          sendDisabled
-          stashBadge={null}
-          tasksBadge={null}
-          words=""
-        />
-      ) : (
-        <>
-          <Text className="block p-3" variant="remark">
-            Ask Amos…
-          </Text>
-          <div className="flex items-center gap-2 p-2">
-            {props.automated ? <Text variant="remark">Runs on Opus 5.5</Text> : null}
-            {control}
-          </div>
-        </>
-      )}
+      <Text className="block p-3" variant="remark">
+        Ask Amos…
+      </Text>
+      {/* A size container, as the composer's toolbar is. */}
+      <div className="@container flex items-center gap-2 p-2">
+        {props.automated ? <Text variant="remark">Runs on Opus 5.5</Text> : null}
+        {control}
+      </div>
     </div>
   );
 }
@@ -82,7 +66,7 @@ export default defineFlow(states, {
       open: true,
       written: { name: "Short and Czech", instructions: "Answer in Czech." },
     },
-    "phone-folded": { ...inUse, folded: true },
+    phone: { ...inUse, phone: true },
     "settings-unread": { ...empty, persona: undefined },
     switching: { ...empty, pending: { persona: teacherPersona } },
     held: { ...inUse, available: false },
@@ -100,7 +84,6 @@ export default defineFlow(states, {
     },
     "long-name": {
       ...empty,
-      folded: true,
       persona: {
         name: "Short, Czech, no small talk, cite files",
         instructions: "Be brief. Answer in Czech and cite files.",
