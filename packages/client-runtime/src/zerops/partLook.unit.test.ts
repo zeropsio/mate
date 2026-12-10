@@ -68,7 +68,7 @@ it("ZV242: A change's latest Accepted version is on its Preview only while HQ's 
 });
 
 // witness: packages/client-runtime/src/zerops/partLook.ts | .slice(0, USUAL_OF) → .slice(0)
-it("ZV+1: A repository's usual Preview check is the middle of its latest five passed builds, each from its start to its last part's health probe, and none before one passed; breaks: a slow app's bar runs full in a minute, or one ancient build sets the pace forever", () => {
+it("ZV594: A repository's usual Preview check is the middle of its latest five passed builds, each from its start to its last part's health probe, and none before one passed; breaks: a slow app's bar runs full in a minute, or one ancient build sets the pace forever", () => {
   const passed = (number: number, repo: string, at: string, probedAt: string) =>
     ({
       repo,

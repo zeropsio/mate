@@ -1,4 +1,4 @@
-next: CS45
+next: CS46
 
 - CS1 — A standalone usage command opens the usage panel while the conversation is busy; breaks: the composer silently refuses access to usage during a send.
 - CS2 — A standalone MCP command opens the conversation’s Tools even without turn admission; breaks: the person cannot reach their tools while their Mate waits to sign in.
@@ -42,4 +42,4 @@ next: CS45
 - CS42 — A task as written is not put without its title, without its text, or past what a brief holds; breaks: an empty or cut task lands on the Board
 - CS43 — Each task put from a conversation as written keeps a trace card there, oldest first, and a task a board ask of it put, its plan's too, or one put from another conversation, keeps none; breaks: a put task vanishes from its conversation, stands twice beside its ask's card, or shows in a conversation it was not put from
 - CS44 — A task put as written stands in its conversation where it was put, after the talk before it and before the message sent after it; breaks: its trace card jumps to the conversation's bottom or above the words that led to it
-- CS+1 — Every persona in the composer list says what it does under its name, the one in use too, and No persona says what having none means; breaks: a person picks Direct or Reviewer from bare names, not knowing what either does
+- CS45 — Every persona in the composer list says what it does under its name, the one in use too, and No persona says what having none means; breaks: a person picks Direct or Reviewer from bare names, not knowing what either does

@@ -331,7 +331,7 @@ it("WSA149: An accepted change whose Preview check still runs stands at its chec
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | meter: facts.checkUsualMs !== undefined || total > 1, → meter: true,
-it("WSA+1: A running check's bar is paced by its application's usual check time where one is measured, counts its parts where it has several, and is not drawn for one part with nothing to pace it; breaks: a nine-minute build shows a bar that sits empty the whole time", () => {
+it("WSA196: A running check's bar is paced by its application's usual check time where one is measured, counts its parts where it has several, and is not drawn for one part with nothing to pace it; breaks: a nine-minute build shows a bar that sits empty the whole time", () => {
   const runOf = (parts: number, checkUsualMs: number | undefined) => {
     const record: WorkChangeRecord = {
       acceptedVersion: { acceptedAt: "2026-12-10T06:59:34Z" },

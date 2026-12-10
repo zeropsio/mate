@@ -67,7 +67,7 @@ it("CS27: The composer list keeps the Mate's written persona as its own row whil
 });
 
 // witness: apps/web/src/components/persona/PersonaPicker.logic.ts | const said = row.template.description === "" ? {} : { detail: row.template.description }; → const said = {};
-it("CS+1: Every persona in the composer list says what it does under its name, the one in use too, and No persona says what having none means; breaks: a person picks Direct or Reviewer from bare names, not knowing what either does", () => {
+it("CS45: Every persona in the composer list says what it does under its name, the one in use too, and No persona says what having none means; breaks: a person picks Direct or Reviewer from bare names, not knowing what either does", () => {
   const teacher = {
     name: "Teacher",
     instructions: "Explain why.",

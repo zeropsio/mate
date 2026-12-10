@@ -162,6 +162,8 @@ const PART = `${PART_BOX} transition-colors duration-150 ease-out-strong pointer
 
 /** A held-out part's tuck inside a part's box: its gap, as each fold draws it (`PART_BOX`). */
 const TUCK_PART_GAP = "-ms-2 group-data-tight/pill:-ms-1.5";
+/** A stop's gap before its figure, taken back while it counts nothing (`Stop`). */
+const TUCK_STOP_GAP = "-ms-1.5 group-data-tight/pill:-ms-1.25";
 
 /** A slot that gives way at a fold (`PillSlot.goes`): gone from that fold on. */
 const GOES: Readonly<Record<PillFoldId, string>> = {
@@ -379,13 +381,14 @@ function Stop({
       <span aria-hidden="true" className={folds(name)}>
         {name.words}
       </span>
-      {/* Its figure's room is held while it counts nothing, so the work that comes fills it in
-          place and nothing in the pill moves; a figure's change keeps its width. */}
-      <span aria-hidden={figure === undefined ? true : undefined} className="flex">
-        <Badge className={figure === undefined ? "invisible" : undefined} count tone="neutral">
-          {figure?.words ?? "0"}
-        </Badge>
-      </span>
+      {/* Counting nothing it leaves no room; work that comes opens its figure in one glide. */}
+      <Reveal shown={figure !== undefined} tuck={TUCK_STOP_GAP}>
+        {figure === undefined ? null : (
+          <Badge count tone="neutral">
+            {figure.words}
+          </Badge>
+        )}
+      </Reveal>
       {queued === undefined ? null : (
         <span className={cn("flex", folds(queued))}>
           <Badge aria-label={queuedSaid} count hollow>
