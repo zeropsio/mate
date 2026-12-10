@@ -541,3 +541,4 @@ export {
   type GitDeliveryEnvironment,
   type GitRepositoryDelivery,
 } from "./gitDelivery.ts";
+export { repoListWords } from "./mergeRefusal.ts";

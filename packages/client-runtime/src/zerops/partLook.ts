@@ -59,13 +59,14 @@ const USUAL_OF = 5;
  * before one has passed.
  */
 export function previewCheckUsualMs(
-  changes: ReadonlyArray<Pick<HqChange, "repo" | "previewBuild">> | undefined,
+  changes: ReadonlyArray<Pick<HqChange, "previewBuild">> | undefined,
   repo: string,
 ): number | undefined {
   const latest = (changes ?? [])
     .flatMap((change) => {
       const build = change.previewBuild;
-      if (change.repo !== repo || build?.state !== "passed") return [];
+      // A build covering several repositories paces each of them.
+      if (build?.state !== "passed" || !build.repos.some((entry) => entry.repo === repo)) return [];
       const start = Date.parse(build.at);
       const probed = (build.parts ?? []).flatMap((part) =>
         part.probe === undefined ? [] : [Date.parse(part.probe.at)],

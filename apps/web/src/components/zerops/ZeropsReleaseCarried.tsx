@@ -26,6 +26,7 @@ import type { ComparedCommits } from "~/zerops/useReleaseComparisons";
 import { GitBrowserLink, gitCommitLink, type GitRepoAt } from "./gitBrowser/GitBrowserLink";
 import type { HistoryChange, HistoryNames } from "./ZeropsHistoryView";
 import { ZeropsReadFailure } from "./ZeropsReadFailure";
+import { changeTitleKey } from "./review/ZeropsReview.logic";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 
@@ -59,7 +60,7 @@ export function ZeropsReleaseCarried({
   const repositories = Map.groupBy(changed, (read) => read.repository);
   const titles = new Map(
     [...(recorded?.changes ?? []), ...(recorded?.removed ?? [])].map(
-      (change) => [`${change.repo}#${String(change.number)}`, change.title] as const,
+      (change) => [changeTitleKey(change.number), change.title] as const,
     ),
   );
   return (
@@ -173,9 +174,7 @@ function Change({
   // A change by the Work title its release recorded, else by its own; a commit no change landed
   // keeps its subject.
   const title =
-    change === null
-      ? entry.subject
-      : (titles.get(`${at.repo}#${String(change.number)}`) ?? change.title);
+    change === null ? entry.subject : (titles.get(changeTitleKey(change.number)) ?? change.title);
   // Who, and nothing of when: the clock is left out, so the line says no age.
   const who = historyLine(entry, undefined, names);
   return (

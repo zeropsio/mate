@@ -8,12 +8,12 @@ import {
   type HqChange,
   type RepoListEntry,
 } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { isRecipeChange } from "./projectFlow.ts";
 
 export const isMateDraft = (change: HqChange, projectId: string): boolean =>
   change.mateProjectId === projectId &&
   change.mateGone !== true &&
-  change.repo !== RECIPE_REPO &&
+  !isRecipeChange(change) &&
   change.standing?.draft?.kind !== "rule-stopped" &&
   !(change.standing?.draft?.kind === "ready" && change.standing.draft.note === "stopped") &&
   draftDisposition(change) === "open";
@@ -58,10 +58,13 @@ export function draftAtAddress(input: {
   return drafts?.find((change) => {
     const { branch } = change;
     if (change.mateGone === true || branch === undefined) return false;
-    const repository = repositories?.find((repo) => repo.name === change.repo);
-    return (
-      (lease !== undefined && leaseMatchesDraft(lease, branch, repository)) ||
-      (!pooled && service === change.repo && classicCopyBranch(service, copies) === branch)
-    );
+    // One branch name in each repository the change touches: a copy of any of them is its.
+    return change.repos.some(({ repo }) => {
+      const repository = repositories?.find((entry) => entry.name === repo);
+      return (
+        (lease !== undefined && leaseMatchesDraft(lease, branch, repository)) ||
+        (!pooled && service === repo && classicCopyBranch(service, copies) === branch)
+      );
+    });
   });
 }

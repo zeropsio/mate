@@ -225,7 +225,6 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
 export interface DraftStanding {
   /** The Mate whose Draft it is: its Zerops project. */
   readonly mateProjectId: string;
-  readonly repo: string;
   readonly number: number;
   /** Its Work title, else its number (`workTitleOf`). */
   readonly title: string;
@@ -251,7 +250,7 @@ export const openDrafts: Projection<
     const rows = [...appWork.derive(read, key).rows.values()];
     const people = zeropsPeople(read, key.orgId);
     const userId = zeropsViewerId(read, key.orgId);
-    return open.map(({ repo, number, mateProjectId }): DraftStanding => {
+    return open.map(({ number, mateProjectId }): DraftStanding => {
       const work = rows.find(({ change }) => change === number);
       const step = workStep(work ?? { change: number }, {
         mateName: mateRow.derive(read, { orgId: key.orgId, projectId: mateProjectId }).name,
@@ -261,7 +260,6 @@ export const openDrafts: Projection<
       const { state } = step;
       return {
         mateProjectId,
-        repo,
         number,
         title: workTitleOf(number, work),
         standing:

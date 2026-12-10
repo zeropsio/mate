@@ -11,14 +11,19 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { GroupFlowStop } from "../../../zerops/groupFlow.ts";
 import type { PlaceVersionLine } from "../../../zerops/placeAddresses.ts";
 import { PLACE_WORDS } from "../../../zerops/phaseWords.ts";
-import type { FlowPullRequest } from "../../../zerops/projectFlow.ts";
 import { resolveCommit, sameCommit } from "../../../zerops/versionName.ts";
 import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
 
-/** A merged change, as HQ or the flow keys it: a Stage's commit names only its merge. */
-export type MergedChange =
-  | Pick<HqChange, "repo" | "number" | "mergedSha" | "mergedAt" | "work">
-  | Pick<FlowPullRequest, "repository" | "number" | "mergeCommitSha" | "mergedAt" | "work">;
+/**
+ * A merged change, as HQ or the flow keys it: a Stage's commit names only a merge, one per
+ * repository it merged into.
+ */
+export type MergedChange = {
+  readonly number: number;
+  readonly mergedAt?: string | null | undefined;
+  readonly work?: HqChange["work"] | undefined;
+  readonly repos: ReadonlyArray<{ readonly mergedSha?: string | null | undefined }>;
+};
 
 /** The version a Stage runs, with the merge that produced it where one is known. */
 export interface StageVersion {
@@ -54,8 +59,8 @@ export type PlaceVersionOf =
     }
   | { readonly role: "production"; readonly since?: string | undefined };
 
-const shaOf = (change: MergedChange) =>
-  "repo" in change ? (change.mergedSha ?? undefined) : change.mergeCommitSha;
+const shasOf = (change: MergedChange) =>
+  change.repos.flatMap(({ mergedSha }) => (mergedSha == null ? [] : [mergedSha]));
 
 /**
  * What a place runs: the active version, also while a different one builds. `undefined` where
@@ -70,9 +75,11 @@ export function placeVersion(
   const { label, sha } = version;
   if (of.role === "stage") {
     const merged = of.merged ?? [];
-    const commit = sha === undefined ? undefined : resolveCommit(sha, merged.map(shaOf));
+    const commit = sha === undefined ? undefined : resolveCommit(sha, merged.flatMap(shasOf));
     const change =
-      commit === undefined ? undefined : merged.find((entry) => sameCommit(commit, shaOf(entry)));
+      commit === undefined
+        ? undefined
+        : merged.find((entry) => shasOf(entry).some((each) => sameCommit(commit, each)));
     return {
       role: "stage",
       label,

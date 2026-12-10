@@ -1,5 +1,5 @@
 /** A change's record with the review HQ recorded of it: no repository is read for it. */
-import { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
+import { ChangeMetadataResponse, changeQuerySuffix } from "@t3tools/shared/hqChanges";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { changeReadRequest } from "./hqChangeRead.ts";
@@ -25,7 +25,8 @@ export const hqChangeMetadataFamily: FamilySpec<"hqChangeMetadata"> = {
       const request = changeReadRequest(ownerId);
       if (request === null) throw new Error("Invalid change identity.");
       const { appId, number } = request.link;
-      return `/api/apps/${encodeURIComponent(appId)}/changes/${number}/metadata`;
+      const repo = request.snapshot?.repo;
+      return `/api/apps/${encodeURIComponent(appId)}/changes/${number}/metadata${changeQuerySuffix(repo === undefined ? {} : { repo })}`;
     },
     freshMs: null,
     decode: (raw) => Option.getOrNull(decode(raw)),

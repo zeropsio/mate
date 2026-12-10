@@ -35,8 +35,8 @@ import {
 import { Text } from "~/components/ui/text";
 import { List } from "~/components/ui/list";
 
-/** A change as History opens it: by its repository and number. */
-type HistoryChangeKey = Pick<FlowPullRequest, "repository" | "number">;
+/** A change as History opens it: by its number alone. */
+type HistoryChangeKey = Pick<FlowPullRequest, "number">;
 
 /** A project's History from its recorded release membership and domain change rows. */
 export function ProjectHistory({
@@ -264,7 +264,7 @@ function ReleaseRow({
                   <HistoryChangeRow
                     change={change}
                     face={face}
-                    key={`${change.repository}#${String(change.number)}`}
+                    key={change.number}
                     mateName={mateName}
                     onOpen={onOpen}
                   />
@@ -320,7 +320,10 @@ function HistoryChangeRow({
       face={face(pull.mateProjectId)}
       onOpen={open}
       // Its pull request on GitHub is its review's door: one row per change, nothing beside it.
-      pull={{ ...pull, pullRequest: undefined }}
+      pull={{
+        ...pull,
+        repos: pull.repos.map(({ pullRequest: _pullRequest, ...entry }) => entry),
+      }}
       title={change.title}
     />
   );

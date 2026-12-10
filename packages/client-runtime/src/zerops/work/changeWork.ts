@@ -5,9 +5,10 @@
  * what only that surface knows (the crew that built it, a Merge this tab pressed, the Draft's site
  * it can open); none builds the moment's facts itself.
  */
-import type { HqChange, HqChangePress } from "@t3tools/shared/hqChanges";
+import type { HqChange, HqChangePress, HqMergeRoute } from "@t3tools/shared/hqChanges";
+import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 
-import type { PressContext } from "../applicationLadder.ts";
+import { changeUsesGithub, type PressContext } from "../applicationLadder.ts";
 import { baseNote } from "../baseNote.ts";
 import type { StandingReader } from "../standingReader.ts";
 import { standingFacts } from "../standingTable.ts";
@@ -35,12 +36,17 @@ import { previewFailureReason, type WorkStep } from "./workStep.ts";
 /** HQ's record of a change, as far as its moment reads it: its navigation row or its detail. */
 export interface ChangeWorkRecord extends WorkChangeRecord {
   readonly number: number;
-  readonly repo: string;
   /** HQ's Work verdict: its detail record's, which navigation never carries. */
   readonly work?: HqChange["work"] | undefined;
-  readonly mergeRoute?: HqChange["mergeRoute"] | undefined;
-  readonly pullRequest?: Pick<NonNullable<HqChange["pullRequest"]>, "number" | "state"> | undefined;
-  readonly merge?: Pick<NonNullable<HqChange["merge"]>, "via"> | undefined;
+  /** Each repository it touches, with its route and pull request there. */
+  readonly repos?:
+    | ReadonlyArray<{
+        readonly repo: string;
+        readonly mergeRoute?: HqMergeRoute | undefined;
+        readonly pullRequest?: Pick<HqPullRequest, "number" | "state"> | undefined;
+      }>
+    | undefined;
+  readonly merge?: Pick<NonNullable<HqChange["merge"]>, "repos"> | undefined;
   readonly mergedAt?: string | null | undefined;
   readonly heldBy?: number | undefined;
   /** The Drafts HQ combined into it, among those it holds. */
@@ -114,7 +120,10 @@ export function changeWorkProcess(
     const title = change.named?.[number];
     return title === undefined ? { number } : { number, title };
   };
-  const pullRequest = openedPullRequest(change.pullRequest);
+  // The card names one pull request: its first repository's that has one, as HQ's task fields do.
+  const pullRequest = openedPullRequest(
+    change.repos?.find((entry) => entry.pullRequest !== undefined)?.pullRequest,
+  );
   const reach = change.work?.reach;
   const facts: WorkChangeFacts = {
     number: change.number,
@@ -130,15 +139,16 @@ export function changeWorkProcess(
     mergeSays: local.mergeSays,
     merging: local.merging,
     mergedAt: change.mergedAt,
-    ...(change.merge?.via === "github" ? { mergedOnGithub: true } : {}),
+    ...(change.merge?.repos.some(({ via }) => via === "github") === true
+      ? { mergedOnGithub: true }
+      : {}),
     ...(change.nextRelease === undefined ? {} : { nextRelease: change.nextRelease }),
     ...(change.live === undefined ? {} : { live: change.live }),
     ...(hold === undefined ? {} : { hold }),
     // Every Accept HQ offers the reader, in HQ's order, in the words every surface gives them.
     accepts: draftAccepts(presses, {
       ...local.ladder,
-      repo: change.repo,
-      mergeRoute: change.mergeRoute,
+      github: changeUsesGithub(change),
       mateName: reader.mateName,
     }),
     ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),

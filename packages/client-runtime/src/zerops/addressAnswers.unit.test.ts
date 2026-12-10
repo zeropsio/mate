@@ -208,22 +208,26 @@ it("ZV462: A dev address is unknown while its listener or serving status is unre
 it("ZV470: A Draft route to a running classic dev port is offered even without the same published host.", () => {
   const change = {
     appId: "sprig",
-    repo: classic.service,
+    repos: [
+      {
+        repo: classic.service,
+        head: "d".repeat(40),
+        mergedSha: null,
+        landedHead: null,
+        mergeability: "clean",
+        behind: false,
+      },
+    ],
     number: 8,
     mateProjectId: classic.projectId,
     title: "Add a guestbook",
     body: "",
     state: "open",
     branch: classicCopy.branch,
-    head: "d".repeat(40),
-    mergedSha: null,
-    landedHead: null,
     openedAt: classicServer.readAt,
     mergedAt: null,
     closedAt: null,
     updatedAt: classicServer.readAt,
-    mergeability: "clean",
-    behind: false,
     comments: 0,
     ...standingLiterals.ready,
   } satisfies HqChange;

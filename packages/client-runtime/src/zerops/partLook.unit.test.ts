@@ -9,9 +9,8 @@ const at = "2026-11-27T12:00:00Z";
 it("ZV241: A review shows the parts and steps HQ recorded for the Preview; breaks: the sheet shows a step the build never ran or hides the failed part.", () => {
   const build = {
     id: "rebuild-7",
-    repo: "web",
     number: 7,
-    head: "a".repeat(40),
+    repos: [{ repo: "web", head: "a".repeat(40) }],
     origin: "rebuild",
     version: 2,
     state: "failed",
@@ -71,12 +70,10 @@ it("ZV242: A change's latest Accepted version is on its Preview only while HQ's 
 it("ZV594: A repository's usual Preview check is the middle of its latest five passed builds, each from its start to its last part's health probe, and none before one passed; breaks: a slow app's bar runs full in a minute, or one ancient build sets the pace forever", () => {
   const passed = (number: number, repo: string, at: string, probedAt: string) =>
     ({
-      repo,
       previewBuild: {
         id: `b${String(number)}`,
-        repo,
         number,
-        head: "a".repeat(40),
+        repos: [{ repo, head: "a".repeat(40) }],
         origin: "accept",
         state: "passed",
         at,
@@ -94,7 +91,7 @@ it("ZV594: A repository's usual Preview check is the middle of its latest five p
           },
         ],
       },
-    }) satisfies Pick<HqChange, "repo" | "previewBuild">;
+    }) satisfies Pick<HqChange, "previewBuild">;
   const changes = [
     passed(1, "web", "2026-12-01T10:00:00Z", "2026-12-01T11:00:00Z"),
     passed(2, "web", "2026-12-02T10:00:00Z", "2026-12-02T10:09:00Z"),

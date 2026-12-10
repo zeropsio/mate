@@ -330,7 +330,7 @@ const FACTS: ResultFacts = {
           "Add a /status page",
           standingLiterals.mergeableOtherMerger,
         ),
-        repo: "app",
+        repos: [{ repo: "app", hasHead: true }],
       },
     ],
     mate: { id: "nova", name: "Nova", tint: "slate", shape: "squircle" },

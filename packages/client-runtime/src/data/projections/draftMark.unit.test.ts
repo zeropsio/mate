@@ -14,7 +14,7 @@ it("PJ303: A Draft's mark stands where its card stands for the reader, its stop,
   const draft = (number: number, answer: "working" | "mergeableAuthor" | "failed") =>
     navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals[answer]);
   const rows = [draft(1, "working"), draft(2, "mergeableAuthor"), draft(3, "failed")];
-  const merged = { ...changeNoticeLiterals.merged, repo: "web", number: 9 };
+  const merged = { ...changeNoticeLiterals.merged, number: 9 };
   const reading = handedReading({
     rows,
     ended: [...rows.map((row) => changeDetailLiteral(row)), merged],

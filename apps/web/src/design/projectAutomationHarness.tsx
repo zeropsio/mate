@@ -1813,7 +1813,7 @@ const waitingChange = (
   stuck = false,
 ): BoardChangeRow => ({
   pull: {
-    repository: "shop",
+    repos: [{ repo: "shop" }],
     number,
     title,
     kind: "code",
@@ -1821,7 +1821,6 @@ const waitingChange = (
     url: undefined,
     merged: false,
     mergedAt: undefined,
-    headSha: undefined,
     baseBranch: "main",
     line: `shop #${String(number)}`,
     updatedAt: ago(40),
@@ -1970,7 +1969,7 @@ const grammarChange = (input: {
   const merged = input.state === "merged" || input.state === "live";
   return {
     pull: {
-      repository: "shop",
+      repos: [{ repo: "shop" }],
       number: input.number,
       title: input.title,
       kind: "code",
@@ -1978,7 +1977,6 @@ const grammarChange = (input: {
       url: undefined,
       merged,
       mergedAt: merged ? ago(input.minutes) : undefined,
-      headSha: undefined,
       baseBranch: "main",
       line: `shop #${String(input.number)}`,
       updatedAt: ago(input.minutes),
@@ -2008,7 +2006,7 @@ const grammarChange = (input: {
     next:
       input.asks === undefined
         ? changeNextWords(
-            { repo: "shop", next: input.next },
+            { next: input.next },
             { userId: ME, person: (id) => PEOPLE[id], mateName: faceOf(input.mate)?.name ?? "" },
             input.who,
           )

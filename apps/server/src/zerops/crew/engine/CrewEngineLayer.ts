@@ -112,7 +112,7 @@ import {
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStoreError, type CrewMemoryRow } from "../CrewStore.ts";
 import { CLOSED_SEAM_WORDS, landedSeamWords, sweptSeamWords } from "../crewCards.ts";
-import { decideDraft, startRefusalWords } from "../crewDraft.ts";
+import { decideDraft, isStartRefusal, startRefusalWords } from "../crewDraft.ts";
 import type { CrewInput, CrewPieceHead, HostRead } from "./command.ts";
 import { CrewDeliveryContext, type CrewDeliveryContextShape } from "./CrewDeliveryContext.ts";
 import { CrewPlatformProcesses } from "../crewDeployState.ts";
@@ -1427,7 +1427,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             if (draft !== undefined) {
               // Judged at the door; the owner judges it again as it takes the press.
               const answer = decideDraft("start", { draft, changes: yield* mateChanges });
-              if (answer.kind === "not-open" || answer.kind === "no-link-state")
+              if (isStartRefusal(answer))
                 return yield* refuse("wrong-state", startRefusalWords(answer));
             }
             const seen = press._tag === "taskEdit" ? press.seen : undefined;

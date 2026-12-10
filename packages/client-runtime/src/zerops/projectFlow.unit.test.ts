@@ -59,7 +59,7 @@ it("ZV368: An HQ-confirmed Drop keeps its Dropped notice and clears its offered 
   const now = "2026-01-15T08:15:01.000Z";
   const closed = {
     ...record,
-    repo: nav.repo,
+    repos: record.repos,
     number: nav.number,
     title: nav.title,
     mateProjectId: nav.mateProjectId,

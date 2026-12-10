@@ -13,7 +13,7 @@ import { standingLiterals } from "./standingLiterals.ts";
 import { codeStanding, type CodeStanding } from "./codeStanding.ts";
 
 const pull = (repository: string, number: number, failed = false): FlowPullRequest => ({
-  repository,
+  repos: [{ repo: repository }],
   number,
   title: "Change",
   kind: "code",
@@ -22,7 +22,6 @@ const pull = (repository: string, number: number, failed = false): FlowPullReque
   merged: false,
   mergedAt: undefined,
   state: "open",
-  headSha: undefined,
   baseBranch: "main",
   line: "",
   updatedAt: `2026-11-2${number}T00:00:00Z`,

@@ -357,37 +357,44 @@ it("PJ53: A release whose preflight has a credential, diverged or unknown blocke
 // witness: packages/client-runtime/src/zerops/projectFlow.ts | !isActiveChange(row.state), → false,
 it("PJ94: A change HQ's held detail says merged is listed only as merged, never as open from a navigation row that still lists it", () => {
   const listed: HqNavigationChange = {
-    repo: "api",
+    repos: [
+      {
+        repo: "api",
+        hasHead: true,
+        pullRequest: { number: 26, url: "https://github.com/acme/api/pull/26", state: "open" },
+      },
+    ],
     number: 26,
     mateProjectId: "mate",
     title: "Add a health check",
     state: "open",
-    hasHead: true,
     updatedAt: "2026-11-19T06:52:00Z",
-    mergeability: "clean",
-    pullRequest: { number: 26, url: "https://github.com/acme/api/pull/26", state: "open" },
     standing: { draft: null, change: null },
     may: [],
     asks: false,
   };
   const landed: HqChange = {
     appId: "merge-lab",
-    repo: "api",
+    repos: [
+      {
+        repo: "api",
+        head: "a".repeat(40),
+        mergedSha: "b".repeat(40),
+        landedHead: "a".repeat(40),
+        mergeability: "clean",
+        behind: false,
+      },
+    ],
     number: 26,
     mateProjectId: "mate",
     branch: "health-check",
     title: "Add a health check",
     body: "Report whether the application is ready.",
     state: "merged",
-    head: "a".repeat(40),
-    mergedSha: "b".repeat(40),
-    landedHead: "a".repeat(40),
     openedAt: "2026-11-19T06:40:00Z",
     mergedAt: "2026-11-19T06:52:40Z",
     closedAt: null,
     updatedAt: "2026-11-19T06:52:40Z",
-    mergeability: "clean",
-    behind: false,
     comments: 0,
     standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
     may: [],
@@ -399,9 +406,9 @@ it("PJ94: A change HQ's held detail says merged is listed only as merged, never 
     "https://hq.example",
   ).get("merge-lab");
   expect(changes?.pullRequests).toEqual([]);
-  expect(changes?.merged.map((pull) => [pull.repository, pull.number, pull.merged])).toEqual([
-    ["api", 26, true],
-  ]);
+  expect(
+    changes?.merged.map((pull) => [pull.repos.map(({ repo }) => repo), pull.number, pull.merged]),
+  ).toEqual([[["api"], 26, true]]);
 });
 
 // witness: packages/client-runtime/src/data/projections/projectFlowJoin.ts | .has(group.groupId) === true → .has(group.groupId) === false

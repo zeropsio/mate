@@ -52,8 +52,8 @@ const evidence = {
     { id: stageId, target: { kind: "zerops", projectId: ProjectId.make("sprig-stage") } },
   ],
   merged: [
-    { repository: "web", number: 2, mergeCommitSha: incomingSha, mergedAt: at },
-    { repository: "web", number: 1, mergeCommitSha: activeSha, mergedAt: at },
+    { repos: [{ repo: "web", mergedSha: incomingSha }], number: 2, mergedAt: at },
+    { repos: [{ repo: "web", mergedSha: activeSha }], number: 1, mergedAt: at },
   ],
 } as const;
 

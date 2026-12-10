@@ -1,4 +1,5 @@
-import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { HqAcceptedVersionFacts, HqChange, HqMergeRoute } from "@t3tools/shared/hqChanges";
+import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { HqWorkAsk, HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
 
@@ -19,6 +20,7 @@ import {
   notMergedReasonWords,
   RECONNECT_GITHUB,
 } from "../standingTable.ts";
+import { mergedInWords } from "../mergeRefusal.ts";
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
 import { gitStageForMerge, stageLine, type StageStanding } from "./stageLine.ts";
 import { workAftermath, type ChangeWrite } from "./workDrop.ts";
@@ -143,6 +145,20 @@ export function sharedHold(need: HqWorkAsk["kind"], repo: string): SharedHold | 
   return "cause" in ask ? { need, cause: ask.cause, press: ask.label(), repo } : undefined;
 }
 
+/**
+ * The repository a change's shared hold is about: the one that merges on GitHub, whose lost
+ * connection holds it, else its first.
+ */
+export function changeHoldRepo(change: {
+  readonly repos: ReadonlyArray<{
+    readonly repo: string;
+    readonly mergeRoute?: { readonly via: string } | undefined;
+  }>;
+}): string | undefined {
+  return (change.repos.find(({ mergeRoute }) => mergeRoute?.via === "github") ?? change.repos[0])
+    ?.repo;
+}
+
 /** One press frees both holds' works: the same ask, in the same repository. */
 export function sameHold(left: SharedHold, right: SharedHold): boolean {
   return left.need === right.need && left.repo === right.repo;
@@ -224,18 +240,19 @@ export type WorkChangeEvidence = {
   readonly authorUserId?: HqChange["authorUserId"] | undefined;
 } & {
   readonly [
-    Field in
-      | "standing"
-      | "next"
-      | "base"
-      | "may"
-      | "merge"
-      | "acceptedVersion"
-      | "previewBuild"
-      | "pullRequest"
-      | "repo"
-      | "mergeRefusal"
+    Field in "standing" | "next" | "base" | "may" | "merge" | "previewBuild" | "mergeRefusal"
   ]?: HqNavigationChange[Field] | undefined;
+} & {
+  readonly acceptedVersion?: HqAcceptedVersionFacts | undefined;
+  /** Each repository the change touches, in its merge order, from its detail or its menu row. */
+  readonly repos?:
+    | ReadonlyArray<{
+        readonly repo: string;
+        readonly pullRequest?: HqPullRequest | undefined;
+        readonly mergeRoute?: HqMergeRoute | undefined;
+        readonly mergedSha?: string | null | undefined;
+      }>
+    | undefined;
 };
 
 export type WorkStepRow = {
@@ -277,7 +294,7 @@ export interface WorkStepReader extends Pick<StandingReader, "mateName" | "userI
   readonly watching?: boolean | undefined;
 }
 
-type NamedChangeWork = Pick<HqChange, "repo" | "number"> &
+type NamedChangeWork = Pick<HqChange, "number"> &
   WorkChangeEvidence & {
     readonly state?: HqChange["state"] | undefined;
     readonly liveTag?: string | undefined;
@@ -435,12 +452,21 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   const build = evidence?.previewBuild;
   const reason = row.reason ?? previewFailureReason(build);
   const merge = evidence?.merge;
-  const mergedSha =
-    detail === undefined && merge?.state === "merged" ? merge.mergedSha : detail?.mergedSha;
+  const repos = evidence?.repos ?? [];
+  // Each repository's landing: the detail's own, else the merged attempt's.
+  const landings = repos.flatMap(({ repo, mergedSha }) => {
+    const sha =
+      detail === undefined && merge?.state === "merged"
+        ? merge.repos.find((entry) => entry.repo === repo)?.mergedSha
+        : mergedSha;
+    return sha == null ? [] : [{ repo, sha }];
+  });
+  // Several repositories name the one they speak of; one repository's change needs no name.
+  const several = repos.length > 1;
   const mergeOnStage =
     state === "merged" && !failed.includes("stage")
       ? row.stage?.kind === "git"
-        ? gitStageForMerge(row.stage, row.stage.pushes, evidence?.repo, mergedSha)
+        ? gitStageForMerge(row.stage, row.stage.pushes, landings)
         : busy.includes("stage") || stands?.stage === true
           ? row.stage
           : undefined
@@ -533,7 +559,9 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       const press = canReconnect
         ? offered("reconnect", WORK_ASK_PRESSES.reconnect.label(), { kind: "reconnect" })
         : undefined;
-      return cell("C13", { canReconnect, repo: evidence?.repo }, { ...primary(press), menu: [] });
+      // The repository that merges on GitHub, where HQ's route says one does.
+      const github = repos.find((entry) => entry.mergeRoute?.via === "github") ?? repos[0];
+      return cell("C13", { canReconnect, repo: github?.repo }, { ...primary(press), menu: [] });
     }
     if (row.selectedVersion !== undefined && look?.draft !== true && draft != null)
       return checked();
@@ -575,7 +603,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         writesWith(undefined, write("stop")),
       );
     }
-    if (change?.kind === "merging") return cell("C11");
+    if (change?.kind === "merging") return cell("C11", { repo: several ? change.repo : undefined });
     if (draft?.kind === "rule-stopped" || ask === "try-again") {
       return cell(
         "D7",
@@ -714,7 +742,9 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         : change?.kind === "base-first" || change?.kind === "base-dropped"
           ? "base"
           : undefined;
-    const url = evidence?.pullRequest?.url;
+    // The pull request of the change's first repository that has one, as HQ's task fields say.
+    const pullRequest = repos.find((entry) => entry.pullRequest !== undefined)?.pullRequest;
+    const url = pullRequest?.url;
     if (waiting === "review")
       return cell(
         "C6b",
@@ -726,11 +756,12 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         ),
       );
     if (waiting === "base") {
-      // Its base is in its own repository (HQ's `base`).
+      // A change with a base touches one repository, its base's (HQ's `base_one_repo`).
+      const repo = repos[0]?.repo;
       const base =
-        evidence?.base === undefined || evidence.repo === undefined
+        evidence?.base === undefined || repo === undefined
           ? undefined
-          : { repo: evidence.repo, number: evidence.base.number };
+          : { repo, number: evidence.base.number };
       return cell(
         "C6c",
         {
@@ -745,10 +776,10 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       );
     }
     if (waiting === "checks") {
-      const checks = evidence?.pullRequest?.checks;
+      const checks = new Set(repos.map((entry) => entry.pullRequest?.checks));
       return cell(
         "C6",
-        { taken: checks === "pending", checksFailed: checks === "failing" },
+        { taken: checks.has("pending"), checksFailed: checks.has("failing") },
         writesWith(),
       );
     }
@@ -759,6 +790,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         "C9",
         {
           reason: notMergedReasonWords(change.reason, evidence?.mergeRefusal, () => undefined),
+          ...(several ? mergedInWords(evidence?.mergeRefusal?.repo, repos, evidence?.merge) : {}),
         },
         writesWith(change.reason === "check failed" ? recovery("preview") : write("merge")),
       );

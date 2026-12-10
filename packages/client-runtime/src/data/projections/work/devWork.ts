@@ -43,7 +43,6 @@ export type DevHost =
 export interface DevDraft {
   readonly key: string;
   readonly mate: DevWorkMate;
-  readonly repo: string;
   readonly number: number;
   readonly title: string;
   /** Where its work card stands it; none where HQ has not stood it. */
@@ -88,7 +87,6 @@ export interface DevWorkFacts {
   readonly drafts:
     | ReadonlyArray<{
         readonly mateProjectId: string;
-        readonly repo: string;
         readonly number: number;
         readonly title: string;
         readonly standing: WorkStanding | undefined;
@@ -184,7 +182,6 @@ export function devWorkOf(
       drafts.push({
         key: `#${String(draft.number)}`,
         mate,
-        repo: draft.repo,
         number: draft.number,
         title: draft.title,
         state: stateOf(draft.standing),

@@ -46,7 +46,7 @@ const current = (candidate: typeof layout): Current => ({
     number: candidate.version,
     title: candidate.title,
     acceptedAt: candidate.acceptedAt,
-    head: "a".repeat(40),
+    heads: { web: "a".repeat(40) },
   },
 });
 /** Accepted again since zcp listed it: a newer version, under a title its author changed. */
@@ -56,7 +56,7 @@ const newer: Current = {
     number: 4,
     title: "Layout and spacing",
     acceptedAt: "2026-11-29T09:40:00.000Z",
-    head: "b".repeat(40),
+    heads: { web: "b".repeat(40) },
   },
 };
 const merged: Current = { number: layout.number, state: "merged" };

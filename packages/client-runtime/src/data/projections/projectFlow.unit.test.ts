@@ -328,7 +328,7 @@ it("PJ374: An application read that leaves its release offer unsaid keeps the re
   };
   const offer = {
     gate: { allow: true },
-    head: change.mergedSha,
+    head: change.repos[0]!.mergedSha,
     suggestion: "v0.1.1",
     summary: { subjects: [change.title], total: 1, changeCount: 1, more: 0, atLeast: false },
     inFlight: null,

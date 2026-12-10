@@ -192,8 +192,11 @@ export const makeHqPictureReads = (options: {
                                 id,
                                 (blob as ChangeMetadataResponse | ChangeCommitsResponse).change
                                   .updatedAt,
-                                (blob as ChangeMetadataResponse | ChangeCommitsResponse).change
-                                  .head,
+                                (
+                                  blob as ChangeMetadataResponse | ChangeCommitsResponse
+                                ).change.repos
+                                  .map(({ head }) => head ?? "")
+                                  .join(","),
                                 "mainHead" in blob ? blob.mainHead : null,
                               ].join("/")
                             : id,

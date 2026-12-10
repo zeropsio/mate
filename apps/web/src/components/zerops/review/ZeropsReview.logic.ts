@@ -315,15 +315,15 @@ export function releaseOfferRows(work: AppWorkRead): ReadonlyArray<ReleaseChange
 }
 
 /**
- * What HQ compared, one row per change: a commit is the change HQ says it is — in the repository
- * it was compared in, since numbers are per repository — whose Mate wrote it and when, as its
+ * What HQ compared, one row per change: a commit is the change HQ says it is — by its number alone,
+ * one row however many of its repositories were compared — whose Mate wrote it and when, as its
  * newest commit says; a merge on GitHub and the commits it brought in are all that change, one row.
  * A commit nobody reviewed is its own words. One commit several services take is one row.
  */
 export function releaseChangeRows(input: {
   readonly moved: ReadonlyArray<Moved>;
   readonly marks: ReadonlyMap<string, ReleaseStageMark>;
-  /** Work titles by `repository#number` (`changeTitles`); a change outside them keeps its own. */
+  /** Work titles by `#number` (`changeTitles`); a change outside them keeps its own. */
   readonly titles?: ReadonlyMap<string, string> | undefined;
 }): ReadonlyArray<ReleaseChangeRow> {
   const rows = new Map<string, ReleaseChangeRow>();
@@ -332,7 +332,7 @@ export function releaseChangeRows(input: {
     for (const commit of commits) {
       const key = commit.sha.toLowerCase();
       const { change } = commit;
-      const entry = change === null ? key : `${repository}#${String(change.number)}`;
+      const entry = change === null ? key : changeTitleKey(change.number);
       if (seen.has(key) || rows.has(entry)) continue;
       seen.add(key);
       rows.set(entry, {
@@ -352,11 +352,13 @@ export function releaseChangeRows(input: {
   return [...rows.values()];
 }
 
-/** The Work titles on the changes' own records, by `repository#number` (`releaseChangeRows`). */
+/** The key a change's Work title is kept under: its number alone names it in its application. */
+export const changeTitleKey = (number: number) => `#${String(number)}`;
+
+/** The Work titles on the changes' own records, by `changeTitleKey` (`releaseChangeRows`). */
 export function changeTitles(
   records:
     | ReadonlyArray<{
-        readonly repo: string;
         readonly number: number;
         readonly work?: WorkTitleRow | undefined;
       }>
@@ -365,7 +367,7 @@ export function changeTitles(
   const titles = new Map<string, string>();
   for (const change of records ?? [])
     if (change.work !== undefined && change.work.state !== "unknown")
-      titles.set(`${change.repo}#${String(change.number)}`, change.work.title);
+      titles.set(changeTitleKey(change.number), change.work.title);
   return titles;
 }
 

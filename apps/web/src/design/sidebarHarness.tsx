@@ -733,17 +733,16 @@ const ACTIVITY = new Map<string, ZeropsAgentActivity>([
 function pull(
   input: Partial<FlowPullRequest> & { number: number; mateProjectId: string },
 ): FlowPullRequest {
-  const repository = input.repository ?? "appdev";
+  const repos = input.repos ?? [{ repo: "appdev" }];
   // Its application, which a Mate's id here begins with.
   const appId = input.mateProjectId.split("-")[0] ?? input.mateProjectId;
   return {
-    repository,
+    repos,
     title: "Change",
     kind: "code",
     url: changeUrl(HARNESS_HQ, appId, input.number),
     merged: false,
     mergedAt: undefined,
-    headSha: "3f9c1b2",
     baseBranch: "main",
     line: `appdev #${input.number}`,
     updatedAt: hoursAgo(2),
@@ -818,7 +817,7 @@ const FLOWS = new Map<string, FlowFixture>([
         // Enzo's #4 in a second repository: each of its rows names its own.
         pull({
           number: 4,
-          repository: "apidev",
+          repos: [{ repo: "apidev" }],
           title: "Rebuild the API on the new schema",
           mateProjectId: "links-enzo",
         }),
@@ -897,7 +896,7 @@ const FLOWS = new Map<string, FlowFixture>([
         }),
         pull({
           number: 45,
-          repository: "group",
+          repos: [{ repo: "group" }],
           kind: "recipe",
           title: "Give the stage a bigger database",
           mateProjectId: "shop-otto",

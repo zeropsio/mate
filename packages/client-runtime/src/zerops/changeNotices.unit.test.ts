@@ -13,26 +13,26 @@ it("ZV280: A conversation keeps an admitted change's Merge and its Drop or GitHu
   const dropped = { ...record, ...L.droppedInMate, number: 2 };
   for (const merged of [N.merged, N.mergedOnGitHub, N.mergedByRule])
     expect(changeNoticeRows([merged], "mate")).toMatchObject([
-      { key: "app:web#1:merged", phraseKey: "merged", at: merged.mergedAt },
+      { key: "app#1:merged", phraseKey: "merged", at: merged.mergedAt },
     ]);
   expect(changeNoticeRows([N.closedOnGitHub, dropped], "mate")).toMatchObject([
-    { key: "app:web#1:closed", phraseKey: "dropped", at: N.closedOnGitHub.closedAt },
-    { key: "app:web#2:closed", phraseKey: "dropped", at: dropped.closedAt },
+    { key: "app#1:closed", phraseKey: "dropped", at: N.closedOnGitHub.closedAt },
+    { key: "app#2:closed", phraseKey: "dropped", at: dropped.closedAt },
   ]);
   expect(changeNoticeRows([N.accepted], "mate")).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeNotices.ts | const key = `${appId}:${repo}#${number}:${fact}`; → const key = `${appId}:${repo}#${number}:${fact}:${rows.size}`;
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | const key = `${appId}#${number}:${fact}`; → const key = `${appId}#${number}:${fact}:${rows.size}`;
 it("ZV281: A replay keeps the same notice keys after more facts arrive; breaks: the chat counts the same Merge again on reconnect.", () => {
   const one = changeNoticeRows([N.merged], "mate");
-  expect(one.map((row) => row.key)).toEqual(["app:web#1:merged"]);
+  expect(one.map((row) => row.key)).toEqual(["app#1:merged"]);
   expect(changeNoticeRows([N.merged, N.merged], "mate")).toEqual(one);
   expect(
     changeNoticeRows([N.accepted, N.merged, N.accepted], "mate").map((row) => row.key),
   ).toEqual(one.map((row) => row.key));
 });
 
-// witness: packages/client-runtime/src/zerops/changeNotices.ts | if (change.mateProjectId !== mateProjectId || change.repo === RECIPE_REPO) continue; → if (change.repo === RECIPE_REPO) continue;
+// witness: packages/client-runtime/src/zerops/changeNotices.ts | if (change.mateProjectId !== mateProjectId || isRecipeChange(change)) continue; → if (isRecipeChange(change)) continue;
 it("ZV282: A conversation can only show notices from its own reader-visible HQ changes; breaks: another Mate's change or a change the reader no longer sees appears in the chat.", () => {
   const anotherMate = { ...N.merged, mateProjectId: "another-mate" };
   const visible = changeNoticeRows([N.merged, anotherMate], "mate");
@@ -90,8 +90,5 @@ it("ZV357: Each delivered comment introduces one shared notice key across replay
   const replay = changeNoticeRows([D.change, D.change], "wren", () => [...D.comments, next]).filter(
     isCommented,
   );
-  expect(replay.map((row) => row.key)).toEqual([
-    first[0]?.key,
-    "app:web#1:comment:another-comment",
-  ]);
+  expect(replay.map((row) => row.key)).toEqual([first[0]?.key, "app#1:comment:another-comment"]);
 });

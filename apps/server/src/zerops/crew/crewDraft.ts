@@ -10,13 +10,15 @@
  */
 import type { CrewRunDraftKey } from "@t3tools/contracts";
 
-/** What of an open change the crew reads, from HQ's answer for this Mate. */
+/**
+ * What of an open change the crew reads, from HQ's answer for this Mate: its head in each
+ * repository it touches.
+ */
 export interface MateDraftChange {
-  readonly repo: string;
   readonly number: number;
+  readonly repos: ReadonlyArray<{ readonly repo: string; readonly head: string | null }>;
   readonly title: string | null;
   readonly state: "open" | "merged" | "closed";
-  readonly head: string | null;
   readonly branch?: string | undefined;
 }
 
@@ -131,6 +133,8 @@ export type StartDraftAnswer =
   | { readonly kind: "no-draft" }
   | { readonly kind: "start"; readonly draft: OpenDraft }
   | { readonly kind: "not-open" }
+  /** A crew's trees are one repository's: a Draft with code in several is none it starts in. */
+  | { readonly kind: "several-repos" }
   | { readonly kind: "no-link-state" };
 
 export type PlaceDraftAnswer =
@@ -207,13 +211,16 @@ const start = ({ draft, changes }: DraftReads["start"]): StartDraftAnswer => {
   );
   const [found] = open;
   if (open.length !== 1 || found === undefined) return { kind: "not-open" };
-  if (found.head === null || found.branch === undefined) return { kind: "not-open" };
+  const heads = found.repos.flatMap(({ head }) => (head === null ? [] : [head]));
+  if (heads.length > 1) return { kind: "several-repos" };
+  const [head] = heads;
+  if (head === undefined || found.branch === undefined) return { kind: "not-open" };
   return {
     kind: "start",
     draft: {
       number: found.number,
       branch: found.branch,
-      head: found.head,
+      head,
       title: draftTitle(found, changes),
     },
   };
@@ -313,12 +320,20 @@ export const decideDraft = <S extends keyof DraftReads>(
 ): DraftAnswers[S] => DRAFT_STEPS[step](read);
 
 /** The person's words for a start the Draft refuses. */
-export const startRefusalWords = (
-  answer: Extract<StartDraftAnswer, { readonly kind: "not-open" | "no-link-state" }>,
-): string =>
+export const startRefusalWords = (answer: StartRefusal): string =>
   answer.kind === "not-open"
     ? "That Draft is no longer open."
-    : "This Mate can't read its open Drafts from HQ right now. Start again once it is connected.";
+    : answer.kind === "several-repos"
+      ? "That Draft has code in several repositories. A crew works in a Draft of one."
+      : "This Mate can't read its open Drafts from HQ right now. Start again once it is connected.";
+
+/** The start answers that refuse a run. */
+export type StartRefusal = Extract<
+  StartDraftAnswer,
+  { readonly kind: "not-open" | "several-repos" | "no-link-state" }
+>;
+export const isStartRefusal = (answer: StartDraftAnswer): answer is StartRefusal =>
+  answer.kind === "not-open" || answer.kind === "several-repos" || answer.kind === "no-link-state";
 
 /** The row for a tree its Draft's code did not reach; `undefined` where it did. */
 export const placeRefusalWords = (

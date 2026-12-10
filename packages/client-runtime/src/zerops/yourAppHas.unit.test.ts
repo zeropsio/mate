@@ -1,19 +1,23 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
-import { navigationStandingLiteral, standingLiterals as L } from "./standingLiterals.ts";
+import {
+  changeRepoLiteral,
+  navigationStandingLiteral,
+  standingLiterals as L,
+} from "./standingLiterals.ts";
 import { yourAppHas } from "./yourAppHas.ts";
 
 const older = {
   number: 3,
   title: "Colours",
-  head: "a".repeat(40),
+  heads: { web: "a".repeat(40) },
   acceptedAt: "2026-01-15T08:15:00Z",
 };
 const latest = {
   number: 4,
   title: "Layout",
-  head: "b".repeat(40),
+  heads: { web: "b".repeat(40) },
   acceptedAt: "2026-01-15T09:00:00Z",
 };
 const change = {
@@ -23,33 +27,36 @@ const change = {
 const history: HqChange = {
   ...L.newerWorkReader,
   appId: "app",
-  repo: change.repo,
+  repos: [changeRepoLiteral("web", older.heads.web)],
   number: change.number,
   mateProjectId: change.mateProjectId,
   title: older.title,
   body: "",
   state: "open",
-  head: older.head,
-  mergedSha: null,
-  landedHead: null,
   openedAt: older.acceptedAt,
   mergedAt: null,
   closedAt: null,
   updatedAt: older.acceptedAt,
-  mergeability: "unknown",
-  behind: false,
   comments: 0,
   acceptedVersion: {
-    ...older,
+    number: older.number,
+    title: older.title,
+    acceptedAt: older.acceptedAt,
+    repos: [
+      {
+        repo: "web",
+        head: older.heads.web,
+        main: null,
+        builtTree: null,
+        headRef: "refs/changes/7/versions/3/head",
+        builtRef: "refs/changes/7/versions/3/built",
+      },
+    ],
     text: "",
-    main: null,
-    builtTree: null,
     body: "",
     buildId: "b-3",
     latestBuildId: "b-3",
     snapshot: null,
-    headRef: "refs/changes/7/versions/3/head",
-    builtRef: "refs/changes/7/versions/3/built",
   },
   versions: [older],
 };

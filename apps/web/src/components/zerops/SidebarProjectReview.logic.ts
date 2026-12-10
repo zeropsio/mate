@@ -31,10 +31,10 @@ import {
 import type { ReviewTarget } from "~/zerops/review";
 
 /** The changes the application menu and Board show for review. */
-export function applicationChangeStandings<Change extends Pick<HqNavigationChange, "repo">>(
-  changes: ReadonlyArray<Change> | undefined,
-): ReadonlyArray<Change> | undefined {
-  return changes?.filter(({ repo }) => repo !== RECIPE_REPO);
+export function applicationChangeStandings<
+  Change extends { readonly repos: ReadonlyArray<{ readonly repo: string }> },
+>(changes: ReadonlyArray<Change> | undefined): ReadonlyArray<Change> | undefined {
+  return changes?.filter((change) => !change.repos.some(({ repo }) => repo === RECIPE_REPO));
 }
 
 /** A change the menu's jump box finds: its standing line where the reader has a press on it. */
@@ -87,7 +87,6 @@ export function releaseTagTip(release: ReleaseWaiting): string {
 
 type RowButton = "Review" | "View";
 export interface MateStandingLine {
-  readonly repository: string;
   readonly number: number;
   readonly title: string;
   readonly kind: "draft" | "change";
@@ -135,12 +134,11 @@ export function mateStandingRows(
           : row.words;
     const words = { ...review, title: state ?? title, detail: review?.detail ?? title };
     const titleOf = (number: number) =>
-      reader.relatedChange?.(change.repo, number)?.title ??
-      changes.find((other) => other.repo === change.repo && other.number === number)?.title;
+      reader.relatedChange?.(number)?.title ??
+      changes.find((other) => other.number === number)?.title;
     const viewBase = row.basePresses?.find((press) => press.kind === "view-base");
     const inked = row.ink;
     const line: MateStandingLine = {
-      repository: change.repo,
       number: change.number,
       title,
       kind: row.workKind,

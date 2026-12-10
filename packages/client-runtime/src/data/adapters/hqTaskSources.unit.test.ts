@@ -94,12 +94,11 @@ it("AD127: Navigation refreshes the Board only when HQ advances the application'
     intake: { ...app.intake, waiting: 1 },
     changes: [
       {
-        repo: "web",
+        repos: [{ repo: "web", hasHead: true }],
         number: 7,
         mateProjectId: projectId,
         title: "Update checkout",
         state: "open",
-        hasHead: true,
         updatedAt: "2026-11-20T12:00:00Z",
         standing: { draft: { kind: "ready" }, change: null },
         may: [],

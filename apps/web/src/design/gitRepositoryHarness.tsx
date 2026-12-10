@@ -74,7 +74,7 @@ const apps = gitOverview({
         },
       ],
       changes: [1, 2].map((number) => ({
-        repository: "storefront",
+        repos: [{ repo: "storefront" }],
         number,
         title: number === 1 ? "Improve checkout" : "Make product search faster",
         kind: "code" as const,
@@ -83,7 +83,6 @@ const apps = gitOverview({
         merged: false,
         mergedAt: undefined,
         state: "open" as const,
-        headSha: undefined,
         baseBranch: "main",
         line: "",
         updatedAt: ago(number),

@@ -52,7 +52,7 @@ import { isPoolOrSandboxServiceType } from "./infrastructureType.ts";
 import type { Known } from "./knowledge/index.ts";
 import { flowStandingLine, type ChangeStandingLine } from "./mateNextStep.ts";
 import { branchLabel } from "./mateIdentity.ts";
-import type { FlowPullRequest } from "./projectFlow.ts";
+import type { FlowChangeRepo, FlowPullRequest } from "./projectFlow.ts";
 import { poolPairsIn, servicePairs, type PoolPair } from "./servicePairs.ts";
 import type { ZeropsTopologyService } from "./topology.ts";
 
@@ -124,14 +124,9 @@ export function mateChangeIn(
   repository: string,
   leases: ReadonlyArray<CheckoutLease> = [],
 ): FlowPullRequest | undefined {
-  const lease = leases.find(({ alias }) => alias === repository);
   const own = (change: FlowPullRequest) =>
     change.mateProjectId === mateProjectId &&
-    (lease === undefined
-      ? change.repository === repository
-      : lease.branch !== null &&
-        change.branch === lease.branch &&
-        leaseOfRepository(lease.repo, change.repositoryUrl));
+    checkoutRepoOf(change, repository, leases) !== undefined;
   return [...flow.pullRequests.filter(own), ...flow.merged.filter(own)].reduce<
     FlowPullRequest | undefined
   >(
@@ -141,8 +136,24 @@ export function mateChangeIn(
 }
 
 /**
+ * Which of a change's repositories a checkout holds: the one named after it, or for a checkout a
+ * lease mounts, the one the lease names with the change's branch checked out (`leaseOfRepository`);
+ * none where the checkout holds none of them.
+ */
+export function checkoutRepoOf(
+  change: Pick<FlowPullRequest, "repos" | "branch">,
+  repository: string,
+  leases: ReadonlyArray<CheckoutLease> = [],
+): FlowChangeRepo | undefined {
+  const lease = leases.find(({ alias }) => alias === repository);
+  if (lease === undefined) return change.repos.find((entry) => entry.repo === repository);
+  if (lease.branch === null || change.branch !== lease.branch) return undefined;
+  return change.repos.find((entry) => leaseOfRepository(lease.repo, entry.url));
+}
+
+/**
  * Whether a lease that names `repo` may be of the repository HQ keeps at `address`
- * (`FlowPullRequest.repositoryUrl`): the same application and repository at the same HQ, read from
+ * (`FlowChangeRepo.url`): the same application and repository at the same HQ, read from
  * either address with its organization or without (`repoOfUrl`), but for case — or not known to be
  * another: the lease names none, the change carries no address, or the lease's is no repository
  * address of the change's HQ (a repository kept on GitHub, whose name in HQ its address does not
@@ -539,9 +550,11 @@ export function gitBlock(input: {
     baseBranch,
     trouble,
   });
+  const held =
+    change === undefined ? undefined : checkoutRepoOf(change, checkout.repository, input.leases);
   return {
     repository: checkout.repository,
-    hqRepository: change?.repository ?? checkout.repository,
+    hqRepository: held?.repo ?? checkout.repository,
     label: checkoutLabel(checkout.repository, input.leases ?? []),
     branch:
       checkout.read === false || checkout.failure !== undefined ? "" : (checkout.headRef ?? MAIN),
@@ -556,7 +569,7 @@ export function gitBlock(input: {
       ? { unpushed: `${commits(checkout.aheadCount).subject} not pushed yet` }
       : {}),
     pullRequestNumber: change?.number,
-    pullRequestHead: change?.headSha,
+    pullRequestHead: held?.headSha,
     pullRequestUrl: change?.url,
     baseBranch,
     destination: picksUp,

@@ -28,7 +28,7 @@ import {
   type ChangeStatus,
   type StandingReader,
 } from "./changeStatus.ts";
-import { type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
+import { pullRequestChecks, type FlowPullRequest, type MateFlowChange } from "./projectFlow.ts";
 import { changeWorkTitle } from "./work/workTitle.ts";
 import { changeWorkPeople, workNamed, type ChangeWorkPeople } from "./work/workCard.ts";
 import { changePressWords, type AskToMergeWords } from "./applicationLadder.ts";
@@ -45,7 +45,7 @@ import {
   WAIT_FOR_GITHUB_RECONNECT,
   type StandingFacts,
 } from "./standingTable.ts";
-import { changeWorkStep, type WorkStep } from "./work/workStep.ts";
+import { changeWorkStep, type WorkChangeEvidence, type WorkStep } from "./work/workStep.ts";
 import type { WorkRungTone } from "./work/workLadder.ts";
 
 type GitHubLink = Pick<HqPullRequest, "number" | "url">;
@@ -64,7 +64,11 @@ interface StandingSheetWords {
   readonly namedAsk?: string;
 }
 
-type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
+type ChangeStandingFacts = Pick<MateFlowChange, "number" | "title"> & {
+  /** Each repository the change touches, with its pull request and landing there. */
+  readonly repos?: WorkChangeEvidence["repos"];
+  readonly acceptedVersion?: WorkChangeEvidence["acceptedVersion"];
+} & {
   readonly liveTag?: string | undefined;
 } & {
   readonly [
@@ -74,14 +78,12 @@ type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
       | "asks"
       | "next"
       | "authorUserId"
-      | "pullRequest"
       | "previewBuild"
       | "revision"
       | "conflictPaths"
       | "asked"
       | "mergeCandidates"
       | "checksGivenUp"
-      | "acceptedVersion"
       | "state"
       | "base"
       | "holds"
@@ -94,7 +96,6 @@ type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
 };
 
 export interface ChangeStandingLine extends StandingFacts {
-  readonly repository: string;
   readonly number: number;
   readonly numberLabel: string;
   readonly title: string;
@@ -157,7 +158,7 @@ function mergeRecipient(change: ChangeStandingFacts, reader: StandingReader): st
 
 /** Name the next move where HQ gives a reader or a Mate. */
 export function changeNextWords(
-  change: Pick<ChangeStandingFacts, "asks" | "next" | "repo">,
+  change: Pick<ChangeStandingFacts, "asks" | "next">,
   reader: NextReader,
   alreadyNamed?: string,
 ): string | undefined {
@@ -230,16 +231,12 @@ export function flowStandingLine(
   reader: StandingReader = unnamedStandingReader,
   placement?: ChangePlacement,
 ): ChangeStandingLine | undefined {
-  return changeStandingLine(
-    { ...pull, repo: pull.repository, mergedSha: pull.mergeCommitSha },
-    reader,
-    placement,
-  );
+  return changeStandingLine(pull, reader, placement);
 }
 
 /** A flow's compact change record carries the same Work verdict as the named change. */
 export function flowWorkStep(pull: FlowPullRequest) {
-  return changeWorkStep({ ...pull, repo: pull.repository }, unnamedStandingReader);
+  return changeWorkStep(pull, unnamedStandingReader);
 }
 
 /** Navigation links use the named change's read and write offers. */
@@ -270,7 +267,7 @@ export function canViewChange(
 
 /** Wording and the offered Review or View press for a named change. */
 export function changeStandingLine(
-  change: ChangeStandingFacts & Pick<Parameters<typeof changeWorkStatus>[0], "merge" | "mergedSha">,
+  change: ChangeStandingFacts & Pick<Parameters<typeof changeWorkStatus>[0], "merge">,
   reader: StandingReader = unnamedStandingReader,
   placement?: ChangePlacement,
 ): ChangeStandingLine | undefined {
@@ -282,7 +279,8 @@ export function changeStandingLine(
     status.place === "preview" && status.build !== undefined
       ? previewBuildTitle(change)
       : changeWorkTitle(change);
-  const github = change.pullRequest;
+  // The pull request of its first repository that has one, as HQ's task fields name it.
+  const github = change.repos?.find((entry) => entry.pullRequest !== undefined)?.pullRequest;
   const readerWords = changeStandingWords(change, row, reader);
   const people = changeWorkPeople(
     change,
@@ -309,7 +307,6 @@ export function changeStandingLine(
   const move = step.waits ? readerMove(change, reader.userId) : undefined;
   return {
     ...row,
-    repository: change.repo,
     number: change.number,
     numberLabel: changeNumberLabel(change.number, row),
     title,
@@ -411,7 +408,7 @@ function standingSheetWords(
   const asks = tone === "asks";
   const mayAsk = presses.includes("ask");
   const label = `"${changeTitle}"`;
-  const titleOf = (number: number) => reader.relatedChange?.(change.repo, number)?.title;
+  const titleOf = (number: number) => reader.relatedChange?.(number)?.title;
   const base =
     change.base === undefined ? "its base" : changeReference(change.base.number, titleOf);
   const { mateName } = reader;
@@ -537,9 +534,7 @@ function standingSheetWords(
           const [number] = blockingHolds(change.holds);
           const held = number === undefined ? "other work" : changeReference(number, titleOf);
           const heldAuthor =
-            number === undefined
-              ? undefined
-              : reader.relatedChange?.(change.repo, number)?.authorUserId;
+            number === undefined ? undefined : reader.relatedChange?.(number)?.authorUserId;
           const heldBy = heldAuthor == null ? undefined : reader.person(heldAuthor);
           return {
             title,
@@ -627,7 +622,7 @@ function standingSheetWords(
           button: "View",
         };
       }
-      const checks = change.pullRequest?.checks;
+      const checks = pullRequestChecks(change);
       const checkWords =
         checks === undefined
           ? "no checks"
@@ -652,7 +647,7 @@ function standingSheetWords(
         return { title, detail: pr(statusDetail), statusDetail, button: "Not now" };
       }
       if (step.cell === "C6b") return { title, detail: pr() };
-      const failed = change.pullRequest?.checks === "failing";
+      const failed = pullRequestChecks(change) === "failing";
       const handoff = change.checksGivenUp != null && readerWords.isAuthor;
       return failed
         ? {
@@ -663,7 +658,7 @@ function standingSheetWords(
         : {
             title,
             detail: pr(
-              change.pullRequest?.checks === "pending"
+              pullRequestChecks(change) === "pending"
                 ? "required checks running"
                 : "required checks have not passed",
             ),

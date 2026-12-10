@@ -25,7 +25,7 @@ const ref = 25;
 const task = { task: "task-1", change: null, mine: true, mate: "wren", state: "making" } as const;
 const draft = {
   ...overviewStandingLiterals.author[0]!,
-  revision: { head: acceptingPreviewBuild.head, text: "draft", state: "ready" },
+  revision: { heads: { web: acceptingPreviewBuild.repos[0].head }, text: "draft", state: "ready" },
 } satisfies HqChange;
 const accepted = overviewStandingLiterals.author[1]!;
 const change = { change: ref, mine: true, mate: "wren", state: "checked" } as const;
@@ -376,7 +376,10 @@ it("WSA30: C6b opens the PR when an approving GitHub review is needed", () => {
       detail: {
         ...accepted,
         ...standingLiterals.mergeWaitsReview,
-        pullRequest: { number: 11, url: address.url, state: "open" },
+        repos: accepted.repos.map((repo) => ({
+          ...repo,
+          pullRequest: { number: 11, url: address.url, state: "open" as const },
+        })),
       },
     },
     { cell: "C6b", primary: "open-pr", tone: "quiet" },
@@ -471,7 +474,7 @@ it("WSA36: C10-unavailable promotes the pinned rebuild when the build service di
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C11"); → return cell("C1");
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C11", { repo: several ? change.repo : undefined }); → return cell("C1");
 it("WSA37: C11 keeps a merge already running free of a second Merge press", () => {
   check(
     { ...change, detail: { ...accepted, ...standingLiterals.mergingClaimed } },
@@ -511,7 +514,13 @@ it("WSA41: M1g uses Stage’s Git verdict for this work while its push is incomp
   check(
     {
       ...merged,
-      detail: { ...accepted, mergedSha: acceptingPreviewBuild.head },
+      detail: {
+        ...accepted,
+        repos: accepted.repos.map((repo) => ({
+          ...repo,
+          mergedSha: acceptingPreviewBuild.repos[0].head,
+        })),
+      },
       stage: {
         kind: "git",
         place,
@@ -521,7 +530,7 @@ it("WSA41: M1g uses Stage’s Git verdict for this work while its push is incomp
             id: "push",
             kind: "push",
             service: "web",
-            sha: acceptingPreviewBuild.head,
+            sha: acceptingPreviewBuild.repos[0].head,
             state: "queued",
             cause: "merge",
             ref: "staging",
@@ -562,7 +571,7 @@ const mergedVerdict = (fields: object) =>
 // witness: packages/shared/src/hqWorkVerdict.ts | failed: Schema.optionalKey(HqWorkFailures), → failures: Schema.optionalKey(HqWorkFailures),
 it("WSA157: A merged change whose own Work record says its Stage deploy failed reads M2 with its Fix press; breaks: the chat card, sheet, Board and Overview read plain Merged with no way to fix Stage", () => {
   const work = mergedVerdict({ ask: ask("fix"), busy: [], failed: ["stage"] });
-  const step = changeWorkStep({ repo: "web", number: ref, state: "merged", work }, reader);
+  const step = changeWorkStep({ number: ref, state: "merged", work }, reader);
   expect({ cell: step.cell, primary: step.primary?.id, tone: step.tone }).toEqual({
     cell: "M2",
     primary: "recover",
@@ -573,7 +582,7 @@ it("WSA157: A merged change whose own Work record says its Stage deploy failed r
 // witness: packages/shared/src/hqWorkVerdict.ts | busy: Schema.optionalKey(HqWorkActivity), → running: Schema.optionalKey(HqWorkActivity),
 it("WSA158: A merged change whose own Work record says Stage deploys it reads M1; breaks: the chat card, sheet, Board and Overview read plain Merged while Stage deploys", () => {
   const work = mergedVerdict({ ask: null, busy: ["stage"], failed: [] });
-  const step = changeWorkStep({ repo: "web", number: ref, state: "merged", work }, reader);
+  const step = changeWorkStep({ number: ref, state: "merged", work }, reader);
   expect({ cell: step.cell, tone: step.tone }).toEqual({ cell: "M1", tone: "busy" });
 });
 
@@ -824,4 +833,37 @@ it("WSA146: Every Work ask's need word is said by the press that answers it on t
       says: true,
     });
   }
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | const several = repos.length > 1; → const several = false;
+it('WSA+1: A change touching several repositories names, while it merges, the repository being merged, and where its Merge was refused, the repository that refused and those already in their main; a change of one repository names none; breaks: a person reads "Merging into main" while one repository waits behind another, or a refusal hides that some repositories already merged', () => {
+  const repos = [
+    { ...accepted.repos[0]!, repo: "api", mergedSha: "e".repeat(40) },
+    { ...accepted.repos[0]!, repo: "web" },
+  ];
+  const across = { ...accepted, repos };
+  const explained = (detail: HqChange) =>
+    workStep({ ...change, standing: detail.standing, detail }, reader).explain;
+  const merging = (detail: HqChange) =>
+    explained({
+      ...detail,
+      standing: { draft: null, change: { kind: "merging", reason: "claimed", repo: "web" } },
+    });
+  const refused = (detail: HqChange) =>
+    explained({
+      ...detail,
+      standing: { draft: null, change: { kind: "not-merged", reason: "refused" } },
+      mergeRefusal: { reason: "conflict", repo: "web" },
+    });
+  expect({
+    merging: merging(across),
+    one: merging(accepted),
+    refused: refused(across),
+    refusedOne: refused(accepted),
+  }).toEqual({
+    merging: "Merging web… You can close this.",
+    one: "Merging into main. You can close this.",
+    refused: "web didn’t merge. It conflicts with main. api is already in main.",
+    refusedOne: "It conflicts with main.",
+  });
 });

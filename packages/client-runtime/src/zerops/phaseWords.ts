@@ -3,6 +3,7 @@ import { HqWorkState, type HqWork } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
 
 import { ACCEPTANCE_MODE_WORDS } from "./standingTable.ts";
+import { repoListWords } from "./mergeRefusal.ts";
 import { statusLabel } from "./statusWords.ts";
 
 export const CHECKING_WORD = "Checking";
@@ -362,6 +363,10 @@ interface CellEvidence {
   readonly title?: string | undefined;
   readonly reason?: string | undefined;
   readonly repo?: string | undefined;
+  /** The repository whose merge HQ refused, in a change touching several. */
+  readonly refusedIn?: string | undefined;
+  /** The repositories of a change touching several already in their `main`. */
+  readonly mergedIn?: ReadonlyArray<string> | undefined;
   readonly count?: number | undefined;
   readonly progress?: string | undefined;
   readonly stage?:
@@ -533,7 +538,15 @@ export const WORK_CELLS = {
               : `${clash} merged into main and clashes with it. Ask ${mate} to bring main in.`,
         );
   },
-  C9: ({ reason }) => failed("didn’t merge", reason ?? "It hasn’t merged."),
+  C9: ({ reason, refusedIn, mergedIn }) =>
+    failed(
+      "didn’t merge",
+      (refusedIn === undefined ? "" : `${refusedIn} didn’t merge. `) +
+        (reason ?? "It hasn’t merged.") +
+        (mergedIn === undefined
+          ? ""
+          : ` ${repoListWords(mergedIn)} ${mergedIn.length === 1 ? "is" : "are"} already in main.`),
+    ),
   C10: () =>
     failed(
       "no longer builds on main",
@@ -553,7 +566,8 @@ export const WORK_CELLS = {
     ),
   "C10-unavailable": () =>
     failed("couldn’t be checked", "The build service didn’t answer. Nothing changed."),
-  C11: () => running("merging", "Merging into main."),
+  C11: ({ repo }) =>
+    running("merging", repo === undefined ? "Merging into main." : `Merging ${repo}…`),
   C12: ({ stage }) =>
     quiet(stage?.word ?? DROPPED_WORD, stage?.text ?? "Dropped. Its code is kept."),
   C13: ({ repo, canReconnect }) =>

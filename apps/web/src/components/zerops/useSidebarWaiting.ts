@@ -10,6 +10,7 @@ import { hasMate, recordedMateFace } from "@t3tools/client-runtime/zerops";
 import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
 import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
+import { changeHoldRepo } from "@t3tools/client-runtime/zerops/work/workStep";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import type { BoardWait } from "@t3tools/client-runtime/data";
@@ -204,7 +205,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         const change = {
           groupId: item.appId,
           appName,
-          repository: named?.repo,
+          repository: named === undefined ? undefined : changeHoldRepo(named),
           number,
           title,
           need: item.ask.kind,

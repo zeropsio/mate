@@ -150,7 +150,9 @@ type ChangeRowProps = ChangeRowSubject & {
 export function ChangeRow(props: ChangeRowProps) {
   const { title, pull, open = false, line, tone, at, by, face, bead, onOpen, verb } = props;
   const Icon = open ? GitPullRequestIcon : GitMergeIcon;
-  const github = pull?.pullRequest;
+  const github = (pull?.repos ?? []).flatMap(({ repo, pullRequest }) =>
+    pullRequest === undefined ? [] : [{ repo, pullRequest }],
+  );
   const page = use(PageRows);
   const ledger = use(LedgerRows);
   const look = use(ChangeLookRows);
@@ -334,30 +336,54 @@ export function ChangeRow(props: ChangeRowProps) {
           {verb}
         </span>
       )}
-      {/* Its pull request on GitHub, where the change is mirrored to one: in the column before
-          when it last moved, on the title's line. A phone's row opens the change, its pull request
-          one press away there; a row that opens nothing keeps the link, its only way to it. */}
-      {github === undefined ? null : (
+      {/* Its pull requests on GitHub, one per repository it is mirrored in: in the column before
+          when it last moved, on the title's line. A phone's row opens the change, its pull requests
+          one press away there; a row that opens nothing keeps the links, its only way to them. */}
+      {github.length === 0 ? null : (
         <span
           className={cn(
-            "z-1 col-start-3 row-start-1 ms-(--change-gap) mt-[calc(var(--row-pad-y)+2px)] inline-flex items-center gap-0.5 self-start justify-self-end text-caption leading-4.5 tabular-nums",
+            "z-1 col-start-3 row-start-1 ms-(--change-gap) mt-[calc(var(--row-pad-y)+2px)] inline-flex items-center gap-2 self-start justify-self-end text-caption leading-4.5 tabular-nums",
             open && "mt-0 self-center",
             ledger && "col-start-4 ms-4 mt-0 self-center",
             onOpen !== undefined && "max-sm:hidden",
           )}
         >
-          <InlineButton
-            aria-label={pullRequestLinkWords(github)}
-            render={<a href={github.url} rel="noreferrer" target="_blank" />}
-            tone="muted"
-          >
-            {pullRequestName(github)}
-            <ArrowUpRightIcon aria-hidden="true" />
-          </InlineButton>
+          <PullRequestLinks pullRequests={github} />
         </span>
       )}
     </li>
   );
+}
+
+/**
+ * A change's pull requests on GitHub, out to each: "PR #14", or each after its repository's name
+ * ("api PR #14 · web PR #9") where it has one in several.
+ */
+export function PullRequestLinks({
+  pullRequests,
+}: {
+  readonly pullRequests: ReadonlyArray<{
+    readonly repo: string;
+    readonly pullRequest: {
+      readonly number: number;
+      readonly url: string;
+      readonly state: "open" | "closed" | "merged";
+      readonly checks?: "pending" | "passing" | "failing";
+    };
+  }>;
+}) {
+  const named = pullRequests.length > 1;
+  return pullRequests.map(({ repo, pullRequest }) => (
+    <InlineButton
+      aria-label={pullRequestLinkWords(pullRequest, named ? repo : undefined)}
+      key={repo}
+      render={<a href={pullRequest.url} rel="noreferrer" target="_blank" />}
+      tone="muted"
+    >
+      {pullRequestName(pullRequest, named ? repo : undefined)}
+      <ArrowUpRightIcon aria-hidden="true" />
+    </InlineButton>
+  ));
 }
 
 /** A change's Mate's face, a bit smaller than a Mate row's, where the git mark would stand. */

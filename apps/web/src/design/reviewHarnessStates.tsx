@@ -265,7 +265,7 @@ const BASE = "ba5e000ba5e000ba5e000ba5e000ba5e000ba5e";
 
 function pull(over: Partial<FlowPullRequest> = {}): FlowPullRequest {
   return {
-    repository: "appdev",
+    repos: [{ repo: "appdev", headSha: HEAD }],
     number: 2,
     title: "Add a /status page with the uptime and the last deploy",
     kind: "code",
@@ -273,7 +273,6 @@ function pull(over: Partial<FlowPullRequest> = {}): FlowPullRequest {
     url: `${HARNESS_HQ}/changes/g-snap/appdev/2`,
     merged: false,
     mergedAt: undefined,
-    headSha: HEAD,
     baseBranch: "main",
     line: "appdev #2",
     updatedAt: minutesAgo(4),
@@ -315,21 +314,25 @@ function commits(count: number): ReadonlyArray<ChangeCommit> {
 
 const CHANGE: HqChange = {
   appId: "g-snap",
-  repo: "appdev",
+  repos: [
+    {
+      repo: "appdev",
+      head: HEAD,
+      mergedSha: null,
+      landedHead: null,
+      mergeability: "clean",
+      behind: false,
+    },
+  ],
   number: 2,
   mateProjectId: "p-nova",
   title: "Add a /status page with the uptime and the last deploy",
   body: "",
   state: "open",
-  head: HEAD,
-  mergedSha: null,
-  landedHead: null,
   openedAt: minutesAgo(400),
   mergedAt: null,
   closedAt: null,
   updatedAt: minutesAgo(400),
-  mergeability: "clean",
-  behind: false,
   comments: 0,
   branch: "status-page",
   standing: { draft: null, change: null },
@@ -623,20 +626,24 @@ const KIT_TIMES = [
 const KIT_VERSIONS = KIT_TIMES.map((acceptedAt, index) => ({
   number: 3 - index,
   title: "Colours",
-  head: HEAD,
+  heads: { web: HEAD },
   acceptedAt,
 }));
-const accepted = (version: (typeof KIT_VERSIONS)[number], body: string) => ({
+const accepted = ({ heads, ...version }: (typeof KIT_VERSIONS)[number], body: string) => ({
   ...version,
+  repos: Object.entries(heads).map(([repo, head]) => ({
+    repo,
+    head,
+    main: BASE,
+    builtTree: HEAD,
+    headRef: "refs/mate/versions/3/head",
+    builtRef: "refs/mate/versions/3/built",
+  })),
   text: "description-with-colours",
-  main: BASE,
-  builtTree: HEAD,
   body,
   buildId: "preview-3",
   latestBuildId: "preview-3",
   snapshot: { services: [], vaultDigest: "colour-settings" },
-  headRef: "refs/mate/versions/3/head",
-  builtRef: "refs/mate/versions/3/built",
 });
 const KIT_PR = {
   number: 358,
@@ -660,9 +667,8 @@ const KIT_NAMES = new Map([
 const KIT_LINK = { appId: "g-wren", repo: "web", number: 7 } as const;
 const WEB_PREVIEW_BUILD = {
   id: "preview-3",
-  repo: KIT_LINK.repo,
   number: KIT_LINK.number,
-  head: HEAD,
+  repos: [{ repo: KIT_LINK.repo, head: HEAD }],
   origin: "accept",
   state: "building",
   at: KIT_TIMES[0],
@@ -818,7 +824,11 @@ export function ChangeKitState({
             ? KIT_PR
             : undefined;
   const build = cutover
-    ? { ...cutoverPreviewBuild, ...KIT_LINK, head: HEAD }
+    ? {
+        ...cutoverPreviewBuild,
+        number: KIT_LINK.number,
+        repos: [{ repo: KIT_LINK.repo, head: HEAD }],
+      }
     : (work?.build ?? kitPreviewBuild(id));
   const versions = cutover
     ? [{ ...KIT_VERSIONS[0]!, number: 1, title }]
@@ -830,13 +840,16 @@ export function ChangeKitState({
   const acceptedVersion = cutover
     ? {
         ...version,
-        main: null,
-        builtTree: null,
+        repos: version.repos.map((entry) => ({
+          ...entry,
+          main: null,
+          builtTree: null,
+          headRef: `refs/changes/${KIT_LINK.number}/versions/1/head`,
+          builtRef: `refs/changes/${KIT_LINK.number}/versions/1/built`,
+        })),
         snapshot: null,
         buildId: cutoverPreviewBuild.id,
         latestBuildId: cutoverPreviewBuild.id,
-        headRef: `refs/changes/${KIT_LINK.number}/versions/1/head`,
-        builtRef: `refs/changes/${KIT_LINK.number}/versions/1/built`,
       }
     : version;
   // HQ's Open: the change's preview while its latest Accepted version runs there.
@@ -854,7 +867,8 @@ export function ChangeKitState({
   const value: ChangeMetadataResponse = {
     change: {
       ...record,
-      ...KIT_LINK,
+      appId: KIT_LINK.appId,
+      number: KIT_LINK.number,
       ...answer,
       work: {
         key: `c:${String(KIT_LINK.number)}`,
@@ -872,7 +886,7 @@ export function ChangeKitState({
         ? {
             branch: branch ?? "colours",
             revision: {
-              head: HEAD,
+              heads: { [KIT_LINK.repo]: HEAD },
               text: "draft-text",
               state: "ready",
             } as const,
@@ -883,12 +897,19 @@ export function ChangeKitState({
       ...(previewReplaced ? { without: [KIT_LINK.number + 1] } : {}),
       ...(build === undefined ? {} : { previewBuild: build }),
       versions: hasVersion || work?.versions !== undefined ? versions : [],
-      ...(pullRequest === undefined ? {} : { pullRequest }),
-      // The kit's pull requests merge on GitHub; a sheet's mirrors a change merged in Mate.
-      ...(pullRequest === undefined || sheet?.pullRequest !== undefined
-        ? {}
-        : { mergeRoute: { via: "github" } as const }),
-      ...(id === "B-ready-github" ? { mergeRoute: { via: "github" } as const } : {}),
+      repos: [
+        {
+          ...record.repos[0]!,
+          repo: KIT_LINK.repo,
+          ...(merged ? { mergedSha: MERGED_SHA } : {}),
+          ...(pullRequest === undefined ? {} : { pullRequest }),
+          // The kit's pull requests merge on GitHub; a sheet's mirrors a change merged in Mate.
+          ...((pullRequest !== undefined && sheet?.pullRequest === undefined) ||
+          id === "B-ready-github"
+            ? { mergeRoute: { via: "github" } as const }
+            : {}),
+        },
+      ],
       ...(id === "B-mergeable-other" ? { mergeCandidates: ["u-ada", "u-sam"] } : {}),
       ...(id === "B-asked-merger"
         ? {
@@ -896,9 +917,7 @@ export function ChangeKitState({
             asked: { userId: "u-ada", at: minutesAgo(5) },
           }
         : {}),
-      ...(merged
-        ? { state: "merged" as const, mergedAt: minutesAgo(2), mergedSha: MERGED_SHA }
-        : {}),
+      ...(merged ? { state: "merged" as const, mergedAt: minutesAgo(2) } : {}),
       ...(id === "B-dropped" || id === "B-dropped-draft"
         ? { state: "closed" as const, closedByMate: true as const, closedAt: minutesAgo(2) }
         : {}),
@@ -1189,7 +1208,7 @@ const WIDE = detail({
 
 /** A change to the group repo's recipe, from a Mate's bot. */
 const RECIPE: Partial<FlowPullRequest> = {
-  repository: "group",
+  repos: [{ repo: "group" }],
   kind: "recipe",
   number: 7,
   title: "Add a mail service to the Remote (CDE) and Local setups",
@@ -1276,16 +1295,19 @@ function Change({
           change: {
             ...CHANGE,
             ...(item.merged ? B.mergedInMate : B.mergeableAuthor),
-            repo: item.repository,
+            repos: item.repos.map(({ repo, pullRequest }) => ({
+              ...CHANGE.repos[0]!,
+              repo,
+              ...(pullRequest === undefined ? {} : { pullRequest }),
+            })),
             number: item.number,
             title: item.title,
             body,
             comments: commentCount,
             authorUserId: "u-ada",
-            ...(item.repository === "group"
+            ...(item.kind === "recipe"
               ? {}
               : { acceptedVersion: accepted({ ...KIT_VERSIONS[0]!, title: item.title }, body) }),
-            ...(item.pullRequest === undefined ? {} : { pullRequest: item.pullRequest }),
             ...(item.mergedAt === undefined ? {} : { mergedAt: item.mergedAt }),
           },
           review: {
@@ -2558,12 +2580,17 @@ export const REVIEW_STATES: ReadonlyArray<{
         frame="page"
         over={{
           description: harnessDescription({ after: 0 }),
-          pullRequest: {
-            number: 14,
-            url: "https://github.com/acme/tea-shop/pull/14",
-            state: "open",
-            checks: "passing",
-          },
+          repos: [
+            {
+              repo: "appdev",
+              pullRequest: {
+                number: 14,
+                url: "https://github.com/acme/tea-shop/pull/14",
+                state: "open",
+                checks: "passing",
+              },
+            },
+          ],
         }}
         readout={detail({ commits: commits(3) })}
       />
@@ -2580,12 +2607,17 @@ export const REVIEW_STATES: ReadonlyArray<{
           merged: true,
           mergedAt: minutesAgo(2),
           state: "closed",
-          pullRequest: {
-            number: 14,
-            url: "https://github.com/acme/tea-shop/pull/14",
-            state: "merged",
-            checks: "passing",
-          },
+          repos: [
+            {
+              repo: "appdev",
+              pullRequest: {
+                number: 14,
+                url: "https://github.com/acme/tea-shop/pull/14",
+                state: "merged",
+                checks: "passing",
+              },
+            },
+          ],
         }}
         readout={detail({ commits: commits(3) })}
       />
@@ -2672,17 +2704,14 @@ export const REVIEW_STATES: ReadonlyArray<{
       <Change
         readout={{
           kind: "read",
-          value: changeReadoutOfRecord(
-            { ...CHANGE, mergeability: "clean", behind: false },
-            {
-              mergeBase: BASE,
-              files: null,
-              filesTruncated: false,
-              conflictPaths: [],
-              commits: null,
-              commitsTruncated: false,
-            },
-          ),
+          value: changeReadoutOfRecord(CHANGE, {
+            mergeBase: BASE,
+            files: null,
+            filesTruncated: false,
+            conflictPaths: [],
+            commits: null,
+            commitsTruncated: false,
+          }),
         }}
       />
     ),
@@ -3319,9 +3348,8 @@ interface SheetWork {
 function sheetBuild(number: number, parts: ReadonlyArray<string>): HqChange["previewBuild"] {
   return {
     id: `accept-${String(number)}`,
-    repo: KIT_LINK.repo,
     number,
-    head: HEAD,
+    repos: [{ repo: KIT_LINK.repo, head: HEAD }],
     origin: "accept",
     state: "passed",
     steps: parts.flatMap((part) => [

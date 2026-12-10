@@ -500,7 +500,7 @@ const stageMerge = {
       title: "Show notes by tag",
       state: "merged",
       standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
-      mergedSha: commit,
+      repos: sitesDraftLiterals.change.repos.map((entry) => ({ ...entry, mergedSha: commit })),
       mergedAt: new Date(2026, 11, 1, 14, 2).toISOString(),
     },
   ],

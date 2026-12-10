@@ -136,9 +136,11 @@ export const HqGitReleaseCut = Schema.Struct({
 });
 export type HqGitReleaseCut = typeof HqGitReleaseCut.Type;
 
-/** Domain membership recorded when a release is made; no commit content is stored here. */
+/**
+ * Domain membership recorded when a release is made; no commit content is stored here. A change is
+ * listed once, however many of its repositories' ranges carry it.
+ */
 const ReleaseHistoryChange = Schema.Struct({
-  repo: RepoName,
   number: Schema.Int,
   title: Schema.String,
 });

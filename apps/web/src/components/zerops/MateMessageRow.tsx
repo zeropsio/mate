@@ -157,7 +157,8 @@ function NoticeMessageRow({
       </SpeakerTurn>
     );
   const checks = item.about.checks ?? [];
-  const pullRequest = change?.pullRequest;
+  // The pull request of the repository the notice is about.
+  const pullRequest = change?.repos.find(({ repo }) => repo === item.about.repo)?.pullRequest;
   const lines =
     checks.length > 0
       ? checks.map((check, index) => checkLine(check, index))

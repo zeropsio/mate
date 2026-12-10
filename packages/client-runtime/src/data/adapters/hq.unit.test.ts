@@ -15,6 +15,7 @@ import {
   CHANGE_LINK,
   CHANGE_PRESSES,
   DRAFT_CHANGE,
+  HEAD,
   LATER_DRAFT_CHANGE,
   NAVIGATION,
   scopeReady,
@@ -179,7 +180,7 @@ it.effect(
       yield* settle;
       expect(hqChangeMetadata.derive(readsOfState(store.state()), { orgId, owner })).toMatchObject({
         kind: "read",
-        detail: { change: { head: DRAFT_CHANGE.head } },
+        detail: { change: { repos: [{ head: HEAD }] } },
       });
       expect(sent).toEqual([owner]);
       release();
@@ -340,26 +341,34 @@ it.effect(
       const first = {
         number: 1,
         title: "Add checkout",
-        head: "a".repeat(40),
+        heads: { web: "a".repeat(40) },
         acceptedAt: DRAFT_CHANGE.openedAt,
       };
       const second = {
         number: 2,
         title: DRAFT_CHANGE.title,
-        head: DRAFT_CHANGE.head,
+        heads: { web: HEAD },
         acceptedAt: "2026-11-28T11:00:00Z",
       };
-      const acceptedVersion = (summary: typeof first, body: string, text: string) => ({
+      const acceptedVersion = (
+        { heads, ...summary }: typeof first,
+        body: string,
+        text: string,
+      ) => ({
         ...summary,
+        repos: Object.entries(heads).map(([repo, head]) => ({
+          repo,
+          head,
+          main: "c".repeat(40),
+          builtTree: "d".repeat(40),
+          headRef: `refs/accepted/${summary.number}`,
+          builtRef: `refs/accepted/${summary.number}/built`,
+        })),
         body,
         text,
-        main: "c".repeat(40),
-        builtTree: "d".repeat(40),
         buildId: `build-${summary.number}`,
         latestBuildId: `build-${summary.number}`,
         snapshot: { services: [], vaultDigest: "vault" },
-        headRef: `refs/accepted/${summary.number}`,
-        builtRef: `refs/accepted/${summary.number}/built`,
       });
       const draft = {
         ...DRAFT_CHANGE,

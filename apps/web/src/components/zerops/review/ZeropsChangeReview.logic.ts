@@ -21,6 +21,7 @@ import {
   stageDidNotTakeWords,
   standingTitle,
   PREVIEW_BUILD_MAY_FINISH,
+  repoListWords,
   type AppAddress,
   type ChangePlacement,
 } from "@t3tools/client-runtime/zerops";
@@ -32,6 +33,7 @@ import type {
   ProcessPress,
   ProcessStepView,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { changeHoldRepo } from "@t3tools/client-runtime/zerops/work/workStep";
 import {
   ACCEPTANCE_MODE_WORDS,
   changeReconnect,
@@ -47,13 +49,29 @@ import {
 import { githubConnectLocation, reconcileMirrorAsk } from "../gitMirror.logic";
 import type { ProcessStep } from "../primitives";
 
+/**
+ * The checks of a change's pull requests as one, as its GitHub aggregate reads them: failing where
+ * any fails, pending where any runs, passing where every reported one passes.
+ */
+function githubChecksOf(change: {
+  readonly repos: ReadonlyArray<{
+    readonly pullRequest?: { readonly checks?: "pending" | "passing" | "failing" } | undefined;
+  }>;
+}) {
+  const checks = new Set(change.repos.map(({ pullRequest }) => pullRequest?.checks));
+  checks.delete(undefined);
+  if (checks.size === 0) return undefined;
+  if (checks.has("failing")) return "failing";
+  return checks.has("pending") ? "pending" : "passing";
+}
+
 /** GitHub's aggregate belongs to the published version served by the metadata read. */
 export function reviewGithubCheck(change: HqChange, look: ChangeReviewLook) {
   if (look.draft) return undefined;
   const side = change.standing?.change;
   const required =
     (side?.kind === "github-wait" || side?.kind === "merge-waits") && side.reason === "checks";
-  switch (change.pullRequest?.checks) {
+  switch (githubChecksOf(change)) {
     case "pending":
       return { required, words: "Running", tone: "busy" } as const;
     case "passing":
@@ -67,28 +85,38 @@ export function reviewGithubCheck(change: HqChange, look: ChangeReviewLook) {
   }
 }
 
+/**
+ * The Mate's repair of a change GitHub holds back: the GitHub work brought into it where its branch
+ * diverged there (in the repositories whose mirror says so, else all of them), or the paused
+ * repository's two mains brought in step.
+ */
 export function reviewGithubRecovery(
-  change: Pick<HqChange, "repo" | "number" | "branch" | "standing">,
-  mainPaused: boolean,
+  change: Pick<HqChange, "repos" | "number" | "branch" | "standing">,
+  pausedRepo: string | undefined,
 ) {
   const side = change.standing?.change;
   if (side?.kind !== "sending") return undefined;
   switch (side.reason) {
-    case "diverged":
+    case "diverged": {
+      const diverged = change.repos.filter((entry) => entry.mirrorDivergedSince !== undefined);
+      const where = repoListWords(
+        (diverged.length === 0 ? change.repos : diverged).map(({ repo }) => repo),
+      );
       return {
         branch: change.branch,
         label: "bring in the GitHub work",
-        prompt: `Bring the work pushed on GitHub into change #${change.number} in ${change.repo}. Keep the work from both sides in this change, then publish the updated branch for review. Leave merging to me.`,
+        prompt: `Bring the work pushed on GitHub into change #${change.number} in ${where}. Keep the work from both sides in this change, then publish the updated branch for review. Leave merging to me.`,
       };
+    }
     case "behind":
     case "pending":
-      return mainPaused
-        ? {
+      return pausedRepo === undefined
+        ? undefined
+        : {
             branch: "main",
             label: "bring the mains in step",
-            prompt: reconcileMirrorAsk(change.repo),
-          }
-        : undefined;
+            prompt: reconcileMirrorAsk(pausedRepo),
+          };
     default:
       return undefined;
   }
@@ -232,7 +260,8 @@ export function changeSheetVerdict(
   const changeSide = change.standing?.change;
   const draftSide = change.standing?.draft;
   const mergeableNotes = changeSide?.kind === "mergeable" ? (changeSide.notes ?? []) : [];
-  const { repo } = change;
+  // The repository whose GitHub connection a reconnect is about: the one that merges there.
+  const repo = changeHoldRepo(change) ?? "";
   const reconnect = changeReconnect(change);
   const ladder = delivery?.ladder;
   const revising = workRevisionInProgress(change.standing, change.work);
@@ -246,8 +275,7 @@ export function changeSheetVerdict(
     userId: viewerId,
     person: nameOf,
     clock: (iso: string) => CLOCK.format(new Date(iso)),
-    relatedChange: (repo: string, number: number) =>
-      repo === change.repo ? relatedChange?.(number) : undefined,
+    relatedChange: (number: number) => relatedChange?.(number),
   };
   const placement = { ladder, environments: delivery?.environments };
   const status = changeWorkStatus(change, reader, placement);
@@ -482,7 +510,7 @@ export function changeSheetVerdict(
             : mirrorPaused
               ? "The GitHub connection is paused: the two main branches each have commits the other doesn't. Pushing resumes after a change that holds both histories merges in Mate."
               : reason === "behind"
-                ? change.pullRequest !== undefined
+                ? change.repos.some(({ pullRequest }) => pullRequest !== undefined)
                   ? "The PR on GitHub still has the earlier version."
                   : "GitHub has an earlier version."
                 : "Mate is putting it on GitHub.",
@@ -532,10 +560,11 @@ export function changeSheetVerdict(
           ? `It passed on ${mateName}'s Preview.`
           : "";
       const body = [accepted, tested].filter(Boolean).join(" ");
+      const pullChecks = githubChecksOf(change);
       const checks =
-        change.pullRequest?.checks === "pending"
+        pullChecks === "pending"
           ? ["GitHub's checks are running."]
-          : change.pullRequest?.checks === "failing"
+          : pullChecks === "failing"
             ? ["GitHub's checks failed."]
             : [];
       return sheet({

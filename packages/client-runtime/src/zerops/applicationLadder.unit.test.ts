@@ -1,16 +1,18 @@
 import { expect, it } from "vite-plus/test";
 
-import { applicationLadder, changePressWords } from "./applicationLadder.ts";
+import { applicationLadder, changePressWords, changeUsesGithub } from "./applicationLadder.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
 
-// witness: packages/client-runtime/src/zerops/applicationLadder.ts | return mergeRoute?.via === "github"; → return mergeRoute !== undefined;
+// witness: packages/client-runtime/src/zerops/applicationLadder.ts | ({ mergeRoute }) => mergeRoute?.via === "github" → ({ mergeRoute }) => mergeRoute !== undefined
 it("ZV500: Acceptance names what the recorded merge route creates and where checked work waits for a merger", () => {
-  const context = { repo: "web", mergeRoute: { via: "github" } } as const;
-  expect(changePressWords("accept", context)).toEqual({
+  const routed = (...via: ReadonlyArray<"github" | "hq">) => ({
+    github: changeUsesGithub({ repos: via.map((each) => ({ mergeRoute: { via: each } })) }),
+  });
+  expect(changePressWords("accept", routed("hq", "github"))).toEqual({
     label: "Accept",
     sentence: "Checks this version. If it passes, it becomes a change and a PR on GitHub.",
   });
-  expect(changePressWords("accept", { ...context, mergeRoute: { via: "hq" } }).sentence).toBe(
+  expect(changePressWords("accept", routed("hq")).sentence).toBe(
     "Checks this version. If it passes, it becomes a change.",
   );
   expect(changePressWords("accept-only")).toEqual({
@@ -27,9 +29,10 @@ it("ZV500: Acceptance names what the recorded merge route creates and where chec
   });
 });
 
-// witness: packages/client-runtime/src/zerops/applicationLadder.ts | return mergeRoute?.via === "github"; → return mergeRoute?.via !== "hq";
+// witness: packages/client-runtime/src/zerops/applicationLadder.ts | ({ mergeRoute }) => mergeRoute?.via === "github" → ({ mergeRoute }) => mergeRoute?.via !== "hq"
 it("ZV577: The Accept and merger sentences say GitHub when HQ's merge route does, and a change HQ names no route for promises no pull request", () => {
-  expect(changePressWords("accept", { repo: "web" }).sentence).toBe(
+  const github = changeUsesGithub({ repos: [{}] });
+  expect(changePressWords("accept", { github }).sentence).toBe(
     "Checks this version. If it passes, it becomes a change.",
   );
 });

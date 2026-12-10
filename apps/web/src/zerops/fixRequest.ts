@@ -122,8 +122,8 @@ export function useAskMateToFix(): (
   problem: FixProblem,
   options?: {
     readonly branch?: string | undefined;
-    /** The change's repository's address: of chats bound to its branch, its own is asked. */
-    readonly repositoryUrl?: string | undefined;
+    /** The change's repositories' addresses: of chats bound to its branch, its own is asked. */
+    readonly repositoryUrls?: ReadonlyArray<string> | undefined;
   },
 ) => void {
   const askMate = useAskMate();
@@ -136,7 +136,7 @@ export function useAskMateToFix(): (
         {
           send: false,
           about: problem.about,
-          ...(branch === undefined ? {} : { branch, repositoryUrl: options?.repositoryUrl }),
+          ...(branch === undefined ? {} : { branch, repositoryUrls: options?.repositoryUrls }),
         },
       );
     },

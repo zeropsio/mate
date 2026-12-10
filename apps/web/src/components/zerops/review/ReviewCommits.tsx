@@ -5,7 +5,7 @@
  * are read, three rows hold their place; a read that fails says so, with *Try again*.
  */
 import { historyAge, shortCommit, type ChangeReadoutCommit } from "@t3tools/client-runtime/zerops";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Skeleton } from "~/components/ui/skeleton";
 import { TooltipWhole } from "~/components/ui/tooltip";
@@ -29,6 +29,7 @@ export function ReviewCommits({
   fold,
   notRecorded,
   cut = false,
+  choice,
 }: {
   readonly commits: ReadoutPart<ReadonlyArray<ChangeReadoutCommit>>;
   /** The repository its commits open in, in the Git browser; absent, a hash is only words. */
@@ -41,11 +42,14 @@ export function ReviewCommits({
   readonly notRecorded?: { readonly onShow: (() => void) | undefined } | undefined;
   /** HQ recorded only the newest commits. */
   readonly cut?: boolean | undefined;
+  /** Which repository's commits show, where the change touches several; kept with none to show. */
+  readonly choice?: ReactNode;
 }) {
   const [all, setAll] = useState(false);
   if (notRecorded !== undefined) {
     return (
       <ReviewSection count={NOT_RECORDED_ASIDE} fold={fold} title="Commits">
+        {choice}
         <p className="py-1 ps-15 pe-3 font-sans text-body text-muted-foreground">
           The commits are not known yet.
         </p>
@@ -57,8 +61,8 @@ export function ReviewCommits({
       </ReviewSection>
     );
   }
-  if (commits.kind === "none") return null;
-  if (commits.kind === "read" && commits.value.length === 0) return null;
+  const empty = commits.kind === "none" || (commits.kind === "read" && commits.value.length === 0);
+  if (empty && choice == null) return null;
   const count = commits.kind === "read" ? commits.value.length : undefined;
   return (
     <ReviewSection
@@ -66,7 +70,8 @@ export function ReviewCommits({
       fold={fold}
       title="Commits"
     >
-      {commits.kind === "reading" ? (
+      {choice}
+      {empty ? null : commits.kind === "reading" ? (
         <ol aria-busy="true" className="grid">
           {Array.from({ length: COMMITS_PENDING }, (_, index) => (
             <li

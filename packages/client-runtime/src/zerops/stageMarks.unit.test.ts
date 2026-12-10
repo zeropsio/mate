@@ -20,7 +20,7 @@ const job = {
   supersededBy: null,
 } as const satisfies Omit<HqJob, "state">;
 
-// witness: packages/client-runtime/src/zerops/stageMarks.ts | sameSha(job.sha ?? undefined, sha) || sameSha(job.ref ?? undefined, sha), → sameSha(job.sha ?? undefined, sha),
+// witness: packages/client-runtime/src/zerops/stageMarks.ts | sameSha(job.sha ?? undefined, sha) || sameSha(job.ref ?? undefined, sha)), → sameSha(job.sha ?? undefined, sha)),
 it("ZV415: A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason", () => {
   const old = { ...job, id: "old", state: "failed" } as const;
   const other = { ...job, id: "other", ref: "c".repeat(40), state: "failed" } as const;
@@ -36,7 +36,7 @@ it("ZV415: A merged change's Stage reads the newest matching deploy per stage se
   for (const [state, expected] of cases) {
     const newest = { ...job, state };
     const stage = { tier: "stage", jobs: [other, newest, old] } as const;
-    expect(changeOnStage({ mergedSha: merge }, [production, stage])).toMatchObject({
+    expect(changeOnStage({ repos: [{ mergedSha: merge }] }, [production, stage])).toMatchObject({
       ...expected,
       job: newest,
     });
@@ -45,9 +45,9 @@ it("ZV415: A merged change's Stage reads the newest matching deploy per stage se
   const live = { ...job, state: "live", sha: merge, ref: null } as const;
   const refused = { ...job, id: "api", service: "api", state: "refused" } as const;
   expect(
-    changeOnStage({ mergeCommitSha: merge }, [{ tier: "stage", jobs: [live, refused] }]),
+    changeOnStage({ repos: [{ mergedSha: merge }] }, [{ tier: "stage", jobs: [live, refused] }]),
   ).toMatchObject({ kind: "failed", job: refused, reason: refused.reason });
-  expect(changeOnStage({ mergedSha: null }, [production])).toBeUndefined();
+  expect(changeOnStage({ repos: [{ mergedSha: null }] }, [production])).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/stageMarks.ts | for (let remaining = jobs.length; job?.state === "superseded" && remaining > 0; remaining--) { → for (let remaining = 1; job?.state === "superseded" && remaining > 0; remaining--) {
@@ -67,11 +67,11 @@ it("ZV472: A Stage deploy replaced more than once takes the standing of its fina
     [replacement, direct],
     [replacement, middle, indirect],
   ]) {
-    expect(changeOnStage({ mergedSha: merge }, [{ tier: "stage", jobs }], "current")).toMatchObject(
-      {
-        kind: "building",
-      },
-    );
+    expect(
+      changeOnStage({ repos: [{ mergedSha: merge }] }, [{ tier: "stage", jobs }], "current"),
+    ).toMatchObject({
+      kind: "building",
+    });
   }
 });
 
@@ -88,7 +88,7 @@ it("ZV473: A Stage deploy whose replacement is absent from that environment has 
   } as const;
   const stage = { tier: "stage", jobs: [unrelated, old] } as const;
   const otherStage = { tier: "stage", jobs: [replacement] } as const;
-  expect(changeOnStage({ mergedSha: merge }, [stage, otherStage])).toBeUndefined();
+  expect(changeOnStage({ repos: [{ mergedSha: merge }] }, [stage, otherStage])).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/stageMarks.ts | if (current !== undefined && current.get(part)?.latest.id !== state.job.id) continue; → if (current !== undefined && current.get(part) === undefined) continue;
@@ -96,7 +96,11 @@ it("ZV475: A Stage failure belongs to history once another deploy is current on 
   const current = { ...job, id: "current", ref: null, state: "live" } as const;
   const failed = { ...job, sha: merge, state: "failed" } as const;
   const stage = { tier: "stage", jobs: [current, failed] } as const;
-  expect(changeOnStage({ mergedSha: merge }, [stage])).toMatchObject({ kind: "failed" });
-  expect(changeOnStage({ mergedSha: merge }, [stage], "current")).toBeUndefined();
-  expect(changeOnStage({ mergedSha: merge }, [stage], "current-merge")).toBeUndefined();
+  expect(changeOnStage({ repos: [{ mergedSha: merge }] }, [stage])).toMatchObject({
+    kind: "failed",
+  });
+  expect(changeOnStage({ repos: [{ mergedSha: merge }] }, [stage], "current")).toBeUndefined();
+  expect(
+    changeOnStage({ repos: [{ mergedSha: merge }] }, [stage], "current-merge"),
+  ).toBeUndefined();
 });

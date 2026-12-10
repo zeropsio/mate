@@ -96,7 +96,9 @@ export function changeReadoutOfRecord(change: HqChange, review: ChangeReview): C
     // Git's empty tree.
     diffBase:
       review.mergeBase ??
-      (review.files === null ? null : EMPTY_TREE[change.head?.length === 64 ? 64 : 40]),
+      (review.files === null
+        ? null
+        : EMPTY_TREE[change.repos.some(({ head }) => head?.length === 64) ? 64 : 40]),
     files: (review.files ?? []).map((file) => ({
       path: file.path,
       status: recordedStatus[file.status ?? "?"] ?? "unknown",

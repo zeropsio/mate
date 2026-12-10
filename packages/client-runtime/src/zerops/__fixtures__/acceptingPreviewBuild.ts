@@ -4,9 +4,8 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 // step in stoppedAcceptBuild. The build identity belongs to the local standing fixture.
 export const acceptingPreviewBuild = {
   id: "preview-1",
-  repo: "web",
   number: 1,
-  head: "a".repeat(40),
+  repos: [{ repo: "web", head: "a".repeat(40) }],
   origin: "accept",
   state: "building",
   steps: [{ part: "appstage", phase: "build", state: "started" }],

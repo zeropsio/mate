@@ -1892,9 +1892,8 @@ const HEAD = "4".repeat(40);
 function checkOf(state: "building" | "passed") {
   return {
     id: "preview-harness-2",
-    repo: "app",
     number: WORK_PULL.number,
-    head: HEAD,
+    repos: [{ repo: "app", head: HEAD }],
     origin: "accept" as const,
     version: 1,
     state,
@@ -1912,7 +1911,7 @@ function checkOf(state: "building" | "passed") {
 const accepted = {
   acceptedVersion: {
     number: 1,
-    head: HEAD,
+    heads: { app: HEAD },
     title: TITLE,
     acceptedAt: ACCEPTED_AT,
     acceptedBy: "dana",
@@ -1927,7 +1926,7 @@ function row(
 ): WorkRow {
   return {
     ...navigationStandingLiteral(WORK_PULL.number, TITLE, answer),
-    repo: "app",
+    repos: [{ repo: "app", hasHead: true }],
     ...more,
   };
 }

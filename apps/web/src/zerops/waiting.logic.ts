@@ -27,7 +27,7 @@ export interface WaitingChange {
   readonly groupId: string;
   /** Its project's name. */
   readonly appName: string;
-  /** The one repository it touches, where its record is read: a shared hold is one repository's. */
+  /** The repository its shared hold is about (`changeHoldRepo`), where its record is read. */
   readonly repository?: string | undefined;
   readonly number: number;
   readonly title: string;

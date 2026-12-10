@@ -21,6 +21,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/taskWork";
 import {
   sameHold,
+  changeHoldRepo,
   sharedHold,
   type SharedHold,
 } from "@t3tools/client-runtime/zerops/work/workStep";
@@ -816,13 +817,12 @@ const waitsOnSomeone = (item: BoardItem): boolean =>
  * that waits alone, say their own words on their rows.
  */
 export function laneHold(items: ReadonlyArray<BoardItem>): SharedHold | undefined {
-  const holds = items
-    .filter(waitsOnSomeone)
-    .map((item) =>
-      item.kind === "change" && item.change.need !== undefined
-        ? sharedHold(item.change.need, item.change.pull.repository)
-        : undefined,
-    );
+  const holds = items.filter(waitsOnSomeone).map((item) => {
+    const repo = item.kind === "change" ? changeHoldRepo(item.change.pull) : undefined;
+    return item.kind === "change" && item.change.need !== undefined && repo !== undefined
+      ? sharedHold(item.change.need, repo)
+      : undefined;
+  });
   const [first] = holds;
   if (holds.length < 2 || first === undefined) return undefined;
   return holds.every((hold) => hold !== undefined && sameHold(hold, first)) ? first : undefined;

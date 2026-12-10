@@ -37,8 +37,11 @@ export const sidebarStageChange = {
   title: "Show notes by tag",
   state: "merged",
   standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
-  firstCodeMerge: false,
-  mergedSha,
+  repos: sitesDraftLiterals.change.repos.map((entry) => ({
+    ...entry,
+    firstCodeMerge: false,
+    mergedSha,
+  })),
   mergedAt: at,
 } satisfies HqChange;
 
@@ -47,7 +50,7 @@ const sidebarStagePreviousChange = {
   ...sidebarStageChange,
   number: sidebarStageChange.number - 1,
   title: "Sort notes by date",
-  mergedSha: previous,
+  repos: sidebarStageChange.repos.map((entry) => ({ ...entry, mergedSha: previous })),
   mergedAt: previousAt,
 } satisfies HqChange;
 const sidebarStageActive = {

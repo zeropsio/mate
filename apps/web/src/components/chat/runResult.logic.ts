@@ -36,6 +36,7 @@ import type {
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/changeWork";
+import { changeHoldRepo } from "@t3tools/client-runtime/zerops/work/workStep";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ChangeLink } from "@t3tools/shared/hqChanges";
 import type { WorkChange, WorkReading } from "@t3tools/client-runtime/data/projections/work";
@@ -206,7 +207,7 @@ export interface ResultRow {
     /** Where it stands: its Preview build's Stop pin is the card's Stop. */
     readonly status: ChangeStatus;
     readonly link: ChangeLink;
-    /** The one repository it touches: where its GitHub connection is mended. */
+    /** The repository its GitHub connection is mended in, of those it touches (`changeHoldRepo`). */
     readonly repository: string;
     /** Its work's moment, the one its card and its task's head draw (`changeWork`). */
     readonly work: ChangeWork;
@@ -588,11 +589,12 @@ export function chatStandingRow(
   /** How long the run that opened it worked: its Draft's build. */
   builtMs?: number,
 ): ResultRow | null {
-  if (change.repo === RECIPE_REPO) return null;
+  if (change.repos.some(({ repo }) => repo === RECIPE_REPO)) return null;
   const { live, ...facts } = change;
   const line = changeStandingLine({ ...facts, liveTag: live?.tag }, reader, placement);
   if (line === undefined) return null;
-  const { step, ink, status, number, title, button, repository, askToMerge } = line;
+  const { step, ink, status, number, title, button, askToMerge } = line;
+  const repository = changeHoldRepo(change) ?? "";
   const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button);
   const review = status.press === "Review";
   // Ended, a change keeps its box: its line says where it went; nothing is left to press.

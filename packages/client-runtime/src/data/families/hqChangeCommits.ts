@@ -1,5 +1,5 @@
 /** A change's commits, read from its repository on the person's press. */
-import { ChangeCommitsResponse } from "@t3tools/shared/hqChanges";
+import { ChangeCommitsResponse, changeQuerySuffix } from "@t3tools/shared/hqChanges";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { changeReadRequest } from "./hqChangeRead.ts";
@@ -19,7 +19,7 @@ export const hqChangeCommitsFamily: FamilySpec<"hqChangeCommits"> = {
       const request = changeReadRequest(ownerId);
       if (request === null) throw new Error("Invalid change identity.");
       const { appId, number } = request.link;
-      return `/api/apps/${encodeURIComponent(appId)}/changes/${number}/commits`;
+      return `/api/apps/${encodeURIComponent(appId)}/changes/${number}/commits${changeQuerySuffix(request.snapshot?.repo === undefined ? {} : { repo: request.snapshot.repo })}`;
     },
     freshMs: null,
     decode: (raw) => Option.getOrNull(decode(raw)),

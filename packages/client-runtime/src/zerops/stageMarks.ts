@@ -10,11 +10,8 @@
  * @module stageMarks
  */
 
-import type { HqChange } from "@t3tools/shared/hqChanges";
-
 import type { BuildState } from "./buildWords.ts";
 import { jobsByService, type HqDeliveryEnvironment, type HqJob } from "./hq/environments.ts";
-import type { FlowPullRequest } from "./projectFlow.ts";
 import { isWholeSha } from "./versionName.ts";
 
 /** Whether two commits are the same one — by the whole sha, never a prefix (`resolveCommit` first). */
@@ -63,23 +60,29 @@ function stageJobState(
   }
 }
 
+/** A merged change's landings, one per repository it merged into (`HqChangeRepo.mergedSha`). */
+export type StageLandings = {
+  readonly repos: ReadonlyArray<{ readonly mergedSha?: string | null | undefined }>;
+};
+
 /**
  * The newest matching deploy per Stage service supplies the change's standing. A surface
  * that shows ongoing work can restrict the answer to the current deploy on each service.
  */
 export function changeOnStage(
-  change: Pick<HqChange, "mergedSha"> | Pick<FlowPullRequest, "mergeCommitSha">,
+  change: StageLandings,
   environments: ReadonlyArray<Pick<HqDeliveryEnvironment, "tier" | "jobs">> | undefined,
   scope: "all" | "current" | "current-merge" = "all",
 ): ChangeStageState | undefined {
-  const sha = "mergedSha" in change ? (change.mergedSha ?? undefined) : change.mergeCommitSha;
-  if (sha === undefined || environments === undefined) return undefined;
+  // Each repository's landing: a Stage deploy of any of them is the change's.
+  const shas = change.repos.flatMap(({ mergedSha }) => (mergedSha == null ? [] : [mergedSha]));
+  if (shas.length === 0 || environments === undefined) return undefined;
   let standing: ChangeStageState | undefined;
   for (const environment of environments) {
     if (environment.tier !== "stage") continue;
     const deploys = environment.jobs.filter((job): job is HqJob => job.kind === "deploy");
-    const jobs = deploys.filter(
-      (job) => sameSha(job.sha ?? undefined, sha) || sameSha(job.ref ?? undefined, sha),
+    const jobs = deploys.filter((job) =>
+      shas.some((sha) => sameSha(job.sha ?? undefined, sha) || sameSha(job.ref ?? undefined, sha)),
     );
     const current = scope === "all" ? undefined : jobsByService({ jobs: deploys });
     for (const [part, { latest }] of jobsByService({ jobs })) {

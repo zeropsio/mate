@@ -24,6 +24,7 @@ export function useZeropsChangeCommits(
       : changeReadOwner({
           link: request.link,
           snapshot: {
+            ...(request.repo === undefined ? {} : { repo: request.repo }),
             expectedHead: request.head,
             ...(request.version === undefined ? {} : { version: request.version }),
             ...(request.main === undefined ? {} : { expectedMain: request.main }),

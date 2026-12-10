@@ -1,6 +1,6 @@
 import type { ChangeLink, HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { buildProgress } from "./buildProgress.ts";
+import { isRecipeChange } from "./projectFlow.ts";
 import type { BuildState } from "./buildWords.ts";
 import { unnamedStandingReader } from "./standingReader.ts";
 import { changeWorkStep } from "./work/workStep.ts";
@@ -59,11 +59,11 @@ export function changeNoticeRows(
 ): ReadonlyArray<ChangeNoticeRow> {
   const rows = new Map<string, ChangeNoticeRow>();
   for (const change of changes ?? []) {
-    if (change.mateProjectId !== mateProjectId || change.repo === RECIPE_REPO) continue;
-    const { standing, appId, repo, number, title } = change;
-    const changeRef = { appId, repo, number, title };
+    if (change.mateProjectId !== mateProjectId || isRecipeChange(change)) continue;
+    const { standing, appId, number, title } = change;
+    const changeRef = { appId, number, title };
     const put = (fact: string, at: string, phrase: NoticePhrase) => {
-      const key = `${appId}:${repo}#${number}:${fact}`;
+      const key = `${appId}#${number}:${fact}`;
       rows.set(key, { ...phrase, key, at, changeRef });
     };
 

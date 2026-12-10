@@ -165,7 +165,7 @@ function StartRequestAsk({ ask }: { ask: StartAskPlace }) {
     () =>
       startAskRows(
         ask.start,
-        changes?.filter(({ repo }) => repo === ask.start.repo),
+        changes?.filter(({ repos }) => repos.some(({ repo }) => repo === ask.start.repo)),
       ),
     [ask.start, changes],
   );

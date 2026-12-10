@@ -6,21 +6,20 @@ import type { FlowPullRequest } from "./projectFlow.ts";
 const change = (
   overrides: Partial<FlowPullRequest> & { readonly number: number },
 ): FlowPullRequest => ({
-  repository: "webdev",
+  repos: [{ repo: "webdev" }],
   title: `Change ${overrides.number}`,
   kind: "code",
   mateProjectId: "mate-1",
   url: undefined,
   merged: false,
   mergedAt: undefined,
-  headSha: undefined,
   baseBranch: "main",
   line: "",
   updatedAt: undefined,
   ...overrides,
 });
 
-// witness: packages/client-runtime/src/zerops/gitTab.ts | leaseOfRepository(lease.repo, change.repositoryUrl)); → true);
+// witness: packages/client-runtime/src/zerops/gitTab.ts | return change.repos.find((entry) => leaseOfRepository(lease.repo, entry.url)); → return change.repos[0];
 it("ZV137: A lease-bound thread reads that lease's repository and, on its branch, only that repository's change, never another application's change on the same branch name", () => {
   const lease = {
     alias: "webpool-1",
@@ -32,17 +31,17 @@ it("ZV137: A lease-bound thread reads that lease's repository and, on its branch
     change({
       number: 4,
       branch: "feat/invoices",
-      repositoryUrl: "https://hq.example.test/git/app-1/webdev",
+      repos: [{ repo: "webdev", url: "https://hq.example.test/git/app-1/webdev" }],
     }),
     change({
       number: 9,
       branch: "feat/invoices",
-      repositoryUrl: "https://hq.example.test/git/app-2/webdev",
+      repos: [{ repo: "webdev", url: "https://hq.example.test/git/app-2/webdev" }],
     }),
     change({
       number: 11,
       branch: "feat/other",
-      repositoryUrl: "https://hq.example.test/git/app-1/webdev",
+      repos: [{ repo: "webdev", url: "https://hq.example.test/git/app-1/webdev" }],
     }),
   ];
   expect(mateChangeIn({ pullRequests, merged: [] }, "mate-1", "webpool-1", [lease])?.number).toBe(

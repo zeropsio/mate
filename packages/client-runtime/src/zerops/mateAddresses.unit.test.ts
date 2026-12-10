@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { pooledDraftRead, previewStageRead } from "./__fixtures__/addressFacts.ts";
-import { sitesDraftLiterals } from "./standingLiterals.ts";
+import { changeRepoLiteral, sitesDraftLiterals } from "./standingLiterals.ts";
 import { draftAtAddress } from "./mateAddresses.ts";
 
 const { value: lease } = pooledDraftRead;
@@ -12,7 +12,7 @@ const repository = {
 };
 const leasedChange = {
   ...sitesDraftLiterals.change,
-  repo: repository.name,
+  repos: [changeRepoLiteral(repository.name, null)],
   branch: lease.branch,
 };
 const leasedAddress = {

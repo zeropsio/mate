@@ -25,7 +25,7 @@ import type { ReviewTarget } from "./review";
 import { useAccountDataOptional } from "./ZeropsAccountData";
 
 export type ChangeVerb = "draft" | "accept" | "merge";
-type ChangeOffer = Pick<HqNavigationChange, "repo" | "number" | "standing" | "may" | "asks">;
+type ChangeOffer = Pick<HqNavigationChange, "number" | "standing" | "may" | "asks">;
 
 /** Chat references open a readable change. Named writes require HQ's offer. */
 export function changeReviewTarget(

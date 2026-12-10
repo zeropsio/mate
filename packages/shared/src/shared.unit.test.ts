@@ -210,13 +210,17 @@ const mate = {
   appName: "Shop",
   changes: [
     {
-      repo: "appdev",
       number: 7,
+      repos: [
+        {
+          repo: "appdev",
+          head: "a".repeat(40),
+          mergedSha: "b".repeat(40),
+          landedHead: "a".repeat(40),
+        },
+      ],
       title: "Add a login page",
       state: "merged",
-      head: "a".repeat(40),
-      mergedSha: "b".repeat(40),
-      landedHead: "a".repeat(40),
     },
   ],
 };
@@ -1255,10 +1259,8 @@ it("SH54: A Mate's navigation value reads its runs report whole, a stopped previ
   const open = { slot: "preview", address: runs.runs[0]!.address!, state: "running" };
   const build = {
     id: "accept",
-    repo: "web",
     number: change,
-    head,
-    main,
+    repos: [{ repo: "web", head, main }],
     origin: "accept",
     version: 2,
     state: "passed",

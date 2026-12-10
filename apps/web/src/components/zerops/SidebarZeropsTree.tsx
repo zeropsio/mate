@@ -299,9 +299,7 @@ export interface SidebarProjectFlow {
    * everybody: the app held the only token. "This links to gitea as well, no
    * built in interface for PR" (the owner, 2026-09-19).
    */
-  readonly onOpenChange?:
-    | ((change: { readonly repository: string; readonly number: number }) => void)
-    | undefined;
+  readonly onOpenChange?: ((change: { readonly number: number }) => void) | undefined;
   /** Whether the group's recipe is read, and the tiers it holds: the project menu's *Add* offers. */
   readonly recipeRead?: boolean | undefined;
   readonly recipeTiers?: ReadonlyArray<GroupEnvironmentTier> | undefined;
@@ -892,10 +890,10 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       if (land.kind !== "change") return;
       const flow = getFlow?.(land.groupId);
       const change = flow?.changeStandings?.find(
-        (entry) => `${entry.repo}#${String(entry.number)}` === land.key,
+        (entry) => `#${String(entry.number)}` === land.key,
       );
       if (change !== undefined && changeStandingLine(change)?.button !== undefined) {
-        flow?.onOpenChange?.({ repository: change.repo, number: change.number });
+        flow?.onOpenChange?.({ number: change.number });
       }
       return;
     }

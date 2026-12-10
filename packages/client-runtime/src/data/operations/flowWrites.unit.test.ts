@@ -338,15 +338,20 @@ function offeredWrite(press: HqChangePress): ChangePressIntent {
     title: DRAFT_CHANGE.title,
     body: DRAFT_CHANGE.body,
     text: revision.text,
-    head: DRAFT_CHANGE.head,
+    repos: [
+      {
+        repo: "web",
+        head: HEAD,
+        main: SHA,
+        builtTree: SHA,
+        headRef: "refs/keep/2",
+        builtRef: "refs/keep/built/2",
+      },
+    ],
     acceptedAt: DRAFT_CHANGE.updatedAt,
-    main: SHA,
-    builtTree: SHA,
     buildId: "build-2",
     latestBuildId: "build-2",
     snapshot: { services: [], vaultDigest: "vault" },
-    headRef: "refs/keep/2",
-    builtRef: "refs/keep/built/2",
   };
   const answer =
     press === "not-now"

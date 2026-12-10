@@ -47,7 +47,7 @@ function lineMate(
     changes: changes.map(([number, title, answer]) => ({
       ...navigationStandingLiteral(number, title, answer),
       mateProjectId: id,
-      hasHead: answer.standing?.change != null,
+      repos: [{ repo: "web", hasHead: answer.standing?.change != null }],
     })),
   };
 }

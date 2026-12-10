@@ -1,5 +1,5 @@
 import { actOnBasePress, changeStandingLine } from "@t3tools/client-runtime/zerops";
-import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import { changeReviewLook, versionHeads } from "@t3tools/client-runtime/zerops/draftLook";
 import {
   baseStandingLiterals as B,
   changeNoticeLiterals,
@@ -79,7 +79,9 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
       ...(standing.change == null ? {} : { acceptedVersion }),
       ...(standing.draft == null
         ? {}
-        : { revision: { head: acceptedVersion.head, text: "draft-text", state: "ready" } }),
+        : {
+            revision: { heads: versionHeads(acceptedVersion), text: "draft-text", state: "ready" },
+          }),
       ...answer,
       ...(previewBuild === undefined ? {} : { previewBuild }),
     });
@@ -164,7 +166,7 @@ it("MN224: A sheet that offers Accept calls its work a draft and a blocked one o
     number,
     title,
     base,
-    revision: { head: acceptedVersion.head, text: "draft-text", state: "ready" },
+    revision: { heads: versionHeads(acceptedVersion), text: "draft-text", state: "ready" },
   } as const;
   const blocked = { ...draft, ...S.blockedBaseNotAccepted };
   const blockedReader = { ...blocked, asks: false, may: [] };
@@ -288,7 +290,7 @@ it("MN243: The work sheet's Accept under Now presses the first Accept HQ offers,
   const { acceptedVersion, versions: _versions, ...record } = changeNoticeLiterals.accepted;
   const draft = {
     ...record,
-    revision: { head: acceptedVersion.head, text: "draft-text", state: "ready" },
+    revision: { heads: versionHeads(acceptedVersion), text: "draft-text", state: "ready" },
   } as const;
   const rows = [
     { answer: S.readyMergeFirst, first: "accept-merge", label: "Accept only" },

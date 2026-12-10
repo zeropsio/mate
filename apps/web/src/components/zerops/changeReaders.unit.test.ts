@@ -56,7 +56,7 @@ it("MN274: A completed rollback appears in the conversation of work that it remo
   const history = Schema.decodeSync(ReleaseHistory)({
     ranges: [],
     changes: [],
-    removed: [{ repo: "web", number: 3, title: "Make a wider table" }],
+    removed: [{ number: 3, title: "Make a wider table" }],
     commitCount: 0,
     outsideCommitCount: 0,
   });
@@ -377,7 +377,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     body: "Bring back the original palette.",
     branch: lease.branch,
     authorUserId: "dana",
-    revision: { head: "a".repeat(40), text: "words-1", state: "ready" },
+    revision: { heads: { web: "a".repeat(40) }, text: "words-1", state: "ready" },
   } satisfies HqChange;
   const detail = { ...author, ...readyDraftReader, work: literal.work! };
   const titled = reader;
@@ -394,7 +394,13 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     pools: [lease.pool],
     poolPairs: poolPairsOf(knownCopies({ services: snapshots })),
     repositories: [
-      { role: "project", name: detail.repo, url: lease.repo!, mainHead: null, updatedAt: firstAt },
+      {
+        role: "project",
+        name: detail.repos[0]!.repo,
+        url: lease.repo!,
+        mainHead: null,
+        updatedAt: firstAt,
+      },
     ],
     leases: [lease],
     yourApp,
@@ -452,7 +458,7 @@ it("MN557: A change wears the ink its card stands it in on every compact row: th
     const block = gitBlock({
       checkout: {
         read: true,
-        repository: change.repo,
+        repository: change.repos[0]!.repo,
         isRepo: true,
         hasRemote: true,
         headRef: "feat/x",

@@ -1291,19 +1291,20 @@ export const make = Effect.gen(function* () {
           // at work on them — never under another task's run, or a person's.
           if (change !== undefined && conversationId === TASKS_CONVERSATION_ID) {
             const desk = yield* engine.conversations;
-            // HQ names the change by its number alone; its repository is the Mate's own record of
-            // it, asked of HQ. Unread, the working copies stay as they are, as with no change named.
-            const repo = (yield* mateState.current)?.changes.find(
-              ({ number }) => number === change.number,
-            )?.repo;
-            if (repo === undefined) {
+            // HQ names the change by its number alone; its repositories are the Mate's own record
+            // of it, asked of HQ. Unread, the working copies stay as they are, as with no change
+            // named.
+            const repos = (yield* mateState.current)?.changes
+              .find(({ number }) => number === change.number)
+              ?.repos.map(({ repo }) => repo);
+            if (repos === undefined) {
               yield* Effect.logWarning("zerops tasks: a follow-up's change was not read", {
                 conversationId,
               });
             } else if (desk.complete && !desk.views.some(atWork)) {
               asItWas = yield* holdFor(
                 taskId,
-                { kind: "change", repo, branch: change.branch },
+                { kind: "change", repos, branch: change.branch },
                 held,
               );
               onItsChange = asItWas === undefined;

@@ -7,8 +7,8 @@ export interface StandingReader {
   /** The platform's picture of somebody `person` names; none where they have none or it is unread. */
   readonly picture?: ((userId: string) => string | null | undefined) | undefined;
   readonly clock: (iso: string) => string;
+  /** Another change of the application, by its number alone. */
   readonly relatedChange?: (
-    repo: string,
     number: number,
   ) =>
     | { readonly title: string; readonly authorUserId?: HqChange["authorUserId"] | undefined }

@@ -11,9 +11,10 @@
  *
  * @module stageStanding
  */
-import type { HqChange } from "@t3tools/shared/hqChanges";
+import { changeLandings, type HqChange } from "@t3tools/shared/hqChanges";
 
 import type { GroupFlowStop } from "../../zerops/groupFlow.ts";
+import { flowLandings } from "../../zerops/projectFlow.ts";
 import type { EnvironmentServiceState } from "../../zerops/groupRows.ts";
 import { jobFailed, jobInFlight } from "../../zerops/hq/environments.ts";
 import { operationFailureWords } from "../../zerops/hq/operationFailure.ts";
@@ -141,8 +142,8 @@ function standingOf(
   }
   if (standing.deploying.size > 0) {
     const deploying = [...standing.deploying.values()];
-    const merge = flow.merged.find(({ mergeCommitSha }) =>
-      deploying.some((sha) => sameCommit(sha, mergeCommitSha)),
+    const merge = flow.merged.find((pull) =>
+      flowLandings(pull).some((landing) => deploying.some((sha) => sameCommit(sha, landing.sha))),
     );
     const title =
       merge === undefined ? undefined : work?.rows.get(changeWorkKey(merge.number))?.title;
@@ -231,7 +232,7 @@ export function workLiveSince(change: {
 /** A Work card needs evidence of this merge on this Stage, independently of other merges. */
 export function workStageStanding(
   flow: StageFlow | undefined,
-  change: Pick<HqChange, "repo" | "mergedSha" | "work">,
+  change: Parameters<typeof changeLandings>[0] & Pick<HqChange, "work">,
   row: AppWorkRow | undefined,
   release: Release,
 ): StageStanding | undefined {
@@ -244,8 +245,7 @@ export function workStageStanding(
     const git = gitStageForMerge(
       { place: stage.id, branch: stage.target.branch },
       jobs,
-      change.repo,
-      change.mergedSha,
+      changeLandings(change),
     );
     if (git !== undefined) return git;
   }

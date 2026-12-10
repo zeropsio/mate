@@ -1339,8 +1339,13 @@ function CrewSetUp() {
             }}
             line={
               state === "main"
-                ? crewDraftLine(undefined, [{ repo: "app", number: 11, title: "Checkout setup" }])
-                    ?.words
+                ? crewDraftLine(undefined, [
+                    {
+                      repos: [{ repo: "app", hasHead: true }],
+                      number: 11,
+                      title: "Checkout setup",
+                    },
+                  ])?.words
                 : undefined
             }
             mateName={MATE}
@@ -1408,7 +1413,9 @@ function CrewRun() {
           "forTask" in shown
             ? crewRunCardLine(
                 shown.forTask,
-                crewDraftLine({ number: 11 }, [{ repo: "app", number: 11, title: "catalogue" }]),
+                crewDraftLine({ number: 11 }, [
+                  { repos: [{ repo: "app", hasHead: true }], number: 11, title: "catalogue" },
+                ]),
                 NOTHING,
               )
             : undefined
@@ -1455,10 +1462,13 @@ const CREW_RUN_TASK = "Let shoppers save a cart for later";
 const CREW_RUN_DRAFT_STATES: Readonly<
   Record<string, { readonly open: ReadonlyArray<MateOpenDraft>; readonly forTask: string | null }>
 > = {
-  "Q-crew-run-draft": { open: [{ repo: "app", number: 3, title: "First page" }], forTask: null },
+  "Q-crew-run-draft": {
+    open: [{ repos: [{ repo: "app", hasHead: true }], number: 3, title: "First page" }],
+    forTask: null,
+  },
   "Q-crew-run-closed": { open: [], forTask: null },
   "Q-crew-run-task": {
-    open: [{ repo: "app", number: 3, title: "First page" }],
+    open: [{ repos: [{ repo: "app", hasHead: true }], number: 3, title: "First page" }],
     forTask: CREW_RUN_TASK,
   },
 };

@@ -32,7 +32,11 @@ export function overviewStandingRows(
   reader: StandingReader,
 ) {
   return (changes ?? []).flatMap((change) => {
-    if (change.mateProjectId !== mateProjectId || change.repo === RECIPE_REPO) return [];
+    if (
+      change.mateProjectId !== mateProjectId ||
+      change.repos.some(({ repo }) => repo === RECIPE_REPO)
+    )
+      return [];
     const row = changeStandingLine(change, reader);
     return row === undefined ? [] : [row];
   });

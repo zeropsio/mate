@@ -16,22 +16,19 @@ export type GitStage = StagePlace & {
   readonly coversRelease?: boolean;
 };
 
+/** A Git stage's pushes of a merged change: each of its repositories' landings pushed there. */
 export function gitStageForMerge(
   { place, branch }: Pick<GitStage, "place" | "branch">,
   jobs: ReadonlyArray<HqDeliveryNavigationJob>,
-  repo: string | undefined,
-  sha: string | null | undefined,
+  landings: ReadonlyArray<{ readonly repo: string; readonly sha: string }>,
 ): GitStage | undefined {
-  const push = jobs.find(
+  const pushes = jobs.filter(
     (job): job is HqPushNavigationJob =>
       job.kind === "push" &&
       job.state !== "superseded" &&
-      job.service === repo &&
-      sameCommit(job.sha, sha ?? undefined),
+      landings.some(({ repo, sha }) => job.service === repo && sameCommit(job.sha, sha)),
   );
-  return push === undefined
-    ? undefined
-    : { kind: "git", place, branch, pushes: [push], complete: true };
+  return pushes.length === 0 ? undefined : { kind: "git", place, branch, pushes, complete: true };
 }
 
 type Building = StagePlace & { readonly kind: "building"; readonly title?: string };

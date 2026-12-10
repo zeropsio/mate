@@ -25,13 +25,25 @@ import { useLinkedChange, type LinkedChangeState } from "~/zerops/useLinkedChang
 
 const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
 
-/** The held metadata read follows the change while the sheet is open. */
-export function useChangeReviewRead(link: ChangeLink, version?: number, versionsAfter?: string) {
+/**
+ * The held metadata read follows the change while the sheet is open: its review of `repo`, the
+ * change's first repository where none is chosen.
+ */
+export function useChangeReviewRead(
+  link: ChangeLink,
+  version?: number,
+  versionsAfter?: string,
+  repo?: string,
+) {
   const account = useAccountDataOptional();
   const app = useHqAppDetail(link.appId);
+  const snapshot = {
+    ...(repo === undefined ? {} : { repo }),
+    ...(version === undefined ? {} : { version }),
+  };
   const owner = changeReadOwner({
     link,
-    ...(version === undefined ? {} : { snapshot: { version } }),
+    ...(Object.keys(snapshot).length === 0 ? {} : { snapshot }),
     ...(versionsAfter === undefined ? {} : { versionsAfter }),
   });
   useDetailDemand("hqChangeMetadata", undefined, owner);
@@ -55,9 +67,22 @@ export function useChangeReviewRead(link: ChangeLink, version?: number, versions
   };
 }
 
-/** Files that HQ hasn't recorded can be compared at the displayed ref when asked. */
-export function useReviewFiles(detail: ChangeMetadataResponse, look: ChangeReviewLook) {
-  const ref = look.version?.headRef ?? look.head;
+/**
+ * Files that HQ hasn't recorded can be compared at the displayed ref when asked, in the repository
+ * the review reads (`shown`): the one asked for, else the change's first, with its head in the view
+ * shown and the Accepted version's frozen refs there.
+ */
+export function useReviewFiles(
+  detail: ChangeMetadataResponse,
+  look: ChangeReviewLook,
+  askedRepo: string | undefined,
+) {
+  const { repos } = detail.change;
+  const repo = repos.find((entry) => entry.repo === askedRepo)?.repo ?? repos[0]?.repo ?? "";
+  const version = look.version?.repos.find((entry) => entry.repo === repo);
+  const head = look.heads[repo] ?? null;
+  const shown = { repo, head, version, ref: version?.headRef ?? head };
+  const { ref } = shown;
   const [askedRef, setAskedRef] = useState<string>();
   const waiting = detail.review.files === null;
   const asked = waiting && ref !== null && askedRef === ref;
@@ -66,9 +91,9 @@ export function useReviewFiles(detail: ChangeMetadataResponse, look: ChangeRevie
       ? [
           {
             appId: detail.change.appId,
-            repo: detail.change.repo,
+            repo: shown.repo,
             read: "compare",
-            params: { base: look.version?.main ?? "main", head: ref },
+            params: { base: shown.version?.main ?? "main", head: ref },
           },
         ]
       : [],
@@ -77,6 +102,7 @@ export function useReviewFiles(detail: ChangeMetadataResponse, look: ChangeRevie
   const compared = views[0];
   const recorded = changeReadoutOfRecord(detail.change, detail.review);
   return {
+    shown,
     readout:
       compared?.state === "known" ? changeReadoutOfCompare(recorded, compared.answer) : recorded,
     show: waiting && ref !== null && !asked ? () => setAskedRef(ref) : undefined,

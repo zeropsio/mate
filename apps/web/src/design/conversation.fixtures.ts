@@ -163,11 +163,10 @@ const project = { id: projectId, name: "Inventory - Nova", clientId: orgId, stat
 export const change: HqNavigationChange = {
   number: 8,
   title: "Hide sold-out products",
-  repo: "storefront",
+  repos: [{ repo: "storefront", hasHead: true }],
   mateProjectId: projectId,
   updatedAt: "2026-11-20T09:14:27.000Z",
   state: "open",
-  hasHead: true,
   standing: { draft: { kind: "ready" }, change: null },
   may: ["accept", "drop"],
   asks: true,

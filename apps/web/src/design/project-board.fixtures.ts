@@ -145,7 +145,7 @@ const stageChanges: ReadonlyArray<HqChange> = stageBuilds.map(({ number, title, 
   ...mergedChange,
   number,
   title,
-  mergedSha: sha,
+  repos: mergedChange.repos.map((entry) => ({ ...entry, mergedSha: sha })),
 }));
 
 const stageJobs: ReadonlyArray<HqNavigationJob> = stageBuilds.toReversed().map((build) => ({
@@ -179,11 +179,11 @@ const stageTask = {
   spentUsd: null,
   workedMs: null,
   detail: null,
-  change: { repo: mergedChange.repo, number: stageBuilds[1].number },
+  change: { repo: "web", number: stageBuilds[1].number },
   pullRequest: null,
   link: null,
   ...hqFiled("task-postcard-search", stageBuilds[1].title, "merged", {
-    repo: mergedChange.repo,
+    repo: mergedChange.repos[0]!.repo,
     number: stageBuilds[1].number,
   }),
 } satisfies HqAppTask;
@@ -240,7 +240,7 @@ export const boardPreviewChanges: ReadonlyArray<HqChange> = [
     number: 41,
     title: "Add a postcard map",
     next: standingLiterals.acceptingBuilding.next,
-    previewBuild: { ...acceptingPreviewBuild, repo: draft.repo, number: 41 },
+    previewBuild: { ...acceptingPreviewBuild, number: 41 },
   },
   {
     ...accepted,
@@ -250,9 +250,8 @@ export const boardPreviewChanges: ReadonlyArray<HqChange> = [
     next: null,
     previewBuild: {
       ...acceptingPreviewBuild,
-      repo: accepted.repo,
       number: 42,
-      head: accepted.acceptedVersion.head,
+      repos: accepted.acceptedVersion.repos.map(({ repo, head }) => ({ repo, head })),
       version: accepted.acceptedVersion.number,
       origin: "rebuild",
     },

@@ -122,7 +122,7 @@ it.effect(
       expect(
         conflictNoticeDelivery(id, about, null, {
           appId: about.appId,
-          changes: [{ repo: about.repo, number: about.number, state: "closed" }],
+          changes: [{ number: about.number, state: "closed" }],
         }),
       ).toMatchObject({ settled: "closed" });
       expect(
@@ -181,7 +181,7 @@ it.effect(
         {
           name: "closed",
           branch: null,
-          linked: { appId, changes: [{ repo, number, state: "closed" }] },
+          linked: { appId, changes: [{ number, state: "closed" }] },
           settled: "closed",
         },
         {

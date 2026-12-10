@@ -208,7 +208,7 @@ export function overviewSections(input: {
             (line.status.place === "preview" || line.status.previewNote === undefined) &&
             pull.next?.move === "merge")
             ? undefined
-            : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
+            : changeNextWords({ next: pull.next }, reader, who),
         button: asks ? line.button : undefined,
         tone: mark?.rung ?? "unknown",
         ...(ask === undefined ? {} : { need: ask.kind }),
@@ -227,14 +227,13 @@ export function overviewSections(input: {
     const status = changeWorkStatus(
       pull.merged
         ? {
-            repo: pull.repository,
             number: pull.number,
             title: pull.title,
             state: "merged",
             standing: pull.standing,
             work,
           }
-        : { ...pull, repo: pull.repository, work },
+        : { ...pull, work },
       unnamedStandingReader,
       { ladder: input.ladder },
     );

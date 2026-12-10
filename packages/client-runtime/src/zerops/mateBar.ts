@@ -99,7 +99,7 @@ export interface MateBarBuilderPiece {
   readonly task: Pick<CrewTask, "id" | "state" | "title">;
   readonly builder: Pick<Crewmate, "handle" | "displayName" | "tint" | "currentThreadId">;
   /** The Mate's open Draft that carries it: it stands as that Draft's row, never one of its own. */
-  readonly draft?: { readonly repo: string; readonly number: number } | undefined;
+  readonly draft?: { readonly number: number } | undefined;
 }
 
 /**

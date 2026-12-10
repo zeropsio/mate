@@ -124,8 +124,7 @@ export function standingFixture(scenario: StandingScenario) {
       userId,
       person: (id) => fixturePeople[id],
       clock: (time) => time.slice(11, 16),
-      relatedChange: (repo, number) =>
-        scenario.related?.find((change) => change.repo === repo && change.number === number),
+      relatedChange: (number) => scenario.related?.find((change) => change.number === number),
     },
     undefined,
     fixtureWorkAsks(scenario.changes),

@@ -39,7 +39,7 @@ export function item(name: string, hq?: HqPlacement, mate = true): Item {
 
 export function pull(over: Partial<FlowPullRequest> = {}): FlowPullRequest {
   return {
-    repository: "app",
+    repos: [{ repo: "app", headSha: "abc" }],
     number: 1,
     title: "Greet with a fuller line",
     kind: "code",
@@ -47,7 +47,6 @@ export function pull(over: Partial<FlowPullRequest> = {}): FlowPullRequest {
     url: undefined,
     merged: false,
     mergedAt: undefined,
-    headSha: "abc",
     baseBranch: "main",
     line: "app #1",
     updatedAt: undefined,

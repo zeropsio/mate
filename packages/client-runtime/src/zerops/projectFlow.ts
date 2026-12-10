@@ -24,9 +24,11 @@
  */
 
 import {
+  changeHasHead,
   changeUrl,
   isActiveChange,
   type HqChange,
+  type HqAcceptedVersionFacts,
   type HqCorePush,
   repoUrl,
 } from "@t3tools/shared/hqChanges";
@@ -52,13 +54,61 @@ type ChangeStandingRecord = {
       | "open"
       | "asked"
       | "mergeCandidates"
-      | "acceptedVersion"
       | "previewBuild"
       | "base"
       | "holds"
       | "heldBy"
   ]?: HqNavigationChange[Field] | undefined;
-};
+} & { readonly acceptedVersion?: HqAcceptedVersionFacts | undefined };
+
+/** What a change is in one repository it touches, as every surface shows it. */
+export interface FlowChangeRepo {
+  /** The repository's name in its application. */
+  readonly repo: string;
+  /**
+   * The repository at HQ (`repoUrl`), by which a lease's checkout finds its change: a lease names
+   * its `repo` by the shared HQ's git address, with the organization, and the two are compared by
+   * the application and repository they name (`leaseOfRepository`). Absent where it was not built
+   * from HQ's address.
+   */
+  readonly url?: string | undefined;
+  /** The change's head there; absent until its branch there holds one, and on a navigation row. */
+  readonly headSha?: string | undefined;
+  /**
+   * The commit it landed as on that repository's `main`, once merged there: what a release's list
+   * of commits names it by.
+   */
+  readonly mergedSha?: string | undefined;
+  /** HQ's latest own push on its branch there; absent where HQ never moved it. */
+  readonly corePush?: HqCorePush | undefined;
+  /** Its pull request on GitHub there; absent where none. */
+  readonly pullRequest?: HqPullRequest | undefined;
+}
+
+/** Each repository a flow change merged into, with the commit it landed as there. */
+export const flowLandings = (
+  pull: Pick<FlowPullRequest, "repos">,
+): ReadonlyArray<{ readonly repo: string; readonly sha: string }> =>
+  pull.repos.flatMap(({ repo, mergedSha }) =>
+    mergedSha === undefined ? [] : [{ repo, sha: mergedSha }],
+  );
+
+/**
+ * The checks of a change's pull requests as one: failing where any fails, pending where any runs,
+ * passing where every reported one passes; none while none reported.
+ */
+export function pullRequestChecks(change: {
+  readonly repos?:
+    | ReadonlyArray<{ readonly pullRequest?: Pick<HqPullRequest, "checks"> | undefined }>
+    | undefined;
+}): "failing" | "pending" | "passing" | undefined {
+  const checks = (change.repos ?? []).flatMap(({ pullRequest }) =>
+    pullRequest?.checks === undefined ? [] : [pullRequest.checks],
+  );
+  if (checks.length === 0) return undefined;
+  if (checks.includes("failing")) return "failing";
+  return checks.includes("pending") ? "pending" : "passing";
+}
 
 /** One open pull request of the project, as every surface shows it. */
 export interface FlowPullRequest extends ChangeStandingRecord {
@@ -68,15 +118,8 @@ export interface FlowPullRequest extends ChangeStandingRecord {
   readonly task?: HqChange["task"];
   readonly recipeValidation?: HqChange["recipeValidation"] | undefined;
   readonly problems?: HqChange["problems"] | undefined;
-  /** The repository's name in the group's org. */
-  readonly repository: string;
-  /**
-   * The repository at HQ (`repoUrl`), by which a lease's checkout finds its change: a lease names
-   * its `repo` by the shared HQ's git address, with the organization, and the two are compared by
-   * the application and repository they name (`leaseOfRepository`). Absent where it was not built
-   * from HQ's address.
-   */
-  readonly repositoryUrl?: string | undefined;
+  /** Each repository the change touches, in its merge order. */
+  readonly repos: ReadonlyArray<FlowChangeRepo>;
   readonly number: number;
   readonly title: string;
   readonly kind: FlowPullRequestKind;
@@ -104,19 +147,13 @@ export interface FlowPullRequest extends ChangeStandingRecord {
   /** When it closed (`HqChange.closedAt`): a dropped change's ended lane orders it by this. */
   readonly closedAt?: string | undefined;
   /**
-   * The commit it landed as on its base — what a release's list of commits names it by. Numbers
-   * are per repository, so this, not `#N`, is what ties a commit to its change.
-   */
-  readonly mergeCommitSha?: string | undefined;
-  /**
    * Whether it was the application's first merged code change, as HQ decided when it merged
-   * (`HqChange.firstCodeMerge`); absent for a recipe change, one not merged, and one merged before
-   * HQ said.
+   * (`HqChangeRepo.firstCodeMerge`); absent for a recipe change, one not merged, and one merged
+   * before HQ said.
    */
   readonly firstCodeMerge?: boolean | undefined;
   /** The record's lifecycle, used for archived Drafts. */
   readonly state?: HqChange["state"] | undefined;
-  readonly headSha: string | undefined;
   readonly baseBranch: string;
   /** `#4`: its number alone names it in its application. */
   readonly line: string;
@@ -131,10 +168,6 @@ export interface FlowPullRequest extends ChangeStandingRecord {
    * holds while it reads them (`HqChange.comments`).
    */
   readonly commentCount?: number | undefined;
-  /** HQ's latest own push on its branch (`HqChange.corePush`); absent where HQ never moved it. */
-  readonly corePush?: HqCorePush | undefined;
-  /** The pull request it is mirrored to on GitHub (`HqChange.pullRequest`); absent where none. */
-  readonly pullRequest?: HqPullRequest | undefined;
 }
 
 /**
@@ -157,6 +190,7 @@ export function isMergedChange(change: Pick<FlowPullRequest, "state"> | undefine
 /** One of a Mate's changes in HQ as a row, at the official HQ's address. */
 export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest {
   const merged = isMergedChange(change);
+  const firstCodeMerge = change.repos.find((entry) => entry.firstCodeMerge !== undefined);
   return {
     ...changeStandingRecord(change),
     ...(change.work === undefined ? {} : { work: change.work }),
@@ -164,11 +198,17 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
     ...(change.task === undefined ? {} : { task: change.task }),
     ...(change.recipeValidation === undefined ? {} : { recipeValidation: change.recipeValidation }),
     ...(change.problems === undefined ? {} : { problems: change.problems }),
-    repository: change.repo,
-    repositoryUrl: repoUrl(hqAddress, change.appId, change.repo),
+    repos: change.repos.map((entry) => ({
+      repo: entry.repo,
+      url: repoUrl(hqAddress, change.appId, entry.repo),
+      ...(entry.head === null ? {} : { headSha: entry.head }),
+      ...(merged && entry.mergedSha !== null ? { mergedSha: entry.mergedSha } : {}),
+      ...(entry.corePush === undefined ? {} : { corePush: entry.corePush }),
+      ...(entry.pullRequest === undefined ? {} : { pullRequest: entry.pullRequest }),
+    })),
     number: change.number,
     title: change.title,
-    kind: change.repo === RECIPE_REPO ? "recipe" : "code",
+    kind: isRecipeChange(change) ? "recipe" : "code",
     mateProjectId: change.mateProjectId,
     ...(change.mateGone === true ? { mateGone: true } : {}),
     branch: change.branch,
@@ -176,20 +216,23 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
     merged,
     mergedAt: change.mergedAt ?? undefined,
     ...(change.closedAt === null ? {} : { closedAt: change.closedAt }),
-    ...(merged && change.mergedSha !== null ? { mergeCommitSha: change.mergedSha } : {}),
-    ...(change.firstCodeMerge === undefined ? {} : { firstCodeMerge: change.firstCodeMerge }),
+    ...(firstCodeMerge === undefined
+      ? {}
+      : { firstCodeMerge: change.repos.some((entry) => entry.firstCodeMerge === true) }),
     state: change.state,
-    headSha: change.head ?? undefined,
     baseBranch: FALLBACK_BASE,
     // Under its Mate the row does not say whose it is; its number alone names it in the application.
     line: `#${String(change.number)}`,
     updatedAt: change.updatedAt,
     description: change.body.trim().length === 0 ? undefined : change.body,
     commentCount: change.comments,
-    ...(change.corePush === undefined ? {} : { corePush: change.corePush }),
-    ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
   };
 }
+
+/** A recipe change touches the recipe repository alone, and a code change never touches it. */
+export const isRecipeChange = (change: {
+  readonly repos: ReadonlyArray<{ readonly repo: string }>;
+}): boolean => change.repos.some((entry) => entry.repo === RECIPE_REPO);
 
 /**
  * Keep HQ's standing with the record that said it. Navigation and detail both say it; neither
@@ -242,7 +285,7 @@ export function flowChanges(input: {
   const row = (change: HqChange) => flowChange(change, input.hqAddress);
   return {
     pullRequests: input.changes
-      .filter((change) => isActiveChange(change.state) && change.head !== null)
+      .filter((change) => isActiveChange(change.state) && changeHasHead(change))
       .map(row),
     // Filtered into a fresh array, so the sort touches nothing else.
     merged: input.changes
@@ -259,26 +302,28 @@ export function flowNavigationChange(
 ): FlowPullRequest {
   return {
     ...changeStandingRecord(change),
-    repository: change.repo,
-    repositoryUrl:
-      address === undefined ? undefined : repoUrl(address.hqAddress, address.appId, change.repo),
+    repos: change.repos.map((entry) => ({
+      repo: entry.repo,
+      ...(address === undefined
+        ? {}
+        : { url: repoUrl(address.hqAddress, address.appId, entry.repo) }),
+      ...(entry.pullRequest === undefined ? {} : { pullRequest: entry.pullRequest }),
+    })),
     url:
       address === undefined
         ? undefined
         : changeUrl(address.hqAddress, address.appId, change.number),
     number: change.number,
     title: change.title,
-    kind: change.repo === RECIPE_REPO ? "recipe" : "code",
+    kind: isRecipeChange(change) ? "recipe" : "code",
     mateProjectId: change.mateProjectId,
     ...(change.mateGone === true ? { mateGone: true } : {}),
     merged: false,
     mergedAt: undefined,
     state: change.state,
-    headSha: undefined,
     baseBranch: FALLBACK_BASE,
     line: `#${String(change.number)}`,
     updatedAt: change.updatedAt,
-    ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
   };
 }
 
@@ -305,20 +350,15 @@ export function flowAppChanges(input: {
     pullRequests: input.open
       .filter(
         (change) =>
-          change.hasHead &&
+          change.repos.some((entry) => entry.hasHead) &&
           // Navigation lags the detail after a merge: a change the detail says merged or closed
           // never reopens from its navigation row.
           !(input.detail ?? []).some(
-            (row) =>
-              row.repo === change.repo &&
-              row.number === change.number &&
-              !isActiveChange(row.state),
+            (row) => row.number === change.number && !isActiveChange(row.state),
           ),
       )
       .map((change) => {
-        const detail = held?.pullRequests.find(
-          (pull) => pull.repository === change.repo && pull.number === change.number,
-        );
+        const detail = held?.pullRequests.find((pull) => pull.number === change.number);
         if (detail === undefined) return flowNavigationChange(change, input);
         // Navigation owns which active state is listed; detail supplies its head and description.
         return {
@@ -339,7 +379,7 @@ export type MateFlowChange = HqNavigationChange & {
 };
 
 /** One of a Mate's open Drafts, as HQ lists it. */
-export type MateOpenDraft = Pick<HqNavigationChange, "repo" | "number" | "title">;
+export type MateOpenDraft = Pick<HqNavigationChange, "repos" | "number" | "title">;
 
 /** A Mate's open Drafts, as HQ's navigation lists its application's changes. */
 export const mateOpenDrafts = (
@@ -361,7 +401,6 @@ export interface ChangeLandedEvent {
   readonly key: string;
   /** Its application, by which its review opens. */
   readonly groupId: string;
-  readonly repository: string;
   readonly number: number;
   readonly title: string;
   /** `#1` — the same line every other surface names a change by. */
@@ -389,9 +428,8 @@ export function changeLandedEvents(
     const landedAt = change.mergedAt;
     if (landedAt === undefined) continue;
     events.push({
-      key: `change-landed:${change.repository}#${String(change.number)}`,
+      key: `change-landed:${groupId}#${String(change.number)}`,
       groupId,
-      repository: change.repository,
       number: change.number,
       title: changeWorkTitle(change),
       line: change.line,
@@ -429,7 +467,7 @@ export function agentTurnNotes(
   const kept = fresh.slice(Math.max(0, fresh.length - AGENT_NOTE_LIMIT));
   return kept.map((event) => {
     const title = event.title.trim().slice(0, AGENT_NOTE_TITLE);
-    const what = `${event.repository} #${String(event.number)} landed`;
+    const what = `#${String(event.number)} landed`;
     return title.length === 0 ? `${what}.` : `${what}: ${title}`;
   });
 }

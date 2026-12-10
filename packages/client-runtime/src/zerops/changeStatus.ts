@@ -5,11 +5,16 @@ import { buildProgress, previewBuildInProgress } from "./buildProgress.ts";
 import { buildWords, type BuildState } from "./buildWords.ts";
 import { stopPreviewBuildPin } from "./changeAct.ts";
 import type { HqDeliveryEnvironment } from "./hq/environments.ts";
-import { changeWorkStep, MERGEABLE_CELLS, type WorkStep } from "./work/workStep.ts";
+import {
+  changeWorkStep,
+  MERGEABLE_CELLS,
+  type WorkChangeEvidence,
+  type WorkStep,
+} from "./work/workStep.ts";
 import { CHECKING_WORD } from "./phaseWords.ts";
 import { changeWorkTitle } from "./work/workTitle.ts";
 import { stepInks } from "./work/workCard.ts";
-import { changeOnStage } from "./stageMarks.ts";
+import { changeOnStage, type StageLandings } from "./stageMarks.ts";
 import { standingFacts, type StandingFacts } from "./standingTable.ts";
 
 import { changePastActor, unnamedStandingReader, type StandingReader } from "./standingReader.ts";
@@ -55,24 +60,24 @@ export function changeMergedWords(
   return merger === undefined ? undefined : `merged${by}`;
 }
 
-type ChangeIdentity = Pick<HqChange, "repo" | "number">;
+type ChangeIdentity = Pick<HqChange, "number">;
 type ChangeFacts = ChangeIdentity &
   Pick<HqChange, "title"> & {
     readonly liveTag?: string | undefined;
-    readonly mergedSha?: HqChange["mergedSha"] | undefined;
+    /** Each repository the change touches, with its pull request and landing there. */
+    readonly repos?: WorkChangeEvidence["repos"];
+    readonly acceptedVersion?: WorkChangeEvidence["acceptedVersion"];
     readonly asked?: HqChange["asked"] | undefined;
     readonly authorUserId?: HqChange["authorUserId"] | undefined;
   } & {
     readonly [
       Field in
-        | "acceptedVersion"
         | "asks"
         | "may"
         | "merge"
         | "next"
         | "open"
         | "previewBuild"
-        | "pullRequest"
         | "revision"
         | "standing"
         | "state"
@@ -150,7 +155,7 @@ export function previewReplacementNote(
 
 /** A deploy counts as Stage for a merge only at an environment the ladder says follows main. */
 export function changeStageDeployment(
-  change: Pick<HqChange, "mergedSha">,
+  change: StageLandings,
   { ladder, environments, stageScope }: ChangePlacement,
 ) {
   const mainStages = ladder?.mainStages ?? [];
@@ -170,10 +175,7 @@ export function stageWorkStatus(
   const failed = step.cell === "M2";
   const busy = step.cell === "M1";
   if (!failed && !busy && change.work?.stands?.stage !== true) return undefined;
-  const observed = changeStageDeployment(
-    { ...change, mergedSha: change.mergedSha ?? null },
-    placement,
-  );
+  const observed = changeStageDeployment({ repos: change.repos ?? [] }, placement);
   const build =
     failed && observed?.kind === "failed"
       ? observed
@@ -342,9 +344,9 @@ function workStatus(
       (build.kind === "building" || build.kind === "waiting") && facts?.presses.includes("stop")
         ? stopPreviewBuildPin(
             change.previewBuild,
-            revision?.head == null
+            revision === undefined || Object.keys(revision.heads).length === 0
               ? undefined
-              : { expectedHead: revision.head, expectedText: revision.text },
+              : { expectedHeads: revision.heads, expectedText: revision.text },
           )
         : undefined;
     const input = {

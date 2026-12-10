@@ -199,7 +199,7 @@ export function GithubConnectPicker({
               ask: () =>
                 askMate(recoveryMate.mateProjectId, reconcileMirrorAsk(repo), {
                   branch: "main",
-                  repositoryUrl: repoUrl(hqAddress, project, repo),
+                  repositoryUrls: [repoUrl(hqAddress, project, repo)],
                   send: true,
                 }),
             }

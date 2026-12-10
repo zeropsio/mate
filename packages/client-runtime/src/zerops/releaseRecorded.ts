@@ -14,19 +14,19 @@ import type { Release } from "@t3tools/shared/hqRelease";
 
 import type { Moved, MovedCommits } from "./releaseCompare.ts";
 
-/** A change a release carries, as HQ records it. */
+/** A change a release carries, as HQ records it: once, however many repositories it touched. */
 export interface CarriedChange {
-  readonly repo: string;
   readonly number: number;
   readonly title: string;
 }
 
-type ChangeFacts = Pick<HqChange, "repo" | "number" | "mateProjectId" | "mergedSha" | "mergedAt">;
+type ChangeFacts = Pick<HqChange, "repos" | "number" | "mateProjectId" | "mergedAt">;
 
 /**
- * The changes as the comparison's commits would list them, one commit per change, newest merge
- * first: the merge commit where the change list holds it, else a stand-in no stage can sit on. The
- * services of a repository are the production runtimes built from it.
+ * The changes as the comparison's commits would list them, one commit per change in each repository
+ * it merged into, newest merge first: the merge commit where the change list holds it, else a
+ * stand-in no stage can sit on, under no repository. The services of a repository are the
+ * production runtimes built from it.
  */
 export function carriedMoved(input: {
   readonly changes: ReadonlyArray<CarriedChange>;
@@ -35,25 +35,28 @@ export function carriedMoved(input: {
   /** `hostname → repository` of the production runtimes. */
   readonly repositories: ReadonlyMap<string, string> | undefined;
 }): ReadonlyArray<Moved> {
-  const facts = new Map(
-    input.known.map((change) => [`${change.repo}#${String(change.number)}`, change]),
-  );
+  const facts = new Map(input.known.map((change) => [change.number, change]));
   const byRepository = new Map<string, Moved["commits"][number][]>();
-  const seen = new Set<string>();
-  for (const { repo, number, title } of input.changes) {
-    const id = `${repo}#${String(number)}`;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const change = facts.get(id);
-    const commits = byRepository.get(repo) ?? [];
-    commits.push({
-      sha: change?.mergedSha ?? id,
-      subject: title,
-      authorName: "",
-      at: change?.mergedAt ?? "",
-      change: { number, title, mateProjectId: change?.mateProjectId ?? "" },
-    });
-    byRepository.set(repo, commits);
+  const seen = new Set<number>();
+  for (const { number, title } of input.changes) {
+    if (seen.has(number)) continue;
+    seen.add(number);
+    const change = facts.get(number);
+    const landings: ReadonlyArray<{ readonly repo: string; readonly sha: string | null }> =
+      change?.repos.map(({ repo, mergedSha }) => ({ repo, sha: mergedSha })) ?? [
+        { repo: "", sha: null },
+      ];
+    for (const { repo, sha } of landings) {
+      const commits = byRepository.get(repo) ?? [];
+      commits.push({
+        sha: sha ?? `#${String(number)}`,
+        subject: title,
+        authorName: "",
+        at: change?.mergedAt ?? "",
+        change: { number, title, mateProjectId: change?.mateProjectId ?? "" },
+      });
+      byRepository.set(repo, commits);
+    }
   }
   return [...byRepository].map(([repository, commits]) => ({
     repository,
@@ -162,7 +165,7 @@ export function rollbackFromHistories(input: {
           ...new Map(
             between
               .flatMap((release) => release.history?.changes ?? [])
-              .map((change) => [`${change.repo}#${String(change.number)}`, change]),
+              .map((change) => [change.number, change]),
           ).values(),
         ],
       };

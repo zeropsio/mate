@@ -5,8 +5,11 @@ import type {
   HqChangePress,
   StopBuildPin,
 } from "@t3tools/shared/hqChanges";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+
 import { changeReference } from "./baseNote.ts";
 import type { ChangeReviewLook } from "./draftLook.ts";
+import { isRecipeChange } from "./projectFlow.ts";
 
 import type { OperationProgress } from "./operationProgress.ts";
 import type { ChangeBasePress, ChangeBaseRepair } from "./standingTable.ts";
@@ -31,14 +34,13 @@ function reviewWrite(
 ) {
   const revision =
     look.revision ??
-    (look.version === undefined ? undefined : { head: look.version.head, text: look.version.text });
-  const described =
-    revision?.head == null
+    (look.version === undefined ? undefined : { heads: look.heads, text: look.version.text });
+  const described: ChangeRevisionPin | undefined =
+    revision === undefined || Object.keys(revision.heads).length === 0
       ? undefined
-      : {
-          expectedHead: revision.head,
-          expectedText: revision.text,
-        };
+      : { expectedHeads: revision.heads, expectedText: revision.text };
+  // A recipe change pins its one head in the recipe repository.
+  const recipeHead = isRecipeChange(change) ? (look.heads[RECIPE_REPO] ?? null) : undefined;
   const version = look.version === undefined ? undefined : { expectedVersion: look.version.number };
   switch (press) {
     case "review":
@@ -65,9 +67,7 @@ function reviewWrite(
     case "rebuild":
       return version === undefined ? undefined : { kind: "rebuild-version" as const, ...version };
     case "merge": {
-      const pin =
-        version ??
-        (change.repo === "group" && look.head !== null ? { expectedHead: look.head } : undefined);
+      const pin = version ?? (recipeHead == null ? undefined : { expectedHead: recipeHead });
       return pin === undefined ? undefined : { kind: "merge-reviewed-change" as const, ...pin };
     }
     case "ask":
@@ -92,10 +92,11 @@ function reviewWrite(
       if (change.acceptedVersion !== undefined) {
         return { kind, expectedVersion: change.acceptedVersion.number };
       }
+      if (recipeHead !== undefined) return { kind, expectedHead: recipeHead };
       if (look.revision !== undefined) {
-        return { kind, expectedHead: look.revision.head, expectedText: look.revision.text };
+        return { kind, expectedHeads: look.revision.heads, expectedText: look.revision.text };
       }
-      return change.repo === "group" ? { kind, expectedHead: look.head } : undefined;
+      return undefined;
     }
   }
 }

@@ -16,18 +16,27 @@ export function workDropConfirmation({
   waitingTitle,
 }: {
   readonly action: ChangeWrite;
-  readonly change: Pick<HqChange, "pullRequest" | "may">;
+  readonly change: Pick<HqChange, "repos" | "may">;
   readonly title: string;
   readonly mateName: string;
   readonly waitingTitle?: string;
 }) {
   const endTask = change.may.includes("end-task");
+  const openPullRequests = change.repos.filter(
+    ({ pullRequest }) => pullRequest?.state === "open",
+  ).length;
   return {
     action: endTask ? { ...action, write: { ...action.write, endTask: true } } : action,
     question: `Drop “${title}”?`,
     consequences: [
       `Nothing of it reaches main, Stage or production. Its code stays on its branch, so ${mateName} can start a new work from it later. You can’t undo this.`,
-      ...(change.pullRequest?.state === "open" ? ["Its pull request on GitHub closes too."] : []),
+      ...(openPullRequests === 0
+        ? []
+        : [
+            openPullRequests === 1
+              ? "Its pull request on GitHub closes too."
+              : "Its pull requests on GitHub close too.",
+          ]),
       ...(waitingTitle === undefined ? [] : [`Then ${mateName} opens “${waitingTitle}”.`]),
       ...(endTask ? ["The task ends too."] : []),
     ],

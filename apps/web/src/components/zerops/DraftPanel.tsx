@@ -96,7 +96,7 @@ function LoadedDraft({
   readonly token: ChangeTokenFace;
 }) {
   const disposition = draftDisposition(pull);
-  const change = { mateProjectId: pull.mateProjectId, repo: pull.repository, number: pull.number };
+  const change = { mateProjectId: pull.mateProjectId, number: pull.number };
   const draft =
     disposition === "open" ? reviewAddresses(addresses, change, { draft: true }).draft : undefined;
   // Asleep, its copy is woken where its frame would load, as the Browser wakes it.

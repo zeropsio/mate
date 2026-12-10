@@ -410,24 +410,30 @@ it("WSA90: Merged Work reads a Git Stage check only for its own repository and c
   const stage = stageStanding(flow, undefined);
   const step = (repo: string, mergedSha: string, stage: StageStanding | undefined) => {
     const changeEvidence = {
-      repo,
-      merge: { id: "merge", version: 1, by: "dana", via: "hq", state: "merged", mergedSha },
+      repos: [{ repo }],
+      merge: {
+        id: "merge",
+        version: 1,
+        by: "dana",
+        state: "merged",
+        repos: [{ repo, via: "hq", state: "merged", mergedSha }],
+      },
     } as const;
     return workStep({ ...work, changeEvidence, stage }, reader);
   };
+  const repo = "issues";
   const change = {
-    repo: "issues",
-    mergedSha: sha,
+    repos: [{ repo, mergedSha: sha }],
     work: { key: "c:1", title: "Work title", state: work.state, stands: null },
   };
   const attributed = workStageStanding(flow, change, undefined, undefined);
-  expect(step(change.repo, sha, attributed)).toMatchObject({ cell: "M1g", tone: "busy" });
-  expect(step(change.repo, sha, stage)).toMatchObject({ cell: "M1g", tone: "busy" });
-  for (const [repo, commit] of [
+  expect(step(repo, sha, attributed)).toMatchObject({ cell: "M1g", tone: "busy" });
+  expect(step(repo, sha, stage)).toMatchObject({ cell: "M1g", tone: "busy" });
+  for (const [other, commit] of [
     ["app", sha],
-    [change.repo, "b".repeat(40)],
+    [repo, "b".repeat(40)],
   ] as const) {
-    const answer = step(repo, commit, stage);
+    const answer = step(other, commit, stage);
     expect(answer.cell).toBe("M15");
     expect(answer.stage).toBeUndefined();
   }

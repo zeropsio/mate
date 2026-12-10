@@ -105,3 +105,30 @@ export function mergeRefusalWords(
     .filter(Boolean)
     .join(" ");
 }
+
+/**
+ * Where a Merge across several repositories stopped (HQ's protocol, Merge): the repository that
+ * refused, and those already in their `main`, which stay merged until the next Merge takes the rest.
+ */
+export function mergedInWords(
+  refused: string | undefined,
+  repos: ReadonlyArray<{ readonly repo: string; readonly mergedSha?: string | null | undefined }>,
+  merge:
+    | { readonly repos: ReadonlyArray<{ readonly repo: string; readonly state: string }> }
+    | undefined,
+): { readonly refusedIn?: string; readonly mergedIn?: ReadonlyArray<string> } {
+  const mergedIn = repos
+    .filter(
+      ({ repo, mergedSha }) =>
+        (mergedSha ?? null) !== null ||
+        merge?.repos.some((entry) => entry.repo === repo && entry.state === "merged") === true,
+    )
+    .map(({ repo }) => repo);
+  return {
+    ...(refused === undefined ? {} : { refusedIn: refused }),
+    ...(mergedIn.length === 0 ? {} : { mergedIn }),
+  };
+}
+
+/** Repositories named in one line: `api`, `api and web`. */
+export const repoListWords = (repos: ReadonlyArray<string>): string => andList.format(repos);

@@ -86,8 +86,8 @@ export const reposCarried = (moved: ReadonlyArray<Moved>): ReadonlyArray<Moved> 
 
 type Listed = Pick<FlowReleaseRow, "tag" | "verdict" | "standing" | "history">;
 
-const changeKey = (change: { readonly repo: string; readonly number: number }) =>
-  `${change.repo}#${String(change.number)}`;
+// A release lists a change once, by its number in the application.
+const changeKey = (change: { readonly number: number }) => change.number;
 
 /** Whether the release didn't go through: its deploy failed, or HQ refused it. */
 const failed = (release: Listed) =>

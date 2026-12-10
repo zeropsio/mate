@@ -198,14 +198,13 @@ const checkout = (overrides: Partial<GitCheckoutState> = {}): GitCheckoutState =
 
 const change = (overrides: Partial<FlowPullRequest> & { number: number; title: string }) =>
   ({
-    repository: "shopdev",
+    repos: [{ repo: "shopdev", headSha: "c0ffee1" }],
     kind: "code",
     mateProjectId: "p-dana",
     url: undefined,
     merged: false,
     mergedAt: undefined,
     state: "open",
-    headSha: "c0ffee1",
     baseBranch: "main",
     line: `shopdev #${String(overrides.number)}`,
     updatedAt: ago(40),

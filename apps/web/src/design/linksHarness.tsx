@@ -63,7 +63,7 @@ const HQ = "https://hq.example.test";
 const CHANGE = changeUrl(HQ, "group-1", 7);
 const threadRef = { environmentId: EnvironmentId.make("env-h"), threadId: ThreadId.make("t-h") };
 const threadKey = scopedThreadKey(threadRef);
-const contactChange = { appId: "group-1", repo: "web", number: 5 };
+const contactChange = { appId: "group-1", number: 5 };
 const handover = [
   {
     toolName: "zerops_workflow",
@@ -83,7 +83,7 @@ const versions = [
   { number: 1, acceptedAt: minutesAgo(7) },
 ].map((version) => ({
   ...version,
-  head: "31fa5e93a809158eb315a08cd3820aa1b98c699b",
+  heads: { web: "31fa5e93a809158eb315a08cd3820aa1b98c699b" },
   title: "Add a contact page",
 }));
 const acceptedChanges = [{ ...contactChange, versions }];

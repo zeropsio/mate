@@ -8,6 +8,7 @@
  * HQ's record (`changeWorkProcess`, `changeWork.ts`).
  */
 import type { HqChange, HqChangeNext, HqChangePress } from "@t3tools/shared/hqChanges";
+import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import type { HqWork, HqWorkAsk, HqWorkReach } from "@t3tools/shared/hqWork";
 
@@ -810,7 +811,7 @@ function changedSinceAccept(
 
 /** The pull request a change's Accept opened on GitHub, as its row draws it; none once GitHub closed it. */
 export function openedPullRequest(
-  pullRequest: Pick<NonNullable<HqChange["pullRequest"]>, "number" | "state"> | undefined,
+  pullRequest: Pick<HqPullRequest, "number" | "state"> | undefined,
 ): ProcessPullRequest | undefined {
   return pullRequest === undefined || pullRequest.state === "closed"
     ? undefined

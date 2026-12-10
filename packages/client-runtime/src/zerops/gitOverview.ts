@@ -88,13 +88,16 @@ export function gitOverview(input: {
       for (const pull of [...app.changes].sort(byNewest)) {
         const mate = input.mateName(pull.mateProjectId);
         const number = `#${String(pull.number)}`;
-        const changes = repositories.get(pull.repository) ?? [];
-        repositories.set(pull.repository, changes);
-        changes.push({
-          pull,
-          line: mate === undefined ? number : `${number} · ${mate}`,
-          standing: flowStandingLine(pull),
-        });
+        // A change touching several repositories is listed under each of them.
+        for (const { repo } of pull.repos) {
+          const changes = repositories.get(repo) ?? [];
+          repositories.set(repo, changes);
+          changes.push({
+            pull,
+            line: mate === undefined ? number : `${number} · ${mate}`,
+            standing: flowStandingLine(pull),
+          });
+        }
       }
       return {
         appId: app.appId,

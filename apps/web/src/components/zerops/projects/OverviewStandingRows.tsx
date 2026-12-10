@@ -25,7 +25,7 @@ export function OverviewStandingRows({
           <ChangeRow
             detail={row.detail}
             face={<ChangeGlyph className="text-muted-foreground" />}
-            key={JSON.stringify([row.repository, row.number])}
+            key={row.number}
             line={row.words}
             title={row.title}
             verb={

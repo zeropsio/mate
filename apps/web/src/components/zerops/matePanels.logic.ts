@@ -231,6 +231,5 @@ export function landedChangeWords(
     open: [],
     merged: flow.merged,
     limit: flow.merged.length,
-  }).find((row) => row.pull.repository === change.repository && row.pull.number === change.number)
-    ?.words;
+  }).find((row) => row.pull.number === change.number)?.words;
 }

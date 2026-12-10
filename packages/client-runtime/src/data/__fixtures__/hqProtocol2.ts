@@ -7,7 +7,8 @@ export const PROTOCOL_2_CORE = {
   agentUsage: 2,
 } as const;
 const AT = "2026-11-28T10:00:00Z";
-const HEAD = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+/** The Draft fixture's head in its one repository, `web`. */
+export const HEAD = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 export const CHANGE_LINK = { appId: "shop", number: 7 };
 
 /** Expected decoded Change fields from a capture that predates the removal of its null receipt. */
@@ -23,27 +24,30 @@ export function expectedChangeRecord(value: unknown): unknown {
   const { receipt: _receipt, ...change } = value;
   return change;
 }
-export const DRAFT_PIN = { expectedHead: HEAD, expectedText: "text-3" };
+export const DRAFT_PIN = { expectedHeads: { web: HEAD }, expectedText: "text-3" };
 export const VERSION_PIN = { expectedVersion: 2 };
 export const MERGE_RECIPIENT = { ...VERSION_PIN, userId: "user-9" };
 
+const changeRepo = {
+  repo: "web",
+  head: HEAD,
+  mergedSha: null,
+  landedHead: null,
+  mergeability: "clean",
+  behind: false,
+};
 const changeRecord = {
   ...CHANGE_LINK,
-  repo: "web",
+  repos: [changeRepo],
   mateProjectId: "mate-1",
   authorUserId: "user-1",
   title: "Update checkout",
   body: "Keep the address between steps.",
   state: "open",
-  head: HEAD,
-  mergedSha: null,
-  landedHead: null,
   openedAt: AT,
   mergedAt: null,
   closedAt: null,
   updatedAt: AT,
-  mergeability: "clean",
-  behind: false,
   comments: 0,
   versions: [],
 };
@@ -51,7 +55,7 @@ const changeRecord = {
 export const DRAFT_CHANGE = {
   ...changeRecord,
   branch: "mate/mate-1/7",
-  revision: { head: HEAD, text: "text-3", state: "ready" },
+  revision: { heads: { web: HEAD }, text: "text-3", state: "ready" },
   standing: { draft: { kind: "ready" }, change: null },
   may: ["accept", "drop"],
   asks: true,
@@ -64,12 +68,17 @@ export const LATER_DRAFT_CHANGE = {
 
 const groupChange = {
   ...changeRecord,
-  repo: "group",
+  repos: [
+    {
+      ...changeRepo,
+      repo: "group",
+      mergedSha: "cccccccccccccccccccccccccccccccccccccccc",
+      landedHead: HEAD,
+    },
+  ],
   number: 8,
   state: "merged",
   mergedAt: AT,
-  mergedSha: "cccccccccccccccccccccccccccccccccccccccc",
-  landedHead: HEAD,
   standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
   may: [],
   asks: false,
@@ -79,7 +88,13 @@ const acceptance = { acceptanceId: "acceptance-3", buildId: "build-4" };
 const stop = { buildId: "build-4", state: "stopped" };
 const rebuild = { buildId: "build-5" };
 const merge = {
-  merge: { id: "merge-6", version: 2, by: "user-9", via: "github", state: "claimed" },
+  merge: {
+    id: "merge-6",
+    version: 2,
+    by: "user-9",
+    state: "claimed",
+    repos: [{ repo: "web", via: "github", state: "claimed" }],
+  },
 };
 const ask = { asked: { userId: "user-9", at: AT } };
 const takeBack = { asked: null };

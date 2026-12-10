@@ -26,7 +26,7 @@ const reader = {
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | if (who === "mate") return { who: { kind: "mate" }, name: reader.mateName, plural: false }; → if (who === "mate") return undefined;
 it("ZV382: A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name", () => {
-  const change = { ...standingLiterals.acceptingBuildingReader, repo: "app", authorUserId: "dana" };
+  const change = { ...standingLiterals.acceptingBuildingReader, authorUserId: "dana" };
   const colleague = { ...reader, userId: "ada", person: () => "Dana" };
   expect(changeStandingLine({ ...change, number: 7, title: "Colours" }, colleague)?.step.cell).toBe(
     "C1",
@@ -38,9 +38,9 @@ it("ZV382: A colleague who cannot stop a Draft's running Preview build sees its 
 
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | [main, row.taskWords] → [main]
 it("ZV365: A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from", () => {
-  const { task, pullRequest: _pullRequest, ...change } = taskStandingLiterals.mergeableMerger;
+  const { task, repos: _repos, ...change } = taskStandingLiterals.mergeableMerger;
   const { byRule: _byRule, ...personVersion } = change.acceptedVersion;
-  const author = { ...change, hasHead: true, authorUserId: "dana" };
+  const author = { ...change, repos: [{ repo: "web" }], authorUserId: "dana" };
   const github = { number: 25, url: "https://github.example/postcards/web/pull/25" };
   const openPr = { ...github, state: "open" } as const;
   const asked = { userId: "ada", at: change.updatedAt };
@@ -48,12 +48,12 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
     ["author on the Preview", author, "dana"],
     [
       "author with passing checks",
-      { ...author, pullRequest: { ...openPr, checks: "passing" } },
+      { ...author, repos: [{ repo: "web", pullRequest: { ...openPr, checks: "passing" } }] },
       "dana",
     ],
     [
       "author with failed checks",
-      { ...author, pullRequest: { ...openPr, checks: "failing" } },
+      { ...author, repos: [{ repo: "web", pullRequest: { ...openPr, checks: "failing" } }] },
       "dana",
     ],
     [
@@ -138,7 +138,6 @@ it("ZV245: A Draft names the person HQ offers Accept to and the person HQ record
   const draft = {
     ...standingLiterals.readyStopped,
     title: "Colours",
-    repo: "web",
     number: cutoverPreviewBuild.number,
     authorUserId: "dana",
   };

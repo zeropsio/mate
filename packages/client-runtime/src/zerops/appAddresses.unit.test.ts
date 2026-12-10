@@ -58,9 +58,8 @@ const stageEvidence: AppPlaceAddressRead["flow"] = {
   ],
   merged: [
     {
-      repository: "web",
+      repos: [{ repo: "web", mergedSha: incomingSha }],
       number: 2,
-      mergeCommitSha: incomingSha,
       mergedAt: at,
       work: {
         key: changeWorkKey(2),
@@ -70,9 +69,8 @@ const stageEvidence: AppPlaceAddressRead["flow"] = {
       },
     },
     {
-      repository: "web",
+      repos: [{ repo: "web", mergedSha: activeSha }],
       number: 1,
-      mergeCommitSha: activeSha,
       mergedAt: "2026-12-01T14:02:00.000Z",
       work: {
         key: changeWorkKey(1),
@@ -514,7 +512,7 @@ it("ZV589: A Mate's runs give its changes' previews and its main's previews thei
   const accepted = {
     number: 3,
     title: "Polish the checkout",
-    head: "a".repeat(40),
+    heads: { [repo]: "a".repeat(40) },
     acceptedAt: at,
   };
   const { sites } = mateAddressSites({
@@ -530,7 +528,7 @@ it("ZV589: A Mate's runs give its changes' previews and its main's previews thei
       changes: [
         {
           ...navigationStandingLiteral(12, accepted.title, standingLiterals.mergeableReader),
-          repo,
+          repos: [{ repo, hasHead: true }],
           mateProjectId: wren.projectId,
           acceptedVersion: accepted,
         },

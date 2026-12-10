@@ -38,7 +38,7 @@ function selectedWorkLine(
         failed: [],
       },
     },
-    changes.map((item) => ({ ...item, hasHead: true })),
+    changes.map((item) => ({ ...item, repos: [{ repo: "web", hasHead: true }] })),
     change.asks ? { [key]: { kind: "review", since: change.updatedAt } } : {},
     person === undefined ? undefined : { person },
   );
@@ -48,7 +48,7 @@ function selectedWorkLine(
 it("ZV512: A Mate's menu uses the title and proved release tag of HQ's selected Work", () => {
   const change = {
     ...navigationStandingLiteral(7, "An older title", standing.mergeableAuthor),
-    hasHead: true,
+    repos: [{ repo: "web", hasHead: true }],
   };
   const work = {
     key: `c:${change.number}`,
@@ -152,7 +152,7 @@ it("ZV586: A Mate's menu row marks its selected change failed only where that ch
             failed: ["preview"],
           },
         },
-        [{ ...change, hasHead: true }],
+        [{ ...change, repos: [{ repo: "web", hasHead: true }] }],
         {},
         mark === undefined ? undefined : { mark },
       ),

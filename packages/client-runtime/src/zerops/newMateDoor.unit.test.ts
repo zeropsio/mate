@@ -111,7 +111,7 @@ it("ZV26: Add a Mate stands off before it is pressed only where the recipe is re
 /** An open change on the project's repositories, as HQ streams it. */
 function change(overrides: Partial<FlowPullRequest> = {}): FlowPullRequest {
   return {
-    repository: "group",
+    repos: [{ repo: "group", headSha: "abc1234" }],
     number: 11,
     title: "Mate: the group's import files",
     kind: "recipe",
@@ -119,7 +119,6 @@ function change(overrides: Partial<FlowPullRequest> = {}): FlowPullRequest {
     url: "https://hq.example.test/changes/beviro/group/11",
     merged: false,
     mergedAt: undefined,
-    headSha: "abc1234",
     baseBranch: "main",
     line: "#11",
     updatedAt: "2026-09-30T10:00:00Z",
@@ -136,7 +135,7 @@ it("ZV27: The change the recipe waits in is the open recipe proposal opened firs
     newMateRecipeChange({ flow: { changesKnown: true, pullRequests }, mateName });
   expect(
     proposal([
-      change({ repository: "appdev", kind: "code", number: 4, title: "Add a due date" }),
+      change({ repos: [{ repo: "appdev" }], kind: "code", number: 4, title: "Add a due date" }),
       change(),
     ]),
   ).toEqual({ number: 11, mate: "Cleo" });

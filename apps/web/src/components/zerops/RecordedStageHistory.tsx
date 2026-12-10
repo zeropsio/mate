@@ -35,7 +35,7 @@ export function RecordedStageHistory({
       ) : (
         <ul>
           {changes.map((change) => (
-            <li key={`${change.repository}-${String(change.number)}`}>
+            <li key={change.number}>
               <Row
                 meta={<ChangeAge at={change.mergedAt} />}
                 onClick={(event) => onOpenChange?.(change, event.currentTarget)}

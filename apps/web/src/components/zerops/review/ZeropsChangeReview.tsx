@@ -55,6 +55,7 @@ import { Button, InlineButton } from "~/components/ui/button";
 import { Stops, type StopsTone } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Textarea } from "~/components/ui/textarea";
+import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { PressWithSentence } from "../PressWithSentence";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { useOfficialHq } from "~/zerops/accountHq";
@@ -102,6 +103,7 @@ import { mirrorDivergedSince } from "@t3tools/client-runtime/zerops/repoState";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useChangeReviewRead, useReviewFiles } from "./reviewReads";
+import { PullRequestLinks } from "../system/ChangeRow";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
@@ -172,8 +174,15 @@ function LinkedChangeReview({
 }: ChangeReviewProps) {
   const [version, setVersion] = useState(initialVersion);
   const [cursor, setCursor] = useState<string | undefined>();
+  // The repository its files and history are read in, where it touches several.
+  const [repo, setRepo] = useState<string>();
   const link = { appId: target.groupId, number: target.number };
-  const { read, readAgain, openChanges, changes, repos } = useChangeReviewRead(link, version);
+  const { read, readAgain, openChanges, changes, repos } = useChangeReviewRead(
+    link,
+    version,
+    undefined,
+    repo,
+  );
   const operation = useChangeReviewPress(read);
   const reread = operation.reread;
   useReviewHold(read.kind === "reading");
@@ -213,10 +222,14 @@ function LinkedChangeReview({
       onSelect={select}
       openChanges={openChanges}
       operation={operation}
-      mirrorPaused={
-        mirrorDivergedSince(repos?.find(({ name }) => name === read.detail.change.repo)) !==
-        undefined
+      pausedRepo={
+        read.detail.change.repos.find(
+          (entry) =>
+            mirrorDivergedSince(repos?.find(({ name }) => name === entry.repo)) !== undefined,
+        )?.repo
       }
+      repo={repo}
+      onRepo={setRepo}
       target={target}
       version={version}
     />
@@ -233,7 +246,9 @@ function AdmittedChangeReview({
   onSelect,
   openChanges,
   operation,
-  mirrorPaused,
+  pausedRepo,
+  repo: askedRepo,
+  onRepo,
   target,
   version,
   ...props
@@ -249,14 +264,19 @@ function AdmittedChangeReview({
   readonly onReadAgain: (() => void) | undefined;
   readonly onBehind: () => void;
   readonly operation: ReturnType<typeof useChangeReviewPress>;
-  readonly mirrorPaused: boolean;
+  /** The change's repository whose GitHub mirror is paused, where one is. */
+  readonly pausedRepo: string | undefined;
+  readonly repo: string | undefined;
+  readonly onRepo: (repo: string) => void;
 }) {
   const { review } = detail;
   const change = detail.change;
   const look = changeReviewLook(change, version, false);
+  const files = useReviewFiles(detail, look, askedRepo);
+  const { shown } = files;
   // Its release lines read as its card in the conversation reads them.
   const releases = useReleaseFacts(change.appId);
-  const link = { appId: change.appId, repo: change.repo, number: change.number };
+  const link = { appId: change.appId, number: change.number };
   const router = useRouter();
   const openReview = useOpenReview();
   const askMate = useAskMate({ onNavigate: props.onClose });
@@ -293,10 +313,9 @@ function AdmittedChangeReview({
             orgId,
             appId: change.appId,
             mateProjectId: change.mateProjectId,
-            repo: change.repo,
             number: change.number,
           },
-    [change.appId, change.mateProjectId, change.number, change.repo, orgId],
+    [change.appId, change.mateProjectId, change.number, orgId],
   );
   // Its Mate at work on it holds its Accept, as its card does (`changeAtWork`).
   const atWork = useProjection(changeAtWork, atWorkKey, NOT_AT_WORK);
@@ -325,17 +344,23 @@ function AdmittedChangeReview({
   // HQ chooses the working discussion until the reader explicitly selects a version.
   const comments = useChangeDiscussion({ ...link, ...(version === undefined ? {} : { version }) });
 
-  const ref = look.version?.headRef ?? look.head ?? undefined;
-  const files = useReviewFiles(detail, look);
+  const ref = shown.ref ?? undefined;
   const readout = files.readout;
   const diffs = useZeropsChangeFileDiffs({
-    ...link,
+    appId: change.appId,
+    repo: shown.repo,
     base: readout.diffBase,
-    head: look.head ?? undefined,
+    head: shown.head ?? undefined,
   });
   const commits = useZeropsChangeCommits(
     commitsFold.open && review.commits === null
-      ? { link, head: look.head ?? undefined, version: look.version?.number, main: undefined }
+      ? {
+          link,
+          ...(askedRepo === undefined ? {} : { repo: askedRepo }),
+          head: shown.head ?? undefined,
+          version: look.version?.number,
+          main: undefined,
+        }
       : null,
   );
   const shownCommits =
@@ -344,7 +369,7 @@ function AdmittedChangeReview({
         ? { kind: "read" as const, value: commits.readout.value.commits }
         : commits.readout
       : { kind: "read" as const, value: readout.commits };
-  const at: GitRepoAt = { appId: change.appId, repo: change.repo };
+  const at: GitRepoAt = { appId: change.appId, repo: shown.repo };
   const code = ref === undefined ? undefined : { ...at, sha: ref };
   const pictures = useHqPictureSource();
   const run = useZeropsChangeRun(look.draft ? change : null);
@@ -365,7 +390,7 @@ function AdmittedChangeReview({
     change.standing?.change?.kind === "merged" &&
     ("expectedVersion" in acknowledged
       ? change.acceptedVersion?.number === acknowledged.expectedVersion
-      : change.landedHead === acknowledged.expectedHead)
+      : change.repos.some(({ landedHead }) => landedHead === acknowledged.expectedHead))
       ? "merged"
       : acknowledged?.kind === "ask-version-merge" &&
           change.acceptedVersion?.number === acknowledged.expectedVersion &&
@@ -398,8 +423,8 @@ function AdmittedChangeReview({
           onNext: queueView.next === undefined ? undefined : queue.go.bind(null, queueView.next),
         };
 
-  // Asks the Mate about a change in the conversation of its branch, aimed at it off main. A
-  // change it names (this one, or its base) is in this change's repository.
+  // Asks the Mate about a change in the conversation of its branch, aimed at it off main: the branch
+  // one name in each of its repositories.
   const askAbout = (
     mateProjectId: string,
     prompt: string,
@@ -412,15 +437,17 @@ function AdmittedChangeReview({
   ) =>
     askMate(mateProjectId, prompt, {
       branch: options.branch,
-      repositoryUrl:
-        hqAddress === undefined ? undefined : repoUrl(hqAddress, subject.appId, change.repo),
+      repositoryUrls:
+        hqAddress === undefined
+          ? undefined
+          : change.repos.map(({ repo }) => repoUrl(hqAddress, subject.appId, repo)),
       about:
         options.branch === "main"
           ? undefined
           : {
               kind: "change",
               number: subject.number,
-              ...(look.head === null ? {} : { head: look.head }),
+              ...(shown.head === null ? {} : { head: shown.head }),
             },
       send: options.send,
       failedCheck: options.failedCheck,
@@ -444,7 +471,8 @@ function AdmittedChangeReview({
       frame={frame}
       hqAddress={hqAddress}
       mateName={mateName}
-      mirrorPaused={mirrorPaused}
+      pausedRepo={pausedRepo}
+      repoChoice={change.repos.length < 2 ? undefined : { value: shown.repo, onChange: onRepo }}
       atWork={atWork}
       modeHintLink={
         showHint ? (
@@ -604,7 +632,7 @@ function ReviewVersionPages({
   selectedVersion,
   previewVersions,
 }: {
-  readonly link: { readonly appId: string; readonly repo: string; readonly number: number };
+  readonly link: { readonly appId: string; readonly number: number };
   readonly cursor: string | undefined;
   readonly onCursor: (cursor: string | undefined) => void;
   readonly onSelect: NonNullable<ChangeReviewViewProps["onSelect"]>;
@@ -712,7 +740,15 @@ export interface ChangeReviewViewProps {
   readonly commitsFold?: ReviewFoldState | undefined;
   readonly conversationFold?: ReviewFoldState | undefined;
   readonly comments?: ChangeDiscussion | undefined;
-  readonly mirrorPaused?: boolean | undefined;
+  /** The change's repository whose GitHub mirror is paused, where one is. */
+  readonly pausedRepo?: string | undefined;
+  /**
+   * Which of the change's repositories its files and history show, where it touches several: the
+   * shown one, and the choice of another, which reads that repository's review again.
+   */
+  readonly repoChoice?:
+    | { readonly value: string; readonly onChange: (repo: string) => void }
+    | undefined;
   readonly pictures?: HqPictureSource | undefined;
   readonly previewVersions?: ReadonlyArray<number> | undefined;
   readonly versionsPager?: ReactNode;
@@ -815,7 +851,7 @@ export function ChangeReviewView({
   const cardFacts = useMemo(
     () => ({
       number: detail?.change.number ?? 0,
-      app: appName ?? detail?.change.repo ?? "",
+      app: appName ?? detail?.change.repos[0]?.repo ?? "",
       production: detail?.change.work?.reach?.production === true,
       stage: false,
       ...(props.mainFailed === undefined ? {} : { mainFailed: props.mainFailed }),
@@ -823,7 +859,7 @@ export function ChangeReviewView({
     [
       appName,
       detail?.change.number,
-      detail?.change.repo,
+      detail?.change.repos,
       detail?.change.work?.reach?.production,
       props.mainFailed,
     ],
@@ -895,16 +931,14 @@ export function ChangeReviewView({
   const parts = previewBuildParts(change.previewBuild);
   const githubCheck = reviewGithubCheck(change, look);
   const githubRecovery =
-    props.onAskMate === undefined
-      ? undefined
-      : reviewGithubRecovery(change, props.mirrorPaused === true);
+    props.onAskMate === undefined ? undefined : reviewGithubRecovery(change, props.pausedRepo);
   const copy = changeSheetVerdict(change, look, {
     addresses: props.addresses,
     canViewBase: props.onViewBase !== undefined,
     conflictCount: detail.review.conflictPaths.length,
     delivery: props.delivery,
     mateName,
-    mirrorPaused: props.mirrorPaused,
+    mirrorPaused: props.pausedRepo !== undefined,
     nameOf,
     now,
     parts,
@@ -1263,12 +1297,20 @@ export function ChangeReviewView({
             onPress: () => setConfirmation(offeredDrop),
           },
         ];
+  // Where it touches several repositories, its files and history are read one repository at a time.
+  const repoChoice =
+    props.repoChoice === undefined ? null : (
+      <div className="mb-2">
+        <RepoChoice choice={props.repoChoice} repos={change.repos.map(({ repo }) => repo)} />
+      </div>
+    );
   const filesSection = (
     <ReviewSection
       title="Files"
       count={readout.filesKnown ? String(readout.files.length) : undefined}
       fold={files}
     >
+      {repoChoice}
       <ReviewFiles
         failed={props.files?.reason}
         diffOf={props.diffs?.diffOf ?? DIFF_READING}
@@ -1296,9 +1338,13 @@ export function ChangeReviewView({
   const checksPassed = checkRows.every((row) => row.glyph === "done");
   const taskBrief = change.task?.brief ?? "";
   const brief = taskBrief.trim() === "" ? undefined : taskBrief;
-  // What it includes or is built on, said under its path.
+  // A pull request in each of several repositories is named under its path; one stands on its card.
+  const pullRequests = change.repos.flatMap(({ repo, pullRequest }) =>
+    pullRequest === undefined ? [] : [{ repo, pullRequest }],
+  );
+  // What it includes or is built on, and its pull requests where it has several, said under its path.
   const note =
-    relations.length === 0 ? undefined : (
+    relations.length === 0 && pullRequests.length < 2 ? undefined : (
       <div className="grid min-w-0 gap-1">
         {relations.map((relation) => (
           <RelationLine
@@ -1308,6 +1354,11 @@ export function ChangeReviewView({
             relation={relation}
           />
         ))}
+        {pullRequests.length < 2 ? null : (
+          <Text className="flex flex-wrap gap-x-3" render={<p />} variant="remark">
+            <PullRequestLinks pullRequests={pullRequests} />
+          </Text>
+        )}
       </div>
     );
   const sheet = {
@@ -1394,6 +1445,7 @@ export function ChangeReviewView({
       {frame !== "page" ? null : (
         // The change's own page, which no sheet stands for, keeps its commits and its discussion.
         <ReviewCommits
+          choice={repoChoice}
           at={repoAt}
           commits={props.commits ?? NO_COMMITS}
           fold={props.commitsFold ?? commits}
@@ -1567,4 +1619,31 @@ function reviewCheckRows(
           } satisfies ProcessSubRow,
         ]),
   ];
+}
+
+/** Which of a change's repositories its files and history show, where it touches several. */
+function RepoChoice({
+  choice,
+  repos,
+}: {
+  readonly choice: NonNullable<ChangeReviewViewProps["repoChoice"]>;
+  readonly repos: ReadonlyArray<string>;
+}) {
+  return (
+    <ToggleGroup
+      aria-label="Repository"
+      onValueChange={(value) => {
+        const next = repos.find((repo) => repo === value[0]);
+        if (next !== undefined && next !== choice.value) choice.onChange(next);
+      }}
+      value={[choice.value]}
+      variant="segmented"
+    >
+      {repos.map((repo) => (
+        <Toggle key={repo} value={repo}>
+          {repo}
+        </Toggle>
+      ))}
+    </ToggleGroup>
+  );
 }

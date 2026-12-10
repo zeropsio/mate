@@ -132,18 +132,20 @@ export function conversationTasks(
 }
 
 /**
- * What a pull request on GitHub is called on every surface: "PR #14", GitHub's own name for it.
- * One place, so the word is changed in one place (design-system.md §2 says "change" for Mate's own).
+ * What a pull request on GitHub is called on every surface: "PR #14", GitHub's own name for it,
+ * after its repository's name ("api PR #14") where a change has one in several. One place, so the
+ * word is changed in one place (design-system.md §2 says "change" for Mate's own).
  */
-export function pullRequestName(pullRequest: { readonly number: number }): string {
-  return `PR #${String(pullRequest.number)}`;
+export function pullRequestName(pullRequest: { readonly number: number }, repo?: string): string {
+  return `${repo === undefined ? "" : `${repo} `}PR #${String(pullRequest.number)}`;
 }
 
 /** The link to a change's pull request: "PR #14 on GitHub · open · checks passing". */
 export function pullRequestLinkWords(
   pullRequest: Pick<HqPullRequest, "number" | "state" | "checks">,
+  repo?: string,
 ): string {
-  return `${pullRequestName(pullRequest)} on GitHub · ${pullRequestStateWords(pullRequest)}`;
+  return `${pullRequestName(pullRequest, repo)} on GitHub · ${pullRequestStateWords(pullRequest)}`;
 }
 
 /** A pull request's state in words, its checks while it is open: "open · checks passing". */

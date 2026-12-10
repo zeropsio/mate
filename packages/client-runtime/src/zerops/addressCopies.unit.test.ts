@@ -20,7 +20,12 @@ import {
   previewStageRead,
   runtimeRead,
 } from "./__fixtures__/addressFacts.ts";
-import { mateWorkLiterals, sitesAcceptedVersion, sitesDraftLiterals } from "./standingLiterals.ts";
+import {
+  changeRepoLiteral,
+  mateWorkLiterals,
+  sitesAcceptedVersion,
+  sitesDraftLiterals,
+} from "./standingLiterals.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
 const identity = { projectId: "sprig-wren", name: "Wren" };
@@ -90,7 +95,7 @@ it("ZV438: Retained unattached work stays in the work pill while the address lis
   });
   const open = {
     ...sitesDraftLiterals.change,
-    repo: dev.service,
+    repos: [changeRepoLiteral(dev.service, null)],
     mateProjectId: identity.projectId,
     branch,
   };
@@ -172,7 +177,7 @@ it("ZV438: Retained unattached work stays in the work pill while the address lis
 it("ZV439: A running crewmate address names its attached Draft and uses its own service's crew port. Matching another service's port opens the wrong app.", () => {
   const work = { at, lines: [{ ...joined, branch: "crew/other", change: 2 }, joined] };
   const crewCopies = crewCopyAddresses(identity, crew, work);
-  const drafts = [{ repo: joined.repo, number: joined.change }];
+  const drafts = [{ repos: [changeRepoLiteral(joined.repo, null)], number: joined.change }];
   const list = appAddresses({ ...app, mates: [{ ...mate, crewCopies, drafts }] });
   expect(appAddresses({ ...app, mates: [{ ...mate, crewCopies, drafts: [] }] })).toEqual([]);
   const copy = crewCopyAddress(identity, writer, crew, work);

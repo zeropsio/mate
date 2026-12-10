@@ -167,7 +167,7 @@ describe("mateBar", () => {
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts | piece.draft === undefined → true
   it("ZV539: A Mate's app bar counts at In progress and In review exactly the rows its popover lists there: a task HQ holds in progress with no Draft yet and a builder's own piece each stand as a row, and a Draft that carries a builder's piece stands once; breaks: the pill says In progress 2 while its popover lists no work, or one work stands twice", () => {
-    const piece = (id: string, draft?: { repo: string; number: number }) => ({
+    const piece = (id: string, draft?: { number: number }) => ({
       task: { id, state: "review" as const, title: id },
       builder: { handle: "pax", displayName: "Pax", tint: "coral" as const, currentThreadId: null },
       ...(draft === undefined ? {} : { draft }),
@@ -182,7 +182,7 @@ describe("mateBar", () => {
             ask: { kind: "accept", since: "2026-12-08T10:00:00Z" },
           }),
         ],
-        builderWork: [piece("sort"), piece("pot", { repo: "shop", number: 15 })],
+        builderWork: [piece("sort"), piece("pot", { number: 15 })],
       }),
     );
     expect(bar.inProgress?.map(({ title }) => title)).toEqual(["wrap", "sort", "pot size"]);

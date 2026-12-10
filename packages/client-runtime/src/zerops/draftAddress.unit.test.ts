@@ -37,7 +37,7 @@ const address: AppAddress = {
 const version = (number: number, acceptedAt: string) => ({
   number,
   acceptedAt,
-  head: "31fa5e93a809158eb315a08cd3820aa1b98c699b",
+  heads: { web: "31fa5e93a809158eb315a08cd3820aa1b98c699b" },
   title: "A contact page",
 });
 const accepted = {

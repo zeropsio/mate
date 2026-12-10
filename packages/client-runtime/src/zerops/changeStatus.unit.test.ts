@@ -19,9 +19,10 @@ const reader = {
   clock: (at: string) => at.slice(11, 16),
 };
 
-const { repo, head, number, steps } = acceptingPreviewBuild;
-const revision = { head, text: "draft-text", state: "ready" } as const;
-const draft = { repo, number, title: "About us", state: "open", revision } as const;
+const { repos, number, steps } = acceptingPreviewBuild;
+const [{ repo, head }] = repos;
+const revision = { heads: { [repo]: head }, text: "draft-text", state: "ready" } as const;
+const draft = { number, title: "About us", state: "open", revision } as const;
 const building = {
   ...draft,
   ...standingLiterals.acceptingBuilding,
@@ -38,7 +39,11 @@ it("ZV476: An accepting Draft's Preview status carries the reported step, its ph
       step: { part: steps[0].part, phase: steps[0].phase },
       progress: { number: 1, total: 3 },
     },
-    stop: { buildId: acceptingPreviewBuild.id, expectedHead: head, expectedText: revision.text },
+    stop: {
+      buildId: acceptingPreviewBuild.id,
+      expectedHeads: { [repo]: head },
+      expectedText: revision.text,
+    },
     press: "Stop",
   });
   const readerStatus = changeWorkStatus({ ...building, may: [] }, reader);
@@ -226,7 +231,7 @@ it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and st
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | stageScope, → "all",
 it("ZV482: A merged change reads the build and failure of its matching Stage deploy", () => {
   const mergedSha = "b".repeat(40);
-  const merged = { ...building, state: "merged", mergedSha } as const;
+  const merged = { ...building, state: "merged", repos: [{ repo, mergedSha }] } as const;
   const job = {
     id: "deploy",
     kind: "deploy",
@@ -326,7 +331,7 @@ it("ZV601: A merged change names Stage only for a matching deploy to a Stage tha
     id: HqEnvironmentId.make("stage"),
     tier: "stage",
     sources: ["main"],
-    jobs: [{ ...stageNoticeEvidence.jobs.live, sha: mergedChange.mergedSha, ref: null }],
+    jobs: [{ ...stageNoticeEvidence.jobs.live, sha: mergedChange.repos[0]!.mergedSha, ref: null }],
   } as const;
   const draftStage = { ...stage, sources: ["mate-project"] };
   for (const environments of [[], [draftStage]]) {

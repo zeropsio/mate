@@ -40,7 +40,7 @@ it("MN81: A repository's page is loading until HQ has answered, says the reposit
 it("MN89: A repository's Changes tab says its changes are not read until the overview has read them, lists only the open ones, keeps the last read ones marked as such when their read failed, and says none is open only when the read is complete; breaks: a repository whose changes were never read says no change is open", () => {
   const one: GitOverviewChange = {
     pull: {
-      repository: "code",
+      repos: [{ repo: "code" }],
       number: 1,
       title: "One",
       kind: "code",
@@ -49,7 +49,6 @@ it("MN89: A repository's Changes tab says its changes are not read until the ove
       merged: false,
       mergedAt: undefined,
       state: "open",
-      headSha: undefined,
       baseBranch: "main",
       line: "",
       updatedAt: "2026-11-20T00:00:00Z",

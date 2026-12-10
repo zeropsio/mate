@@ -558,7 +558,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsWorkingCopy.ts | repoOfOrigin(origin.stdout) === base.repo; → origin.stdout !== "";
+// witness: apps/server/src/zerops/ZeropsWorkingCopy.ts | originRepo !== undefined && base.repos.includes(originRepo); → originRepo !== undefined;
 it.effect(
   "AM13: A follow-up starts on its own change's branch only in the repository that holds that change, and on main in every other",
   () =>
@@ -572,7 +572,7 @@ it.effect(
       const { workingCopy, ran } = yield* rig([appdev, apidev]);
       yield* workingCopy.hold("task-1", {
         kind: "change",
-        repo: "appdev",
+        repos: ["appdev"],
         branch: "mate/P_ROBOT/3",
       });
       assert.deepStrictEqual(changing(ran).toSorted(), [
@@ -614,7 +614,7 @@ it.effect(
         [copy("appdev", { head: "main1" }), { kind: "main" }, "main"],
         [
           copy("appdev", { origin: { main: "main1", "mate/P_ROBOT/3": "change3" } }),
-          { kind: "change", repo: "appdev", branch: "mate/P_ROBOT/3" },
+          { kind: "change", repos: ["appdev"], branch: "mate/P_ROBOT/3" },
           "mate/P_ROBOT/3",
         ],
       ] as const) {

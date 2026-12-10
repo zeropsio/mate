@@ -1,4 +1,4 @@
-import { isActiveChange, type HqChange } from "@t3tools/shared/hqChanges";
+import { isActiveChange, type ChangeHeads, type HqChange } from "@t3tools/shared/hqChanges";
 import { changeWorkTitle } from "./work/workTitle.ts";
 import { standingFacts } from "./standingTable.ts";
 
@@ -29,10 +29,13 @@ export function changeReviewLook(
   const version = draft ? undefined : change.acceptedVersion;
   return {
     row: standingFacts(change, mayAskMate),
-    open: isActiveChange(change.state) && change.pullRequest?.state !== "merged",
+    // GitHub merged each pull request and HQ has not landed them yet.
+    open:
+      isActiveChange(change.state) &&
+      !change.repos.every(({ pullRequest }) => pullRequest?.state === "merged"),
     title: changeWorkTitle(change),
     body: version?.body ?? change.body,
-    head: version?.head ?? change.head,
+    heads: version === undefined ? workingHeads(change) : versionHeads(version),
     draft,
     version,
     versions: change.versions ?? [],
@@ -41,3 +44,13 @@ export function changeReviewLook(
 }
 
 export type ChangeReviewLook = ReturnType<typeof changeReviewLook>;
+
+/** The change's head in each repository whose branch holds one, as a revision's `heads` names them. */
+export const workingHeads = (change: Pick<HqChange, "repos">): ChangeHeads =>
+  Object.fromEntries(
+    change.repos.flatMap(({ repo, head }) => (head === null ? [] : [[repo, head] as const])),
+  );
+
+/** The heads an Accepted version froze, by repository. */
+export const versionHeads = (version: NonNullable<HqChange["acceptedVersion"]>): ChangeHeads =>
+  Object.fromEntries(version.repos.map(({ repo, head }) => [repo, head] as const));

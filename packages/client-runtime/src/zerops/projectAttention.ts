@@ -51,7 +51,7 @@ export interface ProjectAttentionItem {
    */
   readonly target:
     | { readonly kind: "mate"; readonly projectId: string }
-    | { readonly kind: "change"; readonly repository: string; readonly number: number }
+    | { readonly kind: "change"; readonly number: number }
     | { readonly kind: "stop"; readonly projectId: string }
     | undefined;
 }
@@ -128,7 +128,7 @@ export function projectAttention(
       kind: "change-blocked",
       text: `#${String(pull.number)} ${row.words}`,
       verb,
-      target: { kind: "change", repository: pull.repository, number: pull.number },
+      target: { kind: "change", number: pull.number },
     });
   }
 

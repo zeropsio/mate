@@ -22,12 +22,11 @@ it("SH43: An HQ release offer includes its change count even while the summary i
 // witness: packages/shared/src/hqChanges.ts | Schema.Struct({ kind: Schema.Literal("rebuilding"), repo: Schema.optionalKey(RepoName) }), → Schema.Struct({ kind: Schema.Literal("rebuilding"), repo: Schema.optionalKey(RepoName), reason: Schema.String }),
 it("SH34: HQ can name an accepted change's running Rebuild without clearing its offered Stop", () => {
   const building = {
-    repo: "web",
+    repos: [{ repo: "web", hasHead: true }],
     number: 7,
     title: "Colours",
     mateProjectId: "mate",
     state: "open",
-    hasHead: true,
     updatedAt: "2026-11-28T10:00:00Z",
     standing: { draft: null, change: { kind: "rebuilding" } },
     may: ["review", "stop", "drop"],
@@ -92,12 +91,11 @@ it("SH26: Change navigation keeps HQ's declared base, holdings, carrier and omis
     without: [11],
   };
   const change = {
-    repo: "code",
+    repos: [{ repo: "code", hasHead: true }],
     number: 15,
     mateProjectId: "mate",
     title: "Footer",
     state: "open",
-    hasHead: true,
     updatedAt: "2026-11-28T10:00:00Z",
     standing: { draft: null, change: null },
     may: [],

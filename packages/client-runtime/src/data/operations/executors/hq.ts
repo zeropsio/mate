@@ -276,7 +276,7 @@ function changePress(
       return result(() =>
         api.acceptRevision(link, {
           requestId,
-          expectedHead: intent.expectedHead,
+          expectedHeads: intent.expectedHeads,
           expectedText: intent.expectedText,
           wish: intent.wish,
         }),
@@ -296,7 +296,7 @@ function changePress(
             : {
                 requestId,
                 buildId: intent.buildId,
-                expectedHead: intent.expectedHead,
+                expectedHeads: intent.expectedHeads,
                 expectedText: intent.expectedText,
               },
         ),
@@ -342,10 +342,9 @@ function changePress(
       const pin =
         "expectedVersion" in intent
           ? { expectedVersion: intent.expectedVersion }
-          : {
-              expectedHead: intent.expectedHead,
-              ...(intent.expectedText === undefined ? {} : { expectedText: intent.expectedText }),
-            };
+          : "expectedHeads" in intent
+            ? { expectedHeads: intent.expectedHeads, expectedText: intent.expectedText }
+            : { expectedHead: intent.expectedHead };
       return result(() =>
         api.closeReviewedChange(link, {
           requestId,

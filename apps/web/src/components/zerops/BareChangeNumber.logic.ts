@@ -8,7 +8,7 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { changeReviewTarget, type ChangeVerb } from "../../zerops/flowVerbs";
 import type { ReviewTarget } from "../../zerops/review";
 
-type NumberedChange = Pick<HqNavigationChange, "repo" | "number" | "standing" | "may" | "asks">;
+type NumberedChange = Pick<HqNavigationChange, "number" | "standing" | "may" | "asks">;
 type ChangeTarget = Extract<ReviewTarget, { kind: "change" }>;
 type ChangeNumbers = ChangesByNumber<NumberedChange>;
 

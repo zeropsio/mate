@@ -41,11 +41,13 @@ it("MN215: An open Draft gives the HQ reader their turn and shows its ready word
   expect(mateDot(line, false)).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | return changes?.filter(({ repo }) => repo !== RECIPE_REPO); → return changes;
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | return changes?.filter((change) => !change.repos.some(({ repo }) => repo === RECIPE_REPO)); → return changes;
 it("MN230: The application menu takes its Mate standings from code changes", () => {
   const [, draft] = menuStandingLiterals.application;
   const change = navigationOfOverviewLiteral(draft);
-  const recipeStandings = applicationChangeStandings([{ ...change, repo: RECIPE_REPO }]);
+  const recipeStandings = applicationChangeStandings([
+    { ...change, repos: [{ repo: RECIPE_REPO, hasHead: true }] },
+  ]);
   expect(recipeStandings).toEqual([]);
 
   const codeStandings = applicationChangeStandings([change]);

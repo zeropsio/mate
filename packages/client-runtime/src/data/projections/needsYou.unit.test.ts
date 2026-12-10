@@ -99,7 +99,7 @@ const person = {
 it("PJ204: Needs you follows navigation Work asks even when another Work has review standing and a null ask", () => {
   const { store, read } = account();
   const pulled = {
-    repo: "api",
+    repos: [{ repo: "api", hasHead: true }],
     number: 2,
     title: "Previous draft",
     mateProjectId: projectId,
@@ -108,7 +108,6 @@ it("PJ204: Needs you follows navigation Work asks even when another Work has rev
     asks: true,
     may: ["review", "accept"],
     next: { move: "accept", who: [viewer] },
-    hasHead: true,
     updatedAt: at,
   } as const;
   const current = {
@@ -458,7 +457,7 @@ it("PJ233: Needs you lists a waiting change that is not its Mate's current Work 
     asks: { "c:1": ask },
     changes: [
       {
-        repo: "api",
+        repos: [{ repo: "api", hasHead: true }],
         number: 1,
         title: "Faster checkout",
         mateProjectId: projectId,
@@ -466,7 +465,6 @@ it("PJ233: Needs you lists a waiting change that is not its Mate's current Work 
         standing: { draft: { kind: "ready" }, change: null },
         asks: true,
         may: ["review", "accept"],
-        hasHead: true,
         updatedAt: at,
       },
     ],
@@ -537,7 +535,7 @@ it("PJ307: Needs you leaves out a Draft while its Mate's turn is at work on it a
   const ask = { kind: "accept", since: at } as const;
   const draft = (number: number) => ({
     ...navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.ready),
-    repo: "api",
+    repos: [{ repo: "api", hasHead: true }],
     mateProjectId: projectId,
     updatedAt: at,
   });
@@ -626,9 +624,13 @@ it("PJ308: A change brought over before the Preview existed, which HQ's Work lis
   );
   const brought = {
     ...literal,
-    repo: "shop",
+    repos: [{ repo: "shop", hasHead: true }],
     mateProjectId: projectId,
-    previewBuild: { ...cutoverPreviewBuild, repo: "shop", number: 44 },
+    previewBuild: {
+      ...cutoverPreviewBuild,
+      repos: [{ repo: "shop", head: cutoverPreviewBuild.repos[0].head }],
+      number: 44,
+    },
     // HQ's Work lists its Preview failed: it never ran there.
     work: {
       key: "c:44",
@@ -736,7 +738,7 @@ it("PJ376: A Mate's changes that wait on the reader's review are read from its N
     asks: { "c:3": { kind: "accept", since: at } },
     changes: [
       {
-        repo: "api",
+        repos: [{ repo: "api", hasHead: true }],
         number: 3,
         title: "Checkout",
         mateProjectId: projectId,
@@ -745,7 +747,6 @@ it("PJ376: A Mate's changes that wait on the reader's review are read from its N
         asks: true,
         may: ["review", "accept"],
         next: { move: "accept", who: [viewer] },
-        hasHead: true,
         updatedAt: at,
       },
     ],

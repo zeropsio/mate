@@ -71,9 +71,11 @@ export function makeHqWire(
       : {
           metadata: (request: import("../families/hqChangeRead.ts").ChangeReadRequest) => {
             const version = request.snapshot?.version;
+            const repo = request.snapshot?.repo;
             return Effect.tryPromise({
               try: (signal) =>
                 api.changeMetadata!(request.link, signal, {
+                  ...(repo === undefined ? {} : { repo }),
                   ...(version === undefined ? {} : { version }),
                   ...(request.versionsAfter === undefined
                     ? {}

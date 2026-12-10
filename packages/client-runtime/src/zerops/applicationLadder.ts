@@ -1,4 +1,4 @@
-import type { HqChange, HqChangePress } from "@t3tools/shared/hqChanges";
+import type { HqChangePress, HqMergeRoute } from "@t3tools/shared/hqChanges";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { HqDraftModeValue } from "@t3tools/shared/hqModes";
 import type { GroupEnvironment } from "./groupEnvironments.ts";
@@ -56,8 +56,8 @@ export interface PressContext {
   readonly mainStages?: ReadonlyArray<unknown> | undefined;
   readonly mateName?: string | undefined;
   readonly mergerName?: string | undefined;
-  readonly repo?: string | undefined;
-  readonly mergeRoute?: HqChange["mergeRoute"];
+  /** Whether one of the change's repositories merges on GitHub (`changeUsesGithub`). */
+  readonly github?: boolean | undefined;
   readonly tag?: string | undefined;
   readonly creates?: ReadonlyArray<string> | undefined;
   readonly services?: ReadonlyArray<string> | undefined;
@@ -85,9 +85,11 @@ const askToMergeLabel = <Name extends string>(name: Name) => `Ask ${name} to mer
 export const ASK_TO_MERGE = askToMergeLabel("a merger");
 const andList = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
-/** Whether a change merges through a GitHub pull request: HQ's merge route says, nothing else. */
-export function changeUsesGithub({ mergeRoute }: Pick<PressContext, "mergeRoute">): boolean {
-  return mergeRoute?.via === "github";
+/** Whether a change merges through a GitHub pull request in one of its repositories: HQ's merge routes say, nothing else. */
+export function changeUsesGithub(change: {
+  readonly repos?: ReadonlyArray<{ readonly mergeRoute?: HqMergeRoute | undefined }> | undefined;
+}): boolean {
+  return (change.repos ?? []).some(({ mergeRoute }) => mergeRoute?.via === "github");
 }
 
 /** What a press starts. Its availability still comes from HQ's standing. */
@@ -99,7 +101,7 @@ export function changePressWords(
     mainStages = [],
     mateName = "Mate",
     mergerName,
-    mergeRoute,
+    github = false,
     tag,
     creates = [],
     services,
@@ -112,7 +114,6 @@ export function changePressWords(
     case "review":
       return { label: "Review" };
     case "accept": {
-      const github = changeUsesGithub({ mergeRoute });
       return {
         label: "Accept",
         sentence: `Checks this version. If it passes, it becomes a change${github ? " and a PR on GitHub" : ""}.`,

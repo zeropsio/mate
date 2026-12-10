@@ -930,7 +930,10 @@ function AskChangeMate({
             ...changeAskProblem(ask, item),
             about: { kind: "change", number: pull.number },
           },
-          { branch: pull.branch, repositoryUrl: pull.repositoryUrl },
+          {
+            branch: pull.branch,
+            repositoryUrls: pull.repos.flatMap(({ url }) => (url === undefined ? [] : [url])),
+          },
         )
       }
       size="sm"

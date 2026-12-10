@@ -26,6 +26,7 @@ import {
   decideDraft,
   draftTitle,
   handBackRefusalWords,
+  isStartRefusal,
   mateCopyWords,
   placeRefusalWords,
   startRefusalWords,
@@ -420,9 +421,7 @@ export const startRun = (
   if (moved.kind === "held") throw wrongState("the crewmates' copies are still being made");
   if (moved.kind === "illegal") throw wrongState(`the run is ${runFrom(b.state.run)}`);
   const decided = decideDraft("start", { draft: source.draft, changes: changesRead(b) });
-  if (decided.kind === "not-open" || decided.kind === "no-link-state") {
-    throw wrongState(startRefusalWords(decided));
-  }
+  if (isStartRefusal(decided)) throw wrongState(startRefusalWords(decided));
   const lands = decided.kind === "no-draft" ? landsOf(b) : [];
   clearDraftRows(b);
   const run: RunRecord = {

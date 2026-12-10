@@ -181,7 +181,7 @@ function stageDeployTag(
       )
         merged.set(job.ref, job.change.title);
     for (const [mergedSha, title] of merged) {
-      const state = changeOnStage({ mergedSha }, [stage], "current-merge");
+      const state = changeOnStage({ repos: [{ mergedSha }] }, [stage], "current-merge");
       if (state === undefined || state.kind === "live") continue;
       const words = buildWords({ place: "stage", title, state });
       const section = stageKey(stage.name);

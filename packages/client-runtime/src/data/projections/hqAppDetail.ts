@@ -49,7 +49,7 @@ export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
    * the branch they are on where HQ admits the reader to it.
    */
   readonly openChanges:
-    | ReadonlyArray<Pick<HqChange, "repo" | "number" | "mateProjectId" | "branch">>
+    | ReadonlyArray<Pick<HqChange, "repos" | "number" | "mateProjectId" | "branch">>
     | undefined;
   /** What a release would put live now, when HQ's detail read includes its candidate. */
   readonly releaseChanges?: HqReleaseChanges | undefined;
@@ -157,8 +157,8 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
       unreadChanges: changesRecord?.kind === "changes" ? changesRecord.unread : 0,
       openChanges: changes
         ?.filter((change) => isActiveChange(change.state))
-        .map(({ repo, number, mateProjectId, branch }) => ({
-          repo,
+        .map(({ repos, number, mateProjectId, branch }) => ({
+          repos,
           number,
           mateProjectId,
           ...(branch === undefined ? {} : { branch }),

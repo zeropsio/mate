@@ -35,12 +35,11 @@ const NAV: ReadonlyArray<ScopeKey> = [
 const revision = { kind: "hq", incarnation: "i", revision: 1 } as const;
 
 const CHANGE = {
-  repo: "app",
+  repos: [{ repo: "app", hasHead: true }],
   number: 7,
   mateProjectId: "ada",
   title: "Quicker checkout",
   state: "open",
-  hasHead: true,
   updatedAt: "2026-10-06T00:00:00.000Z",
   mergeability: "clean",
   standing: { draft: null, change: null },

@@ -90,16 +90,12 @@ export function changesOfRelease(
     const carried = waiting.filter((pull) => !after(pull));
     return { carried, unlisted: [], later: waiting.length - carried.length };
   }
-  const own = (pull: FlowPullRequest) =>
-    changes.some((change) => change.repo === pull.repository && change.number === pull.number);
+  const own = (pull: FlowPullRequest) => changes.some((change) => change.number === pull.number);
   const carried = waiting.filter(own);
   return {
     carried,
     unlisted: changes
-      .filter(
-        (change) =>
-          !carried.some((pull) => pull.repository === change.repo && pull.number === change.number),
-      )
+      .filter((change) => !carried.some((pull) => pull.number === change.number))
       .map((change) => change.title),
     later: waiting.filter((pull) => !own(pull) && after(pull)).length,
   };

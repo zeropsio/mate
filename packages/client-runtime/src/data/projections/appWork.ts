@@ -89,7 +89,7 @@ export function workReleaseStanding(row: WorkStanding | undefined): ReleaseStand
 
 /** Where a merged change stands, by the Work verdict on its own record. */
 export function mergedWorkPlace(
-  change: Pick<FlowPullRequest, "repository" | "number" | "title" | "work">,
+  change: Pick<FlowPullRequest, "repos" | "number" | "title" | "work">,
 ) {
   const { work } = change;
   const release = workReleaseStanding(work);
@@ -100,7 +100,7 @@ export function mergedWorkPlace(
       : { kind: "released" as const, tag, live: true as const };
   }
   if (release === "final") return { kind: "on-main" as const };
-  const stage = stageWorkStatus({ ...change, repo: change.repository, work }, {});
+  const stage = stageWorkStatus({ ...change, work }, {});
   if (stage?.kind === "failed") return { kind: "failed-on-stage" as const };
   if (stage?.kind === "building") return { kind: "deploying-to-stage" as const };
   if (stage?.kind === "arrived") return { kind: "on-stage" as const };

@@ -64,7 +64,7 @@ it("ST88: An application's changes are read one record at a time: one this build
         navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.working),
       ),
     );
-  const older = { ...sent(2), repo: "" };
+  const older = { ...sent(2), repos: "" };
   const read = hqAppDetailFamily.hq!.decode([sent(1), older, sent(3)], "changes");
   expect(read?.kind === "changes" ? read.value.map(({ number }) => number) : read).toEqual([1, 3]);
 });
@@ -78,7 +78,7 @@ it("ST91: An application's changes record counts the changes HQ sent that this b
       ),
     );
   const read = hqAppDetailFamily.hq!.decode(
-    [sent(1), { ...sent(2), repo: "" }, { ...sent(3), repo: "" }],
+    [sent(1), { ...sent(2), repos: "" }, { ...sent(3), repos: "" }],
     "changes",
   );
   expect(read?.kind === "changes" ? read.unread : read).toBe(2);
@@ -169,7 +169,7 @@ it("ST89: An application's open changes in navigation are read one record at a t
       navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.working),
     );
   const read = hqAppFamily.hq!.decode(
-    { id: "shop", name: "Shop", changes: [sent(1), { ...sent(2), repo: "" }, sent(3)] },
+    { id: "shop", name: "Shop", changes: [sent(1), { ...sent(2), repos: "" }, sent(3)] },
     "app:shop",
   );
   expect(read?.changes?.map(({ number }) => number)).toEqual([1, 3]);

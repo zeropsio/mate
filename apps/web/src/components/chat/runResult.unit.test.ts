@@ -158,7 +158,7 @@ it("CS31: A Draft's card in the conversation offers the reader the Accepts its s
     // The sheet accepts the Draft's described revision: HQ answers it on the detail record.
     const detail = {
       ...changeDetailLiteral(record),
-      revision: { head: "b".repeat(40), text: "phone taps", state: "ready" as const },
+      revision: { heads: { web: "b".repeat(40) }, text: "phone taps", state: "ready" as const },
     };
     const sheet = changeReviewWriteOffers(detail, changeReviewLook(detail, undefined), {
       mateName: "Opal",

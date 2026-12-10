@@ -18,12 +18,12 @@ import { crewPossessive } from "./crew/phrases.ts";
  * its push — and only a person lands it; one whose Mate is gone nobody redoes.
  */
 function recipeProposalRedone(
-  pull: Pick<FlowPullRequest, "kind" | "title" | "repository" | "number" | "standing" | "mateGone">,
+  pull: Pick<FlowPullRequest, "kind" | "title" | "repos" | "number" | "standing" | "mateGone">,
 ): boolean {
   return (
     isRecipeProposal(pull) &&
     pull.mateGone !== true &&
-    changeWorkStep({ ...pull, repo: pull.repository }, unnamedStandingReader).cell === "C8"
+    changeWorkStep(pull, unnamedStandingReader).cell === "C8"
   );
 }
 

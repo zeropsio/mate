@@ -11,10 +11,9 @@ import type { EvidenceFixture, FlowEvidence } from "./mount";
 import { minutesAgo } from "./time.fixtures";
 
 const readyDraft = {
-  repo: "web",
+  repos: [{ repo: "web", hasHead: true }],
   mateProjectId: "mate",
   state: "open",
-  hasHead: true,
   standing: { draft: { kind: "ready" }, change: null },
   may: ["accept", "drop"],
   asks: true,
@@ -38,8 +37,8 @@ export const twoDraftReport = {
     created: [],
     notDone: [],
     planLeft: [],
-    changes: DRAFTS.map(({ repo, number }) => ({ repository: repo, number })),
-    cards: DRAFTS.map(({ repo, number }) => ({ repository: repo, number })),
+    changes: DRAFTS.map(({ number }) => ({ repository: "web", number })),
+    cards: DRAFTS.map(({ number }) => ({ repository: "web", number })),
     crewTask: null,
     activity: [],
     later: {
@@ -93,9 +92,8 @@ function previewBuildReport(key: string, change: HqNavigationChange) {
 const previewChange = { ...DRAFTS[0]!, title: "Colours" };
 const previewBuild = {
   id: "preview-colours",
-  repo: previewChange.repo,
   number: previewChange.number,
-  head: acceptingPreviewBuild.head,
+  repos: acceptingPreviewBuild.repos,
   at: previewChange.updatedAt,
 };
 
@@ -104,7 +102,11 @@ export const previewBuildingReport = previewBuildReport("preview-building", {
   standing: { draft: { kind: "accepting", reason: "building" }, change: null },
   may: ["stop", "drop"],
   asks: false,
-  revision: { head: previewBuild.head, text: "Colours", state: "ready" },
+  revision: {
+    heads: { web: acceptingPreviewBuild.repos[0].head },
+    text: "Colours",
+    state: "ready",
+  },
   previewBuild: { ...acceptingPreviewBuild, ...previewBuild },
 });
 
@@ -136,7 +138,7 @@ const acceptedNavigation = {
   number: automaticAccept.number,
   updatedAt: automaticAccept.updatedAt,
   standing: automaticAccept.standing,
-  acceptedVersion: automaticAccept.acceptedVersion,
+  acceptedVersion: automaticAccept.versions[0],
   may: automaticAccept.may,
 } satisfies HqNavigationChange;
 
@@ -323,7 +325,7 @@ export const standupStoppedReport: EvidenceFixture<ComponentProps<typeof TurnRep
 /** The project's setup change, open for review: the setup files `main` lacks. */
 const SETUP_CHANGE = {
   ...readyDraft,
-  repo: "group",
+  repos: [{ repo: "group", hasHead: true }],
   mateProjectId: wrenProjectId,
   number: 1,
   title: "Add the docs site's setup files",

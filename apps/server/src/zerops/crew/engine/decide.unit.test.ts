@@ -21,6 +21,8 @@ import * as ZeropsCli from "../../ZeropsCli.ts";
 import { CrewIntegration, make as makeCrewIntegration } from "../CrewIntegration.ts";
 import {
   decideDraft,
+  isStartRefusal,
+  startRefusalWords,
   type MateDraftChange,
   type PlaceDraftAnswer,
   type PoolTreeRead,
@@ -1734,11 +1736,10 @@ it("CD99: A crew on two dev services finishes when each head proves its own land
 const HEAD = "e".repeat(40);
 const OWN = "f".repeat(40);
 const DRAFT: MateDraftChange = {
-  repo: "app",
   number: 3,
+  repos: [{ repo: "app", head: HEAD }],
   title: "First page",
   state: "open",
-  head: HEAD,
   branch: "first-page",
 };
 const OPEN = { number: 3, branch: "first-page", head: HEAD, title: "First page" };
@@ -1754,6 +1755,21 @@ const poolTree = (read: Partial<PoolTreeRead> = {}): PoolTreeRead => ({
   ...read,
 });
 
+// witness: apps/server/src/zerops/crew/crewDraft.ts | if (heads.length > 1) return { kind: "several-repos" }; → if (false) return { kind: "several-repos" };
+it("CD+1: A run starts in an open Draft of its Mate only where the Draft holds code in one repository; one with code in several is refused in words that say so; breaks: a crew brings a builder's tree of one repository to another repository's head, or a person is told an open Draft is no longer open", () => {
+  const both = { ...DRAFT, repos: [{ repo: "api", head: OWN }, ...DRAFT.repos] };
+  const answer = decideDraft("start", { draft: { number: 3 }, changes: [both] });
+  expect(answer).toEqual({ kind: "several-repos" });
+  expect(isStartRefusal(answer) ? startRefusalWords(answer) : undefined).toBe(
+    "That Draft has code in several repositories. A crew works in a Draft of one.",
+  );
+  const across = { ...DRAFT, repos: [{ repo: "api", head: null }, ...DRAFT.repos] };
+  expect(decideDraft("start", { draft: { number: 3 }, changes: [across] })).toEqual({
+    kind: "start",
+    draft: OPEN,
+  });
+});
+
 // witness: apps/server/src/zerops/crew/crewDraft.ts | if (read.unsaved.length > 0 || read.dirty) { → if (read.dirty) {
 it("CD105: A run works in an open Draft of its Mate as HQ's link state has it, a builder's tree goes to it only when nothing is lost, and the finished head goes in only as a fast-forward", () => {
   const key = { number: 3 };
@@ -1766,7 +1782,7 @@ it("CD105: A run works in an open Draft of its Mate as HQ's link state has it, a
     start(key, [DRAFT]),
     start({ number: 4 }, [DRAFT]),
     start(key, [{ ...DRAFT, state: "merged" }]),
-    start(key, [{ ...DRAFT, head: null }]),
+    start(key, [{ ...DRAFT, repos: [{ repo: "app", head: null }] }]),
     start(key, null),
   ]).toEqual([
     { kind: "no-draft" },
@@ -2490,7 +2506,7 @@ it("CD124: A piece added while no run is on that depends on work landed on anoth
       _tag: "Press",
       press: { _tag: "start", ...OPTIONS, draft: { number: 3 } },
       door: { refusal: null },
-      changes: [{ ...DRAFT, head }],
+      changes: [{ ...DRAFT, repos: [{ repo: "app", head }] }],
     });
     w.settle("crew.tree.start", "backend", { kind: "already-there" });
   };

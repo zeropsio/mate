@@ -119,7 +119,7 @@ const changed: GitPageApp = {
   name: "Store",
   changes: [
     {
-      repository: "docs",
+      repos: [{ repo: "docs", headSha: "head" }],
       number: 7,
       title: "Update checkout",
       kind: "code",
@@ -128,7 +128,6 @@ const changed: GitPageApp = {
       merged: false,
       mergedAt: undefined,
       state: "open",
-      headSha: "head",
       baseBranch: "main",
       line: "#7",
       updatedAt,

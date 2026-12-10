@@ -4,6 +4,7 @@ import type {
   HqChange,
   HqChangeComment,
   HqChangePress,
+  HqChangeRepo,
   HqDraftStanding,
   HqRun,
   RepoListEntry,
@@ -38,9 +39,8 @@ const needsMateUpdate = { kind: "ready", note: "needs a Mate update" } as const;
 
 export const cutoverPreviewBuild = {
   id: "preview-1",
-  repo: "web",
   number: 1,
-  head: "a".repeat(40),
+  repos: [{ repo: "web", head: "a".repeat(40) }],
   origin: "rebuild",
   version: 1,
   state: "unavailable",
@@ -48,20 +48,24 @@ export const cutoverPreviewBuild = {
   at: "2026-01-15T08:15:00.000Z",
 } as const satisfies NonNullable<HqNavigationChange["previewBuild"]>;
 
+const noticeVersionRepo = {
+  repo: "web",
+  head: "b".repeat(40),
+  main: "a".repeat(40),
+  builtTree: "c".repeat(40),
+  headRef: "refs/changes/1/versions/1/head",
+  builtRef: "refs/changes/1/versions/1/built",
+};
 const noticeVersion = {
   number: 1,
   title: "Colours",
   acceptedAt: "2026-01-15T08:10:00.000Z",
-  head: "b".repeat(40),
+  repos: [noticeVersionRepo],
   body: "",
   text: "v1-text",
-  main: "a".repeat(40),
-  builtTree: "c".repeat(40),
   buildId: "build-1",
   latestBuildId: "build-1",
   snapshot: { services: [], vaultDigest: "vault" },
-  headRef: "refs/changes/1/versions/1/head",
-  builtRef: "refs/changes/1/versions/1/built",
 } satisfies NonNullable<HqChange["acceptedVersion"]>;
 
 const noticeVersionByRule = { ...noticeVersion, byRule: true } as const;
@@ -264,12 +268,11 @@ export function navigationStandingLiteral(
       : "review";
   const lifecycle = answer.standing?.change?.kind;
   return {
-    repo: "web",
     number,
+    repos: [{ repo: "web", hasHead: true }],
     title,
     mateProjectId: "mate",
     state: "open",
-    hasHead: true,
     updatedAt: since,
     work: {
       key: `c:${number}`,
@@ -294,7 +297,7 @@ const cutoverChange = {
   acceptedVersion: {
     number: 1,
     title: "Colours",
-    head: cutoverPreviewBuild.head,
+    heads: { web: cutoverPreviewBuild.repos[0].head },
     acceptedAt: cutoverPreviewBuild.at,
   },
   previewBuild: cutoverPreviewBuild,
@@ -415,7 +418,7 @@ const sitesChange = {
   updatedAt: sitesAcceptedAt,
   acceptedVersion: {
     number: sitesVersion.version,
-    head: "a".repeat(40),
+    heads: { web: "a".repeat(40) },
     title: "Colours",
     acceptedAt: sitesAcceptedAt,
   },
@@ -423,9 +426,8 @@ const sitesChange = {
 
 const sitesBuild = {
   id: "preview-colours",
-  repo: sitesChange.repo,
   number: sitesChange.number,
-  head: sitesChange.acceptedVersion.head,
+  repos: [{ repo: "web", head: sitesChange.acceptedVersion.heads.web }],
   origin: "accept",
   state: "building",
   at: sitesFailedAt,
@@ -505,7 +507,7 @@ const sitesNextChange = {
   title: "Layout",
   acceptedVersion: {
     number: sitesNextVersion.version,
-    head: "b".repeat(40),
+    heads: { web: "b".repeat(40) },
     title: "Layout",
     acceptedAt: sitesRebuiltAt,
   },
@@ -515,7 +517,7 @@ const sitesNextChange = {
 export const stoppedAcceptBuild = {
   ...sitesBuild,
   id: "accept-colours",
-  main: "b".repeat(40),
+  repos: [{ repo: "web", head: sitesChange.acceptedVersion.heads.web, main: "b".repeat(40) }],
   state: "stopped",
   steps: [{ part: "appstage", phase: "build", state: "started" }],
 } as const satisfies NonNullable<HqChange["previewBuild"]>;
@@ -523,12 +525,12 @@ export const stoppedAcceptBuild = {
 /** Colours' preview of the part it touches, as its Mate's runs report names it. */
 const sitesPreviewRun = {
   slot: "preview",
-  repo: sitesChange.repo,
+  repo: "web",
   part: "webstage",
   host: "webc7",
   change: sitesChange.number,
   role: "changed",
-  commit: sitesChange.acceptedVersion.head,
+  commit: sitesChange.acceptedVersion.heads.web,
   address: "https://webc7-1df2-3000.prg1.zerops.app",
   state: "running",
 } as const satisfies HqRun;
@@ -604,21 +606,16 @@ const sitesRepo = {
 const sitesDraftChange = {
   appId: "sprig",
   mateProjectId: sitesChange.mateProjectId,
-  repo: sitesRepo.name,
   number: 8,
+  repos: [changeRepoLiteral(sitesRepo.name, null)],
   branch: "feature/extra-page",
   title: "An extra page",
   body: "",
   state: "open",
-  head: null,
-  mergedSha: null,
-  landedHead: null,
   openedAt: sitesAcceptedAt,
   mergedAt: null,
   closedAt: null,
   updatedAt: sitesAcceptedAt,
-  mergeability: "unknown",
-  behind: false,
   comments: 0,
   ...standingLiterals.working,
 } satisfies HqChange;
@@ -658,22 +655,41 @@ export function changeDetailLiteral(
   change: HqNavigationChange & Pick<HqChange, "work" | "authorUserId">,
   appId = "app",
 ): HqChange {
-  const { acceptedVersion: _summary, hasHead, ...fields } = change;
+  const { acceptedVersion: _summary, repos, ...fields } = change;
   return {
     ...fields,
     appId,
     body: "",
-    head: hasHead ? "a".repeat(40) : null,
-    mergedSha: null,
-    landedHead: null,
+    repos: repos.map(({ repo, hasHead, ...rest }) => ({
+      ...changeRepoLiteral(repo, hasHead ? "a".repeat(40) : null),
+      ...rest,
+    })),
     openedAt: change.updatedAt,
     mergedAt: null,
     closedAt: null,
-    mergeability: change.mergeability ?? "unknown",
-    behind: false,
     comments: 0,
   };
 }
+
+/** One repository of a change HQ details, open and not yet judged against its `main`. */
+export function changeRepoLiteral(repo: string, head: string | null): HqChangeRepo {
+  return { repo, head, mergedSha: null, landedHead: null, mergeability: "unknown", behind: false };
+}
+
+/** A navigation row's summary of a detail's Accepted version: its heads by repository. */
+export const versionSummaryLiteral = ({
+  repos,
+  number,
+  title,
+  acceptedAt,
+  byRule,
+}: NonNullable<HqChange["acceptedVersion"]>) => ({
+  number,
+  title,
+  acceptedAt,
+  heads: Object.fromEntries(repos.map(({ repo, head }) => [repo, head])),
+  ...(byRule === undefined ? {} : { byRule }),
+});
 
 /** Change answers only, as they would arrive on the chat's navigation scope. */
 export const navigationStandingLiterals = Object.entries(standingLiterals).flatMap(
@@ -708,43 +724,49 @@ export const theoStandingLiterals = {
 
 /** Colours' latest Accepted version, as HQ's change detail holds it. */
 export const sitesAcceptedVersion = {
-  ...sitesChange.acceptedVersion,
+  number: sitesChange.acceptedVersion.number,
+  title: sitesChange.acceptedVersion.title,
   acceptedAt: "2026-11-21T12:15:00Z",
-  main: "c".repeat(40),
-  builtTree: "d".repeat(40),
+  repos: [
+    {
+      repo: "web",
+      head: sitesChange.acceptedVersion.heads.web,
+      main: "c".repeat(40),
+      builtTree: "d".repeat(40),
+      headRef: `refs/changes/${sitesChange.number}/versions/3/head`,
+      builtRef: `refs/changes/${sitesChange.number}/versions/3/built`,
+    },
+  ],
   text: "description-3",
   body: "",
   buildId: "preview-colours",
   latestBuildId: "preview-colours",
-  headRef: `refs/changes/${sitesChange.number}/versions/3/head`,
-  builtRef: `refs/changes/${sitesChange.number}/versions/3/built`,
   snapshot: {
     services: [{ name: "db", type: "postgresql", version: "16" }],
     vaultDigest: "accepted-vault-digest",
   },
 } satisfies NonNullable<HqChange["acceptedVersion"]>;
+const noticeRepo: HqChangeRepo = {
+  ...changeRepoLiteral("web", noticeVersionRepo.head),
+  mergeability: "clean",
+};
 const noticeAccepted = {
   ...standingLiterals.mergeableAuthor,
   appId: "app",
-  repo: "web",
   number: 1,
+  repos: [noticeRepo],
   mateProjectId: "mate",
   authorUserId: "dana",
   title: noticeVersion.title,
   body: "",
-  head: noticeVersion.head,
   state: "open",
-  mergedSha: null,
-  landedHead: null,
   openedAt: "2026-01-15T08:00:00.000Z",
   updatedAt: noticeVersion.acceptedAt,
   mergedAt: null,
   closedAt: null,
-  mergeability: "clean",
-  behind: false,
   comments: 0,
   acceptedVersion: noticeVersion,
-  versions: [noticeVersion],
+  versions: [versionSummaryLiteral(noticeVersion)],
 } satisfies HqChange;
 
 const pendingComment = {
@@ -782,16 +804,32 @@ export const discussionLiterals = {
 } as const;
 
 const noticeMergedAt = "2026-01-15T08:20:00.000Z";
+const noticeMergedRepo: HqChangeRepo = {
+  ...noticeRepo,
+  mergedSha: "e".repeat(40),
+  landedHead: noticeVersionRepo.head,
+};
+const noticeMergeRepo = {
+  repo: "web",
+  via: "hq",
+  state: "merged",
+  mergedSha: "e".repeat(40),
+} as const;
 const noticeMerged = {
   ...noticeAccepted,
   ...standingLiterals.mergedInMate,
   state: "merged",
-  mergedSha: "e".repeat(40),
-  landedHead: noticeVersion.head,
+  repos: [noticeMergedRepo],
   closedAt: noticeMergedAt,
   mergedAt: noticeMergedAt,
   updatedAt: noticeMergedAt,
-  merge: { id: "merge-1", by: "ada", version: 1, via: "hq", state: "merged" },
+  merge: {
+    id: "merge-1",
+    by: "ada",
+    version: 1,
+    state: "merged",
+    repos: [noticeMergeRepo],
+  },
 } satisfies HqChange;
 
 const noticeAsked = {
@@ -800,33 +838,37 @@ const noticeAsked = {
   asked: { userId: "ada", at: "2026-01-15T08:14:00.000Z" },
 } satisfies HqChange;
 
+const noticePullRequest = {
+  number: 358,
+  state: "open",
+  url: "https://github.com/example/web/pull/358",
+} as const;
 const noticePull = {
   ...noticeAccepted,
-  pullRequest: {
-    number: 358,
-    state: "open",
-    url: "https://github.com/example/web/pull/358",
-  },
-  mergeRoute: { via: "github" },
+  repos: [{ ...noticeRepo, pullRequest: noticePullRequest, mergeRoute: { via: "github" } }],
 } satisfies HqChange;
 
+const noticeVersionTwoRepo = {
+  ...noticeVersionRepo,
+  head: "d".repeat(40),
+  headRef: "refs/changes/1/versions/2/head",
+  builtRef: "refs/changes/1/versions/2/built",
+};
 const noticeVersionTwo = {
   ...noticeVersion,
   number: 2,
   acceptedAt: "2026-01-15T08:16:00.000Z",
-  head: "d".repeat(40),
+  repos: [noticeVersionTwoRepo],
   text: "v2-text",
   buildId: "build-2",
   latestBuildId: "build-2",
-  headRef: "refs/changes/1/versions/2/head",
-  builtRef: "refs/changes/1/versions/2/built",
 } satisfies NonNullable<HqChange["acceptedVersion"]>;
 
 const noticeLaterVersion = {
   ...noticeAccepted,
-  head: noticeVersionTwo.head,
+  repos: [{ ...noticeRepo, head: noticeVersionTwoRepo.head }],
   acceptedVersion: noticeVersionTwo,
-  versions: [noticeVersionTwo, noticeVersion],
+  versions: [versionSummaryLiteral(noticeVersionTwo), versionSummaryLiteral(noticeVersion)],
   updatedAt: noticeVersionTwo.acceptedAt,
 } satisfies HqChange;
 
@@ -835,7 +877,7 @@ export const changeNoticeLiterals = {
   acceptedByRule: {
     ...noticeAccepted,
     ...standingLiterals.mergeableWithRule,
-    versions: [noticeVersionByRule],
+    versions: [versionSummaryLiteral(noticeVersionByRule)],
   },
   laterVersion: noticeLaterVersion,
   merged: noticeMerged,
@@ -843,12 +885,12 @@ export const changeNoticeLiterals = {
     ...noticeMerged,
     ...standingLiterals.mergedByRule,
     acceptedVersion: noticeVersionByRule,
-    versions: [noticeVersionByRule],
+    versions: [versionSummaryLiteral(noticeVersionByRule)],
   },
   mergedOnGitHub: {
     ...noticeMerged,
     ...standingLiterals.mergedOnGitHub,
-    landedOutside: true,
+    repos: [{ ...noticeMergedRepo, landedOutside: true }],
   },
   closedOnGitHub: {
     ...noticeAccepted,
@@ -869,8 +911,8 @@ export const noticeStackLiterals = {
     },
     {
       ...noticeMerged,
-      merge: { ...noticeMerged.merge, via: "github" },
-      pullRequest: { ...noticePull.pullRequest, state: "merged" },
+      merge: { ...noticeMerged.merge, repos: [{ ...noticeMergeRepo, via: "github" }] },
+      repos: [{ ...noticeMergedRepo, pullRequest: { ...noticePullRequest, state: "merged" } }],
     },
   ] as const satisfies ReadonlyArray<HqChange>,
   people: { ada: { name: "Ada King", called: "Ada K.", clientUserId: "ada-member" } },
@@ -880,10 +922,10 @@ export const noticeStackLiterals = {
       kind: "notice",
       about: {
         appId: noticeAccepted.appId,
-        repo: noticeAccepted.repo,
+        repo: noticeRepo.repo,
         number: noticeAccepted.number,
         branch: "colours",
-        head: noticeAccepted.head,
+        head: noticeVersionRepo.head,
         failed: ["preview-build"],
         buildId: "build-2",
       },
@@ -952,24 +994,20 @@ function overviewChange(
   title: string,
   answer: Pick<HqChange, "standing" | "may" | "asks" | "next">,
   fields: Partial<HqChange> = {},
+  repo: Partial<HqChangeRepo> = {},
 ): HqChange {
   return {
     appId: "postcards",
-    repo: "web",
     number,
+    repos: [{ ...changeRepoLiteral("web", overviewHead), mergeability: "clean", ...repo }],
     title,
     mateProjectId: "wren",
     body: "",
     state: "open",
-    head: overviewHead,
-    mergedSha: null,
-    landedHead: null,
     openedAt: overviewAt,
     mergedAt: null,
     closedAt: null,
     updatedAt: overviewAt,
-    mergeability: "clean",
-    behind: false,
     comments: 0,
     authorUserId: "dana",
     ...answer,
@@ -980,32 +1018,45 @@ function overviewChange(
 function overviewVersion(title: string): NonNullable<HqChange["acceptedVersion"]> {
   return {
     number: 1,
-    head: overviewHead,
+    repos: [
+      {
+        repo: "web",
+        head: overviewHead,
+        main: overviewHead,
+        builtTree: overviewHead,
+        headRef: "accepted-head",
+        builtRef: "accepted-tree",
+      },
+    ],
     title,
     acceptedAt: overviewAt,
     text: "",
-    main: overviewHead,
-    builtTree: overviewHead,
     body: "",
     buildId: "preview-build",
     latestBuildId: "preview-build",
     snapshot: { services: [], vaultDigest: "" },
-    headRef: "accepted-head",
-    builtRef: "accepted-tree",
   };
 }
 
-const colours = overviewChange(25, "Colours", standingLiterals.mergeableAuthor, {
-  acceptedVersion: overviewVersion("Colours"),
-  pullRequest: { number: 25, url: "https://github.example/postcards/web/pull/25", state: "open" },
-});
-const layout = overviewChange(24, "Layout", standingLiterals.conflictReader, {
-  mateProjectId: "lark",
-  acceptedVersion: overviewVersion("Layout"),
-  authorUserId: "sam",
-  mergeability: "conflict",
-  pullRequest: { number: 24, url: "https://github.example/postcards/web/pull/24", state: "open" },
-});
+const colours = overviewChange(
+  25,
+  "Colours",
+  standingLiterals.mergeableAuthor,
+  { acceptedVersion: overviewVersion("Colours") },
+  {
+    pullRequest: { number: 25, url: "https://github.example/postcards/web/pull/25", state: "open" },
+  },
+);
+const layout = overviewChange(
+  24,
+  "Layout",
+  standingLiterals.conflictReader,
+  { mateProjectId: "lark", acceptedVersion: overviewVersion("Layout"), authorUserId: "sam" },
+  {
+    mergeability: "conflict",
+    pullRequest: { number: 24, url: "https://github.example/postcards/web/pull/24", state: "open" },
+  },
+);
 const footer = overviewChange(26, "Footer", standingLiterals.ready);
 const draftWhileWorking = overviewChange(27, "Links", standingLiterals.working);
 const spacing = overviewChange(23, "Spacing", standingLiterals.mergeableReader, {
@@ -1017,7 +1068,8 @@ const merged = Array.from({ length: 18 }, (_, index) => {
     index + 1,
     ["Colours", "Layout", "Footer"][index % 3] ?? "Colours",
     index === 17 ? standingLiterals.mergedOnGitHub : standingLiterals.mergedInMate,
-    { state: "merged", updatedAt: at, mergedAt: at, mergedSha: overviewHead },
+    { state: "merged", updatedAt: at, mergedAt: at },
+    { mergedSha: overviewHead },
   );
 });
 const settled = [
@@ -1133,12 +1185,18 @@ export const overviewStandingLiterals = {
     {
       ...colours,
       ...standingLiterals.githubWaitChecks,
-      pullRequest: {
-        number: 1,
-        url: "https://github.example/postcards/web/pull/1",
-        state: "open",
-        checks: "failing",
-      },
+      repos: [
+        {
+          ...changeRepoLiteral("web", overviewHead),
+          mergeability: "clean",
+          pullRequest: {
+            number: 1,
+            url: "https://github.example/postcards/web/pull/1",
+            state: "open",
+            checks: "failing",
+          },
+        },
+      ],
     },
     { ...layout, ...standingLiterals.rebuildFailedReader },
   ],
@@ -1147,12 +1205,11 @@ export const overviewStandingLiterals = {
 /** The same standing in navigation and in an application's detail. */
 export function navigationOfOverviewLiteral(change: HqChange): HqNavigationChange {
   const {
-    repo,
+    repos,
     number,
     title,
     mateProjectId,
     state,
-    head,
     updatedAt,
     standing,
     may,
@@ -1161,15 +1218,17 @@ export function navigationOfOverviewLiteral(change: HqChange): HqNavigationChang
     asked,
     mergeCandidates,
     acceptedVersion,
-    pullRequest,
   } = change;
   return {
-    repo,
     number,
+    repos: repos.map(({ repo, head, pullRequest }) => ({
+      repo,
+      hasHead: head !== null,
+      ...(pullRequest === undefined ? {} : { pullRequest }),
+    })),
     title,
     mateProjectId,
     state,
-    hasHead: head !== null,
     updatedAt,
     standing,
     may,
@@ -1177,8 +1236,9 @@ export function navigationOfOverviewLiteral(change: HqChange): HqNavigationChang
     ...(next === undefined ? {} : { next }),
     ...(asked === undefined ? {} : { asked }),
     ...(mergeCandidates === undefined ? {} : { mergeCandidates }),
-    ...(acceptedVersion === undefined ? {} : { acceptedVersion }),
-    ...(pullRequest === undefined ? {} : { pullRequest }),
+    ...(acceptedVersion === undefined
+      ? {}
+      : { acceptedVersion: versionSummaryLiteral(acceptedVersion) }),
   };
 }
 
@@ -1215,7 +1275,7 @@ export const menuStandingLiterals = {
     changes: answers.map((answer, index) => ({
       ...navigationStandingLiteral(row * 2 + index + 1, menuTitles[index] ?? "Footer", answer),
       mateProjectId: name.toLowerCase(),
-      hasHead: answer.standing.change !== null,
+      repos: [{ repo: "web", hasHead: answer.standing.change !== null }],
     })),
   })),
   application: [

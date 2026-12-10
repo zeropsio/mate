@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
 import { poolPairsOf } from "@t3tools/client-runtime/zerops/serviceMap";
 import {
+  changeRepoLiteral,
   sitesDraftLiterals,
   sitesStandingLiterals as L,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -83,7 +84,13 @@ function rows(
     yourApp: {
       runs: answer.run === undefined ? undefined : [answer.run],
       changes: [answer.change, ...(answer.related ?? [])],
-      history: [{ ...sitesDraftLiterals.change, repo: draftRepo.name, branch: lease.branch }],
+      history: [
+        {
+          ...sitesDraftLiterals.change,
+          repos: [changeRepoLiteral(draftRepo.name, null)],
+          branch: lease.branch,
+        },
+      ],
     },
   });
   const services = prepared.sites;

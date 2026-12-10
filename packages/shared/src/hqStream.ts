@@ -29,6 +29,7 @@ import {
   HqAcceptedVersionNumber,
   HqChange,
   HqChangeLifecycleFields,
+  HqChangeRepo,
   HqChangeStanding,
   HqRun,
   HqVersionSummary,
@@ -603,18 +604,24 @@ export type HqGitNavigationEnvironment = typeof HqGitNavigationEnvironment.Type;
 const NavigationChangeRecord = Schema.Struct({
   ...HqChangeLifecycleFields,
   acceptedVersion: Schema.optionalKey(HqVersionSummary),
-  repo: HqChange.from.fields.repo,
   number: HqChange.from.fields.number,
+  /**
+   * Each repository the change touches, in its merge order: whether the selected visible revision
+   * holds a head there, its pull request there, and on an open change where it merges there.
+   */
+  repos: Schema.Array(
+    Schema.Struct({
+      repo: HqChangeRepo.fields.repo,
+      hasHead: Schema.Boolean,
+      pullRequest: HqChangeRepo.fields.pullRequest,
+      mergeRoute: HqChangeRepo.fields.mergeRoute,
+    }),
+  ),
   mateProjectId: HqChange.from.fields.mateProjectId,
   mateGone: HqChange.from.fields.mateGone,
   title: HqChange.from.fields.title,
   state: HqChange.from.fields.state,
-  hasHead: Schema.Boolean,
   updatedAt: HqChange.from.fields.updatedAt,
-  mergeability: Schema.optionalKey(HqChange.from.fields.mergeability),
-  /** The pull request it is mirrored to on GitHub; absent where none. */
-  pullRequest: HqChange.from.fields.pullRequest,
-  mergeRoute: HqChange.from.fields.mergeRoute,
   /** The newest comment a person left on it; absent while it has none. */
   lastComment: HqChange.from.fields.lastComment,
   checksGivenUp: HqChange.from.fields.checksGivenUp,
@@ -822,9 +829,7 @@ export const HqAppDetailFields = {
     Schema.Struct({ state: Schema.Literal("pending") }),
     Schema.Struct({
       state: Schema.Literal("known"),
-      changes: Schema.Array(
-        Schema.Struct({ repo: Schema.String, number: Schema.Int, title: Schema.String }),
-      ),
+      changes: Schema.Array(Schema.Struct({ number: Schema.Int, title: Schema.String })),
     }),
   ]),
   /**

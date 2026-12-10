@@ -25,7 +25,7 @@ interface ZeropsChangeRun {
 }
 
 export function useZeropsChangeRun(
-  change: Pick<HqChange, "mateProjectId" | "appId" | "repo" | "number"> | null,
+  change: Pick<HqChange, "mateProjectId" | "appId" | "number"> | null,
 ): ZeropsChangeRun {
   const hqAddress = useHqAddress();
   const { listing } = useZeropsDetailCandidates();

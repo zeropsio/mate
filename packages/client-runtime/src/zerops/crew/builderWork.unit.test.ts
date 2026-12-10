@@ -96,7 +96,6 @@ it("CA51: A piece a builder was handed has its card in the builder's own convers
 // witness: packages/client-runtime/src/zerops/crew/builderWork.ts | (draft) => draft.mateProjectId === mateProjectId && draft.branch === on, → (draft) => draft.branch === on,
 it("CA54: The Draft that carries a builder's own piece is the Mate's one open Draft on the branch its landing went out on; none where it did not go out, only another Mate's Draft is on that branch, or two stand on it; breaks: a piece's card and the Draft's row name a Draft that does not carry the piece", () => {
   const draft = (number: number, branch: string, facts: Partial<OpenDraft> = {}): OpenDraft => ({
-    repo: "shop",
     number,
     branch,
     mateProjectId: "lark",
@@ -107,7 +106,7 @@ it("CA54: The Draft that carries a builder's own piece is the Mate's one open Dr
     draft(16, "pot-size"),
     draft(20, "sort", { mateProjectId: "moss" }),
     draft(30, "twice"),
-    draft(31, "twice", { repo: "api" }),
+    draft(31, "twice"),
   ];
   const carrying = (deliveredOn: string | undefined) =>
     pieceDraft(deliveredOn === undefined ? {} : { deliveredOn }, "lark", drafts)?.number;

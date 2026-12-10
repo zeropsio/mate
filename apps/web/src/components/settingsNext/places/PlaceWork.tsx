@@ -745,7 +745,7 @@ function usePlaceWork({
             <MateFace shape={mate.shape} size={20} state="idle" tint={mate.tint} />
           )
         }
-        key={`${pull.repository}#${String(pull.number)}`}
+        key={String(pull.number)}
         line={words === undefined ? undefined : changeRowLine(mateName, words)}
         onOpen={(from) => {
           openReview({ kind: "change", groupId, number: pull.number }, { from });
@@ -871,7 +871,7 @@ function usePlaceWork({
           <RecordedStageHistory
             changes={
               flow.changesKnown
-                ? flow.merged.filter((change) => change.repository === repo)
+                ? flow.merged.filter((change) => change.repos.some((entry) => entry.repo === repo))
                 : undefined
             }
             key={repo}

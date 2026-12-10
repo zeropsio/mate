@@ -49,10 +49,13 @@ const FETCH_TIMEOUT_MS = 120_000;
 /** The branch every task's change lands on, as HQ's git holds it. */
 const MAIN = "main";
 
-/** Where a task's work starts: HQ's `main`, or its change's branch on HQ's git. */
+/**
+ * Where a task's work starts: HQ's `main`, or its change's branch on HQ's git, one name in each
+ * repository the change touches.
+ */
 export type WorkingCopyBase =
   | { readonly kind: "main" }
-  | { readonly kind: "change"; readonly repo: string; readonly branch: string };
+  | { readonly kind: "change"; readonly repos: ReadonlyArray<string>; readonly branch: string };
 
 /**
  * What putting the working copies on a task did: the dev services (by host) left as they were,
@@ -154,8 +157,8 @@ export const make = Effect.gen(function* () {
       const branch = (yield* git(["symbolic-ref", "-q", "--short", "HEAD"])).stdout.trim();
       if (branch === "") return yield* Effect.fail("detached");
       yield* fetched(MAIN);
-      // A change's branch lives in its own repository's git: a working copy of another starts
-      // from `main` (a branch of the same name there is no part of the change).
+      // A change's branch lives in the git of each repository it touches: a working copy of
+      // another starts from `main` (a branch of the same name there is no part of the change).
       const origin = yield* vcs.run({
         operation: "ZeropsWorkingCopy.hold",
         command: "git",
@@ -164,10 +167,9 @@ export const make = Effect.gen(function* () {
         timeoutMs: STEP_TIMEOUT_MS,
         allowNonZeroExit: true,
       });
+      const originRepo = origin.exitCode === 0 ? repoOfOrigin(origin.stdout) : undefined;
       const onChange =
-        base.kind === "change" &&
-        origin.exitCode === 0 &&
-        repoOfOrigin(origin.stdout) === base.repo;
+        base.kind === "change" && originRepo !== undefined && base.repos.includes(originRepo);
       if (onChange) yield* fetched(base.branch);
       const ref = onChange ? base.branch : MAIN;
       const target = yield* commitOf(`refs/remotes/origin/${ref}`);

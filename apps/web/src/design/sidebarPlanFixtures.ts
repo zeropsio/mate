@@ -470,7 +470,7 @@ function row(
 
 function change(number: number, title: string, mateProjectId: string): FlowPullRequest {
   return {
-    repository: "app",
+    repos: [{ repo: "app" }],
     number,
     title,
     kind: "code",
@@ -478,7 +478,6 @@ function change(number: number, title: string, mateProjectId: string): FlowPullR
     url: undefined,
     merged: false,
     mergedAt: undefined,
-    headSha: "3f9c1b2",
     baseBranch: "main",
     line: `app #${String(number)}`,
     updatedAt: minutesAgo(90),

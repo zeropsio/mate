@@ -32,7 +32,7 @@ export interface BuilderPiece {
   readonly task: CrewTask;
   readonly builder: Crewmate;
   /** The Mate's open Draft that carries it (`pieceDraft`): that Draft counts it, not the piece. */
-  readonly draft?: { readonly repo: string; readonly number: number } | undefined;
+  readonly draft?: { readonly number: number } | undefined;
 }
 
 /**
@@ -56,7 +56,7 @@ export function builderPieces(
     return [
       carried === undefined
         ? { task, builder }
-        : { task, builder, draft: { repo: carried.repo, number: carried.number } },
+        : { task, builder, draft: { number: carried.number } },
     ];
   });
 }
@@ -147,13 +147,13 @@ export function builderPiecePart(
 }
 
 /** An open Draft of the Mate's application, as its detail lists it (`HqAppDetailRead.openChanges`). */
-export type OpenDraft = Pick<HqChange, "repo" | "number" | "mateProjectId" | "branch">;
+export type OpenDraft = Pick<HqChange, "number" | "mateProjectId" | "branch">;
 
 /**
  * Which Draft carries a builder's own piece: this Mate's one open Draft on the branch the piece's
  * landing went out on (`CrewTask.deliveredOn`). None while the landing did not go out, where no
  * open Draft of the Mate's is on that branch (another Mate's, or it merged or closed), and where
- * two stand on it (in two repositories), which claims neither.
+ * two stand on it, which claims neither.
  */
 export function pieceDraft<Draft extends OpenDraft>(
   task: Pick<CrewTask, "deliveredOn">,

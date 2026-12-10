@@ -286,9 +286,8 @@ it("WSA208: A Preview build that ended runs none of its parts: a step it left st
   const build = (state: "building" | "stopped" | "unavailable" | "passed") =>
     ({
       id: "b",
-      repo: "shop",
       number: 20,
-      head: "a".repeat(40),
+      repos: [{ repo: "shop", head: "a".repeat(40) }],
       origin: "accept",
       at: "2026-12-07T09:42:58Z",
       state,
@@ -445,9 +444,8 @@ it("WSA149: An accepted change whose Preview check still runs stands at its chec
   };
   const build = {
     id: "b",
-    repo: "shop",
     number: 31,
-    head: "a".repeat(40),
+    repos: [{ repo: "shop", head: "a".repeat(40) }],
     origin: "accept",
     at: "2026-12-06T15:02:00Z",
   } as const;
@@ -472,9 +470,8 @@ it("WSA196: A running check's bar is paced by its application's usual check time
       acceptedVersion: { acceptedAt: "2026-12-10T06:59:34Z" },
       previewBuild: {
         id: "b",
-        repo: "shop",
         number: 7,
-        head: "a".repeat(40),
+        repos: [{ repo: "shop", head: "a".repeat(40) }],
         origin: "accept",
         at: "2026-12-10T06:59:34Z",
         state: "building",
@@ -524,9 +521,8 @@ it("WSA177: A running Preview check names each part as people read it, its stage
       acceptedVersion: { acceptedAt: "2026-12-09T21:45:16Z" },
       previewBuild: {
         id: "b",
-        repo: "shop",
         number: 7,
-        head: "a".repeat(40),
+        repos: [{ repo: "shop", head: "a".repeat(40) }],
         origin: "accept",
         at: "2026-12-09T21:45:16Z",
         state: "building",
@@ -632,9 +628,8 @@ it("WSA117: While the check its Accept started runs, the Accepted row names nobo
   const accepting = {
     previewBuild: {
       id: "b",
-      repo: "shop",
       number: 12,
-      head: "a".repeat(40),
+      repos: [{ repo: "shop", head: "a".repeat(40) }],
       state: "building",
       origin: "accept",
       at: "2026-01-15T08:15:00.000Z",
@@ -682,9 +677,8 @@ it("WSA135: A Draft's sheet lists its check by the phases its build reported, in
   ) =>
     ({
       id: "b1",
-      repo: "web",
       number: 11,
-      head: "a".repeat(40),
+      repos: [{ repo: "web", head: "a".repeat(40) }],
       origin: "accept",
       state,
       steps,

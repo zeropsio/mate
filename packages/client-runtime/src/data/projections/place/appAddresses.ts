@@ -72,7 +72,7 @@ export interface AppPlaceAddressRead {
     | {
         readonly environments: ReadonlyArray<Pick<HqEnvironmentIdentity, "id" | "target">>;
         readonly merged: ReadonlyArray<
-          Pick<FlowPullRequest, "repository" | "number" | "mergeCommitSha" | "mergedAt" | "work">
+          Pick<FlowPullRequest, "repos" | "number" | "mergedAt" | "work">
         >;
       }
     | undefined;
@@ -310,7 +310,7 @@ export interface AppAddressesInput {
     readonly sites: ReadonlyArray<AddressSite>;
     readonly deployments: ReadonlyMap<string, string>;
     readonly copies?: Known<ZeropsMateCopies> | undefined;
-    readonly drafts?: ReadonlyArray<Pick<HqChange, "repo" | "number">> | undefined;
+    readonly drafts?: ReadonlyArray<Pick<HqChange, "repos" | "number">> | undefined;
     readonly crewCopies?: ReadonlyArray<AppAddress>;
   }>;
   readonly services: Readonly<

@@ -1,7 +1,7 @@
 import type { HqChange, HqChangePress } from "@t3tools/shared/hqChanges";
 import type { HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
 
-import { changePressWords, type PressContext } from "../applicationLadder.ts";
+import { changePressWords, changeUsesGithub, type PressContext } from "../applicationLadder.ts";
 import { changeReviewActions } from "../changeAct.ts";
 import type { ChangeReviewLook } from "../draftLook.ts";
 
@@ -45,8 +45,7 @@ export function changeReviewWriteOffers(
     writes: writes.map((action) => ({
       ...offeredPressWords(action.press, firstAccept, {
         ...ladder,
-        repo: change.repo,
-        mergeRoute: change.mergeRoute,
+        github: changeUsesGithub(change),
         mateName,
         mergerName:
           action.write.kind === "ask-version-merge"

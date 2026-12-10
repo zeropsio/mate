@@ -16,7 +16,6 @@ export type HistoryReleaseInput = Pick<FlowReleaseRow, "tag" | "taggedAt"> &
 
 /** A change a release recorded putting live: its Work title, and its row where it is read. */
 export interface HistoryChange {
-  readonly repository: string;
   readonly number: number;
   /** The Work title its release recorded. */
   readonly title: string;
@@ -90,18 +89,13 @@ export function historyReleases<R extends HistoryReleaseInput>(input: {
       failure: failure === undefined ? undefined : releaseFailureLine(failure),
       backTo: release.rollbackOf ?? undefined,
       changes: changes.filter((change) =>
-        release.history?.changes.some(
-          (recorded) => recorded.repo === change.repository && recorded.number === change.number,
-        ),
+        release.history?.changes.some((recorded) => recorded.number === change.number),
       ),
       by: release.by,
       recorded: release.history?.changes.map((recorded) => ({
-        repository: recorded.repo,
         number: recorded.number,
         title: recorded.title,
-        pull: changes.find(
-          (change) => change.repository === recorded.repo && change.number === recorded.number,
-        ),
+        pull: changes.find((change) => change.number === recorded.number),
       })),
       outsideCommitCount: release.history?.outsideCommitCount,
       commitCount: release.history?.commitCount,

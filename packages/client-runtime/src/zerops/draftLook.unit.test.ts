@@ -24,49 +24,61 @@ import { changeWorkStep } from "./work/workStep.ts";
 import type { WorkCellId } from "./phaseWords.ts";
 
 const at = "2026-11-28T08:15:00Z";
+const acceptedHead = "b".repeat(40);
 const accepted = {
   number: 2,
-  head: "b".repeat(40),
+  repos: [
+    {
+      repo: "web",
+      head: acceptedHead,
+      main: "a".repeat(40),
+      builtTree: "c".repeat(40),
+      headRef: "refs/keep/2",
+      builtRef: "refs/keep/built/2",
+    },
+  ],
   title: "Earlier colours",
   body: "The accepted description",
   text: "description-2",
   acceptedAt: at,
-  main: "a".repeat(40),
-  builtTree: "c".repeat(40),
   buildId: "build-2",
   latestBuildId: "build-2",
   snapshot: { services: [], vaultDigest: "vault" },
-  headRef: "refs/keep/2",
-  builtRef: "refs/keep/built/2",
 } satisfies NonNullable<HqChange["acceptedVersion"]>;
 
+const head = "d".repeat(40);
 const change = {
   appId: "wren",
-  repo: "web",
   number: 7,
+  repos: [
+    {
+      repo: "web",
+      head,
+      mergedSha: null,
+      landedHead: null,
+      mergeability: "clean",
+      behind: false,
+    },
+  ],
   mateProjectId: "wren",
   title: "New colours",
   body: "The working description",
   state: "open",
-  head: "d".repeat(40),
-  mergedSha: null,
-  landedHead: null,
   openedAt: at,
   mergedAt: null,
   closedAt: null,
   updatedAt: at,
-  mergeability: "clean",
-  behind: false,
   comments: 0,
   standing: { draft: null, change: null },
   may: [],
   asks: false,
 } satisfies HqChange;
 
-const revision = { head: change.head, text: "description-3", state: "ready" } as const;
+const revision = { heads: { web: head }, text: "description-3", state: "ready" } as const;
+const firstHead = "e".repeat(40);
 const versionList = [
-  { number: 2, title: accepted.title, head: accepted.head, acceptedAt: at },
-  { number: 1, title: "First colours", head: "e".repeat(40), acceptedAt: at },
+  { number: 2, title: accepted.title, heads: { web: acceptedHead }, acceptedAt: at },
+  { number: 1, title: "First colours", heads: { web: firstHead }, acceptedAt: at },
 ] as const;
 const review = {
   mergeBase: null,
@@ -137,9 +149,8 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
       versions,
       previewBuild: {
         id: "running",
-        repo: change.repo,
         number: change.number,
-        head: draft ? revision.head : accepted.head,
+        repos: [{ repo: "web", head: draft ? head : acceptedHead }],
         ...(draft
           ? ({ origin: "accept" } as const)
           : ({ origin: "rebuild", version: accepted.number } as const)),
@@ -170,7 +181,7 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
       expect(accept).toMatchObject({
         write: {
           kind: "accept-revision",
-          expectedHead: draft ? revision.head : accepted.head,
+          expectedHeads: { web: draft ? head : acceptedHead },
           expectedText: draft ? revision.text : accepted.text,
         },
       });
@@ -184,7 +195,7 @@ it("ZV236: The review keeps the standing, versions and ordered presses HQ answer
           link: { appId: change.appId, number: change.number },
           ...(hasVersion
             ? { expectedVersion: accepted.number }
-            : { expectedHead: revision.head, expectedText: revision.text }),
+            : { expectedHeads: revision.heads, expectedText: revision.text }),
         },
       });
     }
@@ -208,9 +219,8 @@ function stopActions(
     may: ["stop"],
     previewBuild: {
       id: "running",
-      repo: change.repo,
       number: change.number,
-      head: change.head,
+      repos: [{ repo: "web", head }],
       state: "building",
       at,
       ...build,
@@ -232,7 +242,7 @@ const stopWith = (pin: object) => ({
 // witness: packages/client-runtime/src/zerops/changeAct.ts | const pin = build.origin === "rebuild" ? rebuilt : described; → const pin = build.origin === "accept" ? rebuilt : described;
 it("ZV377: Stop pins the described revision of an Accept; breaks: an Accept's Stop is missing on a Draft with no version, or answers that the draft moved", () => {
   const onDraft = { revision, standing: L.working.standing };
-  const described = stopWith({ expectedHead: revision.head, expectedText: revision.text });
+  const described = stopWith({ expectedHeads: revision.heads, expectedText: revision.text });
   expect(stopActions(onDraft, { origin: "accept" })).toEqual([described]);
 });
 
@@ -248,13 +258,18 @@ it("ZV237: A reviewed version keeps the description and head it was accepted wit
     ...change,
     ...L.newerWorkReader,
     revision,
-    acceptedVersion: { ...accepted, ...versionList[1] },
+    acceptedVersion: {
+      ...accepted,
+      number: 1,
+      title: "First colours",
+      repos: accepted.repos.map((entry) => ({ ...entry, head: firstHead })),
+    },
     versions: versionList,
   } satisfies HqChange;
   const look = changeReviewLook(record, 1);
   expect(look).toMatchObject({
     body: accepted.body,
-    head: versionList[1]?.head,
+    heads: { web: firstHead },
     draft: false,
     row: { presses: ["review"] },
   });

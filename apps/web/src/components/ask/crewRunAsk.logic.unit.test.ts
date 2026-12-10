@@ -59,7 +59,7 @@ it("AK12: A crew run and a crew setup card hand the Draft their fence names to t
 
 // witness: apps/web/src/components/ask/crewAsk.logic.ts | if (open !== null && found === undefined) { → if (found === undefined) {
 it("AK13: A card names the Draft its run works in by HQ's title now, and once HQ lists the Mate's open Drafts without it the card says so and its Start is off; breaks: a crew is started in a Draft already merged, or a card calls a Draft closed before HQ was read", () => {
-  const open = [{ repo: "app", number: 3, title: "First page" }];
+  const open = [{ repos: [{ repo: "app", hasHead: true }], number: 3, title: "First page" }];
   const line = (draft: Parameters<typeof crewDraftLine>[0], drafts: typeof open | null) => {
     const said = crewDraftLine(draft, drafts);
     return said === null ? null : [said.closed, said.words.includes("First page")];
@@ -90,8 +90,8 @@ it("AK22: A crew run card sends the conversation and its chapter's Board task to
 // witness: apps/web/src/components/ask/crewRunAsk.logic.ts | const own = [...left].findLast((number) => → const own = [...left].find((number) =>
 it("AK34: A crew run card that names no Draft builds in its conversation's own — the newest of the Mate's open Drafts its runs left — and on main where none they left is open or HQ has not said, a Draft the card names stands, and Start builds on main where the person picked main over the Draft the card chose; breaks: the crew builds on main, or on an older Draft, beside the Draft the conversation's work lives in, or Start ignores the person's pick", () => {
   const open = [
-    { repo: "app", number: 3, title: "First page" },
-    { repo: "app", number: 5, title: "Opening hours" },
+    { repos: [{ repo: "app", hasHead: true }], number: 3, title: "First page" },
+    { repos: [{ repo: "app", hasHead: true }], number: 5, title: "Opening hours" },
   ];
   const left = new Set([2, 3, 5]);
   expect([

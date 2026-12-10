@@ -96,6 +96,6 @@ export function setupChangeOf(
   rows: ReadonlyArray<HqNavigationChange>,
 ): HqNavigationChange | undefined {
   return rows
-    .filter((change) => change.repo === RECIPE_REPO)
+    .filter((change) => change.repos.some(({ repo }) => repo === RECIPE_REPO))
     .sort((left, right) => left.number - right.number)[0];
 }

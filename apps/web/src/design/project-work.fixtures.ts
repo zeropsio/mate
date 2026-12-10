@@ -25,7 +25,6 @@ const draft = (
 ): DevDraft => ({
   key: `app#${String(number)}`,
   mate: owner,
-  repo: "app",
   number,
   title,
   state,

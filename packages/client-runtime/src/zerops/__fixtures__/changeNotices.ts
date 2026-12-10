@@ -34,9 +34,8 @@ export const failedTryOnMain = {
   previewBuild: {
     ...stoppedAcceptBuild,
     id: "try-on-main",
-    repo: changes.laterVersion.repo,
     number: changes.laterVersion.number,
-    head: changes.laterVersion.acceptedVersion.head,
+    repos: changes.laterVersion.acceptedVersion.repos.map(({ repo, head }) => ({ repo, head })),
     origin: "rebuild",
     version: changes.laterVersion.acceptedVersion.number,
     state: "failed",
@@ -52,24 +51,23 @@ function stageChange(number: number, title: string, mergedSha: string, mergedAt:
     ...changes.merged,
     title,
     number,
-    mergedSha,
+    repos: changes.merged.repos.map((repo) => ({ ...repo, mergedSha })),
     closedAt: mergedAt,
     mergedAt,
     updatedAt: mergedAt,
     acceptedVersion: version,
-    versions: [version],
+    versions: changes.merged.versions.map((summary) => ({ ...summary, title })),
   };
 }
 
-const buildingChange = stageChange(4, "Keyboard shortcuts", "e".repeat(40), "2026-01-15T08:27:00Z");
-const liveChange = stageChange(2, "Search", "f".repeat(40), "2026-01-15T08:20:00Z");
-const failedChange = stageChange(3, "Inbox", "a".repeat(40), "2026-01-15T08:24:00Z");
+const landed = { building: "e".repeat(40), live: "f".repeat(40), failed: "a".repeat(40) };
+const failedChange = stageChange(3, "Inbox", landed.failed, "2026-01-15T08:24:00Z");
 const buildingJob = {
   id: "stage-shortcuts",
   kind: "deploy",
   service: "web",
-  sha: buildingChange.mergedSha,
-  ref: buildingChange.mergedSha,
+  sha: landed.building,
+  ref: landed.building,
   state: "building",
   cause: "merge",
   reason: null,
@@ -88,8 +86,8 @@ export const stageNoticeEvidence = {
     live: {
       ...buildingJob,
       id: "stage-search",
-      sha: liveChange.mergedSha,
-      ref: liveChange.mergedSha,
+      sha: landed.live,
+      ref: landed.live,
       state: "live",
       at: "2026-01-15T08:21:00Z",
       endedAt: "2026-01-15T08:23:00Z",
@@ -97,8 +95,8 @@ export const stageNoticeEvidence = {
     failed: {
       ...buildingJob,
       id: "stage-inbox",
-      sha: failedChange.mergedSha,
-      ref: failedChange.mergedSha,
+      sha: landed.failed,
+      ref: landed.failed,
       state: "failed",
       reason: "The lockfile is out of date",
       at: "2026-01-15T08:25:00Z",

@@ -50,15 +50,19 @@ const reviewContext = {
   viewerId: "dana",
 };
 
-// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | mergeRoute: change.mergeRoute, → mergeRoute: undefined,
+// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | github: changeUsesGithub(change), → github: false,
 it("RV29: Review describes HQ T4 and T7 with the GitHub destination before there is a pull request", () => {
   const { accepted } = changeNoticeLiterals;
-  const revision = { state: "ready", head: accepted.head, text: "described-draft" } as const;
+  const heads = { web: accepted.repos[0]!.head! };
+  const revision = { state: "ready", heads, text: "described-draft" } as const;
   const draft = { ...accepted, ...standingLiterals.readyAcceptFirst, revision };
   const sheet = (change: HqChange) =>
     changeSheetVerdict(change, changeReviewLook(change, undefined), reviewContext);
   const internal = sheet(draft).writes;
-  const github = sheet({ ...draft, mergeRoute: { via: "github" } }).writes;
+  const github = sheet({
+    ...draft,
+    repos: draft.repos.map((repo) => ({ ...repo, mergeRoute: { via: "github" as const } })),
+  }).writes;
   const automatic = sheet({ ...draft, ...standingLiterals.readyMergeFirst });
   expect(internal.map(({ press }) => press)).toEqual(["accept", "accept-merge", "drop"]);
   expect(internal.every(({ sentence }) => sentence !== undefined)).toBe(true);
@@ -67,8 +71,8 @@ it("RV29: Review describes HQ T4 and T7 with the GitHub destination before there
   expect(github[0]?.write).toEqual(internal[0]?.write);
   expect(automatic.firstAccept).toBe("accept-merge");
   expect(automatic.writes.map(({ write }) => write)).toEqual([
-    expect.objectContaining({ expectedHead: revision.head, wish: "merge" }),
-    expect.objectContaining({ expectedHead: revision.head, wish: "change" }),
+    expect.objectContaining({ expectedHeads: heads, wish: "merge" }),
+    expect.objectContaining({ expectedHeads: heads, wish: "change" }),
     expect.objectContaining({ kind: "close-reviewed-change" }),
   ]);
   expect(automatic.writes[1]?.sentence).not.toBe(internal[0]?.sentence);
@@ -147,7 +151,16 @@ it("RV16: The sheet's body says whether the Mate was told of a failure", () => {
   const head = "a".repeat(40);
   const base = {
     appId: "app",
-    repo: "web",
+    repos: [
+      {
+        repo: "web",
+        head,
+        mergedSha: null,
+        landedHead: null,
+        mergeability: "clean",
+        behind: false,
+      },
+    ],
     number: 7,
     branch: "colours",
     mateProjectId: "p-wren",
@@ -155,15 +168,10 @@ it("RV16: The sheet's body says whether the Mate was told of a failure", () => {
     title: "Colours",
     body: "Use the same palette in the web app and in email.",
     state: "open",
-    head,
-    mergedSha: null,
-    landedHead: null,
     openedAt: at,
     updatedAt: at,
     mergedAt: null,
     closedAt: null,
-    mergeability: "clean",
-    behind: false,
     comments: 0,
   } as const;
   const failed = {
@@ -171,9 +179,8 @@ it("RV16: The sheet's body says whether the Mate was told of a failure", () => {
     ...standingLiterals.failed,
     previewBuild: {
       id: "preview-3",
-      repo: "web",
       number: 7,
-      head,
+      repos: [{ repo: "web", head }],
       state: "failed",
       origin: "accept",
       at,
@@ -303,7 +310,11 @@ it("RV47: An earlier Accepted version the sheet shows names the version its chan
       now: Date.parse(value.updatedAt),
       parts: [],
     });
-  const versions = [{ ...change.acceptedVersion, number: latest }];
+  const { title, acceptedAt } = change.acceptedVersion;
+  const heads = Object.fromEntries(
+    change.acceptedVersion.repos.map((repo) => [repo.repo, repo.head]),
+  );
+  const versions = [{ number: latest, title, acceptedAt, heads }];
   expect(sheet({ ...older, versions }).notes).toEqual([
     `This version is no longer on the Preview. Version ${latest} is there now.`,
   ]);
@@ -319,22 +330,26 @@ it("RV17: A change ready to merge says HQ's checks state note on its own line; b
   const head = "a".repeat(40);
   const base = {
     appId: "app",
-    repo: "web",
+    repos: [
+      {
+        repo: "web",
+        head,
+        mergedSha: null,
+        landedHead: null,
+        mergeability: "clean",
+        behind: false,
+      },
+    ],
     number: 7,
     mateProjectId: "p-wren",
     authorUserId: "dana",
     title: "Colours",
     body: "Use the same palette in the web app and in email.",
     state: "open",
-    head,
-    mergedSha: null,
-    landedHead: null,
     openedAt: at,
     updatedAt: at,
     mergedAt: null,
     closedAt: null,
-    mergeability: "clean",
-    behind: false,
     comments: 0,
   } as const;
   const pullRequest = (checks: "pending" | "failing" | "passing") =>
@@ -356,7 +371,7 @@ it("RV17: A change ready to merge says HQ's checks state note on its own line; b
       change: {
         ...base,
         ...standingLiterals.mergeableWithRule,
-        pullRequest: pullRequest("pending"),
+        repos: base.repos.map((repo) => ({ ...repo, pullRequest: pullRequest("pending") })),
       },
       title: "Ready to merge",
       notes: ["GitHub's checks are running."],
@@ -366,7 +381,7 @@ it("RV17: A change ready to merge says HQ's checks state note on its own line; b
       change: {
         ...base,
         ...standingLiterals.mergeableWithRule,
-        pullRequest: pullRequest("failing"),
+        repos: base.repos.map((repo) => ({ ...repo, pullRequest: pullRequest("failing") })),
       },
       title: "Ready to merge",
       notes: ["GitHub's checks failed."],
@@ -376,7 +391,7 @@ it("RV17: A change ready to merge says HQ's checks state note on its own line; b
       change: {
         ...base,
         ...standingLiterals.mergeableWithRule,
-        pullRequest: pullRequest("passing"),
+        repos: base.repos.map((repo) => ({ ...repo, pullRequest: pullRequest("passing") })),
       },
       title: "Ready to merge",
       notes: [],
@@ -411,7 +426,16 @@ const footerChange = (): HqChange => {
   const at = "2026-11-30T08:15:00Z";
   return {
     appId: "app",
-    repo: "web",
+    repos: [
+      {
+        repo: "web",
+        head: "a".repeat(40),
+        mergedSha: null,
+        landedHead: null,
+        mergeability: "clean",
+        behind: false,
+      },
+    ],
     number: 8,
     branch: "footer",
     mateProjectId: "p-wren",
@@ -419,16 +443,11 @@ const footerChange = (): HqChange => {
     title: "Footer",
     body: "Use the shared footer.",
     state: "open",
-    head: "a".repeat(40),
-    revision: { head: "a".repeat(40), text: "draft-text", state: "ready" },
-    mergedSha: null,
-    landedHead: null,
+    revision: { heads: { web: "a".repeat(40) }, text: "draft-text", state: "ready" },
     openedAt: at,
     updatedAt: at,
     mergedAt: null,
     closedAt: null,
-    mergeability: "clean",
-    behind: false,
     comments: 0,
     ...standingLiterals.acceptingOffline,
   };
@@ -439,17 +458,20 @@ const mergeWaitsChange = (checks?: "pending"): HqChange => {
   return {
     ...base,
     ...standingLiterals.mergeWaitsChecks,
-    pullRequest: {
-      number: 358,
-      url: "https://github.com/example/site/pull/358",
-      state: "open",
-      ...(checks === undefined ? {} : { checks }),
-    },
-    mergeRoute: { via: "github" },
+    repos: base.repos.map((repo) => ({
+      ...repo,
+      pullRequest: {
+        number: 358,
+        url: "https://github.com/example/site/pull/358",
+        state: "open",
+        ...(checks === undefined ? {} : { checks }),
+      },
+      mergeRoute: { via: "github" },
+    })),
   };
 };
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | taken: checks === "pending" → taken: true
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | taken: checks.has("pending") → taken: true
 it("RV21: The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read", () => {
   for (const [checks, expected] of [
     ["pending", "GitHub checks running"],
@@ -463,7 +485,20 @@ it("RV21: The strip and sheet share whether merge waits on checks still running 
       person: () => undefined,
       clock: (iso: string) => iso.slice(11, 16),
     };
-    const [line] = mateStandingRows([{ ...change, hasHead: true }], reader);
+    const { acceptedVersion: _version, ...listed } = change;
+    const [line] = mateStandingRows(
+      [
+        {
+          ...listed,
+          repos: change.repos.map(({ repo, pullRequest }) => ({
+            repo,
+            hasHead: true,
+            ...(pullRequest === undefined ? {} : { pullRequest }),
+          })),
+        },
+      ],
+      reader,
+    );
     const verdict = changeSheetVerdict(change, look, {
       canViewBase: false,
       conflictCount: 0,
@@ -496,11 +531,11 @@ it("RV26: Review shows GitHub's aggregate on the accepted version, and sends mai
     branch: "mate/web-7",
     standing: { draft: null, change: { kind: "sending" as const, reason } },
   });
-  expect(reviewGithubRecovery(sending("pending"), false)).toBeUndefined();
-  expect(reviewGithubRecovery(sending("pending"), true)).toMatchObject({ branch: "main" });
-  expect(reviewGithubRecovery(sending("diverged"), true)).toMatchObject({
+  expect(reviewGithubRecovery(sending("pending"), undefined)).toBeUndefined();
+  expect(reviewGithubRecovery(sending("pending"), "web")).toMatchObject({ branch: "main" });
+  expect(reviewGithubRecovery(sending("diverged"), "web")).toMatchObject({
     branch: "mate/web-7",
-    prompt: expect.stringContaining(`change #${pending.number} in ${pending.repo}`),
+    prompt: expect.stringContaining(`change #${pending.number} in web`),
   });
 });
 

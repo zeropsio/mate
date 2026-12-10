@@ -13,21 +13,19 @@ const head = "a".repeat(40);
 /** Navigation's row of #14, whose latest Preview build is `buildId`'s, failed for `reason`. */
 function rowWithBuild(buildId: string, reason: string): HqNavigationChange {
   return {
-    repo: "web",
+    repos: [{ repo: "web", hasHead: true }],
     number: 14,
     mateProjectId: "mate",
     title: "Add a /status page",
     state: "open",
-    hasHead: true,
     updatedAt: "2026-12-09T08:00:00Z",
     standing: { draft: null, change: null },
     may: [],
     asks: false,
     previewBuild: {
       id: buildId,
-      repo: "web",
       number: 14,
-      head,
+      repos: [{ repo: "web", head }],
       origin: "accept",
       state: "failed",
       reason,

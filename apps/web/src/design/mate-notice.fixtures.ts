@@ -1,7 +1,7 @@
 import { EnvironmentId, type MateNoticeCheck, MessageId, TurnId } from "@t3tools/contracts";
 import type { ChangeNoticeRow } from "@t3tools/client-runtime/zerops";
 import { projectChangeNoticeFixtures } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
-import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { HqChange, HqChangeRepo } from "@t3tools/shared/hqChanges";
 import type { ComponentProps } from "react";
 
 import type { MessagesTimeline } from "~/components/chat/MessagesTimeline";
@@ -102,24 +102,27 @@ export const checkNotices = {
   unread: checkNotice("colours-checks-unread", ["github"]),
 };
 
+const conflictingRepo: HqChangeRepo = {
+  repo,
+  head,
+  mergedSha: null,
+  landedHead: null,
+  mergeability: "conflict",
+  behind: true,
+};
 const conflictingChange: HqChange = {
   appId,
-  repo,
   number,
+  repos: [conflictingRepo],
   branch,
-  head,
   mateProjectId: "wren",
   title: "Adjust theme colours",
   body: "",
   state: "open",
-  mergedSha: null,
-  landedHead: null,
   openedAt: deliveredAt,
   mergedAt: null,
   closedAt: null,
   updatedAt: deliveredAt,
-  mergeability: "conflict",
-  behind: true,
   comments: 0,
   standing: { draft: null, change: { kind: "conflict", notice: "taken" } },
   may: [],
@@ -130,25 +133,35 @@ export const noticeChanges = {
   conflict: conflictingChange,
   checksFailed: {
     ...conflictingChange,
-    mergeability: "clean",
-    behind: false,
+    repos: [
+      {
+        ...conflictingRepo,
+        mergeability: "clean",
+        behind: false,
+        pullRequest: {
+          number: 41,
+          url: "https://github.example/acme/web/pull/41",
+          state: "open",
+          checks: "failing",
+        },
+      },
+    ],
     standing: { draft: null, change: { kind: "github-wait", reason: "checks" } },
-    pullRequest: {
-      number: 41,
-      url: "https://github.example/acme/web/pull/41",
-      state: "open",
-      checks: "failing",
-    },
   },
   merged: {
     ...conflictingChange,
     state: "merged",
-    mergedSha: "b".repeat(40),
-    landedHead: head,
+    repos: [
+      {
+        ...conflictingRepo,
+        mergedSha: "b".repeat(40),
+        landedHead: head,
+        mergeability: "already_merged",
+        behind: false,
+      },
+    ],
     mergedAt: settledAt,
     updatedAt: settledAt,
-    mergeability: "already_merged",
-    behind: false,
     standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
     work: {
       key: `c:${conflictingChange.number}`,
@@ -162,8 +175,7 @@ export const noticeChanges = {
     state: "closed",
     closedAt: settledAt,
     updatedAt: settledAt,
-    mergeability: "unknown",
-    behind: false,
+    repos: [{ ...conflictingRepo, mergeability: "unknown", behind: false }],
     standing: { draft: null, change: { kind: "dropped", reason: "in Mate" } },
     work: {
       key: `c:${conflictingChange.number}`,
@@ -285,6 +297,8 @@ export function noticeWithChange(
 ): EvidenceFixture<TimelineProps> {
   const messageId = MessageId.make(notice.item.id);
   const id = `${appId}/changes`;
+  // The menu's row of the change: what navigation lists of it, no Accepted version here.
+  const { acceptedVersion: _version, versions: _versions, ...listed } = change;
   const entries: TimelineEntry[] = [
     {
       kind: "message",
@@ -314,7 +328,12 @@ export function noticeWithChange(
           id: appId,
           name: "Web",
           projectIds: ["wren"],
-          changes: [{ ...change, hasHead: true }],
+          changes: [
+            {
+              ...listed,
+              repos: change.repos.map(({ repo, head }) => ({ repo, hasHead: head !== null })),
+            },
+          ],
         },
       },
     ]),

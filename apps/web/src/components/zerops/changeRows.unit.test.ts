@@ -188,7 +188,7 @@ it("MN294: A stand-up zcp stopped before it touched anything offers no fix to it
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/workReading.ts | .filter((change) => change.repo === RECIPE_REPO) → .filter((change) => change.repo !== RECIPE_REPO)
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts | .filter((change) => change.repos.some(({ repo }) => repo === RECIPE_REPO)) → .filter((change) => change.repos.some(({ repo }) => repo !== RECIPE_REPO))
 it("MN295: A stand-up stopped because something it needs is missing offers Review of the project's open setup change where the result reads one, and no press where it reads none; breaks: the person is not led to the change the setup waits on", () => {
   const waits = standupWaitsOnSetupReport.props;
   expect(resultRows(waits.outcome, waits.facts).map((row) => row.action)).toMatchObject([

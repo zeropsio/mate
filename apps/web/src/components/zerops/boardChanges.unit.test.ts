@@ -12,6 +12,7 @@ import {
   navigationStandingLiteral,
   overviewStandingLiterals as literals,
   standingLiterals,
+  versionSummaryLiteral,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
@@ -51,7 +52,20 @@ const withWork = (change: HqChange): HqChange => ({
 /** Each open change's card mark (`draftMarks`), as the Board reads them. */
 const marksOf = (changes: ReadonlyArray<HqChange>, userId: string) =>
   handedMarks({
-    rows: changes.map((change) => ({ ...withWork(change), hasHead: true })),
+    rows: changes.map((change) => {
+      const { acceptedVersion, ...listed } = withWork(change);
+      return {
+        ...listed,
+        repos: change.repos.map(({ repo, pullRequest }) => ({
+          repo,
+          hasHead: true,
+          ...(pullRequest === undefined ? {} : { pullRequest }),
+        })),
+        ...(acceptedVersion === undefined
+          ? {}
+          : { acceptedVersion: versionSummaryLiteral(acceptedVersion) }),
+      };
+    }),
     ended: changes.map(withWork),
     mate: { id: "mate", name: "Its Mate", tint: "violet" },
     userId,
@@ -599,7 +613,7 @@ it("MN574: A change dropped from chat stands in Stopped by when it was dropped, 
       ended("earlier-stop", "stopped", "2026-12-01T09:00:00Z"),
       {
         ...ended("task-drop", "closed", "2026-12-02T12:00:00Z"),
-        change: { repo: change.repo, number: 41 },
+        change: { repo: "web", number: 41 },
       },
     ],
     0,
@@ -1041,7 +1055,7 @@ it("MN570: Where every row of a lane that waits on the reader waits for the one 
     ),
     alone: worded(lane([[41, "reconnect"]])),
   }).toEqual({
-    same: { hold: accepted.repo, words: [false, false, false] },
+    same: { hold: accepted.repos[0]?.repo, words: [false, false, false] },
     mixed: { hold: null, words: [true, true, true] },
     alone: { hold: null, words: [true] },
   });

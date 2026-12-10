@@ -45,7 +45,6 @@ const CANT_MERGE: WorkStanding = {
 
 const draft = (mateProjectId: string, number: number, standing: WorkStanding | undefined) => ({
   mateProjectId,
-  repo: "web",
   number,
   title: `Change ${String(number)}`,
   standing,

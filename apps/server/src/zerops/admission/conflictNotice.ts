@@ -18,7 +18,7 @@ type OpenChange = Pick<HqChange, "appId" | "number" | "standing"> & {
 };
 type ChangeOutcome = Pick<LinkedMate, "appId"> & {
   readonly changes: ReadonlyArray<
-    Pick<LinkedMate["changes"][number], "repo" | "number" | "state" | "landedWith">
+    Pick<LinkedMate["changes"][number], "number" | "state" | "landedWith">
   >;
 };
 
@@ -48,9 +48,7 @@ export function conflictNoticeDelivery(
   }
   const ended =
     linked?.appId === about.appId
-      ? linked.changes.find(
-          (change) => change.repo === about.repo && change.number === about.number,
-        )
+      ? linked.changes.find((change) => change.number === about.number)
       : undefined;
   let settled: MateConflictNoticeSettlement = "obsolete";
   if (standing?.kind === "merged" || ended?.state === "merged" || ended?.landedWith !== undefined)

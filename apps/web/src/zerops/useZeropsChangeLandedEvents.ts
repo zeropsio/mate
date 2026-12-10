@@ -188,7 +188,7 @@ const NO_PLACES: ReadonlyArray<ServedPlace> = [];
 
 type SaidMessage = { readonly text: string; readonly createdAt: string };
 
-type MateChange = Pick<HqChange, "repo" | "number" | "mateProjectId">;
+type MateChange = Pick<HqChange, "number" | "mateProjectId">;
 type MateChanges = ChangesByNumber<MateChange>;
 
 /**
@@ -318,9 +318,12 @@ export function useZeropsConversationChangeNotices(
   const discussions = useMemo(() => {
     if (projectId === undefined || readerId === undefined || messages.length === 0) return [];
     const mentioned = conversationChanges(messages, hqAddress, left, byNumber);
-    return (changes ?? []).flatMap(({ appId, repo, number, comments, mateProjectId }) =>
-      mateProjectId === projectId && repo !== RECIPE_REPO && comments > 0 && mentioned.has(number)
-        ? [{ appId, number }]
+    return (changes ?? []).flatMap((change) =>
+      change.mateProjectId === projectId &&
+      !change.repos.some(({ repo }) => repo === RECIPE_REPO) &&
+      change.comments > 0 &&
+      mentioned.has(change.number)
+        ? [{ appId: change.appId, number: change.number }]
         : [],
     );
   }, [byNumber, changes, hqAddress, left, messages, projectId, readerId]);
