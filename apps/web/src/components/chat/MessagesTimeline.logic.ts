@@ -3753,16 +3753,16 @@ export function deriveMessagesTimelineRows(input: {
     if (at < 0) return null;
     return helperQueue.splice(at, 1)[0] ?? null;
   };
-  // The tasks that finished in a turn, each a line of its own, in the order
-  // they finished: read once, and each run asks only of its own moments.
+  // The tasks that finished in a turn, in the order they finished: read once, and each run asks
+  // only of its own moments. A command's own job is among them: its end is told on its command's
+  // step, never as a line, and when it ended between runs it is what woke the next, quoted there:
+  // without it a turn nobody wrote to opened on reading its tests' output, woken by nothing.
   const finishedTasks = entries
     .flatMap((entry, index) => {
       if (
         entry.kind !== "work" ||
         entry.entry.sourceActivityKind !== "task.completed" ||
         structure.looseIndexes.has(index) ||
-        // A command's own task is told on its command's card.
-        tracked.trackers.has(entry.entry.id) ||
         (entry.entry.agentSpawn?.agentTaskIds.length ?? 1) > 1
       ) {
         return [];
