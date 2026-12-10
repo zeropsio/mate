@@ -68,7 +68,7 @@ import { recordStatus } from "@t3tools/client-runtime/zerops/work/taskWork";
 import { lineChangeKey } from "../system/projectLine.logic";
 import { withWorkBuilds } from "@t3tools/client-runtime/zerops/work/workStep";
 import { type BoardChangeOverview, type BoardChangeRow, type WorkRows } from "./boardChanges.logic";
-import type { BoardChangesView, BoardView } from "./boardView";
+import type { BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import {
   pullRequestLink,
@@ -896,7 +896,9 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  */
 export function boardLanes(
   read: BoardView["read"],
-  changeRead: BoardChangesView["read"] | undefined,
+  changeRead:
+    | { readonly state: "reading" | "known"; readonly sections?: BoardChangeOverview | undefined }
+    | undefined,
   opened: ReadonlySet<Lane>,
   nowMs = Date.now(),
   stages?: BoardStages,

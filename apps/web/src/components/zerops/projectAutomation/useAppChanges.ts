@@ -20,7 +20,7 @@ import { useHeldAppWork } from "~/zerops/useAppWork";
 
 import { applicationChangeStandings } from "../SidebarProjectReview.logic";
 import { overviewSections } from "./boardChanges.logic";
-import type { BoardChangesView, BoardView } from "./boardView";
+import type { BoardView } from "./boardView";
 import { boardStagesOf } from "./taskBoard.logic";
 
 const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
@@ -97,11 +97,11 @@ export function useAppChanges(
     (detail.read !== "read" && detail.failure === null) ||
     (work.answer === undefined && !work.unavailable);
   const read = useMemo(
-    (): BoardChangesView["read"] =>
+    () =>
       reading
-        ? { state: "reading" }
+        ? { state: "reading" as const }
         : {
-            state: "known",
+            state: "known" as const,
             sections: overviewSections({
               changes: applicationChangeStandings(changes)?.map((change) =>
                 flowChange(change, address),
