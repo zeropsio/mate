@@ -166,15 +166,21 @@ export function mateCardsOf(facts: ReadonlyArray<MateCardFacts> | undefined): Ma
   return { read: "known", cards, whoseTogether: together(cards) };
 }
 
-/** The verb that fixes a Mate that cannot work, by its state; none where nobody's press does. */
+/** The verb that fixes a Mate that cannot work, by its state's kind; none where nobody's press does. */
+const FIX_VERBS: Readonly<Record<NonNullable<MateChip["kind"]>, MateFix["verb"] | undefined>> = {
+  stopped: "start",
+  "sign-in": "signIn",
+  "out-of-credit": "topUp",
+  "not-answering": "restart",
+  "restart-failed": "restart",
+  "update-failed": "restart",
+  "work-stopped": "restart",
+  "needs-you": undefined,
+  "waits-on": undefined,
+};
+
 function fixVerb(chip: MateChip): MateFix["verb"] | undefined {
-  if (chip.cannotWork !== true) return undefined;
-  if (chip.kind === "stopped") return "start";
-  if (chip.label === "Needs sign-in" || chip.label === "No agent signed in") return "signIn";
-  if (chip.stoppedReason === "out of credit") return "topUp";
-  if (chip.kind === "not-answering" || chip.kind === "restart-failed") return "restart";
-  if (chip.label === "Work stopped" || chip.label === "Update failed") return "restart";
-  return undefined;
+  return chip.kind === undefined ? undefined : FIX_VERBS[chip.kind];
 }
 
 /**
