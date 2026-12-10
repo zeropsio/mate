@@ -743,7 +743,7 @@ export const appBarFixtures = {
     {
       ...THREE_DRAFTS,
       unread:
-        "2 of this project's changes could not be read, so what is shown is not whole. Reload the page; if it stays, tell us.",
+        "2 of this project's changes could not be read in full, so what is shown is not whole. Reload the page; if it stays, tell us.",
     },
     DRAFTS_WORDS,
     true,

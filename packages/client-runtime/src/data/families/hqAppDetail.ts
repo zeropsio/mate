@@ -6,7 +6,7 @@
  *
  * @module data/families/hqAppDetail
  */
-import { HqChange } from "@t3tools/shared/hqChanges";
+import { HqChange, withoutUnknownStandingOffers } from "@t3tools/shared/hqChanges";
 import { HqAppDetailFields } from "@t3tools/shared/hqStream";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -17,7 +17,7 @@ import {
   isHqGitTargetKey,
   type HqGitTargetRecord,
 } from "../adapters/hqGitTargets.ts";
-import { readEach } from "./navigationRecord.ts";
+import { keepUnreadParts, readEach } from "./navigationRecord.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
 const KEYS: ReadonlySet<string> = new Set(Object.keys(HqAppDetailFields));
@@ -30,8 +30,13 @@ export type HqAppDetailValue =
   | {
       readonly kind: "changes";
       readonly value: typeof HqAppDetailFields.changes.Type;
-      /** The changes HQ sent that this build could not read, left out of `value` (`readEach`). */
+      /**
+       * The changes HQ sent that this build could not read whole (`readEach`): left out of `value`,
+       * or read without a section.
+       */
       readonly unread: number;
+      /** Each section left out of a change read without it, as `<number>.<member>`; absent when none. */
+      readonly unreadParts?: ReadonlyArray<string>;
     }
   | {
       readonly kind: "releaseChanges";
@@ -47,7 +52,14 @@ export type HqAppDetailValue =
 const readProblems = Schema.decodeUnknownOption(HqAppDetailFields.problems);
 const readReleases = Schema.decodeUnknownOption(HqAppDetailFields.releases);
 const readRepos = Schema.decodeUnknownOption(HqAppDetailFields.repos);
-const readChanges = (raw: unknown) => Option.fromUndefinedOr(readEach(HqChange)(raw));
+const changeName = (change: { readonly number: number }) => String(change.number);
+const readChanges = (raw: unknown) =>
+  Option.fromUndefinedOr(
+    readEach(HqChange.from.fields, {
+      finish: withoutUnknownStandingOffers,
+      nameOf: changeName,
+    })(raw),
+  );
 const readReleaseChanges = Schema.decodeUnknownOption(HqAppDetailFields.releaseChanges);
 const readReleaseOutside = Schema.decodeUnknownOption(HqAppDetailFields.releaseOutside);
 const readTier = Schema.decodeUnknownOption(HqAppDetailFields["recipe:stage"]);
@@ -72,7 +84,12 @@ function decodeDetail(raw: unknown, key: string): HqAppDetailValue | null {
   if (key === "changes")
     return Option.match(readChanges(raw), {
       onNone: () => null,
-      onSome: ({ records, unread }) => ({ kind: "changes", value: records, unread }),
+      onSome: ({ records, unread, unreadParts }) => ({
+        kind: "changes",
+        value: records,
+        unread,
+        ...(unreadParts.length === 0 ? {} : { unreadParts }),
+      }),
     });
   if (key === "releaseChanges")
     return Option.match(readReleaseChanges(raw), {
@@ -108,9 +125,15 @@ export const hqAppDetailFamily: FamilySpec<"hqAppDetail"> = {
     demand: "detail",
     released: "kept",
   },
-  // An older/partial repository record does not prove that a known connection disappeared.
-  keepUnsaid: (held, row) =>
-    held?.kind === "repos" && row.kind === "repos"
+  // An older/partial repository record does not prove that a known connection disappeared; a
+  // change's section this build could not read keeps the one read before it.
+  keepUnsaid: (held, row) => {
+    if (held?.kind === "changes" && row.kind === "changes")
+      return {
+        ...row,
+        value: keepUnreadParts(held.value, row.value, row.unreadParts, changeName),
+      };
+    return held?.kind === "repos" && row.kind === "repos"
       ? {
           kind: "repos",
           value: row.value.map((repo) => {
@@ -120,7 +143,8 @@ export const hqAppDetailFamily: FamilySpec<"hqAppDetail"> = {
               : repo;
           }),
         }
-      : row,
+      : row;
+  },
   hq: {
     scope: "app-detail",
     idOf: (key, owner) =>
@@ -129,6 +153,7 @@ export const hqAppDetailFamily: FamilySpec<"hqAppDetail"> = {
         : `${owner.ownerId}/${key}`,
     keyOf: (id, owner) => id.slice((owner.ownerId ?? "").length + 1),
     decode: decodeDetail,
+    unread: (value) => (value?.kind === "changes" ? (value.unreadParts ?? []) : []),
     wireScope: (appId) => ({ kind: "app-detail", appId }),
   },
 };

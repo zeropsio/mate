@@ -27,6 +27,7 @@ import {
   navigationStandingLiteral,
   standingLiterals,
 } from "../zerops/standingLiterals.ts";
+import { failedTryOnMain } from "../zerops/__fixtures__/changeNotices.ts";
 
 const apply = (inputs: ReadonlyArray<AccountInput>) =>
   inputs.reduce((state, input) => reduceAccount(state, input).state, emptyAccount);
@@ -55,7 +56,7 @@ it("ST13: An app detail that omits its remote keeps its custody, while an explic
   });
 });
 
-// witness: packages/client-runtime/src/data/families/hqAppDetail.ts | const readChanges = (raw: unknown) => Option.fromUndefinedOr(readEach(HqChange)(raw)); → const readChanges = (raw: unknown) => Option.map(Schema.decodeUnknownOption(HqAppDetailFields.changes)(raw), (records) => ({ records, unread: 0 }));
+// witness: packages/client-runtime/src/data/families/navigationRecord.ts | records.push(value); → if (unread === 0) records.push(value);
 it("ST88: An application's changes are read one record at a time: one this build cannot read is left out and the others are read; breaks: one record kept in an older shape takes every change card in its application away", () => {
   const sent = (number: number) =>
     Schema.encodeSync(HqChange)(
@@ -68,7 +69,7 @@ it("ST88: An application's changes are read one record at a time: one this build
   expect(read?.kind === "changes" ? read.value.map(({ number }) => number) : read).toEqual([1, 3]);
 });
 
-// witness: packages/client-runtime/src/data/families/navigationRecord.ts | return { records, unread: raw.length - records.length }; → return { records, unread: 0 };
+// witness: packages/client-runtime/src/data/families/navigationRecord.ts | if (record === null || partial) unread += 1; → if (partial) unread += 1;
 it("ST91: An application's changes record counts the changes HQ sent that this build could not read; breaks: a change left out reads as no change at all, and the Board says nothing is on it", () => {
   const sent = (number: number) =>
     Schema.encodeSync(HqChange)(
@@ -81,6 +82,84 @@ it("ST91: An application's changes record counts the changes HQ sent that this b
     "changes",
   );
   expect(read?.kind === "changes" ? read.unread : read).toBe(2);
+});
+
+/** A change as HQ sends it, in this build's shape. */
+const sentChange = (number: number) =>
+  Schema.encodeSync(HqChange)(
+    changeDetailLiteral(
+      navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.working),
+    ),
+  );
+/** A Preview build this build reads, and the same in a shape it cannot (a part as HQ once said it). */
+const readableBuild = Schema.encodeSync(HqChange)(failedTryOnMain).previewBuild;
+const newerBuild = { ...readableBuild, parts: [{ part: "web", setup: "web", stage: "s" }] };
+/** An open change as HQ's navigation sends it. */
+const sentOpen = (number: number) =>
+  Schema.encodeSync(HqNavigationChange)(
+    navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals.working),
+  );
+const builtChange = (number: number, previewBuild: unknown) => ({
+  ...sentChange(number),
+  previewBuild,
+});
+
+// witness: packages/client-runtime/src/data/families/navigationRecord.ts | else unread.push(member); → else return null;
+it("ST+2: A change one of whose sections this build cannot read is kept without that section, which is named unread, and the changes record counts it as not read whole; breaks: one Preview build sent in a newer shape takes its change off the Board, or shows it as never built", () => {
+  const read = hqAppDetailFamily.hq!.decode(
+    [sentChange(1), builtChange(2, newerBuild), sentChange(3)],
+    "changes",
+  );
+  expect(
+    read?.kind === "changes"
+      ? {
+          numbers: read.value.map(({ number }) => number),
+          built: read.value.map((change) => change.previewBuild !== undefined),
+          unread: read.unread,
+          unreadParts: read.unreadParts,
+        }
+      : read,
+  ).toEqual({
+    numbers: [1, 2, 3],
+    built: [false, false, false],
+    unread: 1,
+    unreadParts: ["2.previewBuild"],
+  });
+});
+
+// witness: packages/client-runtime/src/data/families/hqNavigation.ts | ...(read.unreadParts.length === 0 ? {} : { unreadChanges: read.unreadParts }), → ...{},
+it("ST+3: An application's open change in navigation one of whose sections this build cannot read is kept without that section, which is named unread; breaks: one open Draft's Preview build in a newer shape takes its change card and Draft mark away, or reads as never built", () => {
+  const read = hqAppFamily.hq!.decode(
+    {
+      id: "shop",
+      name: "Shop",
+      changes: [sentOpen(1), { ...sentOpen(2), previewBuild: newerBuild }],
+    },
+    "app:shop",
+  );
+  expect({
+    numbers: read?.changes?.map(({ number }) => number),
+    built: read?.changes?.map((change) => change.previewBuild !== undefined),
+    unread: read?.unreadChanges,
+  }).toEqual({ numbers: [1, 2], built: [false, false], unread: ["2.previewBuild"] });
+});
+
+// witness: packages/client-runtime/src/data/families/hqAppDetail.ts | value: keepUnreadParts(held.value, row.value, row.unreadParts, changeName), → value: row.value,
+it("ST+4: A change's section this build cannot read keeps the one read before it, and stays absent where none was; breaks: a Preview build HQ resends in a newer shape wipes the build the card showed", () => {
+  const decode = (previewBuild: unknown) =>
+    hqAppDetailFamily.hq!.decode([sentChange(1), builtChange(2, previewBuild)], "changes")!;
+  const builds = (value: ReturnType<typeof decode>) =>
+    value.kind === "changes" ? value.value.map((change) => change.previewBuild?.id) : value;
+  const held = decode(readableBuild);
+  const row = decode(newerBuild);
+  expect(builds(hqAppDetailFamily.keepUnsaid!(held, row, "listing"))).toEqual([
+    undefined,
+    "try-on-main",
+  ]);
+  expect(builds(hqAppDetailFamily.keepUnsaid!(undefined, row, "listing"))).toEqual([
+    undefined,
+    undefined,
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/families/hqNavigation.ts | changes: Schema.Array(Schema.Unknown), → changes: HqNavigationApp.fields.changes,
