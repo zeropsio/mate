@@ -6,8 +6,9 @@
  * when it ended (`endedWords`).
  */
 import type { ReleaseStanding } from "@t3tools/client-runtime/data";
-import { knownWorkState, type WorkState } from "@t3tools/client-runtime/zerops";
+import type { WorkState } from "@t3tools/client-runtime/zerops";
 import {
+  taskLaneWork,
   taskWorkStep,
   taskWorkWord,
   type TaskStatus,
@@ -20,21 +21,20 @@ export type { TaskStatus };
 /**
  * The change that is a task's work, as HQ's verdict names it (`work.key`): its open change, else
  * its merged one, else, once the task ended, the last it closed. A task still held whose every
- * change closed unmerged is its own work again, and has none. An HQ that answers no verdict: the
- * change it lists.
+ * change closed unmerged is its own work again, and has none.
  */
-export function taskWorkChange(
-  task: Pick<HqAppTask, "change" | "changes" | "work">,
-): number | null {
-  const listed = task.change?.number ?? task.changes?.at(-1) ?? null;
-  return task.work === undefined ? listed : workReference(task.work.key).change;
+export function taskWorkChange(task: Pick<HqAppTask, "work">): number | null {
+  return workReference(task.work.key).change;
 }
 
-/** Where a task's work stands, by HQ's Work verdict on its own record; none while it says none. */
+/**
+ * Where a task's work stands, by the Board lane HQ files it in (a failed task's ended Work stays in
+ * Making, a stopped or closed task's Work is ended); none while its record is not read.
+ */
 export function taskWorkStanding(
-  task: Pick<HqAppTask, "work"> | null | undefined,
+  task: Pick<HqAppTask, "lane"> | null | undefined,
 ): WorkState | undefined {
-  return knownWorkState(task?.work?.state);
+  return task == null ? undefined : taskLaneWork(task.lane);
 }
 
 export function taskStatusWords(

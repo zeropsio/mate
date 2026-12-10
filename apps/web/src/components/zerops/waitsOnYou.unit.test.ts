@@ -48,6 +48,7 @@ const task = (id: string, work: HqCurrentWork): HqAppTask => ({
   pullRequest: null,
   link: null,
   taker: { kind: "person", userId: "u-mara", mateProjectId: `p-${id}` },
+  lane: "making",
   work: { key: work.key, title: work.title, state: "making", stands: null },
 });
 

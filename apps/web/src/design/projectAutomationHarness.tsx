@@ -1,3 +1,4 @@
+import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
 import type { ReleaseStanding } from "@t3tools/client-runtime/data";
 const PLACES = { draft: "Draft", preview: "Preview", stage: "Stage", production: "Production" };
 /**
@@ -176,6 +177,7 @@ const task = (
   change: null,
   pullRequest: null,
   link: `https://mate.zerops.io/env-1/conversation-${patch.id}`,
+  ...hqFiled(patch.id, patch.title, patch.state, patch.change ?? null, patch.work),
   ...patch,
 });
 /** A task that ended: whose, how, how long ago, its cost, and its pull request where it has one. */

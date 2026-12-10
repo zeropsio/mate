@@ -7,6 +7,7 @@ import {
 import { chapterStanding, type ChapterRecord } from "@t3tools/client-runtime/zerops/work/workCard";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
+import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
@@ -56,6 +57,13 @@ const task = (patch: Partial<HqAppTask> & Pick<HqAppTask, "id" | "state">): HqAp
   change: null,
   pullRequest: null,
   link: null,
+  ...hqFiled(
+    patch.id,
+    patch.title ?? `Task ${patch.id}`,
+    patch.state,
+    patch.change ?? null,
+    patch.work,
+  ),
   ...patch,
 });
 
@@ -76,6 +84,12 @@ const taken = task({
   taker: ivo,
   takenAt: "2026-11-27T10:00:00Z",
   startedAt: "2026-11-27T10:00:00Z",
+});
+/** A merged task as HQ files it once its Work says its change runs in production. */
+const inProduction = (merged: HqAppTask): HqAppTask => ({
+  ...merged,
+  work: { ...merged.work, state: "live" },
+  lane: "live",
 });
 const linked = task({
   id: "2",
@@ -117,7 +131,7 @@ it("MN389: A taken task promotes Mark done in its detail once its Mate answers, 
   });
 });
 
-// witness: apps/web/src/zerops/taskStatus.ts |   return task.work === undefined ? listed : workReference(task.work.key).change; →   return listed;
+// witness: apps/web/src/zerops/taskStatus.ts |   return workReference(task.work.key).change; →   return (task as HqAppTask).change?.number ?? null;
 it("MN500: A task its taker still holds whose every Draft closed unmerged is its own work again, as HQ's verdict names it: its row names no Draft, its own sheet opens and Mark done is its taker's next move, while a task whose Draft is open keeps that Draft's sheet; breaks: a task whose Draft was dropped stands In progress forever behind a dropped Draft's sheet that offers no press", () => {
   const offer = {
     takeInto: [],
@@ -159,8 +173,16 @@ it("MN129: A task a person took stays under their name and their Mate, and moves
     working: (projectId: string) => projectId === ivo.mateProjectId,
   };
   // Its linked change's Work, as HQ's verdict on the task's own record says it.
-  const draft = { ...linked, work: { ...shopWork, key: "c:7", state: "making" as const } };
-  const accepted = { ...draft, work: { ...draft.work, state: "checked" as const } };
+  const draft = {
+    ...linked,
+    work: { ...shopWork, key: "c:7", state: "making" as const },
+    lane: "making" as const,
+  };
+  const accepted = {
+    ...draft,
+    work: { ...draft.work, state: "checked" as const },
+    lane: "checked" as const,
+  };
   const before = boardOf([taken, draft], NOW, context);
   const { lanes } = boardOf([taken, accepted], NOW, context);
   expect(before.lanes.review).toEqual([]);
@@ -472,7 +494,13 @@ it("MN489: A task's sheet says under its stops, in words, who holds it, opening 
     pullRequest: pr,
   });
   // An older task of Sol's that HQ links by its pull request alone.
-  const prOnly = task({ ...mirrored, id: "p", pullRequest: { ...pr, number: 12 }, change: null });
+  const prOnly = task({
+    ...mirrored,
+    id: "p",
+    pullRequest: { ...pr, number: 12 },
+    change: null,
+    work: { ...mirrored.work, key: "t:p" },
+  });
   const queued = task({ id: "q", state: "queued", source });
   // An issue a GitHub source sent: where it came from is a link out, said in its head.
   const issue = task({
@@ -598,7 +626,7 @@ it("MN160: A task a person took while their Mate was on another says Up next, qu
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return "merged"; → return "done";
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   merged: ["merged", "merged"], →   merged: ["done", "merged"],
 it("MN231: A merged task waiting for production stands in Merged, a failed task stays in its working phase, a dropped task stands in Stopped, and Done holds only work that finished successfully without a change", () => {
   const { lanes } = boardOf(
     [
@@ -641,9 +669,10 @@ const mergedTask = (id: string, number: number, endedAt: string) =>
 it("MN234: A task whose change runs in production stands under Live, between Merged and Done, says Live wherever it is drawn, and shows the ones that merged this week until the earlier ones are asked for; breaks: work in production reads as still waiting for a release, or a long run of live tasks buries Done", () => {
   const board = boardOf(
     [
-      mergedTask("a", 1, "2026-11-26T12:00:00Z"),
-      mergedTask("b", 2, "2026-11-22T12:00:00Z"),
-      mergedTask("c", 3, "2026-11-10T12:00:00Z"),
+      // HQ's Work on each says its change runs in production, but #4's.
+      inProduction(mergedTask("a", 1, "2026-11-26T12:00:00Z")),
+      inProduction(mergedTask("b", 2, "2026-11-22T12:00:00Z")),
+      inProduction(mergedTask("c", 3, "2026-11-10T12:00:00Z")),
       mergedTask("d", 4, "2026-11-27T11:00:00Z"),
     ],
     NOW,
@@ -713,7 +742,7 @@ it("MN491: A Done lane past its latest five says in its heading how many of its 
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return "merged"; → return "live";
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   merged: ["merged", "merged"], →   merged: ["live", "merged"],
 it("MN235: A merged task with unknown production standing stays under Merged. The Board says Live when HQ has production evidence", () => {
   const { lanes } = boardOf([mergedTask("m", 9, "2026-11-27T11:00:00Z")], NOW, {
     appId: "shop",
@@ -850,7 +879,7 @@ it("MN363: On a task card or sheet, the four-stop ladder follows the Work phase.
     return row === undefined ? null : stopOf(lifeOf(row));
   };
   const [merged] = lifeRows([task({ id: "m", state: "merged", mate: sol })], "waiting");
-  const [live] = lifeRows([task({ id: "l", state: "merged", mate: sol })], "live");
+  const [live] = lifeRows([inProduction(task({ id: "l", state: "merged", mate: sol }))], "live");
   const [progress, review, mergedWord, liveWord] = STOP_WORDS;
   expect({
     proposed: stopOf(taskLife({ proposal: "asking", row: null, holder: null, mood: null })),

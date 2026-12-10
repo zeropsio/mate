@@ -1,3 +1,4 @@
+import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import {
@@ -181,6 +182,10 @@ const stageTask = {
   change: { repo: mergedChange.repo, number: stageBuilds[1].number },
   pullRequest: null,
   link: null,
+  ...hqFiled("task-postcard-search", stageBuilds[1].title, "merged", {
+    repo: mergedChange.repo,
+    number: stageBuilds[1].number,
+  }),
 } satisfies HqAppTask;
 
 const stageEnvironments: ReadonlyArray<HqNavigationEnvironment> = (
@@ -281,6 +286,7 @@ const queuedTask = {
   position: 1,
   endedAt: null,
   change: null,
+  ...hqFiled("deliveries", "Show delivery estimates", "queued"),
   source: {
     kind: "github-issue",
     repo: intake.repo,
@@ -297,6 +303,7 @@ const doneTask = {
   label: "Schedule",
   state: "done",
   change: null,
+  ...hqFiled("weekly-report", schedule.name, "done"),
   source: { kind: "schedule", name: schedule.name, title: schedule.name },
 } satisfies HqAppTask;
 

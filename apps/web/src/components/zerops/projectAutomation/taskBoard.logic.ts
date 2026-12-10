@@ -35,7 +35,7 @@ import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
 import { nextOnItsMate, type HqAppTask, type HqTaskProgress } from "@t3tools/shared/hqIntake";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
-import { changeWorkKey, taskWorkKey } from "@t3tools/shared/hqWork";
+import { changeWorkKey } from "@t3tools/shared/hqWork";
 import type { WORK_ASK_PRESSES } from "@t3tools/client-runtime/zerops/work/workStep";
 import type {
   BoardTaskOffer,
@@ -122,27 +122,19 @@ export const LANE_STOP: Readonly<Record<Lane, WorkStop | null>> = {
 export const isEndedLane = (lane: Lane): boolean =>
   lane === "merged" || lane === "live" || lane === "done" || lane === "stopped";
 
-/** The lane a status stands in: its stop's, whether or not it waits on the reader. */
-export function laneOf(status: TaskStatus, standing?: WorkState): Lane {
-  return workLane(status, taskWorkStep(status, standing).state);
-}
-
-function workLane(status: TaskStatus, state: WorkState): Lane {
-  switch (state) {
-    case "notStarted":
-      return "queued";
-    case "checked":
-      return "review";
-    case "merged":
-      return "merged";
-    case "live":
-      return "live";
-    case "ended":
-      return status === "closed" || status === "stopped" ? "stopped" : "done";
-    case "making":
-      return "progress";
-  }
-}
+/**
+ * The Board's lane of each lane HQ files a task in (`task.lane`), and the Work state it stands for:
+ * an open lane's own, an outcome lane's `ended`.
+ */
+const TASK_LANE = {
+  notStarted: ["queued", "notStarted"],
+  making: ["progress", "making"],
+  checked: ["review", "checked"],
+  merged: ["merged", "merged"],
+  live: ["live", "live"],
+  done: ["done", "ended"],
+  stopped: ["stopped", "ended"],
+} as const;
 
 /** Who has a task: a Mate of the pool, or a person and their own Mate. */
 export type BoardHolder =
@@ -643,7 +635,7 @@ export function boardOf(
     const status = liveStatus(task, now, context.released);
     const linkedStanding =
       status === "review" || status === "failed"
-        ? task.work?.state === "checked" || task.work?.state === "making"
+        ? task.work.state === "checked" || task.work.state === "making"
           ? task.work.state
           : undefined
         : undefined;
@@ -671,16 +663,16 @@ export function boardOf(
             crew: task.progress?.state,
             mayMarkDone: context.mayMarkDone?.(task.id) === true,
           });
+    // HQ files the task in its lane; its phase is the Work state that lane stands for.
+    const [lane, work] = TASK_LANE[task.lane];
     const step = taskWorkStep(
       status,
-      status === "failed" ? (linkedStanding ?? task.work) : (task.work ?? linkedStanding),
+      { ...task.work, state: work },
       (holder?.kind === "person" ? holder.mate : holder?.name) ?? undefined,
     );
     const waits = context.waitingTasks?.has(task.id) ?? step.waits;
     // HQ's ask of the task's own Work: its change's once a Draft of it exists.
-    const need = context.asks?.get(task.work?.key ?? taskWorkKey(task.id))?.kind;
-    const work = step.state;
-    const lane = workLane(status, work);
+    const need = context.asks?.get(task.work.key)?.kind;
     const changeKeys = (
       task.change === null ? (task.changes ?? []) : [task.change.number, ...(task.changes ?? [])]
     ).map((number) => lineChangeKey({ number }));
@@ -701,7 +693,7 @@ export function boardOf(
       id: task.id,
       lane,
       work,
-      ...(task.work?.reach === undefined ? {} : { reach: task.work.reach }),
+      ...(task.work.reach === undefined ? {} : { reach: task.work.reach }),
       status,
       ...(linkedStanding === undefined ? {} : { linkedStanding }),
       title: task.title,
@@ -975,7 +967,7 @@ export function boardLanes(
     const status = releasedStatus("merged", work.change.release) ?? "merged";
     return [
       {
-        lane: laneOf(status),
+        lane: status === "live" ? "live" : "merged",
         at: change.pull.mergedAt ?? "",
         item: {
           kind: "change",

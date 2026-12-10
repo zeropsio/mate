@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 
 import { HqError } from "../../zerops/hq/client.ts";
+import { hqFiled } from "../../zerops/__fixtures__/hqTaskFiled.ts";
 import { makeAccountStore } from "../store.ts";
 import { makeOperations } from "./coordinator.ts";
 import { makeTaskSourceExecutor, type TaskSourceWrites } from "./executors/hqTaskSources.ts";
@@ -29,6 +30,7 @@ const task = (brief: string): HqAppTask => ({
   change: null,
   pullRequest: null,
   link: null,
+  ...hqFiled("task-1", "Fix the header", "queued"),
   brief,
 });
 

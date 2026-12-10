@@ -364,9 +364,26 @@ const KnownTaskProgress = Schema.Union([HqTaskProgress, Schema.Null, Schema.Unde
   Schema.catchDecoding(() => Effect.succeedSome(null)),
 );
 
+/**
+ * The Board lane HQ files a task in (mate-hq `spec/protocol.md`, `task.lane`): its Work's stop while
+ * its Work has not ended, `making` for a failed task, `stopped` for a stopped or closed one whatever
+ * its Work, else `done`.
+ */
+export const HqTaskLane = Schema.Literals([
+  "notStarted",
+  "making",
+  "checked",
+  "merged",
+  "live",
+  "done",
+  "stopped",
+]);
+export type HqTaskLane = typeof HqTaskLane.Type;
+
 /** One task of an application, as its Board lists it. */
 export const HqAppTask = Schema.Struct({
-  work: Schema.optionalKey(HqWorkVerdict),
+  work: HqWorkVerdict,
+  lane: HqTaskLane,
   id: Schema.String,
   /** Where it came from, linked (`MateTaskSource`'s words and address). */
   title: Schema.String,

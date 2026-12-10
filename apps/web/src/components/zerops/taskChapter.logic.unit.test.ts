@@ -1,4 +1,5 @@
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
 import { chapterStanding } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { MateTaskSource } from "@t3tools/contracts";
 import type { HqAppTask, HqTaskProgressState } from "@t3tools/shared/hqIntake";
@@ -51,6 +52,7 @@ const TAKEN: HqAppTask = {
   pullRequest: null,
   link: null,
   state: "taken",
+  ...hqFiled("task-first", FIRST.title, "taken"),
 };
 
 // witness: apps/web/src/zerops/taskSession.logic.ts | workingOnIt: input.working, → workingOnIt: input.working && input.current?.id === taskId,

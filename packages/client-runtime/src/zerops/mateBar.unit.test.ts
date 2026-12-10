@@ -14,6 +14,7 @@ import {
   type MateBarSeat,
   type MateBarTask,
 } from "./mateBar.ts";
+import { hqFiled } from "./__fixtures__/hqTaskFiled.ts";
 import { crewSeatOpens } from "./crew/crewLineUp.ts";
 import { crewAsking } from "./crew/crewRunStanding.ts";
 
@@ -26,6 +27,7 @@ const task = (id: string, extra: Partial<MateBarTask>): MateBarTask => ({
   startedAt: null,
   taker: null,
   change: null,
+  work: hqFiled(id, id, extra.state ?? "queued", extra.change ?? null).work,
   ...extra,
 });
 
