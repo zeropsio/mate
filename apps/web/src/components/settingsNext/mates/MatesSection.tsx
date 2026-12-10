@@ -22,7 +22,6 @@ import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAddMate } from "~/zerops/newMate";
 import { useAppMergers } from "~/zerops/useAppMergers";
-import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
 import { MatesDraftRule } from "./MatesDraftRule";
@@ -185,8 +184,6 @@ export function MateCardItem({
 }) {
   const navigate = useNavigate();
   const page = mateSettingsLocation(groupId, member.key);
-  const projectId = member.projectId ?? undefined;
-  const platform = useProjectCapabilities(projectId).read;
   return (
     <MateRowReading member={member}>
       {(read) =>
@@ -197,8 +194,9 @@ export function MateCardItem({
             face={card.opens || read.coming ? read.face : { ...read.face, state: "idle" }}
             name={read.name}
             onFix={card.opens ? () => void navigate(page) : undefined}
+            // The reader who opens its page reads its project, on Zerops too.
             platformHref={
-              platform && projectId !== undefined ? zeropsProjectUrl(projectId) : undefined
+              card.opens && card.projectId !== null ? zeropsProjectUrl(card.projectId) : undefined
             }
             render={card.opens ? <Link {...page} /> : undefined}
             state={mateCardState(card, read.chip)}

@@ -49,7 +49,7 @@ export function MateGrid({
  * red why it cannot work; its state; its one fix where the reader may press it; its cost where cost
  * is the list's topic. The whole card opens its page (`render`), and its › says so as a place row's
  * does; a Mate whose page the reader may not open stands without either. Its ↗ opens its project on
- * Zerops where the reader may open it there (`platformHref`).
+ * Zerops (`platformHref`), where the reader opens its page.
  */
 export function MateCard({
   name,
