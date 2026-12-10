@@ -31,6 +31,24 @@ that repository, or from GitHub.
 
 ## 2. One name, one owner, one source
 
+**Correct by construction.** HQ, the Mate server and the web's logic are built so that an error
+cannot happen, never so that it is detected or coped with: a check or a coping caller covers the
+cases someone thought of, a construction covers all of them. Every rule in this section is a
+pattern of this principle.
+
+- A design starts from its invariants, the facts that must always hold. Each is held by one
+  mechanism that makes breaking it impossible: a type or closed state set that cannot express the
+  bad state, a database constraint, one writer, one transaction, an atomic rename, an idempotent
+  step a crash can repeat.
+- Concurrency and crashes are designed out, not arbitrated case by case: one writer per fact,
+  requests serialised at their owner, every persisted state one the work resumes from. Where
+  several instances run, one writer is an owner the database enforces (a constraint, a row lock in
+  one transaction), never an in-process lock (`zeropsio/mate-hq:docs/architecture/multiple-instances.md`).
+- A lifecycle's transition function is proven over its whole state space (every state, event and
+  crash point) by a table or an exhaustive test, never by sampled scenarios.
+- A patch for an edge case shows the construction is wrong: fix the construction and delete the
+  patch.
+
 - **One name and one type per concept**, defined where its owner lives and in the vocabulary:
   `zeropsio/mate-hq:docs/architecture/vocabulary.md` for the system's concepts, this repository's
   [domain terms](internals/zerops/primer.md) and [runtime terms](internals/glossary.md) for the
@@ -52,12 +70,12 @@ that repository, or from GitHub.
   does and for nothing outside it. What another part's action or a person's own choice leads to (a
   reload, a deploy, a restart, a press) is never prepared for, guarded against or recovered from in
   the parts it passes through. What must be true afterwards is guaranteed once, by the part that
-  owns the action or the fact, or it is left to the person whose choice it is. A design in which
-  several parts each cope with one event is wrong: find the owner, or leave it out.
+  owns the action or the fact, or it is left to the person whose choice it is.
 - **One pattern per kind of problem.** Each kind of problem is solved with the one established
   pattern named here, so a reader knows the shape before reading the code:
   - a thing with a lifecycle: one explicit state machine (a closed set of states, the allowed
-    transitions, one writer per transition), never a state implied by a mix of flags;
+    transitions, one writer per transition, proven whole as above), never a state implied by a
+    mix of flags;
   - a role or access answer, or what a surface offers: one pure decision function over its
     inputs, tested on a table of literals; surfaces render its answer;
   - an asynchronous flow: events with typed receipts; a waiter waits on the receipt, never sleeps
