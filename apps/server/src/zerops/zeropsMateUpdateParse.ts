@@ -12,7 +12,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { ExecutionEnvironmentUpdate, ExecutionEnvironmentZcp } from "@t3tools/contracts";
-import { MATE_PREVIEWS_PROTOCOL } from "@t3tools/shared/mateLink";
+import { MATE_CHANGES_PROTOCOL, MATE_PREVIEWS_PROTOCOL } from "@t3tools/shared/mateLink";
 import { zcpVersionText } from "./zcpVersion.ts";
 
 export interface MateStatusResult {
@@ -44,6 +44,13 @@ export const zcpPreviewsProtocol = (status: MateStatusResult | undefined): numbe
     ? MATE_PREVIEWS_PROTOCOL.wake
     : MATE_PREVIEWS_PROTOCOL.build;
 };
+
+/**
+ * The change-numbering protocol zcp's capabilities allow (spec-mate §2.8e, "Who names changes by
+ * number"): it names a change by its application's number alone (`change-numbers`); none otherwise.
+ */
+export const zcpChangesProtocol = (status: MateStatusResult | undefined): number | undefined =>
+  status?.capabilities?.includes("change-numbers") === true ? MATE_CHANGES_PROTOCOL : undefined;
 
 const RawMateStatusResult = Schema.Struct({
   installed: Schema.String,

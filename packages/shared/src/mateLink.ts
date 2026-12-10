@@ -108,6 +108,11 @@ export type UpValueKind = "summary" | "operator" | "health" | "attention" | "inv
  * wakes them on it (zcp `docs/spec-mate.md` §2.8e).
  */
 export const MATE_PREVIEWS_PROTOCOL = { build: 1, wake: 2 } as const;
+/**
+ * That the Mate's server and its zcp name a change by its application's number alone (zcp lists
+ * `change-numbers`): HQ serves its change routes, builds and wakes its previews only then.
+ */
+export const MATE_CHANGES_PROTOCOL = 1;
 /** A delivery's id, a UUID: heard once, and acknowledged by `delivery-ack`. */
 export const DeliveryId = Schema.String.check(Schema.isUUID());
 
@@ -181,6 +186,12 @@ export const OverviewIdentity = Schema.Struct({
    * queues it no Preview build.
    */
   previews: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
+  /**
+   * That it names a change by its application's number alone (`MATE_CHANGES_PROTOCOL`): its zcp
+   * lists `change-numbers`. Absent: HQ refuses its change routes `mate_needs_update` and builds and
+   * wakes none of its previews.
+   */
+  changes: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
 });
 export type OverviewIdentity = typeof OverviewIdentity.Type;
 

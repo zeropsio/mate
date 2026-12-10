@@ -1601,6 +1601,7 @@ export const layer = (
         ...(mateState === undefined || !relaysRuns
           ? {}
           : { previews: Effect.map(update.observation, ({ previews }) => previews) }),
+        changeNumbers: Effect.map(update.observation, ({ changeNumbers }) => changeNumbers),
       });
       return yield* makeZeropsHqLink({
         hqOrigin: zerops.hqOrigin,

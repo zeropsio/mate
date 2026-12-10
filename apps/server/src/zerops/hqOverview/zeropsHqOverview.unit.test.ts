@@ -24,7 +24,7 @@ import * as Stream from "effect/Stream";
 
 import type { ProviderProbeSnapshot } from "../../spi/providerInstances.ts";
 import type { EngineChat } from "../engineOverview.ts";
-import { zcpPreviewsProtocol } from "../zeropsMateUpdateParse.ts";
+import { zcpChangesProtocol, zcpPreviewsProtocol } from "../zeropsMateUpdateParse.ts";
 import { heldRuns, parseZcpStatus, type ZcpStatus } from "../zeropsSetupSteps.ts";
 import { mateOverviewFeed } from "./mateOverviewFeed.ts";
 import { emptySummaryOutbox, summaryFrameOf } from "./summaryOutbox.ts";
@@ -268,6 +268,46 @@ it.effect(
         builds: yield* previewsSaid(["previews"]),
         none: yield* previewsSaid(["previews-wake"]),
       }).toStrictEqual({ wakes: { protocol: 2 }, builds: { protocol: 1 }, none: undefined });
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/zeropsMateUpdateParse.ts | status?.capabilities?.includes("change-numbers") === true ? MATE_CHANGES_PROTOCOL : undefined; → status?.capabilities?.includes("previews") === true ? MATE_CHANGES_PROTOCOL : undefined;
+it.effect(
+  "HO+1: The overview says the Mate names a change by its application's number at protocol 1 while its zcp lists change-numbers, and nothing of it while its zcp does not; breaks: HQ refuses every change write of an updated Mate as mate_needs_update, or serves number-only routes to a zcp that still names a repository",
+  () =>
+    Effect.gen(function* () {
+      const capabilities = yield* Ref.make<ReadonlyArray<string>>([]);
+      const feed = yield* mateOverviewFeed({
+        environmentId: IDENTITY.environmentId,
+        serverVersion: IDENTITY.serverVersion,
+        chats: Effect.succeed({ threads: [], conversations: [] }),
+        engine: { protocol: 1 },
+        crew: { snapshot: () => Stream.empty },
+        agentAuth: { latest: Effect.succeed(NO_LOGINS), changes: Stream.empty },
+        agentLogin: { latest: Effect.succeed({}), changes: Stream.empty },
+        logins: { latest: Effect.succeed([]), changes: Stream.empty },
+        update: { current: Effect.undefined, changes: Stream.empty },
+        domainEvents: Stream.empty,
+        changeNumbers: Effect.map(Ref.get(capabilities), (listed) =>
+          zcpChangesProtocol({
+            installed: "1.0.0",
+            latest: "1.0.0",
+            contract: 2,
+            updateAvailable: false,
+            checkedAt: "2026-12-10T10:00:00Z",
+            capabilities: listed,
+          }),
+        ),
+      });
+      const said = (listed: ReadonlyArray<string>) =>
+        Ref.set(capabilities, listed).pipe(
+          Effect.andThen(feed.report),
+          Effect.map((report) => Option.getOrThrow(report).summary.identity.changes),
+        );
+      expect({
+        numbers: yield* said(["previews", "change-numbers"]),
+        none: yield* said(["previews", "previews-wake"]),
+      }).toStrictEqual({ numbers: { protocol: 1 }, none: undefined });
     }).pipe(Effect.scoped),
 );
 

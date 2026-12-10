@@ -86,6 +86,11 @@ export interface OverviewSources {
    * reads them.
    */
   readonly previews?: Effect.Effect<number | undefined>;
+  /**
+   * The change-numbering protocol its zcp's capabilities allow (`zcpChangesProtocol`), which the
+   * overview says it names changes at; none where zcp does not.
+   */
+  readonly changeNumbers?: Effect.Effect<number | undefined>;
 }
 
 /**
@@ -112,6 +117,8 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
       ]);
       const status = sources.zcpStatus === undefined ? undefined : yield* sources.zcpStatus.read;
       const previews = sources.previews === undefined ? undefined : yield* sources.previews;
+      const changeNumbers =
+        sources.changeNumbers === undefined ? undefined : yield* sources.changeNumbers;
       let signInAnswer: ReturnType<typeof signInIdentity> = {};
       if (sources.providers !== undefined) {
         const defaultModel = yield* sources.providers.defaultModel;
@@ -134,6 +141,7 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           ...(sources.messages === undefined ? {} : { messages: sources.messages }),
           ...(sources.board === undefined ? {} : { board: sources.board }),
           ...(previews === undefined ? {} : { previews: { protocol: previews } }),
+          ...(changeNumbers === undefined ? {} : { changes: { protocol: changeNumbers } }),
           ...signInAnswer,
         },
         ...(yield* sources.chats),
