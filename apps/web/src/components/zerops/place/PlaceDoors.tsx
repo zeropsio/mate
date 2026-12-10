@@ -8,7 +8,8 @@
  * icon alone where it has not: the line's box is named `@container/place` by whoever draws it, and
  * a line 576 px wide holds its name, version, since-when and address beside both words. Beside
  * another verb at the line's end (`look="beside-verb"`: *Ask Juno to fix it*) the words need a line
- * 768 px wide, and under 448 px the doors give the verb their room: the place's page has them. In a
+ * 768 px wide; under 448 px the verb and the doors take a line of their own under the place's words
+ * (`PlaceLine` `row`), where both words have the room again. In a
  * page's header (`look="page"`) they are the header's own buttons, always worded. At a card's foot
  * (`look="card"`) they are quiet and always worded: the narrowest card holds both words.
  */
@@ -25,14 +26,14 @@ type Look = "line" | "beside-verb" | "page" | "card";
 /** A door's word: there where the line is wide enough for both, always on a page's header. */
 const WORD: Record<Look, string> = {
   line: "hidden text-line @xl/place:inline",
-  "beside-verb": "hidden text-line @3xl/place:inline",
+  "beside-verb": "hidden text-line @max-md/place:inline @3xl/place:inline",
   page: "",
   card: "text-line",
 };
 /** What only a worded door carries: the mark that it opens a list under it. */
 const MARK: Record<Look, string> = {
   line: "hidden size-3 shrink-0 opacity-70 @xl/place:inline",
-  "beside-verb": "hidden size-3 shrink-0 opacity-70 @3xl/place:inline",
+  "beside-verb": "hidden size-3 shrink-0 opacity-70 @max-md/place:inline @3xl/place:inline",
   page: "size-3 shrink-0 opacity-70",
   card: "size-3 shrink-0 opacity-70",
 };
@@ -45,7 +46,7 @@ const VARIANT = {
 /** On a line its row's height is the line's: the buttons' extra height overhangs it. */
 const BOX: Record<Look, string> = {
   line: "-my-1 flex shrink-0 items-center",
-  "beside-verb": "-my-1 hidden shrink-0 items-center @md/place:flex",
+  "beside-verb": "-my-1 flex shrink-0 items-center",
   page: "flex items-center gap-2",
   card: "flex items-center justify-center gap-1",
 };

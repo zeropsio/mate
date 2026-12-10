@@ -9,7 +9,7 @@
  */
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { InlineButton } from "~/components/ui/button";
@@ -78,8 +78,8 @@ export function PlaceLine({
   const words = (
     <>
       {view.pill === undefined ? null : (
-        <Badge data-zerops-place-pill="" tone={view.pill.tone}>
-          {view.pill.word}
+        <Badge className="shrink" data-zerops-place-pill="" tone={view.pill.tone}>
+          <span className="truncate">{view.pill.word}</span>
         </Badge>
       )}
       {header && versionWord === undefined && view.state !== undefined ? (
@@ -92,9 +92,11 @@ export function PlaceLine({
             <TooltipTrigger
               render={<span className="flex min-w-0 items-center gap-x-1 text-muted-foreground" />}
             >
-              <span className="min-w-0 truncate">{versionWord}</span>
+              {/* Narrow, both are cut and neither runs under the line's end: the version keeps
+                  its first characters, then the facts give way. */}
+              <span className="min-w-12 truncate">{versionWord}</span>
               {versionFacts.length === 0 ? null : (
-                <span className="shrink-0">{` · ${versionFacts.join(" · ")}`}</span>
+                <span className="min-w-0 shrink-2 truncate">{` · ${versionFacts.join(" · ")}`}</span>
               )}
             </TooltipTrigger>
             <TooltipPopup>{[versionWord, ...versionFacts].join(" · ")}</TooltipPopup>
@@ -102,10 +104,18 @@ export function PlaceLine({
         </>
       )}
       {facts.map((fact, index) => (
-        <Fragment key={`${String(index)}:${fact}`}>
+        // A narrow row keeps its version and gives up its further facts: cut to nothing they would
+        // leave only their dots, and the place's page says them whole.
+        <span
+          className={cn(
+            "contents",
+            density === "row" && versionWord !== undefined && "@max-md/place:hidden",
+          )}
+          key={`${String(index)}:${fact}`}
+        >
           {index === 0 && versionWord === undefined ? null : <Sep />}
           <span className="min-w-0 shrink-2 truncate text-muted-foreground">{fact}</span>
-        </Fragment>
+        </span>
       ))}
       {line.clock === undefined ? null : <PlaceClock since={line.clock.since} />}
       {address === undefined ? null : (
@@ -149,7 +159,7 @@ export function PlaceLine({
       <div
         className={cn(
           // Its box is the measure of what stands at its end (`PlaceDoors`' words).
-          "@container/place relative flex min-h-8 min-w-0 items-center gap-2 rounded-control text-body",
+          "@container/place relative flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-control text-body",
           // What opens answers the pointer as a list's row does; its address and its verbs are
           // their own presses and leave it still.
           opens &&
@@ -162,7 +172,18 @@ export function PlaceLine({
         {name}
         <span className="flex min-w-0 flex-1 items-center gap-x-2 whitespace-nowrap">{words}</span>
         {trailing === undefined || trailing === null ? null : (
-          <span className="relative z-10 flex shrink-0 items-center">{trailing}</span>
+          <span
+            className={cn(
+              "relative z-10 flex shrink-0 items-center",
+              // A place that is not well ends in a verb (*Ask Juno to fix it*) beside its doors: where
+              // the line is narrow they take a line of their own under its words, indented past the
+              // dot, so the pill is cut at the edge instead of running under them.
+              line.trouble &&
+                "@max-md/place:order-last @max-md/place:basis-full @max-md/place:ps-4",
+            )}
+          >
+            {trailing}
+          </span>
         )}
         {opens ? (
           <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
