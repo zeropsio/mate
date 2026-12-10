@@ -7,4 +7,3 @@ next: SNP11
 - SNP6 — A Mate's page stands under the project's pill with its way back to the project, and its sub-pages open in that column with a trail back to the Mate.
 - SNP7 — The overview ends with the project's name, its Rename… press and Delete project….
 - SNP8 — The overview's Delete project… opens the project's delete page.
-- SNP9 — A Mate page's Services press opens Places, whose Dev card holds that Mate's card; breaks: the press lands on the Mates tab, or on a place page that is not there

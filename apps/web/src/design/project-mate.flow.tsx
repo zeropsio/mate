@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 
 import { MateHowItWorks, MatePageView } from "~/components/settingsNext/mates/MatePageView";
 import { ObserveLineBody } from "~/components/settingsNext/mates/ObserveCredentialControl";
-import { DevMateLink, MatePageLink } from "~/components/settingsNext/SettingsSubPage";
+import { MatePageLink } from "~/components/settingsNext/SettingsSubPage";
 import { Page } from "~/components/ui/page";
 import { Section } from "~/components/ui/section";
 import {
@@ -91,7 +91,7 @@ export function MateFlowView({ record }: { readonly record: MatePageRecord }) {
         state={state}
         whereItRuns={{
           costCents: record.costCents,
-          dev: <DevMateLink groupId={GROUP} />,
+          services: undefined,
           reach: (
             <ObserveLineBody
               authorize={noop}

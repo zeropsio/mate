@@ -77,6 +77,17 @@ export function MateSites({
   );
 }
 
+/** One Mate's own addresses as rows, where its page lists them; its stable Preview among them. */
+export function MateSitesList({
+  groupId,
+  mateProjectId,
+}: {
+  readonly groupId: string;
+  readonly mateProjectId: string;
+}) {
+  return <SitesList groupId={groupId} narrow={{ kind: "mate", mateProjectId }} />;
+}
+
 function SitesPopover({
   groupId,
   narrow,
@@ -115,7 +126,9 @@ function SitesPopover({
 function narrowed(addresses: ReadonlyArray<AppAddress>, narrow: Narrow) {
   return addresses.filter((address) => {
     if (!isListed(address)) return false;
-    if (narrow.kind === "mate") return address.mate?.projectId === narrow.mateProjectId;
+    // A Mate's own addresses are its stable ones; a Draft's address belongs to its task (Ales 12-10).
+    if (narrow.kind === "mate")
+      return address.mate?.projectId === narrow.mateProjectId && address.change === undefined;
     return address.mate === undefined && address.projectId === narrow.projectId;
   });
 }

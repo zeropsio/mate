@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { devMateLocation, settingsSearch } from "./settingsNext.logic";
+import { settingsSearch } from "./settingsNext.logic";
 
 // witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | return { tab, place: raw.place, sub, ...(sub === "addresses" ? addressesKeys(raw) : {}) }; → return { tab, place: raw.place, sub, ...addressesKeys(raw) };
 it("SNP1: The project address defaults to Overview, keeps detail keys on their tab and a sub-page only under its own Mate, place or repository, and routes a matching GitHub return to Code.", () => {
@@ -67,11 +67,4 @@ it("SNP1: The project address defaults to Overview, keeps detail keys on their t
     tab: "places",
     place: "stage",
   });
-});
-
-// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | search: { tab: "places" }, → search: { tab: "mates" },
-it("SNP9: A Mate page's Services press opens Places, whose Dev card holds that Mate's card; breaks: the press lands on the Mates tab, or on a place page that is not there", () => {
-  const press = devMateLocation("harbor");
-  expect([press.to, press.params]).toEqual(["/group/$groupId/settings", { groupId: "harbor" }]);
-  expect(settingsSearch(press.search, "harbor")).toEqual({ tab: "places" });
 });

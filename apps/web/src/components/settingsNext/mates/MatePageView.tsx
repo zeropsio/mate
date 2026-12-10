@@ -15,7 +15,7 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/compone
 import { MoneyRow } from "~/components/ui/money";
 import { PageHeader } from "~/components/ui/page-header";
 import { Row } from "~/components/ui/row";
-import { PageLink, Section } from "~/components/ui/section";
+import { Section } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Spinner } from "~/components/ui/spinner";
 import { StatePill } from "~/components/ui/status-mark";
@@ -27,6 +27,8 @@ import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
 import { PreviewRow } from "~/components/zerops/primitives/PreviewRow";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 
+import { PlaceServiceList } from "../places/PlaceServiceList";
+import type { BandServiceRow } from "../places/places.logic";
 import type { MateSubPage } from "../settingsNext.logic";
 import type { MateVersionRow } from "./mateLead.logic";
 import type { MatePageMenuGroup } from "./mates.logic";
@@ -62,12 +64,14 @@ export interface MateHowItWorksAnswers {
   readonly open: (page: MateSubPage) => ReactElement;
 }
 
-/** Where the Mate runs: its Dev cost, its reach on Stage and Production, and its version. */
+/** Where the Mate runs: its own Zerops project's services and cost, its reach on Stage and Production, and its version. */
 export interface MateWhereItRuns {
   /** Its project's last 30 days, where billing reads it. */
   readonly costCents: number | undefined;
-  /** Opens Places at Dev, where its card stands. */
-  readonly dev: ReactElement;
+  /** Its own Zerops project's services (`bandServiceRows`), where the reader's role reads them. */
+  readonly services:
+    | { readonly rows: ReadonlyArray<BandServiceRow>; readonly cents: number | undefined }
+    | undefined;
   /** Its reach on Stage and Production, where the reader reads it. */
   readonly reach: ReactNode;
   readonly version: MateVersionRow;
@@ -103,6 +107,8 @@ export interface MatePageViewProps {
   readonly trouble?: string | null | undefined;
   /** Its own Drafts and Previews (`devWork` for this Mate); none while read or not reached. */
   readonly work: DevWorkRead | undefined;
+  /** Its own public addresses, its stable Preview first (`MateSitesList`); none before it has a project. */
+  readonly addresses?: ReactNode;
   readonly agents?: ReactNode;
   /** Persona, Tools and Vault (`MateHowItWorks`), where the Mate is reached. */
   readonly howItWorks?: ReactNode;
@@ -166,32 +172,41 @@ export function MatePageView(props: MatePageViewProps) {
 
       {work === undefined ? null : <MateWork groupId={props.groupId} work={work} />}
 
+      {props.addresses === undefined ? null : (
+        <Section title="Addresses">
+          <Card size="rows">{props.addresses}</Card>
+        </Section>
+      )}
+
       {props.agents}
 
       {props.howItWorks}
 
       <Section title="Where it runs">
+        {whereItRuns.services === undefined ? null : (
+          <Card size="rows">
+            <PlaceServiceList
+              rows={whereItRuns.services.rows}
+              totalCents={whereItRuns.services.cents}
+            />
+          </Card>
+        )}
         <Card size="rows">
           <List>
-            <Row
-              control={
-                whereItRuns.costCents === undefined ? undefined : (
-                  <Text className="whitespace-nowrap" variant="meta">
-                    <MoneyRow usd={whereItRuns.costCents / 100} /> last 30 days
-                  </Text>
-                )
-              }
-              controlStays
-              line={
-                <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
-                  In
-                  <PageLink render={whereItRuns.dev}>Dev</PageLink>
-                </span>
-              }
-              lineWraps
-              size="sm"
-              title="Its computer, Draft pool and Preview"
-            />
+            {whereItRuns.services !== undefined ? null : (
+              <Row
+                control={
+                  whereItRuns.costCents === undefined ? undefined : (
+                    <Text className="whitespace-nowrap" variant="meta">
+                      <MoneyRow usd={whereItRuns.costCents / 100} /> last 30 days
+                    </Text>
+                  )
+                }
+                controlStays
+                size="sm"
+                title="Its computer, Draft pool and Preview"
+              />
+            )}
             {whereItRuns.reach === undefined ? null : (
               <Row line={whereItRuns.reach} lineWraps size="sm" title="Stage and Production" />
             )}

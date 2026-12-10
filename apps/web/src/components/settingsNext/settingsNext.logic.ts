@@ -104,14 +104,6 @@ export function placePageLocation(groupId: string, place: string) {
 }
 
 /** Places, whose Dev card holds each Mate's card with its cost. */
-export function devMateLocation(groupId: string) {
-  return {
-    to: "/group/$groupId/settings",
-    params: { groupId },
-    search: { tab: "places" },
-  } as const;
-}
-
 /** A repository in our Git under the Code tab, on Changes while it has open changes. */
 export function repositoryLocation(groupId: string, repo: string, query: RepositoryQuery = {}) {
   return {

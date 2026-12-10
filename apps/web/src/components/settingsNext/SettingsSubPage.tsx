@@ -6,7 +6,6 @@ import { Crumbs, type Crumb } from "~/components/zerops/system";
 
 import { mateSettingsLocation } from "./mates/mates.logic";
 import {
-  devMateLocation,
   placeLocation,
   placePageLocation,
   repositoryLocation,
@@ -42,15 +41,6 @@ export function PlacePageLink({
 }
 
 /** Places, whose Dev card holds the Mate's card. */
-export function DevMateLink({
-  groupId,
-  ...anchor
-}: AnchorProps & {
-  readonly groupId: string;
-}) {
-  return <Link {...anchor} {...devMateLocation(groupId)} />;
-}
-
 /** A row's way to one of a Mate's pages; a row renders it as its anchor. */
 export function MatePageLink({
   groupId,

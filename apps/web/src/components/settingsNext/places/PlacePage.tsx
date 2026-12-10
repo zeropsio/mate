@@ -150,7 +150,7 @@ function PlaceFacts({
  * their use (`placeServices`), what it cost (`placeSpend`) and its Vault's count (`vault`). Its
  * page and its card on Places read it.
  */
-function usePlaceFacts(projectId: string | undefined) {
+export function usePlaceFacts(projectId: string | undefined) {
   const orgId = useAccountOrgId();
   const { read: opens } = useProjectCapabilities(projectId);
   const resources = usePlaceResources(opens ? projectId : undefined);

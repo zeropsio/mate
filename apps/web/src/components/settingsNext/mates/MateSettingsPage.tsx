@@ -46,7 +46,10 @@ import { useHeldZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 
-import { DevMateLink, MatePageLink, SettingsSubPage } from "../SettingsSubPage";
+import { MatePageLink, SettingsSubPage } from "../SettingsSubPage";
+import { usePlaceFacts } from "../places/PlacePage";
+import { bandServiceRows } from "../places/places.logic";
+import { MateSitesList } from "~/components/zerops/place/SitesPopovers";
 import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
 import { useValues } from "../values/useValues";
 import { vaultCount } from "../values/values.logic";
@@ -195,7 +198,7 @@ function ComingMatePage({
       trouble={actions.trouble}
       whereItRuns={{
         costCents: undefined,
-        dev: <DevMateLink groupId={groupId} />,
+        services: undefined,
         reach: undefined,
         version: {
           title: "Mate",
@@ -279,6 +282,7 @@ function ExistingMatePage({
   const fixAction =
     press?.verb === "start" ? offers.start : press?.verb === "restart" ? offers.restart : undefined;
   const work = useProjectDevWork(groupId, application, projectId);
+  const facts = usePlaceFacts(reach.live ? projectId : undefined);
   const { version } = useProjection(
     matePage,
     orgId === null ? null : { orgId, projectId },
@@ -462,7 +466,13 @@ function ExistingMatePage({
       trouble={recoveryReason === undefined ? actions.trouble : null}
       whereItRuns={{
         costCents: card?.costCents,
-        dev: <DevMateLink groupId={groupId} />,
+        services:
+          facts.resources === undefined
+            ? undefined
+            : {
+                rows: bandServiceRows(facts.resources, facts.spend),
+                cents: facts.spend.kind === "read" ? facts.spend.totalCents : undefined,
+              },
         reach: reach.live ? <ObserveLine projectId={projectId} /> : undefined,
         version: lead.version,
         recovery: lead.recovery,
@@ -471,6 +481,7 @@ function ExistingMatePage({
         onUpdate: lead.onUpdate,
       }}
       whose={card?.whose}
+      addresses={<MateSitesList groupId={groupId} mateProjectId={projectId} />}
       work={reach.live ? work : undefined}
     />
   );
