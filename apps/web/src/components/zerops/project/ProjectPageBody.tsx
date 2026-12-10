@@ -738,7 +738,7 @@ function Brought({
 }
 
 /**
- * Every Mate of the project as a card in a grid, drawn as the Team page draws people (`MateCard`),
+ * Every Mate of the project as a card in a grid, drawn as the Team page draws people (`OverviewMateCard`),
  * each saying what the menu says of it; what one waits on the person for is Waiting on you's, so
  * its card stays quiet. An automated Mate stands among them, marked, saying what it is on and what
  * it spent this month; under the heading, what they do, what they spent against what they may and
