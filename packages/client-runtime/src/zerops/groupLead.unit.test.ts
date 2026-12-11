@@ -36,13 +36,13 @@ it("ZV531: A Mate leads its project's faces only while Needs you holds something
     activity: { kind: "input", at: "2026-12-01T07:00:00.000Z" },
   });
   const quiet = reading("quiet", { activity: { kind: "idle", at: "2026-12-01T08:00:00.000Z" } });
-  expect(groupLead([quiet, colleagues])).toEqual({ lead: "quiet", asks: false });
+  expect(groupLead([quiet, colleagues])).toEqual({ lead: "quiet" });
   const crew = reading("crew", { waits: 1 });
   const older = reading("older", {
     waits: 2,
     activity: { kind: "idle", at: "2026-12-01T06:00:00.000Z" },
   });
-  expect(groupLead([quiet, crew])).toEqual({ lead: "crew", asks: true });
+  expect(groupLead([quiet, crew])).toEqual({ lead: "crew" });
   expect(groupLead([quiet, crew, older]).lead).toBe("older");
   const free = reading("free", {
     activity: { kind: "idle", at: "2026-12-01T11:00:00.000Z" },

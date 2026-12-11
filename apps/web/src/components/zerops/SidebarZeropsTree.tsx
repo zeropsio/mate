@@ -1459,7 +1459,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             settingsGroupId={group !== undefined && memberKeys.has(projectId) ? id : undefined}
             mateKey={mateKey}
             reviewWaits={reviewWaits(item)}
-            inReview={inReview(item)}
             sites={at === "solo" ? sites : undefined}
             timestampFormat={timestampFormat}
             {...faceOf(item.project)}
@@ -1592,7 +1591,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         freeAutomated: mateAutomation(item.project.hq?.mate)?.task === null,
       }),
     );
-    const { lead, asks } = groupLead(readings);
+    const { lead } = groupLead(readings);
     const leadEntry = ordered.find((entry) => entry.projectId === lead);
     const leadStanding = leadEntry === undefined ? undefined : standingOf(leadEntry.item);
     const cluster = clusterFaces(
@@ -1651,7 +1650,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     if (current) bandKey = `group:${id}`;
     const row = (
       <ProjectGroupRow
-        asksMore={asks ? Math.max(0, appWaits.length - 1) : 0}
         current={current}
         faces={faces}
         groupId={id}
@@ -1670,7 +1668,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 reviewWaits: reviewWaits(leadEntry.item),
                 change: leadStanding,
                 tint: faceOf(leadEntry.item.project).tint,
-                asks,
               }
         }
         mates={mateCount}
@@ -2102,8 +2099,6 @@ interface GroupLeadInput<T extends RosterCandidate> {
   readonly reviewWaits: boolean;
   readonly change: MateLineStanding | undefined;
   readonly tint: MateTintId;
-  /** It asks the viewer something they can answer: the line says the ask. */
-  readonly asks: boolean;
 }
 
 /** A group's own first-line words and second line: its name, its lead's time, its lead's words. */
@@ -2113,7 +2108,6 @@ function GroupRowWords<T extends RosterCandidate>({
   lead,
   mark,
   render,
-  asksMore,
   timestampFormat,
 }: {
   /** Its Mates' faces together, on the row's mark. */
@@ -2124,8 +2118,6 @@ function GroupRowWords<T extends RosterCandidate>({
   /** How many Mates it holds: said after its name to whoever cannot see the faces. */
   readonly mates: number;
   readonly lead: GroupLeadInput<T>;
-  /** Asks of the viewer behind the lead's: " · 1 more". */
-  readonly asksMore: number;
   readonly timestampFormat: TimestampFormat;
 }) {
   const state = useMateFaceLine({
@@ -2138,13 +2130,9 @@ function GroupRowWords<T extends RosterCandidate>({
     reviewWaits: lead.reviewWaits,
     change: lead.change,
   });
-  // Whose words the line says, as a group chat's preview leads a message with its sender: an ask
-  // of the viewer, the person's own words to it, or its own.
-  const prefix = state.asksViewer
-    ? `${state.name} asks: `
-    : state.second.kind === "ask"
-      ? `${state.name} · `
-      : `${state.name}: `;
+  // Whose words the line says, as a group chat's preview leads a message with its sender: the
+  // person's own words to it, or its own. What waits on the reader is the faces' and Needs you's.
+  const prefix = state.second.kind === "ask" ? `${state.name} · ` : `${state.name}: `;
   return (
     <Row
       lineInSubgrid
@@ -2195,10 +2183,7 @@ function GroupRowWords<T extends RosterCandidate>({
             data-zerops-surface="sidebar-project-line"
           >
             <span
-              className={cn(
-                "shrink-0 whitespace-pre text-sidebar-foreground",
-                !state.asksViewer && "font-medium",
-              )}
+              className="shrink-0 whitespace-pre font-medium text-sidebar-foreground"
               data-zerops-surface="sidebar-project-lead"
             >
               {prefix}
@@ -2216,9 +2201,6 @@ function GroupRowWords<T extends RosterCandidate>({
                 view={state.view}
               />
             </span>
-            {asksMore > 0 ? (
-              <span className="shrink-0 whitespace-pre text-muted-foreground">{` · ${String(asksMore)} more`}</span>
-            ) : null}
           </span>
         )
       }
@@ -2265,7 +2247,6 @@ function ProjectGroupRow<T extends RosterCandidate>({
   mates,
   pendingNeedsAttention,
   lead,
-  asksMore,
   keyedReadings,
   timestampFormat,
   sites,
@@ -2288,7 +2269,6 @@ function ProjectGroupRow<T extends RosterCandidate>({
   readonly pendingNeedsAttention: boolean;
   /** Its lead, where one of its Mates is listed; none while all of them are still being made. */
   readonly lead: GroupLeadInput<T> | undefined;
-  readonly asksMore: number;
   readonly keyedReadings: boolean;
   readonly timestampFormat: TimestampFormat;
   readonly sites: ProjectSitesInput | undefined;
@@ -2373,7 +2353,6 @@ function ProjectGroupRow<T extends RosterCandidate>({
             />
           ) : keyedReadings ? (
             <KeyedGroupRowWords
-              asksMore={asksMore}
               key={lead.candidate.project.id}
               lead={lead}
               mark={cluster}
@@ -2384,7 +2363,6 @@ function ProjectGroupRow<T extends RosterCandidate>({
             />
           ) : (
             <GroupRowWords
-              asksMore={asksMore}
               key={lead.candidate.project.id}
               lead={lead}
               mark={cluster}
@@ -2625,7 +2603,6 @@ function MateRowView<T extends RosterCandidate>({
   number,
   numbers = false,
   reviewWaits = false,
-  inReview,
   change,
   project,
   kid = false,
@@ -2661,8 +2638,6 @@ function MateRowView<T extends RosterCandidate>({
   readonly numbers?: boolean;
   /** Its own change waits on the person's review according to HQ: it wears needs-you. */
   readonly reviewWaits?: boolean;
-  /** How many of its changes wait so (`mateReviewCount`): its line says how many, past one. */
-  readonly inReview?: number | undefined;
   readonly change?: MateLineStanding | undefined;
   /**
    * The project it is the one Mate of: its row is the project's, "Project · Mate" (the owner,
@@ -2709,7 +2684,6 @@ function MateRowView<T extends RosterCandidate>({
     owner,
     timestampFormat,
     reviewWaits,
-    inReview,
     change,
   });
   const { automated } = useMateRow(candidate.project.id);
@@ -2739,11 +2713,7 @@ function MateRowView<T extends RosterCandidate>({
   // That HQ asks the reader for a work's next step is the mark on its count (`WaitsOnYou`), never a
   // dot of its own before the time; an ask with no count drawn keeps the dot.
   const workWaits = workCount?.waits === true;
-  const dotLabel = mateRowDotLabel({
-    dot,
-    standing: dotStanding,
-    limit: status?.kind === "limit",
-  });
+  const dotLabel = mateRowDotLabel({ dot, limit: status?.kind === "limit" });
   // Stopping from the row is two presses (`stopArmStep`): the ■ or x arms it, a second press
   // within 3 s stops; leaving, Esc, blur, the time or the run ending by itself let it go.
   const [stopArm, setStopArm] = useState<StopArm>(null);

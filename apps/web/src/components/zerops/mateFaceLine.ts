@@ -37,7 +37,6 @@ import { useMateRows } from "~/zerops/useMateRows";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useMateAwayNow, useMateOfflineSince } from "~/zerops/useMenuMateReadings";
 import { useNowMs } from "~/zerops/useNowMs";
-import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
 import { useHqProjectPerson, type ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 
 import {
@@ -99,7 +98,6 @@ export function useMateFaceLine<T extends CandidateRow>({
   owner,
   timestampFormat,
   reviewWaits,
-  inReview,
   change,
   signInAsked,
   draftWords = false,
@@ -111,8 +109,6 @@ export function useMateFaceLine<T extends CandidateRow>({
   readonly owner: ZeropsMateOwner | undefined;
   readonly timestampFormat: TimestampFormat;
   readonly reviewWaits: boolean;
-  /** How many of its changes wait for review (`mateReviewCount`). */
-  readonly inReview?: number | undefined;
   readonly change?: MateLineStanding | undefined;
   /**
    * A box over it already asks the reader to sign it in: its own words stand. Absent, its sign-in
@@ -239,8 +235,7 @@ export function useMateFaceLine<T extends CandidateRow>({
   // What is read of the organization's key: an automated Mate at rest may wait for it.
   const automatedKey = useAutomatedKey();
   const hq = candidate.project.hq;
-  const linkedStanding = useMateTaskChangeStanding(hq?.appId ?? null, hq?.mate?.task);
-  const automated = mateAutomation(hq?.mate, automatedKey, inReview, linkedStanding);
+  const automated = mateAutomation(hq?.mate, automatedKey);
   // The one line under the name, its last message (`mateLineOf`).
   const second = mateLineOf({
     view,

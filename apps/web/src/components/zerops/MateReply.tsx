@@ -45,7 +45,7 @@
  * where you work; that is where you manage.
  */
 import { RunShimmer } from "../chat/RunShimmer";
-import { SquareKanbanIcon } from "lucide-react";
+import { PencilLineIcon, SquareKanbanIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import { MateDraftWords } from "./SidebarMateDraftWords";
@@ -63,7 +63,7 @@ const REPLY_TONE_CLASS: Record<"muted" | "ink-2" | "ink" | "failed" | "attention
 /**
  * The row's second line, the person's (`mateRowAskLine`): what they last asked, led by whose words
  * they are (`mateAsker`), rising in as they set it; or what they are about to send, led by
- * *Draft:* the way a messenger leads an unsent message — the ask kept under it in the same cell,
+ * a pen's mark the way a messenger leads an unsent message — the ask kept under it in the same cell,
  * so clearing the draft replays no rise; or, its conversation read and nobody having asked it
  * anything, that fact in the muted ink.
  */
@@ -125,7 +125,13 @@ export function MateAskLine({
           className="col-start-1 row-start-1 truncate text-muted-foreground/91"
           data-zerops-surface="sidebar-mate-draft"
         >
-          <span className="font-medium text-sidebar-foreground">Draft:</span>{" "}
+          {/* Unsent: a pen's mark, never the word "Draft", which names a Mate's change. */}
+          <PencilLineIcon
+            aria-label="Not sent"
+            className="me-1.5 inline size-[1em] align-[-0.125em] text-sidebar-foreground"
+            data-zerops-surface="sidebar-mate-unsent"
+            role="img"
+          />
           <MateDraftWords of={draftOf} />
         </span>
       ) : null}

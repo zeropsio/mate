@@ -147,7 +147,6 @@ export function OverviewCardMate({
     owner: zeropsMateOwnerOf(people?.owner, viewer),
     timestampFormat,
     reviewWaits: inReview > 0,
-    inReview,
     signInAsked,
     draftWords: true,
   });

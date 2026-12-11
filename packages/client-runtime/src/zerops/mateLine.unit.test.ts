@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { currentWorkLine, mateDot, mateLineWords } from "./mateLine.ts";
+import { currentWorkLine, mateDot } from "./mateLine.ts";
 import {
   menuStandingLiterals,
   standingLiterals as standing,
@@ -61,9 +61,8 @@ it("ZV512: A Mate's menu uses the title and proved release tag of HQ's selected 
   };
   const line = currentWorkLine({ work }, [change], {});
   expect(line).toBeDefined();
-  const words = mateLineWords(line!);
-  expect(words).toContain(work.title);
-  expect(words).toContain(work.liveTag);
+  expect(line!.title).toBe(work.title);
+  expect(line!.word).toContain(work.liveTag);
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | ...work, → ...work, standing: undefined,

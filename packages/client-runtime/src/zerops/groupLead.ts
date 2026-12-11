@@ -55,8 +55,6 @@ export interface LeadReading {
 interface GroupLead {
   /** Whose face leads the cluster, whose time the row shows and whose words its line says. */
   readonly lead: string | undefined;
-  /** The lead waits on the reader: the count beside its line is the application's Needs you less it. */
-  readonly asks: boolean;
 }
 
 function timeOf(at: string | undefined): number {
@@ -73,7 +71,7 @@ export function groupLead(readings: ReadonlyArray<LeadReading>): GroupLead {
   const [oldest] = readings
     .filter((reading) => reading.asksViewer)
     .sort((left, right) => timeOf(left.at) - timeOf(right.at));
-  if (oldest !== undefined) return { lead: oldest.projectId, asks: true };
+  if (oldest !== undefined) return { lead: oldest.projectId };
   const newest = (pick: (reading: LeadReading) => number) =>
     readings.reduce<LeadReading | undefined>(
       (best, reading) =>
@@ -90,7 +88,7 @@ export function groupLead(readings: ReadonlyArray<LeadReading>): GroupLead {
     newest((reading) => (reading.waitsForTask === true ? -Infinity : timeOf(reading.at))) ??
     newest((reading) => timeOf(reading.at)) ??
     readings[0];
-  return { lead: lead?.projectId, asks: false };
+  return { lead: lead?.projectId };
 }
 
 /** How many faces a group's avatar holds whole; past them, how many more. */

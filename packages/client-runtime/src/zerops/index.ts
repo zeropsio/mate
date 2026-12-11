@@ -459,13 +459,7 @@ export {
   PREVIEW_BUILD_MAY_FINISH,
   type ApplicationLadder,
 } from "./applicationLadder.ts";
-export {
-  mateDot,
-  mateLineWords,
-  currentWorkLine,
-  standingBroke,
-  type MateLineStanding,
-} from "./mateLine.ts";
+export { mateDot, currentWorkLine, standingBroke, type MateLineStanding } from "./mateLine.ts";
 export {
   BASE_NOTE_WORDS,
   baseNote,

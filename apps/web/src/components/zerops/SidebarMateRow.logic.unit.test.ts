@@ -366,26 +366,13 @@ it("MN169: A Mate's row read off the thread its page follows names a task's brie
   });
 });
 
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts |   return input.standing === undefined ? mateDotLabel(input.dot) : mateLineWords(input.standing); →   return mateDotLabel(input.dot);
-it("MN475: The Mate's dot names its Work step and title when Work drives it, a provider limit says so, and a failed Mate without Work standing says Failed", () => {
-  const standing = {
-    title: "Follow the system's dark mode",
-    word: "Build failed",
-    tone: "failed",
-    asks: false,
-    failed: true,
-  } as const;
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts |   return input.limit ? "Provider limit" : mateDotLabel(input.dot); →   return mateDotLabel(input.dot);
+it("MN475: The Mate's dot says its own word to a screen reader, Failed where it stopped, and a provider limit says so; never its Work's step, which its line and count say; breaks: the row's accessible name reads a third version of the line", () => {
   expect([
-    mateRowDotLabel({ dot: "failed", standing, limit: false }),
-    mateRowDotLabel({ dot: "failed", standing: undefined, limit: false }),
-    mateRowDotLabel({ dot: "attention", standing: undefined, limit: true }),
-    mateRowDotLabel({ dot: undefined, standing, limit: false }),
-  ]).toEqual([
-    "Build failed · Follow the system's dark mode",
-    "Failed",
-    "Provider limit",
-    undefined,
-  ]);
+    mateRowDotLabel({ dot: "failed", limit: false }),
+    mateRowDotLabel({ dot: "attention", limit: true }),
+    mateRowDotLabel({ dot: undefined, limit: false }),
+  ]).toEqual(["Failed", "Provider limit", undefined]);
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | reply: ask === undefined && state !== "failed" ? undefined : reply, → reply: ask === undefined ? undefined : reply,
@@ -437,4 +424,80 @@ it("MN531: A Mate whose run broke off before anyone asked it anything says on it
       asker: mateAsker({ called: "Ana", isViewer: true }),
     }),
   }).toEqual({ menu: card.row?.text, askLine: undefined });
+});
+
+/** A Mate's conversation as its row reads it, for the line cases below. */
+const lineActivity = (extra: Partial<ZeropsAgentActivity>): ZeropsAgentActivity => ({
+  threadId: ThreadId.make("main"),
+  threadKey: "env:main",
+  kind: "idle",
+  status: null,
+  face: "idle",
+  subject: "Make the header blue",
+  task: "Make the header blue",
+  at: "2026-12-11T10:00:00.000Z",
+  unread: false,
+  snippet: "The header is blue now.",
+  pausedUntil: undefined,
+  ...extra,
+});
+
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts |       return view(said("ink")); →       return view(activity.question === undefined ? said("ink") : { kind: "words", text: activity.question, tone: "ink" });
+it("MN-LINEASK: A Mate that waits on its person says its last message on its menu line, never what it asks, which its face, its card and Needs you say; breaks: a Board put reads \"Put on board: …\" on the closed menu and the Mate's last words on the conversation's own page", () => {
+  const waiting = lineActivity({
+    kind: "input",
+    face: "needs",
+    question: "Put on board: Weekly newsletter",
+  });
+  expect(mateRowView(waiting, "needs").reply).toEqual({
+    kind: "words",
+    text: "The header is blue now.",
+    tone: "ink",
+  });
+});
+
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts |             : { kind: "words", text: words, tone: "muted" }, →             : { kind: "pending" },
+it("MN-RUNWORDS: A Mate at work with no step relayed says its own last words where they came after the latest ask, and holds the line for words to come where the person asked last; breaks: a run nobody asked for, a crew's report, reads an old task's brief as the line", () => {
+  const working = { kind: "working", face: "working" } as const;
+  expect(mateRowView(lineActivity(working), "working").reply).toEqual({
+    kind: "words",
+    text: "The header is blue now.",
+    tone: "muted",
+  });
+  expect(
+    mateRowView(lineActivity({ ...working, snippet: undefined, awaitingWords: true }), "working")
+      .reply,
+  ).toEqual({ kind: "pending" });
+});
+
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts |   if (askLine?.kind === "ask" && askLine.sent === true) return { kind: "ask" }; →   if (askLine?.kind === "ask" && askLine.sent === true && reply === undefined) return { kind: "ask" };
+it("MN-SENTLAST: What this browser just sent stands as the menu line over the reply it answers, before its conversation catches up; breaks: on each send the line flashes back to the Mate's previous reply", () => {
+  const row = { outsideHq: false, noContainer: false, mine: true } as const;
+  const words = { kind: "words", text: "Done.", tone: "muted" } as const;
+  const view = { state: "idle", reply: words, slot: { kind: "age" } } as const;
+  expect([
+    mateLineOf({ ...row, view, askLine: { kind: "ask", text: "Ship it", by: "You", sent: true } }),
+    mateLineOf({ ...row, view, askLine: { kind: "ask", text: "Ship it", by: "You" } }),
+  ]).toEqual([{ kind: "ask" }, { kind: "reply", tone: "muted" }]);
+});
+
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts |       ? mateTaskLine(task) →       ? `${mateTaskLine(task)} · working`
+it('MN-AUTOLINE: An automated Mate\'s menu line is its last message where it has one, else its task\'s title alone, never where the work stands or how many changes wait; breaks: a row reads "4 changes open" beside its count of 4, or "… · building"', () => {
+  const row = { outsideHq: false, noContainer: false, mine: true } as const;
+  const automated = mateAutomation({
+    automated: true,
+    task: { title: "Gift wrapping", done: true, pullRequest: { number: 4, state: "open" } },
+  })!;
+  const words = { kind: "words", text: "Sorted.", tone: "muted" } as const;
+  const at = (reply: typeof words | undefined) =>
+    mateLineOf({
+      ...row,
+      automated,
+      view: { state: "idle", reply, slot: { kind: "age" } },
+      askLine: undefined,
+    });
+  expect([at(words), at(undefined)]).toEqual([
+    { kind: "reply", tone: "muted" },
+    { kind: "task", text: "Gift wrapping", on: false },
+  ]);
 });

@@ -101,8 +101,3 @@ export function mateDot(line: MateLineStanding | undefined, unseen: boolean) {
   if (line?.asks === true) return "attention";
   return unseen ? "unread" : undefined;
 }
-
-/** The menu and application overview pair the same Work wording with its title. */
-export function mateLineWords({ word, title }: MateLineStanding): string {
-  return word === "" ? title : `${word} · ${title}`;
-}

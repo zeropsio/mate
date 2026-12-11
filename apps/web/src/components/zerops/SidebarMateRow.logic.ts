@@ -25,7 +25,6 @@ import {
  */
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
-  mateLineWords,
   matePose,
   type MateLineStanding,
   type MateLife,
@@ -165,18 +164,15 @@ export const mateDotLabel = (tone: "attention" | "unread" | "failed"): string =>
   tone === "unread" ? "Unseen reply" : tone === "failed" ? FAILED_WORD : NEEDS_YOU_WORD;
 
 /**
- * What the row's dot says to a screen reader and the closed menu's card: a provider limit as such;
- * where the Mate's Work lights it (a check that failed, a question), that Work's step and title,
- * since the Mate itself has neither stopped nor asked; else the dot's own word.
+ * What the row's dot says to a screen reader and the closed menu's card: a provider limit as such,
+ * else the dot's own word. Never its Work's step: the row's line and count say what stands.
  */
 export function mateRowDotLabel(input: {
   readonly dot: "attention" | "unread" | "failed" | undefined;
-  readonly standing: MateLineStanding | undefined;
   readonly limit: boolean;
 }): string | undefined {
   if (input.dot === undefined) return undefined;
-  if (input.limit) return "Provider limit";
-  return input.standing === undefined ? mateDotLabel(input.dot) : mateLineWords(input.standing);
+  return input.limit ? "Provider limit" : mateDotLabel(input.dot);
 }
 
 /** A coming Mate HQ holds for its maker's Continue, which it does not offer the person reading. */
@@ -249,7 +245,7 @@ export interface MateRowView {
  * | ------------------ | ------------------------ | -------------------- | -------------------------------------------------------------- |
  * | idle, seen         | still                    | age                  | its last words, muted                                          |
  * | working            | turns, glances           | the run's clock      | its live step, or dots                                         |
- * | needs you          | hops, waits with the "o" | age                  | the question, in ink                                           |
+ * | needs you          | hops, waits with the "o" | age                  | its last words, in ink                                         |
  * | finished, not seen | pops, smiles             | blue dot + age       | its last words, 2nd ink                                        |
  * | its run broke off  | still                    | age, blue dot unseen | its card's stopped line (`mateStoppedLine`), red with an error |
  *
@@ -292,10 +288,6 @@ export function mateRowView(
           : { kind: "pending" }
         : undefined
       : { kind: "words", text: words, tone };
-  // A question waiting on somebody else — another's Mate asks its owner — is still its last
-  // words: said at rest, in the state's ink, with no amber.
-  const asked = (tone: "muted" | "ink-2"): MateRowReply =>
-    activity.question === undefined ? said(tone) : { kind: "words", text: activity.question, tone };
   // At rest on another Mate's answer: said in the state's ink, never as the person's to give.
   const awaited = (tone: "muted" | "ink-2"): MateRowReply => {
     const text = answerAwaitedWords(activity);
@@ -387,18 +379,21 @@ export function mateRowView(
               : backgroundWorkWords(activity.backgroundWork),
         });
       }
+      // No step relayed: its last words where they came after the latest ask (a run nobody asked
+      // for, a crew's report, a wake, still has the Mate's word last), else words still to come.
       return view(
-        activity.liveStep === undefined
-          ? { kind: "pending" }
-          : { kind: "live", words: activity.liveStep.words },
+        activity.liveStep !== undefined
+          ? { kind: "live", words: activity.liveStep.words }
+          : words === undefined || activity.awaitingWords === true
+            ? { kind: "pending" }
+            : { kind: "words", text: words, tone: "muted" },
         clock,
       );
     case "needs":
-      return view(
-        activity.question === undefined
-          ? said("ink")
-          : { kind: "words", text: activity.question, tone: "ink" },
-      );
+      // Its last message, in ink: what it asks is its card's, its face's and Needs you's to say,
+      // never this line's (a card's ask read "Put on board: …" here and its last words on the
+      // conversation's own page).
+      return view(said("ink"));
     case "failed":
       // Its card's words for the run that broke off (`mateStoppedLine`), never a raw error.
       return view({
@@ -407,7 +402,7 @@ export function mateRowView(
         tone: activity.errorLine === undefined ? "muted" : "failed",
       });
     case "unread":
-      return view(awaited("ink-2") ?? asked("ink-2"));
+      return view(awaited("ink-2") ?? said("ink-2"));
     case "paused": {
       // A refusal in its own words; a raw error reads as the limit it is paused at.
       const words =
@@ -427,7 +422,7 @@ export function mateRowView(
       );
     }
     case "idle":
-      return view(awaited("muted") ?? asked("muted"));
+      return view(awaited("muted") ?? said("muted"));
   }
 }
 
@@ -566,9 +561,11 @@ export type MateRowAskLine =
       readonly text: string;
       readonly by?: string | undefined;
       readonly task?: true | undefined;
+      /** This browser just sent it, its conversation not caught up yet: it is the last word. */
+      readonly sent?: true | undefined;
     }
   /**
-   * Unsent, led by *Draft*: the ask it stands over is kept under it, so clearing it is still. Its
+   * Unsent, led by the unsent mark: the ask it stands over is kept under it, so clearing it is still. Its
    * words where the reader handed them; none where its line reads them itself as they are typed
    * (`drafting`), so that no words stand here that a key has since changed.
    */
@@ -591,7 +588,7 @@ export type MateRowAskLine =
  * | coming up                              | — its born line says it                      |
  * | deleting                               | the ask, where there was one; no draft       |
  * | nobody signed in                       | the sign-in, whatever is typed               |
- * | a draft typed                          | *Draft* and its words, over the ask if any   |
+ * | a draft typed                          | the unsent mark and its words, over the ask  |
  * | just sent, its conversation behind     | what was sent, as You                        |
  * | asked                                  | the ask, as its person's (`mateAsker`)       |
  * | asked by another Mate                  | the ask, led by that Mate's name alone       |
@@ -649,7 +646,7 @@ export function mateRowAskLine(input: {
   if (draft !== null) return { kind: "draft", text: draft, ask: view.ask };
   const sent = input.sent === undefined ? null : messagePreviewText(input.sent);
   // This browser sent it: the viewer's words, whoever HQ says owns the Mate.
-  if (sent !== null) return { kind: "ask", text: sent, by: YOU };
+  if (sent !== null) return { kind: "ask", text: sent, by: YOU, sent: true };
   if (view.ask !== undefined) return { kind: "ask", text: view.ask, by, ...task };
   return view.reply === undefined && input.read ? { kind: "nothing-asked" } : undefined;
 }
@@ -922,10 +919,10 @@ function mateRowState(activity: ZeropsAgentActivity, face: MateMarkState): MateR
  * | waiting for its sign-in                    | the sign-in                                 |
  * | at its limit                               | that it is                                  |
  * | its run broke off                          | its card's line (`mateStoppedLine`)         |
- * | an unsent draft                            | *Draft* and its words                       |
- * | the Mate wrote last                        | its words: a question as above              |
+ * | an unsent draft                            | the unsent mark and its words               |
+ * | the Mate wrote last                        | its words                                   |
  * | the person wrote last                      | their words, led by whose (`mateAsker`)     |
- * | an automated Mate saying nothing           | its task line                               |
+ * | an automated Mate saying nothing           | its task's title                            |
  * | nobody asked it anything                   | "Nothing asked yet"                         |
  */
 export type MateRowSecond = MateRowLine & {
@@ -1085,6 +1082,27 @@ function pullRequestWords(
   return !working && pullRequest.checks === "failing" ? `${pr} checks failing` : `${pr} open`;
 }
 
+/**
+ * An automated Mate's menu line where it has no words of its own (`mateLineOf`): the task it is
+ * on, else the one it had last, by title alone; free with none, that it waits for the
+ * organization's API key where it holds none, else that it never had a task. Never where the work
+ * stands: its face, its count and Needs you say that.
+ */
+export function mateAutomatedTitle(
+  automated: MateAutomationLine,
+): Extract<MateRowSecond, { kind: "task" }> {
+  const { task, last } = automated;
+  const text =
+    task !== null
+      ? mateTaskLine(task)
+      : automated.key === "missing"
+        ? WAITING_FOR_A_KEY
+        : last === undefined
+          ? NO_TASKS_YET
+          : mateTaskLine(last);
+  return { kind: "task", text, on: false };
+}
+
 /** An automated Mate's input to `mateLineOf` (`mateAutomation`). */
 export interface MateAutomationLine {
   /**
@@ -1110,19 +1128,6 @@ export interface MateAutomationLine {
    * while it holds none. Absent, or not read: nothing is said of it.
    */
   readonly key?: AutomatedKeyState | undefined;
-  /**
-   * How many of its changes wait for review (`mateReviewCount`), where two or more do: each task
-   * delivers to a change of its own. Absent: one at most.
-   */
-  readonly inReview?: number | undefined;
-}
-
-/**
- * "2 changes open": a Mate's open changes waiting at once — an automated Mate's, one per task
- * — where one says its title.
- */
-export function changesInReview(count: number): string {
-  return `${String(count)} changes open`;
 }
 
 /**
@@ -1147,15 +1152,12 @@ export function mateAutomatedLine(
 ): Extract<MateRowSecond, { kind: "task" }> {
   const { task } = automated;
   if (task === null) {
-    const inReview = automated.inReview ?? 0;
     const text =
-      inReview > 1
-        ? changesInReview(inReview)
-        : automated.key === "missing"
-          ? WAITING_FOR_A_KEY
-          : automated.last === undefined
-            ? NO_TASKS_YET
-            : lastTaskLine(automated.last);
+      automated.key === "missing"
+        ? WAITING_FOR_A_KEY
+        : automated.last === undefined
+          ? NO_TASKS_YET
+          : lastTaskLine(automated.last);
     return { kind: "task", text, on: false };
   }
   const working = state === "working";
@@ -1173,10 +1175,6 @@ export function mateAutomatedLine(
       text: line([pullRequest, "over to you"].filter((word) => word !== null).join(" · ")),
       on: true,
     };
-  // Several of its changes wait for review, one per task: how many, at rest.
-  const inReview = automated.inReview ?? 0;
-  if (inReview > 1 && task.waiting !== true && !(working && task.done !== true))
-    return { kind: "task", text: changesInReview(inReview), on: review };
   if (standing !== null)
     return {
       kind: "task",
@@ -1231,9 +1229,6 @@ export function mateAutomation(
     | undefined,
   /** What is read of the organization's key (`useAutomatedKey`). */
   key?: AutomatedKeyState,
-  /** How many of its changes wait for review (`mateReviewCount`). */
-  inReview?: number,
-  linkedStanding?: WorkState,
 ): MateAutomationLine | undefined {
   if (mate?.automated !== true) return undefined;
   // A task that ended is HQ's record of the Mate's last one: the Mate is free for the next.
@@ -1249,7 +1244,6 @@ export function mateAutomation(
             ...(task.waiting === true ? { waiting: true } : {}),
             ...(task.stopping === true ? { stopping: true } : {}),
             ...(task.done === true ? { done: true } : {}),
-            ...(linkedStanding === undefined ? {} : { linkedStanding }),
             ...(task.checksGivenUp == null ? {} : { checksGivenUp: task.checksGivenUp }),
             ...(task.pullRequest === undefined
               ? {}
@@ -1275,7 +1269,6 @@ export function mateAutomation(
           },
         }),
     ...(key === undefined ? {} : { key }),
-    ...(inReview === undefined || inReview < 2 ? {} : { inReview }),
   };
 }
 
