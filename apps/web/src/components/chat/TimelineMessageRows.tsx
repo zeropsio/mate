@@ -57,6 +57,7 @@ import { PictureFrame } from "~/components/ui/picture-frame";
 import { AnswerReport, AnswerWork } from "./TimelineWorkingRows";
 import type { OutcomeModel } from "./conversation.logic";
 import { wordsShowPicture } from "./runResult.logic";
+import { answerTryOf, type AnswerTry } from "./answerTry.logic";
 
 /**
  * A message waiting for the running turn: a dashed user bubble with icon
@@ -566,6 +567,25 @@ function SpeakerLine() {
 
 const NO_OUTCOMES: ReadonlyArray<CrewTaskOutcome> = [];
 
+/**
+ * The answer's last line: Try it, the press that opens what was built beside the chat, then how
+ * to try it in the answer's words.
+ */
+function TryItLine({ tried }: { readonly tried: AnswerTry }) {
+  return (
+    <div className={cn(ANSWER_CARD_EDGE, "flex items-start gap-3 pb-3.5")} data-answer-try="">
+      <Button onClick={tried.open} size="sm" variant="secondary">
+        {TRY_IT}
+      </Button>
+      <p className="min-w-0 pt-0.5 text-prose text-foreground [text-wrap-style:pretty]">
+        {tried.words}
+      </p>
+    </div>
+  );
+}
+
+const TRY_IT = "Try it";
+
 /** Where a Stop cut the Mate's words: said after their last word. */
 const STOPPED_HERE = "— stopped here";
 
@@ -617,11 +637,14 @@ function MateProse({
     showCopyButton: showMeta,
     streaming: Boolean(message.streaming),
   });
+  // Its Try it line is a press that opens what was built: the address it names, else the service
+  // its turn left running; a line that opens nothing stays in the words.
+  const tryIt = message.streaming ? null : answerTryOf(messageText, report, ctx.threadRef);
   const words = (
     <MateProseWords
       at={message.createdAt}
       streaming={Boolean(message.streaming)}
-      text={messageText}
+      text={tryIt === null ? messageText : tryIt.rest}
       turnId={message.turnId}
     />
   );
@@ -658,6 +681,7 @@ function MateProse({
               wordsShowPictures={wordsShowPicture(messageText)}
             />
           )}
+          {tryIt === null ? null : <TryItLine tried={tryIt} />}
           {/* What became of the crew task this turn worked: the card's last line, under a rule. */}
           {taskOutcomes.length === 0 ? null : (
             <>

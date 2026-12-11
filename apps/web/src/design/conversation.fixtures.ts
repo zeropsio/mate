@@ -146,6 +146,45 @@ export const pictureAnswerConversation: ComponentProps<typeof ConversationTransc
   },
 };
 
+/** The answer in one sentence, its picture, then how to try it: its last line names the page. */
+const tryEntries: TimelineEntry[] = [
+  pictureEntries[0]!,
+  {
+    id: "reply-try",
+    kind: "message",
+    createdAt: "2026-11-20T09:14:00.000Z",
+    message: {
+      id: MessageId.make("reply-try"),
+      role: "assistant",
+      text: [
+        "The status page now stacks its cards on a phone, the chart under them.",
+        "",
+        `![The status page on a phone](${shot("status-phone")})`,
+        "",
+        "**Try it:** [open the status page](https://status-design.example.test/status) on your phone. Nothing is cut off at 390 px.",
+      ].join("\n"),
+      turnId: null,
+      createdAt: "2026-11-20T09:14:00.000Z",
+      updatedAt: "2026-11-20T09:14:00.000Z",
+      streaming: false,
+    },
+  },
+];
+
+/** The reader's own conversation: its Try it opens beside it. */
+export const tryAnswerConversation: ComponentProps<typeof ConversationTranscript> = {
+  timeline: {
+    ...pictureAnswerConversation.timeline,
+    timeline: {
+      ...pictureAnswerConversation.timeline.timeline,
+      timelineEntries: tryEntries,
+      // A conversation's route key, `<environment>:<thread>`, as a scoped thread reads it.
+      routeThreadKey: `${environmentId}:design-try`,
+      watching: false,
+    },
+  },
+};
+
 export const turnId = TurnId.make("open-inventory-draft");
 const orgId = "design-org";
 export const appId = "inventory";

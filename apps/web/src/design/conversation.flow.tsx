@@ -3,6 +3,7 @@ import {
   limitedChangeConversation,
   openAskConversation,
   pictureAnswerConversation,
+  tryAnswerConversation,
   putAtItemConversation,
   settledAsksConversation,
   watchedAsksConversation,
@@ -24,6 +25,11 @@ export default defineFlow(states, {
     "answer-pictures": {
       kind: "route",
       props: pictureAnswerConversation,
+      route: { path: "/conversation", entry: "/conversation" },
+    },
+    "answer-try": {
+      kind: "route",
+      props: tryAnswerConversation,
       route: { path: "/conversation", entry: "/conversation" },
     },
     "asks-open": openAskConversation,

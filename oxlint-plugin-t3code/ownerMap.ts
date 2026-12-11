@@ -709,6 +709,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`brokenNeedsOf` and `brokenWords` from `components/zerops/projectAutomation/taskBoard.logic.ts`: the Board row, the task's sheet and its Needs you row say what broke",
   },
   {
+    concept: "an answer's Try it line",
+    owner: [`${WEB}/components/chat/answerTry.logic.ts`],
+    answer: ["answerTryOf", "AnswerTry"],
+    derive: [],
+    read: "`answerTryOf` from `components/chat/answerTry.logic.ts`: the answer's last line, a press that opens what was built",
+  },
+  {
     concept: "a built piece's Accept that waits",
     owner: [`${RUNTIME}/crew/builderWork.ts`],
     answer: ["crewAcceptWaits", "CrewAcceptWaits"],
