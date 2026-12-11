@@ -51,6 +51,10 @@ const part = (
 
 const ASLEEP = { mark: "asleep", words: "Asleep" } as const;
 const BUILDING = { mark: "busy", words: "Building" } as const;
+const WAKING = { mark: "busy", words: "Waking" } as const;
+const FAILED = { mark: "failed", words: "Didn’t build" } as const;
+/** A colleague who merges. */
+const jana = { id: "jana", name: "Jana" } as const;
 /** Parts a change changed, with none running as on main beside them. */
 const changed = (...parts: ReadonlyArray<ChangePart>) => ({ changed: parts, unchanged: [] });
 
@@ -310,6 +314,47 @@ export default defineFlow(states, {
         },
       }),
     }),
+    "try-waking": signedIn({
+      process: ready,
+      facts: facts({
+        sites: changed(part("web", "webpool-2-1df2-3000.prg1.zerops.app", WAKING)),
+      }),
+    }),
+    "try-failed": signedIn({
+      process: checked,
+      facts: facts({
+        sites: changed(
+          part("web", "webc2-1df2-3000.prg1.zerops.app"),
+          part("api", undefined, FAILED),
+        ),
+      }),
+    }),
+    "try-ten": signedIn({
+      process: { ...checked, checkParts: 10 },
+      facts: facts({
+        sites: changed(
+          part("web", "webc2-1df2-3000.prg1.zerops.app"),
+          part("admin", "adminc2-1df2-3000.prg1.zerops.app"),
+          part("api", "apic2-1df2-8080.prg1.zerops.app"),
+          part("auth", "authc2-1df2-8080.prg1.zerops.app"),
+          part("billing", "billingc2-1df2-8080.prg1.zerops.app"),
+          part("search", undefined, BUILDING),
+          part("notify", "notifyc2-1df2-8080.prg1.zerops.app", ASLEEP),
+          part("docs", "docsc2-1df2.prg1.zerops.app"),
+          part("status", "statusc2-1df2.prg1.zerops.app"),
+          part("gateway", "gatewayc2-1df2-8080.prg1.zerops.app"),
+        ),
+      }),
+    }),
+    "checked-colleague": signedIn({
+      process: {
+        ...checked,
+        step: hqStep("checked", "accepted by Dana Novak"),
+        merger: { kind: "person", person: jana },
+        mayMerge: undefined,
+      },
+      facts: facts({ sites: changed(part("web", "webc2-1df2-3000.prg1.zerops.app")) }),
+    }),
     "main-failed": { process: checked, facts: facts({ mainFailed: { parts: ["api"] } }) },
     "main-failed-draft": {
       process: { ...watched, owner: { id: "rhea", name: "Rhea" } },
@@ -352,6 +397,15 @@ export default defineFlow(states, {
     },
     merged: {
       process: { ...work, step: hqStep("merged", "in main"), at: "merged", inMainAt: at("16:31") },
+    },
+    "merged-next": {
+      process: {
+        ...work,
+        step: hqStep("merged", "in main"),
+        at: "merged",
+        inMainAt: at("16:31"),
+        release: { tag: "v1.4.0", state: "ready" },
+      },
     },
     live: {
       process: {

@@ -18,7 +18,7 @@ import { acceptingPreviewBuild } from "../../../../zerops/__fixtures__/accepting
 import { draftModeLiterals } from "../../../../zerops/__fixtures__/draftModes.ts";
 import { minutesAgo } from "../../../../zerops/__fixtures__/kitClock.ts";
 import type { HqJob } from "../../../../zerops/hq/index.ts";
-import type { ChangeSites } from "../../../../zerops/changeSites.ts";
+import type { ChangePart, ChangeSites } from "../../../../zerops/changeSites.ts";
 import type { MainPreviewFailure } from "../../../../zerops/mainPreview.ts";
 import { reviewPreviewOf } from "../../../../zerops/partLook.ts";
 import {
@@ -129,6 +129,24 @@ export type ChangeSheetKitState = {
 };
 
 const B = standingLiterals;
+
+/** A part a kit change runs on: serving, asleep, or building with nothing to open yet. */
+const kitSite = (name: string, mark: "running" | "asleep" | "busy"): ChangePart => ({
+  key: `${name}c7`,
+  name,
+  mark,
+  words: { running: "Running", asleep: "Asleep", busy: "Building" }[mark],
+  ...(mark === "busy"
+    ? {}
+    : {
+        address: {
+          url: `https://${name}c7-1df2.prg1.zerops.app`,
+          host: `${name}c7-1df2.prg1.zerops.app`,
+          groupId: "kit-app",
+          mateProjectId: "kit-mate",
+        },
+      }),
+});
 const DRAFT_WITH_PREVIEW = {
   id: "B-first",
   answer: { ...B.readyFirstVersion, may: B.readyAcceptFirst.may },
@@ -230,6 +248,27 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
           },
         },
       ],
+    },
+  },
+  {
+    id: "B-try-ten",
+    answer: B.mergeableAuthor,
+    sites: {
+      changed: [
+        "web",
+        "admin",
+        "api",
+        "auth",
+        "billing",
+        "search",
+        "notify",
+        "docs",
+        "status",
+        "gateway",
+      ].map((name) =>
+        kitSite(name, name === "search" ? "busy" : name === "notify" ? "asleep" : "running"),
+      ),
+      unchanged: [],
     },
   },
   {
@@ -473,6 +512,7 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
     case "B-main-moved":
     case "B-main-failed":
     case "B-try-preview":
+    case "B-try-ten":
       return {
         ...WEB_PREVIEW_BUILD,
         state: "passed",

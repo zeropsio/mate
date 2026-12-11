@@ -33,6 +33,7 @@ export default {
     { id: "B-main-moved", label: "Main moved since the check" },
     { id: "B-main-failed", label: "Checked, main's preview of a part did not build" },
     { id: "B-try-preview", label: "Checked: its preview to try, a part as on main asleep" },
+    { id: "B-try-ten", label: "Checked: ten parts to try, one building, one asleep" },
     { id: "B-mergeable-other", label: "Checked, a merger merges it" },
     { id: "B-asked-merger", label: "Already asked a merger" },
     { id: "B-github-wait", label: "Waiting for GitHub" },
