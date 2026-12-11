@@ -129,7 +129,7 @@ const setRefused = (read: ProjectionReads, orgId: string, projectIds: ReadonlyAr
 
 /**
  * Several projects' services at once, their ids sorted: what a surface drawing them all reads, as
- * one listing of the whole set; refused, each project's own. Every reader of one of them reads it
+ * one listing of the whole set; one project, or refused, each project's own. Every reader of one of them reads it
  * from that listing too (`projectListingCovers`).
  */
 export const projectsServices: Projection<
@@ -148,7 +148,8 @@ export const projectsServices: Projection<
   equals: sameValue,
   demand: (read, { orgId, projectIds }): ReadonlyArray<DetailDemand> => {
     if (projectIds.length === 0) return [];
-    if (setRefused(read, orgId, projectIds))
+    // A set of one is its project's own listing, which a reader of that project alone asks too.
+    if (projectIds.length === 1 || setRefused(read, orgId, projectIds))
       return projectIds.map((ownerId) => ({
         family: "service",
         listing: PROJECT_SERVICES,

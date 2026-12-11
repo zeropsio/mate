@@ -114,7 +114,7 @@ it("PJ-SET: Several projects drawn together have their services read as one list
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/services.ts | if (setRefused(read, orgId, projectIds)) → if (false)
+// witness: packages/client-runtime/src/data/projections/services.ts | if (projectIds.length === 1 || setRefused(read, orgId, projectIds)) → if (projectIds.length === 1)
 it("PJ-SET-REFUSED: A set's listing the platform refuses, its link up, is asked of each project's own listing instead; breaks: a viewer refused the set's search sees no project's services anywhere", () => {
   const set = projectsServicesScope(ORG, ["p1", "p2"]);
   const event = (streamEvent: object): AccountInput =>
@@ -135,4 +135,11 @@ it("PJ-SET-REFUSED: A set's listing the platform refuses, its link up, is asked 
     { family: "service", listing: PROJECT_SERVICES, ownerId: "p1" },
     { family: "service", listing: PROJECT_SERVICES, ownerId: "p2" },
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/services.ts | if (projectIds.length === 1 || setRefused(read, orgId, projectIds)) → if (setRefused(read, orgId, projectIds))
+it("PJ-SETONE: A set of one project asks that project's own listing, the one its other readers ask; breaks: a conversation reads its Mate's project's services twice, as a set of one and as its own listing", () => {
+  expect(
+    projectsServices.demand?.(readsOfState(emptyAccount), { orgId: ORG, projectIds: ["p1"] }),
+  ).toEqual([{ family: "service", listing: PROJECT_SERVICES, ownerId: "p1" }]);
 });
