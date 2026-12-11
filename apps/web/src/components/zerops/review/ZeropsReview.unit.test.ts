@@ -724,7 +724,7 @@ it("RV50: A press of a change's steps runs HQ's pinned offer for its act, Merge 
   ]).toEqual([merge, acceptMerge, undefined]);
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | : (input.titles?.get(entry) ?? change.title), → : (input.titles?.get(entry) ?? `#${String(change.number)}`),
+// witness: apps/web/src/zerops/useReleaseSheet.ts | : (input.titles?.get(entry) ?? change.title), → : (input.titles?.get(entry) ?? `#${String(change.number)}`),
 it("RV46: A roll back lists every change of the release Production goes back to by the Work title that release recorded, though no list of Work still holds it; breaks: an earlier release's changes come back as bare numbers", () => {
   const recorded = [
     { repo: "web", number: 4, title: "Bigger loaves" },

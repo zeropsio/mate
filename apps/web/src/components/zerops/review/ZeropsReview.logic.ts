@@ -1,4 +1,16 @@
-import { appWorkRows, workStageMark, type AppWorkRead } from "@t3tools/client-runtime/data";
+import type { ReviewPrimary } from "@t3tools/client-runtime/zerops";
+import { parseAttachmentUrl } from "@t3tools/shared/hqChanges";
+
+export {
+  changeTitleKey,
+  changeTitles,
+  productionBefore,
+  releaseChangeRows,
+  releaseOfferRows,
+  type ReleaseSheetChangeRow as ReleaseChangeRow,
+  type ReleaseStageMark,
+} from "~/zerops/useReleaseSheet";
+
 /**
  * The review's own decisions that are about drawing it, not about the change:
  * its kind line, where it opens from, which key presses it, whose words say
@@ -9,15 +21,6 @@ import { appWorkRows, workStageMark, type AppWorkRead } from "@t3tools/client-ru
  *
  * Pure: no DOM, no clock.
  */
-import {
-  deployedVersion,
-  type Moved,
-  type ReviewPrimary,
-  type ReleaseReplaces,
-} from "@t3tools/client-runtime/zerops";
-import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
-import type { WorkTitleRow } from "@t3tools/client-runtime/zerops/work/workTitle";
-import { parseAttachmentUrl } from "@t3tools/shared/hqChanges";
 
 /**
  * Where a review stands: a dialog over the conversation, a quick look with its way to the page;
@@ -284,93 +287,6 @@ export function changeFileLetter(status: string): "A" | "M" | "D" | "R" | "C" {
 /** A folded row's count where HQ has not recorded what it counts: never a 0 that reads as none. */
 export const NOT_RECORDED_ASIDE = "Not known yet";
 
-/** Where a change a release carries stands on the stage (`stageMarks`). */
-export type ReleaseStageMark = "on-stage" | "deploying-on-stage" | "failed-on-stage" | "none";
-
-export interface ReleaseChangeRow {
-  readonly key: string;
-  /** The change's Work title, or the commit's subject without GitHub's squash `(#n)`. */
-  readonly title: string;
-  /** The change it landed as, whose review the row opens; none for a commit nobody reviewed. */
-  readonly change: { readonly number: number } | undefined;
-  /** A commit nobody reviewed: its own page in the Git browser is what the row opens. */
-  readonly commit?: { readonly repository: string; readonly sha: string } | undefined;
-  readonly mateProjectId: string | undefined;
-  readonly mergedAt: string | undefined;
-  readonly stage: ReleaseStageMark;
-}
-
-/** Rows for HQ's current offer, before the release has a recorded history. */
-export function releaseOfferRows(work: AppWorkRead): ReadonlyArray<ReleaseChangeRow> | undefined {
-  const carries = work.answer?.release.carries;
-  if (carries == null) return undefined;
-  return appWorkRows(work, carries).map((row) => ({
-    key: row.key,
-    title: row.title,
-    change: row.change === null ? undefined : { number: row.change },
-    mateProjectId: row.mate ?? undefined,
-    mergedAt: row.updatedAt,
-    stage: workStageMark(row),
-  }));
-}
-
-/**
- * What HQ compared, one row per change: a commit is the change HQ says it is — by its number alone,
- * one row however many of its repositories were compared — whose Mate wrote it and when, as its
- * newest commit says; a merge on GitHub and the commits it brought in are all that change, one row.
- * A commit nobody reviewed is its own words. One commit several services take is one row.
- */
-export function releaseChangeRows(input: {
-  readonly moved: ReadonlyArray<Moved>;
-  readonly marks: ReadonlyMap<string, ReleaseStageMark>;
-  /** Work titles by `#number` (`changeTitles`); a change outside them keeps its own. */
-  readonly titles?: ReadonlyMap<string, string> | undefined;
-}): ReadonlyArray<ReleaseChangeRow> {
-  const rows = new Map<string, ReleaseChangeRow>();
-  const seen = new Set<string>();
-  for (const { repository, commits } of input.moved) {
-    for (const commit of commits) {
-      const key = commit.sha.toLowerCase();
-      const { change } = commit;
-      const entry = change === null ? key : changeTitleKey(change.number);
-      if (seen.has(key) || rows.has(entry)) continue;
-      seen.add(key);
-      rows.set(entry, {
-        key,
-        title:
-          change === null
-            ? changeTitle(commit.subject)
-            : (input.titles?.get(entry) ?? change.title),
-        change: change === null ? undefined : { number: change.number },
-        ...(change === null ? { commit: { repository, sha: commit.sha } } : {}),
-        mateProjectId: change?.mateProjectId,
-        mergedAt: change === null ? undefined : commit.at,
-        stage: input.marks.get(key) ?? "none",
-      });
-    }
-  }
-  return [...rows.values()];
-}
-
-/** The key a change's Work title is kept under: its number alone names it in its application. */
-export const changeTitleKey = (number: number) => `#${String(number)}`;
-
-/** The Work titles on the changes' own records, by `changeTitleKey` (`releaseChangeRows`). */
-export function changeTitles(
-  records:
-    | ReadonlyArray<{
-        readonly number: number;
-        readonly work?: WorkTitleRow | undefined;
-      }>
-    | undefined,
-): ReadonlyMap<string, string> {
-  const titles = new Map<string, string>();
-  for (const change of records ?? [])
-    if (change.work !== undefined && change.work.state !== "unknown")
-      titles.set(changeTitleKey(change.number), change.work.title);
-  return titles;
-}
-
 /** A roll back's two lists: what production runs that it takes off, and what it brings back. */
 export type RollbackSide = "leaving" | "coming-back";
 
@@ -426,49 +342,4 @@ export function isField(target: EventTarget | null): boolean {
     target instanceof HTMLTextAreaElement ||
     target instanceof HTMLInputElement
   );
-}
-
-// ---------------------------------------------------------------------------
-// The sheet: the line under the title and the footnote under the buttons
-// ---------------------------------------------------------------------------
-
-/**
- * What production ran as the release was offered: since when the release it replaces runs — that
- * release's own time, never a newer one's — and the parts a release puts something on. A database runs no release, so it is no part here. While the release goes out, a
- * part it redeploys names the build on its way, not what it serves: it still serves the release it
- * replaces.
- */
-export function productionBefore(input: {
-  readonly replaces: ReleaseReplaces;
-  readonly releases: ReadonlyArray<{
-    readonly tag: string;
-    readonly taggedAt: string;
-    readonly entries: ReadonlyArray<{ readonly service: string }>;
-  }>;
-  readonly services: ReadonlyArray<{
-    readonly hostname: string;
-    readonly appVersionName?: string | undefined;
-  }>;
-  readonly releasing: boolean;
-}): {
-  readonly at: string | undefined;
-  readonly parts: ReadonlyArray<{
-    readonly hostname: string;
-    readonly version: string | undefined;
-  }>;
-} {
-  const replaced = input.replaces.kind === "release" ? input.replaces.tag : undefined;
-  const released = new Set(
-    input.releases.flatMap((release) => release.entries.map((entry) => entry.service)),
-  );
-  return {
-    at: input.releases.find((release) => release.tag === replaced)?.taggedAt,
-    parts: input.services
-      .filter((service) => released.has(service.hostname))
-      .map((service) => ({
-        hostname: service.hostname,
-        version:
-          deployedVersion(service.appVersionName).label ?? (input.releasing ? replaced : undefined),
-      })),
-  };
 }
