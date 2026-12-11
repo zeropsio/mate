@@ -15,9 +15,8 @@
  *   Connect.
  * - The account starts after sign-in verifies its principal, the tab from the account's signals, a container's
  *   re-read from the account's bus.
- * - A Mate is connected while it holds a lease (krok-a-hub §3): the route's and the screen's, the
- *   one left last for `RECENT_MS`, an action's, a Connect's, a page's that draws Mates (the
- *   project page). Only those Mates are read; the rest read their containers from the platform's
+ * - A Mate is connected while it holds a lease (krok-a-hub §3): the route's and the screen's, an
+ *   action's, a Connect's, a page's that draws Mates (the project page). Only those Mates are read; the rest read their containers from the platform's
  *   statuses. The route's target is found through the Mates already read, the catalog's address or
  *   HQ — never by reading other projects. A remembered Mate with no lease is parked: its
  *   registration and cached data stay, its socket closes.
@@ -186,8 +185,7 @@ export interface AccountEnvironments {
   readonly subscribe: (listener: () => void) => () => void;
   /**
    * The user's Connect, a user retry: the target is held until it answers, with the installed
-   * environment — the Mate then stays as the one left last — or with the verdict the machine
-   * settled on instead.
+   * environment or with the verdict the machine settled on instead.
    */
   readonly connect: (key: TargetKey, reason: IdentityExchangeReason) => Promise<ConnectOutcome>;
   /**
@@ -268,9 +266,6 @@ const runningOn = (activity: ProjectProcesses, row: CandidateRow): boolean =>
 const origin = (url: string | undefined | null): string | null =>
   url === undefined || url === null ? null : normalizeOrigin(url);
 
-/** How long the Mate left last stays connected (krok-a-hub §3, the warm policy Q8). */
-const RECENT_MS = 5 * 60_000;
-
 /** The route's project read ahead of the listing: the hold on its reads, and what they hold. */
 interface HeldPreview {
   readonly projectId: string;
@@ -304,10 +299,8 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
   let routeKey: TargetKey | null = null;
   let activeOrganization: string | null = null;
   let onScreen: { readonly projectId: string } | null = null;
-  /** The targets the route and the screen hold: one that leaves them is the Mate left last. */
+  /** The targets the route and the screen hold. */
   let viewed: ReadonlyArray<TargetKey> = [];
-  /** The Mate left last, and what disarms the timer that lets it go. */
-  let recent: { readonly key: TargetKey; readonly disarm: () => void } | null = null;
   /** Whether each registered environment was last parked, as the registry was told. */
   const parking = new Map<EnvironmentId, boolean>();
   /** Each action's lease: the target its environment named when last resolved, and its release. */
@@ -634,28 +627,12 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     }
   };
 
-  /** The Mate left last stays connected `RECENT_MS`, unless another is left after it. */
-  const keepRecent = (key: TargetKey) => {
-    if (adapter === null || closed) return;
-    recent?.disarm();
-    const disarm = ports.clock.setTimer(RECENT_MS, () => {
-      if (recent?.disarm !== disarm || adapter === null || closed) return;
-      recent = null;
-      adapter.setDemand("recent", []);
-    });
-    recent = { key, disarm };
-    adapter.setDemand("recent", [key]);
-  };
-
-  /** The route's and the screen's leases: a target that leaves both is the Mate left last. */
+  /** The route's and the screen's leases: a target that leaves both is parked at once. */
   const holdViewed = (onRoute: ReadonlyArray<TargetKey>, shown: ReadonlyArray<TargetKey>) => {
-    const held = [...onRoute, ...shown];
-    const left = viewed.find((key) => !held.includes(key));
-    viewed = held;
+    viewed = [...onRoute, ...shown];
     adapter!.setDemand("route", onRoute);
     adapter!.setDemand("screen", shown);
     updateAddressWatch();
-    if (left !== undefined) keepRecent(left);
   };
 
   /**
@@ -970,12 +947,10 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
           listeners.delete(listener);
         };
       },
-      // The person's Connect holds the Mate until it answers; one it connected off the route and
-      // the screen stays as the Mate left last.
+      // The person's Connect holds the Mate until it answers.
       connect: (key, reason) => {
         const letGo = built.hold(key, "user");
         return built.connect(key, reason).then((outcome) => {
-          if (outcome._tag === "Connected" && !viewed.includes(key)) keepRecent(key);
           letGo();
           return outcome;
         });
@@ -1054,7 +1029,6 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
         activity.clear();
         for (const followed of hqPresence.values()) followed.stop();
         hqPresence.clear();
-        recent?.disarm();
         actions.clear();
         for (const stop of addressWatch.values()) stop();
         addressWatch.clear();

@@ -5,8 +5,8 @@
  * as one `mateLink` fact per target after every batch. Readers read projections of those facts.
  *
  * - **One sampled link per Mate project**, `mate:<projectId>`, demanded while something waits on
- *   one of its Mates: the route, the screen, a page that draws it, the Mate left last, an action's
- *   lease, the person's Connect, or our verb's intent on its container. Nothing else is probed: a
+ *   one of its Mates: the route, the screen, a page that draws it, an action's lease, the
+ *   person's Connect, or our verb's intent on its container. Nothing else is probed: a
  *   Mate nobody waits on reads its container from the platform's statuses alone (the services the
  *   listing holds), never from a probe of its own.
  * - The registration exchange runs inside its link: the environment machine decides when an
@@ -16,7 +16,7 @@
  *   the platform's statuses, the processes, the probes, the socket and our intents.
  * - A target the person asked for — the route's, the one on screen, one an action of theirs holds,
  *   or one whose Connect they pressed — starts the moment it can. The background — the Mates a page
- *   draws, the Mate left last — starts at most `EXCHANGE_CONCURRENCY` at once.
+ *   draws — starts at most `EXCHANGE_CONCURRENCY` at once.
  * - Our verbs' intents survive a reload in this tab's storage (C8): one restored for a target not
  *   listed yet waits for it.
  * - Everything that arrives in one turn of the event loop is taken in together, then the slots are
@@ -270,13 +270,7 @@ const toIntentRecord = (target: TargetKey, intent: ContainerIntent): IntentRecor
 // ── Shared helpers ───────────────────────────────────────────────────────────────────────────
 
 /** The demands in priority order (§4.4): the user's Connect ranks after the route's and the screen's. */
-const PRIORITY: ReadonlyArray<DemandReason | LeaseKind> = [
-  "route",
-  "screen",
-  "user",
-  "action",
-  "recent",
-];
+const PRIORITY: ReadonlyArray<DemandReason | LeaseKind> = ["route", "screen", "user", "action"];
 
 /** The demands of the person's own asking: past every budget. */
 const ASKED_RANK = PRIORITY.indexOf("action");

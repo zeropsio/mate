@@ -41,7 +41,7 @@ export interface DiagnosticFailure {
 
 /**
  * Why an exchange at a Mate's door was attempted: a lease's restore (the
- * route's, the Mate left last), the repair of a session the door stopped
+ * route's), the repair of a session the door stopped
  * accepting, or the projects page's connect (a person's click or retry, a
  * creation's birth, the served environment's one automatic connect).
  */
