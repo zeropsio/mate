@@ -4,8 +4,6 @@ import * as NodeCrypto from "node:crypto";
 import type {
   EditorId,
   FileManagerRevealKind,
-  KeybindingsConfigError,
-  ServerSettingsError,
   MateHqKey,
   ServerConfig as ServerConfigSnapshot,
   ServerConfigProvidersChangedPayload,
@@ -104,8 +102,24 @@ export function openingConfigEvent(
   };
 }
 
+/** What a `later` snapshot of `config` left out. */
+export function catalogsOf(config: ServerConfigSnapshot): ServerConfigWireEvent {
+  return {
+    version: 1,
+    type: "catalogs",
+    payload: {
+      providers: config.providers.map(({ instanceId, slashCommands, skills }) => ({
+        instanceId,
+        slashCommands,
+        skills,
+      })),
+      keybindings: config.keybindings,
+    },
+  };
+}
+
 /**
- * How long the whole snapshot after a `later` one waits: the conversation a page opens is asked on the same
+ * How long the catalogs after a `later` snapshot wait: the conversation a page opens is asked on the same
  * socket at once and is drawn within a few hundred milliseconds (web-trace: first chunk median
  * 155 ms, complete 281), so they go out behind it.
  */
@@ -358,23 +372,15 @@ export const makeServerConfigFeed = ({
           input.heldRevision,
           input.catalogsLater === true,
         );
-        // Read when it goes: the config as it is then, whole, under its own revision, so the
-        // client holds exactly what that revision names.
-        const catalogs: Stream.Stream<
-          ServerConfigWireEvent,
-          KeybindingsConfigError | ServerSettingsError
-        > =
+        // From the same read as the snapshot: with it, the client holds exactly the config its
+        // revision names, and the live changes after it are measured against that config.
+        const catalogs: Stream.Stream<ServerConfigWireEvent> =
           opening.type === "snapshot" && opening.later === true
-            ? Stream.fromEffect(
-                Effect.sleep(CATALOGS_AFTER).pipe(
-                  Effect.andThen(loadServerConfig({ usageLimitsCommand })),
-                  Effect.map((whole) => openingConfigEvent(whole, undefined)),
-                ),
-              )
+            ? Stream.fromEffect(Effect.as(Effect.sleep(CATALOGS_AFTER), catalogsOf(config)))
             : Stream.empty;
 
-        // The live changes go after the whole snapshot, never before it: one read before it
-        // would be put back by its older read. They are subscribed already, so none is lost.
+        // The live changes go after the catalogs, so the client holds the snapshot's config whole
+        // before any change: they are subscribed already, so none is lost.
         return Stream.make(opening).pipe(Stream.concat(catalogs), Stream.concat(liveUpdates));
       }),
     );

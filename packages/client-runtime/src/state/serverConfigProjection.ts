@@ -54,6 +54,26 @@ export function applyServerConfigProjection(
         latestEvent: event,
         source: "live",
       }));
+    case "catalogs":
+      return Option.map(current, (projection) => {
+        const byInstance = new Map(
+          event.payload.providers.map((catalog) => [catalog.instanceId, catalog]),
+        );
+        return {
+          config: {
+            ...projection.config,
+            providers: projection.config.providers.map((provider) => {
+              const catalog = byInstance.get(provider.instanceId);
+              return catalog === undefined
+                ? provider
+                : { ...provider, slashCommands: catalog.slashCommands, skills: catalog.skills };
+            }),
+            keybindings: event.payload.keybindings,
+          },
+          latestEvent: event,
+          source: "live",
+        };
+      });
     case "providersChanged":
       return Option.map(current, (projection) => {
         const byId = new Map(

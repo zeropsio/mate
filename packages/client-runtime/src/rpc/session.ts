@@ -348,6 +348,8 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       detail: `${connection.label} config subscription ended.`,
     });
     const held = heldConfigs.get(connection.environmentId);
+    /** A `later` snapshot's revision: it names the config once its catalogs came, held then. */
+    let holdOnCatalogs: string | undefined;
     const serverConfigSource = protocolClient[WS_METHODS.subscribeServerConfig](
       held === undefined
         ? serverConfigInput
@@ -355,8 +357,10 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     ).pipe(
       Stream.runForEach((wireEvent) =>
         Effect.gen(function* () {
-          // A `later` snapshot lacks the catalogs: the whole one after it is held.
-          if (wireEvent.type === "snapshot" && wireEvent.later !== true) {
+          if (wireEvent.type === "snapshot") holdOnCatalogs = undefined;
+          if (wireEvent.type === "snapshot" && wireEvent.later === true) {
+            holdOnCatalogs = wireEvent.revision;
+          } else if (wireEvent.type === "snapshot") {
             holdConfig(connection.environmentId, {
               revision: wireEvent.revision,
               config: wireEvent.config,
@@ -391,6 +395,15 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
             ] as const;
           });
           if (Option.isSome(buffered)) {
+            // The server sends nothing between a `later` snapshot and its catalogs, so the config
+            // now is the one the snapshot's revision names.
+            if (event.type === "catalogs" && holdOnCatalogs !== undefined) {
+              holdConfig(connection.environmentId, {
+                revision: holdOnCatalogs,
+                config: withoutUsageLimitSources(buffered.value.replay.projection.config),
+              });
+            }
+            if (event.type !== "snapshot") holdOnCatalogs = undefined;
             yield* PubSub.publish(serverConfigUpdates, buffered.value);
           }
           if (event.type === "snapshot") {

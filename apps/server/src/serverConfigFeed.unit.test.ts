@@ -1,7 +1,7 @@
 import type { ServerConfig } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 
-import { openingConfigEvent } from "./serverConfigFeed.ts";
+import { catalogsOf, openingConfigEvent } from "./serverConfigFeed.ts";
 
 // The revision reads the config only as JSON, so two fields stand for the whole snapshot.
 const config = { cwd: "/var/www", hostname: "mate" } as unknown as ServerConfig;
@@ -44,6 +44,20 @@ it("AW-LATER: A client that takes the catalogs later is sent the snapshot withou
   expect(later.config.providers).toEqual([
     { instanceId: "claudeAgent", models: [{ slug: "sonnet" }], slashCommands: [], skills: [] },
   ]);
+  expect(catalogsOf(withCatalogs)).toEqual({
+    version: 1,
+    type: "catalogs",
+    payload: {
+      providers: [
+        {
+          instanceId: "claudeAgent",
+          slashCommands: [{ name: "review" }],
+          skills: [{ name: "verify" }],
+        },
+      ],
+      keybindings: withCatalogs.keybindings,
+    },
+  });
   expect(openingConfigEvent(withCatalogs, whole.revision, true)).toEqual({
     version: 1,
     type: "snapshotHeld",
