@@ -44,6 +44,8 @@ it.effect(
         Stream.take(1),
         Stream.runCollect,
       );
-      expect(settled).toEqual([{ type: "state", status: "unreadable", inUse: false }]);
+      expect(settled).toEqual([
+        { type: "state", status: "unreadable", inUse: false, removeCommands: ["remove"] },
+      ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

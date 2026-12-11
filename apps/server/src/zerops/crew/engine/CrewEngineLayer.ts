@@ -25,7 +25,6 @@ import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Random from "effect/Random";
 import * as Semaphore from "effect/Semaphore";
-import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
@@ -716,11 +715,8 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         /* ------------------------------------------------------- the feed */
 
         const landsRead = yield* SubscriptionRef.make(Option.none<LandsRead>());
-        // Read again a few times, then refused as the crew's state is: never a stand-in epoch.
-        const epoch = yield* crewEpochOf(sql, ownerId).pipe(
-          Effect.retry({ times: 5, schedule: Schedule.exponential("100 millis") }),
-          Effect.orDie,
-        );
+        // Unread, refused as the crew's state is: never a stand-in epoch.
+        const epoch = yield* crewEpochOf(sql, ownerId).pipe(Effect.orDie);
 
         /**
          * The branches the writers' dev services have checked out and the Mate's changes, read now

@@ -157,6 +157,8 @@ const PAIRED: ReadonlySet<ZeropsMacStreamStatus> = new Set([
   "no-app",
   "unreachable",
   "no-helper",
+  // A pairing that cannot be read keeps a way out: forgetting it leaves the Mac not paired.
+  "unreadable",
 ]);
 
 const INITIAL_STATE: ZeropsMacStateEvent = { type: "state", status: "connecting", inUse: false };
@@ -284,10 +286,10 @@ export const make = (options: ZeropsMacStreamOptions) =>
       let attempt = 0;
       while (true) {
         const record = yield* options.readRecord;
-        // Unreadable, the view says so and reads again at the file's next change or shortly.
+        // Unreadable, the view says so, with the way to forget it, and reads again at the files' next change.
         if (record === MAC_UNREADABLE) {
           yield* publishState({ status: "unreadable", inUse: false });
-          yield* Effect.raceFirst(changes.next, Effect.sleep(Duration.millis(delays.at(-1)!)));
+          yield* changes.next;
           continue;
         }
         if (record === undefined) {
@@ -299,7 +301,7 @@ export const make = (options: ZeropsMacStreamOptions) =>
         const view = yield* options.readView;
         if (view === MAC_UNREADABLE) {
           yield* publishState({ status: "unreadable", macName, inUse: false });
-          yield* Effect.raceFirst(changes.next, Effect.sleep(Duration.millis(delays.at(-1)!)));
+          yield* changes.next;
           continue;
         }
         if (view === undefined) {
