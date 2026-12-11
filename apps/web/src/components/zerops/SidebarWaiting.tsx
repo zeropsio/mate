@@ -19,12 +19,10 @@ import { cn } from "~/lib/utils";
 import { fadeFillIn } from "~/lib/loadFills";
 import { useOpenReview } from "~/zerops/review";
 import { useCrewDevAsk } from "~/zerops/crew/useCrewDevAsk";
-import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { NEEDS_YOU_WORD, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   NEEDS_YOU_OPENS_WORDS,
   needsYouList,
-  needsYouRow,
   SIGN_IN_AGAIN_LINE,
   waitingCountWords,
   type NeedsYouEntry,
@@ -48,8 +46,8 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { changeCardId, showAskInConversation } from "../ask/askReveal";
 import { changeAnchor, rowCardAnchors } from "../chat/conversationCards.logic";
 import { BOARD_ROW } from "./projectAutomation/BoardList";
-import { brokenNeedsOf, brokenWords } from "./projectAutomation/taskBoard.logic";
 import { RailTip } from "./SidebarRailTip";
+import { useNeedsYouRowSaid } from "./useNeedsYouRowSaid";
 import { MateFace, PersonAvatar } from "./primitives";
 
 /** Where the list's rows go: a Mate's conversation, its crew, a task the viewer put, the Board. */
@@ -479,8 +477,7 @@ function WaitingRow({
 }) {
   // A builder's ask for the shared dev site is answered on its row: Let it, Not now.
   const presses = useCrewDevAsk(item);
-  const broke = useHeldBroke(item);
-  const place = broke === null ? row.place : needsYouRow(item, broke).place;
+  const said = useNeedsYouRowSaid(item, row);
   return (
     <li className={BOARD_ROW.row} data-waiting-key={item.key} data-waiting-kind={item.kind}>
       <Tooltip>
@@ -505,7 +502,7 @@ function WaitingRow({
                   </Chip>
                 )}
               </span>
-              <RowTitle place={place} title={row.title} />
+              <RowTitle place={said.place} title={said.title} />
             </Row>
           }
         />
@@ -538,21 +535,6 @@ function WaitingRow({
       </span>
     </li>
   );
-}
-
-/**
- * What broke on a held task, in a few words (`brokenWords`): read from its Board while its row is
- * drawn, so the list says it once the Board answers; `null` for any other row, and until then.
- */
-function useHeldBroke(item: WaitingItem): string | null {
-  const board = item.kind === "held" ? item.board : null;
-  const { setting } = useAppTaskSource("hqAppTasks", board?.appId ?? null).read;
-  return useMemo(() => {
-    if (board === null || setting.state !== "known") return null;
-    const task = setting.held.find((each) => each.id === board.taskId);
-    const broken = task === undefined ? [] : brokenNeedsOf(task, setting.held);
-    return broken.length === 0 ? null : brokenWords(broken);
-  }, [board, setting]);
 }
 
 /** A row's ask, and where it is on the line under it in the quiet ink, each cut at its end. */

@@ -702,6 +702,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`crewReportSaid` from `components/ask/crewReport.logic.ts`: the crew's one line over the Mate's answer",
   },
   {
+    concept: "a held task's needs that broke",
+    owner: [`${WEB}/components/zerops/projectAutomation/taskBoard.logic.ts`],
+    answer: ["brokenNeedsOf", "brokenWords"],
+    derive: [],
+    read: "`brokenNeedsOf` and `brokenWords` from `components/zerops/projectAutomation/taskBoard.logic.ts`: the Board row, the task's sheet and its Needs you row say what broke",
+  },
+  {
     concept: "a built piece's Accept that waits",
     owner: [`${RUNTIME}/crew/builderWork.ts`],
     answer: ["crewAcceptWaits", "CrewAcceptWaits"],
@@ -1013,8 +1020,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "waiting for you",
-    owner: [`${WEB}/zerops/waiting.logic.ts`],
-    answer: ["needsYouList", "waitingCountWords"],
+    owner: [`${WEB}/zerops/waiting.logic.ts`, `${WEB}/components/zerops/useNeedsYouRowSaid.ts`],
+    answer: ["needsYouList", "waitingCountWords", "useNeedsYouRowSaid"],
     derive: [],
     inputs: {
       reader: `${WEB}/zerops/waiting.logic.ts`,

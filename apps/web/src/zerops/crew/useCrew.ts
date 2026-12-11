@@ -23,7 +23,7 @@ import {
   FIRST_CREW_ID,
   type CrewSnapshot,
   type CrewStatus,
-  type EnvironmentId,
+  EnvironmentId,
 } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
@@ -97,6 +97,44 @@ const crewValueAtom = Atom.family((environmentId: EnvironmentId) =>
     }).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:crew-value")),
   ),
 );
+
+/**
+ * What one of a crew's *Needs you* rows says in its own words (`CrewAttention.text`: a question's
+ * question), by `[crewId, rowId]`; `null` while the crew's feed holds no such row or it says none.
+ */
+const crewRowTextAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.family((key: string) =>
+    Atom.make((get): string | null => {
+      const [crewId, rowId] = JSON.parse(key) as [string, string];
+      const { snapshot } = get(crewValueAtom(environmentId)(crewId));
+      const text = snapshot?.attention.find((row) => row.id === rowId)?.text?.trim();
+      return text === undefined || text === "" ? null : text;
+    }).pipe(Atom.withLabel("zerops:crew-row-text")),
+  ),
+);
+const NO_ROW_TEXT_ATOM = Atom.make<string | null>(null).pipe(
+  Atom.withLabel("zerops:crew-row-text-none"),
+);
+
+/**
+ * A crew row's own words, from its Mate's crew feed while the row is drawn (`crewId` "" the crew at
+ * work); `null` where its feed does not carry them. HQ's overview of the crew never carries them.
+ */
+export function useCrewRowText(
+  row: {
+    readonly environmentId: string;
+    readonly crewId: string;
+    readonly rowId: string;
+  } | null,
+): string | null {
+  return useAtomValue(
+    row === null
+      ? NO_ROW_TEXT_ATOM
+      : crewRowTextAtom(EnvironmentId.make(row.environmentId))(
+          JSON.stringify([row.crewId, row.rowId]),
+        ),
+  );
+}
 
 /** Whether the crew feed's answer is current (`crewFeedRead`): what it says of freshness. */
 const crewCurrentAtom = Atom.family((environmentId: EnvironmentId) =>

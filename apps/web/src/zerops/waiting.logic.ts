@@ -519,6 +519,19 @@ export function crewDevAskOf(
     : { environmentId, crewId: need.crewId, host: need.host };
 }
 
+/**
+ * The crew row whose own words a Needs you row reads from its crew's feed: a crewmate's question,
+ * where its Mate names the environment; `null` for every other item.
+ */
+export function crewQuestionRowOf(
+  item: WaitingItem,
+): { readonly environmentId: string; readonly crewId: string; readonly rowId: string } | null {
+  if (item.kind !== "crew") return null;
+  const { need, environmentId } = item.crew;
+  if (need.kind !== "row" || need.row !== "question" || environmentId === undefined) return null;
+  return { environmentId, crewId: need.crewId ?? "", rowId: need.rowId };
+}
+
 /** Where a row's ask is, on its second line: the parts known, in order, once each. */
 const placeOf = (...parts: ReadonlyArray<string | undefined>): string | undefined => {
   const known = [
@@ -529,15 +542,19 @@ const placeOf = (...parts: ReadonlyArray<string | undefined>): string | undefine
 
 /**
  * What a crewmate asks, in its own words and without the act its press says: whose plan or work,
- * on which piece, or that it asks or needs help.
+ * on which piece, its question where its crew's feed carries it ("Pax asks: …"), or that it asks
+ * or needs help.
  */
 export function crewAskWords(
   name: string,
   need: WaitingCrewNeed,
   title: string | undefined,
+  question?: string | undefined,
 ): string {
   const on = (words: string, joiner: string) =>
     title === undefined ? words : `${words} ${joiner} “${title}”`;
+  if (need.kind === "row" && need.row === "question" && question !== undefined)
+    return `${name} asks: ${question}`;
   if (need.kind === "ready") return on(`${crewPossessive(name)} work`, "on");
   if (need.kind === "chat") return on(`${name} asks you`, "about");
   switch (need.row) {
@@ -555,13 +572,15 @@ export function crewAskWords(
 }
 
 /**
- * A Needs-you item as its row says it (`NeedsYouRow`). `broke`: a held task's needs that broke, in
- * a few words (`brokenWords`), said before its project where its Board was read.
+ * A Needs-you item as its row says it (`NeedsYouRow`), with what its row reads while drawn: `broke`,
+ * a held task's needs that broke in a few words (`brokenWords`), said before its project; `question`,
+ * a crewmate's question in its own words.
  */
 export function needsYouRow(
   item: WaitingItem,
-  broke?: string | undefined,
+  read: { readonly broke?: string | undefined; readonly question?: string | undefined } = {},
 ): NeedsYouRow & { readonly word: string } {
+  const { broke, question } = read;
   const mark = markOf(item.stand, changeOf(item)?.number);
   switch (item.kind) {
     case "release": {
@@ -616,7 +635,7 @@ export function needsYouRow(
     case "crew":
       // Whose ask it is and on which piece, the crewmate's face leading it; the Mate under it.
       return {
-        title: crewAskWords(item.crew.crewmate.name, item.crew.need, item.crew.title),
+        title: crewAskWords(item.crew.crewmate.name, item.crew.need, item.crew.title, question),
         place: item.crew.mateName,
         mark,
         word: crewNeedAct(item.crew.crewmate.name, item.crew.need).word,
