@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   attemptEndingOf,
+  builtPieceReview,
   claimTransition,
   initialTaskState,
   runTransition,
@@ -387,4 +388,33 @@ it("CM18: A turn the run's spending limit ended ends its task's attempt as out o
       run: undefined,
     }).ending,
   ).toBe("failed");
+});
+
+// witness: apps/server/src/zerops/crew/crewMachines.ts | if (input.reviews === "under-way") return "readers"; → if (input.reviews === "under-way" && !input.leadReviews) return "readers";
+it("CM-REVIEWORDER: In every landing mode a built piece's linked review comes before the lead's verdict and before the person's Accept; where no lead reviews, the reviewer's verdict moves it and with none it waits for the person; breaks: the person accepts a piece whose review never starts, or the lead lands it before its reviewer looks", () => {
+  // Landing person and check: no lead review. Landing lead: the lead reviews, once per attempt.
+  const modes = [
+    { landing: "person", leadReviews: false, leadAccepted: false },
+    { landing: "check", leadReviews: false, leadAccepted: false },
+    { landing: "lead", leadReviews: true, leadAccepted: false },
+    { landing: "lead, accepted", leadReviews: true, leadAccepted: true },
+  ] as const;
+  const reviews = ["none", "under-way", "accepted", "rejected"] as const;
+  expect(
+    modes.map((mode) => [
+      mode.landing,
+      ...reviews.map((stands) =>
+        builtPieceReview({
+          leadReviews: mode.leadReviews,
+          leadAccepted: mode.leadAccepted,
+          reviews: stands,
+        }),
+      ),
+    ]),
+  ).toEqual([
+    ["person", "person", "readers", "accept", "reject"],
+    ["check", "person", "readers", "accept", "reject"],
+    ["lead", "lead", "readers", "lead", "lead"],
+    ["lead, accepted", "person", "readers", "person", "person"],
+  ]);
 });

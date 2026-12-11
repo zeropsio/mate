@@ -19,6 +19,7 @@ import {
   appAddressOf,
   copyWriting,
   leadAnswered,
+  leadReviews,
   openTaskOf,
   questionKey,
   runningRun,
@@ -161,7 +162,9 @@ const readerVerdict = (
   });
   replyText(
     b,
-    `Your verdict on #${task.number} goes to the lead with your piece; the lead's verdict decides. ` +
+    (leadReviews(b.state)
+      ? `Your verdict on #${task.number} goes to the lead with your piece; the lead's verdict decides. `
+      : `Your verdict on #${task.number} decides it once your piece is done: accepted, it goes to the person; rejected, back to @${task.owner}. `) +
       "Report your piece done with crew_report.",
   );
 };

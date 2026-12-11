@@ -18,7 +18,7 @@ import {
 } from "./state.ts";
 import { type Builder, dispatchPrincipal } from "./decide.step.ts";
 import { rotateSession, startTask, continueTask } from "./decide.turns.ts";
-import { land, mergeIn } from "./decide.land.ts";
+import { land, mergeIn, reviewersDecided } from "./decide.land.ts";
 import { wakeLead, checkLimits, followClock, dependencyWait, draftHold } from "./decide.run.ts";
 import { claimTurn } from "./decide.claims.ts";
 
@@ -148,6 +148,7 @@ export const advanceMember = (b: Builder, handle: string): void => {
 /** The run's clock follows its crew's work, its limits are checked, and the crew advances. */
 export const settle = (b: Builder): void => {
   checkLimits(b);
+  reviewersDecided(b);
   for (const member of membersInOrder(b.state)) advanceMember(b, member.handle);
   wakeLead(b);
   followClock(b);

@@ -402,6 +402,11 @@ export const CrewTask = Schema.Struct({
    * run was on, and its Mate opens its Draft once it lands. Absent for any other.
    */
   direct: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * A built piece its crewmates still review: their handles. The person's Accept waits for them,
+   * and their verdict comes as `review`. Absent otherwise, and from an older server.
+   */
+  reviewing: Schema.optionalKey(Schema.Array(CrewHandle)),
 });
 export type CrewTask = typeof CrewTask.Type;
 

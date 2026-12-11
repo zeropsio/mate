@@ -41,6 +41,7 @@ import { dependencyWait, followRowHost, isCopyRow, isDraftRow } from "./decide.r
 import { attemptsOf } from "./decide.step.ts";
 import { landingsToRead } from "./shipReads.ts";
 import {
+  builtReviewOf,
   hostFrozen,
   isOpenTask,
   leadAnswers,
@@ -49,6 +50,7 @@ import {
   membersInOrder,
   questionKey,
   reviewUnderWay,
+  reviewsUnderWay,
   runElapsedMs,
   tasksInOrder,
   usagePercentOf,
@@ -176,6 +178,9 @@ const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
           },
         }),
     ...attemptStart(task),
+    ...(task.state === "review" && builtReviewOf(state, task) === "readers"
+      ? { reviewing: reviewsUnderWay(state, task).map((review) => review.owner) }
+      : {}),
   };
 };
 
@@ -255,13 +260,16 @@ const taskAttention = (
         : row("review-wait");
     }
     case "queued": {
-      // A dependency that will not land, or a task to review that will not, holds it for good.
-      const gone = [...task.dependsOn, ...(task.reviews === undefined ? [] : [task.reviews])].some(
-        (id) => {
+      // A dependency that will not land, or a task to review that will not or already did, holds
+      // it for good: a review starts only while its piece is in review.
+      const reviewed = task.reviews === undefined ? undefined : state.tasks[task.reviews]?.state;
+      const gone =
+        task.dependsOn.some((id) => {
           const dependency = state.tasks[id]?.state;
           return dependency === "discarded" || dependency === "parked";
-        },
-      );
+        }) ||
+        (reviewed !== undefined &&
+          (reviewed === "parked" || CREW_FINISHED_TASK_STATES.has(reviewed)));
       if (gone) return row("dependency-gone");
       const elsewhere = task.dependsOn.find(
         (id) => dependencyWait(state, id, task.owner) === "draft-run",

@@ -358,6 +358,35 @@ export const BUILT_STATES: ReadonlySet<CrewTaskState> = new Set([
   "waiting-on-you",
 ]);
 
+/** Where the crewmates' reviews linked to a built piece stand: none, one under way, or their verdict. */
+export type LinkedReviews = "none" | "under-way" | "accepted" | "rejected";
+
+/**
+ * A built piece's review, one table for every landing mode. A passed check goes to `review` while
+ * it waits for a reviewer (`readers`) or the lead (`lead`, landing `lead` only), else to `ready`.
+ * In review, its linked reviews come first and the lead after them; where no lead reviews, their
+ * verdict moves it (`accept` to ready, `reject` back to its builder), and with no verdict it waits
+ * for the person (`person`). So the person's Accept never comes before its review.
+ */
+export const builtPieceReview = (input: {
+  /** The run lands after the lead's review, and there is a lead. */
+  readonly leadReviews: boolean;
+  /** This attempt was accepted already (a landing that merged again). */
+  readonly leadAccepted: boolean;
+  readonly reviews: LinkedReviews;
+}): "readers" | "lead" | "person" | "accept" | "reject" => {
+  if (input.reviews === "under-way") return "readers";
+  if (input.leadReviews && !input.leadAccepted) return "lead";
+  switch (input.reviews) {
+    case "accepted":
+      return input.leadReviews ? "person" : "accept";
+    case "rejected":
+      return input.leadReviews ? "person" : "reject";
+    case "none":
+      return "person";
+  }
+};
+
 const RETURNS_TO_WORK_ON_MESSAGE: ReadonlySet<CrewTaskState> = new Set([
   "working",
   "blocked",

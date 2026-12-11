@@ -3061,6 +3061,38 @@ it("CD138: The lead's message reaches a crewmate on its open piece, into the tur
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.land.ts | const reviewed = judge === "readers" || judge === "lead"; → const reviewed = judge === "lead";
+it("CD-REVIEWFIRST: In a run the person lands, a built piece with a linked review waits for its reviewer, who starts on it, and the person's Accept comes only after the verdict, which stays on the piece; breaks: the person accepts the piece first and its review never starts, leaving the run working with nobody at work", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  w.press({ _tag: "start", ...OPTIONS, landing: "person" }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "Placeholder");
+  w.start("backend");
+  reviewPlanned(w, "#1");
+  finish(w, "backend");
+  const built = w.task(1).state;
+  w.press({ _tag: "land", taskId: w.task(1).id });
+  const early = w.rejection();
+  const reviewing = crewSnapshotOf(w.state, {
+    crews: [],
+    nowMs: w.now,
+    epoch: 1,
+    logins: {},
+    devHosts: {},
+    memory: {},
+    context: {},
+  }).board.tasks[0]?.reviewing;
+  expect([built, early, reviewing]).toEqual(["review", "wrong-state", ["reviewer"]]);
+  w.run("reviewer");
+  w.tool("reviewer", { tool: "review", input: { task: 1, verdict: "accept", note: "Checked." } });
+  w.tool("reviewer", { tool: "report", input: { status: "done", summary: "Accepted." } });
+  w.end("reviewer");
+  const reviewed = [w.task(1).state, w.task(1).review?.by];
+  landIt(w, 1);
+  expect([...reviewed, w.task(1).state]).toEqual(["ready", "reviewer", "landed"]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts | set: { app: app.state, appFailure: app.failure ?? null }, → set: { app: app.state, appFailure: null },
 it("CD-TRYFAIL: Try it on a built piece whose app can't start says why on its builder's app, and the piece still waits for its Accept; a new Try it drops the old reason; breaks: Try it is silent when the app can't start, or the failure takes the piece's Accept away", () => {
   const w = new CrewWorld();

@@ -34,7 +34,7 @@ import {
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
 
 import type { CrewSeat } from "../crewLanes.ts";
-import type { TaskCounters } from "../crewMachines.ts";
+import { builtPieceReview, type LinkedReviews, type TaskCounters } from "../crewMachines.ts";
 import type { CrewEffectPayload, CrewPieceHead, DeliverCommand } from "./command.ts";
 import type { DevServerShape } from "../crewShowOnDev.ts";
 import type { PromptVersions } from "../crewVersions.ts";
@@ -766,9 +766,38 @@ export const reviewedWorkOf = (
 export const verdictOn = (reader: TaskRecord, on: TaskRecord): TaskRecord["verdict"] =>
   reader.verdict?.attempt === on.counters.attempt ? reader.verdict : undefined;
 
-/** A reader still reviews `task`: the lead's verdict waits for theirs. */
+/** The readers' tasks that still review `task`, their verdicts not in yet. */
+export const reviewsUnderWay = (state: CrewState, task: TaskRecord): ReadonlyArray<TaskRecord> =>
+  reviewsOf(state, task).filter((other) => REVIEW_UNDER_WAY.has(other.state));
+
+/** A reader still reviews `task`: the lead's verdict, and the person's Accept, wait for theirs. */
 export const reviewUnderWay = (state: CrewState, task: TaskRecord): boolean =>
-  reviewsOf(state, task).some((other) => REVIEW_UNDER_WAY.has(other.state));
+  reviewsUnderWay(state, task).length > 0;
+
+/** The reviewers' verdicts on the attempt of `task` now under review, rejections first. */
+export const linkedVerdictsOf = (state: CrewState, task: TaskRecord) =>
+  reviewsOf(state, task)
+    .flatMap((other) =>
+      other.verdict !== undefined && other.verdict.attempt === task.counters.attempt
+        ? [{ ...other.verdict, by: other.owner }]
+        : [],
+    )
+    .toSorted((a, b) => Number(a.verdict === "accept") - Number(b.verdict === "accept"));
+
+/** Where the reviews linked to `task` stand (`builtPieceReview`'s input). */
+export const linkedReviewsOf = (state: CrewState, task: TaskRecord): LinkedReviews => {
+  if (reviewUnderWay(state, task)) return "under-way";
+  const verdict = linkedVerdictsOf(state, task)[0]?.verdict;
+  return verdict === undefined ? "none" : verdict === "reject" ? "rejected" : "accepted";
+};
+
+/** What a built piece's review waits for, or the verdict that moves it, by the one table. */
+export const builtReviewOf = (state: CrewState, task: TaskRecord) =>
+  builtPieceReview({
+    leadReviews: leadReviews(state),
+    leadAccepted: task.review?.verdict === "accept",
+    reviews: linkedReviewsOf(state, task),
+  });
 
 export const tasksOf = (state: CrewState, handle: string): ReadonlyArray<TaskRecord> =>
   tasksInOrder(state).filter((task) => task.owner === handle);

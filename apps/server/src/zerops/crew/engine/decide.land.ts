@@ -14,8 +14,10 @@ import {
   hostFrozen,
   isWorking,
   laneShown,
-  leadReviews,
+  builtReviewOf,
+  linkedVerdictsOf,
   reviewsOf,
+  reviewsUnderWay,
   type CrewState,
   type MemberRecord,
   type TaskRecord,
@@ -217,9 +219,10 @@ export const mergeIn = (b: Builder, task: TaskRecord): void => {
   );
 };
 
-/** A passed check: the lead's review first in a run it lands after, else ready. */
+/** A passed check: to review while a reviewer or the lead is to judge it (`builtPieceReview`), else ready. */
 export const checkPassed = (b: Builder, task: TaskRecord, set: TaskPatch = {}): void => {
-  const reviewed = leadReviews(b.state) && task.review?.verdict !== "accept";
+  const judge = builtReviewOf(b.state, task);
+  const reviewed = judge === "readers" || judge === "lead";
   const done = step(b, task, { type: "check-passed", reviewed }, set);
   if (done?.state !== "review") return;
   unattended(b, done);
@@ -237,6 +240,21 @@ export const checkPassed = (b: Builder, task: TaskRecord, set: TaskPatch = {}): 
       ),
       "continue",
     );
+  }
+};
+
+/**
+ * A piece in review whose reviewers are done and that no lead reviews takes their verdict
+ * (`builtPieceReview`): accepted, it is ready for the person's Accept or the run's landing;
+ * rejected, it goes back to its builder with the note.
+ */
+export const reviewersDecided = (b: Builder): void => {
+  for (const task of Object.values(b.state.tasks)) {
+    if (task.state !== "review") continue;
+    const judge = builtReviewOf(b.state, task);
+    if (judge !== "accept" && judge !== "reject") continue;
+    const verdict = linkedVerdictsOf(b.state, task)[0]!;
+    reviewTask(b, task, verdict.verdict, verdict.note, verdict.by);
   }
 };
 
@@ -273,6 +291,11 @@ export const landPress = (b: Builder, task: TaskRecord, as: Principal): void => 
     b.emit({ _tag: "LandingHeld", taskId: task.id, words: null });
   }
   if (task.state === "review") {
+    // Its reviewer judges it first: the person accepts reviewed work.
+    if (builtReviewOf(b.state, task) === "readers") {
+      const by = reviewsUnderWay(b.state, task).map((review) => `@${review.owner}`);
+      throw wrongState(`#${task.number} waits for ${by.join(", ")}'s review`);
+    }
     const accepted = reviewTask(b, task, "accept", "", null);
     return land(b, accepted, as, "press");
   }
