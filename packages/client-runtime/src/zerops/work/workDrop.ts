@@ -29,7 +29,7 @@ export function workDropConfirmation({
     action: endTask ? { ...action, write: { ...action.write, endTask: true } } : action,
     question: `Drop “${title}”?`,
     consequences: [
-      `Nothing of it reaches main, Stage or production. Its code stays on its branch, so ${mateName} can start a new work from it later. You can’t undo this.`,
+      `Nothing of it reaches main, Stage or production. Its code stays on its branch, so ${mateName} can start again from it later. You can’t undo this.`,
       ...(openPullRequests === 0
         ? []
         : [
@@ -79,7 +79,7 @@ export function workAftermath(
         (change.closedBy === undefined || change.closedBy === reader.userId)
           ? {
               label: `Ask ${mateName} to bring it back…`,
-              prompt: `Bring back “${title}” from its kept branch as a new work`,
+              prompt: `Bring back “${title}” from its kept branch as a new Draft`,
             }
           : undefined,
     };

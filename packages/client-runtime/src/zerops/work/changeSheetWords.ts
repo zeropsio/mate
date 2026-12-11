@@ -447,7 +447,7 @@ export function changeSheetVerdict(
     }
     case "D6":
       return sheet({
-        body: `${failureLine}This version did not become a change.${acceptedAt === undefined ? "" : ` The change still has ${acceptedVersion}.`}`,
+        body: `${failureLine}This version wasn’t accepted.${acceptedAt === undefined ? "" : ` The change still has ${acceptedVersion}.`}`,
         tone: "failed",
       });
     case "D7": {
@@ -482,7 +482,7 @@ export function changeSheetVerdict(
         }
         default:
           return sheet({
-            body: `${failureLine}This version did not become a change.`,
+            body: `${failureLine}This version wasn’t accepted.`,
             tone: "failed",
           });
       }

@@ -90,7 +90,7 @@ export function bootstrapDecodedPlanTargetHostnames(
  * read as a developer console (a run 2 follow-up). A step it adds later is said by its name.
  */
 const BOOTSTRAP_STEP_WORDS: Readonly<Record<string, string>> = {
-  discover: "Look at the project",
+  discover: "Plan the services",
   provision: "Create the services",
   close: "Finish the setup",
 };

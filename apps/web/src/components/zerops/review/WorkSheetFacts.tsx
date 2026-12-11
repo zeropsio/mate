@@ -1,7 +1,7 @@
 /**
  * A work sheet's facts under its stops, in words (`SheetFacts`), a task's sheet and a change's
  * alike: one line that wraps where the sheet is narrow, its facts a gap apart. Who holds it, its
- * face or its crew's before the name, which opens its conversation where it has one; its change's
+ * face or its crew's before the name, a press to its chat where it has one; its change's
  * tag; its pull request, out to GitHub; where its task came from outside the team, by its mark.
  */
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -10,7 +10,6 @@ import { ArrowUpRightIcon } from "lucide-react";
 import { GitHubIcon } from "../../Icons";
 import { Badge } from "../../ui/badge";
 import { InlineButton } from "../../ui/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { PutMark } from "../board/TaskLine";
 import type { SheetFacts } from "../board/taskLife.logic";
 import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
@@ -52,27 +51,20 @@ export function WorkSheetFacts({
           {holder.words}
         </span>
       ) : (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <InlineButton
-                onClick={(event) => {
-                  // A modified press opens it where the browser would; a plain one, in place.
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
-                    return;
-                  event.preventDefault();
-                  onOpen(opens);
-                }}
-                render={<a href={opens} />}
-                tone="plain"
-              />
-            }
-          >
-            <span className="me-1 flex">{mark}</span>
-            {holder.words}
-          </TooltipTrigger>
-          <TooltipPopup>{TAKEN_TASK_PRESSES.conversation}</TooltipPopup>
-        </Tooltip>
+        // Pressed, its chat opens: the press says so by its name.
+        <InlineButton
+          onClick={(event) => {
+            // A modified press opens it where the browser would; a plain one, in place.
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+            event.preventDefault();
+            onOpen(opens);
+          }}
+          render={<a href={opens} />}
+          tone="plain"
+        >
+          <span className="me-1 flex">{mark}</span>
+          {TAKEN_TASK_PRESSES.conversation(holder.words)}
+        </InlineButton>
       )}
       {facts.change === null ? null : <Badge>{facts.change}</Badge>}
       {pullRequest === null ? null : (
