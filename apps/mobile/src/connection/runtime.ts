@@ -31,8 +31,19 @@ type ConnectionLayerSource =
   | typeof mobileBackgroundActivityObserverLayer
   | typeof mobileBackgroundActivityReporterLayer;
 
+/**
+ * What this app asks of a Mate's config feed. The catalogs follow the snapshot (`catalogsLater`)
+ * as they do for the web; builds before this one ask the whole snapshot.
+ */
+export const MOBILE_SERVER_CONFIG_SUBSCRIPTION = {
+  usageLimitSources: true,
+  usageLimitsCommand: true,
+  catalogsLater: true,
+} as const;
+
 const providedClientConnectionLayer = Layer.merge(
-  Connection.layerWithOptions({ usageLimitSources: true, usageLimitsCommand: true }),
+  // The same input as the config state's (state/server.ts), so the state reads this session's feed.
+  Connection.layerWithOptions(MOBILE_SERVER_CONFIG_SUBSCRIPTION),
   snapshotLoaderLayer,
 ).pipe(
   Layer.provideMerge(

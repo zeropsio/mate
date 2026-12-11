@@ -53,6 +53,8 @@ const cachedConfigSnapshotEvent = (config: ServerConfig): ServerConfigStreamEven
 interface ServerConfigSubscriptionOptions {
   readonly usageLimitSources?: boolean;
   readonly usageLimitsCommand?: boolean;
+  /** The snapshot without the slash-command and skill catalogs, which follow in a `catalogs` event. */
+  readonly catalogsLater?: boolean;
 }
 
 /**
@@ -124,6 +126,7 @@ const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConfigState
   yield* subscribe(WS_METHODS.subscribeServerConfig, {
     ...(subscription.usageLimitSources === true ? { usageLimitSources: true } : {}),
     ...(subscription.usageLimitsCommand === true ? { usageLimitsCommand: true } : {}),
+    ...(subscription.catalogsLater === true ? { catalogsLater: true } : {}),
   }).pipe(
     Stream.runForEach((event) =>
       Effect.gen(function* () {
@@ -216,6 +219,8 @@ export function createServerEnvironmentAtoms<R, E>(
     /** Whether this surface renders quota from configured usage-limit sources. */
     readonly usageLimitSources?: boolean;
     readonly usageLimitsCommand?: boolean;
+    /** Ask the snapshot without its catalogs, which follow it; the connection's session must ask the same. */
+    readonly catalogsLater?: boolean;
   },
 ) {
   const configScheduler = createAtomCommandScheduler();
@@ -229,6 +234,7 @@ export function createServerEnvironmentAtoms<R, E>(
         serverConfigStateChanges(environmentId, {
           ...(options.usageLimitSources === true ? { usageLimitSources: true } : {}),
           ...(options.usageLimitsCommand === true ? { usageLimitsCommand: true } : {}),
+          ...(options.catalogsLater === true ? { catalogsLater: true } : {}),
         }),
       )
       .pipe(

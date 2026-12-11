@@ -16,10 +16,13 @@ import {
   withUsageLimitsCommands,
 } from "@t3tools/shared/usageLimits";
 import { HostProcessHostname } from "@t3tools/shared/hostProcess";
+import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import type * as Rpc from "effect/rpc/Rpc";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import type { EnvironmentAuth } from "./auth/EnvironmentAuth.ts";
@@ -84,6 +87,9 @@ export function openingConfigEvent(
     .update(JSON.stringify(config))
     .digest("base64url");
   if (heldRevision === revision) return { version: 1, type: "snapshotHeld" };
+  // The whole snapshot is for clients that do not ask catalogsLater: the mobile app's installed
+  // bundles from before its MOBILE_SERVER_CONFIG_SUBSCRIPTION (apps/mobile/src/connection/runtime.ts)
+  // asked it. Deletable once no device runs an update older than the commit that added it.
   if (!catalogsLater) return { version: 1, type: "snapshot", config, revision };
   return {
     version: 1,
@@ -117,6 +123,46 @@ export function catalogsOf(config: ServerConfigSnapshot): ServerConfigWireEvent 
     },
   };
 }
+
+const encodeJsonExit = Schema.encodeUnknownExit(Schema.fromJsonString(Schema.Unknown));
+/** An event's JSON length, or -1 where it does not encode. */
+const jsonLength = (value: unknown): number => {
+  const encoded = encodeJsonExit(value);
+  return Exit.isSuccess(encoded) ? encoded.value.length : -1;
+};
+
+/** How long after a subscription opens its events are logged by type and size. */
+const LOGGED_OPENING_MS = 15_000;
+
+/**
+ * Names what a page's config subscription sends while it opens: each event's type, its JSON size
+ * and when it went, and the provider instances a change carries. A page's first seconds are where
+ * a byte counts; a record of the socket has sizes only.
+ */
+const logOpeningEvents = <E, R>(
+  events: Stream.Stream<ServerConfigWireEvent, E, R>,
+): Stream.Stream<ServerConfigWireEvent, E, R> =>
+  Stream.unwrap(
+    Effect.map(Clock.currentTimeMillis, (openedAt) =>
+      events.pipe(
+        Stream.tap((event) =>
+          Effect.gen(function* () {
+            const afterMs = (yield* Clock.currentTimeMillis) - openedAt;
+            if (afterMs > LOGGED_OPENING_MS) return;
+            yield* Effect.logInfo("config feed: sent", {
+              type: event.type,
+              bytes: jsonLength(event),
+              afterMs,
+              ...(event.type === "snapshot" && event.later === true ? { later: true } : {}),
+              ...(event.type === "providersChanged" || event.type === "providerStatuses"
+                ? { instances: event.payload.providers.map((provider) => provider.instanceId) }
+                : {}),
+            });
+          }),
+        ),
+      ),
+    ),
+  );
 
 /**
  * How long the catalogs after a `later` snapshot wait: the conversation a page opens is asked on the same
@@ -381,7 +427,11 @@ export const makeServerConfigFeed = ({
 
         // The live changes go after the catalogs, so the client holds the snapshot's config whole
         // before any change: they are subscribed already, so none is lost.
-        return Stream.make(opening).pipe(Stream.concat(catalogs), Stream.concat(liveUpdates));
+        return Stream.make(opening).pipe(
+          Stream.concat(catalogs),
+          Stream.concat(liveUpdates),
+          logOpeningEvents,
+        );
       }),
     );
 
