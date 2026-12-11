@@ -2,6 +2,7 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import {
   CONTAINER_CAPS_MS,
+  READY_SILENCE_MS,
   containerVerdict,
   initialContainer,
   probeCadence,
@@ -435,4 +436,15 @@ it("EN27: An online Mate whose address answers again can open in the browser", (
   expect(probeCadence(online.machine, true)).toEqual({ kind: "poll", overdue: true });
   const recovered = feed([answered(online.nowMs + 500)], true, online);
   expect(containerVerdict(recovered.machine)).toEqual({ level: "ready" });
+});
+
+// witness: packages/client-runtime/src/zerops/environments/containerMachine.ts | if (machine.offline && noMateAnswers(event.reading)) return machine; → if (!machine.offline && noMateAnswers(event.reading)) return machine;
+it("EN-OFFLINE: An online Mate whose probes go unanswered while the browser says it is offline is never said to have an unreachable address, and is again once the browser is back; breaks: after an offline spell the conversation says this browser can't reach the Mate's address", () => {
+  const away = feed([{ type: "NETWORK", online: false }, dropped(false)], true, connected(true));
+  const silentAway = away.nowMs + READY_SILENCE_MS + 1_000;
+  const unanswered = at(away, unreachable(silentAway), silentAway + 50, true);
+  expect(containerVerdict(unanswered.machine)).toEqual({ level: "ready" });
+  const back = feed([{ type: "NETWORK", online: true }], true, unanswered);
+  const unansweredBack = at(back, unreachable(back.nowMs + 1), back.nowMs + 50, true);
+  expect(containerVerdict(unansweredBack.machine)).toEqual({ level: "address-unreachable" });
 });

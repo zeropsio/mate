@@ -170,7 +170,8 @@ export interface MateAdapter {
   readonly setVisible: (visible: boolean) => void;
   /** §6.4's coalesced wake: deadlines settle; a visible one retries and reads what is waited on. */
   readonly wake: (visible: boolean) => void;
-  readonly online: () => void;
+  /** The browser's word on its network: its return retries what waits; offline, probes say nothing. */
+  readonly network: (online: boolean) => void;
   /** What the supervisor of an environment publishes. */
   readonly link: (environmentId: EnvironmentId, phase: LinkPhase) => void;
   /** Whether a platform process runs against the target (the activity feed). */
@@ -410,6 +411,7 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
   };
   let visible = false;
   let hiddenSince: number | null = null;
+  let online = true;
   let disposed = false;
   let sequence = 0;
   /** The projects whose link is demanded, as the store was last told. */
@@ -436,7 +438,7 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
       inFlight: new Map(),
       installing: null,
       userReason: null,
-      container: initialContainer(),
+      container: { ...initialContainer(), offline: !online },
       containerTimer: null,
       known: { project: "", service: null },
       readingFlag: false,
@@ -1357,7 +1359,12 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
             requestFor(entry, { fresh: false });
         }
       }),
-    online: () => enqueue(everyTarget({ type: "ONLINE" })),
+    network: (next) =>
+      enqueue(() => {
+        online = next;
+        for (const entry of entries.values()) transition(entry, { type: "NETWORK", online: next });
+        if (next) everyTarget({ type: "ONLINE" })();
+      }),
     roleChanged: (projectId) =>
       enqueue(() => {
         for (const entry of entries.values())

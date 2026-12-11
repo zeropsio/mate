@@ -1004,7 +1004,7 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
             built.setVisible(!signal.hidden);
             return;
           case "network":
-            if (signal.online) built.online();
+            built.network(signal.online);
             return;
           case "wake":
             built.wake(signal.visible);

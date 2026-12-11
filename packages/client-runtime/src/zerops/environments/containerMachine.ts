@@ -135,6 +135,11 @@ export interface ContainerMachine {
   /** HQ's presence for its Mate while HQ's relay of it is current; null otherwise. */
   readonly hq: HqPresence | null;
   /**
+   * The browser says it is offline: a probe it leaves unanswered meanwhile never reached the
+   * container, so it says nothing of it.
+   */
+  readonly offline: boolean;
+  /**
    * When the container was last known up outside a socket: the latest probe it answered ready
    * left, or its socket dropped. Null before either.
    */
@@ -164,6 +169,8 @@ export type ContainerEvent =
   | { readonly type: "LINK"; readonly connected: boolean; readonly mateRestarting?: true }
   /** HQ's presence for its Mate, as its relay holds it now; null while HQ cannot say. */
   | { readonly type: "HQ"; readonly presence: HqPresence | null }
+  /** The browser's word on its network: `online` false while it says it is offline. */
+  | { readonly type: "NETWORK"; readonly online: boolean }
   | { readonly type: "MATE_FLAG"; readonly flag: MateFlag }
   | { readonly type: "INTENT"; readonly intent: ContainerIntent }
   | { readonly type: "TICK" };
@@ -223,6 +230,7 @@ export const initialContainer = (): ContainerMachine => ({
   reading: null,
   connectedSince: null,
   hq: null,
+  offline: false,
   upAt: null,
   mateFlag: null,
   intent: null,
@@ -797,6 +805,8 @@ const apply = (
       );
     }
     case "PROBED": {
+      // An address the browser could not have reached is not an address that gave no answer.
+      if (machine.offline && noMateAnswers(event.reading)) return machine;
       const up =
         event.reading.kind === "ready" &&
         (machine.upAt === null || notBefore(event.sentAt, machine.upAt));
@@ -828,6 +838,8 @@ const apply = (
     }
     case "HQ":
       return hear(machine, event.presence, now);
+    case "NETWORK":
+      return { ...machine, offline: !event.online };
     case "MATE_FLAG":
       return event.flag === machine.mateFlag
         ? machine
