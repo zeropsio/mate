@@ -220,6 +220,9 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
                 credentialObservations,
               ),
             ),
+            Effect.flatMap((draft) =>
+              ModelManifest.classifyDraft(modelManifest, draft, DRIVER_KIND),
+            ),
             Effect.map(stampIdentity),
             // A failed probe reports no version; keep the last one heard.
             Effect.tap((snapshot) =>
@@ -250,6 +253,9 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
           modelManifest.current.pipe(
             Effect.flatMap((manifest) =>
               makePendingClaudeProvider(settings.provider, resolveClaudeModelCatalog(manifest)),
+            ),
+            Effect.flatMap((draft) =>
+              ModelManifest.classifyDraft(modelManifest, draft, DRIVER_KIND),
             ),
             Effect.map(stampIdentity),
           ),

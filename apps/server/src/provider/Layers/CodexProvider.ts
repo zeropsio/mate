@@ -160,10 +160,9 @@ function mapCodexModelCapabilities(
   window?: Pick<typeof CodexCatalogModelWindow.Type, "context_window" | "max_context_window">,
 ): ModelCapabilities {
   const family = codexModelFamily(model.model);
-  const defaultEffort =
-    family === "gpt-6-astra" || family === "gpt-6.2-astra"
-      ? "medium"
-      : model.defaultReasoningEffort;
+  const defaultEffort = /^gpt-6(\.\d+)?-astra$/.test(family)
+    ? "medium"
+    : model.defaultReasoningEffort;
   const reasoningOptions = model.supportedReasoningEfforts.map(({ reasoningEffort }) =>
     reasoningEffort === defaultEffort
       ? {
@@ -261,9 +260,6 @@ function parseCodexModelListResponse(
     slug: model.model,
     name: toDisplayName(model),
     isCustom: false,
-    ...(["gpt-6.2-astra", "gpt-6.2-sol"].includes(codexModelFamily(model.model))
-      ? { badge: "new" as const }
-      : {}),
     ...(model.isDefault ? { isDefault: true } : {}),
     capabilities: mapCodexModelCapabilities(
       model,

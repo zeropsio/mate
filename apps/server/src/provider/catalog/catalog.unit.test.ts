@@ -264,6 +264,7 @@ it("MC4: A built-in model the manifest does not list as current is marked legacy
       [model({ slug: "openai.gpt-test", isLegacy: true }), model({ slug: "openai.gpt-old" })],
       qualified,
       CODEX,
+      0,
     ).map((entry) => [entry.slug, entry.isLegacy ?? false]),
     [
       ["openai.gpt-test", false],
@@ -281,12 +282,45 @@ it("MC4: A built-in model the manifest does not list as current is marked legacy
     model({ slug: "my-own-model", isCustom: true }),
   ];
   assert.deepStrictEqual(
-    classifyModels(models, manifest, CODEX).map((entry) => [entry.slug, entry.isLegacy ?? false]),
+    classifyModels(models, manifest, CODEX, 0).map((entry) => [
+      entry.slug,
+      entry.isLegacy ?? false,
+    ]),
     [
       ["current-a", false],
       ["current-b", false],
       ["old-model", true],
       ["my-own-model", false],
+    ],
+  );
+});
+
+// witness: apps/server/src/provider/ModelManifest.ts | return sinceMs >= 0 && sinceMs < NEW_MODEL_MS; → return sinceMs >= 0;
+it("MC-NEW-BADGE: A built-in model is new for two weeks from the day the manifest says it came out, a qualified Codex id by its family, while an undated model, an older one and a custom model carry no new mark", () => {
+  const manifest: ModelManifestData = {
+    version: 1,
+    currentModels: {},
+    releasedOn: { codex: { "gpt-fresh": "2026-12-11", "gpt-old": "2026-11-20" } },
+  };
+  assert.deepStrictEqual(
+    classifyModels(
+      [
+        model({ slug: "gpt-fresh" }),
+        model({ slug: "openai.gpt-fresh" }),
+        model({ slug: "gpt-old", badge: "new" }),
+        model({ slug: "gpt-undated", badge: "new" }),
+        model({ slug: "gpt-fresh", isCustom: true }),
+      ],
+      manifest,
+      CODEX,
+      Date.parse("2026-12-24T12:00:00Z"),
+    ).map((entry) => [entry.slug, entry.badge ?? null]),
+    [
+      ["gpt-fresh", "new"],
+      ["openai.gpt-fresh", "new"],
+      ["gpt-old", null],
+      ["gpt-undated", null],
+      ["gpt-fresh", null],
     ],
   );
 });
@@ -362,7 +396,6 @@ it("MC6: A provider catalog with a repeated slug, a model naming a missing profi
             name: "Model Next",
             aliases: ["next"],
             status: "current",
-            badge: "new",
             profile: "standard",
           },
         ],
@@ -374,7 +407,6 @@ it("MC6: A provider catalog with a repeated slug, a model naming a missing profi
       slug: "model-next",
       name: "Model Next",
       aliases: ["next"],
-      badge: "new",
       isCustom: false,
       isDefault: true,
       capabilities: manifest.providers!.synthetic!.profiles.standard!.capabilities!,

@@ -66,7 +66,6 @@ const ManifestProviderModel = Schema.Struct({
   subProvider: Schema.optional(TrimmedNonEmptyString),
   aliases: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
   status: ManifestModelStatus,
-  badge: Schema.optional(Schema.Literal("new")),
   profile: Schema.optional(TrimmedNonEmptyString),
   adapter: Schema.optional(Schema.Unknown),
 });
@@ -95,6 +94,17 @@ const ModelManifestEnvelopeSchema = Schema.Struct({
   updatedAt: Schema.optional(Schema.String),
   compatibility: Schema.optional(Schema.Array(ProviderCompatibilityPolicy)),
   currentModels: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+  /**
+   * The day each model came out (`YYYY-MM-DD`), by driver and slug; a Codex
+   * model by its family. It alone makes a model new (`isNewModel`), so the
+   * mark ends by itself.
+   */
+  releasedOn: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Record(Schema.String, Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/))),
+    ),
+  ),
   providers: Schema.optional(Schema.Record(Schema.String, ManifestProviderCatalog)),
 });
 
@@ -174,7 +184,6 @@ export function resolveProviderCatalog(
         ...(entry.shortName ? { shortName: entry.shortName } : {}),
         ...(entry.subProvider ? { subProvider: entry.subProvider } : {}),
         ...(entry.aliases ? { aliases: entry.aliases } : {}),
-        ...(entry.badge ? { badge: entry.badge } : {}),
         isCustom: false,
         ...(catalog.defaults?.chat === entry.slug ? { isDefault: true } : {}),
         ...(entry.status === "legacy" ? { isLegacy: true } : {}),
@@ -229,19 +238,38 @@ function isLegacyModel(
   return !currentModels.includes(slug) && !currentModels.includes(family);
 }
 
+/** How long a model stays new after the day it came out. */
+const NEW_MODEL_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** True for the two weeks after the day the manifest says `slug` came out. */
+function isNewModel(
+  manifest: ModelManifestData,
+  driverKind: ProviderDriverKind,
+  slug: string,
+  nowMs: number,
+): boolean {
+  const releases = manifest.releasedOn?.[driverKind];
+  const day =
+    releases?.[slug] ?? (driverKind === "codex" ? releases?.[codexModelFamily(slug)] : undefined);
+  if (day === undefined) return false;
+  const sinceMs = nowMs - Date.parse(day);
+  return sinceMs >= 0 && sinceMs < NEW_MODEL_MS;
+}
+
 /**
- * Reclassifies every built-in model on a snapshot draft against the manifest.
- * Custom models are user-defined and never reclassified.
+ * Reclassifies every built-in model on a snapshot draft against the manifest
+ * at `nowMs`. Custom models are user-defined and never reclassified.
  */
 export function applyModelManifest(
   draft: ServerProviderDraft,
   manifest: ModelManifestData,
   driverKind: ProviderDriverKind,
+  nowMs: number,
 ): ServerProviderDraft {
   return {
     ...draft,
     models: applyManifestDefault(
-      classifyModels(draft.models, manifest, driverKind),
+      classifyModels(draft.models, manifest, driverKind, nowMs),
       manifest,
       driverKind,
     ),
@@ -300,17 +328,28 @@ export function classifyModels(
   models: ReadonlyArray<ServerProviderModel>,
   manifest: ModelManifestData,
   driverKind: ProviderDriverKind,
+  nowMs: number,
 ): ReadonlyArray<ServerProviderModel> {
   return models.map((model) => {
     if (model.isCustom) return model;
-    if (isLegacyModel(manifest, driverKind, model.slug)) {
-      return model.isLegacy ? model : { ...model, isLegacy: true };
-    }
-    if (!model.isLegacy) return model;
-    const { isLegacy: _isLegacy, ...rest } = model;
-    return rest;
+    const { isLegacy: _isLegacy, badge: _badge, ...rest } = model;
+    return {
+      ...rest,
+      ...(isLegacyModel(manifest, driverKind, model.slug) ? { isLegacy: true } : {}),
+      ...(isNewModel(manifest, driverKind, model.slug, nowMs) ? { badge: "new" as const } : {}),
+    };
   });
 }
+
+/** `applyModelManifest` with the manifest in memory, at the current time. */
+export const classifyDraft = (
+  modelManifest: ModelManifest["Service"],
+  draft: ServerProviderDraft,
+  driverKind: ProviderDriverKind,
+): Effect.Effect<ServerProviderDraft> =>
+  Effect.all([modelManifest.current, Clock.currentTimeMillis]).pipe(
+    Effect.map(([manifest, nowMs]) => applyModelManifest(draft, manifest, driverKind, nowMs)),
+  );
 
 export class ModelManifest extends Context.Service<
   ModelManifest,

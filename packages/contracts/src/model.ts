@@ -157,9 +157,10 @@ export const DEFAULT_MODEL = "gpt-6-astra";
  * default; when none are available, Codex's own `isDefault` flag wins.
  */
 export const PREFERRED_DEFAULT_CODEX_MODELS: ReadonlyArray<string> = [
+  "gpt-6.3-astra",
   "gpt-6.2-astra",
-  "gpt-5.6-sol",
-  "gpt-5.6-terra",
+  "gpt-6.2-sol",
+  "gpt-6.1-terra",
 ];
 /** Keep the official Antigravity session's current model. Never send this ID to ACP. */
 export const ANTIGRAVITY_DEFAULT_MODEL = "antigravity-default";
