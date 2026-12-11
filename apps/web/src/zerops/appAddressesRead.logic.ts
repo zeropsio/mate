@@ -42,3 +42,15 @@ export function appAddressesRead({
   if (groupRead === "unavailable") return "unavailable";
   return groupRead === "reading" || detailReading || copiesReading ? "reading" : "ready";
 }
+
+/**
+ * Whether one Mate's own addresses are known: the application's are, and so are that Mate's routes
+ * (`unreadMates`). Until both, its list says nothing rather than that it has no address.
+ */
+export function mateAddressesRead(
+  read: AppAddressesRead,
+  unreadMates: ReadonlySet<string>,
+  mateProjectId: string,
+): AppAddressesRead {
+  return read === "ready" && unreadMates.has(mateProjectId) ? "reading" : read;
+}

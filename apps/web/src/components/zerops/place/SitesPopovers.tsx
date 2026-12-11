@@ -13,6 +13,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 import { RealName } from "../../ui/real-name";
 import { Row } from "../../ui/row";
 import { Text } from "../../ui/text";
+import { mateAddressesRead } from "~/zerops/appAddressesRead.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 
@@ -137,7 +138,7 @@ function narrowed(addresses: ReadonlyArray<AppAddress>, narrow: Narrow) {
 
 function SitesList({ groupId, narrow }: { readonly groupId: string; readonly narrow: Narrow }) {
   const application = useApplicationPlaces(groupId);
-  const { addresses, read } = useApplicationAddresses(groupId, application);
+  const { addresses, read, unreadMates } = useApplicationAddresses(groupId, application);
   const [copied, setCopied] = useState<string | undefined>(undefined);
   const copy = (address: AppAddress) => {
     // Copied is said only once the clipboard took it; a refused write says nothing.
@@ -152,8 +153,10 @@ function SitesList({ groupId, narrow }: { readonly groupId: string; readonly nar
     );
   };
   const listed = narrowed(addresses, narrow);
+  const shown =
+    narrow.kind === "mate" ? mateAddressesRead(read, unreadMates, narrow.mateProjectId) : read;
   if (listed.length === 0)
-    return read === "reading" ? (
+    return shown === "reading" ? (
       <div className="p-2.5" data-zerops-surface="sidebar-project-sites-reading">
         <Loading className="flex h-6 items-center" label="Addresses" quiet shape="line" />
       </div>

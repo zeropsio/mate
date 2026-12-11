@@ -189,6 +189,12 @@ export function useAppAddresses(
       ];
     });
   }, [candidates, conversation, devWakers, groupFlow?.mates, holdings, standing, wakers]);
+  // A Mate whose routes are not read yet has addresses nobody knows: never "none" until they are.
+  const unreadMates = useMemo(
+    () =>
+      new Set(mateFacts.flatMap(({ mate }) => (mate.routes === undefined ? [mate.projectId] : []))),
+    [mateFacts],
+  );
   const copies = useMatesLeases(
     (conversation === undefined ? mateFacts : [])
       .filter(({ sitesReadLeases }) => sitesReadLeases)
@@ -285,6 +291,7 @@ export function useAppAddresses(
     groupName,
     addresses,
     read,
+    unreadMates,
     from,
     changes: standing.history,
     browserAddresses,

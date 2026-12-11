@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { appAddressesRead } from "./appAddressesRead.logic";
+import { appAddressesRead, mateAddressesRead } from "./appAddressesRead.logic";
 
 const application = { groupId: "app", groupRead: "known", detailReading: false } as const;
 const conversation = (copies: "unread" | "reading" | "known" | undefined) => ({
@@ -18,4 +18,14 @@ it("CDS16: A conversation's application addresses stay reading while its Mate's 
     "reading",
   );
   expect(appAddressesRead({ ...application, conversation: conversation("known") })).toBe("ready");
+});
+
+// witness: apps/web/src/zerops/appAddressesRead.logic.ts |   return read === "ready" && unreadMates.has(mateProjectId) ? "reading" : read; →   return read;
+it("CDS-MATE: A Mate's own addresses stay reading while its routes are unread, though the application's are known, so its page never says it has no public address before it knows; breaks: a Mate's settings say No public address yet for seconds, then show its address", () => {
+  const unread = new Set(["lark"]);
+  expect([
+    mateAddressesRead("ready", unread, "lark"),
+    mateAddressesRead("ready", unread, "wren"),
+    mateAddressesRead("unavailable", unread, "lark"),
+  ]).toEqual(["reading", "ready", "unavailable"]);
 });
