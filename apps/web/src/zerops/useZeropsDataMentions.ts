@@ -10,12 +10,12 @@ import { useZeropsDataConsole } from "./useZeropsFeeds";
 
 const NO_MENTIONS: ReadonlyArray<DataMentionEntry> = [];
 
-/** `query` is null when no mention is being typed: the catalog has no demand then. */
+/** `query` is null when no mention is being typed: the console and the catalog have no demand then. */
 export function useZeropsDataMentions(
   environmentId: EnvironmentId | null,
   query: string | null,
 ): ReadonlyArray<DataMentionEntry> {
-  const session = useZeropsDataConsole(environmentId);
+  const session = useZeropsDataConsole(query === null ? null : environmentId);
   const catalog = useDatabaseCatalog(environmentId);
   useDatabaseCatalogDemand(
     environmentId,
