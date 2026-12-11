@@ -159,9 +159,17 @@ function listed<F extends "hqApp" | "placement">(
   });
 }
 
-/** A Mate's record as the old surfaces read it: what HQ leaves unsaid is absent. */
-function mateOf(mate: NonNullable<PlacementValue["mate"]>): HqMate {
+/**
+ * A Mate's record as the old surfaces read it, what runs for it read from its own parts
+ * (`mateParts`): what HQ leaves unsaid is absent.
+ */
+function mateOf(
+  read: ProjectionReads,
+  projectId: string,
+  mate: NonNullable<PlacementValue["mate"]>,
+): HqMate {
   const { work, open } = mate;
+  const parts = read.fact("mateParts", projectId);
   return {
     ...(mate.face === undefined ? {} : { face: mate.face }),
     madeBy: mate.madeBy,
@@ -169,7 +177,8 @@ function mateOf(mate: NonNullable<PlacementValue["mate"]>): HqMate {
     ...(mate.birthId === undefined ? {} : { birthId: mate.birthId }),
     ...(mate.importProcessId === undefined ? {} : { importProcessId: mate.importProcessId }),
     ...(mate.automated === undefined ? {} : { automated: mate.automated }),
-    ...(mate.runs === undefined ? {} : { runs: mate.runs }),
+    // Its parts unread or saying none, its record says nothing of what runs for it.
+    ...(parts.kind === "known" && parts.value.runs !== undefined ? { runs: parts.value.runs } : {}),
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(work === undefined ? {} : { work }),
     ...(open === undefined ? {} : { open }),
@@ -348,7 +357,7 @@ function structureOf(
           projectId,
           name: placementName(read, projectId, placement.name),
           kind,
-          mate: placement.mate == null ? placement.mate : mateOf(placement.mate),
+          mate: placement.mate == null ? placement.mate : mateOf(read, projectId, placement.mate),
           ...(placement.operation === undefined ? {} : { operation: placement.operation }),
           ...(placement.offers === undefined ? {} : { offers: placement.offers }),
           ...offered(placementCan(projectId, kind, appFacts)),
@@ -362,7 +371,7 @@ function structureOf(
             {
               projectId,
               name: placementName(read, projectId, placement.name),
-              mate: mateOf(placement.mate),
+              mate: mateOf(read, projectId, placement.mate),
               ...(placement.operation === undefined ? {} : { operation: placement.operation }),
               ...(placement.offers === undefined ? {} : { offers: placement.offers }),
               ...offered(placementCan(projectId, placement.kind ?? "mate", ungroupedApp)),

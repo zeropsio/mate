@@ -99,8 +99,15 @@ function fixture(
                   unseen: null,
                   entry: options.watcher ? "watches" : "operates",
                 },
-                everSignedIn: signers,
               },
+            },
+          ]),
+          baseline(`hq:${orgId}:hq-mate-parts`, [
+            {
+              family: "mateParts",
+              id: projectId,
+              revision: hqRevision,
+              value: { everSignedIn: signers },
             },
           ]),
           baseline(`hq:${orgId}:hq-mates`, [

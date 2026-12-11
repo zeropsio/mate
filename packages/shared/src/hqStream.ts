@@ -464,16 +464,10 @@ export const HqNavigationMate = Schema.Struct({
   importProcessId: Schema.optionalKey(Schema.String),
   /** An automated Mate (`LinkedMate.automated`); absent: not one. */
   automated: Schema.optionalKey(Schema.Boolean),
-  /**
-   * What runs for the Mate's application, its latest runs report (HQ's protocol, Runs), each run of
-   * a change carrying that change; absent until the Mate's first report.
-   */
-  runs: Schema.optionalKey(Schema.Struct({ at: Schema.String, runs: Schema.Array(HqRun) })),
   /** Current Work is absent until HQ answers and null when it selects none. */
   work: Schema.optionalKey(Schema.NullOr(HqCurrentWork)),
   /** Its open Work by stop; absent until HQ answers, as `work` is. */
   open: Schema.optionalKey(HqMateOpenWork),
-  inventoryWork: Schema.optionalKey(HqMateWork),
   /**
    * Zerops refused the Mate's key and HQ has admitted none since: it cannot connect until somebody
    * hands it over. Present only as `true`.
@@ -831,15 +825,30 @@ export const HqNavigationProject = Schema.Struct({
   /** What HQ offers this reader on the project (`set_up_mate`); absent for none. */
   offers: Schema.optionalKey(Schema.Array(Schema.String)),
   person: HqPersonFacts,
+});
+export type HqNavigationProject = typeof HqNavigationProject.Type;
+/**
+ * The parts of a Mate a reader may see beside its summary, on navigation's `mate:<projectId>`
+ * (HQ's `spec/live.md`): each present only where the reader may see it. The key moves when a
+ * report, a runs report or a sign-in moves them, never the project's placement.
+ */
+export const HqMateParts = Schema.Struct({
   /**
    * Login ID to the person signed in with it now, API tokens excluded: HQ's one answer to who
    * signs the Mate's agents. Absent while the organisation view does not know the Mate's project.
    */
   signedInNow: Schema.optionalKey(Schema.Record(Schema.String, ZeropsUserId)),
   /** Login ID to its latest known person, including saved history after sign-out. */
-  everSignedIn: Schema.Record(Schema.String, ZeropsUserId),
+  everSignedIn: Schema.optionalKey(Schema.Record(Schema.String, ZeropsUserId)),
+  /** Its work inventory as the reader may see it; absent before its first report. */
+  inventoryWork: Schema.optionalKey(HqMateWork),
+  /**
+   * What runs for the Mate's application, its latest runs report (HQ's protocol, Runs), each run of
+   * a change carrying that change; absent until the Mate's first report.
+   */
+  runs: Schema.optionalKey(Schema.Struct({ at: Schema.String, runs: Schema.Array(HqRun) })),
 });
-export type HqNavigationProject = typeof HqNavigationProject.Type;
+export type HqMateParts = typeof HqMateParts.Type;
 /** Independent app-detail record values keyed by the fields below. */
 export const HqAppDetailFields = {
   problems: Schema.Array(HqProblem),
@@ -933,6 +942,14 @@ const sectionReaders = Object.entries(HqMateSummarySections).map(
       Schema.decodeUnknownOption(schema as Schema.Codec<unknown>),
     ] as const,
 );
+
+/**
+ * Whether a Mate's `mate:<projectId>` carries its summary: HQ sends it, `presence` among it, only to
+ * a reader who may observe the Mate; a value without it says the reader holds none.
+ */
+export function hqMateSummarySaid(raw: unknown): boolean {
+  return typeof raw === "object" && raw !== null && "presence" in raw;
+}
 
 /** A Mate's summary, each section read on its own; `null` when HQ's own words in it are unreadable. */
 export function readHqMateSummary(raw: unknown): HqMateSummary | null {

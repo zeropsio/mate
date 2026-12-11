@@ -7,7 +7,7 @@
  * @module data/families/mateAttention
  */
 import type { MateAttention } from "@t3tools/contracts";
-import { readHqMateSummary } from "@t3tools/shared/hqStream";
+import { hqMateSummarySaid, readHqMateSummary } from "@t3tools/shared/hqStream";
 
 import { mateSummaryIdOf, mateSummaryKeyOf } from "./hqMate.ts";
 import type { FamilySpec } from "./spec.ts";
@@ -26,6 +26,7 @@ export const mateAttentionFamily: FamilySpec<"mateAttention"> = {
     scope: "navigation",
     idOf: mateSummaryIdOf,
     keyOf: mateSummaryKeyOf,
+    absent: (raw) => !hqMateSummarySaid(raw),
     decode: (raw) => readHqMateSummary(raw)?.sections.attention ?? null,
   },
 };

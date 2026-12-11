@@ -16,6 +16,7 @@ import {
   hqAppsScope,
   hqOrganizationScope,
   hqStatusScope,
+  matePartsFamily,
   placementsScope,
   type HqAppValue,
   type HqPersonFacts,
@@ -121,6 +122,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     hqAppsScope(orgId),
     placementsScope(orgId),
     hqMatesScope(orgId),
+    scopeOf(matePartsFamily, orgId),
     scopeOf(mateAttentionFamily, orgId),
   ];
   const live = (key: ScopeKey | ReturnType<typeof linkKeys.hq>) =>
@@ -164,6 +166,16 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     ...(mate.automated === undefined ? {} : { automated: mate.automated }),
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(mate.keyRefused === true ? { keyRefused: true as const } : {}),
+  });
+  // Each placed Mate's own parts: nobody signed in, what runs for it where the seed says.
+  const partsOf = (
+    projectId: string,
+    mate: NonNullable<HqStructure["ungrouped"][number]["mate"]>,
+  ): Row => ({
+    family: matePartsFamily.family,
+    id: projectId,
+    revision,
+    value: { everSignedIn: {}, ...(mate.runs === undefined ? {} : { runs: mate.runs }) },
   });
   const rows: Row[] = [
     {
@@ -235,9 +247,11 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
           kind: project.kind,
           mate: project.mate == null ? null : mateOf(project.mate),
           person: seed.person ?? PERSON,
-          everSignedIn: {},
         },
       })),
+      ...app.projects.flatMap((project) =>
+        project.mate == null ? [] : [partsOf(project.projectId, project.mate)],
+      ),
     ]),
     ...(structure?.ungrouped ?? []).map((project): Row => ({
       family: "placement",
@@ -250,10 +264,10 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
         kind: "mate",
         mate: mateOf(project.mate),
         person: seed.person ?? PERSON,
-        everSignedIn: {},
         ...(project.operation === undefined ? {} : { operation: project.operation }),
       },
     })),
+    ...(structure?.ungrouped ?? []).map((project) => partsOf(project.projectId, project.mate)),
     ...Object.entries(seed.mates ?? {}).flatMap(([projectId, { presence, ...overview }]): Row[] => {
       const attention = seed.attention?.[projectId];
       return [

@@ -1,8 +1,8 @@
 /**
  * A Mate as HQ relays it to the menu: its summary (`HqMateSummary`), carried on the
- * organization's navigation as its `mate:<projectId>` key for every Mate the reader may observe
- * that has a stored report. A navigation that carries none for a Mate says HQ relays nothing of
- * it to this reader.
+ * organization's navigation in its `mate:<projectId>` for a reader who may observe the Mate, once
+ * it has a stored report. A `mate:` value without it (`hqMateSummarySaid`), or none for a Mate,
+ * says HQ relays nothing of it to this reader.
  *
  * @module data/families/hqMate
  */
@@ -10,6 +10,7 @@ import type { MateAttention } from "@t3tools/contracts";
 import type { MateLiveView, MatePresence } from "@t3tools/shared/hqMates";
 import {
   HQ_MATE_SUMMARY_PREFIX,
+  hqMateSummarySaid,
   readHqMateSummary,
   type HqMateSummary,
   type HqMateSummarySection,
@@ -98,6 +99,7 @@ export const hqMateFamily: FamilySpec<"hqMate"> = {
     scope: "navigation",
     idOf: mateSummaryIdOf,
     keyOf: mateSummaryKeyOf,
+    absent: (raw) => !hqMateSummarySaid(raw),
     decode: (raw) => {
       const summary = readHqMateSummary(raw);
       return summary === null ? null : valueOf(summary);

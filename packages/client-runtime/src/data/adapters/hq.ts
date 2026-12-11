@@ -560,6 +560,7 @@ export function hqNavigationLink(options: {
           if (entry === undefined) return;
           const revision = appliedRevision(lifetime);
           const rows: Row[] = [];
+          const absent: RemovalInput[] = [];
           for (const { key: recordKey, value } of message.values) {
             if (supportsChanges !== true && isChangeDetail(message.scope, recordKey)) continue;
             const input =
@@ -571,6 +572,10 @@ export function hqNavigationLink(options: {
             for (const { spec } of entry.registered.families) {
               const id = spec.hq!.idOf(recordKey, entry.registered.owner);
               if (id === null) continue;
+              if (spec.hq!.absent?.(input) === true) {
+                absent.push({ family: spec.family, id });
+                continue;
+              }
               const decoded = spec.hq!.decode(input, recordKey, entry.registered.owner);
               // Each family's `unread` reads its own value: the union of families narrows it to none.
               const unread = spec.hq!.unread as HqFamilySource<unknown>["unread"];
@@ -594,12 +599,15 @@ export function hqNavigationLink(options: {
                 } as Row);
             }
           }
-          const removals: RemovalInput[] = message.removals.flatMap(({ key: recordKey }) =>
-            entry.registered.families.flatMap(({ spec }) => {
-              const id = spec.hq!.idOf(recordKey, entry.registered.owner);
-              return id === null ? [] : [{ family: spec.family, id }];
-            }),
-          );
+          const removals: RemovalInput[] = [
+            ...absent,
+            ...message.removals.flatMap(({ key: recordKey }) =>
+              entry.registered.families.flatMap(({ spec }) => {
+                const id = spec.hq!.idOf(recordKey, entry.registered.owner);
+                return id === null ? [] : [{ family: spec.family, id }];
+              }),
+            ),
+          ];
           if (message.scope.kind === "app-work") {
             const summaryId = appWorkRecordId(message.scope.appId, "work");
             const resets = message.type === "scope-reset";

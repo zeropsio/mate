@@ -156,7 +156,6 @@ const placed = (
       ...(birthId === undefined ? {} : { birthId }),
     },
     person: chief === undefined ? person : { ...person, chief },
-    everSignedIn: {},
   },
 });
 

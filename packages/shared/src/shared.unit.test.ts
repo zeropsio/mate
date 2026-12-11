@@ -17,7 +17,7 @@ import { boardPutRequestId, boardTaskOf, HqAppTasksView, type HqAppTask } from "
 import { hqOffer } from "./hqOffers.ts";
 import { HqPersonFacts } from "./hqStream.ts";
 import { HqChangeLifecycleFields, leaseMayBeOf } from "./hqChanges.ts";
-import { HqNavigationMate } from "./hqStream.ts";
+import { HqMateParts } from "./hqStream.ts";
 import { KeyLinkDown, MateStateAnswer, readLinkUp } from "./mateLink.ts";
 import {
   loginSeat,
@@ -1268,9 +1268,9 @@ it("SH54: A Mate's navigation value reads its runs report whole, a stopped previ
       },
     ],
   };
-  expect(
-    Option.getOrUndefined(Schema.decodeUnknownOption(HqNavigationMate.fields.runs)(runs)),
-  ).toEqual(runs);
+  expect(Option.getOrUndefined(Schema.decodeUnknownOption(HqMateParts.fields.runs)(runs))).toEqual(
+    runs,
+  );
   const lifecycle = Schema.Struct({
     open: HqChangeLifecycleFields.open,
     previewBuild: HqChangeLifecycleFields.previewBuild,

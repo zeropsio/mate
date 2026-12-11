@@ -11,7 +11,7 @@
  * @module data/projections/hqProjectPeople
  */
 import type { MateProjectKey } from "./mateAttention.ts";
-import type { PlacementValue } from "../families/hqNavigation.ts";
+import type { MatePartsValue, PlacementValue } from "../families/hqNavigation.ts";
 
 import { placementsScope } from "../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
@@ -46,17 +46,30 @@ export interface HqProjectPeople {
   readonly keyRefused?: true | undefined;
   /**
    * Who last signed each login in, by login id, signed out since or not: whether anybody has.
+   * Read from its Mate's parts (`mateParts`); `undefined` while they are unread.
    */
-  readonly everSignedIn: PlacementValue["everSignedIn"] | undefined;
+  readonly everSignedIn: MatePartsValue["everSignedIn"] | undefined;
+}
+
+/** Who ever signed a Mate's logins in, as its parts say (`mateParts`); `undefined` while unread. */
+function everSignedInOf(
+  read: ProjectionReads,
+  projectId: string,
+): MatePartsValue["everSignedIn"] | undefined {
+  const parts = read.fact("mateParts", projectId);
+  if (parts.kind !== "known") return undefined;
+  return parts.value.everSignedIn;
 }
 
 /** A placement's person facts as the reader may read them (`HqProjectPeople`). */
 function peopleOf(
   read: ProjectionReads,
   orgId: string,
+  projectId: string,
   placement: PlacementValue,
 ): HqProjectPeople {
-  const { person, everSignedIn } = placement;
+  const { person } = placement;
+  const everSignedIn = everSignedInOf(read, projectId);
   return {
     ...(person?.chiefProjectId === undefined
       ? {}
@@ -94,7 +107,7 @@ export const hqProjectPeople: Projection<string, Readonly<Record<string, HqProje
       read.members(placementsScope(orgId)).ids.flatMap((projectId) => {
         const placement = read.fact("placement", projectId);
         if (placement.kind !== "known") return [];
-        return [[projectId, peopleOf(read, orgId, placement.value)]];
+        return [[projectId, peopleOf(read, orgId, projectId, placement.value)]];
       }),
     ),
   equals: sameValue,
@@ -108,7 +121,7 @@ export const hqProjectPerson: Projection<MateProjectKey, HqProjectPeople | undef
     if (!read.members(placementsScope(orgId)).ids.includes(projectId)) return undefined;
     const placement = read.fact("placement", projectId);
     if (placement.kind !== "known") return undefined;
-    return peopleOf(read, orgId, placement.value);
+    return peopleOf(read, orgId, projectId, placement.value);
   },
   equals: sameValue,
 };

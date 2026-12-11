@@ -1,4 +1,4 @@
-import { HqNavigationMate } from "@t3tools/shared/hqStream";
+import { HqMateParts } from "@t3tools/shared/hqStream";
 import * as Schema from "effect/Schema";
 import type { CrewHost, Crewmate } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
@@ -89,8 +89,7 @@ it("ZV438: Retained unattached work stays in the work pill while the address lis
     unpushed: 1,
     address: dev.url,
   };
-  const { inventoryWork } = Schema.decodeUnknownSync(HqNavigationMate)({
-    ...mateWorkLiterals.mate,
+  const { inventoryWork } = Schema.decodeUnknownSync(HqMateParts)({
     inventoryWork: { at, lines: [kept] },
   });
   const open = {

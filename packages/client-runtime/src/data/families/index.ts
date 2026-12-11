@@ -76,6 +76,7 @@ import {
   hqOrganizationFamily,
   hqStatusFamily,
   mateInventoryFamily,
+  matePartsFamily,
   placementFamily,
 } from "./hqNavigation.ts";
 import { hqKeptGitFamily } from "./hqKeptGit.ts";
@@ -205,6 +206,7 @@ export const FAMILIES = defineFamilies([
   hqAppFamily,
   placementFamily,
   mateInventoryFamily,
+  matePartsFamily,
   hqBirthFamily,
   hqKeptGitFamily,
   hqMateFamily,

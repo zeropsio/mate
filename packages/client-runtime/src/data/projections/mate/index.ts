@@ -13,7 +13,7 @@ import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts
 import { recordedMateFace } from "../../../zerops/mateTints.ts";
 import { MATE_WORD } from "../../../zerops/mateWord.ts";
 import { mainPreviewFailure, type MainPreviewFailure } from "../../../zerops/mainPreview.ts";
-import { placementsScope, type PlacementValue } from "../../families/hqNavigation.ts";
+import { placementsScope, type MatePartsValue } from "../../families/hqNavigation.ts";
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
 import { projectsScope } from "../../families/project.ts";
 import type { Projection } from "../../store.ts";
@@ -507,7 +507,7 @@ export const mateTakers: Projection<MateTakersKey, ReadonlyArray<MateTaker>> = {
  * Facts: `mate.signIn`'s signers. Question: who signs each of this Mate's logins in now, as HQ
  * says it (`signedInNow`)? None while unread. Demand: navigation.
  */
-export const mateSigners: Projection<MateProjectKey, PlacementValue["signedInNow"] | undefined> = {
+export const mateSigners: Projection<MateProjectKey, MatePartsValue["signedInNow"] | undefined> = {
   name: "mateSigners",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   equals: sameValue,
@@ -607,9 +607,9 @@ export const mainPreviewFailed: Projection<string, MainPreviewFailure | undefine
   name: "mainPreviewFailed",
   keyOf: (projectId) => projectId,
   derive: (read, projectId) => {
-    const placement = read.fact("placement", projectId);
-    if (placement.kind !== "known") return undefined;
-    return mainPreviewFailure(placement.value.mate?.runs?.runs);
+    const parts = read.fact("mateParts", projectId);
+    if (parts.kind !== "known") return undefined;
+    return mainPreviewFailure(parts.value.runs?.runs);
   },
   equals: sameValue,
 };

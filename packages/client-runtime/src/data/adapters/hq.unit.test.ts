@@ -27,7 +27,7 @@ import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { changeReadOwner } from "../families/hqChangeRead.ts";
 import { hqMateFamily } from "../families/hqMate.ts";
 import { hqMateReportScope } from "../families/hqMateReport.ts";
-import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
+import { hqAppsScope, matePartsFamily, placementsScope } from "../families/hqNavigation.ts";
 import type { Family } from "../model.ts";
 import { makeHqApi } from "../../zerops/hq/client.ts";
 import { makeOperations } from "../operations/coordinator.ts";
@@ -1220,6 +1220,57 @@ it.effect(
         kind: "known",
         value: { overview: { main: null } },
       });
+
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (spec.hq!.absent?.(input) === true) { → if (false) {
+it.effect(
+  "AD-PARTS: A Mate's `mate:` key carries its parts for every reader who sees it: who signs it in and what runs for it are held as its parts, and a value without its summary takes the reader's summary away while its parts stay; breaks: a reader who may no longer observe a Mate keeps its last presence and attention in the menu",
+  () =>
+    Effect.gen(function* () {
+      const { store, fixture, link, fiber } = yield* opened("v9");
+      const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
+      const parts = {
+        signedInNow: { "claude-code": "v4" },
+        everSignedIn: { "claude-code": "v4" },
+        runs: { at: "2026-12-08T10:00:00Z", runs: [] },
+      };
+      const summary = {
+        identity: { environmentId: "v7", serverVersion: "v8" },
+        main: null,
+        threads: null,
+        conversations: null,
+        crew: null,
+        logins: null,
+        presence: { online: true, since: "2026-12-08T10:00:00Z", overview: "live" },
+        health: null,
+        healthState: "none",
+        attention: null,
+        attentionState: "none",
+      };
+      yield* fixture.send({
+        ...reset,
+        commitCursor: "41",
+        values: [...reset.values, { key: "mate:v2", value: { ...summary, ...parts } }],
+      });
+      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      yield* settle;
+      const observed = readsOfState(store.state());
+      expect([
+        observed.fact(hqMateFamily.family, "v2").kind,
+        observed.fact(matePartsFamily.family, "v2"),
+      ]).toEqual(["known", expect.objectContaining({ kind: "known", value: parts })]);
+
+      yield* fixture.send({ ...templateSaved, values: [{ key: "mate:v2", value: parts }] });
+      yield* settle;
+      const watched = readsOfState(store.state());
+      expect([
+        watched.fact(hqMateFamily.family, "v2").kind === "known",
+        watched.fact(matePartsFamily.family, "v2"),
+      ]).toEqual([false, expect.objectContaining({ kind: "known", value: parts })]);
 
       link.stop();
       yield* Fiber.interrupt(fiber);

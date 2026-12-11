@@ -7,7 +7,7 @@
  * @module data/families/mateHealth
  */
 import type { MateHealth } from "@t3tools/contracts";
-import { readHqMateSummary } from "@t3tools/shared/hqStream";
+import { hqMateSummarySaid, readHqMateSummary } from "@t3tools/shared/hqStream";
 
 import { mateSummaryIdOf, mateSummaryKeyOf } from "./hqMate.ts";
 import type { FamilySpec } from "./spec.ts";
@@ -32,6 +32,7 @@ export const mateHealthFamily: FamilySpec<"mateHealth"> = {
     scope: "navigation",
     idOf: mateSummaryIdOf,
     keyOf: mateSummaryKeyOf,
+    absent: (raw) => !hqMateSummarySaid(raw),
     decode: (raw) => {
       const summary = readHqMateSummary(raw);
       const health = summary?.sections.health;

@@ -88,6 +88,11 @@ export interface HqFamilySource<Value> {
    */
   readonly decode: (raw: unknown, key: string, owner?: ScopeOwner) => Value | null;
   /**
+   * Whether a record says this family holds nothing of it (a Mate's `mate:<projectId>` without its
+   * summary, for a reader who may not observe it): its value leaves, as HQ's removal takes it.
+   */
+  readonly absent?: (raw: unknown) => boolean;
+  /**
    * The parts of a record this build could not read, by name, while the rest of it reads: the
    * adapter logs each once per record.
    */

@@ -7,6 +7,7 @@ import {
   hqOrganizationScope,
   hqStatusScope,
   mateInventoryFamily,
+  matePartsFamily,
   placementFamily,
   placementsScope,
 } from "../families/hqNavigation.ts";
@@ -96,7 +97,6 @@ const rows: ReadonlyArray<Row> = [
       kind: "mate",
       mate,
       person,
-      everSignedIn: {},
     },
   },
   {
@@ -110,7 +110,6 @@ const rows: ReadonlyArray<Row> = [
       kind: "stage",
       mate: null,
       person,
-      everSignedIn: {},
     },
   },
   {
@@ -124,7 +123,6 @@ const rows: ReadonlyArray<Row> = [
       kind: "mate",
       mate,
       person,
-      everSignedIn: {},
     },
   },
 ];
@@ -327,22 +325,17 @@ it("PJ188: HQ's work report keeps all its lines and their times when the separat
     busy: [],
     failed: [],
   };
-  for (const fields of [
-    { inventoryWork: work },
-    { work: selected, inventoryWork: work },
-    { work: null, inventoryWork: work },
-  ]) {
-    // One project record, read by each family its key feeds, as HQ's adapter does.
+  for (const fields of [{}, { work: selected }, { work: null }]) {
+    // The project's record and its Mate's, each read by its family as HQ's adapter does.
     const record = {
       projectId: "ada",
       appId: "shop",
       name: "Ada",
       kind: "mate",
-      everSignedIn: {},
       mate: { ...mate, ...fields },
     };
     const value = placementFamily.hq!.decode(record, "project:ada");
-    const inventory = mateInventoryFamily.hq!.decode(record, "project:ada");
+    const inventory = mateInventoryFamily.hq!.decode({ inventoryWork: work }, "mate:ada");
     expect(value).not.toBeNull();
     const state = apply(read, [
       {
@@ -373,8 +366,8 @@ it("PJ188: HQ's work report keeps all its lines and their times when the separat
   }
 });
 
-// witness: packages/client-runtime/src/data/families/hqNavigation.ts | const Mate = navigationRecord(placedMate); → const Mate = navigationRecord({ ...placedMate, inventoryWork });
-it("PJ200: A Mate's project record whose work inventory alone moved leaves its placement as it was, and only its inventory moves; breaks: every surface that reads where a Mate is placed, what it is called or whose it is draws again on each save its crew makes", () => {
+// witness: packages/client-runtime/src/data/families/hqNavigation.ts | const Parts = navigationRecord(partsBesideWork); → const Parts = navigationRecord(HqMateParts.fields);
+it("PJ200: A Mate's `mate:` record whose work inventory alone moved leaves its other parts as they were, and only its inventory moves; breaks: every surface that reads who signs a Mate in or what runs for it draws again on each save its crew makes", () => {
   const line = {
     repo: "app",
     head: "abc",
@@ -386,29 +379,20 @@ it("PJ200: A Mate's project record whose work inventory alone moved leaves its p
     at: "2026-10-06T00:00:00.000Z",
   };
   const record = (unsaved: number) => ({
-    projectId: "ada",
-    appId: "shop",
-    name: "Ada",
-    kind: "mate",
-    everSignedIn: {},
-    mate: {
-      face: "Fern",
-      madeBy: null,
-      standupRequestedBy: null,
-      bornAt: "2026-10-06T00:00:00.000Z",
-      inventoryWork: { at: "2026-10-06T00:00:00.000Z", lines: [{ ...line, unsaved }] },
-    },
+    everSignedIn: { "claude-code": "ada-owner" },
+    runs: { at: "2026-10-06T00:00:00.000Z", runs: [] },
+    inventoryWork: { at: "2026-10-06T00:00:00.000Z", lines: [{ ...line, unsaved }] },
   });
   const read = (unsaved: number) => ({
-    placement: placementFamily.hq!.decode(record(unsaved), "project:ada"),
-    inventory: mateInventoryFamily.hq!.decode(record(unsaved), "project:ada"),
+    parts: matePartsFamily.hq!.decode(record(unsaved), "mate:ada"),
+    inventory: mateInventoryFamily.hq!.decode(record(unsaved), "mate:ada"),
   });
   const before = read(1);
   const after = read(4);
   expect({
-    placement: sameValue(before.placement, after.placement),
+    parts: sameValue(before.parts, after.parts),
     inventory: sameValue(before.inventory, after.inventory),
-  }).toEqual({ placement: true, inventory: false });
+  }).toEqual({ parts: true, inventory: false });
 });
 
 /** The shop limiting who merges to `people`, read by a Basic user whose Zerops user id is `user`. */
@@ -507,7 +491,6 @@ it("PJ110: A held project HQ names no name for is named from the person's own Ze
       kind,
       mate: kind === "mate" ? mate : null,
       person,
-      everSignedIn: {},
     },
   });
   const { structure } = navigation(
@@ -598,7 +581,6 @@ it("PJ138: While HQ offers Set up Mate on a project and no other Mate stands in 
                 kind,
                 mate: kind === "mate" ? mate : null,
                 person,
-                everSignedIn: {},
                 ...(offered ? { offers: ["set_up_mate"] } : {}),
               },
             })),
@@ -639,7 +621,6 @@ it("PJ142: A project HQ sends with a blank name or none holds no name, its other
     kind: "mate",
     mate,
     person,
-    everSignedIn: {},
   };
   const decoded = (frame: unknown) => placementFamily.hq!.decode(frame, "lone");
   expect(decoded({ ...sent, name: "" })?.name).toBeUndefined();
@@ -667,7 +648,6 @@ it("PJ143: A Mate HQ holds no name for takes its identity from the person's own 
             kind: "mate",
             mate,
             person,
-            everSignedIn: {},
           },
         },
       ],

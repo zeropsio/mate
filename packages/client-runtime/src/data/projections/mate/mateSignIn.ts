@@ -1,6 +1,6 @@
 import { classifyZeropsAgentAuth } from "@t3tools/shared/zeropsAgentAuth";
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
-import { placementsScope, type PlacementValue } from "../../families/hqNavigation.ts";
+import { placementsScope, type MatePartsValue } from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { loginInFlight } from "../../../zerops/agentLogin.ts";
 import {
@@ -29,11 +29,11 @@ function linkedEnvironment(read: ProjectionReads, { orgId, projectId }: MateProj
 export function mateSignersOf(
   read: ProjectionReads,
   { orgId, projectId }: MateProjectKey,
-): PlacementValue["signedInNow"] | undefined {
+): MatePartsValue["signedInNow"] | undefined {
   if (!read.members(placementsScope(orgId)).ids.includes(projectId)) return undefined;
-  const record = read.fact("placement", projectId);
-  if (record.kind !== "known") return undefined;
-  return record.value.signedInNow;
+  const parts = read.fact("mateParts", projectId);
+  if (parts.kind !== "known") return undefined;
+  return parts.value.signedInNow;
 }
 
 /**
@@ -52,7 +52,10 @@ export const mateSignIn: Projection<
       return UNKNOWN_MATE_SIGN_IN;
     const record = read.fact("placement", key.projectId);
     if (record.kind !== "known") return UNKNOWN_MATE_SIGN_IN;
-    const { person, mate, everSignedIn, signedInNow } = record.value;
+    const parts = read.fact("mateParts", key.projectId);
+    if (parts.kind !== "known") return UNKNOWN_MATE_SIGN_IN;
+    const { person, mate } = record.value;
+    const { everSignedIn, signedInNow } = parts.value;
     const overview = read.derived(hqMateOverview, key);
     const environmentId = linkedEnvironment(read, key) ?? overview?.identity?.environmentId;
     const auth =
