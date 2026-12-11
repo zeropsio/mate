@@ -213,7 +213,7 @@ function BoardAsk({
       }
       putBy={
         row !== null
-          ? { kind: "origin", origin: row.origin }
+          ? { kind: "origin", origin: row.origin, here: true }
           : { kind: "mate", face: proposer ?? { name: mateName, tint: "slate", shape: undefined } }
       }
       question={
@@ -273,7 +273,7 @@ export function BoardPutCard({
       onPut={() => {}}
       onTitle={() => {}}
       press={<TaskCardPress onOpenChange={task.onOpenChange} row={row} take={place.take} />}
-      putBy={{ kind: "origin", origin: row.origin }}
+      putBy={{ kind: "origin", origin: row.origin, here: true }}
       question={
         task.question === null
           ? null

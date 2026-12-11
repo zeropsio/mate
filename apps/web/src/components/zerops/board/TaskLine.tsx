@@ -75,14 +75,20 @@ function putWords(putBy: TaskPutBy): string {
     case "mate":
       return `Proposed by ${putBy.face.name}`;
     case "origin":
-      return putBy.origin.full;
+      // In the chat it was put from, that chat goes unsaid.
+      return putBy.here === true && putBy.origin.kind === "conversation"
+        ? putBy.origin.words
+        : putBy.origin.full;
   }
 }
 
-/** Who put a task: the Mate that proposes it, or where the Board says it came from. */
+/**
+ * Who put a task: the Mate that proposes it, or where the Board says it came from — `here`, on its
+ * card in a conversation, which is the chat it was put from.
+ */
 export type TaskPutBy =
   | { readonly kind: "mate"; readonly face: BoardFace }
-  | { readonly kind: "origin"; readonly origin: BoardOrigin };
+  | { readonly kind: "origin"; readonly origin: BoardOrigin; readonly here?: true };
 
 /** The mark of a source with no person behind it: its own logo or kind. */
 function SourceMark({ kind }: { readonly kind: BoardOrigin["kind"] }) {
