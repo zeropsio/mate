@@ -779,7 +779,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     },
     [letEarlierAnchorGo, listRef, notePersonSession, onManualNavigation],
   );
-  useTaskCardReveal(rows, listPlaced, revealRow);
   const earlierRead = useMemo(
     () =>
       loadEarlier === null || loadEarlier === undefined
@@ -787,6 +786,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         : { loading: earlierLoading, from: loadEarlier.from, onLoadEarlier },
     [earlierLoading, loadEarlier, onLoadEarlier],
   );
+  useTaskCardReveal(rows, listPlaced, revealRow, earlierRead);
   useAskReveal(rows, revealRow, earlierRead, {
     shown: kept?.shown ?? true,
     placed: listPlaced,
