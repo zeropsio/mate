@@ -154,17 +154,20 @@ const RING = "size-6 rounded-full ring-2 ring-foreground/16 ring-inset";
 
 /**
  * A step's mark, which says who acts at the step under way: the reader's face with the amber dot
- * where it waits on them, the Mate's face while it works, the spinner while a check runs. A done
- * step wears the green check, a failed one the failed ink's cross, one still to come an empty ring.
+ * where it waits on them, a colleague's face where it waits on them (`waitsFor`), the Mate's face
+ * while it works, the spinner while a check runs. A done step wears the green check, a failed one
+ * the failed ink's cross, one still to come an empty ring.
  */
 function LineMark({
   mark,
   actor,
   reader,
+  waitsFor,
 }: {
   readonly mark: ProcessStepMark;
   readonly actor: ProcessActor | undefined;
   readonly reader: ProcessPerson;
+  readonly waitsFor: ProcessPerson | undefined;
 }) {
   switch (mark) {
     case "done":
@@ -187,7 +190,11 @@ function LineMark({
         </span>
       );
     case "waiting":
-      return <span className={RING} />;
+      return waitsFor === undefined ? (
+        <span className={RING} />
+      ) : (
+        <Avatar person={waitsFor} size={24} />
+      );
   }
 }
 
@@ -243,6 +250,7 @@ const LINE_UNDER = "col-span-2 col-start-2 row-start-2 mt-2 min-w-0";
 function LineStep({
   item,
   current,
+  waitsFor,
   reader,
   run,
   onPress,
@@ -250,6 +258,8 @@ function LineStep({
 }: {
   readonly item: ProcessStepView;
   readonly current: boolean;
+  /** The colleague the line waits on at this step, the one under way. */
+  readonly waitsFor: ProcessPerson | undefined;
   readonly reader: ProcessReader;
   readonly run: ChangeCardRun | undefined;
   readonly onPress: ProcessLineProps["onPress"];
@@ -349,7 +359,7 @@ function LineStep({
       data-process-mark={item.mark}
     >
       <span className={LINE_MARK}>
-        <LineMark actor={item.actor} mark={item.mark} reader={reader.person} />
+        <LineMark actor={item.actor} mark={item.mark} reader={reader.person} waitsFor={waitsFor} />
       </span>
       {running ? (
         <span className="col-span-2 col-start-2 row-start-1 grid min-w-0 gap-2">
@@ -439,6 +449,7 @@ export function ProcessLine({
           <LineStep
             current={index === view.current}
             item={item}
+            waitsFor={index === view.current ? view.waitsFor : undefined}
             key={item.key}
             onPress={onPress}
             reader={reader}

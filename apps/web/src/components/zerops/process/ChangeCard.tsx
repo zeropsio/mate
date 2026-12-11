@@ -61,7 +61,7 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
-import { MateFace } from "../primitives";
+import { MateFace, PersonAvatar } from "../primitives";
 
 /** How long a finger rests on a press before it shows where the press takes the card. */
 const LONG_PRESS_MS = 450;
@@ -197,6 +197,9 @@ function CardWords({
       )}
       {words.said === undefined ? null : (
         <span className="inline-flex min-w-0 items-center gap-1.5">
+          {words.person === undefined ? null : (
+            <PersonAvatar name={words.person.name} picture={words.person.picture} size={16} />
+          )}
           {words.working === true ? (
             <MateFace
               shape={(words.face ?? mate).shape}
@@ -206,6 +209,9 @@ function CardWords({
             />
           ) : null}
           <span className="min-w-0 truncate">{words.said}</span>
+          {words.version === undefined ? null : (
+            <Chip form={words.version.next ? "next" : "version"}>{words.version.tag}</Chip>
+          )}
           {words.working === true && onLatest !== undefined ? (
             <InlineButton onClick={onLatest} tone="plain">
               {CHANGE_CARD_WORDS.latest}

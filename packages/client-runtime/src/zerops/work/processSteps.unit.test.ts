@@ -289,3 +289,32 @@ it('WSA172: A checked change\'s Merge step names who merges only where HQ names 
   expect(mergeActor(checked({ kind: "role", words: "a merger" }))).toBeNull();
   expect(mergeActor(checked({ kind: "person", person: dana }))).toBe("Dana");
 });
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const waitsFor = waitingOn(shown[current], reader); →   const waitsFor = waitingOn(shown[shown.length - 1], reader);
+it("WSA-WAITSFOR: A line waits for a colleague only where the step under way is theirs to take, never at a step still ahead of a running one, nor at the reader's own; breaks: a colleague's face marks a step nobody can take yet, or the person's own step reads as someone else's", () => {
+  const checked = (merger: ProcessPerson): WorkProcess => ({
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: { state: "checked", word: "", tone: "quiet", waits: false },
+    at: "checked",
+    accepted: { by: dana, at: minutesAgo(30) },
+    checkParts: 1,
+    merger: { kind: "person", person: merger },
+  });
+  const checking: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: rhea,
+    step: { state: "making", word: "", tone: "busy", waits: false },
+    at: "checking",
+    accepted: { by: rhea, at: minutesAgo(5) },
+    check: [{ name: "app", state: "running" }],
+  };
+  const waits = (work: WorkProcess) => processSteps(work, reader(dana)).waitsFor?.id ?? null;
+  expect([waits(checked(rhea)), waits(checked(dana)), waits(checking)]).toEqual([
+    "rhea",
+    null,
+    null,
+  ]);
+});

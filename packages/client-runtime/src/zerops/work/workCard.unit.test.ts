@@ -1427,3 +1427,53 @@ it("WSA-MERGE-ORDER: A checked change that merges into several repositories says
     undefined,
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |         if (!whoIsReader(process.merger, reader)) return waitingOn(base, process, reader); →         if (!whoIsReader(process.merger, reader)) return base;
+it("WSA-CARDWAITS: A checked change whose Merge is a colleague's leads its card's line and its folded row with that colleague, and names nobody where a role merges; breaks: the card says nothing of who it waits for, and the person cannot tell whom to ask", () => {
+  const checked = (merger: Extract<WorkProcess, { at: "checked" }>["merger"]): WorkProcess => ({
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: { state: "checked", word: "", tone: "quiet", waits: false },
+    at: "checked",
+    accepted: { by: dana, at: "2026-12-06T14:10:00Z" },
+    checkParts: 1,
+    merger,
+  });
+  const leads = (work: WorkProcess) => {
+    const card = changeCard(work, reader(dana), { number: 7, app: "web", production: false });
+    return [card.line?.person?.id ?? null, card.word?.person?.id ?? null];
+  };
+  expect([
+    leads(checked({ kind: "person", person: rhea })),
+    leads(checked({ kind: "role", words: "a merger" })),
+  ]).toEqual([
+    ["rhea", "rhea"],
+    [null, null],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |         const version = { tag: process.release.tag, next: true }; →         const version = { tag: process.release.tag, next: false };
+it("WSA-VERSIONCHIP: A merged change's card names the version of the release that carries it as not live yet, a live one the version it runs in as live, and a merged change with no next release known names none; breaks: merged work reads as already with its users, or a version is invented", () => {
+  const base = { process: "work", mate: lark, owner: dana } as const;
+  const merged = (release?: { readonly tag: string }): WorkProcess => ({
+    ...base,
+    step: { state: "merged", word: "", tone: "quiet", waits: false },
+    at: "merged",
+    ...(release === undefined ? {} : { release: { tag: release.tag, state: "ready" } }),
+  });
+  const live: WorkProcess = {
+    ...base,
+    step: { state: "live", word: "", tone: "quiet", waits: false },
+    at: "live",
+    live: { tag: "v1.3.0" },
+  };
+  const version = (work: WorkProcess) =>
+    changeCard(work, reader(dana), { number: 7, app: "web", production: true }).line?.version ??
+    null;
+  expect([version(merged({ tag: "v1.4.0" })), version(live), version(merged())]).toEqual([
+    { tag: "v1.4.0", next: true },
+    { tag: "v1.3.0", next: false },
+    null,
+  ]);
+});

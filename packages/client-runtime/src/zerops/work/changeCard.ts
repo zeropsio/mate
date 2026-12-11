@@ -20,6 +20,7 @@ import {
 } from "../phaseWords.ts";
 import {
   draftAcceptor,
+  processSteps,
   whoIsReader,
   type ProcessAct,
   type ProcessHold,
@@ -58,6 +59,10 @@ export interface ChangeCardWords {
   readonly working?: true | undefined;
   /** Who works on it, where it is not its Mate: a builder at its own piece. */
   readonly face?: ProcessMate | undefined;
+  /** The colleague whose step it is now (`waitsFor`): their face leads `said`. */
+  readonly person?: ProcessPerson | undefined;
+  /** The version it goes out in or runs in, after `said`: dashed while it is not live yet. */
+  readonly version?: { readonly tag: string; readonly next: boolean } | undefined;
 }
 
 /** A Draft this one includes, or the unmerged one it is built on: a note under its line. */
@@ -115,7 +120,7 @@ export interface ChangeCardModel {
   readonly relation?: ChangeCardRelation | undefined;
   /** Its Mate's main's preview did not build: a line under its own (`mainFailedLine`). */
   readonly mainFailed?: ChangeCardMainFailed | undefined;
-  /** Where it runs, part by part, each to open, copy or open in a new window (`changeSites`). */
+  /** Where it runs, part by part, each to open beside the chat or in a new tab (`changeSites`). */
   readonly sites?: ChangeSites | undefined;
   /**
    * Who built it, named after the title: the crew whose work it is (`crewNameOf`), or the builder
@@ -251,11 +256,17 @@ export const CHANGE_CARD_WORDS = {
     line: `It passed its check, and can be merged once #${String(number)} is.`,
     word: `Waits for #${String(number)}`,
   }),
+  /** Merged, where no next release is known yet. */
   merged: {
     line: "Added to the code. Your users get it with the next release.",
     word: "Goes out with the next release",
   },
-  live: (tag: string) => ({ line: `Your users have it since ${tag}.`, word: `Live since ${tag}` }),
+  /** Merged, before the version of the release that carries it. */
+  goesOutIn: "Goes out in",
+  /** Live, before the version it runs in. */
+  live: { line: "Your users have it since", word: "Live since" },
+  /** The step is a colleague's to take, after their face. */
+  waitsFor: (name: string) => `Waits for ${name}`,
   includes: "Includes",
   builtOn: "Built on",
   tipAccept: (includes: ReadonlyArray<ProcessNamedDraft> | undefined) =>
@@ -419,6 +430,17 @@ function mainFailedLine(
     : { words };
 }
 
+/**
+ * The step is a colleague's to take (`processSteps`' `waitsFor`): their face and name lead the
+ * line, in place of words that would name nobody; else the state as it stands.
+ */
+function waitingOn(base: CardState, process: WorkProcess, reader: ProcessReader): CardState {
+  const person = processSteps(process, reader).waitsFor;
+  if (person === undefined) return base;
+  const said = CHANGE_CARD_WORDS.waitsFor(person.name);
+  return { ...base, line: { said, person }, word: { said, person } };
+}
+
 /** Long and short words of one state, said once each. */
 const said = (line: string, word: string) => ({ line: { said: line }, word: { said: word } });
 
@@ -516,7 +538,8 @@ export function changeCard(
               : { word: { said: `${CHANGE_CARD_WORDS.includes} ${numbersOf(relation.drafts)}` } },
             { presses, ...(relation === undefined ? {} : { relation }) },
           );
-        return words === undefined ? { ...base, presses } : own(words, { presses });
+        if (words !== undefined) return own(words, { presses });
+        return presses.length > 0 ? { ...base, presses } : waitingOn(base, process, reader);
       }
       case "checking": {
         if (process.hold !== undefined)
@@ -557,7 +580,7 @@ export function changeCard(
             relation: { kind: "built-on", drafts: [process.waitsOn] },
           });
         }
-        if (!whoIsReader(process.merger, reader)) return base;
+        if (!whoIsReader(process.merger, reader)) return waitingOn(base, process, reader);
         // Merge is the reader's: the press says it.
         return own(
           {},
@@ -574,11 +597,22 @@ export function changeCard(
           },
         );
       }
-      case "merged":
-        return own(said(CHANGE_CARD_WORDS.merged.line, CHANGE_CARD_WORDS.merged.word));
+      case "merged": {
+        // The release that carries it, named where the application's releases say it.
+        if (process.release === undefined)
+          return own(said(CHANGE_CARD_WORDS.merged.line, CHANGE_CARD_WORDS.merged.word));
+        const version = { tag: process.release.tag, next: true };
+        return own({
+          line: { said: CHANGE_CARD_WORDS.goesOutIn, version },
+          word: { said: CHANGE_CARD_WORDS.goesOutIn, version },
+        });
+      }
       case "live": {
-        const words = CHANGE_CARD_WORDS.live(process.live.tag);
-        return own(said(words.line, words.word));
+        const version = { tag: process.live.tag, next: false };
+        return own({
+          line: { said: CHANGE_CARD_WORDS.live.line, version },
+          word: { said: CHANGE_CARD_WORDS.live.word, version },
+        });
       }
       default:
         return base;

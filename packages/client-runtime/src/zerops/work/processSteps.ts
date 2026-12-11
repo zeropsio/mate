@@ -465,6 +465,11 @@ export interface ProcessView {
   readonly steps: ReadonlyArray<ProcessStepView>;
   /** The step under way or waiting: a folded card shows it alone. */
   readonly current: number;
+  /**
+   * The colleague whose step the work waits at, still theirs to take (`current`): their face marks
+   * it, and the card's line leads with it. None while the step is the reader's, runs, or names nobody.
+   */
+  readonly waitsFor?: ProcessPerson | undefined;
 }
 
 /* ------------------------------------------------------------ the derivation */
@@ -1183,5 +1188,17 @@ export function processSteps(
           ? pieceSteps(process, reader)
           : crewSetupSteps(process, reader);
   const shown = options.sheet === true ? sheetSteps(steps) : steps;
-  return { steps: shown, current: currentOf(shown) };
+  const current = currentOf(shown);
+  const waitsFor = waitingOn(shown[current], reader);
+  return { steps: shown, current, ...(waitsFor === undefined ? {} : { waitsFor }) };
+}
+
+/** Whom a step waits on: a colleague named for a step still to take, never the reader. */
+function waitingOn(
+  item: ProcessStepView | undefined,
+  reader: ProcessReader,
+): ProcessPerson | undefined {
+  if (item?.kind !== "step" || item.mark !== "waiting" || item.actor?.kind !== "person")
+    return undefined;
+  return item.actor.person.id === reader.person.id ? undefined : item.actor.person;
 }
