@@ -9,17 +9,21 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/AppText";
 import { APP_BAR_HEIGHT } from "../../lib/layoutMetrics";
 import { themeColorWithAlpha } from "../../lib/mobileTheme";
-import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
-import type { GitActionProgress } from "../../state/use-vcs-action-state";
+
+export interface ActionProgress {
+  readonly phase: "idle" | "running" | "success" | "error";
+  readonly label: string | null;
+  readonly description: string | null;
+}
 
 const OVERLAY_LAYOUT_TRANSITION = LinearTransition.duration(220);
 const OVERLAY_TOP_GAP = 8;
 const AnimatedGlassView = Animated.createAnimatedComponent(GlassView);
 
-export function GitActionProgressOverlay(props: {
-  readonly progress: GitActionProgress;
+export function ActionProgressOverlay(props: {
+  readonly progress: ActionProgress;
   readonly onDismiss: () => void;
 }) {
   const { progress, onDismiss } = props;
@@ -38,14 +42,10 @@ export function GitActionProgressOverlay(props: {
   }, [progress.phase]);
 
   const handlePress = useCallback(() => {
-    if (progress.prUrl) {
-      void tryOpenExternalUrl(progress.prUrl, "pull-request");
-      return;
-    }
     if (progress.phase === "success" || progress.phase === "error") {
       onDismiss();
     }
-  }, [onDismiss, progress.phase, progress.prUrl]);
+  }, [onDismiss, progress.phase]);
 
   if (progress.phase === "idle") {
     return null;
@@ -66,7 +66,7 @@ export function GitActionProgressOverlay(props: {
   );
 }
 
-function OverlayContent(props: { readonly progress: GitActionProgress }) {
+function OverlayContent(props: { readonly progress: ActionProgress }) {
   const { progress } = props;
   const colors = useUniwindTheme();
   const glassSurface = colors["--color-glass-surface"];
@@ -91,15 +91,6 @@ function OverlayContent(props: { readonly progress: GitActionProgress }) {
           </Text>
         ) : null}
       </View>
-
-      {progress.prUrl ? (
-        <SymbolView
-          name="arrow.up.right"
-          size={13}
-          tintColorClassName={"accent-icon"}
-          type="monochrome"
-        />
-      ) : null}
     </>
   );
 
@@ -155,7 +146,7 @@ function OverlayContent(props: { readonly progress: GitActionProgress }) {
   );
 }
 
-function OverlayIcon(props: { readonly phase: GitActionProgress["phase"] }) {
+function OverlayIcon(props: { readonly phase: ActionProgress["phase"] }) {
   switch (props.phase) {
     case "running":
       return <ActivityIndicator size="small" colorClassName={"accent-icon"} />;

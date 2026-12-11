@@ -189,11 +189,3 @@ export function useOpenChangeRequestLink(): (
     });
   }, []);
 }
-
-export function useOpenPrLink() {
-  const openChangeRequest = useOpenChangeRequestLink();
-  return useCallback(
-    (event: MouseEvent<HTMLElement>, prUrl: string) => openChangeRequest(event, prUrl),
-    [openChangeRequest],
-  );
-}

@@ -1,5 +1,3 @@
-import { sanitizeNewRefName } from "@t3tools/shared/git";
-
 type WorkspaceMode = "local" | "worktree";
 
 export function resolveNewTaskWorkspaceLabel(input: {
@@ -57,39 +55,4 @@ export function resolveNewTaskLocalWorkspaceSelection(input: {
     }),
     awaitsCurrentBranch: false,
   };
-}
-
-export function resolveNewTaskBranchLabel(input: {
-  readonly branchName: string | null;
-  readonly startFromOrigin: boolean;
-  readonly workspaceMode: WorkspaceMode;
-}): string {
-  if (!input.branchName) {
-    return "Choose branch";
-  }
-
-  if (input.workspaceMode === "local") {
-    return input.branchName;
-  }
-
-  const baseRef = input.startFromOrigin ? `origin/${input.branchName}` : input.branchName;
-  return `From ${baseRef}`;
-}
-
-export function shouldCheckoutNewTaskBranch(input: {
-  readonly branchIsCurrent: boolean;
-  readonly branchWorktreePath: string | null | undefined;
-  readonly workspaceMode: WorkspaceMode;
-}): boolean {
-  return input.workspaceMode === "local" && !input.branchIsCurrent && !input.branchWorktreePath;
-}
-
-export function filterNewTaskBranches<T extends { readonly name: string }>(
-  branches: ReadonlyArray<T>,
-  rawQuery: string,
-): ReadonlyArray<T> {
-  const query = sanitizeNewRefName(rawQuery).toLowerCase();
-  return query.length === 0
-    ? branches
-    : branches.filter((branch) => branch.name.toLowerCase().includes(query));
 }

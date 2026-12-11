@@ -106,8 +106,6 @@ export default defineRule({
         const name = nameOf(node.callee);
         if (
           name === undefined ||
-          (repoPath === "apps/web/src/components/BranchToolbar.logic.ts" &&
-            branchPolicy.has(name)) ||
           (name === "zeropsAgentSignInRequired" && isArrivalCall(path, node))
         )
           return;

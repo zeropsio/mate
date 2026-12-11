@@ -22,7 +22,7 @@ import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
-import { useThreadPr, type ThreadPrPresentation } from "../../state/use-thread-pr";
+import { presentThreadPr, type ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { useSwipeRowDormant } from "../home/swipe-row-activation";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
@@ -271,7 +271,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly onArchiveThread: (thread: EnvironmentThreadShell) => void;
   readonly onSwipeableWillOpen: (methods: SwipeableMethods) => void;
   readonly onSwipeableClose: (methods: SwipeableMethods) => void;
-  readonly projectCwd?: string | null;
   /** List key checked against the Home swipe row activation. */
   readonly activationKey?: string;
   readonly searchMatch?: EnvironmentThreadSearchMatch;
@@ -291,7 +290,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   } = props;
   const dormant = useSwipeRowDormant(props.activationKey);
 
-  const pr = useThreadPr(thread, props.projectCwd ?? props.project?.workspaceRoot ?? null);
+  const pr = thread.linkedPullRequest != null ? presentThreadPr(thread.linkedPullRequest) : null;
 
   const { materialYouStyleLayoutActive } = useAppearancePreferences();
   const theme = useUniwindTheme();
@@ -573,7 +572,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         {(close) => (
           <ControlPillMenu
             actions={[
-              ...(thread.branch
+              // Without a checkout, only a thread's own worktree can carry its branch.
+              ...(thread.branch && thread.worktreePath
                 ? [
                     {
                       id: "new-thread-on-branch",

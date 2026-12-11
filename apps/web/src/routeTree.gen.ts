@@ -22,7 +22,6 @@ import { Route as ChatIndexRouteImport } from './routes/_chat.index'
 import { Route as ZeropsNewRouteImport } from './routes/zerops_.new'
 import { Route as SettingsZeropsRouteImport } from './routes/settings.zerops'
 import { Route as SettingsTeamRouteImport } from './routes/settings.team'
-import { Route as SettingsSourceControlRouteImport } from './routes/settings.source-control'
 import { Route as SettingsProvidersRouteImport } from './routes/settings.providers'
 import { Route as SettingsPersonasRouteImport } from './routes/settings.personas'
 import { Route as SettingsKeybindingsRouteImport } from './routes/settings.keybindings'
@@ -112,11 +111,6 @@ const SettingsZeropsRoute = SettingsZeropsRouteImport.update({
 const SettingsTeamRoute = SettingsTeamRouteImport.update({
   id: '/team',
   path: '/team',
-  getParentRoute: () => SettingsRoute,
-} as any)
-const SettingsSourceControlRoute = SettingsSourceControlRouteImport.update({
-  id: '/source-control',
-  path: '/source-control',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsProvidersRoute = SettingsProvidersRouteImport.update({
@@ -279,7 +273,6 @@ export interface FileRoutesByFullPath {
   '/settings/keybindings': typeof SettingsKeybindingsRoute
   '/settings/personas': typeof SettingsPersonasRoute
   '/settings/providers': typeof SettingsProvidersRoute
-  '/settings/source-control': typeof SettingsSourceControlRoute
   '/settings/team': typeof SettingsTeamRoute
   '/settings/zerops': typeof SettingsZeropsRoute
   '/zerops/new': typeof ZeropsNewRoute
@@ -319,7 +312,6 @@ export interface FileRoutesByTo {
   '/settings/keybindings': typeof SettingsKeybindingsRoute
   '/settings/personas': typeof SettingsPersonasRoute
   '/settings/providers': typeof SettingsProvidersRoute
-  '/settings/source-control': typeof SettingsSourceControlRoute
   '/settings/team': typeof SettingsTeamRoute
   '/settings/zerops': typeof SettingsZeropsRoute
   '/zerops/new': typeof ZeropsNewRoute
@@ -362,7 +354,6 @@ export interface FileRoutesById {
   '/settings/keybindings': typeof SettingsKeybindingsRoute
   '/settings/personas': typeof SettingsPersonasRoute
   '/settings/providers': typeof SettingsProvidersRoute
-  '/settings/source-control': typeof SettingsSourceControlRoute
   '/settings/team': typeof SettingsTeamRoute
   '/settings/zerops': typeof SettingsZeropsRoute
   '/zerops_/new': typeof ZeropsNewRoute
@@ -406,7 +397,6 @@ export interface FileRouteTypes {
     | '/settings/keybindings'
     | '/settings/personas'
     | '/settings/providers'
-    | '/settings/source-control'
     | '/settings/team'
     | '/settings/zerops'
     | '/zerops/new'
@@ -446,7 +436,6 @@ export interface FileRouteTypes {
     | '/settings/keybindings'
     | '/settings/personas'
     | '/settings/providers'
-    | '/settings/source-control'
     | '/settings/team'
     | '/settings/zerops'
     | '/zerops/new'
@@ -488,7 +477,6 @@ export interface FileRouteTypes {
     | '/settings/keybindings'
     | '/settings/personas'
     | '/settings/providers'
-    | '/settings/source-control'
     | '/settings/team'
     | '/settings/zerops'
     | '/zerops_/new'
@@ -615,13 +603,6 @@ declare module '@tanstack/react-router' {
       path: '/team'
       fullPath: '/settings/team'
       preLoaderRoute: typeof SettingsTeamRouteImport
-      parentRoute: typeof SettingsRoute
-    }
-    '/settings/source-control': {
-      id: '/settings/source-control'
-      path: '/source-control'
-      fullPath: '/settings/source-control'
-      preLoaderRoute: typeof SettingsSourceControlRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/providers': {
@@ -851,7 +832,6 @@ interface SettingsRouteChildren {
   SettingsKeybindingsRoute: typeof SettingsKeybindingsRoute
   SettingsPersonasRoute: typeof SettingsPersonasRoute
   SettingsProvidersRoute: typeof SettingsProvidersRoute
-  SettingsSourceControlRoute: typeof SettingsSourceControlRoute
   SettingsTeamRoute: typeof SettingsTeamRoute
   SettingsZeropsRoute: typeof SettingsZeropsRoute
   SettingsTeamClientUserIdRoute: typeof SettingsTeamClientUserIdRoute
@@ -870,7 +850,6 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsKeybindingsRoute: SettingsKeybindingsRoute,
   SettingsPersonasRoute: SettingsPersonasRoute,
   SettingsProvidersRoute: SettingsProvidersRoute,
-  SettingsSourceControlRoute: SettingsSourceControlRoute,
   SettingsTeamRoute: SettingsTeamRoute,
   SettingsZeropsRoute: SettingsZeropsRoute,
   SettingsTeamClientUserIdRoute: SettingsTeamClientUserIdRoute,

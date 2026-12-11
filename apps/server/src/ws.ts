@@ -58,7 +58,7 @@ import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as WorkspaceFileSystem from "./workspace/WorkspaceFileSystem.ts";
 import { registerVcsRpc } from "./vcs/registerVcsRpc.ts";
 import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
-import * as GitWorkflowService from "./git/GitWorkflowService.ts";
+import * as GitCheckout from "./git/GitCheckout.ts";
 import * as ReviewService from "./review/ReviewService.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
@@ -91,17 +91,6 @@ import { engineStreamWindows, registerEngineRpc } from "./engine/registerEngineR
 import { registerZeropsRpc } from "./zerops/registerZeropsRpc.ts";
 import { ZeropsMateAttention } from "./zerops/ZeropsMateAttention.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
-import * as SourceControlDiscovery from "./sourceControl/SourceControlDiscovery.ts";
-import * as AzureDevOpsCli from "./sourceControl/AzureDevOpsCli.ts";
-import * as BitbucketApi from "./sourceControl/BitbucketApi.ts";
-import * as GitHubCli from "./sourceControl/GitHubCli.ts";
-import * as GitLabCli from "./sourceControl/GitLabCli.ts";
-import * as ForgejoCli from "./sourceControl/ForgejoCli.ts";
-import * as SourceControlProviderRegistry from "./sourceControl/SourceControlProviderRegistry.ts";
-import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
-import * as VcsDriverRegistry from "./vcs/VcsDriverRegistry.ts";
-import * as VcsProjectConfig from "./vcs/VcsProjectConfig.ts";
-import * as VcsProcess from "./vcs/VcsProcess.ts";
 import * as PairingGrantStore from "./auth/PairingGrantStore.ts";
 import * as SessionStore from "./auth/SessionStore.ts";
 import { awaitSessionEnd } from "./auth/sessionLifetime.ts";
@@ -147,7 +136,7 @@ const makeWsRpcLayer = (
       const usageLimitSources = yield* UsageLimitSources.UsageLimitSources;
       const externalLauncher = yield* ExternalLauncher.ExternalLauncher;
       const remoteOpenTargets = yield* RemoteOpenTargets.RemoteOpenTargets;
-      const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
+      const gitCheckout = yield* GitCheckout.GitCheckout;
       const review = yield* ReviewService.ReviewService;
       const vcsStatusBroadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
       const terminalManager = yield* TerminalManager.TerminalManager;
@@ -181,7 +170,6 @@ const makeWsRpcLayer = (
         ),
       );
       const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
-      const sourceControlDiscovery = yield* SourceControlDiscovery.SourceControlDiscovery;
       const bootstrapCredentials = yield* Effect.serviceOption(PairingGrantStore.PairingGrantStore);
       const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
       const processDiagnostics = yield* ProcessDiagnostics.ProcessDiagnostics;
@@ -263,7 +251,6 @@ const makeWsRpcLayer = (
           accessStream,
           keybindings,
           serverSettings,
-          sourceControlDiscovery,
           config,
           processDiagnostics,
           processResourceMonitor,
@@ -324,7 +311,7 @@ const makeWsRpcLayer = (
         }),
         ...registerVcsRpc({
           vcsStatusBroadcaster,
-          gitWorkflow,
+          gitCheckout,
           review,
           serverSettings,
           admit,
@@ -501,28 +488,6 @@ export const websocketRpcRouteLayer = HttpRouter.add(
           Layer.provide(DefectReporter.layer),
           Layer.provide(ProviderMaintenanceRunner.layer),
           Layer.provide(ProcessRunner.layer),
-          Layer.provide(
-            SourceControlDiscovery.layer.pipe(
-              Layer.provide(
-                SourceControlProviderRegistry.layer.pipe(
-                  Layer.provide(
-                    Layer.mergeAll(
-                      AzureDevOpsCli.layer,
-                      BitbucketApi.layer,
-                      GitHubCli.layer,
-                      GitLabCli.layer,
-                      ForgejoCli.layer,
-                    ),
-                  ),
-                  Layer.provideMerge(GitVcsDriver.layer),
-                  Layer.provide(
-                    VcsDriverRegistry.layer.pipe(Layer.provide(VcsProjectConfig.layer)),
-                  ),
-                ),
-              ),
-              Layer.provide(VcsProcess.layer),
-            ),
-          ),
         ),
       ),
     );

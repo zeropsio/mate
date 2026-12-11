@@ -3,7 +3,7 @@
  * into the quiet row at the conversation's end that says it (`NoticeLine`) — where the composer's
  * strips once stacked (the owner's pick, S6 on the "Composer Strips" board, 2026-10-12).
  */
-import { CircleAlertIcon, GitBranchIcon, Minimize2Icon, RefreshCwIcon } from "lucide-react";
+import { CircleAlertIcon, Minimize2Icon, RefreshCwIcon } from "lucide-react";
 
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import type { MateSetupFailure, MateSetupHandOver } from "../../zerops/mateStandUp";
@@ -33,34 +33,6 @@ export function resumeCompactionNotice(input: {
     action: { label: "Compact", onAction: input.onCompact, unavailable: input.unavailable },
     dismissLabel: "Keep full history",
     onDismiss: input.onKeepFullHistory,
-  };
-}
-
-/** The checkout is on another branch than the conversation last ran on. */
-export function branchChangedNotice(input: {
-  readonly key: string;
-  readonly mismatch: { readonly threadBranch: string; readonly currentBranch: string };
-  readonly restoring: boolean;
-  readonly onRestore: () => void;
-  readonly onDismiss: () => void;
-}): ConversationNotice {
-  const { threadBranch, currentBranch } = input.mismatch;
-  return {
-    id: `branch-changed:${input.key}`,
-    icon: <GitBranchIcon />,
-    words: (
-      <>
-        Branch changed — was <strong>{threadBranch}</strong>; sending continues on{" "}
-        <strong>{currentBranch}</strong>
-      </>
-    ),
-    action: input.restoring
-      ? { label: "Restoring...", onAction: () => {}, unavailable: "Restoring the branch" }
-      : { label: "Restore branch", onAction: input.onRestore },
-    dismissLabel: "Dismiss branch change notice",
-    onDismiss: input.onDismiss,
-    // It shows on the person's keystroke in a draft (`useBranchAdvice`).
-    byPerson: true,
   };
 }
 

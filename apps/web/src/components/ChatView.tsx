@@ -3,7 +3,6 @@ import {
   useMateReach,
   useMateReadOnly,
 } from "../zerops/useMateReadOnly";
-import { useBranchAdvice } from "./useBranchAdvice";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import { isUsageLimitError } from "@t3tools/client-runtime/data";
 import { zeropsCommands } from "../state/zeropsCommands";
@@ -42,7 +41,6 @@ import { useDraftAddresses } from "../zerops/useDraftAddresses";
 import { feedbackNotice } from "./chat/FeedbackNotice";
 import { ComposerPlaceLine, composerPlaceNotice } from "./chat/ComposerPlace";
 import {
-  branchChangedNotice,
   crewNextConversationNotice,
   noticesHome,
   personNoticeArrived,
@@ -58,7 +56,6 @@ import {
   type MessageId,
   type ModelSelection,
   type ProjectScript,
-  type ProjectId,
   type ProviderApprovalDecision,
   ProviderInstanceId,
   type ServerProvider,
@@ -261,7 +258,6 @@ import {
   deriveAgentPanelModel,
   foldSubagentActivities,
 } from "@t3tools/client-runtime/state/subagentRuntime";
-import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
 import { undoLatestThreadAction } from "../hooks/showUndoToast";
@@ -275,7 +271,6 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { projectScriptIdFromCommand } from "~/projectScripts";
-import { newDraftId, newThreadId } from "~/lib/utils";
 import { getProviderModelCapabilities } from "../providerModels";
 import {
   applyProviderInstanceSettings,
@@ -297,12 +292,11 @@ import {
   preventRepeatedTerminalCloseShortcut,
   preventTerminalCloseShortcut,
 } from "../lib/terminalCloseShortcut";
-import { resolveNewDraftStartFromOrigin } from "../lib/chatThreadActions";
 import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
 } from "../logicalProject";
-import { buildDraftThreadRouteParams, buildThreadRouteParams } from "../threadRoutes";
+import { buildThreadRouteParams } from "../threadRoutes";
 import {
   composerDraftHasUserContent,
   type ComposerImageAttachment,
@@ -361,7 +355,6 @@ import { mateRow, mateSigners, readerReach } from "@t3tools/client-runtime/data/
 import { useMateStandUp } from "~/zerops/useMateStandUp";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
 import { ExpandedImageDialog } from "./chat/ExpandedImageDialog";
-import { PullRequestThreadDialog } from "./PullRequestThreadDialog";
 import { type TimelinePersonInput } from "./chat/useTimelinePersonInput";
 import { ConversationTranscript } from "./chat/ConversationTranscript";
 import { OpenMateProvider } from "./zerops/MateMessageRow";
@@ -384,12 +377,7 @@ import { useOptimisticMessages } from "./chat/useOptimisticMessages";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 import { RightPanelPage, RightPanelPageEdgeScope } from "./RightPanelPage";
-import {
-  resolveEffectiveEnvMode,
-  resolveLocalCheckoutBranchMismatch,
-  shouldShowComposerContextStrip,
-  shouldShowEnvironmentIndicator,
-} from "./BranchToolbar.logic";
+import { resolveEffectiveEnvMode } from "./threadEnvMode.logic";
 import {
   dismissThreadError,
   threadErrorDismissalKey,
@@ -414,7 +402,6 @@ import {
   runMobileComposerTransition,
 } from "./chat/draftHeroTransition";
 import { useDraftHeroLayoutTransition } from "./useDraftHeroLayoutTransition";
-import { BranchRestoreConfirmDialog } from "./chat/BranchRestoreConfirmDialog";
 import { ScrollToEndButton } from "./chat/ScrollToEndButton";
 import { JumpToLatestContext } from "./chat/jumpToLatest";
 import { WorkspaceFileDropOverlay } from "./chat/WorkspaceFileDropOverlay";
@@ -433,7 +420,6 @@ import {
   shouldReleaseTimelineAnchorForToolActivity,
   LAST_INVOKED_SCRIPT_BY_PROJECT_KEY,
   LastInvokedScriptByProjectSchema,
-  PullRequestDialogState,
   deriveThreadDriver,
   reconcileMountedTerminalThreadIds,
   recallCheckoutIsRepo,
@@ -571,7 +557,6 @@ interface ConversationOverlays {
   threadKey: string;
   draftId: DraftId | null;
   expandedImage: ExpandedImagePreview | null;
-  pullRequestDialog: PullRequestDialogState | null;
   workspaceFileDragActive: boolean;
 }
 
@@ -583,14 +568,8 @@ function closedConversationOverlays(
     threadKey,
     draftId,
     expandedImage: null,
-    pullRequestDialog: null,
     workspaceFileDragActive: false,
   };
-}
-
-interface ServerThreadWorkspaceChoice {
-  envMode?: DraftThreadEnvMode;
-  branch?: string | null;
 }
 
 function chatActionErrorMessage(error: unknown): string {
@@ -682,7 +661,6 @@ function ConversationView(props: ChatViewProps) {
   const updateThreadMetadata = useAtomCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
-  const switchGitRef = useAtomCommand(vcsEnvironment.switchRef, { reportFailure: false });
   const setThreadRuntimeMode = useAtomCommand(threadEnvironment.setRuntimeMode, {
     reportFailure: false,
   });
@@ -830,10 +808,6 @@ function ConversationView(props: ChatViewProps) {
   const setComposerDraftModelSelection = useComposerDraftStore((store) => store.setModelSelection);
   const setComposerDraftRuntimeMode = useComposerDraftStore((store) => store.setRuntimeMode);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
-  const getDraftSessionByLogicalProjectKey = useComposerDraftStore(
-    (store) => store.getDraftSessionByLogicalProjectKey,
-  );
-  const getDraftSession = useComposerDraftStore((store) => store.getDraftSession);
   const setLogicalProjectDraftThreadId = useComposerDraftStore(
     (store) => store.setLogicalProjectDraftThreadId,
   );
@@ -842,7 +816,6 @@ function ConversationView(props: ChatViewProps) {
   const composerTerminalContextsRef = useRef<TerminalContextDraft[]>([]);
   const localComposerRef = useRef<ChatComposerHandle | null>(null);
   const composerRef = useComposerHandleContext() ?? localComposerRef;
-  const branchToolbarRef = useRef<BranchToolbarHandle>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [conversationOverlays, setConversationOverlays] = useState(() =>
     closedConversationOverlays(routeThreadKey, draftId),
@@ -853,11 +826,8 @@ function ConversationView(props: ChatViewProps) {
   ) {
     setConversationOverlays(closedConversationOverlays(routeThreadKey, draftId));
   }
-  const {
-    expandedImage,
-    pullRequestDialog: pullRequestDialogState,
-    workspaceFileDragActive: isWorkspaceFileDragActive,
-  } = conversationOverlays;
+  const { expandedImage, workspaceFileDragActive: isWorkspaceFileDragActive } =
+    conversationOverlays;
   const updateConversationOverlays = useCallback(
     (update: (current: ConversationOverlays) => ConversationOverlays) => {
       setConversationOverlays((current) =>
@@ -929,27 +899,6 @@ function ConversationView(props: ChatViewProps) {
   const [attachmentPreviewHandoffByMessageId, setAttachmentPreviewHandoffByMessageId] = useState<
     Record<string, string[]>
   >({});
-  const [pendingServerThreadWorkspace, setPendingServerThreadWorkspace] = useState<
-    (ServerThreadWorkspaceChoice & { threadKey: string }) | null
-  >(null);
-  const chooseServerThreadWorkspace = useCallback(
-    (choice: ServerThreadWorkspaceChoice) => {
-      if (!isShowingThisConversation()) return;
-      setPendingServerThreadWorkspace((current) => ({
-        ...(current?.threadKey === routeThreadKey ? current : { threadKey: routeThreadKey }),
-        ...choice,
-      }));
-    },
-    [isShowingThisConversation, routeThreadKey],
-  );
-  const onServerThreadBranchChange = useCallback(
-    (branch: string | null) => chooseServerThreadWorkspace({ branch }),
-    [chooseServerThreadWorkspace],
-  );
-  const [
-    pendingServerThreadStartFromOriginByThreadKey,
-    setPendingServerThreadStartFromOriginByThreadKey,
-  ] = useState<Record<string, boolean>>({});
   const [lastInvokedScriptByProjectId, setLastInvokedScriptByProjectId] =
     lastInvokedScriptPreference.useValue();
   const legendListRef = useRef<LegendListRef | null>(null);
@@ -1137,7 +1086,6 @@ function ConversationView(props: ChatViewProps) {
   const visibleThreadError = threadErrorInTimeline ? null : threadError;
   const runtimeMode = composerRuntimeMode ?? activeThread?.runtimeMode ?? DEFAULT_RUNTIME_MODE;
   const isLocalDraftThread = !isServerThread && localDraftThread !== undefined;
-  const canCheckoutPullRequestIntoThread = isLocalDraftThread;
   const activeThreadId = activeThread?.id ?? null;
   const activeThreadEnvironmentId = activeThread?.environmentId ?? null;
   const runningTerminalIds = useThreadRunningTerminalIds({
@@ -1362,10 +1310,7 @@ function ConversationView(props: ChatViewProps) {
     useRightPanelStore.getState().reconcileFileSurfaces(activeThreadRef, activeProject !== null);
   }, [activeEnvironmentBootstrapComplete, activeProject, activeThreadRef]);
 
-  // Compute the list of environments this logical project spans, used to
-  // drive the environment picker in BranchToolbar.
   const allProjects = useProjects();
-  const primaryEnvironmentId = primaryEnvironment?.environmentId ?? null;
   const activeEnvironment =
     activeThread == null ? null : (environmentById.get(activeThread.environmentId) ?? null);
   const activeEnvironmentConnectionPhase = activeEnvironment?.connection.phase ?? "available";
@@ -1403,149 +1348,6 @@ function ConversationView(props: ChatViewProps) {
     },
     [retryEnvironment],
   );
-  const logicalProjectEnvironments = useMemo(() => {
-    if (!activeProject) return [];
-    const logicalKey = deriveLogicalProjectKeyFromSettings(activeProject, projectGroupingSettings);
-    const memberProjects = allProjects.filter(
-      (p) => deriveLogicalProjectKeyFromSettings(p, projectGroupingSettings) === logicalKey,
-    );
-    const seen = new Set<string>();
-    const envs: Array<{
-      environmentId: EnvironmentId;
-      projectId: ProjectId;
-      label: string;
-      isPrimary: boolean;
-    }> = [];
-    for (const p of memberProjects) {
-      if (seen.has(p.environmentId)) continue;
-      seen.add(p.environmentId);
-      const isPrimary = p.environmentId === primaryEnvironmentId;
-      const label = environmentById.get(p.environmentId)?.label ?? p.environmentId;
-      envs.push({
-        environmentId: p.environmentId,
-        projectId: p.id,
-        label,
-        isPrimary,
-      });
-    }
-    // Sort: primary first, then alphabetical
-    envs.sort((a, b) => {
-      if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
-      return a.label.localeCompare(b.label);
-    });
-    return envs;
-  }, [activeProject, allProjects, projectGroupingSettings, primaryEnvironmentId, environmentById]);
-  const hasMultipleEnvironments = logicalProjectEnvironments.length > 1;
-  const activeEnvironmentOption =
-    logicalProjectEnvironments.find(
-      (environment) => environment.environmentId === activeThread?.environmentId,
-    ) ?? null;
-  const showComposerEnvironmentIndicator = shouldShowEnvironmentIndicator({
-    activeEnvironment: activeEnvironmentOption,
-    canPickEnvironment: hasMultipleEnvironments,
-  });
-
-  const openPullRequestDialog = useCallback(
-    (reference?: string) => {
-      if (!canCheckoutPullRequestIntoThread) {
-        return;
-      }
-      const dialog = { initialReference: reference ?? null, key: Date.now() };
-      updateConversationOverlays((current) => ({ ...current, pullRequestDialog: dialog }));
-    },
-    [canCheckoutPullRequestIntoThread, updateConversationOverlays],
-  );
-
-  const closePullRequestDialog = useCallback(() => {
-    updateConversationOverlays((current) => ({ ...current, pullRequestDialog: null }));
-  }, [updateConversationOverlays]);
-
-  const openOrReuseProjectDraftThread = useCallback(
-    async (input: { branch: string; worktreePath: string | null; envMode: DraftThreadEnvMode }) => {
-      if (!activeProject) {
-        throw new Error("No active project is available for this pull request.");
-      }
-      const activeProjectRef = scopeProjectRef(activeProject.environmentId, activeProject.id);
-      const logicalProjectKey = deriveLogicalProjectKeyFromSettings(
-        activeProject,
-        projectGroupingSettings,
-      );
-      const storedDraftSession = getDraftSessionByLogicalProjectKey(logicalProjectKey);
-      if (storedDraftSession) {
-        setDraftThreadContext(storedDraftSession.draftId, input);
-        setLogicalProjectDraftThreadId(
-          logicalProjectKey,
-          activeProjectRef,
-          storedDraftSession.draftId,
-          {
-            threadId: storedDraftSession.threadId,
-            ...input,
-          },
-        );
-        if (routeKind !== "draft" || draftId !== storedDraftSession.draftId) {
-          await navigate({
-            to: "/draft/$draftId",
-            params: buildDraftThreadRouteParams(storedDraftSession.draftId),
-          });
-        }
-        return storedDraftSession.threadId;
-      }
-
-      const activeDraftSession = routeKind === "draft" && draftId ? getDraftSession(draftId) : null;
-      if (
-        !isServerThread &&
-        activeDraftSession?.logicalProjectKey === logicalProjectKey &&
-        draftId
-      ) {
-        setDraftThreadContext(draftId, input);
-        setLogicalProjectDraftThreadId(logicalProjectKey, activeProjectRef, draftId, {
-          threadId: activeDraftSession.threadId,
-          createdAt: activeDraftSession.createdAt,
-          runtimeMode: activeDraftSession.runtimeMode,
-          ...input,
-        });
-        return activeDraftSession.threadId;
-      }
-
-      const nextDraftId = newDraftId();
-      const nextThreadId = newThreadId();
-      setLogicalProjectDraftThreadId(logicalProjectKey, activeProjectRef, nextDraftId, {
-        threadId: nextThreadId,
-        createdAt: new Date().toISOString(),
-        runtimeMode: DEFAULT_RUNTIME_MODE,
-        ...input,
-      });
-      await navigate({
-        to: "/draft/$draftId",
-        params: buildDraftThreadRouteParams(nextDraftId),
-      });
-      return nextThreadId;
-    },
-    [
-      activeProject,
-      draftId,
-      getDraftSession,
-      getDraftSessionByLogicalProjectKey,
-      isServerThread,
-      navigate,
-      projectGroupingSettings,
-      routeKind,
-      setDraftThreadContext,
-      setLogicalProjectDraftThreadId,
-    ],
-  );
-
-  const handlePreparedPullRequestThread = useCallback(
-    async (input: { branch: string; worktreePath: string | null }) => {
-      await openOrReuseProjectDraftThread({
-        branch: input.branch,
-        worktreePath: input.worktreePath,
-        envMode: input.worktreePath ? "worktree" : "local",
-      });
-    },
-    [openOrReuseProjectDraftThread],
-  );
-
   // Once a thread selects an environment, never substitute the primary
   // environment's config while the selected environment is still loading.
   const serverConfig = activeThread
@@ -2408,7 +2210,6 @@ function ConversationView(props: ChatViewProps) {
     admission.explainsRefusal || engineCardsShowError(engineCards, visibleThreadError)
       ? null
       : visibleThreadError;
-  const activeProjectCwd = activeProject?.workspaceRoot ?? null;
   const activeThreadWorktreePath = activeThread?.worktreePath ?? null;
   const activeTerminalLaunchContext =
     terminalUiLaunchContext?.threadId === activeThreadId ? terminalUiLaunchContext : null;
@@ -2423,11 +2224,6 @@ function ConversationView(props: ChatViewProps) {
     }
   }, [environmentId, gitCwd, liveIsGitRepo]);
   const isGitRepo = liveIsGitRepo ?? recallCheckoutIsRepo(environmentId, gitCwd) ?? true;
-  const showComposerContextStrip = shouldShowComposerContextStrip({
-    hasActiveProject: activeProject !== null,
-    isGitRepo,
-    showEnvironmentIndicator: showComposerEnvironmentIndicator,
-  });
   const terminalShortcutLabelOptions = useMemo(
     () => ({
       context: {
@@ -2472,23 +2268,6 @@ function ConversationView(props: ChatViewProps) {
     activeThread &&
     (activeThread.messages.length > 0 ||
       (activeThread.session !== null && activeThread.session.status !== "stopped")),
-  );
-
-  // Handle environment change for draft threads.  When the user picks a
-  // different environment we update the draft context to point at the physical
-  // project in that environment while keeping the same logical project.
-  const onEnvironmentChange = useCallback(
-    (nextEnvironmentId: EnvironmentId) => {
-      if (envLocked || !draftId) return;
-      const target = logicalProjectEnvironments.find(
-        (env) => env.environmentId === nextEnvironmentId,
-      );
-      if (!target) return;
-      setDraftThreadContext(draftId, {
-        projectRef: scopeProjectRef(target.environmentId, target.projectId),
-      });
-    },
-    [draftId, envLocked, logicalProjectEnvironments, setDraftThreadContext],
   );
 
   const activeTerminalGroup =
@@ -3150,16 +2929,6 @@ function ConversationView(props: ChatViewProps) {
     here: isDraftHeroState && !zeropsArrivalHoldsComposer && personaMate !== null,
   });
   const activeProjectDisplayName = zeropsChrome.projectName ?? activeProject?.title;
-  const chromeLogicalProjectEnvironments = useMemo(
-    () =>
-      logicalProjectEnvironments.map((environment) =>
-        zeropsChrome.projectName !== null &&
-        environment.environmentId === activeThread?.environmentId
-          ? { ...environment, label: zeropsChrome.projectName }
-          : environment,
-      ),
-    [activeThread?.environmentId, logicalProjectEnvironments, zeropsChrome.projectName],
-  );
   const composerPlaceholders = resolveComposerPlaceholders({
     whoLivesHere: whoLivesHereKind,
     zeropsAvailable: zeropsChrome.projectAvailability === "available",
@@ -3960,40 +3729,19 @@ function ConversationView(props: ChatViewProps) {
     activeThread.worktreePath === null &&
     !envLocked,
   );
-  const workspaceChoice =
-    canOverrideServerThreadEnvMode && pendingServerThreadWorkspace?.threadKey === routeThreadKey
-      ? pendingServerThreadWorkspace
-      : null;
-  if (pendingServerThreadWorkspace !== workspaceChoice) {
-    setPendingServerThreadWorkspace(null);
-  }
   const envMode: DraftThreadEnvMode = canOverrideServerThreadEnvMode
-    ? (workspaceChoice?.envMode ?? draftThread?.envMode ?? derivedEnvMode)
+    ? (draftThread?.envMode ?? derivedEnvMode)
     : derivedEnvMode;
-  const activeThreadBranch =
-    workspaceChoice?.branch !== undefined ? workspaceChoice.branch : (activeThread?.branch ?? null);
+  const activeThreadBranch = activeThread?.branch ?? null;
   const startFromOrigin = isLocalDraftThread
     ? (draftThread?.startFromOrigin ?? false)
     : canOverrideServerThreadEnvMode
-      ? (pendingServerThreadStartFromOriginByThreadKey[routeThreadKey] ??
-        primaryServerSettings.newWorktreesStartFromOrigin)
+      ? primaryServerSettings.newWorktreesStartFromOrigin
       : false;
   const sendEnvMode = resolveSendEnvMode({
     requestedEnvMode: envMode,
     isGitRepo,
   });
-  const localCheckoutBranchMismatch = useMemo(
-    () =>
-      isServerThread
-        ? resolveLocalCheckoutBranchMismatch({
-            effectiveEnvMode: envMode,
-            activeWorktreePath,
-            activeThreadBranch,
-            currentGitBranch: gitStatusQuery.data?.refName ?? null,
-          })
-        : null,
-    [activeThreadBranch, activeWorktreePath, envMode, gitStatusQuery.data?.refName, isServerThread],
-  );
   const activeComposerTasksProgress =
     activeLatestTurn !== null && !latestTurnSettled
       ? (activeThreadShell?.planProgress ?? null)
@@ -4003,88 +3751,6 @@ function ConversationView(props: ChatViewProps) {
       ? activePlan.steps
       : null;
   const nowMinute = useNowMinute();
-  const [isRestoringThreadBranch, setIsRestoringThreadBranch] = useState(false);
-  const [branchRestoreConfirmOpen, setBranchRestoreConfirmOpen] = useState(false);
-  // Whether the composer holds anything is read only where it is asked: read plain, a draft's
-  // first key rendered this whole view to tell two readers that almost never look.
-  const branchAdviceComposerHasContent = useComposerDraftStore(
-    (store) =>
-      localCheckoutBranchMismatch !== null &&
-      composerDraftHasUserContent(store.getComposerDraft(composerDraftTarget)),
-  );
-  const branchAdvice = useBranchAdvice({
-    threadKey: activeThread ? routeThreadKey : null,
-    mismatch: localCheckoutBranchMismatch,
-    composerHasContent: branchAdviceComposerHasContent,
-  });
-  const activeBranchMismatchKey = branchAdvice.key;
-  const showBranchMismatchBanner = branchAdvice.visible;
-  const handleSwitchCheckoutToThread = useCallback(async () => {
-    if (
-      !activeProjectCwd ||
-      !activeThread ||
-      !localCheckoutBranchMismatch ||
-      isRestoringThreadBranch
-    ) {
-      return;
-    }
-    setIsRestoringThreadBranch(true);
-    const checkoutResult = await switchGitRef({
-      environmentId,
-      input: {
-        cwd: activeProjectCwd,
-        refName: localCheckoutBranchMismatch.threadBranch,
-      },
-    });
-    if (checkoutResult._tag === "Failure") {
-      setIsRestoringThreadBranch(false);
-      if (!isAtomCommandInterrupted(checkoutResult)) {
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: "Failed to switch checkout",
-            description: chatActionErrorMessage(squashAtomCommandFailure(checkoutResult)),
-          }),
-        );
-      }
-      return;
-    }
-
-    const nextBranch = checkoutResult.value.refName ?? localCheckoutBranchMismatch.threadBranch;
-    if (nextBranch !== activeThread.branch) {
-      const updateResult = await updateThreadMetadata({
-        environmentId,
-        input: { threadId: activeThread.id, branch: nextBranch, worktreePath: null },
-      });
-      if (updateResult._tag === "Failure") {
-        setIsRestoringThreadBranch(false);
-        if (!isAtomCommandInterrupted(updateResult)) {
-          toastManager.add(
-            stackedThreadToast({
-              type: "error",
-              title: "Checkout switched, but the thread could not be updated",
-              description: chatActionErrorMessage(squashAtomCommandFailure(updateResult)),
-            }),
-          );
-        }
-        gitStatusQuery.refresh();
-        return;
-      }
-    }
-    gitStatusQuery.refresh();
-    setIsRestoringThreadBranch(false);
-    scheduleComposerFocus();
-  }, [
-    activeProjectCwd,
-    activeThread,
-    environmentId,
-    gitStatusQuery,
-    isRestoringThreadBranch,
-    localCheckoutBranchMismatch,
-    scheduleComposerFocus,
-    switchGitRef,
-    updateThreadMetadata,
-  ]);
   // Background work (subagent fleets, workflow runs, watch loops) can outlive
   // the turn; once it settles, the composer's Stop stops it, the only Stop.
   // It routes through the stop-everything interrupt: it kills every live
@@ -4235,14 +3901,6 @@ function ConversationView(props: ChatViewProps) {
     resumeCompactionPermanentlyDismissed,
     selectedProvider,
   ]);
-  const handleRestoreThreadBranch = useCallback(() => {
-    if (gitStatusQuery.data?.hasWorkingTreeChanges) {
-      setBranchRestoreConfirmOpen(true);
-      return;
-    }
-    void handleSwitchCheckoutToThread();
-  }, [gitStatusQuery.data?.hasWorkingTreeChanges, handleSwitchCheckoutToThread]);
-
   const pendingStart = activeThreadShell?.pendingAsk === "start";
   const startUnavailable =
     watching || admissionOwner?.isViewer !== true
@@ -4572,29 +4230,6 @@ function ConversationView(props: ChatViewProps) {
   // What happened that the person may still act on: quiet rows at the conversation's end, in the
   // order they come (S6). A colleague's conversation is read, not run, and says none of them.
   const crewNextNotice = useMemo(() => crewNextConversationNotice(crewNotices), [crewNotices]);
-  const branchChangedNoticeItem = useMemo(
-    () =>
-      localCheckoutBranchMismatch === null ||
-      localCheckoutBranchMismatch === undefined ||
-      !showBranchMismatchBanner ||
-      !activeBranchMismatchKey
-        ? null
-        : branchChangedNotice({
-            key: activeBranchMismatchKey,
-            mismatch: localCheckoutBranchMismatch,
-            restoring: isRestoringThreadBranch,
-            onRestore: handleRestoreThreadBranch,
-            onDismiss: branchAdvice.dismiss,
-          }),
-    [
-      activeBranchMismatchKey,
-      branchAdvice.dismiss,
-      handleRestoreThreadBranch,
-      isRestoringThreadBranch,
-      localCheckoutBranchMismatch,
-      showBranchMismatchBanner,
-    ],
-  );
   // A Mate's setup that did not finish, in its main conversation, with its one way on.
   const setupFailure = mateStandUp.setupFailure;
   const setupFailedNoticeItem = useMemo(
@@ -4620,11 +4255,9 @@ function ConversationView(props: ChatViewProps) {
       ...feedbackNotices,
       usageLimitsAnswer,
       resumeCompactionNoticeItem,
-      branchChangedNoticeItem,
     ].filter((notice): notice is ConversationNotice => notice !== null);
     return notices.length === 0 ? EMPTY_CONVERSATION_NOTICES : notices;
   }, [
-    branchChangedNoticeItem,
     colleagueReadOnly,
     watching,
     crewNextNotice,
@@ -4859,20 +4492,6 @@ function ConversationView(props: ChatViewProps) {
         return;
       }
 
-      if (command === "composer.branch") {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!event.repeat) branchToolbarRef.current?.openBranchPicker();
-        return;
-      }
-
-      if (command === "composer.previousWorktree") {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!event.repeat) branchToolbarRef.current?.usePreviousWorktree();
-        return;
-      }
-
       if (command === "thread.steerQueuedMessage") {
         const message = activeThreadKey
           ? useQueuedMessageStore.getState().queuesByThreadKey[activeThreadKey]?.[0]
@@ -4982,7 +4601,6 @@ function ConversationView(props: ChatViewProps) {
       runtimeMode,
       sendEnvMode,
       activeThreadBranch,
-      checkoutBranch: localCheckoutBranchMismatch?.currentBranch,
       startFromOrigin,
       admission,
       readOnlyNotice: colleagueReadOnly?.notice ?? null,
@@ -5442,53 +5060,6 @@ function ConversationView(props: ChatViewProps) {
     setComposerDraftModelSelection,
     setStickyComposerModelSelection,
   });
-  const onEnvModeChange = useCallback(
-    (mode: DraftThreadEnvMode) => {
-      if (canOverrideServerThreadEnvMode) {
-        chooseServerThreadWorkspace({ envMode: mode });
-        scheduleComposerFocus();
-        return;
-      }
-      if (isLocalDraftThread) {
-        setDraftThreadContext(composerDraftTarget, {
-          envMode: mode,
-          startFromOrigin: resolveNewDraftStartFromOrigin({
-            envMode: mode,
-            newWorktreesStartFromOrigin: primaryServerSettings.newWorktreesStartFromOrigin,
-          }),
-          ...(mode === "worktree" && draftThread?.worktreePath ? { worktreePath: null } : {}),
-        });
-      }
-      scheduleComposerFocus();
-    },
-    [
-      canOverrideServerThreadEnvMode,
-      composerDraftTarget,
-      draftThread?.worktreePath,
-      isLocalDraftThread,
-      primaryServerSettings.newWorktreesStartFromOrigin,
-      chooseServerThreadWorkspace,
-      scheduleComposerFocus,
-      setDraftThreadContext,
-    ],
-  );
-
-  const onStartFromOriginChange = (nextStartFromOrigin: boolean) => {
-    if (canOverrideServerThreadEnvMode) {
-      setPendingServerThreadStartFromOriginByThreadKey((current) =>
-        current[routeThreadKey] === nextStartFromOrigin
-          ? current
-          : { ...current, [routeThreadKey]: nextStartFromOrigin },
-      );
-      return;
-    }
-    if (isLocalDraftThread) {
-      setDraftThreadContext(composerDraftTarget, {
-        startFromOrigin: nextStartFromOrigin,
-      });
-    }
-  };
-
   const onExpandTimelineImage = useCallback(
     (preview: ExpandedImagePreview) => {
       updateConversationOverlays((current) => ({ ...current, expandedImage: preview }));
@@ -5553,7 +5124,6 @@ function ConversationView(props: ChatViewProps) {
     send: onSend,
     advanceActivePendingUserInput: onAdvanceActivePendingUserInput,
     dismissUserInput: onDismissUserInput,
-    startFromOriginChange: onStartFromOriginChange,
   });
 
   // Empty state: no active thread
@@ -6337,9 +5907,6 @@ function ConversationView(props: ChatViewProps) {
                         "chat-composer-glass-shell relative mx-auto w-full max-w-3xl transition-opacity duration-200 ease-out-strong data-room-held:invisible",
                         zeropsArrivalHoldsComposer && "opacity-0",
                         externalComposerDrawerAttached && "chat-composer-glass-shell-attached",
-                        showComposerContextStrip &&
-                          zeropsFooter !== "read-only" &&
-                          "chat-composer-glass-shell-with-context",
                       )}
                     >
                       <div className="chat-composer-glass-host relative z-10 w-full">
@@ -6513,46 +6080,6 @@ function ConversationView(props: ChatViewProps) {
                           )}
                         </div>
                       </div>
-                      <div className="min-h-0">
-                        <div
-                          data-terminal-open={terminalUiState.terminalOpen ? "true" : undefined}
-                          className="relative z-0"
-                        >
-                          {/* Drawn in the held room too, unseen with it, so the composer's
-                            arrival keeps the page where it stands. */}
-                          {showComposerContextStrip && zeropsFooter !== "read-only" && (
-                            <div className="pointer-events-auto">
-                              <BranchToolbar
-                                ref={branchToolbarRef}
-                                environmentId={activeThread.environmentId}
-                                threadId={activeThread.id}
-                                showGitControls={isGitRepo}
-                                {...(routeKind === "draft" && draftId ? { draftId } : {})}
-                                onEnvModeChange={onEnvModeChange}
-                                startFromOrigin={startFromOrigin}
-                                onStartFromOriginChange={handed.startFromOriginChange}
-                                {...(canOverrideServerThreadEnvMode || isPreparingWorktree
-                                  ? { effectiveEnvModeOverride: envMode }
-                                  : {})}
-                                {...(canOverrideServerThreadEnvMode
-                                  ? {
-                                      activeThreadBranchOverride: activeThreadBranch,
-                                      onActiveThreadBranchOverrideChange:
-                                        onServerThreadBranchChange,
-                                    }
-                                  : {})}
-                                envLocked={envLocked}
-                                onComposerFocusRequest={scheduleComposerFocus}
-                                {...(canCheckoutPullRequestIntoThread
-                                  ? { onCheckoutPullRequestRequest: openPullRequestDialog }
-                                  : {})}
-                                {...(hasMultipleEnvironments ? { onEnvironmentChange } : {})}
-                                availableEnvironments={chromeLogicalProjectEnvironments}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      </div>
                     </div>
                     <div
                       aria-hidden
@@ -6562,33 +6089,6 @@ function ConversationView(props: ChatViewProps) {
                 </div>
               </div>
             </ConversationOpeningWaits>
-
-            <BranchRestoreConfirmDialog
-              open={!watching && branchRestoreConfirmOpen}
-              onOpenChange={setBranchRestoreConfirmOpen}
-              threadBranch={localCheckoutBranchMismatch?.threadBranch ?? ""}
-              onConfirm={() => {
-                setBranchRestoreConfirmOpen(false);
-                void handleSwitchCheckoutToThread();
-              }}
-            />
-
-            {!watching && canCheckoutPullRequestIntoThread && pullRequestDialogState ? (
-              <PullRequestThreadDialog
-                key={pullRequestDialogState.key}
-                open
-                environmentId={activeThread.environmentId}
-                threadId={activeThread.id}
-                cwd={activeProject?.workspaceRoot ?? null}
-                initialReference={pullRequestDialogState.initialReference}
-                onOpenChange={(open) => {
-                  if (!open) {
-                    closePullRequestDialog();
-                  }
-                }}
-                onPrepared={handlePreparedPullRequestThread}
-              />
-            ) : null}
           </div>
           {/* end chat column */}
         </div>

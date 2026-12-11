@@ -123,7 +123,6 @@ import { Switch } from "../ui/switch";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { WORKTREE_SUBMODULES_LABELS } from "../BranchToolbar.logic";
 import {
   backgroundActivityOverrideSettings,
   backgroundActivitySharedPolicySettings,
@@ -150,6 +149,11 @@ import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
 
 const WORKTREE_SUBMODULES_OPTIONS = ["recursive", "top-level", "none"] as const;
+const WORKTREE_SUBMODULES_LABELS: Record<WorktreeSubmodules, string> = {
+  recursive: "Recursive",
+  "top-level": "Top level only",
+  none: "Skip",
+};
 // The select's value for an unset setting, which leaves the choice to t3.json.
 const WORKTREE_SUBMODULES_FROM_PROJECT_FILE = "project-file";
 function isWorktreeSubmodules(value: string | null): value is WorktreeSubmodules {

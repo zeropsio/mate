@@ -18,11 +18,6 @@ export const WORKSPACE_MUTATIONS = {
   "mate-mcp-update": WS_METHODS.mcpServersUpdate,
   "mate-vcs-pull": WS_METHODS.vcsPull,
   "mate-vcs-refresh-status": WS_METHODS.vcsRefreshStatus,
-  "mate-vcs-create-worktree": WS_METHODS.vcsCreateWorktree,
-  "mate-vcs-remove-worktree": WS_METHODS.vcsRemoveWorktree,
-  "mate-vcs-create-ref": WS_METHODS.vcsCreateRef,
-  "mate-vcs-switch-ref": WS_METHODS.vcsSwitchRef,
-  "mate-prepare-pull-request-thread": WS_METHODS.gitPreparePullRequestThread,
 } as const;
 export type WorkspaceMutation = keyof typeof WORKSPACE_MUTATIONS;
 /**

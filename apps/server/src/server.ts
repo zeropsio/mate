@@ -1,6 +1,6 @@
 import { providerUpdateSafetyLayer } from "./spi/ProviderUpdateSafety.ts";
 import { rpcUpdateAdmissionLayer } from "./RpcUpdateAdmission.ts";
-import { EnvironmentHttpApi, type RepositoryIdentity } from "@t3tools/contracts";
+import { EnvironmentHttpApi } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -52,20 +52,13 @@ import { ProviderServiceLive } from "./provider/Layers/ProviderService.ts";
 import { ProviderUsageLimitsIngestionLive } from "./provider/Layers/ProviderUsageLimitsIngestion.ts";
 import * as OpenCodeRuntime from "./provider/opencodeRuntime.ts";
 import * as ZeropsWorkspaceObserver from "./zerops/ZeropsWorkspaceObserver.ts";
-import * as AzureDevOpsCli from "./sourceControl/AzureDevOpsCli.ts";
-import * as BitbucketApi from "./sourceControl/BitbucketApi.ts";
-import * as GitHubCli from "./sourceControl/GitHubCli.ts";
-import * as GitLabCli from "./sourceControl/GitLabCli.ts";
-import * as ProcessRunner from "./processRunner.ts";
-import * as ForgejoCli from "./sourceControl/ForgejoCli.ts";
-import * as TextGeneration from "./textGeneration/TextGeneration.ts";
 import { makeProviderInstanceRegistryHydration } from "./provider/Layers/ProviderInstanceRegistryHydration.ts";
 import { BUILT_IN_DRIVERS, type BuiltInDriversEnv } from "./provider/builtInDrivers.ts";
 import type { AnyProviderDriver } from "./provider/ProviderDriver.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import * as TerminalsEndWithSession from "./terminal/terminalsEndWithSession.ts";
 import * as CheckpointRefsSweep from "./vcs/checkpointRefsSweep.ts";
-import * as GitManager from "./git/GitManager.ts";
+import * as GitCheckout from "./git/GitCheckout.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
@@ -83,10 +76,7 @@ import * as VcsDriverRegistry from "./vcs/VcsDriverRegistry.ts";
 import * as VcsProjectConfig from "./vcs/VcsProjectConfig.ts";
 import * as VcsProcess from "./vcs/VcsProcess.ts";
 import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
-import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as ReviewService from "./review/ReviewService.ts";
-import * as SourceControlProviderRegistry from "./sourceControl/SourceControlProviderRegistry.ts";
-import * as ProjectSetupScriptRunner from "./project/ProjectSetupScriptRunner.ts";
 import {
   ObservabilityLive,
   SIGNED_URL_PATH_PREFIXES,
@@ -296,73 +286,9 @@ const VcsDriverRegistryLayerLive = VcsDriverRegistry.layer.pipe(
   Layer.provide(VcsProjectConfig.layer),
 );
 
-const SourceControlProviderRegistryLayerLive = SourceControlProviderRegistry.layer.pipe(
-  Layer.provide(
-    Layer.mergeAll(
-      AzureDevOpsCli.layer,
-      BitbucketApi.layer,
-      GitHubCli.layer,
-      GitLabCli.layer,
-      ForgejoCli.layer,
-    ),
-  ),
+const GitCheckoutLayerLive = GitCheckout.layer.pipe(
   Layer.provideMerge(GitVcsDriver.layer),
   Layer.provideMerge(VcsDriverRegistryLayerLive),
-);
-
-const RepositoryIdentityResolverLayerLive = Layer.effect(
-  RepositoryIdentityResolver.RepositoryIdentityResolver,
-  Effect.gen(function* () {
-    const registry = yield* SourceControlProviderRegistry.SourceControlProviderRegistry;
-    return yield* RepositoryIdentityResolver.make({
-      refine: Effect.fn(function* (identity: RepositoryIdentity) {
-        const remote = ForgejoCli.parseForgejoRemote(identity.locator.remoteUrl);
-        if (
-          !remote ||
-          !identity.rootPath ||
-          (identity.provider !== undefined &&
-            identity.provider !== "unknown" &&
-            identity.provider !== "forgejo")
-        )
-          return identity;
-        const handle = yield* registry.resolveHandle({
-          cwd: identity.rootPath,
-          context: {
-            provider: { kind: "unknown", name: "Unknown", baseUrl: "" },
-            remoteName: identity.locator.remoteName,
-            remoteUrl: identity.locator.remoteUrl,
-          },
-        });
-        if (handle.context?.provider.kind !== "forgejo") return identity;
-        const baseUrl = handle.context.provider.baseUrl.replace(/\/+$/, "");
-        const basePath = new URL(baseUrl).pathname.replace(/^\/+|\/+$/g, "");
-        const path =
-          !remote.ssh && basePath && remote.path.startsWith(`${basePath}/`)
-            ? remote.path.slice(basePath.length + 1)
-            : remote.path;
-        return { ...identity, provider: "forgejo", webUrl: `${baseUrl}/${path}` };
-      }),
-    });
-  }),
-).pipe(Layer.provide(SourceControlProviderRegistryLayerLive), Layer.provide(ProcessRunner.layer));
-
-const GitManagerLayerLive = GitManager.layer.pipe(
-  Layer.provideMerge(ProjectSetupScriptRunner.layer.pipe(Layer.provide(ServerSettingsLayerLive))),
-  Layer.provideMerge(GitVcsDriver.layer),
-  Layer.provideMerge(SourceControlProviderRegistryLayerLive),
-  Layer.provideMerge(
-    TextGeneration.layer.pipe(Layer.provide(SourceControlProviderRegistryLayerLive)),
-  ),
-);
-
-const GitLayerLive = Layer.empty.pipe(
-  Layer.provideMerge(GitManagerLayerLive),
-  Layer.provideMerge(GitVcsDriver.layer),
-);
-
-const GitWorkflowLayerLive = GitWorkflowService.layer.pipe(
-  Layer.provideMerge(VcsDriverRegistryLayerLive),
-  Layer.provideMerge(GitLayerLive),
 );
 
 const ReviewLayerLive = ReviewService.layer.pipe(
@@ -373,9 +299,9 @@ const ReviewLayerLive = ReviewService.layer.pipe(
 const VcsLayerLive = Layer.empty.pipe(
   Layer.provideMerge(VcsProjectConfig.layer),
   Layer.provideMerge(VcsDriverRegistryLayerLive),
-  Layer.provideMerge(GitWorkflowLayerLive),
+  Layer.provideMerge(GitCheckoutLayerLive),
   Layer.provideMerge(ReviewLayerLive),
-  Layer.provideMerge(VcsStatusBroadcaster.layer.pipe(Layer.provide(GitWorkflowLayerLive))),
+  Layer.provideMerge(VcsStatusBroadcaster.layer.pipe(Layer.provide(GitCheckoutLayerLive))),
 );
 
 const WorkspaceEntriesLayerLive = WorkspaceEntries.layer.pipe(Layer.provide(WorkspacePaths.layer));
@@ -440,8 +366,7 @@ const makeRuntimeCoreDependencies = (options: ServerLayerOptions) =>
     Layer.provideMerge(ReplayMarkers.layer),
     // Core Services
     Layer.provideMerge(ServerSettingsLayerLive),
-    Layer.provideMerge(SourceControlProviderRegistryLayerLive),
-    Layer.provideMerge(GitLayerLive),
+    Layer.provideMerge(GitVcsDriver.layer),
     Layer.provideMerge(VcsLayerLive),
     Layer.provideMerge(ProviderRuntimeLayerLive),
     Layer.provideMerge(TerminalManager.layer),
@@ -476,7 +401,7 @@ const makeRuntimeCoreDependencies = (options: ServerLayerOptions) =>
     Layer.provideMerge(OpenCodeRuntime.OpenCodeRuntimeLive),
     Layer.provideMerge(WorkspaceLayerLive),
     Layer.provideMerge(ProjectFaviconResolverLayerLive),
-    Layer.provideMerge(RepositoryIdentityResolverLayerLive),
+    Layer.provideMerge(RepositoryIdentityResolver.layer),
     Layer.provideMerge(ServerEnvironment.layer),
     Layer.provideMerge(AuthLayerLive),
     Layer.provideMerge(AssetSigningKey.layer),

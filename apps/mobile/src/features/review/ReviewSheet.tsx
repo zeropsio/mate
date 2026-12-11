@@ -48,14 +48,7 @@ import {
   useAdaptiveWorkspacePaneRole,
   useRegisterWorkspaceInspector,
 } from "../layout/AdaptiveWorkspaceLayout";
-import { useEnvironmentQuery } from "../../state/query";
-import { useSelectedThreadGitActions } from "../../state/use-selected-thread-git-actions";
-import { useSelectedThreadGitState } from "../../state/use-selected-thread-git-state";
-import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
-import { useThreadSelection } from "../../state/use-thread-selection";
-import { vcsEnvironment } from "../../state/vcs";
 import { WorkspaceSidebarToolbar } from "../layout/workspace-sidebar-toolbar";
-import { ThreadGitMenu } from "../threads/ThreadGitControls";
 import { useReviewCacheForThread } from "./reviewState";
 import {
   type NativeReviewDiffViewHandle,
@@ -354,23 +347,6 @@ export function ReviewSheet(props: ReviewSheetProps) {
   const isEnvironmentReady = environment.presentation?.connection.phase === "connected";
   const { draftMessage } = useThreadDraftForThread({ environmentId, threadId });
   const reviewCache = useReviewCacheForThread({ environmentId, threadId });
-  /* ─── Git actions for the toolbar menu (commit/push without leaving review) ── */
-  const { selectedThread } = useThreadSelection();
-  const { selectedThreadCwd } = useSelectedThreadWorktree();
-  const gitState = useSelectedThreadGitState();
-  const gitActions = useSelectedThreadGitActions();
-  const gitStatusQuery = useEnvironmentQuery(
-    selectedThread !== null && selectedThreadCwd !== null
-      ? vcsEnvironment.status({
-          environmentId: selectedThread.environmentId,
-          input: { cwd: selectedThreadCwd },
-        })
-      : null,
-  );
-  // The selection-based git hooks only apply when this review belongs to the
-  // selected thread (it always does when reached from the thread's toolbar).
-  const gitMenuAvailable =
-    selectedThread !== null && String(selectedThread.id) === String(threadId);
   // With a solid (non-overlay) header the content lays out below the header
   // natively, so no manual top inset is needed. (Android renders its own
   // in-flow AndroidScreenHeader, so it needs no inset either.)
@@ -669,7 +645,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
         />
       </WorkspaceSidebarToolbar>
 
-      {!isAndroid && (showSectionToolbar || panes.supportsAuxiliaryPane || gitMenuAvailable) ? (
+      {!isAndroid && (showSectionToolbar || panes.supportsAuxiliaryPane) ? (
         <NativeHeaderToolbar placement="right">
           {showChangedFilesToggle ? (
             <NativeHeaderToolbar.Button
@@ -679,17 +655,6 @@ export function ReviewSheet(props: ReviewSheetProps) {
               icon="sidebar.right"
               onPress={toggleAuxiliaryPane}
               separateBackground
-            />
-          ) : null}
-          {gitMenuAvailable && selectedThread !== null ? (
-            <ThreadGitMenu
-              environmentId={environmentId}
-              threadId={threadId}
-              currentBranch={selectedThread.branch ?? null}
-              gitStatus={gitStatusQuery.data}
-              gitOperationLabel={gitState.gitOperationLabel}
-              onPull={gitActions.onPullSelectedThreadBranch}
-              onRunAction={gitActions.onRunSelectedThreadGitAction}
             />
           ) : null}
           {showSectionToolbar ? (

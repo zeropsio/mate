@@ -28,7 +28,6 @@ import type { RpcAdmit } from "./RpcUpdateAdmission.ts";
 import type { makeServerConfigFeed } from "./serverConfigFeed.ts";
 import type { ServerLifecycleEvents } from "./serverLifecycleEvents.ts";
 import * as ServerSettings from "./serverSettings.ts";
-import type { SourceControlDiscovery } from "./sourceControl/SourceControlDiscovery.ts";
 
 type ServerRpcTag =
   | typeof WS_METHODS.serverProbe
@@ -36,7 +35,6 @@ type ServerRpcTag =
   | typeof WS_METHODS.serverUpsertKeybinding
   | typeof WS_METHODS.serverRemoveKeybinding
   | typeof WS_METHODS.serverUpdateSettings
-  | typeof WS_METHODS.serverDiscoverSourceControl
   | typeof WS_METHODS.serverGetTraceDiagnostics
   | typeof WS_METHODS.serverGetProcessDiagnostics
   | typeof WS_METHODS.serverGetProcessResourceHistory
@@ -67,7 +65,6 @@ interface RegisterServerRpcDeps {
   readonly accessStream: ReturnType<typeof authAccessStream>;
   readonly keybindings: Keybindings["Service"];
   readonly serverSettings: ServerSettings.ServerSettingsService["Service"];
-  readonly sourceControlDiscovery: SourceControlDiscovery["Service"];
   readonly config: ServerConfig["Service"];
   readonly processDiagnostics: ProcessDiagnostics["Service"];
   readonly processResourceMonitor: ProcessResourceMonitor["Service"];
@@ -86,7 +83,6 @@ export const registerServerRpc = ({
   accessStream,
   keybindings,
   serverSettings,
-  sourceControlDiscovery,
   config,
   processDiagnostics,
   processResourceMonitor,
@@ -121,7 +117,6 @@ export const registerServerRpc = ({
           .updateSettings(personaPatch ?? patch)
           .pipe(Effect.map(ServerSettings.redactServerSettingsForClient)),
       ),
-    [WS_METHODS.serverDiscoverSourceControl]: (_input) => sourceControlDiscovery.discover,
     [WS_METHODS.serverGetTraceDiagnostics]: (_input) =>
       TraceDiagnostics.readTraceDiagnostics({
         traceFilePath: config.serverTracePath,

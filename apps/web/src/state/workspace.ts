@@ -98,7 +98,7 @@ export function workspaceCommand<
           execute,
         );
       if (
-        (kind.startsWith("mate-vcs-") || kind === "mate-prepare-pull-request-thread") &&
+        kind.startsWith("mate-vcs-") &&
         "cwd" in target.input &&
         typeof target.input.cwd === "string"
       )

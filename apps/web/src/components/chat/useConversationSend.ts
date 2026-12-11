@@ -141,7 +141,6 @@ interface ConversationSendInput {
   runtimeMode: RuntimeMode;
   sendEnvMode: DraftThreadEnvMode;
   activeThreadBranch: string | null;
-  checkoutBranch: string | undefined;
   startFromOrigin: boolean;
   admission: Parameters<typeof composerAdmits>[0];
   readOnlyNotice: string | null;
@@ -219,7 +218,6 @@ export function useConversationSend(input: ConversationSendInput) {
     runtimeMode,
     sendEnvMode,
     activeThreadBranch,
-    checkoutBranch,
     startFromOrigin,
     sendFlights,
     composerRef,
@@ -292,7 +290,6 @@ export function useConversationSend(input: ConversationSendInput) {
         threadId,
         createdAt,
         modelSelection: context.selectedModelSelection,
-        ...(checkoutBranch === undefined ? {} : { branch: checkoutBranch }),
         runtimeMode,
       });
       const result =
@@ -978,7 +975,6 @@ export function useConversationSend(input: ConversationSendInput) {
               threadId: threadIdForSend,
               createdAt: messageCreatedAt,
               ...(ctxSelectedModel ? { modelSelection: ctxSelectedModelSelection } : {}),
-              ...(checkoutBranch === undefined ? {} : { branch: checkoutBranch }),
               runtimeMode,
             })
           : undefined;

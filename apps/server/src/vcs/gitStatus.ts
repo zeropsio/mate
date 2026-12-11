@@ -146,7 +146,7 @@ export const makeGitStatus = (git: GitProcess & GitRemotes) => {
       }),
       Effect.ignoreCause({ log: true }),
     );
-  const statusDetails: GitVcsDriver.GitVcsDriver["Service"]["statusDetails"] = Effect.fn(
+  const statusDetails: GitVcsDriver.GitVcsDriver["Service"]["statusDetailsLocal"] = Effect.fn(
     "statusDetails",
   )(function* (cwd) {
     yield* refreshStatusUpstream(cwd);
@@ -157,30 +157,11 @@ export const makeGitStatus = (git: GitProcess & GitRemotes) => {
       if (options?.refreshUpstream !== false) yield* refreshStatusUpstream(cwd);
       return yield* readStatusDetailsRemote(cwd, options?.includeAheadOfDefault !== false);
     });
-  const status: GitVcsDriver.GitVcsDriver["Service"]["status"] = (input) =>
-    statusDetails(input.cwd).pipe(
-      Effect.map((details) => ({
-        isRepo: details.isRepo,
-        hasPrimaryRemote: details.hasOriginRemote,
-        isDefaultRef: details.isDefaultBranch,
-        refName: details.branch,
-        hasWorkingTreeChanges: details.hasWorkingTreeChanges,
-        workingTree: details.workingTree,
-        hasUpstream: details.hasUpstream,
-        aheadCount: details.aheadCount,
-        behindCount: details.behindCount,
-        aheadOfDefaultCount: details.aheadOfDefaultCount,
-        pr: null,
-      })),
-    );
   return {
     resolveBaseBranchForNoUpstream,
-    readStatusDetailsRemote,
     statusDetailsLocal,
-    refreshStatusUpstream,
     statusDetails,
     statusDetailsRemote,
-    status,
   };
 };
 

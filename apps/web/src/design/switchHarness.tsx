@@ -96,7 +96,7 @@ import { AppBarView } from "~/components/chat/appBar/AppBar";
 import { deriveDock } from "~/components/chat/conversationDock.logic";
 import { KeptTimelines } from "~/components/chat/KeptTimelines";
 import type { ConversationNotice } from "~/components/chat/ConversationRows";
-import { branchChangedNotice, resumeCompactionNotice } from "~/components/chat/conversationNotices";
+import { resumeCompactionNotice } from "~/components/chat/conversationNotices";
 import type { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import { HandedResultFactsContext } from "~/components/chat/runResultFacts";
 import { ComposerAim } from "~/components/chat/ComposerAim";
@@ -916,21 +916,11 @@ const RESUME_NOTICE: ReadonlyArray<ConversationNotice> = [
   }),
 ];
 /**
- * `&notice=branch`: the checkout's branch changed (`branchChangedNotice`), a notice that stands at
- * the end through the send, the message and its working card arriving above it.
+ * `&notice=standing`: a notice that stands at the end through the send, the message and its
+ * working card arriving above it.
  */
-const BRANCH_NOTICE: ReadonlyArray<ConversationNotice> | null =
-  params.get("notice") === "branch"
-    ? [
-        branchChangedNotice({
-          key: "harness",
-          mismatch: { threadBranch: "footer-hours", currentBranch: "main" },
-          restoring: false,
-          onRestore: () => undefined,
-          onDismiss: () => undefined,
-        }),
-      ]
-    : null;
+const STANDING_NOTICE: ReadonlyArray<ConversationNotice> | null =
+  params.get("notice") === "standing" ? RESUME_NOTICE : null;
 const sentTurnOf = (key: string) => {
   const thread = THREADS.find((candidate) => candidate.key === key)!;
   return TurnId.make(`${thread.key}-turn-${thread.turns}`);
@@ -1712,8 +1702,8 @@ function Pane({ threadKey }: { readonly threadKey: string }) {
             // As ChatView: the list waits a moment for the flow, out of sight.
             flowRead: thread.key !== FLOW_THREAD || flowRead,
             loadEarlier,
-            ...(SENDS && BRANCH_NOTICE !== null
-              ? { notices: BRANCH_NOTICE }
+            ...(SENDS && STANDING_NOTICE !== null
+              ? { notices: STANDING_NOTICE }
               : SENDS && sent === null
                 ? { notices: RESUME_NOTICE }
                 : {}),

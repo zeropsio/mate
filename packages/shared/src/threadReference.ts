@@ -9,9 +9,8 @@ export interface ThreadReferenceCopyTarget {
 export function resolveThreadReferenceCopyTarget(input: {
   readonly threadId: string;
   readonly linkedPullRequestUrl?: string | null;
-  readonly detectedPullRequestUrl?: string | null;
 }): ThreadReferenceCopyTarget {
-  const pullRequestUrl = input.linkedPullRequestUrl ?? input.detectedPullRequestUrl;
+  const pullRequestUrl = input.linkedPullRequestUrl;
   return pullRequestUrl
     ? {
         kind: "pull-request",

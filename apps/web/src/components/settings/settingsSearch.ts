@@ -5,7 +5,6 @@ export type SettingsPath =
   | "/settings/appearance"
   | "/settings/keybindings"
   | "/settings/providers"
-  | "/settings/source-control"
   | "/settings/connections"
   | "/settings/zerops"
   | "/settings/automation"
@@ -43,7 +42,6 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/automation": "Automation",
   "/settings/personas": "Personas",
   "/settings/providers": "Providers",
-  "/settings/source-control": "Source Control",
   "/settings/connections": "Environments",
 };
 
@@ -77,7 +75,7 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
   },
   {
     label: "Mates and code",
-    sections: ["/settings/providers", "/settings/source-control", "/settings/connections"],
+    sections: ["/settings/providers", "/settings/connections"],
   },
 ];
 
@@ -294,12 +292,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       "usage sources CLIProxyAPI CLI proxy hub quota subscription limits management key add remove",
     ],
-  },
-  {
-    id: "source-control",
-    title: "Source control",
-    to: "/settings/source-control",
-    searchTerms: ["github gitlab forgejo gitea tea fj codeberg bitbucket azure devops"],
   },
   {
     id: "remote-environments",

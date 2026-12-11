@@ -10,7 +10,6 @@ import * as Semaphore from "effect/Semaphore";
 import { GitCommandError } from "@t3tools/contracts";
 import { gitCommandDuration, gitCommandsTotal, withMetrics } from "../observability/Metrics.ts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
-import { ServerConfig } from "../config.ts";
 import { gitCommandContext, classifyGitFailure, isNonRepositoryGitStderr } from "./gitFailure.ts";
 import { OUTPUT_TRUNCATED_MARKER } from "./gitProcessOutput.ts";
 import {
@@ -28,7 +27,6 @@ import { type ExecuteGitOptions, type GitRepositoryPaths } from "./gitDriverType
 export const makeGitProcess = Effect.fnUntraced(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const { worktreesDir } = yield* ServerConfig;
   const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
   const executeRaw = yield* makeGitSpawn();
@@ -284,7 +282,6 @@ export const makeGitProcess = Effect.fnUntraced(function* () {
   return {
     fileSystem,
     path,
-    worktreesDir,
     random,
     digest,
     execute,

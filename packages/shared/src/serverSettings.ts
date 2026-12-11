@@ -1,10 +1,8 @@
 import {
   isProviderDriverKind,
-  isProviderAvailable,
   resolveProviderInstanceEnabled,
   type ModelSelection,
   type ProviderDriverKind,
-  type ServerProvider,
   ServerSettings,
   type ServerSettingsPatch,
   type ServerSettingsUpdate,
@@ -45,24 +43,6 @@ export function isModelSelectionProviderEnabled(
     isProviderDriverKind(selection.instanceId) &&
     getLegacyProviderSettings(settings, selection.instanceId)?.enabled === true
   );
-}
-
-export function resolveSourceControlWriterModelSelection(
-  settings: ServerSettings,
-  providers?: ReadonlyArray<ServerProvider>,
-): ModelSelection {
-  const selection = settings.sourceControlWriterModelSelection;
-  if (!selection || !isModelSelectionProviderEnabled(settings, selection)) {
-    return settings.textGenerationModelSelection;
-  }
-  if (providers === undefined) {
-    return selection;
-  }
-
-  const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
-  return provider?.enabled === true && isProviderAvailable(provider)
-    ? selection
-    : settings.textGenerationModelSelection;
 }
 
 export interface PersistedServerObservabilitySettings {
@@ -249,9 +229,6 @@ export function applyServerSettingsPatch(
             usageModelAliasesPatch,
           ),
         }
-      : {}),
-    ...(patch.sourceControlWriterModelSelection !== undefined
-      ? { sourceControlWriterModelSelection: patch.sourceControlWriterModelSelection }
       : {}),
     // Replaced whole: an edited text must not keep the template reference it no longer matches.
     ...(patch.persona !== undefined ? { persona: patch.persona } : {}),

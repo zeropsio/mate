@@ -25,7 +25,7 @@ import type {
 import { mergeGitStatusParts } from "@t3tools/shared/git";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
-import * as GitWorkflowService from "../git/GitWorkflowService.ts";
+import * as GitCheckout from "../git/GitCheckout.ts";
 
 const DEFAULT_VCS_STATUS_REFRESH_INTERVAL = Duration.seconds(30);
 const VCS_STATUS_REFRESH_FAILURE_BASE_DELAY = Duration.seconds(30);
@@ -193,7 +193,7 @@ const normalizeCwd = (cwd: string) =>
 
 /** @public Service construction is part of the canonical Effect module API. */
 export const make = Effect.gen(function* () {
-  const workflow = yield* GitWorkflowService.GitWorkflowService;
+  const checkout = yield* GitCheckout.GitCheckout;
   const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
   const fs = yield* FileSystem.FileSystem;
   const changesPubSub = yield* Effect.acquireRelease(
@@ -343,7 +343,7 @@ export const make = Effect.gen(function* () {
     return mergeGitStatusParts(local, remote);
   });
 
-  const readLocal = (cwd: string) => workflow.localStatus({ cwd });
+  const readLocal = (cwd: string) => checkout.localStatus(cwd);
 
   // A cached status is served without asking git: every git read of a Mate's checkout is an ssh
   // round trip under the host's session cap. Another checkout at the same path (a lease's handed
@@ -379,7 +379,7 @@ export const make = Effect.gen(function* () {
     const [local, remote] = yield* Effect.all(
       [
         cached?.local ? Effect.succeed(cached.local.value) : readLocal(cwd),
-        cached?.remote ? Effect.succeed(cached.remote.value) : workflow.remoteStatus({ cwd }),
+        cached?.remote ? Effect.succeed(cached.remote.value) : checkout.remoteStatus(cwd),
       ],
       { concurrency: "unbounded" },
     );
@@ -389,7 +389,7 @@ export const make = Effect.gen(function* () {
   const refreshLocalStatusCore = Effect.fn("VcsStatusBroadcaster.refreshLocalStatusCore")(
     function* (cwd: string) {
       const began = yield* forgottenCount(cwd);
-      yield* workflow.invalidateLocalStatus(cwd);
+      yield* checkout.invalidateLocalStatus(cwd);
       return yield* updateCachedLocalStatus(cwd, began, yield* readLocal(cwd), { publish: true });
     },
   );
@@ -407,9 +407,9 @@ export const make = Effect.gen(function* () {
   ) {
     const began = yield* forgottenCount(cwd);
     if (options?.refreshUpstream !== false) {
-      yield* workflow.invalidateRemoteStatus(cwd);
+      yield* checkout.invalidateRemoteStatus(cwd);
     }
-    const remote = yield* workflow.remoteStatus({ cwd }, options);
+    const remote = yield* checkout.remoteStatus(cwd, options);
     return yield* updateCachedRemoteStatus(cwd, began, remote, { publish: true });
   });
 
@@ -418,10 +418,9 @@ export const make = Effect.gen(function* () {
   )(function* (rawCwd) {
     const cwd = yield* withFileSystem(normalizeCwd(rawCwd));
     const began = yield* forgottenCount(cwd);
-    // invalidateStatus (not the two partial invalidations) so an explicit
-    // refresh also bypasses GitManager's slow PR-lookup cache.
-    yield* workflow.invalidateStatus(cwd);
-    const [local, remote] = yield* Effect.all([readLocal(cwd), workflow.remoteStatus({ cwd })], {
+    // An explicit refresh drops both cached halves, local and remote.
+    yield* checkout.invalidateStatus(cwd);
+    const [local, remote] = yield* Effect.all([readLocal(cwd), checkout.remoteStatus(cwd)], {
       concurrency: "unbounded",
     });
     return yield* updateCachedStatus(cwd, began, local, remote, { publish: true });
@@ -477,7 +476,7 @@ export const make = Effect.gen(function* () {
 
   const forget = Effect.fn("VcsStatusBroadcaster.forgetStatus")(function* (rawCwd: string) {
     const cwd = yield* withFileSystem(normalizeCwd(rawCwd));
-    yield* workflow.forgetRepository(cwd);
+    yield* checkout.forgetRepository(cwd);
     const began = yield* Ref.modify(cacheRef, (cache) => {
       const count = (cache.forgotten.get(cwd) ?? 0) + 1;
       const entries = new Map(cache.entries);
@@ -485,7 +484,7 @@ export const make = Effect.gen(function* () {
       return [count, { entries, forgotten: new Map(cache.forgotten).set(cwd, count) }] as const;
     });
     // Read afresh for whoever watches.
-    const [local, remote] = yield* Effect.all([readLocal(cwd), workflow.remoteStatus({ cwd })], {
+    const [local, remote] = yield* Effect.all([readLocal(cwd), checkout.remoteStatus(cwd)], {
       concurrency: "unbounded",
     });
     yield* updateCachedStatus(cwd, began, local, remote, { publish: true });

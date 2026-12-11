@@ -1,5 +1,4 @@
 import { expect, it } from "@effect/vitest";
-import { SourceControlProviderError } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -229,59 +228,6 @@ it.effect(
           negativeCacheTtl: Duration.millis(50),
           positiveCacheTtl: Duration.millis(100),
         }),
-      ),
-    );
-  },
-);
-
-// witness: apps/server/src/project/RepositoryIdentityResolver.ts | (identity) => refine(identity).pipe(Effect.orElseSucceed(() => identity)), → (identity) => refine(identity).pipe(Effect.orElseSucceed(() => null)),
-it.effect(
-  "RI8: A provider refinement of an identity runs once per kept identity, and when it fails the plain identity is kept",
-  () => {
-    const git = fakeGit({
-      root: "/repo",
-      remotes: "origin\tgit@ssh.forge.test:team/repo.git (fetch)\n",
-    });
-    let refinements = 0;
-    let refinementFails = false;
-    const resolverLayer = resolverOver(git, {
-      refine: (identity) => {
-        refinements++;
-        if (refinementFails)
-          return Effect.fail(
-            new SourceControlProviderError({
-              provider: "forgejo",
-              operation: "detectProvider",
-              cwd: "/repo",
-              detail: "account unavailable",
-            }),
-          );
-        return Effect.succeed({
-          ...identity,
-          provider: "forgejo",
-          webUrl: "http://forge.test:3000/git/team/repo",
-        });
-      },
-    });
-
-    return Effect.gen(function* () {
-      const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
-      const forgejo = yield* resolver.resolve("/repo");
-      expect(forgejo?.provider).toBe("forgejo");
-      expect(forgejo?.webUrl).toBe("http://forge.test:3000/git/team/repo");
-      expect(forgejo?.canonicalKey).toBe("ssh.forge.test/team/repo");
-      expect(yield* resolver.resolve("/repo")).toEqual(forgejo);
-      expect(refinements).toBe(1);
-    }).pipe(
-      Effect.provide(resolverLayer),
-      Effect.andThen(
-        Effect.gen(function* () {
-          refinementFails = true;
-          const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
-          const plain = yield* resolver.resolve("/repo");
-          expect(plain?.webUrl).toBeUndefined();
-          expect(plain?.canonicalKey).toBe("ssh.forge.test/team/repo");
-        }).pipe(Effect.provide(resolverLayer)),
       ),
     );
   },

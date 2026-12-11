@@ -15,11 +15,8 @@ import {
 
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { T3KeyboardCommands } from "../../native/T3KeyboardCommands";
-import { useProject, useThreadShell } from "../../state/entities";
-import { useEnvironmentQuery } from "../../state/query";
-import type { GitActionProgress } from "../../state/use-vcs-action-state";
-import { vcsEnvironment } from "../../state/vcs";
-import { GitActionProgressOverlay } from "../threads/GitActionProgressOverlay";
+import { useThreadShell } from "../../state/entities";
+import { ActionProgressOverlay, type ActionProgress } from "../threads/ActionProgressOverlay";
 import { CommandPalette } from "./CommandPalette";
 import {
   dispatchHardwareKeyboardCommand,
@@ -30,7 +27,7 @@ import {
   type HardwareKeyboardCommand,
 } from "./hardwareKeyboardCommands";
 
-const EMPTY_COPY_FEEDBACK: GitActionProgress = {
+const EMPTY_COPY_FEEDBACK: ActionProgress = {
   phase: "idle",
   label: null,
   description: null,
@@ -53,33 +50,6 @@ export function HardwareKeyboardCommandProvider({
   const closePalette = useCallback(() => setPaletteOpen(false), []);
   const activeThreadRef = useMemo(() => parseActiveThreadPath(pathname), [pathname]);
   const activeThread = useThreadShell(activeThreadRef);
-  const activeProjectRef = useMemo(
-    () =>
-      activeThread === null
-        ? null
-        : {
-            environmentId: activeThread.environmentId,
-            projectId: activeThread.projectId,
-          },
-    [activeThread],
-  );
-  const activeProject = useProject(activeProjectRef);
-  const activeThreadCwd = activeThread?.worktreePath ?? activeProject?.workspaceRoot ?? null;
-  const gitStatus = useEnvironmentQuery(
-    activeThread !== null &&
-      activeThread.linkedPullRequest == null &&
-      activeThread.branch !== null &&
-      activeThreadCwd !== null
-      ? vcsEnvironment.status({
-          environmentId: activeThread.environmentId,
-          input: { cwd: activeThreadCwd },
-        })
-      : null,
-  ).data;
-  const detectedPullRequestUrl =
-    activeThread?.branch != null && gitStatus?.refName === activeThread.branch
-      ? (gitStatus.pr?.url ?? null)
-      : null;
   const copyTarget = useMemo(
     () =>
       activeThreadRef === null
@@ -87,11 +57,10 @@ export function HardwareKeyboardCommandProvider({
         : resolveThreadReferenceCopyTarget({
             threadId: activeThread?.id ?? activeThreadRef.threadId,
             linkedPullRequestUrl: activeThread?.linkedPullRequest?.url ?? null,
-            detectedPullRequestUrl,
           }),
-    [activeThread, activeThreadRef, detectedPullRequestUrl],
+    [activeThread, activeThreadRef],
   );
-  const [copyFeedback, setCopyFeedback] = useState<GitActionProgress>(EMPTY_COPY_FEEDBACK);
+  const [copyFeedback, setCopyFeedback] = useState<ActionProgress>(EMPTY_COPY_FEEDBACK);
   const copyRequestIdRef = useRef(0);
   const copyFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dismissCopyFeedback = useCallback(() => {
@@ -101,7 +70,7 @@ export function HardwareKeyboardCommandProvider({
     }
     setCopyFeedback(EMPTY_COPY_FEEDBACK);
   }, []);
-  const showCopyFeedback = useCallback((feedback: GitActionProgress) => {
+  const showCopyFeedback = useCallback((feedback: ActionProgress) => {
     if (copyFeedbackTimerRef.current !== null) {
       clearTimeout(copyFeedbackTimerRef.current);
     }
@@ -216,7 +185,7 @@ export function HardwareKeyboardCommandProvider({
       <T3KeyboardCommands enabledCommands={enabledCommands} onCommand={onCommand}>
         {children}
       </T3KeyboardCommands>
-      <GitActionProgressOverlay progress={copyFeedback} onDismiss={dismissCopyFeedback} />
+      <ActionProgressOverlay progress={copyFeedback} onDismiss={dismissCopyFeedback} />
     </CommandPaletteContext>
   );
 }

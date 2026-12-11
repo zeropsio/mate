@@ -8,11 +8,6 @@ export const WORKSPACE_READS = {
     tag: WS_METHODS.zeropsGitProbeRemote,
     suffix: "workspace-gitRemote",
   },
-  repositoryDiscovery: {
-    family: "mateRepositoryDiscovery",
-    tag: WS_METHODS.serverDiscoverSourceControl,
-    suffix: "workspace-repositoryDiscovery",
-  },
   threadSearch: {
     family: "mateThreadSearch",
     tag: ORCHESTRATION_WS_METHODS.searchThreads,
@@ -48,11 +43,6 @@ export const WORKSPACE_READS = {
     family: "mateAssetUrl",
     tag: WS_METHODS.assetsCreateUrl,
     suffix: "workspace-assetUrl",
-  },
-  pullRequest: {
-    family: "matePullRequest",
-    tag: WS_METHODS.gitResolvePullRequest,
-    suffix: "workspace-pullRequest",
   },
   reviewPreview: {
     family: "mateReview",

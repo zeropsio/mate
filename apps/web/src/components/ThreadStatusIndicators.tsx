@@ -1,45 +1,24 @@
 import { useAtomValue } from "@effect/atom-react";
 import { mateLimitAtom } from "@t3tools/client-runtime/data";
-import {
-  scopeProjectRef,
-  scopedThreadKey,
-  scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
-import { conversationCodeFolder } from "@t3tools/client-runtime/zerops";
-import type { ThreadLinkedPullRequest, VcsStatusResult } from "@t3tools/contracts";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { ThreadLinkedPullRequest } from "@t3tools/contracts";
 import { resolveThreadStatus, type ThreadStatus } from "@t3tools/shared/threadStatus";
 import { CloudIcon, GitPullRequestIcon, TerminalIcon } from "lucide-react";
-import { useMemo, type AnimationEvent } from "react";
+import type { AnimationEvent } from "react";
 import { useEnvironment, usePrimaryEnvironmentId } from "../state/environments";
-import { useProject } from "../state/entities";
-import { useEnvironmentQuery } from "../state/query";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
-import { vcsEnvironment } from "../state/vcs";
 import { useUiStateStore } from "../uiStateStore";
-import { resolveChangeRequestPresentation } from "../sourceControlPresentation";
 import { threadStatusPill, type ThreadStatusPill } from "@t3tools/client-runtime/data";
 import { THREAD_STATUS_TONE_CLASSES } from "./Sidebar.logic";
 import type { SidebarThreadSummary } from "../types";
 import { Dot } from "./ui/dot";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "./ui/tooltip";
-import { Separator } from "~/components/ui/separator";
-
-interface PrStatusIndicator {
-  label: string;
-  colorClass: string;
-  tooltip: string;
-  tooltipLead: string;
-  tooltipTitle: string;
-  url: string;
-}
 
 export interface TerminalStatusIndicator {
   label: "Terminal process running";
   colorClass: string;
   pulse: boolean;
 }
-
-export type ThreadPr = VcsStatusResult["pr"];
 
 interface LinkedPullRequestIndicator {
   label: string;
@@ -57,90 +36,10 @@ export function linkedPullRequestIndicator(
   };
 }
 
-export function prStatusIndicator(
-  pr: ThreadPr,
-  provider: VcsStatusResult["sourceControlProvider"] | null | undefined,
-): PrStatusIndicator | null {
-  function formatPrState(state: NonNullable<ThreadPr>["state"]): string {
-    return state.charAt(0).toUpperCase() + state.slice(1);
-  }
-
-  function formatPrStatusLead(pr: NonNullable<ThreadPr>, changeRequestShortName: string): string {
-    return `${changeRequestShortName} #${pr.number} - ${formatPrState(pr.state)}`;
-  }
-  if (!pr) return null;
-  const presentation = resolveChangeRequestPresentation(provider);
-
-  const tooltipLead = formatPrStatusLead(pr, presentation.shortName);
-  const tooltip = `${tooltipLead}: ${pr.title}`;
-
-  if (pr.state === "open") {
-    return {
-      label: `${presentation.shortName} open`,
-      colorClass: "text-status-busy-text",
-      tooltip,
-      tooltipLead,
-      tooltipTitle: pr.title,
-      url: pr.url,
-    };
-  }
-  if (pr.state === "closed") {
-    return {
-      label: `${presentation.shortName} closed`,
-      colorClass: "text-muted-foreground",
-      tooltip,
-      tooltipLead,
-      tooltipTitle: pr.title,
-      url: pr.url,
-    };
-  }
-  if (pr.state === "merged") {
-    return {
-      label: `${presentation.shortName} merged`,
-      colorClass: "text-status-ok-text",
-      tooltip,
-      tooltipLead,
-      tooltipTitle: pr.title,
-      url: pr.url,
-    };
-  }
-  return null;
-}
-
 export function ChangeRequestStatusIcon({ className }: { className?: string }) {
   return <GitPullRequestIcon className={className} />;
 }
 
-function PrStatusTooltipContent({ status }: { status: PrStatusIndicator }) {
-  return (
-    <span className="flex max-w-[min(34rem,calc(100vw-2rem))] items-stretch overflow-hidden whitespace-nowrap">
-      <span className="shrink-0 pr-2 font-medium">{status.tooltipLead}</span>
-      <Separator className="min-h-4" orientation="vertical" />
-      <span className="min-w-0 truncate pl-2">{status.tooltipTitle}</span>
-    </span>
-  );
-}
-
-export function resolveThreadPr(input: {
-  threadBranch: string | null;
-  gitStatus: VcsStatusResult | null;
-}): ThreadPr | null {
-  const { threadBranch, gitStatus } = input;
-  if (gitStatus === null) {
-    return null;
-  }
-
-  if (threadBranch === null || gitStatus.refName !== threadBranch) {
-    return null;
-  }
-
-  return gitStatus.pr ?? null;
-}
-
-/**
- * Parent-held PR snapshot for Sidebar V2. Rows remount when settlement
- * partitions move them, so terminal PR metadata must live above the row.
- */
 export function terminalStatusFromRunningIds(
   runningTerminalIds: ReadonlyArray<string>,
 ): TerminalStatusIndicator | null {
@@ -195,36 +94,8 @@ export function ThreadRowLeadingStatus({ thread }: { thread: SidebarThreadSummar
   const lastVisitedAt = useUiStateStore(
     (state) => state.threadLastVisitedAtById[scopedThreadKey(threadRef)],
   );
-  const threadProject = useProject(
-    useMemo(
-      () => scopeProjectRef(thread.environmentId, thread.projectId),
-      [thread.environmentId, thread.projectId],
-    ),
-  );
-  const gitCwd = threadProject
-    ? conversationCodeFolder({
-        workspaceRoot: threadProject.workspaceRoot,
-        leases: thread.leases,
-        worktreePath: thread.worktreePath,
-      })
-    : thread.worktreePath;
   const linkedPullRequest =
     thread.linkedPullRequest == null ? null : linkedPullRequestIndicator(thread.linkedPullRequest);
-  // A Mate this browser holds no socket to is not woken for a badge.
-  const connected = useEnvironment(thread.environmentId)?.connection.phase === "connected";
-  const gitStatus = useEnvironmentQuery(
-    connected &&
-      thread.linkedPullRequest == null &&
-      (thread.branch != null || thread.worktreePath !== null) &&
-      gitCwd !== null
-      ? vcsEnvironment.status({
-          environmentId: thread.environmentId,
-          input: { cwd: gitCwd },
-        })
-      : null,
-  );
-  const pr = resolveThreadPr({ threadBranch: thread.branch, gitStatus: gitStatus.data });
-  const prStatus = prStatusIndicator(pr, gitStatus.data?.sourceControlProvider);
   const limit = useAtomValue(
     mateLimitAtom(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
   );
@@ -238,7 +109,7 @@ export function ThreadRowLeadingStatus({ thread }: { thread: SidebarThreadSummar
     ),
   );
 
-  if (!linkedPullRequest && !prStatus && !threadStatus) {
+  if (!linkedPullRequest && !threadStatus) {
     return null;
   }
 
@@ -257,22 +128,6 @@ export function ThreadRowLeadingStatus({ thread }: { thread: SidebarThreadSummar
             <ChangeRequestStatusIcon className="size-3" />
           </TooltipTrigger>
           <TooltipPopup side="top">{linkedPullRequest.tooltip}</TooltipPopup>
-        </Tooltip>
-      ) : prStatus ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <span
-                aria-label={prStatus.tooltip}
-                className={`inline-flex items-center justify-center ${prStatus.colorClass}`}
-              />
-            }
-          >
-            <ChangeRequestStatusIcon className="size-3" />
-          </TooltipTrigger>
-          <TooltipPopup variant="rich" side="top">
-            <PrStatusTooltipContent status={prStatus} />
-          </TooltipPopup>
         </Tooltip>
       ) : null}
       {threadStatus ? <ThreadStatusLabel status={threadStatus} /> : null}

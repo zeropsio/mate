@@ -1,24 +1,20 @@
 /**
- * ZeropsPolicy - the three things T3 does with git that a Zerops project must
+ * ZeropsPolicy - the two things T3 does with git that a Zerops project must
  * not do, decided in one place.
  *
- * 1. **No worktrees.** The isolation unit on Zerops is a service, not a
+ * 1. **No worktrees**, on Zerops or anywhere else: no server creates one
+ *    since the upstream git flow went. The isolation unit on Zerops is a service, not a
  *    directory: a dev service has one `/var/www`, one process, one subdomain
  *    and one database, and a second checkout of its code is a checkout nobody
  *    serves. A parallel feature is a sibling dev service the agent provisions,
  *    or its own project. So `worktreePath` stays null and the project's
  *    default thread env mode stays `local`.
- * 2. **No second commit pipeline.** T3's stacked commit -> push -> PR action
- *    and zcp's git-push flow would be two programs pushing the same repository
- *    with different identities and different opinions about the remote. zcp
- *    owns init, identity, the PAT, commit and push; mate only reads what git
- *    holds (diff, review).
- * 3. **No automatic upstream refresh.** A status poll triggers a background
+ * 2. **No automatic upstream refresh.** A status poll triggers a background
  *    `fetch` per remote, which on Zerops is unwanted network from N services
  *    at once against a PAT-backed origin mate does not own.
  *
  * Each rule is *enforced* rather than defaulted - at the decider for the
- * worktree state, server-side in `GitManager` for the other two - because a
+ * worktree state, in `GitCheckout` for the upstream refresh - because a
  * `.t3/project` file in a repository or a hand-written RPC can set anything a
  * mere default would allow.
  *
@@ -39,23 +35,22 @@ import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 export interface ZeropsPolicy {
   /** May a thread run in its own git worktree? */
   readonly worktreesAllowed: boolean;
-  /** May T3 run its own commit -> push -> PR pipeline? */
-  readonly stackedVcsActionsAllowed: boolean;
   /** May a status read fetch from the remote in the background? */
   readonly upstreamRefreshAllowed: boolean;
 }
 
-/** Everywhere that is not a Zerops container: upstream behaviour, untouched. */
+/**
+ * Everywhere that is not a Zerops container. No server creates a worktree since the upstream
+ * git flow went, so no server offers one.
+ */
 const UPSTREAM_POLICY: ZeropsPolicy = {
-  worktreesAllowed: true,
-  stackedVcsActionsAllowed: true,
+  worktreesAllowed: false,
   upstreamRefreshAllowed: true,
 };
 
 /** Inside a Zerops project container. */
 const ZEROPS_POLICY: ZeropsPolicy = {
   worktreesAllowed: false,
-  stackedVcsActionsAllowed: false,
   upstreamRefreshAllowed: false,
 };
 
@@ -65,13 +60,3 @@ export const zeropsPolicy: Effect.Effect<ZeropsPolicy> = Effect.serviceOption(Se
     Option.isSome(config) && isZeropsEnvironment(config.value) ? ZEROPS_POLICY : UPSTREAM_POLICY,
   ),
 );
-
-/**
- * What the server tells clients about the two git pipelines.
- *
- * Hiding a control is presentation, never enforcement - both refusals live
- * server-side as well - but a button that leads to a refusal is worse than no
- * button.
- */
-export const REFUSED_STACKED_ACTION_DETAIL =
-  "Commit and push are zcp's on Zerops - ask the agent to run the git-push flow instead of committing from mate.";

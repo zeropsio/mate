@@ -127,7 +127,7 @@ export function useAdaptiveWorkspacePaneRole(role: WorkspaceAuxiliaryPaneRole) {
  * The column renders BESIDE the navigator — outside any screen — so the
  * registering screen's navigation and route contexts are captured here and
  * re-provided around the portal content. Without them, useNavigation/useRoute
- * inside the pane (e.g. GitOverviewSheet via useThreadSelection) throw
+ * inside the pane (e.g. a sheet calling useRoute) throw
  * "Couldn't find a route object".
  *
  * Registration is FOCUS-scoped, driven by navigation events rather than the

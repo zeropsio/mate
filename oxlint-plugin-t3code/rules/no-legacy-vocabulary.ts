@@ -59,7 +59,6 @@ const COPY_MODULES = [
   "apps/web/src/rightPanelKinds.ts",
   "apps/web/src/components/desktopUpdate.logic.ts",
   "apps/web/src/components/settings/providerStatus.ts",
-  "apps/web/src/components/BranchToolbar.logic.ts",
   "apps/web/src/connection/platform.ts",
   "apps/web/src/connection/clientMetadata.ts",
   "apps/mobile/src/features/agent-awareness/remoteRegistration.ts",

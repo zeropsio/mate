@@ -11,7 +11,6 @@ import {
 import { UsageIdentity } from "./agentUsage.ts";
 import { ConversationId, EngineEvent, ENGINE_EVENT_VERSION, itemId, runId } from "./engine.ts";
 import { EngineAnswer, EngineConversationFrame } from "./engineWire.ts";
-import { VcsCreateRefInput, VcsCreateWorktreeInput, VcsSwitchRefInput } from "./git.ts";
 import { ReviewDiffFileContentsInput, ReviewDiffPreviewInput } from "./review.ts";
 import { MateMessage, mateMessageItemOf } from "./mateMessage.ts";
 import { ServerSettings } from "./settings.ts";
@@ -214,9 +213,6 @@ it("CT4: A secret's answer on the wire says only how it ended, and a value sent 
 
 // witness: packages/contracts/src/git.ts | Schema.isPattern(/^[^-]/) → Schema.isPattern(/^[^-]*/)
 it("CT5: A ref name git would read as an option is refused wherever a ref crosses the wire", () => {
-  const switchRef = Schema.decodeUnknownExit(VcsSwitchRefInput);
-  const createRef = Schema.decodeUnknownExit(VcsCreateRefInput);
-  const createWorktree = Schema.decodeUnknownExit(VcsCreateWorktreeInput);
   const preview = Schema.decodeUnknownExit(ReviewDiffPreviewInput);
   const fileContents = Schema.decodeUnknownExit(ReviewDiffFileContentsInput);
   const fileRefs = {
@@ -227,20 +223,6 @@ it("CT5: A ref name git would read as an option is refused wherever a ref crosse
     newPath: "README.md",
   };
   const entries: ReadonlyArray<readonly [string, (ref: string) => Exit.Exit<unknown, unknown>]> = [
-    ["VcsSwitchRefInput.refName", (ref) => switchRef({ cwd: "/repo", refName: ref })],
-    ["VcsCreateRefInput.refName", (ref) => createRef({ cwd: "/repo", refName: ref })],
-    [
-      "VcsCreateWorktreeInput.refName",
-      (ref) => createWorktree({ cwd: "/repo", refName: ref, path: null }),
-    ],
-    [
-      "VcsCreateWorktreeInput.newRefName",
-      (ref) => createWorktree({ cwd: "/repo", refName: "main", newRefName: ref, path: null }),
-    ],
-    [
-      "VcsCreateWorktreeInput.baseRefName",
-      (ref) => createWorktree({ cwd: "/repo", refName: "main", baseRefName: ref, path: null }),
-    ],
     ["ReviewDiffPreviewInput.baseRef", (ref) => preview({ cwd: "/repo", baseRef: ref })],
     [
       "ReviewDiffFileContentsInput.baseRef",

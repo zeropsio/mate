@@ -8,7 +8,6 @@ import { hqAutoUpdatePolicyFamily } from "./hqAutoUpdatePolicy.ts";
 import { hqPersonaTemplatesFamily } from "./hqPersonaTemplates.ts";
 import { mateShellFamily } from "./mateConversation.ts";
 import { mateGitRemoteFamily } from "./mateGitRemote.ts";
-import { mateRepositoryDiscoveryFamily } from "./mateRepositoryDiscovery.ts";
 import { mateThreadSearchFamily } from "./mateThreadSearch.ts";
 import { mateWorkflowScriptFamily } from "./mateWorkflowScript.ts";
 import { mateTraceDiagnosticsFamily } from "./mateTraceDiagnostics.ts";
@@ -42,7 +41,6 @@ import {
   hqWebhookRevealFamily,
 } from "./hqTaskSources.ts";
 import { mateAssetUrlFamily } from "./mateAssetUrl.ts";
-import { matePullRequestFamily } from "./matePullRequest.ts";
 import { mateReviewFamily } from "./mateReview.ts";
 import { mateReviewFileFamily } from "./mateReviewFile.ts";
 import { mateWorkspaceFileFamily } from "./mateWorkspaceFile.ts";
@@ -143,7 +141,6 @@ export const FAMILIES = defineFamilies([
   mateShellFamily,
   ...MATE_ENGINE_FAMILIES,
   mateGitRemoteFamily,
-  mateRepositoryDiscoveryFamily,
   mateThreadSearchFamily,
   mateWorkflowScriptFamily,
   mateTraceDiagnosticsFamily,
@@ -183,7 +180,6 @@ export const FAMILIES = defineFamilies([
   hqTaskSourceRequestFamily,
   hqWebhookRevealFamily,
   mateAssetUrlFamily,
-  matePullRequestFamily,
   mateReviewFamily,
   mateReviewFileFamily,
   mateWorkspaceFileFamily,

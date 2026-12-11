@@ -300,39 +300,9 @@ export function createVcsEnvironmentAtoms<R, E>(
       concurrency: vcsCommandConcurrency,
       onSettled: invalidateRefs,
     }),
-    createWorktree: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:vcs:create-worktree",
-      tag: WS_METHODS.vcsCreateWorktree,
-      scheduler: vcsCommandScheduler,
-      concurrency: vcsCommandConcurrency,
-      onSettled: invalidateRefs,
-    }),
-    removeWorktree: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:vcs:remove-worktree",
-      tag: WS_METHODS.vcsRemoveWorktree,
-      scheduler: vcsCommandScheduler,
-      concurrency: vcsCommandConcurrency,
-      onSettled: invalidateRefs,
-    }),
-    createRef: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:vcs:create-ref",
-      tag: WS_METHODS.vcsCreateRef,
-      scheduler: vcsCommandScheduler,
-      concurrency: vcsCommandConcurrency,
-      onSettled: invalidateRefs,
-    }),
-    switchRef: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:vcs:switch-ref",
-      tag: WS_METHODS.vcsSwitchRef,
-      scheduler: vcsCommandScheduler,
-      concurrency: vcsCommandConcurrency,
-      onSettled: invalidateRefs,
-    }),
   };
 }
 
-export * from "./gitActions.ts";
-export * from "./vcsAction.ts";
 export * from "./vcsRef.ts";
 
 export { vcsCommandScheduler, vcsCommandConcurrency } from "./vcsCommandScheduler.ts";

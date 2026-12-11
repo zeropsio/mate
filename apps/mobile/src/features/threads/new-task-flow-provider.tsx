@@ -18,7 +18,6 @@ import {
   T3_PROJECT_FILE_NAME,
   ThreadId,
 } from "@t3tools/contracts";
-import { sanitizeNewRefName } from "@t3tools/shared/git";
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
 import {
   isDefaultThreadEnvModeSettled,
@@ -64,7 +63,7 @@ import {
   capturePendingTaskEditorWriteBaseline,
   flushPendingTaskEditorWrite,
 } from "../../state/pending-task-editor-writes";
-import { useDebouncedValue, usePaginatedBranches } from "../../state/queries";
+import { usePaginatedBranches } from "../../state/queries";
 import { vcsEnvironment } from "../../state/vcs";
 import {
   flattenQueuedThreadMessages,
@@ -95,7 +94,6 @@ import {
 import { resolveDraftWorkspaceMode, resolveWorkspaceModeSelection } from "./workspaceMode";
 import { useLegacyPlanModeState } from "./use-legacy-plan-mode-enabled";
 import {
-  filterNewTaskBranches,
   resolveNewTaskBranchWorktreePath,
   resolveNewTaskLocalWorkspaceSelection,
 } from "./new-task-context-presentation";
@@ -103,8 +101,6 @@ import { resolveEnvironmentProjectMatch } from "./new-task-project-selection";
 import { newConversationSelection } from "../../lib/new-conversation-effort";
 
 type WorkspaceMode = "local" | "worktree";
-
-const BRANCH_SEARCH_DEBOUNCE_MS = 150;
 
 function pendingTaskDraftKey(messageId: string): string {
   return `pending-task:${messageId}`;
@@ -123,25 +119,6 @@ function findQueuedPendingTask(messageId: string): QueuedThreadMessage | null {
   return message?.creation !== undefined ? message : null;
 }
 
-export function branchBadgeLabel(input: {
-  readonly branch: VcsRef;
-  readonly project: EnvironmentProject | null;
-}): string | null {
-  if (input.branch.current) {
-    return "current";
-  }
-  if (input.branch.worktreePath && input.branch.worktreePath !== input.project?.workspaceRoot) {
-    return "worktree";
-  }
-  if (input.branch.isRemote) {
-    return "remote";
-  }
-  if (input.branch.isDefault) {
-    return "default";
-  }
-  return null;
-}
-
 type NewTaskFlowContextValue = {
   readonly projectScopes: ReadonlyArray<HomeProjectScope>;
   readonly selectedEnvironmentId: EnvironmentId | null;
@@ -157,11 +134,7 @@ type NewTaskFlowContextValue = {
   readonly prompt: string;
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly submitting: boolean;
-  readonly branchQuery: string;
   readonly branchesLoading: boolean;
-  readonly branchesError: string | null;
-  readonly branchesFetchingNextPage: boolean;
-  readonly hasMoreBranches: boolean;
   readonly availableBranches: ReadonlyArray<VcsRef>;
   readonly currentCheckoutBranchName: string | null;
   readonly runtimeMode: RuntimeMode;
@@ -178,7 +151,6 @@ type NewTaskFlowContextValue = {
   readonly selectedModelOption: ModelOption | null;
   readonly selectedProviderStatus: ServerProvider | null;
   readonly providerGroups: ReadonlyArray<ProviderGroup>;
-  readonly filteredBranches: ReadonlyArray<VcsRef>;
   readonly reset: () => void;
   readonly setProject: (project: EnvironmentProject) => void;
   /**
@@ -193,8 +165,6 @@ type NewTaskFlowContextValue = {
     options?: ReadonlyArray<ProviderOptionSelection>,
   ) => void;
   readonly setWorkspaceMode: (mode: WorkspaceMode) => void;
-  readonly selectBranch: (branch: VcsRef) => void;
-  readonly setStartFromOrigin: (value: boolean) => void;
   readonly beginEditingPendingTask: (messageId: string) => boolean;
   readonly finishEditingPendingTask: () => void;
   readonly cancelEditingPendingTask: () => void;
@@ -206,9 +176,7 @@ type NewTaskFlowContextValue = {
   readonly removeAttachment: (imageId: string) => void;
   readonly clearAttachments: () => void;
   readonly setSubmitting: (value: boolean) => void;
-  readonly setBranchQuery: (value: string) => void;
   readonly loadBranches: () => void;
-  readonly loadMoreBranches: () => void;
   readonly setRuntimeMode: (value: RuntimeMode) => void;
   readonly setInteractionMode: (value: ProviderInteractionMode) => void;
   readonly setSelectedModelOptions: (
@@ -254,7 +222,6 @@ export function NewTaskFlowProvider(props: React.PropsWithChildren) {
   // chosen; each New Task entry mints its own, so a project can hold several.
   const [activeDraftKey, setActiveDraftKey] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [branchQuery, setBranchQuery] = useState("");
   const [expandedProvider, setExpandedProvider] = useState<string | null>(null);
   const [editingPendingTask, setEditingPendingTask] = useState<QueuedThreadMessage | null>(null);
   const pendingLocalBranchSyncDraftKeysRef = useRef(new Set<string>());
@@ -270,7 +237,6 @@ export function NewTaskFlowProvider(props: React.PropsWithChildren) {
     setSelectedProjectKey(null);
     setActiveDraftKey(null);
     setSubmitting(false);
-    setBranchQuery("");
     setExpandedProvider(null);
     pendingLocalBranchSyncDraftKeysRef.current.clear();
     const editing = editingPendingTaskRef.current;
@@ -633,24 +599,17 @@ export function NewTaskFlowProvider(props: React.PropsWithChildren) {
     }
     replaceComposerDraftAttachments(selectedProjectDraftKey, []);
   }, [selectedProjectDraftKey]);
-  const branchSearchQuery = sanitizeNewRefName(branchQuery);
-  const debouncedBranchQuery = useDebouncedValue(branchSearchQuery, BRANCH_SEARCH_DEBOUNCE_MS);
   const branchTarget = useMemo(
     () => ({
       environmentId: selectedProject?.environmentId ?? null,
       // `|| null` also skips the stand-in project's empty workspaceRoot.
       cwd: selectedProject?.workspaceRoot || null,
-      query: debouncedBranchQuery,
+      query: null,
     }),
-    [debouncedBranchQuery, selectedProject?.environmentId, selectedProject?.workspaceRoot],
+    [selectedProject?.environmentId, selectedProject?.workspaceRoot],
   );
   const branchState = usePaginatedBranches(branchTarget);
-  const branchSearchIsDebouncing = branchSearchQuery !== debouncedBranchQuery;
-  const branchesLoading =
-    branchSearchIsDebouncing || (branchState.isPending && branchState.data === null);
-  const branchesFetchingNextPage = branchState.isFetchingNextPage;
-  const hasMoreBranches =
-    branchState.data?.nextCursor !== null && branchState.data?.nextCursor !== undefined;
+  const branchesLoading = branchState.isPending && branchState.data === null;
   const allBranchRefs = branchState.refs;
   const availableBranches = useMemo(
     () =>
@@ -676,11 +635,6 @@ export function NewTaskFlowProvider(props: React.PropsWithChildren) {
       : null,
   );
   const currentCheckoutBranchName = projectGitStatus.data?.refName ?? null;
-
-  const filteredBranches = useMemo(
-    () => filterNewTaskBranches(allBranchRefs, branchQuery),
-    [allBranchRefs, branchQuery],
-  );
 
   // The composer's draft follows the project it will be sent to: switching
   // mid-compose keeps the same draft and moves it, so typed text follows the
@@ -848,25 +802,7 @@ export function NewTaskFlowProvider(props: React.PropsWithChildren) {
     [draftStartFromOrigin, selectedProject, selectedProjectDraftKey, workspaceMode],
   );
 
-  const setStartFromOrigin = useCallback(
-    (value: boolean) => {
-      if (!selectedProjectDraftKey) {
-        return;
-      }
-      updateComposerDraftSettings(selectedProjectDraftKey, {
-        workspaceSelection: {
-          mode: workspaceMode,
-          branch: selectedBranchName,
-          worktreePath: selectedWorktreePath,
-          startFromOrigin: value,
-        },
-      });
-    },
-    [selectedBranchName, selectedProjectDraftKey, selectedWorktreePath, workspaceMode],
-  );
-
   const refreshBranches = branchState.refresh;
-  const loadMoreBranches = branchState.loadNext;
   const loadBranches = useCallback(() => {
     if (!selectedProject) {
       return;
@@ -1174,11 +1110,7 @@ export function NewTaskFlowProvider(props: React.PropsWithChildren) {
       prompt,
       attachments,
       submitting,
-      branchQuery,
       branchesLoading,
-      branchesError: branchState.error,
-      branchesFetchingNextPage,
-      hasMoreBranches,
       availableBranches,
       currentCheckoutBranchName,
       runtimeMode,
@@ -1192,15 +1124,12 @@ export function NewTaskFlowProvider(props: React.PropsWithChildren) {
       selectedModelOption,
       selectedProviderStatus,
       providerGroups,
-      filteredBranches,
       reset,
       setProject,
       openDraft,
       selectEnvironment,
       setSelectedModelKey,
       setWorkspaceMode,
-      selectBranch,
-      setStartFromOrigin,
       beginEditingPendingTask,
       finishEditingPendingTask,
       cancelEditingPendingTask,
@@ -1211,9 +1140,7 @@ export function NewTaskFlowProvider(props: React.PropsWithChildren) {
       removeAttachment,
       clearAttachments,
       setSubmitting,
-      setBranchQuery,
       loadBranches,
-      loadMoreBranches,
       setRuntimeMode,
       setInteractionMode,
       setSelectedModelOptions,
@@ -1223,22 +1150,17 @@ export function NewTaskFlowProvider(props: React.PropsWithChildren) {
       attachments,
       availableBranches,
       beginEditingPendingTask,
-      branchQuery,
       branchesLoading,
-      branchState.error,
-      branchesFetchingNextPage,
       buildPendingTaskMessage,
       cancelEditingPendingTask,
       currentCheckoutBranchName,
       editingPendingTask,
       environments,
       expandedProvider,
-      filteredBranches,
       finishEditingPendingTask,
       interactionMode,
       planModeEnabled,
       loadBranches,
-      loadMoreBranches,
       projectScopes,
       modelOptions,
       prompt,
@@ -1247,7 +1169,6 @@ export function NewTaskFlowProvider(props: React.PropsWithChildren) {
       reset,
       runtimeMode,
       selectedBranchName,
-      hasMoreBranches,
       selectedEnvironmentId,
       selectedModel,
       selectedModelKey,
@@ -1260,13 +1181,11 @@ export function NewTaskFlowProvider(props: React.PropsWithChildren) {
       selectedWorktreePath,
       setProject,
       openDraft,
-      selectBranch,
       selectEnvironment,
       setInteractionMode,
       setPrompt,
       setRuntimeMode,
       setSelectedModelKey,
-      setStartFromOrigin,
       setWorkspaceMode,
       startFromOrigin,
       submitting,

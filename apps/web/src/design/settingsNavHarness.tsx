@@ -22,7 +22,6 @@ import {
   ArchivedThreadsPanel,
   GeneralSettingsPanel,
 } from "~/components/settings/SettingsPanels";
-import { SourceControlSettingsPanel } from "~/components/settings/SourceControlSettings";
 import { ZeropsSettings } from "~/components/settings/ZeropsSettings";
 import { ProviderUpdatePrimaryNotification } from "~/components/ProviderUpdatePrimaryNotification";
 import { SettingsSidebarNav } from "~/components/settings/SettingsSidebarNav";
@@ -53,7 +52,6 @@ const sections = {
   diagnostics: DiagnosticsSettingsPanel,
   keybindings: KeybindingsSettingsPanel,
   connections: ConnectionsSettings,
-  "source-control": SourceControlSettingsPanel,
   zerops: ZeropsSettings,
 };
 const requested = params.get("page")?.split("/").at(-1);

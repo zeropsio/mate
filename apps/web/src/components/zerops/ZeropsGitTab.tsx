@@ -60,7 +60,7 @@ import { useProjectTopology } from "../../zerops/useProjectTopology";
 import { useZeropsMateCopies } from "../../zerops/useZeropsFeeds";
 import { useGitRemoteReads } from "../../zerops/useZeropsGitRemoteProbe";
 import { useZeropsGroupRecipe } from "../../zerops/useZeropsGroupRecipe";
-import { useVcsPullAction } from "../../state/sourceControlActions";
+import { useVcsPullAction } from "../../state/vcsPull";
 import { useEnvironmentQuery } from "../../state/query";
 import { vcsEnvironment } from "../../state/vcs";
 import { CodeChanges } from "../CodeChanges";

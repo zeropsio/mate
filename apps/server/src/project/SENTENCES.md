@@ -5,4 +5,3 @@
 - RI5 — A remote lookup that failed is not kept: the next resolve asks Git again
 - RI6 — A repository without a remote stays without an identity until its negative lifetime passes, and then a remote added meanwhile shows
 - RI7 — A found identity is kept for its positive lifetime, and a changed remote shows once it passes
-- RI8 — A provider refinement of an identity runs once per kept identity, and when it fails the plain identity is kept

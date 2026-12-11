@@ -1,18 +1,14 @@
 import {
   DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL,
-  type GitActionProgressEvent,
-  type GitManagerServiceError,
   WS_METHODS,
   type WsRpcGroup,
 } from "@t3tools/contracts";
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
 import * as Effect from "effect/Effect";
-import * as Queue from "effect/Queue";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
-import * as Stream from "effect/Stream";
 
-import type { GitWorkflowService } from "../git/GitWorkflowService.ts";
+import type { GitCheckout } from "../git/GitCheckout.ts";
 import type { ReviewService } from "../review/ReviewService.ts";
 import type { RpcAdmit } from "../RpcUpdateAdmission.ts";
 import type { ServerSettingsService } from "../serverSettings.ts";
@@ -22,14 +18,7 @@ type VcsRpcTag =
   | typeof WS_METHODS.subscribeVcsStatus
   | typeof WS_METHODS.vcsRefreshStatus
   | typeof WS_METHODS.vcsPull
-  | typeof WS_METHODS.gitRunStackedAction
-  | typeof WS_METHODS.gitResolvePullRequest
-  | typeof WS_METHODS.gitPreparePullRequestThread
   | typeof WS_METHODS.vcsListRefs
-  | typeof WS_METHODS.vcsCreateWorktree
-  | typeof WS_METHODS.vcsRemoveWorktree
-  | typeof WS_METHODS.vcsCreateRef
-  | typeof WS_METHODS.vcsSwitchRef
   | typeof WS_METHODS.reviewGetDiffPreview
   | typeof WS_METHODS.reviewGetDiffFileContents;
 
@@ -41,7 +30,7 @@ type VcsRpcHandlers = {
 
 interface RegisterVcsRpcDeps {
   readonly vcsStatusBroadcaster: VcsStatusBroadcaster["Service"];
-  readonly gitWorkflow: GitWorkflowService["Service"];
+  readonly gitCheckout: GitCheckout["Service"];
   readonly review: ReviewService["Service"];
   readonly serverSettings: ServerSettingsService["Service"];
   readonly admit: RpcAdmit;
@@ -49,7 +38,7 @@ interface RegisterVcsRpcDeps {
 
 export const registerVcsRpc = ({
   vcsStatusBroadcaster,
-  gitWorkflow,
+  gitCheckout,
   review,
   serverSettings,
   admit,
@@ -79,7 +68,7 @@ export const registerVcsRpc = ({
     [WS_METHODS.vcsPull]: (input) =>
       admit(
         WS_METHODS.vcsPull,
-        gitWorkflow.pullCurrentBranch(input.cwd).pipe(
+        gitCheckout.pullCurrentBranch(input.cwd).pipe(
           Effect.matchCauseEffect({
             onFailure: (cause) => Effect.failCause(cause),
             onSuccess: (result) =>
@@ -87,55 +76,7 @@ export const registerVcsRpc = ({
           }),
         ),
       ),
-    [WS_METHODS.gitRunStackedAction]: (input) =>
-      Stream.callback<GitActionProgressEvent, GitManagerServiceError>((queue) =>
-        gitWorkflow
-          .runStackedAction(input, {
-            actionId: input.actionId,
-            progressReporter: {
-              publish: (event) => Queue.offer(queue, event).pipe(Effect.asVoid),
-            },
-          })
-          .pipe(
-            Effect.matchCauseEffect({
-              onFailure: (cause) => Queue.failCause(queue, cause),
-              onSuccess: () =>
-                refreshGitStatus(input.cwd).pipe(
-                  Effect.andThen(Queue.end(queue).pipe(Effect.asVoid)),
-                ),
-            }),
-          ),
-      ),
-    [WS_METHODS.gitResolvePullRequest]: (input) =>
-      admit(WS_METHODS.gitResolvePullRequest, gitWorkflow.resolvePullRequest(input)),
-    [WS_METHODS.gitPreparePullRequestThread]: (input) =>
-      admit(
-        WS_METHODS.gitPreparePullRequestThread,
-        gitWorkflow
-          .preparePullRequestThread(input)
-          .pipe(Effect.tap(() => refreshGitStatus(input.cwd))),
-      ),
-    [WS_METHODS.vcsListRefs]: (input) => gitWorkflow.listRefs(input),
-    [WS_METHODS.vcsCreateWorktree]: (input) =>
-      admit(
-        WS_METHODS.vcsCreateWorktree,
-        gitWorkflow.createWorktree(input).pipe(Effect.tap(() => refreshGitStatus(input.cwd))),
-      ),
-    [WS_METHODS.vcsRemoveWorktree]: (input) =>
-      admit(
-        WS_METHODS.vcsRemoveWorktree,
-        gitWorkflow.removeWorktree(input).pipe(Effect.tap(() => refreshGitStatus(input.cwd))),
-      ),
-    [WS_METHODS.vcsCreateRef]: (input) =>
-      admit(
-        WS_METHODS.vcsCreateRef,
-        gitWorkflow.createRef(input).pipe(Effect.tap(() => refreshGitStatus(input.cwd))),
-      ),
-    [WS_METHODS.vcsSwitchRef]: (input) =>
-      admit(
-        WS_METHODS.vcsSwitchRef,
-        gitWorkflow.switchRef(input).pipe(Effect.tap(() => refreshGitStatus(input.cwd))),
-      ),
+    [WS_METHODS.vcsListRefs]: (input) => gitCheckout.listRefs(input),
     [WS_METHODS.reviewGetDiffPreview]: (input) =>
       admit(WS_METHODS.reviewGetDiffPreview, review.getDiffPreview(input)),
     [WS_METHODS.reviewGetDiffFileContents]: (input) =>
