@@ -20,10 +20,6 @@ export const ExecutionEnvironmentPlatform = Schema.Struct({
 
 export type ExecutionEnvironmentPlatform = typeof ExecutionEnvironmentPlatform.Type;
 
-/** Legacy server-update methods remain decodable for older wire peers. */
-export const ServerSelfUpdateMethod = Schema.Literals(["boot-service", "respawn"]);
-export type ServerSelfUpdateMethod = typeof ServerSelfUpdateMethod.Type;
-
 /** The Mate engine's wire protocol this build speaks (`capabilities.mateEngine`). */
 export const MATE_ENGINE_PROTOCOL = 1;
 

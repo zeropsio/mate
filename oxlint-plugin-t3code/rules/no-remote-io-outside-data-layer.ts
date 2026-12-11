@@ -124,7 +124,6 @@ const specifierName = (name: ESTree.IdentifierName | ESTree.StringLiteral): stri
 const REMOTE_ATOM_CONSTRUCTORS: ReadonlySet<string> = new Set([
   "createEnvironmentCommand",
   "createEnvironmentRpcCommand",
-  "createEnvironmentRpcStreamCommand",
   "createEnvironmentQueryAtomFamily",
   "createEnvironmentRpcQueryAtomFamily",
   "createEnvironmentRpcSubscriptionAtomFamily",

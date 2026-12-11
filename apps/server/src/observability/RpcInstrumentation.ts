@@ -25,7 +25,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverRefreshProviders]: "server",
   [WS_METHODS.serverUpdateProvider]: "server",
   [WS_METHODS.providerConsumeResetCredit]: "provider",
-  [WS_METHODS.serverUpdateServerWithProgress]: "server",
   [WS_METHODS.serverUpsertKeybinding]: "server",
   [WS_METHODS.serverRemoveKeybinding]: "server",
   [WS_METHODS.serverUpdateSettings]: "server",

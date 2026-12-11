@@ -1,10 +1,4 @@
-import {
-  type AuthSessionId,
-  RpcClientId,
-  ServerSelfUpdateError,
-  WS_METHODS,
-  type WsRpcGroup,
-} from "@t3tools/contracts";
+import { type AuthSessionId, RpcClientId, WS_METHODS, type WsRpcGroup } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import type * as Rpc from "effect/rpc/Rpc";
@@ -27,7 +21,6 @@ import * as ServerSettings from "./serverSettings.ts";
 
 type ServerRpcTag =
   | typeof WS_METHODS.serverProbe
-  | typeof WS_METHODS.serverUpdateServerWithProgress
   | typeof WS_METHODS.serverUpsertKeybinding
   | typeof WS_METHODS.serverRemoveKeybinding
   | typeof WS_METHODS.serverUpdateSettings
@@ -90,15 +83,6 @@ export const registerServerRpc = ({
 }: RegisterServerRpcDeps) =>
   ({
     [WS_METHODS.serverProbe]: (_input) => Effect.succeed({}),
-    // Retained only for clients shipped at v0.1.0, before self-update was removed. No
-    // capability advertises this method and no current client path calls it. Remove
-    // after one release cycle, once no released client offers the update action.
-    [WS_METHODS.serverUpdateServerWithProgress]: () =>
-      Stream.fail(
-        new ServerSelfUpdateError({
-          reason: "Zerops Mate must be installed outside the running server.",
-        }),
-      ),
     [WS_METHODS.serverUpsertKeybinding]: (rule) =>
       admit(WS_METHODS.serverUpsertKeybinding, keybindings.upsertKeybindingRule(rule)),
     [WS_METHODS.serverRemoveKeybinding]: (rule) =>
