@@ -17,7 +17,7 @@ import { useCallback, useMemo } from "react";
 import { useInventoryRead, withheldProjectNotice } from "~/zerops/inventoryContext";
 import { useStopDeploymentsShown, type ZeropsProjectFlow } from "~/zerops/projectFlows";
 import type { useHqAppFailure } from "~/zerops/useHqAppDetail";
-import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
+import { useCandidateHoldings, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 
 import { ZeropsReadFailure } from "./ZeropsReadFailure";
 
@@ -67,6 +67,11 @@ export function useStageFirstDeploys(
 ): (projectId: string) => FirstDeploy | undefined {
   const { listing } = useZeropsCandidates();
   const deployments = useStopDeploymentsShown();
+  const holdings = useCandidateHoldings(
+    (flow?.environments ?? []).flatMap((entry) =>
+      entry.target.kind === "zerops" && entry.tier === "stage" ? [entry.target.projectId] : [],
+    ),
+  );
   return (projectId) => {
     const row = flow?.environments.find(
       (entry) =>
@@ -78,7 +83,7 @@ export function useStageFirstDeploys(
     return stageFirstDeploy({
       birth: row?.birth,
       projectStatus: candidate?.project.status,
-      services: candidate?.services === undefined ? undefined : candidate.services.statuses,
+      services: holdings.get(projectId)?.services?.statuses,
       deployment: deployments.get(projectId),
       deploys: row?.deploys,
       keyGap: row?.keyGap ?? false,

@@ -27,7 +27,7 @@ import { useMateCrewSnapshots } from "./crew/useCrew";
 import { useHqAppDetailHold } from "./useHqAppDetail";
 import { useMatesLeases, type MateLeasesRead } from "./useMatesLeases";
 import { usePreviewStandingRead } from "./usePreviewStandingRead";
-import { useHeldZeropsCandidates } from "./useZeropsCandidates";
+import { useCandidateHoldings, useHeldZeropsCandidates } from "./useZeropsCandidates";
 import { useHqAppMateWork } from "./useZeropsMateNextStep";
 import { useProjectName } from "~/zerops/projectDoor";
 
@@ -128,6 +128,7 @@ export function useAppAddresses(
     ...(groupFlow?.mates ?? []).map(({ projectId }) => projectId),
     ...(conversation?.topology === undefined ? [] : [conversation.topology.project.id]),
   ];
+  const holdings = useCandidateHoldings(mateIds);
   const wakers = useMatesWaking(mateIds, mateWakesPreviewsAtom);
   const devWakers = useMatesWaking(mateIds, mateWakesDevCopiesAtom);
   const mateFacts = useMemo(() => {
@@ -144,21 +145,22 @@ export function useAppAddresses(
             : [{ projectId: topology.project.id, name: topology.project.name }];
     return mates.flatMap(({ projectId, name }) => {
       const row = candidates.find(({ project }) => project.id === projectId);
+      const held = holdings.get(projectId);
       if (row === undefined && topology === undefined) return [];
       const mate: MateAddressFacts & { readonly name: string } = {
         projectId,
         name,
         routes:
-          row?.addresses?.filter(({ state }) => state === "live") ??
+          held?.addresses?.filter(({ state }) => state === "live") ??
           topology?.services.flatMap((service) =>
             service.group === "infrastructure"
               ? []
               : service.routes.map((route) => ({ ...route, service: service.hostname })),
           ),
-        hostnames: row?.services?.hostnames ?? topology?.services.map(({ hostname }) => hostname),
+        hostnames: held?.services?.hostnames ?? topology?.services.map(({ hostname }) => hostname),
         controlPlane: row?.service?.name,
         pools:
-          row?.services?.pools ??
+          held?.services?.pools ??
           topology?.services.flatMap(({ hostname, type }) =>
             isPoolServiceType(type) ? [hostname] : [],
           ),
@@ -181,7 +183,7 @@ export function useAppAddresses(
         },
       ];
     });
-  }, [candidates, conversation, devWakers, groupFlow?.mates, standing, wakers]);
+  }, [candidates, conversation, devWakers, groupFlow?.mates, holdings, standing, wakers]);
   const copies = useMatesLeases(
     (conversation === undefined ? mateFacts : [])
       .filter(({ sitesReadLeases }) => sitesReadLeases)

@@ -9,7 +9,7 @@ import {
 import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { useMateRow } from "~/zerops/useMateRow";
 import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
-import type { PlaceLineRead, PublicAddress } from "@t3tools/client-runtime/data/projections/place";
+import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 import type { ProjectSitesRead, SitesWork } from "@t3tools/client-runtime/data/projections/project";
 import { mateWorkMarks, type MateWorkMark } from "@t3tools/client-runtime/data/projections/work";
 import { KeptGitQuestions } from "./KeptGitQuestions";
@@ -51,7 +51,6 @@ import {
   type GroupEnvironmentTier,
   type GroupFlowStop,
   type ZeropsEnvironmentRole,
-  type ZeropsEnvironmentServices,
   type CanonicalGroup,
   type ZeropsGroupPendingMember,
 } from "@t3tools/client-runtime/zerops";
@@ -210,7 +209,11 @@ import {
   type SidebarJumpIndex,
 } from "./JumpBox.logic";
 import { movedAnnouncement, useProjectReorder } from "./SidebarProjectReorder";
-import { groupFlowInputOf, groupMemberFactsOf } from "./projects/projectsView.logic";
+import {
+  groupFlowInputOf,
+  groupMemberFactsOf,
+  type GroupMemberHolding,
+} from "./projects/projectsView.logic";
 import { NO_CONTAINER_LINE, NOT_IN_HQ_LINE } from "./ZeropsProjectRow.logic";
 import { sidebarMenuShown } from "./SidebarStage";
 import { type MateRowKeys, typedIntoField } from "./sidebarRowKeys";
@@ -233,9 +236,6 @@ import { MateAskLine, MateReply } from "./MateReply";
 /** What the client holds per environment, when it holds anything. */
 type RosterCandidate = CandidateRow & {
   readonly connection?: EnvironmentConnectionPresentation;
-  /** Its project's addresses (`applicationPlaces`); absent while unread. */
-  readonly addresses?: ReadonlyArray<PublicAddress>;
-  readonly services?: ZeropsEnvironmentServices;
 };
 
 type Entry<T> = { readonly item: T; readonly role: ZeropsEnvironmentRole | undefined };
@@ -276,6 +276,11 @@ function groupIdOf(
 
 /** No Mate HQ is making here. */
 const NO_COMING: ReadonlyArray<ZeropsGroupPendingMember> = [];
+/**
+ * The menu draws a flow's production and stages, which never read a member's addresses or
+ * services (`groupFlow`): it reads none, so no project's services answer redraws the menu.
+ */
+const NOTHING_HELD_READ: GroupMemberHolding = {};
 
 /**
  * One project's flow, as the menu needs it beside its application's flow: each declared
@@ -1201,6 +1206,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           (item) => getActivity?.(item),
           (item) => getConversationsRead?.(item) === true,
           (projectId) => mateFacts[projectId],
+          () => NOTHING_HELD_READ,
         ),
         flow: getApplicationFlow?.(id) ?? UNREAD_APPLICATION_FLOW,
         pending: group?.pending ?? [],

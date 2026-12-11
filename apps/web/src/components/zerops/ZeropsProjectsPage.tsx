@@ -88,6 +88,7 @@ import { useCreations } from "~/zerops/creations";
 import { newProjectView } from "~/zerops/newProjectBirth";
 import { sharedBirthPresentation, useSharedBirthState } from "~/zerops/sharedBirths";
 import {
+  useCandidateHolding,
   useZeropsCandidates,
   type ZeropsCandidatePresentation,
 } from "~/zerops/useZeropsCandidates";
@@ -389,6 +390,20 @@ export function projectsGroupLine(input: {
   if (input.unfinished !== undefined) return `Couldn't finish setting up ${input.unfinished}`;
   if (input.halfMade !== undefined) return `Setting up ${input.halfMade} isn't finished`;
   return undefined;
+}
+
+/**
+ * What an environment holds, phrased once for every row on the page, read per row
+ * (`useCandidateHolding`): one project's services answer redraws its own line, not the page.
+ */
+function CandidateSummary({ projectId }: { readonly projectId: string }) {
+  const { services } = useCandidateHolding(projectId);
+  return (
+    environmentSummaryLine(
+      services,
+      (at) => agoWords(at, Date.now(), { style: "compact" }) ?? "",
+    ) ?? null
+  );
 }
 
 function SignedOutNotice({ message }: { readonly message: string }) {
@@ -1147,11 +1162,9 @@ export function ZeropsProjectsContent({
   };
 
   /** What an environment holds, phrased once for every row on the page. */
-  const summaryOf = (candidate: ZeropsCandidatePresentation): React.ReactNode =>
-    environmentSummaryLine(
-      candidate.services,
-      (at) => agoWords(at, Date.now(), { style: "compact" }) ?? "",
-    );
+  const summaryOf = (candidate: ZeropsCandidatePresentation): React.ReactNode => (
+    <CandidateSummary projectId={candidate.project.id} />
+  );
 
   const deleteEntryFor = (candidate: ZeropsCandidatePresentation) => {
     const entry = mateActions.actionsFor(candidate).entries.find((item) => item.id === "delete");

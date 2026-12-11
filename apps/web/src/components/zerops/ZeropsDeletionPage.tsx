@@ -26,7 +26,7 @@ import { useProjection } from "~/zerops/accountData";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useHqStructure } from "~/zerops/useHqOffers";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
-import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
+import { useCandidateHolding, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
@@ -454,6 +454,7 @@ export function ZeropsDeletionPageContainer({
   const project = deletionProjectOf(structure, appId, deletion, environmentRead);
   const mateId = deletionPageMate({ project, address });
   const candidate = candidates.find((row) => row.project.id === mateId);
+  const holding = useCandidateHolding(mateId);
   // Its count is of its project's whole services, asked for while the page shows it.
   const servicesRead = useProjection(
     mateServicesRead,
@@ -496,7 +497,7 @@ export function ZeropsDeletionPageContainer({
             candidate === undefined ||
             candidate.project.id !== state.offer.mate.projectId
               ? undefined
-              : deleteMateServiceCount(candidate),
+              : deleteMateServiceCount(candidate, holding.services),
         };
   const failedFormId = state.kind === "form" ? state.failedDeletion?.id : undefined;
   const formId = failedFormId ?? past;

@@ -398,10 +398,16 @@ interface GroupMemberFacts {
 }
 
 /** A group member as the group tree carries it: a candidate, with what its container serves. */
-type GroupMemberCandidate = ZeropsCandidate & {
+type GroupMemberCandidate = ZeropsCandidate;
+
+/**
+ * What a member's project holds (`candidateHoldingAtom`): read per project, beside the listing,
+ * so one project's answer re-derives that project's group only.
+ */
+export interface GroupMemberHolding {
   readonly addresses?: ReadonlyArray<PublicAddress>;
   readonly services?: ZeropsEnvironmentServices;
-};
+}
 
 /**
  * A group's members as `groupFlowInputOf` reads them, from the group tree's
@@ -421,10 +427,13 @@ export function groupMemberFactsOf<T extends GroupMemberCandidate>(
   rowOf: (
     projectId: string,
   ) => Pick<MateRowFacts, "mate" | "up" | "actsForViewer" | "name"> | undefined,
+  /** Each project's addresses and services, by its id; empty while unread. */
+  holdingOf: (projectId: string) => GroupMemberHolding,
 ): ReadonlyArray<GroupMemberFacts> {
   return environments.map(({ item }) => {
     const activity = activityOfNow(activityOf(item));
     const row = rowOf(item.project.id);
+    const holding = holdingOf(item.project.id);
     const connected = row?.up === true;
     return {
       projectId: item.project.id,
@@ -447,9 +456,9 @@ export function groupMemberFactsOf<T extends GroupMemberCandidate>(
                     : undefined,
             }
           : undefined,
-      routes: (item.addresses ?? []).filter(({ state }) => state === "live"),
-      hostnames: item.services?.hostnames ?? [],
-      pools: item.services?.pools ?? [],
+      routes: (holding.addresses ?? []).filter(({ state }) => state === "live"),
+      hostnames: holding.services?.hostnames ?? [],
+      pools: holding.services?.pools ?? [],
       controlPlane: item.service?.name,
     };
   });

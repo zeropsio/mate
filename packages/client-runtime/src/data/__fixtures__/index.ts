@@ -25,6 +25,7 @@ export {
   graceOver,
   liveZerops,
   liveProjects,
+  liveServices,
   projectValue,
   zeropsVersion,
   ORG,

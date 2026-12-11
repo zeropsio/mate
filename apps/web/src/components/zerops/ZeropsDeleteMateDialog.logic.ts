@@ -32,11 +32,12 @@ export interface DeleteMateWords {
  * leaves out — the services the project shows in Zerops (e2e 2026-10-03: zcp, appdev and
  * appstage read "its 2 services"). `undefined` while its services are unread.
  */
-export function deleteMateServiceCount(candidate: {
-  readonly service?: ZeropsCandidate["service"];
-  readonly services?: Pick<ZeropsEnvironmentServices, "hostnames">;
-}): number | undefined {
-  const own = candidate.services?.hostnames.length;
+export function deleteMateServiceCount(
+  candidate: { readonly service?: ZeropsCandidate["service"] },
+  /** Its project's services (`candidateHoldingAtom`); `undefined` while unread. */
+  services: Pick<ZeropsEnvironmentServices, "hostnames"> | undefined,
+): number | undefined {
+  const own = services?.hostnames.length;
   if (own === undefined) return undefined;
   return candidate.service === undefined ? own : own + 1;
 }

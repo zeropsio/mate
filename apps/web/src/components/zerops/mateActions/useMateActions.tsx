@@ -135,6 +135,7 @@ import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
 import {
+  useCandidateHolding,
   useTakenBotNames,
   useZeropsDetailCandidates,
   type ZeropsCandidatePresentation,
@@ -353,6 +354,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
   const projectOrder = useProjectOrderOptions();
   // What its deletion takes is counted from its project's whole services, asked for while the dialog is open.
   const deleting = dialog?.kind === "delete" ? dialog.candidate.project.id : null;
+  const deletingHolding = useCandidateHolding(deleting ?? undefined);
   const deletingRead = useProjection(
     mateServicesRead,
     activeOrganization === null || deleting === null
@@ -1313,6 +1315,7 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
             services: deletingRead
               ? deleteMateServiceCount(
                   candidates.find((row) => row.project.id === deleting) ?? dialog.candidate,
+                  deletingHolding.services,
                 )
               : undefined,
             owner: colleagueOf(dialog.candidate),

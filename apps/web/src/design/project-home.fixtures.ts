@@ -9,7 +9,7 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { HqWork } from "@t3tools/shared/hqWork";
 
 import type { SettingsSearch } from "~/components/settingsNext/settingsNext.logic";
-import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
+import type { CandidateHolding, ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
 import { fixtureMateLink, type EvidenceFixture, type FlowEvidence } from "./mount";
 import {
@@ -439,7 +439,7 @@ function overviewStop(
   status: string,
   appId: string,
   appName: string,
-): ZeropsCandidatePresentation {
+): ZeropsCandidatePresentation & CandidateHolding {
   const serviceId = `${projectId}-web`;
   return {
     key: projectId,

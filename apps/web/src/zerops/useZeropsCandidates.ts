@@ -5,7 +5,7 @@ import type {
   EnvironmentConnectionPhase,
   EnvironmentConnectionPresentation,
 } from "@t3tools/client-runtime/connection";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 
 import {
   summarizeEnvironmentServices,
@@ -43,6 +43,14 @@ import { useZeropsSession } from "./ZeropsSessionProvider";
 
 export interface ZeropsCandidatePresentation extends CandidateRow {
   readonly connection?: EnvironmentConnectionPresentation;
+}
+
+/**
+ * What a candidate's project holds, read per project (`candidateHoldingAtom`) and never joined
+ * into the listing: each project's services answer arrives on its own, and joined into the listing
+ * it made a new listing for every surface that draws one, 66 times as an overview opened.
+ */
+export interface CandidateHolding {
   /**
    * Its project's addresses by the one rule (`applicationPlaces`), each live, pending or off.
    * Absent while its services or routings are unread, so a row can tell "unknown" from "none".
@@ -54,6 +62,69 @@ export interface ZeropsCandidatePresentation extends CandidateRow {
    * `addresses`.
    */
   readonly services?: ZeropsEnvironmentServices;
+}
+
+/** A project that is not up holds nothing anyone deployed. */
+const NOTHING_HELD: CandidateHolding = {
+  addresses: [],
+  services: {
+    hostnames: [],
+    deployedAt: undefined,
+    deployable: [],
+    statuses: [],
+    pools: [],
+  },
+};
+
+/** One candidate project's public access and services, as the account's projections hold them. */
+export const candidateHoldingAtom = Atom.family((projectId: string) =>
+  Atom.make((get): CandidateHolding => {
+    const row = heldCandidates(get(mateRowsAtom)).rows.find(
+      (candidate) => candidate.project.id === projectId,
+    );
+    if (row !== undefined && row.project.status !== "ACTIVE") return NOTHING_HELD;
+    const resolved = get(heldProjectServicesAtom(projectId)).services ?? null;
+    if (resolved === null) return {};
+    const place = get(projectAddressesAtom(projectId));
+    return {
+      ...(place.state === "ready" || place.addresses.length > 0
+        ? { addresses: place.addresses }
+        : {}),
+      services: summarizeEnvironmentServices(resolved),
+    };
+  }).pipe(Atom.withEquality(sameValue)),
+);
+
+/** What one candidate's project holds (`candidateHoldingAtom`). */
+export function useCandidateHolding(projectId: string | undefined): CandidateHolding {
+  return useAtomValue(candidateHoldingAtom(projectId ?? ""));
+}
+
+/** Several candidates' holdings, in the order asked, keyed by their ids one per line. */
+const candidateHoldingsAtom = Atom.family((ids: string) =>
+  Atom.make((get): ReadonlyArray<CandidateHolding> =>
+    ids === "" ? [] : ids.split("\n").map((id) => get(candidateHoldingAtom(id))),
+  ).pipe(Atom.withEquality(sameValue)),
+);
+
+/** What each of these candidates' projects holds, by project id (`candidateHoldingAtom`). */
+export function useCandidateHoldings(
+  projectIds: ReadonlyArray<string>,
+): ReadonlyMap<string, CandidateHolding> {
+  const key = projectIds.join("\n");
+  const holdings = useAtomValue(candidateHoldingsAtom(key));
+  return useMemo(
+    () =>
+      new Map(
+        key === ""
+          ? []
+          : key.split("\n").flatMap((id, index) => {
+              const holding = holdings[index];
+              return holding === undefined ? [] : [[id, holding] as const];
+            }),
+      ),
+    [holdings, key],
+  );
 }
 
 /**
@@ -135,20 +206,11 @@ function zeropsConnectionsByOrigin(
   return byOrigin;
 }
 
-/** A project that is not up holds nothing anyone deployed. */
-const NO_SERVICES: ZeropsEnvironmentServices = {
-  hostnames: [],
-  deployedAt: undefined,
-  deployable: [],
-  statuses: [],
-  pools: [],
-};
-
 /**
  * The active organization's candidates as knowledge (DESIGN §3): the rows
  * (`mateRowsAtom`), each ready one joined with the environment connected
- * at its origin, and presented with its public access and services from the account's
- * projections; withheld as the rows are. Derived, with no writer: it reads the
+ * at its origin; withheld as the rows are. What each project holds is read beside it, per project
+ * (`candidateHoldingAtom`), never joined in. Derived, with no writer: it reads the
  * account's registry, which starts over when the account closes.
  */
 export const allCandidateListingAtom = Atom.make(
@@ -159,9 +221,6 @@ export const allCandidateListingAtom = Atom.make(
     const connectionsByOrigin = zeropsConnectionsByOrigin(environments);
     const presented = presentCandidates(rows, (row): ZeropsCandidatePresentation => {
       const candidate = withZeropsConnection(row, connectedOrigins);
-      const resolved = get(heldProjectServicesAtom(candidate.project.id)).services ?? null;
-      const place = get(projectAddressesAtom(candidate.project.id));
-      const held = resolved === null ? undefined : summarizeEnvironmentServices(resolved);
       const origin = candidate.containerOrigin ? normalizeOrigin(candidate.containerOrigin) : null;
       // The environment it is connected to speaks for its connection; else the one at its origin.
       const connection =
@@ -169,20 +228,7 @@ export const allCandidateListingAtom = Atom.make(
           ? undefined
           : environments.find((entry) => entry.environmentId === candidate.environmentId)
               ?.connection) ?? (origin === null ? undefined : connectionsByOrigin.get(origin));
-      return {
-        ...candidate,
-        ...(candidate.project.status === "ACTIVE"
-          ? held === undefined
-            ? {}
-            : {
-                ...(place.state === "ready" || place.addresses.length > 0
-                  ? { addresses: place.addresses }
-                  : {}),
-                services: held,
-              }
-          : { addresses: [], services: NO_SERVICES }),
-        ...(connection === undefined ? {} : { connection }),
-      };
+      return connection === undefined ? candidate : { ...candidate, connection };
     });
     return presented;
   },

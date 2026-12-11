@@ -639,7 +639,7 @@ function Harness() {
                   ? {
                       projectId: QUINN.project.id,
                       name: QUINN.project.name,
-                      services: deleteMateServiceCount(QUINN),
+                      services: deleteMateServiceCount(QUINN, QUINN.services),
                     }
                   : undefined
               }
