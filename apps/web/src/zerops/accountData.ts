@@ -6,6 +6,7 @@ import {
   NOT_READ_SERVICES,
   projectServicesAtom,
   projectsServicesAtom,
+  shownProjectsServicesAtom,
   type AccountObservation,
   type AccountStore,
   type AccountReads,
@@ -124,16 +125,20 @@ export function useProjectsServices(
 }
 
 const projectsServiceValues = Atom.family((key: string) =>
-  Atom.make((get): Readonly<Record<string, ProjectServices["services"]>> =>
-    Object.fromEntries(
-      Object.entries(get(projectsServicesAtom(key))).map(([id, read]) => [id, read.services]),
-    ),
-  ).pipe(Atom.withEquality(sameValue)),
+  Atom.make((get): Readonly<Record<string, ProjectServices["services"]>> => {
+    const held = !key.startsWith("shown:");
+    const ids = held ? key : key.slice("shown:".length);
+    const read = get(held ? projectsServicesAtom(ids) : shownProjectsServicesAtom(ids));
+    return Object.fromEntries(Object.entries(read).map(([id, { services }]) => [id, services]));
+  }).pipe(Atom.withEquality(sameValue)),
 );
 
-/** Service contents for drawings that do not display the listing's freshness. */
-export function useProjectsServiceValues(projectIds: ReadonlyArray<string>) {
-  return useAtomValue(projectsServiceValues(projectIds.join(",")));
+/**
+ * Service contents for drawings that do not display the listing's freshness; `held` false for a
+ * surface drawing many applications, whose stops' services the menu's one listing holds.
+ */
+export function useProjectsServiceValues(projectIds: ReadonlyArray<string>, held = true) {
+  return useAtomValue(projectsServiceValues(`${held ? "" : "shown:"}${projectIds.join(",")}`));
 }
 
 /**

@@ -27,7 +27,7 @@ function OtherProject<T>({
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
 }) {
-  const line = usePlaceLines(entry.flow, props.cardPlaces?.(entry)).find(
+  const line = usePlaceLines(entry.flow, props.cardPlaces?.(entry), false).find(
     (place) => place.kind === "production",
   );
   const held = entry.line ?? props.heldWords?.(entry.group.groupId);

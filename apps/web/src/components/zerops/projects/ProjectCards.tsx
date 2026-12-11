@@ -770,7 +770,7 @@ function ProjectCard<T>({
     devstage === undefined &&
     (flow.creatingStages.length > 0 || settingUp !== undefined);
   const addMate = props.addMate?.(entry);
-  const lines = usePlaceLines(flow, placeFacts).map((line) =>
+  const lines = usePlaceLines(flow, placeFacts, false).map((line) =>
     line.kind === "stage" && settingUp !== undefined
       ? settingUpLine(line, settingUp)
       : line.kind === "production"

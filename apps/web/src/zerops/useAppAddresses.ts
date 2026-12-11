@@ -92,14 +92,19 @@ function usePlaceStops(
   );
 }
 
-/** Place lines need the application's deployment and route reads without the Mate holds. */
+/**
+ * Place lines need the application's deployment and route reads without the Mate holds; `held`
+ * false where the menu's one listing of every application's stops holds their services.
+ */
 export function useAppPlaceAddresses(
   read: AppPlaceAddressRead,
   { stageTitle, formatMoment }: Pick<AddressReaders, "stageTitle" | "formatMoment">,
+  held = true,
 ) {
   const places = usePlaceStops(read, stageTitle);
   const services = useProjectsServiceValues(
     places.flatMap(({ projectId }) => (projectId === undefined ? [] : [projectId])),
+    held,
   );
   return useMemo(
     () => placeAddressLines({ places, mates: [], services, formatMoment }),

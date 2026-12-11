@@ -376,6 +376,7 @@ export {
   pipelineConfigAtom,
   projectsContainersAtom,
   projectsServicesAtom,
+  shownProjectsServicesAtom,
   NOT_READ_VAULT,
   vaultAtom,
   shownProjectsAtom,

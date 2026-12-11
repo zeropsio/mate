@@ -429,25 +429,35 @@ const projectsServicesDemandAtom = Atom.family((projectIds: string) =>
   }),
 );
 
+const projectsServicesFamily = (held: boolean, label: string) =>
+  Atom.family((projectIds: string) =>
+    Atom.make((get): Readonly<Record<string, ProjectServices>> => {
+      const sorted = projectIds === "" ? "" : projectIds.split(",").sort().join(",");
+      if (held) get(projectsServicesDemandAtom(sorted));
+      const account = get(accountReadsAtom);
+      if (account === null || account.orgId === null || sorted === "") return NO_PROJECTS_SERVICES;
+      return get(
+        account.data.project(projectsServices, {
+          orgId: account.orgId,
+          projectIds: sorted.split(","),
+        }),
+      );
+    }).pipe(Atom.withLabel(`data:${label}:${projectIds}`)),
+  );
+
 /**
  * Several projects' services at once, as the mounted account holds them, by project id; nothing
  * without one. Keyed by the ids joined with `,`, in any order. Observing it reads them as one
  * listing of the sorted set (`PROJECTS_SERVICES`), never one per project.
  */
-export const projectsServicesAtom = Atom.family((projectIds: string) =>
-  Atom.make((get): Readonly<Record<string, ProjectServices>> => {
-    const sorted = projectIds === "" ? "" : projectIds.split(",").sort().join(",");
-    get(projectsServicesDemandAtom(sorted));
-    const account = get(accountReadsAtom);
-    if (account === null || account.orgId === null || sorted === "") return NO_PROJECTS_SERVICES;
-    return get(
-      account.data.project(projectsServices, {
-        orgId: account.orgId,
-        projectIds: sorted.split(","),
-      }),
-    );
-  }).pipe(Atom.withLabel(`data:projects-services:${projectIds}`)),
-);
+export const projectsServicesAtom = projectsServicesFamily(true, "projects-services");
+
+/**
+ * Several projects' services as a surface drawing many applications reads them (the overview's
+ * cards): it holds nothing, the menu's one listing of every application's stops
+ * (`applicationsReads`) does.
+ */
+export const shownProjectsServicesAtom = projectsServicesFamily(false, "shown-projects-services");
 
 /**
  * Several projects' Mate containers at once, as the mounted account holds them, by project id;
