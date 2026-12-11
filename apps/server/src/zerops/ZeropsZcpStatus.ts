@@ -4,8 +4,9 @@
  *
  * A read has three outcomes: the status, absent (zcp names no file or has written none yet) and
  * unreadable (the file cannot be read, holds no JSON, or is of another version). zcp writes the
- * file by an atomic rename, so unreadable is no write in progress: it is logged here and every
- * reader takes it as no status, as it takes an absent file; nothing older is held in its place.
+ * file by an atomic rename, so unreadable is no write in progress: it is logged here, once each
+ * time a read turns unreadable rather than at every read, and every reader takes it as no status,
+ * as it takes an absent file; nothing older is held in its place.
  *
  * @module ZeropsZcpStatus
  */
@@ -24,6 +25,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 
 import { ServerConfig } from "../config.ts";
@@ -253,21 +255,27 @@ export const make = Effect.gen(function* () {
     });
   }
   const fs = yield* FileSystem.FileSystem;
+  // The last read's outcome: a warning is logged where a read turns unreadable, not at each read.
+  const lastOutcome = yield* Ref.make<"read" | "absent" | "unreadable">("absent");
   const current = readKept(file, decodeStatus).pipe(
     Effect.provideService(FileSystem.FileSystem, fs),
-    Effect.flatMap((read) => {
-      switch (read.kind) {
-        case "read":
-          return Effect.succeed(read.value);
-        case "absent":
-          return Effect.succeed(undefined);
-        case "unreadable":
-          return Effect.logWarning("zcp status file: unreadable, read as no status", {
-            file,
-            reason: read.reason,
-          }).pipe(Effect.as(undefined));
-      }
-    }),
+    Effect.flatMap((read) =>
+      Effect.flatMap(Ref.getAndSet(lastOutcome, read.kind), (before) => {
+        switch (read.kind) {
+          case "read":
+            return Effect.succeed(read.value);
+          case "absent":
+            return Effect.succeed(undefined);
+          case "unreadable":
+            return before === "unreadable"
+              ? Effect.succeed(undefined)
+              : Effect.logWarning("zcp status file: unreadable, read as no status", {
+                  file,
+                  reason: read.reason,
+                }).pipe(Effect.as(undefined));
+        }
+      }),
+    ),
   );
   return ZeropsZcpStatus.of({ named: true, current, changes: watchFiles([file]) });
 });
