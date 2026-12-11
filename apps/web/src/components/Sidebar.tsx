@@ -10,6 +10,7 @@ import {
   shownProjectSitesAtom,
 } from "~/zerops/applicationFlow";
 import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
 import { Building2Icon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useLocation, useMatch, useRouter } from "@tanstack/react-router";
@@ -113,6 +114,12 @@ const ZEROPS_SIDEBAR_SURFACE = {
 /** What one of the Mate tree's verbs is called with. */
 type NoticeArgs = Parameters<NonNullable<SidebarZeropsTreeProps<never>["onNoticeAct"]>>;
 
+/** What a closed phone menu reads: no application, no flow, no place. */
+const NO_APPS: ReadonlyArray<string> = [];
+const NO_APPLICATION_FLOWS: typeof shownApplicationFlowsAtom = Atom.make(() => new Map());
+const NO_PLACE_LINES: typeof shownPlaceLinesAtom = Atom.make(() => new Map());
+const NO_PROJECT_SITES: typeof shownProjectSitesAtom = Atom.make(() => new Map());
+
 export default function Sidebar() {
   const threads = useThreadShells();
 
@@ -170,21 +177,28 @@ export default function Sidebar() {
   // Each project's flow — what its Mates have waiting, what its environments
   // run — drawn under the project as a timeline. What a release would put live
   // is no part of the menu: it is compared where a release is shown.
-  const zeropsProjectFlows = useProjectFlows("every").flows;
+  // At a phone's width the menu is a sheet: closed, it draws no project, so it reads none of them.
+  const { isMobile, openMobile, setOpen, setOpenMobile } = useSidebar();
+  const zeropsMenuDrawn = !isMobile || openMobile;
+  const zeropsProjectFlows = useProjectFlows(zeropsMenuDrawn ? "every" : NO_APPS).flows;
   // Each application's stops, changes and release, as the store answers them (`applicationFlow`).
-  const zeropsApplicationFlows = useAtomValue(shownApplicationFlowsAtom);
+  const zeropsApplicationFlows = useAtomValue(
+    zeropsMenuDrawn ? shownApplicationFlowsAtom : NO_APPLICATION_FLOWS,
+  );
   const zeropsApplicationFlow = useCallback(
     (groupId: string) => zeropsApplicationFlows.get(groupId),
     [zeropsApplicationFlows],
   );
   // Each application's places' lines (`placeLine`): the menu's chips and the headline read them.
-  const zeropsPlaceLines = useAtomValue(shownPlaceLinesAtom);
+  const zeropsPlaceLines = useAtomValue(zeropsMenuDrawn ? shownPlaceLinesAtom : NO_PLACE_LINES);
   const zeropsPlaceLine = useCallback(
     (groupId: string) => zeropsPlaceLines.get(groupId),
     [zeropsPlaceLines],
   );
   // Each application's places tag on its row (`projectSites`).
-  const zeropsProjectSites = useAtomValue(shownProjectSitesAtom);
+  const zeropsProjectSites = useAtomValue(
+    zeropsMenuDrawn ? shownProjectSitesAtom : NO_PROJECT_SITES,
+  );
   const zeropsSites = useCallback(
     (groupId: string) => zeropsProjectSites.get(groupId),
     [zeropsProjectSites],
@@ -210,7 +224,6 @@ export default function Sidebar() {
     [releaseApps, zeropsProjectFlows],
   );
   const router = useRouter();
-  const { isMobile, setOpen, setOpenMobile } = useSidebar();
   const openGroup = useCallback(
     (groupId: string) => {
       if (isMobile) setOpenMobile(false);
