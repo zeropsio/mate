@@ -1,4 +1,5 @@
 import { crewSavedLine } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { recommendedOption } from "./recommendedOption";
 import type {
   EngineCardPaging,
   EngineLiveCall,
@@ -1692,16 +1693,6 @@ export function helperFinishesOf(model: AgentPanelModel): HelperFinish[] {
   );
 }
 
-/**
- * The person's pick, in their words: the "(Recommended)" the Mate put on an
- * option was its advice, not what the person answered (Nova, 2026-09-28: the
- * mark stood in the person's own bubble).
- */
-function answerWords(answer: string): string {
-  const words = answer.replace(/\s*\(recommended\)\s*$/iu, "").trim();
-  return words.length > 0 ? words : answer;
-}
-
 /** The question the Mate asked and the person has not answered yet, if one waits. */
 function pendingQuestion(stretch: Stretch): Extract<TimelineEntry, { kind: "work" }> | null {
   const asked = stretch.entries.findLast(
@@ -2558,7 +2549,7 @@ function stretchRecord(input: {
                       candidate.entry.inputAnswers === undefined
                         ? undefined
                         : candidate.entry.inputAnswers
-                            .map((given) => answerWords(given.answer))
+                            .map((given) => recommendedOption(given.answer).words)
                             .join(" · "),
                   },
             );
@@ -2615,7 +2606,9 @@ function stretchRecord(input: {
             kind: "person",
             key: `person:${entry.id}`,
             at: entry.createdAt,
-            words: work.inputAnswers.map((given) => answerWords(given.answer)).join(" · "),
+            words: work.inputAnswers
+              .map((given) => recommendedOption(given.answer).words)
+              .join(" · "),
             imageOnly: false,
           });
         } else if (work.agentSpawn !== undefined) {

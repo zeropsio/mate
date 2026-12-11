@@ -1,4 +1,5 @@
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { recommendedOption } from "./recommendedOption";
 import type { ApprovalRequestId } from "@t3tools/contracts";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PendingUserInput } from "../../session-logic";
@@ -398,6 +399,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             <div className="space-y-0.5">
               {activeQuestion.options.map((option, index) => {
                 const optionValue = option.value ?? option.label;
+                const shown = recommendedOption(option.label);
+                const title = shown.recommended ? `${shown.words} (Recommended)` : shown.words;
                 const isOptimisticallySelected =
                   optimisticSingleSelect?.questionId === activeQuestion.id &&
                   optimisticSingleSelect.optionValue === optionValue;
@@ -414,7 +417,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                     <Row
                       key={`${activeQuestion.id}:${optionValue}`}
                       size="sm"
-                      title={option.label}
+                      title={title}
                       line={description}
                       lineWraps
                       meta={
@@ -444,7 +447,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                           }}
                         />
                       }
-                      title={option.label}
+                      title={title}
                       line={description}
                       lineWraps
                       meta={
