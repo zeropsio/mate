@@ -63,6 +63,19 @@ V: the work ladder table (**Backlog**, **In progress**, **In review**, **Merged*
 - Every piece of work goes through the person's own work, then through CI. That is the core;
   Stage is optional.
 - Accept is the author's alone. Merge may be done by anyone allowed.
+- **One draft** is a value of a person's Mode (V: **Mode**), set in Settings under "How drafts
+  start" beside Step by step, which stays everyone's default. With it the Mate keeps the person's
+  code work on one Draft: it commits each finished piece there, continues that Draft's branch, and
+  never asks what new work builds on. After a Merge the next piece starts a new Draft from main.
+- In One draft the author's Draft card is one quiet line, "Mate committed your work to #N", with
+  Merge and Release (Accept with merge, Accept with put live) and Open, which unfolds today's card.
+  A press is the author's Accept and plays on in today's card: build, Merge, release. Telling the
+  Mate "release it" makes it finish and describe the Draft; the press stays the person's. Without
+  merge rights, or with Automatic steps off, the line offers Accept alone. Colleagues see today's
+  card.
+- Today's card stays for what changes infrastructure or starts a repository: a change of the
+  recipe repository (the Mate's proposal after its services changed, never sharing a change with
+  code) and a repository's first version.
 - One conversation may hold several Drafts; a screen shows what each one builds on. V: **Base**.
 - Stage and Production are offered quietly, never pushed. Long iteration before Production is
   valid, and Mate does not end at Production.
