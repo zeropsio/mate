@@ -5,6 +5,7 @@ import type { ProcessMate, ProcessPerson } from "../work/processSteps.ts";
 import {
   builderPieceProcess,
   builderPieces,
+  crewAcceptWaits,
   handedPieceProcess,
   handedPieces,
   pieceDraft,
@@ -118,4 +119,18 @@ it("CA54: The Draft that carries a builder's own piece is the Mate's one open Dr
     undefined,
     undefined,
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts |   if (reviewing.length > 0) return { kind: "reviewing", names: reviewing.map(nameOf) }; →   if (reviewing.length > 1) return { kind: "reviewing", names: reviewing.map(nameOf) };
+it("CA-ACCEPTWAITS: A built piece's Accept waits while its reviewers judge it, naming them, and while its builder's turn runs, naming the builder, and is free otherwise, as the Mate refuses it in both; breaks: the sheet offers Accept that the Mate refuses with a bare handle, and the person's press only fails", () => {
+  const crewmates = [
+    { handle: "backend", name: "Backend", working: false },
+    { handle: "theo", name: "Theo", working: false },
+  ];
+  const working = crewmates.map((row) => ({ ...row, working: row.handle === "backend" }));
+  expect([
+    crewAcceptWaits({ owner: "backend", reviewing: ["theo"] }, crewmates),
+    crewAcceptWaits({ owner: "backend" }, working),
+    crewAcceptWaits({ owner: "backend", reviewing: [] }, crewmates),
+  ]).toEqual([{ kind: "reviewing", names: ["Theo"] }, { kind: "working", name: "Backend" }, null]);
 });

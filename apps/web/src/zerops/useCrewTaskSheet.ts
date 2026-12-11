@@ -6,6 +6,10 @@ import { crewTaskReview, type ReviewPress } from "@t3tools/client-runtime/zerops
 import type { CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import { crewPieceStory } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { pieceAt } from "@t3tools/client-runtime/zerops/work/pieceProcess";
+import {
+  crewAcceptWaits,
+  type CrewAcceptWaits,
+} from "@t3tools/client-runtime/zerops/crew/builderWork";
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   CREW_FINISHED_TASK_STATES,
@@ -16,7 +20,12 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { CREW_PROCESS_WORDS, crewTaskName } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  CREW_PROCESS_WORDS,
+  crewAcceptWaitsWords,
+  crewReviewVerdictWords,
+  crewTaskName,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -59,6 +68,10 @@ export interface CrewTaskSheet {
   readonly builtMs: number | undefined;
   /** What happened to it, oldest first. */
   readonly history: ReadonlyArray<{ readonly words: string; readonly at: string }>;
+  /** Why its Accept waits (`crewAcceptWaits`): its reviewers, or its builder's turn. */
+  readonly acceptWaits: CrewAcceptWaits | null;
+  /** Its reviewer's verdict, where one judged it. */
+  readonly reviewWords: string | null;
 }
 
 /** The piece's sheet, or `null` while its crew is still being read. */
@@ -97,6 +110,24 @@ export function useCrewTaskSheet(
         : (nameOf(task.createdBy) ?? "someone"),
   });
   return {
+    acceptWaits: crewAcceptWaits(
+      task,
+      view.crewmates.map((row) => ({
+        handle: row.crewmate.handle,
+        name: row.crewmate.displayName,
+        working: row.working,
+      })),
+    ),
+    reviewWords:
+      task.review === null
+        ? null
+        : crewReviewVerdictWords(
+            task.review,
+            task.review.by === null
+              ? null
+              : (view.crewmates.find((row) => row.crewmate.handle === task.review?.by)?.crewmate
+                  .displayName ?? task.review.by),
+          ),
     conflicts: paths.length > 0 ? paths : laneConflicts ? ["the files it changed"] : [],
     builtMs: story.builtMs,
     builderThread: owner?.crewmate.currentThreadId ?? null,
@@ -166,6 +197,7 @@ export function crewTaskSheetVerdict({
   press,
   pressedAt,
   lock,
+  acceptWaits,
 }: {
   readonly task: CrewTask;
   readonly ownerName: string;
@@ -174,6 +206,7 @@ export function crewTaskSheetVerdict({
   readonly press: ReviewPress;
   readonly pressedAt: string | undefined;
   readonly lock: CrewLock | null;
+  readonly acceptWaits: CrewAcceptWaits | null;
 }) {
   const model = crewTaskReview({
     ownerName,
@@ -189,7 +222,13 @@ export function crewTaskSheetVerdict({
     pressedAt,
   });
   const fix = lock === null ? model.verdict.fix : undefined;
-  const primary = lock === null ? model.primary : undefined;
+  // An Accept that waits is offered off, its reason beside it: the Mate would refuse the press.
+  const primary =
+    lock !== null
+      ? undefined
+      : acceptWaits !== null && model.primary !== undefined
+        ? { ...model.primary, enabled: false }
+        : model.primary;
   const ask: CrewCommand | undefined =
     fix === undefined
       ? undefined
@@ -207,8 +246,12 @@ export function crewTaskSheetVerdict({
     // Work that went in offers nothing to anybody: its foot says so in its own words.
     withheld: lock !== null && (model.primary !== undefined || model.verdict.fix !== undefined),
     ask,
-    at: pieceAt(model.verdict.state, { offered: primary?.enabled === true }),
+    // A piece whose Accept waits still stands at the reader's step: the step says why it waits.
+    at: pieceAt(model.verdict.state, {
+      offered: lock === null && model.primary?.enabled === true,
+    }),
     discard,
+    waits: acceptWaits === null || primary === undefined ? null : crewAcceptWaitsWords(acceptWaits),
   };
 }
 

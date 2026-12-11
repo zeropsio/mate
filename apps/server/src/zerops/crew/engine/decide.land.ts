@@ -54,7 +54,7 @@ const landHold = (state: CrewState, task: TaskRecord): string | undefined => {
   if (copyBusy(state, task.owner)) return busyWords(task.owner);
   // A message reached its builder: what it changes is reported again, so nothing lands meanwhile.
   if (isWorking(state, task.owner))
-    return `@${task.owner} is working on it; land once its turn ends`;
+    return `${member?.displayName ?? "Its builder"} is working on it: Accept once its turn ends`;
   return undefined;
 };
 
@@ -315,7 +315,8 @@ export const landNow = (b: Builder, task: TaskRecord, as: Principal): void => {
     throw wrongState(`#${task.number} is ${task.state}`);
   }
   const member = b.member(task.owner);
-  if (isWorking(b.state, member.handle)) throw wrongState(`@${member.handle}'s turn is running`);
+  if (isWorking(b.state, member.handle))
+    throw wrongState(`${member.displayName}'s turn is running`);
   if (laneShown(b.state, member.handle)) throw wrongState(ON_DEV);
   // A check still running on the copy is no reason to wait: the landing integrates after it.
   if (copyWriting(b.state, member.handle)) throw wrongState(busyWords(member.handle));

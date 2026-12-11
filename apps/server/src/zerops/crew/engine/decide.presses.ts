@@ -369,7 +369,7 @@ export const pressed = (
       return releaseClaim(b, press.host, as, "press");
     case "startFresh": {
       const member = b.member(press.handle);
-      if (member.active !== null) throw wrongState(`@${member.handle}'s turn is running`);
+      if (member.active !== null) throw wrongState(`${member.displayName}'s turn is running`);
       if (isFree(b.state, member.handle)) rotateSession(b, member, "start-fresh", as);
       else {
         b.emit({
@@ -422,7 +422,7 @@ export const pressed = (
       const member = b.member(press.handle);
       // A pool writer whose copy could not be acquired asks for it again.
       if (member.kind !== "writer" || (member.host === null && member.pool === null)) {
-        throw wrongState(`@${member.handle} has no copy of the code`);
+        throw wrongState(`${member.displayName} has no copy of the code`);
       }
       requireFreeCopy(b, member.handle);
       return member.host === null ? acquireCopy(b, member) : createLane(b, member);
@@ -692,7 +692,8 @@ export const discard = (b: Builder, task: TaskRecord): void => {
     return;
   }
   const member = b.member(task.owner);
-  if (isWorking(b.state, member.handle)) throw wrongState(`@${member.handle}'s turn is running`);
+  if (isWorking(b.state, member.handle))
+    throw wrongState(`${member.displayName}'s turn is running`);
   requireFreeCopy(b, member.handle);
   if (member.kind !== "writer") {
     stepOrRefuse(b, task, { type: "discard" });
@@ -737,7 +738,8 @@ const startAfresh = (b: Builder, task: TaskRecord, as: Principal): void => {
     throw wrongState(`#${task.number} is ${task.state}`);
   }
   const member = b.member(task.owner);
-  if (isWorking(b.state, member.handle)) throw wrongState(`@${member.handle}'s turn is running`);
+  if (isWorking(b.state, member.handle))
+    throw wrongState(`${member.displayName}'s turn is running`);
   requireFreeCopy(b, member.handle);
   if (member.kind !== "writer") return queueAfresh(b, task, as);
   keepAside(b, member, task, as);

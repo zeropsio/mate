@@ -282,7 +282,8 @@ export const requireRemovable = (
   if ((member.lane?.stats?.ahead ?? 0) > 0 && !discardUnlanded && !gone) {
     throw new Rejected("unlanded-commits", `@${member.handle}'s copy has work not landed yet`);
   }
-  if (isWorking(b.state, member.handle)) throw wrongState(`@${member.handle}'s turn is running`);
+  if (isWorking(b.state, member.handle))
+    throw wrongState(`${member.displayName}'s turn is running`);
   requireFreeCopy(b, member.handle);
 };
 

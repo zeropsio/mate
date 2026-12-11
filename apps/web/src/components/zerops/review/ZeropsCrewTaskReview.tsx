@@ -164,6 +164,10 @@ interface CrewTaskReviewViewProps {
   readonly onLand: () => void;
   /** *Try it* beside Accept, where its work can be tried before it goes in. */
   readonly tryIt?: ReactNode;
+  /** Why its Accept waits (`CrewTaskSheet.acceptWaits`); none where it may be pressed. */
+  readonly acceptWaits?: CrewTaskSheet["acceptWaits"] | undefined;
+  /** Its reviewer's verdict (`CrewTaskSheet.reviewWords`). */
+  readonly reviewWords?: string | null | undefined;
   /** *Ask <builder> to change it* beside Accept; `null` where its builder has no conversation yet. */
   readonly onChange?: (() => void) | null;
   /** Sends a crew command from the sheet: a conflict or a failed check handed back, Drop it. */
@@ -174,7 +178,7 @@ interface CrewTaskReviewViewProps {
 export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
   const { task, face, press } = props;
   const lock = props.lock ?? null;
-  const { model, fix, primary, withheld, ask, at, discard } = crewTaskSheetVerdict({
+  const { model, fix, primary, withheld, ask, at, discard, waits } = crewTaskSheetVerdict({
     task,
     ownerName: face.name,
     mateName: props.mateName,
@@ -182,6 +186,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
     press,
     pressedAt: props.pressedAt,
     lock,
+    acceptWaits: props.acceptWaits ?? null,
   });
   const builder: ProcessMate = {
     id: task.owner,
@@ -247,16 +252,21 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
             yours={
               at === "review" && primary !== undefined ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <StepPress
-                    onPress={onPress}
-                    press={{
-                      act: "accept-piece",
-                      label: WORK_PRESS_WORDS.accept,
-                      tip: CREW_PROCESS_WORDS.acceptPieceTip(face.name),
-                      look: "primary",
-                      target: task.id,
-                    }}
-                  />
+                  {/* Its Accept waits while its reviewers judge it or its builder works: why, in its place. */}
+                  {waits === null ? (
+                    <StepPress
+                      onPress={onPress}
+                      press={{
+                        act: "accept-piece",
+                        label: WORK_PRESS_WORDS.accept,
+                        tip: CREW_PROCESS_WORDS.acceptPieceTip(face.name),
+                        look: "primary",
+                        target: task.id,
+                      }}
+                    />
+                  ) : (
+                    <Text variant="description">{waits}</Text>
+                  )}
                   {props.tryIt}
                   {props.onChange == null ? null : (
                     <Tooltip>
@@ -281,6 +291,11 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
           {press.kind === "refused" ? (
             <Failure cause={press.reason} role="alert" size="line" />
           ) : null}
+          {props.reviewWords == null ? null : (
+            <Text render={<p />} variant="remark">
+              {props.reviewWords}
+            </Text>
+          )}
           {at !== undefined && !withheld ? null : (
             <Text render={<p />} variant="remark">
               {withheld && lock !== null ? crewLockWords(lock.ownership) : model.consequence}

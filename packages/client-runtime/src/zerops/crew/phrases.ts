@@ -704,6 +704,28 @@ export function crewBrokeWords(
   }
 }
 
+/** A reviewer's verdict on a piece, as its sheet says it: "Theo accepts it: tidy.", "You sent it back." */
+export function crewReviewVerdictWords(
+  review: { readonly verdict: "accept" | "reject"; readonly note: string },
+  reviewer: string | null,
+): string {
+  const who = reviewer ?? "You";
+  const act = review.verdict === "accept" ? "accepts it" : "sent it back";
+  const note = review.note.trim();
+  return note === "" ? `${who} ${act}.` : `${who} ${act}: ${clause(note)}`;
+}
+
+/** Why a built piece's Accept waits, beside it: "Theo is reviewing it", "Pax is working on it". */
+export function crewAcceptWaitsWords(
+  waits:
+    | { readonly kind: "reviewing"; readonly names: ReadonlyArray<string> }
+    | { readonly kind: "working"; readonly name: string },
+): string {
+  return waits.kind === "reviewing"
+    ? `${listWords(waits.names)} ${waits.names.length === 1 ? "is" : "are"} reviewing it`
+    : `${waits.name} is working on it`;
+}
+
 /** A crewmate's ask to show its work on the shared dev site, as every list of what waits says it. */
 export const crewShowOnDevAsk = (name: string): string => `${name} wants the shared dev site`;
 

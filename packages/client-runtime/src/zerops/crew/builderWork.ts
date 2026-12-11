@@ -239,3 +239,29 @@ export function handedPieceProcess(input: {
     ...(Number.isFinite(tookMs) && tookMs >= 0 ? { tookMs } : {}),
   };
 }
+
+/** Why a built piece's Accept waits: its crewmates review it, or its builder's turn runs. */
+export type CrewAcceptWaits =
+  | { readonly kind: "reviewing"; readonly names: ReadonlyArray<string> }
+  | { readonly kind: "working"; readonly name: string };
+
+/**
+ * Why a built piece's Accept waits, where it does; `null` where Accept may be pressed. The Mate
+ * refuses an Accept while the piece's reviewers have not judged it (`task.reviewing`) and while its
+ * builder's turn runs, so nothing half-changed goes in: every Accept reads this before the press.
+ */
+export function crewAcceptWaits(
+  task: Pick<CrewTask, "owner" | "reviewing">,
+  crewmates: ReadonlyArray<{
+    readonly handle: string;
+    readonly name: string;
+    readonly working: boolean;
+  }>,
+): CrewAcceptWaits | null {
+  const nameOf = (handle: string) =>
+    crewmates.find((crewmate) => crewmate.handle === handle)?.name ?? handle;
+  const reviewing = task.reviewing ?? [];
+  if (reviewing.length > 0) return { kind: "reviewing", names: reviewing.map(nameOf) };
+  const builder = crewmates.find((crewmate) => crewmate.handle === task.owner);
+  return builder?.working === true ? { kind: "working", name: builder.name } : null;
+}

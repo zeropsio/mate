@@ -636,6 +636,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useCrewOnTask` from `zerops/crew/useBoardCrewGive.ts`: the crew that holds a task, for its Board row, its sheet and its folded Up next row",
   },
   {
+    concept: "a built piece's Accept that waits",
+    owner: [`${RUNTIME}/crew/builderWork.ts`],
+    answer: ["crewAcceptWaits", "CrewAcceptWaits"],
+    derive: [],
+    read: "`crewAcceptWaits` from `@t3tools/client-runtime/zerops/crew/builderWork`: the piece's sheet and its builder's card hold Accept by it",
+  },
+  {
     concept: "crew spend limit",
     owner: [`${RUNTIME}/crew/crewMeter.ts`],
     answer: ["crewSpendOf", "CrewSpend"],

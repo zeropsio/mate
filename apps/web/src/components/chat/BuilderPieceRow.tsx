@@ -15,11 +15,16 @@
 import {
   builderPieceBuilds,
   builderPiecePart,
+  crewAcceptWaits,
   builderPieceProcess,
   handedPieceProcess,
   pieceDraft,
 } from "@t3tools/client-runtime/zerops/crew/builderWork";
-import { CREW_PROCESS_WORDS, crewTaskName } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  CREW_PROCESS_WORDS,
+  crewAcceptWaitsWords,
+  crewTaskName,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type {
   PieceProcess,
@@ -105,7 +110,7 @@ export function BuilderPieceRow({
   const builder = crew?.crewmate.profile ?? null;
   // Work's time moves on by the second while the piece builds.
   const nowMs = useSecondsNowMs(task !== undefined && builderPieceBuilds(task));
-  const { snapshot } = useCrewValue(environmentId, crewId);
+  const { snapshot, view } = useCrewValue(environmentId, crewId);
   const door = useCrewAccess(environmentId, snapshot);
   // The Mate's open Draft that carries its own piece, as the conversation holds its application.
   const openDrafts = useHeldHqAppDetail(groupId ?? null).openChanges;
@@ -173,6 +178,18 @@ export function BuilderPieceRow({
       <div className={TEXT_EDGE_OUT}>
         <HandedPieceCard
           acts={acts}
+          acceptWaits={(() => {
+            if (view === null) return null;
+            const waits = crewAcceptWaits(
+              task,
+              view.crewmates.map((row) => ({
+                handle: row.crewmate.handle,
+                name: row.crewmate.displayName,
+                working: row.working,
+              })),
+            );
+            return waits === null ? null : crewAcceptWaitsWords(waits);
+          })()}
           onAccept={() => void commands.send(land)}
           // The piece's builder is this conversation's: the ask is written into its composer.
           onChange={() => {
@@ -258,9 +275,12 @@ export function HandedPieceCard({
   onOpen,
   onAccept,
   onChange,
+  acceptWaits = null,
 }: {
   readonly process: PieceProcess;
   readonly title: string;
+  /** Why its Accept waits (`crewAcceptWaits`), said in the Accept's place; none where it may be pressed. */
+  readonly acceptWaits?: string | null;
   /** This reader may run the crew: the piece's Accept is theirs. */
   readonly acts: boolean;
   /** The Mate's owner by name, whose Accept it waits for where the reader reads along. */
@@ -285,16 +305,20 @@ export function HandedPieceCard({
       end={
         waits ? (
           <>
-            <Tooltip>
-              <TooltipTrigger
-                render={<Button className="@max-md:flex-1" onClick={onAccept} size="md" />}
-              >
-                {WORK_PRESS_WORDS.accept}
-              </TooltipTrigger>
-              <TooltipPopup className="max-w-xs">
-                {CREW_PROCESS_WORDS.acceptPieceTip(builder.name)}
-              </TooltipPopup>
-            </Tooltip>
+            {acceptWaits === null ? (
+              <Tooltip>
+                <TooltipTrigger
+                  render={<Button className="@max-md:flex-1" onClick={onAccept} size="md" />}
+                >
+                  {WORK_PRESS_WORDS.accept}
+                </TooltipTrigger>
+                <TooltipPopup className="max-w-xs">
+                  {CREW_PROCESS_WORDS.acceptPieceTip(builder.name)}
+                </TooltipPopup>
+              </Tooltip>
+            ) : (
+              <Text variant="description">{acceptWaits}</Text>
+            )}
             <Tooltip>
               <TooltipTrigger
                 render={
