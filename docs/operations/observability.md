@@ -21,3 +21,16 @@ grep -h '"name":"engine.run"' <logs dir>/server.trace.ndjson* | grep -F '<conver
 ```
 
 Read all runs' p50 and p90 with `mate trace summary`.
+
+## A conversation open's timing
+
+Each conversation subscription is one `engine.open` span in the server trace, from its subscribe to
+its `synchronized` frame: the Mate's share of an open. `engine.open.from` is `resume` (changes
+since the client's cursor) or `snapshot`, and `engine.open.reset` names why a cursor was not resumed.
+The whole open, as the person waits for it, is the web's: each one it times goes to HQ as one
+`conversation opened` line (`zeropsio/mate-hq:docs/operations/logging.md`), whose daily query gives
+open p50 and p90 by kind.
+
+```sh
+grep -h '"name":"engine.open"' <logs dir>/server.trace.ndjson* | grep -F '<conversation id>'
+```

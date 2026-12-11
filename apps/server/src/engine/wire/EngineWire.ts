@@ -16,6 +16,8 @@ import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
@@ -174,6 +176,36 @@ export interface EngineWireShape {
 // ── unserved ────────────────────────────────────────────────────────────────────────────────
 
 /** What a client hears when it speaks a protocol newer than this Mate's. */
+/**
+ * One conversation subscription's open on the Mate, from its subscribe to its `synchronized`: the
+ * Mate's share of a conversation open the web times (`docs/operations/observability.md`).
+ */
+export const OPEN_SPAN = "engine.open";
+
+const traceOpen = Effect.fnUntraced(function* (
+  conversation: string,
+  startTime: bigint,
+  attributes: Readonly<Record<string, string>>,
+) {
+  const tracer = yield* Effect.tracer;
+  const endTime = yield* Clock.currentTimeNanos;
+  yield* Effect.sync(() => {
+    const span = tracer.span({
+      name: OPEN_SPAN,
+      parent: Option.none(),
+      annotations: Context.empty(),
+      links: [],
+      startTime,
+      kind: "internal",
+      root: true,
+      sampled: true,
+    });
+    span.attribute("conversation.id", conversation);
+    for (const [key, value] of Object.entries(attributes)) span.attribute(key, value);
+    span.end(endTime, Exit.void);
+  });
+});
+
 export const MATE_TOO_OLD = "This Mate is older than this app. Update the Mate to talk to it here.";
 /**
  * What a client hears when it speaks a protocol older than this Mate serves. Only an engine reader
@@ -599,6 +631,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       const epoch = caller.epoch;
       return Stream.unwrap(
         Effect.gen(function* () {
+          const subscribedAt = yield* Clock.currentTimeNanos;
           // Bounded: a subscriber that stops reading holds the live plane back, which drops it
           // frames and says so (Gap); it is then opened again with the text so far.
           const inbox = yield* Queue.bounded<Inbox>(INBOX);
@@ -676,6 +709,10 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
             opening.push({ type: "context", usage: state.context });
           }
           opening.push({ type: "synchronized", epoch, head: cursor });
+          yield* traceOpen(conversation, subscribedAt, {
+            "engine.open.from": changed === null ? "snapshot" : "resume",
+            ...(resetReason === undefined ? {} : { "engine.open.reset": resetReason }),
+          });
 
           // The live plane's keys for the items open now; later ones come with their records.
           const keyToItem = new Map<string, ItemId>();
