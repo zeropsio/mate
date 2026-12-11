@@ -58,6 +58,7 @@ import {
   membersInOrder,
   questionKey,
   reviewUnderWay,
+  usesPort,
   reviewsUnderWay,
   runElapsedMs,
   tasksInOrder,
@@ -486,6 +487,18 @@ const toCrewmate = (
     ...(member.claimLapsed == null
       ? {}
       : { claimLapsed: { host: member.claimLapsed.host, at: iso(member.claimLapsed.at) } }),
+    ...(member.kind === "writer" &&
+    member.pool === null &&
+    member.host !== null &&
+    member.crewPort === null &&
+    usesPort(state, member)
+      ? {
+          noCrewPort: {
+            host: member.host,
+            ports: state.hosts[member.host]?.crewPorts.length ?? 0,
+          },
+        }
+      : {}),
     app: readOnly
       ? null
       : {

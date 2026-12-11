@@ -21,6 +21,7 @@ import {
   opensApp,
   isTurnPurpose,
   membersInOrder,
+  usesPort,
   openTaskOf,
   reviewedWorkOf,
   tasksInOrder,
@@ -332,6 +333,30 @@ const rotateIfDue = (
   return { fresh: stintReasonWords(decision.reason, member.session.running ?? current, current) };
 };
 
+/**
+ * A builder starting a piece takes a crew port of its service: a free one, else one a crewmate of
+ * the crew holds while idle (`usesPort` false), which gives it up. With none, it starts without,
+ * and its crewmate's snapshot says why (`noCrewPort`).
+ */
+const portForPiece = (b: Builder, member: MemberRecord): void => {
+  if (member.crewPort !== null || member.pool !== null || member.host === null) return;
+  const ports = (b.state.hosts[member.host]?.crewPorts ?? []).map((entry) => entry.port);
+  const others = membersInOrder(b.state).filter(
+    (other) => other.handle !== member.handle && other.host === member.host && other.pool === null,
+  );
+  const free = ports.find((port) => !others.some((other) => other.crewPort === port));
+  const idle = others.find(
+    (other) =>
+      other.crewPort !== null && ports.includes(other.crewPort) && !usesPort(b.state, other),
+  );
+  const port = free ?? idle?.crewPort ?? null;
+  if (port === null) return;
+  if (free === undefined && idle !== undefined) {
+    b.emit({ _tag: "CrewmateUpdated", handle: idle.handle, set: { crewPort: null } });
+  }
+  b.emit({ _tag: "CrewmateUpdated", handle: member.handle, set: { crewPort: port } });
+};
+
 /** A task's first turn: its copy reset (a writer's), then its card, admitted as `principal`. */
 export const startTask = (
   b: Builder,
@@ -344,6 +369,7 @@ export const startTask = (
   if (rotateIfDue(b, member, "task-start", task, principal) === false) return;
   // A writer's piece works from its run's own base, whatever your tree stands on meanwhile.
   const base = member.kind === "writer" ? baseOf(b.state, member) : null;
+  if (member.kind === "writer") portForPiece(b, member);
   b.emit({
     _tag: "TaskUpdated",
     taskId: task.id,

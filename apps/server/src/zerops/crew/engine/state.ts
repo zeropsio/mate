@@ -735,6 +735,16 @@ const NOT_OPEN: ReadonlySet<CrewTaskState> = new Set([
 /** The one task a crewmate works on: not proposed, queued, parked or finished. */
 export const isOpenTask = (state: CrewTaskState): boolean => !NOT_OPEN.has(state);
 
+/**
+ * A writer needs its crew port while its app runs or it works a piece: one starting, or started
+ * and not stopped. An idle crewmate's port goes to a builder that starts a piece.
+ */
+export const usesPort = (state: CrewState, member: MemberRecord): boolean =>
+  member.app === "running" ||
+  Object.values(state.tasks).some(
+    (task) => task.owner === member.handle && (task.starting !== null || isOpenTask(task.state)),
+  );
+
 export const tasksInOrder = (state: CrewState): ReadonlyArray<TaskRecord> =>
   Object.values(state.tasks).toSorted((a, b) => a.number - b.number);
 

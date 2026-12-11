@@ -272,6 +272,14 @@ export const Crewmate = Schema.Struct({
   /** `null` exactly when `readOnly`. */
   app: Schema.NullOr(CrewApp),
   /**
+   * A builder at work on a piece with no crew port: its service's crew ports left to this crew
+   * (`ports`, their number) are all held by crewmates using them. Adding crew ports to the
+   * service (*Add crew ports*) gives it one. Absent otherwise, and from an older server.
+   */
+  noCrewPort: Schema.optionalKey(
+    Schema.Struct({ host: TrimmedNonEmptyString, ports: NonNegativeInt }),
+  ),
+  /**
    * Its last ask to show its work on a dev service lapsed unanswered: which service, and when.
    * Gone at its next ask, or once it reports its piece. Absent otherwise, and from an older server.
    */

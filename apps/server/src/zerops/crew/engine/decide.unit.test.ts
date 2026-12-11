@@ -3281,6 +3281,46 @@ it("CD-CLAIMLAPSED: A builder's ask to show its work on dev that nobody answers 
   ]);
 });
 
+/** Backend and frontend build on one dev service that declares one crew port, which backend was given. */
+const onePort = () => {
+  const w = new CrewWorld();
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "apply" },
+    door: { refusal: null },
+    home: home(lead(), writer("backend"), writer("frontend")),
+    hosts: { appdev: { crewPorts: [3001], integration: null } },
+  });
+  w.quiet();
+  w.settleAll("crew.lane.create", () => true, { _tag: "ready" });
+  return w;
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | const port = free ?? idle?.crewPort ?? null; → const port = free ?? null;
+it("CD-PORTLEND: A builder starting a piece takes the crew port a crewmate holds while idle, when none is free; breaks: the builder with the run's piece has no port while an idle crewmate keeps it", () => {
+  const w = onePort();
+  const given = [w.state.members.backend!.crewPort, w.state.members.frontend!.crewPort];
+  newTask(w, "frontend", "Back to top");
+  expect([...given, w.state.members.backend!.crewPort, w.state.members.frontend!.crewPort]).toEqual(
+    [3001, null, null, 3001],
+  );
+});
+
+// witness: apps/server/src/zerops/crew/engine/project.ts | usesPort(state, member) → false
+it("CD-NOPORT: A builder at work on a piece while every crew port of its service is in use says so on its crewmate, with the service and how many ports it has; breaks: the builder silently has no app to run and asks for the shared dev site", () => {
+  const w = onePort();
+  newTask(w, "backend", "Hearts");
+  w.start("backend");
+  newTask(w, "frontend", "Back to top");
+  const frontend = crewSnapshotOf(w.state, VIEW).crewmates.find(
+    (mate) => mate.handle === "frontend",
+  );
+  expect([w.state.members.backend!.crewPort, frontend?.noCrewPort]).toEqual([
+    3001,
+    { host: "appdev", ports: 1 },
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | return ended ? "its run ended" : undefined; → return undefined;
 it("CD-REVIEWCLOSES: A linked review left open when its run stops closes once its reviewer's turn is over, its reason kept, and the piece it was for waits for the person's Accept; breaks: a stopped run's review holds its piece's Accept forever and rides into the next run as a piece that never finishes", () => {
   const w = new CrewWorld();
