@@ -1605,3 +1605,38 @@ it.effect(
       yield* Fiber.interrupt(fiber);
     }),
 );
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (opened.navigationAsked === true) { → if (opened.navigationAsked !== true) {
+it.effect(
+  "AD-NAV-ASKED: A socket that asked HQ for the navigation as it opened has what HQ answered before it was taken read, and the navigation is not asked again; breaks: a reload's navigation, asked ahead, is dropped and asked again, HQ reading the person twice and sending its largest answer twice",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const fixture = hqFixtureWire();
+      const wire: HqWire = {
+        ...fixture.wire,
+        open: (socketCreated) =>
+          Effect.gen(function* () {
+            const segment = yield* fixture.wire.open(socketCreated);
+            if (fixture.opens() > 1) return segment;
+            yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset.placed"));
+            yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+            return { ...segment, navigationAsked: true as const };
+          }),
+      };
+      const link = hqNavigationLink({ orgId: "v265", wire, store });
+      const supervisor = yield* superviseLink({ ...link, store, repairSession: Effect.void });
+      const fiber = yield* Effect.forkChild(supervisor.run);
+      yield* settle;
+      expect(readsOfState(store.state()).fact("hqApp", "v5").kind).toBe("known");
+      expect(
+        fixture.sent.filter(
+          ({ request }) =>
+            request.type === "subscribe" &&
+            request.scopes.some(({ scope }) => scope.kind === "navigation"),
+        ),
+      ).toEqual([]);
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);

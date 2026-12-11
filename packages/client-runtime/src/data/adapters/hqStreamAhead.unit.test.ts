@@ -24,9 +24,10 @@ function browserSocket() {
   const socket = {
     readyState: 0,
     closed: false,
+    sent: [] as Array<string>,
     addEventListener: (type: string, listener: (event: unknown) => void) =>
       void listeners.set(type, [...(listeners.get(type) ?? []), listener]),
-    send: () => {},
+    send: (data: string) => void socket.sent.push(data),
     close: () => {
       socket.closed = true;
     },
@@ -91,4 +92,19 @@ it("AD72: HQ's stream opened while the app loads is handed only to the client ho
   expect(await other.stream.take("v11", stranger.on)).toBeNull();
   expect(otherSocket.closed).toBe(true);
   expect(stranger.heard).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | made.send(NAVIGATION_ASKED); → void NAVIGATION_ASKED;
+it("AD-NAV-AHEAD: HQ's stream opened while the app loads asks for its organization's navigation from no position as it opens, and says so to the client that takes it; breaks: HQ's first answer, its slowest, waits for the app's session check and organization before it is even asked", async () => {
+  const held = openedAhead();
+  const heldSocket = await held.socket;
+  heldSocket.emit("open");
+  expect(heldSocket.sent.map((data) => JSON.parse(data))).toEqual([
+    {
+      type: "subscribe",
+      scopes: [{ scope: { kind: "navigation" }, position: "0", knownKeys: [] }],
+    },
+  ]);
+  const taken = await held.stream.take(SESSION, client().on);
+  expect(taken?.navigationAsked).toBe(true);
 });

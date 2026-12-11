@@ -1,13 +1,17 @@
 // @effect-diagnostics globalFetch:off globalDate:off globalTimers:off -- The page's boot entry runs before Effect is loaded: the browser's own fetch, clock and timer.
 /**
- * HQ's stream, opened while the app's code still loads: the first step of the HQ adapter's own
- * opening (a ticket, then the socket), begun early. A signed-in reload knows, from what its browser
- * keeps of the sign-in, which organization it shows and the session that organization's HQ issued:
- * the web page's boot entry (`apps/web/src/boot.ts`) asks HQ for a stream ticket with it and opens
- * the socket, some 150 ms before the app could. Nothing is asked on that socket here. HQ's
- * client takes it in place of its own ticket and socket (`HqApi.openScopeSocket`, `openedAhead`),
- * and from then on it is the data layer's socket like any other: the adapter subscribes, reads
- * and retries.
+ * HQ's stream, opened while the app's code still loads: the first steps of the HQ adapter's own
+ * opening (a ticket, the socket, the navigation's subscription), begun early. A signed-in reload
+ * knows, from what its browser keeps of the sign-in, which organization it shows and the session
+ * that organization's HQ issued: the web page's boot entry (`apps/web/src/boot.ts`) asks HQ for a
+ * stream ticket with it, opens the socket some 150 ms before the app could, and as it opens asks
+ * HQ for that organization's navigation, as a fresh account's first subscription asks it (no
+ * position, no keys retained): HQ's first answer, its slowest, no longer waits for the app's
+ * session check and its organization (82 ms at the median, 1.2 s at worst, 27 reloads). What HQ
+ * answers waits on the socket, unread, for the client. HQ's client takes it in place of its own
+ * ticket and socket (`HqApi.openScopeSocket`, `openedAhead`), told that navigation is asked
+ * (`HqSocket.navigationAsked`), and from then on it is the data layer's socket like any other: the
+ * adapter reads what HQ sent, subscribes the rest and retries.
  *
  * It is taken only by the session it was opened with, so an account, organization or HQ other than
  * the one the boot guessed opens its own as before. Whatever goes wrong here — nothing kept, HQ
@@ -27,6 +31,7 @@
  * @module data/adapters/hqStreamAhead
  */
 
+import type { HqStreamRequest } from "@t3tools/shared/hqStream";
 import { clientPresentationMetadata } from "../../connection/clientPresentation.ts";
 import { zeropsMateSocketAddress } from "../../connection/mateSocketAddress.ts";
 import { openMateTicketAhead, releaseMateTicketAhead } from "./mateTicketAhead.ts";
@@ -35,7 +40,18 @@ import { openMateTicketAhead, releaseMateTicketAhead } from "./mateTicketAhead.t
 interface StreamSocket {
   readonly send: (data: string) => void;
   readonly close: () => void;
+  readonly navigationAsked: true;
 }
+
+/**
+ * The organization's navigation from no position, with no keys retained: the subscription a fresh
+ * account's HQ reader makes first (`subscription` in `adapters/hq.ts`; `"0"` is
+ * `HQ_SCOPE_POSITION_NONE`), written out here because the boot entry loads no schema.
+ */
+const NAVIGATION_ASKED = JSON.stringify({
+  type: "subscribe",
+  scopes: [{ scope: { kind: "navigation" }, position: "0", knownKeys: [] }],
+} satisfies HqStreamRequest);
 
 /** What HQ's client hears of a socket. */
 interface StreamHandlers {
@@ -174,7 +190,10 @@ export function makeHqStreamAhead(hqOrigin: string, host: StreamAheadHost): Open
     const made = host.openSocket(
       `${address.replace(/^http/u, "ws")}/api/structure/ws?ticket=${encodeURIComponent(ticket)}`,
     );
-    made.addEventListener("open", () => tell((on) => on.open()));
+    made.addEventListener("open", () => {
+      made.send(NAVIGATION_ASKED);
+      tell((on) => on.open());
+    });
     made.addEventListener("message", (event: MessageEvent) => {
       const { data } = event;
       if (typeof data === "string") tell((on) => on.message(data));
@@ -193,6 +212,8 @@ export function makeHqStreamAhead(hqOrigin: string, host: StreamAheadHost): Open
   });
   /** Given up: the ticket's request ends unanswered, and a socket already made is closed. */
   const drop = () => {
+    // What HQ sent and nobody will read is let go with the socket.
+    before.length = 0;
     asking.abort();
     void socket.then((made) => (made === "no-ticket" ? undefined : made.close()));
   };
@@ -221,6 +242,7 @@ export function makeHqStreamAhead(hqOrigin: string, host: StreamAheadHost): Open
         if (made === "no-ticket") return null;
         // Another session's, or one that already ended: closed here, and the client opens its own.
         if (session !== kept.session || closed) {
+          before.length = 0;
           made.close();
           return null;
         }
@@ -231,6 +253,7 @@ export function makeHqStreamAhead(hqOrigin: string, host: StreamAheadHost): Open
             if (made.readyState === 1) made.send(data);
           },
           close: () => made.close(),
+          navigationAsked: true,
         };
       },
     },

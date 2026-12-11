@@ -139,6 +139,7 @@ export function makeHqWire(
         return {
           messages: Stream.fromQueue(messages),
           send: (request) => Effect.sync(() => socket.send(encodeRequest(request))),
+          ...(socket.navigationAsked === true ? { navigationAsked: true as const } : {}),
         };
       }),
   };

@@ -95,6 +95,8 @@ export interface HqSegment {
    */
   readonly messages: Stream.Stream<string, StreamFault>;
   readonly send: (request: HqStreamRequest) => Effect.Effect<void>;
+  /** The socket asked for the navigation itself as it opened (`HqSocket.navigationAsked`). */
+  readonly navigationAsked?: true;
 }
 
 /** Today's HQ transport behind the adapter — a ticket, then the socket — or a fixture. */
@@ -1035,6 +1037,16 @@ export function hqNavigationLink(options: {
               }),
             );
             if (first) yield* signal(key, ON_THE_SOCKET);
+            asked.clear();
+            // This segment's subscriptions read every scope anew.
+            answering.clear();
+            changed.clear();
+            // A socket that asked for the navigation as it opened: it is this attempt's, as if
+            // subscribed here, before anything HQ answered it is read.
+            if (opened.navigationAsked === true) {
+              yield* register(nav);
+              asked.add(hqScopeKey(nav.wire));
+            }
             const reading = yield* Effect.forkScoped(
               Stream.runForEachArray(opened.messages, onMessages),
             );
@@ -1046,14 +1058,11 @@ export function hqNavigationLink(options: {
                 return (
                   registered.wire.kind !== "discussion" &&
                   registered.wire.kind !== "app-work" &&
+                  !(registered === nav && opened.navigationAsked === true) &&
                   phase !== "refused" &&
                   phase !== "recovering"
                 );
               });
-            asked.clear();
-            // This segment's subscriptions read every scope anew.
-            answering.clear();
-            changed.clear();
             if (resumed.length > 0) {
               for (const registered of resumed) yield* register(registered);
               yield* subscribe(opened, resumed);

@@ -1394,6 +1394,12 @@ export interface HqApi {
 export interface HqSocket {
   readonly send: (data: string) => void;
   readonly close: () => void;
+  /**
+   * The socket asked HQ for the organization's navigation itself, as it opened, from no position
+   * and with no keys retained (a reload's stream opened ahead, `hqStreamAhead.ts`): the first
+   * subscription a fresh account makes, which its reader then makes no more.
+   */
+  readonly navigationAsked?: true;
 }
 
 /** Opens `url`, telling `on` once it is open, of every text message, and of the close, with its code. */
