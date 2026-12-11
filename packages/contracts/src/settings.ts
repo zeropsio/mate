@@ -661,7 +661,6 @@ export const ServerSettings = Schema.Struct({
   backgroundActivityProfile: BackgroundActivityProfile.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_BACKGROUND_ACTIVITY_PROFILE)),
   ),
-  addProjectBaseDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   /** The Mate's persona; its chats outside a crew follow it from their next message. */
   persona: Schema.NullOr(MatePersona).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   /**
@@ -873,7 +872,6 @@ export const ServerSettingsPatch = Schema.Struct({
   ),
   automaticGitFetchInterval: Schema.optionalKey(Schema.DurationFromMillis),
   backgroundActivityProfile: Schema.optionalKey(BackgroundActivityProfile),
-  addProjectBaseDirectory: Schema.optionalKey(TrimmedString),
   /** Replaces the whole persona; `null` removes it. */
   persona: Schema.optionalKey(Schema.NullOr(MatePersona)),
   observability: Schema.optionalKey(
