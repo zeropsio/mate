@@ -27,7 +27,6 @@ catalog:
   "@clerk/clerk-js": 6.30.1
   "@clerk/electron": 0.0.37
   "@clerk/electron-passkeys": 0.0.3
-  "@clerk/expo": 4.2.0
   "@clerk/shared": 4.30.1
   "@effect/atom-react": 4.1.5
   "@effect/openapi-generator": 4.1.5
@@ -55,7 +54,6 @@ minimumReleaseAgeExclude:
   - "@clerk/backend@3.14.0"
   - "@clerk/clerk-js@6.30.1"
   - "@clerk/electron@0.0.37"
-  - "@clerk/expo@4.2.0"
   - "@clerk/shared@4.30.1"
   - "@effect/atom-react@4.1.5"
   - "@effect/openapi-generator@4.1.5"
@@ -85,7 +83,6 @@ minimumReleaseAgeExclude:
   - expo-font@57.0.2
   - expo-updates@57.0.19
   - expo@57.0.18
-  - expo-widgets@57.0.15
   - "@shadcn/lint@0.1.5"
   - cn@0.3.2
 
@@ -111,7 +108,6 @@ overrides:
   "@clerk/clerk-js>@wallet-standard/core": "-"
   "@clerk/electron": "catalog:"
   "@clerk/electron-passkeys": "catalog:"
-  "@clerk/expo": "catalog:"
   "@clerk/shared": "catalog:"
   "@effect/atom-react": "catalog:"
   "@effect/platform-bun": "catalog:"
@@ -142,9 +138,6 @@ overrides:
   yaml: "catalog:"
 
 packageExtensions:
-  "@clerk/expo@*":
-    dependencies:
-      "@expo/config-plugins": 57.0.9
   "@effect/vitest@*":
     dependencies:
       vite-plus: "catalog:"
@@ -156,7 +149,6 @@ packageExtensions:
       vite: "catalog:"
 
 patchedDependencies:
-  "@clerk/expo@4.2.0": patches/@clerk__expo@4.2.0.patch
   "@effect/vitest@4.1.5": patches/@effect__vitest@4.1.5.patch
   "@expo/metro-config@57.0.12": patches/@expo__metro-config@57.0.12.patch
   "@ff-labs/fff-node@0.9.4": patches/@ff-labs__fff-node@0.9.4.patch
@@ -171,9 +163,7 @@ patchedDependencies:
   effect@4.1.5: patches/effect@4.1.5.patch
   expo-audio@57.0.4: patches/expo-audio@57.0.4.patch
   expo-modules-core@57.0.18: patches/expo-modules-core@57.0.18.patch
-  expo-notifications@57.0.19: patches/expo-notifications@57.0.19.patch
   expo-sharing@57.0.17: patches/expo-sharing@57.0.17.patch
-  expo-widgets@57.0.15: patches/expo-widgets@57.0.15.patch
   react-native-gesture-handler@2.32.0: patches/react-native-gesture-handler@2.32.0.patch
   react-native-keyboard-controller@1.21.13: patches/react-native-keyboard-controller@1.21.13.patch
   react-native-nitro-modules@0.35.9: patches/react-native-nitro-modules@0.35.9.patch

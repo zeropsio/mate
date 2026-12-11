@@ -24,13 +24,6 @@ export class BearerConnectionTarget extends Schema.TaggedClass<BearerConnectionT
   },
 ) {}
 
-export class RelayConnectionTarget extends Schema.TaggedClass<RelayConnectionTarget>()(
-  "RelayConnectionTarget",
-  {
-    ...ConnectionTargetBase,
-  },
-) {}
-
 export class SshConnectionTarget extends Schema.TaggedClass<SshConnectionTarget>()(
   "SshConnectionTarget",
   {
@@ -60,7 +53,6 @@ export class ZeropsMateConnectionTarget extends Schema.TaggedClass<ZeropsMateCon
 export const ConnectionTarget = Schema.Union([
   PrimaryConnectionTarget,
   BearerConnectionTarget,
-  RelayConnectionTarget,
   SshConnectionTarget,
   ZeropsMateConnectionTarget,
 ]);
@@ -68,7 +60,6 @@ export type ConnectionTarget = typeof ConnectionTarget.Type;
 
 export const PersistedConnectionTarget = Schema.Union([
   BearerConnectionTarget,
-  RelayConnectionTarget,
   SshConnectionTarget,
   ZeropsMateConnectionTarget,
 ]);
@@ -81,7 +72,6 @@ const ConnectionTransientReason = Schema.Literals([
   "timeout",
   "transport",
   "endpoint-unavailable",
-  "relay-unavailable",
   "remote-unavailable",
   // HQ holds no live link to the Mate's container (an imported Mate): retried like any transient
   // reason, but its own cause so the page can say so.
@@ -150,18 +140,10 @@ export class ConnectionBlockedError extends Schema.TaggedError<ConnectionBlocked
 
 export type ConnectionAttemptError = ConnectionTransientError | ConnectionBlockedError;
 
-export const DPOP_ACCESS_TOKEN_REFRESH_SKEW_MS = 60_000;
-
-export type PreparedHttpAuthorization =
-  | {
-      readonly _tag: "Bearer";
-      readonly token: string;
-    }
-  | {
-      readonly _tag: "Dpop";
-      readonly accessToken: string;
-      readonly expiresAtEpochMs: number;
-    };
+export interface PreparedHttpAuthorization {
+  readonly _tag: "Bearer";
+  readonly token: string;
+}
 
 /**
  * How long a Mate connection may stay open (`grantSeconds`, wire-grant), and how to ask HQ for the

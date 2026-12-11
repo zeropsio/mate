@@ -31,7 +31,6 @@ import type {
   ConnectionTarget,
   PreparedConnection,
   PrimaryConnectionTarget,
-  RelayConnectionTarget,
   SshConnectionTarget,
   ZeropsMateConnectionTarget,
 } from "./model.ts";
@@ -177,21 +176,6 @@ const makeBearerBroker = Effect.fn("clientRuntime.connection.broker.makeBearer")
   });
 });
 
-// The relay no longer provisions managed tunnels or exposes a connect/status
-// API (RelayDpopClientGroup is gone) — every environment is reached over its
-// own public origin now (direct URL, pairing, or the Zerops identity path).
-// RelayConnectionTarget survives in the shared catalog model for storage
-// compatibility with other clients (mobile, desktop), but resolving one here
-// always fails: there is no way left to obtain a bootstrap through the relay.
-const relayBroker = Effect.fn("clientRuntime.connection.broker.relay")(function* (
-  target: RelayConnectionTarget,
-) {
-  return yield* new ConnectionBlockedError({
-    reason: "unsupported",
-    detail: `Relay-managed connections are no longer supported. Reconnect ${target.label} directly.`,
-  });
-});
-
 const makeSshBroker = Effect.fn("clientRuntime.connection.broker.makeSsh")(function* () {
   const profiles = yield* ConnectionProfileStore.ConnectionProfileStore;
   const ssh = yield* ClientCapabilities.SshEnvironmentGateway;
@@ -328,8 +312,6 @@ export const make = Effect.gen(function* () {
         return yield* primary(target);
       case "BearerConnectionTarget":
         return yield* bearer({ ...entry, target });
-      case "RelayConnectionTarget":
-        return yield* relayBroker(target);
       case "SshConnectionTarget":
         return yield* ssh({ ...entry, target });
       case "ZeropsMateConnectionTarget":

@@ -4,7 +4,6 @@ import {
   MateTicketIssuer,
   PlatformConnectionSource,
   PrimaryEnvironmentAuth,
-  RelayDeviceIdentity,
   SshEnvironmentGateway,
 } from "@t3tools/client-runtime/platform";
 import {
@@ -151,9 +150,6 @@ const capabilitiesLayer = Layer.effectContext(
       metadata: clientMetadata(),
       scopes: AuthZeropsClientScopes,
     });
-    const identity = RelayDeviceIdentity.of({
-      deviceId: Effect.succeedNone,
-    });
     // No client-side source ever mints a bearer credential for the primary
     // environment (the desktop app's local backend, the sole former source,
     // is gone); its auth, if any, is handled by the connection/pairing flow.
@@ -173,7 +169,6 @@ const capabilitiesLayer = Layer.effectContext(
     });
 
     return Context.make(PrimaryEnvironmentAuth, primaryAuth).pipe(
-      Context.add(RelayDeviceIdentity, identity),
       Context.add(ClientPresentation, presentation),
       Context.add(SshEnvironmentGateway, ssh),
       Context.add(MateTicketIssuer, mateTickets),

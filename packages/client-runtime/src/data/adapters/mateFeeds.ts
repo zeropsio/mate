@@ -35,7 +35,6 @@ import {
 } from "../families/mateFeeds.ts";
 import { applyServerConfigProjection } from "../../state/serverConfigProjection.ts";
 import { fetchEnvironmentSessionState } from "./mateClientAccess.ts";
-import { ManagedRelayDpopSigner } from "../../relay/managedRelay.ts";
 import { streamOf, type Row } from "../reducer.ts";
 import type { AccountStore } from "../store.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
@@ -248,10 +247,7 @@ export function makeMateFeedWire(
                               outcome: "access-unverified",
                               message: "The Mate session is not verified.",
                             });
-                          return yield* fetchEnvironmentSessionState({
-                            prepared: prepared.value,
-                            signer: yield* Effect.serviceOption(ManagedRelayDpopSigner),
-                          });
+                          return yield* fetchEnvironmentSessionState({ prepared: prepared.value });
                         }).pipe(Effect.provideService(HttpClient.HttpClient, httpClient)),
                       );
                       break;

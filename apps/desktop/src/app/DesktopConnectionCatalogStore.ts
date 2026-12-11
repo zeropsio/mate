@@ -2,7 +2,6 @@ import {
   BearerConnectionCredential,
   BearerConnectionProfile,
   BearerConnectionTarget,
-  RelayConnectionTarget,
   SshConnectionProfile,
   SshConnectionTarget,
 } from "@t3tools/client-runtime/connection";
@@ -300,16 +299,6 @@ const migrateSavedEnvironmentRecords = Effect.fn(
   const credentials: Array<RuntimeConnectionCatalogDocumentType["credentials"][number]> = [];
 
   for (const record of records) {
-    if (record.relayManaged !== undefined) {
-      targets.push(
-        new RelayConnectionTarget({
-          environmentId: record.environmentId,
-          label: record.label,
-        }),
-      );
-      continue;
-    }
-
     if (record.desktopSsh !== undefined) {
       const id = connectionId("ssh", record.environmentId);
       targets.push(
@@ -330,23 +319,6 @@ const migrateSavedEnvironmentRecords = Effect.fn(
       continue;
     }
 
-    const id = connectionId("bearer", record.environmentId);
-    targets.push(
-      new BearerConnectionTarget({
-        environmentId: record.environmentId,
-        label: record.label,
-        connectionId: id,
-      }),
-    );
-    profiles.push(
-      new BearerConnectionProfile({
-        connectionId: id,
-        environmentId: record.environmentId,
-        label: record.label,
-        httpBaseUrl: record.httpBaseUrl,
-        wsBaseUrl: record.wsBaseUrl,
-      }),
-    );
     const token = yield* savedEnvironments.getSecret(record.environmentId).pipe(
       Effect.mapError(
         (cause) =>
@@ -359,6 +331,23 @@ const migrateSavedEnvironmentRecords = Effect.fn(
       ),
     );
     if (Option.isSome(token)) {
+      const id = connectionId("bearer", record.environmentId);
+      targets.push(
+        new BearerConnectionTarget({
+          environmentId: record.environmentId,
+          label: record.label,
+          connectionId: id,
+        }),
+      );
+      profiles.push(
+        new BearerConnectionProfile({
+          connectionId: id,
+          environmentId: record.environmentId,
+          label: record.label,
+          httpBaseUrl: record.httpBaseUrl,
+          wsBaseUrl: record.wsBaseUrl,
+        }),
+      );
       credentials.push({
         connectionId: id,
         credential: new BearerConnectionCredential({ token: token.value }),
@@ -371,7 +360,6 @@ const migrateSavedEnvironmentRecords = Effect.fn(
     targets,
     profiles,
     credentials,
-    remoteDpopTokens: [],
   };
 });
 

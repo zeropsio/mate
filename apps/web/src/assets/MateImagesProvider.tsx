@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import { makeMateImages, makeMateImageWire, type AccountStore } from "@t3tools/client-runtime/data";
-import { ManagedRelay } from "@t3tools/client-runtime/relay";
 import { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -12,10 +11,7 @@ import { imagePresentationsOf } from "./imagePresentation";
 
 const wireAtom = connectionAtomRuntime.atom(
   Effect.gen(function* () {
-    return makeMateImageWire(
-      yield* EnvironmentRegistry,
-      yield* Effect.serviceOption(ManagedRelay.ManagedRelayDpopSigner),
-    );
+    return makeMateImageWire(yield* EnvironmentRegistry);
   }),
 );
 /** An account owns image facts, byte demand and decoded browser resources. */

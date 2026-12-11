@@ -1,40 +1,33 @@
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Socket from "effect/socket/Socket";
+import * as ExpoCrypto from "expo-crypto";
 
 import { remoteHttpClientLayer } from "@t3tools/client-runtime/rpc";
 
-import { cryptoLayer } from "../features/cloud/dpop";
-import { managedRelayClientLayer } from "../features/cloud/managedRelayLayer";
-import { resolveCloudPublicConfig } from "../features/cloud/publicConfig";
-import { tracingLayer } from "../features/observability/tracing";
 import * as Persistence from "../persistence/layer";
 import { disposeOnFoundationReplace, type FoundationHotModule } from "./foundation-fast-refresh";
 
 declare const module: { readonly hot?: FoundationHotModule } | undefined;
 
-function configuredRelayUrl(): string {
-  return resolveCloudPublicConfig().relay.url ?? "http://relay.invalid";
-}
-
 const httpClientLayer = remoteHttpClientLayer(fetch);
+const secureRandomLayer = Layer.succeed(
+  SecureRandom.SecureRandom,
+  SecureRandom.make(ExpoCrypto.getRandomBytes),
+);
 
 type RuntimeLayerSource =
-  | ReturnType<typeof managedRelayClientLayer>
   | typeof Socket.layerWebSocketConstructorGlobal
-  | typeof cryptoLayer
   | typeof httpClientLayer
-  | typeof Persistence.layer
-  | typeof tracingLayer;
+  | typeof secureRandomLayer
+  | typeof Persistence.layer;
 
-const runtimeLayer = Layer.merge(
-  managedRelayClientLayer(configuredRelayUrl()),
+const runtimeLayer = Layer.mergeAll(
   Socket.layerWebSocketConstructorGlobal,
-).pipe(
-  Layer.provideMerge(cryptoLayer),
-  Layer.provideMerge(httpClientLayer),
-  Layer.provideMerge(tracingLayer.pipe(Layer.provide(httpClientLayer))),
-  Layer.provideMerge(Persistence.layer),
+  httpClientLayer,
+  secureRandomLayer,
+  Persistence.layer,
 );
 
 export const runtime: ManagedRuntime.ManagedRuntime<

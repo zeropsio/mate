@@ -11,7 +11,6 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
 import { EnvironmentSupervisor } from "../../connection/supervisor.ts";
-import { ManagedRelayDpopSigner } from "../../relay/managedRelay.ts";
 import { request } from "../../rpc/client.ts";
 import { buildEnvironmentAuthHeaders } from "../../state/environmentHttpAuth.ts";
 import { resolveAssetUrl } from "../../state/assets.ts";
@@ -68,10 +67,7 @@ export function classifyImageHttp(
   };
 }
 
-export const makeMateImageWire = (
-  registry: EnvironmentRegistry["Service"],
-  signer: Option.Option<ManagedRelayDpopSigner["Service"]>,
-) => ({
+export const makeMateImageWire = (registry: EnvironmentRegistry["Service"]) => ({
   read: (
     key: MateImageKey,
     retained?: (digest: string) => Blob | undefined,
@@ -154,12 +150,7 @@ export const makeMateImageWire = (
                 : { dimensions: metadata.imageDimensions }),
               ...(metadata.occurrence === undefined ? {} : { occurrence: metadata.occurrence }),
             };
-          const headers = yield* buildEnvironmentAuthHeaders(
-            prepared.value.httpAuthorization,
-            "GET",
-            url,
-            signer,
-          ).pipe(Effect.mapError(() => classifyImageHttp(401)));
+          const headers = buildEnvironmentAuthHeaders(prepared.value.httpAuthorization);
           const now = yield* Clock.currentTimeMillis;
           return yield* Effect.tryPromise({
             try: async (signal) => {

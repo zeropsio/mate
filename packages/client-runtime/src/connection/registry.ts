@@ -85,12 +85,6 @@ export class EnvironmentRegistry extends Context.Service<
       | EnvironmentNotRegisteredError
       | PlatformEnvironmentRemovalError
     >;
-    readonly removeRelayEnvironments: () => Effect.Effect<
-      void,
-      | Persistence.ConnectionPersistenceError
-      | ConnectionAttemptError
-      | PlatformEnvironmentRemovalError
-    >;
     readonly retryNow: (environmentId: EnvironmentId) => Effect.Effect<void>;
     /**
      * Ends the environment's socket and keeps everything else: its registration, its stored
@@ -704,26 +698,6 @@ export const make = Effect.gen(function* () {
     );
   });
 
-  const removeRelayEnvironments = Effect.fn("EnvironmentRegistry.removeRelayEnvironments")(
-    function* () {
-      const relayEnvironmentIds = [...(yield* SubscriptionRef.get(entries)).values()]
-        .filter((entry) => entry.target._tag === "RelayConnectionTarget")
-        .map((entry) => entry.target.environmentId);
-
-      yield* Effect.forEach(
-        relayEnvironmentIds,
-        (environmentId) =>
-          remove(environmentId).pipe(
-            Effect.catchTags({ EnvironmentNotRegisteredError: () => Effect.void }),
-          ),
-        {
-          concurrency: "unbounded",
-          discard: true,
-        },
-      );
-    },
-  );
-
   const setParking = (environmentId: EnvironmentId, value: boolean) =>
     Ref.update(parking, (current) => new Map(current).set(environmentId, value));
 
@@ -772,8 +746,7 @@ export const make = Effect.gen(function* () {
    * among them. Here the supervisor, its install generation and the catalog
    * entry stay as they are. A live socket is closed and reopened with the new
    * bearer: it stays authorized as whoever opened it. The reconnect is this
-   * environment's alone — never the global `credentials-changed` wakeup, which
-   * would kick every blocked supervisor.
+   * environment's alone.
    *
    * It holds the environment's lease for the whole write, so a `remove` cannot
    * land between the lookup and the store and leave the new bearer behind in a
@@ -856,7 +829,6 @@ export const make = Effect.gen(function* () {
     registerPlatform,
     reconcilePlatform,
     remove,
-    removeRelayEnvironments,
     retryNow,
     park,
     unpark,

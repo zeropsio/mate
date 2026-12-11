@@ -149,8 +149,6 @@ export function connectionCatalogDisplayUrl(entry: ConnectionCatalogEntry): stri
   switch (entry.target._tag) {
     case "PrimaryConnectionTarget":
       return entry.target.httpBaseUrl;
-    case "RelayConnectionTarget":
-      return null;
     case "ZeropsMateConnectionTarget":
       return entry.target.httpBaseUrl;
     case "BearerConnectionTarget":

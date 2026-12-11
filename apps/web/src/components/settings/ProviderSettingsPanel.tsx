@@ -184,14 +184,12 @@ function ProviderLastChecked({ lastCheckedAt }: { lastCheckedAt: string | null }
 
 function providerEnvironmentIcon(environment: EnvironmentPresentation) {
   if (environment.entry.target._tag === "PrimaryConnectionTarget") return MonitorIcon;
-  if (environment.entry.target._tag === "RelayConnectionTarget") return CloudIcon;
   if (environment.entry.target._tag === "SshConnectionTarget") return TerminalIcon;
   return CloudIcon;
 }
 
 function providerEnvironmentDetail(environment: EnvironmentPresentation): string {
   if (environment.entry.target._tag === "PrimaryConnectionTarget") return "Primary device";
-  if (environment.relayManaged) return "Legacy relay";
   if (environment.entry.target._tag === "SshConnectionTarget") return "SSH";
   return environment.displayUrl ?? "Remote device";
 }

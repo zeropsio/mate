@@ -115,7 +115,7 @@ function linkPhaseOf(state: SupervisorConnectionState): LinkPhase | null {
 
 /**
  * The account's environments in the device's catalog, and every publication of each one's link.
- * The device also holds environments it paired with a link, a relay or SSH: the account's are the
+ * The device also holds environments it paired with a link or SSH: the account's are the
  * ones the Zerops door registered, so only those are the account's to release.
  */
 const catalogPort: AccountEnvironmentPorts["catalog"] = {

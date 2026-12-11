@@ -8,8 +8,7 @@ export type ConnectionWakeup =
   | "application-visible"
   | "application-active"
   | "application-active-probe"
-  | "application-active-reconnect"
-  | "credentials-changed";
+  | "application-active-reconnect";
 
 /**
  * The connection wakeup a tab signal stands for, or `null` when it means

@@ -38,7 +38,6 @@
 - AD31 — A version read before the Mate answers cannot turn a pending Update into a success
 - AD32 — An update its Mate never received says it was not sent, and Update sends it again
 - AD33 — A finished restart for zcp says zcp's version, never the unchanged Mate's
-- AD34 — A Mate's protected session read carries its ticket and no cookie or DPoP credential
 - AD35 — A data console page is appended without losing the first page
 - AD36 — Concurrent inventory and summary reads keep both answers
 - AD37 — A Mate's feed takes a frame only when it is newer: its revision's epoch first, then its sequence

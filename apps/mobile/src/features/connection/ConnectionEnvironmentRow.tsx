@@ -1,5 +1,4 @@
 import { SymbolView } from "../../components/AppSymbol";
-import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusText } from "@t3tools/client-runtime/connection";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -13,7 +12,6 @@ import { AppText as Text, AppTextInput as TextInput } from "../../components/App
 import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
-import { serverEnvironment } from "../../state/server";
 import { ConnectionStatusDot } from "./ConnectionStatusDot";
 
 function connectionStatusLabel(environment: ConnectedEnvironmentSummary): string | null {
@@ -37,9 +35,6 @@ export function ConnectionEnvironmentRow(props: {
 }) {
   const [label, setLabel] = useState(props.environment.environmentLabel);
   const [url, setUrl] = useState(props.environment.displayUrl);
-  const serverConfig = useAtomValue(
-    serverEnvironment.configValueAtom(props.environment.environmentId),
-  );
   const statusLabel = connectionStatusLabel(props.environment);
   const statusTraceId = props.environment.connectionErrorTraceId;
   const hasConnectionFailure = props.environment.connectionError !== null;
@@ -131,60 +126,50 @@ export function ConnectionEnvironmentRow(props: {
           exiting={FadeOut.duration(150)}
           className="gap-3 px-4 pb-4"
         >
-          {props.environment.isRelayManaged ? (
-            <Text className="text-sm text-foreground-muted">
-              Managed by Zerops. Connection details update automatically.
+          <View className="gap-1.5">
+            <Text className="text-2xs font-t3-bold tracking-[0.8px] uppercase text-foreground-muted">
+              Label
             </Text>
-          ) : (
-            <>
-              <View className="gap-1.5">
-                <Text className="text-2xs font-t3-bold tracking-[0.8px] uppercase text-foreground-muted">
-                  Label
-                </Text>
-                <TextInput
-                  autoCapitalize="words"
-                  autoCorrect={false}
-                  placeholder="My MacBook"
-                  value={label}
-                  onChangeText={setLabel}
-                  className="rounded-[14px] border border-input-border bg-input px-4 py-3 text-base text-foreground"
-                />
-              </View>
+            <TextInput
+              autoCapitalize="words"
+              autoCorrect={false}
+              placeholder="My MacBook"
+              value={label}
+              onChangeText={setLabel}
+              className="rounded-[14px] border border-input-border bg-input px-4 py-3 text-base text-foreground"
+            />
+          </View>
 
-              <View className="gap-1.5">
-                <Text className="text-2xs font-t3-bold tracking-[0.8px] uppercase text-foreground-muted">
-                  URL
-                </Text>
-                <TextInput
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                  placeholder="192.168.1.100:8080"
-                  value={url}
-                  onChangeText={setUrl}
-                  className="rounded-[14px] border border-input-border bg-input px-4 py-3 text-base text-foreground"
-                />
-              </View>
-            </>
-          )}
+          <View className="gap-1.5">
+            <Text className="text-2xs font-t3-bold tracking-[0.8px] uppercase text-foreground-muted">
+              URL
+            </Text>
+            <TextInput
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              placeholder="192.168.1.100:8080"
+              value={url}
+              onChangeText={setUrl}
+              className="rounded-[14px] border border-input-border bg-input px-4 py-3 text-base text-foreground"
+            />
+          </View>
 
           <View className="flex-row justify-end gap-2">
-            {props.environment.isRelayManaged ? null : (
-              <Pressable
-                className="min-h-[42px] flex-1 flex-row items-center justify-center gap-1.5 rounded-[14px] bg-primary px-3.5 py-2.5 active:opacity-70"
-                onPress={handleSave}
-              >
-                <SymbolView
-                  name="checkmark"
-                  size={13}
-                  tintColorClassName={"accent-primary-foreground"}
-                  type="monochrome"
-                />
-                <Text className="text-xs font-t3-bold tracking-[0.8px] uppercase text-primary-foreground">
-                  Save
-                </Text>
-              </Pressable>
-            )}
+            <Pressable
+              className="min-h-[42px] flex-1 flex-row items-center justify-center gap-1.5 rounded-[14px] bg-primary px-3.5 py-2.5 active:opacity-70"
+              onPress={handleSave}
+            >
+              <SymbolView
+                name="checkmark"
+                size={13}
+                tintColorClassName={"accent-primary-foreground"}
+                type="monochrome"
+              />
+              <Text className="text-xs font-t3-bold tracking-[0.8px] uppercase text-primary-foreground">
+                Save
+              </Text>
+            </Pressable>
 
             <Pressable
               className="h-[42px] w-[42px] items-center justify-center rounded-[14px] border border-input-border bg-input active:opacity-70"
