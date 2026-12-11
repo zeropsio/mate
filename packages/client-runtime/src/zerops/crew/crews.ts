@@ -5,7 +5,7 @@
  *
  * Pure: every fact arrives from the crews' snapshots and the Mate's crewmates.
  */
-import type { CrewSnapshot } from "@t3tools/contracts";
+import { CREW_FINISHED_TASK_STATES, type CrewSnapshot, type CrewTask } from "@t3tools/contracts";
 
 import { crewRunActive } from "./crewRunStanding.ts";
 import { crewNeedOf } from "./crewTabLine.ts";
@@ -181,4 +181,18 @@ export function crewRunsIn(
       },
     ];
   });
+}
+
+/**
+ * The work that goes with a crewmate taken off its crew: its pieces not finished yet, which the
+ * Mate drops as it removes the crewmate (`takeOffCrew`, by the same finished states), in the
+ * board's order. Its removal names them before the press.
+ */
+export function crewWorkDroppedWith(
+  tasks: ReadonlyArray<Pick<CrewTask, "owner" | "state" | "title">>,
+  handle: string,
+): ReadonlyArray<string> {
+  return tasks
+    .filter((task) => task.owner === handle && !CREW_FINISHED_TASK_STATES.has(task.state))
+    .map((task) => task.title);
 }

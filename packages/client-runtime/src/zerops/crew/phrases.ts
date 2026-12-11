@@ -1296,6 +1296,14 @@ export const crewRoleWord = (mateName: string, kind: Crewmate["kind"]): string =
 export const crewRemoveConfirm = (name: string, last: boolean): string =>
   last ? `Remove ${name} for good? ${name} is in no other crew.` : `Remove ${name} from the crew?`;
 
+/** Removing a crewmate whose work not finished goes with it: "Pot size goes with Kip. Remove Kip from the crew?" */
+export const crewRemoveDropsWorkConfirm = (
+  name: string,
+  work: ReadonlyArray<string>,
+  last: boolean,
+): string =>
+  `${listWords(work.map(crewTaskName))} ${work.length === 1 ? "goes" : "go"} with ${name}. ${crewRemoveConfirm(name, last)}`;
+
 export const crewRemoveUnlandedConfirm = (name: string, mateName: string): string =>
   `Some of ${crewPossessive(name)} work isn't in ${crewPossessive(mateName)} code. Drop it and remove ${name}?`;
 

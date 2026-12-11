@@ -45,6 +45,7 @@ import {
   crewNameFor,
   crewSeatCandidates,
   crewmatesOnlyHere,
+  crewWorkDroppedWith,
 } from "@t3tools/client-runtime/zerops/crew/crews";
 import { crewmatesOfMate } from "@t3tools/client-runtime/data";
 import { crewStartOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
@@ -55,6 +56,7 @@ import {
   crewLockWords,
   crewNamingTheMate,
   crewRemoveConfirm,
+  crewRemoveDropsWorkConfirm,
   crewRemoveUnlandedConfirm,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -391,7 +393,23 @@ export function CrewSectionHost({
    */
   const remove = async (handle: string, ask: boolean) => {
     const name = seats.find((row) => row.handle === handle)?.name ?? "";
-    if (ask && !(await requestConfirmDialog(crewRemoveConfirm(name, onlyHere.includes(handle)))))
+    const last = onlyHere.includes(handle);
+    // Its work not finished goes with it: the removal names it and asks, from any press.
+    const dropped =
+      created && snapshot !== null ? crewWorkDroppedWith(snapshot.board.tasks, handle) : [];
+    const confirm =
+      dropped.length > 0
+        ? crewRemoveDropsWorkConfirm(name, dropped, last)
+        : ask
+          ? crewRemoveConfirm(name, last)
+          : null;
+    if (
+      confirm !== null &&
+      !(await requestConfirmDialog(
+        confirm,
+        dropped.length > 0 ? { variant: "destructive" } : undefined,
+      ))
+    )
       return;
     if (!created || !standing.has(handle)) {
       const saved = await save(
