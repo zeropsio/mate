@@ -312,7 +312,6 @@ function useProjectParts(groupId: string | null) {
   // No application, nothing to read: its stops count nothing.
   const tasks = groupId === null ? NO_TASKS : tasksRead.state === "known" ? tasksRead.held : null;
   const work = useAppWork(groupId);
-  const answer = work.answer;
   // HQ's open Work of the application, once read: In progress and In review.
   const openWork = useMemo(() => {
     if (groupId === null) return NO_TASKS;
@@ -325,8 +324,9 @@ function useProjectParts(groupId: string | null) {
   const nowMs = useNowMs(false);
   const gateView = mergedGateView(gate, nowMs);
   const openReview = useOpenReview();
-  // A roll back on its way opens its own sheet: the place door names where it goes back to.
-  const { rollsBackTo } = useAtomValue(placeLineAtom(groupId ?? ""));
+  // A roll back on its way opens its own sheet: the place door names where it goes back to. What
+  // production runs is the same door's chip, as the menu and the project's places say it.
+  const { rollsBackTo, production: productionChip } = useAtomValue(placeLineAtom(groupId ?? ""));
   const orgId = useAccountOrgId();
   const production = useProjection(
     productionPlace,
@@ -352,7 +352,7 @@ function useProjectParts(groupId: string | null) {
     openWork,
     marks,
     unread,
-    live: answer?.live?.tag ?? null,
+    live: productionChip?.version ?? null,
     // No application, nothing to release; otherwise unread until its Merged gate is.
     release:
       groupId !== null && gateView === null
