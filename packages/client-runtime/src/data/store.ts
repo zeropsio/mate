@@ -299,6 +299,65 @@ function readsOf(
 export const readsOfState = (state: AccountState): ProjectionReads =>
   readsOf(<T>(key: ReadKey) => valueOf(state, key) as T);
 
+/**
+ * The state's own entry a read key answers from: the reducer replaces an entry it changes and
+ * keeps every other, so the same entry is the same answer. A `covering:` read looks at every
+ * scope, so its entry is the whole membership map.
+ */
+function entryOf(state: AccountState, key: ReadKey): unknown {
+  const at = key.indexOf(":");
+  const head = key.slice(0, at);
+  const rest = key.slice(at + 1);
+  switch (head) {
+    case "stream":
+      return state.streams.get(rest as StreamKey);
+    case "members":
+    case "coverage":
+      return state.memberships.get(rest as ScopeKey);
+    case "index":
+      return state.indexes.get(rest);
+    case "operation":
+      return state.operations.get(rest);
+    case "hq-delivery":
+      return state.hqDeliveries.get(rest);
+    case "covering":
+      return state.memberships;
+    default:
+      return state.facts.get(key as FactKey);
+  }
+}
+
+/**
+ * A derivation a store listener runs over the state as it stands, run again only when an entry it
+ * read last time changed: a listener hears every publication, and most move nothing it reads. The
+ * same answer comes back as the same object.
+ */
+export function derivedOverState<T>(
+  derive: (read: ProjectionReads) => T,
+): (state: AccountState) => T {
+  let last: { readonly entries: ReadonlyMap<ReadKey, unknown>; readonly value: T } | null = null;
+  return (state) => {
+    if (last !== null) {
+      let same = true;
+      for (const [key, entry] of last.entries)
+        if (entryOf(state, key) !== entry) {
+          same = false;
+          break;
+        }
+      if (same) return last.value;
+    }
+    const entries = new Map<ReadKey, unknown>();
+    const value = derive(
+      readsOf(<V>(key: ReadKey) => {
+        if (!entries.has(key)) entries.set(key, entryOf(state, key));
+        return valueOf(state, key) as V;
+      }),
+    );
+    last = { entries, value };
+    return value;
+  };
+}
+
 export function makeAccountStore(registry: AtomRegistry.AtomRegistry): AccountStore {
   let state = emptyAccount;
   const listeners = new Set<() => void>();

@@ -23,7 +23,7 @@ import { hqAppsScope, hqBirthsScope, placementsScope } from "./families/hqNaviga
 import { projectsScope } from "./families/project.ts";
 import { platformMembership } from "./projections/platformCapabilities.ts";
 import { organizationProjects, ownRowWanted } from "./projections/projects.ts";
-import { readsOfState, type AccountStore, type ProjectionReads } from "./store.ts";
+import { derivedOverState, type AccountStore, type ProjectionReads } from "./store.ts";
 
 /**
  * The projects HQ's navigation names in the organization: each it places, each of its
@@ -76,6 +76,13 @@ export function holdPlacedProjectRows(options: {
 }): () => void {
   const { store, orgId } = options;
   const held = new Map<string, () => void>();
+  // Every publication calls back here; most move nothing navigation or the roster says, and then
+  // the same plan comes back and the pass has nothing to do.
+  const planOf = derivedOverState((read) => ({
+    named: new Set(namedProjects(read, orgId)),
+    wanted: placedRowsWanted(read, orgId),
+  }));
+  let planned: ReturnType<typeof planOf> | null = null;
 
   // A hold moves the store, which calls back here: that call only asks for one more pass.
   let running = false;
@@ -97,8 +104,10 @@ export function holdPlacedProjectRows(options: {
   };
 
   const pass = () => {
-    const read = readsOfState(store.state());
-    const named = new Set(namedProjects(read, orgId));
+    const plan = planOf(store.state());
+    if (plan === planned) return;
+    planned = plan;
+    const { named, wanted } = plan;
     // Kept once the search names it too: letting the own row go would forget a value the roster
     // still draws from until the listing's row replaces it.
     for (const [projectId, release] of held)
@@ -106,7 +115,7 @@ export function holdPlacedProjectRows(options: {
         held.delete(projectId);
         release();
       }
-    for (const projectId of placedRowsWanted(read, orgId))
+    for (const projectId of wanted)
       if (!held.has(projectId))
         held.set(
           projectId,

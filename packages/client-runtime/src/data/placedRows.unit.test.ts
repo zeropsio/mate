@@ -9,7 +9,7 @@ import { projectsScope } from "./families/project.ts";
 import type { StreamEvent } from "./streamMachine.ts";
 import { holdPlacedProjectRows } from "./placedRows.ts";
 import { platformInventory } from "./projections/platformInventory.ts";
-import { makeAccountStore, readsOfState, type AccountStore } from "./store.ts";
+import { derivedOverState, makeAccountStore, readsOfState, type AccountStore } from "./store.ts";
 
 /** A Guest: no organization role, Read on the projects they were given. */
 const GUEST = { id: ORG, name: "Acme", membershipId: "C-guest", roleCode: "NO_ACCESS" };
@@ -166,4 +166,25 @@ it("ST38: A Mate's own read is let go once HQ no longer places it", () => {
   placements(store, [], ["nova"]);
   expect(released).toEqual(["nova"]);
   stop();
+});
+
+// witness: packages/client-runtime/src/data/store.ts | if (same) return last.value; → if (same) last = null;
+it("ST-UNMOVED: A store listener's derivation runs again only when an entry it read changed, and otherwise gives back the same answer; breaks: every publication derives the roster and navigation's projects again, a long task on each conversation open", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  placements(store, ["nova"]);
+  let runs = 0;
+  const placedOf = derivedOverState((read) => {
+    runs += 1;
+    return read.members(placementsScope(ORG)).ids;
+  });
+  const first = placedOf(store.state());
+  expect(first).toEqual(["nova"]);
+  // Zerops lists the organization's projects: a publication of nothing the derivation read.
+  for (const input of liveProjects(ORG, [{ id: "wren" }])) store.dispatch(input);
+  expect(placedOf(store.state())).toBe(first);
+  expect(runs).toBe(1);
+  // HQ places another Mate: an entry it read.
+  placements(store, ["wren"]);
+  expect([...placedOf(store.state())].sort()).toEqual(["nova", "wren"]);
+  expect(runs).toBe(2);
 });
