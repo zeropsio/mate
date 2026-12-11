@@ -60,8 +60,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.subscribeVcsStatus
   | typeof WS_METHODS.terminalAttach;
 
-export type EnvironmentStreamCommandRpcTag =
-  | typeof WS_METHODS.serverUpdateServerWithProgress;
+export type EnvironmentStreamCommandRpcTag = typeof WS_METHODS.serverUpdateServerWithProgress;
 
 export type EnvironmentStreamRpcTag =
   | EnvironmentSubscriptionRpcTag

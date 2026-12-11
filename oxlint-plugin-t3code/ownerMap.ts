@@ -631,7 +631,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${RUNTIME}/statusPresentation.ts`,
       `${SHARED}/threadStatus.ts`,
     ],
-    answer: ["resolveThreadStatus", "statusLabel", "awarenessPhaseStatusLabel"],
+    answer: ["resolveThreadStatus", "statusLabel"],
     derive: [],
     inputs: {
       reader: `${SHARED}/threadStatus.ts`,

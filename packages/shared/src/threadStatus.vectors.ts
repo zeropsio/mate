@@ -1,10 +1,6 @@
-import type {
-  AgentAwarenessPhase,
-  OrchestrationLatestTurn,
-  OrchestrationSession,
-} from "@t3tools/contracts";
+import type { OrchestrationLatestTurn, OrchestrationSession } from "@t3tools/contracts";
 import { ThreadId, TurnId } from "@t3tools/contracts";
-import type { ThreadStatus, ThreadStatusInput, ThreadStatusToneId } from "./threadStatus.ts";
+import type { ThreadStatus, ThreadStatusInput } from "./threadStatus.ts";
 
 type ThreadStatusVector = {
   readonly name: string;
@@ -12,10 +8,6 @@ type ThreadStatusVector = {
   readonly expected: ThreadStatus;
   readonly expectedLabel: string | null;
   readonly expectedPulse: boolean;
-  readonly expectedAwarenessPhase: Exclude<AgentAwarenessPhase, "stale"> | null;
-  readonly expectedAwarenessLabel: string | null;
-  readonly expectedAwarenessToneId: ThreadStatusToneId | null;
-  readonly expectedWidgetTrailing: string | null;
 };
 
 const NOW = "2026-08-30T12:00:00.000Z";
@@ -73,10 +65,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "approval", toneId: "attention" },
     expectedLabel: "Approval",
     expectedPulse: false,
-    expectedAwarenessPhase: "waiting_for_approval",
-    expectedAwarenessLabel: "Approval",
-    expectedAwarenessToneId: "attention",
-    expectedWidgetTrailing: "Approval",
   },
   {
     name: "input outranks a running session",
@@ -84,10 +72,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "input", toneId: "input" },
     expectedLabel: "Input",
     expectedPulse: false,
-    expectedAwarenessPhase: "waiting_for_input",
-    expectedAwarenessLabel: "Input",
-    expectedAwarenessToneId: "input",
-    expectedWidgetTrailing: "Input",
   },
   {
     name: "a running session is working",
@@ -95,10 +79,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "working", toneId: "active" },
     expectedLabel: "Working",
     expectedPulse: true,
-    expectedAwarenessPhase: "running",
-    expectedAwarenessLabel: "Working",
-    expectedAwarenessToneId: "active",
-    expectedWidgetTrailing: "1 active",
   },
   {
     name: "a running latest turn is working even when the session is ready",
@@ -110,10 +90,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "working", toneId: "active" },
     expectedLabel: "Working",
     expectedPulse: true,
-    expectedAwarenessPhase: "running",
-    expectedAwarenessLabel: "Working",
-    expectedAwarenessToneId: "active",
-    expectedWidgetTrailing: "1 active",
   },
   {
     name: "a starting session is connecting",
@@ -121,10 +97,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "connecting", toneId: "active" },
     expectedLabel: "Connecting",
     expectedPulse: true,
-    expectedAwarenessPhase: "starting",
-    expectedAwarenessLabel: "Connecting",
-    expectedAwarenessToneId: "active",
-    expectedWidgetTrailing: "1 active",
   },
   {
     name: "a session failure outranks stale working liveness",
@@ -136,10 +108,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "failed", toneId: "danger" },
     expectedLabel: "Failed",
     expectedPulse: false,
-    expectedAwarenessPhase: "failed",
-    expectedAwarenessLabel: "Failed",
-    expectedAwarenessToneId: "danger",
-    expectedWidgetTrailing: "Failed",
   },
   {
     name: "a latest-turn failure is visible with an idle session",
@@ -151,10 +119,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "failed", toneId: "danger" },
     expectedLabel: "Failed",
     expectedPulse: false,
-    expectedAwarenessPhase: "failed",
-    expectedAwarenessLabel: "Failed",
-    expectedAwarenessToneId: "danger",
-    expectedWidgetTrailing: "Failed",
   },
   {
     name: "a live session outranks a ready plan",
@@ -168,10 +132,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "working", toneId: "active" },
     expectedLabel: "Working",
     expectedPulse: true,
-    expectedAwarenessPhase: "running",
-    expectedAwarenessLabel: "Working",
-    expectedAwarenessToneId: "active",
-    expectedWidgetTrailing: "1 active",
   },
   {
     name: "a ready plan outranks background working liveness",
@@ -186,10 +146,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "planReady", toneId: "plan" },
     expectedLabel: "Plan Ready",
     expectedPulse: false,
-    expectedAwarenessPhase: "completed",
-    expectedAwarenessLabel: "Done",
-    expectedAwarenessToneId: "success",
-    expectedWidgetTrailing: "Done",
   },
   {
     name: "a settled actionable plan is ready",
@@ -203,10 +159,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "planReady", toneId: "plan" },
     expectedLabel: "Plan Ready",
     expectedPulse: false,
-    expectedAwarenessPhase: "completed",
-    expectedAwarenessLabel: "Done",
-    expectedAwarenessToneId: "success",
-    expectedWidgetTrailing: "Done",
   },
   {
     name: "background working liveness is working",
@@ -214,10 +166,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "working", toneId: "active" },
     expectedLabel: "Working",
     expectedPulse: true,
-    expectedAwarenessPhase: null,
-    expectedAwarenessLabel: null,
-    expectedAwarenessToneId: null,
-    expectedWidgetTrailing: null,
   },
   {
     name: "a completed turn with background working liveness stays completed for awareness",
@@ -230,10 +178,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "working", toneId: "active" },
     expectedLabel: "Working",
     expectedPulse: true,
-    expectedAwarenessPhase: "completed",
-    expectedAwarenessLabel: "Done",
-    expectedAwarenessToneId: "success",
-    expectedWidgetTrailing: "Done",
   },
   {
     name: "background monitoring liveness is monitoring",
@@ -241,10 +185,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "monitoring", toneId: "active" },
     expectedLabel: "Monitoring",
     expectedPulse: false,
-    expectedAwarenessPhase: "completed",
-    expectedAwarenessLabel: "Done",
-    expectedAwarenessToneId: "success",
-    expectedWidgetTrailing: "Done",
   },
   {
     name: "an unseen completion is done",
@@ -252,10 +192,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "done", toneId: "success" },
     expectedLabel: "Done",
     expectedPulse: false,
-    expectedAwarenessPhase: "completed",
-    expectedAwarenessLabel: "Done",
-    expectedAwarenessToneId: "success",
-    expectedWidgetTrailing: "Done",
   },
   {
     name: "an unseen completion that also woke needs attention",
@@ -268,10 +204,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "woke", toneId: "attention" },
     expectedLabel: "Woke",
     expectedPulse: false,
-    expectedAwarenessPhase: "completed",
-    expectedAwarenessLabel: "Done",
-    expectedAwarenessToneId: "success",
-    expectedWidgetTrailing: "Done",
   },
   {
     name: "a completion without client-local visit state is idle",
@@ -279,10 +211,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "idle", toneId: "neutral" },
     expectedLabel: null,
     expectedPulse: false,
-    expectedAwarenessPhase: "completed",
-    expectedAwarenessLabel: "Done",
-    expectedAwarenessToneId: "success",
-    expectedWidgetTrailing: "Done",
   },
   {
     name: "a completion already visited is idle",
@@ -290,10 +218,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "idle", toneId: "neutral" },
     expectedLabel: null,
     expectedPulse: false,
-    expectedAwarenessPhase: "completed",
-    expectedAwarenessLabel: "Done",
-    expectedAwarenessToneId: "success",
-    expectedWidgetTrailing: "Done",
   },
   {
     name: "a wake newer than the last visit is woke",
@@ -301,10 +225,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "woke", toneId: "attention" },
     expectedLabel: "Woke",
     expectedPulse: false,
-    expectedAwarenessPhase: "completed",
-    expectedAwarenessLabel: "Done",
-    expectedAwarenessToneId: "success",
-    expectedWidgetTrailing: "Done",
   },
   {
     name: "a wake with no client-local visit is woke",
@@ -312,10 +232,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "woke", toneId: "attention" },
     expectedLabel: "Woke",
     expectedPulse: false,
-    expectedAwarenessPhase: "completed",
-    expectedAwarenessLabel: "Done",
-    expectedAwarenessToneId: "success",
-    expectedWidgetTrailing: "Done",
   },
   {
     name: "an interrupted turn with a completion timestamp is idle but completed for awareness",
@@ -323,10 +239,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "idle", toneId: "neutral" },
     expectedLabel: null,
     expectedPulse: false,
-    expectedAwarenessPhase: "completed",
-    expectedAwarenessLabel: "Done",
-    expectedAwarenessToneId: "success",
-    expectedWidgetTrailing: "Done",
   },
   {
     name: "a ready session with no materialized turn is idle but completed for awareness",
@@ -337,10 +249,6 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "idle", toneId: "neutral" },
     expectedLabel: null,
     expectedPulse: false,
-    expectedAwarenessPhase: "completed",
-    expectedAwarenessLabel: "Done",
-    expectedAwarenessToneId: "success",
-    expectedWidgetTrailing: "Done",
   },
   {
     name: "no session and no turn is idle with no awareness phase",
@@ -348,9 +256,5 @@ export const threadStatusVectors: ReadonlyArray<ThreadStatusVector> = [
     expected: { kind: "idle", toneId: "neutral" },
     expectedLabel: null,
     expectedPulse: false,
-    expectedAwarenessPhase: null,
-    expectedAwarenessLabel: null,
-    expectedAwarenessToneId: null,
-    expectedWidgetTrailing: null,
   },
 ];

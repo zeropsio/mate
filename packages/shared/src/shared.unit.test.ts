@@ -31,7 +31,7 @@ import { conversationOfBranch, type ZeropsConversationCandidate } from "./primar
 import { nextReadState } from "./readState.ts";
 import { THEME_COLOR_ROLES, ZEROPS_THEME, type ThemeColorRole } from "./themePalettes.ts";
 import { contrastRatio, parseThemeColor } from "./themePreview.ts";
-import { kindForAwarenessPhase, resolveThreadStatus, toneIdForKind } from "./threadStatus.ts";
+import { resolveThreadStatus } from "./threadStatus.ts";
 import { rowKind } from "./conversationKind.ts";
 import { backgroundAfterErrorVector, threadStatusVectors } from "./threadStatus.vectors.ts";
 import {
@@ -453,18 +453,11 @@ it("SH8: Setting the automated Mates' key and making the GitHub app for a reposi
 });
 
 // witness: packages/shared/src/threadStatus.ts | if (thread.hasPendingUserInput) return status("input"); → if (thread.hasPendingUserInput) return status("approval");
-it("SH3: Every thread status resolves to one phrase through the one resolver, the same for the web row, the palette pill, the mobile row and the widget", () => {
+it("SH3: Every thread status resolves to one phrase through the one resolver, the same for the web row, the palette pill and the mobile row", () => {
   for (const vector of threadStatusVectors) {
     // The rows and the palette read the resolver's own answer.
     const status = resolveThreadStatus(vector.input);
     expect(status, vector.name).toEqual(vector.expected);
-
-    if (vector.expectedAwarenessPhase === null) continue;
-    const kind = kindForAwarenessPhase(vector.expectedAwarenessPhase);
-    expect(kind, vector.name).toBe(
-      vector.expectedAwarenessPhase === "completed" ? "done" : status.kind,
-    );
-    expect(toneIdForKind(kind), vector.name).toBe(vector.expectedAwarenessToneId);
   }
 });
 

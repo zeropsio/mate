@@ -857,7 +857,6 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   const run = Effect.fnUntraced(function* () {
     let failureCount = 0;
     let latestFailure: ConnectionAttemptError | null = null;
-    let pendingRetry = Option.none<PendingRetryTrace>();
     /**
      * The one attempt since the ladder last reset made without a wait was already made: after a
      * link that was up ended, or a Mate's `4401` took back its ticket.
@@ -865,7 +864,6 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     let askedAtOnce = false;
     const resetRetryLadder = () => {
       failureCount = 0;
-      pendingRetry = Option.none();
       askedAtOnce = false;
     };
     // Set after a long resume ends an attempt or a session. The fresh attempt runs even while the
