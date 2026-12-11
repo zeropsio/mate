@@ -46,7 +46,11 @@ export const pump = (
       task.starting === null &&
       task.cantStart === null &&
       (task.source !== "lead" || run !== undefined) &&
-      task.dependsOn.every((id) => dependencyWait(b.state, id, handle) === undefined) &&
+      // A review that also comes after the piece it reviews waits for that piece's review, not its
+      // landing, which itself waits for the review.
+      task.dependsOn.every(
+        (id) => id === task.reviews || dependencyWait(b.state, id, handle) === undefined,
+      ) &&
       (task.reviews === undefined || b.state.tasks[task.reviews]?.state === "review"),
   );
   const next = startable.find((task) => task.id === own?.taskId) ?? startable[0];

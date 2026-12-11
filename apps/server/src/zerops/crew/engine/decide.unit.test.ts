@@ -3090,6 +3090,35 @@ it("CD-ASKEDONCE: A person's message to a reader is answered once its turn ends,
   expect([answered, w.turns("reviewer").length - turns]).toEqual(["answered", 0]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.advance.ts | (id) => id === task.reviews || dependencyWait(b.state, id, handle) === undefined, → (id) => dependencyWait(b.state, id, handle) === undefined,
+it("CD-REVIEWAFTER: A review the lead planned to come after the piece it reviews starts once that piece is in review; breaks: the review waits for the piece to land while the piece waits for the review, and every crew review stalls", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  w.press({ _tag: "start", ...OPTIONS, landing: "person" }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "Button");
+  w.start("backend");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [
+      {
+        owner: "reviewer",
+        title: "Review #1",
+        brief: "Check it.",
+        reviews: "#1",
+        dependsOn: ["#1"],
+      },
+    ],
+  });
+  w.press({ _tag: "planAccept", taskIds: [w.task(2).id] });
+  finish(w, "backend");
+  expect([w.task(1).state, w.task(2).starting !== null, w.turns("reviewer").at(-1)]).toEqual([
+    "review",
+    true,
+    "task",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | return ended ? "its run ended" : undefined; → return undefined;
 it("CD-REVIEWCLOSES: A linked review left open when its run stops closes once its reviewer's turn is over, its reason kept, and the piece it was for waits for the person's Accept; breaks: a stopped run's review holds its piece's Accept forever and rides into the next run as a piece that never finishes", () => {
   const w = new CrewWorld();
