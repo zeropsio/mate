@@ -3547,6 +3547,30 @@ it("CD157: A run started in no Draft names the branch each builder's dev service
   ]).toEqual([["wrong-state", null], [{ host: "appdev", branch: "main" }], [true]]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/project.ts | return { hosts: [...verdict.lands], refusal: verdict.refusal }; → return { hosts: [...verdict.lands], refusal: null };
+it("CD-LANDSFIRST: The crew's snapshot says, before any start, where a run in no Draft would land and the very words its start would be refused with while a builder's dev service stands on an open Draft's branch; breaks: Give offers a start the press then refuses, with nothing said before it", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  const landing = (branch: string) =>
+    crewSnapshotOf(w.state, { ...VIEW, lands: { branches: { appdev: branch }, changes: [DRAFT] } })
+      .landing;
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS },
+      door: { refusal: null },
+      changes: [DRAFT],
+      branches: { appdev: "first-page" },
+    },
+    OTHER,
+  );
+  expect([w.rejection(), landing("first-page")?.refusal, landing("main")]).toEqual([
+    "wrong-state",
+    w.rejectionDetail(),
+    { hosts: [{ host: "appdev", branch: "main" }], refusal: null },
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.effects.ts |       if (kept._tag === "kept" && afresh !== undefined) queueAfresh(b, task, afresh); →       if (kept._tag === "kept" && afresh !== undefined) step(b, task, { type: "discard" });
 it("CD158: Start afresh puts a started piece's work aside and starts the same piece again as its next attempt on a copy reset to your tree, its id, brief and dependencies kept and the review of its old attempt gone; breaks: to restart a piece the person discards it, losing its id, what depends on it and its reviews", () => {
   const w = new CrewWorld();

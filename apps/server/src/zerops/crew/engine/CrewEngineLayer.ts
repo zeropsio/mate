@@ -123,7 +123,13 @@ import { crewDomain, crewRefusalOf, type CrewAccepted } from "./CrewOwner.ts";
 import { makeEngineCrewDirectory } from "./crewEngineDirectory.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
 import { doorLogins, filesDoorLogins } from "./decide.home.ts";
-import { heldBoardTasks, isDraftRow, pieceLandings, pieceTasks } from "./decide.run.ts";
+import {
+  heldBoardTasks,
+  isDraftRow,
+  pieceLandings,
+  pieceTasks,
+  type LandsRead,
+} from "./decide.run.ts";
 import { makeCrewEngineEffectHandlers } from "./CrewEffectBridge.ts";
 import { movedPlanUsage } from "./planUsage.ts";
 import {
@@ -696,12 +702,38 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
         /* ------------------------------------------------------- the feed */
 
+        const landsRead = yield* SubscriptionRef.make(Option.none<LandsRead>());
         const epoch = yield* sql<{ readonly at: number }>`
       SELECT at FROM engine_event WHERE conversation_id = ${ownerId} AND seq = 1
     `.pipe(
           Effect.map((rows) => rows[0]?.at ?? 0),
           Effect.orElseSucceed(() => 0),
         );
+
+        /**
+         * The branches the writers' dev services have checked out and the Mate's changes, read now
+         * and kept as the crew's last read: its snapshot says where a start would land
+         * (`landsVerdict`) by them, as the start press does. A dev service whose tree could not be
+         * read now is judged by its last read (Apply's).
+         */
+        const readLands = (
+          writers: ReadonlyArray<{
+            readonly kind: string;
+            readonly host: string | null;
+            readonly pool: string | null;
+          }>,
+        ) =>
+          Effect.gen(function* () {
+            const branches: Record<string, string | null> = {};
+            for (const { kind, host, pool } of writers) {
+              if (kind !== "writer" || host === null || pool !== null || host in branches) continue;
+              const read = yield* Effect.option(reads.integration(host));
+              if (Option.isSome(read)) branches[host] = read.value.branch;
+            }
+            const read = { branches, changes: yield* mateChanges };
+            yield* SubscriptionRef.set(landsRead, Option.some(read));
+            return read;
+          });
 
         const viewOf = (current: CrewState) =>
           Effect.gen(function* () {
@@ -717,6 +749,10 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               devHosts: yield* SubscriptionRef.get(devHosts),
               memory: yield* memoryCounts,
               context: {},
+              ...Option.match(yield* SubscriptionRef.get(landsRead), {
+                onNone: () => ({}),
+                onSome: (lands) => ({ lands }),
+              }),
             } satisfies CrewView;
           });
 
@@ -793,6 +829,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             }).pipe(Stream.catchCause(() => Stream.empty)),
             Stream.map(SubscriptionRef.changes(devHosts), () => undefined),
             Stream.map(SubscriptionRef.changes(crewList), () => undefined),
+            Stream.map(SubscriptionRef.changes(landsRead), () => undefined),
           ],
           { concurrency: "unbounded" },
         ).pipe(
@@ -1232,6 +1269,22 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           });
         /** One read at a time; a feed opened while one runs takes that one's answer. */
         const shippedGate = yield* Semaphore.make(1);
+        /** A feed opened: where a start would land is read for it, beside the feed, one read at a time. */
+        const landsGate = yield* Semaphore.make(1);
+        const readLandsOnce = Effect.forkIn(
+          Semaphore.withPermitsIfAvailable(
+            landsGate,
+            1,
+          )(
+            Effect.flatMap(state, (current) => readLands(membersInOrder(current))).pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("crew: where a start would land was not read", cause),
+              ),
+            ),
+          ),
+          scope,
+        );
+
         const readShippedOnce = Effect.forkIn(
           Semaphore.withPermitsIfAvailable(
             shippedGate,
@@ -1385,14 +1438,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                     pool: spec.pool ?? null,
                   }))
                 : membersInOrder(current);
-            // A dev service whose tree could not be read now is judged by its last read (Apply's).
-            const branches: Record<string, string | null> = {};
-            for (const { kind, host, pool } of writers) {
-              if (kind !== "writer" || host === null || pool !== null || host in branches) continue;
-              const read = yield* Effect.option(reads.integration(host));
-              if (Option.isSome(read)) branches[host] = read.value.branch;
-            }
-            return { branches, changes: yield* mateChanges };
+            return yield* readLands(writers);
           });
 
         /**
@@ -1662,7 +1708,9 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             while (Object.keys((yield* state).effects).length > 0) yield* Effect.sleep("20 millis");
           }),
           // A feed opened reads what of the crew's landed work went out, beside its frames.
-          snapshot: Stream.unwrap(Effect.as(readShippedOnce, frames)),
+          snapshot: Stream.unwrap(
+            Effect.as(Effect.andThen(readShippedOnce, readLandsOnce), frames),
+          ),
           latest: Ref.get(latest),
           // Read from the crew's record, so a start just committed holds its task at once.
           heldTasks: Effect.map(state, heldBoardTasks),

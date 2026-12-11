@@ -693,6 +693,19 @@ export type CrewRevision = typeof CrewRevision.Type;
  * `applied`; a status other than `applied` carries empty lists, `devHosts`
  * aside: the crewmate editor offers them before any crew exists.
  */
+/**
+ * Where a run started now in no Draft lands: each builder's dev service and the branch it has
+ * checked out, as the Mate last read them, and `refusal`, the words a start is refused with while
+ * one stands on an open Draft's branch (the start press reads the same verdict), else `null`.
+ */
+export const CrewLanding = Schema.Struct({
+  hosts: Schema.Array(
+    Schema.Struct({ host: TrimmedNonEmptyString, branch: Schema.NullOr(Schema.String) }),
+  ),
+  refusal: Schema.NullOr(Schema.String),
+});
+export type CrewLanding = typeof CrewLanding.Type;
+
 export const CrewSnapshot = Schema.Struct({
   /** The crew this frame is of; absent from a Mate of one crew, which is its first. */
   crewId: CrewId.pipe(Schema.withDecodingDefault(Effect.succeed(FIRST_CREW_ID))),
@@ -734,6 +747,8 @@ export const CrewSnapshot = Schema.Struct({
    * neither. Absent from a Mate that does not say.
    */
   landedUnread: Schema.optionalKey(NonNegativeInt),
+  /** Where a run started now in no Draft lands; absent before the Mate read it, and from an older server. */
+  landing: Schema.optionalKey(CrewLanding),
   /** The engine's last failure the section should show; `null` when none stands. */
   lastError: Schema.NullOr(Schema.String),
 });

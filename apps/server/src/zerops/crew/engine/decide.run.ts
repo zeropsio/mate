@@ -464,34 +464,56 @@ export const startRun = (
   for (const [host, member] of builderHosts(b.state)) startTree(b, starting, host, member);
 };
 
+/** The branches builders' dev services have checked out and the Mate's changes, as last read. */
+export interface LandsRead {
+  readonly branches: Readonly<Record<string, string | null>> | undefined;
+  readonly changes: MateChangesRead;
+}
+
 /**
  * Where a run in no Draft lands: each builder's dev service and the branch it has checked out, as
- * the start read it. One standing on an open Draft's branch refuses the start: what the run lands
- * would go into that Draft, though the run works in none.
+ * `read` holds it (else as Apply read it). One standing on an open Draft's branch refuses the
+ * start (`refusal`): what the run lands would go into that Draft, though the run works in none.
+ * The start press and the crew's snapshot read this one verdict.
  */
-const landsOf = (
-  b: Builder,
-): ReadonlyArray<{ readonly host: string; readonly branch: string | null }> => {
-  const input = b.envelope.input;
-  const read = input._tag === "Press" || input._tag === "YourTurn" ? input.branches : undefined;
-  const lands = [...builderHosts(b.state)]
+export const landsVerdict = (
+  state: CrewState,
+  read: LandsRead,
+): {
+  readonly lands: ReadonlyArray<{ readonly host: string; readonly branch: string | null }>;
+  readonly refusal: string | null;
+} => {
+  const lands = [...builderHosts(state)]
     .filter(([, member]) => member.pool === null)
     .map(([host]) => ({
       host,
       branch:
-        read !== undefined && host in read
-          ? (read[host] ?? null)
-          : (b.state.hosts[host]?.integration?.branch ?? null),
+        read.branches !== undefined && host in read.branches
+          ? (read.branches[host] ?? null)
+          : (state.hosts[host]?.integration?.branch ?? null),
     }));
-  const changes = changesRead(b);
   for (const { host, branch } of lands) {
-    const draft = changes?.find((change) => change.state === "open" && change.branch === branch);
-    if (branch === null || draft === undefined) continue;
-    throw wrongState(
-      `What the crew lands would go into ${draftTitle(draft, changes)}, since ${host} is on that Draft. Ask your Mate to move ${host} off it first`,
+    const draft = read.changes?.find(
+      (change) => change.state === "open" && change.branch === branch,
     );
+    if (branch === null || draft === undefined) continue;
+    return {
+      lands,
+      refusal: `What the crew lands would go into ${draftTitle(draft, read.changes)}, since ${host} is on that Draft. Ask your Mate to move ${host} off it first`,
+    };
   }
-  return lands;
+  return { lands, refusal: null };
+};
+
+/** Where this start in no Draft lands, refused by `landsVerdict`'s words. */
+const landsOf = (
+  b: Builder,
+): ReadonlyArray<{ readonly host: string; readonly branch: string | null }> => {
+  const input = b.envelope.input;
+  const branches = input._tag === "Press" || input._tag === "YourTurn" ? input.branches : undefined;
+  const verdict = landsVerdict(b.state, { branches, changes: changesRead(b) });
+  if (verdict.refusal !== null) throw wrongState(verdict.refusal);
+  return verdict.lands;
 };
 
 /** Where a run in no Draft lands, as its lead is told. */

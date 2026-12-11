@@ -20,6 +20,7 @@ import {
   type CrewAttention,
   type CrewDevHost,
   type CrewLaneState,
+  type CrewLanding,
   type CrewLogin,
   type CrewOperation,
   type CrewRun,
@@ -37,7 +38,14 @@ import * as DateTime from "effect/DateTime";
 import { CREW_OFF_SNAPSHOT } from "../crewSnapshot.ts";
 import { QUESTION_TO_PERSON_MS } from "./decide.tools.ts";
 import { UNATTENDED_MS } from "./decide.land.ts";
-import { dependencyWait, followRowHost, isCopyRow, isDraftRow } from "./decide.run.ts";
+import {
+  dependencyWait,
+  followRowHost,
+  isCopyRow,
+  isDraftRow,
+  landsVerdict,
+  type LandsRead,
+} from "./decide.run.ts";
 import { attemptsOf } from "./decide.step.ts";
 import { landingsToRead } from "./shipReads.ts";
 import {
@@ -77,6 +85,8 @@ export interface CrewView {
   readonly memory: Readonly<Record<string, { readonly entries: number; readonly unfiled: number }>>;
   /** A crewmate's live context against its window, from the gauge. */
   readonly context: Readonly<Record<string, { readonly tokens: number; readonly window: number }>>;
+  /** The builders' branches and the Mate's changes as last read (`landsVerdict`); none yet. */
+  readonly lands?: LandsRead;
 }
 
 /** A crewmate's finished tasks the board keeps; older ones page through `crew.taskPage`. */
@@ -662,8 +672,15 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
     landedUnread: [...landingsToRead(state, view.nowMs).values()]
       .flat()
       .filter((task) => shipped(task) === undefined).length,
+    ...(view.lands === undefined ? {} : { landing: landingOf(state, view.lands) }),
     lastError: state.lastError?.text ?? null,
   };
+};
+
+/** Where a run started now in no Draft lands, by the start's own verdict. */
+const landingOf = (state: CrewState, read: LandsRead): CrewLanding => {
+  const verdict = landsVerdict(state, read);
+  return { hosts: [...verdict.lands], refusal: verdict.refusal };
 };
 
 /** A run waiting for its copies, as the card that started it reads it. */
