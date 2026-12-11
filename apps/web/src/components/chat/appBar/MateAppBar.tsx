@@ -172,8 +172,6 @@ const AT_WORK = new Set([
 ]);
 
 const NO_TASKS: never[] = [];
-const NOBODY_MARKS_DONE = () => false;
-const ANY_TAKEN_HERE = () => true;
 const NO_DRAFTS: never[] = [];
 
 /** The Mate's face, where a conversation's opening hands its own face over. */
@@ -406,7 +404,6 @@ export function ProjectAppBar({
     mateProjectId: "",
     tasks: parts.tasks,
     working: false,
-    mayMarkDone: NOBODY_MARKS_DONE,
     openWork: parts.openWork,
     marks: parts.marks,
     unread: parts.unread,
@@ -572,7 +569,6 @@ export function MateAppBar({
     working: face.state === "working",
     // Mark done is its taker's: the Mate's owner, whose Mate it was taken into, never a reader
     // along in a colleague's Mate.
-    mayMarkDone: watching ? NOBODY_MARKS_DONE : ANY_TAKEN_HERE,
     openWork: projectParts.openWork,
     marks: projectParts.marks,
     unread: projectParts.unread,

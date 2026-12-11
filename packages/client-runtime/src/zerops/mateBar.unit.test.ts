@@ -17,6 +17,7 @@ import {
   type MateBarTask,
 } from "./mateBar.ts";
 import { hqFiled } from "./__fixtures__/hqTaskFiled.ts";
+import { WORK_CARD_WORDS } from "./phaseWords.ts";
 import { crewSeatOpens } from "./crew/crewLineUp.ts";
 import { crewAsking } from "./crew/crewRunStanding.ts";
 import type { MergedGateState } from "./work/mergedGate.ts";
@@ -70,7 +71,6 @@ const input = (extra: Partial<MateBarInput>): MateBarInput => ({
   mateProjectId: LARK,
   tasks: [],
   working: false,
-  mayMarkDone: () => false,
   openWork: [],
   builderWork: [],
   crews: [],
@@ -143,6 +143,19 @@ describe("mateBar", () => {
     expect(bar.queued).toBe(2);
     expect(bar.inProgress?.map(({ title, waits }) => [title, waits])).toEqual([["wrap", true]]);
     expect(bar.inReview?.map(({ title, waits }) => [title, waits])).toEqual([["tips", true]]);
+  });
+
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |     const asks = work.ask != null; →     const asks = work.ask != null || answered !== null;
+  it("ZV-REPLIEDASK: A task its Mate replied to says Replied on the Mate's app bar and waits on the reader only where HQ asks them, the one answer its menu row and Needs you read; breaks: the pill wears the waits-on-you mark while the menu row and Needs you hold nothing", () => {
+    const bar = mateBar(
+      input({
+        tasks: [task("box", { state: "taken", taker: takenInto(LARK), startedAt: "t1" })],
+        openWork: [held("box")],
+      }),
+    );
+    expect(
+      bar.inProgress?.map(({ word, waits }) => [word === WORK_CARD_WORDS.replied, waits]),
+    ).toEqual([[true, false]]);
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |     .sort((a, b) => (a.takenAt ?? "").localeCompare(b.takenAt ?? "")); →     .slice();

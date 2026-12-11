@@ -1099,7 +1099,6 @@ function atWorkDrafts() {
     mateProjectId: "wren",
     tasks: [],
     working: true,
-    mayMarkDone: () => false,
     openWork: drafts.map((change) => ({
       task: null,
       change: change.number,

@@ -167,8 +167,6 @@ export interface MateBarInput {
   readonly tasks: ReadonlyArray<MateBarTask> | null;
   /** The Mate works now, as the menu draws its face: on the task whose brief reached it last. */
   readonly working: boolean;
-  /** Whether the reader may mark a task done, by its id (`BoardTaskOffer.done`). */
-  readonly mayMarkDone: (taskId: string) => boolean;
   /**
    * HQ's open Work of the application, In progress and In review; `null` until read. The rows HQ
    * lists as the Mate's are its own work, a Draft or a task with no Draft yet: the Mate's copies
@@ -214,10 +212,7 @@ export interface MateBarRow {
   readonly key: string;
   readonly title: string;
   readonly stop: BarStop;
-  /**
-   * HQ asks the reader for its next step, its crew's run asks them, or its Mate replied to a task
-   * they may mark done (`answeredByItsMate`): their mark on its #N.
-   */
+  /** HQ asks the reader for its next step, or its crew's run asks them: their mark on its #N. */
   readonly waits: boolean;
   /** A task's row: where it stands, as its row on the Board says it (No Draft yet, Replied). */
   readonly word?: string | undefined;
@@ -430,7 +425,7 @@ export function mateBar(input: MateBarInput): MateBar {
   const waitingTurn = new Set(upNext.map((task) => task.id));
   // A started task HQ holds as the Mate's Work with no Draft yet is a row of its own, with HQ's ask
   // of the reader and its failure: its crew builds it. One its Mate replied to says so, as its row
-  // on the Board does, and waits on the reader where they may mark it done.
+  // on the Board does.
   const inHand = input.working ? taskInHand(mine, mateProjectId) : null;
   const started = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
     const stop = STOP_OF[work.state];
@@ -450,9 +445,12 @@ export function mateBar(input: MateBarInput): MateBar {
             // Its Mate works on it, or the crew's run does.
             workingOnIt: inHand === taskId || runTask?.id === taskId,
             crew: task.progress?.state,
-            mayMarkDone: input.mayMarkDone(taskId),
+            // Whose mark it is never makes it an ask here: only HQ's ask does.
+            mayMarkDone: false,
           });
-    const asks = work.ask != null || answered?.yours === true;
+    // Whether it waits on the reader is HQ's ask alone, the one answer its menu row, Needs you and
+    // the count read; a reply it may mark done is its word, Replied, never an ask.
+    const asks = work.ask != null;
     const row = {
       key: `task:${taskId}`,
       title: work.title,
