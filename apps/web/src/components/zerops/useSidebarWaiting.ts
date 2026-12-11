@@ -188,6 +188,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
               threadId: seat?.threadId ?? null,
             },
             need,
+            ...(item.title === undefined ? {} : { title: item.title }),
           },
         };
       }

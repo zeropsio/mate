@@ -357,10 +357,20 @@ export const CrewDigest = Schema.Struct({
       id: CrewAttention.fields.id,
       kind: TrimmedNonEmptyString,
       handle: CrewAttention.fields.handle,
+      /**
+       * The work it waits on, by its title: its piece's, or for a plan the crew's task. Absent where
+       * it names none, and from a Mate older than it.
+       */
+      title: Schema.optionalKey(Title),
     }),
   ).check(atMost(MATE_CREW_BOUNDS.attention)),
   readyTasks: Schema.Array(
-    Schema.Struct({ id: CrewTask.fields.id, owner: CrewTask.fields.owner }),
+    Schema.Struct({
+      id: CrewTask.fields.id,
+      owner: CrewTask.fields.owner,
+      /** The piece's title; absent from a Mate older than it. */
+      title: Schema.optionalKey(Title),
+    }),
   ).check(atMost(MATE_CREW_BOUNDS.readyTasks)),
   /** The person lands ready work themselves (`crewPersonLands`). */
   personLands: Schema.Boolean,

@@ -435,13 +435,30 @@ function crewOf(
           ...(turnId === undefined ? {} : { turnId }),
         };
       }),
-    attention: crew.attention
-      .slice(0, MATE_CREW_BOUNDS.attention)
-      .map((row) => ({ id: row.id, kind: row.kind, handle: row.handle })),
+    attention: crew.attention.slice(0, MATE_CREW_BOUNDS.attention).map((row) => {
+      // The work it waits on: its piece, or for the lead's plan the crew's task.
+      const title = textOf(
+        row.taskId !== null
+          ? crew.board.tasks.find((task) => task.id === row.taskId)?.title
+          : row.kind === "plan"
+            ? crew.crew?.briefTitle
+            : undefined,
+        MATE_TITLE_MAX,
+      );
+      return {
+        id: row.id,
+        kind: row.kind,
+        handle: row.handle,
+        ...(title === null ? {} : { title }),
+      };
+    }),
     readyTasks: crew.board.tasks
       .filter((task) => task.state === "ready")
       .slice(0, MATE_CREW_BOUNDS.readyTasks)
-      .map((task) => ({ id: task.id, owner: task.owner })),
+      .map((task) => {
+        const title = textOf(task.title, MATE_TITLE_MAX);
+        return { id: task.id, owner: task.owner, ...(title === null ? {} : { title }) };
+      }),
     personLands: personLands(crew.run),
     ...(others.size === 0
       ? {}

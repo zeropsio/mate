@@ -30,6 +30,8 @@ type CrewWait = {
   readonly projectId: string;
   readonly handle: string;
   readonly sourceKey: string;
+  /** The work it waits on, by its title, where the Mate names it: a piece, or the lead's task. */
+  readonly title?: string | undefined;
 } & (
   | { readonly need: "attention"; readonly code: string }
   | { readonly need: "chat"; readonly turnId: string | undefined }
@@ -138,12 +140,20 @@ function crewWaits(
       const base = { kind: "crew", projectId, handle: wait.seat.id } as const;
       switch (wait.kind) {
         case "row":
-          return [{ ...base, sourceKey: wait.row.id, need: "attention", code: wait.row.kind }];
+          return [
+            {
+              ...base,
+              sourceKey: wait.row.id,
+              title: wait.row.title,
+              need: "attention",
+              code: wait.row.kind,
+            },
+          ];
         case "chat":
           return [{ ...base, sourceKey: wait.seat.id, need: "chat", turnId: wait.seat.turnId }];
         case "ready":
           return reviewable(wait.task.id)
-            ? [{ ...base, sourceKey: wait.task.id, need: "ready" }]
+            ? [{ ...base, sourceKey: wait.task.id, title: wait.task.title, need: "ready" }]
             : [];
       }
     }) ?? []

@@ -111,6 +111,8 @@ export interface WaitingCrew {
   readonly environmentId?: string | undefined;
   readonly crewmate: WaitingCrewmate;
   readonly need: WaitingCrewNeed;
+  /** The work it waits on, by its title, where the Mate names it: a piece, or the lead's task. */
+  readonly title?: string | undefined;
 }
 
 /** An automated Mate's task that waits for a person's answer (HQ's `task.waiting`). */
@@ -524,8 +526,13 @@ export function needsYouRow(item: WaitingItem): NeedsYouRow & { readonly word: s
     case "held":
       return { title: item.board.title, mark, word: workNeedWord(item.need), opens: "board" };
     case "crew":
+      // What waits, as every line of it says it, then on what and in which Mate, as a change's
+      // row says its title and a sign-in its place: the crewmate's face leads the row.
       return {
-        title: item.crew.crewmate.name,
+        title: waitingPhrase(item),
+        place: [item.crew.title, item.crew.mateName]
+          .filter((part) => part !== undefined)
+          .join(" · "),
         mark,
         word: crewNeedWord(item.crew.need),
         opens: "crew",

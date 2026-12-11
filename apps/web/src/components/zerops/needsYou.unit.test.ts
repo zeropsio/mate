@@ -25,6 +25,7 @@ import {
   needsYouList,
   reviewWork,
   waitingPhrase,
+  type WaitingCrewNeed,
   type WaitingItem,
   type WaitingMateItem,
 } from "~/zerops/waiting.logic";
@@ -286,4 +287,34 @@ it("MN487: The overview's Needs you tab leads with the projects where work waits
     all: ["ferns", "teas", "pots", "herbs"],
     mine: ["ferns", "teas", "pots", "herbs"],
   });
+});
+
+// witness: apps/web/src/zerops/waiting.logic.ts |         title: waitingPhrase(item), →         title: item.crew.crewmate.name,
+it("MN-CREWPLAN: A crewmate's need in Needs you says what waits as every line of it says it, then the work it waits on and the Mate it is in, as its neighbours say their titles and places; breaks: a lead's plan reads only the lead's name and Accept, with no task and no Mate", () => {
+  const crewNeed = (title: string | undefined, need: WaitingCrewNeed): WaitingItem => ({
+    kind: "crew",
+    key: `crew:${need.kind}`,
+    crew: {
+      projectId: "opal",
+      mateName: "Opal",
+      crewmate: { handle: "lena", name: "Lena", tint: "coral", shape: "clover", threadId: null },
+      need,
+      ...(title === undefined ? {} : { title }),
+    },
+  });
+  const rowOf = (item: WaitingItem) => {
+    const [entry] = needsYouList([item]).work;
+    return entry?.kind === "one"
+      ? [entry.row.title === waitingPhrase(item), entry.row.place]
+      : null;
+  };
+  expect([
+    rowOf(crewNeed("Gift wrapping", { kind: "row", rowId: "plan:run-1", row: "plan" })),
+    rowOf(crewNeed("Pot size", { kind: "ready", taskId: "t-2" })),
+    rowOf(crewNeed(undefined, { kind: "chat" })),
+  ]).toEqual([
+    [true, "Gift wrapping · Opal"],
+    [true, "Pot size · Opal"],
+    [true, "Opal"],
+  ]);
 });
