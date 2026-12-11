@@ -14,6 +14,7 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { useState } from "react";
 
+import { environmentPresentations } from "../state/presentation";
 import type { MateFaceWatched } from "./mateFace.logic";
 import {
   arrivedCue,
@@ -62,9 +63,15 @@ const mateLinkAtom = Atom.family((environmentId: EnvironmentId | null) =>
     if (environmentId === null) return NO_LINK;
     const { machines, index } = get(descriptorsAtom);
     const reachability = resolveEnvironment(machines, index, environmentId)?.reachability ?? null;
+    // The connected Mate's own update word: its updater running is an update, a person's or its own.
+    const presentation = get(environmentPresentations.presentationAtom(environmentId));
+    const live =
+      presentation?.connection.phase === "connected"
+        ? presentation.serverConfig?.environment.update
+        : undefined;
     return {
       restarting: mateRestarting(reachability),
-      updating: mateUpdating(reachability),
+      updating: mateUpdating(reachability, live),
       ready: mateReachable(reachability),
     };
   }).pipe(

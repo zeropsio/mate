@@ -626,6 +626,12 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useCandidateHolding` (one project) or `useCandidateHoldings` (several) from `zerops/useZeropsCandidates.ts`: what a candidate's project holds, its services and addresses, so one project's answer redraws only its own row",
   },
   {
+    concept: "Mate version row",
+    owner: [`${WEB}/components/settingsNext/mates/mateLead.logic.ts`],
+    answer: ["mateUpdateAnswer", "mateUpdateOffer", "mateVersionStanding", "mateVersionRow"],
+    derive: [],
+  },
+  {
     concept: "crew run standing",
     owner: [`${RUNTIME}/crew/crewRunStanding.ts`],
     answer: ["crewRunStanding", "crewRunActive"],

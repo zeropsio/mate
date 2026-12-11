@@ -11,8 +11,8 @@ import { useMateUpdate } from "~/zerops/useMateUpdate";
 
 import {
   matePowerFailure,
+  mateUpdateAnswer,
   mateUpdateOffer,
-  mateUpdateRunning,
   mateVersionRow,
   mateVersionStanding,
   type MateLeadLink,
@@ -72,7 +72,7 @@ export function useMateLead({
             : connection === "not-answering" || environment?.connection.phase === "error"
               ? "away"
               : "waiting";
-  const answer = update.checked === undefined ? server?.update : update.checked;
+  const answer = mateUpdateAnswer(server, update.checked);
   const automatic = answer?.automatic;
   const manualEnd = update.state.phase === "updated" ? update.state : undefined;
   const completed = manualEnd
@@ -126,7 +126,6 @@ export function useMateLead({
     // the question, so a newer release during the page's stay does not change it behind the press.
     setJustChecked(false);
     const latest = descriptor.capabilities.mateUpdateCheck ? await update.check() : answer;
-    if (mateUpdateRunning(latest)) return;
     const offer = mateUpdateOffer(latest);
     if (offer === null) return;
     const restart = offer.restart;

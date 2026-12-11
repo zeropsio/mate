@@ -17,7 +17,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { mateStateChip } from "@t3tools/client-runtime/data/mateStatus";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
-import { mateRestartSaid } from "../../zerops/mateMoments.logic.ts";
+import { mateRestartSaid, mateUpdating } from "../../zerops/mateMoments.logic.ts";
 import { mateLineOf } from "./mateFaceLine.logic.ts";
 import {
   mateAsker,
@@ -158,6 +158,20 @@ it("MN63: A listed Mate's life, the one its menu row, its find in the jump box a
     const life = mateRowLife(row.deleting, row.coming);
     expect({ name: row.name, life }).toEqual({ name: row.name, life: row.life });
   }
+});
+
+// witness: apps/web/src/zerops/mateMoments.logic.ts | if (mateUpdateRunning(live)) return true; → if (mateUpdateRunning(undefined)) return true;
+it("MN-SELFUPDATE: A connected Mate whose own word says its updater runs reads updating on its row, its face and its page, an update it took by itself with no press included, and reads so no longer once its updater is idle; breaks: the menu says the Mate runs while it drains and restarts into a new version", () => {
+  const word = (phase: string) => ({
+    installed: "0.16.555",
+    latest: "0.16.556",
+    available: true,
+    checkedAt: "2026-12-11T10:00:00Z",
+    automatic: { protocol: 2 as const, phase, runningVersion: "0.16.555", to: "0.16.556" },
+  });
+  expect(["draining", "switching", "idle"].map((phase) => mateUpdating(null, word(phase)))).toEqual(
+    [true, true, false],
+  );
 });
 
 // witness: apps/web/src/zerops/mateMoments.logic.ts | return container?.state.level === "restarting" && !container.overdue; → return container?.state.level === "restarting" && container.connectedSince !== null && !container.overdue;

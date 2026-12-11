@@ -2,7 +2,12 @@ import { expect, it } from "vite-plus/test";
 
 import { mateBehind, mateCurrent } from "~/design/project-settings-mates.fixtures";
 
-import { matePowerFailure, mateVersionRow, mateVersionStanding } from "./mateLead.logic";
+import {
+  matePowerFailure,
+  mateUpdateAnswer,
+  mateVersionRow,
+  mateVersionStanding,
+} from "./mateLead.logic";
 
 // witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | press: "retry-check", → press: "retry-update",
 it("SNM22: Mate settings answers each update action in the version row with its own retry", () => {
@@ -127,4 +132,31 @@ it("SNM39: Mate settings shows zcp's rolled-back update with its version and onl
   expect(mateVersionStanding({ ...idle, answer: updater("idle") })).toMatchObject({
     line: "Up to date",
   });
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | return live == null ? held : live.update; → return held ?? live?.update;
+it("SNM-BACKWORD: A Mate that updated itself while its page stayed open is read by its new boot's own word once it is back, never by the word read while it was away, and its row stops saying it updates; breaks: the page says Updating for minutes after the Mate is back, until a reload", () => {
+  const draining = {
+    ...mateBehind,
+    installed: mateCurrent.installed,
+    automatic: {
+      protocol: 2 as const,
+      phase: "draining",
+      runningVersion: "0.16.111",
+      to: "0.16.112",
+    },
+  };
+  const back = {
+    ...mateCurrent,
+    installed: "0.16.112",
+    latest: "0.16.112",
+    automatic: { protocol: 2 as const, phase: "idle", runningVersion: "0.16.112" },
+  };
+  const away = mateUpdateAnswer(null, draining);
+  const returned = mateUpdateAnswer({ update: back }, draining);
+  expect([away, returned]).toEqual([draining, back]);
+  const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
+  expect(mateVersionStanding({ ...idle, answer: away })).toMatchObject({ busy: true });
+  expect(mateVersionStanding({ ...idle, answer: away }).press).toBeUndefined();
+  expect(mateVersionStanding({ ...idle, answer: returned })).toMatchObject({ press: "check" });
 });

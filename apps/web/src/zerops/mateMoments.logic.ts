@@ -6,6 +6,7 @@
 import type { ContainerMachine, TargetKey } from "@t3tools/client-runtime/zerops/environments";
 import type { Reachability } from "@t3tools/client-runtime/zerops/environments";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
+import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 
 /**
  * A moment: a one-shot piece of body language a Mate's face plays for an event it watched
@@ -115,11 +116,32 @@ export function mateRestarting(reachability: Reachability | null): boolean {
   return reachability.kind === "ready" && reachability.notice?.level === "restarting";
 }
 
+/** zcp's updater phases while an update runs (status protocols 1 and 2). */
+const UPDATE_RUNNING: ReadonlySet<string> = new Set([
+  "updating",
+  "staging",
+  "draining",
+  "switching",
+  "verifying",
+]);
+
+/** Whether the Mate's own update word says its updater runs, a person's press or its own. */
+export function mateUpdateRunning(answer: ExecutionEnvironmentUpdate | null | undefined): boolean {
+  const phase = answer?.automatic?.phase;
+  return phase !== undefined && UPDATE_RUNNING.has(phase);
+}
+
 /**
- * Whether a Mate's link says its update is restarting it, as the conversation's banner says it
- * ("… is updating to the new version"): on its way, never past its cap — then its link's own words.
+ * Whether a Mate is updating, as its row, its face and the conversation's banner say it ("… is
+ * updating to the new version"): the connected Mate says its updater runs, an update it may have
+ * taken by itself; or its link holds our update's level, on its way, never past its cap — then its
+ * link's own words.
  */
-export function mateUpdating(reachability: Reachability | null): boolean {
+export function mateUpdating(
+  reachability: Reachability | null,
+  live: ExecutionEnvironmentUpdate | null | undefined,
+): boolean {
+  if (mateUpdateRunning(live)) return true;
   if (reachability === null) return false;
   const level =
     reachability.kind === "container"

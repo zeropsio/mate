@@ -7,6 +7,11 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 
+import { mateUpdateRunning } from "~/zerops/mateMoments.logic";
+
+/** The Mate's update word, as zcp's status answers it; none outside a Zerops project. */
+type UpdateWord = ExecutionEnvironmentUpdate | null | undefined;
+
 export type MateLeadLink = "ready" | "waiting" | "stopped" | "away";
 type UpdatePress = "check" | "update" | "retry-check" | "retry-update";
 
@@ -43,7 +48,21 @@ export function matePowerFailure(
   return undefined;
 }
 
-export function mateUpdateOffer(answer: ExecutionEnvironmentUpdate | null | undefined) {
+/**
+ * The Mate's update word as the row reads it: whether its updater runs (a person's press or its
+ * own), and what an Update would install — nothing while one already runs.
+ */
+function updateRead(answer: UpdateWord) {
+  const running = mateUpdateRunning(answer);
+  return { running, offer: running ? null : offerOf(answer) };
+}
+
+/** What an Update would install, if anything; nothing while an update already runs. */
+export function mateUpdateOffer(answer: UpdateWord) {
+  return updateRead(answer).offer;
+}
+
+function offerOf(answer: UpdateWord) {
   const mate = answer?.available === true ? answer.latest : null;
   const zcp = answer?.zcp?.behind === true && answer.zcp.latest !== "" ? answer.zcp.latest : null;
   if (mate === null && zcp === null && answer?.restart?.needed !== true) return null;
@@ -70,15 +89,17 @@ const KNOWN_PHASES: ReadonlySet<string> = new Set([
   "failed",
 ]);
 
-export function mateUpdateRunning(answer: ExecutionEnvironmentUpdate | null | undefined): boolean {
-  const phase = answer?.automatic?.phase;
-  return (
-    phase === "updating" ||
-    phase === "staging" ||
-    phase === "draining" ||
-    phase === "switching" ||
-    phase === "verifying"
-  );
+/**
+ * The update word the version row reads: the connected Mate's own, as its config feed keeps it
+ * (each check's answer and its updater's phases among them, and a new boot's first word), else,
+ * while it is away, the last word read of it. A word read while it was away never outlives its
+ * return: an update it made by itself ends on the page when it is back.
+ */
+export function mateUpdateAnswer(
+  live: { readonly update?: UpdateWord } | null | undefined,
+  held: UpdateWord,
+): UpdateWord {
+  return live == null ? held : live.update;
 }
 
 /** The update slot follows the Mate's own availability and the operation receipt. */
@@ -89,11 +110,11 @@ export function mateVersionStanding({
   justUpdated,
 }: {
   readonly state: MateUpdateState;
-  readonly answer: ExecutionEnvironmentUpdate | null | undefined;
+  readonly answer: UpdateWord;
   readonly justChecked: boolean;
   readonly justUpdated: boolean;
 }): MateVersionStanding {
-  const reportedOffer = mateUpdateOffer(answer);
+  const { running, offer: reportedOffer } = updateRead(answer);
   // The return of the new boot settles the receipt before the release reading can catch up.
   const tookReportedOffer =
     state.phase === "updated" &&
@@ -117,11 +138,15 @@ export function mateVersionStanding({
       press: "retry-update",
     };
   }
-  if (state.phase === "updating" || mateUpdateRunning(answer)) {
-    const target = state.phase === "updating" ? state.to : offer?.name;
+  if (state.phase === "updating")
+    return { line: `Updating to ${state.to}…`, press: "update", busy: true };
+  // zcp's updater took a new version by itself: no press of the reader's started it, so none
+  // stands busy beside it.
+  if (running) {
+    const target = answer?.automatic?.to;
     return {
-      line: target === undefined ? "Updating…" : `Updating to ${target}…`,
-      press: "update",
+      line: target === undefined ? "Updating itself…" : `Updating itself to ${target}…`,
+      tone: "update",
       busy: true,
     };
   }
@@ -198,7 +223,7 @@ export function mateVersionRow({
   const title = version ? `Mate ${version}` : "Mate";
   if (recoveryReason !== undefined) return { title, line: recoveryReason, tone: "failed" };
   if (compact) return { title, compact };
-  const working = standing.busy === true && standing.press === "update";
+  const working = standing.busy === true && standing.press !== "check";
   const disabled = (link !== "ready" && !working) || failure !== undefined;
   const visible = disabled ? { line: last?.line, press: last?.press ?? "check" } : standing;
   return {
