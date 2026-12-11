@@ -1300,7 +1300,7 @@ it("WSA-CONFLICTASK: A change that clashes with main, whose Mate took the notice
   expect([acts(false), acts(true)]).toEqual([["ask-mate"], []]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | if ((change?.kind === "rebuild-failed" || ask === "rebuild") && draft?.kind !== "ready") { → if (change?.kind === "rebuild-failed" || ask === "rebuild") {
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |       draft?.kind !== "ready" && →       true &&
 it("WSA-NEWHEAD: A change whose recheck failed, and whose Mate then pushed a new version and described it, offers its owner that version's Accept, as HQ does, not only a fix of the old one; breaks: the reader can only ask the Mate to fix a version it already replaced, and the change never merges", () => {
   const change = {
     ...navigationStandingLiteral(7, "Search", {

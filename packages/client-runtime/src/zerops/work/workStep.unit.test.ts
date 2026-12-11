@@ -464,6 +464,25 @@ it("WSA35: C10 gives recovery the primary and keeps a repeat in the menu", () =>
   );
 });
 
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |       draft?.kind !== "accepting" →       draft?.kind !== "working"
+it("WSA-NEWER-ACCEPT: An Accepted version whose recheck failed stands at the newer revision's check while that revision is being accepted; breaks: the check just pressed is hidden behind the old version's \"No longer builds on main\" and its fix press", () => {
+  check(
+    {
+      ...change,
+      detail: {
+        ...accepted,
+        ...standingLiterals.acceptingBuilding,
+        standing: {
+          draft: { kind: "accepting", reason: "building" },
+          change: { kind: "rebuild-failed" },
+        },
+      },
+      busy: ["preview"],
+    },
+    { cell: "C1", menu: ["drop"], tone: "busy" },
+  );
+});
+
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C10-unavailable", → return cell("C10",
 it("WSA36: C10-unavailable promotes the pinned rebuild when the build service did not answer", () => {
   check(
