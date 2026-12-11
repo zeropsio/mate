@@ -1,5 +1,5 @@
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
-import { use, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, use, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 import { takeWordsStood } from "./wordsLanding";
 import { FoldRoom } from "./timelinePanelStand";
@@ -443,6 +443,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
               underTask={row.underTask === true}
               olderChapter={row.olderChapter === true}
               askedSince={row.askedSince}
+              cutByStop={row.cutByStop === true}
               taskOutcomes={row.taskOutcomes ?? NO_OUTCOMES}
             />
           </WordsItemContext>
@@ -557,6 +558,9 @@ function SpeakerLine() {
 
 const NO_OUTCOMES: ReadonlyArray<CrewTaskOutcome> = [];
 
+/** Where a Stop cut the Mate's words: said after their last word. */
+const STOPPED_HERE = "— stopped here";
+
 function MateProse({
   message: recorded,
   showMeta,
@@ -566,6 +570,7 @@ function MateProse({
   underTask = false,
   olderChapter = false,
   askedSince,
+  cutByStop = false,
   taskOutcomes = NO_OUTCOMES,
 }: {
   readonly message: ChatMessage;
@@ -582,6 +587,8 @@ function MateProse({
   readonly olderChapter?: boolean;
   /** The person's request asked after it (`MessagesTimelineRow.askedSince`): its change cards minimise. */
   readonly askedSince?: string | undefined;
+  /** A person's Stop cut its words short (`MessagesTimelineRow.cutByStop`). */
+  readonly cutByStop?: boolean;
   /** What became of the crew task its turn worked (`MessagesTimelineRow.taskOutcomes`). */
   readonly taskOutcomes?: ReadonlyArray<CrewTaskOutcome>;
 }) {
@@ -625,7 +632,12 @@ function MateProse({
           ) : null}
           <div
             className={cn(ANSWER_CARD_EDGE, headed || speaks ? "pt-2 pb-3.5" : "py-3.5")}
+            // Cut short by a Stop, its words end where they were stopped (`run-card.css`).
+            data-cut-by-stop={cutByStop ? "" : undefined}
             ref={wordsRef}
+            style={
+              cutByStop ? ({ "--cut-words": `"${STOPPED_HERE}"` } as CSSProperties) : undefined
+            }
           >
             {/* Its answer to another Mate's message went to that Mate: its name line says to whom
                 (`RunStatus.answerTo`), and its words read as any of its answers. */}

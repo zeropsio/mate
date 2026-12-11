@@ -15,6 +15,7 @@ import {
 import { useAgentAdmissionPlacement } from "../zerops/AgentAdmissionComposition";
 import { useMateSettingsLocation } from "./settingsNext/mates/useMateSettingsLocation";
 import { AgentAdmissionExplanation } from "./chat/AgentAdmissionExplanation";
+import { RUN_END_PRESSES } from "./chat/runCard.logic";
 import {
   resolveZeropsProviderAvailability,
   isZeropsInstanceRunnable,
@@ -5128,6 +5129,28 @@ function ConversationView(props: ChatViewProps) {
     });
     void onSend(undefined, "foreground", message);
   };
+  // A run that broke off, tried again: the person's message asking for it, sent as a press.
+  const tryAgain = () => {
+    if (activeThreadKey === null) return;
+    const message = useQueuedMessageStore.getState().enqueue(activeThreadKey, {
+      prompt: RUN_END_PRESSES.tryAgain.message,
+      images: [],
+      terminalContexts: [],
+      reviewComments: [],
+      submissionIntent: "foreground",
+      queuedAfterToolActivityId: null,
+      createdAt: new Date().toISOString(),
+      holdUntilUserAction: true,
+    });
+    void onSend(undefined, "foreground", message);
+  };
+  // A press that aims the person's next message: its words in the composer, focused, theirs to send.
+  const aimMessage = (words: string) => {
+    const composer = composerRef.current;
+    if (composer === null) return;
+    composer.insertTextAtEnd(words, { ensureLeadingBoundary: true });
+    composer.focusAtEnd();
+  };
   // What the header, the composer and the conversation's rows are handed to call: the same
   // functions for this view's life (`useStableHandlers`), so those children render for what they
   // show and not for each of the many reads this view renders for.
@@ -5135,6 +5158,8 @@ function ConversationView(props: ChatViewProps) {
     restartContinue,
     usageContinue,
     withdrawHeldMessage: onWithdrawHeldMessage,
+    tryAgain,
+    aimMessage,
     startFreshConversation,
     runProjectScript,
     compactContext: onCompactContext,
@@ -5762,6 +5787,13 @@ function ConversationView(props: ChatViewProps) {
                       onWithdrawHeldMessage:
                         !watching && engineConversation ? handed.withdrawHeldMessage : null,
                       asker: mateAsker(admissionOwner),
+                      onTryAgain:
+                        watching || isWorking || isSendBusy || !admission.canSend
+                          ? null
+                          : handed.tryAgain,
+                      onAimMessage: watching || !admission.canSend ? null : handed.aimMessage,
+                      onSummarise:
+                        watching || isWorking || !admission.canSend ? null : handed.compactContext,
                       onSteerQueuedMessage: watching ? undefined : onSteerQueuedMessage,
                       queueBlockedByAnswer: queueBlockedByPendingRequest,
                       automatedTask: activeThreadTask,

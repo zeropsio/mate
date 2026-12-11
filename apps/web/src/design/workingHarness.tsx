@@ -835,6 +835,8 @@ const SHARED: TimelineRowSharedState = {
   onSteerQueuedMessage: () => undefined,
   steerQueuedMessageShortcutLabel: null,
   onRemoveQueuedMessage: () => undefined,
+  onTryAgain: () => undefined,
+  onAimMessage: () => undefined,
   arrivedAfter: null,
   syncing: false,
   onHoldReading: () => undefined,

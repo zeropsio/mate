@@ -527,7 +527,7 @@ function WatchedToItsEnd({
                 items,
                 live: false,
                 status: brokeOff
-                  ? { ...settled, face: "brokeOff", brokeOff: BROKE_OFF }
+                  ? { ...settled, face: "brokeOff", brokeOff: BROKE_OFF, latest: true }
                   : reports
                     ? settled
                     : testsSettled,
@@ -572,6 +572,7 @@ function BrokeOffThenNext() {
             startedAt: ago(61 * 60),
             endedAt: ago(0),
             brokeOff: next ? { ...BROKE_OFF, next: null } : BROKE_OFF,
+            ...(next ? {} : { latest: true as const }),
           }),
           outcome: OUTCOME,
         })}
@@ -854,7 +855,7 @@ export function CardStates() {
       </CardState>
       <CardState
         label="Its agent stopped under it"
-        note="Its agent's process died mid-run: the line says it stopped, and why stands under it in the server's words, never a stack. Its last words stay in its work: no answer under the card."
+        note="Its agent's process died mid-run: the line says it broke off, in the failed ink, and why stands under it in the server's words, never a stack, with Try again on the latest run. Its last words stay in its work: no answer under the card."
       >
         <Turn
           row={record("status-broke-off", {
@@ -865,8 +866,47 @@ export function CardStates() {
               startedAt: ago(61 * 60),
               endedAt: ago(0),
               brokeOff: BROKE_OFF,
+              latest: true,
             }),
             outcome: OUTCOME,
+          })}
+        />
+      </CardState>
+      <CardState
+        label="It broke off, and nothing said why"
+        note="A turn imported with no cause: the line says it broke off, and Try again stands under it alone."
+      >
+        <Turn
+          row={record("status-broke-off-unsaid", {
+            live: false,
+            status: status({
+              live: false,
+              face: "brokeOff",
+              startedAt: ago(179),
+              endedAt: ago(0),
+              brokeOff: { entryId: null, reason: null, next: null },
+              latest: true,
+            }),
+            outcome: OUTCOME,
+          })}
+        />
+      </CardState>
+      <CardState
+        label="A turn that said nothing"
+        note="It thought for minutes and wrote nothing: its line says so, and the latest offers to ask where it stands."
+      >
+        <Turn
+          row={record("status-said-nothing", {
+            live: false,
+            items: [],
+            status: status({
+              live: false,
+              face: "idle",
+              worked: false,
+              startedAt: ago(505),
+              endedAt: ago(0),
+              latest: true,
+            }),
           })}
         />
       </CardState>

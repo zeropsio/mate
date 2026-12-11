@@ -44,6 +44,8 @@ import {
   thoughtOpening,
   underHeadWords,
   runClockMs,
+  RUN_END_PRESSES,
+  saidNothing,
 } from "./runCard.logic";
 import { useEngineLiveNow } from "./useEngineLiveMessage";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
@@ -218,7 +220,14 @@ function NowWords({ line }: { readonly line: NowLineModel }) {
           {line.name === undefined ? null : (
             <span className="me-1.5 font-medium text-foreground">{line.name}</span>
           )}
-          <span className="text-muted-foreground tabular-nums">{line.meta}</span>
+          <span
+            className={cn(
+              "tabular-nums",
+              line.failed === true ? "text-status-failed-text" : "text-muted-foreground",
+            )}
+          >
+            {line.meta}
+          </span>
         </>
       );
   }
@@ -319,6 +328,7 @@ export function NowLine({
     speaker: ctx.speaker.name,
     effort,
     stopping: isStopping === true,
+    asker: ctx.asker,
   });
   const restarted =
     !status.live && status.interruption !== undefined
@@ -414,6 +424,19 @@ export function NowLine({
           ...(head.steps > 0 ? [`${head.steps} ${head.steps === 1 ? "step" : "steps"}`] : []),
         ];
   const restWords = rest.length === 0 ? null : rest.join(" · ");
+  // A run that said nothing: the latest one offers to ask where it stands.
+  const askWhere =
+    saidNothing(status) && status.latest === true && ctx.onAimMessage != null ? (
+      <Button
+        className="relative z-1"
+        data-run-ask-where=""
+        onClick={() => ctx.onAimMessage?.(RUN_END_PRESSES.askWhere.message)}
+        size="xs"
+        variant="secondary"
+      >
+        {RUN_END_PRESSES.askWhere.press}
+      </Button>
+    ) : null;
   return (
     <div
       className={cn(
@@ -597,6 +620,7 @@ export function NowLine({
               <RunTicker status={status} />
             </Text>
           ) : null}
+          {askWhere}
         </span>
       ) : status.live ? (
         (end ?? (
@@ -622,62 +646,81 @@ export function NowLine({
           {end}
         </span>
       ) : (
-        (end ?? <span />)
+        (end ?? askWhere ?? <span />)
       )}
       {/* A run that broke off ends on why, under its line, in the words the
           server gave it: never a stack. Watched as it ends, its room opens
           as the line settles — never a jump of the card. */}
       {!status.live && status.brokeOff !== undefined ? (
-        <BrokeOffLine brokeOff={status.brokeOff} rises={risesIn} />
+        <BrokeOffLine brokeOff={status.brokeOff} latest={status.latest === true} rises={risesIn} />
       ) : null}
     </div>
   );
 }
 
 /**
- * Why a run broke off, under its line, and on the latest run what to do
- * next. When a later run begins, what to do next leaves; its words keep their
- * room, unseen, while the line stays on screen — a wrapped line never shrinks
- * the card under the person's eyes. Drawn anew, the line is its reason alone.
+ * Why a run broke off, under its line, in the turn's ink: the line already says it broke off, in
+ * the failed ink, so the reason is told once, and where the server named none there is no line.
+ * The latest run offers Try again. When a later run begins, the press leaves; its room stays,
+ * unseen, while the line stays on screen — a wrapped line never shrinks the card under the
+ * person's eyes. Drawn anew, the line is its reason alone.
  */
 function BrokeOffLine({
   brokeOff,
+  latest,
   rises,
 }: {
   readonly brokeOff: BrokeOff;
+  /** The conversation's latest run: it offers to try again. */
+  readonly latest: boolean;
   /** Watched as the run ends: its room opens as the line settles. */
   readonly rises: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
-  const [heldNext, setHeldNext] = useState(brokeOff.next);
-  if (brokeOff.next !== null && brokeOff.next !== heldNext) setHeldNext(brokeOff.next);
+  const offers = latest && brokeOff.quiet !== true && ctx.onTryAgain != null;
+  const [offered, setOffered] = useState(offers);
+  if (offers && !offered) setOffered(true);
   // A usage limit or a refused sign-in in the voice the Mate's other surfaces use; a refused
   // attempt is a quiet record in its own words.
   const reason =
-    brokeOff.quiet === true
-      ? brokeOff.reason
-      : mateFailureWords(brokeOff.reason, ctx.driver, ctx.speaker.name);
+    brokeOff.reason === null
+      ? null
+      : brokeOff.quiet === true
+        ? brokeOff.reason
+        : mateFailureWords(brokeOff.reason, ctx.driver, ctx.speaker.name);
+  if (reason === null && !offered) return null;
   return (
     <div
-      className={cn("grid min-w-0 [grid-column:2/-1]", rises && "motion-safe:animate-room-open")}
+      className={cn(
+        "grid min-w-0 justify-items-start gap-2 pt-0.5 [grid-column:2/-1]",
+        rises && "motion-safe:animate-room-open",
+      )}
       data-run-broke-off
     >
-      <p
-        className={cn(
-          "min-h-0 min-w-0 overflow-hidden pt-0.5 text-prose",
-          brokeOff.quiet === true ? "text-muted-foreground" : "text-status-failed-text",
-        )}
-      >
-        {reason}
-        {heldNext === null ? null : (
-          <span
-            aria-hidden={brokeOff.next === null ? true : undefined}
-            className={brokeOff.next === null ? "invisible" : undefined}
-          >
-            {` ${heldNext}`}
-          </span>
-        )}
-      </p>
+      {reason === null ? null : (
+        <p
+          className={cn(
+            "min-h-0 min-w-0 overflow-hidden text-prose",
+            brokeOff.quiet === true ? "text-muted-foreground" : "text-foreground",
+          )}
+        >
+          {reason}
+          {/* What to do next is the press where it stands; words only where it does not. */}
+          {brokeOff.next === null || offered ? null : ` ${brokeOff.next}`}
+        </p>
+      )}
+      {offered ? (
+        <Button
+          aria-hidden={offers ? undefined : true}
+          className={cn("pointer-events-auto relative z-1", !offers && "invisible")}
+          data-run-try-again=""
+          onClick={() => ctx.onTryAgain?.()}
+          size="xs"
+          variant="secondary"
+        >
+          {RUN_END_PRESSES.tryAgain.press}
+        </Button>
+      ) : null}
     </div>
   );
 }

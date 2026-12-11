@@ -53,3 +53,28 @@ it('CS-FOLLOWED-UP: A run whose words went to another Mate says it answered that
   );
   expect(workedMeta(ended)).not.toMatch(/Ugo/u);
 });
+
+// witness: apps/web/src/components/chat/runCard.logic.ts |   if (status.face === "brokeOff") return `broke off after ${took}`; →   if (status.face === "failed") return `broke off after ${took}`;
+it("CS-ENDED-ONCE: A run that is over says on its line how it ended, once: broken off by an error, never stopped, and stopped by whoever pressed Stop, the person reading or the owner they read along with; breaks: a run an error ended reads stopped beside its failure", () => {
+  const ended = status(false, "idle");
+  const brokeOff = { entryId: null, reason: null, next: null };
+  expect(workedMeta({ ...ended, face: "brokeOff", brokeOff })).toBe("broke off after 2m");
+  expect(
+    workedMeta({ ...ended, face: "brokeOff", brokeOff: { ...brokeOff, beforeStart: true } }),
+  ).toBe("didn't start");
+  expect(workedMeta({ ...ended, face: "stopped", stoppedBy: "person" })).toBe(
+    "stopped by you after 2m",
+  );
+  expect(workedMeta({ ...ended, face: "stopped", stoppedBy: "person" }, "Ada")).toBe(
+    "stopped by Ada after 2m",
+  );
+  expect(workedMeta({ ...ended, face: "stopped" })).toBe("stopped after 2m");
+});
+
+// witness: apps/web/src/components/chat/runCard.logic.ts |   return !status.live && !status.worked && status.wrote !== true; →   return !status.live && !status.worked;
+it("CS-SAID-NOTHING: A run over that made no call and wrote nothing says it wrote nothing, and a run that wrote or worked says what its time went to; breaks: a run that answered in words reads as one that wrote nothing", () => {
+  const ended = { ...status(false, "idle"), worked: false };
+  expect(workedMeta(ended)).toBe("thought 2m and wrote nothing");
+  expect(workedMeta({ ...ended, wrote: true })).toBe("wrote 2m");
+  expect(workedMeta({ ...ended, worked: true })).toBe("worked 2m");
+});

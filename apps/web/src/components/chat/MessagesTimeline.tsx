@@ -299,6 +299,12 @@ interface MessagesTimelineProps {
   onWithdrawHeldMessage?: ((runId: string) => void) | null;
   /** Who the person's messages are headed with (`TimelineRowSharedState.asker`). */
   asker?: string | undefined;
+  /** `TimelineRowSharedState.onTryAgain`. */
+  onTryAgain?: (() => void) | null;
+  /** `TimelineRowSharedState.onAimMessage`. */
+  onAimMessage?: ((words: string) => void) | null;
+  /** `TimelineRowSharedState.onSummarise`. */
+  onSummarise?: (() => void) | null;
   onSteerQueuedMessage?: ((id: string) => void) | undefined;
   steerQueuedMessageShortcutLabel?: string | null;
   /** A question or an approval waits on the person: the queue waits with it. */
@@ -381,6 +387,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   onSwitchAccount = null,
   usageContinueTries = false,
   onWithdrawHeldMessage = null,
+  onTryAgain = null,
+  onAimMessage = null,
+  onSummarise = null,
   asker,
   onSteerQueuedMessage = NOOP_QUEUED_MESSAGE_ACTION,
   steerQueuedMessageShortcutLabel = null,
@@ -967,6 +976,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onSwitchAccount,
       usageContinueTries,
       onWithdrawHeldMessage,
+      onTryAgain,
+      onAimMessage,
+      onSummarise,
       asker,
       agentPanelModel: agentPanelModel ?? EMPTY_AGENT_PANEL_MODEL,
       onOpenAgents,
@@ -1015,6 +1027,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onSwitchAccount,
       usageContinueTries,
       onWithdrawHeldMessage,
+      onTryAgain,
+      onAimMessage,
+      onSummarise,
       asker,
       agentPanelModel,
       onOpenAgents,

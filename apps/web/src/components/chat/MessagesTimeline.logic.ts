@@ -425,6 +425,10 @@ export interface RunStatus {
   readonly wrote?: true;
   /** It broke off: what its card says under its line (`ConversationTurn.brokeOff`). */
   readonly brokeOff?: BrokeOff | undefined;
+  /** A person's Stop ended it (`ConversationTurn.stoppedByPerson`): its line says by whom. */
+  readonly stoppedBy?: "person";
+  /** The conversation's latest turn: what to do next is offered on it alone. */
+  readonly latest?: true;
   /** Live while its Mate is out of reach: what the Mate's notice says (`MateAway`). */
   readonly away?: string;
   /** Live while the usage limit that cut it holds: it waits in its card for the reset. */
@@ -573,6 +577,8 @@ type MessagesTimelineRowBody =
        * themselves, again at each newer request.
        */
       askedSince?: string;
+      /** A turn's answer a person's Stop cut short: its words end on where they were stopped. */
+      cutByStop?: true;
     }
   | ({
       /**
@@ -4023,6 +4029,8 @@ export function deriveMessagesTimelineRows(input: {
       startedAt: first.startedAt,
       endedAt: waitsOnLimit ? null : last.endedAt,
       ...(turn.brokeOff === null ? {} : { brokeOff: turn.brokeOff }),
+      ...(turn.stoppedByPerson ? { stoppedBy: "person" as const } : {}),
+      ...(turn.latest ? { latest: true as const } : {}),
       ...(cutByLimit || (endKind !== undefined && endKind !== "completed")
         ? { unfinished: true as const }
         : {}),
@@ -4095,7 +4103,10 @@ export function deriveMessagesTimelineRows(input: {
         createdAt: first.startedAt,
         event: {
           type: "failed",
-          words: `Didn't start: ${status.brokeOff.reason}`,
+          words:
+            status.brokeOff.reason === null
+              ? "Didn't start"
+              : `Didn't start: ${status.brokeOff.reason}`,
           ...(status.brokeOff.next === null ? {} : { next: status.brokeOff.next }),
         },
       });
@@ -4373,6 +4384,7 @@ export function deriveMessagesTimelineRows(input: {
         ...(foldsFrom === undefined ? {} : { foldsFrom }),
         ...(change === undefined ? {} : { change }),
         ...(result === null ? {} : { report: { ...result, workedMs: cardWorkedMs(turn.key) } }),
+        ...(status.face === "stopped" ? { cutByStop: true as const } : {}),
       });
     }
     // A refusal about a change stands once under the answer, even if the Mate says nothing of it:
@@ -4594,6 +4606,7 @@ export function deriveMessagesTimelineRows(input: {
     input.endNotice != null &&
     lastTurn?.brokeOff != null &&
     lastTurn.brokeOff.quiet !== true &&
+    lastTurn.brokeOff.reason !== null &&
     input.endNotice.words.includes(lastTurn.brokeOff.reason);
   if (
     input.endNotice != null &&
@@ -4868,6 +4881,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.underTask === bm.underTask &&
         a.olderChapter === bm.olderChapter &&
         a.askedSince === bm.askedSince &&
+        a.cutByStop === bm.cutByStop &&
         a.chapterTask?.taskId === bm.chapterTask?.taskId &&
         a.chapterTask?.title === bm.chapterTask?.title &&
         sameValue(a.report, bm.report)

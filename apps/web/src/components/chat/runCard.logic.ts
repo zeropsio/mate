@@ -659,6 +659,8 @@ export type NowLine =
       readonly name?: string;
       /** After the name: what its time went to, and to whom it answered (`workedMeta`). */
       readonly meta: string;
+      /** It broke off (`workedFailed`): its meta is said in the failed ink. */
+      readonly failed?: true;
     };
 
 /** How long a run took of the Mate's own time: its span, less what it waited on the person. */
@@ -690,52 +692,75 @@ export function runClockMs(status: RunStatus, now: number): number {
 }
 
 /**
- * A run that is over, in a line: "Nova worked 1m 20s", "Nova thought 12s",
- * "Nova stopped after 45s", "Nova didn't start".
+ * A run that is over, in a line: "Nova worked 1m 20s", "Nova thought 12s and wrote nothing",
+ * "Nova stopped by you after 45s", "Nova broke off after 2m", "Nova didn't start".
  */
-export function workedWords(speaker: string, status: RunStatus): string {
-  // Ended before it began: nothing ran to have stopped, and no time to name.
-  if (status.face === "brokeOff" && status.brokeOff?.beforeStart === true) {
-    return `${speaker} didn't start`;
-  }
-  const took = formatWorkDuration(workedMs(status));
-  // Stopped by the person, or broken off: the run's card says why under it.
-  if (status.face === "stopped" || status.face === "brokeOff") {
-    return `${speaker} stopped after ${took}`;
-  }
-  // Its turn ended for the person's message, not by their Stop (run 11).
-  if (status.face === "interrupted") {
-    return `${speaker} ${effortVerb(status)} ${took} until your message`;
-  }
-  if (status.face === "paused") return `${speaker} paused at the limit · ${took}`;
-  return `${speaker} ${effortVerb(status)} ${took}`;
+export function workedWords(speaker: string, status: RunStatus, asker?: string): string {
+  return `${speaker} ${workedHow(status, asker)}`;
 }
 
 /**
  * A run that is over, on its Mate's line after the name: what its time went to ("worked 27s",
- * "wrote 4s"), so the line says what opens under it, else how it ended ("stopped after 45s",
- * "didn't start", "worked 1m · until your message"). A run that answered another Mate says to
- * whom ("answered Fia · worked 36s"), one that followed its answer up later says so ("followed up
- * Fia · wrote 1s").
+ * "wrote 4s"), so the line says what opens under it, else how it ended, told once ("stopped by
+ * you after 45s", "broke off after 2m", "didn't start", "worked 1m · until your message"). A run
+ * that answered another Mate says to whom ("answered Fia · worked 36s"), one that followed its
+ * answer up later says so ("followed up Fia · wrote 1s"). `asker` is whom the person's own
+ * messages are headed with (`mateAsker`): a person's Stop is theirs.
  */
-export function workedMeta(status: RunStatus): string {
-  const how = workedHow(status);
+export function workedMeta(status: RunStatus, asker?: string): string {
+  const how = workedHow(status, asker);
   if (status.answerTo === undefined) return how;
   return `${status.followedUp === true ? "followed up" : "answered"} ${status.answerTo} · ${how}`;
 }
 
-function workedHow(status: RunStatus): string {
+function workedHow(status: RunStatus, asker: string | undefined): string {
+  // Ended before it began: nothing ran to have stopped, and no time to name.
   if (status.face === "brokeOff" && status.brokeOff?.beforeStart === true) return "didn't start";
   const took = formatWorkDuration(workedMs(status));
-  if (status.face === "stopped" || status.face === "brokeOff") return `stopped after ${took}`;
+  // An error ended it, never a Stop: the line says so, and why stands under it.
+  if (status.face === "brokeOff") return `broke off after ${took}`;
+  if (status.face === "stopped") {
+    return status.stoppedBy === "person"
+      ? `stopped by ${asker ?? "you"} after ${took}`
+      : `stopped after ${took}`;
+  }
+  // Its turn ended for the person's message, not by their Stop (run 11).
   if (status.face === "interrupted") return `${effortVerb(status)} ${took} · until your message`;
   if (status.face === "paused") return `paused at the limit · ${took}`;
+  // It made no call and wrote nothing to the person: the line says so, never a head over nothing.
+  if (saidNothing(status)) return `thought ${took} and wrote nothing`;
   return `${effortVerb(status)} ${took}`;
 }
+
+/** The presses a run that is over offers on the latest turn, and the message each makes. */
+export const RUN_END_PRESSES = {
+  /** A run that broke off: the person asks for it again, in one press. */
+  tryAgain: { press: "Try again", message: "Try again." },
+  /** A run that said nothing: the person's next message asks where it stands. */
+  askWhere: { press: "Ask where it stands", message: "Where does this stand?" },
+} as const;
 
 /** What the run's time went on: work, words to the person, or thought alone. */
 function effortVerb(status: RunStatus): string {
   return status.worked ? "worked" : status.wrote === true ? "wrote" : "thought";
+}
+
+/**
+ * A run over that did nothing and said nothing: no call, no words to the person. Its line is
+ * all there is of it, so it says so, and on the latest turn offers to ask where things stand.
+ */
+export function saidNothing(status: RunStatus): boolean {
+  return !status.live && !status.worked && status.wrote !== true;
+}
+
+/** Its line is how it failed: only its ending's words take the failed ink, never its counts. */
+export function workedFailed(status: RunStatus): boolean {
+  return (
+    !status.live &&
+    status.face === "brokeOff" &&
+    status.brokeOff?.quiet !== true &&
+    status.brokeOff?.beforeStart !== true
+  );
 }
 
 /** What the now line says, from what the run is doing now. */
@@ -752,15 +777,18 @@ export function nowLineOf(input: {
   readonly effort: string | null;
   /** A person's Stop is in force (`conversationStop`). */
   readonly stopping?: boolean;
+  /** Whom the person's messages are headed with (`mateAsker`); absent, *you*. */
+  readonly asker?: string | undefined;
 }): NowLine {
   const { status, now } = input;
   if (!status.live) {
     return {
       kind: "worked",
-      words: workedWords(input.speaker, status),
+      words: workedWords(input.speaker, status, input.asker),
       effort: input.effort,
       name: input.speaker,
-      meta: workedMeta(status),
+      meta: workedMeta(status, input.asker),
+      ...(workedFailed(status) ? { failed: true as const } : {}),
     };
   }
   if (input.stopping === true) return { kind: "stopping" };

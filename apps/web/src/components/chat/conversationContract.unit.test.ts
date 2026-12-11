@@ -136,7 +136,12 @@ const states: Record<string, () => EngineRecords> = {
     ],
   }),
   stopped: () => ({
-    runs: [run(1, 0, 6, { end: { kind: "stopped" }, stopAsked: { at: s(5) } })],
+    runs: [
+      run(1, 0, 6, {
+        end: { kind: "stopped", by: { kind: "person", subject: "user-ada" } },
+        stopAsked: { at: s(5) },
+      }),
+    ],
     items: [at(personItem(r(1), 1, "One."), 0), at(callItem(r(1), 2), 2)],
   }),
   limited: () => ({

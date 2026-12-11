@@ -118,6 +118,12 @@ export interface TimelineRowSharedState {
   onSwitchAccount?: (() => void) | null;
   /** The Mate's engine tries the provider on Continue before a known reset too. */
   usageContinueTries?: boolean;
+  /** Sends the person's "Try again" (a broke-off latest run's press); null where they may not send. */
+  onTryAgain?: (() => void) | null;
+  /** Puts words in the composer and focuses it: a press that aims the person's next message. */
+  onAimMessage?: ((words: string) => void) | null;
+  /** Summarises the conversation so far (a long conversation's press); null where it may not. */
+  onSummarise?: (() => void) | null;
   /** Withdraws a message no agent has yet: its queued run ends, stopped by the person. */
   onWithdrawHeldMessage?: ((runId: string) => void) | null;
   /**

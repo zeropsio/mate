@@ -56,3 +56,12 @@
     scrollbar-color: var(--app-scrollbar-thumb) transparent;
   }
 }
+
+/* An answer a person's Stop cut short ends on where it was stopped, after its last word, in the
+   quiet ink (`data-cut-by-stop`): the words are markdown, so the mark follows their last block's
+   last line, which no element of ours stands at. */
+[data-cut-by-stop] .chat-markdown > p:last-child::after,
+[data-cut-by-stop] .chat-markdown > :is(ul, ol):last-child > li:last-child::after {
+  content: " " var(--cut-words);
+  color: var(--color-muted-foreground);
+}

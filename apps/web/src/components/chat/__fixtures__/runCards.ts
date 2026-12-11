@@ -105,8 +105,9 @@ export interface HarnessTimeline {
 
 /**
  * The engine's word on a harness conversation's runs, as a Mate's conversation has it: every turn
- * is one run the engine recorded, its card naming its answer; a turn stopped ends stopped, and the
- * running turn's run is at work from its start, its card there before any of its words.
+ * is one run the engine recorded, its card naming its answer; a turn stopped ends stopped by the
+ * person, and the running turn's run is at work from its start, its card there before any of its
+ * words.
  */
 export function harnessRunCards(timeline: HarnessTimeline): RunCards {
   const entries = timeline.timelineEntries;
@@ -118,7 +119,10 @@ export function harnessRunCards(timeline: HarnessTimeline): RunCards {
       ...stopped,
       runs: stopped.runs.map((run) => ({
         ...run,
-        end: { kind: "stopped" } as RunRecord["end"],
+        end: {
+          kind: "stopped",
+          by: { kind: "person", subject: "harness-person" },
+        } as RunRecord["end"],
         turnState: "interrupted",
       })),
     };

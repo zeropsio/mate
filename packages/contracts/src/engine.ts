@@ -303,6 +303,12 @@ export const isRefusedAttempt = (end: RunEnd | null | undefined): boolean =>
   (end.admission?.reason === "not-permitted" || end.admission?.reason === "unrecorded");
 
 /**
+ * The reason a run's failed end carries when nothing said why: a V1 turn imported as `error`. It
+ * names no cause, so a reader tells the run broke off and nothing more.
+ */
+export const UNSAID_FAILURE = "The turn failed.";
+
+/**
  * Who says a turn ended, as the bridge reports it:
  * - `agent`: the driver reported the end, and no Stop was asked;
  * - `stop-confirmed`: a Stop was asked and the agent itself acknowledged it;

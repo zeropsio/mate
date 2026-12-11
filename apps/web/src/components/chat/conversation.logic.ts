@@ -22,6 +22,7 @@ import {
 import {
   isEngineItemId,
   isRefusedAttempt,
+  UNSAID_FAILURE,
   TurnId,
   type CrewCard as ContractCrewCard,
   type RunRecord,
@@ -534,6 +535,10 @@ export interface ConversationTurn {
    * has no answer: its last words were on the way, never its last word.
    */
   readonly brokeOff: BrokeOff | null;
+  /** Its run ended on a person's Stop (`RunEnd` stopped by a person), never the agent's own. */
+  readonly stoppedByPerson: boolean;
+  /** It is the conversation's latest turn: what to do next is offered on it alone. */
+  readonly latest: boolean;
   /** The usage-limit notice the turn ended on, when it did. */
   readonly limit: HistoricalLimit | null;
   readonly answerIsRefusal: boolean;
@@ -638,7 +643,8 @@ function wordsUnderCard(
 export interface BrokeOff {
   /** The runtime failure represented here, rather than repeated in the work log. */
   readonly entryId: string | null;
-  readonly reason: string;
+  /** Why, in the server's words; null where they name no cause (`UNSAID_FAILURE`). */
+  readonly reason: string | null;
   readonly next: string | null;
   /** A refused attempt (`isRefusedAttempt`): a quiet record of it, never an alarm. */
   readonly quiet?: true;
@@ -896,7 +902,7 @@ export function deriveConversationStructure(given: {
         : run?.end?.kind === "failed" || run?.end?.kind === "crashed"
           ? {
               entryId: null,
-              reason: run.end.reason,
+              reason: run.end.reason === UNSAID_FAILURE ? null : run.end.reason,
               next: run.end.kind === "failed" && isLatestTurn ? run.end.next : null,
               ...(run.summary.items === 0 ? { beforeStart: true as const } : {}),
             }
@@ -1059,6 +1065,8 @@ export function deriveConversationStructure(given: {
       interrupted,
       ...(restart === undefined ? {} : { interruption: restart }),
       brokeOff,
+      stoppedByPerson: run?.end?.kind === "stopped" && run.end.by.kind === "person",
+      latest: isLatestTurn,
       limit,
       limitOnly,
       answerIsRefusal,
