@@ -21,7 +21,7 @@ export function PanelBrowser({
   readonly threadRef: ScopedThreadRef;
   readonly surfaces: readonly RightPanelSurface[];
   readonly activeSurfaceId: string | null;
-  /** What it shows: the application's addresses and the crew's copies (`useAppAddresses`). */
+  /** What it shows: the conversation's browser list (`browserAddressList`). */
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly read: AppAddressesRead;
   readonly from: VersionsFrom;

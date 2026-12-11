@@ -11,6 +11,7 @@ export default {
       shows: "target",
     },
     { id: "over-app", label: "Full screen over the app", shows: "target" },
+    { id: "dev-site", label: "The Mate's own dev site, no Draft on it", shows: "target" },
     { id: "empty-preview", label: "A link to an empty Preview", shows: "closed-address" },
     { id: "asleep-preview", label: "An asleep Preview, opened to wake", shows: "asleep" },
     { id: "unknown-host", label: "An address outside the application", shows: "unknown-host" },

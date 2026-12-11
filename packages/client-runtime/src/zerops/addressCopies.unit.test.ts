@@ -9,6 +9,7 @@ import { isOpen } from "../data/projections/place/addressAnswers.ts";
 import {
   appAddresses,
   mateAddressSites,
+  placeAddressLines,
   type AppAddressesInput,
 } from "../data/projections/place/appAddresses.ts";
 import { crewTryPress } from "./crew/crewTry.ts";
@@ -170,6 +171,43 @@ it("ZV438: Retained unattached work stays in the work pill while the address lis
     "stage",
     "production",
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | browserAddresses: browserAddressList(addresses, input), → browserAddresses: addresses,
+it("ZV-DEVSITE: A conversation's browser lists its Mate's own dev copy at an address no Draft claims, named by its dev service and open while its dev server serves, while the application's list keeps to Drafts; breaks: a turn's part tile opens beside the chat onto a browser that does not know the Mate's dev site", () => {
+  const dev = classicDevRead.routes.find(({ port }) => port === 3000)!;
+  const { sites, drafts, devs } = mateAddressSites({
+    projectId: identity.projectId,
+    routes: classicDevRead.routes,
+    hostnames: [dev.service],
+    controlPlane: undefined,
+    pools: [],
+    leases: [],
+    poolPairs: [],
+    copies: knownCopies({ devServices: [classicDevRead.value] }),
+    yourApp: { history: [], runs: undefined, changes: undefined },
+  });
+  const { addresses, browserAddresses } = placeAddressLines({
+    ...app,
+    mates: [
+      {
+        ...mate,
+        sites,
+        drafts,
+        devs,
+        copies: knownCopies({ devServices: [classicDevRead.value] }),
+      },
+    ],
+  });
+  const host = new URL(dev.url).hostname;
+  expect(addressAt(addresses, host)).toBeUndefined();
+  expect(addressAt(browserAddresses, host)).toMatchObject({
+    kind: "dev",
+    place: "draft",
+    mate: identity,
+    tab: `Dev · ${dev.service}`,
+    open: true,
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/addressCopies.ts | crew.routes.filter(({ service }) => service === crewmate.host) → crew.routes

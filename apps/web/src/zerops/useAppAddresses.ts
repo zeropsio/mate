@@ -209,7 +209,7 @@ export function useAppAddresses(
           activeAppVersion == null ? [] : [[name, activeAppVersion] as const],
         ),
       );
-      const { sites, drafts } = mateAddressSites({
+      const { sites, drafts, devs } = mateAddressSites({
         ...mate,
         ...(sitesReadLeases || conversation !== undefined ? observedCopies : undefined),
       });
@@ -219,6 +219,7 @@ export function useAppAddresses(
         mine: people[mate.projectId]?.mine === true,
         sites,
         drafts,
+        devs,
         copies: observedCopies?.copies,
         crewCopies:
           crew === undefined
@@ -235,24 +236,13 @@ export function useAppAddresses(
         ),
       };
     });
-    const { addresses, versions } = placeAddressLines({
+    const { addresses, versions, browserAddresses } = placeAddressLines({
       places: stops,
       mates,
       services,
       formatMoment,
     });
-    return {
-      addresses,
-      // What a conversation's browser shows and its panel tab names: the application's addresses,
-      // then the crew's copies at hosts not already among them.
-      browserAddresses: [
-        ...addresses,
-        ...mates
-          .flatMap(({ crewCopies }) => crewCopies)
-          .filter(({ host }) => !addresses.some((address) => address.host === host)),
-      ],
-      placeVersions: versions,
-    };
+    return { addresses, browserAddresses, placeVersions: versions };
   }, [formatMoment, conversation, copies, crews, inventory, mateFacts, people, services, stops]);
   const read = appAddressesRead({
     groupId,

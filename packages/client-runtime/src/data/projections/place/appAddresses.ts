@@ -27,7 +27,7 @@ import {
   poolWorkspaceServers,
   type MatePartEntry,
 } from "../../../zerops/mateParts.ts";
-import { PHASE_WORDS as addressRoleTitle } from "../../../zerops/phaseWords.ts";
+import { PHASE_WORDS as addressRoleTitle, PLACE_WORDS } from "../../../zerops/phaseWords.ts";
 import { isListed, type AddressPlace, type AppAddress } from "../../../zerops/placeAddresses.ts";
 import type { FlowPullRequest } from "../../../zerops/projectFlow.ts";
 import type { ZeropsPublicRoute } from "../../../zerops/publicRoutes.ts";
@@ -188,6 +188,18 @@ export interface MateAddressFacts {
   readonly wakesDevCopies?: boolean;
 }
 
+/**
+ * An address a Mate's own dev copy serves at, whatever it holds: a Draft, `main`, or work the Mate
+ * has not pushed yet. Only a conversation's browser lists it (`browserAddressList`); the
+ * application's list keeps to Drafts.
+ */
+export interface MateDevSite {
+  readonly key: string;
+  readonly service: string;
+  readonly url: string;
+  readonly routePort?: number | undefined;
+}
+
 export type MateAddressSite = { readonly key: string } & (
   | (Extract<AddressSite, { kind: "draft" }> & { readonly unsaved: boolean })
   | Extract<AddressSite, { kind: "preview" | "main" }>
@@ -227,6 +239,7 @@ export function mateAddressSites(mate: MateAddressFacts) {
       : [],
   );
   const sites = new Map<string, MateAddressSite>();
+  const devs: Array<MateDevSite> = [];
   const add = (
     site: MateAddressSite,
     otherAddresses: ReadonlyArray<
@@ -248,6 +261,17 @@ export function mateAddressSites(mate: MateAddressFacts) {
       const reported = poolServers?.filter(({ status }) => !knownNotServing(status));
       const asleep = asleepCopies.get(service);
       const draftUrl = url ?? reported?.[0]?.url ?? asleep?.address;
+      const others: ReadonlyArray<
+        Pick<MatePartEntry["otherAddresses"][number], "url" | "routePort">
+      > = reported?.filter((server) => server.url !== draftUrl) ?? otherAddresses;
+      if (draftUrl !== undefined)
+        for (const each of [{ url: draftUrl, routePort }, ...others])
+          devs.push({
+            key: each.url === draftUrl ? key : `${key}:${each.url}`,
+            service,
+            url: each.url,
+            routePort: each.routePort,
+          });
       const draft =
         draftUrl === undefined
           ? undefined
@@ -277,7 +301,7 @@ export function mateAddressSites(mate: MateAddressFacts) {
           unsaved: unsaved !== undefined && (unsaved.fileCount > 0 || unsaved.unpushedCommits > 0),
           ...(asleep === undefined ? {} : { run: asleep.state }),
         },
-        reported?.filter((server) => server.url !== draftUrl) ?? otherAddresses,
+        others,
       );
     }
   }
@@ -298,7 +322,7 @@ export function mateAddressSites(mate: MateAddressFacts) {
         [],
       );
   }
-  return { sites: [...sites.values()], drafts };
+  return { sites: [...sites.values()], drafts, devs };
 }
 
 export interface AppAddressesInput {
@@ -312,6 +336,7 @@ export interface AppAddressesInput {
     readonly copies?: Known<ZeropsMateCopies> | undefined;
     readonly drafts?: ReadonlyArray<Pick<HqChange, "repos" | "number">> | undefined;
     readonly crewCopies?: ReadonlyArray<AppAddress>;
+    readonly devs?: ReadonlyArray<MateDevSite>;
   }>;
   readonly services: Readonly<
     Record<
@@ -565,12 +590,71 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
 }
 
 /**
- * The application's address list as places name it, and each Stage's and the Production's version
- * line (the Versions bar's places without a public address), from the same places.
+ * A Mate's own dev copy at its address, as its browser names it ("Dev · appdev"): In progress by
+ * its stop, open on its copy's word as a Draft's address is (`answersOf`).
+ */
+function mateDevAddress(
+  mate: Pick<AppAddressesInput["mates"][number], "projectId" | "name">,
+  { service, url, routePort }: MateDevSite,
+  input: AppAddressesInput,
+): AppAddress | undefined {
+  if (!isBrowsableUrl(url)) return undefined;
+  const host = new URL(url).hostname;
+  const { projectId, name } = mate;
+  const answers = answersOf({ place: "draft", projectId, service, host, routePort }, input);
+  const open = isOpen({ place: "draft", state: "live", answers });
+  const tab = `${PLACE_WORDS.dev} · ${service}`;
+  return {
+    key: host,
+    host,
+    url,
+    place: "draft",
+    kind: "dev",
+    mate: { projectId, name },
+    part: service,
+    state: "live",
+    answers,
+    open,
+    listed: isListed({ open }),
+    tab,
+    line: [PLACE_WORDS.dev, service],
+    versionKey: undefined,
+  };
+}
+
+/**
+ * What a conversation's browser shows, and its panel tab names: the application's addresses, then
+ * its crew's copies, then its Mate's own dev copies (`MateDevSite`), each at a host not already
+ * among them. A Mate's dev site is where a person tries what it just built, Draft or not: every
+ * part a turn or a change offers to open beside the chat stands here.
+ */
+export function browserAddressList(
+  addresses: ReadonlyArray<AppAddress>,
+  input: AppAddressesInput,
+): ReadonlyArray<AppAddress> {
+  const list = [...addresses];
+  const hosts = new Set(addresses.map(({ host }) => host));
+  const add = (address: AppAddress | undefined) => {
+    if (address === undefined || hosts.has(address.host)) return;
+    hosts.add(address.host);
+    list.push(address);
+  };
+  for (const { crewCopies } of input.mates) for (const copy of crewCopies ?? []) add(copy);
+  for (const mate of input.mates)
+    for (const dev of mate.devs ?? []) add(mateDevAddress(mate, dev, input));
+  return list;
+}
+
+/**
+ * The application's address list as places name it, each Stage's and the Production's version
+ * line (the Versions bar's places without a public address), from the same places, and what a
+ * conversation's browser shows (`browserAddressList`).
  */
 export function placeAddressLines(input: AppAddressesInput) {
+  const addresses = appAddresses(input).map(namedAddress);
   return {
-    addresses: appAddresses(input).map(namedAddress),
+    addresses,
     versions: placeVersionLines(input.places, input.formatMoment),
+    browserAddresses: browserAddressList(addresses, input),
   };
 }

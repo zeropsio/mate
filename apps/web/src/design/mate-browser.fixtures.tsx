@@ -85,6 +85,19 @@ const production = address({
   line: ["Live", "v1.4.2", "09:20"],
   versionKey: "v1.4.2",
 });
+/** Wren's own dev site with no Draft on it: what a turn left running (`browserAddressList`). */
+const devSite: AppAddress = {
+  ...address({
+    host: "webdev-3000.nextstore.example",
+    place: "draft",
+    mate: wren,
+    part: "webdev",
+    tab: "Dev · webdev",
+    line: ["Dev", "webdev"],
+    versionKey: undefined,
+  }),
+  kind: "dev",
+};
 const all = [draft, preview, finchPreview, stage, production];
 const twoAddresses = [
   draft,
@@ -181,6 +194,7 @@ export function mateBrowserFixtures(Browser: typeof MateBrowser) {
     production: fixture(all, production.url),
     "several-addresses": fixture(twoAddresses, stage.url),
     "over-app": fixture(all, draft.url, { panel: false }),
+    "dev-site": fixture([...all, devSite], devSite.url),
     "empty-preview": fixture([emptyPreview, stage, production], emptyPreview.url),
     "asleep-preview": fixture([asleepPreview, stage, production], asleepPreview.url),
     "unknown-host": fixture(all, "https://other.example/"),
