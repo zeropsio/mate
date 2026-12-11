@@ -86,14 +86,18 @@ export interface MateReveal {
   readonly shown: string | null;
   /** Its Mate's row is still to be brought into view once found. */
   readonly owed: boolean;
-  /** The conversation is the one the page opened on, not yet brought into view. */
+  /**
+   * The menu has brought no row into view since the page loaded: the conversation it opened on, or
+   * the one its page handed over to (`/mate/$projectId` to its conversation), comes in at once.
+   */
   readonly reload: boolean;
 }
 
 /**
  * Which open Mate's row the menu scrolls into view, and what it has seen. A reload brings the
  * conversation it opened on into view, however late the listing finds its Mate (`resolving`, or
- * missed first), at once (`instant`): the menu never slides there from its top. A conversation
+ * missed first) and whatever conversation its page hands over to before its row is drawn, at once
+ * (`instant`): the menu never slides there from its top. A conversation
  * opened afterwards — Add landing on a new Mate, a link, a page — or a press lighting another Mate
  * brings its row into view too, once; the caller marks it shown once its row is drawn, so rows
  * drawn again never scroll the menu again.
@@ -110,7 +114,12 @@ export function openMateReveal(input: {
       ? { conversation, shown: null, owed: true, reload: conversation !== null }
       : conversation === input.seen.conversation
         ? input.seen
-        : { ...input.seen, conversation, owed: true, reload: false };
+        : {
+            ...input.seen,
+            conversation,
+            owed: true,
+            reload: input.seen.reload && input.seen.owed,
+          };
   const instant = seen.reload;
   if (!seen.owed)
     return { reveal: open !== null && open !== seen.shown ? open : undefined, instant, seen };
