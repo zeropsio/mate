@@ -102,7 +102,7 @@ import * as ProcessRunner from "../processRunner.ts";
 import { TerminalManager } from "../terminal/Manager.ts";
 import { subscribeBeforeSnapshot } from "../utils/subscribeBeforeSnapshot.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
-import { verifyAgentIn, withLogins, ZeropsLogins } from "./ZeropsLogins.ts";
+import { resolveLoginTarget, verifyAgentIn, withLogins, ZeropsLogins } from "./ZeropsLogins.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { loginActRefusal, type LoginAsker } from "./loginActs.ts";
 import {
@@ -284,6 +284,11 @@ export class ZeropsAgentLogin extends Context.Service<
       never,
       Scope.Scope
     >;
+    /**
+     * What `subscribeZeropsAgentAuth` publishes: the combined snapshot (`combineAgentAuth`)
+     * first, then again whenever the agent rows, the further logins or a sign-in changes.
+     */
+    readonly authFeed: Stream.Stream<ZeropsAgentAuthSnapshot>;
     readonly start: (
       agentId: ZeropsAgentId,
       /**
@@ -296,8 +301,11 @@ export class ZeropsAgentLogin extends Context.Service<
       subject: SessionSubject,
       /** The connection the sign-in is started on: it ends with that connection. */
       connection: LoginConnection,
-      /** Absent: the agent's default login. */
-      login?: LoginTarget,
+      /**
+       * Absent: the agent's default login. Else a login beyond the defaults, an account of
+       * `agentId` (`resolveLoginTarget`), resolved before anything else is asked.
+       */
+      loginId?: string,
     ) => Effect.Effect<ZeropsAgentLoginStartResult, TerminalError | ZeropsAgentLoginError>;
     /**
      * Ends the sign-in running on the login. A person may end only one they started
@@ -328,8 +336,11 @@ export interface ZeropsAgentLoginOptions {
     "open" | "write" | "attachStream" | "close" | "closeOpenedBy"
   >;
   readonly zeropsAgentAuth: Pick<ZeropsAgentAuth["Service"], "recheckNow">;
-  /** Re-checks a login beyond the defaults once it signs in; absent, only default logins run. */
-  readonly zeropsLogins?: Pick<ZeropsLogins["Service"], "recheckNow">;
+  /**
+   * Resolves a login beyond the defaults a sign-in starts for, and re-checks it once it signs in;
+   * absent, only default logins run.
+   */
+  readonly zeropsLogins?: Pick<ZeropsLogins["Service"], "recheckNow" | "resolve">;
   readonly isZeropsEnvironment: boolean;
   /** Where each sign-in's CLI runs: a scratch home, so no attempt touches the credential in use. */
   readonly homes: LoginHomes;
@@ -420,6 +431,20 @@ export const make = (options: ZeropsAgentLoginOptions) =>
     } = options;
     const changes = yield* PubSub.sliding<ZeropsAgentLoginByAgent>(4);
     const subscribeMutex = yield* Semaphore.make(1);
+    const targetOf = (
+      agentId: ZeropsAgentId,
+      loginId: string | undefined,
+    ): Effect.Effect<LoginTarget | undefined, ZeropsAgentLoginError> =>
+      loginId === undefined
+        ? Effect.succeed(undefined)
+        : zeropsLogins === undefined
+          ? Effect.fail(
+              new ZeropsAgentLoginError({
+                reason: "unknown-login",
+                detail: "No such login of this agent on this project.",
+              }),
+            )
+          : resolveLoginTarget(zeropsLogins, agentId, loginId);
 
     if (!enabled) {
       const latest = Effect.succeed(EMPTY_LOGIN_BY_AGENT);
@@ -431,10 +456,11 @@ export const make = (options: ZeropsAgentLoginOptions) =>
         latest,
         changes: Stream.fromPubSub(changes),
         subscribe: subscribeBeforeSnapshot(changes, latest, subscribeMutex),
-        start: () => Effect.fail(unavailable),
+        start: (agentId, _subject, _connection, loginId) =>
+          Effect.andThen(targetOf(agentId, loginId), Effect.fail(unavailable)),
         cancel: () => Effect.fail(unavailable),
         submitCode: () => Effect.fail(unavailable),
-      } satisfies ZeropsAgentLogin["Service"];
+      } satisfies Omit<ZeropsAgentLogin["Service"], "authFeed">;
     }
 
     const state = yield* Ref.make<FeedState>({ logins: EMPTY_LOGIN_BY_AGENT });
@@ -716,9 +742,10 @@ export const make = (options: ZeropsAgentLoginOptions) =>
       agentId: ZeropsAgentId,
       subject: SessionSubject,
       connection: LoginConnection,
-      login?: LoginTarget,
+      loginId?: string,
     ): Effect.Effect<ZeropsAgentLoginStartResult, TerminalError | ZeropsAgentLoginError> =>
       Effect.gen(function* () {
+        const login = yield* targetOf(agentId, loginId);
         if (yield* automated) {
           return yield* new ZeropsAgentLoginError({
             reason: "automated",
@@ -927,8 +954,38 @@ export const make = (options: ZeropsAgentLoginOptions) =>
       start,
       cancel,
       submitCode,
-    } satisfies ZeropsAgentLogin["Service"];
+    } satisfies Omit<ZeropsAgentLogin["Service"], "authFeed">;
   });
+
+/**
+ * The feed of {@link combineAgentAuth}: one snapshot from the three sources' first values, then
+ * one more, read afresh from all three, each time any of them changes.
+ */
+export const agentAuthFeed = (
+  agentAuth: Pick<ZeropsAgentAuth["Service"], "latest" | "subscribe">,
+  logins: Pick<ZeropsLogins["Service"], "latest" | "subscribe">,
+  agentLogin: Pick<ZeropsAgentLogin["Service"], "latest" | "subscribe">,
+): Stream.Stream<ZeropsAgentAuthSnapshot> =>
+  Stream.unwrap(
+    Effect.gen(function* () {
+      const authSub = yield* agentAuth.subscribe;
+      const loginSub = yield* agentLogin.subscribe;
+      const extrasSub = yield* logins.subscribe;
+      const recombine = Effect.all([agentAuth.latest, logins.latest, agentLogin.latest]).pipe(
+        Effect.map(([snapshot, extras, byAgent]) => combineAgentAuth(snapshot, extras, byAgent)),
+      );
+      const initial = combineAgentAuth(authSub.latest, extrasSub.latest, loginSub.latest);
+      const changes = Stream.mergeAll(
+        [
+          Stream.map(authSub.changes, () => undefined),
+          Stream.map(loginSub.changes, () => undefined),
+          Stream.map(extrasSub.changes, () => undefined),
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(Stream.mapEffect(() => recombine));
+      return Stream.concat(Stream.make(initial), changes);
+    }),
+  );
 
 /**
  * Whether each login holds a credential, by signer key, as far as it is known: the agents' own
@@ -958,7 +1015,7 @@ export const layer = Layer.effect(
     const config = yield* ServerConfig;
     const signIns = yield* ZeropsSignIns;
     const automation = yield* ZeropsAutomation;
-    return yield* make({
+    const login = yield* make({
       terminalManager,
       zeropsAgentAuth,
       zeropsLogins,
@@ -973,5 +1030,6 @@ export const layer = Layer.effect(
       credentialsHeld: credentialsHeldOf(zeropsAgentAuth, zeropsLogins),
       automated: automation.automated,
     });
+    return { ...login, authFeed: agentAuthFeed(zeropsAgentAuth, zeropsLogins, login) };
   }),
 ).pipe(Layer.provide(ProcessRunner.layer));

@@ -226,13 +226,7 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
     [WS_METHODS.zeropsAgentLoginStart]: (input) =>
       admit(
         WS_METHODS.zeropsAgentLoginStart,
-        input.loginId === undefined
-          ? zeropsAgentLogin.start(input.agentId, subject, connection)
-          : ZeropsLoginsModule.resolveLoginTarget(zeropsLogins, input.agentId, input.loginId).pipe(
-              Effect.flatMap((login) =>
-                zeropsAgentLogin.start(input.agentId, subject, connection, login),
-              ),
-            ),
+        zeropsAgentLogin.start(input.agentId, subject, connection, input.loginId),
       ),
     [WS_METHODS.zeropsAgentLoginCancel]: (input) =>
       admit(
@@ -272,37 +266,7 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
           Stream.concat(Stream.make(latest), changes),
         ),
       ),
-    [WS_METHODS.subscribeZeropsAgentAuth]: (_input) =>
-      Stream.unwrap(
-        Effect.gen(function* () {
-          const authSub = yield* zeropsAgentAuth.subscribe;
-          const loginSub = yield* zeropsAgentLogin.subscribe;
-          const extrasSub = yield* zeropsLogins.subscribe;
-          const recombine = Effect.all([
-            zeropsAgentAuth.latest,
-            zeropsLogins.latest,
-            zeropsAgentLogin.latest,
-          ]).pipe(
-            Effect.map(([snapshot, extras, logins]) =>
-              ZeropsAgentLoginModule.combineAgentAuth(snapshot, extras, logins),
-            ),
-          );
-          const initial = ZeropsAgentLoginModule.combineAgentAuth(
-            authSub.latest,
-            extrasSub.latest,
-            loginSub.latest,
-          );
-          const changes = Stream.mergeAll(
-            [
-              Stream.map(authSub.changes, () => undefined),
-              Stream.map(loginSub.changes, () => undefined),
-              Stream.map(extrasSub.changes, () => undefined),
-            ],
-            { concurrency: "unbounded" },
-          ).pipe(Stream.mapEffect(() => recombine));
-          return Stream.concat(Stream.make(initial), changes);
-        }),
-      ),
+    [WS_METHODS.subscribeZeropsAgentAuth]: (_input) => zeropsAgentLogin.authFeed,
     // A server with no setup of its own (outside Zerops) has no verdict to say.
     [WS_METHODS.subscribeZeropsStandUpVerdict]: (_input) =>
       deps.zeropsSetup === undefined

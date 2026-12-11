@@ -62,6 +62,18 @@ it.effect(
       const login = yield* make({
         terminalManager,
         zeropsAgentAuth: { recheckNow: () => Effect.void },
+        zeropsLogins: {
+          recheckNow: () => Effect.void,
+          resolve: (id) =>
+            Effect.succeed({
+              id,
+              agent: "codex",
+              kind: "subscription",
+              label: "work",
+              home: "/home/zerops/.mate/logins/codex-work",
+              keyStored: false,
+            }),
+        },
         homes: {
           prepare: () => Effect.succeed({}),
           commit: () => Effect.void,
@@ -77,10 +89,7 @@ it.effect(
         loginId,
       });
       const defaultLogin = yield* login.start(request.agentId, subject, connection);
-      const result = yield* login.start(request.agentId, subject, connection, {
-        id: loginId,
-        env: {},
-      });
+      const result = yield* login.start(request.agentId, subject, connection, request.loginId);
       expect(result.terminal).not.toEqual(defaultLogin.terminal);
       expect((yield* login.latest)[loginId]?.terminal).toEqual(result.terminal);
 
