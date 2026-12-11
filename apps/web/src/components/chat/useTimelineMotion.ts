@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
+import { useConversationOpeningUnderway } from "./ConversationOpeningStage";
 import { createEndFollow, type EndFollow, type OwnScroll } from "./timelineEndFollow";
 import { foldTimelineWork } from "./timelineFold";
 
@@ -36,6 +37,14 @@ export function useTimelineMotion({
   useLayoutEffect(() => {
     listPlacedRef.current = listPlaced;
   }, [listPlaced]);
+  // An opening still holding the conversation unseen, or bringing it in from under its stage: the
+  // composer's notice coming with the writer's word a beat after the rows was glided 46-49 px
+  // into its room as the conversation faded in, on every open of a signed-out Mate.
+  const openingUnderway = useConversationOpeningUnderway();
+  const openingUnderwayRef = useRef(openingUnderway);
+  useLayoutEffect(() => {
+    openingUnderwayRef.current = openingUnderway;
+  }, [openingUnderway]);
   const followingEndRef = useRef(followingEnd);
   useLayoutEffect(() => {
     followingEndRef.current = followingEnd;
@@ -63,8 +72,9 @@ export function useTimelineMotion({
       // the scrolls it hears: the list's own reading goes stale mid-glide.
       follows: () => followingEndRef.current,
       room: () => followRoomRef.current,
-      // Placed out of sight, it stands at its end at once, so it is shown standing still.
-      unseen: () => !listPlacedRef.current,
+      // Placed out of sight, or still arriving with its opening, it stands at its end at once,
+      // so it is shown standing still.
+      unseen: () => !listPlacedRef.current || openingUnderwayRef.current,
       placeEnd: () => {
         void listRef.current?.scrollToEnd({ animated: false, viewOffset: followRoomRef.current });
       },

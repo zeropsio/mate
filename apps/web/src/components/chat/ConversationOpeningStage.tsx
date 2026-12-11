@@ -195,6 +195,14 @@ function useConversationOpeningShown(): boolean {
 }
 
 /**
+ * Whether an opening is still under way for the conversation: a stage holds it unseen, or it is
+ * arriving from under the stage. What moves its view meanwhile is not watched moving.
+ */
+export function useConversationOpeningUnderway(): boolean {
+  return use(OpeningWaitContext) !== "";
+}
+
+/**
  * Calls `onArrive` once an opening stops holding the conversation unseen: the composer takes the
  * caret then, where the page holds it nowhere else. Nothing is rendered.
  */
