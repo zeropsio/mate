@@ -1,4 +1,14 @@
-import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ScopedProjectRef,
+  ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  resolvePrimaryConversation,
+  type ZeropsConversationCandidate,
+} from "@t3tools/client-runtime/zerops";
 import type { DraftId } from "~/composerDraftId";
 import {
   mateSignInNeeded,
@@ -24,14 +34,59 @@ export type MatePageOpening = OpeningStage & { readonly draft: DraftConversation
 
 export const initialMatePageOpening: MatePageOpening = { kind: "loading", draft: null };
 
-/** Every door enters the page machine; only a Mate already going away has nowhere to enter. */
-export type MatePageDoor = { readonly kind: "going" } | { readonly kind: "page" };
+/**
+ * Where a door goes: nowhere for a Mate already going away; straight to its conversation where the
+ * page's own machine, given what the door holds, hands over to it at once; else into the page,
+ * which decides.
+ */
+export type MatePageDoor =
+  | { readonly kind: "going" }
+  | { readonly kind: "page" }
+  | { readonly kind: "conversation"; readonly thread: ScopedThreadRef };
 
-export function matePageDoor(input: { readonly going: boolean }): MatePageDoor {
-  return input.going ? { kind: "going" } : { kind: "page" };
+/**
+ * The door asks the page's machine (`advanceMatePageOpening`), never a rule of its own: a return to a
+ * conversation the page would hold opens it without the page's route between, so the conversation
+ * already on screen and the ones kept beside it stay mounted. Evidence a door cannot read stays
+ * unproven (`route: "loading"`, or `"blocked"` where it may block), and only the held return opens.
+ */
+export function matePageDoor(input: {
+  readonly going: boolean;
+  readonly evidence?: OpeningEvidence | null;
+}): MatePageDoor {
+  if (input.going) return { kind: "going" };
+  if (input.evidence == null) return { kind: "page" };
+  const opened = advanceMatePageOpening(initialMatePageOpening, {
+    kind: "read",
+    evidence: input.evidence,
+  });
+  return opened.kind === "ready" && opened.conversation.kind === "existing"
+    ? { kind: "conversation", thread: opened.conversation.thread }
+    : { kind: "page" };
 }
 
-interface OpeningEvidence {
+/**
+ * The conversation a Mate's page opens in its environment, as the page picks it: the primary one this
+ * tab lists there, else the main chat HQ names in that environment.
+ */
+export function matePrimaryThread<
+  T extends ZeropsConversationCandidate & {
+    readonly environmentId: EnvironmentId;
+    readonly id: ThreadId;
+  },
+>(
+  environmentId: EnvironmentId | null,
+  threads: ReadonlyArray<T>,
+  hqMain: ScopedThreadRef | undefined,
+): ScopedThreadRef | null {
+  if (environmentId === null) return null;
+  const primaryId =
+    resolvePrimaryConversation(threads.filter((thread) => thread.environmentId === environmentId))
+      .primary?.id ?? (hqMain?.environmentId === environmentId ? hqMain.threadId : undefined);
+  return primaryId === undefined ? null : scopeThreadRef(environmentId, primaryId);
+}
+
+export interface OpeningEvidence {
   readonly route: "loading" | "link" | "blocked" | "linked";
   readonly project: ScopedProjectRef | null;
   readonly shellLive: boolean;

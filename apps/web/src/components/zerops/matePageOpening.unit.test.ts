@@ -137,8 +137,8 @@ it("MN287: A failed first opening stays visible until retry and then prepares a 
   expect(read(retry).kind).toBe("starting-first-conversation");
 });
 
-// witness: apps/web/src/zerops/matePageOpening.ts | return input.going ? { kind: "going" } : { kind: "page" }; → return { kind: "page" };
-it("MN289: Every menu door for a Mate not being deleted enters its page, where an existing conversation opens for any viewer, an operator starts the first and a watcher waits without a draft or sees the required sign-in", () => {
+// witness: apps/web/src/zerops/matePageOpening.ts | if (input.going) return { kind: "going" }; → if (input.going) return { kind: "page" };
+it("MN289: Every menu door for a Mate not being deleted asks its page, where an existing conversation opens for any viewer, an operator starts the first and a watcher waits without a draft or sees the required sign-in", () => {
   expect(matePageDoor({ going: true }).kind).toBe("going");
   expect(matePageDoor({ going: false }).kind).toBe("page");
 
@@ -171,4 +171,31 @@ it("MN-HELD-RETURN: A return to a Mate whose conversation the page holds opens i
   expect(read(initialMatePageOpening, { route: "link", held: true, thread })).toMatchObject({
     conversation: { kind: "existing", thread },
   });
+});
+
+// witness: apps/web/src/zerops/matePageOpening.ts | ? { kind: "conversation", thread: opened.conversation.thread } → ? { kind: "page" as const }
+it("MN-DOOR-ASKS: A door opens a Mate's conversation without its page only where the page's own machine, given what the door holds, hands over to it at once — a return to a conversation this tab holds, named, not blocked — and enters the page for anything else; breaks: reopening a Mate from its menu row unmounts the conversation on screen and the kept ones, and mounts the Mate's page between", () => {
+  const door: Evidence = {
+    ...linked,
+    route: "loading",
+    project: null,
+    shellLive: false,
+    thread,
+    authSettled: false,
+    write: undefined,
+  };
+  expect(matePageDoor({ going: false, evidence: { ...door, held: true } })).toEqual({
+    kind: "conversation",
+    thread,
+  });
+  const rows = [
+    [{ held: false }, "page"],
+    [{ held: true, route: "blocked" }, "page"],
+    [{ held: true, named: false }, "page"],
+    [{ held: true, thread: null }, "page"],
+  ] as const;
+  for (const [facts, kind] of rows)
+    expect(matePageDoor({ going: false, evidence: { ...door, ...facts } }).kind).toBe(kind);
+  expect(matePageDoor({ going: false, evidence: null }).kind).toBe("page");
+  expect(matePageDoor({ going: true, evidence: { ...door, held: true } }).kind).toBe("going");
 });

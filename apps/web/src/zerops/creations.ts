@@ -196,6 +196,11 @@ function useHeldCreations(): ReadonlyArray<NewProjectBirth> {
   );
 }
 
+/** Whether this tab holds any creation it was asked for: a door leaves such a Mate to its page. */
+export function creationsHeld(): boolean {
+  return Object.keys(useCreationAsks.getState().asks).length > 0;
+}
+
 export function useCreations(): ReadonlyArray<NewProjectBirth> {
   const held = useHeldCreations();
   return useMemo(() => menuCreations(held), [held]);

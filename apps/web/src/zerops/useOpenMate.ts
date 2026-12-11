@@ -2,9 +2,13 @@
  * Opening a Mate: its conversation, wherever the ask came from — its row in the left menu, the
  * jump box and its toast's *Open*, a project's page, an ask handed to it.
  *
- * Every door enters the Mate's page. That page's one machine decides whether to hand over to an
- * existing conversation, offer sign-in, prepare the first conversation for an operator, or wait
- * for one as a watcher. The menu never guesses from the partial conversations it happens to hold.
+ * Every door asks the Mate's page. That page's one machine (`advanceMatePageOpening`) decides
+ * whether to hand over to an existing conversation, offer sign-in, prepare the first conversation
+ * for an operator, or wait for one as a watcher. The door gives that machine what it holds
+ * (`matePageDoor`): where the machine hands over at once — a return to a conversation this tab
+ * holds — the door opens that conversation without the page's route between, as the page would a
+ * frame later, so the conversation on screen and the ones kept beside it stay mounted; anything
+ * else enters the page. The menu never guesses from the partial conversations it happens to hold.
  *
  * A Mate whose conversation cannot be opened yet opens its own view (`/mate/$projectId`), never the
  * projects screen (the owner, 2026-09-30: "all of the sudden when I now try to open Quinn or Wren it
@@ -27,16 +31,89 @@
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { useRouter } from "@tanstack/react-router";
-import { useCallback } from "react";
+import type { AtomRegistry } from "effect/reactivity";
+import { useCallback, useContext } from "react";
 
-import { mateDeletionOf, mateDeletionOfProject, mateGoing } from "@t3tools/client-runtime/data";
-import { hqPlacementsAtom } from "../state/zerops";
+import {
+  heldProjectServicesAtom,
+  mateBirthReadOf,
+  mateConversationEnvironment,
+  mateDeletionOf,
+  mateDeletionOfProject,
+  mateGoing,
+  sharedBirthsAtom,
+  shownHqProjectPeopleAtom,
+} from "@t3tools/client-runtime/data";
+import { isChief } from "@t3tools/client-runtime/zerops/chief";
+import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
+import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
+import { readThreadShells } from "../state/entities";
+import { environmentThreadDetails } from "../state/threads";
+import { hqMainChatsAtom, hqPlacementsAtom } from "../state/zerops";
+import { buildThreadRouteParams } from "../threadRoutes";
+import { creationsHeld } from "./creations";
+import { zeropsMateAt } from "./mateIdentities";
 import { awaitMateConversation } from "./mateOpening";
-import { matePageDoor, type MatePageDoor } from "./matePageOpening";
+import {
+  matePageDoor,
+  matePrimaryThread,
+  type MatePageDoor,
+  type OpeningEvidence,
+} from "./matePageOpening";
 import { newMateView } from "./newMate";
 import { useZeropsDetailCandidates } from "./useZeropsCandidates";
+import { zeropsMatesAtom } from "./useZeropsMates";
+import { useZeropsSession } from "./ZeropsSessionProvider";
+
+/**
+ * What the door holds for the page's machine, read at the press and demanding nothing: a
+ * conversation's words only where this tab holds them now (a node of its detail is up, as for the
+ * one on screen and those kept beside it), never a read started to find out. What the door cannot
+ * read is left unproven: anything that may take the page (a deletion, a refusal HQ or Zerops holds,
+ * a Chief to register, a birth or a creation of this tab) reads `blocked`, and its link is never
+ * claimed, so only the page's held return opens from here.
+ */
+function doorEvidence(
+  registry: AtomRegistry.AtomRegistry,
+  candidate: ZeropsCandidate | undefined,
+  projectId: string,
+  personId: string | undefined,
+): OpeningEvidence | null {
+  if (candidate === undefined) return null;
+  // The environment its connected row names, which its link opens.
+  const environmentId = mateConversationEnvironment(undefined, candidate);
+  const thread = matePrimaryThread(
+    environmentId,
+    readThreadShells(),
+    registry.get(hqMainChatsAtom)[projectId]?.chat,
+  );
+  if (environmentId === null || thread === null) return null;
+  const node = registry.getNodes().get(environmentThreadDetails.detailAtom(thread));
+  const detail = node === undefined ? null : (node.value() as EnvironmentThread | null);
+  const births = personId === undefined ? null : registry.get(sharedBirthsAtom(personId));
+  const fromBirth =
+    births === null || mateBirthReadOf(births, projectId).kind === "open" || creationsHeld();
+  const blocked =
+    mateDeletionOfProject(candidate.project).kind !== "none" ||
+    isChief(candidate.project) ||
+    registry.get(heldProjectServicesAtom(projectId)).unavailableReason !== undefined ||
+    registry.get(shownHqProjectPeopleAtom)[projectId]?.keyRefused === true;
+  return {
+    route: blocked ? "blocked" : "loading",
+    project: null,
+    shellLive: false,
+    thread,
+    detailReady: false,
+    held: !fromBirth && detail !== null && detail.messages.length > 0,
+    emptyConversation: false,
+    named: zeropsMateAt(registry.get(zeropsMatesAtom), environmentId).kind === "mate",
+    authSettled: false,
+    write: undefined,
+    signIn: UNKNOWN_MATE_SIGN_IN,
+  };
+}
 
 /** Opens a Mate — its row, or its project where the caller holds no row — as every door does. */
 export type OpenMate = (
@@ -46,6 +123,8 @@ export type OpenMate = (
 
 export function useOpenMate(): OpenMate {
   const router = useRouter();
+  const registry = useContext(RegistryContext);
+  const personId = useZeropsSession().user?.id;
   const { listing } = useZeropsDetailCandidates();
   const placements = useAtomValue(hqPlacementsAtom);
   return useCallback<OpenMate>(
@@ -65,10 +144,24 @@ export function useOpenMate(): OpenMate {
               status: undefined,
             })
           : mateDeletionOfProject(candidate.project);
-      const opening = matePageDoor({ going: mateGoing(deletion) });
+      const going = mateGoing(deletion);
+      const opening = matePageDoor({
+        going,
+        evidence: going ? null : doorEvidence(registry, candidate, projectId, personId),
+      });
       switch (opening.kind) {
         case "going":
           break;
+        case "conversation": {
+          then?.(opening.thread);
+          const view = {
+            to: "/$environmentId/$threadId" as const,
+            params: buildThreadRouteParams(opening.thread),
+          };
+          if (router.buildLocation(view).pathname !== router.state.location.pathname)
+            void router.navigate(view);
+          break;
+        }
         case "page": {
           // It waits there for its conversation, and tells `then` once it hands over.
           awaitMateConversation(projectId, then);
@@ -80,6 +173,6 @@ export function useOpenMate(): OpenMate {
       }
       return opening.kind;
     },
-    [listing, placements, router],
+    [listing, personId, placements, registry, router],
   );
 }
