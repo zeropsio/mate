@@ -232,7 +232,7 @@ export function webEnvironmentPorts(registry: AtomRegistry.AtomRegistry): Accoun
         // The connection the person asked for — its route, its Connect — presents a ticket HQ is
         // asked for now, while the descriptor is read: one-use, so one never presented ends unused.
         if (request.asked)
-          primeMateTicket({ orgId: request.organizationId, projectId: request.projectId });
+          void primeMateTicket({ orgId: request.organizationId, projectId: request.projectId });
         const answer = await exchangeAtMate(
           {
             readDescriptor: (httpBaseUrl) =>

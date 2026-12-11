@@ -236,6 +236,7 @@ it.effect(
             unpark: () => {},
             primeTicket: (mate) => {
               primed.push(mate);
+              return Promise.resolve(null);
             },
           },
           probe: async () => ({ reading: { kind: "unreachable" }, sentAt: { wall: 0, mono: 0 } }),
@@ -261,6 +262,83 @@ it.effect(
       expect(fixture.requests.some(({ path }) => path === "/project/v33")).toBe(true);
       expect(door).toBeUndefined();
       expect(primed).toEqual([{ orgId: ORG, projectId: "v33" }]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | !listsProjectRows(listed, projectId) && !previewWaits(projectId) → !listsProjectRows(listed, projectId)
+it.effect(
+  "AD-TICKET-NAMES: A load finds its route's Mate from HQ's ticket answer — the project with the service it names, at the origin it names — and dials it before the platform's project and service reads, which wait for that Mate's socket; breaks: every load reads the project and its services from Zerops before the Mate's socket can open.",
+  () =>
+    Effect.gen(function* () {
+      const registry = AtomRegistry.make();
+      const store = makeAccountStore(registry);
+      const organization = fixtureOrganization(ORG);
+      const fixture = fixtureWire(
+        platform(() => ({ items: [] })),
+        {
+          rest: true,
+          opening: Effect.never,
+        },
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      registry.set(accountReadsAtom, {
+        data: store.data,
+        organization,
+        demandDetail: link.demandDetail,
+        renewHeld: () => {},
+      });
+
+      const route = EnvironmentId.make("env-shop");
+      let door: DoorRequest | undefined;
+      let readsAtDoor: ReadonlyArray<string> = [];
+      const idle = () => () => {};
+      const account = yield* makeAccountRuntime({
+        account: { account: organization.account, epoch: AccountEpoch.make(1) },
+        signals: { hidden: () => false, online: () => true, listen: idle },
+        atomRegistry: registry,
+        store,
+        environments: {
+          clock: { now: () => ({ wall: 0, mono: 0 }), random: () => 0.5, setTimer: idle },
+          door: {
+            exchange: (request) => {
+              door = request;
+              readsAtDoor = fixture.requests.map(({ path }) => path);
+              return new Promise(() => {});
+            },
+            readDescriptor: () => new Promise(() => {}),
+            retryLink: () => {},
+            remove: () => {},
+            park: () => {},
+            unpark: () => {},
+            primeTicket: () =>
+              Promise.resolve({ origin: "https://mate-shop.prg1.zerops.app", serviceId: "s33" }),
+          },
+          probe: async () => ({ reading: { kind: "unreachable" }, sentAt: { wall: 0, mono: 0 } }),
+          readInitAt: async () => null,
+          intents: { read: () => null, write: () => {} },
+          catalog: { listen: idle },
+          route: () => route,
+          hqIndex: { projectOf: (id) => (id === route ? "v33" : null), subscribe: idle },
+        },
+      });
+      account.environments.setActiveOrganization(ORG);
+      yield* TestClock.adjust(1_000);
+      yield* settle;
+      const readsBeforeClose = fixture.requests.map(({ path }) => path);
+      yield* account.close("application-close");
+      yield* Fiber.interrupt(fiber);
+      store.close();
+      registry.dispose();
+
+      expect(door).toMatchObject({
+        key: "v33:s33",
+        projectId: "v33",
+        organizationId: ORG,
+        origin: "https://mate-shop.prg1.zerops.app",
+      });
+      expect(readsAtDoor.filter((path) => path.startsWith("/project/v33"))).toEqual([]);
+      // The socket never connects here: the project waits unread.
+      expect(readsBeforeClose.filter((path) => path.startsWith("/project/v33"))).toEqual([]);
     }),
 );
 

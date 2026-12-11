@@ -756,6 +756,12 @@ export interface HqMateTicket {
   readonly expiresIn: number;
   readonly origin: string;
   readonly grantSeconds: number;
+  /**
+   * The Zerops service the Mate's HQ record names (`mate-hq:spec/sign-in.md`): with the project,
+   * the Mate's target, known before any Zerops read lists it. Absent from an older HQ, or while the
+   * record names none.
+   */
+  readonly serviceId?: string;
   readonly entry?: import("@t3tools/shared/hqStream").HqMateAdmission;
 }
 

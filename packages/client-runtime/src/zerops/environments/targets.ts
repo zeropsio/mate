@@ -18,6 +18,10 @@
  * - A remembered target its project's services were read without, or whose organization's complete
  *   listing lacks its project, is `unknown` until then, whether or not the other listings settled:
  *   that read replaces what its session kept (A16).
+ * - A target HQ's ticket answer names, while no read has said anything of its project's services
+ *   and no kept session names it, is `present` at the origin the answer names: HQ owns which Mate
+ *   serves a project, and its link is live, so no Zerops read precedes the Mate's socket. Once its
+ *   project's services are read, the rows say.
  */
 import type { EnvironmentId } from "@t3tools/contracts";
 
@@ -32,6 +36,12 @@ import type { TargetKey } from "./exchange.ts";
  * A Mate an earlier load reached, as the catalog's registration names it: personal context,
  * never authority for its existence or access — absent means "not reached here".
  */
+/** A Mate HQ's ticket answer names: its target and the origin its live link reported. */
+export interface NamedTarget {
+  readonly targetKey: TargetKey;
+  readonly origin: string;
+}
+
 export interface RememberedTarget {
   readonly targetKey: TargetKey;
   readonly environmentId: EnvironmentId;
@@ -92,6 +102,8 @@ export function listTargets(input: {
     readonly listing: Known<ReadonlyArray<CandidateRow>>;
   }>;
   readonly remembered: ReadonlyArray<RememberedTarget>;
+  /** The Mates HQ's ticket answers named; absent: none. */
+  readonly named?: ReadonlyArray<NamedTarget>;
   /** Each target's presence as last set; null for a target none was set for. */
   readonly lastPresence: (key: TargetKey) => Presence | null;
 }): ListedTargets {
@@ -153,11 +165,27 @@ export function listTargets(input: {
     // listing, or the organization's projects, no longer name it.
     return GONE;
   };
-  const targets = [...new Set([...byKey.keys(), ...recorded.keys()])].map((key) => {
-    const row = byKey.get(key);
-    const presence = row !== undefined ? candidatePresence(row) : unlisted(key, recorded.get(key));
-    return { key, presence, record: recorded.get(key)?.environmentId ?? null };
-  });
+  const named = new Map((input.named ?? []).map((target) => [target.targetKey, target] as const));
+  /** HQ's word for a target no row and no kept session names, while its project's services are unread. */
+  const vouched = (key: TargetKey): Presence | null => {
+    const target = named.get(key);
+    const projectId = targetProject(key);
+    return target !== undefined &&
+      !recorded.has(key) &&
+      (!listed.has(projectId) || unread.has(projectId))
+      ? { kind: "present", origin: target.origin }
+      : null;
+  };
+  const targets = [...new Set([...byKey.keys(), ...recorded.keys(), ...named.keys()])].map(
+    (key) => {
+      const row = byKey.get(key);
+      const presence =
+        row !== undefined
+          ? candidatePresence(row)
+          : (vouched(key) ?? unlisted(key, recorded.get(key)));
+      return { key, presence, record: recorded.get(key)?.environmentId ?? null };
+    },
+  );
   return { targets };
 }
 

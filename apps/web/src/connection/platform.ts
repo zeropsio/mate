@@ -129,8 +129,11 @@ export function reportMateOpened(mate: {
  * before that connection: the ticket and the descriptor take one round trip between them, not two
  * in a row. A ticket no attempt presents ends unused (one use, 60 s).
  */
-export function primeMateTicket(mate: { readonly orgId: string; readonly projectId: string }) {
-  mateTickets.prime(mate);
+export function primeMateTicket(mate: {
+  readonly orgId: string;
+  readonly projectId: string;
+}): ReturnType<typeof mateTickets.prime> {
+  return mateTickets.prime(mate);
 }
 
 /** Names where Mate tickets are asked for (`zerops/mateTickets.ts`), until the returned reset. */

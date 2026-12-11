@@ -10,6 +10,8 @@
  *   one they were read without is gone only once a direct read lacks it too (§9 C19). The route's
  *   project and the Mate on screen are read ahead of the listing (`holdRoutePreview`): their
  *   project and the service HQ names, so their Mate is found while the organization's search runs.
+ *   A load's route finds its Mate first from its ticket's answer (HQ names the Mate's service and
+ *   origin): its project is read ahead only once that Mate connected, failed, or named none.
  *   A listing change that changes no row and settles no absence feeds nothing. No React holds a fact here:
  *   the web and mobile hand over ports and send intents — the route, the active organization, a
  *   Connect.
@@ -30,6 +32,7 @@ import type { ConnectionAdmission } from "../../connection/admission.ts";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
 import type { MateAdapter, MateAdapterPorts, MateTarget } from "../adapters/mate.ts";
+import type { TicketNamedMate } from "../adapters/hqMateTicket.ts";
 import type { ProjectProcesses } from "../../zerops/projectProcesses.ts";
 import {
   holdProjectHistory,
@@ -144,9 +147,13 @@ export interface AccountEnvironmentPorts {
     readonly unpark: (environmentId: EnvironmentId) => void;
     /**
      * Asks HQ now for the Mate's next connection ticket, which its first attempt presents and
-     * whose answer names where it dials. Absent: each attempt asks for its own.
+     * whose answer names which Mate serves the project and where it dials; null where it names
+     * none. Absent: each attempt asks for its own.
      */
-    readonly primeTicket?: (mate: { readonly orgId: string; readonly projectId: string }) => void;
+    readonly primeTicket?: (mate: {
+      readonly orgId: string;
+      readonly projectId: string;
+    }) => Promise<TicketNamedMate | null>;
   };
   /**
    * Reads a Mate origin's descriptor and `/healthz` (`mateContainerReads`); rejects when the signal
@@ -268,6 +275,12 @@ const runningOn = (activity: ProjectProcesses, row: CandidateRow): boolean =>
     (process) => row.service === undefined || process.serviceStackIds.includes(row.service.id),
   );
 
+/**
+ * How long the route's project waits, unread, for the Mate the load's ticket names to connect:
+ * past it, it is read ahead as before.
+ */
+const NAMED_WAIT_MS = 4_000;
+
 const origin = (url: string | undefined | null): string | null =>
   url === undefined || url === null ? null : normalizeOrigin(url);
 
@@ -308,6 +321,26 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
    * that moves off it first asks nothing: an open inside the app asks at its exchange.
    */
   let loadRoute: EnvironmentId | null = null;
+  /**
+   * The load's route's Mate as its ticket's answer names it (HQ owns which Mate serves a
+   * project): `asking` while the answer is out, `named` once it names the Mate's service, `none`
+   * when it named none or was refused. While it is asked, and while the Mate it named has not
+   * connected and has not failed, the route's project is not read ahead (`previewWaits`): its
+   * Mate's socket is the load's first read of the Mate, no Zerops read before it. `waitOver`, past
+   * `NAMED_WAIT_MS`, reads it anyway.
+   */
+  let ticketed:
+    | { readonly state: "asking" | "none"; readonly projectId: string }
+    | {
+        readonly state: "named";
+        readonly projectId: string;
+        readonly orgId: string;
+        readonly key: TargetKey;
+        readonly origin: string;
+      }
+    | null = null;
+  let ticketWaitOver = false;
+  let stopTicketWait: (() => void) | null = null;
   let activeOrganization: string | null = null;
   let onScreen: { readonly projectId: string } | null = null;
   /** The targets the route and the screen hold. */
@@ -381,7 +414,11 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
 
   /** Whose organization lists the target's project: the listing's, else the one shown. */
   const organizationOf = (key: TargetKey): string | null =>
-    listingOf(targetProject(key))?.organizationId ?? activeOrganization;
+    listingOf(targetProject(key))?.organizationId ??
+    (ticketed?.state === "named" && ticketed.key === key ? ticketed.orgId : activeOrganization);
+  /** The Mate the load's ticket named, by its target; null where none is named. */
+  const namedTarget = (key: TargetKey | null) =>
+    ticketed?.state === "named" && ticketed.key === key ? ticketed : null;
 
   /**
    * The Mates this account reached before (C1): each the catalog held as the stage started at a
@@ -391,13 +428,19 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     registered.flatMap((entry): ReadonlyArray<RememberedTarget> => {
       if (entry.origin === null || inherited?.has(entry.environmentId) !== true) return [];
       const row = rows.find((candidate) => origin(candidate.containerOrigin) === entry.origin);
-      if (row === undefined) return [];
+      // Before any row lists it, the Mate the load's ticket named at this address.
+      const named =
+        row === undefined && ticketed?.state === "named" && ticketed.origin === entry.origin
+          ? ticketed
+          : null;
+      const targetKey = row?.key ?? named?.key;
+      if (targetKey === undefined) return [];
       return [
         {
-          targetKey: row.key,
+          targetKey,
           environmentId: entry.environmentId,
           origin: entry.origin,
-          orgId: null,
+          orgId: named?.orgId ?? null,
         },
       ];
     });
@@ -469,6 +512,18 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     );
   };
 
+  /**
+   * The Mate the load's ticket named, for the environment HQ's index names its project for or the
+   * catalog holds at its address.
+   */
+  const ticketedTarget = (environmentId: EnvironmentId): TargetKey | null => {
+    if (ticketed?.state !== "named") return null;
+    const at = registered.find((entry) => entry.environmentId === environmentId)?.origin ?? null;
+    return at === ticketed.origin || ports.hqIndex.projectOf(environmentId) === ticketed.projectId
+      ? ticketed.key
+      : null;
+  };
+
   /** The listed Mate served at the address the catalog registered an environment at. */
   const servedTarget = (environmentId: EnvironmentId): TargetKey | null => {
     const at = registered.find((entry) => entry.environmentId === environmentId)?.origin ?? null;
@@ -478,13 +533,14 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
 
   /**
    * The target an environment names: the one its kept session names, else the one the descriptor
-   * index finds, else the listed Mate at the address the catalog holds it at, else the one HQ's
-   * index names.
+   * index finds, else the listed Mate at the address the catalog holds it at, else the one the
+   * load's ticket named, else the one HQ's index names.
    */
   const targetOf = (environmentId: EnvironmentId): TargetKey | null =>
     remembered().find((entry) => entry.environmentId === environmentId)?.targetKey ??
     resolveEnvironment(machinesNow(), indexOf(), environmentId)?.key ??
     servedTarget(environmentId) ??
+    ticketedTarget(environmentId) ??
     hintedTarget(environmentId);
 
   /** The project an environment's Mate serves, before its target is listed: HQ's word at least. */
@@ -532,8 +588,13 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
       // key names.
       const rememberedHere =
         adapter?.machines(request.key)?.environment.presence.kind === "remembered";
-      // The listing no longer names this target: its presence is read again.
-      if ((!rememberedHere && rowOf(request.key) === undefined) || organizationId === null) {
+      // The listing no longer names this target, nor the load's ticket: its presence is read again.
+      if (
+        (!rememberedHere &&
+          rowOf(request.key) === undefined &&
+          namedTarget(request.key) === null) ||
+        organizationId === null
+      ) {
         return Promise.resolve({
           ok: false,
           failure: { class: "refusal", reason: { kind: "project-mismatch" } },
@@ -569,9 +630,12 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     if (adapter === null || closed) return;
     const current = adapter;
     const kept = remembered();
+    const named =
+      ticketed?.state === "named" ? [{ targetKey: ticketed.key, origin: ticketed.origin }] : [];
     const listed = listTargets({
       listings,
       remembered: kept,
+      named,
       lastPresence: (key) => current.machines(key)?.environment.presence ?? null,
     });
     const containers = new Map(
@@ -584,12 +648,17 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
         const orgId =
           listingOf(targetProject(target.key))?.organizationId ??
           kept.find((entry) => entry.targetKey === target.key)?.orgId ??
+          namedTarget(target.key)?.orgId ??
           null;
         return {
           key: target.key,
           orgId,
           presence,
-          origin: container?.origin ?? (presence?.kind === "remembered" ? presence.origin : null),
+          origin:
+            container?.origin ??
+            (presence?.kind === "remembered" || presence?.kind === "present"
+              ? presence.origin
+              : null),
           platform: container?.platform ?? null,
           record: target.record,
         };
@@ -652,7 +721,10 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
    * what the preview holds changed.
    */
   const updatePreview = (projectId: string | null): boolean => {
-    const wanted = projectId !== null && !listsProjectRows(listed, projectId) ? projectId : null;
+    const wanted =
+      projectId !== null && !listsProjectRows(listed, projectId) && !previewWaits(projectId)
+        ? projectId
+        : null;
     if ((preview?.projectId ?? null) === wanted) return false;
     const before = preview?.rows ?? null;
     preview?.stop();
@@ -688,7 +760,44 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
       projectId === null ? null : (listingOf(projectId)?.organizationId ?? activeOrganization);
     if (projectId === null || organizationId === null) return;
     loadRoute = null;
-    ports.door.primeTicket?.({ orgId: organizationId, projectId });
+    const asked = ports.door.primeTicket?.({ orgId: organizationId, projectId });
+    if (asked === undefined) return;
+    ticketed = { state: "asking", projectId };
+    void asked.then((named) => {
+      if (closed || ticketed?.state !== "asking" || ticketed.projectId !== projectId) return;
+      ticketed =
+        named?.serviceId != null && origin(named.origin) !== null
+          ? {
+              state: "named",
+              projectId,
+              orgId: organizationId,
+              key: `${projectId}:${named.serviceId}`,
+              origin: origin(named.origin)!,
+            }
+          : { state: "none", projectId };
+      updateTargets();
+      updateRoute();
+      updateActions();
+    });
+  };
+
+  /**
+   * Whether the route's project waits before it is read ahead: while the load's ticket is asked,
+   * and while the Mate it named has neither connected nor failed, at most `NAMED_WAIT_MS` from the
+   * stage's start; before it is asked too, while the route's organization is not known.
+   */
+  const previewWaits = (projectId: string): boolean => {
+    if (ticketWaitOver || ports.door.primeTicket === undefined) return false;
+    // The load's ticket is not asked yet: its organization is not known yet.
+    if (loadRoute !== null && route === loadRoute) return true;
+    if (ticketed === null || ticketed.projectId !== projectId) return false;
+    if (ticketed.state !== "named") return ticketed.state === "asking";
+    const machine = adapter?.machines(ticketed.key)?.environment;
+    // A target just fed has no machine until the adapter's next batch: it is still to dial.
+    return (
+      machine === undefined ||
+      (machine.link.phase !== "connected" && machine.failuresSinceConnect === 0)
+    );
   };
 
   /** Hold detail only for the route, the project on screen, or an explicit action. */
@@ -702,10 +811,18 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     const actionProjects = [...actions].map(({ environmentId }) =>
       projectOfEnvironment(environmentId),
     );
+    // The route's project waits for the Mate its load's ticket named, as its read ahead does, also
+    // while the screen shows it; an explicit action reads it.
+    const waits =
+      routedProject !== null &&
+      previewWaits(routedProject) &&
+      !actionProjects.includes(routedProject);
     const wanted = new Set(
       [shownProject, routedProject, ...actionProjects].filter(
         (id): id is string =>
-          id !== null && projectRefOf(id)?.organization.organizationId === activeOrganization,
+          id !== null &&
+          !(waits && id === routedProject) &&
+          projectRefOf(id)?.organization.organizationId === activeOrganization,
       ),
     );
     const detailMoved =
@@ -899,6 +1016,12 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     adapter = built;
     route = ports.route?.() ?? route;
     loadRoute = route;
+    if (loadRoute !== null && ports.door.primeTicket !== undefined) {
+      stopTicketWait = ports.clock.setTimer(NAMED_WAIT_MS, () => {
+        ticketWaitOver = true;
+        if (!closed) updateRoute();
+      });
+    }
     if (route !== null && route !== lastRoute) {
       lastRoute = route;
       notify();
@@ -1052,6 +1175,7 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
         closed = true;
         listeners.clear();
         for (const stop of stops) stop();
+        stopTicketWait?.();
         for (const followed of activity.values()) followed.stop();
         activity.clear();
         for (const followed of hqPresence.values()) followed.stop();
