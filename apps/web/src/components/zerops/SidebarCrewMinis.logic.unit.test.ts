@@ -14,7 +14,7 @@ const crewmate = (handle: string, lead: boolean, threadKind: "input" | "working"
   loginKey: null,
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const all = [...seats].sort((left, right) => Number(right.lead) - Number(left.lead)); → const all = [...seats].sort((left, right) => Number(right.state === "needs") - Number(left.state === "needs"));
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const lineUp = [...seats].sort((left, right) => Number(right.lead) - Number(left.lead)); → const lineUp = [...seats].sort((left, right) => Number(right.state === "needs") - Number(left.state === "needs"));
 it("MN125: A crew's faces in the menu stand in one order, the lead first and then the crew's, whoever works or needs the viewer; breaks: the faces reshuffle on every change of state and the person loses track of who is who", () => {
   const facts = (kinds: ReadonlyArray<"input" | "working" | null>) =>
     crewRowFacts({
@@ -75,7 +75,7 @@ it('MN493: A Mate\'s crew in the menu is one cluster of its crewmates, three fac
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | seats: (overview.others ?? []).map( → seats: [].map(
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | seats: others.map( → seats: others.slice(0, 0).map(
 it('MN-CREWS: A Mate\'s crews in the menu are the app bar\'s one mark: the crew its Mate sends first, then the crewmates of its other crews, three faces and "+N" for the rest, and its words name every crewmate of every crew; breaks: the menu row of a Mate with several crews draws one crew with no "+N" and its name lists only that crew', () => {
   const facts = crewRowFacts({
     crew: Schema.decodeUnknownSync(CrewDigest)({

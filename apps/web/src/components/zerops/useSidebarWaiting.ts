@@ -8,7 +8,10 @@ import {
 import { rowFace, rowName } from "~/zerops/mateRowFallback";
 import { hasMate, recordedMateFace } from "@t3tools/client-runtime/zerops";
 import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
-import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import {
+  crewDigestSeat,
+  crewRunStanding,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { changeHoldRepo } from "@t3tools/client-runtime/zerops/work/workStep";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
@@ -166,7 +169,11 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
       }
       if (item.kind === "crew") {
         const crew = crewViews.get(item.projectId);
-        const seat = crew?.standing?.seats.find(({ id }) => id === item.handle);
+        // In the row's own crew: handles repeat across a Mate's crews.
+        const seat =
+          crew?.standing == null
+            ? undefined
+            : crewDigestSeat(crew.standing, item.handle, item.sourceKey);
         const need: WaitingCrewNeed =
           item.need === "attention"
             ? {

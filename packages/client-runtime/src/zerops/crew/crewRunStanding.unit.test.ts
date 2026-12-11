@@ -3,6 +3,7 @@ import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { expect, it } from "vite-plus/test";
 
 import {
+  crewDigestSeat,
   crewPieceStory,
   crewPiecesCounted,
   crewRunStanding,
@@ -394,4 +395,37 @@ it("CA-ORDINAL: A piece's sheet numbers it among its run's pieces, as the run's 
     { at: 2, of: 2 },
     null,
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const ofOtherCrew = (id: string) => id.includes("/"); → const ofOtherCrew = (id: string) => id.includes("#");
+it("CA-OTHERCREW: The menu and Needs you name another crew's piece and row by that crew's crewmate, whose ids the Mate prefixes with its crew, though its task id and its kind repeat this crew's; breaks: Needs you says Accept the first crew's lead's work, and the menu says that lead needs you, for another crew's builder's piece", () => {
+  const seat = (mate: typeof lead) => ({
+    handle: mate.handle,
+    displayName: mate.displayName,
+    tint: mate.tint,
+    lead: mate.handle === lead.handle,
+    threadId: null,
+    threadKind: null,
+    loginKey: null,
+  });
+  const digest = {
+    crewmates: [seat(lead), seat(builder)],
+    attention: [
+      { id: "crew-b/ready-to-land:task-1", kind: "ready-to-land", handle: "kai", crew: "crew-b" },
+    ],
+    readyTasks: [
+      { id: "crew-b/task-1", owner: "kai" },
+      { id: "task-1", owner: builder.handle },
+    ],
+    personLands: true,
+    others: [{ handle: "kai", displayName: "Kai", tint: "sky", lead: false }],
+  } satisfies CrewDigest;
+  const menu = crewRunStanding({ overview: digest, current: true, mine: true }, null);
+  expect({
+    need: menu?.need?.crewmate,
+    ready: menu?.ready.map((task) => task.seat.name),
+    leadMark: menu?.seats[0]?.mark,
+    row:
+      menu === undefined ? null : crewDigestSeat(menu, "kai", "crew-b/ready-to-land:task-1")?.name,
+  }).toEqual({ need: "Kai", ready: ["Kai", builder.displayName], leadMark: null, row: "Kai" });
 });
