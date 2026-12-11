@@ -1,311 +1,1557 @@
-{
-  "app_not_found": [""],
-  "build_not_found": [""],
-  "busy": [""],
-  "change_not_found": [""],
-  "channel_replaced": [""],
-  "client_cancelled": [""],
-  "commit_not_found": [""],
-  "conflict": [
-    "",
-    "Only Zerops service creation has an infrastructure review.",
-    "Production declarations could not be read.",
-    "acceptance_open",
-    "actions_not_granted",
-    "another_persons_chief",
-    "app_not_installed",
-    "ask_not_needed",
-    "automatic_merge_not_waiting",
-    "automatic_steps_off",
-    "base_dropped",
-    "base_first",
-    "base_moved",
-    "base_not_accepted",
-    "base_not_held",
-    "birth_bound",
-    "birth_changed",
-    "birth_ended",
-    "birth_exists",
-    "birth_id_taken",
-    "branch_in_other_repo",
-    "build_ended",
-    "build_not_passed",
-    "build_open",
-    "build_taken",
-    "candidate_moved",
-    "cannot_receive",
-    "change_has_mate",
-    "change_merging",
-    "change_on_branch",
-    "change_on_task",
-    "check_has_no_log",
-    "chief_already_registered",
-    "ciphertext_invalid",
-    "conflict_not_current",
-    "creation_not_granted",
-    "creation_refused",
-    "data_key_invalid",
-    "data_key_replaced",
-    "data_key_unavailable",
-    "decided",
-    "draft_not_ready",
-    "github_branch_not_in_step",
-    "github_check_failed",
-    "github_checks_required",
-    "github_disconnected",
-    "github_main_diverged",
-    "github_review_required",
-    "held_by_combination",
-    "held_work_dropped",
-    "history_loss_confirmation_required",
-    "holds_other_work",
-    "identity_invalid",
-    "mate_cannot_preview",
-    "mate_cannot_read_source",
-    "mate_gone",
-    "mate_has_change",
-    "mate_has_no_owner",
-    "mate_needs_update",
-    "mate_unavailable",
-    "may_release",
-    "name_taken",
-    "no_live_link",
-    "no_releaser",
-    "no_repositories",
-    "not_app_mate",
-    "not_asked",
-    "not_author_or_admin",
-    "not_first_change",
-    "not_offers_chief",
-    "not_same_owner",
-    "not_stacked",
-    "not_taken_here",
-    "not_vault_operator",
-    "nothing_merged",
-    "nothing_to_deliver",
-    "notice_kept",
-    "operation_id_taken",
-    "operation_not_continuable",
-    "operation_not_endable",
-    "operation_not_waiting",
-    "other_project",
-    "outcome_is_hqs",
-    "outcome_recorded",
-    "outcome_without_approval",
-    "own_take_over",
-    "owner_required",
-    "owner_role_required",
-    "production_attached",
-    "production_effect_approval_required",
-    "production_exists",
-    "project_write_in_flight",
-    "protected_ref",
-    "recipe_repo",
-    "recipe_validation_invalid",
-    "recipe_validation_unavailable",
-    "recipient_cannot_merge",
-    "release_not_offered",
-    "repo_being_deleted",
-    "repo_mirrored",
-    "request_reused",
-    "review_stale",
-    "revision_moved",
-    "revision_not_ready",
-    "root_unavailable",
-    "rule_not_stopped",
-    "selection_needs",
-    "self",
-    "stage_apply_in_flight",
-    "take_moved",
-    "task_differs",
-    "task_not_awaiting",
-    "task_not_handable",
-    "task_not_retryable",
-    "task_on_this_mate",
-    "too_large",
-    "too_many_hops",
-    "too_many_messages",
-    "too_many_open",
-    "unknown_verb",
-    "words_without_outcome",
-    "wrapped_key_invalid"
-  ],
-  "credential_revoked": [""],
-  "deadline": [""],
-  "environment_not_found": [""],
-  "fact_identity_conflict": [""],
-  "fact_identity_key": [""],
-  "forbidden": [
-    "",
-    "automated",
-    "automatic_steps_off",
-    "base_dropped",
-    "base_first",
-    "base_not_accepted",
-    "build_not_passed",
-    "change_merging",
-    "github_branch_not_in_step",
-    "github_check_failed",
-    "github_checks_required",
-    "github_disconnected",
-    "github_review_required",
-    "held_work_dropped",
-    "holds_other_work",
-    "may_release",
-    "need_other_app",
-    "no_chief",
-    "not_author_or_admin",
-    "not_author_or_merger",
-    "not_birth_maker",
-    "not_chief",
-    "not_chief_project",
-    "not_chiefs_person",
-    "not_mate_opener",
-    "not_operation_maker",
-    "not_plain",
-    "not_stacked",
-    "not_vault_operator",
-    "not_your_mate",
-    "operator_not_listed",
-    "org_not_found",
-    "origin",
-    "owner_role_required",
-    "revision_moved",
-    "too_large",
-    "unknown_verb",
-    "unregistered_chief_proposal"
-  ],
-  "git_credential_refused": [
-    "app_not_installed",
-    "bad_access",
-    "no_access",
-    "not_mounted",
-    "read_only_remote"
-  ],
-  "git_probe_refused": [
-    "archived",
-    "classic_scope",
-    "could_not_verify",
-    "not_visible",
-    "pull_requests_only",
-    "push_not_granted",
-    "rate_limited",
-    "sso",
-    "token_invalid",
-    "unreachable"
-  ],
-  "github_unavailable": [""],
-  "history_loss_confirmation_required": [""],
-  "internal": [""],
-  "invalid": [
-    "",
-    "access",
-    "address",
-    "attachment",
-    "bad_name",
-    "birth_not_found",
-    "check",
-    "conversation_id",
-    "core_package",
-    "done",
-    "effect_not_hqs",
-    "for_mate",
-    "from",
-    "intent_length",
-    "invalid_pattern",
-    "invalid_ref",
-    "item",
-    "match",
-    "mate",
-    "need",
-    "not_raster",
-    "number",
-    "outcome_is_hqs",
-    "outside",
-    "people",
-    "persona",
-    "plan_cycle",
-    "plan_key",
-    "replaces",
-    "request_id",
-    "revision",
-    "selection",
-    "seq",
-    "state",
-    "tasks",
-    "text",
-    "title",
-    "to",
-    "total",
-    "words"
-  ],
-  "invalid_contribution": [""],
-  "key_not_sensitive": [""],
-  "key_refused": [""],
-  "key_too_wide": [""],
-  "mate_not_connected": ["no-ack", "no-link"],
-  "mate_not_found": [""],
-  "mate_retired": [""],
-  "no_key": [""],
-  "no_repositories": [""],
-  "not_a_file": [""],
-  "not_a_mate": [""],
-  "not_found": [
-    "",
-    "check_not_found",
-    "comment_not_found",
-    "link_not_found",
-    "need_not_found",
-    "task_not_found"
-  ],
-  "not_in_list": [""],
-  "not_plain": [""],
-  "observation_output_too_large": [""],
-  "observation_refused": ["forbidden", "no_target_access"],
-  "observation_unavailable": [""],
-  "observe_authorization_required": [""],
-  "observe_credential_refused": ["busy", "delivery_unavailable", "forbidden"],
-  "operation_not_found": [""],
-  "operator_required": ["", "operator_sign_in_ended"],
-  "origin_binding": [""],
-  "origin_binding_conflict": [""],
-  "origin_identity_conflict": [""],
-  "path_not_found": [""],
-  "pending": ["recipe_pending"],
-  "project_gone": [""],
-  "project_key_required": [""],
-  "project_not_found": [""],
-  "project_write_in_flight": [""],
-  "remote_refused": ["", "not_active_member", "signature_mismatch", "signature_missing"],
-  "repo_not_found": [""],
-  "repo_unavailable": [""],
-  "review_stale": [""],
-  "revision_moved": [""],
-  "session_required": [""],
-  "token_not_found": [""],
-  "token_required": [""],
-  "too_large": [""],
-  "too_many_requests": ["", "messages_per_hour"],
-  "too_many_scopes": [""],
-  "unauthorized": ["", "signature_mismatch", "signature_missing"],
-  "unavailable": [""],
-  "unregistered_origin": [""],
-  "unresolved_owner_scope": [""],
-  "unsupported": [""],
-  "unsupported_exact_boundary": [""],
-  "unsupported_protocol": [""],
-  "usage_exact_window_too_large": [""],
-  "usage_frame_invalid": [""],
-  "usage_frame_too_big": [""],
-  "usage_report_corrupt_or_overflow": [""],
-  "usage_report_too_large": [""],
-  "usage_state_missing": [""],
-  "usage_summary_missing": [""],
-  "usage_too_many_reports": [""],
-  "zerops_person_required": [""],
-  "zerops_read_only": [""],
-  "zerops_refused": ["", "unavailable", "unexpected_answer"],
-  "zerops_unanswered": [""],
-  "zerops_unavailable": ["", "no_credential"],
-  "zerops_unexpected_answer": [""]
-}
+[
+  {
+    "code": "app_not_found",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "build_not_found",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "busy",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "change_not_found",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "channel_replaced",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "client_cancelled",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "commit_not_found",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "Only Zerops service creation has an infrastructure review.",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "Production declarations could not be read.",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "acceptance_open",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "actions_not_granted",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "another_persons_chief",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "app_not_installed",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "ask_not_needed",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "automatic_merge_not_waiting",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "automatic_steps_off",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "base_dropped",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "base_first",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "base_moved",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "base_not_accepted",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "base_not_held",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "birth_bound",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "birth_changed",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "birth_ended",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "birth_exists",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "birth_id_taken",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "branch_in_other_repo",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "build_ended",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "build_not_passed",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "build_open",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "build_taken",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "candidate_moved",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "cannot_receive",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "change_has_mate",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "change_merging",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "change_on_branch",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "change_on_task",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "check_has_no_log",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "chief_already_registered",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "ciphertext_invalid",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "conflict_not_current",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "creation_not_granted",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "creation_refused",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "data_key_invalid",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "data_key_replaced",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "data_key_unavailable",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "decided",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "draft_not_ready",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "github_branch_not_in_step",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "github_check_failed",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "github_checks_required",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "github_disconnected",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "github_main_diverged",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "github_review_required",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "held_by_combination",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "held_work_dropped",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "history_loss_confirmation_required",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "holds_other_work",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "identity_invalid",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "mate_cannot_preview",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "mate_cannot_read_source",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "mate_gone",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "mate_has_change",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "mate_has_no_owner",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "mate_needs_update",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "mate_unavailable",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "may_release",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "name_taken",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "no_live_link",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "no_releaser",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "no_repositories",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "not_app_mate",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "not_asked",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "not_author_or_admin",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "not_first_change",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "not_offers_chief",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "not_same_owner",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "not_stacked",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "not_taken_here",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "not_vault_operator",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "nothing_merged",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "nothing_to_deliver",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "notice_kept",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "operation_id_taken",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "operation_not_continuable",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "operation_not_endable",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "operation_not_waiting",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "other_project",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "outcome_is_hqs",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "outcome_recorded",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "outcome_without_approval",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "own_take_over",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "owner_required",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "owner_role_required",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "production_attached",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "production_effect_approval_required",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "production_exists",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "project_write_in_flight",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "protected_ref",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "recipe_repo",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "recipe_validation_invalid",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "recipe_validation_unavailable",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "recipient_cannot_merge",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "release_not_offered",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "repo_being_deleted",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "repo_mirrored",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "request_reused",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "review_stale",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "revision_moved",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "revision_not_ready",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "root_unavailable",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "rule_not_stopped",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "selection_needs",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "self",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "stage_apply_in_flight",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "take_moved",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "task_differs",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "task_not_awaiting",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "task_not_handable",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "task_not_retryable",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "task_on_this_mate",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "too_large",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "too_many_hops",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "too_many_messages",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "too_many_open",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "unknown_verb",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "words_without_outcome",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "conflict",
+    "reason": "wrapped_key_invalid",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "credential_revoked",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "deadline",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "environment_not_found",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "fact_identity_conflict",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "fact_identity_key",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "automated",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "automatic_steps_off",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "base_dropped",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "base_first",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "base_not_accepted",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "build_not_passed",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "change_merging",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "github_branch_not_in_step",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "github_check_failed",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "github_checks_required",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "github_disconnected",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "github_review_required",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "held_work_dropped",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "holds_other_work",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "may_release",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "need_other_app",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "no_chief",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "not_author_or_admin",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "not_author_or_merger",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "not_birth_maker",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "not_chief",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "not_chief_project",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "not_chiefs_person",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "not_mate_opener",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "not_operation_maker",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "not_plain",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "not_stacked",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "not_vault_operator",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "not_your_mate",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "operator_not_listed",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "org_not_found",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "origin",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "owner_role_required",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "revision_moved",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "too_large",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "unknown_verb",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "forbidden",
+    "reason": "unregistered_chief_proposal",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "git_credential_refused",
+    "reason": "app_not_installed",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "git_credential_refused",
+    "reason": "bad_access",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "git_credential_refused",
+    "reason": "no_access",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "git_credential_refused",
+    "reason": "not_mounted",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "git_credential_refused",
+    "reason": "read_only_remote",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "git_probe_refused",
+    "reason": "archived",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "git_probe_refused",
+    "reason": "classic_scope",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "git_probe_refused",
+    "reason": "could_not_verify",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "git_probe_refused",
+    "reason": "not_visible",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "git_probe_refused",
+    "reason": "pull_requests_only",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "git_probe_refused",
+    "reason": "push_not_granted",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "git_probe_refused",
+    "reason": "rate_limited",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "git_probe_refused",
+    "reason": "sso",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "git_probe_refused",
+    "reason": "token_invalid",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "git_probe_refused",
+    "reason": "unreachable",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "github_unavailable",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "history_loss_confirmation_required",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "internal",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "access",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "address",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "attachment",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "bad_name",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "birth_not_found",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "check",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "conversation_id",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "core_package",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "done",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "effect_not_hqs",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "for_mate",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "from",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "intent_length",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "invalid_pattern",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "invalid_ref",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "item",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "match",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "mate",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "need",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "not_raster",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "number",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "outcome_is_hqs",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "outside",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "people",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "persona",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "plan_cycle",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "plan_key",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "replaces",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "request_id",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "revision",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "selection",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "seq",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "state",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "tasks",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "text",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "title",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "to",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "total",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid",
+    "reason": "words",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "invalid_contribution",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "key_not_sensitive",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "key_refused",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "key_too_wide",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "mate_not_connected",
+    "reason": "no-ack",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "mate_not_connected",
+    "reason": "no-link",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "mate_not_found",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "mate_retired",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "no_key",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "no_repositories",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "not_a_file",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "not_a_mate",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "not_found",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "not_found",
+    "reason": "check_not_found",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "not_found",
+    "reason": "comment_not_found",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "not_found",
+    "reason": "link_not_found",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "not_found",
+    "reason": "need_not_found",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "not_found",
+    "reason": "task_not_found",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "not_in_list",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "not_plain",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "observation_output_too_large",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "observation_refused",
+    "reason": "forbidden",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "observation_refused",
+    "reason": "no_target_access",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "observation_unavailable",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "observe_authorization_required",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "observe_credential_refused",
+    "reason": "busy",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "observe_credential_refused",
+    "reason": "delivery_unavailable",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "observe_credential_refused",
+    "reason": "forbidden",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "operation_not_found",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "operator_required",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "operator_required",
+    "reason": "operator_sign_in_ended",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "origin_binding",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "origin_binding_conflict",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "origin_identity_conflict",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "path_not_found",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "pending",
+    "reason": "recipe_pending",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "project_gone",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "project_key_required",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "project_not_found",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "project_write_in_flight",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "remote_refused",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "remote_refused",
+    "reason": "not_active_member",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "remote_refused",
+    "reason": "signature_mismatch",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "remote_refused",
+    "reason": "signature_missing",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "repo_not_found",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "repo_unavailable",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "review_stale",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "revision_moved",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "session_required",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "token_not_found",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "token_required",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "too_large",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "too_many_requests",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "too_many_requests",
+    "reason": "messages_per_hour",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "too_many_scopes",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "unauthorized",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "unauthorized",
+    "reason": "signature_mismatch",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "unauthorized",
+    "reason": "signature_missing",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "unavailable",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "unregistered_origin",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "unresolved_owner_scope",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "unsupported",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "unsupported_exact_boundary",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "unsupported_protocol",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "usage_exact_window_too_large",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "usage_frame_invalid",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "usage_frame_too_big",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "usage_report_corrupt_or_overflow",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "usage_report_too_large",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "usage_state_missing",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "usage_summary_missing",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "usage_too_many_reports",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "zerops_person_required",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "zerops_read_only",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "zerops_refused",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "zerops_refused",
+    "reason": "unavailable",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "zerops_refused",
+    "reason": "unexpected_answer",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "zerops_unanswered",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "zerops_unavailable",
+    "reason": "",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "zerops_unavailable",
+    "reason": "no_credential",
+    "expires": "refusal-words"
+  },
+  {
+    "code": "zerops_unexpected_answer",
+    "reason": "",
+    "expires": "refusal-words"
+  }
+]

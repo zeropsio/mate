@@ -181,6 +181,7 @@ import {
   HQ_DEFECT,
   hqDisagreesOn,
   hqRefusalWords,
+  knownRefusalWords,
   MERGE_TOO_LARGE,
   mergeTooLargeWords,
   ZEROPS_NO_CREDENTIAL,
@@ -1509,8 +1510,16 @@ async function errorOf(response: Response, { gitSetup, merge }: CallAsk): Promis
                 : "HQ is not answering right now."),
     });
   }
-  // A release 409's code beside HQ's sentence is what the web words; the sentence stays for a later code.
+  // A release 409's code beside HQ's sentence is what the web words. A code this build has no words
+  // for (a newer HQ's) is said in HQ's sentence, never as the bare code.
   const reason = refusal?.reasonCode ?? refusal?.reason;
+  const hqSentence =
+    refusal?.reasonCode !== undefined &&
+    refusal.reason !== undefined &&
+    refusal.reason.trim().length > 0 &&
+    knownRefusalWords({ code, reason: refusal.reasonCode }) === undefined
+      ? refusal.reason.trim()
+      : undefined;
   // GitHub refused what HQ asked it for the person (resuming an installation its account
   // suspended): its own words say why.
   const githubSaid =
@@ -1534,6 +1543,7 @@ async function errorOf(response: Response, { gitSetup, merge }: CallAsk): Promis
       probeMessage ??
       githubSaid ??
       tooLarge ??
+      hqSentence ??
       hqRefusalWords({
         code,
         reason,

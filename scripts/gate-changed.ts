@@ -1097,6 +1097,13 @@ const gateStageTable = {
   "data-paths": (c: StageContext): GateStage[] => [
     nodeCheck("data paths", "scripts/check-data-paths.ts", c.ci ? [] : ["--base", c.comparison!]),
   ],
+  "refusal-words": (c: StageContext): GateStage[] => [
+    nodeCheck(
+      "refusal words",
+      "scripts/check-refusal-words.ts",
+      c.ci ? [] : ["--base", c.comparison!],
+    ),
+  ],
   "owner-map": (c: StageContext): GateStage[] => [
     nodeCheck("owner map", "scripts/check-owner-map.ts", c.ci ? [] : ["--base", c.comparison!]),
   ],

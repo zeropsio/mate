@@ -82,6 +82,10 @@ export const MIGRATIONS = {
     by: "2027-02-28",
     end: "Drawn dots, legends and bullets are kit parts the rule knows from marks.",
   },
+  "refusal-words": {
+    by: "2027-02-28",
+    end: "Every code and reason the pinned HQ refuses with has words in hq/refusals.ts, and refusalWords.unworded.json goes.",
+  },
   "stored-state-owner": {
     by: "2027-03-31",
     end: "Each stored key is written and read by its one owner module, and the storage adapters go.",

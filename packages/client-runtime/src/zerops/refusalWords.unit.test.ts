@@ -28,7 +28,9 @@ it("ZV-REFUSALS-WORDED: Every code and reason the pinned HQ refuses with (mate-h
     ];
     if (none.length > 0) unsaid[code] = none;
   }
-  expect(unsaid).toEqual(unworded);
+  const listed: Record<string, Array<string>> = {};
+  for (const row of unworded) (listed[row.code] ??= []).push(row.reason);
+  expect(unsaid).toEqual(listed);
 });
 
 /**
@@ -65,7 +67,7 @@ function tableKeys(source: string, name: string): ReadonlyArray<string> {
   const table = source.slice(start);
   const body = table.slice(0, table.search(/^(?:\}|\]\))/mu));
   return [
-    ...body.matchAll(/^ {2}"?([a-z][a-z0-9_]*)"?:/gmu),
+    ...body.matchAll(/^ {2}"?([a-z][a-z0-9_-]*)"?:/gmu),
     ...body.matchAll(/^ {2}\[\n? *"([a-z][a-z0-9_]*)",/gmu),
   ].map((match) => match[1] ?? "");
 }

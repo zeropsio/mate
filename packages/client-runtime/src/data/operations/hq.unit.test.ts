@@ -2,6 +2,7 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { HqError, makeHqApi } from "../../zerops/hq/client.ts";
+import { knownRefusalWords } from "../../zerops/hq/refusals.ts";
 import { liveZerops, ORG } from "../__fixtures__/account.ts";
 import { gitEnvironment } from "../__fixtures__/hqWire.ts";
 import { seedHqNavigation, type SeededHq } from "../__fixtures__/hqNavigation.ts";
@@ -1004,22 +1005,43 @@ it.effect(
 );
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | const reason = refusal?.reasonCode ?? refusal?.reason; → const reason = refusal?.reason;
-it("ZV-REASON-CODE: A refusal HQ says as a sentence with its code beside it (a release 409's reasonCode) reaches the web as that code, and one with no code beside keeps its reason; breaks: a release whose plan changed reads HQ's sentence where the web has words for its code", async () => {
-  const refusedWith = async (body: object) => {
-    const api = hqDoor(async () => Response.json(body, { status: 409 }));
-    return api.startEnvironment(shop.id, { id: "stage-1", tier: "stage" }).then(
-      () => undefined,
-      (error: unknown) => (error instanceof HqError ? error.reason : error),
-    );
-  };
-  expect(
-    await refusedWith({
-      code: "conflict",
-      reason: "The release plan changed since it was reviewed; review the release again.",
-      reasonCode: "release_plan_changed",
-    }),
-  ).toBe("release_plan_changed");
-  expect(await refusedWith({ code: "conflict", reason: "recipe_tier_absent" })).toBe(
+it("ZV-REASON-CODE: A refusal HQ says as a sentence with its code beside it (a release 409's reasonCode) reaches the web as that code in the web's words, and one with no code beside keeps its reason; breaks: a release whose plan changed reads HQ's sentence where the web has words for its code", async () => {
+  const refused = (body: object) =>
+    hqDoor(async () => Response.json(body, { status: 409 }))
+      .startEnvironment(shop.id, { id: "stage-1", tier: "stage" })
+      .then(
+        () => undefined,
+        (error: unknown) => (error instanceof HqError ? [error.reason, error.message] : error),
+      );
+  const changed = await refused({
+    code: "conflict",
+    reason: "The release plan changed since it was reviewed; review the release again.",
+    reasonCode: "release_plan_changed",
+  });
+  expect(changed).toEqual([
+    "release_plan_changed",
+    knownRefusalWords({ code: "conflict", reason: "release_plan_changed" }),
+  ]);
+  expect(await refused({ code: "conflict", reason: "recipe_tier_absent" })).toEqual([
     "recipe_tier_absent",
+    "This project's recipe no longer declares that tier. Read the recipe again.",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts |       hqSentence ?? →       undefined ??
+it("ZV-REASON-CODE-NEW: A code beside HQ's sentence that this build has no words for (a newer HQ's) is said in HQ's sentence, never as the bare code; breaks: a Mate's web not yet updated reads HQ refused this (release_x)", async () => {
+  const error = await hqDoor(async () =>
+    Response.json(
+      { code: "conflict", reason: "Something new stops this release.", reasonCode: "release_x" },
+      { status: 409 },
+    ),
+  )
+    .startEnvironment(shop.id, { id: "stage-1", tier: "stage" })
+    .then(
+      () => undefined,
+      (cause: unknown) => cause,
+    );
+  expect(error instanceof HqError ? error.message : error).toBe(
+    "Something new stops this release.",
   );
 });

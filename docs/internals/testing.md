@@ -85,7 +85,8 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   byte at the z3 commit it pins and decodes them in its own T1.
 - `refusals.json` is mate-hq's closed set of refusals, read from its code. The zerops unit's case
   holds every pinned code and reason to words in `hq/refusals.ts` (`knownRefusalWords`), save the
-  pairs `refusalWords.unworded.json` beside it lists. That list only shrinks: a pair given words, or
+  pairs `refusalWords.unworded.json` beside it lists. That list is the `refusal-words` migration's
+  ledger and only shrinks (`scripts/check-refusal-words.ts` against the base): a pair given words, or
   one HQ no longer sends, leaves it in the same change, and a pin that brings a new reason gives it
   words in the same change.
 - Address units share `packages/client-runtime/src/zerops/__fixtures__/addressFacts.ts`. It keeps

@@ -22,6 +22,7 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
     "packages/client-runtime/src/**/*.{ts,tsx}",
   ],
   "packages/client-runtime/src/zerops/refusalWords.unit.test.ts": [
+    "packages/client-runtime/src/data/__fixtures__/recordings/mate-hq/refusals.json",
     "packages/client-runtime/src/zerops/hq/refusals.ts",
   ],
   "scripts/hq-ref.ts": [".mate-hq-ref"],
