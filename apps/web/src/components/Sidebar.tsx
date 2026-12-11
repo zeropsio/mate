@@ -68,6 +68,7 @@ import { stoppedCreationsOf } from "./zerops/SidebarZeropsTree.logic";
 import { menuDrawsLoadingRows } from "./zerops/SidebarProjects.logic";
 import { SidebarWaitingCount } from "./zerops/SidebarWaiting";
 import { useViewerWaits, useWaitingNext } from "./zerops/useSidebarWaiting";
+import { needsYouList, waitingCountWords } from "../zerops/waiting.logic";
 import { shownInScope, useMateScope, useMineMates } from "../zerops/mateScope";
 import {
   hqPlacementKnownAtom,
@@ -438,6 +439,15 @@ export default function Sidebar() {
     notice: zeropsNotice,
   });
   const zeropsListHeld = useZeropsListHeld({ zeropsListLoading });
+  // The words of the rail's count: the rail covered by the open menu keeps its last drawing
+  // (`SidebarStage`) until they change, so its count never names what no longer waits.
+  const zeropsRailWaits = useMemo(
+    () =>
+      zeropsListHeld || zeropsWaiting.count === 0
+        ? ""
+        : waitingCountWords(needsYouList(zeropsWaiting.items), zeropsWaiting.count).label,
+    [zeropsListHeld, zeropsWaiting.count, zeropsWaiting.items],
+  );
   // Where a Needs you row goes: a Mate's conversation, its crew's card there, an asked task, the
   // Board.
   const openAskedTask = useOpenAskedTask();
@@ -583,7 +593,10 @@ export default function Sidebar() {
     />
   );
   return (
-    <SidebarStage rail={zeropsRail} railHolds={zeropsRailTiles.tiles.length}>
+    <SidebarStage
+      rail={zeropsRail}
+      railHolds={`${String(zeropsRailTiles.tiles.length)} ${zeropsRailWaits}`}
+    >
       <SidebarChromeHeader
         brand={
           zeropsSignedIn ? (

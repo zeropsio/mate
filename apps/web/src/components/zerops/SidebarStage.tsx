@@ -19,8 +19,11 @@ export function SidebarStage({
 }: {
   /** The closed menu; none on a phone, where the menu is a sheet. */
   readonly rail: ReactNode | null;
-  /** How many tiles the rail holds: covered, it is drawn again only when that changes. */
-  readonly railHolds?: number;
+  /**
+   * What the rail shows that must stay true while it is covered — how many tiles it holds, its
+   * count's words: covered, it is drawn again only when that changes.
+   */
+  readonly railHolds?: string;
   /** The open menu. */
   readonly children: ReactNode;
 }) {
@@ -72,7 +75,8 @@ export function SidebarStage({
 /**
  * The rail while the open menu covers it — unseen and inert — keeps its last drawing: its tiles,
  * their faces and tips are not drawn again for every Mate opened or word streamed. A tile coming
- * or going draws it, so its tiles are there to show; and it is drawn anew in the render that
+ * or going draws it, so its tiles are there to show, and so does a change in what its count says,
+ * so its hidden copy never names what no longer waits; and it is drawn anew in the render that
  * closes the menu, before it shows.
  */
 const RailUnderMenu = memo(
@@ -80,7 +84,7 @@ const RailUnderMenu = memo(
     children,
   }: {
     readonly covered: boolean;
-    readonly holds: number | undefined;
+    readonly holds: string | undefined;
     readonly children: ReactNode;
   }) {
     return children;
