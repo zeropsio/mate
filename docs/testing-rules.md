@@ -42,6 +42,13 @@ or test machinery.
 - **Recordings** are written only against the real system, carry the steps that reproduce them and
   are decoded through the consumer's real schema. One that no longer decodes is recorded again,
   never edited.
+- **Where checks run.** A ship runs on the laptop only the cheap checks scoped to its diff that
+  catch what CI would otherwise turn red for everyone (sentences, touched files, ownership and
+  guard ledgers, replay of new or changed witnesses). The whole suite, typecheck, builds, whole-tree lint, vet,
+  static analysis, the lockfile policy and release smoke run only in CI on `main`, fixed forward by
+  whoever broke them. No stage runs twice for one change: no laptop copy of a CI stage, no second
+  gate when `main` moved. While developing, run the cases of the units the change reaches, when
+  needed, never the whole suite.
 - **A bug** first fixes the missing or wrong sentence. A test the bug slipped past is replaced, not
   joined.
 - **A removed test is named** in a commit trailer: `Drops-test-file: <path>` for a whole file, or

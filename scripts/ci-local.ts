@@ -15,6 +15,7 @@ import * as NodePath from "node:path";
 import { parse } from "yaml";
 import { checkJobIds } from "./ci-blame.ts";
 import { failureSummary, gateLogDirectory, runLogged } from "./gate-log.ts";
+import { laptopRunWorkers } from "./lib/test-worker-budget.ts";
 
 export interface CheckStep {
   readonly name: string;
@@ -128,7 +129,8 @@ if (import.meta.main) {
           ...process.env,
           ...step.env,
           CI: "true",
-          MATE_TEST_JOBS: process.env.MATE_TEST_JOBS ?? "8",
+          // CI's package jobs run side by side here, on cores other builders share.
+          VITEST_MAX_WORKERS: String(laptopRunWorkers),
           PATH,
         },
       },

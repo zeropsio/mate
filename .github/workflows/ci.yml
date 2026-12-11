@@ -455,7 +455,7 @@ jobs:
     needs: [selection, verification, changes]
     if: ${{ !cancelled() && needs.verification.outputs.hq_ref_valid == 'success' && needs.selection.result == 'success' && contains(fromJSON(needs.selection.outputs.jobs), 'check_build') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -470,6 +470,11 @@ jobs:
 
       - name: Build server bundle
         run: node scripts/gate-changed.ts --stage server-build
+
+      # The web client with prod's switches and the kit render; release-web.yml cuts a web-v* tag only
+      # after this run is green, and no ship builds it on the laptop.
+      - name: Build web client
+        run: node scripts/gate-changed.ts --stage web-build
 
       - name: Setup Rust
         if: needs.changes.outputs.resource_monitor != 'false'

@@ -7,7 +7,7 @@
  * nothing selects them.
  *
  * `units <file>…` runs T1's cases of the given unit files the same way: a
- * whole's part checks the units its items touch (`gate-changed.ts --item`); its landing runs T1 whole.
+ * whole's part checks the units its items touch (`gate-changed.ts --item`); CI on main runs T1 whole.
  *
  * `replay <base> [<file>…]` replays the witnesses of the cases new or changed against `<base>` and
  * those whose owner changed, in the named unit files or, with none named, in the unit files
@@ -80,13 +80,10 @@ async function runUnits(root: string, unitFiles = readUnits(root).flatMap((unit)
   let cases = 0;
   let green = true;
   const ordered = [...packages].toSorted(([a], [b]) => a.localeCompare(b));
-  // The packages run at once, so they share this run's workers instead of each taking the host's:
-  // the gate's admitted workers, or the host's when T1 runs alone.
+  // The packages run at once, so they share the host's workers instead of each taking them all.
   const shares = packageWorkerShares(
     ordered.map(([, files]) => files.length),
-    process.env.VITEST_MAX_WORKERS
-      ? Number(process.env.VITEST_MAX_WORKERS)
-      : testWorkerBudget("1", NodeOS.availableParallelism())!,
+    testWorkerBudget("1", NodeOS.availableParallelism())!,
   );
   try {
     const runs = await Promise.all(
@@ -188,7 +185,7 @@ function replay(root: string, base: string, files: ReadonlyArray<string> | undef
 }
 
 if (import.meta.main) {
-  // Give all test subprocesses the same time zone in the landing gate and in CI.
+  // Give all test subprocesses the same time zone on the laptop and in CI.
   process.env.TZ = "UTC";
   const root = NodePath.resolve(import.meta.dirname, "..");
   const args = process.argv.slice(2);

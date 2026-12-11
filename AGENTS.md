@@ -15,11 +15,11 @@ before the first edit: they bind every change. Claude Code loads them through `C
 - **While building:** `node scripts/gate-changed.ts --item` (the sentences, the touched files, the
   owner map, typecheck of the touched packages, T1's cases of the units the diff reaches). Format
   Markdown tables with `vp fmt <file>`.
-- **Tests:** T1 runs at every landing; other suites and test machinery run only at a maintainer's
-  request (`--tests`). Before test work, read the [shared testing rules](docs/testing-rules.md)
+- **Tests:** T1, typecheck and the builds run in CI on every push to `main`, never in the landing's
+  gate; other suites and test machinery run only at a maintainer's request (`--tests`). Before test work, read the [shared testing rules](docs/testing-rules.md)
   and the [repository testing guide](docs/internals/testing.md).
 - **Land:** commit, then `MATE_HQ_CHECKOUT=/path/to/mate-hq node scripts/land.ts` from the
-  committed worktree; its gate is the change's one full local run of every check. Without access
+  committed worktree; its gate runs the cheap checks scoped to the diff, once. Without access
   to mate-hq or permission to land, submit a pull request following
   [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Release:** [Release and deploy](docs/operations/release-and-deploy.md).

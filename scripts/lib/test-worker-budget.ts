@@ -1,9 +1,16 @@
+/**
+ * Workers of one Vitest run the gate starts on the laptop (witness replay, `--tests`): the laptop's
+ * cores are shared with every other builder's ships, so each run takes two, the share eight jobs on
+ * 18 cores gave it before (z3 b37, 12-11). T1 sizes its own runs (t1.ts).
+ */
+export const laptopRunWorkers = 2;
+
 /** Divide a host's test workers between concurrent jobs; an unset budget keeps Vitest's default. */
 export function testWorkerBudget(jobs: string | undefined, cores: number): number | undefined {
   if (jobs === undefined) return undefined;
   const count = Number(jobs);
   if (!Number.isSafeInteger(count) || count < 1)
-    throw new Error("MATE_TEST_JOBS must be a positive integer");
+    throw new Error("the count of jobs sharing the host must be a positive integer");
   // Leave one core for the runner, transforms and build tools, as Vitest does by default.
   return Math.max(1, Math.floor(Math.max(1, cores - 1) / count));
 }

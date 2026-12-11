@@ -14,11 +14,12 @@ How mate reaches users. Each step names the file that owns its detail.
 - **Landing.** `node scripts/land.ts` lands the commit checked out when it starts on `main`.
   Before it takes the landing lock, it fetches, rebases onto `origin/main`, writes the gate's
   autofix, checks that the fetched mate-hq `main` contains `.mate-hq-ref` and runs
-  `scripts/gate-changed.ts --landing`, the change's one full local run: every refusal those steps give (`conflict`,
+  `scripts/gate-changed.ts`, the cheap checks scoped to the diff (T1, typecheck, the builds, the lockfile
+  policy and release smoke run in CI on `main`): every refusal those steps give (`conflict`,
   `pin`, `env`, `gate`) comes without the lock. Then it queues for a lock shared by
   every worktree. Holding it, it fetches again: when `origin/main` has not moved it pushes the
-  tree it gated; otherwise it rebases, repeats the autofix and the checks, gates again,
-  then fast-forward pushes, printing `LANDED <sha>`. Nothing carries the first gate's verdict but
+  tree it gated; otherwise it rebases that tree onto the new `main`, checks the pin and
+  fast-forward pushes with no second gate (what two landings break only together is CI's to catch), printing `LANDED <sha>`. Nothing carries the first gate's verdict but
   that commit id inside the landing's own process. The
   landing host needs `MATE_HQ_CHECKOUT` set to a mate-hq clone and `flock` (Homebrew `flock` or
   Linux util-linux). Each fetch holds an exclusive

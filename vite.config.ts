@@ -3,8 +3,6 @@ import GateTimingReporter from "./scripts/gate-timing-reporter.ts";
 import { checkReporters } from "./scripts/lib/check-reporter.ts";
 import { defineConfig } from "vite-plus";
 import * as NodeURL from "node:url";
-import * as NodeOS from "node:os";
-import { testWorkerBudget } from "./scripts/lib/test-worker-budget.ts";
 import { useTestScratchRoot } from "./scripts/lib/test-scratch-root.ts";
 
 /** Import restrictions every file keeps. */
@@ -43,8 +41,6 @@ const RESTRICTED_UI_VARIANT_PATTERNS = [
 
 useTestScratchRoot(process.env);
 
-const maxWorkers = testWorkerBudget(process.env.MATE_TEST_JOBS, NodeOS.availableParallelism());
-
 export default defineConfig({
   assetsInclude: ["**/*.wasm"],
   resolve: {
@@ -55,7 +51,6 @@ export default defineConfig({
   test: {
     reporters: [...checkReporters(process.env), new GateTimingReporter()],
     env: { VITE_HQ_ORIGIN: "https://hq.example.test" },
-    ...(maxWorkers === undefined ? {} : { maxWorkers }),
     environment: "node",
     // A workspace whose dependencies bring their own `typescript` (madge in `scripts`) resolves
     // vite-plus's optional peer to it and gets a vite-plus of its own. Left external,

@@ -17,6 +17,7 @@ import {
 } from "./gate-changed.ts";
 import { parseWitness } from "./gate-input-scopes.ts";
 import { gateLogDirectory, removeGateLogs } from "./gate-log.ts";
+import { laptopRunWorkers } from "./lib/test-worker-budget.ts";
 import { reportStageCpu, workerCpuMicroseconds } from "./lib/worker-cpu.ts";
 
 const usage =
@@ -601,6 +602,7 @@ async function vitestRunner(root: string, logs: string) {
       {
         test: {
           pool: "forks",
+          maxWorkers: laptopRunWorkers,
           environment: NodePath.join(root, "scripts/t1-worker-environment.ts"),
         },
       },
@@ -744,8 +746,6 @@ if (import.meta.main) {
                   existing: [owner],
                   paths: [owner],
                   tests: true,
-                  // Only the owner's units are read here, never a stage.
-                  inputs: new Map(),
                 }).ownedUnits
               : files,
         }

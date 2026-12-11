@@ -21,6 +21,7 @@ import {
 } from "./gate-log.ts";
 import { readUnits } from "./check-sentences.ts";
 import { unitReplaySelection } from "./t1.ts";
+import { laptopRunWorkers } from "./lib/test-worker-budget.ts";
 import { stageCpuSeconds, stageCpuVariable } from "./lib/worker-cpu.ts";
 import { parseSync, Visitor } from "oxc-parser";
 import { transform as parseCss } from "lightningcss";
@@ -794,8 +795,8 @@ function baseEntries(listing: string): ReadonlyMap<string, string> {
 }
 
 // The stages that cost seconds and fail most often: one ending red stops every stage still
-// running, so a landing holds its lock for seconds, not for the slowest stage, to report a red
-// already known. A red anywhere else lets the rest run to their end, so one run shows each heavy
+// running, so a ship reports a red already known in seconds, not after the slowest stage. A red
+// anywhere else lets the rest run to their end, so one run shows each heavy
 // stage's failure.
 const stopsTheRestWhenRed = new Set(["sentences", "check touched files"]);
 // A stopped stage gets SIGTERM, then SIGKILL after its grace. A signal to the gate gives the
@@ -804,20 +805,16 @@ const redStopGraceMs = 2_000;
 const signalledStopGraceMs = 1_000;
 
 /**
- * These stages run one after another in list order, once the build and other checkout checks pass:
- * - `t1` uses the gate's admitted share to measure worker CPU without its own builds and typechecks;
+ * These stages run one after another in list order, once the other checks pass:
+ * - `t1 units` runs the Vitest of the packages its units live in;
  * - `unit witness replay` and `witness replay` rewrite each witness's owner source file in place
  *   while its tests run;
- * - the `related …` stages run Vitest in the packages `t1` runs it in,
+ * - the `related …` stages run Vitest in the same packages,
  *   and Vitest writes each package's results cache (`node_modules/.vite/vitest`).
- * The first phase reads the tree and writes only its own temporary directory or, for the two
- * builds, its own output (`apps/web/dist`, `apps/server/dist`; the server pack bundles sources,
- * not the web client's output; the web build rewrites its route tree only
- * when it differs from the committed one, which fails the gate anyway), so they all run at once.
+ * The first phase reads the tree and writes only its own temporary directory, so it runs at once.
  */
 const t1UnitsName = "t1 units";
 const exclusiveStage = (name: string) =>
-  name === "t1" ||
   name === t1UnitsName ||
   name === "unit witness replay" ||
   name === "witness replay" ||
@@ -826,11 +823,10 @@ const exclusiveStage = (name: string) =>
 /**
  * The lockfile policy's pnpm cache: a fresh directory per run, since pnpm records a passed check in
  * the cache's `lockfile-verified.jsonl` and a recorded pass must never skip a later run's check.
- * Registry metadata is only an input of the check, so outside a landing the run's `v11` (pnpm 11's
- * metadata) links to the host's `shared` directory: a cold run costs about 0.5 GB of downloads and
- * 25 s, a warm one 2.6 s. pnpm trusts cached metadata that lists a locked version, so a landing
- * fetches it whole and sees a version the registry has since withdrawn. A host where the link
- * cannot be made, and a pnpm major with another layout, run cold, never skipped.
+ * Registry metadata is only an input of the check, so the run's `v11` (pnpm 11's metadata) links
+ * to the host's `shared` directory: a cold run costs about 0.5 GB of downloads and 25 s, a warm one
+ * 2.6 s. The check runs in CI only, whose fresh runner starts that directory empty. A host where the
+ * link cannot be made, and a pnpm major with another layout, run cold, never skipped.
  */
 export function prepareLockPolicyCache(cache: string, shared: string | undefined): void {
   NodeFS.rmSync(cache, { recursive: true, force: true });
@@ -982,20 +978,17 @@ function deployedBuild(root: string, stage: GateStage): GateStage {
   );
 }
 
-/** The files each input-scoped stage reads, by stage name: the one set that selects and fingerprints it. */
-export type StageInputSets = ReadonlyMap<string, ReadonlySet<string>>;
-
 /**
- * The input sets of the few stages scoped by path (the builds, release smoke, the lockfile policy
- * and the resource monitor's): such a stage runs only when the diff touches its set, since every
- * other file it reads is the same as on `main`, which passed it. Every other stage always runs.
- * `files` is the worktree's inventory with the diff's paths, so a deleted input still selects.
+ * The files the web client's build reads (`release-web.ts` releases the web only when they
+ * changed): its package and its workspace dependencies, transitively, the root manifests, the
+ * imports of its configs and command, and the deploy file whose switches it builds with. `files`
+ * is the tree's inventory with the diff's paths, so a deleted input still counts.
  */
-export function stageInputSets(
+export function webBuildInputs(
   root: string,
   files: ReadonlyArray<string>,
   graph: ReturnType<typeof buildGateGraph>,
-): StageInputSets {
+): ReadonlySet<string> {
   const universe = [...new Set(files)];
   const present = new Set(universe);
   const under = (directories: ReadonlyArray<string>) =>
@@ -1015,100 +1008,83 @@ export function stageInputSets(
     }
     return names;
   };
-  const sets = new Map<string, ReadonlySet<string>>();
-  for (const { packageName, stage, readsAsRoute, deployed } of buildStages) {
-    // Every kind of workspace dependency, transitively: the server pack bundles its devDependencies.
-    const owners = new Set([packageName]);
-    for (const name of owners)
-      graph.workspace
-        .find((pkg) => pkg.name === name)
-        ?.dependencies?.forEach((dependency) => owners.add(dependency));
-    const directories = graph.workspace
-      .filter((pkg) => owners.has(pkg.name))
-      .map((pkg) => pkg.directory);
-    const packageFiles = under(directories);
-    // A test file is a build input only when a non-test source imports it.
-    const testReaders = packageFiles.filter(
-      (path) => sourceFile.test(path) && !testFile(path) && readsTest(path),
-    );
-    const closure = graph.files.inputFiles(
-      [
-        "vite.config.ts",
-        NodePath.posix.join(stage.cwd!, "vite.config.ts"),
-        // The stage's own command script, which may import beyond its package.
-        ...stage.args
-          .filter((arg) => sourceFile.test(arg))
-          .map((arg) => NodePath.posix.join(stage.cwd!, arg)),
-        ...(stage.name === webBuildName ? [kitRenderScript] : []),
-        ...testReaders,
-      ].filter((path) => present.has(path) || NodeFS.existsSync(NodePath.join(root, path))),
-      universe,
-    );
-    const imported = new Set(closure.filter(testFile));
-    const inputs = new Set(
-      [
-        ...packageFiles,
-        ...manifests,
-        ...closure,
-        ...(deployed && present.has(deployFile) ? [deployFile] : []),
-      ].filter(
-        (path) =>
-          !documentation(path) &&
-          (!testFile(path) || imported.has(path) || Boolean(readsAsRoute?.(path))),
-      ),
-    );
-    sets.set(stage.name, inputs);
-  }
-  const releaseScripts = [
-    "scripts/release-smoke.ts",
-    "scripts/update-release-package-versions.ts",
-    "scripts/resolve-nightly-release.ts",
-    "scripts/merge-update-manifests.ts",
-  ];
-  const installInputs = universe.filter(
-    (path) =>
-      packageManifest(path) ||
-      path.startsWith("patches/") ||
-      [".npmrc", ".pnpmfile.cjs"].includes(path),
+  const { packageName, stage, readsAsRoute, deployed } = buildStages[0]!;
+  // Every kind of workspace dependency, transitively.
+  const owners = new Set([packageName]);
+  for (const name of owners)
+    graph.workspace
+      .find((pkg) => pkg.name === name)
+      ?.dependencies?.forEach((dependency) => owners.add(dependency));
+  const directories = graph.workspace
+    .filter((pkg) => owners.has(pkg.name))
+    .map((pkg) => pkg.directory);
+  const packageFiles = under(directories);
+  // A test file is a build input only when a non-test source imports it.
+  const testReaders = packageFiles.filter(
+    (path) => sourceFile.test(path) && !testFile(path) && readsTest(path),
   );
-  sets.set(
-    "release smoke",
-    new Set([...installInputs, ...graph.files.inputFiles(releaseScripts, universe)]),
+  const closure = graph.files.inputFiles(
+    [
+      "vite.config.ts",
+      NodePath.posix.join(stage.cwd!, "vite.config.ts"),
+      // The stage's own command script, which may import beyond its package.
+      ...stage.args
+        .filter((arg) => sourceFile.test(arg))
+        .map((arg) => NodePath.posix.join(stage.cwd!, arg)),
+      kitRenderScript,
+      ...testReaders,
+    ].filter((path) => present.has(path) || NodeFS.existsSync(NodePath.join(root, path))),
+    universe,
   );
-  sets.set("lockfile policy", new Set(installInputs));
-  sets.set(
-    "resource monitor formatting",
-    new Set(universe.filter((path) => path.startsWith("native/resource-monitor/"))),
+  const imported = new Set(closure.filter(testFile));
+  return new Set(
+    [
+      ...packageFiles,
+      ...manifests,
+      ...closure,
+      ...(deployed && present.has(deployFile) ? [deployFile] : []),
+    ].filter(
+      (path) =>
+        !documentation(path) &&
+        (!testFile(path) || imported.has(path) || Boolean(readsAsRoute?.(path))),
+    ),
   );
-  return sets;
 }
 
-/** A stage is defined once here; CI runs this same definition with the full input scope. */
+/** A stage is defined once here; CI runs this same definition over the whole tree. */
 type StageContext = {
   readonly root: string;
   readonly comparison: string | undefined;
   readonly existing: ReadonlyArray<string>;
   readonly packages: ReadonlyArray<GatePackage>;
-  readonly landing: boolean;
   readonly ci: boolean;
   readonly unitReplays: ReadonlyArray<string>;
-  readonly touched: ReadonlySet<string>;
-  readonly build: boolean;
-  readonly tests: boolean;
 };
 const nodeCheck = (name: string, script: string, args: string[] = []): GateStage => ({
   name,
   command: "node",
   args: [script, ...args],
 });
-const scopedStage =
-  (name: string, make: (context: StageContext) => GateStage[]) =>
+/**
+ * A stage only CI on main runs: T1, typecheck, the builds, the lockfile policy, release smoke and
+ * the resource monitor's checks. A ship runs on the laptop only the cheap checks scoped to its diff
+ * that catch what CI would otherwise turn red for everyone; the rest runs once, in CI, and is fixed
+ * forward by the bench that broke it (owner's testing rules, "What runs where", 2026-12-11).
+ */
+const ciOnly =
+  (make: (context: StageContext) => GateStage[]) =>
   (context: StageContext): GateStage[] =>
-    context.ci || context.touched.has(name) ? make(context) : [];
-const buildStage =
-  (name: string, make: (context: StageContext) => GateStage[]) =>
-  (context: StageContext): GateStage[] =>
-    context.ci || (context.build && context.touched.has(name)) ? make(context) : [];
+    context.ci ? make(context) : [];
+/** One typecheck per package that declares one. */
+const typecheckStages = (packages: ReadonlyArray<GatePackage>): GateStage[] =>
+  packages
+    .filter((pkg) => pkg.typecheck)
+    .map((pkg) => ({
+      name: `typecheck ${pkg.name}`,
+      command: "vp",
+      args: ["exec", "effect-tsgo", "tsrs", "--noEmit", "--incremental"],
+      cwd: pkg.directory,
+    }));
 const gateStageTable = {
   "guard-ledgers": (c: StageContext): GateStage[] => [
     nodeCheck(
@@ -1124,9 +1100,9 @@ const gateStageTable = {
   "owner-map": (c: StageContext): GateStage[] => [
     nodeCheck("owner map", "scripts/check-owner-map.ts", c.ci ? [] : ["--base", c.comparison!]),
   ],
-  // CI only: it has caught nothing a landing gate needed, and main's CI still holds it.
-  "runtime-cycles": (c: StageContext): GateStage[] =>
-    c.ci ? [nodeCheck(runtimeCycleStage, "scripts/check-runtime-cycles.ts")] : [],
+  "runtime-cycles": ciOnly((): GateStage[] => [
+    nodeCheck(runtimeCycleStage, "scripts/check-runtime-cycles.ts"),
+  ]),
   sentences: (c: StageContext): GateStage[] => [
     nodeCheck(
       "sentences",
@@ -1143,18 +1119,13 @@ const gateStageTable = {
     nodeCheck("generated theme tokens", "scripts/generate-theme-tokens.ts", ["--check"]),
   ],
   "doc-paths": (): GateStage[] => [nodeCheck("doc paths", "scripts/check-doc-paths.ts")],
-  // Kit render runs in CI only: it reads the built bundle in a browser and has caught nothing locally.
-  "web-build": buildStage(webBuildName, (c): GateStage[] => [
+  "web-build": ciOnly((c): GateStage[] => [
     deployedBuild(c.root, buildStages[0]!.stage),
-    ...(c.ci ? [nodeCheck(kitRenderName, kitRenderScript)] : []),
+    // Kit render drives Chrome for Testing, which a fresh CI runner lacks; a cached one is kept.
+    nodeCheck("test browser", "apps/web/test/testBrowser.ts"),
+    nodeCheck(kitRenderName, kitRenderScript),
   ]),
-  t1: (): GateStage[] => {
-    const stage = nodeCheck("t1", "scripts/t1.ts");
-    const cores = process.env.MATE_TEST_JOBS ?? defaultTestJobs;
-    // Leave a core for the Vitest runner and apply the fork limit to every package config.
-    const workers = Math.max(1, Number(cores) - 1);
-    return [{ ...stage, env: { VITEST_MAX_WORKERS: String(workers) } }];
-  },
+  t1: ciOnly((): GateStage[] => [nodeCheck("t1", "scripts/t1.ts")]),
   "unit-witness-replay": (c: StageContext): GateStage[] =>
     c.ci
       ? [nodeCheck("unit witness replay", "scripts/t1.ts", ["replay", process.env.T1_BASE ?? ""])]
@@ -1177,16 +1148,8 @@ const gateStageTable = {
           },
         ]
       : [],
-  typecheck: (c: StageContext): GateStage[] =>
-    c.packages
-      .filter((pkg) => pkg.typecheck)
-      .map((pkg) => ({
-        name: `typecheck ${pkg.name}`,
-        command: "vp",
-        args: ["exec", "effect-tsgo", "tsrs", "--noEmit", "--incremental"],
-        cwd: pkg.directory,
-      })),
-  "server-build": buildStage("pack server", (): GateStage[] => [buildStages[1]!.stage]),
+  typecheck: ciOnly((c): GateStage[] => typecheckStages(c.packages)),
+  "server-build": ciOnly((): GateStage[] => [buildStages[1]!.stage]),
   "workflow-schema": (c: StageContext): GateStage[] => [
     {
       name: "workflow schema",
@@ -1202,10 +1165,10 @@ const gateStageTable = {
       ],
     },
   ],
-  "release-smoke": scopedStage("release smoke", (): GateStage[] => [
+  "release-smoke": ciOnly((): GateStage[] => [
     nodeCheck("release smoke", "scripts/release-smoke.ts"),
   ]),
-  "lockfile-policy": scopedStage("lockfile policy", (c): GateStage[] => [
+  "lockfile-policy": ciOnly((): GateStage[] => [
     {
       name: "lockfile policy",
       command: "vp",
@@ -1213,7 +1176,7 @@ const gateStageTable = {
       env: {
         PNPM_CONFIG_TRUST_LOCKFILE: "false",
         PNPM_CONFIG_CACHE_DIR: NodePath.join(NodeOS.tmpdir(), `mate-lock-policy-${process.pid}`),
-        ...(c.landing ? {} : { MATE_LOCK_POLICY_METADATA: lockPolicyMetadata() }),
+        MATE_LOCK_POLICY_METADATA: lockPolicyMetadata(),
       },
     },
   ]),
@@ -1227,30 +1190,27 @@ const gateStageTable = {
       `const cp = require("node:child_process"); const files = cp.execFileSync("git", ["ls-files", ".github/pr-assets"], {encoding:"utf8"}).trim(); if (files) { console.error("PR evidence must be uploaded to GitHub, not committed:\\n" + files); process.exit(1); }`,
     ]),
   ],
-  "rust-format": scopedStage("resource monitor formatting", (): GateStage[] => [
+  "rust-format": ciOnly((): GateStage[] => [
     {
       name: "resource monitor formatting",
       command: "cargo",
       args: ["fmt", "--manifest-path", "native/resource-monitor/Cargo.toml", "--", "--check"],
     },
   ]),
-  "rust-test": (c: StageContext): GateStage[] =>
-    c.ci || (c.tests && c.touched.has("resource monitor formatting"))
-      ? [
-          {
-            name: "resource monitor tests",
-            command: "cargo",
-            args: ["test", "--locked", "--manifest-path", "native/resource-monitor/Cargo.toml"],
-          },
-        ]
-      : [],
+  "rust-test": ciOnly((): GateStage[] => [
+    {
+      name: "resource monitor tests",
+      command: "cargo",
+      args: ["test", "--locked", "--manifest-path", "native/resource-monitor/Cargo.toml"],
+    },
+  ]),
 } satisfies Record<string, (context: StageContext) => GateStage[]>;
 type StageId = keyof typeof gateStageTable;
 /**
- * `--item`: a part checks its own items with these stages and `t1 units`; guard ledgers, witness
- * replay, builds and T1 whole stay with the landing gate, runtime cycles and kit render with CI.
+ * `--item`: a part checks its own items with these stages, the typecheck of its touched packages
+ * and `t1 units`; guard ledgers and witness replay stay with the ship's gate, the rest with CI.
  */
-const itemStageIds: ReadonlyArray<StageId> = ["sentences", "files", "owner-map", "typecheck"];
+const itemStageIds: ReadonlyArray<StageId> = ["sentences", "files", "owner-map"];
 const requiredJobs = ["check", "check_types", "check_build", "check_guards", "t1"] as const;
 
 /** Every command in a required job must invoke one of the gate's own stages. */
@@ -1274,6 +1234,22 @@ export function invalidCiSteps(workflow: string): string[] {
   });
 }
 
+/** The steps CI's `--stage <id>` runs, over the whole tracked tree. */
+export function ciStageSteps(
+  root: string,
+  id: StageId,
+  tracked: ReadonlyArray<string>,
+): GateStage[] {
+  return gateStageTable[id]({
+    root,
+    comparison: id === "sentences" ? process.env.PR_BASE || undefined : undefined,
+    existing: tracked,
+    packages: workspacePackages(root),
+    ci: true,
+    unitReplays: [],
+  });
+}
+
 export function selectGateSteps(
   graph: ReturnType<typeof buildGateGraph>,
   {
@@ -1281,23 +1257,14 @@ export function selectGateSteps(
     existing,
     paths,
     tests,
-    inputs,
-    build = true,
-    landing = false,
     unitReplays = [],
     item,
   }: {
     readonly comparison: string;
     readonly existing: ReadonlyArray<string>;
     readonly paths: ReadonlyArray<string>;
-    /** Test suites and test machinery run only when asked (`--tests`); T1, lint, typecheck and build always. */
+    /** Test suites and test machinery run only when asked (`--tests`). */
     readonly tests: boolean;
-    /** The files each input-scoped stage reads (`stageInputSets`). */
-    readonly inputs: StageInputSets;
-    /** `false` (`--no-build`) leaves the builds and kit render to the landing's gate. */
-    readonly build?: boolean;
-    /** `true` (`--landing`): the landing's gate, whose lockfile policy fetches registry metadata whole. */
-    readonly landing?: boolean;
     /** Unit files whose witnesses the gate replays (`unitReplaySelection` in `t1.ts`). */
     readonly unitReplays?: ReadonlyArray<string>;
     /**
@@ -1308,41 +1275,29 @@ export function selectGateSteps(
   },
 ) {
   const { workspace, units, related } = graph;
-  // The gate defines every stage's command, even when none of its data inputs changed.
-  const gateChanged = paths.includes(gateDefinition);
-  const touched = new Set(
-    [...inputs]
-      .filter(([, files]) => gateChanged || paths.some((path) => files.has(path)))
-      .map(([name]) => name),
-  );
   const context: StageContext = {
     root: graph.root,
     comparison,
     existing,
-    // A landing typechecks every package (tsgo's incremental build skips what did not change); a
-    // part's item check, its touched packages.
-    packages: item ? typecheckPackages(paths, workspace) : workspace,
-    landing,
+    packages: workspace,
     ci: false,
     unitReplays,
-    touched,
-    build,
-    tests,
   };
   if (item) {
     const t1Units = new Set(item.units);
     const touchedUnits = [...new Set([...paths, ...(related?.select(paths) ?? [])])]
       .filter((file) => t1Units.has(file))
       .sort();
-    const steps = itemStageIds.flatMap((id) => gateStageTable[id](context));
+    const steps = [
+      ...itemStageIds.flatMap((id) => gateStageTable[id](context)),
+      ...typecheckStages(typecheckPackages(paths, workspace)),
+    ];
     if (touchedUnits.length)
       steps.push(nodeCheck(t1UnitsName, "scripts/t1.ts", ["units", ...touchedUnits]));
-    return { steps, ownedUnits: [], buildsSkipped: [] };
+    return { steps, ownedUnits: [] };
   }
   const steps = Object.values(gateStageTable).flatMap((make) => make(context));
-  const buildsSelected = buildStages.filter(({ stage }) => touched.has(stage.name));
-  const buildsSkipped = build ? [] : buildsSelected.map(({ stage }) => stage.name);
-  if (!tests) return { steps, ownedUnits: [], buildsSkipped };
+  if (!tests) return { steps, ownedUnits: [] };
   // Explicit owned files avoid Vitest's manifest/lockfile fallback to full suites.
   const manifestPaths = new Set(paths.filter(packageManifest));
   // A lockfile has no package-local owner. It never promotes the entire workspace's units;
@@ -1378,7 +1333,7 @@ export function selectGateSteps(
       args: ["scripts/witness-replay.ts", "--changed", comparison],
     });
   steps.push(...testStages(ownedUnits, workspace));
-  return { steps, ownedUnits, buildsSkipped };
+  return { steps, ownedUnits };
 }
 
 /** Run each unit under its package and Vitest config. */
@@ -1406,7 +1361,9 @@ export function testStages(
         args: [
           "test",
           "run",
-          // L2's selected server files use the existing worker budget rather than full-suite serialization.
+          "--maxWorkers",
+          String(laptopRunWorkers),
+          // L2's selected server files share the run's workers rather than full-suite serialization.
           ...(pkg.directory === "apps/server" ? ["--fileParallelism"] : []),
           ...own.map((file) => NodePath.posix.relative(pkg.directory, file)),
         ],
@@ -1414,9 +1371,6 @@ export function testStages(
   }
   return steps;
 }
-
-/** The test runners' worker budget when MATE_TEST_JOBS does not set one. */
-const defaultTestJobs = "8";
 
 /** One stage's run as the gate records it; a stage that measures its CPU (T1, witness replay) adds it. */
 interface StageResult {
@@ -1465,7 +1419,6 @@ function checkRow(result: StageResult) {
 export function stageEnvironment(root: string, stage?: GateStage): NodeJS.ProcessEnv {
   return {
     ...process.env,
-    MATE_TEST_JOBS: process.env.MATE_TEST_JOBS ?? defaultTestJobs,
     PATH: [NodePath.join(root, "node_modules/.bin"), process.env.PATH ?? ""].join(
       NodePath.delimiter,
     ),
@@ -1501,16 +1454,14 @@ function fixTree(
 export async function runGate(root: string, args: ReadonlyArray<string>): Promise<number> {
   if (args.includes("--help")) {
     console.log(
-      "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--no-build] [--item] [--tests] [--landing] [--fix]\n" +
-        "Default: lint, typecheck and build of the changed packages. Tests run only when the owner asks:\n" +
+      "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--item] [--tests] [--fix]\n" +
+        "Default: the ship's gate, the cheap checks scoped to the diff that catch what CI would otherwise\n" +
+        "turn red for everyone: sentences, touched files, owner map, guard and data-path ledgers, the\n" +
+        "tree's static checks and the replay of new or changed witnesses. T1, typecheck, the builds, the\n" +
+        "lockfile policy and release smoke run only in CI on main (--stage).\n" +
         "--tests adds changed-test witness replay and related units.\n" +
-        "--no-build leaves build web client and pack server to the landing.\n" +
         "--item is a whole's part checking its items: sentences, touched files, owner map, typecheck of the\n" +
-        "touched packages and T1's cases of the units the diff touches; the landing gate checks the rest.\n" +
-        "Every stage runs each time, except the builds, release smoke, the lockfile policy and the resource\n" +
-        "monitor's checks, which run when the diff touches what they read; the tools keep their own caches.\n" +
-        "--landing is the landing's gate: its lockfile policy fetches the registry's metadata whole;\n" +
-        "only scripts/land.ts passes it.\n" +
+        "touched packages and T1's cases of the units the diff touches.\n" +
         "--fix writes only what follows from the diff and commits nothing: the formatter on the touched\n" +
         "files. The board's runner runs it and commits what it wrote before its gate.",
     );
@@ -1535,19 +1486,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     })
       .split("\0")
       .filter((path) => path && !/^(?:apps\/desktop|apps\/mobile)\//u.test(path));
-    const context: StageContext = {
-      root,
-      comparison: id === "sentences" ? process.env.PR_BASE || undefined : undefined,
-      existing: tracked,
-      packages: workspacePackages(root),
-      landing: false,
-      ci: true,
-      unitReplays: [],
-      touched: new Set(),
-      build: true,
-      tests: true,
-    };
-    for (const stage of gateStageTable[id as StageId](context)) {
+    for (const stage of ciStageSteps(root, id as StageId, tracked)) {
       const cache = stage.name === "lockfile policy" ? stage.env?.PNPM_CONFIG_CACHE_DIR : undefined;
       if (cache) prepareLockPolicyCache(cache, stage.env?.MATE_LOCK_POLICY_METADATA);
       let result: NodeChildProcess.SpawnSyncReturns<Buffer>;
@@ -1573,17 +1512,14 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
   }
   const verbose = args.includes("--verbose");
   const tests = args.includes("--tests");
-  const build = !args.includes("--no-build");
   let base = "origin/main";
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (
       arg === "--list" ||
       arg === "--verbose" ||
-      arg === "--no-build" ||
       arg === "--item" ||
       arg === "--tests" ||
-      arg === "--landing" ||
       arg === "--fix"
     )
       continue;
@@ -1593,16 +1529,15 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       base = ref;
     } else {
       throw new Error(
-        "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--no-build] [--item] [--tests] [--landing] [--fix]",
+        "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--item] [--tests] [--fix]",
       );
     }
   }
   const item = args.includes("--item");
   const fix = args.includes("--fix");
-  if (fix && (item || args.includes("--landing") || args.includes("--list")))
-    throw new Error("--fix repairs a branch before its gate: --item, --landing and --list are not");
-  if (item && (tests || args.includes("--landing")))
-    throw new Error("--item is a part's check: --tests and --landing belong to the landing");
+  if (fix && (item || args.includes("--list")))
+    throw new Error("--fix repairs a branch before its gate: --item and --list are not");
+  if (item && tests) throw new Error("--item is a part's check: --tests belongs to a maintainer");
   const comparison = comparisonBase(root, base);
   const [lane, baseTree] = await Promise.all([
     laneSnapshot(root, comparison),
@@ -1621,17 +1556,11 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
   );
   const meaningful = meaningfulChanges(root, comparison, paths, baseTree);
   const graph = buildGateGraph(root, meaningful.previous, meaningful.paths);
-  const inputSetsFor = (snapshot: typeof lane) =>
-    stageInputSets(root, [...snapshot.inventory, ...snapshot.paths], graph);
-  const inputSets = inputSetsFor(lane);
-  const { steps, buildsSkipped } = selectGateSteps(graph, {
+  const { steps } = selectGateSteps(graph, {
     comparison,
     existing,
     paths: meaningful.paths,
     tests,
-    inputs: inputSets,
-    build,
-    landing: args.includes("--landing"),
     // Every change against the base counts, a comment-only owner edit too.
     unitReplays: unitReplaySelection(root, paths),
     ...(item ? { item: { units: readUnits(root).flatMap((unit) => unit.files) } } : {}),
@@ -1639,14 +1568,12 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
   if (fix) return fixTree(root, comparison, existing, steps);
   if (item)
     console.log(
-      `Item check: ${steps.map((step) => step.name).join(", ")}; the landing gate checks the rest.`,
+      `Item check: ${steps.map((step) => step.name).join(", ")}; the ship's gate and CI check the rest.`,
     );
-  else if (!tests)
+  else
     console.log(
-      `Tests not selected: T1, lint, typecheck${build ? " and build" : ""} only (--tests runs them).`,
+      "T1, typecheck, the builds, the lockfile policy and release smoke run in CI on main, not here.",
     );
-  if (buildsSkipped.length)
-    console.log(`Builds not selected (--no-build): the landing runs ${buildsSkipped.join(", ")}.`);
   if (args.includes("--list")) {
     console.log(`Diff from ${base}: ${paths.length} files`);
     for (const step of steps)
@@ -1688,8 +1615,6 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         MATE_GATE_TIMINGS: timingPath,
         [stageCpuVariable]: cpuPath,
       };
-      const cache = step.name === "lockfile policy" ? step.env?.PNPM_CONFIG_CACHE_DIR : undefined;
-      if (cache) prepareLockPolicyCache(cache, step.env?.MATE_LOCK_POLICY_METADATA);
       const run = runLoggedAsync(
         step.command,
         step.args,
@@ -1699,7 +1624,6 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       running.add(run);
       const status = await run.done;
       running.delete(run);
-      if (cache) NodeFS.rmSync(cache, { recursive: true, force: true });
       if (status === "stopped") {
         console.log(`not run ${step.name} · stopped: ${stopReason}`);
         return undefined;

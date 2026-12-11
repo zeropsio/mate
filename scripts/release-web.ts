@@ -7,7 +7,7 @@ import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeUtil from "node:util";
 import { githubApi, releaseVerdict } from "./ci-blame.ts";
-import { buildGateGraph, stageInputSets } from "./gate-changed.ts";
+import { buildGateGraph, webBuildInputs } from "./gate-changed.ts";
 import { workflowsChangedSince } from "./lib/web-release.ts";
 import { nextVersion, parseVersion } from "./release-mate.ts";
 
@@ -122,9 +122,7 @@ function webInputs(ref: string, paths: string[], label: string): ReadonlySet<str
   NodeChildProcess.execFileSync("tar", ["-xf", archive, "-C", tree]);
   const inventory = git("ls-tree", "-r", "--name-only", "-z", ref).split("\0").filter(Boolean);
   const graph = buildGateGraph(tree, new Map(), paths);
-  const inputs = stageInputSets(tree, [...inventory, ...paths], graph).get("build web client");
-  if (!inputs) throw new Error("the gate has no build web client input set");
-  return inputs;
+  return webBuildInputs(tree, [...inventory, ...paths], graph);
 }
 
 function main(): void {

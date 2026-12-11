@@ -2,12 +2,14 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off globalTimers:off -- landing CLI run by a lander.
 /**
  * Lands the checked-out HEAD on `origin/main`. It verifies first, without the landing lock: fetch, rebase
- * onto `origin/main`, the dependency check, the gate's autofix, the mate-hq pin and one gate (`gate-changed.ts --landing`), the change's one full local run. Every refusal
+ * onto `origin/main`, the dependency check, the gate's autofix, the mate-hq pin and one gate (`gate-changed.ts`: the
+ * cheap checks scoped to the diff; T1, typecheck and the builds run in CI on main). Every refusal
  * from that gate is given without taking the landing lock.
  * Then it queues and takes the lock; holding it, it fetches again: when `origin/main` is still the
- * commit it rebased onto, it pushes the tree it gated; otherwise it rebases onto the new
- * `origin/main`, repeats the dependency, autofix and pin steps and gates again, then
- * pushes. The last stdout line is `LANDED <sha>`
+ * commit it rebased onto, it pushes the tree it gated; otherwise it rebases that tree onto the new
+ * `origin/main`, checks the mate-hq pin and pushes, with no second gate: the gate's checks read the
+ * diff, which a clean rebase leaves as it was, and what two landings break only together is CI on
+ * main's to catch, fixed forward by the bench that broke it. The last stdout line is `LANDED <sha>`
  * (exit 0), the pushed tip; a refusal's last stderr line is `land: refused <class>: <reason>`, it
  * exits non-zero and has pushed nothing unless its reason says the push may have landed. The line
  * before the last one is `land: waited <s> s, held the lock <s> s`. Everything else goes to
@@ -15,8 +17,8 @@
  * class to decide whether the builder gets the refusal back. No report line participates in the
  * landing's verdict.
  *
- * Main is as safe as a gate under the lock: the pushed tree is the one a gate in this process passed,
- * either before the lock on the same commit or under it after `main` moved. The landing starts only
+ * The pushed diff is the one a gate in this process passed, on the commit it was rebased onto
+ * before the lock or rebased cleanly from it after `main` moved. The landing starts only
  * in a worktree with no uncommitted change and no untracked file, and refuses a verdict when either
  * appears or HEAD moves while the gate runs; an edit saved and reverted within one gate is not seen. Nothing carries that
  * verdict but the gated commit's id in this process: the gate keeps no receipt and reuses no stage.
@@ -720,23 +722,18 @@ type Verified = {
   readonly tip: string;
 };
 
-/** The landing's gate command: the change's one full local run, before the lock and again under it. */
+/** The landing's gate command: the change's one gate, before the lock. */
 function landingGateCommand(root: string, base: string) {
   return [
     process.execPath,
     NodePath.join(root, "scripts/gate-changed.ts"),
     "--base",
     base,
-    "--landing",
   ] as const;
 }
 
-/**
- * Verifies the checked-out commit on what it saw of origin: rebase, dependencies, autofix, mate-hq
- * pin, gate. `passed` is the tip this landing's gate passed before the lock,
- * when `main` moved and the gate runs again under it.
- */
-async function verify(root: string, seen: Seen, passed: string | undefined): Promise<Verified> {
+/** Verifies the checked-out commit on what it saw of origin: rebase, dependencies, autofix, mate-hq pin, gate. */
+async function verify(root: string, seen: Seen): Promise<Verified> {
   const base = seen.main;
   await rebaseOnto(root, base);
   const own = await gitOk(["rev-parse", "HEAD"], "HEAD unavailable", root);
@@ -755,12 +752,7 @@ async function verify(root: string, seen: Seen, passed: string | undefined): Pro
     // A red gate's last stderr line names its red stages and their logs: `gate red: <stage> (<log>)…`.
     const stages = /^gate red: (.+)$/u.exec(result.lastStderrLine)?.[1];
     const red = stages === undefined ? "" : `: ${stages}`;
-    throw new Refusal(
-      "gate",
-      passed === undefined
-        ? `gate red on ${tip}${red}`
-        : `gate red on ${tip} (rebased onto ${base} after the gate passed ${passed})${red}`,
-    );
+    throw new Refusal("gate", `gate red on ${tip}${red}`);
   }
   // The gate read the worktree's files, so its verdict is the tip's only while they are still the tip's.
   const after = await gitOk(["rev-parse", "HEAD"], "HEAD unavailable", root);
@@ -771,6 +763,20 @@ async function verify(root: string, seen: Seen, passed: string | undefined): Pro
       `the worktree changed while the gate ran on ${tip}, so its verdict is not the commit's; land again from a still worktree`,
     );
   return { seen, base, own, tip };
+}
+
+/**
+ * Puts the gated tip onto the `main` that moved while this landing waited, as it is: a clean rebase
+ * and the mate-hq pin of the rebased tree, no second gate. A rebase that changes the code this
+ * process runs hands the landing to the rebased `scripts/land.ts`.
+ */
+async function moveOnto(root: string, seen: Seen, verified: Verified): Promise<Verified> {
+  await reset(root, verified.tip);
+  await rebaseOnto(root, seen.main);
+  const tip = await gitOk(["rev-parse", "HEAD"], "HEAD unavailable", root);
+  await requireOwnCode(root, tip);
+  await requirePin(root, await fetchHq(), seen.main);
+  return { ...verified, seen, base: seen.main, tip };
 }
 
 /** Lands this worktree's HEAD: verified before the lock, pushed holding it. */
@@ -806,7 +812,7 @@ async function land(args: ReadonlyArray<string>): Promise<string> {
     ""
   )
     throw new Refusal("branch", "HEAD has merge commits; rebase it onto origin/main instead");
-  let verified = await verify(root, first, undefined);
+  let verified = await verify(root, first);
 
   // Waiting for another landing is no hung landing: the wait is unbounded.
   const lock = NodePath.join(common, "land.lock");
@@ -835,10 +841,9 @@ async function land(args: ReadonlyArray<string>): Promise<string> {
           `origin/${target} moved ${attempts} times while this landing held the lock`,
         );
       process.stderr.write(
-        `land: origin/${target} moved since the gate passed ${verified.tip}; gating again\n`,
+        `land: origin/${target} moved since the gate passed ${verified.tip}; rebasing it, no second gate\n`,
       );
-      await reset(root, verified.own);
-      verified = await verify(root, seen, verified.tip);
+      verified = await moveOnto(root, seen, verified);
     } else if (refusedPush) {
       throw new Refusal("git", `git push to origin ${target} failed`);
     }

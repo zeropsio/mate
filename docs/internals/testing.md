@@ -4,10 +4,9 @@ The shared [testing rules](../testing-rules.md) say what may become a test; this
 this repository's checks, inputs and suites. Suites other than T1 run only when a maintainer asks
 (`AGENTS.md`).
 
-- T1 is `node scripts/t1.ts`, which runs every unit's cases at every landing and in CI's `T1` job,
-  one Vitest run per workspace package, the packages at once. The local gate runs T1 before witness replay and runs kit render alongside them using the
-  finished web build. When machine admission supplies a core count, T1 leaves
-  one core for the Vitest runner and uses the rest for forks, with at least one fork.
+- T1 is `node scripts/t1.ts`, which runs every unit's cases in CI's `T1` job on every push to
+  `main`, never on the laptop's ship, one Vitest run per workspace package, the packages at once,
+  sharing the host's cores but one by their file counts.
   The summary reports the Vitest workers' user and system CPU time and the wall time; neither
   blocks, since on a shared runner both measure the runner (the same cases took 42 to 100 CPU-s
   on CI). A red case blocks. A wrong or flaky
@@ -15,15 +14,15 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   its id, deletes the case; it is never skipped or retried.
 - `vp test run <file> -t <pattern>` (Vitest's `--testNamePattern`) takes a regular expression:
   escape a case title's `(`, `[` and `.`, or give only its id, as in `-t 'GA-WORDED-IDS:'`.
-- The gate (`scripts/gate-changed.ts`) and CI's required jobs run the same stage table. T1, the
-  sentence check, guard ledgers, the data-path ledger and the repository guards cover every diff.
-  The gate keeps no receipt and reuses no stage's verdict; the tools keep their own incremental
-  caches (tsgo, the lint cache, Go's build cache). Every stage runs for any diff except the web
-  build, the server pack, release smoke, the lockfile policy and the resource monitor's checks,
-  which run when the diff touches what they read. The runtime cycle ratchet and kit render run in
-  CI only. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set, with the CPU seconds T1 and witness replay measure (`MATE_GATE_CPU`). A part built to land with others as one whole runs `--item`: the sentence
+- The gate (`scripts/gate-changed.ts`) and CI's required jobs run the same stage table. A ship's
+  gate runs only the cheap checks scoped to its diff that catch what CI would otherwise turn red
+  for everyone: the sentence check, the touched files, the owner map, guard and data-path ledgers,
+  the repository's static guards and the replay of new or changed witnesses. T1, typecheck, the web
+  build, the server pack, kit render, the runtime cycle ratchet, the lockfile policy, release smoke
+  and the resource monitor's checks run only in CI on `main`, and the bench that broke one fixes it
+  forward. The gate keeps no receipt and reuses no stage's verdict. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set, with the CPU seconds witness replay measures (`MATE_GATE_CPU`). A part built to land with others as one whole runs `--item`: the sentence
   check, its touched files, the owner map, typecheck of its packages and T1's cases of the units its
-  diff reaches (`t1.ts units`); the whole's landing runs the rest and T1 whole. Before a board
+  diff reaches (`t1.ts units`); the whole's ship and CI run the rest. Before a board
   builder's gate, the runner runs `--fix` and commits what it wrote: the formatter on the touched
   files. Sentences, lint findings and grown counts stay the builder's. The web build takes the switches of the `prod` setup in `zerops.yml`, including
   the service worker and the design harness, and fails if they are missing. CI runs its stages against

@@ -7,10 +7,13 @@ import {
   buildGateGraph,
   checksLogRow,
   prepareLockPolicyCache,
+  ciStageSteps,
   selectGateSteps,
-  stageInputSets,
+  testStages,
+  webBuildInputs,
 } from "./gate-changed.ts";
 import { failureSummary } from "./gate-log.ts";
+import { laptopRunWorkers } from "./lib/test-worker-budget.ts";
 import { reportStageCpu, stageCpuSeconds, stageCpuVariable } from "./lib/worker-cpu.ts";
 
 /** A workspace of two typechecked packages and the gate's selection for a diff of `paths`. */
@@ -27,69 +30,39 @@ function stageFixture() {
     JSON.stringify({ name: "app", scripts: { typecheck: "tsc" } }),
   );
   const graph = buildGateGraph(root);
-  const select = (paths: string[], build = true) =>
-    selectGateSteps(graph, {
-      comparison: "base",
-      existing: paths,
-      paths,
-      tests: false,
-      inputs: stageInputSets(root, paths, graph),
-      build,
-    });
+  const select = (paths: string[]) =>
+    selectGateSteps(graph, { comparison: "base", existing: paths, paths, tests: false });
   return { root, select };
 }
 
-// witness: scripts/gate-changed.ts | gateChanged || paths.some((path) => files.has(path)) → paths.some((path) => files.has(path))
-it("GA3: a diff that changes a stage's definition selects that stage", () => {
+// witness: scripts/gate-changed.ts | context.ci ? make(context) : []; → make(context);
+it("GA66: A ship's gate runs the cheap checks scoped to its diff and leaves T1, typecheck, the builds, kit render, the runtime cycle ratchet, release smoke, the lockfile policy and the resource monitor's checks to CI on main; breaks: a ship runs a CI stage on the laptop again, so every landing pays for what CI runs anyway", () => {
   const { root, select } = stageFixture();
   try {
     const names = select(["scripts/gate-changed.ts"]).steps.map((stage) => stage.name);
     expect(names).toEqual(
       expect.arrayContaining([
-        "release smoke",
-        "lockfile policy",
-        "resource monitor formatting",
-        "build web client",
-        "pack server",
-      ]),
-    );
-    expect(names).not.toContain("resource monitor tests");
-    const noBuild = select(["scripts/gate-changed.ts"], false);
-    expect(noBuild.buildsSkipped).toEqual(["build web client", "pack server"]);
-    expect(noBuild.steps.map((stage) => stage.name)).not.toContain("pack server");
-    const release = select(["scripts/release-smoke.ts"]).steps.map((stage) => stage.name);
-    expect(release).toContain("release smoke");
-    expect(release).not.toContain("build web client");
-  } finally {
-    NodeFS.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-// witness: scripts/gate-changed.ts | packages: item ? typecheckPackages(paths, workspace) : workspace, → packages: typecheckPackages(paths, workspace),
-it("GA66: Every gate stage runs for any diff and typechecks every package, except the builds, release smoke, the lockfile policy and the resource monitor's checks, which run when the diff touches what they read, and the runtime cycle ratchet and kit render, which run in CI only; breaks: a landing skips a check by a hand-kept input list, or runs a check that has only ever caught in CI", () => {
-  const { root, select } = stageFixture();
-  try {
-    const names = select(["scripts/unrelated.ts"]).steps.map((stage) => stage.name);
-    expect(names).toEqual(
-      expect.arrayContaining([
+        "sentences",
+        "guard ledgers",
+        "owner map",
         "PR assets",
         "package shells",
-        "workflow schema",
-        "owner map",
-        "typecheck scripts",
-        "typecheck app",
       ]),
     );
-    for (const scoped of [
+    for (const ciStage of [
+      "t1",
+      "typecheck scripts",
+      "typecheck app",
+      "build web client",
+      "kit render",
+      "pack server",
+      "runtime cycle ratchet",
       "release smoke",
       "lockfile policy",
       "resource monitor formatting",
-      "build web client",
-      "pack server",
-      "runtime cycle ratchet",
-      "kit render",
+      "resource monitor tests",
     ])
-      expect(names).not.toContain(scoped);
+      expect(names).not.toContain(ciStage);
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }
@@ -117,8 +90,6 @@ it("GA38: A whole's part checks its items with the sentences, touched files, own
       existing: paths,
       paths,
       tests: false,
-      inputs: stageInputSets(root, paths, graph),
-      build: true,
       item: { units: ["apps/app/src/a.unit.test.ts", "apps/app/src/b.unit.test.ts"] },
     });
     expect(selection.steps.map((stage) => stage.name)).toEqual([
@@ -139,17 +110,15 @@ it("GA38: A whole's part checks its items with the sentences, touched files, own
 });
 
 // witness: scripts/gate-changed.ts | const deployedBuildSwitches = ["VITE_APP_SHELL_WORKER", "VITE_DESIGN_HARNESS"] as const; → const deployedBuildSwitches = ["VITE_APP_SHELL_WORKER"] as const;
-it("GA6: a diff touching a design harness page builds the web client with the harness beside it, as prod does", () => {
+it("GA6: CI builds the web client with the prod setup's switches, the design harness beside it, as prod does", () => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-harness-"));
   try {
-    for (const directory of ["apps/web", "packages", "infra", "docs", ".github/workflows"])
+    for (const directory of ["apps/web", "packages", "infra"])
       NodeFS.mkdirSync(NodePath.join(root, directory), { recursive: true });
     NodeFS.writeFileSync(
       NodePath.join(root, "apps/web/package.json"),
       JSON.stringify({ name: "@t3tools/web", scripts: { build: "vp build" } }),
     );
-    NodeFS.writeFileSync(NodePath.join(root, "apps/web/design-board.html"), "<html></html>");
-    NodeFS.writeFileSync(NodePath.join(root, "docs/notes.md"), "# Notes\n");
     NodeFS.writeFileSync(
       NodePath.join(root, "zerops.yml"),
       [
@@ -163,31 +132,62 @@ it("GA6: a diff touching a design harness page builds the web client with the ha
         "",
       ].join("\n"),
     );
-    const graph = buildGateGraph(root);
-    const existing = [
-      "apps/web/package.json",
-      "apps/web/design-board.html",
-      "docs/notes.md",
-      "zerops.yml",
-    ];
-    const select = (paths: string[]) =>
-      selectGateSteps(graph, {
-        comparison: "base",
-        existing,
-        paths,
-        tests: false,
-        inputs: stageInputSets(root, [...existing, ...paths], graph),
-        build: true,
-      }).steps;
-
-    const web = select(["apps/web/design-board.html"]).find(
+    const web = ciStageSteps(root, "web-build", []).find(
       (stage) => stage.name === "build web client",
     );
     expect(web?.env).toEqual({ VITE_APP_SHELL_WORKER: "app-shell", VITE_DESIGN_HARNESS: "beside" });
-    expect(select(["docs/notes.md"]).map((stage) => stage.name)).not.toContain("build web client");
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }
+});
+
+// witness: scripts/gate-changed.ts | ...(deployed && present.has(deployFile) ? [deployFile] : []), → ...[],
+it("GA-WEBINPUTS: The web release's inputs are the web package's files, its workspace dependencies and the prod setup, never a doc; breaks: every docs push to main cuts a web-v* tag and starts a prod build", () => {
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-web-inputs-"));
+  try {
+    for (const directory of [
+      "apps/web/src",
+      "packages/kit/src",
+      "apps/server/src",
+      "docs",
+      "infra",
+    ])
+      NodeFS.mkdirSync(NodePath.join(root, directory), { recursive: true });
+    const files: Record<string, string> = {
+      "apps/web/package.json": JSON.stringify({
+        name: "@t3tools/web",
+        dependencies: { "@t3tools/kit": "workspace:*" },
+      }),
+      "packages/kit/package.json": JSON.stringify({ name: "@t3tools/kit" }),
+      "apps/server/package.json": JSON.stringify({ name: "t3" }),
+      "apps/web/src/main.ts": "export {};\n",
+      "apps/web/README.md": "# web\n",
+      "packages/kit/src/button.ts": "export {};\n",
+      "apps/server/src/main.ts": "export {};\n",
+      "docs/web.md": "# web\n",
+      "zerops.yml": "zerops: []\n",
+    };
+    for (const [path, text] of Object.entries(files))
+      NodeFS.writeFileSync(NodePath.join(root, path), text);
+    const paths = Object.keys(files);
+    const inputs = webBuildInputs(root, paths, buildGateGraph(root, new Map(), paths));
+    expect(inputs).toContain("apps/web/src/main.ts");
+    expect(inputs).toContain("packages/kit/src/button.ts");
+    expect(inputs).toContain("zerops.yml");
+    expect(inputs).not.toContain("apps/web/README.md");
+    expect(inputs).not.toContain("docs/web.md");
+    expect(inputs).not.toContain("apps/server/src/main.ts");
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// witness: scripts/gate-changed.ts | String(laptopRunWorkers), → "0",
+it("GA-RUNWORKERS: A test run the gate starts on the laptop takes a fixed share of the cores; breaks: each run sizes its pool to the whole laptop that every builder's ships share", () => {
+  const [stage] = testStages(["scripts/a.test.ts"], []);
+  const at = stage!.args.indexOf("--maxWorkers");
+  expect(at).toBeGreaterThan(-1);
+  expect(stage!.args[at + 1]).toBe(String(laptopRunWorkers));
 });
 
 // witness: scripts/gate-log.ts | (?!ledger reconciled\b) → (?=ledger reconciled\b)
