@@ -378,7 +378,6 @@ export function CrewChat({
                 loading: false,
                 syncing: false,
                 topFadeEnabled: true,
-                flowRead: true,
               }}
             />
           </div>

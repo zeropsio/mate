@@ -278,13 +278,6 @@ interface MessagesTimelineProps {
   syncing?: boolean;
   topFadeEnabled?: boolean;
   /**
-   * Whether HQ has said what the conversation shows from its project's flow — a change landing, a
-   * release ending (`useZeropsFlowRead`). Until it has, the list is placed out of sight as while a
-   * row still reads what it shows (`judgeTimelinePlacing`, at most the opening's beat), so those
-   * rows come with the conversation's first paint; one that comes later enters (`opensRoom`).
-   */
-  flowRead?: boolean;
-  /**
    * Non-null when older turns exist beyond the loaded window; `from`, where the loaded turns begin
    * (`windowFrom`): rows before it were kept from earlier turns on their own.
    */
@@ -383,7 +376,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   loading = false,
   syncing = false,
   topFadeEnabled = false,
-  flowRead = true,
   loadEarlier = null,
   queuedMessages = EMPTY_QUEUED_MESSAGES,
   notices = EMPTY_NOTICES,
@@ -1206,7 +1198,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     noticeReadingPosition,
     setNoticeReadingPosition,
     routeThreadKey,
-    flowRead,
     contentInsetEndAdjustment,
     followingEnd,
     anchoredEndSpace,

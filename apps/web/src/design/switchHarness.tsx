@@ -1372,7 +1372,6 @@ function useHarnessThread(key: string) {
     sent,
     phase: shown,
     entries,
-    flowRead,
     loadEarlier,
   };
 }
@@ -1567,8 +1566,7 @@ const keptForever = () => true;
 const readsNothing = () => null;
 
 function Pane({ threadKey }: { readonly threadKey: string }) {
-  const { thread, live, ended, sent, phase, entries, flowRead, loadEarlier } =
-    useHarnessThread(threadKey);
+  const { thread, live, ended, sent, phase, entries, loadEarlier } = useHarnessThread(threadKey);
   const listRef = useRef<LegendListRef | null>(null);
   const routeThreadKey = threadKeyOf(thread.key);
   // As ChatView: a thread left mid-read reopens there, any other follows its
@@ -1699,8 +1697,6 @@ function Pane({ threadKey }: { readonly threadKey: string }) {
             loading,
             syncing: phase !== null,
             topFadeEnabled: true,
-            // As ChatView: the list waits a moment for the flow, out of sight.
-            flowRead: thread.key !== FLOW_THREAD || flowRead,
             loadEarlier,
             ...(SENDS && STANDING_NOTICE !== null
               ? { notices: STANDING_NOTICE }

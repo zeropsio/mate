@@ -45,10 +45,7 @@ import { useAccountDataOptional, useAccountOrgId, useProjection } from "./accoun
 import { usePlaceAddresses } from "./usePlaceAddresses";
 import { useAppsChanges, useCompactProjectFlows, useHqAddress } from "./projectFlows";
 import { useHqAppDetailHold, useHqAppDetails } from "./useHqAppDetail";
-import {
-  useHeldZeropsDetailCandidates,
-  useZeropsDetailListingPending,
-} from "./useZeropsCandidates";
+import { useHeldZeropsDetailCandidates } from "./useZeropsCandidates";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 
 const NONE: ReadonlyArray<ChangeLandedEvent> = [];
@@ -112,34 +109,6 @@ export function useZeropsChangeLandedEvents(
     );
     return events.length === 0 ? NONE : events;
   }, [changes, groupId, mate]);
-}
-
-/**
- * Whether what the conversation of the Mate that lives in `environmentId` shows from its
- * application's flow — its changes landing, its releases ending — is as read as it will be soon.
- * Its list waits a moment for it, out of sight (`MessagesTimeline`'s `flowRead`), only where a flow
- * row can still come: the listing still on its way, or the Mate in an application whose detail HQ
- * is reading now. HQ's answer or refusal, its link refused or down, a listing that has answered
- * without naming the Mate, a Mate in no application and a page outside a Zerops session wait for
- * nothing.
- */
-export function useZeropsFlowRead(environmentId: string | null | undefined): boolean {
-  const signedIn = useZeropsSession().status === "signed-in";
-  const listingPending = useZeropsDetailListingPending();
-  const mate = useMateOfEnvironment(environmentId);
-  const groupId = mate === undefined ? undefined : readZeropsMembership(mate.project).groupId;
-  const appIds = useMemo(() => (groupId == null ? NO_APPS : [groupId]), [groupId]);
-  const detail = useHqAppDetails(appIds)[groupId ?? ""];
-  if (!signedIn || environmentId == null) return true;
-  if (mate === undefined) return !listingPending;
-  if (groupId == null) return true;
-  return (
-    detail !== undefined &&
-    (detail.read === "read" ||
-      detail.failure !== null ||
-      detail.unavailableReason !== undefined ||
-      (!detail.live && detail.downSince !== undefined))
-  );
 }
 
 /**

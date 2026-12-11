@@ -4,7 +4,6 @@ import { type ChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
 import { type MessagesTimelineRow } from "./MessagesTimeline.logic";
 import {
   judgeTimelinePlacing,
-  TIMELINE_ROW_READ_DEADLINE_MS,
   type RememberedTimelinePosition,
   readTimelineFirstLineInset,
   readTimelinePosition,
@@ -26,7 +25,6 @@ export function useTimelinePlacing({
   noticeReadingPosition,
   setNoticeReadingPosition,
   routeThreadKey,
-  flowRead,
   contentInsetEndAdjustment,
   followingEnd,
   anchoredEndSpace,
@@ -52,7 +50,6 @@ export function useTimelinePlacing({
   noticeReadingPosition: RememberedTimelinePosition | undefined;
   setNoticeReadingPosition: Dispatch<SetStateAction<RememberedTimelinePosition | undefined>>;
   routeThreadKey: string;
-  flowRead: boolean;
   contentInsetEndAdjustment: number;
   followingEnd: boolean;
   anchoredEndSpace: ChatListAnchoredEndSpace | undefined;
@@ -71,15 +68,6 @@ export function useTimelinePlacing({
     followRoomRef,
     remeasurePositionRef,
   } = motion;
-  // So does its project's flow still being read: a landing read after the conversation stood
-  // joined its end and moved the page under the person (owner, 2026-11-17). Read by the placing
-  // loop each frame, and waited for at most the opening's beat from when this placement began —
-  // never from a run of the loop, which a streaming first answer starts again with every row.
-  const flowReadRef = useRef(flowRead);
-  useLayoutEffect(() => {
-    flowReadRef.current = flowRead;
-  }, [flowRead]);
-  const placingBeganRef = useRef<{ readonly key: string; readonly at: number } | null>(null);
   const rowsRef = useRef(rows);
   useLayoutEffect(() => {
     rowsRef.current = rows;
@@ -88,20 +76,11 @@ export function useTimelinePlacing({
     // A kept conversation still mounts/places while warming, but navigation
     // releases an already placed notice anchor before its hidden layout changes.
     if (!showsList || (!shown && listPlaced)) {
-      if (!showsList) placingBeganRef.current = null;
       noticeResizeRef.current = null;
       if (noticeReadingPosition !== undefined) setNoticeReadingPosition(undefined);
       return;
     }
     if (!listReady) return;
-    if (!listPlaced && placingBeganRef.current?.key !== routeThreadKey)
-      placingBeganRef.current = { key: routeThreadKey, at: performance.now() };
-    const placingBegan = placingBeganRef.current;
-    const flowReading = () =>
-      !listPlaced &&
-      !flowReadRef.current &&
-      placingBegan !== null &&
-      performance.now() - placingBegan.at < TIMELINE_ROW_READ_DEADLINE_MS;
     const insetChanged = previousContentInsetEndAdjustmentRef.current !== contentInsetEndAdjustment;
     previousContentInsetEndAdjustmentRef.current = contentInsetEndAdjustment;
     if (followingEnd || anchoredEndSpace) {
@@ -216,7 +195,7 @@ export function useTimelinePlacing({
           listReady,
           offBy: target === null ? null : viewport.scrollTop - target,
           elapsedMs: performance.now() - placingSince,
-          rowsReading: rowReads.reading() || flowReading(),
+          rowsReading: rowReads.reading(),
           rowsSettling: rowReads.settling(),
         },
         stableFrames,
