@@ -38,6 +38,7 @@ it("AK15: The crew's end report says how its run ended first, then where each pi
       { name: "Rin", pieces: [{ name: "Shop", title: "Shop: product list and basket" }] },
     ],
     heldCount: 3,
+    heldWith: "crew",
     open: [{ name: "Review Foundations", title: "Review Foundations" }],
   });
 });
@@ -66,4 +67,16 @@ it("AK36: A stopped run's report card says where each landing is, as its report 
     [["Footer links", "Cookie notice"], false, true, false],
     [["Search"], false, false, true],
   ]);
+});
+
+// witness: apps/web/src/components/ask/crewReport.logic.ts |     heldWith: crewGone ? "dropped" : "crew", →     heldWith: "crew",
+it("AK-DROPPEDWITH: A stopped run's report says its crewmates' pieces are still with the crew while the crew stands, and dropped with it once the crew is gone; breaks: a removed crew's report still says its work is with the crew", () => {
+  const stopped: CrewRunEndReceipt = {
+    end: { kind: "not-finished", holding: [{ task: "Search", copy: "Bram" }] },
+    landed: [],
+  };
+  expect([
+    crewReportEnd(stopped, "Wren").heldWith,
+    crewReportEnd(stopped, "Wren", true).heldWith,
+  ]).toEqual(["crew", "dropped"]);
 });

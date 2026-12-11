@@ -44,6 +44,11 @@ export interface CrewReportEnd {
   /** By crewmate, in the order the receipt first names each. */
   readonly held: ReadonlyArray<CrewReportHolder>;
   readonly heldCount: number;
+  /**
+   * What became of the pieces its crewmates held: still with the crew, or dropped with it once the
+   * crew is gone (removing a crew drops its crewmates' work not landed).
+   */
+  readonly heldWith: "crew" | "dropped";
   /** Pieces nobody holds: not started, or with a crewmate who has no copy of its own. */
   readonly open: ReadonlyArray<CrewReportPiece>;
 }
@@ -56,7 +61,12 @@ export function crewReportPiece(title: string): CrewReportPiece {
 /** The places a run's work went to, as one list: "appdev and apidev". */
 const PLACES = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
-export function crewReportEnd(receipt: CrewRunEndReceipt, mateName: string): CrewReportEnd {
+export function crewReportEnd(
+  receipt: CrewRunEndReceipt,
+  mateName: string,
+  /** The crew whose run it was is gone from the Mate. */
+  crewGone = false,
+): CrewReportEnd {
   const { end, landed } = receipt;
   const holding = end.kind === "draft" || end.kind === "not-finished" ? end.holding : [];
   const held = new Map<string, Array<CrewReportPiece>>();
@@ -104,6 +114,7 @@ export function crewReportEnd(receipt: CrewRunEndReceipt, mateName: string): Cre
     })),
     held: [...held].map(([name, pieces]) => ({ name, pieces })),
     heldCount: holding.length - open.length,
+    heldWith: crewGone ? "dropped" : "crew",
     open,
   };
 }

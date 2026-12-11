@@ -64,9 +64,13 @@ export function useCrewReportFaces(
   environmentId: EnvironmentId,
   threadRef: ScopedThreadRef | null,
   crewId = "",
+  /** The crew a report names; `null` for one recorded before it named its crew. */
+  named: string | null = null,
 ): {
   /** `null` while its feed names no crew: not read yet, or a crew removed since. */
   readonly crewName: string | null;
+  /** The crew it names is gone from the Mate, as the Mate's list of its crews says. */
+  readonly gone: boolean;
   readonly faces: ReadonlyArray<CrewReportFace>;
   readonly onOpenChat: ((chat: ThreadId) => void) | undefined;
 } {
@@ -89,6 +93,11 @@ export function useCrewReportFaces(
   const opens = threadRef !== null && opensCrew ? threadRef : null;
   return {
     crewName: snapshot?.crew?.name ?? null,
+    gone:
+      named !== null &&
+      snapshot !== null &&
+      snapshot.crews.length > 0 &&
+      !snapshot.crews.includes(named),
     faces,
     onOpenChat:
       opens === null
@@ -113,10 +122,11 @@ export function CrewReport({
   // The crew whose run it was, where the report names it; one recorded before names none.
   const named = body.receipt?.crew ?? null;
   const feed = useCrewFeedKey(activeThreadEnvironmentId, named);
-  const { crewName, faces, onOpenChat } = useCrewReportFaces(
+  const { crewName, faces, gone, onOpenChat } = useCrewReportFaces(
     activeThreadEnvironmentId,
     threadRef,
     feed,
+    named,
   );
   // The name the run's own record keeps; a report recorded before it carried one, the live crew's.
   const name = body.receipt?.crewName ?? (named === null ? null : crewName);
@@ -128,6 +138,7 @@ export function CrewReport({
   return (
     <CrewReportView
       {...body}
+      crewGone={gone}
       crewName={name}
       faces={faces}
       mateName={speaker.name}
@@ -164,6 +175,7 @@ export function CrewReportAnchor({
 
 export function CrewReportView({
   crewName,
+  crewGone = false,
   mateName,
   faces,
   onOpen,
@@ -172,6 +184,8 @@ export function CrewReportView({
 }: CrewReportBody & {
   /** The crew whose run it was; `null` where the report does not name it. */
   readonly crewName: string | null;
+  /** That crew is gone from the Mate: what its crewmates held went with it. */
+  readonly crewGone?: boolean;
   readonly mateName: string;
   readonly faces: ReadonlyArray<CrewReportFace>;
   /** The Crew tab, at the run; absent where there is none to open. */
@@ -205,7 +219,7 @@ export function CrewReportView({
           <p className="min-w-0 text-prose text-pretty text-foreground">{body.text}</p>
         ) : (
           <CrewReportEndView
-            end={crewReportEnd(body.receipt, mateName)}
+            end={crewReportEnd(body.receipt, mateName, crewGone)}
             faces={faces}
             onOpenChat={onOpenChat}
           />
@@ -274,7 +288,7 @@ export function CrewReportGroups({
       {end.held.length === 0 ? null : (
         <PieceGroup
           count={end.heldCount}
-          label="Still with the crew"
+          label={end.heldWith === "dropped" ? "Dropped with the crew" : "Still with the crew"}
           lines={end.held.map((holder) => holder.pieces)}
         >
           {/* The names stand in one column, so every crewmate's pieces start on one edge. */}
