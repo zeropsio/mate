@@ -148,7 +148,7 @@ function PlaceFooter({ groupId, row }: { readonly groupId: string; readonly row:
   return <PlaceProjectFooter projectId={row.page} />;
 }
 
-/** Dev's cost: its Mates' computers, as their cards say them, and the model tokens they spent. */
+/** Dev's cost: its Mates' computers and the model tokens they spent, in cents shared from its total. */
 function DevFooter({ groupId }: { readonly groupId: string }) {
   const { state, places } = useProjectSpend({ appId: groupId });
   const cents = places?.devCents;

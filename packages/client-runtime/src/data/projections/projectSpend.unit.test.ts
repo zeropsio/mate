@@ -75,20 +75,22 @@ it("PJ244: A project's compute spend adds the days of each of its Zerops project
   }).toEqual({ whole: [0.25, 2, "2026-10-18"], unread: "reading" });
 });
 
-// witness: packages/client-runtime/src/data/projections/projectSpend.ts | if (!fact.value.complete && fact.value.byProject[id] === undefined) → if (!fact.value.complete && fact.value.byProject[id] !== undefined)
-it("PJ22: A project that a partial billing answer leaves out has unknown spend, never zero", () => {
-  expect(
-    derive(
-      [
-        ...spend({ "tea-prod": { "2026-10-18": 1.5 } }),
-        ...spend({ nextstore: {} }, { complete: false, byProject: {} }),
-      ],
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | if (!fact.value.complete) return { kind: "unknown" }; → if (!fact.value.complete && fact.value.byProject[id] === undefined) return { kind: "unknown" };
+it("PJ22: A project whose billing answer came only in part has unknown spend, never zero and never the part as its whole, whether or not the part holds its rows; breaks: the Cost door says part of a project's cost as all of it", () => {
+  const tea = spend({ "tea-prod": { "2026-10-18": 1.5 } });
+  expect({
+    leftOut: derive(
+      [...tea, ...spend({ nextstore: {} }, { complete: false, byProject: {} })],
       ["tea-prod", "nextstore"],
     ).kind,
-  ).toBe("unknown");
+    part: derive(
+      [...tea, ...spend({ nextstore: { "2026-10-18": 0.5 } }, { complete: false })],
+      ["tea-prod", "nextstore"],
+    ).kind,
+  }).toEqual({ leftOut: "unknown", part: "unknown" });
 });
 
-// witness: packages/client-runtime/src/data/projections/projectSpend.ts | const devUsd = parts.mates.reduce((sum, id) => sum + usdOf(id), 0) + state.series.tokensUsd; → const devUsd = parts.mates.reduce((sum, id) => sum + usdOf(id), 0);
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | const devUsd = computersUsd + state.series.tokensUsd; → const devUsd = computersUsd;
 it("PJ245: Each place's 30 days, each Stage and Production its project's compute and Dev its Mates' compute with every model token, add up to the Cost door's figure, and no place has one while the door's figure is unknown; breaks: the bands on Places add up to more or less than the Cost door, or show $0.00 to a viewer billing refuses", () => {
   const parts = { production: ["prod"], stages: ["s1", "s2"], mates: ["m1", "m2"] };
   const compute = derive(
@@ -228,7 +230,7 @@ it("PJ249: A place's service costs name which one is its project's core, the sys
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeSpend.ts | parts[at] = (parts[at] ?? 0) + 1; → parts[at] = parts[at] ?? 0;
+// witness: packages/client-runtime/src/data/projections/shares.ts | parts[at] = (parts[at] ?? 0) + 1; → parts[at] = parts[at] ?? 0;
 it("PJ291: A place's services as shown add up to its total as shown: the total is rounded to the cent once and its services take their cents by largest remainder; breaks: Places says a place cost $0.39 over services that read $0.19 and $0.19", () => {
   const place = placeSpend.derive(
     readsOf([
@@ -290,21 +292,30 @@ it("PJ243: A place whose billing read is refused, or answered only part of its r
   }).toEqual({ unread: "reading", refused: "unknown", partial: "unknown" });
 });
 
-// witness: packages/client-runtime/src/data/projections/projectSpend.ts | devCents: { total, computers, tokens: total - computers }, → devCents: { total, computers, tokens: Math.round(state.series.tokensUsd * 100) },
-it("PJ361: Dev's cost on Places names its Mates' computers, each as its card says it, and the model tokens, and the two add up to Dev's total; breaks: Places says Dev cost $9.97 over Mate cards that add up to $8.53, or names parts a cent off its total", () => {
-  const parts = { production: [], stages: [], mates: ["m1", "m2"] };
-  const compute = derive(spend({ m1: { "2026-10-18": 1.004 }, m2: { "2026-10-18": 1.004 } }), [
-    "m1",
-    "m2",
-  ]);
-  if (compute.kind !== "read") throw new Error("every project is read");
-  const series = joinSpend(compute, new Map([["2026-10-18", 0.004]]), "2026-10-18");
-  const places = placeTotals(parts, compute, { kind: "loaded", series });
-  const cards = ["m1", "m2"].map((id) => Math.round((compute.byProjectUsd[id] ?? 0) * 100));
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | tokens: dev.parts[1] ?? 0 }, → tokens: dev.total - parts.mates.reduce((sum, id) => sum + Math.round(usdOf(id) * 100), 0) },
+it("PJ361: Dev's cost on Places names its Mates' computers and the model tokens in cents shared once from Dev's total: the two add up to it, neither is below nothing, and tokens nobody spent take no cent; breaks: Places says Model tokens −$0.01, or names tokens no Mate spent", () => {
+  const devCents = (mates: Readonly<Record<string, number>>, tokensUsd: number) => {
+    const ids = Object.keys(mates);
+    const compute = derive(
+      spend(Object.fromEntries(ids.map((id) => [id, { "2026-10-18": mates[id] ?? 0 }]))),
+      ids,
+    );
+    if (compute.kind !== "read") throw new Error("every project is read");
+    const series = joinSpend(compute, new Map([["2026-10-18", tokensUsd]]), "2026-10-18");
+    return placeTotals({ production: [], stages: [], mates: ids }, compute, {
+      kind: "loaded",
+      series,
+    })?.devCents;
+  };
   expect({
-    devCents: places?.devCents,
-    cards: cards.reduce((sum, cents) => sum + cents, 0),
-  }).toEqual({ devCents: { total: 201, computers: 200, tokens: 1 }, cards: 200 });
+    roundedUp: devCents({ m1: 0.006, m2: 0.006, m3: 0.006 }, 0),
+    roundedDown: devCents({ m1: 0.004, m2: 0.004, m3: 0.004 }, 0),
+    tokens: devCents({ m1: 1.004, m2: 1.004 }, 0.5),
+  }).toEqual({
+    roundedUp: { total: 2, computers: 2, tokens: 0 },
+    roundedDown: { total: 1, computers: 1, tokens: 0 },
+    tokens: { total: 251, computers: 201, tokens: 50 },
+  });
 });
 
 /** The organization's own reads: its days grouped by project, and its months, as billing answers them. */
@@ -381,6 +392,35 @@ it("PJ-SPENDDAYS: The Billing page's today, last 7 and 30 days and its cost a da
       ? [spending.today, spending.last7Days, spending.last30Days, spending.usd.length]
       : spending,
   ).toEqual([1.5, 3.5, 15.5, 30]);
+});
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | const percents = sharePercents([...ids.map((id) => projects[id] ?? 0), outsideProjects]); → const percents = ids.map((id) => Math.round(((projects[id] ?? 0) / monthOf(month)) * 100)).concat(0);
+it("PJ-SHARES: This month by project names what cost outside any project as a row, and the rows' shares, shared once by largest remainder, add up to 100%; breaks: the shares add up to 95% with no row for the rest, or to 102%", () => {
+  const spending = spendingOf(
+    organizationReads(
+      {},
+      {
+        tea: { "2026-12-01": 2.25 },
+        raya: { "2026-12-01": 2.25 },
+        kofi: { "2026-12-01": 2.25 },
+        gone: { "2026-12-01": -0.5 },
+      },
+      { outsideMonths: { "2026-12-01": 3.25 } },
+    ),
+  );
+  if (spending.kind !== "read") throw new Error("both reads are held");
+  const shares = Object.values(spending.shares).concat(spending.outsideShare);
+  expect({
+    outside: spending.outsideProjects,
+    shares: spending.shares,
+    outsideShare: spending.outsideShare,
+    sum: shares.reduce((sum, share) => sum + share, 0),
+  }).toEqual({
+    outside: 3.25,
+    shares: { tea: 23, raya: 23, kofi: 22, gone: 0 },
+    outsideShare: 32,
+    sum: 100,
+  });
 });
 
 const rated = () =>

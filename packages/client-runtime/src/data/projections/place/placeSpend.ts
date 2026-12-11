@@ -8,6 +8,7 @@
 import { projectSpendScope } from "../../families/projectSpend.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
+import { shareCents } from "../shares.ts";
 import type { ProjectKey } from "../processes.ts";
 import { projectServices } from "../services.ts";
 import type { PlaceSpendRead } from "./index.ts";
@@ -16,28 +17,6 @@ import type { PlaceSpendRead } from "./index.ts";
 export interface PlacesKey {
   readonly orgId: string;
   readonly projectIds: ReadonlyArray<string>;
-}
-
-/**
- * Dollars as whole cents that add up to their sum's cents: the sum is rounded once, each part
- * takes its whole cents and the cents left go one each to the parts with the largest remainders,
- * the earlier part first on a tie. Rounding each part on its own would show $0.19 + $0.19 under a
- * total of $0.39.
- */
-function shareCents(usd: ReadonlyArray<number>): { total: number; parts: Array<number> } {
-  const exact = usd.map((value) => value * 100);
-  const total = Math.round(exact.reduce((sum, value) => sum + value, 0));
-  const parts = exact.map(Math.floor);
-  let left = total - parts.reduce((sum, value) => sum + value, 0);
-  const byRemainder = exact
-    .map((value, at) => ({ at, remainder: value - Math.floor(value) }))
-    .sort((a, b) => b.remainder - a.remainder || a.at - b.at);
-  for (const { at } of byRemainder) {
-    if (left <= 0) break;
-    parts[at] = (parts[at] ?? 0) + 1;
-    left -= 1;
-  }
-  return { total, parts };
 }
 
 function spendOf(read: ProjectionReads, key: ProjectKey): PlaceSpendRead {

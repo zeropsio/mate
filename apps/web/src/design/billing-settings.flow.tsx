@@ -36,11 +36,15 @@ const spending: OrganizationBilling["spending"] = {
   thisMonth,
   lastMonth: 41.3,
   projects: {
-    "weather-production": thisMonth * 0.56,
+    "weather-production": thisMonth * 0.52,
     "weather-stage": thisMonth * 0.21,
-    "weather-mate": thisMonth * 0.23,
+    "weather-mate": thisMonth * 0.19,
     "weather-old": thisMonth * 0.04,
   },
+  /** The organization's own charges: the rest of the month. */
+  outsideProjects: thisMonth * 0.04,
+  shares: { "weather-production": 52, "weather-stage": 21, "weather-mate": 19, "weather-old": 4 },
+  outsideShare: 4,
   names: { "weather-old": "weather - Old stage" },
 };
 

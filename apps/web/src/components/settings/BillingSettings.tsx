@@ -578,8 +578,9 @@ function ProjectsSection({ spending }: { readonly spending: Spending }): JSX.Ele
   const projects = Object.entries(spending.projects)
     .filter(([, usd]) => usd > 0)
     .sort(([, left], [, right]) => right - left);
-  const month = spending.thisMonth;
-  const top = projects[0]?.[1] ?? 0;
+  // What cost outside any project is a row of its own, so the rows add up to the month.
+  const outside = spending.outsideProjects >= 0.005 ? spending.outsideProjects : 0;
+  const top = Math.max(projects[0]?.[1] ?? 0, outside);
   const shown = all ? projects : projects.slice(0, PROJECTS_SHOWN);
   return (
     <section
@@ -595,7 +596,7 @@ function ProjectsSection({ spending }: { readonly spending: Spending }): JSX.Ele
           </Text>
         )}
       </div>
-      {projects.length === 0 ? (
+      {projects.length === 0 && outside === 0 ? (
         <Text className="px-1" render={<p />} variant="description">
           Nothing has cost anything this month.
         </Text>
@@ -605,12 +606,21 @@ function ProjectsSection({ spending }: { readonly spending: Spending }): JSX.Ele
             <ProjectRow
               billedAs={spending.names[projectId]}
               key={projectId}
-              month={month}
               projectId={projectId}
+              share={spending.shares[projectId] ?? 0}
               top={top}
               usd={usd}
             />
           ))}
+          {outside > 0 ? (
+            <SpendRow
+              listed={false}
+              name="Outside any project"
+              share={spending.outsideShare}
+              top={top}
+              usd={outside}
+            />
+          ) : null}
         </List>
       )}
       {projects.length > PROJECTS_SHOWN ? (
@@ -629,29 +639,54 @@ function ProjectRow({
   billedAs,
   usd,
   top,
-  month,
+  share,
 }: {
   readonly projectId: string;
   /** Its name as billing wrote it: what names a project no longer listed. */
   readonly billedAs: string | undefined;
   readonly usd: number;
-  /** The costliest project's amount: what each bar is measured against. */
+  /** The costliest row's amount: what each bar is measured against. */
   readonly top: number;
-  /** The organization's month: what each share is of. */
-  readonly month: number;
+  /** Its whole percent of the month, the rows' shares adding up to 100. */
+  readonly share: number;
 }): JSX.Element {
   const project = useAtomValue(listedProjectAtom(projectId));
-  const share = month > 0 ? Math.round((usd / month) * 100) : 0;
+  return (
+    <SpendRow
+      listed={project !== null}
+      name={project?.name ?? billedAs ?? "A project no longer listed"}
+      share={share}
+      top={top}
+      usd={usd}
+    />
+  );
+}
+
+/** One row of the month by project: its name, a bar against the costliest row, its cost and share. */
+function SpendRow({
+  name,
+  listed,
+  usd,
+  top,
+  share,
+}: {
+  readonly name: string;
+  /** A project the person no longer sees, or one deleted since, or no project, reads greyed. */
+  readonly listed: boolean;
+  readonly usd: number;
+  readonly top: number;
+  readonly share: number;
+}): JSX.Element {
   return (
     <li className="flex min-h-11 items-center gap-4 px-1 py-2">
       {/* A project the person no longer sees, or one deleted since, still cost what it cost. */}
       <span
         className={cn(
           "min-w-0 flex-1 truncate text-body",
-          project === null ? "text-muted-foreground" : "text-foreground",
+          listed ? "text-foreground" : "text-muted-foreground",
         )}
       >
-        {project?.name ?? billedAs ?? "A project no longer listed"}
+        {name}
       </span>
       <Meter
         className="hidden w-32 shrink-0 sm:block"

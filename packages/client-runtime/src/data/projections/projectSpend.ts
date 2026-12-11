@@ -31,6 +31,7 @@ import { monthBefore, organizationMonthSpendScope } from "../families/organizati
 import type { Projection, ProjectionReads } from "../store.ts";
 import type { AgentUsageRead } from "./agentUsage.ts";
 import { sameValue } from "./equal.ts";
+import { sharePercents, shareCents } from "./shares.ts";
 
 interface ComputeSpendKey {
   readonly orgId: string;
@@ -59,7 +60,7 @@ export type ProjectsComputeRead =
 /**
  * What the named Zerops projects cost on Zerops each of the last 30 days: each project's own spend
  * read, added day by day. Unknown where one of them was refused or failed with nothing held, or
- * answered only part of its rows without that project; no project named costs nothing.
+ * answered only part of its rows: the part is not the whole. No project named costs nothing.
  */
 export const computeSpend: Projection<ComputeSpendKey, ProjectsComputeRead> = {
   name: "computeSpend",
@@ -76,8 +77,7 @@ export const computeSpend: Projection<ComputeSpendKey, ProjectsComputeRead> = {
         reading = true;
         continue;
       }
-      if (!fact.value.complete && fact.value.byProject[id] === undefined)
-        return { kind: "unknown" };
+      if (!fact.value.complete) return { kind: "unknown" };
       spends.push({ id, spend: fact.value });
     }
     if (reading) return { kind: "reading" };
@@ -145,6 +145,14 @@ export type OrganizationSpending =
       readonly lastMonth: number;
       /** What each project the month read names cost this month, by its id. */
       readonly projects: Readonly<Record<string, number>>;
+      /** What cost this month outside any project: the organization's own charges. */
+      readonly outsideProjects: number;
+      /**
+       * Each project's whole percent of this month, by its id, and the outside's: shared once by
+       * largest remainder, so the shares said add up to 100.
+       */
+      readonly shares: Readonly<Record<string, number>>;
+      readonly outsideShare: number;
       /** Each of those projects' names as billing wrote them: what names one no longer listed. */
       readonly names: Readonly<Record<string, string>>;
     };
@@ -188,6 +196,12 @@ export function organizationSpendingOf(read: ProjectionReads, orgId: string): Or
   const perDay = rateOf(billed);
   const weekPerDay = rateOf(billed.slice(-7));
   const previousMonth = monthBefore(month);
+  const projects = Object.fromEntries(
+    Object.entries(months.value.byProject).map(([id, byMonth]) => [id, byMonth[month] ?? 0]),
+  );
+  const outsideProjects = months.value.outsideProjects[month] ?? 0;
+  const ids = Object.keys(projects);
+  const percents = sharePercents([...ids.map((id) => projects[id] ?? 0), outsideProjects]);
   return {
     kind: "read",
     days,
@@ -203,9 +217,10 @@ export function organizationSpendingOf(read: ProjectionReads, orgId: string): Or
     previousMonth,
     thisMonth: monthOf(month),
     lastMonth: monthOf(previousMonth),
-    projects: Object.fromEntries(
-      Object.entries(months.value.byProject).map(([id, byMonth]) => [id, byMonth[month] ?? 0]),
-    ),
+    projects,
+    outsideProjects,
+    shares: Object.fromEntries(ids.map((id, at) => [id, percents[at] ?? 0])),
+    outsideShare: percents.at(-1) ?? 0,
     names: months.value.names,
   };
 }
@@ -430,9 +445,9 @@ export interface PlaceTotals {
   /** Each Stage's and Production's Zerops project, by its id. */
   readonly byProject: Readonly<Record<string, number>>;
   /**
-   * Dev's figure as Places says it, in whole cents: its Mates' computers, each Mate's project rounded
-   * once as its card says it, and the model tokens, the rest of the total, so the parts shown add up
-   * to the total shown.
+   * Dev's figure as Places says it, in whole cents: its Mates' computers and the model tokens,
+   * shared once from the total by largest remainder, so the parts shown add up to the total shown,
+   * neither is below nothing, and tokens nobody spent are no cent.
    */
   readonly devCents: {
     readonly total: number;
@@ -458,12 +473,12 @@ export function placeTotals(
 ): PlaceTotals | undefined {
   if (compute.kind !== "read" || state.kind !== "loaded") return undefined;
   const usdOf = (id: string) => compute.byProjectUsd[id] ?? 0;
-  const devUsd = parts.mates.reduce((sum, id) => sum + usdOf(id), 0) + state.series.tokensUsd;
-  const total = Math.round(devUsd * 100);
-  const computers = parts.mates.reduce((sum, id) => sum + Math.round(usdOf(id) * 100), 0);
+  const computersUsd = parts.mates.reduce((sum, id) => sum + usdOf(id), 0);
+  const devUsd = computersUsd + state.series.tokensUsd;
+  const dev = shareCents([computersUsd, state.series.tokensUsd]);
   return {
     devUsd,
-    devCents: { total, computers, tokens: total - computers },
+    devCents: { total: dev.total, computers: dev.parts[0] ?? 0, tokens: dev.parts[1] ?? 0 },
     byProject: Object.fromEntries(
       [...parts.stages, ...parts.production].map((id) => [id, usdOf(id)]),
     ),
