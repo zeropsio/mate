@@ -123,7 +123,9 @@ interface ServicePairsInput {
   readonly poolPairs?: ReadonlyArray<PoolPair> | undefined;
   /**
    * The dev pools among the services, by hostname: a stage zcp keys by no pool pairs, by its stem,
-   * with the pool of that stem (`apistage` with `apipool`), as a zcp from before pool pairs left it.
+   * with the pool of that stem (`apistage` with `apipool`), as a zcp from before pool pairs left it,
+   * or while no envelope is read, even where the tier on `main` still names the dev service the part
+   * retired.
    */
   readonly pools?: ReadonlyArray<string> | undefined;
 }
@@ -230,11 +232,13 @@ export function servicePairs(input: ServicePairsInput): ServicePairing {
     const link = linked.get(hostname);
     if (link !== undefined)
       return { dev: link.dev, preview: { hostname, setup: link.setup, source: "envelope" } };
-    if (declared || !isStageHostname(hostname)) return undefined;
+    if (!isStageHostname(hostname)) return undefined;
     const stem = hostname.slice(0, -STAGE_SUFFIX.length);
     const pool = `${stem}${POOL_SUFFIX}`;
+    // A part migrated to its pool: the tier on `main` may still name the dev service it retired.
     if (pools.has(pool) && held.has(pool))
       return { dev: pool, preview: { hostname, setup: undefined, source: "stem" } };
+    if (declared) return undefined;
     const dev = [`${stem}${DEV_SUFFIX}`, stem].find((candidate) => beside(hostname, candidate));
     return dev === undefined
       ? undefined

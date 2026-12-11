@@ -48,7 +48,7 @@ import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import { leaseMayBeOf, repoOfUrl } from "@t3tools/shared/hqChanges";
 
 import type { GroupEnvironment } from "./groupEnvironments.ts";
-import { isPoolOrSandboxServiceType } from "./infrastructureType.ts";
+import { isPoolOrSandboxServiceType, isPoolServiceType } from "./infrastructureType.ts";
 import type { Known } from "./knowledge/index.ts";
 import { flowStandingLine, type ChangeStandingLine } from "./mateNextStep.ts";
 import { branchLabel } from "./mateIdentity.ts";
@@ -606,7 +606,8 @@ export function gitActionAllowed(
  * service built from the same repository shares the first one's code volume. A part migrated
  * to a dev pool lists nothing: the pool holds no checkout (its leases do), and its stage is the
  * pool's pair's stage once zcp's envelope says so (`poolPairs`), even while the tier on `main`
- * still names the retired dev service.
+ * still names the retired dev service, and by its stem (`apistage` with `apipool`) while no
+ * envelope is read: a Mate that is asleep or signed out lists no stage of a pool as a checkout.
  */
 export function gitCheckoutHostnames(
   services: ReadonlyArray<Pick<ZeropsTopologyService, "hostname" | "group"> & { type?: string }>,
@@ -614,7 +615,12 @@ export function gitCheckoutHostnames(
   /** The pairs the thread's last envelope keys by a dev pool (`poolPairsIn`). */
   poolPairs?: ReadonlyArray<PoolPair>,
 ): ReadonlyArray<string> {
-  const { devOf, sharesCodeWith } = servicePairs({ services, tier, poolPairs });
+  const { devOf, sharesCodeWith } = servicePairs({
+    services,
+    tier,
+    poolPairs,
+    pools: poolHostnames(services),
+  });
   return services
     .filter(
       (service) =>
@@ -638,16 +644,27 @@ export const NO_REPOSITORY_LINE = "No code repository yet. The first service bri
 export const CODE_IN_POOL_LINE =
   "The code lives in a dev pool. This chat reaches it by taking a workspace.";
 
+/** The dev pools among a project's services, by hostname. */
+function poolHostnames(
+  services: ReadonlyArray<Pick<ZeropsTopologyService, "hostname"> & { type?: string }>,
+): ReadonlyArray<string> {
+  return services.flatMap((service) =>
+    service.type !== undefined && isPoolServiceType(service.type) ? [service.hostname] : [],
+  );
+}
+
 /**
- * What the Git tab says while it lists no repository: the code is in a dev pool when the thread's
- * last envelope says a pool the project holds keys a pair (`poolPairsIn`) or names the repository
- * its pair keeps (`remoteUrl` on a pool's snapshot, which carries no stage for a part that had
- * none) — else there is none yet. An envelope not read yet says nothing of a pool.
+ * What the Git tab says while it lists no repository: the code is in a dev pool when the project
+ * holds one (a pool holds nothing but a part's code), or when the thread's last envelope says a
+ * pool the project holds keys a pair (`poolPairsIn`) or names the repository its pair keeps
+ * (`remoteUrl` on a pool's snapshot, which carries no stage for a part that had none) — else there
+ * is none yet.
  */
 export function gitEmptyLine(
-  services: ReadonlyArray<Pick<ZeropsTopologyService, "hostname">>,
+  services: ReadonlyArray<Pick<ZeropsTopologyService, "hostname"> & { type?: string }>,
   lifecycle: Known<ZeropsMateCopies> | undefined,
 ): string {
+  if (poolHostnames(services).length > 0) return CODE_IN_POOL_LINE;
   if (lifecycle?.state !== "known") return NO_REPOSITORY_LINE;
   const snapshots = lifecycle.value.services ?? [];
   const held = new Set(services.map((service) => service.hostname));
