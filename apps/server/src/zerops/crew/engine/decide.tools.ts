@@ -282,7 +282,11 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
       return replyText(
         b,
         "Reported. When this turn ends the engine commits your work, merges your tree's head into " +
-          "your copy and runs the check; the person lands it. Stop here.",
+          "your copy and runs the check; the person lands it. Stop here." +
+          // The person reads the report beside it: what served is the supervisor's, not the turn's.
+          (member.showFailure == null
+            ? ""
+            : ` Your copy did not start on ${member.showFailure.host} (${member.showFailure.reason}): nothing of it was served there, so say so if your summary said otherwise.`),
       );
     }
   }

@@ -372,12 +372,23 @@ const CLAIM_ENDINGS: Readonly<Record<ClaimEnding, (host: string) => string>> = {
 export const claimAnswerCard = (host: string, ending: ClaimEnding) =>
   noticeCard("answer", `Not shown on ${host}`, CLAIM_ENDINGS[ending](host), host);
 
-/** The release turn: *Back to my tree*, a report, or a timeout. */
-export const claimReleaseCard = (host: string, seat: CrewSeat, devServer: DevServerShape) =>
+/**
+ * The release turn: *Back to my tree*, a report, or a timeout; after a start that failed, it says
+ * why first (`failed`), so the copy is never taken for served.
+ */
+export const claimReleaseCard = (
+  host: string,
+  seat: CrewSeat,
+  devServer: DevServerShape,
+  failed?: string,
+) =>
   noticeCard(
     "claim-release",
     `Give ${host} back`,
-    `${host}'s dev server goes back to the person's tree. Run exactly this one command: ` +
+    (failed === undefined
+      ? ""
+      : `Your copy did not start on ${host}: ${failed}. Nothing of it was served there. `) +
+      `${host}'s dev server goes back to the person's tree. Run exactly this one command: ` +
       `${backToTreeCommand(host, seat, devServer)}. Nothing else.`,
     host,
   );

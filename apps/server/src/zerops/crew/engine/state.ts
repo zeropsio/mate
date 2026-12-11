@@ -169,6 +169,8 @@ export interface MemberRecord {
   readonly app: "running" | "stopped";
   /** Why its app's last start failed, in plain words (`port 3001 is busy`); none while it runs. */
   readonly appFailure?: string | null;
+  /** Its copy did not start on dev at its last Show on dev: where and why; none since. */
+  readonly showFailure?: { readonly host: string; readonly reason: string } | null;
   /** Its last ask to show its copy on dev lapsed unanswered: where and when; none since. */
   readonly claimLapsed?: { readonly host: string; readonly at: number } | null;
   /**

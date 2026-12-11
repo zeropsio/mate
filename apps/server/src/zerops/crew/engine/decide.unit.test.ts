@@ -99,7 +99,12 @@ const leadTurnWords = (w: CrewWorld) =>
   );
 
 const DEV = { name: "web", port: 3000, command: "npm run dev", cwd: "." } as const;
-const READ = { served: { by: "tree" }, devServer: DEV, workDir: ".crew/backend" } as const;
+const READ = {
+  served: { by: "tree" },
+  devServer: DEV,
+  workDir: ".crew/backend",
+  shows: {},
+} as const;
 
 const claim = (w: CrewWorld) => w.state.claims.appdev?.state ?? "none";
 
@@ -3318,6 +3323,34 @@ it("CD-NOPORT: A builder at work on a piece while every crew port of its service
   expect([w.state.members.backend!.crewPort, frontend?.noCrewPort]).toEqual([
     3001,
     { host: "appdev", ports: 1 },
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.claims.ts | set: { showFailure: { host, reason } }, → set: {},
+it("CD-SHOWFAIL: A copy that did not start on dev keeps why on its crewmate, read from the supervisor's entry, until its next ask, and dev goes back to the tree; breaks: the reason shows for seconds and Try it waits ten minutes on a preview that never started", () => {
+  const w = new CrewWorld();
+  workingOnHud(w);
+  asksToShow(w);
+  turnEnds(w);
+  w.press({ _tag: "claimGrant", host: "appdev" });
+  w.settle("crew.claim.read", "appdev", READ);
+  w.run("backend");
+  turnEnds(w);
+  w.settle("crew.claim.read", "appdev", {
+    ...READ,
+    shows: { backend: "port 3000 is busy" },
+  });
+  const failure = () =>
+    crewSnapshotOf(w.state, VIEW).crewmates.find((mate) => mate.handle === "backend")?.showFailure;
+  const kept = [failure(), w.turns("backend").at(-1)];
+  w.run("backend");
+  turnEnds(w);
+  w.settle("crew.claim.read", "appdev", READ);
+  asksToShow(w);
+  expect([...kept, failure()]).toEqual([
+    { host: "appdev", reason: "port 3000 is busy" },
+    "claim-release",
+    undefined,
   ]);
 });
 

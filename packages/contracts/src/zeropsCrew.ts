@@ -284,6 +284,14 @@ export const Crewmate = Schema.Struct({
    * Gone at its next ask, or once it reports its piece. Absent otherwise, and from an older server.
    */
   claimLapsed: Schema.optionalKey(Schema.Struct({ host: TrimmedNonEmptyString, at: IsoDateTime })),
+  /**
+   * Its copy did not start on the dev service at its last Show on dev: which service, and why in
+   * plain words (`port 3000 is busy`). Gone at its next ask. Absent otherwise, and from an older
+   * server.
+   */
+  showFailure: Schema.optionalKey(
+    Schema.Struct({ host: TrimmedNonEmptyString, reason: Schema.String }),
+  ),
 });
 export type Crewmate = typeof Crewmate.Type;
 

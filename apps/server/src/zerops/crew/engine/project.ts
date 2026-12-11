@@ -487,6 +487,7 @@ const toCrewmate = (
     ...(member.claimLapsed == null
       ? {}
       : { claimLapsed: { host: member.claimLapsed.host, at: iso(member.claimLapsed.at) } }),
+    ...(member.showFailure == null ? {} : { showFailure: member.showFailure }),
     ...(member.kind === "writer" &&
     member.pool === null &&
     member.host !== null &&

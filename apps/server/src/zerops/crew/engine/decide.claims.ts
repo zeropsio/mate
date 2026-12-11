@@ -76,8 +76,12 @@ export const requestClaim = (b: Builder, member: MemberRecord, reason: string | 
     if (claim.handle === member.handle && claim.state === "requested") return;
     throw wrongState(`${host} already shows @${claim.handle}'s work or is asked for`);
   }
-  if ((member.claimLapsed ?? null) !== null) {
-    b.emit({ _tag: "CrewmateUpdated", handle: member.handle, set: { claimLapsed: null } });
+  if ((member.claimLapsed ?? null) !== null || (member.showFailure ?? null) !== null) {
+    b.emit({
+      _tag: "CrewmateUpdated",
+      handle: member.handle,
+      set: { claimLapsed: null, showFailure: null },
+    });
   }
   b.emit({
     _tag: "ClaimUpdated",
@@ -226,19 +230,30 @@ const refuseGrant = (
   });
 };
 
-const finishStart = (b: Builder, host: string, claim: ClaimRecord, servesLane: boolean) => {
+/**
+ * A claim turn ended: dev serves the copy, or it did not start there. Then the crewmate keeps why
+ * (`showFailure`, until its next ask), and its release turn says it, so neither it nor the person
+ * takes the copy for served.
+ */
+const finishStart = (
+  b: Builder,
+  host: string,
+  claim: ClaimRecord,
+  servesLane: boolean,
+  reason: string,
+) => {
   if (!moveClaim(b, host, servesLane ? "serves-lane" : "serves-other") || servesLane) return;
   const member = b.state.members[claim.handle];
   if (member === undefined || claim.devServer === null) return;
   b.emit({
-    _tag: "ErrorNoted",
-    text: `${member.displayName}'s preview didn't start on ${host}. Open its conversation for the reason.`,
-    about: `host:${host}`,
+    _tag: "CrewmateUpdated",
+    handle: member.handle,
+    set: { showFailure: { host, reason } },
   });
   sendTurn(
     b,
     member,
-    claimReleaseCard(host, seatOf(b.state, member.handle), claim.devServer),
+    claimReleaseCard(host, seatOf(b.state, member.handle), claim.devServer, reason),
     claim.grantedBy ?? { kind: "engine" },
     "claim-release",
     null,
@@ -254,7 +269,8 @@ export const claimReadFailed = (b: Builder, pending: PendingEffect): void => {
       if (claim.state === "requested") refuseGrant(b, host, claim, "unreadable");
       return;
     case "after-start":
-      if (claim.state === "starting") finishStart(b, host, claim, false);
+      if (claim.state === "starting")
+        finishStart(b, host, claim, false, `what ${host} serves couldn't be read`);
       return;
     case "after-release":
       if (moveClaim(b, host, "turn-failed"))
@@ -296,6 +312,10 @@ export const claimRead = (
           host,
           claim,
           read.served.by === "crewmate" && read.served.handle === claim.handle,
+          read.shows[claim.handle] ??
+            (read.served.by === "tree"
+              ? `${host} still serves your tree`
+              : `${host} serves something else`),
         );
       return;
     case "after-release":

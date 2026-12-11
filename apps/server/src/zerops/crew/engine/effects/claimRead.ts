@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import type { EffectHandler } from "../../../../engine/outbox/EffectWorker.ts";
 import { CrewRuntime, type DevServerReading } from "../../CrewRuntime.ts";
 import { CREW_EFFECT_KINDS, done, payloadOf, settled } from "./shared.ts";
+import { crewIdOfOwner } from "@t3tools/contracts";
 
 export interface ClaimReadPayload {
   readonly host: string;
@@ -23,8 +24,12 @@ export const makeClaimRead = Effect.gen(function* () {
     kind: CREW_EFFECT_KINDS.claimRead,
     run: (row) =>
       settled(
-        Effect.map(runtime.devServer(payloadOf<ClaimReadPayload>(row).host), (reading) =>
-          done(reading satisfies ClaimReadValue),
+        Effect.map(
+          runtime.devServer(
+            payloadOf<ClaimReadPayload>(row).host,
+            crewIdOfOwner(row.conversationId),
+          ),
+          (reading) => done(reading satisfies ClaimReadValue),
         ),
       ),
   } satisfies EffectHandler;

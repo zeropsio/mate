@@ -27,13 +27,19 @@ import * as Schema from "effect/Schema";
 
 import { readDeclaredPorts } from "./crewPorts.ts";
 import { CrewGitError, CrewShell, script, type CrewShellError } from "./CrewShell.ts";
-import type { DevServerShape } from "./crewShowOnDev.ts";
+import { laneName, seatOfLane, type CrewSeat } from "./crewLanes.ts";
+import { showEntryName, type DevServerShape } from "./crewShowOnDev.ts";
 import { CrewStore, type CrewStoreError } from "./CrewStore.ts";
 
 /** What dev serves now, and the dev server a claim would stand in for (`null`: none declared). */
 export interface DevServerReading {
   readonly served: CrewServed;
   readonly devServer: DevServerShape | null;
+  /**
+   * Each of the crew's crewmates whose copy has a Show-on-dev entry, by handle: why that entry
+   * is not running, in plain words, or `null` while it runs or starts.
+   */
+  readonly shows: Readonly<Record<string, string | null>>;
 }
 
 const SERVED_TIMEOUT = Duration.seconds(10);
@@ -44,23 +50,42 @@ const isWithin = (path: string, root: string): boolean =>
 /**
  * What a dev service's dev server serves, from the working directory of the
  * supervisor's entry live on the dev port: the tree, a crewmate's copy under
- * `.crew/<crew>-<handle>`, or — for no live entry, a copy no crewmate owns or
- * anywhere else — unknown.
+ * `.crew/<crew>-<handle>` (one of `seats`, this crew's), or — for no live entry, a copy of
+ * another crew or of no crewmate, or anywhere else — unknown.
  */
 export const servedFrom = (
   cwd: string | undefined,
   remoteRoot: string,
-  handles: ReadonlyArray<string>,
+  seats: ReadonlyArray<CrewSeat>,
 ): CrewServed => {
   if (cwd === undefined || !isWithin(cwd, remoteRoot)) {
     return { by: "unknown" };
   }
   const lanes = `${remoteRoot}/.crew`;
   if (!isWithin(cwd, lanes)) return { by: "tree" };
-  const handle = cwd.slice(lanes.length + 1).split("/")[0];
-  return handle !== undefined && handles.includes(handle)
-    ? { by: "crewmate", handle }
-    : { by: "unknown" };
+  const copy = cwd.slice(lanes.length + 1).split("/")[0];
+  const seat = seats.find((each) => laneName(each) === copy);
+  return seat === undefined ? { by: "unknown" } : { by: "crewmate", handle: seat.handle };
+};
+
+/** Why a Show-on-dev entry is not running, as its crewmate and the person read it. */
+const showFailure = (
+  entry: { readonly status: string; readonly exit?: ShowExit | null | undefined },
+  port: number | null,
+): string | null => {
+  if (LIVE.has(entry.status)) return null;
+  const exit = entry.exit;
+  if (entry.status !== "crashed" || exit == null) return "it stopped before dev served it";
+  switch (exit.signal) {
+    case "port_busy":
+      return port === null ? "its port is busy" : `port ${port} is busy`;
+    case "start_failed":
+      return "it failed to start; its log on the dev service says why";
+    case "":
+      return `it exited with code ${exit.code}`;
+    default:
+      return `it was stopped by ${exit.signal}`;
+  }
 };
 
 const SECTION = "@@t3-crew:";
@@ -98,9 +123,13 @@ const SupervisorStatus = Schema.Struct({
       status: Schema.String,
       cwd: Schema.optional(Schema.String),
       port: Schema.optional(Schema.Number),
+      exit: Schema.optional(
+        Schema.NullOr(Schema.Struct({ code: Schema.Number, signal: Schema.String })),
+      ),
     }),
   ),
 });
+type ShowExit = { readonly code: number; readonly signal: string };
 const decodeStatus = Schema.decodeUnknownOption(Schema.fromJsonString(SupervisorStatus));
 
 const sectionsOf = (stdout: string): Readonly<Record<string, string>> => {
@@ -129,7 +158,7 @@ const LIVE = new Set(["running", "starting"]);
 export const devServerReading = (
   stdout: string,
   host: string,
-  handles: ReadonlyArray<string>,
+  seats: ReadonlyArray<CrewSeat>,
 ): DevServerReading => {
   const sections = sectionsOf(stdout);
   const root = sections.root ?? "";
@@ -151,19 +180,29 @@ export const devServerReading = (
       ? [entry.cwd ?? declaration?.cwd ?? "."]
       : [];
   });
+  const shows: Record<string, string | null> = {};
+  for (const seat of seats) {
+    const entry = status?.servers[showEntryName(seat)];
+    if (entry !== undefined) shows[seat.handle] = showFailure(entry, main);
+  }
   return {
-    served: servedFrom(live[0] === undefined ? undefined : under(root, live[0]), root, handles),
+    served: servedFrom(live[0] === undefined ? undefined : under(root, live[0]), root, seats),
     devServer:
       own?.port === undefined
         ? null
         : { name: own.name, port: own.port, command: own.command, cwd: own.cwd ?? "." },
+    shows,
   };
 };
 
 export interface CrewRuntimeService {
-  /** What the host's dev server serves now, and the declared dev server a claim stands in for. */
+  /**
+   * What the host's dev server serves now, and the declared dev server a claim stands in for, as
+   * `crew` reads it: a copy of another crew's is no crewmate of its.
+   */
   readonly devServer: (
     host: string,
+    crew: string,
   ) => Effect.Effect<DevServerReading, CrewShellError | CrewGitError | CrewStoreError>;
 }
 
@@ -175,7 +214,7 @@ export const make = Effect.gen(function* () {
   const shell = yield* CrewShell;
   const store = yield* CrewStore;
 
-  const devServer: CrewRuntimeService["devServer"] = (host) =>
+  const devServer: CrewRuntimeService["devServer"] = (host, crew) =>
     Effect.gen(function* () {
       const result = yield* shell.run(host, script(DEV_SERVER_SCRIPT), {
         timeout: SERVED_TIMEOUT,
@@ -191,7 +230,7 @@ export const make = Effect.gen(function* () {
       return devServerReading(
         result.stdout,
         host,
-        lanes.map((lane) => lane.lane),
+        lanes.filter((lane) => lane.crew === crew).map(seatOfLane),
       );
     });
 
