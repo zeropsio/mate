@@ -27,14 +27,17 @@ export interface ComposerModelControlLabel {
 
 type SelectDescriptor = Extract<ProviderOptionDescriptor, { type: "select" }>;
 
-/** "Claude Sonnet 5" beside Claude's mark reads "Sonnet 5"; a name that is only the agent's stays. */
+/**
+ * "Claude Sonnet 5" beside Claude's mark reads "Sonnet 5". A name the agent's word is all of, or
+ * whose rest is only a version ("Grok 4"), stays whole: a bare number names no model.
+ */
 function withoutAgentName(modelName: string, provider: ProviderDriverKind): string {
   const agent = PROVIDER_DISPLAY_NAMES[provider];
   if (agent === undefined) return modelName;
   const prefix = `${agent} `;
   if (!modelName.toLowerCase().startsWith(prefix.toLowerCase())) return modelName;
   const rest = modelName.slice(prefix.length).trim();
-  return rest.length > 0 ? rest : modelName;
+  return rest.length > 0 && !/^\d/u.test(rest) ? rest : modelName;
 }
 
 /** Codex spells fast mode as a service tier named "Fast"; its standard tier is the default. */
