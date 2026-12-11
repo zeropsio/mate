@@ -845,10 +845,16 @@ const itemBodyFields = {
       seam: Schema.optionalKey(RecordedCrewSeam),
       /**
        * On a marker of kind `mate.answer`: the note that went back to another Mate as the answer to
-       * its message (`MateMessage`, by HQ's id), and that Mate as the message named it.
+       * its message (`MateMessage`, by HQ's id), and that Mate as the message named it;
+       * `followUp` where it went as a later follow-up to that answer, not the answer itself.
        */
       answer: Schema.optionalKey(
-        Schema.Struct({ messageId: Schema.String, item: ItemId, to: MateMessageFrom }),
+        Schema.Struct({
+          messageId: Schema.String,
+          item: ItemId,
+          to: MateMessageFrom,
+          followUp: Schema.optionalKey(Schema.Literal(true)),
+        }),
       ),
     }),
   },

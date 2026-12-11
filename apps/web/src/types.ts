@@ -79,6 +79,8 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
    * drawn as addressed to that Mate ("To Fen"), never as words for the viewer.
    */
   readonly mateAnswerTo?: MateMessageFrom | undefined;
+  /** With `mateAnswerTo`: the note went as a later follow-up to that answer ("followed up Fen"). */
+  readonly mateFollowUp?: true | undefined;
   /**
    * Sent by a press on a page for the person (a request a panel wrote, another Mate's proposal they
    * approved): drawn as that request, never as the person's own words.

@@ -440,6 +440,8 @@ export interface RunStatus {
    * its name line says to whom, so the person never reads it as said to them.
    */
   readonly answerTo?: string;
+  /** With `answerTo`: its words went as a later follow-up to its answer (`ChatMessage.mateFollowUp`). */
+  readonly followedUp?: true;
 }
 
 /** The usage limit a card waits on: when it resets, and whose it is as its record names it. */
@@ -4046,7 +4048,10 @@ export function deriveMessagesTimelineRows(input: {
       ...(wrote ? { wrote: true as const } : {}),
       ...(answer?.message.mateAnswerTo === undefined
         ? {}
-        : { answerTo: mateMessageSenderName(answer.message.mateAnswerTo) }),
+        : {
+            answerTo: mateMessageSenderName(answer.message.mateAnswerTo),
+            ...(answer.message.mateFollowUp === true ? { followedUp: true as const } : {}),
+          }),
     };
     worked.set(turn.key, workedMs(status));
     // Who worked and for how long is said once, on the chat's last line,

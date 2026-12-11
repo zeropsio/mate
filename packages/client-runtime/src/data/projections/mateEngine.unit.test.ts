@@ -480,3 +480,51 @@ it("PJ170: A conversation's row overlaid on its thread keeps whose words its sub
     typed: preview({})?.from,
   }).toEqual({ task: "task", mate: "mate", typed: undefined });
 });
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(to?.followUp === true ? { mateFollowUp: true as const } : {}), → ...(to?.followUp !== true ? { mateFollowUp: true as const } : {}),
+it("PJ-FOLLOW-UP-NAMED: A note that went to another Mate as a later follow-up to its answer is named a follow-up, and the answer itself is not; breaks: the sending Mate's thread says it answered the asker again where it followed its answer up", () => {
+  const marked = (ordinal: number, note: number, followUp: boolean): Item =>
+    ({
+      id: `${run1}/m/${ordinal}`,
+      conversationId: "thread-ada",
+      runId: run1,
+      seq: ordinal,
+      rev: ordinal,
+      at: ordinal,
+      by: { kind: "mate" },
+      kind: "marker",
+      marker: {
+        kind: "mate.answer",
+        answer: {
+          messageId: "ask-1",
+          item: `${run1}/i/${note}`,
+          to: { projectId: "p-ugo", projectName: "t1", mateName: "Ugo" },
+          ...(followUp ? { followUp: true } : {}),
+        },
+      },
+    }) as Item;
+  const state = held({
+    runs: [engineRun("thread-ada", 1)],
+    items: [
+      personItem(run1, 1, "Start it"),
+      noteItem(run1, 2, "started"),
+      noteItem(run1, 3, "finished"),
+      marked(4, 2, false),
+      marked(5, 3, true),
+    ],
+  });
+  expect(
+    thread(state)
+      ?.messages.filter((message) => message.role === "assistant")
+      .map((message) => {
+        const sent = message as {
+          readonly mateAnswerTo?: { readonly mateName: string };
+          readonly mateFollowUp?: true;
+        };
+        return [message.text, sent.mateAnswerTo?.mateName, sent.mateFollowUp];
+      }),
+  ).toEqual([
+    ["started", "Ugo", undefined],
+    ["finished", "Ugo", true],
+  ]);
+});

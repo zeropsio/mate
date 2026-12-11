@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import type { WorkStep } from "~/zerops/runSteps/steps";
 import type { RecordItem, RunStatus } from "./MessagesTimeline.logic";
-import { failureStanding, recoveredFailures } from "./runCard.logic";
+import { failureStanding, recoveredFailures, workedMeta } from "./runCard.logic";
 
 const step = (key: string, state: WorkStep["state"]): RecordItem => ({
   kind: "step",
@@ -42,4 +42,14 @@ it("CS36: A failure in a run still at work stands quiet, its mark saying it fail
   );
   expect(recoveredFailures(items, failureStanding(status(false, "failed")))).toEqual(new Set());
   expect(recoveredFailures(items, failureStanding(status(true, "paused")))).toEqual(new Set());
+});
+
+// witness: apps/web/src/components/chat/runCard.logic.ts | status.followedUp === true ? "followed up" : "answered" → status.followedUp !== true ? "followed up" : "answered"
+it('CS-FOLLOWED-UP: A run whose words went to another Mate says it answered that Mate, or followed up where they went as a later follow-up; breaks: the sender\'s line reads "answered Ugo" for a follow-up, unlike the asker\'s "followed up"', () => {
+  const ended = status(false, "idle");
+  expect(workedMeta({ ...ended, answerTo: "Ugo" })).toMatch(/^answered Ugo · /u);
+  expect(workedMeta({ ...ended, answerTo: "Ugo", followedUp: true })).toMatch(
+    /^followed up Ugo · /u,
+  );
+  expect(workedMeta(ended)).not.toMatch(/Ugo/u);
 });

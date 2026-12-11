@@ -394,13 +394,15 @@ export type Command =
     }
   /**
    * The Zerops side's: the note that went back as the answer to another Mate's message, and that
-   * Mate: a `mate.answer` marker, so every client draws the note as addressed to it.
+   * Mate: a `mate.answer` marker, so every client draws the note as addressed to it, and names it
+   * a follow-up where it went as one (`followUp`).
    */
   | {
       readonly _tag: "MarkMateAnswer";
       readonly messageId: string;
       readonly itemId: ItemId;
       readonly to: MateMessageFrom;
+      readonly followUp?: true;
     }
   /**
    * A lease ended — released, lost, no longer held, or acquired again by another conversation: the

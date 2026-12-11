@@ -159,6 +159,8 @@ interface EngineMessage extends OrchestrationMessage {
   readonly mateMessage?: MateMessageItem;
   /** The Mate's note that went back as its answer to that Mate's message: drawn as addressed to it. */
   readonly mateAnswerTo?: MateMessageFrom;
+  /** With `mateAnswerTo`: the note went as a later follow-up to that answer, named so. */
+  readonly mateFollowUp?: true;
   /** Sent by a press on a page (an ask a side panel wrote), never typed by the person. */
   readonly fromPanel?: true;
   readonly about?: MessageAbout;
@@ -262,7 +264,9 @@ function messageOf(
   queued: (runId: string) => boolean = () => false,
   refusedAtAdmission: NeverStarted = () => false,
   mateNamesOf: MateNamesOf = () => undefined,
-  answerTo: (itemId: string) => MateMessageFrom | undefined = () => undefined,
+  answerTo: (
+    itemId: string,
+  ) => { readonly to: MateMessageFrom; readonly followUp: boolean } | undefined = () => undefined,
   runStartedAt: (runId: string) => number | null = () => null,
 ): EngineMessage | null {
   const base = {
@@ -322,7 +326,8 @@ function messageOf(
         role: "assistant",
         text: item.text,
         streaming: item.streaming,
-        ...(to === undefined ? {} : { mateAnswerTo: namedAsMenu(to, mateNamesOf) }),
+        ...(to === undefined ? {} : { mateAnswerTo: namedAsMenu(to.to, mateNamesOf) }),
+        ...(to?.followUp === true ? { mateFollowUp: true as const } : {}),
       };
     }
     case "thought":
@@ -1403,7 +1408,12 @@ export function engineThreadOf(
   const answers = new Map(
     items.flatMap((item) =>
       item.kind === "marker" && item.marker.answer !== undefined
-        ? [[item.marker.answer.item as string, item.marker.answer.to] as const]
+        ? [
+            [
+              item.marker.answer.item as string,
+              { to: item.marker.answer.to, followUp: item.marker.answer.followUp === true },
+            ] as const,
+          ]
         : [],
     ),
   );

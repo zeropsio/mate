@@ -351,9 +351,9 @@ export const makeMessageWork = Effect.gen(function* () {
 
   /**
    * Marks the note that goes back as the answer to an ask, or as a follow-up to it, so every client
-   * draws it as addressed to the asking Mate. Under the answer's or the follow-up's command id, so a
-   * mark told again is recorded once; one that could not be recorded leaves it unmarked, never held
-   * back.
+   * draws it as addressed to the asking Mate, a follow-up named as one. Under the answer's or the
+   * follow-up's command id, so a mark told again is recorded once; one that could not be recorded
+   * leaves it unmarked, never held back.
    */
   const markAnswer = (
     conversationId: ConversationId,
@@ -362,11 +362,12 @@ export const makeMessageWork = Effect.gen(function* () {
     to: MateMessageFrom,
     ownerUserId: string,
     commandId: string,
+    followUp = false,
   ) =>
     engine
       .deliver(
         conversationId,
-        { _tag: "MarkMateAnswer", messageId, itemId, to },
+        { _tag: "MarkMateAnswer", messageId, itemId, to, ...(followUp ? { followUp: true } : {}) },
         CommandId.make(commandId),
         principalOf(messageId, ownerUserId),
       )
@@ -912,6 +913,7 @@ export const makeMessageWork = Effect.gen(function* () {
             watch.asker,
             watch.ownerUserId,
             `mate-follow-up:${followUpId}`,
+            true,
           );
       }
       if (

@@ -176,7 +176,12 @@ const handle = (b: StepBuilder, command: Command): void => {
         kind: "marker",
         marker: {
           kind: "mate.answer",
-          answer: { messageId: command.messageId, item: command.itemId, to: command.to },
+          answer: {
+            messageId: command.messageId,
+            item: command.itemId,
+            to: command.to,
+            ...(command.followUp === true ? { followUp: true as const } : {}),
+          },
         },
       });
     case "BindLease":

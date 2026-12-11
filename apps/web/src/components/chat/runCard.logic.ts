@@ -715,11 +715,13 @@ export function workedWords(speaker: string, status: RunStatus): string {
  * A run that is over, on its Mate's line after the name: what its time went to ("worked 27s",
  * "wrote 4s"), so the line says what opens under it, else how it ended ("stopped after 45s",
  * "didn't start", "worked 1m · until your message"). A run that answered another Mate says to
- * whom ("answered Fia · worked 36s").
+ * whom ("answered Fia · worked 36s"), one that followed its answer up later says so ("followed up
+ * Fia · wrote 1s").
  */
 export function workedMeta(status: RunStatus): string {
   const how = workedHow(status);
-  return status.answerTo === undefined ? how : `answered ${status.answerTo} · ${how}`;
+  if (status.answerTo === undefined) return how;
+  return `${status.followedUp === true ? "followed up" : "answered"} ${status.answerTo} · ${how}`;
 }
 
 function workedHow(status: RunStatus): string {
