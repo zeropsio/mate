@@ -61,14 +61,16 @@ export function handedChangeOfCall(
   return handover === null ? null : { number: handover.change.number };
 }
 
-/** Only HQ's ready standing retires an earlier refusal. Opening a Draft can leave it working. */
+/**
+ * Only HQ's ready standing retires an earlier refusal. Opening a Draft can leave it working. The
+ * answer's labels say it: which change it names is not needed to know that a Draft became ready.
+ */
 export function readyDraftOfCall(call: ChangeCall & { readonly completed: boolean }): boolean {
-  const handover = readHandoverAnswer(call, call.completed);
-  if (handover === null) return false;
+  if (!call.completed || !isHandoverCall(call)) return false;
+  const answer = readChangeAnswer(call.resultText);
+  if (answer === null) return false;
   const description =
-    call.input?.action === "open-change"
-      ? readRecord(handover.answer.description)
-      : handover.answer;
+    call.input?.action === "open-change" ? readRecord(answer.description) : answer;
   return readStringArray(description?.labels).some(
     (label) => label === "draft ready" || label.startsWith("draft ready ("),
   );

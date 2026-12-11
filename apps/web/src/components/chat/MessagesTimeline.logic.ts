@@ -2085,6 +2085,8 @@ function changeRefusalRow(
   mate: Pick<ZeropsMateIdentity, "name" | "projectId"> | undefined,
   drafts: {
     readonly readyAt: number;
+    /** The turns in which a Draft became ready: a refusal in one of them is settled for good. */
+    readonly readyTurns: ReadonlySet<string>;
     /** When one of the Mate's changes last merged or was dropped: room under HQ's open limit. */
     readonly endedAt: number;
     readonly ended: ReadonlySet<string>;
@@ -2102,9 +2104,16 @@ function changeRefusalRow(
   const work = refusal.work;
   // The open limit holds until one of the Mate's changes merges or is dropped: then there is room.
   if (press === null && drafts.endedAt > Date.parse(returnedAt ?? entry.createdAt)) return null;
+  const turnId =
+    entry.kind === "operation"
+      ? entry.operation.turnId
+      : entry.kind === "work"
+        ? entry.entry.turnId
+        : undefined;
   if (
     press !== null &&
     (drafts.readyAt > Date.parse(returnedAt ?? entry.createdAt) ||
+      (turnId != null && drafts.readyTurns.has(turnId)) ||
       (work !== undefined && drafts.ended.has(`${work.appId}#${work.number}`)))
   )
     return null;
@@ -3303,7 +3312,12 @@ export function deriveMessagesTimelineRows(input: {
     input.limit?.kind !== "limited";
   const waiting = input.timelineEntries.filter(waits);
   const entries = input.timelineEntries.filter((entry) => entry !== cut && !waits(entry));
-  const drafts = { readyAt: -Infinity, endedAt: -Infinity, ended: new Set<string>() };
+  const drafts = {
+    readyAt: -Infinity,
+    readyTurns: new Set<string>(),
+    endedAt: -Infinity,
+    ended: new Set<string>(),
+  };
   for (const entry of entries) {
     if (entry.kind === "change-notice" && entry.event.phraseKey !== "commented") {
       const { appId, number } = entry.event.changeRef;
@@ -3321,6 +3335,7 @@ export function deriveMessagesTimelineRows(input: {
     ) {
       const at = Date.parse(entry.entry.updatedAt ?? entry.createdAt);
       if (at > drafts.readyAt) drafts.readyAt = at;
+      if (entry.entry.turnId != null) drafts.readyTurns.add(entry.entry.turnId);
     }
   }
   const cache = input.cache;

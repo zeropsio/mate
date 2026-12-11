@@ -305,3 +305,58 @@ it("MN553: A refused Draft call is told only once its run stops working: nothing
   expect(notices(false)).toBe(1);
   expect(notices(false, [ready])).toBe(0);
 });
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       (turnId != null && drafts.readyTurns.has(turnId)) || →       false ||
+it('MN-READYTURN: A Draft refusal is settled for good once a Draft became ready in the same turn, before the refusal or after it, whatever address the ready answer names; breaks: "Draft needs attention" stands under a reply that says the Draft is ready', () => {
+  const { timeline } = unresolvedChangeConversation.props.timeline;
+  type Entry = (typeof timeline.timelineEntries)[number];
+  const refusal = timeline.timelineEntries.findLast(
+    (entry): entry is Extract<Entry, { kind: "operation" }> =>
+      entry.kind === "operation" && entry.operation.changeRefused != null,
+  )!;
+  const turnId = refusal.operation.turnId!;
+  const before = new Date(Date.parse(refusal.createdAt) - 60_000).toISOString();
+  const ready = (turn: string): Entry => ({
+    id: "describe-ready",
+    kind: "generic-call",
+    createdAt: before,
+    entry: {
+      id: "describe-ready",
+      createdAt: before,
+      turnId: TurnId.make(turn),
+      label: "zerops_workflow",
+      tone: "tool",
+      toolInput: { action: "describe-change" },
+      toolLifecycleStatus: "completed",
+      // An answer zcp wrote before changes were numbered per application: its address names the repository too.
+      detail: JSON.stringify({
+        described: true,
+        pullRequest: 3,
+        pullRequestUrl: "https://hq.example.test/changes/design-shop/shop/3",
+        labels: ["draft ready"],
+      }),
+    },
+  });
+  const notice = (extra: Entry) =>
+    deriveMessagesTimelineRows({
+      runCards: {},
+      timelineEntries: [
+        ...timeline.timelineEntries.filter(
+          (entry) =>
+            entry === refusal ||
+            entry.kind !== "operation" ||
+            entry.operation.changeRefused == null,
+        ),
+        extra,
+      ],
+      isWorking: false,
+      activeTurnStartedAt: null,
+    }).some(
+      (row) =>
+        row.kind === "event" &&
+        row.event.type === "failed" &&
+        row.event.words === "Draft needs attention",
+    );
+  expect(notice(ready("another-turn"))).toBe(true);
+  expect(notice(ready(turnId))).toBe(false);
+});
