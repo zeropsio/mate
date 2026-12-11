@@ -82,14 +82,11 @@ export const ENGINE_WIRE_BUDGETS = {
   runPageItems: 200,
   runPageBytes: 512 * 1024,
   /**
-   * An opening's `outcome` frames: one a run, sent as a message of its own, under this budget;
-   * a call's result whole in it up to `outcomeResultBytes`, a longer one cut as anywhere;
-   * every run's frames of one opening together within `outcomesBytes`. What does not fit is read
-   * by the client (`engine.readRun`, `engine.readDetail`).
+   * A call's result whole in a run's page read for its closed card (`engine.readRun` with
+   * `only: "outcome"`) up to this, a longer one cut as anywhere; the client reads the rest
+   * (`engine.readDetail`).
    */
-  outcomeFrameBytes: 192 * 1024,
   outcomeResultBytes: 96 * 1024,
-  outcomesBytes: 1024 * 1024,
   /**
    * A snapshot's closed cards (`RunSummary.cards`), newest run first, within this budget and
    * what the snapshot's own budget leaves; each of their results' facts within `factsWordsBytes`
@@ -123,7 +120,7 @@ export const RunSummary = Schema.Struct({
   answerItemId: Schema.NullOr(ItemId),
   lastItemSeq: Schema.NullOr(Schema.Int),
   /**
-   * What its closed card draws from, in a snapshot to a subscriber that asks no `outcomes`, kept
+   * What its closed card draws from, in a snapshot, kept
    * by the Mate once it was read after the run ended: the items `engine.readRun` reads with
    * `only: "outcome"`, each call's result as its facts (`cut.part: "facts"`: its document with
    * each long text and list shortened, `factsWordsBytes`, `factsLines`; the whole is read as
@@ -218,7 +215,6 @@ const toUnknownFrame = (_raw: Record<string, unknown>, was: string) => ({
 
 const FRAME_TYPES = [
   "snapshot",
-  "outcome",
   "changes",
   "synchronized",
   "reset",
@@ -249,28 +245,6 @@ export const EngineConversationFrame = forwardCompatibleUnion({
       items: ItemRecords,
       requests: RequestRecords,
       window: EngineWindow,
-      /**
-       * To a subscriber that asked for `outcomes`: the finished runs whose closed cards draw a
-       * result this snapshot does not carry. One `outcome` frame for each follows
-       * `synchronized`, in this order. A server before it sends none here and its frames ahead.
-       */
-      outcomes: Schema.optionalKey(Schema.Array(RunId)),
-    }),
-    /**
-     * After `synchronized`, one for each run its snapshot names in `outcomes`: what the run's
-     * closed card draws its result from, as `engine.readRun` reads it (`only: "outcome"`) from the
-     * run's start, each frame a message of its own within the budgets (`outcomeFrameBytes`,
-     * `outcomesBytes`). `more`: the run holds outcome items after this frame's last (after its
-     * start, for a frame with none); the subscriber reads on from there (`engine.readRun` with
-     * `afterSeq`). A server before it sends them ahead of its snapshot, a run in several frames,
-     * and none for a run the subscriber then reads whole.
-     */
-    Schema.Struct({
-      type: Schema.Literal("outcome"),
-      runId: RunId,
-      items: ItemRecords,
-      requests: RequestRecords,
-      more: Schema.Boolean,
     }),
     /**
      * Every record that changed in `(from, to]`, whole, upserted by id. A split frame's parts
@@ -361,13 +335,6 @@ export const EngineSubscribeInput = Schema.Struct({
   after: Schema.optionalKey(EngineCursor),
   /** Run groups the window opens with (default and cap: the budget's). */
   groups: Schema.optionalKey(Schema.Int),
-  /**
-   * With a snapshot, its finished runs' `outcome` frames after its `synchronized`, as far as
-   * their budgets carry: the results of these `tools`, as `engine.readRun` names them. A server
-   * before it ignores it and sends none; the client then reads each run (`engine.readRun`), drawn
-   * the same.
-   */
-  outcomes: Schema.optionalKey(Schema.Struct({ tools: Schema.Array(Schema.String) })),
 });
 export type EngineSubscribeInput = typeof EngineSubscribeInput.Type;
 
@@ -392,7 +359,7 @@ export type EngineReadEarlierInput = typeof EngineReadEarlierInput.Type;
  * and for every tool a call failed with in the runs its card draws with it: its failure, and the
  * calls that may have recovered from it. A server before `tools` ignores it and reads every
  * result, drawn the same. Such a page carries its results whole up to `outcomeResultBytes`, as
- * an opening's `outcome` frames do, as far as the page's budget carries; a server before that
+ * far as the page's budget carries; a server before that
  * cuts each at an item's budget, and the client reads it (`engine.readDetail`).
  */
 export const EngineReadRunInput = Schema.Struct({

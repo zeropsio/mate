@@ -85,7 +85,7 @@ const synchronizes = (frame: unknown) =>
   typeof frame === "object" && frame !== null && "type" in frame && frame.type === "synchronized";
 
 /**
- * A conversation's opening (the reset, each run's `outcome` frames, the window and `synchronized`)
+ * A conversation's opening (the reset, the window and `synchronized`)
  * leaves without waiting for the client to acknowledge each message, so it costs the round trips
  * the link needs for its bytes, never one a message. The messages stay apart: each is a frame the
  * client decodes on its own, and its arrival is the socket's sign of life.

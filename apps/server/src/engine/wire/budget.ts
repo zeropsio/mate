@@ -274,8 +274,8 @@ export const fitRecords = (records: Records): Records => ({
 });
 
 /**
- * An item as an opening's `outcome` frame carries it: fitted, its call's result whole up to the
- * outcome's own budget, so its card is drawn with no further read; a longer result stays cut and
+ * An item as a page of what closed cards draw carries it: fitted, its call's result whole up to
+ * `outcomeResultBytes`, so its card is drawn with no further read; a longer result stays cut and
  * is read as a detail.
  */
 export const fitOutcomeItem = (item: Item): Item => {
@@ -359,8 +359,8 @@ export const factsItem = (item: Item): Item => {
 };
 
 /**
- * A page of what closed cards draw (`engine.readRun`, `only: "outcome"`), its results whole as an
- * opening's `outcome` frames carry them, as far as the `room` its budget leaves carries: each is
+ * A page of what closed cards draw (`engine.readRun`, `only: "outcome"`), its results whole
+ * (`fitOutcomeItem`), as far as the `room` its budget leaves carries: each is
  * then drawn with no read of its own (`engine.readDetail`). `raw` are the page's items as stored,
  * in its order.
  */

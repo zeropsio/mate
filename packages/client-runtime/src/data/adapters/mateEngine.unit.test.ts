@@ -319,32 +319,6 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | if (following?.has(run.id)) → if (following?.has(run.id) && false)
-it.effect(
-  "AD-AFTER: A finished run's outcome that follows the snapshot's synchronized is drawn as it comes, never read",
-  () =>
-    Effect.gen(function* () {
-      const reads: Array<string> = [];
-      const r = rig(undefined, (runId) => reads.push(runId));
-      r.conversations.hold(ada);
-      yield* settle;
-      const run = engineRun("thread-ada", 1, {
-        rev: 9,
-        summary: { items: 3, calls: { Bash: 1 }, answerItemId: null, lastItemSeq: 3 },
-      });
-      yield* r.send(snapshot({ runs: [run], outcomes: [run.id] }), synchronized(12), {
-        type: "outcome",
-        runId: run.id,
-        items: [callItem(run1, 3, { rev: 9 })],
-        requests: [],
-        more: false,
-      } as EngineConversationFrame);
-      expect(r.item(`${run1}/i/3`).kind).toBe("known");
-      expect(reads).toEqual([]);
-      r.close();
-    }),
-);
-
 // witness: packages/client-runtime/src/data/adapters/mateEngine.ts | outcomes.set(run.id, { items: cards.items, requests: [], more: false }); → outcomes.set(run.id, { items: [], requests: [], more: false });
 it.effect(
   "AD-CARDS: A finished run's closed cards that come whole in its summary are drawn with the snapshot, its run never read",
@@ -373,7 +347,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | new Set([...following.keys(), ...deferred.keys()]), → new Set([...following.keys()]),
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | new Set(deferred.keys()), → new Set(),
 it.effect(
   "AD-CARDS-LATER: A finished run whose closed cards did not fit its snapshot is read after the snapshot's synchronized, never before the conversation draws",
   () =>
@@ -443,12 +417,12 @@ it.effect(
         rev: 9,
         summary: { items: 3, calls: { Bash: 1 }, answerItemId: null, lastItemSeq: 3 },
       });
-      yield* r.send(
-        snapshot({ runs: [run], outcomes: [run.id] }),
-        synchronized(12),
-        { type: "outcome", runId: run.id, items: [], requests: [], more: true },
-        { type: "live.open", itemId: `${run2}/i/1` as ItemId, stream: "text", text: "Typing" },
-      );
+      yield* r.send(snapshot({ runs: [run] }), synchronized(12), {
+        type: "live.open",
+        itemId: `${run2}/i/1` as ItemId,
+        stream: "text",
+        text: "Typing",
+      });
       expect(reads).toEqual([run.id]);
       expect(r.live.read(ENV, `${run2}/i/1`, "text")).not.toBeNull();
       yield* Queue.fail(r.opens[0]!.frames, { outcome: "transient", message: "socket closed" });

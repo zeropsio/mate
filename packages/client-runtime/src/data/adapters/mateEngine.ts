@@ -97,7 +97,7 @@ export interface RunPageAt {
   readonly facts?: boolean;
 }
 
-/** What a finished run's closed card draws its result from, as its subscription sent it. */
+/** What a finished run's closed card draws its result from, as its snapshot sent it. */
 interface SentOutcome {
   readonly items: ReadonlyArray<Item>;
   readonly requests: ReadonlyArray<Request>;
@@ -511,8 +511,8 @@ export function makeMateEngineConversations(options: {
   const links = makeLinks({ ...options, keptReleased: ENGINE_KEPT_RELEASED });
   const cursors = new Map<string, EngineCursor>();
   /**
-   * The runs a snapshot named in `outcomes` whose frames had not come when its subscription
-   * ended, by conversation: read once the next one synchronizes.
+   * The runs a snapshot left to draw after its `synchronized` whose draw had not ended when its
+   * subscription ended, by conversation: read once the next one synchronizes.
    */
   const unserved = new Map<string, ReadonlyArray<RunRecord>>();
   /** Every conversation held or kept, by environment: whom a denial forgets. */
@@ -549,13 +549,12 @@ export function makeMateEngineConversations(options: {
    * until its card opens, a live one from its earliest held; the rest are read a page at a time
    * as its card opens and scrolls (`readRunPage`). A read that fails leaves the run with what it
    * holds, its span all the same. A finished run already read from its start keeps its span (its
-   * pages stay held across a resubscribe), and reads nothing again. Nor does a run whose outcome
-   * came whole before its snapshot (`sent`, the subscription's `outcome` frames): a Mate that
-   * sends them opens a conversation on the one answer, never a read a run and a read a long
-   * result after it (measured on a three-run window: 10 requests in two more round trips). A
-   * run whose frames end with `more` (the opening's budget ran out in it) is read on from the
-   * last item they brought, and one with no frame from its start, so a card draws from the same
-   * items whichever way they came.
+   * pages stay held across a resubscribe), and reads nothing again. Nor does a run whose closed
+   * cards came whole in its snapshot (`sent`, its summary's `cards`): a conversation opens on
+   * the one answer, never a read a run and a read a long result after it (measured on a three-run
+   * window: 10 requests in two more round trips). A run whose cards end with `more` (the
+   * snapshot's `cardsBytes` ran out in it) is read on from the last item they brought, and one
+   * with none from its start, so a card draws from the same items whichever way they came.
    */
   const wholeRuns = (
     key: EngineConversationKey,
@@ -641,7 +640,7 @@ export function makeMateEngineConversations(options: {
 
   /**
    * What a finished run's closed card draws its result from that `held` lacks: what its
-   * subscription sent (`outcome`), and the rest read on after its last item; with nothing sent,
+   * snapshot sent (`cards`), and the rest read on after its last item; with nothing sent,
    * read from the run's start when it made calls. A read that fails leaves what came.
    */
   const outcomeItems = (
@@ -797,9 +796,7 @@ export function makeMateEngineConversations(options: {
           scope,
           generation: streamOf(store.state(), scope).generation,
         }));
-        /** The finished runs' outcomes this subscription sent ahead of its snapshot, by run. */
-        const sent = new Map<string, SentOutcome>();
-        /** The runs its snapshot named in `outcomes` whose frame has not come yet. */
+        /** The runs drawn after its snapshot whose draw has not ended. */
         const following = new Map<string, RunRecord>();
         /** The runs its snapshot leaves to draw after its `synchronized`, with the cards it sent. */
         const later = new Map<string, { readonly run: RunRecord; readonly cards?: SentOutcome }>();
@@ -830,7 +827,6 @@ export function makeMateEngineConversations(options: {
             rows,
             removals: [],
           });
-        /** A finished run's outcome, drawn into what the conversation holds. */
         /** A finished run's outcome, drawn beside the frames; the run stays `following` until
          * it is drawn, so a subscription that ends meanwhile hands it to the next (`unserved`). */
         const drawOutcome = (run: RunRecord, outcome: SentOutcome | undefined) => {
@@ -874,38 +870,34 @@ export function makeMateEngineConversations(options: {
                 )
                   forget(key);
                 return Effect.gen(function* () {
-                  const outcomes = new Map(sent);
-                  sent.clear();
+                  const outcomes = new Map<string, SentOutcome>();
                   unserved.delete(id);
                   following.clear();
                   era++;
                   later.clear();
-                  const named = new Set<string>(frame.outcomes ?? []);
-                  for (const run of frame.runs) if (named.has(run.id)) following.set(run.id, run);
-                  // A Mate that sends no `outcome` frames sends each closed card's facts in its
-                  // run's summary: drawn with the snapshot when whole, the rest after it, so the
-                  // conversation draws on the snapshot alone, never a read before it.
+                  // The Mate sends each closed card's facts in its run's summary: drawn with the
+                  // snapshot when whole, the rest after it, so the conversation draws on the
+                  // snapshot alone, never a read before it.
                   const deferred = new Map<string, SentOutcome | undefined>();
-                  if (frame.outcomes === undefined)
-                    for (const run of frame.runs) {
-                      const cards = run.summary.cards;
-                      if (run.end === null || outcomes.has(run.id)) continue;
-                      if (cards !== undefined && !cards.more)
-                        outcomes.set(run.id, { items: cards.items, requests: [], more: false });
-                      else if (Object.keys(run.summary.calls).length > 0)
-                        deferred.set(
-                          run.id,
-                          cards === undefined || cards.items.length === 0
-                            ? undefined
-                            : { items: cards.items, requests: [], more: true },
-                        );
-                    }
+                  for (const run of frame.runs) {
+                    const cards = run.summary.cards;
+                    if (run.end === null) continue;
+                    if (cards !== undefined && !cards.more)
+                      outcomes.set(run.id, { items: cards.items, requests: [], more: false });
+                    else if (Object.keys(run.summary.calls).length > 0)
+                      deferred.set(
+                        run.id,
+                        cards === undefined || cards.items.length === 0
+                          ? undefined
+                          : { items: cards.items, requests: [], more: true },
+                      );
+                  }
                   const lacked = yield* wholeRuns(
                     key,
                     frame.runs,
                     frame.items,
                     outcomes,
-                    new Set([...following.keys(), ...deferred.keys()]),
+                    new Set(deferred.keys()),
                   );
                   const runsById = new Map(frame.runs.map((run) => [run.id as string, run]));
                   for (const runId of lacked.later) {
@@ -1026,19 +1018,7 @@ export function makeMateEngineConversations(options: {
                   discard: true,
                 });
               }
-              case "outcome": {
-                const run = following.get(frame.runId);
-                if (run !== undefined) return drawOutcome(run, frame);
-                const outcome = sent.get(frame.runId);
-                sent.set(frame.runId, {
-                  items: [...(outcome?.items ?? []), ...frame.items],
-                  requests: [...(outcome?.requests ?? []), ...frame.requests],
-                  more: frame.more,
-                });
-                return Effect.void;
-              }
               case "reset":
-                sent.clear();
                 following.clear();
                 later.clear();
                 era++;
