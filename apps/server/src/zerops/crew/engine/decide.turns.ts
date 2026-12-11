@@ -11,7 +11,7 @@ import type {
   RunId,
 } from "@t3tools/contracts";
 import { stintReasonWords } from "../crewCards.ts";
-import { CHECKED_STATES } from "../crewMachines.ts";
+import { BUILT_STATES, CHECKED_STATES } from "../crewMachines.ts";
 import { rotationDecision, type RotationMoment, type RotationReason } from "../rotationDecision.ts";
 import { carriedCard, landedCard, landedWords, taskCard, type SentCard } from "./cards.ts";
 import { type DeliverCommand, taskAssignment } from "./command.ts";
@@ -405,7 +405,8 @@ export const sendOnNewSession = (
 /**
  * A further turn of an open task as `principal`: a message, an answer, *Ask to fix*, a run's own
  * rework, nudge or carry-on. The task steps as a message does (a rework's turn opens its next
- * attempt), then the turn goes, after a new session when one is due.
+ * attempt), then the turn goes, after a new session when one is due. A built piece does not step:
+ * the turn reaches its builder and the piece waits for its Accept until the builder reports again.
  */
 export const continueTask = (
   b: Builder,
@@ -418,20 +419,23 @@ export const continueTask = (
   const member = b.member(task.owner);
   const rotated = rotateIfDue(b, member, "turn-start", task, principal);
   if (rotated === false) return;
+  const built = BUILT_STATES.has(task.state);
   const reworked = task.state === "rework";
-  const moved = stepOrRefuse(
-    b,
-    b.task(task.id),
-    { type: "message" },
-    {
-      midway: null,
-      ...(reworked
-        ? { wait: null, review: task.review?.verdict === "accept" ? null : task.review }
-        : {}),
-    },
-  );
+  const moved = built
+    ? b.task(task.id)
+    : stepOrRefuse(
+        b,
+        b.task(task.id),
+        { type: "message" },
+        {
+          midway: null,
+          ...(reworked
+            ? { wait: null, review: task.review?.verdict === "accept" ? null : task.review }
+            : {}),
+        },
+      );
   // A rework past its cap stopped the task instead: nothing goes to its crewmate.
-  if (moved.state !== "working") return;
+  if (!built && moved.state !== "working") return;
   // A new session starts from its task's card, which says why the session is new.
   const carried =
     rotated.fresh !== null && sent.card === null

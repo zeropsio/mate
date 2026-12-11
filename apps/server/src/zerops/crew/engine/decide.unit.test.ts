@@ -3035,7 +3035,7 @@ it("CD137: The lead changes what a piece it planned waits for until the piece st
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts | sendTurn(b, member, sent, member.active.principal, "message", open.id, [], member.active.runId); → sendTurn(b, member, sent, member.active.principal, "message", open.id, [], undefined);
-it("CD138: The lead's message reaches a crewmate on its open piece, into the turn it is running or as the next turn of a piece in review, which goes back to work; a crewmate with no open piece is refused; breaks: the lead reaches a builder only by asking the person to pass a note", () => {
+it("CD138: The lead's message reaches a crewmate on its open piece, into the turn it is running or as the next turn of a built piece, which stays waiting for its Accept; a crewmate with no open piece is refused; breaks: the lead reaches a builder only by asking the person to pass a note, or its note reopens a built piece", () => {
   const w = leadPlans();
   const runId = w.state.members.backend!.active!.runId;
   const fromLead = () =>
@@ -3056,7 +3056,31 @@ it("CD138: The lead's message reaches a crewmate on its open piece, into the tur
   expect([fromLead(), reviewed, after, w.reply()?.isError]).toEqual([
     [runId, null],
     "review",
-    "working",
+    "review",
+    true,
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/crewMachines.ts | return from === "working" || BUILT_STATES.has(from) ? to("merging") : illegal; → return from === "working" ? to("merging") : illegal;
+it("CD-BUILTSTAYS: A person's message to a builder whose piece waits for Accept reaches it as a turn and leaves the piece waiting, its Accept held while that turn runs; only the builder's report done again merges and checks it anew; breaks: a note reopens a built piece to building with no turn running and no Accept", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  newTask(w, "backend", "Placeholder");
+  w.start("backend");
+  finish(w, "backend");
+  w.press({ _tag: "message", handle: "backend", text: "Show it on dev first.", attachments: [] });
+  const messaged = [w.task(1).state, w.turns("backend").at(-1)];
+  w.run("backend");
+  w.press({ _tag: "land", taskId: w.task(1).id });
+  const acceptMidTurn = w.rejection();
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Changed it." } });
+  w.end("backend");
+  w.checkpoint("backend");
+  expect([...messaged, acceptMidTurn, w.task(1).state, !!w.pending("crew.mergeIn")]).toEqual([
+    "ready",
+    "message",
+    "wrong-state",
+    "merging",
     true,
   ]);
 });

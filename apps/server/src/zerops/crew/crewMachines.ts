@@ -1,8 +1,8 @@
 /**
  * crewMachines — the three crew state machines of ARCHITECTURE §4 (task, run,
  * Show-on-dev claim), amended by the PRD: a task can be `proposed`
- * (§5.4), a person's message moves a finished-but-unlanded task back to work
- * (§5.2), a check without a reviewer goes straight to `ready` (§6.3), and
+ * (§5.4), a built piece moves only by an Accept, a Drop or its builder's new
+ * report, a check without a reviewer goes straight to `ready` (§6.3), and
  * nothing waits on a turn slot (Δ14).
  *
  * Each machine is a pure function of a state and an event. It answers with the
@@ -348,13 +348,20 @@ export const EDITED_AFTER_CHECK =
   "its copy has edits made after its check; they stay in its copy and do not land";
 export const MOVED_AFTER_CHECK =
   "its copy moved after its check; the change stays in its copy and does not land";
+/**
+ * A built piece: its check passed and it waits for an Accept. Only the person's Accept, a Drop or
+ * its builder's new report moves it; a message reaches its builder and leaves it waiting.
+ */
+export const BUILT_STATES: ReadonlySet<CrewTaskState> = new Set([
+  "ready",
+  "review",
+  "waiting-on-you",
+]);
+
 const RETURNS_TO_WORK_ON_MESSAGE: ReadonlySet<CrewTaskState> = new Set([
   "working",
   "blocked",
   "checking",
-  "review",
-  "ready",
-  "waiting-on-you",
 ]);
 
 const dispatchHold = (facts: DispatchFacts): TaskHoldReason | undefined =>
@@ -380,9 +387,10 @@ const landHold = (facts: LandFacts): TaskHoldReason | undefined =>
           : undefined;
 
 /**
- * One task through its states. A person's message returns a task that
- * reported but has not landed to work (PRD §5.2); in `rework` it is the
- * rework's dispatch, admitted by the engine's `message` path. `land-now` is
+ * One task through its states. A message returns a task that is working,
+ * blocked or being checked to work; in `rework` it is the rework's dispatch,
+ * admitted by the engine's `message` path. A built piece takes no message:
+ * its builder's new `report-done` merges and checks it again. `land-now` is
  * *Land* pressed before the crewmate reported (PRD §5.2 step 5′), or on a
  * task back for rework: the copy lands as it stands if it merges and checks.
  * `retry` is the person's *Try again* on a stopped task: a fresh attempt in
@@ -426,7 +434,7 @@ export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
     case "report-blocked":
       return from === "working" ? to("blocked") : illegal;
     case "report-done":
-      return from === "working" ? to("merging") : illegal;
+      return from === "working" || BUILT_STATES.has(from) ? to("merging") : illegal;
     case "land-now":
       return from === "working" || from === "rework" ? to("merging") : illegal;
     case "infrastructure-ending":

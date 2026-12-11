@@ -50,6 +50,9 @@ const landHold = (state: CrewState, task: TaskRecord): string | undefined => {
     return `${member.host} is redeploying`;
   if (laneShown(state, task.owner)) return ON_DEV;
   if (copyBusy(state, task.owner)) return busyWords(task.owner);
+  // A message reached its builder: what it changes is reported again, so nothing lands meanwhile.
+  if (isWorking(state, task.owner))
+    return `@${task.owner} is working on it; land once its turn ends`;
   return undefined;
 };
 

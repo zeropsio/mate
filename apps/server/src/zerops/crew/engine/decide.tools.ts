@@ -5,7 +5,7 @@
  * @module crew/engine/decide.tools
  */
 import { CREW_FINISHED_TASK_STATES } from "@t3tools/contracts";
-import { initialTaskState } from "../crewMachines.ts";
+import { BUILT_STATES, initialTaskState } from "../crewMachines.ts";
 import type {
   CrewEditInput,
   CrewMessageInput,
@@ -235,7 +235,14 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
           askedAt: b.now,
         },
       );
-      if (blocked === undefined) return replyError(b, `#${open.number} is ${open.state}.`);
+      if (blocked === undefined) {
+        return replyError(
+          b,
+          BUILT_STATES.has(open.state)
+            ? `#${open.number} is built and waits for the person's Accept: say what you need in your answer, or change it and report done again.`
+            : `#${open.number} is ${open.state}.`,
+        );
+      }
       if (answered) {
         b.emit({
           _tag: "LeadUpdated",
@@ -249,8 +256,19 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
       );
     }
     case "done": {
-      const merging = step(b, open, { type: "report-done" }, { report: reported });
+      // A built piece reported again merges and checks again, its verdict and landing asked anew.
+      const merging = step(
+        b,
+        open,
+        { type: "report-done" },
+        BUILT_STATES.has(open.state)
+          ? { report: reported, review: null, wait: null, landAs: null }
+          : { report: reported },
+      );
       if (merging === undefined) return replyError(b, `#${open.number} is ${open.state}.`);
+      if (b.state.heldLandings[open.id] !== undefined) {
+        b.emit({ _tag: "LandingHeld", taskId: open.id, words: null });
+      }
       if (member.host !== null && b.state.claims[member.host]?.handle === member.handle) {
         releaseClaim(b, member.host, b.envelope.principal, "report");
       }
@@ -474,6 +492,12 @@ const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput
   }
   continueTask(b, open, dispatchPrincipal(b.state, open), sent, "message");
   const now = b.state.tasks[open.id]?.state;
+  if (now !== undefined && BUILT_STATES.has(now)) {
+    return replyText(
+      b,
+      `Sent to @${handle}. #${open.number} is built and waits for the person's Accept; it changes only if @${handle} reports it done again.`,
+    );
+  }
   if (now !== "working") return replyError(b, `#${open.number} is ${now ?? "gone"}.`);
   replyText(b, `#${open.number} goes on with your message to @${handle}.`);
 };
