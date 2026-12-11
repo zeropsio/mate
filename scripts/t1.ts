@@ -2,10 +2,11 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off -- test runner CLI.
 /**
  * T1: every unit's cases, whole, one Vitest run per workspace package, the packages at once so the
- * longest package sets the wall time. The gate and CI's `T1` job run it with `--budget` to enforce
- * the worker CPU-time limit. The units come from `check-sentences.ts`; nothing selects them.
+ * longest package sets the wall time. It reports the workers' CPU and its wall time and gates on
+ * neither: on a shared runner they measure the runner. The units come from `check-sentences.ts`;
+ * nothing selects them.
  *
- * `units <file>…` runs T1's cases of the given unit files the same way, without the budget: a
+ * `units <file>…` runs T1's cases of the given unit files the same way: a
  * whole's part checks the units its items touch (`gate-changed.ts --item`); its landing runs T1 whole.
  *
  * `replay <base> [<file>…]` replays the witnesses of the cases new or changed against `<base>` and
@@ -22,11 +23,8 @@ import * as NodeURL from "node:url";
 import type {} from "vite-plus/test/config";
 import { readUnits } from "./check-sentences.ts";
 import { witnessOwners } from "./gate-input-scopes.ts";
-import { t1CpuBudget } from "./lib/t1-budget.ts";
+import { workerCpuMicroseconds } from "./lib/worker-cpu.ts";
 import { decodeVitestReport } from "./witness-replay.ts";
-
-/** T1's worker CPU-time budget in seconds; raising it is the owner's decision. */
-const cpuBudgetSeconds = 90;
 
 /** Unit files changed in `paths`, or holding a witness whose owner is in `paths`. */
 export function unitReplaySelection(root: string, paths: ReadonlyArray<string>): string[] {
@@ -187,21 +185,17 @@ if (import.meta.main) {
       process.exit(replay(root, base, files));
     }
     const selected = args[0] === "units" && args.length > 1 ? args.slice(1) : undefined;
-    if (!selected && (args.length > 1 || (args.length === 1 && args[0] !== "--budget"))) {
-      console.error(
-        "Usage: node scripts/t1.ts [--budget] | units <file>… | replay <base> [<file>…]",
-      );
+    if (!selected && args.length > 0) {
+      console.error("Usage: node scripts/t1.ts [units <file>… | replay <base> [<file>…]]");
       process.exit(1);
     }
     const started = process.hrtime.bigint();
     const { cases, green, timings } = await runUnits(root, selected);
     const wallSeconds = Number(process.hrtime.bigint() - started) / 1e9;
-    const { cpuSeconds, overBudget } = t1CpuBudget(timings, cpuBudgetSeconds);
+    const cpuSeconds = workerCpuMicroseconds(timings) / 1e6;
     console.log(
-      `T1 ${cases} cases worker CPU (user + sys) ${cpuSeconds.toFixed(2)} s wall ${wallSeconds.toFixed(1)} s ${selected ? `(${selected.length} unit files)` : `(budget ${cpuBudgetSeconds} CPU-s)`}`,
+      `T1 ${cases} cases worker CPU (user + sys) ${cpuSeconds.toFixed(2)} s wall ${wallSeconds.toFixed(1)} s${selected ? ` (${selected.length} unit files)` : ""}`,
     );
-    const over = args[0] === "--budget" && overBudget;
-    if (over) console.error("T1 over budget");
-    process.exit(green && !over ? 0 : 1);
+    process.exit(green ? 0 : 1);
   }
 }

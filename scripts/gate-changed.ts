@@ -1156,7 +1156,7 @@ const gateStageTable = {
     ...(c.ci ? [nodeCheck(kitRenderName, kitRenderScript)] : []),
   ]),
   t1: (): GateStage[] => {
-    const stage = nodeCheck("t1", "scripts/t1.ts", ["--budget"]);
+    const stage = nodeCheck("t1", "scripts/t1.ts");
     const cores = process.env.MATE_TEST_JOBS ?? defaultTestJobs;
     // Leave a core for the Vitest runner and apply the fork limit to every package config.
     const workers = Math.max(1, Number(cores) - 1);

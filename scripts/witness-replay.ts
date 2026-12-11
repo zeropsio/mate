@@ -17,7 +17,7 @@ import {
 } from "./gate-changed.ts";
 import { parseWitness } from "./gate-input-scopes.ts";
 import { gateLogDirectory, removeGateLogs } from "./gate-log.ts";
-import { workerCpuMicroseconds } from "./lib/t1-budget.ts";
+import { workerCpuMicroseconds } from "./lib/worker-cpu.ts";
 import { replayAllowanceFailure, type ReplayTiming } from "./lib/witness-allowance.ts";
 
 const usage =

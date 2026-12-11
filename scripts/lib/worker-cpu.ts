@@ -12,8 +12,3 @@ export function workerCpuMicroseconds(reports: ReadonlyArray<string>): number {
   }
   return cpuMicroseconds;
 }
-
-export function t1CpuBudget(reports: ReadonlyArray<string>, budgetSeconds: number) {
-  const cpuSeconds = workerCpuMicroseconds(reports) / 1e6;
-  return { cpuSeconds, overBudget: cpuSeconds > budgetSeconds };
-}

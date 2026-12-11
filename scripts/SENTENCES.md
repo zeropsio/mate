@@ -8,7 +8,6 @@
 - GA10 — a guard whose answer reads other files is not reused when one of them changed; breaks: a flow is deleted and its surface still counts as shown
 - GA11 — A diff that changes a surface no flow draws removes its ledger entry; breaks: a surface is restyled and the kit still does not show it
 - GA12 — a release that finds another clone's tag waits for that tag's publication
-- GA13 — T1 budgets the total Vitest worker user and system time across packages
 - GA14 — A release verifies the triggering main CI run by ID or finds its source's main CI run among the latest 300 repository runs
 - GA15 — Concurrent landing fetches from linked worktrees both advance the shared tracking ref in turn
 - GA16 — A failure turned into a value in the Mate's Zerops code is reported unless the ledger holds it; breaks: the next reader's failure reads as no

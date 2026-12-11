@@ -8,8 +8,9 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   one Vitest run per workspace package, the packages at once. The local gate runs T1 before witness replay and runs kit render alongside them using the
   finished web build. When machine admission supplies a core count, T1 leaves
   one core for the Vitest runner and uses the rest for forks, with at least one fork.
-  The budget covers user and system CPU time inside Vitest workers. The summary also reports wall
-  time for diagnosing runner slowdowns. A red case or an over-budget run blocks. A wrong or flaky
+  The summary reports the Vitest workers' user and system CPU time and the wall time; neither
+  blocks, since on a shared runner both measure the runner (the same cases took 42 to 100 CPU-s
+  on CI). A red case blocks. A wrong or flaky
   case is retired forward: one commit, on a card naming
   its id, removes the id from `SENTENCES.md` and deletes the case; it is never skipped or retried.
 - `vp test run <file> -t <pattern>` (Vitest's `--testNamePattern`) takes a regular expression:

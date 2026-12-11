@@ -847,8 +847,8 @@ jobs:
           printf '%s\n' "$paths" | node scripts/ci-blame.ts --areas \
             || fail_open "Could not resolve CI selection or native client dependencies."
 
-  # The units, whole, on every push and pull request; the only CI run of the sentence check and the
-  # only enforcer of T1's budget (scripts/t1.ts). Required for a release.
+  # The units, whole, on every push and pull request (scripts/t1.ts), and the only CI run of the
+  # sentence check. Required for a release.
   t1:
     name: T1
     needs: [selection, verification]
