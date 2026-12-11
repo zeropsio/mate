@@ -139,7 +139,7 @@ const brokenOnMain = (ask: "fix" | null) => ({
   },
 });
 
-// witness: packages/client-runtime/src/zerops/work/workCard.ts | if (!failed && act !== "ask-to-fix" && step.cell !== "C10-not-yet") return undefined; → return undefined;
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | if (!failed && act !== "ask-to-fix" && act !== "ask-mate" && step.cell !== "C10-not-yet") → if (true)
 it("WSA125: An accepted change HQ says no longer builds on main stops at its failed check and is its author's step, with HQ's Work ask as the press, on its card, its folded row and its steps alike; breaks: a check reads running forever with Stop while HQ asks the author to have the Mate fix it", () => {
   const cases = [
     {
@@ -1264,4 +1264,38 @@ it("WSA-ASKSTANDS: A change whose failed check HQ asks someone to have fixed wai
       revising: true,
     });
   expect([being(true, false), being(true, true), being(false, false)]).toEqual([false, true, true]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | ask !== "ask-mate"; → true;
+it("WSA-CONFLICTASK: A change that clashes with main, whose Mate took the notice and set it aside, offers the reader HQ asks to have it bring main in that press on its card, as Needs you lists it, and holds it while a turn of its Mate works on it; breaks: the card says its Mate is bringing main in, with no press, while the Mate waits for the person to ask", () => {
+  const change = {
+    ...navigationStandingLiteral(9, "Search", {
+      ...standingLiterals.conflictAuthor,
+      standing: { draft: null, change: { kind: "conflict", notice: "taken" } },
+      next: { who: ["dana"], move: "ask-mate" },
+    }),
+    authorUserId: "dana",
+  };
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: false, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const acts = (atWork: boolean) => {
+    const { process } = changeWorkProcess(
+      change,
+      { step, people, presses: ["review", "ask-mate", "drop"] },
+      { ...standingReader, mate: lark },
+      { atWork },
+    );
+    if (process === null) throw new Error("no moment");
+    return changeCard(process, reader(people.reader), {
+      number: 9,
+      app: "web",
+      production: true,
+    }).presses.map(({ act }) => act);
+  };
+  expect([acts(false), acts(true)]).toEqual([["ask-mate"], []]);
 });

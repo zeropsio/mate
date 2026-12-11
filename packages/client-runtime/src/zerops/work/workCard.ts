@@ -293,6 +293,8 @@ const ASK_ACTS: Partial<Record<HqWorkAsk["kind"], ProcessPress["act"]>> = {
   accept: "accept-draft",
   "accept-merge": "accept-draft",
   merge: "merge",
+  // HQ asks the reader to have the Mate bring main in: its write, which tells the Mate.
+  "ask-mate": "ask-mate",
 };
 
 /**
@@ -341,7 +343,8 @@ export function workHold(
   const failed = step.tone === "failed" && step.cell !== "D7";
   // Brought over before the Preview existed (C10-not-yet), it never ran there: nothing failed, yet
   // it holds the change short of its merge until an Accept puts it there.
-  if (!failed && act !== "ask-to-fix" && step.cell !== "C10-not-yet") return undefined;
+  if (!failed && act !== "ask-to-fix" && act !== "ask-mate" && step.cell !== "C10-not-yet")
+    return undefined;
   return {
     word,
     failed,

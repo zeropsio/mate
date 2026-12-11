@@ -73,6 +73,7 @@ const CARD_PRESSES: PressMap = {
   "accept-draft": ["accept"],
   "accept-merge": ["accept-merge"],
   merge: ["merge"],
+  "ask-mate": ["ask-mate"],
   "try-again": ["try-again"],
 };
 

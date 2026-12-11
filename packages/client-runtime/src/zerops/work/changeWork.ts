@@ -131,7 +131,7 @@ export function changeWorkProcess(
   reader: Pick<StandingReader, "mateName" | "person" | "picture"> & { readonly mate: ProcessMate },
   local: ChangeWorkLocal = {},
 ): ChangeWorkMoment {
-  const hold = workHold(step, change.work?.ask, {
+  const asked = workHold(step, change.work?.ask, {
     mateName: reader.mateName,
     who: people.holder,
     reason: previewFailureReason(change.previewBuild),
@@ -140,6 +140,19 @@ export function changeWorkProcess(
       standingFacts({ standing: change.standing, may: change.may, asks: change.asks })?.notice ===
       "taken",
   });
+  const changing = changeBeingChanged({
+    atWork: local.atWork === true,
+    cell: step.cell,
+    readyDraft: step.readyDraft === true,
+    hold: asked,
+    revising: workRevisionInProgress(change.standing),
+  });
+  // A turn of its Mate at work on it takes up what HQ asked: the ask's press waits until it stops.
+  // A failed check says so itself (`failedModel`).
+  const hold =
+    changing && asked?.press !== undefined && !asked.failed
+      ? { ...asked, press: undefined }
+      : asked;
   const includes = baseNote({ holds: change.holds }).find(({ kind }) => kind === "includes");
   const waitsOn = step.cell === "C6c" ? change.base?.number : undefined;
   const named = (number: number): ProcessNamedDraft => {
@@ -183,13 +196,7 @@ export function changeWorkProcess(
     mayTryAgain: presses.includes("try-again"),
     mayStop: presses.includes("stop"),
     mayMerge: presses.includes("merge"),
-    changing: changeBeingChanged({
-      atWork: local.atWork === true,
-      cell: step.cell,
-      readyDraft: step.readyDraft === true,
-      hold,
-      revising: workRevisionInProgress(change.standing),
-    }),
+    changing,
     ...(includes === undefined ? {} : { includes: includes.numbers.map(named) }),
     ...(waitsOn === undefined ? {} : { waitsOn: named(waitsOn) }),
   };

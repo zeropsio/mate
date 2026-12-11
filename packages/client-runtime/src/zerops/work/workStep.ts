@@ -733,8 +733,12 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     const notMergedBecauseOfConflict =
       change?.kind === "not-merged" && change.reason === "conflict";
     if (ask === "ask-mate" || change?.kind === "conflict" || notMergedBecauseOfConflict) {
+      // The Mate took HQ's notice: it is bringing main in only while HQ asks nobody for it. Where
+      // HQ still asks the reader, the Mate set it aside, and the ask stands, as Needs you lists it.
       const taken =
-        (change?.kind === "conflict" || change?.kind === "not-merged") && change.notice === "taken";
+        (change?.kind === "conflict" || change?.kind === "not-merged") &&
+        change.notice === "taken" &&
+        ask !== "ask-mate";
       const clashWith = change?.kind === "conflict" ? (change.with ?? undefined) : undefined;
       return cell(
         "C8",

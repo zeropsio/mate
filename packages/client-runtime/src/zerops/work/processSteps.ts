@@ -384,6 +384,7 @@ export type ProcessAct =
   | "ask-to-change"
   | "drop"
   | "ask-to-fix"
+  | "ask-mate"
   | "try-again"
   | "accept-piece"
   | "merge"
