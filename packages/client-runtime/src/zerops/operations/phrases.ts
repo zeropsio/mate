@@ -941,7 +941,18 @@ export function browserCheckCaption(operation: ZeropsOperation): string {
   } catch {
     path = url.pathname;
   }
-  return path === "" ? "/" : path;
+  // A record's id in the path names nothing a person reads: "/service-stack/…", not its id.
+  return path === "" ? "/" : path.split("/").map(withoutId).join("/");
+}
+
+/** A UUID, or a long run of hex. */
+const HEX_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{20,})$/iu;
+/** A platform id: 16 or more of base64url, digits and both cases mixed (a slug is lower case). */
+const MIXED_ID = /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])[\w-]{16,}$/u;
+
+/** A path segment, or "…" where it is an opaque id. */
+function withoutId(segment: string): string {
+  return HEX_ID.test(segment) || MIXED_ID.test(segment) ? "…" : segment;
 }
 
 /**
