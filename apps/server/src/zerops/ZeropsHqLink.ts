@@ -80,8 +80,9 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   `key-refused` on the link that named it and again on each welcome naming it, until one names
  *   another admission. A refusal from before HQ's first welcome names no admission and is dropped.
  *
- * A link that closes or never opens is tried again after a growing wait; one superseded (`4409`)
- * after the shortest. A refused key (`4401`, `4403`) is HQ's answer to that key in that project's
+ * A link HQ admitted and then handed over (`1001`, `1012`: HQ going away or restarting) is dialled
+ * again at once; a link that closes otherwise or never opens is tried again after a growing wait,
+ * one superseded (`4409`) after the shortest. A refused key (`4401`, `4403`) is HQ's answer to that key in that project's
  * state, so the Mate dials again only once its env store changed (`ZeropsMateKey.changedSince`) or
  * it restarted, never on a timer. HQ is reached over IPv6 only, and the link is kept until it closes.
  *
@@ -1477,9 +1478,15 @@ export const makeZeropsHqLink = (
             attempt = 0;
             continue;
           }
+          // HQ handed over a link it admitted: nothing failed, so the Mate dials its other process at
+          // once and the link is usable again within the redial. A dial that fails then climbs.
+          if (ran.opened && ran.stated && planned && close?.code !== SUPERSEDED) {
+            attempt = 0;
+            continue;
+          }
           // Only an admitted link that stayed up, or one the Mate's own newer link superseded, resets
-          // the wait. A handover of any other link climbs like a failure: an HQ that keeps closing
-          // links must not be redialled by every Mate at the shortest wait.
+          // the wait. A handover of a link HQ never admitted climbs like a failure: an HQ that keeps
+          // closing links must not be redialled by every Mate at the shortest wait.
           const lived = (yield* Clock.currentTimeMillis) - began;
           attempt =
             close?.code === SUPERSEDED || (ran.opened && ran.stated && lived >= LINK_STABLE_MS)

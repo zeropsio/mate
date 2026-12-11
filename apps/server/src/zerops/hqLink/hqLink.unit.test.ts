@@ -1321,6 +1321,36 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (ran.opened && ran.stated && planned && close?.code !== SUPERSEDED) { → if (false) {
+it.effect(
+  "HL-REDIAL: A link HQ admitted and then closed `1012` or `1001` is dialled again at once, while one HQ closes `1012` before admitting it waits like a failure; breaks: every HQ deploy leaves each Mate unlinked for its shortest wait or longer",
+  () =>
+    Effect.gen(function* () {
+      for (const code of [1012, 1001]) {
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const { sockets } = yield* rig({ reconnectDelaysMs: [1_000, 10_000] });
+            const first = yield* linked(sockets, 0);
+            first.closeWith(code, "service restart");
+            yield* TestClock.adjust(Duration.zero);
+            assert.lengthOf(sockets, 2);
+          }),
+        );
+      }
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const { sockets } = yield* rig({ reconnectDelaysMs: [1_000, 10_000] });
+          const first = yield* opened(sockets, 0);
+          first.closeWith(1012, "service restart");
+          yield* TestClock.adjust(Duration.millis(900));
+          assert.lengthOf(sockets, 1);
+          yield* TestClock.adjust(Duration.millis(400));
+          assert.lengthOf(sockets, 2);
+        }),
+      );
+    }),
+);
+
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | yield* Queue.take(woken); → yield* Queue.poll(woken);
 it.effect(
   "HL10: A quiet link sends nothing and reads nothing: the overview is read again only when something changed",
