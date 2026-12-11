@@ -394,3 +394,26 @@ it("AK-SAIDONCE: A crew run card stopped before any piece was made, its report n
     null,
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (acceptWaits !== null) return { task, lane: "review", kind: "checking", need }; →     if (acceptWaits === undefined) return { task, lane: "review", kind: "checking", need };
+it("AK-REVIEWWAITS: A crew run card offers no Accept for a built piece its reviewers still judge, as the piece's sheet holds it, and so a builder's ask for the shared dev site is what waits on the reader; breaks: the card reads 1 to review and Accept while the piece is in review, its Accept refused, and the dev-site ask has no press anywhere", () => {
+  const reviewed = FIXTURE.board.tasks
+    .filter((task) => task.id === "task-12" || task.id === "task-13")
+    .map((task) => (task.id === "task-13" ? { ...task, reviewing: ["erik"] } : task));
+  const ask: CrewAttention = {
+    id: "show-on-dev:appdev",
+    kind: "show-on-dev",
+    handle: "backend",
+    taskId: null,
+    text: null,
+    paths: [],
+    host: "appdev",
+    at: "2026-09-27T09:58:00.000Z",
+  };
+  const pressOf = (attention: ReadonlyArray<CrewAttention>) => {
+    const card = crewRunCard(input(crewOn({ attention, board: { tasks: reviewed } })));
+    const press = card?.press ?? null;
+    return press === null ? null : press.kind === "command" ? press.command._tag : press.kind;
+  };
+  expect([pressOf([]), pressOf([ask])]).toEqual([null, "claimGrant"]);
+});

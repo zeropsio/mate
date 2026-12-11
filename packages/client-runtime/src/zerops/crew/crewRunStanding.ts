@@ -12,6 +12,7 @@ import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
 
 import { matePose } from "../matePose.ts";
+import { crewAcceptWaits } from "./builderWork.ts";
 import { mateCrews } from "./crewLineUp.ts";
 import { crewShowsMoney, crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import {
@@ -234,6 +235,21 @@ const PHASE_WORDS = {
 const offPlan = (task: CrewTask) =>
   task.state === "discarded" || CREW_NO_CODE_TASK_STATES.has(task.state);
 
+/**
+ * Where a piece stands among its run's pieces, as the run's card counts them ("Piece 2 of 4"): the
+ * run's own pieces on its plan, in number order; with no run, the crew's pieces on any plan.
+ * `null` for a piece off the plan.
+ */
+export function crewPieceOrdinal(
+  tasks: ReadonlyArray<CrewTask>,
+  run: CrewRun | null,
+  taskId: string,
+): { readonly at: number; readonly of: number } | null {
+  const pieces = runTasks(tasks, run).filter((task) => !offPlan(task));
+  const at = pieces.findIndex((task) => task.id === taskId);
+  return at < 0 ? null : { at: at + 1, of: pieces.length };
+}
+
 function runTasks(tasks: ReadonlyArray<CrewTask>, run: CrewRun | null) {
   if (run === null) return tasks;
   const start = Date.parse(run.startedAt);
@@ -264,6 +280,12 @@ function placePiece(
     return { task, lane: "build", kind: "broke", need: broke };
   if (REVIEWING.has(task.state)) {
     const need = needs.find((need) => REVIEW_WAIT.has(need.kind));
+    // Its reviewers judge it, or its builder's turn runs: its Accept waits (`crewAcceptWaits`), so
+    // it is being checked, never yet the reader's to accept.
+    const acceptWaits = crewAcceptWaits(task, [
+      { handle: task.owner, name: task.owner, working: working.has(task.owner) },
+    ]);
+    if (acceptWaits !== null) return { task, lane: "review", kind: "checking", need };
     if (landing === "person" || task.state === "waiting-on-you")
       return { task, lane: "review", kind: acts ? "ready" : "theirs", need };
     const checking = landing === "check" || (lead !== undefined && working.has(lead.handle));
