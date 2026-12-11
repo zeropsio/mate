@@ -22,7 +22,7 @@ import {
   type CrewSeatOpen,
 } from "./crewLineUp.ts";
 import { crewNeedOwner } from "./crewRunStanding.ts";
-import { crewNeedPhrase } from "./phrases.ts";
+import { crewNeedAct } from "./phrases.ts";
 
 /**
  * Which crew a card is: `made` (the Mate applied it), `written` (its home is on the Mate and seats
@@ -134,10 +134,7 @@ export function crewNeedOf(
   const owner = crewNeedOwner(first, crewmates);
   const crewmate = crewmates.find((row) => row.handle === owner);
   if (crewmate === undefined) return null;
-  return crewNeedPhrase(
-    crewmate.displayName,
-    first.kind === "ready-to-land" ? { kind: "ready" } : { kind: "row", row: first.kind },
-  );
+  return crewNeedAct(crewmate.displayName, { kind: "row", row: first.kind }).phrase;
 }
 
 /** The press for what waits: the first need (`crewNeedOf`), where it is answered, and the rest. */

@@ -433,6 +433,13 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
         // A question is answered by its own reply, in the press's place.
         case "asks":
           return null;
+        // Let it, its row's first act; Not now waits behind ···.
+        case "dev": {
+          const [allow] = devActs();
+          return allow === undefined
+            ? null
+            : press(allow.label, allow.line, { kind: "command", command: allow.command });
+        }
         case "review":
           return waits.taskId === null
             ? null
@@ -500,6 +507,15 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       phase === "running" || phase === "planning" || phase === "paused" || phase === "limit";
     const menu: ReadonlyArray<CrewRunMenuItem> = stoppable
       ? [
+          // A dev service's ask: its acts after the first, Not now among them.
+          ...(waits?.kind === "dev"
+            ? devActs()
+                .slice(1)
+                .map((act) => ({
+                  label: act.label,
+                  action: { kind: "command" as const, command: act.command },
+                }))
+            : []),
           // Should its lead not finish a run with every piece in, the reader may.
           ...(allIn && leads && runs
             ? [{ label: CREW_PROCESS_WORDS.finishRun, action: finishRun }]
@@ -556,6 +572,20 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     return { handle: need.handle, taskId: need.taskId, choices: need.choices ?? [] };
   }
 
+  /** The presses a need offers, as its row on the Crew tab offers them, in its order. */
+  function needCommands(need: NonNullable<Parameters<typeof fixOf>[1]>) {
+    if (crew === null) return [];
+    return crewNeedActions(need, crew, mateName).flatMap((act) =>
+      act.kind === "command" ? [act] : [],
+    );
+  }
+
+  /** The presses a dev service's ask offers: Let it first, Not now after it. */
+  function devActs() {
+    const need = crew?.attention.find((row) => row.id === waits?.needId);
+    return need === undefined ? [] : needCommands(need);
+  }
+
   /** A broken piece's press: its row's first command, said as asking its builder. */
   function fixOf(
     task: Placed["task"] | null,
@@ -570,8 +600,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
             does: CREW_RUN_PRESS.retryLine(who, crewReportPiece(task.title).name),
             command: { _tag: "taskRetry", taskId: task.id },
           };
-    if (crew === null) return undefined;
-    const action = crewNeedActions(need, crew, mateName).find((each) => each.kind === "command");
+    const [action] = needCommands(need);
     if (action === undefined) return undefined;
     const label =
       action.command._tag === "askFix"

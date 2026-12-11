@@ -1,6 +1,6 @@
 /** Words and action targets for the web's Needs you rows. */
 import { mateStartQuestion } from "@t3tools/client-runtime/zerops";
-import { crewNeedPhrase, crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewNeedAct, crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { BoardWait, NeedsYouItem, NeedsYouStand } from "@t3tools/client-runtime/data";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
@@ -228,7 +228,7 @@ export function waitingPhrase(item: WaitingItem): string {
   if (item.kind === "held")
     return workNeedPhrase(item.need, `${crewPossessive(item.board.appName)} task`);
   if (item.kind === "work") return changeNeedPhrase(item, item.change.title);
-  if (item.kind === "crew") return crewNeedPhrase(item.crew.crewmate.name, item.crew.need);
+  if (item.kind === "crew") return crewNeedAct(item.crew.crewmate.name, item.crew.need).phrase;
   const { name, reviewCounts } = item.mate;
   switch (item.kind) {
     case "plan":
@@ -491,15 +491,6 @@ const markOf = (stand: NeedsYouStand | undefined, number?: number): NeedsYouMark
   };
 };
 
-/** What a crewmate's need asks of the person: an answer, an accept, else a fix. */
-function crewNeedWord(need: WaitingCrewNeed): string {
-  if (need.kind === "ready") return NEED_WORDS.accept;
-  if (need.kind === "chat" || need.row === "question") return NEED_WORDS.answer;
-  return ["plan", "ready-to-land", "landing-wait", "review-wait"].includes(need.row)
-    ? NEED_WORDS.accept
-    : NEED_WORDS.fix;
-}
-
 /** A Needs-you item as its row says it (`NeedsYouRow`). */
 export function needsYouRow(item: WaitingItem): NeedsYouRow & { readonly word: string } {
   const mark = markOf(item.stand, changeOf(item)?.number);
@@ -534,7 +525,7 @@ export function needsYouRow(item: WaitingItem): NeedsYouRow & { readonly word: s
           .filter((part) => part !== undefined)
           .join(" · "),
         mark,
-        word: crewNeedWord(item.crew.need),
+        word: crewNeedAct(item.crew.crewmate.name, item.crew.need).word,
         opens: "crew",
       };
     case "change":

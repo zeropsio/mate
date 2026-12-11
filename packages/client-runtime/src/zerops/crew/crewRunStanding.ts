@@ -53,6 +53,7 @@ import {
   crewRunLimitParts,
   crewStoppedWords,
   formatCrewDuration,
+  crewShowOnDevAsk,
 } from "./phrases.ts";
 
 export type CrewRunPhase =
@@ -132,7 +133,9 @@ type PlacedPiece = CrewPiece & {
 type WaitAbout =
   | { readonly kind: "plan" | "fails" | "stuck" | "copy" | "paused" | "limit" | "late" }
   | { readonly kind: "review"; readonly pieces: number }
-  | { readonly kind: "asks"; readonly who: string };
+  | { readonly kind: "asks"; readonly who: string }
+  /** A crewmate asks to show its work on the shared dev site; no piece needs to stand for it. */
+  | { readonly kind: "dev"; readonly who: string };
 
 type WaitTarget = {
   readonly face?: string | null | undefined;
@@ -334,6 +337,8 @@ function waitWords(wait: WaitAbout): string {
       return `${wait.pieces} to review`;
     case "asks":
       return `${wait.who} asks`;
+    case "dev":
+      return crewShowOnDevAsk(wait.who);
     case "fails":
       return "A check fails";
     case "stuck":
@@ -764,6 +769,10 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       : { face: builderAsks.task.owner, task: builderAsks.task, need: builderAsks.need };
   const failures = onPlan.filter((piece) => piece.kind === "broke");
   const failure = failures[0];
+  // Asked about a dev service, never about a piece: its task may be none.
+  const devAsk = attention.find(
+    (need) => need.kind === "show-on-dev" && need.host !== null && need.handle !== null,
+  );
   const count = Math.max(
     1,
     Number(planRow !== undefined) +
@@ -771,7 +780,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       asks.length +
       Number(leadAsks !== undefined) +
       failures.length +
-      Number(brokenCopy !== undefined),
+      Number(brokenCopy !== undefined) +
+      Number(devAsk !== undefined),
   );
   const since = (at: string | undefined) =>
     at === undefined ? null : formatCrewDuration(Math.max(0, nowMs - Date.parse(at)));
@@ -814,6 +824,11 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
         { face: failure.task.owner, task: failure.task, need: failure.need },
       );
     }
+    if (devAsk !== undefined)
+      return wait(
+        { kind: "dev", who: nameOf(devAsk.handle ?? "") },
+        { face: devAsk.handle, need: devAsk },
+      );
     return brokenCopy === undefined ? null : wait({ kind: "copy" }, { face: brokenCopy.handle });
   }
 

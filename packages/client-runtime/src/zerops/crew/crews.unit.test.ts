@@ -9,7 +9,7 @@ import {
   newCrewId,
   type CrewChoice,
 } from "./crews.ts";
-import { crewNeedPhrase } from "./phrases.ts";
+import { crewNeedAct } from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts | if (!taken.includes(id)) return id; → return id;
@@ -118,7 +118,7 @@ it("CA-ON-TASK: A Board task names the crew of its Mate that holds it: the crew 
     crewOnTask([ended, docs], "b-9"),
     crewOnTask([docs, check], "b-1"),
   ]).toEqual([
-    { kind: "works", crew: "Check", need: crewNeedPhrase("Backend", { kind: "ready" }) },
+    { kind: "works", crew: "Check", need: crewNeedAct("Backend", { kind: "ready" }).phrase },
     { kind: "up-next", crew: "Docs", after: "Check" },
     { kind: "up-next", crew: "Docs", after: null },
     null,

@@ -200,6 +200,32 @@ it("AK26: A crew run card offers one press, for what waits on its reader first �
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (devAsk !== undefined) →     if (devAsk === null)
+it("AK-DEVASK: A crewmate's ask to show its work on the shared dev site, which names no piece, is what waits on the run card's reader: its line says who wants the dev site, Let it is the press and Not now waits in the menu, each naming the dev service; breaks: the ask shows a face waiting and no press anywhere, and the builder waits for nothing", () => {
+  const ask: CrewAttention = {
+    id: "show-on-dev:appdev",
+    kind: "show-on-dev",
+    handle: "backend",
+    taskId: null,
+    text: "Check the placeholder on the shared dev site before accepting.",
+    paths: [],
+    host: "appdev",
+    at: "2026-09-27T09:58:00.000Z",
+  };
+  const card = crewRunCard(input(crewOn({ attention: [ask], board: { tasks: [] } })));
+  const commandOf = (action: { readonly kind: string; readonly command?: unknown } | undefined) =>
+    action?.kind === "command" ? action.command : null;
+  expect({
+    waits: card?.waits?.kind,
+    press: commandOf(card?.press ?? undefined),
+    menu: card?.menu.map((item) => commandOf(item.action)).filter((command) => command !== null),
+  }).toEqual({
+    waits: "dev",
+    press: { _tag: "claimGrant", host: "appdev" },
+    menu: expect.arrayContaining([{ _tag: "claimDeny", host: "appdev" }]),
+  });
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | task.state !== "landed" || (task.landedAt !== null && Date.parse(task.landedAt) >= start) → task.state === "landed" && task.landedAt !== null && Date.parse(task.landedAt) >= start
 it("AK27: A crew run started again on what a stopped run left draws the pieces it took over — those made before it and still open when it started — and leaves out what was in the Mate's code before it or taken off the plan; breaks: Finish starts a run whose card shows no pieces and nothing left to do", () => {
   const again = { startedAt: "2026-09-27T09:30:00.000Z" };

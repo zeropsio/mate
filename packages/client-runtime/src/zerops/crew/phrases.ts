@@ -704,21 +704,38 @@ export function crewBrokeWords(
   }
 }
 
+/** A crewmate's ask to show its work on the shared dev site, as every list of what waits says it. */
+export const crewShowOnDevAsk = (name: string): string => `${name} wants the shared dev site`;
+
 /**
- * What a crewmate's need asks of the reader, naming it: the menu's Needs-you line and the Crew
- * tab's card say these. A row of the crew's Needs you by its kind (an open vocabulary), its
- * conversation asking with no such row (`chat`), or its finished work to accept (`ready`).
+ * What a crewmate's need asks of the reader, by its kind: the phrase every list of what waits says
+ * it in ("Accept Theo's work", "Theo wants the shared dev site") and the one word its row ends in.
+ * The Crew tab's line, the menu's Needs you and its rows all read this one answer.
  */
-export function crewNeedPhrase(
+export function crewNeedAct(
   name: string,
   need:
     | { readonly kind: "row"; readonly row: string }
     | { readonly kind: "chat" }
     | { readonly kind: "ready" },
-): string {
-  if (need.kind === "ready") return `Accept ${crewPossessive(name)} work`;
-  if (need.kind === "chat" || need.row === "question") return `Answer ${name}`;
-  return need.row === "plan" ? `Accept ${crewPossessive(name)} plan` : `Help ${name}`;
+): { readonly phrase: string; readonly word: string } {
+  if (need.kind === "ready")
+    return { phrase: `Accept ${crewPossessive(name)} work`, word: "Accept" };
+  if (need.kind === "chat" || need.row === "question")
+    return { phrase: `Answer ${name}`, word: "Answer" };
+  switch (need.row) {
+    case "plan":
+      return { phrase: `Accept ${crewPossessive(name)} plan`, word: "Accept" };
+    case "ready-to-land":
+      return { phrase: `Accept ${crewPossessive(name)} work`, word: "Accept" };
+    case "show-on-dev":
+      return { phrase: crewShowOnDevAsk(name), word: CREW_ROW_VERBS.letIt };
+    case "landing-wait":
+    case "review-wait":
+      return { phrase: `Help ${name}`, word: "Accept" };
+    default:
+      return { phrase: `Help ${name}`, word: "Fix" };
+  }
 }
 
 /**
