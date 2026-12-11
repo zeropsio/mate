@@ -37,6 +37,7 @@ import {
   CREW_WORKS_WHEN_ASKED,
   CREW_WRAPPING_UP,
   crewLeadFinishesWords,
+  crewLeadLeftFinishWords,
   crewBrokenCopyWord,
   crewBrokeWords,
   crewInCodeWord,
@@ -794,6 +795,9 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     inCode === total &&
     planRow === undefined &&
     leadAsks === undefined;
+  // Every piece in and no lead at work: the finish is the reader's. Its lead's turn ended without
+  // finishing (it could not check, say), or the crew has none; nothing wakes the lead again.
+  const finishIsReaders = allIn && (lead === undefined || !working.has(lead.handle));
   const builderAsks = asks[0];
   // A builder's question stands in the crew's attention whatever its piece's state (a built
   // piece's question is answered in words, never a blocked report): it waits on the reader too.
@@ -928,7 +932,9 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       // or reports its piece.
       say = crewClaimLapsedWords(nameOf(lapsed.handle), crewmateNextStep(lapsed.handle));
     } else if (allIn && lead !== undefined) {
-      say = crewLeadFinishesWords(nameOf(lead.handle), mateName);
+      say = finishIsReaders
+        ? crewLeadLeftFinishWords(nameOf(lead.handle), mateName)
+        : crewLeadFinishesWords(nameOf(lead.handle), mateName);
     }
   }
 
@@ -1126,6 +1132,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     progress,
     runProgress,
     allIn,
+    finishIsReaders,
     active: crewRunActive(ownRun),
     hasAttention: attention.length > 0,
     ownRun,

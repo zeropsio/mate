@@ -109,6 +109,10 @@ export const CREW_COPIES_READYING = "Getting the copies ready";
 export const crewLeadFinishesWords = (lead: string, mate: string): string =>
   `${lead} finishes the run, then ${mate} opens a Draft`;
 
+/** A run with every piece in whose lead stopped short of finishing it: the finish is the reader's. */
+export const crewLeadLeftFinishWords = (lead: string, mate: string): string =>
+  `Everything is in, and ${lead} left the finish to you: finish the run and ${mate} opens a Draft`;
+
 /** The mode line while a run ends. */
 export const CREW_WRAPPING_UP = "Wrapping up";
 

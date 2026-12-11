@@ -359,9 +359,9 @@ it("AK44: A crewmate's question that waits on the reader is answered on the run 
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |         : allIn && !leads →         : allIn && leads
-it("AK45: A crew run with every piece in and nothing asked is its lead's to finish, its line saying so in the lead's face, Finish above Stop behind ··· should it not; with no lead, Finish is the reader's press; breaks: a run with no lead waits for a finish nobody will give, or the person is pressed to do the lead's act, or the card stops at its count with no word of what comes next", () => {
-  const allIn = (crewmates: CrewSnapshot["crewmates"]) => {
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   const finishIsReaders = allIn && (lead === undefined || !working.has(lead.handle)); →   const finishIsReaders = allIn && lead === undefined;
+it("AK45: A crew run with every piece in and nothing asked is its lead's to finish while its lead is at work, its line saying so in the lead's face, Finish above Stop behind ··· should it not; with its lead not at work, or no lead, Finish is the reader's press; breaks: a run whose lead ended its turn without finishing, or that has no lead, waits for a finish nobody will give while its card says the lead gives it, or the person is pressed to do the lead's act", () => {
+  const allIn = (crewmates: CrewSnapshot["crewmates"], working = ["backend", "lead"]) => {
     const card = crewRunCard(
       input(
         crewOn({
@@ -375,6 +375,7 @@ it("AK45: A crew run with every piece in and nothing asked is its lead's to fini
             })),
           },
         }),
+        { working: new Set(working) },
       ),
     );
     return {
@@ -385,12 +386,22 @@ it("AK45: A crew run with every piece in and nothing asked is its lead's to fini
   };
   expect([
     allIn(FIXTURE.crewmates),
+    allIn(FIXTURE.crewmates, ["backend"]),
     allIn(FIXTURE.crewmates.filter((crewmate) => crewmate.kind !== "lead")),
   ]).toEqual([
     {
       say: { words: "Lead finishes the run, then Fen opens a Draft", face: "lead" },
       press: null,
       menu: ["Finish", "Stop"],
+    },
+    {
+      say: {
+        words:
+          "Everything is in, and Lead left the finish to you: finish the run and Fen opens a Draft",
+        face: "lead",
+      },
+      press: "finish",
+      menu: ["Stop"],
     },
     { say: null, press: "finish", menu: ["Stop"] },
   ]);

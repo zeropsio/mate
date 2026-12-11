@@ -635,8 +635,8 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           return null;
       }
     };
-    // Every piece in with nothing asked: its lead finishes the run, or with no lead the reader does.
-    const leads = crewmates.some((crewmate) => crewmate.kind === "lead");
+    // Every piece in with nothing asked: its lead finishes the run, or the reader does where no
+    // lead is at work on it (`finishIsReaders`).
     const finishRun: CrewRunPressAction = {
       kind: "command",
       command: { _tag: "finish", runId: on.id },
@@ -645,7 +645,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     const thePress =
       waits !== null
         ? waitPress()
-        : allIn && !leads
+        : allIn && standing.finishIsReaders
           ? press(
               CREW_PROCESS_WORDS.finishRun,
               CREW_PROCESS_WORDS.finishRunTip(mateName),
@@ -660,8 +660,8 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     const stopsBeside = (phase === "paused" || phase === "limit") && waits !== null;
     const menu: ReadonlyArray<CrewRunMenuItem> = stoppable
       ? [
-          // Should its lead not finish a run with every piece in, the reader may.
-          ...(allIn && leads && runs
+          // Should its lead be about to finish a run with every piece in, the reader may first.
+          ...(allIn && !standing.finishIsReaders && runs
             ? [{ label: CREW_PROCESS_WORDS.finishRun, action: finishRun }]
             : []),
           ...(stopsBeside ? [] : stopOf(on.id)),
