@@ -198,21 +198,21 @@ export interface StageRun {
  * one line changed, on the same machine under the same load, so a mutant that still finishes takes
  * about as long; the ten seconds cover a run of milliseconds, whose fork start and transform vary
  * by more than five times. Vitest's case timeout cannot end a mutant that blocks a fork's event
- * loop, and nothing else would. A slow mutant that would have finished counts as hung: the case
- * did not pass under the mutation, so it witnesses the line anyway.
+ * loop, and nothing else would. A hung run is not witnessed: a witness proves itself by failing an
+ * assertion, and a hang is none. Its miss: a mutant that would have failed on an assertion after
+ * the bound reads as hung, and its author picks a witness that fails within it.
  */
 export const hungBoundMs = (unmutatedMs: number) => 5 * unmutatedMs + 10_000;
 
-/** A mutated file's run: what Vitest reported, or hung when the replay ended it at its bound. */
-export type MutatedRun = StageRun | "hung";
+/** A mutated file's run: what Vitest reported, or the bound the replay ended it at. */
+export type MutatedRun = StageRun | { readonly hungPastMs: number };
 
 export type Verdict =
-  | { readonly witnessed: true; readonly by: "assertion" | "hung" }
+  | { readonly witnessed: true }
   | { readonly witnessed: false; readonly reason: string };
 
 /**
- * Witnessed only when the case passes unmutated and its mutation fails it on an assertion or hangs
- * its file's run.
+ * Witnessed only when the case passes unmutated and its mutation fails it on an assertion.
  */
 export function judge(
   replay: Replay,
@@ -222,9 +222,13 @@ export function judge(
   const before = outcome(baseline, replay);
   if (before.kind !== "passed")
     return { witnessed: false, reason: `the unmutated run fails: ${before.message}` };
-  if (mutated === "hung") return { witnessed: true, by: "hung" };
+  if (mutated && "hungPastMs" in mutated)
+    return {
+      witnessed: false,
+      reason: `the mutation hangs its file's run, ended past ${mutated.hungPastMs / 1000} s, which is no assertion`,
+    };
   const after = outcome(mutated, replay);
-  if (after.kind === "assertion") return { witnessed: true, by: "assertion" };
+  if (after.kind === "assertion") return { witnessed: true };
   if (after.kind === "passed")
     return { witnessed: false, reason: "the case stays green under the mutation" };
   return {
@@ -311,7 +315,7 @@ async function runUnmutated(
 }
 
 // The bound's timer starts with each file's mutated run and stops when the run settles; when it
-// expires first, it ends the run and the file counts as hung.
+// expires first, it ends the run and the file's cases are not witnessed.
 async function runMutated(
   files: ReadonlyArray<string>,
   options: ReplayOptions,
@@ -325,13 +329,14 @@ async function runMutated(
       continue;
     }
     let hung = false;
-    const stop = options.clock.after(hungBoundMs(unmutated.get(file)?.wallMs ?? 0), () => {
+    const bound = hungBoundMs(unmutated.get(file)?.wallMs ?? 0);
+    const stop = options.clock.after(bound, () => {
       hung = true;
       options.end();
     });
     try {
       const run = await options.run(stage);
-      runs.set(file, hung ? "hung" : run);
+      runs.set(file, hung ? { hungPastMs: bound } : run);
     } finally {
       stop();
     }
@@ -442,7 +447,6 @@ export async function replayWitnesses(
           title: replay.titles[0],
           witness: replay.witness,
           witnessed: true,
-          ...(verdict.by === "hung" ? { hung: true } : {}),
           durationMs,
         });
       else fail(replay, verdict.reason, durationMs);
@@ -451,7 +455,7 @@ export async function replayWitnesses(
     for (const file of job.files) {
       const before = baseline.get(file)?.run?.report;
       const run = mutated.get(file);
-      const after = run === "hung" ? undefined : run?.report;
+      const after = run && "hungPastMs" in run ? undefined : run?.report;
       for (const result of after ? (fileResult(after, file)?.assertionResults ?? []) : []) {
         if (result.status !== "failed") continue;
         if (job.replays.some((replay) => replay.file === file && ofCase([result], replay).length))
@@ -729,7 +733,6 @@ if (import.meta.main) {
   const logs = gateLogDirectory("witness-replay");
   const started = Date.now();
   let failed = 0;
-  let hung = 0;
   const runner = await vitestRunner(root, logs);
   const witnessed = await replayWitnesses(root, replays, {
     workspace: related?.workspace ?? workspacePackages(root),
@@ -752,7 +755,6 @@ if (import.meta.main) {
       : {}),
     print: (line) => {
       if (line.witnessed === false) failed++;
-      if (line.hung === true) hung++;
       console.log(JSON.stringify(line));
     },
   });
@@ -762,7 +764,7 @@ if (import.meta.main) {
   const cpuSeconds = ((own.user + own.system) / 1000 + runner.workerCpuMs()) / 1000;
   reportStageCpu(cpuSeconds);
   console.log(
-    `witness replay · ${replays.length} cases · ${failed} not witnessed · ${hung} hung · CPU (user + sys) ${cpuSeconds.toFixed(2)} s · ${((Date.now() - started) / 1000).toFixed(2)}s wall`,
+    `witness replay · ${replays.length} cases · ${failed} not witnessed · CPU (user + sys) ${cpuSeconds.toFixed(2)} s · ${((Date.now() - started) / 1000).toFixed(2)}s wall`,
   );
   if (witnessed) removeGateLogs(logs);
   else console.error(`Vitest logs and JSON reports: ${logs}`);

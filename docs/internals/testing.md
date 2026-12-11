@@ -57,9 +57,8 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   fails at Vitest's case timeout without an assertion, so it is not witnessed. A mutant that blocks
   a fork's event loop never reaches that timeout: the replay times each file's unmutated run and
   ends a mutated run past five times that plus ten seconds (`hungBoundMs`), by a forced cancel
-  that kills its forks. Its cases count as witnessed, since they did not pass under the mutation,
-  and print `"hung": true` and a hung count in the summary; a slow mutant that would have finished
-  counts the same. Replay prints the user and system CPU of the runner and its Vitest workers (a
+  that kills its forks. Its cases are not witnessed, since a hang is no assertion, and their line
+  names the hang and its bound. Replay prints the user and system CPU of the runner and its Vitest workers (a
   killed fork's CPU is missing) and the wall time; neither blocks.
 - The server's engine cases that need the store run on `engineDatabase`
   (`apps/server/src/engine/testing/fixtures.ts`): the engine's migrated tables on an in-process

@@ -141,29 +141,36 @@ async function replayOnClock(row: HungRow) {
 const expectReplayed = async (table: ReadonlyArray<HungRow>) => {
   for (const row of table) {
     const { printed, ends } = await replayOnClock(row);
-    expect({ row, printed, ends, hung: printed[0]?.hung }).toEqual({
+    expect({ row, printed, ends }).toEqual({
       row,
       printed: [expect.objectContaining(row.verdict)],
-      ends: row.verdict.hung ? 1 : 0,
-      hung: row.verdict.hung,
+      ends: row.mutant === "ended" ? 1 : 0,
     });
   }
 };
 
-// witness: scripts/witness-replay.ts | runs.set(file, hung ? "hung" : run); → runs.set(file, run);
-it("GA-REPLAY-HUNG: A mutated run the replay ended at its bound counts as hung and witnesses its case; breaks: a mutant that blocks a fork reads as a case with no result and its witness fails though the case did not pass", async () => {
+// witness: scripts/witness-replay.ts | runs.set(file, hung ? { hungPastMs: bound } : run); → runs.set(file, run);
+it("GA-REPLAY-HUNG: A mutated run the replay ended at its bound leaves its case not witnessed, named as a hang past that bound; breaks: a hang reads as a case with no result, and its author cannot tell a stalled mutant from a missing case", async () => {
   await expectReplayed([
     {
       unmutatedMs: 1_000,
       mutantMs: Infinity,
       mutant: "ended",
-      verdict: { witnessed: true, hung: true, durationMs: 15_000 },
+      verdict: {
+        witnessed: false,
+        reason: "the mutation hangs its file's run, ended past 15 s, which is no assertion",
+        durationMs: 15_000,
+      },
     },
     {
       unmutatedMs: 0,
       mutantMs: Infinity,
       mutant: "ended",
-      verdict: { witnessed: true, hung: true, durationMs: 10_000 },
+      verdict: {
+        witnessed: false,
+        reason: "the mutation hangs its file's run, ended past 10 s, which is no assertion",
+        durationMs: 10_000,
+      },
     },
   ]);
 });
@@ -187,7 +194,11 @@ it("GA-REPLAY-BOUND: A mutated run is ended only past five times its file's unmu
       unmutatedMs: 2_000,
       mutantMs: 21_000,
       mutant: "ended",
-      verdict: { witnessed: true, hung: true, durationMs: 20_000 },
+      verdict: {
+        witnessed: false,
+        reason: "the mutation hangs its file's run, ended past 20 s, which is no assertion",
+        durationMs: 20_000,
+      },
     },
   ]);
 });
