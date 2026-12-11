@@ -96,7 +96,12 @@ export type CrewTabLine =
   /** Being edited: Done. */
   | { readonly kind: "edit" }
   /** Remove crew asks; `leaving`: the crewmates who go from the Mate with it, by name. */
-  | { readonly kind: "remove"; readonly leaving: ReadonlyArray<string> }
+  | {
+      readonly kind: "remove";
+      readonly leaving: ReadonlyArray<string>;
+      /** The work not landed that goes with it (`crewWorkDroppedWithCrew`). */
+      readonly drops: ReadonlyArray<{ readonly kind: "piece" | "copy"; readonly name: string }>;
+    }
   /** A new crew: *Create crew*, off while a seat it needs is empty (`missing`). */
   | { readonly kind: "create"; readonly missing: ReadonlyArray<CrewMissingSeat> };
 
@@ -119,6 +124,10 @@ export interface CrewTabLineInput {
   >;
   /** Who would go from the Mate with the crew (`crewmatesOnlyHere`), by name; asked when removing. */
   readonly leaving?: ReadonlyArray<string> | undefined;
+  /** Remove crew: the work not landed that goes with it. */
+  readonly drops?:
+    | ReadonlyArray<{ readonly kind: "piece" | "copy"; readonly name: string }>
+    | undefined;
 }
 
 /**
@@ -187,7 +196,7 @@ export function crewTabLine(card: CrewTabLineInput): CrewTabLine {
   }
   // Asked to be removed while it may not be, the card stands as it does.
   if (card.mode === "removing" && crewRemovable(card))
-    return { kind: "remove", leaving: card.leaving ?? [] };
+    return { kind: "remove", leaving: card.leaving ?? [], drops: card.drops ?? [] };
   if (card.mode === "editing") return { kind: "edit" };
   // At work, what waits stands in the conversation's cards, and the faces wear the dot.
   if (card.atWork) return { kind: "work" };

@@ -46,6 +46,7 @@ import {
   crewSeatCandidates,
   crewmatesOnlyHere,
   crewWorkDroppedWith,
+  crewWorkDroppedWithCrew,
 } from "@t3tools/client-runtime/zerops/crew/crews";
 import { crewmatesOfMate } from "@t3tools/client-runtime/data";
 import { crewStartOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
@@ -302,6 +303,11 @@ export function CrewSectionHost({
     seats.map((seat) => seat.handle),
     elsewhere,
   );
+  // What a removal drops: the crew's work not landed, named by its question and dropped by its press.
+  const crewDrops =
+    created && snapshot !== null
+      ? crewWorkDroppedWithCrew(snapshot.crewmates, snapshot.board.tasks)
+      : [];
   // Asked to be removed, the crew stands as shown: its question is on its line.
   const editing = !created || mode === "editing";
   const line = crewTabLine({
@@ -314,6 +320,7 @@ export function CrewSectionHost({
     needs: created && snapshot !== null ? snapshot.attention : [],
     crewmates: created && snapshot !== null ? snapshot.crewmates : [],
     leaving: onlyHere.map((handle) => seats.find((seat) => seat.handle === handle)?.name ?? handle),
+    drops: crewDrops,
   });
   const hasLead = seats.some((seat) => seat.kind === "lead");
   // The Mate's crewmates, from every crew: a ghost seat offers those this crew does not seat yet.
@@ -380,7 +387,12 @@ export function CrewSectionHost({
 
   /** Remove crew, answered on its line: the crew and its home go, its crewmates stay the Mate's. */
   const removeCrew = async () => {
-    if ((await commands.send({ _tag: "removeCrew" }, CREW_ORIGIN.run)) === null) return;
+    // The question named the work that goes with it: its press drops it.
+    const removed = await commands.send(
+      { _tag: "removeCrew", ...(crewDrops.length === 0 ? {} : { discardUnlanded: true }) },
+      CREW_ORIGIN.run,
+    );
+    if (removed === null) return;
     onMode("shown");
     if (several) onGone();
     else await home.reload();

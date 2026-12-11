@@ -1179,9 +1179,23 @@ export function crewNamesWords(names: ReadonlyArray<string>): string {
  * Remove crew's question, asked on the crew's line beside Remove and Keep it: with the crewmates
  * no other crew seats, who go from the Mate with it (`crewmatesOnlyHere`).
  */
-export function crewRemoveAsk(leaving: ReadonlyArray<string>): string {
-  if (leaving.length === 0) return "Remove this crew?";
-  return `Remove this crew? ${crewNamesWords(leaving)} ${leaving.length === 1 ? "goes" : "go"} with it.`;
+export function crewRemoveAsk(
+  leaving: ReadonlyArray<string>,
+  /** The work not landed that goes with it (`crewWorkDroppedWithCrew`). */
+  drops: ReadonlyArray<{ readonly kind: "piece" | "copy"; readonly name: string }> = [],
+): string {
+  const who =
+    leaving.length === 0
+      ? ""
+      : ` ${crewNamesWords(leaving)} ${leaving.length === 1 ? "goes" : "go"} with it.`;
+  const work = drops.map((drop) =>
+    drop.kind === "piece" ? crewTaskName(drop.name) : `${crewPossessive(drop.name)} copy`,
+  );
+  const lost =
+    work.length === 0
+      ? ""
+      : ` ${listWords(work)}, not landed, ${work.length === 1 ? "is" : "are"} dropped too.`;
+  return `Remove this crew?${who}${lost}`;
 }
 
 /** The remove mark on a face while its crew is edited: "Remove Theo from the crew". */

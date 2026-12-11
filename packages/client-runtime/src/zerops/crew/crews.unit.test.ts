@@ -8,6 +8,7 @@ import {
   crewSeatCandidates,
   crewToUse,
   crewWorkDroppedWith,
+  crewWorkDroppedWithCrew,
   type CrewChoice,
 } from "./crews.ts";
 import { crewNeedAct } from "./phrases.ts";
@@ -136,4 +137,26 @@ it("CA-DROPPED: Taking a crewmate off its crew names its pieces not finished, a 
       "kip",
     ),
   ).toEqual(["Review pot size", "Hint"]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |     return (lane?.ahead ?? 0) > 0 ? [{ kind: "copy", name: displayName }] : []; →     return [];
+it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmate's pieces not finished, and a builder whose copy holds commits not landed and no such piece, by name, in the crew's order; breaks: Remove crew asks nothing of a builder's unlanded commits, then the Mate refuses the press", () => {
+  const piece = (title: string, owner: string, state: CrewTask["state"]) => ({
+    title,
+    owner,
+    state,
+  });
+  expect(
+    crewWorkDroppedWithCrew(
+      [
+        { handle: "theo", displayName: "Theo", lane: { ahead: 2 } },
+        { handle: "bram", displayName: "Bram", lane: { ahead: 3 } },
+        { handle: "mira", displayName: "Mira", lane: null },
+      ],
+      [piece("Pot size", "theo", "working"), piece("Old", "bram", "landed")],
+    ),
+  ).toEqual([
+    { kind: "piece", name: "Pot size" },
+    { kind: "copy", name: "Bram" },
+  ]);
 });

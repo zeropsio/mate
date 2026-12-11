@@ -389,7 +389,7 @@ function Line({
       return (
         <>
           <span className="min-w-0 truncate text-body text-foreground">
-            {crewRemoveAsk(line.leaving)}
+            {crewRemoveAsk(line.leaving, line.drops)}
           </span>
           <Button disabled={busy} onClick={presses.onRemove} size="sm" variant="destructive">
             {CREW_WORDS.remove}

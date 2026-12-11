@@ -689,7 +689,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "work that goes with a removed crewmate",
     owner: [`${RUNTIME}/crew/crews.ts`],
-    answer: ["crewWorkDroppedWith"],
+    answer: ["crewWorkDroppedWith", "crewWorkDroppedWithCrew", "CrewDroppedWork"],
     derive: [],
     read: "`crewWorkDroppedWith` from `@t3tools/client-runtime/zerops/crew/crews`: a crewmate's removal names it before the press",
   },

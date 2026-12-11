@@ -188,3 +188,29 @@ export function crewWorkDroppedWith(
     .filter((task) => task.owner === handle && !CREW_FINISHED_TASK_STATES.has(task.state))
     .map((task) => task.title);
 }
+
+/**
+ * The work that goes with a removed crew: every crewmate's pieces not finished (`crewWorkDroppedWith`)
+ * and, by name, each builder whose copy holds commits not in the Mate's code and no such piece, in
+ * the crew's order. Its Remove crew names it and drops it in the same press.
+ */
+export function crewWorkDroppedWithCrew(
+  crewmates: ReadonlyArray<{
+    readonly handle: string;
+    readonly displayName: string;
+    readonly lane: { readonly ahead: number } | null;
+  }>,
+  tasks: ReadonlyArray<Pick<CrewTask, "owner" | "state" | "title">>,
+): ReadonlyArray<CrewDroppedWork> {
+  return crewmates.flatMap(({ handle, displayName, lane }): ReadonlyArray<CrewDroppedWork> => {
+    const pieces = crewWorkDroppedWith(tasks, handle);
+    if (pieces.length > 0) return pieces.map((name) => ({ kind: "piece", name }));
+    return (lane?.ahead ?? 0) > 0 ? [{ kind: "copy", name: displayName }] : [];
+  });
+}
+
+/** A piece not finished, by its title, or a builder's copy of commits not landed, by its name. */
+export interface CrewDroppedWork {
+  readonly kind: "piece" | "copy";
+  readonly name: string;
+}
