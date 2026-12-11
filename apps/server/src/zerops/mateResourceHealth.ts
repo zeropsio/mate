@@ -262,13 +262,18 @@ export function resourceHealthChanges(
   return Stream.unwrap(
     Effect.gen(function* () {
       const platform = yield* HostProcessPlatform;
-      const groups = yield* Effect.promise(() =>
+      // null: the cgroups could not be read. Said as kernel events unavailable, never as none to watch.
+      const groupsRead = yield* Effect.promise(() =>
         fixtureGroups !== undefined
-          ? Promise.resolve(fixtureGroups)
+          ? Promise.resolve<ReadonlyArray<string> | null>(fixtureGroups)
           : platform === "linux"
-            ? ownCgroups().catch(() => [])
-            : Promise.resolve([]),
+            ? ownCgroups().then(
+                (found): ReadonlyArray<string> | null => found,
+                () => null,
+              )
+            : Promise.resolve<ReadonlyArray<string> | null>([]),
       );
+      const groups: ReadonlyArray<string> = groupsRead === null ? [] : groupsRead;
       const wake = yield* Queue.sliding<void>(1);
       // Retain the observation cadence for PSI recovery, task limits and OOM expiry.
       if (groups.length > 0)
@@ -290,6 +295,7 @@ export function resourceHealthChanges(
         unavailableEvents.add(event);
         notify();
       };
+      if (groupsRead === null) eventUnavailable("kernel-events");
       const watchers: Array<ReturnType<typeof NodeFS.watch>> = [];
       const files = [
         stateDir,

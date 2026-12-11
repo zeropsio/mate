@@ -605,6 +605,24 @@ it.effect("ZC17: A zcp once found able to release is not asked its version again
   }),
 );
 
+// witness: apps/server/src/zerops/ZeropsCli.ts | able._tag === "Failure" → able._tag === "Success"
+it.effect(
+  "ZC-VERSIONUNREAD: A zcp whose version cannot be read is refused a release for that reason, not as one too old to release; breaks: the Mate is told to update a zcp that may already release",
+  () =>
+    Effect.gen(function* () {
+      const unread = yield* releaseAnswering({ stdout: '{"released":[]}' }, "dev").cli;
+      expect(yield* unread.leaseRelease(releaseHolding)).toEqual({
+        outcome: "failed",
+        reason: "Mate cannot read zcp's version now. Try again.",
+      });
+      const old = yield* releaseAnswering({ stdout: '{"released":[]}' }, "9.320.0").cli;
+      expect(yield* old.leaseRelease(releaseHolding)).toEqual({
+        outcome: "failed",
+        reason: "this zcp can't release yet",
+      });
+    }),
+);
+
 // witness: apps/server/src/zerops/ZeropsMateUpdate.ts | if (!options.isZeropsEnvironment) return Effect.undefined; → if (options.isZeropsEnvironment) return Effect.undefined;
 it.effect(
   "ZC18: Outside a Zerops project the Mate's update line is absent and zcp is never asked; inside one it holds zcp's answer, and stays absent when zcp is missing",

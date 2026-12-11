@@ -231,6 +231,7 @@ const lastAnswer = <A>(stdout: string, decode: (line: string) => Option.Option<A
 /** A release not made in words the server chose: what zcp wrote beside its answer is never kept. */
 const releaseFailed = (reason: string) => ({ outcome: "failed", reason }) as const;
 const TOO_OLD = releaseFailed("this zcp can't release yet");
+const VERSION_UNREAD = "Mate cannot read zcp's version now. Try again.";
 
 /**
  * `zcp` is not installed — this is not a Zerops environment. Distinct from
@@ -552,15 +553,14 @@ export const make = (options: ZeropsCliOptions) =>
             }),
       );
     };
-    const ableToRelease = supports(ZCP_CONVERSATION_LEASES_SINCE).pipe(
-      Effect.orElseSucceed(() => false),
-    );
-    const ableToAcquire = supports(ZCP_LEASE_ACQUIRE_SINCE).pipe(Effect.orElseSucceed(() => false));
     const readableVersion = readVersion.pipe(
       Effect.flatMap((read) =>
         read === undefined ? Effect.fail("unreadable" as const) : Effect.succeed(read),
       ),
     );
+    // A version that cannot be read is not an old zcp: its refusal says so (VERSION_UNREAD).
+    const ableToRelease = supports(ZCP_CONVERSATION_LEASES_SINCE, readableVersion);
+    const ableToAcquire = supports(ZCP_LEASE_ACQUIRE_SINCE, readableVersion);
     const ableToTellTask = supports(ZCP_LEASE_TASK_SINCE, readableVersion);
     const ableToReadWhere = supports(ZCP_WHERE_SINCE, readableVersion);
     const ableToReadManyLeases = supports(ZCP_CONVERSATION_LEASES_SINCE, readableVersion);
@@ -651,7 +651,9 @@ export const make = (options: ZeropsCliOptions) =>
     const noteLeaseAnswer = PubSub.publish(leaseAnswers, undefined).pipe(Effect.asVoid);
     const leaseAcquire: ZeropsCli["Service"]["leaseAcquire"] = ({ pool, branch }) =>
       Effect.gen(function* (): Effect.fn.Return<LeaseAcquireResult> {
-        if (!(yield* ableToAcquire))
+        const acquiring = yield* Effect.result(ableToAcquire);
+        if (acquiring._tag === "Failure") return { outcome: "refused", detail: VERSION_UNREAD };
+        if (!acquiring.success)
           return {
             outcome: "refused",
             detail: `A writer on a pool needs zcp ${ZCP_LEASE_ACQUIRE_SINCE} or later.`,
@@ -826,7 +828,9 @@ export const make = (options: ZeropsCliOptions) =>
 
     const leaseReleaseCopy: ZeropsCli["Service"]["leaseReleaseCopy"] = ({ leaseId }) =>
       Effect.gen(function* (): Effect.fn.Return<CopyReleaseResult> {
-        if (!(yield* ableToAcquire))
+        const releasing = yield* Effect.result(ableToAcquire);
+        if (releasing._tag === "Failure") return releaseFailed(VERSION_UNREAD);
+        if (!releasing.success)
           return releaseFailed(
             `Releasing a writer's copy needs zcp ${ZCP_LEASE_ACQUIRE_SINCE} or later.`,
           );
@@ -875,8 +879,12 @@ export const make = (options: ZeropsCliOptions) =>
       );
 
     const leaseRelease: ZeropsCli["Service"]["leaseRelease"] = ({ leaseId }) =>
-      Effect.flatMap(ableToRelease, (able) =>
-        able ? release(leaseId) : Effect.succeed<CliReleaseResult>(TOO_OLD),
+      Effect.flatMap(Effect.result(ableToRelease), (able) =>
+        able._tag === "Failure"
+          ? Effect.succeed<CliReleaseResult>(releaseFailed(VERSION_UNREAD))
+          : able.success
+            ? release(leaseId)
+            : Effect.succeed<CliReleaseResult>(TOO_OLD),
       );
 
     return {

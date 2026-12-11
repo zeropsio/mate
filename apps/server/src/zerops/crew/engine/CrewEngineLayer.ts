@@ -892,8 +892,18 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             if (problems.length > 0)
               return yield* refuse("invalid-definition", problems.join("\n"));
             for (const host of hosts) {
-              if (yield* reads.reachesDatabase(host).pipe(Effect.orElseSucceed(() => false)))
-                databaseHosts.push(host);
+              // Not known now refuses the definition: a guess would judge its topology wrongly.
+              const reaches = yield* reads
+                .reachesDatabase(host)
+                .pipe(
+                  Effect.mapError(() =>
+                    refuse(
+                      "io",
+                      `Mate cannot read now whether ${host} reaches a database. Try again.`,
+                    ),
+                  ),
+                );
+              if (reaches) databaseHosts.push(host);
             }
             const topology = validateCrewTopology(definition, {
               devHosts: listed.repositories.map((repo) => repo.host),
