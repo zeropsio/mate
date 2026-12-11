@@ -85,10 +85,18 @@ interface RepoRowsViewProps {
   readonly pressOf?: (repo: string) => RepoPress;
 }
 
+/** The project's code before any: what will appear in its place. */
+const NO_CODE = {
+  title: "No code yet",
+  line: "Each part's repository shows here once a Mate writes its first code",
+} as const;
+
 export function RepoRowsView(props: RepoRowsViewProps) {
   const listed = props.repos?.filter((entry) => entry.name !== RECIPE_REPO);
   if (listed === undefined)
     return <Loading className="mx-2" count={3} label="Repositories" shape="rows" />;
+  // Before any code, only the setup's repository: the place says what will stand here.
+  if (listed.length === 0) return <Row line={NO_CODE.line} size="sm" title={NO_CODE.title} />;
   const someUnconnected = listed.some((entry) => entry.remote == null);
   return (
     <div className="grid" data-zerops-surface="git-remotes">

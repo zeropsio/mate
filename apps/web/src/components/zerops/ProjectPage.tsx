@@ -188,11 +188,8 @@ function ProjectPage<T>({
           onManage={open.merging}
           open={openOnGithub}
         />
-        {/* Each code repository and where its code goes: once it has one. */}
-        {groupName === undefined ||
-        flow === undefined ||
-        repos === undefined ||
-        repos.length === 0 ? null : (
+        {/* Each code repository and where its code goes; before any, what will stand here. */}
+        {groupName === undefined || flow === undefined || repos === undefined ? null : (
           <SetupRow label="Code" rows surface="project-repositories" wide>
             <ProjectRepositoryRows groupId={groupId} groupName={groupName} repos={repos} />
           </SetupRow>
