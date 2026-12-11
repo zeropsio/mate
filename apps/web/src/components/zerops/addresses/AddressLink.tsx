@@ -3,8 +3,6 @@ import { ArrowUpRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
-import { CopyButton } from "~/components/ui/copy-button";
 import { RealName } from "~/components/ui/real-name";
 import { StatusMark, type StatusState } from "~/components/ui/status-mark";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -13,7 +11,7 @@ import { useOpenAddress, type AddressToOpen } from "~/zerops/openInMatePanel";
 /** What the address's two presses say, the same on every surface: beside as the change card says it. */
 export const ADDRESS_LINK_WORDS = {
   beside: CHANGE_CARD_WORDS.openBeside,
-  window: "Opens in a new window",
+  window: "Opens in a new tab",
 } as const;
 
 /** An address drawn as a tile for the part it serves: the tile opens it, its host is its tooltip's. */
@@ -29,9 +27,10 @@ export interface AddressPart {
 }
 
 /**
- * The frame of an address's tile, set into the surface it stands on: what it shows, its presses
- * at its end, and the press the whole tile is (`press`) under both. A part with no address yet
- * stands in the same frame with nothing to press.
+ * The frame of an address's tile, 28 px, a step under the presses beside it: what it shows, its
+ * press at its end, and the press the whole tile is (`press`, a secondary button: its own ground
+ * and hairline) under both. A part with no address yet stands flat in the same seat, with nothing
+ * to press. It keeps to its own box, so a card's row, a sheet's list and a turn's report hold it alike.
  */
 export function AddressTile({
   children,
@@ -44,30 +43,33 @@ export function AddressTile({
   readonly end?: ReactNode;
 } & { readonly [attribute: `data-${string}`]: string | undefined }) {
   return (
-    <Card variant="inset" {...data}>
+    <span className="relative flex h-7 max-w-full min-w-0" {...data}>
       {press}
-      <div
-        className={`pointer-events-none relative flex h-8 min-w-0 items-center gap-2 ps-2.5 ${end === undefined ? "pe-3" : "pe-1"}`}
+      <span
+        className={`pointer-events-none relative flex min-w-0 flex-1 items-center ps-2.5 ${end === undefined ? "pe-2.5" : "pe-0.5"}`}
       >
-        {children}
+        <span className="flex min-w-0 items-center gap-2">{children}</span>
         {end === undefined ? null : (
-          <span className="pointer-events-auto ms-auto flex shrink-0 items-center">{end}</span>
+          <span className="pointer-events-auto ms-auto flex shrink-0 items-center ps-0.5">
+            {end}
+          </span>
         )}
-      </div>
-    </Card>
+      </span>
+    </span>
   );
 }
 
 /**
  * An address a person opens, drawn the same wherever one stands: its host in mono and link ink
  * (underlined on hover) opens it beside the conversation in the Mate browser (`useOpenAddress`),
- * and one quiet ↗ right after the host opens it in a new window instead. The two presses are the
+ * and one quiet ↗ right after the host opens it in a new tab instead. The two presses are the
  * address's only ones, so neither competes with the row it stands in. A host wraps on a phone,
  * never cut. Its state is said only while it does not work yet (`state`).
  *
  * Where hosts would be plumbing (a change's parts, each on a long generated host), a `part` draws
- * the address as a tile instead (`AddressTile`): the whole tile opens it beside, Copy takes the
- * link, the ↗ stays, and the host is said only in the tile's tooltip.
+ * the address as a tile instead (`AddressTile`): the whole tile opens it beside, the ↗ stays, and
+ * the host is said only in the tile's tooltip. Its link is copied from the bar of the browser the
+ * tile opens, where the address is on show.
  */
 export function AddressLink({
   address,
@@ -88,24 +90,21 @@ export function AddressLink({
       <AddressTile
         {...data}
         end={
-          <>
-            <CopyButton label={`${part.name}'s link`} size="icon-xs" value={address.url} />
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    aria-label={`${ADDRESS_LINK_WORDS.window}: ${part.name}`}
-                    render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
-                    size="icon-xs"
-                    variant="ghost-muted"
-                  />
-                }
-              >
-                <ArrowUpRightIcon aria-hidden="true" />
-              </TooltipTrigger>
-              <TooltipPopup>{ADDRESS_LINK_WORDS.window}</TooltipPopup>
-            </Tooltip>
-          </>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label={`${ADDRESS_LINK_WORDS.window}: ${part.name}`}
+                  render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+                  size="icon-xs"
+                  variant="ghost-muted"
+                />
+              }
+            >
+              <ArrowUpRightIcon aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipPopup>{ADDRESS_LINK_WORDS.window}</TooltipPopup>
+          </Tooltip>
         }
         press={
           <Tooltip>
@@ -115,7 +114,8 @@ export function AddressLink({
                   aria-label={`${part.opens}: ${part.name}`}
                   className="absolute inset-0 size-full"
                   onClick={() => openBeside(address)}
-                  variant="ghost"
+                  size="sm"
+                  variant="secondary"
                 />
               }
             />
