@@ -9,3 +9,4 @@
 - RP9 — A saved comparison base survives any storage version and an unreadable base in another repository
 - RP10 — A corrupt saved editor is replaced with an available editor when opening a file
 - RP11 — Opening a site focuses the conversation's one browser tab at that address, and opening another site shows it in the same tab.
+- RP-PAINTREAD — An arriving conversation is drawn the moment its messages are read, without waiting for anything else

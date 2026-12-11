@@ -52,15 +52,6 @@ export function resolveThreadRouteRenderState(input: {
 }
 
 /**
- * How long a listed conversation's opening waits for its messages before the conversation opens
- * from its list entry (its header, its own "Loading messages…", a composer ready). Three times the
- * beat (1 s) after which the opening says its line: a reload's list entry and
- * messages come over the Mate's one socket, so messages not here by then are not coming soon — a
- * Mate stopped, a connection blocked — and the person gets a composer rather than a stage.
- */
-export const THREAD_READ_PATIENCE_MS = 3_000;
-
-/**
  * What a thread's route draws: the Mate's opening, the conversation, nothing where nobody lives,
  * or the opening's end without it — its absence read, or the route's deadline passed with nothing
  * naming it (`openingEndPhrase`).
@@ -68,15 +59,14 @@ export const THREAD_READ_PATIENCE_MS = 3_000;
 type ThreadRouteStage = "opening" | "conversation" | "quiet" | OpeningEnd;
 
 /**
- * The thread route's stage. Arriving (no conversation on screen yet in this pane), it holds the
- * Mate's opening until the conversation's messages are read, so the conversation's first frame is
- * whole — header, messages and composer at once — rather than a header over an empty pane. A pane
- * already showing a conversation keeps it while the next one's messages are read (it repaints that
- * thread's last timeline meanwhile). Arriving, it also waits for HQ's answer, which names the
- * header and adds rows of its own. Where nobody lives, there is no Mate's view to hold; where the
- * messages or HQ's answer do not come, the opening hands over after a short wait; where nothing
- * names the thread by the route's deadline, the opening ends saying why: its Mate not answering,
- * or, where it answers, the conversation not found.
+ * The thread route's stage. The conversation is drawn the moment its messages are read, so its
+ * first frame is whole — header, messages and composer at once — rather than a header over an
+ * empty pane; what HQ adds (the header's identity, rows of its own) is placed when it arrives and
+ * waits for nothing. Before its messages are read the Mate's opening holds, except where the pane
+ * already shows a conversation (it repaints that thread's last timeline meanwhile), where nobody
+ * lives (no Mate's view to hold), or where the read failed: then the conversation opens from its
+ * list entry. Where nothing names the thread by the route's deadline, the opening ends saying why:
+ * its Mate not answering, or, where it answers, the conversation not found.
  */
 export function resolveThreadRouteStage(input: {
   readonly renderState: ThreadRouteRenderState;
@@ -85,11 +75,8 @@ export function resolveThreadRouteStage(input: {
   readonly conversationShown: boolean;
   /** The directory has decided no Mate lives in the route's environment. */
   readonly nobodyLivesHere: boolean;
-  /**
-   * Waiting on its messages is over: their read failed, or `THREAD_READ_PATIENCE_MS` passed since
-   * the list named the thread.
-   */
-  readonly readGivenUp: boolean;
+  /** The read of its messages failed. */
+  readonly readFailed: boolean;
   /**
    * The route's deadline (`STILL_READING_PATIENCE_MS`) passed while nothing named the thread: no
    * row of it in its environment's shell and no detail of it.
@@ -97,25 +84,12 @@ export function resolveThreadRouteStage(input: {
   readonly findGivenUp: boolean;
   /** Its environment's shell is live: its Mate answers, and has not named this conversation. */
   readonly shellLive: boolean;
-  /**
-   * HQ has answered for the directory (or refused, or stopped being asked often): until then the
-   * header's identity and the rows HQ's facts add are the last visit's, and land after the reveal.
-   */
-  readonly directoryAnswered: boolean;
-  /** The conversation is a draft just promoted on this screen: it is on screen already. */
-  readonly promotedDraft: boolean;
 }): ThreadRouteStage {
-  const arriving =
-    !input.conversationShown &&
-    !input.promotedDraft &&
-    !input.nobodyLivesHere &&
-    !input.directoryAnswered &&
-    !input.readGivenUp;
-  if (input.renderState === "ready") return arriving ? "opening" : "conversation";
+  if (input.renderState === "ready") return "conversation";
   if (input.renderState === "missing") return "missing";
   if (
     input.serverThreadShellExists &&
-    (input.conversationShown || input.nobodyLivesHere || input.readGivenUp)
+    (input.conversationShown || input.nobodyLivesHere || input.readFailed)
   ) {
     return "conversation";
   }

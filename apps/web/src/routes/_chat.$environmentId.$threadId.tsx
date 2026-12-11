@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { hqNavigationAnswered, shownHqMenuNavigationAtom } from "@t3tools/client-runtime/data";
 import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import {
   openingEndPhrase,
@@ -17,7 +16,6 @@ import { finalizePromotedDraftThreadByRef, useComposerDraftStore } from "../comp
 import {
   resolveThreadRouteRenderState,
   resolveThreadRouteStage,
-  THREAD_READ_PATIENCE_MS,
   useOpenMate,
 } from "../threadRoutes";
 import { resolveThreadSyncPhase } from "../threadSync";
@@ -88,43 +86,32 @@ function ChatThreadRouteView() {
   // HQ's words where it refused the last attempt to enter the Mate, said under an opening's end.
   const refusal = reachabilityRefusalWords(reachability);
   const [conversationShown, setConversationShown] = useState(false);
-  // Its messages' read failed, or the list has named the thread for a while without them.
+  // Its messages' read failed: the conversation opens from its list entry.
   const readFailed = Option.isSome(
     useEnvironmentThread(threadRef?.environmentId ?? null, threadRef?.threadId ?? null).error,
   );
-  // HQ's answer names the header and adds rows of its own: an arrival waits for it too.
-  const directoryAnswered = useAtomValue(shownHqMenuNavigationAtom, hqNavigationAnswered);
   const { stopped } = useRouteMate(projectId, serviceId);
-  // The stage's one wait: for a named thread's messages and HQ's answer, the read's short
-  // patience; for a thread nothing names yet, the route's deadline, after which the opening ends.
-  // A verdict with words of its own (not answering, restarting, stopped) keeps saying them with
-  // its way out: only a wait the gate says may end runs the deadline (`openingMayEnd`).
-  const named = serverThreadShell !== null || serverThreadDetail !== null;
-  const awaited = named
-    ? !conversationShown && (serverThreadDetail === null || !directoryAnswered)
-      ? "read"
-      : null
-    : renderState === "loading" &&
-        routeMate.kind !== "nobody" &&
-        openingMayEnd(reachability, stopped)
-      ? "find"
-      : null;
-  const patienceSpent = usePatienceSpent(
-    threadRef === null || awaited === null
-      ? null
-      : `${awaited}:${threadRef.environmentId}/${threadRef.threadId}`,
-    awaited === "find" ? STILL_READING_PATIENCE_MS : THREAD_READ_PATIENCE_MS,
+  // The stage's one wait: for a thread nothing names yet, the route's deadline, after which the
+  // opening ends. A verdict with words of its own (not answering, restarting, stopped) keeps saying
+  // them with its way out: only a wait the gate says may end runs the deadline (`openingMayEnd`).
+  const finding =
+    serverThreadShell === null &&
+    serverThreadDetail === null &&
+    renderState === "loading" &&
+    routeMate.kind !== "nobody" &&
+    openingMayEnd(reachability, stopped);
+  const findGivenUp = usePatienceSpent(
+    threadRef === null || !finding ? null : `${threadRef.environmentId}/${threadRef.threadId}`,
+    STILL_READING_PATIENCE_MS,
   );
   const stage = resolveThreadRouteStage({
     renderState,
     serverThreadShellExists: serverThreadShell !== null,
     conversationShown,
     nobodyLivesHere: routeMate.kind === "nobody",
-    readGivenUp: readFailed || (awaited === "read" && patienceSpent),
-    findGivenUp: awaited === "find" && patienceSpent,
+    readFailed,
+    findGivenUp,
     shellLive: shellStatus === "live",
-    directoryAnswered,
-    promotedDraft: draftThreadExists,
   });
   // Once shown, the pane keeps its conversation through a switch to one still being read.
   if (stage === "conversation" && !conversationShown) setConversationShown(true);
