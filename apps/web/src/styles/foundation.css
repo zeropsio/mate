@@ -389,13 +389,14 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --animate-board-panel-in: board-panel-in var(--duration-base) var(--ease-out-strong) backwards;
   --animate-vault-flash: vault-flash 1.5s var(--ease-out-strong);
   --animate-vault-settled: vault-settled 1.4s var(--ease-out-strong) both;
-  /* A conversation opening (`ConversationOpeningStage`): the stage's eyes blink open, the stage
-     fades where it stands, and the conversation comes in under it, each 150 ms; the hand-off's
-     1 ms is what is left of the rise once the eyes are open, and only its end is read. */
+  /* A conversation opening (`ConversationOpeningStage`): the stage's eyes blink open and the
+     conversation comes in under it, each 150 ms; the stage fades where it stands in half that, so
+     its words are never read over the rows arriving under them. The hand-off's 1 ms is what is
+     left of the rise once the eyes are open, and only its end is read. */
   --animate-conversation-eye-open: conversation-eye-open var(--duration-quick)
     var(--ease-out-strong) both;
   --animate-conversation-handoff: conversation-handoff 1ms linear;
-  --animate-stage-exit: zerops-page-out var(--duration-quick) var(--ease-out-strong) both;
+  --animate-stage-exit: zerops-page-out calc(var(--duration-quick) / 2) var(--ease-out-strong) both;
   --animate-arrive: zerops-appear var(--duration-quick) var(--ease-out-strong) backwards;
   /* A run's result arriving while the person watched: row by row, up 6 px into place, once. */
   --animate-result-rise: run-result-rise var(--duration-base) var(--ease-out-strong) backwards;
