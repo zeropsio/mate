@@ -180,7 +180,7 @@ export interface ChangeSitesKey {
 
 /**
  * Where a change runs, part by part (`changeSites`): its record in the application's detail says
- * which runs it offers, its Mate's runs report what runs. Its card and its sheet read this one
+ * which runs it offers, its Mate's runs report (its parts) what runs. Its card and its sheet read this one
  * answer; none until both are read. Holds the application's detail.
  */
 export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> = {
@@ -191,9 +191,9 @@ export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> 
     const change = read
       .derived(hqAppDetail, { orgId, appId })
       .changes?.find((candidate) => candidate.number === number);
-    const placement = read.fact("placement", mateProjectId);
-    if (change === undefined || placement.kind !== "known") return undefined;
-    return changeSites(placement.value.mate?.runs?.runs, change);
+    const parts = read.fact("mateParts", mateProjectId);
+    if (change === undefined || parts.kind !== "known") return undefined;
+    return changeSites(parts.value.runs?.runs, change);
   },
   equals: sameValue,
   demand: (_read, { appId }) => [{ family: "hqAppDetail", ownerId: appId }],
