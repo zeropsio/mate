@@ -639,7 +639,7 @@ it("HO4: The crew reads off until the crew engine is heard from, and carries no 
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | thread.archivedAt === null && thread.crew === undefined; → thread.archivedAt === null;
-it("HO5: A crewmate's chat is never listed among the person's chats; the crew digest shows each crewmate with its chat's kind and its login, the crew's attention and its ready tasks each with the title of the work it waits on, and whether the person lands", () => {
+it("HO5: A crewmate's chat is never listed among the person's chats; the crew digest shows each crewmate with its chat's kind and its login, the crew's attention, with the crew each row is of, and its ready tasks each with the title of the work it waits on, and whether the person lands", () => {
   const leadsChat = chat(
     "crew-lead-1",
     {
@@ -672,7 +672,9 @@ it("HO5: A crewmate's chat is never listed among the person's chats; the crew di
         loginKey: "claudeAgent-work",
       },
     ],
-    attention: [{ id: "question:task-2", kind: "question", handle: "backend", title: "task-2" }],
+    attention: [
+      { id: "question:task-2", kind: "question", handle: "backend", title: "task-2", crew: "main" },
+    ],
     readyTasks: [{ id: "task-1", owner: "backend", title: "task-1" }],
     personLands: true,
   });

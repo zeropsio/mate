@@ -63,7 +63,7 @@ import { useCrewValues } from "~/zerops/crew/crewValues";
 import { useCrew, useCrewsOfMate, useMateCrew } from "~/zerops/crew/useCrew";
 import { crewToUse } from "@t3tools/client-runtime/zerops/crew/crews";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
-import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
+import { crewPressFailedWords, useCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useCrewHome } from "~/zerops/crew/useCrewHome";
 import { useCrewPools } from "~/zerops/crew/useCrewPools";
 import { useCrewReader, useCrewReviewer } from "../zerops/crew/useCrewReader";
@@ -102,7 +102,6 @@ import {
   crewProposalSeats,
   crewCardStart,
   crewCardStep,
-  crewPressFailedWords,
 } from "./crewCard.logic";
 import { crewRunBrief } from "./crewRunAsk.logic";
 import { CrewRunCardView, useCrewRunCard } from "./CrewRunCard";

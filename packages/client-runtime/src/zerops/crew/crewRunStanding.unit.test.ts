@@ -255,7 +255,7 @@ it("CA30: A broken builder copy names that builder when the run has no earlier n
       threadKind: null,
       loginKey: null,
     })),
-    attention: [need("copy-missing")],
+    attention: [(({ id, kind, handle }) => ({ id, kind, handle }))(need("copy-missing"))],
     readyTasks: [],
     personLands: true,
   } satisfies CrewDigest;

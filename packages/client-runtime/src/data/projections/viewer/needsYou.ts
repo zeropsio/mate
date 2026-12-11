@@ -33,7 +33,13 @@ type CrewWait = {
   /** The work it waits on, by its title, where the Mate names it: a piece, or the lead's task. */
   readonly title?: string | undefined;
 } & (
-  | { readonly need: "attention"; readonly code: string }
+  | {
+      readonly need: "attention";
+      readonly code: string;
+      /** The crew the row is of and the dev service it is about, where the Mate names them. */
+      readonly crewId?: string | undefined;
+      readonly host?: string | undefined;
+    }
   | { readonly need: "chat"; readonly turnId: string | undefined }
   | { readonly need: "ready" }
 );
@@ -147,6 +153,8 @@ function crewWaits(
               title: wait.row.title,
               need: "attention",
               code: wait.row.kind,
+              ...(wait.row.crew === undefined ? {} : { crewId: wait.row.crew }),
+              ...(wait.row.host === undefined ? {} : { host: wait.row.host }),
             },
           ];
         case "chat":

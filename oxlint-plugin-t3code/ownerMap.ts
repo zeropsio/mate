@@ -699,6 +699,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useMateMakesCrews` from `zerops/crew/useMateMakesCrews.ts`: the Crew tab offers New crew, or the Mate's update in its place",
   },
   {
+    concept: "a builder's dev-site ask answered on its Needs you row",
+    owner: [`${WEB}/zerops/crew/useCrewDevAsk.ts`],
+    answer: ["useCrewDevAsk"],
+    derive: [],
+    read: "`useCrewDevAsk` from `zerops/crew/useCrewDevAsk.ts`: a Needs you row's Let it and Not now",
+  },
+  {
     concept: "crew spend limit",
     owner: [`${RUNTIME}/crew/crewMeter.ts`],
     answer: ["crewSpendOf", "CrewSpend"],

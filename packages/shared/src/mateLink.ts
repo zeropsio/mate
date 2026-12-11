@@ -362,6 +362,12 @@ export const CrewDigest = Schema.Struct({
        * it names none, and from a Mate older than it.
        */
       title: Schema.optionalKey(Title),
+      /**
+       * The crew the row is of, and the dev service it is about (a builder's ask to show its work
+       * there), so a list of what waits answers it in place. Absent from a Mate older than them.
+       */
+      crew: Schema.optionalKey(TrimmedNonEmptyString),
+      host: Schema.optionalKey(TrimmedNonEmptyString),
     }),
   ).check(atMost(MATE_CREW_BOUNDS.attention)),
   readyTasks: Schema.Array(

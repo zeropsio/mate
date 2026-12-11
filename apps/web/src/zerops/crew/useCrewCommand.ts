@@ -137,6 +137,21 @@ const crewFilesInput = (written: CrewFilesWritten, crewId: string): CrewFiles =>
   files: written.files,
 });
 
+/** A press the Mate never answered: a restart or a lost connection cut it. */
+const CREW_PRESS_CUT =
+  "The Mate restarted or went away before it answered. Check the crew's line, then press again.";
+
+/**
+ * Why a crew press did not take, in words beside it: the crew's refusal, or — with no answer at
+ * all — that the Mate restarted or went away before it answered. Never nothing.
+ */
+export function crewPressFailedWords(failure: CrewFailureCause | null): string {
+  if (failure === null) return CREW_PRESS_CUT;
+  return failure.reason === null
+    ? (failure.detail ?? CREW_PRESS_CUT)
+    : crewRefusalSentence(failure.reason, failure.detail);
+}
+
 /** One crew's requests, without the pending and shown failure a surface of that crew keeps. */
 export type CrewRequests = Pick<
   UseCrewCommand,

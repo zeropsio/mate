@@ -419,9 +419,10 @@ it("CT-FROM-OLD-FRAME: A conversation frame from a Mate older than from carries 
   });
 });
 
+const decodePutAnswer = Schema.decodeUnknownExit(CrewFilesPutAnswer);
+
 // witness: packages/contracts/src/zeropsCrew.ts | export const CrewFilesPutAnswer = Schema.Union([CrewFilesSaved, Schema.Void]); → export const CrewFilesPutAnswer = CrewFilesSaved;
 it("CT-PUTANSWER: A crew-files write is answered by the crew it wrote, or by nothing from a Mate from before it named new crews, and both are read; breaks: every crew editor's save to an older Mate fails as unreadable", () => {
-  const read = (answer: unknown) =>
-    Exit.isSuccess(Schema.decodeUnknownExit(CrewFilesPutAnswer)(answer));
+  const read = (answer: unknown) => Exit.isSuccess(decodePutAnswer(answer));
   expect([read({ crewId: "crew2" }), read(undefined)]).toEqual([true, true]);
 });

@@ -9,7 +9,6 @@ import { crewCardSeats } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import {
   CREW_WORDS,
   crewAloneWord,
-  crewRefusalSentence,
   crewRunsOnLine,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewCommand, Crewmate, ServerProvider } from "@t3tools/contracts";
@@ -25,7 +24,6 @@ import {
 import { type CrewAskSeat, crewFromAsk } from "@t3tools/shared/crewTemplates";
 
 import { withBrief } from "../../zerops/crew/crewHome";
-import type { CrewFailureCause } from "../../zerops/crew/useCrewCommand";
 import { CREW_DEFAULT_LOGIN, crewRunsOn } from "../zerops/crew/CrewEditors.logic";
 import { crewGoalFields, crewGoalMarkdown, crewGoalTitleOf } from "../zerops/crew/CrewGoal.logic";
 import { crewSetupApply } from "../zerops/crew/CrewSetup.logic";
@@ -156,8 +154,6 @@ export type CrewCardStart =
 
 export const CREW_CARD_WORDS = {
   chooseWhere: "Choose where each builder works: Edit",
-  /** A press the Mate never answered: a restart or a lost connection cut it. */
-  cut: "The Mate restarted or went away before it answered. Check the crew's line, then press again.",
 } as const;
 
 /**
@@ -224,14 +220,3 @@ export function crewCardStart(input: {
  */
 export const crewCardLine = (state: AskState, draft: CrewDraftLine | null): string | undefined =>
   state.kind === "waiting" ? draft?.words : undefined;
-
-/**
- * Why a crew press did not take, in words beside it: the crew's refusal, or — with no answer at
- * all — that the Mate restarted or went away before it answered. Never nothing.
- */
-export function crewPressFailedWords(failure: CrewFailureCause | null): string {
-  if (failure === null) return CREW_CARD_WORDS.cut;
-  return failure.reason === null
-    ? (failure.detail ?? CREW_CARD_WORDS.cut)
-    : crewRefusalSentence(failure.reason, failure.detail);
-}

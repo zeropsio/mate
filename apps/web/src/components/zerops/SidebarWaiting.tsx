@@ -9,6 +9,7 @@
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import { CREW_ROW_VERBS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { ChevronRightIcon } from "lucide-react";
 import { useMemo, useState, type ReactElement, type ReactNode } from "react";
@@ -16,6 +17,7 @@ import { useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { fadeFillIn } from "~/lib/loadFills";
 import { useOpenReview } from "~/zerops/review";
+import { useCrewDevAsk } from "~/zerops/crew/useCrewDevAsk";
 import {
   NEEDS_YOU_WORD,
   WORK_CARD_WORDS,
@@ -471,6 +473,8 @@ function WaitingRow({
   readonly entry: NeedsYouListRow;
   readonly onOpen: (item: WaitingItem) => void;
 }) {
+  // A builder's ask for the shared dev site is answered on its row: Let it, Not now.
+  const presses = useCrewDevAsk(item);
   return (
     <li className={BOARD_ROW.row} data-waiting-key={item.key} data-waiting-kind={item.kind}>
       <Tooltip>
@@ -491,7 +495,7 @@ function WaitingRow({
               <span className={ONE_LINE}>
                 <RowTitle place={row.place} title={row.title} />
                 <span className={LINE_SLOT}>
-                  <WaitState mark={row.mark} word={row.word} />
+                  <WaitState mark={row.mark} word={presses === null ? row.word : null} />
                 </span>
               </span>
             </Row>
@@ -499,6 +503,16 @@ function WaitingRow({
         />
         <TooltipPopup side="top">{NEEDS_YOU_OPENS_WORDS[row.opens]}</TooltipPopup>
       </Tooltip>
+      {presses === null ? null : (
+        <span className={cn(BOARD_ROW.seat, "flex items-center gap-1")}>
+          <Button onClick={presses.letIt} size="sm">
+            {CREW_ROW_VERBS.letIt}
+          </Button>
+          <Button onClick={presses.notNow} size="sm" variant="ghost">
+            {CREW_ROW_VERBS.notNow}
+          </Button>
+        </span>
+      )}
     </li>
   );
 }

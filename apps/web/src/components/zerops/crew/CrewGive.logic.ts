@@ -11,7 +11,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 
 import type { CrewGiveRefusal } from "../../../zerops/crew/useCrewGive";
-import { crewPressFailedWords } from "../../ask/crewCard.logic";
+import { crewPressFailedWords } from "../../../zerops/crew/useCrewCommand";
 
 export function crewGiveRefusalWords(why: CrewGiveRefusal, mateName: string): string {
   switch (why.kind) {

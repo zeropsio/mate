@@ -35,7 +35,7 @@ import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwn
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { usePanelDraws } from "../chat/conversationWatch";
 import { crewModePressLock } from "../zerops/crew/CrewHead.logic";
-import { crewPressFailedWords } from "./crewCard.logic";
+import { crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
 import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { Button, InlineButton } from "../ui/button";
 import { Failure } from "../ui/failure";

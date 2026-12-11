@@ -61,11 +61,14 @@ import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
 import { Toggle } from "~/components/ui/toggle";
 import { useServerConfigs } from "~/state/entities";
-import { type UseCrewCommand, useCrewCommand } from "~/zerops/crew/useCrewCommand";
+import {
+  crewPressFailedWords,
+  type UseCrewCommand,
+  useCrewCommand,
+} from "~/zerops/crew/useCrewCommand";
 import { useCrewMeter } from "~/zerops/crew/useCrewMeter";
 import { useMateMainConversation } from "~/zerops/useBoardTasks";
 
-import { crewPressFailedWords } from "../../ask/crewCard.logic";
 import { CrewPress } from "./CrewParts";
 import {
   crewLandingOptions,

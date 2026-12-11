@@ -15,8 +15,8 @@ import {
   crewProposalSeats,
   crewCardStart,
   crewCardStep,
-  crewPressFailedWords,
 } from "./crewCard.logic";
+import { crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
 import { crewStartRefused } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 
 const stateOf = (
@@ -162,7 +162,7 @@ it("AK17: A crew card's Create crew saves the crew it proposed with its goal and
   expect(startOn({ devHosts: ["appdev"], pools: ["shoppool"] }).kind).toBe("edit");
 });
 
-// witness: apps/web/src/components/ask/crewCard.logic.ts |   if (failure === null) return CREW_CARD_WORDS.cut; →   if (failure === null) return "";
+// witness: apps/web/src/zerops/crew/useCrewCommand.ts |   if (failure === null) return CREW_PRESS_CUT; →   if (failure === null) return "";
 it("AK18: A crew press that did not take says why beside it: the crew's refusal in its words, the source's words for any other failure, and for a press the Mate never answered, that it restarted or went away and to press again; breaks: a restart cuts Start and the dialog stays open with Start enabled and nothing said", () => {
   expect([
     crewPressFailedWords(null),

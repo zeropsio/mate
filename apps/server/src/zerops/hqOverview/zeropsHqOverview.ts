@@ -463,6 +463,8 @@ function crewOf(
             kind: row.kind,
             handle: row.handle,
             ...(title === null ? {} : { title }),
+            crew: of.crewId,
+            ...(row.host === null ? {} : { host: row.host }),
           };
         }),
       )

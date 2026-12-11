@@ -22,6 +22,7 @@ import {
 import { overviewOrder } from "~/components/zerops/projects/projectsView.logic";
 import { workAsksOf } from "~/zerops/useNeedsYou";
 import {
+  crewDevAskOf,
   needsYouList,
   reviewWork,
   waitingPhrase,
@@ -317,4 +318,26 @@ it("MN-CREWPLAN: A crewmate's need in Needs you says what waits as every line of
     [true, "Pot size · Opal"],
     [true, "Opal"],
   ]);
+});
+
+// witness: apps/web/src/zerops/waiting.logic.ts |   if (need.kind !== "row" || need.row !== "show-on-dev") return null; →   if (need.kind !== "row") return null;
+it("MN-DEVASK: A builder's ask for the shared dev site is answered on its own Needs you row, at the crew and dev service its Mate names, and no other crew need, nor one whose crew or service is not named, is; breaks: the row's Let it only opens the Mate's conversation and sends nothing", () => {
+  const crewNeed = (need: WaitingCrewNeed, environmentId?: string): WaitingItem => ({
+    kind: "crew",
+    key: `crew:${need.kind}`,
+    crew: {
+      projectId: "opal",
+      mateName: "Opal",
+      ...(environmentId === undefined ? {} : { environmentId }),
+      crewmate: { handle: "theo", name: "Theo", tint: "amber", shape: "clover", threadId: null },
+      need,
+    },
+  });
+  const ask = { kind: "row", rowId: "crew5/show-on-dev:appdev", row: "show-on-dev" } as const;
+  expect([
+    crewDevAskOf(crewNeed({ ...ask, crewId: "crew5", host: "appdev" }, "env-opal")),
+    crewDevAskOf(crewNeed({ ...ask, crewId: "crew5" }, "env-opal")),
+    crewDevAskOf(crewNeed({ ...ask, row: "stalled", crewId: "crew5", host: "appdev" }, "env-opal")),
+    crewDevAskOf(crewNeed({ ...ask, crewId: "crew5", host: "appdev" })),
+  ]).toEqual([{ environmentId: "env-opal", crewId: "crew5", host: "appdev" }, null, null, null]);
 });

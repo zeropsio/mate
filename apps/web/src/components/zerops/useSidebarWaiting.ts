@@ -169,7 +169,13 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         const seat = crew?.standing?.seats.find(({ id }) => id === item.handle);
         const need: WaitingCrewNeed =
           item.need === "attention"
-            ? { kind: "row", rowId: item.sourceKey, row: item.code }
+            ? {
+                kind: "row",
+                rowId: item.sourceKey,
+                row: item.code,
+                ...(item.crewId === undefined ? {} : { crewId: item.crewId }),
+                ...(item.host === undefined ? {} : { host: item.host }),
+              }
             : item.need === "ready"
               ? { kind: "ready", taskId: item.sourceKey }
               : { kind: "chat", ...(item.turnId === undefined ? {} : { turnId: item.turnId }) };

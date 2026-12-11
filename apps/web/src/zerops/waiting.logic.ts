@@ -100,7 +100,14 @@ export interface WaitingCrewmate {
  * add to the Mate's code.
  */
 export type WaitingCrewNeed =
-  | { readonly kind: "row"; readonly rowId: string; readonly row: string }
+  | {
+      readonly kind: "row";
+      readonly rowId: string;
+      readonly row: string;
+      /** The crew the row is of and the dev service it is about, where the Mate names them. */
+      readonly crewId?: string | undefined;
+      readonly host?: string | undefined;
+    }
   | { readonly kind: "chat"; readonly turnId?: string }
   | { readonly kind: "ready"; readonly taskId: string };
 
@@ -490,6 +497,22 @@ const markOf = (stand: NeedsYouStand | undefined, number?: number): NeedsYouMark
     tone: stand.failed === true ? "failed" : "own",
   };
 };
+
+/**
+ * A builder's ask to show its work on the shared dev site, answered on its own row (Let it, Not
+ * now) where its Mate names the crew and the dev service; `null` for every other item, which its
+ * row opens where it is answered.
+ */
+export function crewDevAskOf(
+  item: WaitingItem,
+): { readonly environmentId: string; readonly crewId: string; readonly host: string } | null {
+  if (item.kind !== "crew") return null;
+  const { need, environmentId } = item.crew;
+  if (need.kind !== "row" || need.row !== "show-on-dev") return null;
+  return environmentId === undefined || need.crewId === undefined || need.host === undefined
+    ? null
+    : { environmentId, crewId: need.crewId, host: need.host };
+}
 
 /** A Needs-you item as its row says it (`NeedsYouRow`). */
 export function needsYouRow(item: WaitingItem): NeedsYouRow & { readonly word: string } {
