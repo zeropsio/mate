@@ -8,6 +8,11 @@ import {
   type ProjectSpendValue,
 } from "../families/projectSpend.ts";
 import { organizationMonthSpendScope } from "../families/organizationMonthSpend.ts";
+import {
+  decodeAddonSpend,
+  organizationAddonSpendScope,
+  type OrganizationAddonSpendValue,
+} from "../families/organizationAddonSpend.ts";
 import { emptyAccount, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
@@ -322,7 +327,13 @@ it("PJ361: Dev's cost on Places names its Mates' computers and the model tokens 
 const organizationReads = (
   days: Readonly<Record<string, Readonly<Record<string, number>>>>,
   months: Readonly<Record<string, Readonly<Record<string, number>>>>,
-  { lastDay = "2026-12-11", month = "2026-12-01", outsideDays = {}, outsideMonths = {} } = {},
+  {
+    lastDay = "2026-12-11",
+    month = "2026-12-01",
+    outsideDays = {},
+    outsideMonths = {},
+    addons = { charges: [], complete: true } as OrganizationAddonSpendValue,
+  } = {},
 ): ReadonlyArray<AccountInput> => [
   {
     kind: "baseline-commit",
@@ -364,6 +375,21 @@ const organizationReads = (
           outsideProjects: outsideMonths,
           names: {},
         },
+        revision: { kind: "zerops", version: null },
+      },
+    ],
+  },
+  {
+    kind: "baseline-commit",
+    scope: organizationAddonSpendScope(ORG),
+    generation: 0,
+    via: "zerops-read",
+    members: [ORG],
+    rows: [
+      {
+        family: "organizationAddonSpend",
+        id: ORG,
+        value: addons,
         revision: { kind: "zerops", version: null },
       },
     ],
@@ -423,6 +449,56 @@ it("PJ-SHARES: This month by project names what cost outside any project as a ro
   });
 });
 
+/** Billing's add-on debits as `POST /transaction-debit/search` answers them (fields as read 2026-12-11). */
+const addonDebit = (
+  chargedDate: string,
+  refund: number | null,
+  cancelledDate: string | null = null,
+) => ({
+  metricId: "PROJECT_CORE",
+  totalPrice: 10,
+  chargedDate,
+  cancelledDate,
+  status: "CHARGED",
+  refundedBy: refund === null ? null : "refund",
+  refundedTransaction: refund === null ? null : { amount: refund, transactionType: "REFUND" },
+});
+
+// witness: packages/client-runtime/src/data/families/organizationAddonSpend.ts | usd: debit.totalPrice - (debit.refundedTransaction?.amount ?? 0), → usd: debit.totalPrice,
+it("PJ-ADDONS: The Billing page names what project add-ons charged in each period beside its spending, each charge net of its refund and a called-off one not at all; breaks: Spending leaves out a $10 core charge, or counts $230 Zerops refunded within hours", () => {
+  const addons = decodeAddonSpend(
+    {
+      totalHits: 4,
+      items: [
+        addonDebit("2026-12-11T09:00:00Z", null),
+        addonDebit("2026-12-01T10:20:56Z", 9.75),
+        addonDebit("2026-11-23T12:00:00Z", null),
+        addonDebit("2026-11-20T12:00:00Z", null, "2026-11-20T12:05:00Z"),
+      ],
+    },
+    "UTC",
+  );
+  if (addons === null) throw new Error("the answer reads");
+  const spending = spendingOf(organizationReads({}, {}, { addons }));
+  expect(spending.kind === "read" ? spending.addons : spending).toEqual({
+    today: 10,
+    last7Days: 10,
+    last30Days: 30.25 - 10,
+    thisMonth: 10.25,
+    lastMonth: 10,
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | !addonCharges.value.complete || → false ||
+it("PJ-ADDONSPARTIAL: Spending is unknown where billing answered only part of the add-on charges, never a figure without them; breaks: the page names add-ons a cut-short answer left out as nothing", () => {
+  const partial = decodeAddonSpend(
+    { totalHits: 2, items: [addonDebit("2026-12-02T12:00:00Z", null)] },
+    "UTC",
+  );
+  if (partial === null) throw new Error("the answer reads");
+  expect(spendingOf(organizationReads({}, {}, { addons: partial })).kind).toBe("unknown");
+});
+
 const rated = () =>
   spendingOf(
     organizationReads(
@@ -476,7 +552,7 @@ it("PJ-SPENDMONTHS: This month, last month and each project's month are the mont
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/projectSpend.ts | spendMonthStart(spend.lastDay) !== month) → spendMonthStart(spend.lastDay) === "")
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | spendMonthStart(spend.lastDay) !== month → spendMonthStart(spend.lastDay) === ""
 it("PJ-SPENDCLOCKS: Days and months read on either side of a month's turn give no figure; breaks: January so far says December's cost beside January's bars", () => {
   const split = organizationReads(
     { tea: { "2027-01-01": 1 } },

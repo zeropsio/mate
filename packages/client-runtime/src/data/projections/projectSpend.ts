@@ -28,6 +28,7 @@ import {
   type SpendDay,
 } from "../families/projectSpend.ts";
 import { monthBefore, organizationMonthSpendScope } from "../families/organizationMonthSpend.ts";
+import { organizationAddonSpendScope } from "../families/organizationAddonSpend.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import type { AgentUsageRead } from "./agentUsage.ts";
 import { sameValue } from "./equal.ts";
@@ -153,26 +154,48 @@ export type OrganizationSpending =
        */
       readonly shares: Readonly<Record<string, number>>;
       readonly outsideShare: number;
+      /**
+       * What the project add-ons (a project's core, its IPv4) charged over the same periods, net of
+       * refunds: billed apart, and in none of the figures above.
+       */
+      readonly addons: {
+        readonly today: number;
+        readonly last7Days: number;
+        readonly last30Days: number;
+        readonly thisMonth: number;
+        readonly lastMonth: number;
+      };
       /** Each of those projects' names as billing wrote them: what names one no longer listed. */
       readonly names: Readonly<Record<string, string>>;
     };
 
 /** The organization's spending as its Billing page says it (`OrganizationBilling`'s `spending`). */
 export function organizationSpendingOf(read: ProjectionReads, orgId: string): OrganizationSpending {
-  const scopes = [projectSpendScope(orgId, orgId), organizationMonthSpendScope(orgId)];
+  const scopes = [
+    projectSpendScope(orgId, orgId),
+    organizationMonthSpendScope(orgId),
+    organizationAddonSpendScope(orgId),
+  ];
   if (scopes.some((scope) => read.phase(scope) === "refused")) return { kind: "refused" };
   const daily = read.fact("projectSpend", orgId);
   const months = read.fact("organizationMonthSpend", orgId);
-  if (daily.kind !== "known" || months.kind !== "known") {
+  const addonCharges = read.fact("organizationAddonSpend", orgId);
+  if (daily.kind !== "known" || months.kind !== "known" || addonCharges.kind !== "known") {
     return daily.kind === "withheld" ||
       months.kind === "withheld" ||
+      addonCharges.kind === "withheld" ||
       scopes.some((scope) => read.fault(scope) !== null)
       ? { kind: "unknown" }
       : { kind: "reading" };
   }
   const spend = daily.value;
   const { month } = months.value;
-  if (!spend.complete || !months.value.complete || spendMonthStart(spend.lastDay) !== month)
+  if (
+    !spend.complete ||
+    !months.value.complete ||
+    !addonCharges.value.complete ||
+    spendMonthStart(spend.lastDay) !== month
+  )
     return { kind: "unknown" };
   const days = Array.from({ length: SPEND_DAYS }, (_, at) =>
     addDays(spend.lastDay, at + 1 - SPEND_DAYS),
@@ -202,6 +225,8 @@ export function organizationSpendingOf(read: ProjectionReads, orgId: string): Or
   const outsideProjects = months.value.outsideProjects[month] ?? 0;
   const ids = Object.keys(projects);
   const percents = sharePercents([...ids.map((id) => projects[id] ?? 0), outsideProjects]);
+  const addonsOn = (counted: (day: SpendDay) => boolean) =>
+    addonCharges.value.charges.reduce((sum, { day, usd }) => (counted(day) ? sum + usd : sum), 0);
   return {
     kind: "read",
     days,
@@ -221,6 +246,13 @@ export function organizationSpendingOf(read: ProjectionReads, orgId: string): Or
     outsideProjects,
     shares: Object.fromEntries(ids.map((id, at) => [id, percents[at] ?? 0])),
     outsideShare: percents.at(-1) ?? 0,
+    addons: {
+      today: addonsOn((day) => day === days.at(-1)),
+      last7Days: addonsOn((day) => days.slice(-7).includes(day)),
+      last30Days: addonsOn((day) => days.includes(day)),
+      thisMonth: addonsOn((day) => spendMonthStart(day) === month),
+      lastMonth: addonsOn((day) => spendMonthStart(day) === previousMonth),
+    },
     names: months.value.names,
   };
 }

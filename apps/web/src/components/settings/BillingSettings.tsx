@@ -160,16 +160,21 @@ export function BillingPageView({
 
 /**
  * What the page reads while it is drawn: the organization's record (verified or not), and its
- * spending by day and by month (the runway's rate).
+ * spending by day and by month (the runway's rate), and its add-on charges.
  */
-const BILLING_READS = ["organizationCredit", "projectSpend", "organizationMonthSpend"] as const;
+const BILLING_READS = [
+  "organizationCredit",
+  "projectSpend",
+  "organizationMonthSpend",
+  "organizationAddonSpend",
+] as const;
 
 type Retried = "balance" | "spending";
 
 /** The reads each "Try again" asks again. */
 const RETRIED = {
   balance: ["organizationBalance"],
-  spending: ["projectSpend", "organizationMonthSpend"],
+  spending: ["projectSpend", "organizationMonthSpend", "organizationAddonSpend"],
 } as const;
 
 /** What failed, said, with the person's way to ask Zerops again. */
@@ -491,6 +496,12 @@ function SpendingSection({
               <Text render={<p />} variant="note">
                 {periodWords(period, spending)}
               </Text>
+              {/* Add-on charges are billed apart: the figure and the bars leave them out. */}
+              {Math.abs(spending.addons[period]) >= 0.005 ? (
+                <Text data-zerops-surface="billing-addons" render={<p />} variant="meta">
+                  {`and ${formatUsd(spending.addons[period])} for project add-ons (core, IPv4), billed apart`}
+                </Text>
+              ) : null}
             </>
           ) : spending.kind === "refused" ? (
             <Text render={<p />} variant="description">
