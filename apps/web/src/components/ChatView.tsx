@@ -1088,18 +1088,24 @@ function ConversationView(props: ChatViewProps) {
   const isLocalDraftThread = !isServerThread && localDraftThread !== undefined;
   const activeThreadId = activeThread?.id ?? null;
   const activeThreadEnvironmentId = activeThread?.environmentId ?? null;
+  const activeThreadRef = useMemo(
+    () =>
+      activeThreadEnvironmentId && activeThreadId
+        ? scopeThreadRef(activeThreadEnvironmentId, activeThreadId)
+        : null,
+    [activeThreadEnvironmentId, activeThreadId],
+  );
+  const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
+  const storedRightPanel = useRightPanelStore((state) =>
+    selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
+  );
   // The Mate's terminals are read while one is drawn or asked for, and the code checkouts a new
   // one starts in once one is asked for (`conversationTerminalReads`): an open that draws no
   // terminal reads neither.
   const [terminalAsked, setTerminalAsked] = useState(false);
   const terminalThreadEnvironmentId = activeThread?.environmentId ?? null;
-  const panelHoldsTerminal = useRightPanelStore((state) =>
-    terminalThreadEnvironmentId === null || activeThreadId === null
-      ? false
-      : selectThreadRightPanelState(
-          state.byThreadKey,
-          scopeThreadRef(terminalThreadEnvironmentId, activeThreadId),
-        ).surfaces.some((surface) => surface.kind === "terminal"),
+  const panelHoldsTerminal = storedRightPanel.surfaces.some(
+    (surface) => surface.kind === "terminal",
   );
   const terminalReads = conversationTerminalReads({
     asked: terminalAsked,
@@ -1143,14 +1149,6 @@ function ConversationView(props: ChatViewProps) {
     }
     return labels;
   }, [activeThreadKnownSessions]);
-  const activeThreadRef = useMemo(
-    () =>
-      activeThreadEnvironmentId && activeThreadId
-        ? scopeThreadRef(activeThreadEnvironmentId, activeThreadId)
-        : null,
-    [activeThreadEnvironmentId, activeThreadId],
-  );
-  const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
   const zeropsMates = useZeropsMateDirectory();
   const openingMate = zeropsMateAt(zeropsMates, environmentId);
   const chiefConversation = openingMate.kind === "mate" && openingMate.mate.chief === true;
@@ -1174,9 +1172,6 @@ function ConversationView(props: ChatViewProps) {
     setTimelineAnchor({ threadKey: activeThreadKey, messageId: null });
   }
   const timelineAnchorMessageId = timelineAnchor.messageId;
-  const storedRightPanel = useRightPanelStore((state) =>
-    selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
-  );
   const drawnRightPanel = useMemo(
     () => conversationPanel(storedRightPanel, reach),
     [storedRightPanel, reach],

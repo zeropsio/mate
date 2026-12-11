@@ -115,6 +115,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Whether a Mate's terminals are listed for a new terminal to take an id beside them, or were
+    // waited for long enough: the list's reader alone says so.
+    concept: "terminal list standing",
+    owner: [`${WEB}/state/terminalSessions.ts`],
+    answer: ["useTerminalsListed"],
+    derive: [],
+  },
+  {
     // A conversation open's timing for HQ's open line: the page, the connection and the timeline
     // mark it; the timer alone decides an open's kind and legs.
     concept: "conversation open timing",
