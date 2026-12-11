@@ -11,11 +11,18 @@ import { Atom } from "effect/reactivity";
  * Its held metadata read follows the change's events and publishes each answer at once.
  * A change the flow already has never gets here.
  */
+import { useAtomValue } from "@effect/atom-react";
 import { flowChange, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
-import { changeReadOwner, hqChangeMetadata } from "@t3tools/client-runtime/data";
+import {
+  changeReadOwner,
+  hqChangeMetadata,
+  shownHqAppChangesAtom,
+} from "@t3tools/client-runtime/data";
 import type { ChangeLink } from "@t3tools/shared/hqChanges";
 import { useCallback, useMemo } from "react";
 import { useOfficialHq } from "./accountHq";
+import { asksOwnChangeRead } from "./linkedChange.logic";
+import { useHqAppDetail } from "./useHqAppDetail";
 import { useAccountDataOptional, useProjection, useDetailDemand } from "./ZeropsAccountData";
 
 export type LinkedChangeState =
@@ -27,7 +34,7 @@ export type LinkedChangeState =
 
 const READING = { kind: "reading" } as const;
 const UNREAD = Atom.make<import("@t3tools/client-runtime/data").HqChangeMetadata>(READING);
-export function useLinkedChange(
+function useOwnChangeRead(
   link: ChangeLink | null,
 ): LinkedChangeState & { readonly readAgain?: () => void } {
   const account = useAccountDataOptional();
@@ -52,4 +59,28 @@ export function useLinkedChange(
   // One opened before its branch was pushed is read too: its review says so, and closes it.
   if (read.kind === "read") return { kind: "read", pull: pull! };
   return { ...read, ...(read.kind === "gone" || read.kind === "unavailable" ? { readAgain } : {}) };
+}
+
+/**
+ * A named change, read from HQ on its own only when nothing else answers it: its application's
+ * detail, held while HQ's open changes do not list it, answers every change of that application a
+ * conversation names together; only one it answered without is asked by itself. `carried`: the
+ * caller's flow already holds the change (the detail stays held, so it goes on holding it).
+ */
+export function useLinkedChange(
+  link: ChangeLink | null,
+  carried = false,
+): LinkedChangeState & { readonly readAgain?: () => void } {
+  const listedOpen = useAtomValue(
+    shownHqAppChangesAtom,
+    (apps) =>
+      link !== null && (apps[link.appId]?.some((change) => change.number === link.number) ?? false),
+  );
+  const detail = useHqAppDetail(link === null || listedOpen ? null : link.appId);
+  const asks = asksOwnChangeRead({
+    carried,
+    detail: detail.read,
+    failed: detail.failure !== null,
+  });
+  return useOwnChangeRead(link !== null && asks ? link : null);
 }

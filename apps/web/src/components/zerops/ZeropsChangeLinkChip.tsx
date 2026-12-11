@@ -74,8 +74,8 @@ export function ZeropsChangeLinkChip({
   const flow = appId === undefined ? undefined : changes.get(appId);
   const named = (entry: FlowPullRequest) => entry.number === link?.number;
   const held = flow?.pullRequests.find(named) ?? flow?.merged.find(named);
-  // Only a change the flow does not carry is asked for.
-  const landed = useLinkedChange(link === null || held !== undefined ? null : link);
+  // Only a change the flow does not carry is asked for, once its application's detail answered.
+  const landed = useLinkedChange(link, held !== undefined);
   const pull = held ?? (landed.kind === "read" ? landed.pull : undefined);
   const follow = href === undefined ? null : (openInApp?.(href) ?? null);
   // Drawn from the url while HQ is still answering: the number is in the
