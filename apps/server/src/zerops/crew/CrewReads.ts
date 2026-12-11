@@ -27,7 +27,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
-import { laneBranch, laneDirectory, type CrewSeat } from "./crewLanes.ts";
+import { laneBranch, laneDirectory, unlandedCount, type CrewSeat } from "./crewLanes.ts";
 import { PIECE_DIFF_MAX_BYTES } from "./crewPieceDiff.ts";
 import {
   CrewGitError,
@@ -219,7 +219,7 @@ export const make = Effect.gen(function* () {
       host,
       "laneStats",
       INTEGRATION_SCRIPT +
-        `ahead=$(${git("integration", ["rev-list", "--count", `HEAD..refs/heads/${laneBranch(seat)}`])}) || exit 1\n` +
+        `ahead=$(${git("integration", unlandedCount(seat))}) || exit 1\n` +
         `printf 'ahead\\t%s\\n' "$ahead"\n` +
         `${git("integration", ["diff", "--numstat", range])} | awk '{ i += $1; d += $2 } END { printf "insertions\\t%d\\ndeletions\\t%d\\n", i, d }'\n` +
         `dirty=no\n` +

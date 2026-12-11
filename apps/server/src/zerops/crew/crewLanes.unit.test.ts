@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { appEntryName } from "./CrewApp.ts";
-import { laneBranch, laneDirectory, leaseBranch } from "./crewLanes.ts";
+import { laneBranch, laneDirectory, leaseBranch, unlandedCount } from "./crewLanes.ts";
 import { showEntryName } from "./crewShowOnDev.ts";
 
 // witness: apps/server/src/zerops/crew/crewLanes.ts | export const laneName = (seat: CrewSeat): string => `${seat.crew}-${seat.handle}`; → export const laneName = (seat: CrewSeat): string => seat.handle;
@@ -23,4 +23,17 @@ it("CM79: A crewmate seated in two crews of a Mate has a copy per seat: its dire
     main.filter((name, index) => name === fix[index]),
     longest.slice(3).every((name) => name.length <= 40),
   ]).toEqual([[], true]);
+});
+
+// witness: apps/server/src/zerops/crew/crewLanes.ts |   "--remotes", →   "HEAD",
+it("CM-UNLANDED: A copy's unlanded work is its commits on no branch but the crew's copies, so a landing a Draft's branch or the origin carries counts as landed; breaks: removing a crewmate whose landing moved into a Draft is refused as work not landed", () => {
+  expect(unlandedCount({ crew: "crew3", handle: "backend" })).toEqual([
+    "rev-list",
+    "--count",
+    "refs/heads/crew/crew3-backend",
+    "--not",
+    "--exclude=crew/*",
+    "--branches",
+    "--remotes",
+  ]);
 });

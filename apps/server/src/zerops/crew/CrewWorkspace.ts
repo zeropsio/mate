@@ -63,7 +63,14 @@ import * as Layer from "effect/Layer";
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { CrewChecks, type CheckOutcome } from "./CrewChecks.ts";
 import { decideDraft, type PlaceDraftAnswer } from "./crewDraft.ts";
-import { laneBranch, laneDirectory, laneName, seatOfLane, type CrewSeat } from "./crewLanes.ts";
+import {
+  laneBranch,
+  laneDirectory,
+  laneName,
+  seatOfLane,
+  unlandedCount,
+  type CrewSeat,
+} from "./crewLanes.ts";
 import {
   CrewShell,
   runFields,
@@ -1019,7 +1026,7 @@ export const make = Effect.gen(function* () {
           (options?.discard === true
             ? ""
             : `dirty=0; [ ! -d ${directory} ] || [ -z "$(${git({ lane: seatOfLane(row) }, ["status", "--porcelain"])})" ] || dirty=1\n` +
-              `unlanded=0; [ -z "$tip" ] || unlanded=$(${git("integration", ["rev-list", "--count", "HEAD..refs/heads/" + laneBranch(seatOfLane(row))])}) || exit 1\n` +
+              `unlanded=0; [ -z "$tip" ] || unlanded=$(${git("integration", unlandedCount(seatOfLane(row)))}) || exit 1\n` +
               `if [ "$dirty" = 1 ] || [ "$unlanded" -gt 0 ]; then printf 'status\\tkept\\nunlanded\\t%s\\ndirty\\t%s\\n' "$unlanded" "$dirty"; exit 0; fi\n`) +
           `[ ! -d ${directory} ] || ${git("integration", ["worktree", "remove", "--force", laneDirectory(seatOfLane(row))])} || exit 1\n` +
           `${git("integration", ["worktree", "prune"])} || exit 1\n` +

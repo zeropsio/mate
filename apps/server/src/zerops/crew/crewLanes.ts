@@ -29,3 +29,18 @@ export const seatOfLane = (row: { readonly crew: string; readonly lane: string }
   crew: row.crew,
   handle: row.lane,
 });
+
+/**
+ * `git rev-list` arguments counting a copy's work that went in nowhere: its commits on no branch
+ * but the crew's own copies. A landing counts wherever it went: your tree's branch, a Draft's
+ * branch a land was moved to, the origin's.
+ */
+export const unlandedCount = (seat: CrewSeat): ReadonlyArray<string> => [
+  "rev-list",
+  "--count",
+  `refs/heads/${laneBranch(seat)}`,
+  "--not",
+  `--exclude=${CREW_LANE_BRANCH_PREFIX}*`,
+  "--branches",
+  "--remotes",
+];
