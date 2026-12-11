@@ -2592,10 +2592,10 @@ export function deriveOutcome(input: {
       }
       continue;
     }
-    if (operation.kind === "devServer") {
-      if (hostDevServerRunning(operation) === true) devServerRuns.add(host);
-      else devServerRuns.delete(host);
-    }
+    // A call that found nothing of the server (a log read) leaves it as the run had it.
+    const found = operation.kind === "devServer" ? hostDevServerRunning(operation) : null;
+    if (found === true) devServerRuns.add(host);
+    else if (found === false) devServerRuns.delete(host);
     // A deploy replaces what ran: the dev server found before it is not what runs now.
     if (operation.kind === "deploy" && operation.phase === "done") devServerRuns.delete(host);
     const phase = standingPhase(operation);
@@ -2634,18 +2634,18 @@ export function deriveOutcome(input: {
         continue;
       }
       if (
-        known?.tone === "ok" &&
-        operation.statusWord === "Running" &&
-        !known.word.startsWith("Dev server")
+        found === null ||
+        (known?.tone === "ok" &&
+          operation.statusWord === "Running" &&
+          !known.word.startsWith("Dev server"))
       ) {
         continue;
       }
-      const running = hostDevServerRunning(operation) === true;
+      const running = found;
       services.set(host, {
         hostname: host,
         tone: running ? "ok" : "attention",
         word: running ? DEV_SERVER_RUNS : "Dev server not running",
-        version: known?.version ?? null,
         url,
         at: operation.settledAt ?? operation.anchorAt,
         failure: null,

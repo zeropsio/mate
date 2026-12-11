@@ -201,3 +201,38 @@ it("MN295: A stand-up stopped because something it needs is missing offers Revie
   const stopped = standupStoppedReport.props;
   expect(resultRows(stopped.outcome, stopped.facts).map((row) => row.action)).toEqual([null]);
 });
+
+// witness: apps/web/src/components/chat/conversation.logic.ts |         found === null || →         false ||
+it("MN-DEVLOGS: A dev server's log read in a turn says nothing about whether it runs: the turn's report keeps what the turn last found of it, and a turn that only read its logs reports nothing of it; breaks: a turn that read the logs of a running dev server ends on \"appdev Dev server not running\"", () => {
+  const call = (key: string, action: string, running?: boolean) =>
+    ({
+      kind: "operation",
+      operation: {
+        key,
+        kind: "devServer",
+        phase: "done",
+        anchorAt: "2026-12-07T13:00:00Z",
+        settledAt: "2026-12-07T13:00:00Z",
+        target: { hostname: "appdev" },
+        subject: "appdev",
+        statusWord: "Done",
+        steps: [],
+        links: [{ url: "https://appdev.example.app" }],
+        devServer: { action, ...(running === undefined ? {} : { running }) },
+      },
+    }) as const;
+  const report = (entries: ReadonlyArray<ReturnType<typeof call>>) => {
+    const turn = {
+      key: "t1",
+      live: false,
+      limitOnly: false,
+      span: { opener: null },
+      stretches: [{ entries }],
+    } as unknown as Parameters<typeof deriveOutcome>[0]["turn"];
+    return deriveOutcome({ turn, landed: [] })?.live.map((service) => service.word) ?? [];
+  };
+  expect(report([call("start", "start", true), call("logs", "logs")])).toEqual([
+    "Dev server running",
+  ]);
+  expect(report([call("logs", "logs")])).toEqual([]);
+});
