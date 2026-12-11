@@ -5,7 +5,8 @@
  */
 
 // An id: its unit's prefix, then a word (`ED-RETRY`) or, written before words, a number (`ED12`).
-const idForm = String.raw`[A-Z]{2,4}(?:-[A-Z0-9]+(?:-[A-Z0-9]+)*|0|[1-9]\d*)`;
+// A word starts with a letter: `GA-67` would be a number again, one two branches can both write.
+const idForm = String.raw`[A-Z]{2,4}(?:-[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*|0|[1-9]\d*)`;
 const sentenceLine = new RegExp(`^- (${idForm}) — (\\S(?:.*\\S)?)$`, "u");
 export const caseTitle = new RegExp(`^(${idForm}): ([\\s\\S]*)$`, "u");
 const prefixOf = (id: string): string => /^[A-Z]+/u.exec(id)![0];

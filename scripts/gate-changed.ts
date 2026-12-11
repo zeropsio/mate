@@ -1509,8 +1509,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         "--landing is the landing's gate: its lockfile policy fetches the registry's metadata whole;\n" +
         "only scripts/land.ts passes it.\n" +
         "--fix writes only what follows from the diff and commits nothing: the formatter on the touched\n" +
-        "files, the owner map's ledger and pruned baseline. The board's runner runs it and commits what it\n" +
-        "wrote before its gate.",
+        "files. The board's runner runs it and commits what it wrote before its gate.",
     );
     return 0;
   }

@@ -9,8 +9,9 @@ or test machinery.
   lines: product sentences, or wire, persistence or security invariants. One test per id, every
   test names one id, and a new test needs a new line a maintainer can refuse. A suite that is not a
   unit gets no new case unless a maintainer asks for it; an area becomes units only on a
-  maintainer's word. An id is the unit's own prefix and a word its author chooses (`GA-WORDID`), so
-  two branches never claim one; an id is never reused. Where ids are still numbered
+  maintainer's word. An id is the unit's own prefix and a word its author chooses (`<PREFIX>-<WORD>`),
+  so no shared counter makes two branches claim one id; two branches that choose the same word
+  are refused at the second landing (`listed twice`) and its author renames. Where ids are still numbered
   (`zeropsio/mate-hq`), a branch writes `<prefix>+<k>` and the landing numbers it. A case with no
   sentence and a sentence with no case both fail the static check.
 - **One witness per case.** Above the case stands `witness: <product file> | <old> → <new>`: a

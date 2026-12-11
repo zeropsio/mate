@@ -638,8 +638,8 @@ function stoppedOutcome(
 
 /**
  * Writes the gate's own autofix (`gate-changed.ts --fix`) on the rebased tree against `base`, left
- * uncommitted for `amendFix` to amend: a branch is never refused for its formatting or the owner
- * map's own rewrite, which follow from its diff.
+ * uncommitted for `amendFix` to amend: a branch is never refused for its formatting, which follows
+ * from its diff.
  */
 async function fixBranch(root: string, base: string): Promise<void> {
   const script = NodePath.join(root, "scripts/gate-changed.ts");
