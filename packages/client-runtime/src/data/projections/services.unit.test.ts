@@ -10,6 +10,7 @@ import { detailScopeOf } from "../demand.ts";
 import { ROUTE_PROJECT } from "../families/project.ts";
 import {
   PROJECT_SERVICES,
+  ROUTE_SERVICES,
   PROJECTS_SERVICES,
   projectsServicesScope,
   servicesScope,
@@ -142,4 +143,43 @@ it("PJ-SETONE: A set of one project asks that project's own listing, the one its
   expect(
     projectsServices.demand?.(readsOfState(emptyAccount), { orgId: ORG, projectIds: ["p1"] }),
   ).toEqual([{ family: "service", listing: PROJECT_SERVICES, ownerId: "p1" }]);
+});
+
+const servedAt = (id: string, status: string, lastUpdate: string, version: number | null) => ({
+  family: "service" as const,
+  id,
+  value: { id, projectId: "p1", name: id, status, lastUpdate },
+  revision: { kind: "zerops" as const, version },
+});
+
+const listingRead = (
+  listing: string,
+  rows: ReadonlyArray<ReturnType<typeof servedAt>>,
+): ReadonlyArray<AccountInput> => {
+  const scope = detailScopeOf(ORG, { family: "service", listing, ownerId: "p1" });
+  return [
+    { kind: "stream", key: scope, now: 0, event: { kind: "demand", demanded: true } },
+    { kind: "baseline-begin", scope, generation: 0 },
+    {
+      kind: "baseline-commit",
+      scope,
+      generation: 0,
+      via: "zerops-read",
+      members: rows.map(({ id }) => id),
+      rows,
+    },
+  ];
+};
+
+// witness: packages/client-runtime/src/data/reducer.ts | readIsNewer(row.value, current.content.value) → readIsNewer(current.content.value, row.value)
+it("PJ-OLDER-LISTING: A service row a later listing gives older than the project's own read, by the platform's own update time, leaves the newer row; breaks: the turn's report shows, hides and shows a service again as the open's readers answer one after another", () => {
+  const state = apply([
+    ...liveZerops({ running: [], projects: [{ id: "p1" }] }),
+    ...listingRead(ROUTE_SERVICES, [servedAt("app", "ACTIVE", "2026-12-11T10:05:00Z", null)]),
+    ...listingRead(PROJECT_SERVICES, [
+      servedAt("app", "READY_TO_DEPLOY", "2026-12-11T10:00:00Z", 7),
+    ]),
+  ]);
+  const services = projectServices.derive(readsOfState(state), { orgId: ORG, projectId: "p1" });
+  expect(services.services?.map(({ id, status }) => [id, status])).toEqual([["app", "ACTIVE"]]);
 });

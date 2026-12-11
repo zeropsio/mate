@@ -249,12 +249,24 @@ function admits(
 ): boolean {
   if (isFinalDeletion(row.family, current)) return false;
   if (current.content.kind === "purged" && input.method === "push") return false;
-  if (supersedes(current.revision, row.revision, input.method)) return true;
-  // A read with no revision — a by-id read, or a detail listing's baseline read — newer by the
-  // owner's own word (`FamilySpec.readIsNewer`). A push always carries its revision.
   const readIsNewer = familySpec(row.family).readIsNewer as
     | ((held: unknown, read: unknown) => boolean)
     | undefined;
+  if (supersedes(current.revision, row.revision, input.method))
+    // A listing's revisioned row over a value read without one that the owner's own clock says
+    // is newer than it: a listing that trails that read, never news. A push is news.
+    return !(
+      readIsNewer !== undefined &&
+      input.method !== "push" &&
+      row.revision.kind === "zerops" &&
+      row.revision.version !== null &&
+      current.revision.kind === "zerops" &&
+      current.revision.version === null &&
+      current.content.kind === "value" &&
+      readIsNewer(row.value, current.content.value)
+    );
+  // A read with no revision — a by-id read, or a detail listing's baseline read — newer by the
+  // owner's own word (`FamilySpec.readIsNewer`). A push always carries its revision.
   if (
     readIsNewer !== undefined &&
     input.method !== "push" &&
