@@ -10,10 +10,7 @@ interface ResolveServerEnvironmentLabelInput {
   readonly cwdBaseName: string;
 }
 
-const ServerEnvironmentLabelCommandProbe = Schema.Literals([
-  "macos-computer-name",
-  "linux-pretty-hostname",
-]);
+const ServerEnvironmentLabelCommandProbe = Schema.Literals(["macos-computer-name"]);
 type ServerEnvironmentLabelCommandProbe = typeof ServerEnvironmentLabelCommandProbe.Type;
 
 export class ServerEnvironmentLabelFileError extends Schema.TaggedError<ServerEnvironmentLabelFileError>()(
@@ -161,19 +158,9 @@ const resolveFriendlyHostLabel = Effect.fn("resolveFriendlyHostLabel")(function*
   }
 
   if (platform === "linux") {
+    // hostnamectl --pretty answers from this same file, so it is read once here and no process starts.
     const machineInfo = normalizeLabel(yield* readLinuxMachineInfo());
-    if (machineInfo) {
-      const prettyHostname = parseMachineInfoValue(machineInfo, "PRETTY_HOSTNAME");
-      if (prettyHostname) {
-        return prettyHostname;
-      }
-    }
-
-    return yield* runFriendlyLabelCommand({
-      probe: "linux-pretty-hostname",
-      command: "hostnamectl",
-      args: ["--pretty"],
-    });
+    return machineInfo ? parseMachineInfoValue(machineInfo, "PRETTY_HOSTNAME") : null;
   }
 
   return null;
