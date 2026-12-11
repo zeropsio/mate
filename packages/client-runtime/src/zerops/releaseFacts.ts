@@ -21,6 +21,7 @@ import type { GroupEnvironmentRowInput } from "./groupDeploys.ts";
 import { formatRunClock } from "./runClock.ts";
 import type { FlowReleaseRow, ReleaseComparison, ReleaseStall } from "./release.ts";
 import type { Moved } from "./releaseCompare.ts";
+import type { ProcessPerson } from "./work/processSteps.ts";
 import {
   RELEASE_ESTIMATE_MS,
   type ReleaseOutcome,
@@ -169,7 +170,7 @@ export function releaseFollows(input: {
 }
 
 /**
- * When a release or a roll back was started, and by whom ("you", or a person's name): its own
+ * When a release or a roll back was started, and by whom ("you", or the person): its own
  * record's time and asker, as HQ made it; until HQ lists it, this review's own press, at the moment
  * it was pressed. Never the time it is drawn: its step's time stays where the step happened.
  */
@@ -178,8 +179,9 @@ export function releaseStarted(input: {
   /** When this review's press went, held from that moment. */
   readonly pressedAt: string | undefined;
   readonly viewer: string | undefined;
-  readonly nameOf: (userId: string) => string | undefined;
-}): { readonly at: string | undefined; readonly by: string | undefined } {
+  /** The person a Zerops user id names, face and all, as every surface draws them. */
+  readonly personOf: (userId: string) => ProcessPerson | undefined;
+}): { readonly at: string | undefined; readonly by: "you" | ProcessPerson | undefined } {
   const { tagged } = input;
   if (tagged !== undefined)
     return {
@@ -191,7 +193,7 @@ export function releaseStarted(input: {
             : "you"
           : tagged.by === input.viewer
             ? "you"
-            : input.nameOf(tagged.by),
+            : input.personOf(tagged.by),
     };
   return input.pressedAt === undefined
     ? { at: undefined, by: undefined }

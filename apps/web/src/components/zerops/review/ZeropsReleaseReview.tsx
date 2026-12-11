@@ -361,9 +361,9 @@ export interface ReleaseReviewViewProps {
    * is this release's; none before.
    */
   readonly steps?: ReadonlyArray<RolloutStep> | undefined;
-  /** When the release on its way was made, and who asked for it: "you", or a person's name. */
+  /** When the release on its way was made, and who asked for it: "you", or the person. */
   readonly started?:
-    | { readonly at: string | undefined; readonly by: string | undefined }
+    | { readonly at: string | undefined; readonly by: "you" | ProcessPerson | undefined }
     | undefined;
   /** A service's deploy log, once its job has one. */
   readonly logOf?: ((service: string) => ReleaseStepLog | undefined) | undefined;
@@ -1193,7 +1193,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       ? undefined
       : props.started.by === "you"
         ? reader.person
-        : { id: props.started.by, name: props.started.by };
+        : props.started.by;
   const stops =
     outcome.kind === "failed" || outcome.kind === "stalled" || outcome.kind === "superseded";
   // A release the reader pressed that stopped is theirs to take on: its failed step is their step.
@@ -1512,7 +1512,7 @@ function GitReleaseView(
   const presser =
     props.started?.by === undefined || props.started.by === "you"
       ? reader.person
-      : { id: props.started.by, name: props.started.by };
+      : props.started.by;
   const offers = releaseSheetOffers({
     kind: "release",
     outcome: outcome.kind,
@@ -1643,9 +1643,9 @@ export interface RollbackReviewViewProps {
   readonly project: ReleaseSheetProject;
   /** The earlier release production goes back to. */
   readonly tag: string;
-  /** When the roll back was made, and who asked for it: "you", or a person's name. */
+  /** When the roll back was made, and who asked for it: "you", or the person. */
   readonly started?:
-    | { readonly at: string | undefined; readonly by: string | undefined }
+    | { readonly at: string | undefined; readonly by: "you" | ProcessPerson | undefined }
     | undefined;
   /** The tag the roll back makes. */
   readonly nextTag: string;
@@ -1777,11 +1777,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
   // Who started it and when, from its own record (`releaseStarted`): never the time it is drawn.
   const started = props.started ?? NOT_STARTED;
   const startedBy =
-    started.by === undefined
-      ? undefined
-      : started.by === "you"
-        ? reader.person
-        : { id: started.by, name: started.by };
+    started.by === undefined ? undefined : started.by === "you" ? reader.person : started.by;
   // Its press is the roll back's own, in its words; a roll back that stopped is asked of its Mate.
   const presses: ReadonlyArray<ProcessPress> =
     model.primary !== undefined && !pressed

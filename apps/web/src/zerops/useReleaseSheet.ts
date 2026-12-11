@@ -58,7 +58,10 @@ import {
   type HqJob,
 } from "@t3tools/client-runtime/zerops/hq";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
-import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type {
+  ProcessPerson,
+  ProcessReader,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
 import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { WorkTitleRow } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { boardCount } from "@t3tools/client-runtime/zerops/mateBar";
@@ -90,7 +93,7 @@ import {
   useReleaseServicePlan,
   type ReleasePlanWait,
 } from "~/zerops/useReleaseServicePlan";
-import { usePersonNames } from "~/zerops/useZeropsMateOwners";
+import { useHqPersonNames, usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsReviewMates, type ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
@@ -365,15 +368,22 @@ export function useReleaseSheetReader() {
   const orgId = useAccountOrgId();
   const viewer = useZeropsSessionOptional()?.user?.id;
   const nameOf = usePersonNames(orgId === null ? undefined : orgId);
+  const people = useHqPersonNames(orgId === null ? undefined : orgId);
+  // One face source: the person's name and the platform's picture of them, as every surface draws them.
+  const personOf = (userId: string): ProcessPerson | undefined => {
+    const name = nameOf(userId);
+    return name === undefined ? undefined : { id: userId, name, picture: people.picture(userId) };
+  };
   const readerAt = (now: number): ProcessReader => ({
     person: {
       id: viewer ?? "",
       name: (viewer === undefined ? undefined : nameOf(viewer)) ?? "You",
+      picture: viewer === undefined ? undefined : people.picture(viewer),
     },
     now,
     clock: (iso) => formatDayAwareTimestamp(iso, timestampFormat),
   });
-  return { viewer, nameOf, readerAt };
+  return { viewer, nameOf, personOf, readerAt };
 }
 
 /** A release the review lists from what HQ recorded; an HQ that records none is compared instead. */
@@ -519,7 +529,7 @@ export function useReleaseSheetData({
   const verbs = useFlowVerbs();
   const work = useAppWork(flow.groupId);
   const { offered, failed } = useProjectRelease(flow.groupId);
-  const { viewer, nameOf, readerAt } = useReleaseSheetReader();
+  const { viewer, nameOf, personOf, readerAt } = useReleaseSheetReader();
   const [askRefused, setAskRefused] = useState<string>();
   const { ask } = flow.release;
   const askView: ReleaseAskView = {
@@ -954,7 +964,7 @@ export function useReleaseSheetData({
     },
     progress,
     steps: rolloutStepsOf(production?.release, follows.tag),
-    started: releaseStarted({ tagged: follows.tagged, pressedAt, viewer, nameOf }),
+    started: releaseStarted({ tagged: follows.tagged, pressedAt, viewer, personOf }),
     logOf: (service: string) => {
       const job = jobs.find((entry) => entry.service === service)?.job;
       const target = job === undefined ? undefined : deployLogTarget(job);
@@ -1228,7 +1238,7 @@ export function useRollbackSheetData({
   const mates = useZeropsReviewMates(flow.groupId);
   const askMateToFix = useAskMateToFix();
   const now = useNowMs();
-  const { readerAt, viewer, nameOf } = useReleaseSheetReader();
+  const { readerAt, viewer, nameOf, personOf } = useReleaseSheetReader();
   const [askRefused, setAskRefused] = useState<string>();
   const rollbackAsk = flow.release.rollback.ask;
   const askedBy = rollbackAsk.kind === "ask" ? rollbackAsk.asked?.by : undefined;
@@ -1386,7 +1396,7 @@ export function useRollbackSheetData({
     live: (keep ?? current).live,
     permission: flow.release.rollback.permission,
     ask,
-    started: releaseStarted({ tagged, pressedAt, viewer, nameOf }),
+    started: releaseStarted({ tagged, pressedAt, viewer, personOf }),
     nextTag: followed ?? suggestion,
     now,
     reader: readerAt(now),

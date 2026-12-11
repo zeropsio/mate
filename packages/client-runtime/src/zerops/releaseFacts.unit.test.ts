@@ -159,16 +159,21 @@ it("ZV584: A release whose deploys failed says each failed service's reason as i
 
 // witness: packages/client-runtime/src/zerops/releaseFacts.ts | at: tagged.taggedAt, → at: input.pressedAt ?? tagged.taggedAt,
 it("ZV-STARTEDAT: A release or roll back reads as started when HQ made it, by whom it names, and before HQ lists it at this review's press; breaks: Roll back started reads the time the sheet was last drawn, after the later steps", () => {
-  const nameOf = (id: string) => (id === "u2" ? "Rhea" : undefined);
+  const personOf = (id: string) => (id === "u2" ? { id, name: "Rhea" } : undefined);
   const made = { taggedAt: "2026-12-11T11:00:39Z", by: "u1" };
   expect([
-    releaseStarted({ tagged: made, pressedAt: "2026-12-11T11:00:41Z", viewer: "u1", nameOf }),
-    releaseStarted({ tagged: { ...made, by: "u2" }, pressedAt: undefined, viewer: "u1", nameOf }),
-    releaseStarted({ tagged: undefined, pressedAt: "2026-12-11T11:00:38Z", viewer: "u1", nameOf }),
-    releaseStarted({ tagged: undefined, pressedAt: undefined, viewer: "u1", nameOf }),
+    releaseStarted({ tagged: made, pressedAt: "2026-12-11T11:00:41Z", viewer: "u1", personOf }),
+    releaseStarted({ tagged: { ...made, by: "u2" }, pressedAt: undefined, viewer: "u1", personOf }),
+    releaseStarted({
+      tagged: undefined,
+      pressedAt: "2026-12-11T11:00:38Z",
+      viewer: "u1",
+      personOf,
+    }),
+    releaseStarted({ tagged: undefined, pressedAt: undefined, viewer: "u1", personOf }),
   ]).toEqual([
     { at: "2026-12-11T11:00:39Z", by: "you" },
-    { at: "2026-12-11T11:00:39Z", by: "Rhea" },
+    { at: "2026-12-11T11:00:39Z", by: { id: "u2", name: "Rhea" } },
     { at: "2026-12-11T11:00:38Z", by: "you" },
     { at: undefined, by: undefined },
   ]);

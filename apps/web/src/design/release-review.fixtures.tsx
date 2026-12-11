@@ -886,7 +886,7 @@ const RELEASE_SHEETS = [
       over: {
         steps: hqSteps(["failed", "next", "next", "next"], minutesAgo(41.7)),
         ...KEY_RELEASE,
-        started: { at: minutesAgo(42), by: "Dana" },
+        started: { at: minutesAgo(42), by: { id: "dana", name: "Dana" } },
         progress: {
           creation: creationOf("failed", {
             reason: KEY_WIDENED,
@@ -953,7 +953,7 @@ const RELEASE_SHEETS = [
       over: {
         steps: hqSteps(["now", "next", "next", "next"]),
         progress: progressOfJobs(RUNNING_JOBS),
-        started: { at: minutesAgo(1.2), by: "Dana" },
+        started: { at: minutesAgo(1.2), by: { id: "dana", name: "Dana" } },
       },
     },
   },
