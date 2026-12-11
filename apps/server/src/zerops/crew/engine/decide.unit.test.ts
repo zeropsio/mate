@@ -3391,6 +3391,25 @@ it("CD-APPPROBE: A builder's turn end reads whether an app runs on its crew port
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | reportLateLanding(b, done); → {}
+it("CD-LATELAND: A piece of a stopped run accepted and landed afterwards tells the run's conversation again, with what landed now; breaks: the stop's report keeps saying nothing landed, and the Mate puts nothing in a Draft though the piece is in its tree", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, from: { conversationId: "mate-thread" } });
+  w.quiet();
+  newTask(w, "backend", "Back to top");
+  w.start("backend");
+  finish(w, "backend");
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  w.quiet();
+  landIt(w, 1);
+  expect(
+    w.delivered.flatMap(({ command, handle }) =>
+      handle === null && command._tag === "Send" ? [command.card?.runEnd?.landed ?? null] : [],
+    ),
+  ).toEqual([[], ["Back to top"]]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | return ended ? "its run ended" : undefined; → return undefined;
 it("CD-REVIEWCLOSES: A linked review left open when its run stops closes once its reviewer's turn is over, its reason kept, and the piece it was for waits for the person's Accept; breaks: a stopped run's review holds its piece's Accept forever and rides into the next run as a piece that never finishes", () => {
   const w = new CrewWorld();

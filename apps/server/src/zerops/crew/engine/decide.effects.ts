@@ -36,6 +36,7 @@ import {
   draftEffectFailed,
   handLanding,
   isRunReport,
+  reportLateLanding,
   treeHandedBack,
   mateCopyFollowed,
   treeStarted,
@@ -615,6 +616,7 @@ const landSettled = (
         });
         handLanding(b, member, outcome.commit);
         handToMate(b, done, member);
+        reportLateLanding(b, done);
         // Pieces under way on the same dev service take this code in at their report.
         if (member.pool === null) {
           tellLanded(b, [done], (other) => other.pool === null && other.host === member.host);

@@ -1618,6 +1618,18 @@ export const isRunReport = (pending: PendingEffect): boolean => {
  * The ending happens once per run, and the delivery's receipt holds it to one across a restart.
  * Never to a conversation of the crew's own: the crew tracks every turn it sends a crewmate.
  */
+/**
+ * A piece of a stopped run that lands afterwards (the person's Accept) tells the run's conversation
+ * again, with what landed now: the stop's report said nothing of it, and the Mate reads the newest
+ * report to know what to put in a Draft.
+ */
+export const reportLateLanding = (b: Builder, task: TaskRecord): void => {
+  const run = b.state.run;
+  if (run === null || run.id !== task.runId || run.state !== "stopped") return;
+  const tasks = pieceTasks(b.state, run);
+  reportRun(b, run, tasks, decidePieceEnd(tasks, [], true), "stopped");
+};
+
 const reportRun = (
   b: Builder,
   run: RunRecord,
