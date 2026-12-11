@@ -87,8 +87,8 @@ Get consent before using the person's desktop.
 - Conceptual architecture → `zeropsio/mate-hq:docs/architecture/README.md`; client and server
   seams → "Seams" in its `client-data.md` and `agent-runtime.md`. HQ wire contract →
   `zeropsio/mate-hq:spec/`. The zcp↔mate seam → `zeropsio/zcp:docs/spec-mate.md` §2.8.
-- Behaviour invariants → each unit's `SENTENCES.md`; list the units with
-  `node scripts/check-sentences.ts units`. Concept owners and the raw inputs only each concept's
+- Behaviour invariants → each unit's case titles; `node scripts/check-sentences.ts list [<unit>]`
+  prints the units' sentence lists, `… units` the units. Concept owners and the raw inputs only each concept's
   reader reads → `oxlint-plugin-t3code/ownerMap.ts`.
 - Domain terms (Mate, HQ, application, environments, release, crew) →
   `docs/internals/zerops/primer.md`. Product foundation (users, journeys, surfaces) →

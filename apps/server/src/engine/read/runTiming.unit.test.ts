@@ -600,7 +600,6 @@ it.effect(
         );
         expect(line).not.toContain("git status");
         expect(line).not.toContain("private message");
-        console.log(`RS+4 trace: ${line}`);
 
         // A run with no calls or context leaves both optional attributes out.
         for (const command of [send("second"), prepared(2), sent(2)]) {

@@ -12,9 +12,9 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   blocks, since on a shared runner both measure the runner (the same cases took 42 to 100 CPU-s
   on CI). A red case blocks. A wrong or flaky
   case is retired forward: one commit, on a card naming
-  its id, removes the id from `SENTENCES.md` and deletes the case; it is never skipped or retried.
+  its id, deletes the case; it is never skipped or retried.
 - `vp test run <file> -t <pattern>` (Vitest's `--testNamePattern`) takes a regular expression:
-  escape a case title's `+`, `(`, `[` and `.`, as in `-t 'GA\+2:'` for an id still numbered.
+  escape a case title's `(`, `[` and `.`, or give only its id, as in `-t 'GA-WORDED-IDS:'`.
 - The gate (`scripts/gate-changed.ts`) and CI's required jobs run the same stage table. T1, the
   sentence check, guard ledgers, the data-path ledger and the repository guards cover every diff.
   The gate keeps no receipt and reuses no stage's verdict; the tools keep their own incremental
@@ -45,10 +45,11 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   gesture sends with its lines.
 
 - `apps/web/src/components/zerops/project/` and the project page's projection are units: their
-  behaviour is held by T1 cases beside a `SENTENCES.md` (d_4e24f1a4).
-- Unit files are `*.unit.test.ts` directly beside a `SENTENCES.md`. `scripts/check-sentences.ts`,
-  always in the gate, holds the list's format, the mapping of ids to cases, witness lines and
-  admission, and prints the list's delta against the base.
+  behaviour is held by T1 cases (d_4e24f1a4).
+- A unit is a directory holding `*.unit.test.ts` files. Its sentence list is its cases' titles, and
+  no file holds it: `node scripts/check-sentences.ts list [<unit>]` prints it. The sentence check,
+  always in the gate, holds the titles' form, one case per id, witness lines and admission, and
+  prints each list's delta against the base, read from the base's own cases.
   `scripts/witness-replay.ts <file>` replays a file's witnesses. The gate and CI replay
   (`t1.ts replay <base>`) only the cases new or changed against the base and the witnesses whose
   mutated owner lines changed; the sentence check holds that every witness's `<old>` still occurs
@@ -60,12 +61,11 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   (`apps/server/src/engine/testing/fixtures.ts`): the engine's migrated tables on an in-process
   SQLite, in memory, or on a temporary file when a case spans a restart (two lifetimes over one
   file). A failing write is forced by a SQLite trigger the case creates, never by a product hook.
-- A list's lines are `- <ID> — <sentence>` and each case title is `"<ID>: <sentence>"`. An id
-  is the unit's prefix and a word its author chooses, `<PREFIX>-<WORD>` starting with a letter; ids written before words are
-  numbers (`GA41`) and keep them. A list's ids share one prefix no other list holds, and each stands
-  once. `check-sentences.ts --base` (the gate's run, and CI's on pull requests) refuses an added id
-  that is a number, so two branches never claim one next number and a landing never renames an id.
-  `SENTENCES.md merge=union` (`.gitattributes`) keeps the lines two branches append on rebase.
+- Each case title is `"<ID>: <sentence>"` on one line. An id is the unit's prefix and a word its
+  author chooses, `<PREFIX>-<WORD>` starting with a letter; ids written before words are numbers
+  (`GA41`) and keep them. A unit's ids share one prefix no other unit holds, and each stands once.
+  `check-sentences.ts --base` (the gate's run, and CI's on pull requests) refuses an added id that
+  is a number, so two branches never claim one next number and a landing never renames an id.
 - HQ wire input a unit reads as its producer sent it comes from
   `recorded(<schema>, "<producer>/<name>")` (`packages/client-runtime/src/data/__fixtures__/recorded.ts`).
   It decodes a committed recording through the consumer's schema for the wire name in its header.

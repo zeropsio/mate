@@ -5,15 +5,16 @@ and `zeropsio/mate-hq`. Each repository's testing guide maps these rules to its 
 and live program. Read this file before adding, changing, removing or running a test, a recording
 or test machinery.
 
-- **A test is a sentence.** A unit is a package whose `SENTENCES.md` lists `<id> — <sentence>`
-  lines: product sentences, or wire, persistence or security invariants. One test per id, every
-  test names one id, and a new test needs a new line a maintainer can refuse. A suite that is not a
+- **A test is a sentence.** A case's title is `"<id>: <sentence>"`: a product sentence, or a
+  wire, persistence or security invariant. A unit's sentence list is printed from its cases'
+  titles, never committed (`zeropsio/mate-hq` still commits its lists). One test per id,
+  and a new test is a new sentence a maintainer can refuse. A suite that is not a
   unit gets no new case unless a maintainer asks for it; an area becomes units only on a
   maintainer's word. An id is the unit's own prefix and a word its author chooses (`<PREFIX>-<WORD>`),
   so no shared counter makes two branches claim one id; two branches that choose the same word
-  are refused at the second landing (`listed twice`) and its author renames. Where ids are still numbered
-  (`zeropsio/mate-hq`), a branch writes `<prefix>+<k>` and the landing numbers it. A case with no
-  sentence and a sentence with no case both fail the static check.
+  are refused at the second landing (`is also the id of`) and its author renames. Where ids are still numbered
+  (`zeropsio/mate-hq`), a branch writes `<prefix>+<k>` and the landing numbers it. A case whose
+  title is no sentence fails the static check.
 - **One witness per case.** Above the case stands `witness: <product file> | <old> → <new>`: a
   one-line change of product code that turns the case red on an assertion, never on a compile
   error. The commit that adds the case shows that red once in its body. Witnesses are replayed on
@@ -47,7 +48,7 @@ or test machinery.
 - **A removed test is named** in a commit trailer: `Drops-test-file: <path>` for a whole file, or
   `Drops-test: <title> — <class>` with the class one of `copy`, `duplicate`, `fake-input`, `mock`,
   `dead`, `library`, `trivia`, `harness` or `reworded`; `reworded` also needs a replacement case
-  carrying the same witness. Where a repository's check compares a unit's cases to its list
-  (`zeropsio/mate`), the list's diff is the record of a retired or changed sentence, and no trailer
+  carrying the same witness. Where a repository's check prints each unit's list's delta against the
+  base (`zeropsio/mate`), that delta is the record of a retired or changed sentence, and no trailer
   is written for it.
 - **No new test machinery** (harness, fixture server, check) without a maintainer's word.

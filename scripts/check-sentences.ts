@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off -- static tree check CLI.
 /**
- * A unit is a directory holding a `SENTENCES.md`; its cases are the `*.unit.test.ts` files directly
- * in it. This check owns the list's format, the one-case-per-sentence mapping, each case's witness
- * line and the unit's admission (no mocks, processes, network, DOM, timers or wall clock), and
- * prints the list's delta against `--base`: the diff of the list is the record of a sentence.
+ * A unit is a directory holding `*.unit.test.ts` files; its sentence list is its cases' titles,
+ * `"<ID>: <sentence>"`, and no file holds it. This check owns the title's form, one case per id,
+ * each case's witness line and the unit's admission (no mocks, processes, network, DOM, timers or
+ * wall clock), and prints each list's delta against `--base`, read from the base's cases: the
+ * diff of the cases is the record of a sentence. `list` prints the lists.
  *
- * The list's format and the branch rule on the ids a branch adds live in `sentence-list.ts`.
+ * The title's form and the branch rule on the ids a branch adds live in `sentence-list.ts`.
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -15,14 +16,14 @@ import { parseSync } from "oxc-parser";
 import { parseWitness } from "./gate-input-scopes.ts";
 import {
   branchRule,
-  caseTitle,
   delta,
-  parseList,
+  listOf,
+  printList,
   type Problem,
   type SentenceList,
+  type Titled,
 } from "./sentence-list.ts";
 
-const LIST = "SENTENCES.md";
 const UNIT_FILE = ".unit.test.ts";
 const witnessLine = /^\s*\/\/ witness: (.*)$/u;
 
@@ -72,14 +73,17 @@ function listFiles(root: string, pattern: string, name: (path: string) => boolea
   return [...new Set(paths)].toSorted();
 }
 
-const unitDir = (listPath: string): string => NodePath.posix.dirname(listPath);
-
-function findUnits(root: string): string[] {
-  return listFiles(root, `*${LIST}`, (path) => NodePath.posix.basename(path) === LIST).map(unitDir);
-}
-
 const listUnitFiles = (root: string): string[] =>
   listFiles(root, `*${UNIT_FILE}`, (path) => path.endsWith(UNIT_FILE));
+
+function unitsOf(files: ReadonlyArray<string>): Map<string, string[]> {
+  const units = new Map<string, string[]>();
+  for (const path of files) {
+    const dir = NodePath.posix.dirname(path);
+    if (!units.get(dir)?.push(path)) units.set(dir, [path]);
+  }
+  return units;
+}
 
 export interface Unit {
   readonly dir: string;
@@ -89,11 +93,9 @@ export interface Unit {
 
 /** The units and their case files; T1 and the gate's replay selection read the list from here. */
 export function readUnits(root: string): Unit[] {
-  const unitFiles = listUnitFiles(root);
-  return findUnits(root).map((dir) => ({
-    dir,
-    files: unitFiles.filter((path) => NodePath.posix.dirname(path) === dir),
-  }));
+  return [...unitsOf(listUnitFiles(root))]
+    .map(([dir, files]) => ({ dir, files }))
+    .toSorted((a, b) => (a.dir < b.dir ? -1 : 1));
 }
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
@@ -589,13 +591,25 @@ function witness(root: string, file: string, line: number, text: string): Proble
     : [{ file, line, what: `witness <old> occurs ${count} times in ${product}, not once` }];
 }
 
-/** Cases of one unit against its list: one case per sentence, verbatim titles, a witness above each. */
-function mapping(root: string, dir: string, list: SentenceList, files: ReadonlyArray<string>) {
-  const problems: Problem[] = [];
-  const listed = new Map(list.sentences.map((entry) => [entry.id, entry]));
-  const cases = new Map<string, number>();
+/** A unit file's cases by title; a file that does not parse has none. */
+function titlesOf(source: string, file: string): Titled[] {
+  try {
+    return collectTestCases(source, file)
+      .filter((entry) => !entry.suite)
+      .map((entry) => ({ title: entry.titles[0] ?? "", file, line: entry.line }));
+  } catch {
+    return [];
+  }
+}
+
+/** A unit's cases: their titles, a witness above each and the file's admission. */
+function unitCases(root: string, files: ReadonlyArray<string>, problems: Problem[]) {
+  const titled: Titled[] = [];
+  const read = new Map<string, { readonly source: string; readonly titled: Titled[] }>();
   for (const file of files) {
     const source = NodeFS.readFileSync(NodePath.join(root, file), "utf8");
+    const own: Titled[] = [];
+    read.set(file, { source, titled: own });
     let collected;
     try {
       collected = collectTestCases(source, file);
@@ -609,25 +623,7 @@ function mapping(root: string, dir: string, list: SentenceList, files: ReadonlyA
     const lines = source.split("\n");
     for (const testCase of collected) {
       if (testCase.suite) continue;
-      const title = testCase.titles[0] ?? "";
-      const match = caseTitle.exec(title);
-      const key = match?.[1];
-      const entry = key === undefined ? undefined : listed.get(key);
-      if (!match || !entry)
-        problems.push({
-          file,
-          line: testCase.line,
-          what: `title names no id listed in ${dir}/${LIST}: ${title}`,
-        });
-      else {
-        cases.set(key!, (cases.get(key!) ?? 0) + 1);
-        if (match[2] !== entry.sentence)
-          problems.push({
-            file,
-            line: testCase.line,
-            what: `title's sentence differs from ${entry.id} — ${entry.sentence}`,
-          });
-      }
+      own.push({ title: testCase.titles[0] ?? "", file, line: testCase.line });
       const above = witnessLine.exec(lines[testCase.line - 2] ?? "");
       if (!above || testCase.witnesses.length !== 1)
         problems.push({
@@ -638,57 +634,59 @@ function mapping(root: string, dir: string, list: SentenceList, files: ReadonlyA
       else problems.push(...witness(root, file, testCase.line - 1, above[1]!.trimEnd()));
     }
     problems.push(...admission(root, file));
+    titled.push(...own);
   }
-  const listFile = `${dir === "." ? "" : `${dir}/`}${LIST}`;
-  for (const entry of list.sentences) {
-    const count = cases.get(entry.id) ?? 0;
-    if (count !== 1)
-      problems.push({
-        file: listFile,
-        line: entry.line,
-        what: count ? `${entry.id} has ${count} cases, not one` : `${entry.id} has no case`,
-      });
-  }
-  return problems;
+  return { list: listOf(titled, problems), read };
 }
-
-function baseList(root: string, ref: string, listFile: string): SentenceList | undefined {
-  const result = NodeChildProcess.spawnSync("git", ["show", `${ref}:${listFile}`], {
-    cwd: root,
-    encoding: "utf8",
-  });
-  return result.status === 0 ? parseList(result.stdout, listFile) : undefined;
-}
-
-const listPath = (dir: string) => (dir === "." ? LIST : `${dir}/${LIST}`);
 
 interface UnitDelta {
   readonly unit: string;
   readonly lines: ReadonlyArray<string>;
 }
 
-/** Every unit's delta against `base`, removed units included, and the branch rule's problems. */
+type UnitCases = ReturnType<typeof unitCases>;
+
+/** Each unit's sentence list, read from its cases. */
+export const readLists = (root: string): Map<string, SentenceList> =>
+  new Map(readUnits(root).map(({ dir, files }) => [dir, unitCases(root, files, []).list]));
+
+/** Every unit's delta against the base's own cases, removed units included, and the branch rule. */
 function unitDeltas(
   root: string,
   base: string,
-  lists: ReadonlyArray<{ readonly dir: string; readonly list: SentenceList }>,
+  units: ReadonlyMap<string, UnitCases>,
   problems: Problem[],
 ): UnitDelta[] {
-  const deltas: UnitDelta[] = [];
-  const unitSet = new Set(lists.map((entry) => entry.dir));
-  for (const { dir, list } of lists) {
-    const file = listPath(dir);
-    const before = baseList(root, base, file);
-    const lines = delta(before, list);
-    problems.push(...branchRule(before, list, file));
-    if (lines.length) deltas.push({ unit: dir, lines });
-  }
-  const baseUnits = git(root, ["ls-tree", "-r", "-z", "--name-only", base])
+  const changed = git(root, [
+    "diff",
+    "--name-only",
+    "--no-renames",
+    "-z",
+    base,
+    "--",
+    `*${UNIT_FILE}`,
+  ])
     .split("\0")
-    .filter((path) => NodePath.posix.basename(path) === LIST)
-    .map(unitDir);
-  for (const dir of baseUnits.filter((dir) => !unitSet.has(dir)).toSorted()) {
-    const lines = delta(baseList(root, base, listPath(dir)), parseList("", listPath(dir)));
+    .filter(Boolean);
+  const before = new Map<string, Titled[]>();
+  for (const unit of units.values())
+    for (const [file, { titled }] of unit.read)
+      if (!changed.includes(file)) before.set(file, titled);
+  for (const file of changed) {
+    const shown = NodeChildProcess.spawnSync("git", ["show", `${base}:${file}`], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    if (shown.status === 0) before.set(file, titlesOf(shown.stdout, file));
+  }
+  const baseUnits = unitsOf([...before.keys()].toSorted());
+  const deltas: UnitDelta[] = [];
+  for (const dir of [...new Set([...units.keys(), ...baseUnits.keys()])].toSorted()) {
+    const list = units.get(dir)?.list ?? listOf([]);
+    const files = baseUnits.get(dir);
+    const baseList = files && listOf(files.flatMap((file) => before.get(file)!));
+    const lines = delta(baseList, list);
+    problems.push(...branchRule(baseList, list));
     if (lines.length) deltas.push({ unit: dir, lines });
   }
   return deltas;
@@ -696,25 +694,18 @@ function unitDeltas(
 
 function checkSentences(root: string, base?: string) {
   const problems: Problem[] = [];
-  const units = readUnits(root);
-  const unitSet = new Set(units.map((unit) => unit.dir));
-  for (const file of listUnitFiles(root))
-    if (!unitSet.has(NodePath.posix.dirname(file)))
-      problems.push({ file, line: 1, what: `unit file in a directory without ${LIST}` });
   let sentences = 0;
   const prefixes = new Map<string, string>();
-  const lists: Array<{ readonly dir: string; readonly list: SentenceList }> = [];
+  const lists = new Map<string, UnitCases>();
+  const units = readUnits(root);
   for (const { dir, files } of units) {
-    const file = listPath(dir);
-    const list = parseList(NodeFS.readFileSync(NodePath.join(root, file), "utf8"), file, problems);
-    sentences += list.sentences.length;
-    if (list.prefix !== undefined) {
-      const other = prefixes.get(list.prefix);
-      if (other) problems.push({ file, line: 1, what: `prefix ${list.prefix} is also ${other}'s` });
-      else prefixes.set(list.prefix, file);
-    }
-    problems.push(...mapping(root, dir, list, files));
-    lists.push({ dir, list });
+    const unit = unitCases(root, files, problems);
+    sentences += unit.list.sentences.length;
+    const [prefix, first] = [unit.list.prefix, unit.list.sentences[0]];
+    const other = prefix === undefined ? undefined : prefixes.get(prefix);
+    if (other) problems.push({ ...first!, what: `prefix ${prefix} is also ${other}'s` });
+    else if (prefix !== undefined) prefixes.set(prefix, dir);
+    lists.set(dir, unit);
   }
   const deltas = base === undefined ? [] : unitDeltas(root, base, lists, problems);
   return { units: units.length, sentences, problems, deltas };
@@ -725,15 +716,24 @@ if (import.meta.main) {
     const args = process.argv.slice(2);
     const root = NodePath.resolve(import.meta.dirname, "..");
     let base: string | undefined;
-    let listUnits = false;
-    const usage = "Usage: node scripts/check-sentences.ts [--base <ref>] [units]";
+    let command: "units" | "list" | undefined;
+    const only: string[] = [];
+    const usage = "Usage: node scripts/check-sentences.ts [--base <ref>] [units | list [<unit>…]]";
     for (let index = 0; index < args.length; index++) {
       if (args[index] === "--base" && args[index + 1]) base = args[++index];
-      else if (args[index] === "units" && !listUnits) listUnits = true;
+      else if (command === undefined && (args[index] === "units" || args[index] === "list"))
+        command = args[index] as "units" | "list";
+      else if (command === "list") only.push(args[index]!.replace(/\/$/u, ""));
       else throw new Error(usage);
     }
-    if (listUnits) {
+    if (command === "units") {
       for (const { dir } of readUnits(root)) console.log(dir);
+      process.exit(0);
+    }
+    if (command === "list") {
+      for (const [dir, list] of readLists(root))
+        if (!only.length || only.includes(dir))
+          console.log([`${dir}:`, ...printList(list)].join("\n"));
       process.exit(0);
     }
     const result = checkSentences(root, base);

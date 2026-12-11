@@ -14,7 +14,9 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
+import { readLists } from "./check-sentences.ts";
 import { ratchetBase } from "./lib/github-ratchet.ts";
+import type { SentenceList } from "./sentence-list.ts";
 
 const ROOT = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "..");
 const LEDGER = "scripts/data-paths-ledger.json";
@@ -38,7 +40,11 @@ type Ledger = Readonly<Record<string, Gesture>>;
 const text = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 
 /** The ledger's own problems: its shape, each case file and each need's sentence. */
-function ledgerProblems(ledger: unknown, exists: (path: string) => string | null): string[] {
+function ledgerProblems(
+  ledger: unknown,
+  exists: (path: string) => string | null,
+  lists: ReadonlyMap<string, SentenceList>,
+): string[] {
   if (typeof ledger !== "object" || ledger === null) return ["the ledger is no object"];
   const problems: string[] = [];
   for (const [name, gesture] of Object.entries(ledger as Record<string, Partial<Gesture>>)) {
@@ -57,8 +63,8 @@ function ledgerProblems(ledger: unknown, exists: (path: string) => string | null
       if (line.decision !== undefined && !DECISION.test(line.decision))
         problems.push(`${at}: ${line.decision} is no decision id`);
       const [unit, id] = text(line.need) ? line.need.split(":") : [];
-      const sentences = unit === undefined ? null : exists(`${unit}/SENTENCES.md`);
-      if (id === undefined || sentences === null || !sentences.includes(`\n- ${id} — `))
+      const list = unit === undefined ? undefined : lists.get(unit);
+      if (id === undefined || !list?.sentences.some((entry) => entry.id === id))
         problems.push(`${at}: its need ${String(line.need)} names no sentence`);
     }
   }
@@ -114,7 +120,7 @@ if (
     const file = NodePath.join(ROOT, path);
     return NodeFS.existsSync(file) ? NodeFS.readFileSync(file, "utf8") : null;
   };
-  const problems = ledgerProblems(ledger, read);
+  const problems = ledgerProblems(ledger, read, readLists(ROOT));
   const base = baseLedger(args[1] ?? "origin/main");
   if (problems.length === 0 && base !== null)
     problems.push(...growthProblems(ledger as Ledger, base));

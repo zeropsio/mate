@@ -1,2 +1,0 @@
-- VD-DRAIN — A V1 thread the engine does not hold, live or archived, comes into the engine at start with its messages and its archive, a deleted one stays out, and only when every such thread counts back whole are the V1 thread tables dropped; breaks: a person's old conversation is gone once the tables are
-- VD-KEEP — An import whose count differs from its V1 thread keeps every V1 table and the start goes on; breaks: a Mate drops messages it never imported, or a release cannot start
