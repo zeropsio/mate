@@ -48,6 +48,7 @@ import { crewDomain } from "./CrewOwner.ts";
 import { deliveryWaitsOnSweep } from "./state.ts";
 import {
   waitsOutUpdate,
+  CHANGED_OUTSIDE_WORDS,
   type CrewEffectKind,
   type CrewEffectPayload,
   type CrewEffectValues,
@@ -110,8 +111,6 @@ const GUARD_WORDS: Readonly<Record<Exclude<LaneParkReason, "unknown-tip">, strin
   secrets: "a secret file",
   size: "a file over the size cap",
 };
-
-const MOVED_OUTSIDE = "its copy of the code moved outside the engine";
 
 /** A Stop whose run is already over, or never ran: the engine's refusals, a Stop done. */
 const STOP_DONE = new Set(["run-ended", "run-not-running", "unknown-run", "stop-already-asked"]);
@@ -369,7 +368,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
               _tag: "failed",
               detail:
                 kept.reason === "unknown-tip"
-                  ? MOVED_OUTSIDE
+                  ? CHANGED_OUTSIDE_WORDS.copy
                   : `its work could not be kept: ${GUARD_WORDS[kept.reason]}: ${kept.paths.join(", ")}`,
             });
         }
@@ -465,17 +464,23 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           case "committed":
           case "unchanged":
             return changes.length > 0
-              ? withStats(laneKey(row, asked.handle), {
-                  _tag: "park",
-                  detail: `a ref changed outside the engine: ${changes.map((change) => change.ref).join(", ")}`,
-                } as const)
+              ? Effect.logWarning("Mate crew: a ref changed outside the engine", {
+                  refs: changes.map((change) => change.ref),
+                }).pipe(
+                  Effect.andThen(
+                    withStats(laneKey(row, asked.handle), {
+                      _tag: "park",
+                      detail: CHANGED_OUTSIDE_WORDS.target,
+                    } as const),
+                  ),
+                )
               : withStats(laneKey(row, asked.handle), { _tag: commit._tag });
           case "parked":
             return withStats(laneKey(row, asked.handle), {
               _tag: "park",
               detail:
                 commit.reason === "unknown-tip"
-                  ? MOVED_OUTSIDE
+                  ? CHANGED_OUTSIDE_WORDS.copy
                   : `the WIP commit stopped on ${GUARD_WORDS[commit.reason]}: ${commit.paths.join(", ")}`,
             } as const);
           case "rework":

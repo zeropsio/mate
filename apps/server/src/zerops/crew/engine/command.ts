@@ -211,6 +211,15 @@ export type CrewEffectClass = "replay-safe";
  * Mate's own copies of the run's Draft (`host/draft`), a Board task HQ is told of (`hq/<task>`).
  * Lanes run side by side; each is FIFO.
  */
+/**
+ * Why a piece stopped when its code changed outside the crew, as its card tells the person: the
+ * refs that moved go to the log, never to them.
+ */
+export const CHANGED_OUTSIDE_WORDS = {
+  copy: "its copy of the code was changed outside the crew",
+  target: "the code it goes into was changed outside the crew at the same time",
+} as const;
+
 export const CREW_EFFECT_KINDS = {
   "crew.deliver": "deliver",
   "crew.tree.start": "git",

@@ -8,7 +8,12 @@ import { ConversationId, type EffectId } from "@t3tools/contracts";
 import { CHECKED_STATES, EDITED_AFTER_CHECK, MOVED_AFTER_CHECK } from "../crewMachines.ts";
 import { crewDeliveryFailed } from "../crewCards.ts";
 import { taskCard } from "./cards.ts";
-import type { CrewEffectPayload, CrewEffectValues, CrewInput } from "./command.ts";
+import {
+  CHANGED_OUTSIDE_WORDS,
+  type CrewEffectPayload,
+  type CrewEffectValues,
+  type CrewInput,
+} from "./command.ts";
 import {
   openTaskOf,
   type AttentionRecord,
@@ -159,7 +164,7 @@ export const settled = (
           return;
         case "moved":
           b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { starting: null } });
-          park(b, b.task(task.id), "its copy of the code moved outside the engine");
+          park(b, b.task(task.id), CHANGED_OUTSIDE_WORDS.copy);
           return;
       }
       return;
@@ -328,7 +333,7 @@ export const settled = (
           park(b, task, "its copy has work the engine did not commit");
           return;
         case "unknown-tip":
-          park(b, task, "its copy of the code moved outside the engine");
+          park(b, task, CHANGED_OUTSIDE_WORDS.copy);
           return;
       }
       return;
@@ -393,7 +398,7 @@ export const settled = (
           park(b, task, "its copy of the code is missing");
           return;
         case "moved":
-          park(b, task, "its copy of the code moved outside the engine");
+          park(b, task, CHANGED_OUTSIDE_WORDS.copy);
           return;
       }
       return;
