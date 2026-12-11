@@ -38,8 +38,9 @@ const router = getRouter(history);
 // Each conversation open, timed from here to its painted messages, for HQ's open line.
 markOpens(router);
 
-// Once the first frame has painted, load conversation code on every address, and the project's Board
-// and settings, which every conversation's pill opens in one press: without their code here the
+// Once the first frame has painted, load conversation code on every address, the Mate's page every
+// menu door passes on its way to a conversation (420 ms on production, Pepa, loaded at the press), and
+// the project's Board and settings, which every conversation's pill opens in one press: without their code here the
 // press shows an empty pane while it loads (637 ms on production, t1 chat -> Board). The route
 // chunks carry no Mate data; their guards and loaders still run only when a person navigates there.
 window.requestAnimationFrame(() => {
@@ -49,6 +50,7 @@ window.requestAnimationFrame(() => {
       for (const id of [
         "/_chat",
         "/_chat/draft/$draftId",
+        "/_chat/mate/$projectId",
         "/_chat/group/$groupId/board",
         "/_chat/group/$groupId/settings",
       ] as const) {
