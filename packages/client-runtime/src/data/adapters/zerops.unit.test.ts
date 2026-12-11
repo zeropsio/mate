@@ -342,6 +342,87 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | machine.failuresSinceConnect > 0; → false;
+it.effect(
+  "AD-TICKET-SETTLES: The route's project waits for the Mate its load's ticket named only until that Mate's link settles on an event — a refused Mate has its project read at once, with no timer; breaks: a load whose named Mate is refused shows its project only after a fixed wait, or never.",
+  () =>
+    Effect.gen(function* () {
+      const registry = AtomRegistry.make();
+      const store = makeAccountStore(registry);
+      const organization = fixtureOrganization(ORG);
+      const fixture = fixtureWire(
+        platform(() => ({ items: [] })),
+        {
+          rest: true,
+          opening: Effect.never,
+        },
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      registry.set(accountReadsAtom, {
+        data: store.data,
+        organization,
+        demandDetail: link.demandDetail,
+        renewHeld: () => {},
+      });
+
+      const route = EnvironmentId.make("env-shop");
+      let door: DoorRequest | undefined;
+      let readsAtDoor: ReadonlyArray<string> = [];
+      const idle = () => () => {};
+      const account = yield* makeAccountRuntime({
+        account: { account: organization.account, epoch: AccountEpoch.make(1) },
+        signals: { hidden: () => false, online: () => true, listen: idle },
+        atomRegistry: registry,
+        store,
+        environments: {
+          clock: { now: () => ({ wall: 0, mono: 0 }), random: () => 0.5, setTimer: idle },
+          door: {
+            exchange: (request) => {
+              door = request;
+              readsAtDoor = fixture.requests.map(({ path }) => path);
+              return Promise.resolve({
+                ok: false,
+                failure: { class: "refusal", reason: { kind: "version" } },
+                descriptor: null,
+              });
+            },
+            readDescriptor: () => new Promise(() => {}),
+            retryLink: () => {},
+            remove: () => {},
+            park: () => {},
+            unpark: () => {},
+            primeTicket: () =>
+              Promise.resolve({ origin: "https://mate-shop.prg1.zerops.app", serviceId: "s33" }),
+          },
+          probe: async () => ({ reading: { kind: "unreachable" }, sentAt: { wall: 0, mono: 0 } }),
+          readInitAt: async () => null,
+          intents: { read: () => null, write: () => {} },
+          catalog: { listen: idle },
+          route: () => route,
+          hqIndex: { projectOf: (id) => (id === route ? "v33" : null), subscribe: idle },
+        },
+      });
+      account.environments.setActiveOrganization(ORG);
+      yield* TestClock.adjust(1_000);
+      yield* settle;
+      const readsBeforeClose = fixture.requests.map(({ path }) => path);
+      yield* account.close("application-close");
+      yield* Fiber.interrupt(fiber);
+      store.close();
+      registry.dispose();
+
+      expect(door).toMatchObject({
+        key: "v33:s33",
+        projectId: "v33",
+        organizationId: ORG,
+        origin: "https://mate-shop.prg1.zerops.app",
+      });
+      expect(readsAtDoor.filter((path) => path.startsWith("/project/v33"))).toEqual([]);
+      // The Mate refused its exchange: its project is read, though no timer ever fires here.
+      expect(readsBeforeClose.filter((path) => path.startsWith("/project/v33"))).not.toEqual([]);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/reads.ts | orgId === null ? undefined : get(account.data.project(platformMembership, orgId)).viewer; → orgId === null ? undefined : get.once(account.data.project(platformMembership, orgId)).viewer;
 it.effect(
   "AD95: The first REST project roster uses the account's verified sign-in membership before the membership detail can answer; breaks: Shop is missing while the receiver opens.",

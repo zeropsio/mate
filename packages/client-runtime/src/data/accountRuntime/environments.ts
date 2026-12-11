@@ -276,10 +276,14 @@ const runningOn = (activity: ProjectProcesses, row: CandidateRow): boolean =>
   );
 
 /**
- * How long the route's project waits, unread, for the Mate the load's ticket names to connect:
- * past it, it is read ahead as before.
+ * Whether a Mate's link has settled for what waits on its first socket: connected, failed (a
+ * refused exchange counts), blocked, or offline — each a state its machine reaches on an event.
  */
-const NAMED_WAIT_MS = 4_000;
+const settledLink = (machine: EnvironmentMachine): boolean =>
+  machine.link.phase === "connected" ||
+  machine.link.phase === "blocked" ||
+  machine.link.phase === "offline" ||
+  machine.failuresSinceConnect > 0;
 
 const origin = (url: string | undefined | null): string | null =>
   url === undefined || url === null ? null : normalizeOrigin(url);
@@ -325,9 +329,8 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
    * The load's route's Mate as its ticket's answer names it (HQ owns which Mate serves a
    * project): `asking` while the answer is out, `named` once it names the Mate's service, `none`
    * when it named none or was refused. While it is asked, and while the Mate it named has not
-   * connected and has not failed, the route's project is not read ahead (`previewWaits`): its
-   * Mate's socket is the load's first read of the Mate, no Zerops read before it. `waitOver`, past
-   * `NAMED_WAIT_MS`, reads it anyway.
+   * settled (`settledLink`), the route's project is not read ahead (`previewWaits`): its Mate's
+   * socket is the load's first read of the Mate, no Zerops read before it.
    */
   let ticketed:
     | { readonly state: "asking" | "none"; readonly projectId: string }
@@ -339,8 +342,6 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
         readonly origin: string;
       }
     | null = null;
-  let ticketWaitOver = false;
-  let stopTicketWait: (() => void) | null = null;
   let activeOrganization: string | null = null;
   let onScreen: { readonly projectId: string } | null = null;
   /** The targets the route and the screen hold. */
@@ -782,22 +783,22 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
   };
 
   /**
-   * Whether the route's project waits before it is read ahead: while the load's ticket is asked,
-   * and while the Mate it named has neither connected nor failed, at most `NAMED_WAIT_MS` from the
-   * stage's start; before it is asked too, while the route's organization is not known.
+   * Whether the route's project waits before it is read ahead: before the load's ticket is asked
+   * (the route's organization is not known yet), while it is asked, and while the Mate it named
+   * for the route has neither connected nor settled otherwise (`settledLink`). Each ends on an
+   * event: the organization, the answer (bounded by HQ's call deadline), the Mate's link.
    */
   const previewWaits = (projectId: string): boolean => {
-    if (ticketWaitOver || ports.door.primeTicket === undefined) return false;
-    // The load's ticket is not asked yet: its organization is not known yet.
-    if (loadRoute !== null && route === loadRoute) return true;
+    if (ports.door.primeTicket === undefined) return false;
+    if (loadRoute !== null && route === loadRoute)
+      return projectOfEnvironment(loadRoute) === projectId;
     if (ticketed === null || ticketed.projectId !== projectId) return false;
     if (ticketed.state !== "named") return ticketed.state === "asking";
+    // The route dials another Mate (a kept session names another service): none to wait for.
+    if (route === null || targetOf(route) !== ticketed.key) return false;
     const machine = adapter?.machines(ticketed.key)?.environment;
     // A target just fed has no machine until the adapter's next batch: it is still to dial.
-    return (
-      machine === undefined ||
-      (machine.link.phase !== "connected" && machine.failuresSinceConnect === 0)
-    );
+    return machine === undefined || !settledLink(machine);
   };
 
   /** Hold detail only for the route, the project on screen, or an explicit action. */
@@ -1016,12 +1017,6 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     adapter = built;
     route = ports.route?.() ?? route;
     loadRoute = route;
-    if (loadRoute !== null && ports.door.primeTicket !== undefined) {
-      stopTicketWait = ports.clock.setTimer(NAMED_WAIT_MS, () => {
-        ticketWaitOver = true;
-        if (!closed) updateRoute();
-      });
-    }
     if (route !== null && route !== lastRoute) {
       lastRoute = route;
       notify();
@@ -1175,7 +1170,6 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
         closed = true;
         listeners.clear();
         for (const stop of stops) stop();
-        stopTicketWait?.();
         for (const followed of activity.values()) followed.stop();
         activity.clear();
         for (const followed of hqPresence.values()) followed.stop();
