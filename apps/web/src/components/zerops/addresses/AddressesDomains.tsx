@@ -33,7 +33,6 @@ import {
   domainsToAdd,
   normalizeDomain,
   recordsFound,
-  recordsOf,
   registeredDomain,
   removeWaitsFor,
   removeWrite,
@@ -325,7 +324,7 @@ function DomainJourney({
   return (
     <Journey>
       {waiting ? (
-        <RecordsStage ctx={ctx} domains={[domain]} ips={ips} onOwnIpv4={onOwnIpv4} />
+        <RecordsStage ctx={ctx} domain={domain} ips={ips} onOwnIpv4={onOwnIpv4} />
       ) : (
         <Stage state="done" title="DNS records found" />
       )}
@@ -361,17 +360,18 @@ function DomainJourney({
  */
 function RecordsStage({
   ctx,
-  domains,
+  domain,
   ips,
   onOwnIpv4,
 }: {
   readonly ctx: AddressesContext;
-  readonly domains: ReadonlyArray<AddressDomain>;
+  readonly domain: AddressDomain;
   readonly ips: PlaceAddresses["ips"];
   readonly onOwnIpv4: (() => void) | undefined;
 }) {
-  const { records, bothRequired, cnames, certificates } = recordsOf(domains, ips);
-  const first = domains[0]!;
+  const domains = [domain];
+  const { records, bothRequired, cnames, certificates } = domain.dns;
+  const first = domain;
   const own = isOwn(first);
   const beside = domains.map((domain) => domain.domainName);
   const root = listWords([...new Set(beside.map((name) => registeredDomain(name, beside)))]);

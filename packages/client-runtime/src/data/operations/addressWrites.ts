@@ -346,3 +346,33 @@ export const ADDRESS_WRITE_KINDS = [
   closePort,
   requestIpv4,
 ] as const;
+
+/** The kinds the Addresses page writes, the DNS look it asks for included. */
+export const ADDRESS_WRITE_NAMES = ADDRESS_WRITE_KINDS.map(({ kind }) => kind);
+
+/** One write of the Addresses page, as recorded. */
+export type AddressWriteIntent = IntentOf<(typeof ADDRESS_WRITE_KINDS)[number]["kind"]>;
+
+type WithoutOrg<T> = T extends unknown ? Omit<T, "orgId"> : never;
+
+/** The control a write holds busy: one control's press, so the same press takes no second one. */
+export function addressControlOf(write: WithoutOrg<AddressWriteIntent>): string {
+  switch (write.kind) {
+    case "add-domain":
+      return "add-domain";
+    case "remove-domain":
+      return `remove:${write.domainName}`;
+    case "check-domain-dns":
+      return `check:${write.routingId}`;
+    case "enable-subdomain-access":
+    case "disable-subdomain-access":
+      return `zerops:${write.serviceId}`;
+    case "open-port":
+      return "open-port";
+    case "change-port":
+    case "close-port":
+      return `port:${write.portRoutingId}`;
+    case "request-ipv4":
+      return "request-ipv4";
+  }
+}

@@ -19,6 +19,7 @@ import type { PlaceAddresses, PlaceDoor } from "../../../zerops/placeAddresses.t
 import { settingsAccess } from "../settingsAccess.ts";
 import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
+import { writesOfPlace, type PlaceWrites } from "./placeWrites.ts";
 import { placeAnswersOf } from "./placeAnswers.ts";
 import { productionPlaceOf, zeropsEnvironments } from "./productionPlace.ts";
 import { placeLineOf, type PlaceLineRead } from "./placeLine.ts";
@@ -49,6 +50,7 @@ export type {
   AppAddress,
   DirectPort,
   DnsRecord,
+  DomainDns,
   DomainFace,
   PlaceAddresses,
   PlaceDoor,
@@ -316,6 +318,14 @@ export interface ApplicationPlace {
  * surface counts and offers, and whether a domain of its own is worth offering.
  */
 export const placePage: Projection<ProjectKey, PlaceAddresses> = addressesOfPlace;
+
+/**
+ * `place.writes` · `placePage` · the store's operations of the project by kind (`operations`
+ * index) and each one's end · the Addresses page: the place with our writes under way drawn on it,
+ * the controls they hold busy, why the last write of a control stopped, and which may have landed.
+ */
+export const placeWrites: Projection<ProjectKey, PlaceWrites> = writesOfPlace;
+export type { AddressStop, PlaceWrites } from "./placeWrites.ts";
 
 /**
  * `place.state`, `place.line` · the application's flow (what each of its stops runs, held while

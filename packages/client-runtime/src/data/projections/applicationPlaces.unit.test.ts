@@ -680,7 +680,8 @@ it("PJ25: On the shared IPv4 a domain needs both its A and its AAAA record, or o
       { type: "AAAA", name: "shop.com", value: V6 },
     ],
     bothRequired: true,
-    cname: { type: "CNAME", name: "shop.com", value: ZONE, ipv4: true },
+    cnames: [{ type: "CNAME", name: "shop.com", value: ZONE, ipv4: true }],
+    certificates: [],
   });
 });
 

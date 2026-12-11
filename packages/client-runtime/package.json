@@ -456,6 +456,10 @@
       "types": "./src/data/projections/project/__fixtures__/projectAccess.ts",
       "default": "./src/data/projections/project/__fixtures__/projectAccess.ts"
     },
+    "./data/projections/place/__fixtures__/domainDns": {
+      "types": "./src/data/projections/place/__fixtures__/domainDns.ts",
+      "default": "./src/data/projections/place/__fixtures__/domainDns.ts"
+    },
     "./data/projections/work/__fixtures__/changeSheet": {
       "types": "./src/data/projections/work/__fixtures__/changeSheet.ts",
       "default": "./src/data/projections/work/__fixtures__/changeSheet.ts"

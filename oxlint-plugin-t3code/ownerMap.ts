@@ -206,12 +206,17 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     // One project's addresses as the place door answers them, with the project's own routings
-    // listing held while drawn where the organization's are refused to the viewer.
+    // listing held while drawn where the organization's are refused to the viewer; the Addresses
+    // page's with our writes under way on them, from the store's operations.
     concept: "place addresses",
-    owner: [`${PROJECTIONS}/place/applicationPlaces.ts`, `${WEB}/zerops/usePlaceAddresses.ts`],
-    answer: ["usePlacePage", "usePlaceAddresses", "PlaceAddressesView"],
+    owner: [
+      `${PROJECTIONS}/place/applicationPlaces.ts`,
+      `${PROJECTIONS}/place/placeWrites.ts`,
+      `${WEB}/zerops/usePlaceAddresses.ts`,
+    ],
+    answer: ["usePlacePage", "usePlaceWrites", "usePlaceAddresses", "PlaceAddressesView"],
     derive: [],
-    read: "`usePlacePage` for a project's addresses by key, `usePlaceAddresses` for the account's project, from `zerops/usePlaceAddresses.ts`",
+    read: "`usePlacePage` for a project's addresses by key, `usePlaceWrites` for the Addresses page, `usePlaceAddresses` for the account's project, from `zerops/usePlaceAddresses.ts`",
   },
   {
     concept: "place rows",

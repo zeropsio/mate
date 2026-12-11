@@ -24,7 +24,7 @@ import { Text } from "~/components/ui/text";
 import { Version } from "~/components/ui/version";
 import { AddressLink } from "~/components/zerops/addresses/AddressLink";
 import { DnsRecords } from "~/components/zerops/addresses/DnsRecords";
-import { domainFaceWords, recordsOf } from "~/components/zerops/addresses/addresses.logic";
+import { domainFaceWords } from "~/components/zerops/addresses/addresses.logic";
 import { useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
@@ -375,7 +375,7 @@ function PlaceAddressesSection({
                   />
                   {domain === undefined ? null : (
                     <div className="grid min-w-0 gap-2 px-3 pb-3" data-place-dns="">
-                      <DnsRecords {...recordsOf([domain], addresses.ips)} />
+                      <DnsRecords {...domain.dns} />
                       <Text render={<p />} variant="meta">
                         {domain.checkedAt === undefined
                           ? "Not checked yet."

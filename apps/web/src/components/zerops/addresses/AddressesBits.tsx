@@ -22,7 +22,7 @@ export interface AddressesContext {
   readonly projectId: string;
   /** The place as the person names it: "Production", a stage's name, "Fen's own project". */
   readonly placeName: string;
-  /** Presses under way, by `writeKey`, with the kind of each. */
+  /** Presses under way, by the control they hold (`addressControlOf`), with the kind of each. */
   readonly busy: ReadonlyMap<string, AddressWrite["kind"]>;
   /** Lets go of why a key's last write failed: the person moved on from it. */
   readonly forget: (key: string) => void;

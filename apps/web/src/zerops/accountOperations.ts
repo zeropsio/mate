@@ -91,6 +91,8 @@ export interface AccountOperations {
    * What it cannot tell yet stays uncertain.
    */
   readonly askAgain: (requestId: string) => Promise<void>;
+  /** The person lets go of what an operation stopped on: no surface says it again. */
+  readonly dismiss: (requestId: string) => void;
   /**
    * Waits for the deliveries HQ named in the receipt: unconfirmed once they can no longer arrive
    * (`waitForOperationApplied`), never on a clock.
@@ -300,6 +302,7 @@ export function accountOperations(
       };
     },
     askAgain: (requestId) => Effect.runPromise(operations.retry(requestId)),
+    dismiss: (requestId) => store.dispatch({ kind: "operation-dismissed", requestId }),
     submit: async (intent, named) =>
       answerOf(await Effect.runPromise(operations.submit(intent, named))),
   };

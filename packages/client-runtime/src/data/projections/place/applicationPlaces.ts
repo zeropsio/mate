@@ -30,6 +30,7 @@ import { isZcpService } from "../../../zerops/candidates.ts";
 import { derivePublicRoutes, isPlatformSubdomain } from "../../../zerops/publicRoutes.ts";
 import { isRuntimeService } from "../../../zerops/topology.ts";
 import {
+  dnsAdvice,
   NOT_READ_ADDRESSES,
   type AddressDomain,
   type PlaceAddresses,
@@ -314,6 +315,7 @@ function domainsOf(
         nameServers: domain.nameServers ?? [],
         ...(domain.lastDnsCheckAt === undefined ? {} : { checkedAt: domain.lastDnsCheckAt }),
         ...(domain.sslError === undefined ? {} : { sslError: domain.sslError }),
+        dns: dnsAdvice(domain.domainName, ips),
       }));
     })
     .sort((left, right) => left.domainName.localeCompare(right.domainName, "en"));

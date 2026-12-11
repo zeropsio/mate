@@ -229,6 +229,11 @@ export interface OperationRecord {
   readonly unsentBecause?: string;
   /** What the send said where its answer was lost: shown beside asking the owner again. */
   readonly uncertainBecause?: string;
+  /**
+   * The person let go of what it stopped on, or nobody pressed for it (a page asked by itself):
+   * no surface says it again. It still stands, and still counts as maybe landed.
+   */
+  readonly dismissed?: true;
 }
 
 /** The result an accepted operation of `kind` was answered with; `undefined` before or without one. */

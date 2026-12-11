@@ -4,6 +4,7 @@ import { runningScope } from "../families/process.ts";
 import { scopeFreshness } from "./freshness.ts";
 import { sameValue } from "./equal.ts";
 import { operationProgress } from "./operation.ts";
+import { projectOperationsKey } from "../operations/receipts.ts";
 import type { ProjectKey } from "./processes.ts";
 import {
   readRecoveryOutcome,
@@ -25,7 +26,10 @@ export const projectRestarts: Projection<ProjectKey, RestartEvidence> = {
     const attempts: Record<string, RestartEvidence["attempts"][string]> = {};
     const sourceByProcess: Record<string, string> = {};
     // Index order is explicit submission order, never a timestamp-based verdict.
-    for (const requestId of read.index("restartOperations", `${orgId}/${projectId}`)) {
+    for (const requestId of read.index(
+      "operations",
+      projectOperationsKey("mate-restart", orgId, projectId),
+    )) {
       const record = read.operation(requestId);
       if (record?.intent.kind !== "mate-restart" || record.intent.sourceProcessId === undefined)
         continue;

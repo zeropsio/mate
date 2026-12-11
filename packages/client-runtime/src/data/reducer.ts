@@ -45,6 +45,7 @@ import {
 import {
   acceptedReleaseOf,
   isOperationInput,
+  projectOperationsKey,
   reduceOperation,
   requestIdOf,
   type OperationInput,
@@ -850,14 +851,14 @@ export function reduceAccount(state: AccountState, input: AccountInput): Reducti
       }
       indexes = updated;
     }
-    if (
-      current === undefined &&
-      next.intent.kind === "mate-restart" &&
-      next.intent.sourceProcessId !== undefined
-    ) {
-      const key = `restartOperations:${next.intent.orgId}/${next.intent.projectId}`;
-      indexes = new Map(indexes).set(key, new Set([...(indexes.get(key) ?? []), requestId]));
-      changed.add(`index:${key}`);
+    // Each project's operations by kind, in the order recorded (`projectOperationsKey`).
+    if (current === undefined && "projectId" in next.intent && "orgId" in next.intent) {
+      const { kind, orgId, projectId } = next.intent;
+      if (typeof projectId === "string" && typeof orgId === "string") {
+        const key = `operations:${projectOperationsKey(kind, orgId, projectId)}`;
+        indexes = new Map(indexes).set(key, new Set([...(indexes.get(key) ?? []), requestId]));
+        changed.add(`index:${key}`);
+      }
     }
     return {
       state: { ...state, operations: new Map(state.operations).set(requestId, next), indexes },

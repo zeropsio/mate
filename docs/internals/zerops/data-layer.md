@@ -507,8 +507,11 @@ Steps, each shipped whole with the product working:
    `./zerops/placeAddresses` from exports and the address type lines of both barrels.
 2. Address formulas. Each address says `listed` in the door's answer (`isListed` leaves the barrels);
    `usePlacePage` is the one web read of `placePage`. Deletes `isListed` and `NOT_READ_ADDRESSES` from the barrels.
-3. DNS records. Address writes in flight are held in the store, so the door answers each domain's records, those
-   added this minute too. Deletes `dnsAdvice` from the `data` barrel and `recordsOf` from the web.
+3. DNS records. The store lists each project's operations by kind (`operations` index); the door's `placeWrites`
+   reads the Addresses page's writes from it (under way, why the last stopped, maybe landed; a let-go stop is the
+   record's `dismissed`) and answers each domain's records (`dns`), those added this minute too. Deletes `dnsAdvice`
+   from the `data` barrel, the web's `addressFlights` store, `recordsOf` and `withOwnWrites`, and the
+   `restartOperations` index.
 4. Ladder. `ApplicationLadder` and `changePressWords` come through the place door's answer for a Draft's path to
    Production. Deletes `applicationLadder` from the `zerops` barrel.
 5. Production's history. Release rows (`FlowReleaseRow`, carried and moved commits, rollback target, live versions)

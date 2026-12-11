@@ -1,14 +1,22 @@
 import type {
   AddressDomain,
   PlaceAddresses,
+  PlaceIps,
   PublicAddress,
 } from "@t3tools/client-runtime/data/projections/place";
+import { fixtureDns } from "@t3tools/client-runtime/data/projections/place/__fixtures__/domainDns";
 import type { AddressesPageProps } from "~/components/zerops/addresses/AddressesPage";
 
 import type states from "./addresses.states";
 
 const appTarget = { serviceId: "svc-app", serviceName: "app", port: 3000, path: "/" };
 const checkedAt = "2026-10-14T11:58:00Z";
+const IPS: PlaceIps = {
+  v6: "2001:db8:4a7:1d::1",
+  sharedV4: "198.51.100.42",
+  zone: "shop.prg1-zerops.zone.example",
+  zoneHasSharedV4: true,
+};
 
 function domain(
   routingId: string,
@@ -26,6 +34,7 @@ function domain(
     url: `https://${domainName}`,
     resolvedIps: [],
     nameServers: [],
+    dns: fixtureDns(domainName, IPS),
     ...details,
   };
 }
@@ -146,12 +155,7 @@ const placeAddresses: Omit<PlaceAddresses, "open" | "lacksOwnDomain"> = {
     publicAddress("svc-app", "app", 3000, appAddress.hosts[0]!.host, false, "live"),
     publicAddress("svc-api", "api", 8080, apiAddress.hosts[0]!.host, false, "live"),
   ],
-  ips: {
-    v6: "2001:db8:4a7:1d::1",
-    sharedV4: "198.51.100.42",
-    zone: "shop.prg1-zerops.zone.example",
-    zoneHasSharedV4: true,
-  },
+  ips: IPS,
   portsState: "ready",
   ports: [dbPort],
   webTargets: [
@@ -202,6 +206,14 @@ function fixture(
 ): AddressesPageProps {
   return {
     again: ignore,
+    // Each domain's records as the door answers them for the place's own IPs.
+    place: {
+      ...place,
+      domains: place.domains.map((each) => ({
+        ...each,
+        dns: fixtureDns(each.domainName, place.ips),
+      })),
+    },
     busy: new Map(),
     canBuyIpv4: true,
     canWrite: true,
@@ -210,7 +222,6 @@ function fixture(
     ipv4: offer,
     nowMs: Date.parse("2026-10-14T12:00:00Z"),
     onWrite: async () => false,
-    place,
     placeKind: "production",
     placeName: "Production",
     projectId: "p1",

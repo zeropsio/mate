@@ -1,7 +1,6 @@
 /**
  * The addresses page's words and checks: a typed domain read the way a person means it, its www
- * twin, what a port's firewall may take, the platform's refusals as sentences, and our own writes
- * shown before the organization's search finds them (it lags a write by seconds).
+ * twin, what a port's firewall may take, and the platform's refusals as sentences.
  *
  * Pure: no clock, no platform globals.
  */
@@ -11,54 +10,15 @@ import type {
   DnsRecord,
   DomainFace,
   PlaceAddresses,
-  PlaceIps,
   ZeropsAddress,
 } from "@t3tools/client-runtime/data/projections/place";
-import { dnsAdvice } from "@t3tools/client-runtime/data";
 
-import type { ZeropsWrite } from "~/zerops/zeropsWrite";
+import { RANGE_WORDS, RESERVED_WORDS, type AddressWrite } from "~/zerops/addressWrite";
 
 /** Which kind of place an addresses page shows: Production, a Stage or a Mate's workspace. */
 export type AddressesPlaceKind = "production" | "stage" | "mate";
 
-/** A write the page asks for, in the open organization. */
-export type AddressWrite = Extract<
-  ZeropsWrite,
-  {
-    readonly kind:
-      | "add-domain"
-      | "remove-domain"
-      | "check-domain-dns"
-      | "enable-subdomain-access"
-      | "disable-subdomain-access"
-      | "open-port"
-      | "change-port"
-      | "close-port"
-      | "request-ipv4";
-  }
->;
-
-/** What one write holds busy: one control's press, so the same press takes no second one. */
-export function writeKey(write: AddressWrite): string {
-  switch (write.kind) {
-    case "add-domain":
-      return "add-domain";
-    case "remove-domain":
-      return `remove:${write.domainName}`;
-    case "check-domain-dns":
-      return `check:${write.routingId}`;
-    case "enable-subdomain-access":
-    case "disable-subdomain-access":
-      return `zerops:${write.serviceId}`;
-    case "open-port":
-      return "open-port";
-    case "change-port":
-    case "close-port":
-      return `port:${write.portRoutingId}`;
-    case "request-ipv4":
-      return write.kind;
-  }
-}
+export type { AddressWrite };
 
 /** A domain as typed, the way it is meant: no scheme, path, port or trailing dot, lowercase. */
 export function normalizeDomain(typed: string): string {
@@ -163,8 +123,6 @@ export function firewallWords(policy: string, ranges: ReadonlyArray<string>): st
 
 /** The port numbers Zerops keeps for web addresses. */
 const RESERVED = new Set([80, 443]);
-const RESERVED_WORDS = "80 and 443 are kept for web addresses. Pick another port.";
-const RANGE_WORDS = "Pick a public port from 10 to 65435.";
 
 /** Why a typed public port cannot be opened, or `null`. */
 export function portProblem(
@@ -184,32 +142,6 @@ export function portProblem(
   )
     return `Port ${port} is already open on ${ipType === "IP_V6" ? "IPv6" : "IPv4"}.`;
   return null;
-}
-
-/** The platform's refusals the page can meet, as a person is told them. */
-const TROUBLE: Readonly<Record<string, string>> = {
-  publicHttpRoutingInvalidDomainNameFQDN: "Enter a full domain name, like shop.com.",
-  publicHttpRoutingServiceStackDoesNotSupportHttp:
-    "That service doesn't serve web pages. Point the domain at another one.",
-  portNotSupported: "That service can't open this port directly.",
-  publicPortRoutingReservedPort: RESERVED_WORDS,
-  portOutOfRange: RANGE_WORDS,
-  publicIpTypeNotSupported:
-    "A port on IPv4 needs your own IPv4. Get one under IP addresses, or open it on IPv6.",
-  publicPortRoutingInvalidIpFormat:
-    "Zerops didn't take one of the addresses. Give each with its mask, like 2001:db8::1/128.",
-};
-
-/**
- * A refusal's sentence by its code, naming what the write named; `undefined` for a code the page
- * does not know.
- */
-export function addressTrouble(code: string | undefined, write?: AddressWrite): string | undefined {
-  if (code === "publicHttpRoutingDuplicateDomainNameInAnotherRouting") {
-    const named = write?.kind === "add-domain" ? write.domains.join(" or ") : "That domain";
-    return `${named} is already in use on Platform.`;
-  }
-  return code === undefined ? undefined : TROUBLE[code];
 }
 
 export type FaceTone = "ok" | "warn" | "busy" | "fail";
@@ -237,32 +169,6 @@ const PORT_FACE: Readonly<Record<DirectPort["face"], { word: string; tone: FaceT
 
 export function portFaceWords(face: DirectPort["face"]): { word: string; tone: FaceTone } {
   return PORT_FACE[face];
-}
-
-/**
- * The records the given domains need at the person's DNS provider, each domain's A and AAAA in
- * turn, and the one-CNAME way for each where the project's zone offers it.
- */
-export function recordsOf(
-  domains: ReadonlyArray<Pick<AddressDomain, "domainName">>,
-  ips: PlaceIps,
-): {
-  readonly records: ReadonlyArray<DnsRecord>;
-  readonly bothRequired: boolean;
-  /** The one-record way for each, and whether it reaches IPv4 yet (`dnsAdvice`). */
-  readonly cnames: ReadonlyArray<DnsRecord & { readonly ipv4: boolean }>;
-  /** What each wildcard's certificate needs, whichever way it points. */
-  readonly certificates: ReadonlyArray<DnsRecord>;
-} {
-  const advice = domains.map((domain) => dnsAdvice(domain.domainName, ips));
-  return {
-    records: advice.flatMap((each) => each.records),
-    bothRequired: advice.some((each) => each.bothRequired),
-    cnames: advice.flatMap((each) => (each.cname === undefined ? [] : [each.cname])),
-    certificates: advice.flatMap((each) =>
-      each.certificate === undefined ? [] : [each.certificate],
-    ),
-  };
 }
 
 /** Labels registries sell names under, beside a country's two letters (`shop.co.uk`). */
@@ -492,93 +398,6 @@ export function keepsWorking(
       .filter((address) => address.serviceId !== serviceId && address.hosts.length > 0)
       .map((address) => address.serviceName),
   ];
-}
-
-const byName = (left: AddressDomain, right: AddressDomain) =>
-  left.domainName.localeCompare(right.domainName, "en");
-
-/**
- * The place with our writes in flight shown on it: a domain or port being added appears at once,
- * one being removed or changed says so. The organization's search catches up seconds later.
- */
-export function withOwnWrites(
-  place: PlaceAddresses,
-  own: ReadonlyArray<AddressWrite>,
-): PlaceAddresses {
-  if (own.length === 0) return place;
-  let domains = [...place.domains];
-  let ports = [...place.ports];
-  const serviceName = (serviceId: string) =>
-    [...place.webTargets, ...place.portTargets].find((each) => each.serviceId === serviceId)
-      ?.serviceName ?? serviceId;
-  for (const write of own) {
-    switch (write.kind) {
-      case "add-domain":
-        for (const name of write.domains) {
-          if (domains.some((domain) => domain.domainName === name)) continue;
-          domains.push({
-            routingId: `own:${write.domains[0]}`,
-            domainName: name,
-            routingDomains: write.domains,
-            targets: [
-              {
-                serviceId: write.serviceId,
-                serviceName: serviceName(write.serviceId),
-                port: write.port,
-                path: "/",
-              },
-            ],
-            sslEnabled: true,
-            face: "adding",
-            url: `https://${name}`,
-            resolvedIps: [],
-            nameServers: [],
-          });
-        }
-        break;
-      case "remove-domain":
-        domains = domains.map((domain) =>
-          domain.domainName === write.domainName ? { ...domain, face: "removing" } : domain,
-        );
-        break;
-      case "open-port":
-        if (
-          ports.some(
-            (port) =>
-              port.publicPort === write.publicPort && port.publicIpType === write.publicIpType,
-          )
-        )
-          break;
-        ports.push({
-          id: `own:${write.publicIpType}:${write.publicPort}`,
-          serviceId: write.serviceId,
-          serviceName: serviceName(write.serviceId),
-          publicIpType: write.publicIpType,
-          publicPort: write.publicPort,
-          internalPort: write.internalPort,
-          internalProtocol: write.internalProtocol,
-          firewallPolicy: write.firewallPolicy,
-          ranges: write.firewallIpRanges,
-          face: "opening",
-        });
-        break;
-      case "change-port":
-      case "close-port":
-        ports = ports.map((port) =>
-          port.id === write.portRoutingId
-            ? { ...port, face: write.kind === "close-port" ? "removing" : "changing" }
-            : port,
-        );
-        break;
-      default:
-        break;
-    }
-  }
-  return {
-    ...place,
-    domains: domains.toSorted(byName),
-    ports: ports.toSorted((left, right) => left.publicPort - right.publicPort),
-  };
 }
 
 /** The own IPv4's price as said: "$3", "$2.50"; `undefined` while it is not known. */

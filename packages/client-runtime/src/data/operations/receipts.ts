@@ -63,6 +63,8 @@ export type OperationInput =
       readonly sentAt?: number;
     }
   | { readonly kind: "operation-receipt"; readonly receipt: OperationReceipt }
+  /** The person let go of what it stopped on; nothing about the operation itself changes. */
+  | { readonly kind: "operation-dismissed"; readonly requestId: string }
   /** The owner says it can no longer observe the operation, and who must act; never a clock. */
   | {
       readonly kind: "operation-exhausted";
@@ -141,8 +143,18 @@ export function reduceOperation(
       return settled(record.receipt)
         ? record
         : { ...withHandles(record, input.handles ?? []), unresolved: input.unobservable };
+    case "operation-dismissed":
+      return record.dismissed === true ? record : { ...record, dismissed: true };
   }
 }
+
+/**
+ * Where the store's `operations` index lists an operation: by its kind and its project, in the
+ * order they were recorded. An intent of no project is listed nowhere. Each operation stays
+ * listed: whether it is still under way is its end's to say (`operationEnd`), read from facts.
+ */
+export const projectOperationsKey = (kind: string, orgId: string, projectId: string) =>
+  `${kind}:${orgId}/${projectId}`;
 
 export const requestIdOf = (input: OperationInput) =>
   input.kind === "operation-receipt" ? input.receipt.requestId : input.requestId;

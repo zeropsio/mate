@@ -195,7 +195,8 @@ export {
   type MateAddressFacts,
   type MateAddressSite,
 } from "./projections/place/appAddresses.ts";
-export { dnsAdvice } from "../zerops/placeAddresses.ts";
+/** The control an Addresses page write holds busy: one write at a time per control. */
+export { addressControlOf } from "./operations/addressWrites.ts";
 export { type BillingTone, type OrganizationBilling } from "./projections/billing.ts";
 export { type PipelineValue } from "./families/pipeline.ts";
 export { type PipelineRead } from "./projections/pipeline.ts";

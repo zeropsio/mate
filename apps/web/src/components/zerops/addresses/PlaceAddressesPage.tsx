@@ -5,33 +5,27 @@
  * where the organization's are refused to the viewer, and billing's add-ons for the own IPv4's
  * price — only while it stands.
  *
- * Each write is one of the account's operations (`runAddressWrite`). Ours in flight, and why the
- * last of each failed, are kept per place for as long as the session runs, so a page left and
- * opened again still shows them, and drawn on the place at once
- * (`withOwnWrites`): the organization's search finds a write seconds after Zerops took it.
+ * Each write is one of the account's operations, which the store holds: ours under way, why the
+ * last of each stopped and which may have landed are the place door's answer (`placeWrites`), so a
+ * page left and opened again still shows them (`usePlaceWrites`).
  */
 import type { Projection } from "@t3tools/client-runtime/data";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
-import { captureAccountLifetime } from "~/zerops/accountLifetime";
-import { useAccountOperations } from "~/zerops/accountOperations";
-import { usePlacePage } from "~/zerops/usePlaceAddresses";
+import { usePlaceWrites } from "~/zerops/usePlaceAddresses";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useAccountDataOptional, useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 
-import { withOwnWrites, type AddressesPlaceKind, type AddressWrite } from "./addresses.logic";
+import type { AddressesPlaceKind } from "./addresses.logic";
 import { AddressesPage, type OwnIpv4Offer } from "./AddressesPage";
-import {
-  forgetTrouble,
-  NO_PLACE_FLIGHTS,
-  placeKeyOf,
-  runAddressWrite,
-  useAddressFlights,
-  type PlaceKey,
-} from "./addressFlights";
+
+interface PlaceKey {
+  readonly orgId: string;
+  readonly projectId: string;
+}
 
 interface PlaceFacts {
   readonly ipv4: OwnIpv4Offer;
@@ -40,7 +34,7 @@ interface PlaceFacts {
 /** The place's own IPv4's offer, from billing's add-ons. */
 const placeFacts: Projection<PlaceKey, PlaceFacts> = {
   name: "addressesPlaceFacts",
-  keyOf: placeKeyOf,
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: (read, { orgId, projectId }) => {
     const addons = read.fact("projectAddons", orgId);
     let ipv4: OwnIpv4Offer;
@@ -72,46 +66,6 @@ const placeFacts: Projection<PlaceKey, PlaceFacts> = {
 };
 
 const NO_FACTS = Atom.make<PlaceFacts>({ ipv4: { state: "reading" } });
-
-/** One place's writes, as the page shows them and asks for them. */
-function useAddressWriter(place: PlaceKey | null) {
-  const operations = useAccountOperations();
-  const held = useAddressFlights((state) =>
-    place === null ? NO_PLACE_FLIGHTS : (state.byPlace[placeKeyOf(place)] ?? NO_PLACE_FLIGHTS),
-  );
-  const write = useCallback(
-    async (write: AddressWrite, how?: { readonly quiet: boolean }): Promise<boolean> => {
-      if (place === null) return false;
-      // A sign-out mid-flight must not write state back onto the next account.
-      const { taken } = await runAddressWrite(
-        operations,
-        place,
-        write,
-        captureAccountLifetime(),
-        how?.quiet === true,
-      );
-      return taken;
-    },
-    [operations, place],
-  );
-  const forget = useCallback(
-    (control: string) => {
-      if (place !== null) forgetTrouble(place, control);
-    },
-    [place],
-  );
-  return useMemo(
-    () => ({
-      own: Object.values(held.flights),
-      busy: new Map(Object.entries(held.flights).map(([key, write]) => [key, write.kind])),
-      trouble: new Map(Object.entries(held.trouble)),
-      unsure: new Set(Object.keys(held.unsure)),
-      write,
-      forget,
-    }),
-    [forget, held, write],
-  );
-}
 
 /** How often "Checked 3 minutes ago" moves on. */
 const CLOCK_MS = 30_000;
@@ -150,12 +104,10 @@ export function PlaceAddressesPage({
   const shownKey = `${orgId}/${projectId}/${intent ?? ""}/${domain ?? ""}`;
   const { operate, administer } = useProjectCapabilities(projectId);
   const again = useAccountDataOptional()?.retry;
-  const read = usePlacePage(key);
   useDetailDemand("projectAddons", undefined, administer ? orgId : null);
   const facts = useProjection(placeFacts, key, NO_FACTS);
   const nowMs = useMinuteClock(shownKey);
-  const { own, busy, trouble, unsure, write, forget } = useAddressWriter(key);
-  const shown = useMemo(() => withOwnWrites(read, own), [own, read]);
+  const { place: shown, busy, trouble, unsure, write, forget } = usePlaceWrites(key);
   return (
     <AddressesPage
       again={again}

@@ -32,7 +32,6 @@ import {
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-import { recordsOf } from "~/components/zerops/addresses/addresses.logic";
 import { MateFaceAsMark } from "~/components/zerops/primitives";
 import { Button } from "~/components/ui/button";
 import {
@@ -458,12 +457,20 @@ const CARDS: ReadonlyArray<{
       words: "Waiting for your DNS. Add contoso.com's records at your DNS provider.",
     },
     // A project whose zone leaves the shared IPv4 out, as most do: the CNAME waits on it.
-    domainRecords: recordsOf([{ domainName: "contoso.com" }, { domainName: "www.contoso.com" }], {
-      v6: "2001:db8:4a7:1d::1",
-      sharedV4: "93.185.106.128",
-      zone: "k3f9x2.prg1-zerops.zone",
-      zoneHasSharedV4: false,
-    }),
+    domainRecords: {
+      records: [
+        { type: "A", name: "contoso.com", value: "93.185.106.128" },
+        { type: "AAAA", name: "contoso.com", value: "2001:db8:4a7:1d::1" },
+        { type: "A", name: "www.contoso.com", value: "93.185.106.128" },
+        { type: "AAAA", name: "www.contoso.com", value: "2001:db8:4a7:1d::1" },
+      ],
+      bothRequired: true,
+      cnames: [
+        { type: "CNAME", name: "contoso.com", value: "k3f9x2.prg1-zerops.zone", ipv4: false },
+        { type: "CNAME", name: "www.contoso.com", value: "k3f9x2.prg1-zerops.zone", ipv4: false },
+      ],
+      certificates: [],
+    },
   },
   {
     proposal: { ...DOMAIN, id: "domain-elsewhere" },

@@ -5,7 +5,11 @@
  * person.
  */
 import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
-import type { DomainFace, PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
+import type {
+  DomainDns,
+  DomainFace,
+  PlaceAddresses,
+} from "@t3tools/client-runtime/data/projections/place";
 import {
   isMateOwned,
   isVaultHidden,
@@ -28,7 +32,6 @@ import { asOrgRole, projectReach, type ProjectReach } from "@t3tools/shared/zero
 import { listWords } from "@t3tools/shared/listWords";
 
 import { type AskState, type AskWhere, answeredWords, notNowWords } from "../../ask/ask.logic";
-import { recordsOf } from "../addresses/addresses.logic";
 import { accessChanges } from "@t3tools/client-runtime/zerops/projectPeople";
 import { releaseOfferTitle } from "./productionAsk.logic";
 import { FAILED_WORDS, type ProposalDecision } from "~/zerops/proposalRecord";
@@ -286,7 +289,7 @@ export interface DomainProposalState {
 export function domainProposalRecords(
   place: PlaceAddresses,
   proposal: DomainProposal,
-): ReturnType<typeof recordsOf> | undefined {
+): DomainDns | undefined {
   if (place.state !== "ready") return undefined;
   const waiting = place.domains.filter(
     (each) =>
@@ -294,8 +297,15 @@ export function domainProposalRecords(
       (each.face === "dns" || each.face === "elsewhere"),
   );
   if (waiting.length === 0) return undefined;
-  const records = recordsOf(waiting, place.ips);
-  return records.records.length === 0 ? undefined : records;
+  // Each waiting domain's records, as one list the provider's form takes.
+  const records = waiting.flatMap(({ dns }) => dns.records);
+  if (records.length === 0) return undefined;
+  return {
+    records,
+    bothRequired: waiting.some(({ dns }) => dns.bothRequired),
+    cnames: waiting.flatMap(({ dns }) => dns.cnames),
+    certificates: waiting.flatMap(({ dns }) => dns.certificates),
+  };
 }
 
 /**

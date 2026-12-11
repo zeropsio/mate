@@ -5,6 +5,7 @@
  * footer on Places. Flows import these; none computes an answer.
  */
 import type { AddressDomain, PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
+import { fixtureDns } from "@t3tools/client-runtime/data/projections/place/__fixtures__/domainDns";
 
 import type { BandServiceRow } from "~/components/settingsNext/places/places.logic";
 import type { PlaceFooterFacts } from "~/components/settingsNext/places/PlacesView";
@@ -40,6 +41,7 @@ const domain = (
   resolvedIps: [],
   nameServers: [],
   ...(checkedAt === undefined ? {} : { checkedAt }),
+  dns: fixtureDns(domainName, IPS),
 });
 
 const read = (
