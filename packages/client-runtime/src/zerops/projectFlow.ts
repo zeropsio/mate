@@ -547,8 +547,8 @@ export function releaseEndedTitle(
 ): ReadonlyArray<string | { readonly tag: string }> {
   const tag = { tag: event.tag };
   if (event.outcome !== "live") return ["Release ", tag, " didn't go live"];
-  if (event.rollbackOf !== undefined)
-    return ["Rolled back to ", { tag: event.rollbackOf }, " as ", tag];
+  // The tag a roll back was released as is its own bookkeeping: what runs is the release it went back to.
+  if (event.rollbackOf !== undefined) return ["Rolled back to ", { tag: event.rollbackOf }];
   return [tag, event.historical === true ? " went live" : " is live"];
 }
 

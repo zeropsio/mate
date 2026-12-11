@@ -111,7 +111,7 @@ it("MN275: A release ask describes a previous success in the past tense and name
   ).toMatchObject({ kind: "done", words: "v0.1.2 went live" });
   expect(
     releaseOfferView({ ...input, ended: [{ ...event, rollbackOf: "v0.1.0" }] }).state,
-  ).toMatchObject({ kind: "done", words: "Rolled back to v0.1.0 as v0.1.2" });
+  ).toMatchObject({ kind: "done", words: "Rolled back to v0.1.0" });
 });
 
 const groupId = "app";

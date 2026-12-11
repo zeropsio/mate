@@ -2659,14 +2659,18 @@ function stretchRecord(input: {
           event: { type: "change-notice", event: entry.event },
         });
         break;
-      case "release-ended":
-        push({
+      case "release-ended": {
+        // Where production stands is never folded into a turn's work: its line stands after the
+        // turn, as one no turn owns does.
+        const line = {
           kind: "event",
-          key: `event:${entry.id}`,
-          at: entry.createdAt,
+          id: `event:${entry.id}`,
+          createdAt: entry.createdAt,
           event: { type: "release", event: entry.event },
-        });
+        } as const;
+        rows.push(line);
         break;
+      }
       case "proposed-plan":
         rows.push({
           kind: "proposed-plan",

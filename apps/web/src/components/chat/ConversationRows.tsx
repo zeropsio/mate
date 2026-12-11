@@ -32,9 +32,11 @@ import {
   Minimize2Icon,
   PauseIcon,
   PlayIcon,
+  RocketIcon,
   SendIcon,
   TerminalIcon,
   TriangleAlertIcon,
+  Undo2Icon,
   XIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -408,7 +410,11 @@ function ReleaseEndedLine({
       </NoteLine>
     );
   return (
-    <EventShell at={at} icon={null} timestampFormat={timestampFormat}>
+    <EventShell
+      at={at}
+      icon={event.rollbackOf === undefined ? <RocketIcon /> : <Undo2Icon />}
+      timestampFormat={timestampFormat}
+    >
       <span data-conversation-event="release" data-release-outcome={event.outcome}>
         {title}
       </span>

@@ -46,13 +46,10 @@ it("ZV384: The conversation can replay a superseded release when successful depl
     creations: [],
   };
   expect(releaseEndedEvents({ ...read, jobs: jobs.slice(0, 1) }).map(releaseEndedWords)).toEqual([
-    "Rolled back to v0.1.0 as v0.1.2",
+    "Rolled back to v0.1.0",
   ]);
   const events = releaseEndedEvents({ ...read, jobs });
-  expect(events.map(releaseEndedWords)).toEqual([
-    "v0.1.1 went live",
-    "Rolled back to v0.1.0 as v0.1.2",
-  ]);
+  expect(events.map(releaseEndedWords)).toEqual(["v0.1.1 went live", "Rolled back to v0.1.0"]);
   expect(events[0]?.endedAt).toBe(jobs[0]?.endedAt);
 });
 
