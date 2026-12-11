@@ -63,12 +63,14 @@ import {
   type EngineSubscribeRowsInput,
   type EngineUnserved,
   type EngineWindow,
-  type Item,
+  Item,
   type ItemId,
   type KnownEngineEvent,
   type Principal,
   type Request,
 } from "@t3tools/contracts";
+
+import { CLOSED_CARD_RESULT_TOOLS } from "@t3tools/client-runtime/zerops/model";
 
 import { ProviderService } from "../../provider/Services/ProviderService.ts";
 import { Conversations } from "../Conversations.ts";
@@ -82,6 +84,8 @@ import { makeHeldConversations, type HeldConversations } from "../read/heldConve
 import {
   bytesOf,
   changesFrames,
+  FACTS_VERSION,
+  factsItem,
   fitItem,
   fitOutcomeItem,
   fitRecords,
@@ -655,6 +659,145 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
         return frames;
       });
 
+    /** A run's closed cards, with the failed tools they were read with. */
+    type KeptCards = {
+      readonly items: ReadonlyArray<Item>;
+      readonly more: boolean;
+      readonly failed: ReadonlyArray<unknown>;
+    };
+    /**
+     * Closed cards as a run's tally keeps them: their items encoded, with the reading of facts
+     * that made them (`FACTS_VERSION`). Read back only by the same reading, and only as items
+     * that decode; anything else is read again.
+     */
+    const KeptCardsRecord = Schema.Struct({
+      version: Schema.Literal(FACTS_VERSION),
+      items: Schema.Array(Item),
+      more: Schema.Boolean,
+      failed: Schema.Array(Schema.Unknown),
+    });
+    const keptOf = (value: unknown): KeptCards | undefined =>
+      Option.getOrUndefined(Schema.decodeUnknownOption(KeptCardsRecord)(value));
+    const keptRecordOf = (cards: KeptCards) =>
+      Option.getOrUndefined(
+        Schema.encodeUnknownOption(KeptCardsRecord)({ version: FACTS_VERSION, ...cards }),
+      );
+    const sameTools = (a: ReadonlyArray<unknown>, b: ReadonlyArray<unknown>) =>
+      a.length === b.length && a.every((tool) => b.includes(tool));
+
+    /**
+     * What a finished run's closed card draws from, as `engine.readRun` reads it
+     * (`only: "outcome"`) from its start, each call's result as its facts (`factsItem`), within
+     * `cardsBytes`: past it `more`.
+     */
+    const readCards = (
+      conversation: ConversationId,
+      runId: Extract<EngineConversationFrame, { readonly type: "snapshot" }>["runs"][number]["id"],
+      failedTools: ReadonlyArray<unknown>,
+    ) =>
+      Effect.gen(function* () {
+        const items: Array<Item> = [];
+        let taken = 0;
+        let more = false;
+        let afterSeq = 0;
+        let limit = OUTCOME_FIRST_READ;
+        reading: for (;;) {
+          const page = yield* records.runPage(conversation, runId, {
+            afterSeq,
+            only: "outcome",
+            tools: CLOSED_CARD_RESULT_TOOLS,
+            limit,
+            failedTools,
+            runs: false,
+          });
+          for (const record of page.items) {
+            const item = factsItem(record);
+            const bytes = bytesOf(item) + 1;
+            if (taken + bytes > ENGINE_WIRE_BUDGETS.cardsBytes) {
+              more = true;
+              break reading;
+            }
+            items.push(item);
+            taken += bytes;
+          }
+          if (!page.more || page.items.length === 0) break;
+          afterSeq = Math.max(...page.items.map((item) => item.seq));
+          limit = ENGINE_WIRE_BUDGETS.runPageItems;
+        }
+        return { items, more, failed: failedTools } satisfies KeptCards;
+      });
+
+    /**
+     * A snapshot to a subscriber that asks no `outcomes`: each finished run whose closed card
+     * draws a result it does not carry, with that card's facts (`RunSummary.cards`), newest run
+     * first within `cardsBytes` and what the snapshot's own budget leaves. Read once after the run
+     * ended and kept in its tally (`records.keepCards`) until one of its items changes, a tool
+     * fails in its card that had not, or another reading of facts (`FACTS_VERSION`) serves it; read
+     * again then. Kept since a finished run's cards are read by each opening of its conversation
+     * (up to its window's runs, each a page or more of results) and change only with its items. A run they do not fit says `more` with
+     * none, one that cannot be read says nothing: the client reads it after `synchronized`.
+     */
+    const withCards = (
+      conversation: ConversationId,
+      frame: Extract<EngineConversationFrame, { readonly type: "snapshot" }>,
+    ) =>
+      Effect.gen(function* () {
+        const wanting = followingRuns(frame);
+        if (wanting.length === 0) return frame;
+        const kept = yield* records.keptCards(wanting.map((run) => run.id));
+        let grouped: Effect.Success<ReturnType<typeof records.groups>> | undefined;
+        const failedIn = new Map<ReadonlyArray<string>, ReadonlyArray<unknown>>();
+        const failedToolsOf = (runId: string) =>
+          Effect.gen(function* () {
+            grouped ??= yield* records.groups(conversation);
+            const card = cardOf(grouped, runId) ?? [runId];
+            const known = failedIn.get(card);
+            if (known !== undefined) return known;
+            const read = yield* records.failedTools(conversation, card);
+            failedIn.set(card, read);
+            return read;
+          });
+        const cards = new Map<
+          string,
+          { readonly items: ReadonlyArray<Item>; readonly more: boolean }
+        >();
+        let left = Math.min(ENGINE_WIRE_BUDGETS.cardsBytes, snapshotBytes - bytesOf(frame));
+        for (const run of [...wanting].sort((a, b) => b.ordinal - a.ordinal)) {
+          // Too little left for a call's record: the runs after it are read after the snapshot.
+          if (left < ENGINE_WIRE_BUDGETS.itemBytes) {
+            cards.set(run.id, { items: [], more: true });
+            continue;
+          }
+          const read = yield* Effect.gen(function* () {
+            const failed = yield* failedToolsOf(run.id);
+            const held = kept.get(run.id);
+            const stored = keptOf(held?.cards);
+            if (stored !== undefined && sameTools(stored.failed, failed)) return stored;
+            const fresh = yield* readCards(conversation, run.id, failed);
+            const record = keptRecordOf(fresh);
+            if (held !== undefined && record !== undefined)
+              yield* records.keepCards(run.id, held.rev, record).pipe(Effect.ignore);
+            return fresh;
+          }).pipe(Effect.orElseSucceed(() => undefined));
+          if (read === undefined) continue;
+          const shown = { items: read.items, more: read.more };
+          const bytes = bytesOf(shown);
+          if (bytes > left) {
+            cards.set(run.id, { items: [], more: true });
+            continue;
+          }
+          left -= bytes;
+          cards.set(run.id, shown);
+        }
+        return {
+          ...frame,
+          runs: frame.runs.map((run) => {
+            const card = cards.get(run.id);
+            return card === undefined ? run : { ...run, summary: { ...run.summary, cards: card } };
+          }),
+        };
+      });
+
     const subscribe: EngineWireShape["subscribe"] = (input, caller) => {
       const refused = protocolRefusal(input.protocol);
       if (refused !== undefined) return Stream.make(refused);
@@ -732,7 +875,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
               origin,
             );
             lastHeader = headerJson(frame.header);
-            if (input.outcomes === undefined) opening.push(frame);
+            if (input.outcomes === undefined) opening.push(yield* withCards(conversation, frame));
             else {
               following = followingRuns(frame);
               opening.push({ ...frame, outcomes: following.map((run) => run.id) });
@@ -1079,6 +1222,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
     const readRun: EngineWireShape["readRun"] = (input) => {
       const refused = protocolRefusal(input.protocol);
       if (refused !== undefined) return Effect.succeed({ _tag: "Unserved", unserved: refused });
+      const facts = input.only === "outcome" && input.facts === true;
       return pageOf(
         (limit) =>
           Effect.gen(function* () {
@@ -1090,7 +1234,8 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
               limit,
             });
             return {
-              records: page,
+              // A closed card's facts, as a snapshot's `RunSummary.cards` carry them.
+              records: facts ? { ...page, items: page.items.map(factsItem) } : page,
               window: { oldestOrdinal: page.runs[0]?.ordinal ?? null, earlier: false },
               more: page.more,
             };
@@ -1102,7 +1247,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
         ENGINE_WIRE_BUDGETS.runPageBytes,
         // A closed card decodes a result whole: one cut here cost a request of its own before
         // the conversation drew (six of them on a window whose opening ran out of its budget).
-        input.only === "outcome"
+        input.only === "outcome" && !facts
           ? (page, raw, room) => ({
               ...page,
               items: wholeOutcomeResults(page.items, raw.items, room),

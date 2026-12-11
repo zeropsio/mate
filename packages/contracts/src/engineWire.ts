@@ -90,6 +90,14 @@ export const ENGINE_WIRE_BUDGETS = {
   outcomeFrameBytes: 192 * 1024,
   outcomeResultBytes: 96 * 1024,
   outcomesBytes: 1024 * 1024,
+  /**
+   * A snapshot's closed cards (`RunSummary.cards`), newest run first, within this budget and
+   * what the snapshot's own budget leaves; each of their results' facts within `factsWordsBytes`
+   * a text and `factsLines` the lines of a list.
+   */
+  cardsBytes: 64 * 1024,
+  factsWordsBytes: 1024,
+  factsLines: 40,
   detailBytes: 256 * 1024,
   liveFrameBytes: 4 * 1024,
   /** Records a resume may carry; past it the subscriber is reset to a fresh snapshot. */
@@ -114,6 +122,17 @@ export const RunSummary = Schema.Struct({
   /** The agent's last whole words in the run: its answer. */
   answerItemId: Schema.NullOr(ItemId),
   lastItemSeq: Schema.NullOr(Schema.Int),
+  /**
+   * What its closed card draws from, in a snapshot to a subscriber that asks no `outcomes`, kept
+   * by the Mate once it was read after the run ended: the items `engine.readRun` reads with
+   * `only: "outcome"`, each call's result as its facts (`cut.part: "facts"`: its document with
+   * each long text and list shortened, `factsWordsBytes`, `factsLines`; the whole is read as
+   * its card opens). `more`: the rest did not fit the snapshot's `cardsBytes`; it is read
+   * (`engine.readRun` with `facts`) from the last of these. Absent: none read, or a Mate before.
+   */
+  cards: Schema.optionalKey(
+    Schema.Struct({ items: ForwardCompatibleArray(Item), more: Schema.Boolean }),
+  ),
 });
 export type RunSummary = typeof RunSummary.Type;
 
@@ -384,6 +403,8 @@ export const EngineReadRunInput = Schema.Struct({
   afterSeq: Schema.optionalKey(Schema.Int),
   only: Schema.optionalKey(Schema.Literal("outcome")),
   tools: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** With `only`: each call's result as its facts, as a snapshot's `RunSummary.cards` carry it. */
+  facts: Schema.optionalKey(Schema.Boolean),
   limit: Schema.optionalKey(Schema.Int),
 });
 export type EngineReadRunInput = typeof EngineReadRunInput.Type;

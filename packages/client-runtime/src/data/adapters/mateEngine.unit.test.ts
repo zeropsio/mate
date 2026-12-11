@@ -319,7 +319,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | if (following?.has(run.id)) return { items: [], requests: [], spans: [span(null, 0)] }; → if (following?.has(run.id) && false) return { items: [], requests: [], spans: [span(null, 0)] };
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | if (following?.has(run.id)) → if (following?.has(run.id) && false)
 it.effect(
   "AD-AFTER: A finished run's outcome that follows the snapshot's synchronized is drawn as it comes, never read",
   () =>
@@ -341,6 +341,91 @@ it.effect(
       } as EngineConversationFrame);
       expect(r.item(`${run1}/i/3`).kind).toBe("known");
       expect(reads).toEqual([]);
+      r.close();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | outcomes.set(run.id, { items: cards.items, requests: [], more: false }); → outcomes.set(run.id, { items: [], requests: [], more: false });
+it.effect(
+  "AD-CARDS: A finished run's closed cards that come whole in its summary are drawn with the snapshot, its run never read",
+  () =>
+    Effect.gen(function* () {
+      const reads: Array<string> = [];
+      const r = rig(undefined, (runId) => reads.push(runId));
+      r.conversations.hold(ada);
+      yield* settle;
+      const facts = callItem(run1, 3, { rev: 9, cut: { part: "facts", total: 40_000 } });
+      const run = engineRun("thread-ada", 1, {
+        rev: 9,
+        summary: {
+          items: 3,
+          calls: { Bash: 1 },
+          answerItemId: null,
+          lastItemSeq: 3,
+          cards: { items: [facts], more: false },
+        },
+      });
+      yield* r.send(snapshot({ runs: [run] }));
+      expect(r.item(`${run1}/i/3`).kind).toBe("known");
+      yield* r.send(synchronized(12));
+      expect(reads).toEqual([]);
+      r.close();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | new Set([...following.keys(), ...deferred.keys()]), → new Set([...following.keys()]),
+it.effect(
+  "AD-CARDS-LATER: A finished run whose closed cards did not fit its snapshot is read after the snapshot's synchronized, never before the conversation draws",
+  () =>
+    Effect.gen(function* () {
+      const reads: Array<string> = [];
+      const r = rig(undefined, (runId) => reads.push(runId));
+      r.conversations.hold(ada);
+      yield* settle;
+      const run = engineRun("thread-ada", 1, {
+        rev: 9,
+        summary: {
+          items: 3,
+          calls: { Bash: 1 },
+          answerItemId: null,
+          lastItemSeq: 3,
+          cards: { items: [], more: true },
+        },
+      });
+      yield* r.send(snapshot({ runs: [run] }));
+      expect(reads).toEqual([]);
+      yield* r.send(synchronized(12));
+      expect(reads).toEqual([run.id]);
+      r.close();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | item.kind === "call" && item.cut?.part === "facts" ? item.rev - 1 : item.rev → item.kind === "call" && item.cut?.part === "facts" ? item.rev : item.rev
+it.effect(
+  "AD-FACTS: A call held by its closed card's facts is replaced by its whole at the same revision, as its card opens",
+  () =>
+    Effect.gen(function* () {
+      const r = rig();
+      r.conversations.hold(ada);
+      yield* settle;
+      const facts = callItem(run1, 3, { rev: 9, cut: { part: "facts", total: 40_000 } });
+      const run = engineRun("thread-ada", 1, {
+        rev: 9,
+        summary: {
+          items: 3,
+          calls: { Bash: 1 },
+          answerItemId: null,
+          lastItemSeq: 3,
+          cards: { items: [facts], more: false },
+        },
+      });
+      yield* r.send(
+        snapshot({ runs: [run] }),
+        synchronized(12),
+        changes(12, 13, { items: [callItem(run1, 3, { rev: 9 })] }),
+      );
+      const held = r.item(`${run1}/i/3`);
+      expect(held.kind === "known" && held.value.kind === "call" && held.value.cut).toBeUndefined();
       r.close();
     }),
 );

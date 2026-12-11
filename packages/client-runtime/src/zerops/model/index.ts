@@ -14,6 +14,7 @@ export {
 export { standupStepRole } from "../operations/standupStep.ts";
 export { classifyZeropsCall, TIMELINE_HIDDEN_TOOL_NAMES } from "./classify.ts";
 export {
+  CLOSED_CARD_RESULT_TOOLS,
   closedCardReadsResultOf,
   isReadOperationKind,
   reduceZeropsOperations,

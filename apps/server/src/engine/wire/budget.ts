@@ -291,6 +291,63 @@ export const fitOutcomeItem = (item: Item): Item => {
   return { ...whole, result: item.result };
 };
 
+/** A value of a result's document as its facts: each text and each list of lines shortened. */
+const factsOfValue = (value: unknown): unknown => {
+  if (typeof value === "string")
+    return utf8Length(value) <= ENGINE_WIRE_BUDGETS.factsWordsBytes
+      ? value
+      : `${cutUtf8(value, ENGINE_WIRE_BUDGETS.factsWordsBytes - 3)}…`;
+  if (Array.isArray(value)) {
+    // A list of lines is a log: its end says how it ended.
+    const lines = value.every((each) => typeof each === "string");
+    const kept =
+      value.length <= ENGINE_WIRE_BUDGETS.factsLines
+        ? value
+        : lines
+          ? value.slice(-ENGINE_WIRE_BUDGETS.factsLines)
+          : value.slice(0, ENGINE_WIRE_BUDGETS.factsLines);
+    return kept.map(factsOfValue);
+  }
+  if (isRecord(value))
+    return Object.fromEntries(
+      Object.entries(value).map(([key, each]) => [key, factsOfValue(each)]),
+    );
+  return value;
+};
+
+/**
+ * Which reading of facts a run's kept cards were made by (`records.keepCards`): any change to
+ * `factsItem` or the budgets it reads moves it, and cards kept by another are read again.
+ */
+export const FACTS_VERSION = 1;
+
+/**
+ * An item as a closed card draws it (`RunSummary.cards`): a call's result as its facts, its
+ * document with each long text and list shortened, a result that is no document its first words;
+ * `cut.part: "facts"` names it, with the whole's length, read as its card opens. A result the
+ * facts leave as it was is whole, within the item's budget as anywhere.
+ */
+export const factsItem = (item: Item): Item => {
+  if (item.kind !== "call" || item.result?.resultText === undefined) return fitItem(item);
+  const whole = item.result.resultText;
+  let document: unknown;
+  try {
+    document = JSON.parse(whole);
+  } catch {
+    document = undefined;
+  }
+  const facts =
+    document === undefined || typeof document !== "object" || document === null
+      ? cutUtf8(whole, ENGINE_WIRE_BUDGETS.factsWordsBytes)
+      : JSON.stringify(factsOfValue(document));
+  if (facts === whole || (document !== undefined && facts === JSON.stringify(document)))
+    return fitItem(item);
+  const fitted = fitItem({ ...item, result: { ...item.result, resultText: facts } });
+  return fitted.kind === "call" && fitted.cut === undefined
+    ? { ...fitted, cut: { part: "facts", total: utf8Length(whole) } }
+    : fitted;
+};
+
 /**
  * A page of what closed cards draw (`engine.readRun`, `only: "outcome"`), its results whole as an
  * opening's `outcome` frames carry them, as far as the `room` its budget leaves carries: each is

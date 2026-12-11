@@ -20,6 +20,7 @@ import {
   bytesOf,
   changesFrames,
   cutUtf8,
+  factsItem,
   fitItem,
   frameSizer,
   liveFrames,
@@ -286,6 +287,26 @@ it("ED119: The wire carries a call's result over the inline budget cut out of it
 
   const whole = itemCall(1, { result: { toolName: "zerops_deploy", resultText: '{"ok":true}' } });
   expect(fitItem(whole)).toEqual(whole);
+});
+
+// witness: apps/server/src/engine/wire/budget.ts | value.slice(-ENGINE_WIRE_BUDGETS.factsLines) → value.slice(0, ENGINE_WIRE_BUDGETS.factsLines)
+it("ED-FACTS: A closed card's call carries its result's facts: each long text cut to its first words, a log's last lines, a short document whole and not marked; breaks: a failed build's card shows the start of its log instead of how it ended", () => {
+  const lines = Array.from({ length: 300 }, (_, n) => `line ${n}`);
+  const resultText = JSON.stringify({
+    status: "FAILED",
+    buildLogs: lines,
+    error: { message: "m".repeat(ENGINE_WIRE_BUDGETS.factsWordsBytes * 4) },
+  });
+  const facts = factsItem(itemCall(1, { result: { toolName: "zerops_deploy", resultText } }));
+  if (facts.kind !== "call") throw new Error(facts.kind);
+  const document = JSON.parse(facts.result?.resultText ?? "null");
+  expect(document.status).toBe("FAILED");
+  expect(document.buildLogs).toEqual(lines.slice(-ENGINE_WIRE_BUDGETS.factsLines));
+  expect(document.error.message.length).toBeLessThanOrEqual(ENGINE_WIRE_BUDGETS.factsWordsBytes);
+  expect(facts.cut).toEqual({ part: "facts", total: resultText.length });
+
+  const short = itemCall(1, { result: { toolName: "zerops_deploy", resultText: '{"ok":true}' } });
+  expect(factsItem(short)).toEqual(short);
 });
 
 // witness: apps/server/src/engine/wire/budget.ts | const SHOWS_SPARED = ["item", "result", "rawOutput", "files", "command", "input"] as const; → const SHOWS_SPARED = ["input", "item", "result", "rawOutput", "files", "command"] as const;

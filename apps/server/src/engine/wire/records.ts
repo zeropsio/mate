@@ -26,7 +26,7 @@ import {
 
 import { ITEM_TEXT_LIMIT } from "../pump/toCore.ts";
 import { turnStateOf } from "../read/runState.ts";
-import { EMPTY_TALLY, tallyOf } from "../store/runTally.ts";
+import { cardsText, EMPTY_TALLY, tallyOf } from "../store/runTally.ts";
 
 const decodeRun = Schema.decodeUnknownEffect(RunRecord);
 const decodeItem = Schema.decodeUnknownEffect(Item);
@@ -683,6 +683,33 @@ export const makeRecords = Effect.gen(function* () {
           ),
         };
       }),
+    /** What these runs' tallies keep of their closed cards, and the revision each was read at. */
+    keptCards: (runIds: ReadonlyArray<string>) =>
+      runIds.length === 0
+        ? Effect.succeed(new Map<string, { readonly rev: number; readonly cards: unknown }>())
+        : sql<{ readonly run_id: string; readonly tally_json: string }>`
+            SELECT run_id, tally_json FROM engine_run_tally WHERE ${sql.in("run_id", runIds)}
+          `.pipe(
+            Effect.map(
+              (rows) =>
+                new Map(
+                  rows.map((row) => {
+                    const tally = tallyOf(row.tally_json);
+                    return [row.run_id, { rev: tally.rev, cards: tally.cards }] as const;
+                  }),
+                ),
+            ),
+          ),
+    /**
+     * Keeps a run's closed cards in its tally, unless one of its items changed since its tally was
+     * at `rev`: the next read reads them again.
+     */
+    keepCards: (runId: string, rev: number, cards: unknown) =>
+      sql`
+        UPDATE engine_run_tally
+        SET tally_json = json_set(tally_json, '$.cards', json(${cardsText(cards)}))
+        WHERE run_id = ${runId} AND COALESCE(json_extract(tally_json, '$.rev'), 0) = ${rev}
+      `.pipe(Effect.asVoid),
     /**
      * A run's items, the newest page; `more` when older ones exist before it. After `afterSeq`,
      * the oldest page; `more` when later ones exist. `only: "outcome"`: the items a closed card

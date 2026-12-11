@@ -24,6 +24,13 @@ export interface RunTally {
   readonly unnamedEdits: number;
   /** The agent's latest closed words, by when they opened. */
   readonly answer: { readonly itemId: string; readonly seq: number } | null;
+  /** How many changes of its items it has folded: what its kept `cards` were read at. */
+  readonly rev: number;
+  /**
+   * What its closed card draws from (`RunSummary.cards`), kept by the wire once it read them
+   * (`records.keepCards`) and gone with the next change of one of its items.
+   */
+  readonly cards?: unknown;
 }
 
 export const EMPTY_TALLY: RunTally = {
@@ -34,6 +41,7 @@ export const EMPTY_TALLY: RunTally = {
   editPaths: {},
   unnamedEdits: 0,
   answer: null,
+  rev: 0,
 };
 
 /** An item as stored in `engine_item`. */
@@ -146,7 +154,10 @@ export const tallied = (
 ): { readonly tally: RunTally; readonly answerLost: boolean } => {
   const was = before === undefined ? undefined : contributionOf(before);
   const now = contributionOf(after);
-  let next = was === undefined ? tally : withContribution(tally, was, -1);
+  // Any change of its items reads its closed card again.
+  const { cards: _read, ...current } = tally;
+  let next: RunTally = { ...current, rev: tally.rev + 1 };
+  if (was !== undefined) next = withContribution(next, was, -1);
   next = withContribution(next, now, 1);
   if (before === undefined)
     next = {
@@ -163,6 +174,9 @@ export const tallied = (
 
 /** A run's tally as it is stored. */
 export const tallyText = (tally: RunTally): string => JSON.stringify(tally);
+
+/** A run's closed cards as its tally keeps them. */
+export const cardsText = (cards: unknown): string => JSON.stringify(cards);
 
 /** A run's tally as stored; none stored is an empty run. */
 export const tallyOf = (json: string | null | undefined): RunTally =>

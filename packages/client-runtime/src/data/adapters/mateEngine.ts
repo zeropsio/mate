@@ -93,6 +93,8 @@ export interface RunPageAt {
   readonly only?: "outcome";
   /** With `only`: the tools whose results it reads (`CLOSED_CARD_RESULT_TOOLS`). */
   readonly tools?: ReadonlyArray<string>;
+  /** With `only`: each result as its facts (`RunSummary.cards`), its whole read as its card opens. */
+  readonly facts?: boolean;
 }
 
 /** What a finished run's closed card draws its result from, as its subscription sent it. */
@@ -222,8 +224,6 @@ export function makeEngineConversationWire(
           protocol: PROTOCOL,
           conversationId: key.conversationId as never,
           ...(after === null ? {} : { after }),
-          // Asked with every subscription: a cursor that cannot resume is answered by a snapshot.
-          outcomes: { tools: CLOSED_CARD_RESULT_TOOLS },
         }),
       ),
     subscribeRows: (environmentId) =>
@@ -253,6 +253,7 @@ export function makeEngineConversationWire(
             ...(at.after === undefined ? {} : { afterSeq: at.after }),
             ...(at.only === undefined ? {} : { only: at.only }),
             ...(at.tools === undefined ? {} : { tools: at.tools }),
+            ...(at.facts === undefined ? {} : { facts: at.facts }),
           }),
         )
         .pipe(Effect.catchCause((cause) => Effect.fail(classifyEngineFailure(cause)))),
@@ -349,19 +350,26 @@ function rowsOf(
       value: { environmentId, header: frame.header, window },
       revision: revision(frame.head),
     });
-  for (const run of frame.runs)
+  for (const run of frame.runs) {
+    // Its closed cards are drawn as its items (`wholeRuns`): the run keeps none of them.
+    const { cards: _cards, ...summary } = run.summary;
     rows.push({
       family: "mateEngineRun",
       id: engineFactId(environmentId, run.id),
-      value: { ...run, environmentId },
+      value: { ...run, summary, environmentId },
       revision: revision(run.rev),
     });
+  }
   for (const item of frame.items)
     rows.push({
       family: "mateEngineItem",
       id: engineFactId(environmentId, item.id),
       value: { ...item, environmentId },
-      revision: revision(item.rev),
+      // A call's facts (a closed card's) are older than its whole at the same `rev`: the whole,
+      // read as its card opens, replaces them, and they never replace it.
+      revision: revision(
+        item.kind === "call" && item.cut?.part === "facts" ? item.rev - 1 : item.rev,
+      ),
     });
   for (const request of frame.requests)
     rows.push({
@@ -559,6 +567,8 @@ export function makeMateEngineConversations(options: {
     readonly items: ReadonlyArray<Item>;
     readonly requests: ReadonlyArray<Request>;
     readonly spans: ReadonlyArray<Omit<EngineSpanValue, "environmentId">>;
+    /** The runs of `following` it lacks items of: drawn after the snapshot. */
+    readonly later: ReadonlyArray<string>;
   }> =>
     Effect.gen(function* () {
       const read = readsOfState(store.state());
@@ -566,7 +576,7 @@ export function makeMateEngineConversations(options: {
         const held = heldOf(key, run, items);
         return held.size < run.summary.items ? [{ run, held }] : [];
       });
-      if (lacking.length === 0) return { items: [], requests: [], spans: [] };
+      if (lacking.length === 0) return { items: [], requests: [], spans: [], later: [] };
       const found = yield* Effect.forEach(
         lacking,
         ({ run, held }) =>
@@ -590,18 +600,20 @@ export function makeMateEngineConversations(options: {
                 lines.length === 0
                   ? (run.summary.lastItemSeq ?? 0) + 1
                   : Math.min(...lines.map((item) => item.seq));
-              return { items: [], requests: [], spans: [span(from, null)] };
+              return { items: [], requests: [], spans: [span(from, null)], later: [] };
             }
             // Read from its start before (a resubscribe to the same sequence space; a reset or
             // another space forgot it): what it read stays held, so its card keeps its pages.
             const kept = read.fact("mateEngineSpan", engineFactId(key.environmentId, run.id));
             if (kept.kind === "known" && kept.value.from === null)
-              return { items: [], requests: [], spans: [span(null, kept.value.to)] };
+              return { items: [], requests: [], spans: [span(null, kept.value.to)], later: [] };
             // Its outcome follows the snapshot's `synchronized`, drawn as it comes.
-            if (following?.has(run.id)) return { items: [], requests: [], spans: [span(null, 0)] };
+            if (following?.has(run.id))
+              return { items: [], requests: [], spans: [span(null, 0)], later: [run.id] };
             return {
               ...(yield* outcomeItems(key, run, held, sent?.get(run.id))),
               spans: [span(null, 0)],
+              later: [],
             };
           }),
         { concurrency: RUN_READS_AT_ONCE },
@@ -610,6 +622,7 @@ export function makeMateEngineConversations(options: {
         items: found.flatMap((run) => run.items),
         requests: found.flatMap((run) => run.requests),
         spans: found.flatMap((run) => run.spans),
+        later: found.flatMap((run) => run.later),
       };
     });
 
@@ -656,6 +669,7 @@ export function makeMateEngineConversations(options: {
               after,
               only: "outcome",
               tools: CLOSED_CARD_RESULT_TOOLS,
+              facts: true,
             });
             if (answer._tag !== "Page") return;
             for (const item of answer.items)
@@ -787,6 +801,8 @@ export function makeMateEngineConversations(options: {
         const sent = new Map<string, SentOutcome>();
         /** The runs its snapshot named in `outcomes` whose frame has not come yet. */
         const following = new Map<string, RunRecord>();
+        /** The runs its snapshot leaves to draw after its `synchronized`, with the cards it sent. */
+        const later = new Map<string, { readonly run: RunRecord; readonly cards?: SentOutcome }>();
         /** The outcomes' draws run here, beside the frames: a read of a run, up to its pages of
          * round trips, held every frame after it (live text, changes) while it was in line. */
         const drawing = yield* Scope.make();
@@ -863,15 +879,41 @@ export function makeMateEngineConversations(options: {
                   unserved.delete(id);
                   following.clear();
                   era++;
+                  later.clear();
                   const named = new Set<string>(frame.outcomes ?? []);
                   for (const run of frame.runs) if (named.has(run.id)) following.set(run.id, run);
+                  // A Mate that sends no `outcome` frames sends each closed card's facts in its
+                  // run's summary: drawn with the snapshot when whole, the rest after it, so the
+                  // conversation draws on the snapshot alone, never a read before it.
+                  const deferred = new Map<string, SentOutcome | undefined>();
+                  if (frame.outcomes === undefined)
+                    for (const run of frame.runs) {
+                      const cards = run.summary.cards;
+                      if (run.end === null || outcomes.has(run.id)) continue;
+                      if (cards !== undefined && !cards.more)
+                        outcomes.set(run.id, { items: cards.items, requests: [], more: false });
+                      else if (Object.keys(run.summary.calls).length > 0)
+                        deferred.set(
+                          run.id,
+                          cards === undefined || cards.items.length === 0
+                            ? undefined
+                            : { items: cards.items, requests: [], more: true },
+                        );
+                    }
                   const lacked = yield* wholeRuns(
                     key,
                     frame.runs,
                     frame.items,
                     outcomes,
-                    new Set(following.keys()),
+                    new Set([...following.keys(), ...deferred.keys()]),
                   );
+                  const runsById = new Map(frame.runs.map((run) => [run.id as string, run]));
+                  for (const runId of lacked.later) {
+                    const run = runsById.get(runId);
+                    if (run === undefined || !deferred.has(runId)) continue;
+                    const cards = deferred.get(runId);
+                    later.set(runId, { run, ...(cards === undefined ? {} : { cards }) });
+                  }
                   const items = yield* wholeResults(key, [...frame.items, ...lacked.items]);
                   // A denial told while the runs were read keeps nothing of this frame either.
                   if (closed || withheld.has(key.environmentId)) return;
@@ -972,8 +1014,15 @@ export function makeMateEngineConversations(options: {
                 });
                 const left = unserved.get(id) ?? [];
                 unserved.delete(id);
-                for (const run of left) following.set(run.id, run);
-                return Effect.forEach(left, (run) => drawOutcome(run, undefined), {
+                const drawn = [
+                  ...left.map((run) => ({ run, cards: undefined })),
+                  ...[...later.values()].filter(
+                    ({ run }) => !left.some((one) => one.id === run.id),
+                  ),
+                ];
+                later.clear();
+                for (const { run } of drawn) following.set(run.id, run);
+                return Effect.forEach(drawn, ({ run, cards }) => drawOutcome(run, cards), {
                   discard: true,
                 });
               }
@@ -991,6 +1040,7 @@ export function makeMateEngineConversations(options: {
               case "reset":
                 sent.clear();
                 following.clear();
+                later.clear();
                 era++;
                 forget(key);
                 return Effect.void;
