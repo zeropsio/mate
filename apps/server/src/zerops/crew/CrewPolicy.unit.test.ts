@@ -2,7 +2,8 @@ import { expect, it } from "vite-plus/test";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { crewLane } from "./CrewDefinition.ts";
-import { decideCrewTool, type LiveGateContext } from "./CrewPolicy.ts";
+import { crewExactCommandRule, decideCrewTool, type LiveGateContext } from "./CrewPolicy.ts";
+import { showOnDevCommand, showOnDevScript } from "./crewShowOnDev.ts";
 
 const lane = crewLane(
   { host: "appdev", mountPath: "/var/www/appdev", remotePath: "/var/www" },
@@ -336,6 +337,23 @@ const shaped = (turn: LiveGateContext["turn"]): LiveGateContext => ({
   devServer,
 });
 const holder: LiveGateContext = { ...shaped("claim-start"), holdsClaim: true };
+
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (claimCommand !== undefined && payload.trim() === claimTurnPayload(ctx)) { → if (false) {
+it("CM-CLAIMFORM: A claim turn's card command passes the gate as the card writes it, and wrapped as the commands rule asks or as a plain command it runs as the card's own; the commands rule names it as this turn's exception; breaks: a builder refuses the card's command as outside its permitted form and nothing is shown on dev", () => {
+  const seat = { crew: "main", handle: "backend" };
+  const card = showOnDevCommand("appdev", seat, devServer);
+  const script = showOnDevScript(seat, devServer);
+  const ran = (command: string) => {
+    const decided = decision(holder, "Bash", { command });
+    return decided.kind === "allow" ? (decided.updatedInput?.command ?? command) : decided.kind;
+  };
+  expect([
+    ran(card),
+    ran(`ssh appdev "${script.replaceAll('"', '\\"')}"`),
+    ran(script),
+    crewExactCommandRule(holder)?.includes(card),
+  ]).toEqual([card, card, card, true]);
+});
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (claimCommand !== undefined && command === claimCommand) return allow; → if (ctx.holdsClaim && command === claimCommand) return allow;
 it("CM48: Only a turn the crew shaped for a Show-on-dev claim moves the dev server, by its one command from the claimed copy, and the release turn gives the tree back; a dev server call or supervisor command in an ordinary turn is refused, as is one on another host, port or command", () => {

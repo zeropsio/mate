@@ -47,7 +47,13 @@ import type { CrewMemberKind } from "@t3tools/contracts";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import type { CrewLane } from "./CrewDefinition.ts";
-import { backToTreeCommand, type DevServerShape, showOnDevCommand } from "./crewShowOnDev.ts";
+import {
+  backToTreeCommand,
+  backToTreeScript,
+  type DevServerShape,
+  showOnDevCommand,
+  showOnDevScript,
+} from "./crewShowOnDev.ts";
 
 /** A crew turn's commands run at most this long in the crewmate's copy. */
 export const CREW_PAYLOAD_TIMEOUT_SECONDS = 600;
@@ -703,6 +709,7 @@ export const crewExactCommandRule = (ctx: GateContext): string | undefined => {
   if (ctx.kind !== "live") return undefined;
   const { lane } = ctx.member;
   if (ctx.member.kind !== "writer" || lane === undefined) return undefined;
+  const claim = claimTurnCommand(ctx, lane);
   return [
     "# Commands",
     "",
@@ -713,6 +720,11 @@ export const crewExactCommandRule = (ctx: GateContext): string | undefined => {
     "with your command in place of <command>, using double quotes, never single quotes, inside it. For example:",
     "",
     laneCommand(ctx, lane, "npm test"),
+    "",
+    // The card's one command is the same rule's (`claimTurnPayload`): the gate takes it as written.
+    claim === undefined
+      ? "One exception: a turn that shows your work on dev, or gives the dev service back, runs the one command its card names, exactly as the card writes it."
+      : `This turn is the exception: run exactly the one command its card names:\n\n${claim}`,
   ].join("\n");
 };
 
@@ -725,6 +737,18 @@ const claimTurnCommand = (ctx: LiveGateContext, lane: CrewLane): string | undefi
   if (ctx.turn === "claim-release") {
     return backToTreeCommand(lane.host, ctx.member, ctx.devServer);
   }
+  return undefined;
+};
+
+/**
+ * What that command runs on the dev service: the card's command (`claimTurnCommand`) is it under
+ * `ssh <host>`, and the gate takes it however it is wrapped: as the card writes it, as the lane
+ * form, or as a plain command.
+ */
+const claimTurnPayload = (ctx: LiveGateContext): string | undefined => {
+  if (ctx.devServer === undefined) return undefined;
+  if (ctx.turn === "claim-start") return showOnDevScript(ctx.member, ctx.devServer);
+  if (ctx.turn === "claim-release") return backToTreeScript(ctx.member, ctx.devServer);
   return undefined;
 };
 
@@ -747,6 +771,10 @@ const decideCommand = (ctx: LiveGateContext, args: Record<string, unknown>): Gat
       new RegExp(`^\\s*cd\\s+${escapeRegExp(lane.remoteRoot)}/?\\s*(?:&&|;)\\s*`, "u"),
       "",
     );
+  // Its claim command in any wrapping: the gate runs the card's own command.
+  if (claimCommand !== undefined && payload.trim() === claimTurnPayload(ctx)) {
+    return { kind: "allow", updatedInput: { ...args, command: claimCommand } };
+  }
   // The supervisor serves the person's dev server: a crewmate drives it only by its claim command.
   if (/(?:^|[\s;&|(])zcp-devsup(?:$|[\s;&|)])/u.test(payload)) {
     return deny(claimCommand === undefined ? noDevServer(ctx) : `Run exactly: ${claimCommand}`);
