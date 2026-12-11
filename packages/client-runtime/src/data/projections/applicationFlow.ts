@@ -93,6 +93,38 @@ function stopKeyOf(
   };
 }
 
+/**
+ * The stops whose runs the reader may read: the project each Stage and Production HQ records
+ * targets, then each project HQ places that none targets.
+ */
+function stopKeysOf(read: ProjectionReads, key: ApplicationFlowKey): Array<StopKey> {
+  const orgId = key.organization.organizationId;
+  const { environments } = read.derived(appEnvironments, { orgId, appId: key.appId });
+  const targeted = new Set<string>(
+    (environments ?? []).flatMap(({ target }) =>
+      target.kind === "zerops" ? [target.projectId] : [],
+    ),
+  );
+  const placed = placedStops(read, orgId, key.appId).flatMap(({ projectId }) =>
+    targeted.has(projectId) ? [] : [projectId],
+  );
+  return [...targeted, ...placed].flatMap((projectId) => {
+    const stop = stopKeyOf(read, key, projectId);
+    return stop === null ? [] : [stop];
+  });
+}
+
+/**
+ * The projects of the application's stops whose runs the reader may read: a surface drawing many
+ * applications' places asks their services as one listing over these.
+ */
+export const applicationStops: Projection<ApplicationFlowKey, ReadonlyArray<string>> = {
+  name: "applicationStops",
+  keyOf: (key) => JSON.stringify(key),
+  derive: (read, key) => stopKeysOf(read, key).map(({ project }) => project.projectId),
+  equals: sameValue,
+};
+
 /** What the platform says the stop's project runs; `undefined` for a project it does not list. */
 function deploymentOf(
   read: ProjectionReads,
@@ -243,20 +275,8 @@ export const applicationFlow: Projection<ApplicationFlowKey, ApplicationFlow> = 
   equals: sameValue,
   demand: (read, key) => {
     const orgId = key.organization.organizationId;
-    const { environments } = read.derived(appEnvironments, { orgId, appId: key.appId });
-    const targeted = new Set<string>(
-      (environments ?? []).flatMap(({ target }) =>
-        target.kind === "zerops" ? [target.projectId] : [],
-      ),
-    );
-    const placed = placedStops(read, orgId, key.appId).flatMap(({ projectId }) =>
-      targeted.has(projectId) ? [] : [projectId],
-    );
     const reads: Array<DetailDemand> = [];
-    for (const projectId of [...targeted, ...placed]) {
-      const stop = stopKeyOf(read, key, projectId);
-      if (stop !== null) reads.push(...(stopRuns.demand?.(read, stop) ?? []));
-    }
+    for (const stop of stopKeysOf(read, key)) reads.push(...(stopRuns.demand?.(read, stop) ?? []));
     // A place whose routings are refused to the viewer answers its doors from its project's listing.
     for (const place of read.derived(applicationPlaces, { orgId, appId: key.appId }).places ?? [])
       if (place.readsProject && place.projectId !== undefined)

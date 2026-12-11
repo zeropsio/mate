@@ -6,7 +6,7 @@ import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import type { OrganizationRef } from "../../zerops/data/types.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { readsOfState } from "../store.ts";
-import { applicationFlow } from "./applicationFlow.ts";
+import { applicationFlow, applicationStops } from "./applicationFlow.ts";
 
 const key = {
   organization: { kind: "organization", organizationId: "org" } as unknown as OrganizationRef,
@@ -15,8 +15,8 @@ const key = {
   viewer: { id: "org", name: "Org", membershipId: "owner", roleCode: "OWNER" },
 };
 
-// witness: packages/client-runtime/src/data/projections/applicationFlow.ts | if (targeted.has(projectId)) return []; → if (!targeted.has(projectId)) return [];
-it("PJ292: An application's flow draws each Stage and Production HQ records as one stop with its project's status, and a project HQ places as a Stage that no environment targets as a stop of its own, Stages first; breaks: the menu and the projects page draw a Production twice, or lose a Stage HQ placed before it recorded its environment", () => {
+/** The shop: a Production HQ records and a Stage HQ only places, both active. */
+function mountShop() {
   const registry = AtomRegistry.make();
   const store = mountRoster(registry, "org", [
     { id: "prod", name: "Shop - Production", status: "ACTIVE" },
@@ -52,10 +52,23 @@ it("PJ292: An application's flow draws each Stage and Production HQ records as o
       ],
     },
   });
+  return { registry, store };
+}
+
+// witness: packages/client-runtime/src/data/projections/applicationFlow.ts | if (targeted.has(projectId)) return []; → if (!targeted.has(projectId)) return [];
+it("PJ292: An application's flow draws each Stage and Production HQ records as one stop with its project's status, and a project HQ places as a Stage that no environment targets as a stop of its own, Stages first; breaks: the menu and the projects page draw a Production twice, or lose a Stage HQ placed before it recorded its environment", () => {
+  const { registry, store } = mountShop();
   const flow = applicationFlow.derive(readsOfState(store.state()), key);
   expect(flow.stops.map(({ id, tier, projectStatus }) => ({ id, tier, projectStatus }))).toEqual([
     { id: "stage", tier: "stage", projectStatus: "ACTIVE" },
     { id: "env-prod", tier: "production", projectStatus: "ACTIVE" },
   ]);
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationFlow.ts | return stop === null ? [] : [stop]; → return [];
+it("PJ-STOPS: The projects of an application's stops are each project a Stage or Production HQ records targets and each it places, the services of which the menu asks as one listing; breaks: the menu's tag never reads a place's services and never says it is down", () => {
+  const { registry, store } = mountShop();
+  expect(applicationStops.derive(readsOfState(store.state()), key)).toEqual(["prod", "stage"]);
   registry.dispose();
 });

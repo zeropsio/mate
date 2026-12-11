@@ -7,7 +7,9 @@
 import {
   accountReadsAtom,
   applicationFlow,
+  applicationStops,
   demandOf,
+  projectsServicesAtom,
   shownHqNavigationAtom,
   UNREAD_APPLICATION_FLOW,
   type AccountReads,
@@ -132,13 +134,28 @@ const UNREAD_SITES: ProjectSitesRead = {
 /** One application's places tag (`projectSites`), in the organization the mounted account shows. */
 const projectSitesAtom = applicationAtom(projectSites, UNREAD_SITES, "project-sites");
 
+/**
+ * The services of every shown application's stops, read as one listing while the menu draws their
+ * tags: a tag says a place is down or did not come up from what its services run.
+ */
+const shownStopServicesAtom = Atom.make((get) => {
+  const account = get(accountReadsAtom);
+  const ids = new Set<string>();
+  for (const app of get(shownHqNavigationAtom).structure?.apps ?? []) {
+    const key = keyOf(account, app.id);
+    if (account !== null && key !== null)
+      for (const projectId of get(account.data.project(applicationStops, key))) ids.add(projectId);
+  }
+  return get(projectsServicesAtom([...ids].sort().join(",")));
+}).pipe(Atom.withLabel("data:shown-stop-services"));
+
 /** Every application's places tag in the organization shown, by application id (`projectSitesAtom`). */
-export const shownProjectSitesAtom = Atom.make(
-  (get): ReadonlyMap<string, ProjectSitesRead> =>
-    new Map(
-      (get(shownHqNavigationAtom).structure?.apps ?? []).map((app) => [
-        app.id,
-        get(projectSitesAtom(app.id)),
-      ]),
-    ),
-).pipe(Atom.withLabel("data:shown-project-sites"));
+export const shownProjectSitesAtom = Atom.make((get): ReadonlyMap<string, ProjectSitesRead> => {
+  get(shownStopServicesAtom);
+  return new Map(
+    (get(shownHqNavigationAtom).structure?.apps ?? []).map((app) => [
+      app.id,
+      get(projectSitesAtom(app.id)),
+    ]),
+  );
+}).pipe(Atom.withLabel("data:shown-project-sites"));
