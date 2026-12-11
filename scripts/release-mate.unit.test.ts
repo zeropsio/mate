@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 import { lastPublishedTag, pushOrWaitForRelease } from "./release-mate.ts";
 
 // witness: scripts/release-mate.ts | .filter((release) => !release.draft && !release.prerelease) → .filter(() => true)
-it("GA67: the last release is the highest published version of one page, newest first", () => {
+it("GA-ONE-PAGE: the last release is the highest published version of one page, newest first", () => {
   const page = [
     { tag_name: "v0.16.560", draft: true, prerelease: false },
     { tag_name: "v0.17.0-rc.1", draft: false, prerelease: true },
