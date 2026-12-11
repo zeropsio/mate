@@ -103,7 +103,8 @@ import {
   crewCardStart,
   crewCardStep,
 } from "./crewCard.logic";
-import { crewRunBrief } from "./crewRunAsk.logic";
+import { crewRunBrief, crewRunFrom } from "./crewRunAsk.logic";
+import { WordsItemContext } from "../chat/chapterTask";
 import { CrewRunCardView, useCrewRunCard } from "./CrewRunCard";
 
 const NO_PROVIDERS: ReadonlyArray<ServerProvider> = [];
@@ -143,6 +144,8 @@ function CrewAskCard({
   readonly threadRef: ScopedThreadRef;
 }) {
   const { environmentId } = threadRef;
+  // The conversation's item the card stands in: a run it starts names it, which keeps it in view.
+  const item = use(WordsItemContext);
   const whoLivesHere = useZeropsMate(environmentId);
   // `undefined` until the Mate's agents are read: a spend limit is offered until then.
   const catalog = useServerConfigs().get(environmentId)?.providers;
@@ -211,7 +214,7 @@ function CrewAskCard({
     draftClosed: false,
     start: {
       key: ask.key,
-      from: { conversationId: threadRef.threadId },
+      from: crewRunFrom(threadRef.threadId, null, item),
       ...(ask.draft === undefined ? {} : { draft: ask.draft }),
       before: async () => true,
       after: null,
@@ -321,7 +324,7 @@ function CrewAskCard({
       definition,
       places,
       options,
-      conversationId: threadRef.threadId,
+      from: crewRunFrom(threadRef.threadId, null, item),
     });
   })();
   const missing = crewAskMissing(
@@ -368,7 +371,7 @@ function CrewAskCard({
       (await commands.send({
         ...startOf(snapshot.crewmates.some((row) => row.kind === "lead")),
         ask: ask.key,
-        from: { conversationId: threadRef.threadId },
+        from: crewRunFrom(threadRef.threadId, null, item),
         ...(ask.draft === undefined ? {} : { draft: ask.draft }),
         // The lead is told to plan it as the run begins: now, or once the crew at work is done.
         goal: goal.title,

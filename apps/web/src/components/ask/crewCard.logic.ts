@@ -24,6 +24,7 @@ import {
 import { type CrewAskSeat, crewFromAsk } from "@t3tools/shared/crewTemplates";
 
 import { withBrief } from "../../zerops/crew/crewHome";
+import type { crewRunFrom } from "./crewRunAsk.logic";
 import { CREW_DEFAULT_LOGIN, crewRunsOn } from "../zerops/crew/CrewEditors.logic";
 import { crewGoalFields, crewGoalMarkdown, crewGoalTitleOf } from "../zerops/crew/CrewGoal.logic";
 import { crewSetupApply } from "../zerops/crew/CrewSetup.logic";
@@ -194,14 +195,15 @@ export function crewCardStart(input: {
   readonly definition: CrewDefinition;
   readonly places: CrewPlaces;
   readonly options: Omit<Extract<CrewCommand, { readonly _tag: "start" }>, "_tag">;
-  readonly conversationId: string;
+  /** The card's conversation and the item it stands in (`crewRunFrom`). */
+  readonly from: ReturnType<typeof crewRunFrom>;
 }): CrewCardStart {
   const { ask } = input;
   const definition = withBuildersPlaced(input.definition, input.places);
   if (unplacedBuilders(definition).length > 0) {
     return { kind: "edit", reason: CREW_CARD_WORDS.chooseWhere };
   }
-  const from = { conversationId: input.conversationId };
+  const { from } = input;
   const hasLead = definition.members.some((member) => member.kind === "lead");
   if (!hasLead) return { kind: "ready", definition, apply: { _tag: "apply", from } };
   const source = {

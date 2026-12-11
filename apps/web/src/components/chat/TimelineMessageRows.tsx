@@ -41,7 +41,7 @@ import type { TurnId } from "@t3tools/contracts";
 import { HeldMessageLine, MessageReceipt, UnconfirmedMessageLine } from "./ConversationRows";
 import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
 import { TurnChangeContext } from "../zerops/BareChangeNumber";
-import { ChapterTaskContext } from "./chapterTask";
+import { ChapterTaskContext, WordsItemContext } from "./chapterTask";
 import type { CrewTaskOutcome, MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
 import { CrewSeamActivity } from "../zerops/crew/CrewTaskCard";
 import { Text } from "~/components/ui/text";
@@ -431,19 +431,21 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
       <FoldRoom fold={row.foldsFrom} words={row.message.id} />
       <TurnChangeContext value={row.change ?? null}>
         <ChapterTaskContext value={row.chapterTask ?? null}>
-          <MateProse
-            message={row.message}
-            report={row.report ?? null}
-            showMeta={row.showAssistantMeta}
-            // `part-words`: under what is not its run's line (a task's heading, a seam, a message);
-            // `turn`: opening a turn of their own, as under the lead's hand-out.
-            speaks={row.gap === "part-words" || row.gap === "turn"}
-            headed={row.cardWords === true}
-            underTask={row.underTask === true}
-            olderChapter={row.olderChapter === true}
-            askedSince={row.askedSince}
-            taskOutcomes={row.taskOutcomes ?? NO_OUTCOMES}
-          />
+          <WordsItemContext value={row.message.id}>
+            <MateProse
+              message={row.message}
+              report={row.report ?? null}
+              showMeta={row.showAssistantMeta}
+              // `part-words`: under what is not its run's line (a task's heading, a seam, a message);
+              // `turn`: opening a turn of their own, as under the lead's hand-out.
+              speaks={row.gap === "part-words" || row.gap === "turn"}
+              headed={row.cardWords === true}
+              underTask={row.underTask === true}
+              olderChapter={row.olderChapter === true}
+              askedSince={row.askedSince}
+              taskOutcomes={row.taskOutcomes ?? NO_OUTCOMES}
+            />
+          </WordsItemContext>
         </ChapterTaskContext>
       </TurnChangeContext>
     </>

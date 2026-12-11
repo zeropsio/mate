@@ -87,8 +87,17 @@ export function crewRunBrief(ask: Pick<CrewRunAsk, "goal">): {
  * for a card standing in a taken Board task's chapter, that task, so the Mate reports the run's
  * progress on it to HQ.
  */
-export function crewRunFrom(conversationId: string, chapter: ChapterTask | null): CrewRunFrom {
-  return chapter === null ? { conversationId } : { conversationId, task: chapter.taskId };
+export function crewRunFrom(
+  conversationId: string,
+  chapter: ChapterTask | null,
+  /** The conversation's item the card stands in (`WordsItemContext`), which it keeps in view. */
+  item: string | null,
+): CrewRunFrom {
+  return {
+    conversationId,
+    ...(chapter === null ? {} : { task: chapter.taskId }),
+    ...(item === null ? {} : { item }),
+  };
 }
 
 /**

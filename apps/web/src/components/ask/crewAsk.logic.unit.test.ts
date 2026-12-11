@@ -123,7 +123,7 @@ it("AK17: A crew card's Create crew saves the crew it proposed with its goal and
       definition: crewCardHome({ ask, seats: members, places, mateTint: undefined }),
       places,
       options,
-      conversationId: "mate-thread",
+      from: { conversationId: "mate-thread" },
     });
   const pool = { devHosts: [], pools: ["shoppool"] };
   const one = startOn(pool);
@@ -231,7 +231,7 @@ it("AK30: A crew card's builder starts with the check the card named for it, and
       devGrant: false,
       leadMayStart: false,
     },
-    conversationId: "mate-thread",
+    from: { conversationId: "mate-thread" },
   });
   expect(
     start.kind === "ready"
@@ -275,7 +275,7 @@ it("AK33: A crew card's builder starts with the setup the card named for it, and
       devGrant: false,
       leadMayStart: false,
     },
-    conversationId: "mate-thread",
+    from: { conversationId: "mate-thread" },
   });
   expect(
     start.kind === "ready"

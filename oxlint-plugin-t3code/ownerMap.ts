@@ -708,6 +708,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useCrewDevAsk` from `zerops/crew/useCrewDevAsk.ts`: a Needs you row's Let it and Not now",
   },
   {
+    concept: "where a crew run started from a card comes from",
+    owner: [`${WEB}/components/ask/crewRunAsk.logic.ts`],
+    answer: ["crewRunFrom"],
+    derive: [],
+    read: "`crewRunFrom` from `components/ask/crewRunAsk.logic.ts`: a card's start names its conversation, chapter task and item",
+  },
+  {
     concept: "crew spend limit",
     owner: [`${RUNTIME}/crew/crewMeter.ts`],
     answer: ["crewSpendOf", "CrewSpend"],

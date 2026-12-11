@@ -14,3 +14,10 @@ export interface ChapterTask {
 
 /** `null`: words in no task's chapter, or outside a conversation's timeline. */
 export const ChapterTaskContext = createContext<ChapterTask | null>(null);
+
+/**
+ * The conversation's item the Mate's words stand in (the message's id, its engine item's): a card
+ * there that starts a crew run names it (`crewRunFrom`), so the conversation keeps the card in view
+ * while the run lives. `null` outside a conversation's timeline.
+ */
+export const WordsItemContext = createContext<string | null>(null);

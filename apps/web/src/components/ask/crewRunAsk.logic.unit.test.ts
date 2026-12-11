@@ -77,14 +77,22 @@ it("AK13: A card names the Draft its run works in by HQ's title now, and once HQ
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunAsk.logic.ts | return chapter === null ? { conversationId } : { conversationId, task: chapter.taskId }; → return { conversationId };
+// witness: apps/web/src/components/ask/crewRunAsk.logic.ts |     ...(chapter === null ? {} : { task: chapter.taskId }), →     ...{},
 it("AK22: A crew run card sends the conversation and its chapter's Board task to Start, and a card outside a task's chapter sends the conversation alone; breaks: HQ never gets the run's progress on its task, or a chat's run is pinned to a task nobody took there", () => {
   const chapter = { taskId: "task-7", title: "Fix the sign-in redirect" };
-  expect(crewRunFrom("conversation-1", chapter)).toEqual({
+  expect(crewRunFrom("conversation-1", chapter, null)).toEqual({
     conversationId: "conversation-1",
     task: "task-7",
   });
-  expect(crewRunFrom("conversation-1", null)).toEqual({ conversationId: "conversation-1" });
+  expect(crewRunFrom("conversation-1", null, null)).toEqual({ conversationId: "conversation-1" });
+});
+
+// witness: apps/web/src/components/ask/crewRunAsk.logic.ts |     ...(item === null ? {} : { item }), →     ...{},
+it("AK-PINITEM: A crew run card's Start names the conversation's item the card stands in, so the conversation keeps the card in view while its run lives; breaks: the live run's card and its Stop fall behind Load earlier turns once its turn leaves the window", () => {
+  expect(crewRunFrom("conversation-1", null, "item-42")).toEqual({
+    conversationId: "conversation-1",
+    item: "item-42",
+  });
 });
 
 // witness: apps/web/src/components/ask/crewRunAsk.logic.ts | const own = [...left].findLast((number) => → const own = [...left].find((number) =>
