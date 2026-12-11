@@ -181,6 +181,18 @@ export function deployAnswerSaid(answer: HqDeployAnswer): DeployAnswerSaid {
 }
 
 /**
+ * A streamed Zerops job without `steps` is history: HQ carries a job's evidence and steps only as its
+ * service's newest job in its environment or while it has not ended (mate-hq spec/live.md, Environment
+ * `jobs`). The answer's own progress is older still, so a history job shows none.
+ */
+function withoutProgress(outcome: HqDeployOutcome): HqDeployOutcome {
+  const summary = { ...outcome };
+  delete summary.evidence;
+  delete summary.steps;
+  return summary;
+}
+
+/**
  * The answer as HQ's stream has it since: each job it names, found by id among the streamed ones,
  * stands where HQ says it stands now. The answer is the request's one snapshot; HQ's jobs are the
  * truth, and a job the stream does not carry keeps what it was answered.
@@ -196,7 +208,7 @@ export function deployAnswerFollowing(
       return job === undefined
         ? outcome
         : {
-            ...outcome,
+            ...(job.steps === undefined ? withoutProgress(outcome) : outcome),
             state: job.state,
             reason: job.reason,
             processId: job.processId ?? outcome.processId,

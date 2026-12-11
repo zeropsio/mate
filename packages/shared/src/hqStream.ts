@@ -527,6 +527,10 @@ export const HqNavigationJob = Schema.Struct({
   /** The platform's version and job it is followed by: its log. */
   appVersionId: Schema.NullOr(Schema.String),
   processId: HqDeployOutcome.fields.processId,
+  /**
+   * Its progress, carried only on its service's newest job in the environment and on a job not
+   * ended; an older job is history and carries neither.
+   */
   evidence: HqDeployOutcome.fields.evidence,
   steps: HqDeployOutcome.fields.steps,
   verifiedVersionId: HqDeployOutcome.fields.verifiedVersionId,
