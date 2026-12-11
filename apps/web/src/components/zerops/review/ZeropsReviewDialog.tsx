@@ -42,6 +42,7 @@ import {
 } from "react";
 
 import { gatedPortal } from "~/components/ui/portal-gate";
+import { useToastsClearOfRightSheet } from "~/components/ui/toast";
 
 import {
   conversationLeft,
@@ -203,6 +204,8 @@ export function ZeropsReviewDialog({
   }, [open, opening]);
   const heldLongEnough = heldUntil === opening;
   const holding = open && holds > 0 && !heldLongEnough;
+  // Beside the conversation it stands where toasts do: they stand clear of its head's presses.
+  useToastsClearOfRightSheet(open && !wide.wide);
 
   // Laid out, not yet painted: the scale's origin is set before the first frame moves.
   const place = useCallback(

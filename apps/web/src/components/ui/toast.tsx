@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { useParams } from "@tanstack/react-router";
+import { create } from "zustand";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   CheckIcon,
@@ -503,8 +504,26 @@ function ToastProvider({ children, position = "top-right", ...props }: ToastProv
   );
 }
 
+/** How many sheets stand at the window's right edge now (`useToastsClearOfRightSheet`). */
+const rightSheets = create<{ readonly count: number }>(() => ({ count: 0 }));
+
+/**
+ * A sheet at the window's right edge (640 wide, 12 px in) holds its head's presses where toasts
+ * stand: while one stands there, on a window with room for both, toasts stand to its left.
+ */
+function useToastsClearOfRightSheet(standing: boolean): void {
+  useEffect(() => {
+    if (!standing) return undefined;
+    rightSheets.setState(({ count }) => ({ count: count + 1 }));
+    return () => {
+      rightSheets.setState(({ count }) => ({ count: count - 1 }));
+    };
+  }, [standing]);
+}
+
 function Toasts({ position }: { position: ToastPosition }) {
   const { toasts } = Toast.useToastManager<ThreadToastData>();
+  const clearRight = rightSheets((state) => state.count > 0);
   const activeThreadRef = useActiveThreadRefFromRoute();
   const isTop = position.startsWith("top");
   const visibleToasts = toasts.filter((toast) =>
@@ -534,8 +553,11 @@ function Toasts({ position }: { position: ToastPosition }) {
           // Horizontal positioning
           "data-[position*=left]:left-(--toast-inset)",
           "data-[position*=right]:right-(--toast-inset)",
+          // Clear of a sheet at the right edge (`useToastsClearOfRightSheet`), where there is room.
+          "xl:data-clear-right:data-[position*=right]:right-[calc(var(--toast-inset)+652px)]",
           "data-[position*=center]:-translate-x-1/2 data-[position*=center]:left-1/2",
         )}
+        data-clear-right={clearRight ? "" : undefined}
         data-position={position}
         data-slot="toast-viewport"
         style={
@@ -766,4 +788,4 @@ function AnchoredToasts() {
   );
 }
 
-export { ToastProvider, AnchoredToastProvider };
+export { ToastProvider, AnchoredToastProvider, useToastsClearOfRightSheet };
