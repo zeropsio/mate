@@ -111,7 +111,7 @@ export const hqAppMateWork: Projection<
         const inventory = read.fact("mateInventory", id);
         if (inventory.kind !== "known" || inventory.value.work === null) return [];
         const { work } = inventory.value;
-        const linked = hqMateLink.derive(read, { orgId, projectId: id }) === "live";
+        const linked = read.derived(hqMateLink, { orgId, projectId: id }) === "live";
         return [[id, { work, linked }]];
       }),
     );

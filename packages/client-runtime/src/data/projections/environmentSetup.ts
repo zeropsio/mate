@@ -39,7 +39,7 @@ export const environmentSetup: Projection<
   keyOf: ({ orgId, projectIds }) => `${orgId}/${projectIds.join(",")}`,
   equals: sameValue,
   derive: (read, { orgId, projectIds }) => {
-    const navigation = hqNavigation.derive(read, orgId);
+    const navigation = read.derived(hqNavigation, orgId);
     const { structure } = navigation;
     if (structure === null) return [];
     const placement = placementsOf(structure);
@@ -49,7 +49,7 @@ export const environmentSetup: Projection<
     });
     const environments = new Map(
       structure.apps.flatMap(({ id }) => {
-        const { environments } = appEnvironments.derive(read, { orgId, appId: id });
+        const { environments } = read.derived(appEnvironments, { orgId, appId: id });
         return environments === undefined
           ? []
           : [

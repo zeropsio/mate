@@ -48,7 +48,7 @@ export const outsideProductionPress: Projection<
       next,
       press: { kind: "refused", words },
     });
-    const progress = operationProgress.derive(read, last);
+    const progress = read.derived(operationProgress, last);
     switch (progress.stage) {
       case "refused":
         return refused(progress.reason);

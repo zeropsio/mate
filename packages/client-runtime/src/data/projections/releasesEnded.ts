@@ -26,9 +26,9 @@ export const releasesEnded: Projection<ReleasesEndedKey, ReadonlyArray<ReleaseEn
   keyOf: ({ orgId, appId, viewer }) => JSON.stringify([orgId, appId, viewer]),
   derive: (read, { orgId, appId, viewer }) => {
     // The releases do not read HQ's address: only the flow's change links do.
-    const flow = projectFlow.derive(read, { orgId, appId, hqAddress: undefined, viewer });
+    const flow = read.derived(projectFlow, { orgId, appId, hqAddress: undefined, viewer });
     if (flow?.releasesRead !== "answered") return NO_ENDS;
-    const production = productionPlaceOf.derive(read, { orgId, appId });
+    const production = read.derived(productionPlaceOf, { orgId, appId });
     const reads = { environmentInputs: flow.environmentInputs, stalled: flow.release.stalled };
     return releaseEndedEvents({
       releases: flow.releases,

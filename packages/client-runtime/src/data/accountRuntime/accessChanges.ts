@@ -88,7 +88,7 @@ const personAccess: Projection<string, AccessReading | FirstMembership | null> =
   name: "personAccess",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
-    const membership = platformMembership.derive(read, orgId);
+    const membership = read.derived(platformMembership, orgId);
     if (membership.kind !== "known") return null;
     const viewer = membership.viewer;
     if (viewer === undefined) return { membership: "none", projects: {}, complete: true };

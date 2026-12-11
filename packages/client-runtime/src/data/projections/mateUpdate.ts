@@ -27,7 +27,7 @@ export const mateUpdate: Projection<string, MateUpdateRead> = {
     const availability = read.fact("mateUpdateAvailability", environmentId);
     const checkStream = read.stream(updateAvailabilityScope(environmentId));
     const request = read.fact("mateUpdateRequest", environmentId);
-    const mate = mateOfEnvironment.derive(read, environmentId);
+    const mate = read.derived(mateOfEnvironment, environmentId);
     const source = mate?.container.reading?.reading;
     const automatic =
       mate?.watched === true && source?.kind === "ready"
@@ -42,7 +42,7 @@ export const mateUpdate: Projection<string, MateUpdateRead> = {
     if (request.kind === "known" && request.value.requestId !== null) {
       const record = read.operation(request.value.requestId);
       if (record?.intent.kind === "mate-update") {
-        const progress = operationProgress.derive(read, request.value.requestId);
+        const progress = read.derived(operationProgress, request.value.requestId);
         if (record.receipt?.acceptance.kind === "refused")
           return {
             checked,

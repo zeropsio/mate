@@ -67,12 +67,13 @@ export const inventoryTopology: Projection<PlatformAccessKey, ProjectTopologySna
   name: "inventoryTopology",
   keyOf: (key) => JSON.stringify(key),
   derive: (read, key) => {
-    if (platformAccess.derive(read, key).kind !== "allowed") return EMPTY_PROJECT_TOPOLOGY_SNAPSHOT;
+    if (read.derived(platformAccess, key).kind !== "allowed")
+      return EMPTY_PROJECT_TOPOLOGY_SNAPSHOT;
     return projectTopologySnapshotFromRead(
-      listedProject.derive(read, key),
-      projectServices.derive(read, key),
-      projectProcesses.derive(read, key).running,
-      projectUsage.derive(read, {
+      read.derived(listedProject, key),
+      read.derived(projectServices, key),
+      read.derived(projectProcesses, key).running,
+      read.derived(projectUsage, {
         orgId: key.orgId,
         owner: usageOwnerOf(key.orgId, key.projectId),
       }),

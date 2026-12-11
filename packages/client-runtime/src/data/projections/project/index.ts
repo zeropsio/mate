@@ -200,12 +200,12 @@ export const repositoryLines: Projection<
   name: "repositoryLines",
   keyOf: ({ orgId, appId, now }) => `${orgId}/${appId}/${now}`,
   derive: (read, { orgId, appId, now }) =>
-    repositoryLinesOf(projectRepositories.derive(read, { orgId, appId }).shown, {
+    repositoryLinesOf(read.derived(projectRepositories, { orgId, appId }).shown, {
       now,
       apps: null,
       orgName: undefined,
       offered:
-        hqOffer(offersOfProject.derive(read, { orgId, appId }).app, HQ_REMOTE_WRITE_VERB).kind ===
+        hqOffer(read.derived(offersOfProject, { orgId, appId }).app, HQ_REMOTE_WRITE_VERB).kind ===
         "allowed",
     }),
   equals: sameValue,

@@ -34,7 +34,7 @@ export const autoUpdatePolicySettings: Projection<
     const progress =
       attempt === 1
         ? null
-        : operationProgress.derive(read, autoUpdatePolicyRequestId(orgId, attempt - 1));
+        : read.derived(operationProgress, autoUpdatePolicyRequestId(orgId, attempt - 1));
     const record =
       attempt === 1 ? undefined : read.operation(autoUpdatePolicyRequestId(orgId, attempt - 1));
     const pending =

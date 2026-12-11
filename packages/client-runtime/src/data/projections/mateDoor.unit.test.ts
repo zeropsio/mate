@@ -66,7 +66,7 @@ it("PJ255: What the reader may do on a Mate is decided from HQ's entry and role,
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/index.ts | [...ids].map((projectId) => [projectId, mateRow.derive(read, { orgId, projectId })]), → [...ids].map((projectId) => [projectId, { ...mateRow.derive(read, { orgId, projectId }), up: false }]),
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | [...ids].map((projectId) => [projectId, read.derived(mateRow, { orgId, projectId })]), → [...ids].map((projectId) => [projectId, { ...read.derived(mateRow, { orgId, projectId }), up: false }]),
 it("PJ256: The menu and the projects page read each Mate's up from its row, so the same Mate reads the same state on every surface; breaks: a Mate HQ holds linked reads up on its Mates row and stopped in the menu", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
@@ -269,7 +269,7 @@ it("PJ261: The mine view is unread while HQ's person facts are, and once read li
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/mate/index.ts | if (mateRow.derive(read, { orgId, projectId }).automated) return []; → if (false) return [];
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | if (read.derived(mateRow, { orgId, projectId }).automated) return []; → if (false) return [];
 it("PJ262: Whom a person may address is the mentionable view; who can be offered a task is the takers view; breaks: the composer offers an automated Mate or a colleague's Mate to mention, or the Board offers a task to a project that is not a Mate", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);

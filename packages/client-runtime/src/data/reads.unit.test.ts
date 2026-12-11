@@ -279,3 +279,37 @@ it("ST-HOLD: A stream's steps that keep its demand never derive again an answer 
   store.close();
   registry.dispose();
 });
+
+// witness: packages/client-runtime/src/data/store.ts | (inner, innerKey) => get(project(inner, innerKey)), → undefined,
+it("ST-ITEM: A change of one item re-derives that item's answer, never the answers of the items beside it", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const scopes = [routingsScope(ORG), projectRoutingsScope(ORG, "p1")] as const;
+  const derivedFor = new Map<string, number>();
+  const item: Projection<string, string> = {
+    name: "item",
+    derive: (read, key) => {
+      derivedFor.set(key, (derivedFor.get(key) ?? 0) + 1);
+      return read.phase(key as (typeof scopes)[number]);
+    },
+    equals: Object.is,
+    keyOf: (key) => key,
+  };
+  const list: Projection<string, ReadonlyArray<string>> = {
+    name: "list",
+    derive: (read) => scopes.map((scope) => read.derived(item, scope)),
+    equals: (left, right) => left.join() === right.join(),
+    keyOf: (key) => key,
+  };
+  const atom = store.data.project(list, ORG);
+  const stop = registry.mount(atom);
+  expect(registry.get(atom)).toEqual(["idle", "idle"]);
+  const [first, second] = scopes;
+  const beside = derivedFor.get(second);
+  store.dispatch({ kind: "stream", key: first, now: 0, event: { kind: "demand", demanded: true } });
+  expect(registry.get(atom)[0]).not.toBe("idle");
+  expect(derivedFor.get(second)).toBe(beside);
+  stop();
+  store.close();
+  registry.dispose();
+});

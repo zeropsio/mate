@@ -11,7 +11,7 @@ import { sameValue } from "../equal.ts";
 
 /** An application's HQ environments that are Zerops projects, in HQ's order. */
 export function zeropsEnvironments(read: ProjectionReads, orgId: string, appId: string) {
-  return (appEnvironments.derive(read, { orgId, appId }).environments ?? []).filter(
+  return (read.derived(appEnvironments, { orgId, appId }).environments ?? []).filter(
     (environment): environment is CanonicalHqEnvironment => environment.target.kind === "zerops",
   );
 }

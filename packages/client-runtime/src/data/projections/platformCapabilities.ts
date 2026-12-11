@@ -96,7 +96,7 @@ function organizationProjectReach(
       ? base
       : "none";
   for (const projectId of roster.ids) {
-    const access = platformAccess.derive(read, { orgId, projectId, viewer });
+    const access = read.derived(platformAccess, { orgId, projectId, viewer });
     const project =
       access.kind === "allowed"
         ? projectReach(access.role)
@@ -116,7 +116,7 @@ export const platformCapabilities: Projection<PlatformCapabilitiesKey, PlatformC
     const access =
       projectId === undefined
         ? undefined
-        : platformAccess.derive(read, { orgId, projectId, viewer });
+        : read.derived(platformAccess, { orgId, projectId, viewer });
     const reach = projectReach(access?.kind === "allowed" ? access.role : undefined);
     const member = viewer !== undefined && viewer.id === orgId ? viewer : undefined;
     const baseReach = projectReach(member?.roleCode);

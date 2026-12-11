@@ -50,7 +50,7 @@ function spendOf(read: ProjectionReads, key: ProjectKey): PlaceSpendRead {
   }
   const spend = fact.value;
   if (!spend.complete) return { kind: "unknown" };
-  const { services } = projectServices.derive(read, key);
+  const { services } = read.derived(projectServices, key);
   const listed = new Set(services?.map((service) => service.id));
   // What the owner does not list (a service gone since, a row with no service) is one part.
   const otherUsd = Object.entries(spend.byService).reduce(

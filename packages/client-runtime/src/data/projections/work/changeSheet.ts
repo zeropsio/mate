@@ -296,17 +296,17 @@ export function changeSheetSourcesOf(
   read: ProjectionReads,
   { orgId, appId, mateProjectId, number, viewer }: ChangeSheetKey,
 ): Omit<ChangeSheetSources, "nextRelease"> {
-  const row = mateRow.derive(read, { orgId, projectId: mateProjectId });
+  const row = read.derived(mateRow, { orgId, projectId: mateProjectId });
   const people: Record<string, string> = {};
   const pictures: Record<string, string> = {};
   for (const [id, { called, avatarUrl }] of zeropsPeople(read, orgId)) {
     people[id] = called;
     if (avatarUrl !== null) pictures[id] = avatarUrl;
   }
-  const detail = hqAppDetail.derive(read, { orgId, appId });
+  const detail = read.derived(hqAppDetail, { orgId, appId });
   // The Stages a merge feeds are the project's answer (`projectPlaces` view `delivered`).
   const { delivered } = projectPlacesOf(read, { orgId, appId });
-  const environments = appEnvironments.derive(read, { orgId, appId }).environments;
+  const environments = read.derived(appEnvironments, { orgId, appId }).environments;
   const app = read.members(hqAppsScope(orgId)).ids.includes(appId)
     ? read.fact("hqApp", appId)
     : undefined;
@@ -330,9 +330,9 @@ export function changeSheetSourcesOf(
       },
       environments: environments?.filter((environment) => environment.target.kind === "zerops"),
     },
-    releasesEnded: releasesEnded.derive(read, { orgId, appId, viewer }),
+    releasesEnded: read.derived(releasesEnded, { orgId, appId, viewer }),
     atWork: draftAtWork({ number }, mateTurnsAtWork(read, { orgId, appId, mateProjectId })),
-    mainFailed: mainPreviewFailed.derive(read, mateProjectId),
+    mainFailed: read.derived(mainPreviewFailed, mateProjectId),
     ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
     pausedRepos: (detail.repos ?? []).flatMap((repo) =>
       mirrorDivergedSince(repo) === undefined ? [] : [repo.name],

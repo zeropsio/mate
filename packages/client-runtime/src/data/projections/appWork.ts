@@ -191,7 +191,7 @@ export const namedWork: Projection<
   name: "namedWork",
   keyOf: ({ orgId, appId, keys }) => JSON.stringify([orgId, appId, keys]),
   derive: (read, { orgId, appId, keys }) => {
-    const detail = hqAppDetail.derive(read, { orgId, appId });
+    const detail = read.derived(hqAppDetail, { orgId, appId });
     const listed = new Map(
       (detail.changes ?? []).map((change) => [changeWorkKey(change.number), change]),
     );
@@ -208,7 +208,7 @@ export const namedWork: Projection<
       const link: ChangeLink = { appId, number: change };
       const owner = changeReadOwner({ link });
       unlisted.push(owner);
-      const metadata = hqChangeMetadata.derive(read, { orgId, owner });
+      const metadata = read.derived(hqChangeMetadata, { orgId, owner });
       if (metadata.kind === "read" && metadata.detail.change.work !== undefined)
         works.set(key, metadata.detail.change.work);
     }
@@ -272,14 +272,14 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
         const conversationEnvironmentId =
           row.mate == null || conversationId === undefined
             ? undefined
-            : hqMateOverview.derive(read, { orgId, projectId: row.mate })?.identity?.environmentId;
+            : read.derived(hqMateOverview, { orgId, projectId: row.mate })?.identity?.environmentId;
         const mateHolderId = row.holder?.kind === "mate" ? row.holder.id : undefined;
         const mate = mateHolderId === undefined ? undefined : read.fact("placement", mateHolderId);
         const holderName =
           row.holder?.kind === "person"
             ? people.get(row.holder.id)?.called
             : mateHolderId !== undefined && mate?.kind === "known"
-              ? mateRow.derive(read, { orgId, projectId: mateHolderId }).name
+              ? read.derived(mateRow, { orgId, projectId: mateHolderId }).name
               : undefined;
         const holderPerson = mate?.kind === "known" ? mate.value.person : undefined;
         const holderOwner =

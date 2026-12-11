@@ -91,7 +91,7 @@ export const boardOffers: Projection<
         const placement = read.fact("placement", projectId);
         return placement.kind === "known" && placement.value.appId === appId;
       });
-    const mates = mateTakers.derive(read, { orgId, appId });
+    const mates = read.derived(mateTakers, { orgId, appId });
     const tasks = read.fact("hqAppTasks", settingId({ orgId, appId }));
     const known = tasks.kind === "known";
     return decided(livePermissionFacts(read, orgId), projectIds, (facts) => ({

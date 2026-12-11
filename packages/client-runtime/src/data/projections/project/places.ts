@@ -14,7 +14,7 @@ export function projectPlacesOf(
   read: ProjectionReads,
   key: { readonly orgId: string; readonly appId: string },
 ): ProjectPlacesRead {
-  const { environments, outside } = appEnvironments.derive(read, key);
+  const { environments, outside } = read.derived(appEnvironments, key);
   if (environments === undefined) return UNREAD;
   const delivered = [...environments].sort((left, right) => left.order - right.order);
   const place = (

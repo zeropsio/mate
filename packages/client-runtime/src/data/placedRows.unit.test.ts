@@ -70,7 +70,7 @@ const listed = (store: AccountStore) =>
     .derive(readsOfState(store.state()), { orgId: ORG, viewer: GUEST })
     .projects.map(({ id }) => id);
 
-// witness: packages/client-runtime/src/data/placedRows.ts | if (organizationProjects.derive(read, orgId).read !== "read") return []; → if (organizationProjects.derive(read, orgId).read !== "read" || read.members(projectsScope(orgId)).ids.length > 0) return [];
+// witness: packages/client-runtime/src/data/placedRows.ts | if (read.derived(organizationProjects, orgId).read !== "read") return []; → if (read.derived(organizationProjects, orgId).read !== "read" || read.members(projectsScope(orgId)).ids.length > 0) return [];
 it("ST37: A Mate HQ places that Zerops' search has not listed is read by its own id: a Guest given Read sees it at once, and one Zerops refuses stays unlisted", () => {
   for (const { answer, expected } of [
     { answer: "read", expected: ["nova", "wren"] },

@@ -309,10 +309,10 @@ export const vault: Projection<VaultKey, VaultView> = {
       })),
     });
 
-    const canOperate = platformCapabilities.derive(read, {
+    const canOperate = read.derived(platformCapabilities, {
       orgId,
       projectId,
-      viewer: platformMembership.derive(read, orgId).viewer,
+      viewer: read.derived(platformMembership, orgId).viewer,
     }).operate;
     const shared: VaultScope = {
       ref: { kind: "shared" },

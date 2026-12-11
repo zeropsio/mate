@@ -441,19 +441,19 @@ export function placeRowsOfApplication(
   const { appId, hqAddress, viewer } = key;
   const app = { orgId, appId };
   const { flow, projectOf, line } = applicationPlaceRead(read, key);
-  const releases = projectFlow.derive(read, { orgId, appId, hqAddress, viewer });
-  const work = appWork.derive(read, app);
+  const releases = read.derived(projectFlow, { orgId, appId, hqAddress, viewer });
+  const work = read.derived(appWork, app);
   const answers = placeAnswersOf(read, app);
-  const offers = offersOfProject.derive(read, app);
-  const requests = orgReadAccessRequests.derive(read, { orgId });
+  const offers = read.derived(offersOfProject, app);
+  const requests = read.derived(orgReadAccessRequests, { orgId });
   const hidden =
-    hqNavigation.derive(read, orgId).structure?.apps.find(({ id }) => id === appId)
+    read.derived(hqNavigation, orgId).structure?.apps.find(({ id }) => id === appId)
       ?.hiddenEnvironments ?? [];
   const pageOf = (stop: GroupFlowStop) => {
     const projectId = projectOf(stop.id);
     return projectId === undefined
       ? undefined
-      : addressesOfPlace.derive(read, { orgId, projectId });
+      : read.derived(addressesOfPlace, { orgId, projectId });
   };
   const openOf = (stop: GroupFlowStop): ReadonlyArray<PlaceRowAddress> | undefined => {
     const page = pageOf(stop);

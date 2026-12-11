@@ -24,7 +24,7 @@ export function livePermissionFacts(
   read: ProjectionReads,
   orgId: string,
 ): LivePermissionFacts | undefined {
-  const viewer = platformMembership.derive(read, orgId).viewer;
+  const viewer = read.derived(platformMembership, orgId).viewer;
   // Who they are in Zerops, from the same read their membership comes from (`organizationUser`).
   const user = read.fact("organizationUser", orgId);
   const roster = read.members(projectsScope(orgId));

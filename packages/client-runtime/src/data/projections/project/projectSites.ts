@@ -384,8 +384,8 @@ export function sitesOfApplication(
   const { appId, hqAddress, viewer } = key;
   const { flow, projectOf, itemOf, line } = applicationPlaceRead(read, key);
   const environments =
-    projectFlow.derive(read, { orgId, appId, hqAddress, viewer })?.stageEnvironments ?? [];
-  const app = hqNavigation.derive(read, orgId).structure?.apps.find(({ id }) => id === appId);
+    read.derived(projectFlow, { orgId, appId, hqAddress, viewer })?.stageEnvironments ?? [];
+  const app = read.derived(hqNavigation, orgId).structure?.apps.find(({ id }) => id === appId);
   return applicationSites({
     flow,
     lines: line,
@@ -393,11 +393,12 @@ export function sitesOfApplication(
     buildingOf: (stopId) => {
       const projectId = projectOf(stopId);
       return (
-        projectId !== undefined && runningWork.derive(read, { orgId, projectId }).kind === "running"
+        projectId !== undefined &&
+        read.derived(runningWork, { orgId, projectId }).kind === "running"
       );
     },
     jobsOf: (stopId) => environments.find(({ id }) => id === stopId)?.jobs,
-    setup: setupOfProject.derive(read, { orgId, appId }),
+    setup: read.derived(setupOfProject, { orgId, appId }),
     releasing: hqOperationOf(app?.operation, "put_live").kind === "going",
   });
 }

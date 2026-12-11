@@ -123,7 +123,7 @@ export const projectsProcesses: Projection<
     Object.fromEntries(
       projectIds.map((projectId) => [
         projectId,
-        projectProcesses.derive(read, { orgId, projectId }),
+        read.derived(projectProcesses, { orgId, projectId }),
       ]),
     ),
   equals: sameValue,

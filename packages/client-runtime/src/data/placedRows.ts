@@ -54,11 +54,11 @@ function namedProjects(read: ProjectionReads, orgId: string): ReadonlyArray<stri
  * a re-read may be the one that drops the Mate, and Zerops verifying it gone is then its read.
  */
 function placedRowsWanted(read: ProjectionReads, orgId: string): ReadonlyArray<string> {
-  if (organizationProjects.derive(read, orgId).read !== "read") return [];
+  if (read.derived(organizationProjects, orgId).read !== "read") return [];
   const { ids, unverified, excluded, reading } = read.members(projectsScope(orgId));
   const listed = new Set(ids);
   const named = new Set([...ids, ...unverified, ...excluded]);
-  const viewerRole = platformMembership.derive(read, orgId).viewer?.roleCode;
+  const viewerRole = read.derived(platformMembership, orgId).viewer?.roleCode;
   return namedProjects(read, orgId).filter((id) => {
     if (!named.has(id)) return true;
     if (!listed.has(id) || reading) return false;

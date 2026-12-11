@@ -21,7 +21,7 @@ export const setupOfProject = {
   name: "projectSetup",
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
   derive: (read, { orgId, appId }) => {
-    const app = hqNavigation.derive(read, orgId).structure?.apps.find(({ id }) => id === appId);
+    const app = read.derived(hqNavigation, orgId).structure?.apps.find(({ id }) => id === appId);
     return app?.operation !== undefined && SETUP_KINDS.has(app.operation.kind)
       ? app.operation
       : null;

@@ -31,7 +31,7 @@ export const operationWait: Projection<
   equals: sameValue,
   derive: (read, key) => {
     const record = read.operation(key.requestId);
-    if (record === undefined || operationEnd.derive(read, key) !== null) return { kind: "ended" };
+    if (record === undefined || read.derived(operationEnd, key) !== null) return { kind: "ended" };
     // The owner that took it answers over its own link; before its answer, none is waited on.
     const link =
       record.receipt === null ? null : organizationLink(record.receipt.executor, key.orgId);

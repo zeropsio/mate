@@ -53,7 +53,7 @@ export const mateSignIn: Projection<
     const record = read.fact("placement", key.projectId);
     if (record.kind !== "known") return UNKNOWN_MATE_SIGN_IN;
     const { person, mate, everSignedIn, signedInNow } = record.value;
-    const overview = hqMateOverview.derive(read, key);
+    const overview = read.derived(hqMateOverview, key);
     const environmentId = linkedEnvironment(read, key) ?? overview?.identity?.environmentId;
     const auth =
       environmentId === undefined

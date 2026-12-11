@@ -64,7 +64,7 @@ export const mateBrowserFrames: Projection<
     callIds.map((callId) =>
       callId === null
         ? UNKNOWN_BROWSER_FRAME
-        : mateBrowserFrame.derive(read, { environmentId, threadId, callId }),
+        : read.derived(mateBrowserFrame, { environmentId, threadId, callId }),
     ),
   equals: sameValue,
 };

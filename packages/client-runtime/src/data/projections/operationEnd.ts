@@ -65,7 +65,7 @@ export const operationEnd: Projection<
   keyOf: ({ requestId, orgId }) => `${orgId}:${requestId}`,
   equals: sameValue,
   derive: (read, { requestId, orgId }) => {
-    const progress = operationProgress.derive(read, requestId);
+    const progress = read.derived(operationProgress, requestId);
     switch (progress.stage) {
       case "unknown":
       case "submitting":

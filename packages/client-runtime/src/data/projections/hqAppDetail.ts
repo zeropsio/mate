@@ -186,6 +186,6 @@ export const hqAppDetails: Projection<
   name: "hqAppDetails",
   keyOf: ({ orgId, appIds }) => `${orgId}/${appIds.join(",")}`,
   derive: (read, { orgId, appIds }) =>
-    Object.fromEntries(appIds.map((appId) => [appId, hqAppDetail.derive(read, { orgId, appId })])),
+    Object.fromEntries(appIds.map((appId) => [appId, read.derived(hqAppDetail, { orgId, appId })])),
   equals: sameValue,
 };

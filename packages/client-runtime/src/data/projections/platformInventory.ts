@@ -51,16 +51,16 @@ export const platformInventory: Projection<
   name: "platformInventory",
   keyOf: (key) => JSON.stringify(key),
   derive: (read, { orgId, viewer }) => {
-    const roster = organizationProjects.derive(read, orgId);
+    const roster = read.derived(organizationProjects, orgId);
     const denied = new Set<string>();
     const deleted = new Set<string>();
     for (const projectId of read.members(projectsScope(orgId)).excluded) {
-      const access = platformAccess.derive(read, { orgId, viewer, projectId });
+      const access = read.derived(platformAccess, { orgId, viewer, projectId });
       if (access.kind === "denied" || access.kind === "deleted") denied.add(projectId);
       if (access.kind === "deleted") deleted.add(projectId);
     }
     const projects = roster.projects.filter((project) => {
-      const access = platformAccess.derive(read, { orgId, viewer, projectId: project.id });
+      const access = read.derived(platformAccess, { orgId, viewer, projectId: project.id });
       if (access.kind === "denied" || access.kind === "deleted") {
         denied.add(project.id);
         if (access.kind === "deleted") deleted.add(project.id);

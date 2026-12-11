@@ -181,7 +181,7 @@ export const mateContainers: Projection<MateProjectKey, ProjectServices> = proje
 export const mateServicesRead: Projection<MateProjectKey, boolean> = {
   name: "mateServicesRead",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
-  derive: (read, key) => projectServices.derive(read, key).services !== undefined,
+  derive: (read, key) => read.derived(projectServices, key).services !== undefined,
   equals: Object.is,
   demand: (_read, { projectId }) => [
     { family: "service", listing: PROJECT_SERVICES, ownerId: projectId },
@@ -210,8 +210,8 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
     return {
       mate: placement.value.mate != null,
       name: named?.name || MATE_WORD,
-      up: mateAwake(container, hqMatePresence.derive(read, key)?.online === true),
-      version: hqMateOverview.derive(read, key)?.identity?.serverVersion,
+      up: mateAwake(container, read.derived(hqMatePresence, key)?.online === true),
+      version: read.derived(hqMateOverview, key)?.identity?.serverVersion,
       updateFailed: placement.value.mate?.state === "update_failed",
       automated: placement.value.mate?.automated === true,
       moment:
@@ -241,7 +241,7 @@ export const orgMateRows: Projection<string, Readonly<Record<string, MateRowFact
       ...read.members(projectsScope(orgId)).ids,
     ]);
     return Object.fromEntries(
-      [...ids].map((projectId) => [projectId, mateRow.derive(read, { orgId, projectId })]),
+      [...ids].map((projectId) => [projectId, read.derived(mateRow, { orgId, projectId })]),
     );
   },
   equals: sameValue,
@@ -266,13 +266,13 @@ export const matePage: Projection<MateProjectKey, MatePageFacts> = {
   derive: (read, key) => {
     let own: string | undefined;
     for (const target of [...read.index(MATE_PROJECT_LINKS, key.projectId)].sort()) {
-      const link = mateLink.derive(read, target);
+      const link = read.derived(mateLink, target);
       const reading = link?.container.reading?.reading;
       if (reading?.kind !== "ready") continue;
       if (link?.watched === true) return { version: reading.descriptor.serverVersion };
       own ??= reading.descriptor.serverVersion;
     }
-    return { version: mateRow.derive(read, key).version ?? own };
+    return { version: read.derived(mateRow, key).version ?? own };
   },
   equals: sameValue,
 };
@@ -294,7 +294,7 @@ export interface ProjectMatesKey {
 export const projectMates: Projection<ProjectMatesKey, ReadonlyArray<ProjectMate> | undefined> = {
   name: "projectMates",
   keyOf: ({ orgId, groupId }) => `${orgId}/${groupId}`,
-  derive: (read, { orgId, groupId }) => projectMatesOf(menuTree.derive(read, orgId), groupId),
+  derive: (read, { orgId, groupId }) => projectMatesOf(read.derived(menuTree, orgId), groupId),
   equals: sameValue,
 };
 
@@ -312,12 +312,12 @@ export const projectMatesInOrder: Projection<
   name: "projectMatesInOrder",
   keyOf: ({ orgId, groupId }) => `${orgId}/${groupId}`,
   derive: (read, key) => {
-    const mates = projectMates.derive(read, key);
+    const mates = read.derived(projectMates, key);
     if (mates === undefined) return undefined;
     const rank = (member: ProjectMate) =>
       member.projectId === null
         ? Number.NEGATIVE_INFINITY
-        : (mateRow.derive(read, { orgId: key.orgId, projectId: member.projectId }).moment ??
+        : (read.derived(mateRow, { orgId: key.orgId, projectId: member.projectId }).moment ??
           Number.MIN_SAFE_INTEGER);
     const ranks = new Map(mates.map((member) => [member.key, rank(member)]));
     // A stable sort: equal ranks keep HQ's order.
@@ -341,7 +341,7 @@ export const orgProjectMates: Projection<
   name: "orgProjectMates",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
-    const tree = menuTree.derive(read, orgId);
+    const tree = read.derived(menuTree, orgId);
     if (tree.state !== "known") return undefined;
     return Object.fromEntries([
       ...tree.groups.map((group) => [group.id, projectMatesOf(tree, group.id) ?? []] as const),
@@ -363,12 +363,12 @@ export const orgMateOrder: Projection<
   name: "orgMateOrder",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
-    const apps = orgProjectMates.derive(read, orgId);
+    const apps = read.derived(orgProjectMates, orgId);
     if (apps === undefined) return undefined;
     return Object.fromEntries(
       Object.keys(apps).map((groupId) => [
         groupId,
-        (projectMatesInOrder.derive(read, { orgId, groupId }) ?? []).flatMap(({ projectId }) =>
+        (read.derived(projectMatesInOrder, { orgId, groupId }) ?? []).flatMap(({ projectId }) =>
           projectId === null ? [] : [projectId],
         ),
       ]),
@@ -393,10 +393,10 @@ export const accessMates: Projection<ProjectMatesKey, ReadonlyArray<AccessMate>>
   name: "accessMates",
   keyOf: ({ orgId, groupId }) => `${orgId}/${groupId}`,
   derive: (read, key) =>
-    (projectMates.derive(read, key) ?? []).flatMap(({ projectId }): ReadonlyArray<AccessMate> =>
+    (read.derived(projectMates, key) ?? []).flatMap(({ projectId }): ReadonlyArray<AccessMate> =>
       projectId === null
         ? []
-        : [{ projectId, name: mateRow.derive(read, { orgId: key.orgId, projectId }).name }],
+        : [{ projectId, name: read.derived(mateRow, { orgId: key.orgId, projectId }).name }],
     ),
   equals: sameValue,
 };
@@ -440,13 +440,13 @@ export const mentionableMates: Projection<string, ReadonlyArray<MentionableMate>
   name: "mentionableMates",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
-    const mine = mineMates.derive(read, orgId);
+    const mine = read.derived(mineMates, orgId);
     if (mine === undefined) return [];
-    const identities = hqMateIdentities.derive(read, orgId);
+    const identities = read.derived(hqMateIdentities, orgId);
     const mates = mine.flatMap((projectId): ReadonlyArray<MentionableMate> => {
       const identity = identities[projectId];
       if (identity === undefined || identity.name.trim() === "") return [];
-      if (mateRow.derive(read, { orgId, projectId }).automated) return [];
+      if (read.derived(mateRow, { orgId, projectId }).automated) return [];
       const { name, project, tint, shape } = identity;
       return [{ projectId, name, project, tint, shape }];
     });
@@ -494,7 +494,7 @@ export const mateTakers: Projection<MateTakersKey, ReadonlyArray<MateTaker>> = {
         {
           projectId,
           ownerUserId: placement.value.person?.ownerUserId ?? undefined,
-          automated: mateRow.derive(read, { orgId, projectId }).automated,
+          automated: read.derived(mateRow, { orgId, projectId }).automated,
           boardProtocol:
             mate.kind === "known" ? (mate.value.overview.identity?.board?.protocol ?? 0) : 0,
         },
@@ -537,7 +537,7 @@ export const readerReach: Projection<MateProjectKey, MateReachReading> = {
   name: "readerReach",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: (read, key) => {
-    const person = hqProjectPerson.derive(read, key);
+    const person = read.derived(hqProjectPerson, key);
     return {
       said: person?.entry !== undefined,
       doors: mateDoors(person?.entry, person?.role),
@@ -558,7 +558,7 @@ export const readerReaches: Projection<string, Readonly<Record<string, MateReach
     Object.fromEntries(
       read
         .members(placementsScope(orgId))
-        .ids.map((projectId) => [projectId, readerReach.derive(read, { orgId, projectId })]),
+        .ids.map((projectId) => [projectId, read.derived(readerReach, { orgId, projectId })]),
     ),
   equals: sameValue,
 };
@@ -589,7 +589,7 @@ export const mateSignInAsks: Projection<MateSignInAsksKey, Readonly<Record<strin
         status: project.value.status,
       });
       if (mateGoing(deletion)) continue;
-      if (mateSignIn.derive(read, { orgId, projectId, viewer }).asksViewer === true)
+      if (read.derived(mateSignIn, { orgId, projectId, viewer }).asksViewer === true)
         asks[projectId] = true;
     }
     return asks;

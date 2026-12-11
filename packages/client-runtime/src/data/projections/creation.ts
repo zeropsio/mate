@@ -17,7 +17,7 @@ export const projectCreations: Projection<
   name: "projectCreations",
   keyOf: ({ orgId, projectIds }) => `${orgId}/${projectIds.join(",")}`,
   derive: (read, { orgId, projectIds }) => {
-    const imports = creationImports.derive(read, orgId);
+    const imports = read.derived(creationImports, orgId);
     return Object.fromEntries(
       projectIds.flatMap((projectId) => {
         const id = imports[projectId];

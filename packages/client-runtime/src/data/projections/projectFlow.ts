@@ -140,7 +140,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     const fact = read.fact("hqApp", appId);
     if (fact.kind !== "known") return undefined;
     const app = fact.value;
-    const detail = hqAppDetail.derive(read, key);
+    const detail = read.derived(hqAppDetail, key);
     const { mate, stage, production } = detail.recipes;
     const recipe =
       stage === undefined || production === undefined
@@ -149,7 +149,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
             stage: stage.state === "present" ? stage.importYaml : null,
             production: production.state === "present" ? production.importYaml : null,
           });
-    const { environments, unread, rollouts, outside } = appEnvironments.derive(read, key);
+    const { environments, unread, rollouts, outside } = read.derived(appEnvironments, key);
     const projectIds = [
       ...new Set(
         (environments ?? []).flatMap((environment) =>
@@ -163,7 +163,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     const activeVersions = new Map<string, string | null>();
     const withheld = new Map<string, string>();
     for (const projectId of projectIds) {
-      const access = platformAccess.derive(read, { orgId, viewer, projectId });
+      const access = read.derived(platformAccess, { orgId, viewer, projectId });
       if (access.kind !== "allowed") {
         if (access.kind === "denied") {
           const notice = knownPresentation(
@@ -184,7 +184,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       const project = read.fact("project", projectId);
       if (project.kind !== "known") continue;
       const services = summarizeEnvironmentServices(
-        projectServices.derive(read, { orgId, projectId }).services ?? [],
+        read.derived(projectServices, { orgId, projectId }).services ?? [],
       ).deployable;
       projects.push({
         projectId,
@@ -192,7 +192,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
         services,
       });
       for (const { serviceId } of services) {
-        const runs = serviceRuns.derive(read, { orgId, serviceId });
+        const runs = read.derived(serviceRuns, { orgId, serviceId });
         if (typeof runs === "string") continue;
         activeVersions.set(serviceId, runs.activeId);
         if (runs.name !== null) versions.set(serviceId, runs.name);

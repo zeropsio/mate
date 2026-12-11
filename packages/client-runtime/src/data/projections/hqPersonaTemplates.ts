@@ -106,7 +106,7 @@ export const personaTemplateWrite: Projection<string, PersonaTemplateWrite> = {
       (intent.kind !== "save-persona-template" && intent.kind !== "delete-persona-template")
     )
       return { stage: "idle" };
-    const progress = operationProgress.derive(read, requestId);
+    const progress = read.derived(operationProgress, requestId);
     switch (progress.stage) {
       case "unknown":
         return { stage: "idle" };

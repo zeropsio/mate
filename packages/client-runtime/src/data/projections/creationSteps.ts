@@ -76,7 +76,7 @@ export const creationSteps: Projection<
       }
       const { attempt, record } = newest;
       records[step] = record;
-      const end = operationEnd.derive(read, { requestId: record.requestId, orgId });
+      const end = read.derived(operationEnd, { requestId: record.requestId, orgId });
       const stop = end === null ? undefined : operationStop(end, record);
       steps[step] =
         stop === undefined
@@ -103,5 +103,5 @@ export const creationsSteps: Projection<
   keyOf: (creations) =>
     creations.map(({ orgId, creationId }) => `${orgId}/${creationId}`).join(","),
   equals: sameValue,
-  derive: (read, creations) => creations.map((creation) => creationSteps.derive(read, creation)),
+  derive: (read, creations) => creations.map((creation) => read.derived(creationSteps, creation)),
 };

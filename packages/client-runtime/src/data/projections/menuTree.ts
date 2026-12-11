@@ -233,7 +233,7 @@ export const menuTree: Projection<string, MenuTree> = {
   name: "menuTree",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
-    const people = hqPersonFacts.derive(read, orgId);
+    const people = read.derived(hqPersonFacts, orgId);
     const visibilityOf = (projectId: string | null): MenuMate["visibility"] =>
       projectId === null ? "unknown" : mateEntryVisibility(people[projectId]?.entry);
     const projectVisibilities = Object.fromEntries(

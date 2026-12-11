@@ -58,9 +58,9 @@ export const mateUpgradeRecovery: Projection<
   keyOf: (key) => JSON.stringify(key),
   equals: sameValue,
   derive: (read, { requestId, targetKey, previousInitAt }) => {
-    const link = mateLink.derive(read, targetKey);
+    const link = read.derived(mateLink, targetKey);
     const reading = link?.container.reading?.reading;
-    const progress = operationProgress.derive(read, requestId);
+    const progress = read.derived(operationProgress, requestId);
     const returned =
       link !== null &&
       link.container.intent === null &&

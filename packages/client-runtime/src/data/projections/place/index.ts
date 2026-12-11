@@ -202,7 +202,7 @@ const usageDemand = (
 export const placeServices: Projection<PlatformAccessKey, PlaceResources | undefined> = {
   name: "placeServices",
   keyOf: (key) => JSON.stringify(key),
-  derive: (read, key) => placeResourcesOf(inventoryTopology.derive(read, key)),
+  derive: (read, key) => placeResourcesOf(read.derived(inventoryTopology, key)),
   equals: sameValue,
   demand: usageDemand,
 };
@@ -216,7 +216,7 @@ export const placeServices: Projection<PlatformAccessKey, PlaceResources | undef
 export const mateServices: Projection<PlatformAccessKey, ReadonlyArray<MateService> | undefined> = {
   name: "mateServices",
   keyOf: (key) => JSON.stringify(key),
-  derive: (read, key) => mateServicesOf(inventoryTopology.derive(read, key)),
+  derive: (read, key) => mateServicesOf(read.derived(inventoryTopology, key)),
   equals: sameValue,
   demand: usageDemand,
 };
@@ -268,7 +268,7 @@ export const placeReaders: Projection<PlaceReadersKey, PlaceReaders> = {
   name: "placeReaders",
   keyOf: ({ orgId, appId, stageIds }) => JSON.stringify([orgId, appId, stageIds]),
   derive: (read, { orgId, appId, stageIds }) =>
-    placeReadersOf(settingsAccess.derive(read, { orgId, appId, projectIds: [], stageIds }).stages),
+    placeReadersOf(read.derived(settingsAccess, { orgId, appId, projectIds: [], stageIds }).stages),
   equals: sameValue,
 };
 

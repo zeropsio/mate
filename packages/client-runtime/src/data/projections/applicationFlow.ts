@@ -85,7 +85,7 @@ function stopKeyOf(
   const orgId = organization.organizationId;
   const project = read.fact("project", projectId);
   if (project.kind !== "known" || project.value.status !== "ACTIVE") return null;
-  if (platformAccess.derive(read, { orgId, viewer, projectId }).kind !== "allowed") return null;
+  if (read.derived(platformAccess, { orgId, viewer, projectId }).kind !== "allowed") return null;
   return {
     orgId,
     project: { kind: "project", organization, projectId: ZeropsProjectId.make(projectId) },
@@ -102,10 +102,10 @@ function deploymentOf(
   const orgId = key.organization.organizationId;
   const project = read.fact("project", projectId);
   if (project.kind === "unknown" || project.kind === "deleted") return undefined;
-  if (platformAccess.derive(read, { orgId, viewer: key.viewer, projectId }).kind === "denied")
+  if (read.derived(platformAccess, { orgId, viewer: key.viewer, projectId }).kind === "denied")
     return WITHHELD;
   const stop = stopKeyOf(read, key, projectId);
-  return stop === null ? UNREAD : stopDeploymentOf(stopRuns.derive(read, stop));
+  return stop === null ? UNREAD : stopDeploymentOf(read.derived(stopRuns, stop));
 }
 
 /** The project's status and its services' standing, as the platform lists them. */
@@ -116,7 +116,7 @@ function platformOf(
 ): Pick<GroupFlowStopInput, "projectStatus" | "services"> {
   const project = read.fact("project", projectId);
   if (project.kind !== "known") return {};
-  const services = projectServices.derive(read, { orgId, projectId }).services;
+  const services = read.derived(projectServices, { orgId, projectId }).services;
   return {
     projectStatus: project.value.status,
     services: services === undefined ? undefined : summarizeEnvironmentServices(services).statuses,
@@ -205,9 +205,9 @@ export const applicationFlow: Projection<ApplicationFlowKey, ApplicationFlow> = 
     const orgId = key.organization.organizationId;
     const { appId, hqAddress, viewer } = key;
     if (!read.members(hqAppsScope(orgId)).ids.includes(appId)) return UNREAD_APPLICATION_FLOW;
-    const flow = projectFlow.derive(read, { orgId, appId, hqAddress, viewer });
+    const flow = read.derived(projectFlow, { orgId, appId, hqAddress, viewer });
     const outside = flow?.outside;
-    const { places } = applicationPlaces.derive(read, { orgId, appId });
+    const { places } = read.derived(applicationPlaces, { orgId, appId });
     // A stop's addresses are its place's doors: HQ says which places exist, the projection where each answers.
     const placeDoors = (environmentId: string | undefined) =>
       places?.find((place) => place.environmentId === environmentId)?.doors ?? [];
@@ -243,7 +243,7 @@ export const applicationFlow: Projection<ApplicationFlowKey, ApplicationFlow> = 
   equals: sameValue,
   demand: (read, key) => {
     const orgId = key.organization.organizationId;
-    const { environments } = appEnvironments.derive(read, { orgId, appId: key.appId });
+    const { environments } = read.derived(appEnvironments, { orgId, appId: key.appId });
     const targeted = new Set<string>(
       (environments ?? []).flatMap(({ target }) =>
         target.kind === "zerops" ? [target.projectId] : [],
@@ -258,7 +258,7 @@ export const applicationFlow: Projection<ApplicationFlowKey, ApplicationFlow> = 
       if (stop !== null) reads.push(...(stopRuns.demand?.(read, stop) ?? []));
     }
     // A place whose routings are refused to the viewer answers its doors from its project's listing.
-    for (const place of applicationPlaces.derive(read, { orgId, appId: key.appId }).places ?? [])
+    for (const place of read.derived(applicationPlaces, { orgId, appId: key.appId }).places ?? [])
       if (place.readsProject && place.projectId !== undefined)
         reads.push({
           family: "publicRouting",

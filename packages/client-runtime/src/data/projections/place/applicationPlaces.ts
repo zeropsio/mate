@@ -359,7 +359,7 @@ function portsOf(
 
 /** One project's addresses by the one rule, with the Addresses page's detail of them (`placePage`). */
 export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceAddresses {
-  const services = projectServices.derive(read, key);
+  const services = read.derived(projectServices, key);
   const routings = projectRoutings(read, key);
   const readsProject = routings.readsProject;
   const project = read.fact("project", key.projectId);
@@ -471,7 +471,7 @@ export const applicationPlaces: Projection<
   name: "applicationPlaces",
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
   derive: (read, key) => {
-    const { environments, outside } = appEnvironments.derive(read, key);
+    const { environments, outside } = read.derived(appEnvironments, key);
     if (environments === undefined) return { places: undefined };
     const outsidePlace: ReadonlyArray<ApplicationPlace> =
       outside === undefined

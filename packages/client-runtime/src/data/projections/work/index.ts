@@ -86,7 +86,7 @@ export const changePlacement: Projection<ChangePlacementKey, ChangePlacement> = 
   name: "changePlacement",
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, { orgId, appId }) => {
-    const environments = appEnvironments.derive(read, { orgId, appId });
+    const environments = read.derived(appEnvironments, { orgId, appId });
     return {
       ladder: applicationLadder(environments),
       environments: environments.environments,
@@ -107,13 +107,13 @@ export const nextRelease: Projection<
   name: "nextRelease",
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, key) => {
-    const release = appWork.derive(read, key).answer?.release;
+    const release = read.derived(appWork, key).answer?.release;
     const inFlight = release?.inFlight ?? null;
     // HQ's steps of the next release in production while it is on its way: a merged change's line measures it.
     const steps =
       inFlight === null
         ? undefined
-        : rolloutStepsOf(productionPlace.derive(read, key)?.release, inFlight);
+        : rolloutStepsOf(read.derived(productionPlace, key)?.release, inFlight);
     return { release, meter: releaseMeter(steps) };
   },
   equals: sameValue,
@@ -157,7 +157,7 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
     JSON.stringify([orgId, appId, mateProjectId, number, viewer]),
   derive: (read, key) => ({
     ...changeSheetSourcesOf(read, key),
-    nextRelease: nextRelease.derive(read, { orgId: key.orgId, appId: key.appId }),
+    nextRelease: read.derived(nextRelease, { orgId: key.orgId, appId: key.appId }),
   }),
   equals: sameValue,
   demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],
@@ -219,15 +219,15 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
         ? []
         : workChangesOf(key.changes, {
             rows,
-            ended: hqAppDetail.derive(read, { orgId, appId }).changes,
-            nextRelease: nextRelease.derive(read, { orgId, appId }),
-            releasesEnded: () => releasesEnded.derive(read, { orgId, appId, viewer: key.viewer }),
+            ended: read.derived(hqAppDetail, { orgId, appId }).changes,
+            nextRelease: read.derived(nextRelease, { orgId, appId }),
+            releasesEnded: () => read.derived(releasesEnded, { orgId, appId, viewer: key.viewer }),
           }).map((change) =>
             draftAtWork({ number: change.number }, turns)
               ? { ...change, atWork: true as const }
               : change,
           );
-    const row = mateRow.derive(read, { orgId, projectId: mateProjectId });
+    const row = read.derived(mateRow, { orgId, projectId: mateProjectId });
     const people: Record<string, string> = {};
     const pictures: Record<string, string> = {};
     for (const [id, { called, avatarUrl }] of zeropsPeople(read, orgId)) {
@@ -237,7 +237,7 @@ export const workReading: Projection<WorkKey, WorkReading | undefined> = {
     return {
       changes,
       setup: setupChangeOf(rows),
-      placement: changePlacement.derive(read, { orgId, appId }),
+      placement: read.derived(changePlacement, { orgId, appId }),
       mate: { id: mateProjectId, name: row.name, tint: row.face.tint, shape: row.face.shape },
       userId: key.userId,
       people,
@@ -274,15 +274,15 @@ export const openDrafts: Projection<
   name: "openDrafts",
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, key) => {
-    const open = hqAppDetail.derive(read, key).openChanges;
+    const open = read.derived(hqAppDetail, key).openChanges;
     if (open === undefined) return undefined;
-    const rows = [...appWork.derive(read, key).rows.values()];
+    const rows = [...read.derived(appWork, key).rows.values()];
     const people = zeropsPeople(read, key.orgId);
     const userId = zeropsViewerId(read, key.orgId);
     return open.map(({ number, mateProjectId }): DraftStanding => {
       const work = rows.find(({ change }) => change === number);
       const step = workStep(work ?? { change: number }, {
-        mateName: mateRow.derive(read, { orgId: key.orgId, projectId: mateProjectId }).name,
+        mateName: read.derived(mateRow, { orgId: key.orgId, projectId: mateProjectId }).name,
         userId,
         person: (id) => people.get(id)?.called,
       });
@@ -316,24 +316,24 @@ export const devWork: Projection<DevWorkKey, DevWorkFacts | undefined> = {
   name: "devWork",
   keyOf: ({ orgId, groupId }) => JSON.stringify([orgId, groupId]),
   derive: (read, { orgId, groupId }) => {
-    const members = projectMatesInOrder.derive(read, { orgId, groupId });
+    const members = read.derived(projectMatesInOrder, { orgId, groupId });
     if (members === undefined) return undefined;
     // Unread membership reads as no reach: a Mate's addresses are then never said absent.
-    const { viewer } = platformMembership.derive(read, orgId);
+    const { viewer } = read.derived(platformMembership, orgId);
     return {
       mates: members.flatMap(({ projectId }) => {
         if (projectId === null) return [];
-        const row = mateRow.derive(read, { orgId, projectId });
+        const row = read.derived(mateRow, { orgId, projectId });
         return [
           {
             projectId,
             name: row.name,
             face: row.face,
-            readable: platformCapabilities.derive(read, { orgId, projectId, viewer }).read,
+            readable: read.derived(platformCapabilities, { orgId, projectId, viewer }).read,
           },
         ];
       }),
-      drafts: openDrafts.derive(read, { orgId, appId: groupId }),
+      drafts: read.derived(openDrafts, { orgId, appId: groupId }),
     };
   },
   equals: sameValue,
@@ -360,28 +360,28 @@ export const mateCards: Projection<MateCardsKey, MateCardsRead> = {
   keyOf: ({ orgId, groupId, cost }) => JSON.stringify([orgId, groupId, cost]),
   demand: (read, { orgId, groupId, cost }) =>
     cost
-      ? (projectMatesInOrder.derive(read, { orgId, groupId }) ?? []).flatMap(({ projectId }) =>
+      ? (read.derived(projectMatesInOrder, { orgId, groupId }) ?? []).flatMap(({ projectId }) =>
           projectId === null ? [] : [{ family: "projectSpend" as const, ownerId: projectId }],
         )
       : [],
   derive: (read, { orgId, groupId, cost }) => {
-    const members = projectMatesInOrder.derive(read, { orgId, groupId });
+    const members = read.derived(projectMatesInOrder, { orgId, groupId });
     if (members === undefined) return mateCardsOf(undefined);
-    const drafts = openDrafts.derive(read, { orgId, appId: groupId });
+    const drafts = read.derived(openDrafts, { orgId, appId: groupId });
     const projectIds = members.flatMap(({ projectId }) => (projectId === null ? [] : [projectId]));
-    const totals = cost ? placeSpendTotals.derive(read, { orgId, projectIds }) : {};
+    const totals = cost ? read.derived(placeSpendTotals, { orgId, projectIds }) : {};
     return mateCardsOf(
       members.map((member): MateCardFacts => {
         const { projectId } = member;
         const key = projectId === null ? undefined : { orgId, projectId };
-        const reach = key === undefined ? undefined : readerReach.derive(read, key);
+        const reach = key === undefined ? undefined : read.derived(readerReach, key);
         return {
           key: member.key,
           projectId,
-          name: key === undefined ? member.name : mateRow.derive(read, key).name,
+          name: key === undefined ? member.name : read.derived(mateRow, key).name,
           automated: member.automated,
           listed: member.visibility === "listed",
-          person: key === undefined ? undefined : hqProjectPerson.derive(read, key),
+          person: key === undefined ? undefined : read.derived(hqProjectPerson, key),
           reach:
             reach === undefined || !reach.said
               ? undefined
@@ -437,9 +437,9 @@ export const draftMark: Projection<DraftKey, DraftMark | undefined> = {
     const same = (change: { readonly number: number }) => change.number === number;
     const listed =
       app.value.changes.find(same) ??
-      hqAppDetail.derive(read, { orgId, appId }).changes?.find(same);
+      read.derived(hqAppDetail, { orgId, appId }).changes?.find(same);
     if (listed === undefined) return undefined;
-    const reading = workReading.derive(read, {
+    const reading = read.derived(workReading, {
       orgId,
       appId,
       mateProjectId: listed.mateProjectId,
@@ -482,7 +482,7 @@ export const draftMarks: Projection<
     }
     const userId = zeropsViewerId(read, orgId);
     for (const [mateProjectId, changes] of byMate) {
-      const reading = workReading.derive(read, {
+      const reading = read.derived(workReading, {
         orgId,
         appId,
         mateProjectId,
@@ -515,7 +515,7 @@ export const unreadChanges: Projection<{ readonly orgId: string; readonly appId:
   {
     name: "unreadChanges",
     keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
-    derive: (read, key) => hqAppDetail.derive(read, key).unreadChanges,
+    derive: (read, key) => read.derived(hqAppDetail, key).unreadChanges,
     equals: (before, after) => before === after,
   };
 
@@ -534,7 +534,7 @@ export const previewCheckUsual: Projection<PreviewRepoKey, number | undefined> =
   name: "previewCheckUsual",
   keyOf: ({ orgId, appId, repo }) => JSON.stringify([orgId, appId, repo]),
   derive: (read, { orgId, appId, repo }) =>
-    previewCheckUsualMs(hqAppDetail.derive(read, { orgId, appId }).changes, repo),
+    previewCheckUsualMs(read.derived(hqAppDetail, { orgId, appId }).changes, repo),
   equals: (before, after) => before === after,
   demand: (_read, { appId }) => [{ family: "hqAppDetail", ownerId: appId }],
 };
@@ -570,7 +570,7 @@ export const mateWorkMarks: Projection<string, Readonly<Record<string, MateWorkM
       if (appId == null || work == null) continue;
       const change = workReference(work.key).change;
       const card =
-        change === null ? undefined : draftMark.derive(read, { orgId, appId, number: change });
+        change === null ? undefined : read.derived(draftMark, { orgId, appId, number: change });
       if (card !== undefined) {
         marks[projectId] = { failed: card.tone === "failed" };
         continue;
@@ -626,7 +626,7 @@ export const noticeQuote: Projection<NoticeKey, string> = {
       ? read.fact("hqApp", appId)
       : undefined;
     const row = app?.kind === "known" ? app.value.changes?.find(named) : undefined;
-    const change = row ?? hqAppDetail.derive(read, { orgId, appId }).changes?.find(named);
+    const change = row ?? read.derived(hqAppDetail, { orgId, appId }).changes?.find(named);
     return noticeQuoteOf(about, change?.previewBuild);
   },
   equals: sameValue,

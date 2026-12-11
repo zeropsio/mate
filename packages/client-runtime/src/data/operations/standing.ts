@@ -67,7 +67,7 @@ export function holdStandingDemands(options: {
             if (listing.member === true)
               options.revalidate({ family, listing: listing.suffix, ownerId: id });
       }
-      const stage = progress.derive(read, requestId).stage;
+      const stage = read.derived(progress, requestId).stage;
       if (stage === "done" || stage === "refused") continue;
       const demand = operationKind(kinds, record.intent).observedIn?.(record.intent, receipt);
       if (demand !== null && demand !== undefined) open.set(requestId, demand);

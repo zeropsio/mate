@@ -90,7 +90,7 @@ export const hqMateIdentities: Projection<string, Readonly<Record<string, HqMate
       rows.map(({ project }) => {
         const membership = readZeropsMembership(project);
         const { tint, shape } = recordedMateFace(project.hq?.mate?.face);
-        const overview = hqMateOverview.derive(read, { orgId, projectId: project.id });
+        const overview = read.derived(hqMateOverview, { orgId, projectId: project.id });
         return [
           project.id,
           {

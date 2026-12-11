@@ -25,9 +25,9 @@ export const gateOfMerged: Projection<
   name: "mergedGate",
   keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
   derive: (read, key) => {
-    const merge = offersOfProject.derive(read, key).app?.["merge_change"];
+    const merge = read.derived(offersOfProject, key).app?.["merge_change"];
     const people = zeropsPeople(read, key.orgId);
-    return mergedGateOf(releaseOfProject.derive(read, key), appWork.derive(read, key).answer, {
+    return mergedGateOf(read.derived(releaseOfProject, key), read.derived(appWork, key).answer, {
       id: zeropsViewerId(read, key.orgId),
       nameOf: (userId) => people.get(userId)?.called,
       develops: merge !== undefined && (merge.allow || merge.reason === "not_app_merger"),

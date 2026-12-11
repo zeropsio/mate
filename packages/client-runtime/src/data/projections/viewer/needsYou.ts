@@ -160,7 +160,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
   derive: (read, orgId) => {
     const items: Array<NeedsYouItem> = [];
     const viewer = zeropsViewerId(read, orgId);
-    const attention = matesAttention.derive(read, orgId);
+    const attention = read.derived(matesAttention, orgId);
     const currentWork = currentWorkOf(read, orgId);
     const answered = (scope: ScopeKey) =>
       read.coverage(scope) !== "unknown" || read.phase(scope) === "refused";
@@ -188,11 +188,11 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
             });
         }
         items.push(
-          ...crewWaits(projectId, hqMateOverview.derive(read, { orgId, projectId }), viewer),
+          ...crewWaits(projectId, read.derived(hqMateOverview, { orgId, projectId }), viewer),
         );
       }
 
-      const signIn = mateSignIn.derive(read, { orgId, projectId, viewer });
+      const signIn = read.derived(mateSignIn, { orgId, projectId, viewer });
       if (mateSignInNeeded(signIn) && signIn.waitsOnViewer)
         items.push({ kind: "sign-in", projectId, sourceKey: projectId, need: signIn.need });
     }
@@ -258,7 +258,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       for (const [sourceKey, ask] of Object.entries(app.asks ?? {})) {
         const change = workReference(sourceKey).change;
         const mark =
-          change === null ? undefined : draftMark.derive(read, { orgId, appId, number: change });
+          change === null ? undefined : read.derived(draftMark, { orgId, appId, number: change });
         // A Draft its Mate is at work on asks nobody yet: its card holds its Accept until it stops.
         if (mark?.atWork === true) continue;
         const told =

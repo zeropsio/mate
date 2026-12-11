@@ -46,20 +46,20 @@ export const inventoryPlacements: Projection<string, HqPlacements | null> = {
   name: "inventoryPlacements",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
-    const navigation = hqMenuNavigation.derive(read, orgId);
+    const navigation = read.derived(hqMenuNavigation, orgId);
     if (navigation.structure === null) return null;
     const ids = read.members(placementsScope(orgId)).ids;
     return placementsOf(
       navigation.structure,
       new Map(
         ids.flatMap((projectId) => {
-          const logins = hqMateLogins.derive(read, { orgId, projectId });
+          const logins = read.derived(hqMateLogins, { orgId, projectId });
           return logins === undefined ? [] : [[projectId, logins] as const];
         }),
       ),
       new Map(
         ids.flatMap((projectId) => {
-          const ready = hqMateReady.derive(read, { orgId, projectId });
+          const ready = read.derived(hqMateReady, { orgId, projectId });
           return ready === undefined ? [] : [[projectId, ready] as const];
         }),
       ),
@@ -73,8 +73,8 @@ export const inventoryContents: Projection<InventoryKey, InventoryContents> = {
   keyOf: (key) => JSON.stringify(key),
   derive: (read, { organization, viewer }) => {
     const orgId = organization.organizationId;
-    const platform = platformInventory.derive(read, { orgId, viewer });
-    const placements = inventoryPlacements.derive(read, orgId);
+    const platform = read.derived(platformInventory, { orgId, viewer });
+    const placements = read.derived(inventoryPlacements, orgId);
     const projects =
       placements === null ? platform.projects : placeProjects(platform.projects, placements);
     const projectRefs = new Map<string, ProjectRef>();

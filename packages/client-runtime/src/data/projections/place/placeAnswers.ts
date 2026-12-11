@@ -20,8 +20,8 @@ export function placeAnswersOf(
   read: ProjectionReads,
   key: { readonly orgId: string; readonly appId: string },
 ): PlaceAnswersRead {
-  const { environments, outside } = appEnvironments.derive(read, key);
-  const repositories = projectRepositories.derive(read, key).shown ?? [];
+  const { environments, outside } = read.derived(appEnvironments, key);
+  const repositories = read.derived(projectRepositories, key).shown ?? [];
   let production: PlaceAnswer | undefined =
     outside === undefined ? undefined : { key: outside.id, source: undefined };
   const stages: Record<string, PlaceAnswer> = {};

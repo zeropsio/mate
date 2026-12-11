@@ -217,9 +217,9 @@ export const databaseServices: Projection<
   name: "databaseServices",
   keyOf: (key) => JSON.stringify(key),
   derive: (read, key) => {
-    const panel = databasePanel.derive(read, key);
+    const panel = read.derived(databasePanel, key);
     const topology =
-      key.platform === null ? undefined : inventoryTopology.derive(read, key.platform).view;
+      key.platform === null ? undefined : read.derived(inventoryTopology, key.platform).view;
     return joinServicesWithTopology(panel.services ?? [], topology?.services);
   },
   equals: sameValue,

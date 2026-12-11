@@ -26,7 +26,7 @@ export const hqKeptGitQuestions: Projection<string, ReadonlyArray<KeptGitQuestio
       let attempt = 1;
       while (read.operation(keptGitRequestId(orgId, question, attempt)) !== undefined) attempt++;
       const previousId = keptGitRequestId(orgId, question, attempt - 1);
-      const progress = attempt === 1 ? null : operationProgress.derive(read, previousId);
+      const progress = attempt === 1 ? null : read.derived(operationProgress, previousId);
       const retryable = progress?.stage === "refused" || progress?.stage === "unsent";
       const pending = progress !== null && !retryable;
       return [

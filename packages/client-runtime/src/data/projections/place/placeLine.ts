@@ -593,7 +593,7 @@ function platformItemOf(
   if (project.kind !== "known") return undefined;
   const { status } = project.value;
   if (status !== "ACTIVE") return { status, services: STOPPED_ITEM_SERVICES, addresses: [] };
-  const services = projectServices.derive(read, { orgId, projectId }).services;
+  const services = read.derived(projectServices, { orgId, projectId }).services;
   if (services === undefined) return { status };
   const place = placeAddressesOf(read, { orgId, projectId });
   return {
@@ -771,7 +771,7 @@ function placedProjects(read: ProjectionReads, orgId: string, appId: string) {
 export function applicationPlaceRead(read: ProjectionReads, key: ApplicationFlowKey) {
   const orgId = key.organization.organizationId;
   const { appId, hqAddress, viewer } = key;
-  const { mateTier: _mateTier, ...input } = applicationFlow.derive(read, key);
+  const { mateTier: _mateTier, ...input } = read.derived(applicationFlow, key);
   const placed = placedProjects(read, orgId, appId);
   const stops = new Map(input.stops.map((stop) => [stop.id, stop]));
   const projectOf = (stopId: string) => {
@@ -796,8 +796,8 @@ export function applicationPlaceRead(read: ProjectionReads, key: ApplicationFlow
       return nameUnderApp(own, placement === undefined ? undefined : placed?.appName) || stop.name;
     },
     deploymentOf: (stopId) => stops.get(stopId)?.deployment,
-    releases: projectFlow.derive(read, { orgId, appId, hqAddress, viewer }),
-    releaseFailed: releaseOfProject.derive(read, { orgId, appId }).failed !== null,
+    releases: read.derived(projectFlow, { orgId, appId, hqAddress, viewer }),
+    releaseFailed: read.derived(releaseOfProject, { orgId, appId }).failed !== null,
     untold: input.release.untold,
   });
   return { flow, projectOf, itemOf, line };

@@ -158,7 +158,7 @@ export const sharedBirths: Projection<
   name: "sharedBirths",
   keyOf: ({ orgId, personId }) => `${orgId}/${personId}`,
   derive: (read, { orgId, personId }) => {
-    const navigation = hqNavigation.derive(read, orgId);
+    const navigation = read.derived(hqNavigation, orgId);
     const structure = navigation.structure;
     const birthRead =
       navigation.unavailableReason !== undefined || navigation.updateRequired
@@ -170,8 +170,8 @@ export const sharedBirths: Projection<
             : "pending";
     if (structure === null || birthRead !== "answered")
       return { ...UNREAD_BIRTHS, read: birthRead };
-    const roster = organizationProjects.derive(read, orgId);
-    const current = roster.complete && rosterAnswered.derive(read, orgId);
+    const roster = read.derived(organizationProjects, orgId);
+    const current = roster.complete && read.derived(rosterAnswered, orgId);
     const membership = read.fact("organizationUser", orgId);
     const roleLive = membership.kind === "known" && read.phase(membership.scope) === "live";
     const roleCurrent = personId !== "" && current && roleLive;
@@ -191,11 +191,11 @@ export const sharedBirths: Projection<
             ? undefined
             : read.fact("process", birth.importProcessId);
         const services =
-          projectId === null ? undefined : projectServices.derive(read, { orgId, projectId });
+          projectId === null ? undefined : read.derived(projectServices, { orgId, projectId });
         const processes =
           projectId === null
             ? undefined
-            : projectProcesses.derive(read, { orgId, projectId }).retained;
+            : read.derived(projectProcesses, { orgId, projectId }).retained;
         const container =
           services?.services === undefined ||
           !services.live ||

@@ -30,7 +30,7 @@ export const mateRecovery: Projection<
   name: "mateRecovery",
   keyOf: ({ orgId, projectId, serviceId }) => `${orgId}/${projectId}/${serviceId ?? ""}`,
   derive: (read, key) => {
-    const standing = projectStanding.derive(read, key);
+    const standing = read.derived(projectStanding, key);
     if (standing.kind === "denied" || standing.kind === "deleted")
       return { standing, status: undefined, process: undefined };
     const service = key.serviceId === undefined ? undefined : read.fact("service", key.serviceId);
@@ -46,7 +46,7 @@ export const mateRecovery: Projection<
       );
     // The Mate's own last word on its disk, as HQ relays it on navigation (`mateHealth`): said here
     // while HQ no longer hears the Mate; one it hears says it in its own health banner.
-    const { health, live } = mateHealth.derive(read, key);
+    const { health, live } = read.derived(mateHealth, key);
     const diskFull =
       !live && health?.evidence.status === "strained" && health.evidence.resources.includes("disk");
     const status =
@@ -55,7 +55,7 @@ export const mateRecovery: Projection<
         : service?.kind === "known"
           ? service.value.status
           : undefined;
-    const linked = hqMatePresence.derive(read, key)?.online === true;
+    const linked = read.derived(hqMatePresence, key)?.online === true;
     const stop = mateStopStanding({
       project: standing.kind === "listed" ? standing.project : undefined,
       service: service?.kind === "known" ? service.value : undefined,
@@ -64,7 +64,7 @@ export const mateRecovery: Projection<
       standing,
       status,
       ...(stop === undefined ? {} : { stop }),
-      lifecycle: readRestartRecovery(projectRestarts.derive(read, key), process, status, linked),
+      lifecycle: readRestartRecovery(read.derived(projectRestarts, key), process, status, linked),
       process,
       diskFull,
     };

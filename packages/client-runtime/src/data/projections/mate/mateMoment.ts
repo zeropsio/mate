@@ -25,8 +25,8 @@ export function mateMomentOf(
     if (mate.task.endedAt !== undefined) return Date.parse(mate.task.endedAt);
   }
   const activity = projectMateActivity({
-    attention: mateAttention.derive(read, key),
-    overview: hqMateOverview.derive(read, key),
+    attention: read.derived(mateAttention, key),
+    overview: read.derived(hqMateOverview, key),
     shell: null,
     followed: false,
     visitedAt: undefined,

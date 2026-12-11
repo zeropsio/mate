@@ -87,7 +87,7 @@ export const offersOfProject = {
       const projects = applicationPlacements(appId, app.value, placements);
       can = applicationCan(facts, applicationFacts(app.value, projects));
     }
-    const release = releaseOfProject.derive(read, { orgId, appId });
+    const release = read.derived(releaseOfProject, { orgId, appId });
     return {
       ...projectAccess(can, org, release.known && !release.refused),
       app: can,

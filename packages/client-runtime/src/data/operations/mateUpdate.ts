@@ -140,7 +140,7 @@ export function updateOutcome(
   return verdict === "unconfirmed" ? null : verdict;
 }
 export function updateServer(read: ProjectionReads, environmentId: string): UpdateServer | null {
-  const link = mateOfEnvironment.derive(read, environmentId);
+  const link = read.derived(mateOfEnvironment, environmentId);
   const reading = link?.container.reading?.reading;
   if (link?.watched !== true || reading?.kind !== "ready") return null;
   return { ...reading.descriptor, update: descriptorUpdateValueOf(reading.descriptor.update) };

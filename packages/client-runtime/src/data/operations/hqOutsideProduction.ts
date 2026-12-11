@@ -42,7 +42,7 @@ function navigationOutsideProduction(
   key: { readonly orgId: string; readonly appId: string },
 ): OutsideProduction | null | undefined {
   if (!read.members(hqAppsScope(key.orgId)).ids.includes(key.appId)) return undefined;
-  const { environments, outside } = appEnvironments.derive(read, key);
+  const { environments, outside } = read.derived(appEnvironments, key);
   if (environments === undefined) return undefined;
   return outside === undefined ? null : { address: outside.target.address };
 }

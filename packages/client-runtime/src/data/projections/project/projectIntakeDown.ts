@@ -20,7 +20,7 @@ export const intakeDownOfProject = {
   name: "projectIntakeDown",
   keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
   derive: (read, { orgId, appId }) => {
-    const app = hqNavigation.derive(read, orgId).structure?.apps.find(({ id }) => id === appId);
+    const app = read.derived(hqNavigation, orgId).structure?.apps.find(({ id }) => id === appId);
     return sourceDownOf(app?.intake?.health);
   },
   equals: sameValue,

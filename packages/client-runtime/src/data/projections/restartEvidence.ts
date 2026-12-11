@@ -40,7 +40,7 @@ export const projectRestarts: Projection<ProjectKey, RestartEvidence> = {
       }
       attempts[sourceProcessId] = {
         requestId,
-        progress: operationProgress.derive(read, requestId),
+        progress: read.derived(operationProgress, requestId),
         ...(processId === undefined ? {} : { processId }),
       };
     }
@@ -68,7 +68,7 @@ export const recoveryOutcome: Projection<
     return readRecoveryOutcome(
       requestId,
       action,
-      operationProgress.derive(read, requestId),
+      read.derived(operationProgress, requestId),
       receipt?.outcome.kind === "pending" ? undefined : receipt?.outcome.evidence,
     );
   },

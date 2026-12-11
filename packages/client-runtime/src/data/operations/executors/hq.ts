@@ -516,13 +516,13 @@ export function makeHqExecutor(ports: {
       )
         return yield* Effect.fail(gitFault("Enter the candidate token again."));
       const read = readsOfState(ports.gitStore!.state());
-      const nav = hqNavigation.derive(read, intent.orgId);
+      const nav = read.derived(hqNavigation, intent.orgId);
       const app = read.fact("hqApp", intent.appId);
       if (app.kind !== "known")
         return yield* Effect.fail(gitFault("HQ has not offered this Git operation."));
       const can =
         "environmentId" in intent
-          ? hqEnvironmentOffers.derive(read, intent)
+          ? read.derived(hqEnvironmentOffers, intent)
           : nav.structure?.apps.find((candidate) => candidate.id === intent.appId)?.can;
       const offer = hqOffer(can, HQ_GIT_OPERATION_VERBS[intent.kind]);
       if (offer.kind !== "allowed")

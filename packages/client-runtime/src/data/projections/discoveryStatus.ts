@@ -11,10 +11,10 @@ export const discoveryStatus: Projection<string, DiscoveryStatus> = {
   keyOf: (orgId) => orgId,
   equals: sameValue,
   derive: (read, orgId) => {
-    const projects = organizationProjects.derive(read, orgId);
+    const projects = read.derived(organizationProjects, orgId);
     const services = servicesScope(orgId);
     const serviceMembers = read.members(services);
-    const hq = hqNavigation.derive(read, orgId);
+    const hq = read.derived(hqNavigation, orgId);
     if (
       projects.unavailableReason !== undefined ||
       read.phase(services) === "refused" ||
@@ -31,7 +31,7 @@ export const discoveryStatus: Projection<string, DiscoveryStatus> = {
       hq.structure === null
     )
       return "incomplete";
-    for (const target of mateLinks.derive(read, null).targets.values()) {
+    for (const target of read.derived(mateLinks, null).targets.values()) {
       if (target.orgId !== orgId || !target.environment.guards.want) continue;
       const credential = target.environment.credential;
       if (credential.kind === "held" && credential.installed) continue;

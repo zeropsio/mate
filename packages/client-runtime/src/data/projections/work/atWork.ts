@@ -20,10 +20,10 @@ export function mateTurnsAtWork(
   read: ProjectionReads,
   { orgId, appId, mateProjectId }: { orgId: string; appId: string; mateProjectId: string },
 ): ReadonlyArray<TurnAtWork> {
-  const environmentId = hqMateOverview.derive(read, { orgId, projectId: mateProjectId })?.identity
+  const environmentId = read.derived(hqMateOverview, { orgId, projectId: mateProjectId })?.identity
     ?.environmentId;
   if (environmentId === undefined) return [];
-  const lines = hqAppMateWork.derive(read, { orgId, appId })[mateProjectId]?.work.lines ?? [];
+  const lines = read.derived(hqAppMateWork, { orgId, appId })[mateProjectId]?.work.lines ?? [];
   return engineTurnsAtWork
     .derive(read, environmentId)
     .map(({ conversationId, subject, named }) => ({

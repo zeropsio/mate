@@ -69,7 +69,8 @@ export const hqMateDirectory: Projection<string, HqMateDirectory> = {
     const chiefProjectIds = [...chiefs];
     const chiefEnvironmentIds = new Set<EnvironmentId>();
     for (const projectId of chiefProjectIds) {
-      const overviewId = hqMateOverview.derive(read, { orgId, projectId })?.identity?.environmentId;
+      const overviewId = read.derived(hqMateOverview, { orgId, projectId })?.identity
+        ?.environmentId;
       if (overviewId !== undefined) chiefEnvironmentIds.add(overviewId);
       for (const key of read.index(SHOWN_MATES.name, SHOWN_MATES.key)) {
         const link = read.fact("mateLink", key);
@@ -96,8 +97,8 @@ export const organizationMateListProjects = {
   name: "organizationMateListProjects",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
-    const projects = organizationProjects.derive(read, orgId);
-    const directory = hqMateDirectory.derive(read, orgId);
+    const projects = read.derived(organizationProjects, orgId);
+    const directory = read.derived(hqMateDirectory, orgId);
     return {
       ...projects,
       projects: projects.projects.filter((project) => isListedMateProject(directory, project)),
@@ -110,8 +111,8 @@ export const hqListNavigation = {
   name: "hqListNavigation",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
-    const navigation = hqMenuNavigation.derive(read, orgId);
-    const directory = hqMateDirectory.derive(read, orgId);
+    const navigation = read.derived(hqMenuNavigation, orgId);
+    const directory = read.derived(hqMateDirectory, orgId);
     const chiefIds = new Set(directory.chiefProjectIds);
     const structure = navigation.structure;
     if (structure === null) return navigation;
@@ -141,8 +142,8 @@ export const hqListedMates: typeof hqMates = {
   name: "hqListedMates",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) => {
-    const directory = hqMateDirectory.derive(read, orgId);
-    const mates = hqMates.derive(read, orgId);
+    const directory = read.derived(hqMateDirectory, orgId);
+    const mates = read.derived(hqMates, orgId);
     return {
       ...mates,
       mates: Object.fromEntries(

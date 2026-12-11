@@ -71,6 +71,13 @@ export interface ProjectionReads {
   readonly operation: (requestId: string) => OperationRecord | undefined;
   /** The commit cursor of HQ's last delivery of one scope (`hqDeliveryKey`), while one is held. */
   readonly delivery: (key: string) => string | undefined;
+  /**
+   * Another projection's answer for a key, as the account holds it: derived once for every reader
+   * of that key, and again only when what it reads changes. A projection built from others reads
+   * them here, never through their `derive`, so that a change of one item re-derives that item's
+   * answer and what reads it, not every item beside it.
+   */
+  readonly derived: <Key, Value>(projection: Projection<Key, Value>, key: Key) => Value;
 }
 
 export interface Projection<Key, Value> {
@@ -239,8 +246,9 @@ function readsOf(
   read: <T>(key: ReadKey) => T,
   field: <F extends StreamField>(key: StreamKey, name: F) => StreamState[F] = (key, name) =>
     read<StreamState>(`stream:${key}`)[name],
+  derived?: <Key, Value>(projection: Projection<Key, Value>, key: Key) => Value,
 ): ProjectionReads {
-  return {
+  const reads: ProjectionReads = {
     fact: (family, id) => read(`${family}:${id}`),
     members: (scope) => read(`members:${scope}`),
     coverage: (scope) => read(`coverage:${scope}`),
@@ -251,7 +259,9 @@ function readsOf(
     fault: (key) => field(key, "fault"),
     operation: (requestId) => read(`operation:${requestId}`),
     delivery: (key) => read(`hq-delivery:${key}`),
+    derived: derived ?? ((projection, key) => projection.derive(reads, key)),
   };
+  return reads;
 }
 
 export const readsOfState = (state: AccountState): ProjectionReads =>
@@ -366,6 +376,7 @@ export function makeAccountStore(registry: AtomRegistry.AtomRegistry): AccountSt
           readsOf(
             <T>(readKey: ReadKey) => get(cell<T>(readKey)),
             (stream, name) => get(fieldOf(stream, name)),
+            (inner, innerKey) => get(project(inner, innerKey)),
           ),
           key,
         ),
