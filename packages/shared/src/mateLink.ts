@@ -712,11 +712,10 @@ const ProviderKeysDown = Schema.Struct({
 /*
  * The keys model's link (mate-hq `spec/protocol.md`, "Mate link"): the Mate dials
  * HQ with nothing in the URL and proves itself with its project key in the first frame; HQ sends
- * its state. HQ's ticket names the person's role on the Mate's project as HQ read it at Zerops
- * (`role`), and the Mate admits on that role; it keeps every ticket heard under a live admission
- * and answers it `ticket-ack`. It tells HQ nothing of the organisation's members, and an older
- * HQ's `access` frame is no frame of this union. The frames of tasks, usage and the update policy
- * ride on it.
+ * its state. No ticket rides on it: the Mate's `hello` says it redeems each ticket a browser
+ * presents at HQ's Mate door ({@link TicketRedeemed}). It tells HQ nothing of the organisation's
+ * members, and an older HQ's `access` frame is no frame of this union. The frames of tasks, usage
+ * and the update policy ride on it.
  */
 
 /**
@@ -762,7 +761,8 @@ export const MateStateAnswer = Schema.Struct({
 });
 export type HqMateState = typeof MateStateAnswer.Type.mate;
 
-const Ticket = Schema.String.check(Schema.isMinLength(1));
+/** The form of a ticket a browser presents: the Mate asks HQ about nothing else. */
+export const PresentedTicket = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128));
 /**
  * A person's effective role on the Mate's project as HQ read it at Zerops when it issued their
  * ticket: the project's override, else the organisation role. HQ issues no ticket below Read only.
@@ -834,9 +834,10 @@ export const KeyLinkUp = Schema.Union([
     acked: LinkVersions,
     /** What the Observe credential the Mate holds is, never its secret: HQ mints none while it names a live one. */
     observeFingerprint: Schema.optionalKey(CredentialFingerprint),
+    /** The Mate redeems each presented ticket at HQ ({@link TicketRedeemed}): HQ sends it none. */
+    redeems: Schema.Literal(true),
   }),
   ...MateLinkUp.members,
-  Schema.Struct({ type: Schema.Literal("ticket-ack"), ticket: Ticket }),
   Schema.Struct({
     type: Schema.Literal("observe-credential-ack"),
     id: Schema.String,
@@ -873,35 +874,39 @@ export const KeyLinkUp = Schema.Union([
 ]);
 export type KeyLinkUp = typeof KeyLinkUp.Type;
 
-const TicketClaims = {
-  ticket: Ticket,
+const RedeemedClaims = {
   userId: ZeropsUserId,
   sessionId: Schema.String,
-  expiresIn: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
   // How long a connection opened or extended with this ticket may stay open.
   grantSeconds: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
 };
 
-/** HQ's one-use ticket to operate the Mate, or to extend the current admission. */
-const OperatingTicketDown = Schema.Struct({
-  type: Schema.Literal("ticket"),
-  ...TicketClaims,
-  entry: Schema.optionalKey(Schema.Literal("operates")),
-  // The role the person enters at; absent only where Zerops did not answer HQ, and then the
-  // ticket only extends a connection already open.
-  role: Schema.optionalKey(MateTicketRole),
-});
-
-export const TicketDown = Schema.Union([
-  OperatingTicketDown,
+/**
+ * HQ's `200` to the Mate's redeem of a presented ticket (mate-hq `spec/protocol.md`, "Mate link",
+ * Ticket redeem): whose ticket it was, the admission HQ read for them at Zerops and the grant. An
+ * answer with neither `entry` nor `role` is one Zerops left unanswered: it only extends a
+ * connection already open.
+ */
+export const TicketRedeemed = Schema.Union([
   Schema.Struct({
-    type: Schema.Literal("watch-ticket"),
-    ...TicketClaims,
+    ...RedeemedClaims,
+    entry: Schema.Literal("operates"),
+    // The role the person enters at.
+    role: MateTicketRole,
+  }),
+  Schema.Struct({
+    ...RedeemedClaims,
     entry: Schema.Literal("watches"),
     // The role the person reads the Mate at: what of its project and container they reach.
     role: MateProjectRole,
   }),
+  Schema.Struct({
+    ...RedeemedClaims,
+    entry: Schema.optionalKey(Schema.Never),
+    role: Schema.optionalKey(Schema.Never),
+  }),
 ]);
+export type TicketRedeemed = typeof TicketRedeemed.Type;
 
 export const KeyLinkDown = Schema.Union([
   AutoUpdatePolicyDown,
@@ -913,7 +918,6 @@ export const KeyLinkDown = Schema.Union([
     admission: Admission,
     ...OpeningFields,
   }),
-  ...TicketDown.members,
   /**
    * A session HQ ended: a delivery, kept for the Mate's later links until it answers `delivery-ack`;
    * one without `delivery` closes it on this link alone.

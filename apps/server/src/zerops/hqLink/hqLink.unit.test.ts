@@ -194,6 +194,7 @@ const hello = (key: string, acked: Readonly<Record<string, number>> = {}) => ({
   origin: "https://mate-1234.prg1.zerops.app",
   run: RUN,
   acked,
+  redeems: true,
 });
 
 /** HQ's `acked` on a link: what it holds of the run `run`'s up values. */
@@ -238,7 +239,6 @@ const rig = (
     readonly mateRecord?: Parameters<typeof makeZeropsHqLink>[0]["mateRecord"];
     readonly usage?: UsageLink;
     readonly end?: Parameters<typeof makeZeropsHqLink>[0]["end"];
-    readonly ticket?: Parameters<typeof makeZeropsHqLink>[0]["ticket"];
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -319,7 +319,6 @@ const rig = (
       ...(options.mateRecord === undefined ? {} : { mateRecord: options.mateRecord }),
       ...(options.usage === undefined ? {} : { usage: options.usage }),
       ...(options.end === undefined ? {} : { end: options.end }),
-      ...(options.ticket === undefined ? {} : { ticket: options.ticket }),
       reconnectDelaysMs: options.reconnectDelaysMs ?? [20],
       ...(options.everyMs === undefined ? {} : { overviewEveryMs: options.everyMs }),
     });
@@ -591,6 +590,7 @@ const storeHello = (key: string) => ({
   origin: "https://mate.test",
   run: RUN,
   acked: {},
+  redeems: true,
 });
 
 /** A link whose key and its refusals come from the env store's reader, its first socket open. */
@@ -1203,14 +1203,16 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts |               Effect.forkChild({ startImmediately: true }), →               Effect.tap(() => Effect.void),
 it.effect(
-  "HL46: A ticket HQ sends after an Observe credential is acknowledged while that credential is still being written, and the credential's own acknowledgement still waits for its write; breaks: a new Mate's first ticket waits on the credential's file write while its owner watches it come up",
+  "HL46: A session's close HQ sends after an Observe credential ends that session's connections and is acknowledged while that credential is still being written, and the credential's own acknowledgement still waits for its write; breaks: a person HQ signed out stays in a new Mate until its credential's file is written",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
         const written = yield* Deferred.make<void>();
+        const ended: Array<string> = [];
         const { sockets } = yield* rig({
           observeCredential: () => Deferred.await(written).pipe(Effect.as(true)),
-          ticket: () => Effect.succeed(Effect.succeed("open" as const)),
+          end: (subject) =>
+            Effect.sync(() => void ended.push("session" in subject ? subject.session : "all")),
         });
         const socket = yield* linked(sockets, 0);
         socket.hear({
@@ -1219,32 +1221,23 @@ it.effect(
           credential: "zobs.value",
           version: 1,
         });
-        socket.hear({
-          type: "ticket",
-          ticket: "t-1",
-          userId: "jan",
-          sessionId: "s-1",
-          expiresIn: 60,
-          grantSeconds: 900,
-        });
+        socket.hear({ type: "close-session", sessionId: "s-1", delivery: deliveryIdOf(7) });
         yield* TestClock.adjust(Duration.zero);
-        assert.deepStrictEqual(
+        const acks = () =>
           socket.sent.filter(
-            (message) => message.type === "ticket-ack" || message.type === "observe-credential-ack",
-          ),
-          [{ type: "ticket-ack", ticket: "t-1" }],
+            (message) =>
+              message.type === "delivery-ack" || message.type === "observe-credential-ack",
+          );
+        assert.deepStrictEqual(
+          { ended, acks: acks() },
+          { ended: ["s-1"], acks: [{ type: "delivery-ack", id: deliveryIdOf(7) }] },
         );
         yield* Deferred.succeed(written, undefined);
         yield* TestClock.adjust(Duration.zero);
-        assert.deepStrictEqual(
-          socket.sent.filter(
-            (message) => message.type === "ticket-ack" || message.type === "observe-credential-ack",
-          ),
-          [
-            { type: "ticket-ack", ticket: "t-1" },
-            { type: "observe-credential-ack", id: "o-1", ok: true },
-          ],
-        );
+        assert.deepStrictEqual(acks(), [
+          { type: "delivery-ack", id: deliveryIdOf(7) },
+          { type: "observe-credential-ack", id: "o-1", ok: true },
+        ]);
       }),
     ),
 );

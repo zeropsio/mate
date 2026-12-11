@@ -1,9 +1,4 @@
-import {
-  type ConnectionSubject,
-  type TicketAnswer,
-  ZeropsConnections,
-} from "./ZeropsConnections.ts";
-import type { AdmissionLive, TicketFrame } from "./ZeropsTicketDoor.ts";
+import { type ConnectionSubject, ZeropsConnections } from "./ZeropsConnections.ts";
 import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
 // @effect-diagnostics nodeBuiltinImport:off -- the link's socket resolves HQ through `node:dns`.
 /**
@@ -44,11 +39,8 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   that left `open` (`change-ended`), a change's previews stopping (`preview-closed`) and a
  *   person opening a change's asleep previews or its Draft's asleep dev copies (`wake`), named
  *   there by their deliveries, which wake zcp's preview pass; a session HQ ended
- *   (`close-session`), whose connections and tickets end.
- * - **Down:** tickets (`ticket`), each with the role HQ read for
- *   its person at Zerops, kept and answered `ticket-ack`, or not at all when the key it came
- *   under was refused, which closes the link and leaves HQ to answer it; the
- *   Mate's Git credential (`git-credential`), handed on to
+ *   (`close-session`), whose connections end.
+ * - **Down:** the Mate's Git credential (`git-credential`), handed on to
  *   `ZeropsGitCredential`, never logged; an automated Mate's keys (`provider-keys`), handed on
  *   to `ZeropsAutomation`, never logged; and the tasks HQ hands an automated Mate (`task`), the
  *   follow-ups people say on them (`task-message`) and their stops (`task-stop`), worked by
@@ -66,8 +58,7 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   link from its welcome. The
  *   operator's command (`command`) is run aside (`zeropsLinkCommand.ts`) and its `command-result`
  *   goes up the link stated when it ends, or nowhere. An older
- *   HQ's `access` frame is read past like any frame this build cannot decode, and a ticket that
- *   does not decode is logged by the path that failed, never by a value.
+ *   HQ's `access` frame is read past like any frame this build cannot decode.
  * - **Closed:** the Mate is not linked until HQ's welcome on the next link. HQ names why
  *   (`MateLinkClosed`). A refused key (`4401`) or one HQ does not admit
  *   (`4403`, its code the reason) is the Mate's standing until HQ next welcomes a link, and so is
@@ -76,7 +67,7 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  * - **A dead key:** each welcome names the admission of the key its link presented. Zerops refusing
  *   that key outright (`401`) to a request started under the admission HQ last named, while the
  *   env still holds it, or HQ closing `4401 key_refused`, marks that admission dead first; then
- *   everyone's connections and tickets end (`ZeropsConnections`), and the Mate tells HQ
+ *   everyone's connections end (`ZeropsConnections`), and the Mate tells HQ
  *   `key-refused` on the link that named it and again on each welcome naming it, until one names
  *   another admission. A refusal from before HQ's first welcome names no admission and is dropped.
  *
@@ -113,7 +104,6 @@ import {
   MateLinkClosed,
   MateOperator,
   RunsUp,
-  TicketDown,
   type ValuesUp,
 } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
@@ -131,7 +121,6 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import * as SchemaIssue from "effect/SchemaIssue";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -364,14 +353,6 @@ interface ZeropsHqLinkOptions {
   readonly crewsLetGo?: (taskId: string) => Effect.Effect<boolean>;
   /** The Mate's attention now, then each new revision (`ZeropsMateAttention.changes`). */
   readonly attention: Stream.Stream<MateAttention>;
-  /**
-   * Takes HQ's ticket, with whether the admission it came under is still live, and gives what
-   * answers it: `ticket-ack`, or not at all (`ZeropsConnections.ticket`).
-   */
-  readonly ticket?: (
-    frame: TicketFrame,
-    live: AdmissionLive,
-  ) => Effect.Effect<Effect.Effect<TicketAnswer>>;
   /** Ends a session HQ closed, or everyone's once the key is dead (`ZeropsConnections.end`). */
   readonly end?: (subject: ConnectionSubject) => Effect.Effect<void>;
   /**
@@ -629,28 +610,10 @@ const decodeNamedTask = Schema.decodeUnknownOption(
     }),
   ),
 );
-/** A frame that names itself a ticket, read past whatever else of it fails. */
-const decodeTicketType = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ type: Schema.Literals(["ticket", "watch-ticket"]) })),
-);
-const decodeTicket = Schema.decodeUnknownResult(Schema.fromJsonString(TicketDown));
-const formatIssue = SchemaIssue.makeFormatterStandardSchemaV1();
-/**
- * Where a ticket that does not decode fails, by schema path alone: a ticket's members are HQ's
- * secret and its person, so neither the frame nor any value of it is logged.
- */
-const ticketFailurePaths = (raw: string): ReadonlyArray<string> => {
-  const decoded = decodeTicket(raw);
-  return Result.isFailure(decoded)
-    ? formatIssue(decoded.failure.issue).issues.map((issue) =>
-        (issue.path ?? []).map((key) => String(typeof key === "object" ? key.key : key)).join("."),
-      )
-    : [];
-};
 /** What HQ hears of a task the Mate could not read, and passes on to where it came from. */
 const UNREAD_TASK = "This Mate could not read the task as HQ sent it.";
 
-/** A frame answered this long after it was heard, or a ticket acknowledged this long after it was taken, is logged. */
+/** A frame answered this long after it was heard is logged. */
 const SLOW_FRAME_MS = 150;
 
 type SocketEvent =
@@ -684,12 +647,7 @@ export const makeZeropsHqLink = (
     let fenced: string | undefined;
     // The link that heard the latest welcome, until it ends: where `key-refused` goes.
     let reportTo: ((message: KeyLinkUp) => Effect.Effect<void>) | undefined;
-    /** A ticket's admission is live unless it is the fenced one; asked where it is used. */
-    const liveness = (): AdmissionLive => {
-      const admission = admitted?.admission;
-      return () => fenced === undefined || fenced !== admission;
-    };
-    /** The admission's key is dead: marked first, then everyone's connections and tickets end. */
+    /** The admission's key is dead: marked first, then everyone's connections end. */
     const fenceAdmission = (admission: string | undefined) =>
       Effect.suspend(() => {
         if (admission !== undefined) fenced = admission;
@@ -849,8 +807,9 @@ export const makeZeropsHqLink = (
         ...(Option.isSome(observeFingerprint)
           ? { observeFingerprint: observeFingerprint.value }
           : {}),
+        redeems: true,
       });
-      // The Mate ends this link itself: its key changed, or HQ sent a ticket under a dead key.
+      // The Mate ends this link itself: its key changed.
       const ending = yield* Deferred.make<LinkClose>();
       // GAP-RIGHTS-7: nothing pushes a key's deletion or edit; the Mate learns of it at its next own
       // call; see docs/architecture/identity-and-access.md#gap-rights (mate-hq).
@@ -1065,7 +1024,7 @@ export const makeZeropsHqLink = (
         Effect.asVoid(Effect.forkChild(afterState(heard)));
       const taskFrames = yield* Semaphore.make(1);
       // Observe credentials are written in their own lane, in socket order: each one's
-      // acknowledgement waits on its own file, while a ticket and the frames after it do not.
+      // acknowledgement waits on its own file, while the frames after it do not.
       const observeFrames = yield* Semaphore.make(1);
       // Join this lane in socket order, even while waiting for HQ's welcome. Pictures or
       // receipts can wait here while the link keeps handling its welcome, pings and other frames.
@@ -1240,41 +1199,6 @@ export const makeZeropsHqLink = (
               : onceStated(messages.receive(frame.message));
           case "message-ack":
             return messages?.ack(frame.id) ?? Effect.void;
-          case "ticket":
-          case "watch-ticket":
-            // Taken here, in the order heard; answered aside, since the answer waits on the
-            // registry's lock, which must not hold back pings, close-session or the frames after
-            // it. One under a dead key is not answered: the link ends, and HQ answers it
-            // not-connected.
-            return options.ticket === undefined
-              ? Effect.void
-              : Effect.gen(function* () {
-                  const heardAt = yield* Clock.currentTimeMillis;
-                  return yield* options.ticket!(frame, liveness()).pipe(
-                    Effect.flatMap((answer) =>
-                      answer.pipe(
-                        Effect.tap(() =>
-                          Clock.currentTimeMillis.pipe(
-                            Effect.flatMap((at) =>
-                              at - heardAt >= SLOW_FRAME_MS
-                                ? Effect.logInfo("zerops hq link: a ticket's answer was slow", {
-                                    ms: at - heardAt,
-                                  })
-                                : Effect.void,
-                            ),
-                          ),
-                        ),
-                        Effect.flatMap((verdict) =>
-                          verdict === "fenced"
-                            ? Deferred.succeed(ending, {})
-                            : send({ type: "ticket-ack", ticket: frame.ticket }),
-                        ),
-                        Effect.forkChild,
-                      ),
-                    ),
-                    Effect.asVoid,
-                  );
-                });
           case "close-session": {
             // Acknowledged once the session's connections closed; an older HQ's names no delivery.
             const ended = options.end?.({ session: frame.sessionId }) ?? Effect.void;
@@ -1295,16 +1219,9 @@ export const makeZeropsHqLink = (
       };
       /**
        * A frame the Mate cannot decode: one of a newer HQ's it reads past, but a task's is logged
-       * with why and answered `failed`, so HQ and the task's source hear it was not worked, and a
-       * ticket's is logged by the schema paths that failed.
+       * with why and answered `failed`, so HQ and the task's source hear it was not worked.
        */
       const undecoded = (raw: string, error: Schema.SchemaError): Effect.Effect<void> => {
-        const ticketType = Option.getOrUndefined(decodeTicketType(raw));
-        if (ticketType !== undefined)
-          return Effect.logWarning("zerops hq link: could not read a ticket HQ sent", {
-            type: ticketType.type,
-            paths: ticketFailurePaths(raw),
-          });
         const named = decodeNamedTask(raw);
         if (Option.isNone(named)) return Effect.void;
         const taskId = named.value.task.id;
@@ -1687,7 +1604,6 @@ export const layer = (
         keyStore: key,
         connect: connectLinkSocket,
         toldToStop: (yield* ZeropsToldToStop).told,
-        ticket: connections.ticket,
         end: connections.end,
         linked: connections.linked,
         // HQ's `owner` value is where the Mate learns whose it is: the one source behind `ZeropsMateOwner`.

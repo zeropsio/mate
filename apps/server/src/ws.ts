@@ -380,35 +380,34 @@ export const websocketRpcRouteLayer = HttpRouter.add(
         : undefined;
       const registry = connections.value;
       const terminals = yield* TerminalManager.TerminalManager;
-      const admitted = yield* Effect.acquireRelease(
-        registry.admit(
-          frame,
-          writer
-            .write(new Socket.CloseEvent(4401, "Access ended"))
-            .pipe(Effect.ignore, Effect.ensuring(Deferred.succeed(connectionEnded, undefined))),
-        ),
-        (identity) =>
-          Option.isNone(identity)
-            ? Effect.void
-            : registry
-                .close(identity.value.ticket)
-                .pipe(
-                  Effect.andThen(
-                    terminals.closeOpenedBy(AuthSessionId.make(identity.value.connectionId)),
-                  ),
-                  Effect.asVoid,
-                ),
+      const admitted = yield* registry.admit(
+        frame,
+        writer
+          .write(new Socket.CloseEvent(4401, "Access ended"))
+          .pipe(Effect.ignore, Effect.ensuring(Deferred.succeed(connectionEnded, undefined))),
       );
-      if (Option.isNone(admitted)) {
-        yield* writer.write(new Socket.CloseEvent(4401, "Ticket refused")).pipe(Effect.ignore);
+      if (admitted.kind !== "admitted") {
+        // HQ's refusal ends the person's access here; no answer from HQ decides nothing, so the
+        // socket closes as unavailable and the browser comes again with a new ticket.
+        yield* writer
+          .write(
+            admitted.kind === "refused"
+              ? new Socket.CloseEvent(4401, "Ticket refused")
+              : new Socket.CloseEvent(1013, "Try again later"),
+          )
+          .pipe(Effect.ignore);
         return HttpServerResponse.empty();
       }
-      handle = admitted.value.ticket;
+      const { connection } = admitted;
+      yield* Effect.addFinalizer(() =>
+        terminals.closeOpenedBy(AuthSessionId.make(connection.connectionId)).pipe(Effect.asVoid),
+      );
+      handle = connection.ticket;
       session = {
-        sessionId: AuthSessionId.make(admitted.value.connectionId),
-        subject: zeropsSubjectOf(admitted.value.userId),
+        sessionId: AuthSessionId.make(connection.connectionId),
+        subject: zeropsSubjectOf(connection.userId),
         method: "bearer-access-token",
-        scopes: zeropsSessionScopes(admitted.value.admission),
+        scopes: zeropsSessionScopes(connection.admission),
       };
       let buffered = Option.isSome(first) ? first.value.slice(1) : [];
       const restReader: Socket.Reader = {

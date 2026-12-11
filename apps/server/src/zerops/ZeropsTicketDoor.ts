@@ -1,117 +1,180 @@
 /**
- * One-use HQ tickets give a connection its admission, or extend one already
- * open; a ticket never becomes a session.
+ * ZeropsTicketDoor — what HQ says of a ticket a browser presents. The Mate holds no ticket and no
+ * list of people: it redeems each presented ticket at HQ's Mate door under its own project key
+ * (mate-hq `spec/protocol.md`, "Mate link", Ticket redeem) and admits on that answer alone. A
+ * ticket never becomes a session.
+ *
+ * HQ takes a ticket once, so the Mate asks once per presented ticket and never again. HQ's `200`
+ * admits and its `409 conflict/ticket_refused` refuses; anything else (no key, no answer within
+ * the wait, another status, a body this build cannot read) decides nothing, so nobody is admitted
+ * on that ticket and the browser asks a new one. Only a ticket's form is asked about, and only so
+ * many asks wait on HQ at once: one beyond them is left unanswered without asking.
+ *
+ * @module ZeropsTicketDoor
  */
 import type { ZeropsUserId } from "@t3tools/contracts";
-import type { MateProjectRole, MateTicketRole, TicketDown } from "@t3tools/shared/mateLink";
+import {
+  type MateProjectRole,
+  type MateTicketRole,
+  PresentedTicket,
+  TicketRedeemed,
+} from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
-export type TicketFrame = typeof TicketDown.Type;
+import * as ServerConfig from "../config.ts";
+import { ZeropsMateKey } from "./ZeropsMateKey.ts";
+
 /** Who HQ lets into the conversation, and the role on the Mate's project HQ read for them. */
 export type TicketAdmission =
   | { readonly entry: "operates"; readonly role: MateTicketRole }
   | { readonly entry: "watches"; readonly role: MateProjectRole };
 
-function ticketAdmission(frame: TicketFrame): TicketAdmission | undefined {
-  if (frame.type === "watch-ticket") return { entry: frame.entry, role: frame.role };
-  return frame.role === undefined ? undefined : { entry: "operates", role: frame.role };
-}
-export interface TicketIdentity {
-  readonly ticket: string;
-  readonly userId: ZeropsUserId;
-  readonly sessionId: string;
-}
-/**
- * Whether the admission of the key a ticket came under is still live: the link's own verdict
- * (`ZeropsHqLink`), read where it is asked, never kept.
- */
-export type AdmissionLive = () => boolean;
-/** A ticket taken to open a connection, and the admission it came under. */
-export interface ConsumedTicket {
-  readonly identity: TicketIdentity;
-  readonly live: AdmissionLive;
-  /** When the Mate heard it from HQ: the moment its grant counts from. */
-  readonly heardAtMs: number;
-  /** How long a connection opened or extended with it may stay open. */
-  readonly grantSeconds: number;
-  /** Admission HQ proved at issue; absent for an extension without fresh standing. */
-  readonly admission: TicketAdmission | undefined;
-}
+/** What HQ answered the redeem of one presented ticket. */
+export type RedeemedTicket =
+  | {
+      readonly kind: "admitted";
+      readonly userId: ZeropsUserId;
+      readonly sessionId: string;
+      /** The admission HQ read for the person; absent where Zerops left HQ unanswered: it only extends. */
+      readonly admission: TicketAdmission | undefined;
+      /** How long a connection opened or extended with the ticket may stay open, from `askedAtMs`. */
+      readonly grantSeconds: number;
+      /** When the Mate asked HQ, before HQ counted the grant: a grant never outlasts HQ's own. */
+      readonly askedAtMs: number;
+    }
+  | { readonly kind: "refused" }
+  | { readonly kind: "unanswered" };
 
 export class ZeropsTicketDoor extends Context.Service<
   ZeropsTicketDoor,
   {
-    readonly heard: (frame: TicketFrame, live: AdmissionLive) => Effect.Effect<void>;
-    readonly consume: (firstFrame: unknown) => Effect.Effect<Option.Option<ConsumedTicket>>;
-    /** Ends one session's tickets, or every ticket where the key was refused. */
-    readonly end: (
-      subject: { readonly session: string } | { readonly everyone: true },
-    ) => Effect.Effect<void>;
+    /** Asks HQ once for the admission of `ticket`; one that has not a ticket's form is refused unasked. */
+    readonly redeem: (ticket: string) => Effect.Effect<RedeemedTicket>;
   }
 >()("t3/zerops/ZeropsTicketDoor") {}
 
-interface HeldTicket {
-  readonly identity: TicketIdentity;
-  readonly expiresAtMs: number;
-  readonly heardAtMs: number;
-  readonly live: AdmissionLive;
-  readonly grantSeconds: number;
-  readonly admission: TicketAdmission | undefined;
-  used: boolean;
-}
+/** How long one redeem waits on HQ. */
+const REDEEM_WAIT = Duration.seconds(10);
+/** How many redeems wait on HQ at once: a Mate's people reconnecting together, never a stranger's flood. */
+const REDEEMS_UNANSWERED_MAX = 64;
 
-const decodeFirstFrame = Schema.decodeUnknownOption(Schema.Struct({ ticket: Schema.String }), {
+const hasTicketForm = Schema.is(PresentedTicket);
+const decodeFirstFrame = Schema.decodeUnknownOption(Schema.Struct({ ticket: PresentedTicket }), {
   onExcessProperty: "error",
 });
+/** The ticket a socket's first frame presents; none where the frame is anything but a ticket. */
+export const presentedTicket = (firstFrame: unknown): Option.Option<string> =>
+  Option.map(decodeFirstFrame(firstFrame), ({ ticket }) => ticket);
 
-export const make = Effect.sync(() => {
-  const tickets = new Map<string, HeldTicket>();
-  const prune = (now: number) => {
-    for (const [key, held] of tickets) if (held.expiresAtMs <= now) tickets.delete(key);
-  };
-  return ZeropsTicketDoor.of({
-    heard: Effect.fn("ZeropsTicketDoor.heard")(function* (frame, live) {
-      const now = yield* Clock.currentTimeMillis;
-      prune(now);
-      // Retransmission cannot extend a ticket or resurrect one already consumed.
-      if (!tickets.has(frame.ticket))
-        tickets.set(frame.ticket, {
-          identity: { ticket: frame.ticket, userId: frame.userId, sessionId: frame.sessionId },
-          expiresAtMs: now + Math.min(frame.expiresIn, 60) * 1000,
-          heardAtMs: now,
-          live,
-          grantSeconds: frame.grantSeconds,
-          admission: ticketAdmission(frame),
-          used: false,
+const decodeRedeemed = Schema.decodeUnknownOption(TicketRedeemed);
+const decodeRefusal = Schema.decodeUnknownOption(
+  Schema.Struct({ code: Schema.Literal("conflict"), reason: Schema.Literal("ticket_refused") }),
+);
+
+type Asked =
+  | { readonly kind: "admitted"; readonly answer: TicketRedeemed }
+  | { readonly kind: "refused" }
+  | { readonly kind: "unanswered"; readonly why: string };
+
+const admissionOf = (answer: TicketRedeemed): TicketAdmission | undefined =>
+  answer.entry === undefined
+    ? undefined
+    : answer.entry === "operates"
+      ? { entry: "operates", role: answer.role }
+      : { entry: "watches", role: answer.role };
+
+export const make = Effect.gen(function* () {
+  const config = yield* ServerConfig.ServerConfig;
+  const mateKey = yield* ZeropsMateKey;
+  const httpClient = yield* HttpClient.HttpClient;
+  /** The redeems HQ has not answered yet. */
+  let unanswered = 0;
+
+  const askHq = (ticket: string): Effect.Effect<Asked> =>
+    Effect.gen(function* () {
+      const environment = config.zerops;
+      if (environment === undefined)
+        return { kind: "unanswered", why: "not a Zerops project" } as const;
+      const key = yield* mateKey.read;
+      if (key === undefined) return { kind: "unanswered", why: "no Mate key" } as const;
+      const request = HttpClientRequest.post(`${environment.hqOrigin}/api/mate/ticket/redeem`).pipe(
+        HttpClientRequest.setHeaders({
+          authorization: `Project ${key}`,
+          accept: "application/json",
+        }),
+        HttpClientRequest.bodyJsonUnsafe({ ticket }),
+      );
+      return yield* httpClient.execute(request).pipe(
+        Effect.flatMap((response): Effect.Effect<Asked, unknown> =>
+          response.status !== 200 && response.status !== 409
+            ? Effect.succeed({ kind: "unanswered", why: `status ${response.status}` })
+            : response.json.pipe(
+                Effect.map((body): Asked => {
+                  if (response.status === 409)
+                    return Option.isSome(decodeRefusal(body))
+                      ? { kind: "refused" }
+                      : { kind: "unanswered", why: "another conflict" };
+                  return Option.match(decodeRedeemed(body), {
+                    onNone: (): Asked => ({ kind: "unanswered", why: "unreadable answer" }),
+                    onSome: (answer): Asked => ({ kind: "admitted", answer }),
+                  });
+                }),
+              ),
+        ),
+        Effect.match({
+          onFailure: (): Asked => ({ kind: "unanswered", why: "unreachable" }),
+          onSuccess: (asked) => asked,
+        }),
+        Effect.timeoutOrElse({
+          duration: REDEEM_WAIT,
+          orElse: () => Effect.succeed<Asked>({ kind: "unanswered", why: "timed out" }),
+        }),
+      );
+    });
+
+  const redeem: ZeropsTicketDoor["Service"]["redeem"] = (ticket) =>
+    Effect.gen(function* () {
+      if (!hasTicketForm(ticket)) return { kind: "refused" } as const;
+      if (unanswered >= REDEEMS_UNANSWERED_MAX) {
+        yield* Effect.logWarning("zerops ticket door: too many redeems wait on HQ", { unanswered });
+        return { kind: "unanswered" } as const;
+      }
+      unanswered += 1;
+      const askedAtMs = yield* Clock.currentTimeMillis;
+      const asked = yield* askHq(ticket).pipe(
+        Effect.ensuring(Effect.sync(() => (unanswered -= 1))),
+      );
+      const durationMs = (yield* Clock.currentTimeMillis) - askedAtMs;
+      if (asked.kind === "unanswered") {
+        yield* Effect.logWarning("zerops ticket door: HQ did not answer a redeem", {
+          why: asked.why,
+          durationMs,
         });
-    }),
-    consume: Effect.fn("ZeropsTicketDoor.consume")(function* (firstFrame) {
-      const now = yield* Clock.currentTimeMillis;
-      prune(now);
-      const decoded = decodeFirstFrame(firstFrame);
-      if (Option.isNone(decoded)) return Option.none();
-      const held = tickets.get(decoded.value.ticket);
-      if (held === undefined || held.used) return Option.none();
-      held.used = true;
-      return Option.some({
-        identity: held.identity,
-        live: held.live,
-        heardAtMs: held.heardAtMs,
-        grantSeconds: held.grantSeconds,
-        admission: held.admission,
+        return { kind: "unanswered" } as const;
+      }
+      yield* Effect.logInfo("zerops ticket door: HQ answered a redeem", {
+        answer: asked.kind,
+        durationMs,
       });
-    }),
-    end: (subject) =>
-      Effect.sync(() => {
-        for (const held of tickets.values())
-          if (!("session" in subject) || held.identity.sessionId === subject.session)
-            held.used = true;
-      }),
-  });
+      if (asked.kind === "refused") return { kind: "refused" } as const;
+      return {
+        kind: "admitted",
+        userId: asked.answer.userId,
+        sessionId: asked.answer.sessionId,
+        admission: admissionOf(asked.answer),
+        grantSeconds: asked.answer.grantSeconds,
+        askedAtMs,
+      } as const;
+    });
+
+  return ZeropsTicketDoor.of({ redeem });
 });
 export const layer = Layer.effect(ZeropsTicketDoor, make);

@@ -51,8 +51,8 @@ export const extendGrant = Effect.fnUntraced(function* (input: {
     const wait = nextExtensionWaitMs(grant, failures, yield* Clock.currentTimeMillis);
     if (wait === null) return;
     yield* Effect.sleep(wait);
-    // The Mate counts the new grant from the ticket's issue, so this ask's start is the
-    // conservative beginning of it.
+    // The Mate counts the new grant from when it asks HQ about the ticket, after this ask began:
+    // this ask's start is the conservative beginning of it.
     const askedAt = yield* Clock.currentTimeMillis;
     const asked = yield* Effect.result(input.grant.ask);
     if (Result.isFailure(asked)) {

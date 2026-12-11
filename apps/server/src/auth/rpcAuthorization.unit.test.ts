@@ -8,7 +8,6 @@ import {
   WsRpcGroup,
   ZeropsUserId,
 } from "@t3tools/contracts";
-import { TicketDown } from "@t3tools/shared/mateLink";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -71,25 +70,36 @@ const each = (methods: ReadonlyArray<string>, verdict: string) =>
   Object.fromEntries(methods.map((method) => [method, verdict]));
 const REFUSED = "EnvironmentAuthorizationError";
 
-const registry = Effect.gen(function* () {
-  const tickets = yield* Tickets.make;
-  return yield* Connections.make.pipe(Effect.provideService(Tickets.ZeropsTicketDoor, tickets));
-}).pipe(Effect.provide(NodeCrypto.layer));
+/** A Mate's connections where HQ answers each ticket's redeem with the admission `answers` names. */
+const registry = (answers: Record<string, Tickets.TicketAdmission | undefined>) =>
+  Connections.make.pipe(
+    Effect.provideService(
+      Tickets.ZeropsTicketDoor,
+      Tickets.ZeropsTicketDoor.of({
+        redeem: (ticket) =>
+          Effect.succeed(
+            Object.hasOwn(answers, ticket)
+              ? {
+                  kind: "admitted",
+                  userId: ZeropsUserId.make("project-reader"),
+                  sessionId: "hq-session",
+                  admission: answers[ticket],
+                  grantSeconds: 900,
+                  askedAtMs: 0,
+                }
+              : { kind: "refused" },
+          ),
+      }),
+    ),
+    Effect.provide(NodeCrypto.layer),
+  );
 
-const ticketClaims = {
-  userId: ZeropsUserId.make("project-reader"),
-  sessionId: "hq-session",
-  expiresIn: 60,
-  grantSeconds: 900,
-} as const;
-
-/** Opens a connection on one ticket HQ sent and answers its RPC access. */
-const admitted = (connections: Connections.ZeropsConnections["Service"], frame: unknown) =>
+/** Opens a connection on one ticket and answers its RPC access. */
+const admitted = (connections: Connections.ZeropsConnections["Service"], ticket: string) =>
   Effect.gen(function* () {
-    const ticket = yield* Schema.decodeUnknownEffect(TicketDown)(frame);
-    expect(yield* Effect.flatten(connections.ticket(ticket, () => true))).toBe("open");
-    const connection = yield* connections.admit({ ticket: ticket.ticket }, Effect.void);
-    return { connection: Option.getOrThrow(connection) };
+    const opened = yield* connections.admit({ ticket }, Effect.void);
+    if (opened.kind !== "admitted") throw new Error(`${ticket} opened no connection`);
+    return { connection: opened.connection };
   });
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | admission.entry === "operates" && actingNow === "acts" ? "operates" : "reads"; → actingNow === "acts" ? "operates" : "reads";
@@ -97,24 +107,14 @@ it.effect(
   "AU22: A connection's RPC is admitted by its door from its ticket's role and the conversation's standing: Zerops' Read-only view from Read-only, the container's reads, terminal and runs from Basic user, the conversation's and the Mate's own verbs only to whom HQ lets operate while they act; breaks: a Read-only colleague reads the container's files, a Basic-user colleague is refused the terminal Zerops gives them, or a colleague sends in the owner's conversation",
   () =>
     Effect.gen(function* () {
-      const connections = yield* registry;
-      const watch = (ticket: string, role: string) =>
-        admitted(connections, {
-          ...ticketClaims,
-          type: "watch-ticket",
-          entry: "watches",
-          ticket,
-          role,
-        });
-      const readOnly = yield* watch("read-only", "READ_ONLY");
-      const basicUser = yield* watch("basic-user", "BASIC_USER");
-      const operator = yield* admitted(connections, {
-        ...ticketClaims,
-        type: "ticket",
-        entry: "operates",
-        ticket: "operator",
-        role: "BASIC_USER",
+      const connections = yield* registry({
+        "read-only": { entry: "watches", role: "READ_ONLY" },
+        "basic-user": { entry: "watches", role: "BASIC_USER" },
+        operator: { entry: "operates", role: "BASIC_USER" },
       });
+      const readOnly = yield* admitted(connections, "read-only");
+      const basicUser = yield* admitted(connections, "basic-user");
+      const operator = yield* admitted(connections, "operator");
       const read = WS_METHODS.subscribeEngineConversation;
       const work = [WS_METHODS.projectsReadFile, WS_METHODS.terminalOpen];
       const administer = WS_METHODS.zeropsMateUpdate;
@@ -140,26 +140,19 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-// witness: apps/server/src/zerops/ZeropsConnections.ts | connection.admission = consumed.admission; → connection.admission = connection.admission;
+// witness: apps/server/src/zerops/ZeropsConnections.ts | connection.admission = answer.admission; → connection.admission = connection.admission;
 it.effect(
   "AU20: An explicit extension replaces admission and ends each open stream whose door the new admission shuts, the operate door's when operation ends and the container's when the role drops to Read only, while a ticket without standing keeps the current admission",
   () =>
     Effect.gen(function* () {
-      const connections = yield* registry;
-      const { connectionId, ticket } = yield* Effect.gen(function* () {
-        yield* Effect.flatten(
-          connections.ticket(
-            {
-              ...ticketClaims,
-              type: "ticket",
-              ticket: "opener",
-              role: "ADMIN",
-            },
-            () => true,
-          ),
-        );
-        return Option.getOrThrow(yield* connections.admit({ ticket: "opener" }, Effect.void));
+      const connections = yield* registry({
+        opener: { entry: "operates", role: "ADMIN" },
+        watch: { entry: "watches", role: "ADMIN" },
+        "without-standing": undefined,
+        "read-only": { entry: "watches", role: "READ_ONLY" },
+        operator: { entry: "operates", role: "BASIC_USER" },
       });
+      const { connectionId, ticket } = (yield* admitted(connections, "opener")).connection;
       const access = Effect.map(connections.current(ticket), (current) => ({
         connection: Option.getOrUndefined(current),
       }));
@@ -182,18 +175,6 @@ it.effect(
         });
       const macStream = yield* held(WS_METHODS.subscribeZeropsMacStream);
       const terminal = yield* held(WS_METHODS.subscribeTerminalEvents);
-      yield* Effect.flatten(
-        connections.ticket(
-          {
-            ...ticketClaims,
-            type: "watch-ticket",
-            ticket: "watch",
-            entry: "watches",
-            role: "ADMIN",
-          },
-          () => true,
-        ),
-      );
       expect(Option.isSome(yield* connections.extend(connectionId, "watch"))).toBe(true);
       expect(Option.getOrThrow(yield* connections.current(ticket)).admission).toEqual({
         entry: "watches",
@@ -202,47 +183,13 @@ it.effect(
       expect(refusal(yield* Fiber.join(macStream))).toBe(REFUSED);
       expect(terminal.pollUnsafe()).toBeUndefined();
 
-      yield* Effect.flatten(
-        connections.ticket(
-          {
-            ...ticketClaims,
-            type: "ticket",
-            ticket: "without-standing",
-          },
-          () => true,
-        ),
-      );
       expect(Option.isSome(yield* connections.extend(connectionId, "without-standing"))).toBe(true);
       expect(Option.getOrThrow(yield* connections.current(ticket)).admission).toEqual({
         entry: "watches",
         role: "ADMIN",
       });
-      yield* Effect.flatten(
-        connections.ticket(
-          {
-            ...ticketClaims,
-            type: "watch-ticket",
-            ticket: "read-only",
-            entry: "watches",
-            role: "READ_ONLY",
-          },
-          () => true,
-        ),
-      );
       expect(Option.isSome(yield* connections.extend(connectionId, "read-only"))).toBe(true);
       expect(refusal(yield* Fiber.join(terminal))).toBe(REFUSED);
-      yield* Effect.flatten(
-        connections.ticket(
-          {
-            ...ticketClaims,
-            type: "ticket",
-            ticket: "operator",
-            role: "BASIC_USER",
-            entry: "operates",
-          },
-          () => true,
-        ),
-      );
       expect(Option.isSome(yield* connections.extend(connectionId, "operator"))).toBe(true);
       expect(Option.getOrThrow(yield* connections.current(ticket)).admission).toEqual({
         entry: "operates",
