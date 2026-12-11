@@ -25,11 +25,9 @@ import {
   changeSheetVerdict,
   reviewGithubCheck,
   reviewGithubRecovery,
-  sheetFilesOpen,
-  sheetFoldsOpen,
-  stepPressWrite,
-  sheetFootPresses,
-} from "./ZeropsChangeReview.logic.ts";
+} from "@t3tools/client-runtime/zerops/work/changeSheetWords";
+import { sheetFootPresses, stepPressWrite } from "@t3tools/client-runtime/zerops/work/sheetPresses";
+import { sheetFilesOpen, sheetFoldsOpen } from "./ZeropsChangeReview.logic.ts";
 import { crewLandCommand, descriptionPicture, releaseChangeRows } from "./ZeropsReview.logic.ts";
 
 const reviewNames = new Map([
@@ -108,7 +106,7 @@ it("RV30: Review names the recipient of each merge ask, including when another p
   }
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | note === "accepted-by-rule" ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined → note === "accepted-by-rule" && change.authorUserId === null ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | note === "accepted-by-rule" ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined → note === "accepted-by-rule" && change.authorUserId === null ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined
 it("RV31: Review credits a rule acceptance to the rule for every reader; breaks: a rule acceptance is attributed to the current author or loses its rule label", () => {
   const value = changeNoticeLiterals.acceptedByRule;
   const { authorUserId: _unread, ...unknownAuthor } = value;
@@ -142,7 +140,7 @@ it("RV37: A merged change's sheet names the person HQ recorded merging it, as yo
   expect(body("ada")).not.toContain("Ada K.");
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | ...(notice === undefined → ...(notice !== undefined
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | ...(notice === undefined → ...(notice !== undefined
 it("RV16: The sheet's body says whether the Mate was told of a failure", () => {
   const at = "2026-11-29T08:15:00Z";
   const head = "a".repeat(40);
@@ -225,7 +223,7 @@ it("RV16: The sheet's body says whether the Mate was told of a failure", () => {
   }
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | body: `${newerWorkTitle(change.next, reader)}. You see → body: `${newerWorkTitle(undefined, reader)}. You see
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | body: `${newerWorkTitle(change.next, reader)}. You see → body: `${newerWorkTitle(undefined, reader)}. You see
 it("RV25: An older Preview of newer work addresses the person HQ names as you when they read it", () => {
   const change = {
     ...changeNoticeLiterals.accepted,
@@ -249,7 +247,7 @@ it("RV25: An older Preview of newer work addresses the person HQ names as you wh
   );
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const notice = changeNoticeWords(look.row?.notice, mateName); → const notice = changeNoticeWords(undefined, mateName);
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | const notice = changeNoticeWords(look.row?.notice, mateName); → const notice = changeNoticeWords(undefined, mateName);
 it("RV22: A conflict sheet shows HQ's waiting or taken notice and resumes offering Ask when the notice is released", () => {
   const mateName = "Wren";
   const { accepted } = changeNoticeLiterals;
@@ -321,7 +319,7 @@ it("RV47: An earlier Accepted version the sheet shows names the version its chan
   ]);
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return checks; → return [];
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | return checks; → return [];
 it("RV17: A change ready to merge says HQ's checks state note on its own line; breaks: a merger merges past GitHub's failing checks without being told", () => {
   const at = "2026-11-29T08:15:00Z";
   const head = "a".repeat(40);
@@ -511,7 +509,7 @@ it("RV21: The strip and sheet share whether merge waits on checks still running 
   }
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | branch: change.branch, → branch: "main",
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | branch: change.branch, → branch: "main",
 it("RV26: Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets", () => {
   const { revision: _draft, ...pending } = mergeWaitsChange("pending");
   const look = changeReviewLook(pending, undefined);
@@ -545,7 +543,7 @@ const renderChangeState = (id: string) =>
     ),
   );
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const ladder = delivery?.ladder; → const ladder = undefined;
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | const ladder = delivery?.ladder; → const ladder = undefined;
 it("RV36: Merge describes HQ T9 and T10 including the rollout only when a Stage follows main", () => {
   const { accepted } = changeNoticeLiterals;
   const change = { ...accepted, ...standingLiterals.mergeableOtherMerger };
@@ -580,7 +578,7 @@ it("RV32: Accept and Try show their running check in the sheet's steps, part by 
   }
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const stage = changeStageDeployment(change, placement); → const stage = changeStageDeployment(change, {});
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | const stage = changeStageDeployment(change, placement); → const stage = changeStageDeployment(change, {});
 it("RV33: A merged sheet shows the matching Stage result and carries its refusal reason when reported; breaks: a merged change can look deployed when its Stage deploy failed", () => {
   const status = (id: string) =>
     renderChangeState(id).match(/<p\b[^>]*role="status"[^>]*>.*?<\/p>/gu) ?? [];
@@ -723,7 +721,7 @@ it("RV43: A wide change sheet opens the first two files that change lines of the
   ]);
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts |   merge: "merge", →   merge: "rebuild",
+// witness: packages/client-runtime/src/zerops/work/sheetPresses.ts |   merge: "merge", →   merge: "rebuild",
 it("RV50: A press of a change's steps runs HQ's pinned offer for its act, Merge its Merge, a plain Accept HQ's first Accept, and an act that writes nothing none; breaks: Merge pressed in the sheet does nothing", () => {
   const merge = { press: "merge", label: "Merge" } as const;
   const stop = { press: "stop", label: "Stop" } as const;
@@ -758,7 +756,7 @@ it("RV46: A roll back lists every change of the release Production goes back to 
   ]);
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts |       (facts.unmapped || (!PERSON_STEP_PRESSES.has(press) && !drawn.has(press))), →       (facts.unmapped || !PERSON_STEP_PRESSES.has(press)),
+// witness: packages/client-runtime/src/zerops/work/sheetPresses.ts |       (facts.unmapped || (!PERSON_STEP_PRESSES.has(press) && !drawn.has(press))), →       (facts.unmapped || !PERSON_STEP_PRESSES.has(press)),
 it("RV49: Under a change sheet's steps stands each of HQ's offers no step draws: no second Let it try again, and no Send back where a step asks the Draft's Mate, while a sheet that draws no steps keeps them all; breaks: the sheet offers one thing twice, Let it try again on its step and under it, or Ask Lark to fix it beside Send back", () => {
   const writes = ["accept", "try-again", "send-back", "rebuild", "drop"].map((press) => ({
     press,

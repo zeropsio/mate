@@ -11,9 +11,9 @@ import { workPhase, type WorkCellId } from "@t3tools/client-runtime/zerops/phase
 import { HqChange, type ChangeLink } from "@t3tools/shared/hqChanges";
 import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
-import { changeSheetVerdict } from "./review/ZeropsChangeReview.logic";
+import { changeSheetVerdict } from "@t3tools/client-runtime/zerops/work/changeSheetWords";
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const title = standingTitle(step, readerWords.draftLabel); → const title = readerWords.draftLabel ?? "Change";
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | const title = standingTitle(step, readerWords.draftLabel); → const title = readerWords.draftLabel ?? "Change";
 it("MN520: Every HQ standing that once had its own phrase stands in one work cell, and the review sheet's title, the strip's word and the Mate row's title are that cell's word; breaks: the review sheet says Conflicts with main while the strip says clashes with main", () => {
   const L = { ...S, ...readyNoteColleagueLiterals };
   type Name = {
@@ -157,7 +157,7 @@ it("MN338: The sheet credits the selected version's recorded acceptor after a ha
   expect(verdict("dana", "dana", version).body).not.toContain("accepted this version");
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | cell === "C10-not-yet" && firstAccept !== undefined → false
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | cell === "C10-not-yet" && firstAccept !== undefined → false
 it("MN224: A sheet that offers Accept calls its work a draft and a blocked one opens its base", () => {
   const { acceptedVersion, versions: _versions, ...record } = changeNoticeLiterals.accepted;
   const { base, number, title } = B.baseNotAccepted;
@@ -316,7 +316,7 @@ it("MN243: The work sheet's Accept under Now presses the first Accept HQ offers,
   }
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts |     writes, →     writes: watching ? [] : writes,
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts |     writes, →     writes: watching ? [] : writes,
 it("MN244: A watcher gets the change presses HQ offers even when they cannot write in the conversation", () => {
   for (const [answer, expected] of [
     [S.mergeableOtherMerger, ["merge", "drop"]],

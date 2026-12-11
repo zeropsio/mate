@@ -167,6 +167,14 @@
       "types": "./src/zerops/work/changeToken.ts",
       "default": "./src/zerops/work/changeToken.ts"
     },
+    "./zerops/work/changeSheetWords": {
+      "types": "./src/zerops/work/changeSheetWords.ts",
+      "default": "./src/zerops/work/changeSheetWords.ts"
+    },
+    "./zerops/work/sheetPresses": {
+      "types": "./src/zerops/work/sheetPresses.ts",
+      "default": "./src/zerops/work/sheetPresses.ts"
+    },
     "./zerops/work/changeWork": {
       "types": "./src/zerops/work/changeWork.ts",
       "default": "./src/zerops/work/changeWork.ts"
@@ -419,6 +427,10 @@
     "./data/repositoryLines": {
       "types": "./src/data/projections/project/repositoryLines.ts",
       "default": "./src/data/projections/project/repositoryLines.ts"
+    },
+    "./data/changeSheet": {
+      "types": "./src/data/projections/work/changeSheet.ts",
+      "default": "./src/data/projections/work/changeSheet.ts"
     },
     "./data/devWork": {
       "types": "./src/data/projections/work/devWork.ts",

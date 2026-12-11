@@ -96,7 +96,10 @@ import {
 import type { ChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import { useReleasePlanWait } from "~/zerops/useReleaseServicePlan";
 import type { ReadoutPart } from "~/zerops/useZeropsChangeDetail";
-import type { ReviewDiffState } from "~/components/zerops/review/ZeropsReviewSurface";
+import type {
+  ReviewDiffState,
+  ReviewFaceProps,
+} from "~/components/zerops/review/ZeropsReviewSurface";
 
 import { RegistryContext } from "@effect/atom-react";
 import {
@@ -757,7 +760,10 @@ export function ChangeKitState({
 }: {
   readonly state: ChangeKitStateEntry;
   readonly sheet?:
-    | (Pick<ChangeReviewViewProps, "face" | "crew" | "queue" | "builtMs"> & {
+    | (Pick<ChangeReviewViewProps, "queue" | "builtMs"> & {
+        /** Its Mate's face, and its crew's beside it in the head. */
+        readonly face?: ReviewFaceProps | undefined;
+        readonly crew?: ProcessCrew | undefined;
         readonly wide?: boolean;
         /** The work the sheet's step draws, in place of the kit's colours change. */
         readonly work?: SheetWork | undefined;
@@ -932,48 +938,6 @@ export function ChangeKitState({
         answer.standing.change?.kind === "conflict" ? ["web/index.ts", "web/theme.ts"] : [],
     },
   };
-  const mate = { projectId: value.change.mateProjectId, name: "Wren" };
-  const addresses: AppAddress[] =
-    open === null
-      ? []
-      : [
-          {
-            key: "preview.sprig.example",
-            host: "preview.sprig.example",
-            url: open.address,
-            place: "preview",
-            kind: "preview",
-            mate,
-            part: "webc7",
-            change: {
-              number: value.change.number,
-              preview: { kind: "version", number: acceptedVersion.number },
-            },
-            state: "live",
-            answers: "serves",
-            open: true,
-            tab: "Preview · Wren",
-            line: ["Preview", title],
-            versionKey: undefined,
-          },
-        ];
-  if (hasDraft && id !== "B-dropped-draft") {
-    addresses.push({
-      key: "draft.sprig.example",
-      host: "draft.sprig.example",
-      url: "https://draft.sprig.example",
-      place: "draft",
-      kind: "draft",
-      mate,
-      change: { number: value.change.number },
-      state: "live",
-      answers: "serves",
-      open: true,
-      tab: `Draft #${value.change.number}`,
-      line: ["Draft", title, `#${value.change.number}`, "temporary"],
-      versionKey: undefined,
-    });
-  }
   const kitComments = [
     said(1, "u-dana", "These colours should match the welcome email.", 8),
     {
@@ -1004,30 +968,12 @@ export function ChangeKitState({
   const review = (
     <ChangeReviewView
       builtMs={sheet?.builtMs}
-      crew={sheet?.crew}
-      face={sheet?.face}
       queue={sheet?.queue}
       key={value.change.number}
       comments={comments({ kind: "read", comments: kitComments })}
       commits={{ kind: "read", value: commits(3) }}
       confirmsDrop={id === "B-drop-draft" || id === "B-drop-change"}
       detail={value}
-      delivery={
-        id === "B-merged-live"
-          ? undefined
-          : merged
-            ? {
-                environments:
-                  stageJob === undefined
-                    ? undefined
-                    : [{ id: REVIEW_STAGE_ID, tier: "stage", jobs: [stageJob] }],
-                ladder: MERGEABLE_LADDER,
-              }
-            : id === "B-mergeable"
-              ? { ladder: MERGEABLE_LADDER }
-              : undefined
-      }
-      mateName={work?.mateName ?? "Wren"}
       diffs={
         work === undefined ? undefined : { diffOf: (path) => work.files.diffs.get(path) ?? NO_DIFF }
       }
@@ -1036,15 +982,38 @@ export function ChangeKitState({
           <InlineButton onClick={noop}>Choose how</InlineButton>
         ) : undefined
       }
-      atWork={state.atWork}
-      mainFailed={state.mainFailed}
-      onFixMain={state.mainFailed === undefined ? undefined : noop}
-      nameOf={(userId) => KIT_NAMES.get(userId)}
-      relatedChange={(number) => {
-        if (layout.number === number) return layout;
-        const held = HELD_TITLES.get(number);
-        return held === undefined ? undefined : { title: held };
+      sources={{
+        mate: {
+          id: value.change.mateProjectId,
+          name: work?.mateName ?? "Wren",
+          tint: sheet?.face?.tint ?? "violet",
+          shape: sheet?.face?.shape,
+        },
+        people: Object.fromEntries(KIT_NAMES),
+        pictures: {},
+        delivery:
+          id === "B-merged-live"
+            ? undefined
+            : merged
+              ? {
+                  environments:
+                    stageJob === undefined
+                      ? undefined
+                      : [{ id: REVIEW_STAGE_ID, tier: "stage", jobs: [stageJob] }],
+                  ladder: MERGEABLE_LADDER,
+                }
+              : id === "B-mergeable"
+                ? { ladder: MERGEABLE_LADDER }
+                : undefined,
+        nextRelease: undefined,
+        releasesEnded: [],
+        atWork: state.atWork === true,
+        mainFailed: state.mainFailed,
+        pausedRepos: [],
+        related: [layout, ...[...HELD_TITLES].map(([number, title]) => ({ number, title }))],
+        crew: sheet?.crew,
       }}
+      onFixMain={state.mainFailed === undefined ? undefined : noop}
       onAskMate={answer?.title === undefined ? undefined : () => undefined}
       onViewBase={id === "B-blocked-base" ? setOpenedBase : noop}
       now={NOW}
@@ -1066,7 +1035,6 @@ export function ChangeKitState({
         ...(pressed[0] === undefined ? {} : { request: { action: { press: pressed[0] } } }),
       }}
       previewVersions={reviewPreviewOf(value.change)}
-      addresses={addresses}
       viewerId={viewerId}
       watching={id === "B-mergeable"}
     />
@@ -1333,11 +1301,20 @@ function Change({
       commits={current === undefined ? READING : { kind: "read", value: current.commits }}
       detail={record}
       diffs={{ diffOf: (path) => diff?.get(path) ?? NO_DIFF }}
-      face={NOVA}
       frame={frame}
       hqAddress={HARNESS_HQ}
-      mateName={NOVA.name}
-      nameOf={(id) => MEMBERS.get(id)}
+      sources={{
+        mate: { id: CHANGE.mateProjectId, ...NOVA },
+        people: Object.fromEntries(MEMBERS),
+        pictures: {},
+        delivery: undefined,
+        nextRelease: undefined,
+        releasesEnded: [],
+        atWork: false,
+        mainFailed: undefined,
+        pausedRepos: [],
+        related: [],
+      }}
       now={NOW}
       onClose={onClose}
       onReadAgain={readout.kind === "failed" ? noop : undefined}
@@ -3478,7 +3455,8 @@ function BesideTask({
 }: {
   readonly task: HqAppTask;
   readonly state: ChangeKitStateEntry;
-  readonly sheet: Pick<ChangeReviewViewProps, "face" | "builtMs"> & {
+  readonly sheet: Pick<ChangeReviewViewProps, "builtMs"> & {
+    readonly face: ReviewFaceProps;
     readonly work: SheetWork;
     readonly pullRequest?: { readonly number: number; readonly url: string } | undefined;
   };

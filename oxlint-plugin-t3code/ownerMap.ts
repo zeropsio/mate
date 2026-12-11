@@ -229,6 +229,19 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`devWork` from the work door, joined with the application's addresses through `devWorkOf`",
   },
   {
+    concept: "change sheet",
+    owner: [`${PROJECTIONS}/work/changeSheet.ts`, `${PROJECTIONS}/work/index.ts`],
+    answer: [
+      "changeSheet",
+      "changeSheetOf",
+      "ChangeSheetRead",
+      "ChangeSheetSources",
+      "ChangeSheetKey",
+    ],
+    derive: [],
+    read: "`changeSheet` from the work door, joined with the tab's ask through `changeSheetOf`",
+  },
+  {
     concept: "repository lines",
     owner: [
       `${PROJECTIONS}/project/repositoryLines.ts`,

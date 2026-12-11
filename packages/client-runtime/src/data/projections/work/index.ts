@@ -47,6 +47,13 @@ import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
 import { setupChangeOf, workChangesOf } from "./workReading.ts";
+import {
+  changeSheetSourcesOf,
+  type ChangeSheetKey,
+  type ChangeSheetSources,
+} from "./changeSheet.ts";
+
+export type { ChangeSheetKey, ChangeSheetSources } from "./changeSheet.ts";
 
 /** A change as its card draws it: a navigation row or, once navigation dropped it, its detail record. */
 export type WorkChange = (HqNavigationChange | HqChange) & {
@@ -132,6 +139,28 @@ export const changeAtWork: Projection<MateDraftKey, boolean> = {
     JSON.stringify([orgId, appId, mateProjectId, number]),
   derive: (read, { number, ...mate }) => draftAtWork({ number }, mateTurnsAtWork(read, mate)),
   equals: sameValue,
+};
+
+/**
+ * `work.state`, `work.holder`, `work.merger`, `work.release`, `work.reach`, `mate.face`,
+ * `mate.mainPreviewFailed`, `project.places` · HQ's detail of the application and its navigation,
+ * its environments, the Work answer's next release and the releases that ended, the Mate's row and
+ * conversations, and the organization's people · what a change's sheet reads beside the change's
+ * own record: its Mate's name and face, who everyone is, where a merge delivers it, the release
+ * that may carry it or carried it, whether its Mate is at work on it, a main that did not build,
+ * the repositories whose mirror is paused and the changes its notes may name. The sheet joins them
+ * with its tab through `changeSheetOf`. Holds the application's Work while drawn.
+ */
+export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
+  name: "changeSheet",
+  keyOf: ({ orgId, appId, mateProjectId, number, viewer }) =>
+    JSON.stringify([orgId, appId, mateProjectId, number, viewer]),
+  derive: (read, key) => ({
+    ...changeSheetSourcesOf(read, key),
+    nextRelease: nextRelease.derive(read, { orgId: key.orgId, appId: key.appId }),
+  }),
+  equals: sameValue,
+  demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],
 };
 
 /** One Mate's changes in its application, as a reader asks for them. */

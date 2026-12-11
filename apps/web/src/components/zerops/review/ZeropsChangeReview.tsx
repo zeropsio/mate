@@ -2,57 +2,44 @@ import { RECONNECT_GITHUB } from "@t3tools/client-runtime/zerops/standingTable";
 import { useAtomValue } from "@effect/atom-react";
 import {
   draftModeHintWrite,
-  shownHqAppChangesAtom,
   shownHqNavigationAtom,
   type HqAppDetailRead,
 } from "@t3tools/client-runtime/data";
-import { mainPreviewFailed } from "@t3tools/client-runtime/data/projections/mate";
+import { changeSheetOf, type ChangeSheetRead } from "@t3tools/client-runtime/data/changeSheet";
 import {
   actOnBasePress,
   BASE_NOTE_WORDS,
   baseNote,
   mergeNotes,
-  changeLiveRelease,
   changeReadoutOfRecord,
-  type AppAddress,
   reviewChangeVersion,
   type BaseNote,
   type ConversationReader,
   type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import {
-  MAIN_PREVIEW_WORDS,
-  type MainPreviewFailure,
-} from "@t3tools/client-runtime/zerops/mainPreview";
-import {
-  processSteps,
   type ProcessCheckPart,
-  type ProcessCrew,
   type ProcessPress,
-  type ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/changeWork";
-import {
-  changeWorkPeople,
-  previewCheckSteps,
-  type WorkChangeFacts,
-} from "@t3tools/client-runtime/zerops/work/workCard";
-import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
-import { changeWorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
+import { previewCheckSteps } from "@t3tools/client-runtime/zerops/work/workCard";
 import { DROP_WORK, workDropConfirmation } from "@t3tools/client-runtime/zerops/work/workDrop";
-import { previewBuildParts, reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
+import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
 import { repoUrl, type ChangeLink, type ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Atom } from "effect/reactivity";
-import { changeAtWork } from "@t3tools/client-runtime/data/projections/work";
+import {
+  changeSheet,
+  type ChangeSheetSources,
+} from "@t3tools/client-runtime/data/projections/work";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, InlineButton } from "~/components/ui/button";
-import { Stops, type StopsTone } from "~/components/ui/stops";
+import { Stops } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { Textarea } from "~/components/ui/textarea";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
@@ -62,12 +49,8 @@ import { useOfficialHq } from "~/zerops/accountHq";
 import { useAccountDataOptional } from "~/zerops/accountData";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { useChangeReviewPress } from "~/zerops/changeActs";
-import {
-  projectPlaces,
-  type ProjectPlacesRead,
-} from "@t3tools/client-runtime/data/projections/project";
+import {} from "@t3tools/client-runtime/data/projections/project";
 import { useProjection } from "~/zerops/ZeropsAccountData";
-import { useAppsEnvironments } from "~/zerops/projectFlows";
 import { reviewTargetKey, useOpenReview, useReviewQueue, type ReviewTarget } from "~/zerops/review";
 import { queuedKey, reviewQueueAfterPress, reviewQueueView } from "~/zerops/reviewQueue.logic";
 import { useChangeDiscussion, type ChangeDiscussion } from "~/zerops/useChangeDiscussion";
@@ -75,14 +58,12 @@ import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useProjectName } from "~/zerops/projectDoor";
 import { useHqPictureSource, type HqPictureSource } from "~/zerops/useProjectedHqPicture";
-import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
-import { useReleaseFacts } from "~/zerops/useReleaseFacts";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
 import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { useZeropsChangeRun } from "~/zerops/useZeropsChangeRun";
-import { useHqPersonNames, useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
+import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import {
@@ -99,26 +80,14 @@ import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
-import { mirrorDivergedSince } from "@t3tools/client-runtime/zerops/repoState";
-import { useApplicationAddresses } from "../system/useApplicationAddresses";
-import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useChangeReviewRead, useReviewFiles } from "./reviewReads";
 import { PullRequestLinks } from "../system/ChangeRow";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
-import {
-  changeSheetVerdict,
-  reviewGithubCheck,
-  reviewGithubRecovery,
-  sheetFilesOpen,
-  sheetFoldsOpen,
-  sheetFootPresses,
-  stepPressWrite,
-  versionTime,
-  type ChangeReviewDelivery,
-  type RelatedChange,
-} from "./ZeropsChangeReview.logic";
+import { sheetFilesOpen, sheetFoldsOpen, versionTime } from "./ZeropsChangeReview.logic";
+import { stepPressWrite } from "@t3tools/client-runtime/zerops/work/sheetPresses";
+import { githubConnectLocation } from "../gitMirror.logic";
 import type { ReviewFrame } from "./ZeropsReview.logic";
 import { useReviewWide, WorkSheetChecksPassed } from "./WorkSheet";
 import { useReviewHold } from "./ZeropsReviewDialog";
@@ -129,7 +98,6 @@ import {
   useReviewFold,
   type ReviewButton,
   type ReviewDiffState,
-  type ReviewFaceProps,
   type ReviewFoldState,
   type ReviewQueueLine,
 } from "./ZeropsReviewSurface";
@@ -137,9 +105,20 @@ import {
 type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 type WriteAction = Extract<ReviewAction, { readonly write: unknown }>;
 const QUEUE_BEAT_MS = 1200;
-const UNREAD_PLACES = Atom.make<ProjectPlacesRead>({ read: "unread", places: [], delivered: [] });
-const NOT_AT_WORK = Atom.make(false);
-const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
+/** What a sheet reads beside its change before the account has said: no one named, nothing delivered. */
+const UNREAD_SOURCES: ChangeSheetSources = {
+  mate: { id: "", name: "Mate", tint: "violet" },
+  people: {},
+  pictures: {},
+  delivery: undefined,
+  nextRelease: undefined,
+  releasesEnded: [],
+  atWork: false,
+  mainFailed: undefined,
+  pausedRepos: [],
+  related: [],
+};
+const UNREAD_SHEET = Atom.make<ChangeSheetSources>(UNREAD_SOURCES);
 
 interface ChangeReviewProps {
   readonly target: ChangeTarget;
@@ -176,12 +155,7 @@ function LinkedChangeReview({
   // The repository its files and history are read in, where it touches several.
   const [repo, setRepo] = useState<string>();
   const link = { appId: target.groupId, number: target.number };
-  const { read, readAgain, openChanges, changes, repos } = useChangeReviewRead(
-    link,
-    version,
-    undefined,
-    repo,
-  );
+  const { read, readAgain, openChanges } = useChangeReviewRead(link, version, undefined, repo);
   const operation = useChangeReviewPress(read);
   const reread = operation.reread;
   useReviewHold(read.kind === "reading");
@@ -203,7 +177,6 @@ function LinkedChangeReview({
   return (
     <AdmittedChangeReview
       {...props}
-      changes={changes}
       cursor={cursor}
       detail={read.detail}
       frame={frame}
@@ -220,12 +193,6 @@ function LinkedChangeReview({
       onSelect={select}
       openChanges={openChanges}
       operation={operation}
-      pausedRepo={
-        read.detail.change.repos.find(
-          (entry) =>
-            mirrorDivergedSince(repos?.find(({ name }) => name === entry.repo)) !== undefined,
-        )?.repo
-      }
       repo={repo}
       onRepo={setRepo}
       target={target}
@@ -235,7 +202,6 @@ function LinkedChangeReview({
 }
 
 function AdmittedChangeReview({
-  changes,
   cursor,
   detail,
   frame,
@@ -244,14 +210,12 @@ function AdmittedChangeReview({
   onSelect,
   openChanges,
   operation,
-  pausedRepo,
   repo: askedRepo,
   onRepo,
   target,
   version,
   ...props
 }: ChangeReviewProps & {
-  readonly changes: HqAppDetailRead["changes"];
   readonly openChanges: HqAppDetailRead["openChanges"];
   readonly detail: ChangeMetadataResponse;
   readonly frame: ReviewFrame;
@@ -261,8 +225,6 @@ function AdmittedChangeReview({
   readonly onSelect: (action: Extract<ReviewAction, { press: "review" }>) => void;
   readonly onReadAgain: (() => void) | undefined;
   readonly operation: ReturnType<typeof useChangeReviewPress>;
-  /** The change's repository whose GitHub mirror is paused, where one is. */
-  readonly pausedRepo: string | undefined;
   readonly repo: string | undefined;
   readonly onRepo: (repo: string) => void;
 }) {
@@ -271,13 +233,10 @@ function AdmittedChangeReview({
   const look = changeReviewLook(change, version, false);
   const files = useReviewFiles(detail, look, askedRepo);
   const { shown } = files;
-  // Its release lines read as its card in the conversation reads them.
-  const releases = useReleaseFacts(change.appId);
   const link = { appId: change.appId, number: change.number };
   const router = useRouter();
   const openReview = useOpenReview();
   const askMate = useAskMate({ onNavigate: props.onClose });
-  const listed = useAtomValue(shownHqAppChangesAtom, (apps) => apps[change.appId]);
   const hqAddress = useOfficialHq()?.address;
   const session = useZeropsSessionOptional();
   const orgId = useAccountDataOptional()?.orgId;
@@ -298,11 +257,9 @@ function AdmittedChangeReview({
     void operations.submit(seen.intent, seen.requestId).catch(() => undefined);
   }, [change.appId, hqLive, operations, orgId, showHint]);
   const viewerId = session?.user?.id;
-  const nameOf = useHqPersonNames(session?.activeOrganization?.id);
+  const viewer = session?.activeOrganization ?? undefined;
   const mates = useZeropsReviewMates(change.appId);
-  const mate = mates.get(change.mateProjectId);
-  const mateName = mate?.name ?? "Mate";
-  const atWorkKey = useMemo(
+  const sheetKey = useMemo(
     () =>
       orgId == null
         ? null
@@ -311,30 +268,14 @@ function AdmittedChangeReview({
             appId: change.appId,
             mateProjectId: change.mateProjectId,
             number: change.number,
+            viewer,
           },
-    [change.appId, change.mateProjectId, change.number, orgId],
+    [change.appId, change.mateProjectId, change.number, orgId, viewer],
   );
-  // Its Mate at work on it holds its Accept, as its card does (`changeAtWork`).
-  const atWork = useProjection(changeAtWork, atWorkKey, NOT_AT_WORK);
-  const mainFailed = useProjection(mainPreviewFailed, change.mateProjectId, MAIN_BUILT);
-  const application = useApplicationPlaces(change.appId);
-  const { addresses } = useApplicationAddresses(change.appId, application);
+  // What its sheet reads beside its record, as its card in the conversation reads it.
+  const sources = useProjection(changeSheet, sheetKey, UNREAD_SHEET);
+  const mainFailed = sources.mainFailed;
   const previewVersions = reviewPreviewOf(change);
-  const environments = useAppsEnvironments([change.appId])[change.appId];
-  const placesKey = useMemo(
-    () => (orgId == null ? null : { orgId, appId: change.appId }),
-    [orgId, change.appId],
-  );
-  // The Stages a merge feeds are the project's answer (`projectPlaces` view `delivered`).
-  const { delivered } = useProjection(projectPlaces, placesKey, UNREAD_PLACES);
-  const delivery = {
-    ladder: {
-      mainStages: delivered.flatMap((place) =>
-        place.kind === "stage" ? [{ id: place.environmentId }] : [],
-      ),
-    },
-    environments: environments?.environments,
-  };
 
   const commitsFold = useReviewFold();
   const conversationFold = useReviewFold();
@@ -459,18 +400,12 @@ function AdmittedChangeReview({
       commitsFold={commitsFold}
       conversationFold={conversationFold}
       detail={{ ...detail, change }}
-      nextRelease={releases.nextRelease}
-      live={changeLiveRelease(change.work, releases.releasesEnded)}
-      delivery={delivery}
+      sources={sources}
       diffs={diffs}
       files={files}
-      face={mate}
       frame={frame}
       hqAddress={hqAddress}
-      mateName={mateName}
-      pausedRepo={pausedRepo}
       repoChoice={change.repos.length < 2 ? undefined : { value: shown.repo, onChange: onRepo }}
-      atWork={atWork}
       modeHintLink={
         showHint ? (
           <InlineButton
@@ -481,14 +416,7 @@ function AdmittedChangeReview({
           </InlineButton>
         ) : undefined
       }
-      nameOf={nameOf}
-      pictureOf={nameOf.picture}
       mateNameOf={(id) => mates.get(id)?.name}
-      relatedChange={(number) => {
-        const matches = (row: RelatedChange & { readonly number: number }) => row.number === number;
-        const related = changes?.find(matches) ?? listed?.find(matches);
-        return related === undefined ? undefined : { ...related, title: changeWorkTitle(related) };
-      }}
       onAskMate={
         conversation.write &&
         person?.mine === true &&
@@ -501,7 +429,6 @@ function AdmittedChangeReview({
               )
           : undefined
       }
-      mainFailed={mainFailed}
       onFixMain={
         mainFailed !== undefined &&
         conversation.write &&
@@ -549,7 +476,6 @@ function AdmittedChangeReview({
       operation={operation}
       pictures={pictures}
       previewVersions={previewVersions}
-      addresses={addresses}
       queue={queueLine}
       selectedVersion={version}
       onOlderVersions={
@@ -679,30 +605,18 @@ function ReviewVersionPages({
 
 type Commits = Parameters<typeof ReviewCommits>[0]["commits"];
 export interface ChangeReviewViewProps {
-  readonly addresses?: ReadonlyArray<AppAddress> | undefined;
   readonly detail?: ChangeMetadataResponse | undefined;
+  /** What the sheet reads beside its change (`changeSheet`): its Mate, its people, its delivery. */
+  readonly sources?: ChangeSheetSources | undefined;
   readonly watching?: boolean;
   readonly frame?: ReviewFrame | undefined;
   readonly trail?: ReactNode;
   readonly reading?: boolean | undefined;
   readonly titleId?: string | undefined;
   readonly selectedVersion?: number | undefined;
-  readonly mateName?: string | undefined;
-  /** Its Mate is at work on it (`changeAtWork`): its steps say so and offer no Accept. */
-  readonly atWork?: boolean | undefined;
   readonly modeHintLink?: ReactNode;
   readonly viewerId?: string | undefined;
-  readonly nameOf?: ((userId: string) => string | undefined) | undefined;
-  /** The platform's picture of somebody `nameOf` names. */
-  readonly pictureOf?: ((userId: string) => string | null | undefined) | undefined;
   readonly mateNameOf?: ConversationReader["mateNameOf"] | undefined;
-  readonly relatedChange?: ((number: number) => RelatedChange | undefined) | undefined;
-  readonly face?: ReviewFaceProps | undefined;
-  /** Its crew's faces, beside its Mate's in the head. */
-  readonly crew?: ProcessCrew | undefined;
-  /** The application's next release, which may carry it once merged. */
-  readonly nextRelease?: WorkChangeFacts["nextRelease"];
-  readonly live?: WorkChangeFacts["live"];
   /** How long its Mate's run worked to build it, where the conversation that opened it knows. */
   readonly builtMs?: number | undefined;
   /**
@@ -710,9 +624,7 @@ export interface ChangeReviewViewProps {
    * Mate's composer at this Draft.
    */
   readonly onAskChange?: ((press: ProcessPress, reason: string | undefined) => void) | undefined;
-  /** Its Mate's main's previews that did not build (`mainPreviewFailed`): its card says so. */
-  readonly mainFailed?: MainPreviewFailure | undefined;
-  /** "Ask ‹Mate› to fix it" under that: the request left in its Mate's composer. */
+  /** "Ask ‹Mate› to fix it" under its Mate's main's previews that did not build. */
   readonly onFixMain?: (() => void) | undefined;
   readonly hqAddress?: string | undefined;
   readonly now?: number | undefined;
@@ -737,8 +649,6 @@ export interface ChangeReviewViewProps {
   readonly commitsFold?: ReviewFoldState | undefined;
   readonly conversationFold?: ReviewFoldState | undefined;
   readonly comments?: ChangeDiscussion | undefined;
-  /** The change's repository whose GitHub mirror is paused, where one is. */
-  readonly pausedRepo?: string | undefined;
   /**
    * Which of the change's repositories its files and history show, where it touches several: the
    * shown one, and the choice of another, which reads that repository's review again.
@@ -749,7 +659,6 @@ export interface ChangeReviewViewProps {
   readonly pictures?: HqPictureSource | undefined;
   readonly previewVersions?: ReadonlyArray<number> | undefined;
   readonly versionsPager?: ReactNode;
-  readonly delivery?: ChangeReviewDelivery | undefined;
   readonly openFold?: "conversation" | "versions" | "what-changed" | undefined;
   readonly openFiles?: ReadonlyArray<string> | undefined;
   readonly queue?: ReviewQueueLine | undefined;
@@ -774,8 +683,6 @@ export interface ChangeReviewViewProps {
   readonly onClose?: (() => void) | undefined;
   readonly back?: ReviewButton | undefined;
 }
-
-const NAME_UNKNOWN = () => undefined;
 
 /**
  * Send back's note: what the Mate should change, in the person's words, which HQ hands the Mate as
@@ -829,14 +736,12 @@ function SendBackField({
 
 const DIFF_READING = () => ({ kind: "reading" }) as const;
 const NO_COMMITS = { kind: "reading" } as const;
-type OfferedWrite = ReturnType<typeof changeSheetVerdict>["writes"][number];
+type OfferedWrite = ChangeSheetRead["words"]["writes"][number];
 
 export function ChangeReviewView({
   detail,
   frame = "dialog",
-  mateName = "Mate",
-  nameOf = NAME_UNKNOWN,
-  pictureOf,
+  sources = UNREAD_SOURCES,
   ...props
 }: ChangeReviewViewProps) {
   const sheetWide = useReviewWide();
@@ -849,14 +754,14 @@ export function ChangeReviewView({
       app: appName ?? detail?.change.repos[0]?.repo ?? "",
       production: detail?.change.work?.reach?.production === true,
       stage: false,
-      ...(props.mainFailed === undefined ? {} : { mainFailed: props.mainFailed }),
+      ...(sources.mainFailed === undefined ? {} : { mainFailed: sources.mainFailed }),
     }),
     [
       appName,
       detail?.change.number,
       detail?.change.repos,
       detail?.change.work?.reach?.production,
-      props.mainFailed,
+      sources.mainFailed,
     ],
   );
   const clock = useNowMs(props.now === undefined && detail !== undefined);
@@ -920,28 +825,32 @@ export function ChangeReviewView({
     setBaseRefusal(undefined);
     props.onPress?.(action);
   };
-  const look = changeReviewLook(change, props.selectedVersion, props.onAskMate !== undefined);
-  const titleOf = (number: number) => props.relatedChange?.(number)?.title;
-  const relations = mergeNotes(baseNote(change));
-  const parts = previewBuildParts(change.previewBuild);
-  const githubCheck = reviewGithubCheck(change, look);
-  const githubRecovery =
-    props.onAskMate === undefined ? undefined : reviewGithubRecovery(change, props.pausedRepo);
-  const copy = changeSheetVerdict(change, look, {
-    addresses: props.addresses,
-    canViewBase: props.onViewBase !== undefined,
-    conflictCount: detail.review.conflictPaths.length,
-    delivery: props.delivery,
-    mateName,
-    mirrorPaused: props.pausedRepo !== undefined,
-    nameOf,
-    now,
-    parts,
-    relatedChange: props.relatedChange,
+  const verdict = changeSheetOf(detail, sources, {
+    selectedVersion: props.selectedVersion,
     viewerId: props.viewerId,
+    now,
+    clock: (iso) => formatDayAwareTimestamp(iso, timestampFormat),
     watching: props.watching,
+    asksMate: props.onAskMate !== undefined,
+    asksChange: props.onAskChange !== undefined,
+    canViewBase: props.onViewBase !== undefined,
     writeRefused: refused !== undefined,
+    moved: props.operation?.moved === true,
+    merging: props.operation?.request?.action.press === "merge",
+    builtMs: props.builtMs,
   });
+  const {
+    look,
+    words: copy,
+    githubCheck,
+    githubRecovery,
+    mateName,
+    nameOf,
+    hold,
+    process,
+  } = verdict;
+  const titleOf = (number: number) => verdict.relatedChange(number)?.title;
+  const relations = mergeNotes(baseNote(change));
   const { basePresses, firstAccept, writes } = copy;
   // While the check shows its progress under Now, the fold holds none of it.
   const checkRows = reviewCheckRows(
@@ -960,9 +869,8 @@ export function ChangeReviewView({
     checks.show();
   }
   const moved = props.operation?.moved === true;
-  // A sheet that moved says only that: the notes are of the standing it no longer names.
-  const standingNotes = moved ? [] : copy.notes;
-  const stage = moved ? undefined : copy.stage;
+  const standingNotes = verdict.notes;
+  const stage = verdict.stage;
   const movedPress = props.operation?.movedPress;
   const offeredDrop = writes.find((action) => action.press === "drop");
   const offeredSendBack = writes.find((action) => action.press === "send-back");
@@ -972,7 +880,9 @@ export function ChangeReviewView({
     action.press === "merge" ||
     action.press === "not-now" ||
     action.press === "try-again";
-  const reconnect = copy.reconnect;
+  const reconnectTo = (repo: string | undefined) =>
+    repo === undefined ? undefined : githubConnectLocation(change.appId, repo);
+  const reconnect = reconnectTo(copy.reconnect);
   const drop =
     offeredDrop === undefined
       ? undefined
@@ -989,61 +899,6 @@ export function ChangeReviewView({
     props.onSelect === undefined
       ? undefined
       : () => props.onSelect?.(reviewChangeVersion(undefined));
-  const mergeOffered = writes.some((action) => action.press === "merge");
-  const standingReader = {
-    mateName,
-    userId: props.viewerId,
-    person: (id: string) => nameOf?.(id),
-    picture: pictureOf,
-    watching: props.watching,
-  };
-  // Where HQ stands its work, read as every surface reads it (`changeWorkStep`).
-  const hqStep = changeWorkStep(change, standingReader);
-  const workState = hqStep.state;
-  // Who it names, as the work's card in the conversation names them (`changeWorkPeople`).
-  // Merge is the reader's only where this read offers it: its Work and its offers are one record.
-  const people = changeWorkPeople(
-    change,
-    { accept: firstAccept !== undefined, merge: mergeOffered, waits: hqStep.waits },
-    standingReader,
-  );
-  const reader: ProcessReader = {
-    person: people.reader,
-    now,
-    clock: (iso) => formatDayAwareTimestamp(iso, timestampFormat),
-    ...(props.onAskChange === undefined ? { asks: false } : {}),
-  };
-  // The same moment, and the same hold, the work's card in the conversation draws: its steps offer
-  // no Drop, which is the sheet's ··· (`menu`), and no site, which the sheet never opens.
-  const moment = changeWorkProcess(
-    { ...change, nextRelease: props.nextRelease, live: props.live },
-    {
-      step: hqStep,
-      people,
-      presses: writes.flatMap(({ press }) => (press === "drop" ? [] : [press])),
-    },
-    {
-      mateName,
-      person: standingReader.person,
-      picture: standingReader.picture,
-      mate: {
-        id: change.mateProjectId,
-        name: mateName,
-        tint: props.face?.tint ?? "violet",
-        shape: props.face?.shape,
-      },
-    },
-    {
-      builtMs: props.builtMs,
-      ladder: props.delivery?.ladder,
-      crew: props.crew,
-      mergeSays: writes.find((action) => action.press === "merge")?.sentence,
-      merging: props.operation?.request?.action.press === "merge",
-      atWork: props.atWork,
-    },
-  );
-  const hold = moment.hold;
-  const process = moment.process ?? undefined;
   const onProcessPress = (press: ProcessPress) => {
     if (writeDisabled) return;
     const write = stepPressWrite(press.act, writes, firstAccept);
@@ -1072,34 +927,9 @@ export function ChangeReviewView({
         return;
     }
   };
-  // A Work state HQ has not said stands nowhere: no stop, no step.
-  const stopAt =
-    workState === undefined || workState === "unknown"
-      ? { stops: [], at: -1 }
-      : workLine(workState, change.work?.reach);
-  const steps = process === undefined ? [] : processSteps(process, reader).steps;
-  // Its stop is the one HQ's Work state lights, as the work's card stands it: one moment, one line.
-  const at = stopAt.at;
-  const tone: StopsTone = copy.tone === "failed" || hold?.failed === true ? "danger" : "neutral";
-  const line =
-    stopAt.stops.length === 0
-      ? undefined
-      : {
-          stops: stopAt.stops.map((stop) => stop.name),
-          at,
-          tone,
-          pulse: copy.tone === "busy" && hold === undefined,
-        };
-  // What the block draws no step for stays the sheet's: the standing's own words and presses.
-  const unmapped = process === undefined && !moved;
-  // Where the block draws GitHub's lost connection (C13), its hold carries Reconnect GitHub.
-  const footReconnect = process !== undefined && hqStep.cell === "C13" ? undefined : reconnect;
-  const speaks = unmapped || (!moved && copy.speaks);
-  // A hold step says the standing's own word and whom it waits on ("No longer builds on main",
-  // "Not on the Preview yet", a clash, GitHub's lost connection), so under the steps stands only
-  // why.
-  const heading = steps.some((item) => item.key === "hold") ? undefined : copy.title;
-  const extraPresses = sheetFootPresses(writes, { unmapped, steps });
+  const { reader, line, unmapped, speaks, heading } = verdict;
+  const footReconnect = reconnectTo(verdict.footReconnect);
+  const extraPresses = verdict.footPresses;
   const nowFoot = (
     <>
       {moved ? (
@@ -1488,7 +1318,7 @@ export function ChangeReviewView({
                 yours={yours}
               />
             )}
-            waits={hqStep.waits}
+            waits={verdict.step.waits}
           />
         )
       }
@@ -1502,7 +1332,7 @@ function ReviewPreviewProgress({
   count,
   since,
   steps,
-}: NonNullable<ReturnType<typeof changeSheetVerdict>["previewProgress"]>) {
+}: NonNullable<ChangeSheetRead["words"]["previewProgress"]>) {
   return (
     <div className="grid gap-2">
       {steps.length === 0 ? null : <ProcessSteps aria-label="Preview steps" steps={steps} />}
@@ -1568,7 +1398,7 @@ const CHECK_GLYPH = {
  */
 function reviewCheckRows(
   steps: ReturnType<typeof previewCheckSteps>,
-  github: ReturnType<typeof reviewGithubCheck>,
+  github: ChangeSheetRead["githubCheck"],
 ): ReadonlyArray<ProcessSubRow> {
   return [
     ...steps.map((step): ProcessSubRow => ({

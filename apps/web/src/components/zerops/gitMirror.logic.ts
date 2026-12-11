@@ -74,8 +74,3 @@ export function githubConnectLocation(appId: string, repo: string) {
     search: { tab: "code", mirror: appId, repo },
   } as const;
 }
-
-/** Reconciliation brings both histories into one change on Mate. */
-export function reconcileMirrorAsk(repo: string): string {
-  return `Bring the two main branches of ${repo} back in step. Open one change in Mate that includes the work from both mains so I can review it. Keep both histories and leave merging to me.`;
-}

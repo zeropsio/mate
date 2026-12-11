@@ -61,12 +61,8 @@ import { OutLink } from "../../settings/automationParts";
 import { appOwner } from "../../settings/automationSettings.logic";
 import { KeyField } from "../../settings/ConnectFlow";
 import { PersonAvatar } from "../primitives";
-import {
-  githubConnectLocation,
-  mirrorAuthorityLine,
-  mirrorGateLine,
-  reconcileMirrorAsk,
-} from "../gitMirror.logic";
+import { githubConnectLocation, mirrorAuthorityLine, mirrorGateLine } from "../gitMirror.logic";
+import { reconcileMirrorAsk } from "@t3tools/client-runtime/zerops/work/changeSheetWords";
 import { hostWords, remoteSyncedAt } from "@t3tools/client-runtime/zerops/repoState";
 import {
   connectProgress,
