@@ -28,7 +28,8 @@ import { refusalWords, vaultName } from "./vault.logic";
 export function useComposerVaultKeys(environmentId: EnvironmentId): ReadonlyMap<string, string> {
   const mate = useKnownMate(environmentId);
   const project = useZeropsEnvironmentProject(environmentId);
-  const view = useProjectVault(mate === undefined ? null : (project?.projectId ?? null));
+  // Only the keys and their vault's name: no reader's state, so no process history.
+  const view = useProjectVault(mate === undefined ? null : (project?.projectId ?? null), false);
   return useMemo(() => vaultKeys(view, mate?.name ?? null), [mate?.name, view]);
 }
 
