@@ -1,6 +1,6 @@
 import "vite-plus/test/config";
 
-import { fileURLToPath } from "node:url";
+import * as NodeURL from "node:url";
 
 import { defineConfig, mergeConfig } from "vite-plus";
 
@@ -23,7 +23,7 @@ import {
 
 export { shouldBundleCliDependency };
 
-const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
+const repositoryRoot = NodeURL.fileURLToPath(new URL("../..", import.meta.url));
 
 export default mergeConfig(
   baseConfig,

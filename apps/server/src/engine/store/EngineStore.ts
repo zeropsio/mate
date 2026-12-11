@@ -30,7 +30,6 @@ import {
   type ConversationId,
   type EffectOutcome,
   type EngineEvent,
-  type ItemId,
   type KnownEngineEvent,
   type OwnerKind,
 } from "@t3tools/contracts";
