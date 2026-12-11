@@ -1,12 +1,13 @@
 /**
  * An organization's money as Mate shows it, every action on it staying in Zerops: its balance as
- * Zerops keeps it live, how long it lasts at the last 30 days' rate, the project Zerops will stop
- * soonest for insufficient funds, and the one tone the menu's figure and a project's line share.
+ * Zerops' billing answers it and whether that answer stands, how long it lasts at the last 30
+ * days' rate, the project Zerops will stop soonest for insufficient funds, and the one tone the menu's figure and a project's line share.
  * Zerops is the authority on when a project stops (`projectStatus` hours); the days are only the
  * balance over its rate, shown where no automatic top-up refills it.
  *
  * @module data/projections/billing
  */
+import { clientStatusScope } from "../families/clientStatus.ts";
 import {
   balanceOf,
   balanceScope,
@@ -15,7 +16,9 @@ import {
 import { organizationCostScope, type OrganizationCostValue } from "../families/organizationCost.ts";
 import { projectStatusScope, statusOfProject } from "../families/projectStatus.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
+import { liveOrHeld } from "../streamMachine.ts";
 import { sameValue } from "./equal.ts";
+import { scopeFreshness } from "./freshness.ts";
 
 /** A project stopping within this many hours is said, quietly. */
 const STOP_SOON_HOURS = 72;
@@ -35,6 +38,11 @@ export interface OrganizationBilling {
   /** `known`: Zerops shows this account the balance; `refused`: it does not; else still reading. */
   readonly kind: "known" | "reading" | "refused";
   readonly balance: OrganizationBalanceValue | null;
+  /**
+   * The balance held is the balance as it stands (`balanceIsLive`); else it is the one billing
+   * last answered, and a change since would go unread until Zerops' signal is back.
+   */
+  readonly live: boolean;
   /** Credit and promo credit together: what Zerops spends from. */
   readonly total: number | null;
   /** The cost read: known, still reading, or refused to this account. */
@@ -57,14 +65,21 @@ export interface OrganizationBilling {
   readonly tone: BillingTone;
 }
 
-/** Whether the balance is live and listed: current without a read of its own. */
+/**
+ * Whether the balance held is the balance as it stands: billing answered it since Zerops' signal of
+ * its change (`clientStatus`) was last registered, and that signal is registered still, a socket's
+ * blink and the read a signal asks included. Otherwise a change since the last answer goes unread.
+ */
+export function balanceIsLive(read: ProjectionReads, orgId: string): boolean {
+  const signal = scopeFreshness(read, clientStatusScope(orgId));
+  return signal.live && signal.complete && liveOrHeld(read.stream(balanceScope(orgId)));
+}
+
+/** Whether the balance is live: current without a read of its own (`balanceIsLive`). */
 export const balanceLive: Projection<string, boolean> = {
   name: "balanceLive",
   keyOf: (orgId) => orgId,
-  derive: (read, orgId) => {
-    const scope = balanceScope(orgId);
-    return read.stream(scope).phase === "live" && read.coverage(scope) === "complete";
-  },
+  derive: balanceIsLive,
   equals: (left, right) => left === right,
 };
 
@@ -126,6 +141,7 @@ export const organizationBilling: Projection<string, OrganizationBilling> = {
       return {
         kind: read.stream(scope).phase === "refused" ? "refused" : "reading",
         balance: null,
+        live: false,
         total: null,
         cost,
         daysLeft: null,
@@ -136,12 +152,14 @@ export const organizationBilling: Projection<string, OrganizationBilling> = {
       };
     }
     const balance = fact.value;
+    const live = balanceIsLive(read, orgId);
     const total = balance.credit + balance.promoCredit;
     const perDay = cost.kind === "known" ? cost.value.organization.perDay : 0;
     const daysLeft = perDay > 0 ? Math.max(0, total) / perDay : null;
     return {
       kind: "known",
       balance,
+      live,
       total,
       cost,
       daysLeft,

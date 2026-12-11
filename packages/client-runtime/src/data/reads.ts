@@ -258,6 +258,18 @@ export const creditReadGenerationAtom = Atom.family((orgId: string) =>
 );
 
 /**
+ * The organization's balance is read while anything showing it is observed: billing answers it once,
+ * and again on each word of its change.
+ */
+const balanceDemandAtom = Atom.family((orgId: string) =>
+  Atom.make((get) => {
+    const account = get(accountReadsAtom);
+    if (account === null || account.orgId !== orgId) return;
+    get.onObserved(() => account.demandDetail({ family: "organizationBalance", ownerId: orgId }));
+  }),
+);
+
+/**
  * The organization's balance read as far as it went: its generation, which a create dialog holds
  * at its opening (`creditForecast`'s `balanceOpenedAt`); `0` without the mounted account's
  * organization.
@@ -271,14 +283,15 @@ export const balanceReadGenerationAtom = Atom.family((orgId: string) =>
 );
 
 /**
- * Whether the organization's balance is live and listed: Zerops pushes every change of it, so it
- * says the balance as it stands without a read of its own; `false` without the mounted account's
+ * Whether the organization's balance is live (`balanceIsLive`): it says the balance as it stands
+ * without a read of its own; `false` without the mounted account's
  * organization.
  */
 export const balanceLiveAtom = Atom.family((orgId: string) =>
   Atom.make((get): boolean => {
     const account = get(accountReadsAtom);
     if (account === null || account.orgId !== orgId) return false;
+    get(balanceDemandAtom(orgId));
     return get(account.data.project(balanceLive, orgId));
   }).pipe(Atom.withLabel(`data:balance-live:${orgId}`)),
 );
@@ -286,6 +299,7 @@ export const balanceLiveAtom = Atom.family((orgId: string) =>
 const BILLING_READING: OrganizationBilling = {
   kind: "reading",
   balance: null,
+  live: false,
   total: null,
   cost: { kind: "reading" },
   daysLeft: null,
@@ -300,6 +314,7 @@ export const organizationBillingAtom = Atom.family((orgId: string) =>
   Atom.make((get): OrganizationBilling => {
     const account = get(accountReadsAtom);
     if (account === null || account.orgId !== orgId) return BILLING_READING;
+    get(balanceDemandAtom(orgId));
     return get(account.data.project(organizationBilling, orgId));
   }).pipe(Atom.withLabel(`data:organization-billing:${orgId}`)),
 );

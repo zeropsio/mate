@@ -34,7 +34,6 @@ const daily: ComputeSpendRead = {
 };
 
 const balance = {
-  organizationId: "acme",
   credit: 142.3,
   promoCredit: 10,
   autoTopUp: null,
@@ -44,6 +43,7 @@ const balance = {
 const known: OrganizationBilling = {
   kind: "known",
   balance,
+  live: true,
   total: 152.3,
   cost: {
     kind: "known",
@@ -87,11 +87,17 @@ export default defineFlow<
       },
       daily,
     },
+    "not-live": {
+      ...base,
+      billing: { ...known, live: false },
+      daily,
+    },
     reading: {
       ...base,
       billing: {
         kind: "reading",
         balance: null,
+        live: false,
         total: null,
         cost: { kind: "reading" },
         daysLeft: null,

@@ -604,7 +604,7 @@ function useAccountCredit(orgId: string | null): AccountCreditFigure | null {
   const menuFilled = useLoadFilled("menu");
   if (!menuFilled || billing === null || billing.kind !== "known" || billing.total === null)
     return null;
-  const words =
+  const standing =
     billing.tone === "out"
       ? billing.total < 0
         ? "credit below zero"
@@ -612,6 +612,7 @@ function useAccountCredit(orgId: string | null): AccountCreditFigure | null {
       : billing.tone === "low"
         ? "credit running low"
         : null;
+  const words = billing.live ? standing : standing === null ? "not live" : `${standing}, not live`;
   return { amount: compactUsd(billing.total), tone: billing.tone, words };
 }
 

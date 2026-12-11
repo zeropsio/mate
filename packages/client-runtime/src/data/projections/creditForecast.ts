@@ -15,6 +15,7 @@ import { creditScope } from "../families/organizationCredit.ts";
 import { projectsScope } from "../families/project.ts";
 import type { ScopeKey } from "../model.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
+import { balanceIsLive } from "./billing.ts";
 
 interface CreditForecastKey {
   readonly orgId: string;
@@ -38,13 +39,11 @@ const answeredSince = (read: ProjectionReads, scope: ScopeKey, openedAt: number)
 };
 
 /**
- * The balance is current: Zerops keeps it live and pushes every change, so a live stream with its
- * listing read says it as it stands; otherwise only an answer since the dialog opened does.
+ * The balance is current: live, it says the balance as it stands (`balanceIsLive`); otherwise only
+ * an answer since the dialog opened does.
  */
-const balanceCurrent = (read: ProjectionReads, scope: ScopeKey, openedAt: number): boolean =>
-  read.stream(scope).phase === "live"
-    ? read.coverage(scope) === "complete"
-    : answeredSince(read, scope, openedAt);
+const balanceCurrent = (read: ProjectionReads, orgId: string, openedAt: number): boolean =>
+  balanceIsLive(read, orgId) || answeredSince(read, balanceScope(orgId), openedAt);
 
 export const creditForecast: Projection<CreditForecastKey, boolean> = {
   name: "creditForecast",
@@ -53,7 +52,7 @@ export const creditForecast: Projection<CreditForecastKey, boolean> = {
   equals: (left, right) => left === right,
   derive: (read, { orgId, openedAt, balanceOpenedAt }) => {
     if (!answeredSince(read, creditScope(orgId), openedAt)) return false;
-    if (!balanceCurrent(read, balanceScope(orgId), balanceOpenedAt)) return false;
+    if (!balanceCurrent(read, orgId, balanceOpenedAt)) return false;
     const credit = read.fact("organizationCredit", orgId);
     if (credit.kind !== "known" || credit.value.verified) return false;
     const balance = balanceOf(read, orgId);

@@ -7,6 +7,8 @@
 - PJ5 — An organization's cost reads each period, and its daily rate is a thirtieth of the last 30 days' cost
 - PJ6 — A cost answer without the organization reads as unread, never as nothing spent
 - PJ7 — An organization's automatic top-up is read from the decimal amounts Zerops sends
+- PJ-BALANCEMOVED — A client-status row says the balance moved when it is its organization's and says something new, whatever its _version; breaks: a charge or a top-up leaves the balance shown as it was until a reload
+- PJ-BALANCELIVE — The balance is billing's answer, live only while Zerops' word of its change is registered, and says when it is not; breaks: a stale client-status row is shown as the balance, or a balance no change can reach is shown as current
 - PJ10 — The people a project names reach its surfaces as HQ's navigation holds them
 - PJ11 — A Chief refusal that gives its owner's Zerops user id names that person from the organization's member list, and somebody the list does not hold as another person
 - PJ12 — A Mate a person owns names that person as its owner, with their name and picture from the organization's people

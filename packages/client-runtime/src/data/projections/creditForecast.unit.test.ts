@@ -8,13 +8,7 @@ import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import { creditForecast } from "./creditForecast.ts";
 
-const decode = organizationBalanceFamily.zerops!.decode;
-const frame = (answer: Record<string, unknown>) => ({
-  id: "status-row",
-  clientId: ORG,
-  _version: 3,
-  ...answer,
-});
+const decode = organizationBalanceFamily.sampled!.decode;
 
 // witness: packages/client-runtime/src/data/families/organizationBalance.ts | const amount = typeof value === "number" ? value : Number(value); → const amount = typeof value === "number" ? value : Number.NaN;
 it("PJ7: An organization's automatic top-up is read from the decimal amounts Zerops sends", () => {
@@ -22,10 +16,9 @@ it("PJ7: An organization's automatic top-up is read from the decimal amounts Zer
     credit: 10,
     promoCredit: 0,
     autoTopUp: { threshold: "50", amount: "100.5", calendarMonthlyLimit: "300" },
-    status: "ACTIVE",
+    clientInfo: { id: ORG, status: "ACTIVE" },
   };
-  expect(decode(frame(answer))?.value).toEqual({
-    organizationId: ORG,
+  expect(decode(answer)).toEqual({
     credit: 10,
     promoCredit: 0,
     autoTopUp: { threshold: 50, amount: 100.5, monthlyLimit: 300 },
@@ -62,7 +55,6 @@ const needsCredit = (verified: boolean) =>
         ...read(balanceScope(ORG), {
           family: "organizationBalance",
           value: {
-            organizationId: ORG,
             credit: 0,
             promoCredit: 0,
             autoTopUp: null,

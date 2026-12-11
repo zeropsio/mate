@@ -1,7 +1,13 @@
 import { expect, it } from "vite-plus/test";
 
+import { ORG } from "../__fixtures__/account.ts";
+import { balanceMoved, clientStatusFamily, clientStatusScope } from "../families/clientStatus.ts";
+import { balanceScope } from "../families/organizationBalance.ts";
 import { readOrganizationCost } from "../families/organizationCost.ts";
-import { billingTone, lastsShort, stopWords } from "./billing.ts";
+import { emptyAccount, linkKeys, type LinkKey, type ScopeKey } from "../model.ts";
+import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
+import { readsOfState } from "../store.ts";
+import { billingTone, lastsShort, organizationBilling, stopWords } from "./billing.ts";
 
 const calm = { total: 500, soonestHours: null };
 
@@ -53,4 +59,103 @@ it("PJ5: An organization's cost reads each period, and its daily rate is a thirt
 // witness: packages/client-runtime/src/data/families/organizationCost.ts | ? null → ? { organization: periodOf(undefined), projects: {} }
 it("PJ6: A cost answer without the organization reads as unread, never as nothing spent", () => {
   expect(readOrganizationCost({ project: [] })).toBeNull();
+});
+
+/** Client-status frames as Zerops sends them: an old promo credit listed beside the current one. */
+const statusRow = (id: string, promoCredit: number, clientId = ORG) =>
+  clientStatusFamily.zerops!.decode({
+    _version: 1,
+    id,
+    clientId,
+    credit: -0.32,
+    promoCredit,
+    autoTopUp: null,
+    status: "ACTIVE",
+  })!;
+const asRow = (decoded: ReturnType<typeof statusRow>): Row =>
+  ({
+    family: "clientStatus",
+    id: decoded.id,
+    value: decoded.value,
+    revision: { kind: "zerops", version: decoded.version },
+  }) as Row;
+
+// witness: packages/client-runtime/src/data/families/clientStatus.ts | said: JSON.stringify([credit, promoCredit, autoTopUp, status]), → said: "",
+it("PJ-BALANCEMOVED: A client-status row says the balance moved when it is its organization's and says something new, whatever its _version; breaks: a charge or a top-up leaves the balance shown as it was until a reload", () => {
+  const current = statusRow("current", 56.71);
+  expect(balanceMoved(ORG, asRow(current))).toBe(true);
+  expect(balanceMoved(ORG, asRow(statusRow("other", 56.71, "another-org")))).toBe(false);
+  // A charge pushes the same row with what it now says, its _version still 1.
+  expect(statusRow("current", 55.9).value).not.toEqual(current.value);
+  expect(statusRow("current", 56.71).value).toEqual(current.value);
+});
+
+const at = (key: LinkKey | ScopeKey, event: object, now = 0): AccountInput =>
+  ({ kind: "stream", key, now, event }) as AccountInput;
+const baselined = (
+  scope: ScopeKey,
+  via: "zerops-read" | "zerops-realtime",
+  rows: ReadonlyArray<Row>,
+): ReadonlyArray<AccountInput> => [
+  at(scope, { kind: "demand", demanded: true }),
+  at(scope, { kind: "attempt" }),
+  at(scope, { kind: "handshake" }),
+  { kind: "baseline-begin", scope, generation: 1 },
+  {
+    kind: "baseline-commit",
+    scope,
+    generation: 1,
+    via,
+    members: rows.map((row) => row.id),
+    rows,
+  } as AccountInput,
+  at(scope, { kind: "baseline-committed" }),
+];
+/** Billing's answer of 56.39, and both client-status rows listed: the stale 315.15 and the current. */
+const billingWith = (signal: "live" | "lost" | "never") => {
+  const link = linkKeys.zerops(ORG);
+  const inputs: AccountInput[] = [
+    at(link, { kind: "demand", demanded: true }),
+    at(link, { kind: "handshake" }),
+    at(link, { kind: "baseline-committed" }),
+    ...baselined(balanceScope(ORG), "zerops-read", [
+      {
+        family: "organizationBalance",
+        id: ORG,
+        value: { credit: -0.32, promoCredit: 56.71, autoTopUp: null, status: "ACTIVE" },
+        revision: { kind: "zerops", version: null },
+      } as Row,
+    ]),
+  ];
+  if (signal !== "never")
+    inputs.push(
+      ...baselined(clientStatusScope(ORG), "zerops-realtime", [
+        asRow(statusRow("stale", 315.15)),
+        asRow(statusRow("current", 56.71)),
+      ]),
+    );
+  if (signal === "lost")
+    inputs.push(
+      at(
+        clientStatusScope(ORG),
+        { kind: "fault", jitter: 0, fault: { outcome: "transient", message: "closed" } },
+        1_000,
+      ),
+      at(clientStatusScope(ORG), { kind: "grace-over", since: 1_000 }, 6_000),
+    );
+  const state = inputs.reduce(
+    (current, input) => reduceAccount(current, input).state,
+    emptyAccount,
+  );
+  return organizationBilling.derive(readsOfState(state), ORG);
+};
+
+// witness: packages/client-runtime/src/data/projections/billing.ts | return signal.live && signal.complete && liveOrHeld(read.stream(balanceScope(orgId))); → return liveOrHeld(read.stream(balanceScope(orgId)));
+it("PJ-BALANCELIVE: The balance is billing's answer, live only while Zerops' word of its change is registered, and says when it is not; breaks: a stale client-status row is shown as the balance, or a balance no change can reach is shown as current", () => {
+  const live = billingWith("live");
+  expect(live.total).toBeCloseTo(56.39);
+  expect(live.live).toBe(true);
+  expect([billingWith("never").live, billingWith("never").total]).toEqual([false, live.total]);
+  const lost = billingWith("lost");
+  expect([lost.live, lost.total]).toEqual([false, live.total]);
 });

@@ -247,6 +247,16 @@ function BalanceCard({
           <Text className="min-h-5" render={<p />} variant="description">
             <Keeps billing={billing} />
           </Text>
+          {balance === null || billing.live ? null : (
+            <Text
+              className="text-status-attention-text"
+              data-zerops-surface="billing-balance-not-live"
+              render={<p />}
+              variant="description"
+            >
+              Not live: the balance Zerops last gave. It updates once Zerops is back.
+            </Text>
+          )}
         </div>
         {addCredit ? (
           <HqButton href={hq} variant="primary">
