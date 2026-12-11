@@ -3143,13 +3143,16 @@ export function turnsThatCame(
  * after it, says nothing: the Mate moved on without it, and "not read yet"
  * would promise a next step that never comes. One whose own run came (`turnsThatCame`) was
  * read, however that run ended — a Stop before a word draws no turn, yet the Mate had it.
+ * One still in the engine's queue waits for its own run, whatever the agent: the work after it is
+ * the turn it waits behind, never the Mate reading it.
  */
 export function messageReceipt(
   message: ChatMessage,
   structure: ConversationStructure,
   index: number,
   came: ReadonlySet<string> = NO_TURNS,
-): "sent" | "seen" | null {
+): "sent" | "seen" | "queued" | null {
+  if (message.queued === true) return "queued";
   const stretch = structure.stretchByIndex.get(index);
   if (stretch === undefined) {
     if (structure.turns.some((turn) => (turn.stretches[0]?.anchorIndex ?? -1) > index)) return null;

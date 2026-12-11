@@ -101,3 +101,37 @@ it("CS15: When earlier turns land above the conversation, the row that holds the
     "approval-kept",
   );
 });
+
+// witness: apps/web/src/components/chat/conversation.logic.ts |   if (message.queued === true) return "queued"; →   if (message.queued !== true) return "queued";
+it("CS-QUEUEDWAITS: A message sent while the Mate works and held in the queue for its own run says it waits however much of the working turn comes after it, and is read once its run took it; breaks: on an agent that takes messages only after its turn, the next step of the work it waits behind marks it read", () => {
+  const turn = TurnId.make("turn-1");
+  const sent = (id: string, time: string, queued: boolean): TimelineEntry => {
+    const entry = message(id, time);
+    return entry.kind !== "message"
+      ? entry
+      : {
+          ...entry,
+          message: { ...entry.message, turnId: turn, ...(queued ? { queued: true as const } : {}) },
+        };
+  };
+  const step = (id: string, time: string): TimelineEntry => ({
+    id,
+    kind: "work",
+    createdAt: at(time),
+    entry: { id, createdAt: at(time), label: "Ran the build", tone: "tool", turnId: turn },
+  });
+  const receiptOf = (waiting: boolean) =>
+    deriveMessagesTimelineRows({
+      isWorking: true,
+      activeTurnStartedAt: at("10:00"),
+      runningTurnId: turn,
+      timelineEntries: [
+        sent("asks", "10:00", false),
+        step("build", "10:01"),
+        sent("also", "10:02", waiting),
+        step("test", "10:03"),
+      ],
+    }).flatMap((row) => (row.kind === "message" && row.id === "also" ? [row.receipt] : []));
+  expect(receiptOf(true)).toEqual(["queued"]);
+  expect(receiptOf(false)).toEqual(["seen"]);
+});

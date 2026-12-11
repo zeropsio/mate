@@ -4814,8 +4814,7 @@ export function deriveMessagesTimelineRows(input: {
   for (const entry of waiting) {
     if (entry.message.task !== undefined) continue;
     const row = personRow(entry, -1, false);
-    if (row === null) continue;
-    rows.push(row.kind !== "message" ? row : { ...row, receipt: "queued" });
+    if (row !== null) rows.push(row);
   }
   input.queuedMessages?.forEach((queuedMessage, index) => {
     rows.push({
