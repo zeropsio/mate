@@ -1,12 +1,11 @@
 import { expect, it } from "@effect/vitest";
-import { BootId, CommandId, ConversationId, crewOwnerId, EffectId } from "@t3tools/contracts";
+import { BootId, ConversationId, crewOwnerId, EffectId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Conversations from "../../../engine/Conversations.ts";
 import * as EngineSignals from "../../../engine/EngineSignals.ts";
@@ -14,7 +13,6 @@ import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
 import type { EffectRow } from "../../../engine/outbox/EffectOutbox.ts";
 import { TakenTasks, type TakenTaskAnswer } from "../../../engine/ports.ts";
 import * as EngineStore from "../../../engine/store/EngineStore.ts";
-import { makeEngineStore } from "../../../engine/store/EngineStore.ts";
 import { sqliteWithEngineTables } from "../../../engine/testing/fixtures.ts";
 import * as ProcessRunner from "../../../processRunner.ts";
 import * as ZeropsCli from "../../ZeropsCli.ts";
@@ -36,7 +34,6 @@ import {
   type CrewEffectPayload,
   type CrewPieceHead,
 } from "./command.ts";
-import { crewDomain, type CrewOwnerCommand } from "./CrewOwner.ts";
 import {
   LEAD_WAKE_SPACING_MS,
   RUN_START_WAIT_MS,

@@ -17,6 +17,7 @@ import serverPackageJson from "../package.json" with { type: "json" };
 import {
   ServerCliBuildAssetMissingError,
   ServerCliCommandExitError,
+  ServerCliStateShapesMissingError,
   ServerCliUndeclaredRuntimeImportError,
 } from "./cliErrors.ts";
 import { bundleNodePtyIntoTarball, NODE_PTY_PACKAGE } from "./bundleNodePty.ts";
@@ -101,8 +102,31 @@ const buildCmd = Command.make(
           shell: false,
         }),
       );
+      yield* assertBundleHoldsStateShapes(path.join(serverDir, "dist"));
     }),
 ).pipe(Command.withDescription("Build the server package (tsdown)."));
+
+/**
+ * Fail the build when a chunk still names `__MATE_STATE_SHAPES__`: the pack replaces it with the
+ * engine's state shape hashes, and a bundle without them keys its snapshots per process, so every
+ * boot would refold every owner (`EngineStore`).
+ */
+const assertBundleHoldsStateShapes = Effect.fn("assertBundleHoldsStateShapes")(function* (
+  bundleDir: string,
+) {
+  const path = yield* Path.Path;
+  const fs = yield* FileSystem.FileSystem;
+  const chunks = (yield* fs.readDirectory(bundleDir)).filter((entry) => entry.endsWith(".mjs"));
+  const unreplaced: Array<string> = [];
+  for (const chunk of chunks) {
+    const source = yield* fs.readFileString(path.join(bundleDir, chunk));
+    if (source.includes("__MATE_STATE_SHAPES__")) unreplaced.push(chunk);
+  }
+  if (unreplaced.length > 0) {
+    return yield* new ServerCliStateShapesMissingError({ chunks: unreplaced, bundleDir });
+  }
+  yield* Effect.log("[cli] Bundle holds the engine's state shape hashes");
+});
 
 /**
  * Fail the pack when the emitted bundle statically imports something the pruned

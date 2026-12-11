@@ -4,7 +4,7 @@
  * @module crew/engine/decide.effects
  */
 import * as Schema from "effect/Schema";
-import { ConversationId, type EffectId, type Principal } from "@t3tools/contracts";
+import { ConversationId, type EffectId } from "@t3tools/contracts";
 import { CHECKED_STATES, EDITED_AFTER_CHECK, MOVED_AFTER_CHECK } from "../crewMachines.ts";
 import { crewDeliveryFailed } from "../crewCards.ts";
 import { taskCard } from "./cards.ts";
@@ -166,7 +166,7 @@ export const settled = (
     case "crew.lane.keep": {
       if (task === undefined) return;
       const kept = valueOf("crew.lane.keep", value);
-      const afresh = (pending.payload as { readonly afresh?: Principal }).afresh;
+      const afresh = pending.payload.afresh;
       if (kept._tag === "kept" && afresh !== undefined) queueAfresh(b, task, afresh);
       else if (kept._tag === "kept") step(b, task, { type: "discard" }, { cantStart: null });
       else
@@ -186,7 +186,7 @@ export const settled = (
           about: "crew",
         });
       } else if (removed._tag === "lease-ended") {
-        const { displayName } = pending.payload as { displayName: string };
+        const displayName = pending.payload.displayName ?? pending.handle;
         b.emit({
           _tag: "ErrorNoted",
           text: `@${pending.handle}'s copy on ${pending.host} had already ended (its lease was lost); ${displayName} is removed.`,

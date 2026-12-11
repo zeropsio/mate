@@ -26,6 +26,23 @@ export class ServerCliBuildAssetMissingError extends Schema.TaggedError<ServerCl
 }
 
 /**
+ * The emitted bundle still names the engine's state shape hashes instead of holding them: the pack
+ * wrote no `__MATE_STATE_SHAPES__` define (`apps/server/vite.config.ts`). Such a bundle keys every
+ * stored snapshot by a key of its own process, so each boot refolds every owner from its events.
+ */
+export class ServerCliStateShapesMissingError extends Schema.TaggedError<ServerCliStateShapesMissingError>()(
+  "ServerCliStateShapesMissingError",
+  {
+    chunks: Schema.Array(Schema.String),
+    bundleDir: Schema.String,
+  },
+) {
+  override get message(): string {
+    return `The bundle in ${this.bundleDir} names __MATE_STATE_SHAPES__ unreplaced (${this.chunks.join(", ")}): the pack in apps/server/vite.config.ts wrote no state shape hashes.`;
+  }
+}
+
+/**
  * The emitted bundle statically imports a package the release manifest does not
  * declare. Raised at pack time because the alternative is a published tarball
  * whose entry point throws ERR_MODULE_NOT_FOUND inside `zerops@mate` on a

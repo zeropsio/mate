@@ -33,7 +33,7 @@ it("CD142: A turn into a crewmate's conversation waits while the boot's sweep of
     host: "appdev",
     taskId: null,
     attempt: null,
-    payload: {},
+    payload: { kind: "crew.sweep", handle, host: "appdev", checked: false },
   });
   const crew = {
     ...initialCrewState(crewOwnerId("main")),

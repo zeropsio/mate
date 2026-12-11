@@ -502,14 +502,28 @@ export const DEFAULT_CREW_TIMING: CrewTiming = {
   thawOfferMs: 30 * 60_000,
 };
 
-/** What a crew effect is for, kept until it settles. */
+/** What an effect keeps beside its payload until it settles (`Builder.effect`'s extras). */
+export interface PendingExtras {
+  readonly run?: string;
+  readonly title?: string;
+  readonly landed?: ReadonlyArray<string> | null;
+  /** A copy's member, named in the error a lost lease raises. */
+  readonly displayName?: string;
+  /** Who asked a kept lane to start afresh. */
+  readonly afresh?: Principal;
+}
+
+/**
+ * What a crew effect is for, kept until it settles. Its payload is typed whole, so the state's
+ * shape hash (`scripts/lib/state-shapes.ts`) sees a change to any payload a snapshot holds.
+ */
 export interface PendingEffect {
   readonly kind: string;
   readonly handle: string | null;
   readonly host: string | null;
   readonly taskId: string | null;
   readonly attempt: number | null;
-  readonly payload: unknown;
+  readonly payload: CrewEffectPayload & PendingExtras;
 }
 
 /** A delivery to a conversation, kept until its run is known and reached. */

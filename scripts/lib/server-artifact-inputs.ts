@@ -23,6 +23,7 @@ const BUILD_TOOLING = [
   "scripts/lib/cli-external-packages.ts",
   "scripts/lib/public-config.ts",
   "scripts/lib/resolve-catalog.ts",
+  "scripts/lib/state-shapes.ts",
   "tsconfig.base.json",
   "vite.config.ts",
 ];

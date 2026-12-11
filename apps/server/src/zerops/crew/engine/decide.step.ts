@@ -32,6 +32,7 @@ import {
   type CrewState,
   type MemberRecord,
   type PendingEffect,
+  type PendingExtras,
   type TaskRecord,
 } from "./state.ts";
 
@@ -100,7 +101,7 @@ export class Builder {
     payload: CrewEffectPayload,
     target: string,
     pending: Partial<Omit<PendingEffect, "kind" | "payload">> = {},
-    extra: Record<string, unknown> = {},
+    extra: PendingExtras = {},
   ): EffectId {
     const id = deriveEffectId(this.state.ownerId, payload.kind, this.state.effectSeq + 1);
     this.effects.push({
@@ -120,7 +121,9 @@ export class Builder {
         host: pending.host ?? null,
         taskId: pending.taskId ?? null,
         attempt: pending.attempt ?? null,
-        payload: { ...payload, ...extra },
+        // Object.assign, not a spread: its type is the intersection the state keeps, where a
+        // spread of the payload union would widen a field an extra shares (`landed`).
+        payload: Object.assign({}, payload, extra),
       },
     });
     return id;
