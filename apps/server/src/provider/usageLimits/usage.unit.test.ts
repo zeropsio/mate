@@ -30,7 +30,7 @@ import * as ResetCreditCoordinator from "../Layers/resetCreditCoordinator.ts";
 import { applyUsageLimitsUpdate, resolveUsageLimitsAfterProbe } from "../providerUsageLimits.ts";
 import { makeCliproxyApi } from "../../usage/cliproxyApi.ts";
 import { UsageLimitSources } from "../../usage/UsageLimitSources.ts";
-import { coalesced, ProviderStatusTriggersLive } from "../Layers/ProviderStatusTriggers.ts";
+import { asksOf, coalesced, ProviderStatusTriggersLive } from "../Layers/ProviderStatusTriggers.ts";
 import { binaryFiles, watchProviderFiles } from "../providerFileWatch.ts";
 import { ProviderRegistry } from "../Services/ProviderRegistry.ts";
 import { ProviderService } from "../Services/ProviderService.ts";
@@ -577,20 +577,31 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/provider/Layers/ProviderStatusTriggers.ts | Stream.filter((event) => STATUS_MOVES.has(event.type)), → Stream.filter((event) => RUN_ENDS.has(event.type)),
+// witness: apps/server/src/provider/Layers/ProviderStatusTriggers.ts | probe: STATUS_MOVES.has(event.type) ? event.providerInstanceId : undefined, → probe: RUN_ENDS.has(event.type) ? event.providerInstanceId : undefined,
 it.effect(
   "US-REPROBE: An agent is probed again when its session exits, reports an error, ends a run or fails to start, never on a clock or on a run's other events, and a run's end also reads the usage sources again",
   () =>
     Effect.gen(function* () {
-      const events = yield* Queue.unbounded<ProviderRuntimeEvent>();
-      const startFailures = yield* Queue.unbounded<ProviderInstanceId>();
-      const probed = yield* Queue.unbounded<ProviderInstanceId>();
-      const usageReads = yield* Queue.unbounded<void>();
       const event = (type: string, instance: string) =>
         ({
           type,
           providerInstanceId: ProviderInstanceId.make(instance),
         }) as unknown as ProviderRuntimeEvent;
+      const asked = (type: string) => asksOf(event(type, "agent"));
+      for (const type of ["session.exited", "runtime.error"]) {
+        expect(asked(type)).toEqual({ probe: "agent", readUsage: false });
+      }
+      for (const type of ["turn.completed", "turn.aborted"]) {
+        expect(asked(type)).toEqual({ probe: "agent", readUsage: true });
+      }
+      for (const type of ["content.delta", "turn.started", "account.rate-limits.updated"]) {
+        expect(asked(type)).toEqual({ probe: undefined, readUsage: false });
+      }
+
+      const events = yield* Queue.unbounded<ProviderRuntimeEvent>();
+      const startFailures = yield* Queue.unbounded<ProviderInstanceId>();
+      const probed = yield* Queue.unbounded<ProviderInstanceId>();
+      const usageReads = yield* Queue.unbounded<void>();
       yield* Layer.build(
         ProviderStatusTriggersLive.pipe(
           Layer.provide(
@@ -610,11 +621,6 @@ it.effect(
           ),
         ),
       );
-      yield* Queue.offer(events, event("content.delta", "quiet"));
-      yield* Queue.offer(events, event("session.exited", "exited"));
-      expect(yield* Queue.take(probed)).toBe("exited");
-      yield* Queue.offer(events, event("runtime.error", "failing"));
-      expect(yield* Queue.take(probed)).toBe("failing");
       yield* Queue.offer(events, event("turn.completed", "finished"));
       expect(yield* Queue.take(probed)).toBe("finished");
       yield* Queue.take(usageReads);

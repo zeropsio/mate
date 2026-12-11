@@ -41,6 +41,12 @@ const RUN_ENDS: ReadonlySet<ProviderRuntimeEvent["type"]> = new Set([
   "turn.aborted",
 ]);
 
+/** What a runtime event asks for: a probe of its agent, a read of the usage sources, or neither. */
+export const asksOf = (event: ProviderRuntimeEvent) => ({
+  probe: STATUS_MOVES.has(event.type) ? event.providerInstanceId : undefined,
+  readUsage: RUN_ENDS.has(event.type),
+});
+
 /** `work` run by one fiber in `scope`; an ask while it runs leaves at most one more run. */
 export const coalesced = <A, E>(scope: Scope.Scope, work: Effect.Effect<A, E>) =>
   Effect.gen(function* () {
@@ -73,13 +79,11 @@ export const ProviderStatusTriggersLive = Layer.effectDiscard(
     const readUsageSources = yield* coalesced(scope, usageLimitSources.refresh);
 
     yield* providerService.streamEvents.pipe(
-      Stream.filter((event) => STATUS_MOVES.has(event.type)),
       Stream.runForEach((event) =>
         Effect.gen(function* () {
-          if (event.providerInstanceId !== undefined) {
-            yield* probeInstance(event.providerInstanceId);
-          }
-          if (RUN_ENDS.has(event.type)) yield* readUsageSources;
+          const asks = asksOf(event);
+          if (asks.probe !== undefined) yield* probeInstance(asks.probe);
+          if (asks.readUsage) yield* readUsageSources;
         }),
       ),
       Effect.forkScoped,
