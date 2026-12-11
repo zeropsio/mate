@@ -211,7 +211,7 @@ export function OverviewPage({
 
       <Section
         count={toFix === 0 ? undefined : `${toFix} to fix`}
-        line="Every guard the build runs over the app, and where the app still steps outside it. Kept ones do on purpose."
+        line="Every guard the build runs over the app, and where the app still steps outside it until its migration's day."
         title="Guard health"
       >
         {/* The look's long list in one column; motion and data stacked in the other. */}

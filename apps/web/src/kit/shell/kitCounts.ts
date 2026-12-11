@@ -134,7 +134,7 @@ export const KIT_GUARDS = [
     rule: "no-infinite-motion",
     area: "Motion",
     name: "Endless motion",
-    line: "An animation that never stops, kept only where it was reviewed",
+    line: "An animation that never stops",
   },
   {
     rule: "no-frame-per-tick",
