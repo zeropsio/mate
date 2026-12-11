@@ -90,9 +90,15 @@ it.effect(
 
 type Sent = { readonly type: string } & Readonly<Record<string, unknown>>;
 
+/** A `values` frame's members, in the order the Mate writes them. */
+const VALUE_MEMBERS = ["overview", "operator", "health", "attention", "inventory", "runs"] as const;
+
 /** HQ's end of one link, as the test plays it. */
 class FakeSocket implements LinkSocket {
   readonly url: string;
+  /** The frames the Mate sent, as they went. */
+  readonly wire: Array<Sent> = [];
+  /** What the Mate told, a `values` frame read as the frames of its members, as HQ reads it. */
   readonly sent: Array<Sent> = [];
   readonly listeners = new Map<
     string,
@@ -118,7 +124,14 @@ class FakeSocket implements LinkSocket {
   }
   send(data: string) {
     if (this.failRefusal && data.includes("key-refused")) throw new Error("socket closed");
-    this.sent.push(decodeJson(data) as Sent);
+    const frame = decodeJson(data) as Sent;
+    this.wire.push(frame);
+    if (frame.type !== "values") this.sent.push(frame);
+    else
+      for (const kind of VALUE_MEMBERS) {
+        const member = frame[kind];
+        if (member !== undefined) this.sent.push({ type: kind, ...(member as object) });
+      }
   }
   close() {
     this.closed = true;
@@ -819,7 +832,7 @@ const ATTENTION: MateAttention = {
   truncated: false,
 };
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (hq.get(kind) === version) return Effect.void; → if (false) return Effect.void;
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (hq.get(kind) === version) return undefined; → if (false) return undefined;
 it.effect(
   "HL29: A relink sends only the up values HQ's acked does not hold of this run: one it holds at the last version goes in no frame, one it holds at another goes again, and the overview changed meanwhile goes as its sections; breaks: every relink sends HQ the whole Mate, or HQ misses a value it never stored",
   () =>
@@ -881,7 +894,7 @@ const previewRun: HqRun = {
   state: "building",
 };
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (hq.get("runs") === version) return; → if (hq.get("runs") !== undefined) return;
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (hq.get("runs") === version) return undefined; → if (hq.get("runs") !== undefined) return undefined;
 it.effect(
   "HL42: What runs for the application goes up whole as the runs value after the overview, again with a raised version and a later time when it changes, in no frame while it holds, and on a relink only when HQ does not hold its version; breaks: a change's card opens a preview the Mate deleted, or every relink sends HQ runs it holds",
   () =>
@@ -1592,7 +1605,7 @@ it.effect(
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/zerops/ZeropsHqLink.ts | yield* offer("operator", encodeOperator(operator), (version) => ({ → yield* offer("operator", "{}", (version) => ({
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | operator === undefined ? undefined : offered("operator", encodeOperator(operator)); → operator === undefined ? undefined : offered("operator", "{}");
 it.effect(
   "HL17: What only HQ's operator reads goes up beside the overview as the operator value, whole at a new version when it changed, a stand-up no longer failed included, and in no frame when it did not; breaks: HQ keeps showing a stand-up failure that was run again and stood, or each look sends the same value again",
   () =>
@@ -1623,6 +1636,27 @@ it.effect(
         yield* PubSub.publish(changes, undefined);
         yield* TestClock.adjust(Duration.seconds(1));
         assert.deepStrictEqual(socket.sent.slice(3), [stood]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (linkFrameBytes(whole) <= MATE_LINK_FRAME_MAX) return [whole]; → if (false) return [whole];
+it.effect(
+  "HL-BURST: What one overview read moved of the overview, the operator and the runs goes up together in one values frame, each member its frame without its type; breaks: HQ stores and tells its readers once per value of one event",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const operator: MateOperator = { update: null, standUp: null };
+        const { sockets } = yield* rig({ operator: () => operator });
+        const socket = yield* linked(sockets, 0);
+        assert.deepStrictEqual(socket.wire, [
+          hello("zk-1"),
+          {
+            type: "values",
+            overview: { full: true, overview: overview("Add a login page"), version: 1 },
+            operator: { operator, version: 1 },
+          },
+        ]);
       }),
     ),
 );
@@ -2305,6 +2339,10 @@ it.effect(
       const socket = yield* linked(sockets, 0);
       const [hello, overview] = socket.sent;
       const frames = {
+        "values.json": recordedFrame(
+          "The link's first values frame after HQ's welcome and acked: the burst of its first overview read, the whole overview at version 1 in it.",
+          socket.wire[1],
+        ),
         "hello.json": recordedFrame(
           "The link's first frame, its hello, once its socket opened.",
           hello,

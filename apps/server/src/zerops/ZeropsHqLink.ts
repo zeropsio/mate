@@ -112,6 +112,7 @@ import {
   MateOperator,
   RunsUp,
   TicketDown,
+  type ValuesUp,
 } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -491,6 +492,28 @@ const connectLinkSocket: ConnectLinkSocket = (url, headers) => {
 
 const decodeDown = Schema.decodeUnknownResult(Schema.fromJsonString(KeyLinkDown));
 const encodeUp = Schema.encodeSync(Schema.fromJsonString(KeyLinkUp));
+
+/** The up values of one burst, each a `values` frame's member. */
+type UpValues = Omit<ValuesUp, "type">;
+
+/**
+ * A burst's up values as the frames that carry them: one `values` frame, or one per member when
+ * together they do not fit a frame; a member that alone does not fit is left out, logged.
+ */
+const valuesFrames = Effect.fnUntraced(function* (values: UpValues) {
+  const members = Object.entries(values).filter(([, member]) => member !== undefined);
+  if (members.length === 0) return [];
+  const whole = encodeUp({ type: "values", ...values });
+  if (linkFrameBytes(whole) <= MATE_LINK_FRAME_MAX) return [whole];
+  const frames: Array<string> = [];
+  for (const [kind, member] of members) {
+    const alone = encodeUp({ type: "values", [kind]: member });
+    const size = linkFrameBytes(alone);
+    if (size <= MATE_LINK_FRAME_MAX) frames.push(alone);
+    else yield* Effect.logWarning("Mate up value exceeds the link's byte limit", kind, size);
+  }
+  return frames;
+});
 const encodeOperator = Schema.encodeSync(Schema.fromJsonString(MateOperator));
 const encodeRuns = Schema.encodeSync(Schema.fromJsonString(RunsUp.fields.runs));
 const sameInventoryContents = Schema.toEquivalence(
@@ -539,10 +562,8 @@ const makeInventoryReporter = (source: InventorySource) =>
       const now = yield* Clock.currentTimeMillis;
       const at = Math.max(now, lastSentAt + 1);
       const frame = encodeUp({
-        type: "inventory",
-        version,
-        at: DateTime.formatIso(DateTime.makeUnsafe(at)),
-        ...value,
+        type: "values",
+        inventory: { version, at: DateTime.formatIso(DateTime.makeUnsafe(at)), ...value },
       });
       const bytes = linkFrameBytes(frame);
       if (bytes > MATE_LINK_FRAME_MAX) {
@@ -876,17 +897,26 @@ export const makeZeropsHqLink = (
       const hqAcked = yield* Deferred.make<void>();
       const onceAcked = <A, E>(effect: Effect.Effect<A, E>) =>
         Deferred.await(hqAcked).pipe(Effect.andThen(effect));
-      /** The latest value of `kind`, sent unless HQ holds it; a new one raises its version. */
-      const offer = (kind: UpValueKind, json: string, frame: (version: number) => KeyLinkUp) =>
-        Effect.suspend(() => {
-          const last = upSent.get(kind);
-          const version =
-            last !== undefined && last.json === json ? last.version : (last?.version ?? 0) + 1;
-          if (hq.get(kind) === version) return Effect.void;
-          upSent.set(kind, { version, json });
-          hq.set(kind, version);
-          return send(frame(version));
-        });
+      /**
+       * The version the latest value of `kind` goes up at, taken as sent, or none when HQ holds it; a
+       * new one raises its version.
+       */
+      const offered = (kind: UpValueKind, json: string) => {
+        const last = upSent.get(kind);
+        const version =
+          last !== undefined && last.json === json ? last.version : (last?.version ?? 0) + 1;
+        if (hq.get(kind) === version) return undefined;
+        upSent.set(kind, { version, json });
+        hq.set(kind, version);
+        return version;
+      };
+      /** One burst's up values, together. */
+      const sendValues = (values: UpValues) =>
+        valuesFrames(values).pipe(
+          Effect.flatMap((frames) =>
+            Effect.forEach(frames, (frame) => sendFrame(() => frame), { discard: true }),
+          ),
+        );
       // The up deliveries told on this link: one HQ has not acknowledged goes on each link once.
       const toldHere = new Set<string>();
       /** Every up delivery HQ has not acknowledged and this link has not told. */
@@ -901,30 +931,25 @@ export const makeZeropsHqLink = (
         ),
       );
       /** zcp's runs, whole, unless HQ holds them; a report that cannot fit a frame is not sent. */
-      const offerRuns = (runs: RunsUp["runs"] | undefined) =>
+      const runsValue = (runs: RunsUp["runs"] | undefined) =>
         Effect.gen(function* () {
-          if (runs === undefined) return;
+          if (runs === undefined) return undefined;
           const json = encodeRuns(runs);
           const last = upSent.get("runs");
           const version =
             last !== undefined && last.json === json ? last.version : (last?.version ?? 0) + 1;
-          if (hq.get("runs") === version) return;
+          if (hq.get("runs") === version) return undefined;
           const at = Math.max(yield* Clock.currentTimeMillis, runsSentAt + 1);
-          const frame: RunsUp = {
-            type: "runs",
-            version,
-            at: DateTime.formatIso(DateTime.makeUnsafe(at)),
-            runs,
-          };
-          const bytes = linkFrameBytes(encodeUp(frame));
+          const value = { version, at: DateTime.formatIso(DateTime.makeUnsafe(at)), runs };
+          const bytes = linkFrameBytes(encodeUp({ type: "values", runs: value }));
           if (bytes > MATE_LINK_FRAME_MAX) {
             yield* Effect.logWarning("Mate runs exceed the link's byte limit", bytes);
-            return;
+            return undefined;
           }
           upSent.set("runs", { version, json });
           hq.set("runs", version);
           runsSentAt = at;
-          yield* send(frame);
+          return value;
         });
       /** Says HQ's delivery `id` was worked, where it was one. */
       const ackDelivery = (id: string | undefined) =>
@@ -991,18 +1016,21 @@ export const makeZeropsHqLink = (
           // Unread, it is read again at the next change.
           if (Option.isNone(report)) return;
           const { summary: overview, operator, runs } = report.value;
+          // One read is one burst: what moved of the summary, the operator and the runs, together.
+          const values: { -readonly [K in keyof UpValues]: UpValues[K] } = {};
           const frame = summaryFrameOf(overview, summary, hq.get("summary"));
           if (frame !== undefined) {
             hq.set("summary", frame.version);
-            yield* send(frame);
+            const { type: _overview, ...member } = frame;
+            values.overview = member;
           }
-          if (operator !== undefined)
-            yield* offer("operator", encodeOperator(operator), (version) => ({
-              type: "operator",
-              operator,
-              version,
-            }));
-          yield* offerRuns(runs);
+          const operatorVersion =
+            operator === undefined ? undefined : offered("operator", encodeOperator(operator));
+          if (operator !== undefined && operatorVersion !== undefined)
+            values.operator = { operator, version: operatorVersion };
+          const told = yield* runsValue(runs);
+          if (told !== undefined) values.runs = told;
+          yield* sendValues(values);
           yield* Deferred.succeed(overviewSent, undefined);
           // At most one frame per window: a change inside it waits for its end.
           yield* Effect.sleep(overviewEvery);
@@ -1012,20 +1040,18 @@ export const makeZeropsHqLink = (
       const health =
         options.health === undefined
           ? Effect.never
-          : Stream.runForEach(options.health, (value) =>
-              offer("health", JSON.stringify(value), (version) => ({
-                type: "health",
-                health: value,
-                version,
-              })),
-            );
-      const attention = Stream.runForEach(options.attention, (value) =>
-        offer("attention", JSON.stringify(value), (version) => ({
-          type: "attention",
-          attention: value,
-          version,
-        })),
-      );
+          : Stream.runForEach(options.health, (value) => {
+              const version = offered("health", JSON.stringify(value));
+              return version === undefined
+                ? Effect.void
+                : sendValues({ health: { health: value, version } });
+            });
+      const attention = Stream.runForEach(options.attention, (value) => {
+        const version = offered("attention", JSON.stringify(value));
+        return version === undefined
+          ? Effect.void
+          : sendValues({ attention: { attention: value, version } });
+      });
       const afterState = (heard: Effect.Effect<void>, wait = HQ_TASK_HOLD) =>
         Deferred.await(answered).pipe(
           Effect.timeoutOrElse({ duration: wait, orElse: () => Effect.void }),

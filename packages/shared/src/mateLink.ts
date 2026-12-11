@@ -501,12 +501,16 @@ export const InventoryLine = Schema.Struct({
 /** The most inventory lines HQ admits, within the common link frame's byte limit. */
 export const MATE_INVENTORY_LINES_MAX = 752;
 
-export const InventoryUp = Schema.Struct({
-  type: Schema.Literal("inventory"),
+/** The inventory as an up value: the `inventory` frame, and a `values` frame's member, without its `type`. */
+const InventoryValue = Schema.Struct({
   version: Schema.optionalKey(LinkVersion),
   at: IsoDateTime,
   lines: Schema.Array(InventoryLine).check(Schema.isMaxLength(MATE_INVENTORY_LINES_MAX)),
   unobserved: Schema.Array(TrimmedNonEmptyString),
+});
+export const InventoryUp = Schema.Struct({
+  type: Schema.Literal("inventory"),
+  ...InventoryValue.fields,
 });
 export type InventoryUp = typeof InventoryUp.Type;
 
@@ -515,12 +519,12 @@ export type InventoryUp = typeof InventoryUp.Type;
  * Runs): an up value, sent after the first overview and again whenever a run is added, changes or
  * ends; `at` is when the Mate composed it, later than any report before it.
  */
-export const RunsUp = Schema.Struct({
-  type: Schema.Literal("runs"),
+const RunsValue = Schema.Struct({
   version: Schema.optionalKey(LinkVersion),
   at: IsoDateTime,
   runs: Schema.Array(HqRun),
 });
+export const RunsUp = Schema.Struct({ type: Schema.Literal("runs"), ...RunsValue.fields });
 export type RunsUp = typeof RunsUp.Type;
 
 const TaskStopId = Schema.String.check(Schema.isUUID());
@@ -533,40 +537,56 @@ const TaskStopAckUp = Schema.Struct({
 });
 export type TaskStopAckUp = typeof TaskStopAckUp.Type;
 
+const WholeOverviewValue = Schema.Struct({
+  full: Schema.Literal(true),
+  overview: MateOverview,
+  version: Schema.optionalKey(LinkVersion),
+});
+const PartOverviewValue = Schema.Struct({
+  full: Schema.Literal(false),
+  sections: MateOverviewSections,
+  version: Schema.optionalKey(LinkVersion),
+});
+const HealthValue = Schema.Struct({ health: MateHealth, version: Schema.optionalKey(LinkVersion) });
+const AttentionValue = Schema.Struct({
+  attention: MateAttention,
+  version: Schema.optionalKey(LinkVersion),
+});
+/** What only HQ's operator reads. */
+const OperatorValue = Schema.Struct({
+  operator: MateOperator,
+  version: Schema.optionalKey(LinkVersion),
+});
+
+/**
+ * The up values one event at the Mate produced (an overview read with its operator and runs, a
+ * health sample, an attention, an inventory), at most one of each kind, each its frame without its
+ * `type` (mate-hq `spec/mate-link.md`, "One frame for a burst"). HQ stores them in one transaction
+ * and answers `acked`. Values that together do not fit a frame go as several.
+ */
+export const ValuesUp = Schema.Struct({
+  type: Schema.Literal("values"),
+  overview: Schema.optionalKey(Schema.Union([WholeOverviewValue, PartOverviewValue])),
+  operator: Schema.optionalKey(OperatorValue),
+  health: Schema.optionalKey(HealthValue),
+  attention: Schema.optionalKey(AttentionValue),
+  inventory: Schema.optionalKey(InventoryValue),
+  runs: Schema.optionalKey(RunsValue),
+});
+export type ValuesUp = typeof ValuesUp.Type;
+
 export const MateLinkUp = Schema.Union([
   Schema.Struct({ type: Schema.Literal("auto-update-policy"), requestId: Schema.String }),
   UsageLinkUp,
   Schema.Struct({ type: Schema.Literal("pong") }),
-  Schema.Struct({
-    type: Schema.Literal("overview"),
-    full: Schema.Literal(true),
-    overview: MateOverview,
-    version: Schema.optionalKey(LinkVersion),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("overview"),
-    full: Schema.Literal(false),
-    sections: MateOverviewSections,
-    version: Schema.optionalKey(LinkVersion),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("health"),
-    health: MateHealth,
-    version: Schema.optionalKey(LinkVersion),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("attention"),
-    attention: MateAttention,
-    version: Schema.optionalKey(LinkVersion),
-  }),
+  Schema.Struct({ type: Schema.Literal("overview"), ...WholeOverviewValue.fields }),
+  Schema.Struct({ type: Schema.Literal("overview"), ...PartOverviewValue.fields }),
+  Schema.Struct({ type: Schema.Literal("health"), ...HealthValue.fields }),
+  Schema.Struct({ type: Schema.Literal("attention"), ...AttentionValue.fields }),
   InventoryUp,
   RunsUp,
-  /** What only HQ's operator reads: an up value. */
-  Schema.Struct({
-    type: Schema.Literal("operator"),
-    operator: MateOperator,
-    version: Schema.optionalKey(LinkVersion),
-  }),
+  Schema.Struct({ type: Schema.Literal("operator"), ...OperatorValue.fields }),
+  ValuesUp,
   /** The Mate worked HQ's delivery `id`. */
   Schema.Struct({ type: Schema.Literal("delivery-ack"), id: DeliveryId }),
   /** A person signed one of the Mate's logins in, at `at` on the Mate's clock: a delivery. */
