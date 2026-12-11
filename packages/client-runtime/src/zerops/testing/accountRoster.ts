@@ -7,14 +7,13 @@
 import type { AtomRegistry } from "effect/reactivity";
 
 import { projectsScope } from "../../data/families/project.ts";
-import { servicesScope } from "../../data/families/service.ts";
 import type { ServiceValue } from "../projectServices.ts";
 import type { ScopeKey } from "../../data/model.ts";
 import { accountReadsAtom } from "../../data/reads.ts";
 import type { Row } from "../../data/reducer.ts";
 import { makeAccountStore, type AccountStore } from "../../data/store.ts";
 import type { ZeropsProject } from "../api/project.ts";
-import { fixtureOrganization } from "../../data/__fixtures__/account.ts";
+import { fixtureOrganization, serviceListings } from "../../data/__fixtures__/account.ts";
 import { membershipInputs } from "../../data/__fixtures__/membership.ts";
 
 export function mountRoster(
@@ -61,16 +60,21 @@ export function mountRoster(
     })),
   );
   if (options.services !== undefined)
-    live(
-      servicesScope(orgId),
-      options.services.map((service) => service.id),
-      options.services.map((service) => ({
-        family: "service",
-        id: service.id,
-        value: service,
-        revision: { kind: "zerops", version: 1 },
-      })),
-    );
+    for (const { scope, services } of serviceListings(
+      orgId,
+      options.services,
+      projects.map((project) => project.id),
+    ))
+      live(
+        scope,
+        services.map((service) => service.id),
+        services.map((service) => ({
+          family: "service",
+          id: service.id,
+          value: service,
+          revision: { kind: "zerops", version: 1 },
+        })),
+      );
   if (options.into === undefined) {
     for (const input of membershipInputs("ADMIN", false, 1, orgId)) store.dispatch(input);
     registry.set(accountReadsAtom, {

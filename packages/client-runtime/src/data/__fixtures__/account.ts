@@ -10,7 +10,8 @@ import type { ProcessValue } from "../../zerops/projectProcesses.ts";
 import { projectsScope, type ProjectValue } from "../families/project.ts";
 import { activeScope } from "../families/version.ts";
 import type { VersionValue } from "../../zerops/serviceVersion.ts";
-import { servicesScope } from "../families/service.ts";
+import { projectServicesScope, servicesScope } from "../families/service.ts";
+import { isZcpService } from "../../zerops/containerAddress.ts";
 import type { ServiceValue } from "../../zerops/projectServices.ts";
 import {
   makeOrganizationRef,
@@ -35,7 +36,7 @@ const event = (key: LinkKey | ScopeKey, streamEvent: StreamEvent): AccountInput 
 });
 
 /** A link demanded and open, and each scope's first attempt baselined and live. */
-function liveScopes(
+export function liveScopes(
   link: LinkKey,
   scopes: ReadonlyArray<{
     readonly scope: ScopeKey;
@@ -109,19 +110,40 @@ export function liveServices(
     Readonly<Record<string, unknown>> & { readonly id: string; readonly projectId: string }
   >,
 ): ReadonlyArray<AccountInput> {
-  return liveScopes(linkKeys.zerops(orgId), [
-    {
-      scope: servicesScope(orgId),
-      via: "zerops-realtime",
-      members: services.map((service) => service.id),
-      rows: services.map((service) => ({
-        family: "service",
+  return liveScopes(
+    linkKeys.zerops(orgId),
+    serviceListings(orgId, services.map(serviceValue)).map(({ scope, services: listed }) => ({
+      scope,
+      via: "zerops-realtime" as const,
+      members: listed.map((service) => service.id),
+      rows: listed.map((service) => ({
+        family: "service" as const,
         id: service.id,
-        value: serviceValue(service),
+        value: service,
         revision: zeropsVersion(1),
       })),
-    },
-  ]);
+    })),
+  );
+}
+
+/**
+ * Services as their listings hold them: the organization's names its Mates' containers alone,
+ * each project's own names all of that project's services — none for a project of `projectIds`
+ * that runs none.
+ */
+export function serviceListings(
+  orgId: string,
+  services: ReadonlyArray<ServiceValue>,
+  projectIds: ReadonlyArray<string> = [],
+): ReadonlyArray<{ readonly scope: ScopeKey; readonly services: ReadonlyArray<ServiceValue> }> {
+  const projects = [...new Set([...projectIds, ...services.map((service) => service.projectId)])];
+  return [
+    { scope: servicesScope(orgId), services: services.filter(isZcpService) },
+    ...projects.map((projectId) => ({
+      scope: projectServicesScope(orgId, projectId),
+      services: services.filter((service) => service.projectId === projectId),
+    })),
+  ];
 }
 
 /** A service as its whole row reads: what a test does not name is an active runtime. */
@@ -180,19 +202,21 @@ export function liveZerops(input: {
         ]),
     ...(input.services === undefined
       ? []
-      : [
-          {
-            scope: servicesScope(ORG),
-            via: "zerops-realtime" as const,
-            members: input.services.map((service) => service.id),
-            rows: input.services.map((service) => ({
-              family: "service" as const,
-              id: service.id,
-              value: serviceValue(service),
-              revision: zeropsVersion(1),
-            })),
-          },
-        ]),
+      : serviceListings(
+          ORG,
+          input.services.map(serviceValue),
+          projects.map((project) => project.id),
+        ).map(({ scope, services: listed }) => ({
+          scope,
+          via: "zerops-realtime" as const,
+          members: listed.map((service) => service.id),
+          rows: listed.map((service) => ({
+            family: "service" as const,
+            id: service.id,
+            value: service,
+            revision: zeropsVersion(1),
+          })),
+        }))),
   ]);
 }
 

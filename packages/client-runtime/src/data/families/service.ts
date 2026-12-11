@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema";
 
 import type { ServiceValue } from "../../zerops/projectServices.ts";
 import type { ScopeKey } from "../model.ts";
-import { scopeOf, type FamilySpec, type ScopeOwner } from "./spec.ts";
+import { scopeOf, type DetailListing, type FamilySpec, type ScopeOwner } from "./spec.ts";
 
 declare module "../model.ts" {
   interface FamilyValues {
@@ -181,6 +181,14 @@ function keepActiveName(held: ServiceValue | undefined, row: ServiceValue): Serv
 }
 
 const organization = (orgId: string) => [{ name: "clientId", operator: "eq", value: orgId }];
+/**
+ * The organization's Mate containers: what its Mate listing reads (`selectCandidates`), a fifth
+ * of its services' bytes. A project's other services are its own listing's (`PROJECT_SERVICES`).
+ */
+const containers = (orgId: string) => [
+  ...organization(orgId),
+  { name: "serviceStackTypeId", operator: "eq", value: "zcp" },
+];
 
 const ClientRow = Schema.Struct({ clientId: Schema.optionalKey(Schema.NullOr(Schema.String)) });
 const decodeClient = Schema.decodeUnknownOption(ClientRow);
@@ -189,6 +197,27 @@ const decodeClient = Schema.decodeUnknownOption(ClientRow);
 export const ROUTE_SERVICES = "route-services";
 /** The route's HQ-named service read ahead of the organization's listing. */
 export const ROUTE_SERVICE = "route-service";
+/** One project's services, every kind, read while a screen draws them. */
+export const PROJECT_SERVICES = "project-services";
+
+/** One project's services as Zerops lists them under the project. */
+const projectListing: Pick<DetailListing["zerops"], "path" | "items"> = {
+  path: ({ ownerId }) => `/project/${encodeURIComponent(ownerId ?? "")}/service-stack?limit=500`,
+  // Answered under `list`, not the search's `items` (measured 2026-09-18);
+  // each row is the project's, named or not.
+  items: (answer, owner) => {
+    if (typeof answer !== "object" || answer === null) return undefined;
+    const list =
+      "list" in answer && Array.isArray(answer.list)
+        ? answer.list
+        : "items" in answer && Array.isArray(answer.items)
+          ? answer.items
+          : undefined;
+    return list?.map((row: unknown) =>
+      typeof row === "object" && row !== null ? { projectId: owner?.ownerId, ...row } : row,
+    );
+  },
+};
 
 const serviceById = {
   path: ({ ownerId }: ScopeOwner) => `/service-stack/${encodeURIComponent(ownerId ?? "")}`,
@@ -238,31 +267,27 @@ export const serviceFamily: FamilySpec<"service"> = {
       suffix: ROUTE_SERVICES,
       leaving: "absent-unverified",
       ahead: true,
+      zerops: projectListing,
+    },
+    {
+      // One project's services, every kind, read while a screen draws them: the organization's
+      // listing holds only its Mate containers. Live through a project-filtered list/update pair.
+      suffix: PROJECT_SERVICES,
+      leaving: "absent-unverified",
       zerops: {
-        path: ({ ownerId }) =>
-          `/project/${encodeURIComponent(ownerId ?? "")}/service-stack?limit=500`,
-        // Answered under `list`, not the search's `items` (measured 2026-09-18);
-        // each row is the project's, named or not.
-        items: (answer, owner) => {
-          if (typeof answer !== "object" || answer === null) return undefined;
-          const list =
-            "list" in answer && Array.isArray(answer.list)
-              ? answer.list
-              : "items" in answer && Array.isArray(answer.items)
-                ? answer.items
-                : undefined;
-          return list?.map((row: unknown) =>
-            typeof row === "object" && row !== null ? { projectId: owner?.ownerId, ...row } : row,
-          );
-        },
+        ...projectListing,
+        subscription: ({ orgId, ownerId }) => [
+          ...organization(orgId),
+          { name: "projectId", operator: "eq", value: ownerId },
+        ],
       },
     },
   ],
   zerops: {
     entity: "service-stack",
     goneForGood: true,
-    membership: ({ orgId }) => organization(orgId),
-    updates: ({ orgId }) => organization(orgId),
+    membership: ({ orgId }) => containers(orgId),
+    updates: ({ orgId }) => containers(orgId),
     decode: (raw) =>
       Option.match(decodeRow(raw), {
         onNone: () => null,
@@ -286,3 +311,7 @@ export const servicesScope = (orgId: string): ScopeKey => scopeOf(serviceFamily,
 /** The route's project's services, read ahead of the organization's listing. */
 export const routeServicesScope = (orgId: string, projectId: string): ScopeKey =>
   `zerops:${orgId}:${ROUTE_SERVICES}:${projectId}`;
+
+/** One project's own services listing, every kind (`PROJECT_SERVICES`). */
+export const projectServicesScope = (orgId: string, projectId: string): ScopeKey =>
+  `zerops:${orgId}:${PROJECT_SERVICES}:${projectId}`;

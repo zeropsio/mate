@@ -21,7 +21,7 @@ import {
   type TakenBotNames,
 } from "@t3tools/client-runtime/zerops/projections";
 import {
-  projectServicesAtom,
+  heldProjectServicesAtom,
   projectAddressesAtom,
   type PublicAddress,
   shownHqMateDirectoryAtom,
@@ -159,7 +159,7 @@ export const allCandidateListingAtom = Atom.make(
     const connectionsByOrigin = zeropsConnectionsByOrigin(environments);
     const presented = presentCandidates(rows, (row): ZeropsCandidatePresentation => {
       const candidate = withZeropsConnection(row, connectedOrigins);
-      const resolved = get(projectServicesAtom(candidate.project.id)).services ?? null;
+      const resolved = get(heldProjectServicesAtom(candidate.project.id)).services ?? null;
       const place = get(projectAddressesAtom(candidate.project.id));
       const held = resolved === null ? undefined : summarizeEnvironmentServices(resolved);
       const origin = candidate.containerOrigin ? normalizeOrigin(candidate.containerOrigin) : null;

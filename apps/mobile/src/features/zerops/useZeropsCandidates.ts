@@ -12,6 +12,7 @@ import {
 } from "@t3tools/client-runtime/zerops/projections";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { mateContainers } from "@t3tools/client-runtime/data/projections/mate";
 import { mobileCandidates, type MobileCandidate } from "./candidate-listing";
 import { useZeropsData } from "./ZeropsAccountEnvironmentProvider";
 import { useZeropsSession } from "./ZeropsSessionProvider";
@@ -20,7 +21,6 @@ import {
   knownServices,
   NOT_READ_PROJECTS,
   projectProcessesAtom,
-  projectServicesAtom,
   shownMateLinksAtom,
   shownMateListProjectsAtom as shownProjectsAtom,
   type ProjectServices,
@@ -76,6 +76,8 @@ export function useZeropsCandidates(): {
     }
 
     const { registry } = binding;
+    const containersOf = (projectId: string) =>
+      binding.accountData.data.project(mateContainers, { orgId: organizationId, projectId });
     let cancelled = false;
     const projectUnsubscribes = new Map<string, () => void>();
     let rosterWay = "";
@@ -91,7 +93,7 @@ export function useZeropsCandidates(): {
       }
       for (const projectId of projectIds) {
         if (projectUnsubscribes.has(projectId)) continue;
-        const services = registry.subscribe(projectServicesAtom(projectId), publish, {
+        const services = registry.subscribe(containersOf(projectId), publish, {
           immediate: false,
         });
         // Whether a container's address is being turned on is its project's processes' word.
@@ -117,7 +119,7 @@ export function useZeropsCandidates(): {
       serviceReads = new Map(
         [...active].map((projectId) => [
           projectId,
-          stamped(serviceReads.get(projectId), registry.get(projectServicesAtom(projectId))),
+          stamped(serviceReads.get(projectId), registry.get(containersOf(projectId))),
         ]),
       );
       const atMs = Date.now();

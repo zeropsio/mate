@@ -28,6 +28,8 @@ import { menuTree, type MenuMate } from "../menuTree.ts";
 import { mateDeletionOf, mateGoing } from "../mateDeletion.ts";
 import { mateSignIn } from "./mateSignIn.ts";
 import { mateMomentOf } from "./mateMoment.ts";
+import { projectContainers } from "../services.ts";
+import type { ProjectServices } from "../../../zerops/projectServices.ts";
 import { placedMateName } from "./mateName.ts";
 import { mateStopStanding } from "./mateState.ts";
 import { mateAwake, zeropsContainerOf } from "./mateUp.ts";
@@ -165,6 +167,12 @@ const unplaced = (
  * which face does it wear, which application holds it, is it the reader's, does what it waits for
  * wait on the reader? Demand: navigation and the organization's Zerops listing.
  */
+/**
+ * `Mate.containers` · its project's Mate containers: as the organization's listing names them, which
+ * holds containers alone, until the project's own listing is read; whole from then on.
+ */
+export const mateContainers: Projection<MateProjectKey, ProjectServices> = projectContainers;
+
 export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
   name: "mateRow",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,

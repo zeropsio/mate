@@ -1,8 +1,9 @@
 /**
- * One project's services as the organization's services listing holds them: not known until that
- * listing's first baseline — or, for the route's project, its own read ahead of it — then every
- * service the project has now, each as its newest row says
- * it. An outage keeps what was read and says it is catching up. A project its owner withholds from
+ * One project's services: every kind as the project's own listing holds them (`projectServices`,
+ * held while a screen draws them), and its Mate containers as the organization's listing holds
+ * them (`projectContainers`, what the Mate listing reads). Not known until that listing's first
+ * baseline — or, for the route's project, its own read ahead of it — then every service the project
+ * has now, each as its newest row says it. An outage keeps what was read and says it is catching up. A project its owner withholds from
  * the viewer shows none of its services: the services' own leaving comes only with their next
  * change. A project this organization does not list — another's, or one not listed yet — is not
  * known here.
@@ -10,7 +11,8 @@
  * @module data/projections/services
  */
 import { projectsScope } from "../families/project.ts";
-import { routeServicesScope, servicesScope } from "../families/service.ts";
+import { projectServicesScope, routeServicesScope, servicesScope } from "../families/service.ts";
+import { isZcpService } from "../../zerops/containerAddress.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
@@ -21,7 +23,8 @@ const byName = (left: ServiceValue, right: ServiceValue) =>
   left.name.localeCompare(right.name) || left.id.localeCompare(right.id);
 
 /**
- * Whether the organization's services listing, read whole, speaks for this project: it names a
+ * Whether the organization's services listing — its Mate containers — read whole, speaks for this
+ * project's containers: it names a
  * service of it, or the roster lists the project, so the listing was read with the project in it
  * (`adapters/zerops.ts` reads the services again with each newly listed project). A project known
  * only by its own row — a birth's project just made, which the roster's search still trails — is
@@ -38,28 +41,69 @@ export function servicesListingCovers(
   return roster.ids.includes(projectId) || roster.unverified.includes(projectId);
 }
 
+/** Whether the project's own listing, or the route's read ahead of it, holds all its services. */
+export function projectListingCovers(read: ProjectionReads, orgId: string, projectId: string) {
+  return (
+    read.coverage(projectServicesScope(orgId, projectId)) === "complete" ||
+    read.coverage(routeServicesScope(orgId, projectId)) === "complete"
+  );
+}
+
+function servicesOf(
+  read: ProjectionReads,
+  { orgId, projectId }: ProjectKey,
+  covered: boolean,
+  freshness: Omit<ProjectServices, "services">,
+  keep: (service: ServiceValue) => boolean,
+): ProjectServices {
+  if (!covered) return { services: undefined, ...freshness };
+  const project = read.fact("project", projectId);
+  if (project.kind === "withheld" && project.reason === "denied")
+    return { services: undefined, ...freshness, unavailableReason: "forbidden" };
+  // Only a project this organization lists has its services here: another organization's, or
+  // one not listed yet, is not known — never an empty list.
+  if (project.kind !== "known" || project.value.clientId !== orgId)
+    return { services: undefined, ...freshness };
+  const services: ServiceValue[] = [];
+  for (const id of read.index("serviceProject", projectId)) {
+    const fact = read.fact("service", id);
+    if (fact.kind === "known" && keep(fact.value)) services.push(fact.value);
+  }
+  return { services: services.sort(byName), ...freshness };
+}
+
+const everyService = () => true;
+
+/** Every service of one project: known once its own listing, or the route's read ahead, is whole. */
 export const projectServices: Projection<ProjectKey, ProjectServices> = {
   name: "projectServices",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
-  derive: (read, { orgId, projectId }) => {
-    const { complete, ...freshness } = scopeFreshness(read, servicesScope(orgId));
-    // The route's project's own read, ahead of the organization's listing, answers for it alone.
-    const readAhead = read.coverage(routeServicesScope(orgId, projectId)) === "complete";
-    if (!(complete && servicesListingCovers(read, orgId, projectId)) && !readAhead)
-      return { services: undefined, ...freshness };
-    const project = read.fact("project", projectId);
-    if (project.kind === "withheld" && project.reason === "denied")
-      return { services: undefined, ...freshness, unavailableReason: "forbidden" };
-    // Only a project this organization lists has its services here: another organization's, or
-    // one not listed yet, is not known — never an empty list.
-    if (project.kind !== "known" || project.value.clientId !== orgId)
-      return { services: undefined, ...freshness };
-    const services: ServiceValue[] = [];
-    for (const id of read.index("serviceProject", projectId)) {
-      const fact = read.fact("service", id);
-      if (fact.kind === "known") services.push(fact.value);
-    }
-    return { services: services.sort(byName), ...freshness };
+  derive: (read, key) => {
+    const { complete: _complete, ...freshness } = scopeFreshness(
+      read,
+      projectServicesScope(key.orgId, key.projectId),
+    );
+    return servicesOf(
+      read,
+      key,
+      projectListingCovers(read, key.orgId, key.projectId),
+      freshness,
+      everyService,
+    );
+  },
+  equals: sameValue,
+};
+
+/** One project's Mate containers: what the organization's listing, or the project's own, holds. */
+export const projectContainers: Projection<ProjectKey, ProjectServices> = {
+  name: "projectContainers",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, key) => {
+    const { complete, ...freshness } = scopeFreshness(read, servicesScope(key.orgId));
+    const covered =
+      (complete && servicesListingCovers(read, key.orgId, key.projectId)) ||
+      projectListingCovers(read, key.orgId, key.projectId);
+    return servicesOf(read, key, covered, freshness, isZcpService);
   },
   equals: sameValue,
 };
@@ -76,6 +120,23 @@ export const projectsServices: Projection<
       projectIds.map((projectId) => [
         projectId,
         projectServices.derive(read, { orgId, projectId }),
+      ]),
+    ),
+  equals: sameValue,
+};
+
+/** Several projects' Mate containers at once: what a fold of every project's candidates reads. */
+export const projectsContainers: Projection<
+  { readonly orgId: string; readonly projectIds: ReadonlyArray<string> },
+  Readonly<Record<string, ProjectServices>>
+> = {
+  name: "projectsContainers",
+  keyOf: ({ orgId, projectIds }) => `${orgId}/${projectIds.join(",")}`,
+  derive: (read, { orgId, projectIds }) =>
+    Object.fromEntries(
+      projectIds.map((projectId) => [
+        projectId,
+        projectContainers.derive(read, { orgId, projectId }),
       ]),
     ),
   equals: sameValue,

@@ -1,7 +1,7 @@
 /**
  * The account's Mate listing (DESIGN §2.B B4): the organization the account observes, its projects
- * as the account's store lists them (`organizationProjects`), each joined with its services as the
- * organization's services listing holds them (`projectServices`), through `selectCandidates`' rules. The account's environments and every
+ * as the account's store lists them (`organizationProjects`), each joined with its Mate containers as the
+ * organization's services listing holds them (`projectContainers`), through `selectCandidates`' rules. The account's environments and every
  * surface read the same listing, one per data runtime.
  *
  * - The projects are the store's: a project created anywhere is listed as soon as the roster says
@@ -29,7 +29,7 @@ import {
   accountReadsAtom,
   hqMateServiceIdAtom,
   projectProcessesAtom,
-  projectServicesAtom,
+  projectContainersAtom,
   shownProjectsAtom,
 } from "../reads.ts";
 import type { ZeropsService } from "../../zerops/api/service.ts";
@@ -201,7 +201,7 @@ export const mateListingsAtom = (() => {
       const rows = projectCandidates(
         project,
         () => {
-          const read = known ?? get(projectServicesAtom(project.id));
+          const read = known ?? get(projectContainersAtom(project.id));
           services = read;
           return knownServices(read, nowMs);
         },
@@ -231,7 +231,7 @@ export const mateListingsAtom = (() => {
       const arrivalOver = before?.arrivalEnds != null && before.arrivalEnds <= nowMs;
       if (before?.project === project && !arrivalOver) {
         if (before.services === null) return before;
-        const read = get(projectServicesAtom(project.id));
+        const read = get(projectContainersAtom(project.id));
         const activityMoved =
           before.activity !== null && get(projectProcessesAtom(project.id)) !== before.activity;
         if (read === before.services && !activityMoved) return before;
@@ -317,7 +317,7 @@ export const routePreviewAtom = Atom.family((projectId: string) =>
     const services: ProjectServices =
       service?.kind === "known" && service.value.projectId === projectId
         ? { services: [service.value], live: false, reconnecting: false }
-        : get(projectServicesAtom(projectId));
+        : get(projectContainersAtom(projectId));
     if (
       (project.status === "ACTIVE" || projectStopsOrStarts(project.status)) &&
       services.services === undefined

@@ -13,7 +13,7 @@ import { isManagedDataService, isRuntimeService } from "../../zerops/topology.ts
 import { historyScope, runsStill } from "../families/process.ts";
 import { projectVariablesScope, type VariableRow } from "../families/projectVariables.ts";
 import { serviceVariablesScope, type ServiceVariableValue } from "../families/serviceVariables.ts";
-import { servicesScope } from "../families/service.ts";
+import { projectServicesScope } from "../families/service.ts";
 import type { ServiceValue } from "../../zerops/projectServices.ts";
 import { linkKeys, type LinkKey, type ScopeKey } from "../model.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
@@ -194,12 +194,12 @@ const failing = (read: ProjectionReads, key: ScopeKey | LinkKey) =>
 function vaultWorldOf(read: ProjectionReads, { orgId, projectId }: VaultKey) {
   const sharedScope = projectVariablesScope(orgId, projectId);
   const variablesScope = serviceVariablesScope(orgId, projectId);
-  // The organization's services place each service's values; until they are read, an app's own
+  // The project's services place each service's values; until they are read, an app's own
   // values have nowhere to stand and the vault would read empty.
   const coverage = [
     read.coverage(sharedScope),
     read.coverage(variablesScope),
-    read.coverage(servicesScope(orgId)),
+    read.coverage(projectServicesScope(orgId, projectId)),
   ];
   const status: VaultView["status"] =
     failing(read, linkKeys.zerops(orgId)) ||

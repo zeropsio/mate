@@ -14,7 +14,7 @@ import { knownPresentation, type KnownSurface } from "@t3tools/client-runtime/ze
 import {
   accountReadsAtom,
   inventoryStatus,
-  projectsServicesAtom,
+  projectsContainersAtom,
 } from "@t3tools/client-runtime/data";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { inventoryReadAtom } from "../state/zerops";
@@ -117,7 +117,7 @@ export function useHeldInventory(): Pick<Inventory, "projects"> | null {
 const NO_CANDIDATES: ReadonlyArray<ZeropsCandidate> = [];
 
 /**
- * Folds every inventory project against its services, as the organization's services listing
+ * Folds every inventory project against its Mate containers, as the organization's services listing
  * holds them, into the flat candidate list every consumer needs to find or classify an
  * environment. Group membership is never known here, so it is always the account-wide fold (an
  * empty group map) — a caller that also needs group tags derives them from the same candidates
@@ -127,7 +127,7 @@ const inventoryCandidatesAtom = Atom.make((get) => {
   const inventory = get(heldInventoryAtom);
   if (inventory === null || inventory.projects.length === 0) return NO_CANDIDATES;
   const { projects } = inventory;
-  const services = get(projectsServicesAtom(projects.map(({ id }) => id).join(",")));
+  const services = get(projectsContainersAtom(projects.map(({ id }) => id).join(",")));
   const groups = new Map();
   return projects.flatMap((project) =>
     deriveZeropsCandidates(project, services[project.id]?.services ?? null, groups),
