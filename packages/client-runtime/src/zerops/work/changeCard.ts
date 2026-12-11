@@ -11,7 +11,13 @@
 import { changePressWords } from "../applicationLadder.ts";
 import type { ChangeSites } from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
-import { CHECKING_WORD, PLACE_WORDS, PROCESS_PRESS_WORDS, STOP_WORDS } from "../phaseWords.ts";
+import {
+  CHECKING_WORD,
+  PLACE_WORDS,
+  PROCESS_PRESS_WORDS,
+  STOP_WORDS,
+  STOPPED_WORD,
+} from "../phaseWords.ts";
 import {
   draftAcceptor,
   whoIsReader,
@@ -20,6 +26,7 @@ import {
   type ProcessMate,
   type ProcessNamedDraft,
   type ProcessPart,
+  type ProcessPerson,
   type ProcessReader,
   type WorkProcess,
 } from "./processSteps.ts";
@@ -202,6 +209,14 @@ export const CHANGE_CARD_WORDS = {
   opening: (mate: string) => ({
     line: `${mate} is opening its Draft.`,
     word: `${mate} is opening its Draft`,
+  }),
+  /** Its check stopped by a press: the reader ("you"), a person by name, or nobody named. */
+  checkStopped: (by: string | undefined) => ({
+    line:
+      by === undefined
+        ? "Its check was stopped."
+        : `${by === "you" ? "You" : by} stopped its check.`,
+    word: STOPPED_WORD,
   }),
   /** Changed after an Accept: the reader's ("you"), a person's by name, or a rule's. */
   changedSinceAccept: (mate: string, by: string | undefined) => ({
@@ -618,19 +633,25 @@ function pieceModel(
 }
 
 /**
- * A Draft's own words where its press does not say it all: changed since an Accept. None for a
- * plain ready Draft; HQ's step words for one that is not the reader's to accept.
+ * A Draft's own words where its press does not say it all: its check stopped, until its next
+ * Accept, or changed since an Accept. None for a plain ready Draft; HQ's step words for one that
+ * is not the reader's to accept.
  */
 function draftWords(
   process: Extract<WorkProcess, { readonly at: "draft" }>,
   reader: ProcessReader,
   mate: string,
 ): { readonly line: ChangeCardWords; readonly word: ChangeCardWords } | undefined {
+  const named = (person: ProcessPerson | undefined) =>
+    person === undefined ? undefined : person.id === reader.person.id ? "you" : person.name;
+  const stopped = process.checkStopped;
+  if (stopped !== undefined) {
+    const words = CHANGE_CARD_WORDS.checkStopped(named(stopped.by));
+    return said(words.line, words.word);
+  }
   const since = process.changedSinceAccept;
   if (since === undefined) return undefined;
-  const by =
-    since.by === undefined ? undefined : since.by.id === reader.person.id ? "you" : since.by.name;
-  const words = CHANGE_CARD_WORDS.changedSinceAccept(mate, by);
+  const words = CHANGE_CARD_WORDS.changedSinceAccept(mate, named(since.by));
   return said(words.line, words.word);
 }
 

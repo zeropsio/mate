@@ -545,7 +545,7 @@ export interface WorkChangeRecord {
   readonly previewBuild?: HqChange["previewBuild"];
   readonly standing?:
     | {
-        readonly draft?: { readonly kind: string } | null | undefined;
+        readonly draft?: { readonly kind: string; readonly note?: string } | null | undefined;
         readonly change?: { readonly kind: string; readonly repo?: string } | null | undefined;
       }
     | null
@@ -630,6 +630,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
   const record = change.record ?? {};
   const accepted = acceptedOf(record, change);
   const reaccepted = changedSinceAccept(record, change);
+  const stopped = checkStopped(record, change);
   const checkRuns = previewRuns(record);
   const merging = change.merging === true || record.standing?.change?.kind === "merging";
   const stage = workStage(record.work);
@@ -674,6 +675,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
             ...(change.mayTryAgain === true ? { mayTryAgain: true } : {}),
             ...(change.changing === true ? { changing: true } : {}),
             ...(reaccepted === undefined ? {} : { changedSinceAccept: reaccepted }),
+            ...(stopped === undefined ? {} : { checkStopped: stopped }),
             ...(change.includes === undefined || change.includes.length === 0
               ? {}
               : { includes: change.includes }),
@@ -831,6 +833,20 @@ function changedSinceAccept(
   return version?.acceptedBy === undefined || version.byRule === true
     ? {}
     : { by: namedPerson(version.acceptedBy, names) };
+}
+
+/**
+ * Its Accept's check stopped by a press, as HQ's ready Draft says it (`note: stopped`) until its
+ * next Accept: by the person HQ's build names, where it names one.
+ */
+function checkStopped(
+  change: WorkChangeRecord,
+  names: Pick<WorkChangeFacts, "person" | "picture">,
+): { readonly by?: ProcessPerson | undefined } | undefined {
+  const draft = change.standing?.draft;
+  if (draft?.kind !== "ready" || draft.note !== "stopped") return undefined;
+  const by = change.previewBuild?.stoppedBy;
+  return by === undefined ? {} : { by: namedPerson(by, names) };
 }
 
 /** The pull request a change's Accept opened on GitHub, as its row draws it; none once GitHub closed it. */

@@ -21,6 +21,7 @@ import {
   PLACE_WORDS,
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
+  STOPPED_WORD,
   type WorkCellId,
 } from "../phaseWords.ts";
 
@@ -131,6 +132,8 @@ type WorkMoment =
       readonly changing?: true | undefined;
       /** An earlier version was accepted, by `by` where HQ names a person, and it changed since. */
       readonly changedSinceAccept?: { readonly by?: ProcessPerson | undefined } | undefined;
+      /** Its last Accept's check was stopped, by `by` where HQ names them, until its next Accept. */
+      readonly checkStopped?: { readonly by?: ProcessPerson | undefined } | undefined;
       /** The Drafts HQ combined into it (`baseNote`'s includes): accepting it accepts them too. */
       readonly includes?: ReadonlyArray<ProcessNamedDraft> | undefined;
       /** Its Accept's check failed before HQ recorded an accepted version: what holds it. */
@@ -785,6 +788,19 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           time: tookOf(work.tookMs),
           presses: [whatChanged],
         }),
+        // A stopped check says it took, quietly, until the next Accept.
+        ...(work.checkStopped === undefined
+          ? []
+          : [
+              step(
+                "check",
+                "stopped",
+                STOPPED_WORD,
+                work.checkStopped.by === undefined
+                  ? {}
+                  : { actor: personActor(work.checkStopped.by, reader) },
+              ),
+            ]),
         acceptDraft(work, reader, work.mate.name),
       ];
     case "checking":

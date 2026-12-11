@@ -1358,3 +1358,41 @@ it("WSA-ACCEPTEDAT: An accepted change's Accepted step reads when its Accept was
   // Its own Accept's build, then a later recheck's build of another version: HQ's record stands.
   expect([acceptedAt(1), acceptedAt(2)]).toEqual(["2026-12-11T10:17:07Z", "2026-12-11T10:18:40Z"]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (draft?.kind !== "ready" || draft.note !== "stopped") return undefined; →   if (draft?.kind !== "ready" || draft.note === "stopped") return undefined;
+it("WSA-STOPPED: A Draft whose check a press stopped draws its check stopped by whoever HQ names, on its steps and its card, until its next Accept; breaks: Stop sends the change back to Accept with nothing saying the Stop took", () => {
+  const stoppedOf = (note: string | undefined) => {
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 9,
+        step: hq("making", "ready to accept", { waits: true }),
+        record: {
+          standing: { draft: note === undefined ? { kind: "ready" } : { kind: "ready", note } },
+          previewBuild: {
+            id: "b",
+            number: 9,
+            repos: [{ repo: "api", head: "a".repeat(40) }],
+            origin: "accept",
+            at: "2026-12-11T10:00:00Z",
+            state: "stopped",
+            stoppedBy: "dana",
+          },
+        },
+        person: (id) => (id === "dana" ? "Dana" : undefined),
+        check: [{ name: "api", state: "failed" }],
+        merger: { kind: "person", person: dana },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    const step = processSteps(process, reader(dana)).steps.find(
+      (item) => item.kind === "step" && item.mark === "stopped",
+    );
+    const card = changeCard(process, reader(dana), { number: 9, app: "shop", production: true });
+    return [step?.kind === "step" ? step.actor?.kind : undefined, card.word?.said !== undefined];
+  };
+  expect([stoppedOf("stopped"), stoppedOf(undefined)]).toEqual([
+    ["person", true],
+    [undefined, false],
+  ]);
+});
