@@ -1144,7 +1144,7 @@ const DEFINITION: CrewDefinition = (() => {
 })();
 
 /** The crew as Fen set it up. */
-const HOME: CrewFiles = { files: renderCrewHome(DEFINITION) };
+const HOME: CrewFiles = { crewId: "main", files: renderCrewHome(DEFINITION) };
 /**
  * P47: Lark's other crews, made before the Parts crew and free, so the tab folds them under it —
  * Nell leading Theo, Pax and Edda, and Nell leading Edda with Vale reviewing.
@@ -1177,7 +1177,11 @@ const CREW_FILES: ReadonlyArray<readonly [string, CrewFiles]> = TAB_CREWS
       ["", HOME],
       ["main", HOME],
       ...FOLDED.map(
-        ({ definition }) => [definition.crew, { files: renderCrewHome(definition) }] as const,
+        ({ definition }) =>
+          [
+            definition.crew,
+            { crewId: definition.crew, files: renderCrewHome(definition) },
+          ] as const,
       ),
     ];
 
@@ -1195,7 +1199,8 @@ function crewTabFiles(
     .filter(({ home }) => home.members.length > 0)
     .map(({ home }) => crewmatesOf(home))
     .reduce((all, next) => (all === "" ? next : mergeCrewmates(all, next)), "");
-  const withMates = (files: ReadonlyArray<CrewHomeFile>): CrewFiles => ({
+  const withMates = (crewId: string, files: ReadonlyArray<CrewHomeFile>): CrewFiles => ({
+    crewId,
     files: [
       ...files.filter((file) => file.path !== CREWMATES_FILE),
       ...(mates === "" ? [] : [{ path: CREWMATES_FILE, content: mates }]),
@@ -1206,10 +1211,10 @@ function crewTabFiles(
       ({ snapshot, home }) =>
         [
           snapshot.crewId,
-          withMates(home.members.length === 0 ? [] : renderCrewHome(home)),
+          withMates(snapshot.crewId, home.members.length === 0 ? [] : renderCrewHome(home)),
         ] as const,
     ),
-    ...extra.map((crewId) => [crewId, withMates([])] as const),
+    ...extra.map((crewId) => [crewId, withMates(crewId, [])] as const),
   ];
 }
 

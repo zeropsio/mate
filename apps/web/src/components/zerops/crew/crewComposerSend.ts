@@ -9,9 +9,15 @@
 import type { CrewmateView } from "@t3tools/client-runtime/zerops/projections/crew";
 import type { ChatAttachment, CrewCommand, Crewmate, ThreadCrewOrigin } from "@t3tools/contracts";
 
-export type CrewMessageCommand = Extract<CrewCommand, { readonly _tag: "message" }>;
+/** A crewmate's message, naming the crew it is for as every press on the wire does. */
+export type CrewMessageCommand = Extract<CrewCommand, { readonly _tag: "message" }> & {
+  readonly crewId: string;
+};
 
-/** The crew engine's `message` for a crew thread's send; `null` for any other thread. */
+/**
+ * The crew engine's `message` for a crew thread's send, to the crew the thread works for; `null`
+ * for any other thread.
+ */
 export function crewMessageCommand(
   shell: { readonly crew?: ThreadCrewOrigin | null | undefined } | null | undefined,
   message: { readonly text: string; readonly attachments: ReadonlyArray<ChatAttachment> },
@@ -20,6 +26,7 @@ export function crewMessageCommand(
   if (origin == null) return null;
   return {
     _tag: "message",
+    crewId: origin.crew,
     handle: origin.crewmate,
     text: message.text,
     attachments: message.attachments,

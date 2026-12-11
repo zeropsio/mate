@@ -145,6 +145,14 @@ it("CS6: A message to a working crewmate goes to the crew engine under that crew
   });
 });
 
+// witness: apps/web/src/components/zerops/crew/crewComposerSend.ts |     crewId: origin.crew, →     crewId: "main",
+it("CS-CREWNAMED: A crewmate's message goes to the crew its conversation works for, by name; breaks: a message in a second crew's crewmate's chat reaches the Mate's first crew and is refused, the text left in the composer.", () => {
+  const handle = CrewHandle.make("bram");
+  expect(
+    sendRoute({ ...running, crew: { crew: "crew2", crewmate: handle, stint: 1 } }),
+  ).toMatchObject({ kind: "crew", command: { _tag: "message", crewId: "crew2", handle } });
+});
+
 // witness: apps/web/src/components/chat/conversationSend.logic.ts | if (!queuedMessage && input.phase === "running" && input.followUpBehavior === "queue") { → if (!queuedMessage && input.phase === "running") {
 it("CS7: A follow-up set to steer enters the running turn; breaks: the agent finishes the turn before hearing the correction.", () => {
   expect(sendRoute({ ...running, followUpBehavior: "steer" })).toMatchObject({

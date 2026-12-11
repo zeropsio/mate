@@ -25,6 +25,7 @@ import {
   EnvironmentAuthorizationError,
   type CrewCommand,
   type CrewCommandResult,
+  type CrewCommandInput,
   type CrewFiles,
   type CrewRefusalReason,
   type EnvironmentId,
@@ -82,6 +83,9 @@ function crewFailureAt(failure: CrewFailure | null, origin: string | null): stri
 
 export type CrewCommandTag = CrewCommand["_tag"];
 
+/** Files a surface writes into the crew its requests reach, which names them. */
+export type CrewFilesWritten = Pick<CrewFiles, "files">;
+
 const UNREAD_FILES = Atom.make<Known<CrewFiles>>({ state: "unread", waitingFor: "mate-session" });
 export interface UseCrewCommand {
   readonly files: Known<CrewFiles>;
@@ -93,7 +97,7 @@ export interface UseCrewCommand {
   /** The crew home's files; `null` when the read failed. */
   readonly readFiles: () => Promise<CrewFiles | null>;
   /** Writes the files listed and leaves the rest; whether it saved. */
-  readonly writeFiles: (files: CrewFiles) => Promise<boolean>;
+  readonly writeFiles: (files: CrewFilesWritten) => Promise<boolean>;
   /** Anything of this caller's is in flight. */
   readonly pending: boolean;
   readonly isPending: (tag: CrewCommandTag | "filesGet" | "filesPut") => boolean;
@@ -111,15 +115,21 @@ export interface UseCrewCommand {
 
 type RequestKey = CrewCommandTag | "filesGet" | "filesPut";
 
-/** A press as the Mate hears it: naming its crew (`""` names none), an Apply carrying the Mate's face. */
-function crewCommandInput(command: CrewCommand, crewId: string, mateTint?: MateTintId) {
-  const named = crewId === "" ? command : { ...command, crewId };
+/** A press as the Mate hears it: naming its crew, an Apply carrying the Mate's face. */
+function crewCommandInput(
+  command: CrewCommand,
+  crewId: string,
+  mateTint?: MateTintId,
+): CrewCommandInput {
+  const named = { ...command, crewId };
   return named._tag === "apply" && mateTint !== undefined ? { ...named, mateTint } : named;
 }
 
-/** Files to write, naming their crew (`""` names none). */
-const crewFilesInput = (files: CrewFiles, crewId: string): CrewFiles =>
-  crewId === "" ? files : { ...files, crewId };
+/** Files to write, naming their crew. */
+const crewFilesInput = (written: CrewFilesWritten, crewId: string): CrewFiles => ({
+  crewId,
+  files: written.files,
+});
 
 /** One crew's requests, without the pending and shown failure a surface of that crew keeps. */
 export type CrewRequests = Pick<
@@ -171,13 +181,14 @@ export function useCrewRequests(): (environmentId: EnvironmentId, crewId: string
 
 /**
  * `mateTint`: the Mate's own face, which an Apply carries so no crewmate given a tint takes it.
- * `crewId`: the crew every press and file names; `""` the Mate's first crew.
+ * `crewId`: the crew every press and file names; there is no default, since task ids and handles
+ * repeat across a Mate's crews.
  * `readsFiles`: an editor's; a surface that only presses reads no files.
  */
 export function useCrewCommand(
   environmentId: EnvironmentId | null,
-  mateTint?: MateTintId,
-  crewId = "",
+  mateTint: MateTintId | undefined,
+  crewId: string,
   readsFiles = false,
 ): UseCrewCommand {
   const files = useAtomValue(
@@ -247,7 +258,7 @@ export function useCrewCommand(
   }, [crewId, environmentId, runFilesGet, track]);
 
   const writeFiles = useCallback(
-    async (files: CrewFiles) => {
+    async (files: CrewFilesWritten) => {
       if (environmentId === null) return false;
       const outcome = await track(
         "filesPut",

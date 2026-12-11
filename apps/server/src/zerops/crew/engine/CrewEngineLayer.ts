@@ -1985,20 +1985,15 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       ),
       updateChanges: Stream.fromPubSub(updateChanged),
       subscribeUpdateChanges: subscribeUpdateChanges(updateChanged),
-      readFiles: (crewId) =>
-        Effect.flatMap(frontOf(crewId ?? FIRST_CREW_ID), (front) => front.service.readFiles),
+      readFiles: (crewId) => Effect.flatMap(frontOf(crewId), (front) => front.service.readFiles),
       writeFiles: (files, principal) =>
-        Effect.flatMap(frontOf(files.crewId ?? FIRST_CREW_ID), (front) =>
+        Effect.flatMap(frontOf(files.crewId), (front) =>
           front.service.writeFiles(files, principal),
         ),
       command: (press, principal) =>
-        Effect.flatMap(frontOf(press.crewId ?? FIRST_CREW_ID), (front) =>
-          front.service.command(press, principal),
-        ),
+        Effect.flatMap(frontOf(press.crewId), (front) => front.service.command(press, principal)),
       taskPage: (input) =>
-        Effect.flatMap(frontOf(input.crewId ?? FIRST_CREW_ID), (front) =>
-          front.service.taskPage(input),
-        ),
+        Effect.flatMap(frontOf(input.crewId), (front) => front.service.taskPage(input)),
     };
 
     return Context.make(CrewEngine, service).pipe(

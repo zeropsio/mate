@@ -5,13 +5,14 @@ import { createRuntimeCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { connectionAtomRuntime } from "~/connection/runtime";
-/** A crew's home files; `""` the Mate's first crew. */
+/** A crew's home files. */
 export const crewFilesAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.family((crewId: string) =>
-    mateFeedAtom({ family: "mateCrewFiles", environmentId, input: crewInputOf(crewId) }),
+    mateFeedAtom({ family: "mateCrewFiles", environmentId, input: { crewId } }),
   ),
 );
 
+/** A crew feed's input: `""` reads the crew the Mate shows (the one at work, else its first). */
 const crewInputOf = (crewId: string): Record<string, string> => (crewId === "" ? {} : { crewId });
 function createCrewCommandAtoms<R, E>(runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>) {
   return {
@@ -25,7 +26,7 @@ function createCrewCommandAtoms<R, E>(runtime: Atom.AtomRuntime<EnvironmentRegis
         readMateFeed(registry, {
           family: "mateCrewFiles",
           environmentId: target.environmentId,
-          input: crewInputOf(target.crewId),
+          input: { crewId: target.crewId },
         }),
     }),
     filesPut: mateActionCommand(runtime, "crewFilesPut"),

@@ -19,7 +19,7 @@ import type { SubscribeUpdateChanges } from "../../update/subscribeChanges.ts";
  */
 import {
   CrewCommandError,
-  type CrewCommand,
+  type CrewCommandInput,
   type CrewCommandResult,
   type CrewFiles,
   type CrewSnapshot,
@@ -60,13 +60,13 @@ export interface CrewEngineService {
   readonly updateFacts?: Effect.Effect<UpdateIdleFacts>;
   readonly updateChanges?: Stream.Stream<void>;
   readonly subscribeUpdateChanges?: SubscribeUpdateChanges;
-  readonly readFiles: (crewId?: string) => Effect.Effect<CrewFiles, CrewCommandError>;
+  readonly readFiles: (crewId: string) => Effect.Effect<CrewFiles, CrewCommandError>;
   readonly writeFiles: (
     files: CrewFiles,
     principal: TurnPrincipal,
   ) => Effect.Effect<void, CrewCommandError>;
   readonly command: (
-    command: CrewCommand,
+    command: CrewCommandInput,
     principal: TurnPrincipal,
   ) => Effect.Effect<CrewCommandResult, CrewCommandError>;
   /** A crewmate's finished work past the board, a page at a time: the engine's crew bounds its board. */

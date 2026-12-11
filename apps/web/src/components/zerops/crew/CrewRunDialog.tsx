@@ -121,7 +121,8 @@ export function CrewRunDialog({
   /** The run is on: what the ask said follows. */
   readonly onDone: (after: CrewCommand | null) => void;
 }) {
-  const commands = useCrewCommand(environmentId);
+  // Closed without a snapshot: no press goes, so the crew it names is never empty when one does.
+  const commands = useCrewCommand(environmentId, undefined, snapshot?.crewId ?? "");
   const from = crewRunFromMain(useMateMainConversation(environmentId));
   const fromMain = from === undefined ? {} : { from };
   const providers = useServerConfigs().get(environmentId)?.providers;

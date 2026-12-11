@@ -282,7 +282,9 @@ export function makeMateFeedWire(
                       break;
                     case "mateCrewFiles":
                       values = Stream.fromEffect(
-                        client[WS_METHODS.zeropsCrewFilesGet](crewInput(key.input)),
+                        client[WS_METHODS.zeropsCrewFilesGet]({
+                          crewId: crewInput(key.input).crewId ?? "",
+                        }),
                       );
                       break;
                     case "mateTerminal":

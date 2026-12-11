@@ -20,7 +20,11 @@ import { crewJobWithLine } from "./crewHome";
 import { crewFailureSentence } from "./useCrewCommand";
 
 /** A save's outcome: `null` once saved, else why not (empty where it was interrupted). */
-export type CrewJobLineSave = (handle: string, line: string) => Promise<string | null>;
+export type CrewJobLineSave = (
+  crewId: string,
+  handle: string,
+  line: string,
+) => Promise<string | null>;
 
 /** Why a request did not go through; empty where it was interrupted, which says nothing. */
 const failureOf = (
@@ -33,23 +37,23 @@ export function useCrewJobLine(environmentId: EnvironmentId): CrewJobLineSave {
   const runFilesPut = useAtomCommand(crewCommands.filesPut, "zerops crew files put");
   const runCommand = useAtomCommand(crewCommands.command, "zerops crew command");
   return useCallback(
-    async (handle, line) => {
-      const read = await runFilesGet({ environmentId, crewId: "" });
+    async (crewId, handle, line) => {
+      const read = await runFilesGet({ environmentId, crewId });
       if (read._tag !== "Success") return failureOf(read);
       const path = crewJobFile(handle);
       const job = read.value.files.find((file) => file.path === path)?.content ?? "";
       const put = await runFilesPut({
         environmentId,
-        input: { files: [{ path, content: crewJobWithLine(job, line) }] },
+        input: { crewId, files: [{ path, content: crewJobWithLine(job, line) }] },
       });
       if (put._tag !== "Success") return failureOf(put);
       const applied = await runCommand({
         environmentId,
-        input: { _tag: "jobSave", handle, apply: "nextTurn" },
+        input: { _tag: "jobSave", crewId, handle, apply: "nextTurn" },
       });
       if (applied._tag !== "Success") return failureOf(applied);
       // The Crew tab's editors read the crew home as it is now.
-      void runFilesGet({ environmentId, crewId: "" });
+      void runFilesGet({ environmentId, crewId });
       return null;
     },
     [environmentId, runCommand, runFilesGet, runFilesPut],

@@ -64,7 +64,7 @@ interface CrewTryControl {
 
 /**
  * `null` for a crewmate with no copy of the code, or a crew not read yet. `crewId`: the crew that
- * seats it, read and pressed by name: the Mate takes a press that names no crew for its first.
+ * seats it, read and pressed by name.
  */
 export function useCrewTry(
   environmentId: EnvironmentId | null,
@@ -134,7 +134,7 @@ export function useCrewTry(
       setPending(true);
       const result = await runCommand({
         environmentId,
-        input: crewId === "" ? command : { ...command, crewId },
+        input: { ...command, crewId },
       });
       setPending(false);
       if (result._tag === "Success") return true;

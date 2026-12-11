@@ -14,6 +14,7 @@ import { EngineAnswer, EngineConversationFrame } from "./engineWire.ts";
 import { ReviewDiffFileContentsInput, ReviewDiffPreviewInput } from "./review.ts";
 import { MateMessage, mateMessageItemOf } from "./mateMessage.ts";
 import { ServerSettings } from "./settings.ts";
+import { CrewCommandInput, CrewFiles, CrewTaskPageInput } from "./zeropsCrew.ts";
 
 /** A decode's value, or the case fails on an assertion (never a thrown parse error) when it failed. */
 const decoded = <A>(exit: Exit.Exit<A, unknown>): A => {
@@ -306,4 +307,28 @@ it("CT11: A Mate's settings that carry no written persona read as a Mate that ke
   expect(decoded(decode({ persona: null, writtenPersona: persona })).writtenPersona).toEqual(
     persona,
   );
+});
+
+// witness: packages/contracts/src/zeropsCrew.ts |     Object.entries(variants).map(([tag, fields]) => [tag, { ...fields, crewId: CrewId }]), →     Object.entries(variants).map(([tag, fields]) => [tag, { ...fields, crewId: Schema.optionalKey(CrewId) }]),
+it("CT-CREWNAMED: A crew press, a crew's files and a page of its finished work are refused unless they name their crew, since task ids and handles repeat across a Mate's crews; breaks: a press that names no crew reaches the Mate's first crew and lands another crew's #1", () => {
+  const named = (schema: Schema.Codec<unknown>, input: object) => [
+    Exit.isSuccess(Schema.decodeUnknownExit(schema)({ ...input, crewId: "crew2" })),
+    Exit.isSuccess(Schema.decodeUnknownExit(schema)(input)),
+  ];
+  expect([
+    named(CrewCommandInput as Schema.Codec<unknown>, { _tag: "land", taskId: "task-1" }),
+    named(CrewCommandInput as Schema.Codec<unknown>, {
+      _tag: "message",
+      handle: "bram",
+      text: "Go on",
+      attachments: [],
+    }),
+    named(CrewFiles as Schema.Codec<unknown>, { files: [] }),
+    named(CrewTaskPageInput as Schema.Codec<unknown>, { handle: "bram", before: null }),
+  ]).toEqual([
+    [true, false],
+    [true, false],
+    [true, false],
+    [true, false],
+  ]);
 });

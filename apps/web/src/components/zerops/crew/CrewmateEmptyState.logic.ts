@@ -88,7 +88,7 @@ export function crewmateEmptyModel(
  * that fails ends the read with what came before it: the list shows what is known.
  */
 export async function readFinishedWork(
-  page: (input: CrewTaskPageInput) => Promise<CrewTaskPage>,
+  page: (input: Omit<CrewTaskPageInput, "crewId">) => Promise<CrewTaskPage>,
   handle: string,
 ): Promise<ReadonlyArray<CrewTask>> {
   const read: CrewTask[] = [];

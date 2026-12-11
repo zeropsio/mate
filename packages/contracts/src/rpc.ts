@@ -169,7 +169,7 @@ import {
   ZeropsMateUpdateResult,
 } from "./zerops.ts";
 import {
-  CrewCommand,
+  CrewCommandInput,
   CrewCommandError,
   CrewCommandResult,
   CrewFeedFrame,
@@ -976,7 +976,7 @@ const WsSubscribeZeropsCrewRpc = Rpc.make(WS_METHODS.subscribeZeropsCrew, {
 
 /** The crew home's files, for the editors (PRD §4.7). */
 const WsZeropsCrewFilesGetRpc = Rpc.make(WS_METHODS.zeropsCrewFilesGet, {
-  payload: Schema.Struct({ crewId: Schema.optionalKey(CrewId) }),
+  payload: Schema.Struct({ crewId: CrewId }),
   success: CrewFiles,
   error: Schema.Union([CrewCommandError, EnvironmentAuthorizationError]),
 });
@@ -989,7 +989,7 @@ const WsZeropsCrewFilesPutRpc = Rpc.make(WS_METHODS.zeropsCrewFilesPut, {
 
 /** One press on a crew surface; the state it changes arrives on the crew feed. */
 const WsZeropsCrewCommandRpc = Rpc.make(WS_METHODS.zeropsCrewCommand, {
-  payload: CrewCommand,
+  payload: CrewCommandInput,
   success: CrewCommandResult,
   error: Schema.Union([CrewCommandError, EnvironmentAuthorizationError]),
 });

@@ -75,7 +75,10 @@ export interface CrewTimeline {
    * Reads the crewmate's finished work past the engine's bounded board (`crew.taskPage`); absent
    * where the board holds all of it (V1), or the Mate does not serve the read.
    */
-  readonly readTaskPage?: ((input: CrewTaskPageInput) => Promise<CrewTaskPage>) | undefined;
+  /** Reads a page of the crewmate's finished work in this crew. */
+  readonly readTaskPage?:
+    | ((input: Omit<CrewTaskPageInput, "crewId">) => Promise<CrewTaskPage>)
+    | undefined;
 }
 
 export const CrewTimelineContext = createContext<CrewTimeline | null>(null);

@@ -4113,7 +4113,7 @@ function ConversationView(props: ChatViewProps) {
           )
         : undefined;
     return {
-      crewId: crew.snapshot?.crewId ?? crewOfThread(threadId) ?? "",
+      crewId: activeCrewOrigin.crew,
       firstCardId: firstCard?.id ?? null,
       origin: crewCardOrigin({
         stints: activeCrewmate?.crewmate.stints ?? [],
@@ -4141,11 +4141,14 @@ function ConversationView(props: ChatViewProps) {
       // logins they are is read, and only where the crew's door would take the save.
       onSaveJob:
         !crewDoor.reading && crewDoor.crewmate(activeCrewOrigin.crewmate) === null
-          ? (line) => saveCrewJobLine(activeCrewOrigin.crewmate, line)
+          ? (line) => saveCrewJobLine(activeCrewOrigin.crew, activeCrewOrigin.crewmate, line)
           : null,
       // The engine crew's board is bounded: older finished work is read a page at a time.
       readTaskPage: (input) =>
-        readCrewTaskPage({ environmentId, input }).then((result) =>
+        readCrewTaskPage({
+          environmentId,
+          input: { ...input, crewId: activeCrewOrigin.crew },
+        }).then((result) =>
           result._tag === "Success"
             ? result.value
             : Promise.reject(new Error("The crew's finished work could not be read.")),

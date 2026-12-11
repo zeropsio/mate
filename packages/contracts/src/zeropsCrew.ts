@@ -768,8 +768,8 @@ export type CrewFeedFrame = typeof CrewFeedFrame.Type;
  * from `before` (the previous page's `next`; `null` for the first page past the board).
  */
 export const CrewTaskPageInput = Schema.Struct({
-  /** The crew it reads; absent: the first. */
-  crewId: Schema.optionalKey(CrewId),
+  /** The crew it reads. */
+  crewId: CrewId,
   handle: CrewHandle,
   before: Schema.NullOr(TrimmedNonEmptyString),
   limit: Schema.optionalKey(PositiveInt),
@@ -790,22 +790,6 @@ export const CrewTaskPage = Schema.Struct({
 });
 export type CrewTaskPage = typeof CrewTaskPage.Type;
 
-/**
- * Every press names the crew it is for (`crewId`); absent, the Mate's first crew, as a client from
- * before several crews meant.
- */
-const crewScoped = <const Fields extends Record<string, Schema.Struct.Fields>>(
-  variants: Fields,
-): {
-  readonly [K in keyof Fields]: Fields[K] & { readonly crewId: Schema.optionalKey<typeof CrewId> };
-} =>
-  Object.fromEntries(
-    Object.entries(variants).map(([tag, fields]) => [
-      tag,
-      { ...fields, crewId: Schema.optionalKey(CrewId) },
-    ]),
-  ) as never;
-
 const taskRef = { taskId: CrewTaskId } as const;
 const handleRef = { handle: CrewHandle } as const;
 const hostRef = { host: TrimmedNonEmptyString } as const;
@@ -823,166 +807,183 @@ const runRef = { runId: CrewRunId } as const;
  * crewmate's job and *Runs on*. A changed login applies only with `fresh`
  * (PRD §2.3).
  */
-export const CrewCommand = Schema.TaggedUnion(
-  crewScoped({
-    apply: {
-      /** The Mate's own tint, which no crewmate it gives a tint takes (`crewTints`); absent: unknown. */
-      mateTint: Schema.optionalKey(CrewTint),
-      /**
-       * The conversation the press came from: what the person writes there waits until the crew's
-       * copies are ready. Absent for a press from anywhere else; an older server ignores it.
-       */
-      from: Schema.optionalKey(CrewRunFrom),
-      /** Start the crew's first run with the saved goal and the person's limits. */
-      start: Schema.optionalKey(
-        Schema.Struct({
-          ask: Schema.optionalKey(TrimmedNonEmptyString),
-          options: CrewRunOptions,
-          from: Schema.optionalKey(CrewRunFrom),
-          /** The open Draft the first run works in, as `start`'s. */
-          draft: Schema.optionalKey(CrewRunDraftKey),
-        }),
-      ),
-    },
-    rebuildCopy: { ...handleRef },
-    /** Thaws a host whose redeploy could not be read: the person says it ended. */
-    thawHost: { host: Schema.String },
-    operationContinue: { ...handleRef, operationId: Schema.String },
-    operationDiscard: { ...handleRef, operationId: Schema.String },
-    useCrewCopy: { ...handleRef, threadId: ThreadId, expectedPath: Schema.NullOr(Schema.String) },
-    start: {
-      ...CrewRunOptions.fields,
-      /** The crew-run card (a `crew-run` fence's key) whose press starts it; absent for any other start. */
-      ask: Schema.optionalKey(TrimmedNonEmptyString),
-      /**
-       * The conversation the press came from (the card's): once the run finishes or stops, the crew
-       * tells it once which tasks landed. Absent for any other start; an older server ignores it.
-       */
-      from: Schema.optionalKey(CrewRunFrom),
-      /** The open Draft of this Mate the run works in; absent: the run's work is its own. */
-      draft: Schema.optionalKey(CrewRunDraftKey),
-      /** What the lead is told as the run begins (a task given to the crew); absent: nothing. */
-      goal: Schema.optionalKey(TrimmedNonEmptyString),
-    },
-    pause: runRef,
+const crewCommandVariants = {
+  apply: {
+    /** The Mate's own tint, which no crewmate it gives a tint takes (`crewTints`); absent: unknown. */
+    mateTint: Schema.optionalKey(CrewTint),
     /**
-     * Resumes a paused run. A limit given replaces the run's (a budget above
-     * what it has spent, or *No limit*), and a landing mode given replaces how
-     * its finished pieces land; an absent one keeps the run's current value.
+     * The conversation the press came from: what the person writes there waits until the crew's
+     * copies are ready. Absent for a press from anywhere else; an older server ignores it.
      */
-    resume: {
-      ...runRef,
-      budgetUsd: Schema.optional(CrewLimit),
-      timeLimitHours: Schema.optional(CrewLimit),
-      stopAtUsagePercent: Schema.optional(CrewUsageStop),
-      landing: Schema.optional(CrewLandingMode),
-    },
-    stop: runRef,
+    from: Schema.optionalKey(CrewRunFrom),
+    /** Start the crew's first run with the saved goal and the person's limits. */
+    start: Schema.optionalKey(
+      Schema.Struct({
+        ask: Schema.optionalKey(TrimmedNonEmptyString),
+        options: CrewRunOptions,
+        from: Schema.optionalKey(CrewRunFrom),
+        /** The open Draft the first run works in, as `start`'s. */
+        draft: Schema.optionalKey(CrewRunDraftKey),
+      }),
+    ),
+  },
+  rebuildCopy: { ...handleRef },
+  /** Thaws a host whose redeploy could not be read: the person says it ended. */
+  thawHost: { host: Schema.String },
+  operationContinue: { ...handleRef, operationId: Schema.String },
+  operationDiscard: { ...handleRef, operationId: Schema.String },
+  useCrewCopy: { ...handleRef, threadId: ThreadId, expectedPath: Schema.NullOr(Schema.String) },
+  start: {
+    ...CrewRunOptions.fields,
+    /** The crew-run card (a `crew-run` fence's key) whose press starts it; absent for any other start. */
+    ask: Schema.optionalKey(TrimmedNonEmptyString),
     /**
-     * *Put back* on the crew's task up next: it waits no more. It names the Board task the person
-     * saw up next (`from.task`); refused while none waits, or the one waiting is for another task.
+     * The conversation the press came from (the card's): once the run finishes or stops, the crew
+     * tells it once which tasks landed. Absent for any other start; an older server ignores it.
      */
-    dropUpNext: { task: TrimmedNonEmptyString },
-    finish: runRef,
-    /** A crewmate chat's send (PRD §5.2a): steers the open task, or opens an implicit one. */
-    message: {
-      ...handleRef,
-      text: Schema.String,
-      attachments: Schema.Array(ChatAttachment),
-    },
-    /** *Tell the crew*: routed by its mentions (PRD §5.3). */
-    tell: {
-      text: TrimmedNonEmptyString,
-      /** The composer's crewmate mention nodes, in the order typed. */
-      mentions: Schema.Array(Schema.Struct(handleRef)),
-    },
-    taskCreate: {
-      owner: CrewHandle,
-      title: TrimmedNonEmptyString,
-      brief: Schema.String,
-      doneWhen: Schema.String,
-      dependsOn: Schema.Array(CrewTaskId),
-    },
+    from: Schema.optionalKey(CrewRunFrom),
+    /** The open Draft of this Mate the run works in; absent: the run's work is its own. */
+    draft: Schema.optionalKey(CrewRunDraftKey),
+    /** What the lead is told as the run begins (a task given to the crew); absent: nothing. */
+    goal: Schema.optionalKey(TrimmedNonEmptyString),
+  },
+  pause: runRef,
+  /**
+   * Resumes a paused run. A limit given replaces the run's (a budget above
+   * what it has spent, or *No limit*), and a landing mode given replaces how
+   * its finished pieces land; an absent one keeps the run's current value.
+   */
+  resume: {
+    ...runRef,
+    budgetUsd: Schema.optional(CrewLimit),
+    timeLimitHours: Schema.optional(CrewLimit),
+    stopAtUsagePercent: Schema.optional(CrewUsageStop),
+    landing: Schema.optional(CrewLandingMode),
+  },
+  stop: runRef,
+  /**
+   * *Put back* on the crew's task up next: it waits no more. It names the Board task the person
+   * saw up next (`from.task`); refused while none waits, or the one waiting is for another task.
+   */
+  dropUpNext: { task: TrimmedNonEmptyString },
+  finish: runRef,
+  /** A crewmate chat's send (PRD §5.2a): steers the open task, or opens an implicit one. */
+  message: {
+    ...handleRef,
+    text: Schema.String,
+    attachments: Schema.Array(ChatAttachment),
+  },
+  /** *Tell the crew*: routed by its mentions (PRD §5.3). */
+  tell: {
+    text: TrimmedNonEmptyString,
+    /** The composer's crewmate mention nodes, in the order typed. */
+    mentions: Schema.Array(Schema.Struct(handleRef)),
+  },
+  taskCreate: {
+    owner: CrewHandle,
+    title: TrimmedNonEmptyString,
+    brief: Schema.String,
+    doneWhen: Schema.String,
+    dependsOn: Schema.Array(CrewTaskId),
+  },
+  /**
+   * Only the fields present change; a queued task whose dependencies change
+   * starts at once when its crewmate is free (*Drop the wait*).
+   */
+  taskEdit: {
+    ...taskRef,
+    title: Schema.optional(TrimmedNonEmptyString),
+    brief: Schema.optional(Schema.String),
+    doneWhen: Schema.optional(Schema.String),
+    dependsOn: Schema.optional(Schema.Array(CrewTaskId)),
     /**
-     * Only the fields present change; a queued task whose dependencies change
-     * starts at once when its crewmate is free (*Drop the wait*).
+     * The task as the person's board showed it. The engine's crew writes an edit only over that
+     * task and refuses one that carries none; a V1 server ignores it.
      */
-    taskEdit: {
-      ...taskRef,
-      title: Schema.optional(TrimmedNonEmptyString),
-      brief: Schema.optional(Schema.String),
-      doneWhen: Schema.optional(Schema.String),
-      dependsOn: Schema.optional(Schema.Array(CrewTaskId)),
-      /**
-       * The task as the person's board showed it. The engine's crew writes an edit only over that
-       * task and refuses one that carries none; a V1 server ignores it.
-       */
-      seen: Schema.optional(Schema.Struct({ state: CrewTaskState, attempts: NonNegativeInt })),
-    },
-    /** Discards one task, from any state (ARCHITECTURE §4 *Assignment*). */
-    discard: taskRef,
-    /** Marks a task as unrelated work: its dispatch starts a fresh conversation. */
-    markFresh: taskRef,
-    /**
-     * *Try again*: a stopped task (`parked`) queues again and starts when its
-     * crewmate is free; a queued one admission refused tries again now.
-     */
-    taskRetry: taskRef,
-    /**
-     * *Start afresh*: a started task's work so far is kept aside, and it starts again as its next
-     * attempt on a fresh copy from the code as it is now, keeping its id, brief and dependencies;
-     * reviews of the old attempt no longer count.
-     */
-    taskAfresh: taskRef,
-    /** Accepts rows of the lead's plan: `proposed` → `queued`. */
-    planAccept: { taskIds: Schema.NonEmptyArray(CrewTaskId) },
-    planDiscard: { taskIds: Schema.NonEmptyArray(CrewTaskId) },
-    /** Your review of a task in `review`. */
-    review: { ...taskRef, verdict: CrewReviewVerdict, note: Schema.String },
-    /** *Land* on a `ready` task; on one in `review`, your accept first (*Land it myself*). */
-    land: taskRef,
-    /** *Land* on a task whose crewmate never reported: WIP commit, merge-in, check, land. */
-    landNow: taskRef,
-    /** *Ask to resolve* a merge-in conflict: one turn as you. */
-    askResolve: taskRef,
-    /** *Ask to fix* a failed check: one turn as you. */
-    askFix: taskRef,
-    /** Answers a crewmate's question; `taskId` is `null` for the lead's own question. */
-    answer: { ...handleRef, taskId: Schema.NullOr(CrewTaskId), text: TrimmedNonEmptyString },
-    claimGrant: { ...hostRef, requestId: Schema.optionalKey(Schema.String) },
-    claimDeny: { ...hostRef, requestId: Schema.optionalKey(Schema.String) },
-    /** *Back to my tree*. */
-    claimRelease: hostRef,
-    /** *Show on dev* pressed by you: the crewmate's request and your grant at once. */
-    showOnDev: handleRef,
-    startFresh: handleRef,
-    briefSave: { apply: CrewApplyChoice },
-    jobSave: { ...handleRef, apply: CrewApplyChoice },
-    memoryEdit: { ...handleRef, entryId: TrimmedNonEmptyString, text: TrimmedNonEmptyString },
-    memoryRemove: { ...handleRef, entryId: TrimmedNonEmptyString },
-    forgetMemory: handleRef,
-    /**
-     * *Remove from crew*. A copy with unlanded commits is kept and the removal
-     * refused (`unlanded-commits`) unless `discardUnlanded` — the *Discard* press.
-     */
-    removeCrewmate: { ...handleRef, discardUnlanded: Schema.Boolean },
-    /** *Remove crew*: every crewmate leaves it as *Remove from the crew* does, and the crew is gone. */
-    removeCrew: {},
-    /** *Look for lost crew work*: finds `crew/*` branches no crewmate owns. */
-    orphanScan: {},
-    adopt: { ...hostRef, branch: TrimmedNonEmptyString },
-    /** Gathers what *Deliver*'s draft names that the snapshot does not hold. */
-    deliverDraft: {},
-    /** Reserves a block of crew ports on a dev service; you send Fen the draft that declares them. */
-    addCrewPorts: {
-      ...hostRef,
-      count: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: CREW_PORTS_MAX })),
-    },
-    appRun: handleRef,
-    appStop: handleRef,
-  }),
-);
+    seen: Schema.optional(Schema.Struct({ state: CrewTaskState, attempts: NonNegativeInt })),
+  },
+  /** Discards one task, from any state (ARCHITECTURE §4 *Assignment*). */
+  discard: taskRef,
+  /** Marks a task as unrelated work: its dispatch starts a fresh conversation. */
+  markFresh: taskRef,
+  /**
+   * *Try again*: a stopped task (`parked`) queues again and starts when its
+   * crewmate is free; a queued one admission refused tries again now.
+   */
+  taskRetry: taskRef,
+  /**
+   * *Start afresh*: a started task's work so far is kept aside, and it starts again as its next
+   * attempt on a fresh copy from the code as it is now, keeping its id, brief and dependencies;
+   * reviews of the old attempt no longer count.
+   */
+  taskAfresh: taskRef,
+  /** Accepts rows of the lead's plan: `proposed` → `queued`. */
+  planAccept: { taskIds: Schema.NonEmptyArray(CrewTaskId) },
+  planDiscard: { taskIds: Schema.NonEmptyArray(CrewTaskId) },
+  /** Your review of a task in `review`. */
+  review: { ...taskRef, verdict: CrewReviewVerdict, note: Schema.String },
+  /** *Land* on a `ready` task; on one in `review`, your accept first (*Land it myself*). */
+  land: taskRef,
+  /** *Land* on a task whose crewmate never reported: WIP commit, merge-in, check, land. */
+  landNow: taskRef,
+  /** *Ask to resolve* a merge-in conflict: one turn as you. */
+  askResolve: taskRef,
+  /** *Ask to fix* a failed check: one turn as you. */
+  askFix: taskRef,
+  /** Answers a crewmate's question; `taskId` is `null` for the lead's own question. */
+  answer: { ...handleRef, taskId: Schema.NullOr(CrewTaskId), text: TrimmedNonEmptyString },
+  claimGrant: { ...hostRef, requestId: Schema.optionalKey(Schema.String) },
+  claimDeny: { ...hostRef, requestId: Schema.optionalKey(Schema.String) },
+  /** *Back to my tree*. */
+  claimRelease: hostRef,
+  /** *Show on dev* pressed by you: the crewmate's request and your grant at once. */
+  showOnDev: handleRef,
+  startFresh: handleRef,
+  briefSave: { apply: CrewApplyChoice },
+  jobSave: { ...handleRef, apply: CrewApplyChoice },
+  memoryEdit: { ...handleRef, entryId: TrimmedNonEmptyString, text: TrimmedNonEmptyString },
+  memoryRemove: { ...handleRef, entryId: TrimmedNonEmptyString },
+  forgetMemory: handleRef,
+  /**
+   * *Remove from crew*. A copy with unlanded commits is kept and the removal
+   * refused (`unlanded-commits`) unless `discardUnlanded` — the *Discard* press.
+   */
+  removeCrewmate: { ...handleRef, discardUnlanded: Schema.Boolean },
+  /** *Remove crew*: every crewmate leaves it as *Remove from the crew* does, and the crew is gone. */
+  removeCrew: {},
+  /** *Look for lost crew work*: finds `crew/*` branches no crewmate owns. */
+  orphanScan: {},
+  adopt: { ...hostRef, branch: TrimmedNonEmptyString },
+  /** Gathers what *Deliver*'s draft names that the snapshot does not hold. */
+  deliverDraft: {},
+  /** Reserves a block of crew ports on a dev service; you send Fen the draft that declares them. */
+  addCrewPorts: {
+    ...hostRef,
+    count: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: CREW_PORTS_MAX })),
+  },
+  appRun: handleRef,
+  appStop: handleRef,
+} as const;
+export const CrewCommand = Schema.TaggedUnion(crewCommandVariants);
 export type CrewCommand = typeof CrewCommand.Type;
+
+/**
+ * Each variant as it crosses the wire, naming the crew it is for (`crewId`): task ids and handles
+ * repeat across a Mate's crews, so a press that named none would reach whichever crew a default
+ * picked.
+ */
+const crewScoped = <const Fields extends Record<string, Schema.Struct.Fields>>(
+  variants: Fields,
+): {
+  readonly [K in keyof Fields]: Fields[K] & { readonly crewId: typeof CrewId };
+} =>
+  Object.fromEntries(
+    Object.entries(variants).map(([tag, fields]) => [tag, { ...fields, crewId: CrewId }]),
+  ) as never;
+
+/** `zerops.crew.command`'s input: a {@link CrewCommand} and the crew it is for. */
+export const CrewCommandInput = Schema.TaggedUnion(crewScoped(crewCommandVariants));
+export type CrewCommandInput = typeof CrewCommandInput.Type;
 
 /**
  * Whose logins a press reaches — D6 at the crew's door. A crewmate runs on a
@@ -1153,8 +1154,8 @@ export type CrewFilePath = typeof CrewFilePath.Type;
  * `zerops.crew.files.put` writes the ones listed and leaves the rest).
  */
 export const CrewFiles = Schema.Struct({
-  /** The crew whose home they are; absent: the first. */
-  crewId: Schema.optionalKey(CrewId),
+  /** The crew whose home they are. */
+  crewId: CrewId,
   files: Schema.Array(Schema.Struct({ path: CrewFilePath, content: Schema.String })),
 });
 export type CrewFiles = typeof CrewFiles.Type;
