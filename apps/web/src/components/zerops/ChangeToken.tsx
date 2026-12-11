@@ -35,7 +35,15 @@ export function ChangeStopGlyph({
   /** HQ asks the reader for its next step: the glyph wears their mark. */
   readonly waits?: boolean;
 }) {
-  return <StopGlyph label={face.said} stop={face.stop} tone={INK[face.state]} waits={waits} />;
+  return (
+    <StopGlyph
+      ended={face.state === "ended"}
+      label={face.said}
+      stop={face.stop}
+      tone={INK[face.state]}
+      waits={waits}
+    />
+  );
 }
 
 /** `#N` in its stop's ink. */

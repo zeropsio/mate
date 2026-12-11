@@ -25,3 +25,13 @@ it("WSA164: A change's token, which its reply's #N, its Draft's link, its card a
     ["reading", 0, undefined],
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/changeToken.ts |     return { state: "ended", stop: 0, number, title: work.title, said: DROPPED_WORD }; →     return { state: "ended", stop: 0, number, title: work.title, said: "Done" };
+it("WSA-DROPPED: A change HQ closed without merging wears its ended face, its title kept, and says Dropped; breaks: a dropped Draft's #N in a reply reads Done beside the words that say it is ready", () => {
+  const { state, stop, title, said } = changeTokenFace(
+    6,
+    { state: "ended", title: "Footer" },
+    undefined,
+  );
+  expect([state, stop, title, said]).toEqual(["ended", 0, "Footer", "Dropped"]);
+});

@@ -397,6 +397,15 @@ function LiveGlyph(props: GlyphProps) {
   );
 }
 
+/** Ended off the ladder (dropped): the open ring struck through, as a dropped task's mark is. */
+function EndedGlyph(props: GlyphProps) {
+  return (
+    <Glyph {...props} strokeLinecap="round">
+      <path d="m3.9 12.1 8.2-8.2" />
+    </Glyph>
+  );
+}
+
 /** One mark per stop: the circle open, half, three quarters, full, full and checked. */
 const STOP_ICONS = [BacklogGlyph, InProgressGlyph, InReviewGlyph, MergedGlyph, LiveGlyph] as const;
 
@@ -439,7 +448,8 @@ const GLYPH_SIZE = { sm: "size-3.5", md: "size-4", lg: "size-5" } as const;
 
 /**
  * A work's lead: the glyph of the stop it stands at, in that stop's ink, or the failed ink where it
- * failed and muted where it is stopped; `waits` puts the reader's mark on it (`WaitsOnYou`).
+ * failed and muted where it is stopped; `ended` draws a work that left the ladder without landing
+ * (dropped) struck through, muted. `waits` puts the reader's mark on it (`WaitsOnYou`).
  * `label` is the stop's name from its owner; it is what a screen reader says.
  */
 function StopGlyph({
@@ -448,6 +458,7 @@ function StopGlyph({
   tone = "own",
   size = "sm",
   waits = false,
+  ended = false,
 }: {
   readonly stop: StopIndex;
   readonly label: string;
@@ -456,14 +467,16 @@ function StopGlyph({
   readonly size?: "sm" | "md" | "lg";
   /** HQ asks the reader for its next step. */
   readonly waits?: boolean;
+  /** It ended off the ladder: dropped. */
+  readonly ended?: boolean;
 }) {
-  const Icon = STOP_ICONS[stop];
+  const Icon = ended ? EndedGlyph : STOP_ICONS[stop];
   const glyph = (
     <Icon
       aria-label={label}
-      className={cn("shrink-0", GLYPH_SIZE[size], stopInk(stop, tone))}
+      className={cn("shrink-0", GLYPH_SIZE[size], ended ? TONE_INK.muted : stopInk(stop, tone))}
       data-slot="stop-glyph"
-      data-stop={stop}
+      data-stop={ended ? "ended" : stop}
       role="img"
     />
   );

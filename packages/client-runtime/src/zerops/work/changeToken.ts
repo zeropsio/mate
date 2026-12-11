@@ -5,13 +5,14 @@
  * record, so every place recolours together as the work moves, and it is failed only where its card
  * stands failed (`draftMark`, `cardStanding`): one verdict for the token and the card, never HQ's
  * Work list of failures read a second way. A finite set: `reading` before HQ answers, `phase` at
- * one of the stops, `failed` at its stop, `ended` once it ended off the ladder.
+ * one of the stops, `failed` at its stop, `ended` once it ended off the ladder: a change that closes
+ * without merging is dropped (HQ's Work `ended`).
  */
 import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
 
 import {
+  DROPPED_WORD,
   FAILED_WORD,
-  WORK_ENDED_WORD,
   WORK_PHASE,
   WORK_PHASE_WORDS,
   type WorkStop,
@@ -43,7 +44,7 @@ export function changeTokenFace(
     return { state: "reading", stop: 0, number, title: undefined, said: READING_WORD };
   const stop = WORK_PHASE[work.state];
   if (stop === null)
-    return { state: "ended", stop: 0, number, title: work.title, said: WORK_ENDED_WORD };
+    return { state: "ended", stop: 0, number, title: work.title, said: DROPPED_WORD };
   if (card?.tone === "failed")
     return { state: "failed", stop, number, title: work.title, said: FAILED_WORD };
   return { state: "phase", stop, number, title: work.title, said: WORK_PHASE_WORDS[stop] };
