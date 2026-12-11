@@ -812,6 +812,9 @@ export function crewNeedSentence(
         : "Waits for its review.";
     case "dependency-gone": {
       const gone = task === undefined ? undefined : crewGoneDependency(task, crew.board.tasks);
+      // A review whose piece is done with: the row names the piece.
+      if (gone === undefined && row.text !== null)
+        return `${row.text.trim()} is done, so there's nothing left to review.`;
       if (gone === undefined) return "Waits for work that won't go in.";
       return gone.state === "discarded"
         ? `Waits for ${gone.title}, which was dropped.`

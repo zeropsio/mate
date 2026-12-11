@@ -262,15 +262,19 @@ const taskAttention = (
     case "queued": {
       // A dependency that will not land, or a task to review that will not or already did, holds
       // it for good: a review starts only while its piece is in review.
-      const reviewed = task.reviews === undefined ? undefined : state.tasks[task.reviews]?.state;
-      const gone =
-        task.dependsOn.some((id) => {
-          const dependency = state.tasks[id]?.state;
-          return dependency === "discarded" || dependency === "parked";
-        }) ||
-        (reviewed !== undefined &&
-          (reviewed === "parked" || CREW_FINISHED_TASK_STATES.has(reviewed)));
-      if (gone) return row("dependency-gone");
+      const reviewed = task.reviews === undefined ? undefined : state.tasks[task.reviews];
+      const dependencyGone = task.dependsOn.some((id) => {
+        const dependency = state.tasks[id]?.state;
+        return dependency === "discarded" || dependency === "parked";
+      });
+      if (dependencyGone) return row("dependency-gone");
+      // The piece it reviews is done with: the row names that piece, which the board alone cannot.
+      if (
+        reviewed !== undefined &&
+        (reviewed.state === "parked" || CREW_FINISHED_TASK_STATES.has(reviewed.state))
+      ) {
+        return row("dependency-gone", { text: reviewed.title });
+      }
       const elsewhere = task.dependsOn.find(
         (id) => dependencyWait(state, id, task.owner) === "draft-run",
       );

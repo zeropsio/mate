@@ -222,6 +222,21 @@ it("CD31: A queued task whose dependency was discarded or stopped waits on you; 
   expect(waits("landed")).toEqual([]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/project.ts |         return row("dependency-gone", { text: reviewed.title }); →         return row("dependency-gone");
+it("CD-REVIEWGONE: A queued review whose piece already went in waits on you, naming that piece, which its own task does not; breaks: the review's row reads that it waits for work that won't go in while that work is in the Mate's code", () => {
+  const reviewOf = (pieceState: TaskRecord["state"]) =>
+    crewSnapshotOf(
+      withTasks(applied(), [
+        task("t-1", 1, { state: pieceState, started: true, title: "Pot size" }),
+        task("t-2", 2, { owner: "reviewer", state: "queued", reviews: "t-1" }),
+      ]),
+      view(),
+    )
+      .attention.filter((row) => row.taskId === "t-2")
+      .map((row) => [row.kind, row.text]);
+  expect([reviewOf("landed"), reviewOf("review")]).toEqual([[["dependency-gone", "Pot size"]], []]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/project.ts | row("conflict", { paths: wait.paths }) → row("conflict")
 it("CD32: A merge conflict, a crewmate's question and a task admission refused each wait on you, a conflict naming its paths", () => {
   const state = withTasks(
