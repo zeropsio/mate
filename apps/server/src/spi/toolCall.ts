@@ -44,7 +44,8 @@
  *   `<server>_<tool>` (`zerops_zerops_deploy`).
  * - The ACP agents (Cursor, Grok, Antigravity) put `{toolCallId, kind,
  *   rawInput, rawOutput, content, ...}` there and name no tool: an MCP call
- *   is known by the name its title carries, a native one by its kind.
+ *   is known by the name its input or its title carries, a native one by its
+ *   kind.
  *
  * @module toolCall
  */
@@ -435,11 +436,17 @@ interface AcpNamed {
 /**
  * The MCP tool an input names with its server: `{server, toolName | tool | name, arguments?}`, or
  * as Antigravity asks for a configured server's tool (`call_mcp_tool`),
- * `{ServerName, ToolName, Arguments?}`. Antigravity's input is the call's name whole, so what it
- * holds beside the name is the tool's arguments, none where it names none.
+ * `{ServerName, ToolName, Arguments?}`, or as Grok does through its `use_tool`,
+ * `{tool_name, tool_input?}` with the tool by its catalog key `server__tool` (grok 1.0.92's own
+ * guide). Antigravity's and Grok's input is the call's name whole, so what it holds beside the name
+ * is the tool's arguments, none where it names none.
  */
 const mcpToolOfInput = (rawInput: unknown): AcpNamed | undefined => {
   if (!isRecord(rawInput)) return undefined;
+  const keyed = mcpToolOfTitle(readString(rawInput.tool_name));
+  if (keyed?.server !== undefined) {
+    return { name: keyed.tool, server: keyed.server, arguments: rawInput.tool_input ?? {} };
+  }
   const whole = readString(rawInput.ServerName);
   const server = whole ?? readString(rawInput.server) ?? readString(rawInput.serverName);
   const tool =

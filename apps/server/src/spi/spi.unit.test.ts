@@ -245,3 +245,42 @@ it("SP11: An MCP call Antigravity names whole in its input is that server's tool
     arguments: { action: "open-change", branch: "feat/hours", title: "Show opening hours" },
   });
 });
+
+// witness: apps/server/src/spi/toolCall.ts | const keyed = mcpToolOfTitle(readString(rawInput.tool_name)); → const keyed = mcpToolOfTitle(readString(rawInput.toolName));
+it("SP-USETOOL: An MCP call Grok makes through its use_tool, naming the tool by its catalog key server__tool, is that server's tool, and its input is the tool's arguments alone; breaks: a Draft a Grok Mate opens is never recognized, so its turn gets no Draft card", () => {
+  // Grok's `use_tool` for zcp's open-change: `{tool_name, tool_input}` (grok 1.0.92's own
+  // guide), tagged with its input's `variant` as Grok tags every call's input.
+  const opened = {
+    eventId: "evt-1",
+    provider: "grok",
+    threadId: "thread-1",
+    createdAt: "2026-12-11T10:01:12Z",
+    type: "item.completed",
+    itemId: "call-1",
+    payload: {
+      itemType: "dynamic_tool_call",
+      status: "completed",
+      title: "use_tool",
+      data: {
+        toolCallId: "call-1",
+        kind: "other",
+        title: "use_tool",
+        rawInput: {
+          variant: "UseTool",
+          tool_name: "zerops__zerops_workflow",
+          tool_input: { action: "open-change", branch: "feat/hours", title: "Show opening hours" },
+        },
+      },
+    },
+  } as unknown as SpiEvent;
+  const read = readToolCall(opened);
+  expect(
+    read.kind === "toolCall"
+      ? { name: read.call.name, server: read.call.server, arguments: read.call.arguments }
+      : read.kind,
+  ).toEqual({
+    name: "zerops_workflow",
+    server: "zerops",
+    arguments: { action: "open-change", branch: "feat/hours", title: "Show opening hours" },
+  });
+});
