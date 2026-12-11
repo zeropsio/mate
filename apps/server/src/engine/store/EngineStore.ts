@@ -154,6 +154,12 @@ const SNAPSHOT_EVERY = 100;
 export const crossesSnapshot = (fromSeq: number, headSeq: number): boolean =>
   Math.floor(headSeq / SNAPSHOT_EVERY) > Math.floor(fromSeq / SNAPSHOT_EVERY);
 const DEFAULT_EVENTS_PAGE = 1000;
+/**
+ * A load that folds a long history writes its snapshot every this many events, and once more at
+ * the head. Each write stringifies the whole state, so commit's cadence would write a large
+ * state once per page; this keeps what a cut-short load folded at a tenth of the writes.
+ */
+export const REFOLD_SNAPSHOT_EVERY = 10_000;
 
 interface EventRow {
   readonly conversation_id: string;
@@ -486,15 +492,21 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
         }
         // A snapshot of another state shape or epoch is unusable and commit rewrites it only when the head
         // next crosses the cadence, so a quiet owner with a long history would fold all of it on
-        // every load. The fold rewrites it at commit's cadence instead: the next load starts here,
-        // and a load cut short (a boot killed for missing its budget) keeps what it folded. Any
-        // state folded from the stored events is a valid snapshot at its head.
+        // every load. The fold rewrites it every REFOLD_SNAPSHOT_EVERY events and at the head when
+        // that crosses commit's cadence: the next load starts there, and a load cut short (a boot
+        // killed for missing its budget) keeps what it folded. Any state folded from the stored
+        // events is a valid snapshot at its head.
         let snapshotSeq = state.headSeq;
         for (;;) {
           const page = yield* readEvents(owner, state.headSeq, DEFAULT_EVENTS_PAGE);
           for (const event of page) state = domain.evolve(state, event);
           yield* folded;
-          if (crossesSnapshot(snapshotSeq, state.headSeq)) {
+          const last = page.length < DEFAULT_EVENTS_PAGE;
+          if (
+            last
+              ? crossesSnapshot(snapshotSeq, state.headSeq)
+              : state.headSeq - snapshotSeq >= REFOLD_SNAPSHOT_EVERY
+          ) {
             yield* sql`
               UPDATE engine_conversation
               SET snapshot_json = ${jsonText({ v: key, state })},
@@ -503,7 +515,7 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
             `;
             snapshotSeq = state.headSeq;
           }
-          if (page.length < DEFAULT_EVENTS_PAGE) return state;
+          if (last) return state;
         }
       }).pipe(Effect.mapError(storeError("load")));
 

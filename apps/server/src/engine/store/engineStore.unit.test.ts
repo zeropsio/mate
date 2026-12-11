@@ -34,7 +34,7 @@ import {
 import { makeRecords } from "../wire/records.ts";
 import { Conversations } from "../Conversations.ts";
 import { engineLayer } from "../testing/world.ts";
-import { EngineStore, makeEngineStore } from "./EngineStore.ts";
+import { EngineStore, REFOLD_SNAPSHOT_EVERY, makeEngineStore } from "./EngineStore.ts";
 
 /** Each engine table's row count, by name. */
 const counts = Effect.gen(function* () {
@@ -622,4 +622,34 @@ it.effect(
         after: [],
       });
     }).pipe(Effect.provide(engineLayer(":memory:", new Map()))),
+);
+
+// witness: apps/server/src/engine/store/EngineStore.ts | : state.headSeq - snapshotSeq >= REFOLD_SNAPSHOT_EVERY → : crossesSnapshot(snapshotSeq, state.headSeq)
+it.effect(
+  "ES-REFOLD-WRITES: A load that folds a long history writes its snapshot every 10,000 events and once at the head; breaks: a shape change makes a Mate with a long history stringify and write its whole state once per 1,000 events, and its boot takes seconds more",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = yield* makeEngineStore();
+      let state = initialState(conversation);
+      for (let n = 1; state.headSeq < 2 * REFOLD_SNAPSHOT_EVERY + 500; n++)
+        ({ state } = yield* drive(store, state, runCycle(n)));
+      yield* sql`CREATE TABLE snapshot_writes (seq INTEGER)`;
+      yield* sql`
+        CREATE TRIGGER count_snapshot_writes AFTER UPDATE OF snapshot_json ON engine_conversation
+        BEGIN INSERT INTO snapshot_writes (seq) VALUES (new.snapshot_seq); END
+      `;
+      yield* sql`
+        UPDATE engine_conversation
+        SET snapshot_json = json_set(snapshot_json, '$.v', 'another-shape/hash-keyed')
+      `;
+      yield* sql`DELETE FROM snapshot_writes`;
+      const loaded = yield* store.load(conversation);
+      const writes = yield* sql<{ readonly seq: number }>`SELECT seq FROM snapshot_writes`;
+      expect({ head: loaded.headSeq, writes: writes.map((w) => w.seq) }).toEqual({
+        head: state.headSeq,
+        writes: [REFOLD_SNAPSHOT_EVERY, 2 * REFOLD_SNAPSHOT_EVERY, state.headSeq],
+      });
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+  60_000,
 );
