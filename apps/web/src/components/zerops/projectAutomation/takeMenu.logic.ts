@@ -2,8 +2,10 @@
  * What a Backlog task's **Take** offers: the reader's Mates it may go into, and under each the
  * crews that can be given a task now, as the Crew tab's card says it (`crewTabLine`: its line is
  * Give it a task, not off, on an answer that is current). A plain press only for one Mate with no
- * such crew. Where a crew is listed, the menu says what its task may use: the values of the crew
- * that ran last, the person's latest choice, and every crew picked from it starts with them.
+ * such crew. Every crew picked from it starts with its own values, as its Give on the Crew tab holds
+ * them (`useCrewValues`: the person's picks over its last run's); the menu says them where every
+ * crew it lists holds the same, and says none where they differ, so it never says what a crew will
+ * not start with.
  *
  * A give to a crew is said on the task's row as a take is, and its refusal in the Crew tab's words.
  *
@@ -34,8 +36,8 @@ export type TakeMenu =
   /** One Mate, no crew to give: Take takes the task into it at once. */
   | { readonly kind: "press"; readonly mate: TakeMenuMate }
   /**
-   * *Take it into*: each Mate, its crews under it; `mayUse`: what a crew's task may use, where a
-   * crew is listed (`showsMoney`: one of them may keep a dollar budget, so its budget is said).
+   * *Take it into*: each Mate, its crews under it; `mayUse`: what every listed crew's task may use,
+   * where they all hold the same (`showsMoney`: they keep a dollar budget, so it is said).
    */
   | {
       readonly kind: "menu";
@@ -59,18 +61,12 @@ export function takeMenu(input: {
     crews: (input.crewsOf(projectId) ?? []).filter(givable),
   }));
   const crews = listed.flatMap((mate) => mate.crews);
-  // The crew that ran last holds the person's latest choice; none ran: the first listed.
-  const chosen = crews.reduce<TakeCrew | undefined>(
-    (last, crew) =>
-      last === undefined || (crew.ranAt !== null && (last.ranAt ?? "") < crew.ranAt) ? crew : last,
-    undefined,
-  );
   const mates = listed.map((mate) => ({
     ...mate,
     crews: mate.crews.map((crew) => ({
       crewId: crew.crewId,
       name: crew.name,
-      start: crewStartOf(chosen?.values ?? crew.values, {
+      start: crewStartOf(crew.values, {
         hasLead: true,
         spend: crew.spend,
         showsPlan: crew.showsPlan,
@@ -80,13 +76,15 @@ export function takeMenu(input: {
   const [only] = mates;
   if (mates.length === 1 && only !== undefined && only.crews.length === 0)
     return { kind: "press", mate: only };
+  const [first] = crews;
+  const said = (crew: TakeCrew) => JSON.stringify([crew.values, crew.spend.kind === "pick"]);
   return {
     kind: "menu",
     mates,
     mayUse:
-      chosen === undefined
+      first === undefined || crews.some((crew) => said(crew) !== said(first))
         ? null
-        : { values: chosen.values, showsMoney: crews.some((crew) => crew.spend.kind === "pick") },
+        : { values: first.values, showsMoney: first.spend.kind === "pick" },
   };
 }
 

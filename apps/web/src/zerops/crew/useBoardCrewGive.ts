@@ -44,8 +44,6 @@ export interface TakeCrew {
   readonly current: boolean;
   /** What its task may use, as its card's controls hold them (`useCrewValues`). */
   readonly values: CrewValues;
-  /** When its last run started; `null` for a crew that never ran. */
-  readonly ranAt: string | null;
   /** How its task's spend is offered (`crewSpendOf`), as its card's controls offer it. */
   readonly spend: CrewSpend;
   readonly showsPlan: boolean;
@@ -120,7 +118,6 @@ export function useBoardTakeCrews(
                   }),
                   current: crew.current,
                   values: valuesOf(environmentId, snapshot.run),
-                  ranAt: snapshot.run?.startedAt ?? null,
                   spend: crewSpendOf(meter, logins, providers),
                   showsPlan: crewShowsPlan(meter),
                 },
