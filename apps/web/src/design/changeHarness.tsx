@@ -32,9 +32,7 @@ import { FixedNowContext } from "~/zerops/useNowMs";
 import { SidebarProvider } from "~/components/ui/sidebar";
 import { ChangePageFrame } from "~/components/zerops/ZeropsGroupDetail";
 import {
-  CHANGE_KIT_STATES,
   REVIEW_STATES,
-  ChangeKitState,
   DraftLookStage,
   ReleaseDialogTry,
   ReviewDialogTry,
@@ -45,7 +43,6 @@ import { NOW } from "./time.fixtures";
 import "../index.css";
 
 const SEARCH = new URLSearchParams(location.search);
-const STATE = SEARCH.get("state");
 /** `?review=<id>` shows one review state alone; `?review=all` every one. */
 const REVIEW = SEARCH.get("review") ?? "all";
 /**
@@ -71,8 +68,6 @@ const SHEET = SEARCH.get("sheet");
 const SHEET_OPEN = SHEET !== null;
 
 function Harness() {
-  const state = CHANGE_KIT_STATES.find((entry) => entry.id === STATE);
-  if (state !== undefined) return <ChangeKitState state={state} />;
   if (REVIEW === "draft") return <DraftLookStage />;
   const shown =
     REVIEW === "all" ? REVIEW_STATES : REVIEW_STATES.filter((entry) => entry.id === REVIEW);

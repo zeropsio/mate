@@ -464,6 +464,10 @@
       "types": "./src/data/projections/project/__fixtures__/projectAccess.ts",
       "default": "./src/data/projections/project/__fixtures__/projectAccess.ts"
     },
+    "./data/projections/work/__fixtures__/changeSheet": {
+      "types": "./src/data/projections/work/__fixtures__/changeSheet.ts",
+      "default": "./src/data/projections/work/__fixtures__/changeSheet.ts"
+    },
     "./data/projections/work/__fixtures__/handedWork": {
       "types": "./src/data/projections/work/__fixtures__/handedWork.ts",
       "default": "./src/data/projections/work/__fixtures__/handedWork.ts"
@@ -767,6 +771,10 @@
     "./zerops/__fixtures__/acceptingPreviewBuild": {
       "types": "./src/zerops/__fixtures__/acceptingPreviewBuild.ts",
       "default": "./src/zerops/__fixtures__/acceptingPreviewBuild.ts"
+    },
+    "./zerops/__fixtures__/kitClock": {
+      "types": "./src/zerops/__fixtures__/kitClock.ts",
+      "default": "./src/zerops/__fixtures__/kitClock.ts"
     },
     "./zerops/__fixtures__/hqTaskFiled": {
       "types": "./src/zerops/__fixtures__/hqTaskFiled.ts",

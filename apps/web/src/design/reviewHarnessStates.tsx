@@ -4,20 +4,20 @@
  */
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
-import type { MainPreviewFailure } from "@t3tools/client-runtime/zerops/mainPreview";
-import { HqEnvironmentId } from "@t3tools/contracts";
-import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
-import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
+import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import {
-  baseStandingLiterals,
-  cutoverPreviewBuild,
-  failedDraftTold,
-  failedDraftWaiting,
-  newerDraftReader,
-  readyDraftReader,
-  standingLiterals,
-} from "@t3tools/client-runtime/zerops/standingLiterals";
-import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
+  CHANGE_SHEET_KIT,
+  changeSheetKit,
+  KIT_BASE as BASE,
+  KIT_CHANGE as CHANGE,
+  kitAccepted as accepted,
+  kitComment as said,
+  kitCommits as commits,
+  KIT_HEAD as HEAD,
+  KIT_LINK,
+  KIT_VERSIONS,
+  type ChangeSheetKitState,
+} from "@t3tools/client-runtime/data/projections/work/__fixtures__/changeSheet";
 import {
   changeReadoutOfRecord,
   parseChangeDiff,
@@ -42,20 +42,18 @@ import type { ReleaseStep } from "@t3tools/shared/hqRelease";
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type {
   ChangeCommit,
-  ChangeLink,
   ChangeMetadataResponse,
   HqChange,
   HqChangeComment,
   RecordedChangeFile,
 } from "@t3tools/shared/hqChanges";
-import type { HqWorkState } from "@t3tools/shared/hqWork";
 import { useEffect, useState, type ReactNode } from "react";
 
 import {
   ChangeReviewView as ProjectedChangeReviewView,
   type ChangeReviewViewProps,
 } from "~/components/zerops/review/ZeropsChangeReview";
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { DraftPaneView } from "~/components/zerops/DraftPanel";
 import { PreviewWake } from "~/components/zerops/mateBrowser/PreviewWake";
 import type { BoardView } from "~/components/zerops/projectAutomation/boardView";
@@ -108,10 +106,12 @@ import {
   HARNESS_PICTURE_REGISTRY,
   harnessDescription,
 } from "./reviewHarnessPictures";
+import { KitChangeSheet } from "./review.fixtures";
 import { minutesAgo, NOW } from "./time.fixtures";
 import { rollbackCommitFacts } from "./rollback.fixtures";
 
 /** Each made-up readout's diffs, by path: what unfolding a file reads from its repository. */
+const B = standingLiterals;
 const DIFFS = new WeakMap<ChangeReadout, ReadonlyMap<string, ReviewDiffState>>();
 const NO_DIFF: ReviewDiffState = { kind: "read", file: undefined, cut: false };
 
@@ -163,7 +163,9 @@ export function DraftLookStage() {
   return (
     <div className="grid min-h-dvh gap-3 bg-muted p-3 sm:grid-cols-2 lg:grid-cols-5 lg:grid-rows-3">
       <div className="min-w-0 sm:col-span-2 lg:row-span-3">
-        <ChangeKitState state={DRAFT_WITH_PREVIEW} />
+        <ReviewStage label="B-first · First version ready">
+          <KitChangeSheet {...changeSheetKit(SHEET_FIRST)} onClose={noop} />
+        </ReviewStage>
       </div>
       {panes.map((face) => (
         <div className="min-h-36 overflow-hidden border" key={face.line ?? face.frame ?? "asleep"}>
@@ -261,11 +263,6 @@ const FILES = hqFiles(DIFF, [
 const WORDS =
   "Adds a /status route that lists the app's uptime and its last deploy, refreshed on each visit. It stays behind the sign-in, like the rest of the admin pages.";
 
-const HEAD = "b21d904cb21d904cb21d904cb21d904cb21d904c";
-const MERGED_SHA = "d".repeat(40);
-/** `main` as the change was cut from it. */
-const BASE = "ba5e000ba5e000ba5e000ba5e000ba5e000ba5e";
-
 function pull(over: Partial<FlowPullRequest> = {}): FlowPullRequest {
   return {
     repos: [{ repo: "appdev", headSha: HEAD }],
@@ -282,66 +279,6 @@ function pull(over: Partial<FlowPullRequest> = {}): FlowPullRequest {
     ...over,
   };
 }
-
-/** A change's commits, newest first, as a Mate's run leaves them. */
-const COMMIT_SUBJECTS = [
-  "Answer /status with the running version",
-  "Refresh the status page every 30 seconds",
-  "Keep /health for the load balancer",
-  "Move .nvmrc to Node 22",
-  "Read the uptime from performance.timeOrigin",
-  "Draw the requests of the last hour",
-  "Stack the status cards on a phone",
-  "Say when the last deploy was",
-  "Put the status page behind the sign-in",
-  "Name the status route in the admin menu",
-  "Cache the version for a minute",
-  "Test /status answers without a session",
-  "Test /status answers the version",
-  "Tidy the status route's imports",
-  "Add the status page's empty state",
-  "Add the status page's error state",
-  "Wire /status into the router",
-  "Add a status route",
-  "Start the status page",
-];
-
-function commits(count: number): ReadonlyArray<ChangeCommit> {
-  return COMMIT_SUBJECTS.slice(0, count).map((subject, index) => ({
-    sha: `${(0xb21d904 + index * 7919).toString(16)}${"c".repeat(33)}`,
-    subject,
-    authorName: "Nova",
-    at: minutesAgo(4 + index * 95),
-  }));
-}
-
-const CHANGE: HqChange = {
-  appId: "g-snap",
-  repos: [
-    {
-      repo: "appdev",
-      head: HEAD,
-      mergedSha: null,
-      landedHead: null,
-      mergeability: "clean",
-      behind: false,
-    },
-  ],
-  number: 2,
-  mateProjectId: "p-nova",
-  title: "Add a /status page with the uptime and the last deploy",
-  body: "",
-  state: "open",
-  openedAt: minutesAgo(400),
-  mergedAt: null,
-  closedAt: null,
-  updatedAt: minutesAgo(400),
-  comments: 0,
-  branch: "status-page",
-  standing: { draft: null, change: null },
-  may: [],
-  asks: false,
-};
 
 /** What HQ recorded of the change, `over` it, as its review reads it (`changeReadoutOfRecord`). */
 function detail(
@@ -365,709 +302,6 @@ function detail(
 }
 
 const READ = detail();
-
-/** The open Drafts a change brought over before the Preview holds, by number, as their Work names them. */
-const HELD_TITLES = new Map([
-  [10, "Each plant shows its own watering note"],
-  [9, "Orders keep their gift message"],
-  [12, "The checkout test survives a slow network"],
-  [13, "The stock test holds on a busy build"],
-]);
-
-type ChangeKitStateEntry = {
-  readonly id: `B-${string}` | "G-hint";
-  readonly label: string;
-  readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">> &
-    Pick<HqChange, "base" | "holds" | "mergeCandidates" | "mergeRefusal" | "next"> &
-    Partial<Pick<HqChange, "title">>;
-  readonly cutover?: true;
-  /** Its Mate is at work on it (`changeAtWork`). */
-  readonly atWork?: true;
-  readonly stage?: Extract<HqJob["state"], "queued" | "building" | "live" | "failed">;
-  readonly stageArrivesOnPress?: true;
-  /** Its Mate's main's previews that did not build (`mainPreviewFailed`). */
-  readonly mainFailed?: MainPreviewFailure;
-};
-
-const B = standingLiterals;
-const DRAFT_WITH_PREVIEW = {
-  id: "B-first",
-  label: "First version ready",
-  answer: { ...B.readyFirstVersion, may: B.readyAcceptFirst.may },
-} satisfies ChangeKitStateEntry;
-const REVIEW_STAGE_ID = HqEnvironmentId.make("stage");
-const MERGEABLE_LADDER = { mainStages: [{ id: REVIEW_STAGE_ID }] };
-
-export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
-  { id: "B-ready", label: "Ready to accept", answer: B.ready },
-  { id: "B-ready-github", label: "Ready to accept for GitHub", answer: B.readyAcceptFirst },
-  {
-    id: "B-ready-send-back",
-    label: "Ready to accept or send back",
-    answer: { ...B.readyAcceptFirst, may: ["accept", "accept-merge", "send-back", "drop"] },
-  },
-  {
-    id: "B-ready-merge-first",
-    label: "Ready to accept and merge",
-    answer: B.readyMergeFirst,
-  },
-  {
-    id: "B-ready-working",
-    label: "Ready, its Mate at work on it",
-    answer: B.ready,
-    atWork: true,
-  },
-  DRAFT_WITH_PREVIEW,
-  { id: "G-hint", label: "Draft modes hint", answer: B.readyAcceptFirst },
-  {
-    id: "B-ready-limited",
-    label: "Ready to accept, limited merge",
-    answer: { ...B.ready, mergeCandidates: ["u-ada", "u-sam"] },
-  },
-  { id: "B-ready-nothing", label: "Ready to accept, no recorded parts", answer: B.ready },
-  {
-    id: "B-draft-other",
-    label: "Colleague's draft",
-    answer: { ...readyDraftReader, next: { who: ["u-dana"], move: "accept" } },
-  },
-  { id: "B-accepting", label: "On its way to the Preview", answer: B.acceptingBuilding },
-  {
-    id: "B-accepting-other",
-    label: "Colleague reads a running Preview build",
-    answer: B.acceptingBuildingReader,
-  },
-  {
-    id: "B-accepting-unavailable",
-    label: "A preview did not answer",
-    answer: B.acceptingUnavailable,
-  },
-  { id: "B-rebuilding", label: "Checking again", answer: B.rebuilding },
-  { id: "B-rechecking", label: "Checking again after main moved", answer: B.rechecking },
-  { id: "B-failed", label: "Preview failed", answer: failedDraftTold },
-  { id: "B-failed-waiting", label: "Preview failure notice waiting", answer: failedDraftWaiting },
-  { id: "B-rule-stopped", label: "Automatic accept stopped", answer: B.ruleStopped },
-  { id: "B-stopped", label: "Stopped", answer: B.readyStopped },
-  {
-    id: "B-stopped-other",
-    label: "Colleague reads a stopped Draft",
-    answer: { ...readyDraftReader, standing: B.readyStopped.standing },
-  },
-  { id: "B-sending", label: "Sending to GitHub", answer: B.sendingPending },
-  { id: "B-mergeable", label: "Ready to merge", answer: B.mergeableOtherMerger },
-  { id: "B-rule-author", label: "Accepted by your setting", answer: B.mergeableAuthor },
-  {
-    id: "B-rule-preview-replaced",
-    label: "A rule accepted this change and its preview is not running",
-    answer: B.mergeableOtherMerger,
-  },
-  {
-    id: "B-main-moved",
-    label: "Main moved since the check",
-    answer: B.mainMoved,
-  },
-  {
-    id: "B-main-failed",
-    label: "Checked, main's preview of a part did not build",
-    answer: B.mergeableAuthor,
-    mainFailed: { parts: ["api"] },
-  },
-  {
-    id: "B-mergeable-other",
-    label: "Checked, a merger merges it",
-    answer: B.mergeableAuthorMayAsk,
-  },
-  {
-    id: "B-asked-merger",
-    label: "Already asked a merger",
-    answer: { ...B.mergeableAuthorHasAsked, next: { who: ["u-ada"], move: "merge" } },
-  },
-  { id: "B-github-wait", label: "Waiting for GitHub", answer: B.githubWaitChecks },
-  { id: "B-merge-waits", label: "Merges when ready", answer: B.mergeWaitsChecks },
-  {
-    id: "B-merge-waits-unread",
-    label: "Merges when ready, checks unread",
-    answer: B.mergeWaitsChecks,
-  },
-  { id: "B-merge-waits-review", label: "Waiting for a GitHub review", answer: B.mergeWaitsReview },
-  { id: "B-conflict", label: "Clashes with main", answer: B.conflictAuthor },
-  { id: "B-conflict-waiting", label: "Conflict notice waiting", answer: B.conflictWaiting },
-  { id: "B-conflict-told", label: "Mate was told about the conflict", answer: B.conflictTold },
-  {
-    id: "B-not-merged-notice",
-    label: "Automatic merge ended with a conflict notice waiting",
-    answer: {
-      ...B.conflictWaiting,
-      standing: {
-        draft: null,
-        change: { kind: "not-merged", reason: "conflict", notice: "waiting" },
-      },
-    },
-  },
-  {
-    id: "B-not-merged-github",
-    label: "GitHub refused the merge, in GitHub's words",
-    answer: {
-      ...B.notMergedAuthor,
-      mergeRefusal: {
-        reason: "github_refused",
-        cause: { step: "github", status: 403, message: "Resource not accessible by integration" },
-      },
-    },
-  },
-  {
-    id: "B-not-merged-token",
-    label: "GitHub gave no token for the merge",
-    answer: {
-      ...B.notMergedAuthor,
-      mergeRefusal: { reason: "github_refused", cause: { step: "token", access: "suspended" } },
-    },
-  },
-  {
-    id: "B-not-merged-dropped",
-    label: "Held work was dropped: keep it or take it out",
-    answer: {
-      ...B.notMergedAuthor,
-      title: "Footer contacts",
-      mergeRefusal: {
-        reason: "held_work_dropped",
-        changes: [baseStandingLiterals.layout.number, 9],
-        offers: ["keep_work", "remove_work"],
-      },
-    },
-  },
-  { id: "B-conflict-other", label: "Colleague sees a conflict", answer: B.conflictReader },
-  {
-    id: "B-rebuild-failed",
-    label: "Rebuild failed",
-    answer: {
-      ...B.rebuildFailedAuthor,
-      standing: { draft: null, change: { kind: "rebuild-failed", notice: "taken" } },
-    },
-  },
-  { id: "B-base-first", label: "Merge the base first", answer: baseStandingLiterals.baseFirst },
-  {
-    id: "B-blocked-base",
-    label: "Base draft awaits acceptance",
-    answer: baseStandingLiterals.baseNotAccepted,
-  },
-  { id: "B-base-dropped", label: "Base dropped", answer: baseStandingLiterals.draftBaseDropped },
-  { id: "B-blocked-holds", label: "Holds other work", answer: baseStandingLiterals.holdsOtherWork },
-  {
-    id: "B-preview-not-yet",
-    label: "Not on the Preview yet",
-    answer: B.rebuildFailedAcceptAgain,
-    cutover: true,
-  },
-  {
-    id: "B-preview-not-yet-colleague",
-    label: "Not on the Preview yet, colleague",
-    answer: B.rebuildFailedReader,
-    cutover: true,
-  },
-  {
-    id: "B-preview-not-yet-holds",
-    label: "Brought over before the Preview, holding four Drafts, colleague",
-    answer: {
-      ...B.rebuildFailedReader,
-      next: { who: ["u-dana"], move: "accept" },
-      holds: [10, 9, 12, 13].map((number) => ({ number, admitted: "combined" as const })),
-    },
-    cutover: true,
-  },
-  {
-    id: "B-newer-work",
-    label: "New work since Accept",
-    answer: { ...B.newerWorkAuthor, next: { who: ["u-dana"], move: "accept" } },
-  },
-  {
-    id: "B-newer-work-other",
-    label: "The author has newer work",
-    answer: { ...newerDraftReader, next: { who: ["u-dana"], move: "accept" } },
-  },
-  {
-    id: "B-newer-work-version",
-    label: "Accepted version with newer work",
-    answer: { ...B.newerWorkMerger, next: { who: ["u-dana"], move: "review" } },
-  },
-  { id: "B-working", label: "Undescribed Draft", answer: B.working },
-  { id: "B-merging", label: "Merging", answer: B.mergingClaimed },
-  { id: "B-merged", label: "Merged, building on Stage", answer: B.mergedInMate, stage: "building" },
-  {
-    id: "B-stage-queued",
-    label: "Merged, waiting for Stage",
-    answer: B.mergedInMate,
-    stage: "queued",
-  },
-  { id: "B-merged-on-stage", label: "Merged and on Stage", answer: B.mergedInMate, stage: "live" },
-  { id: "B-stage-failed", label: "Stage did not take it", answer: B.mergedInMate, stage: "failed" },
-  {
-    id: "B-stage-failed-late",
-    label: "Stage result arrives after opening",
-    answer: B.mergedInMate,
-    stage: "failed",
-    stageArrivesOnPress: true,
-  },
-  { id: "B-merged-live", label: "Merged automatically and live", answer: B.mergedByRule },
-  { id: "B-dropped", label: "Dropped", answer: B.droppedInMate },
-  {
-    id: "B-dropped-draft",
-    label: "Dropped before acceptance",
-    answer: { standing: { draft: null, change: null }, may: [], asks: false },
-  },
-  { id: "B-moved", label: "The draft moved", answer: B.ready },
-  { id: "B-drop-draft", label: "Drop a draft", answer: B.ready },
-  { id: "B-drop-change", label: "Drop a change", answer: B.mergeableAuthor },
-  { id: "B-versions", label: "Versions", answer: B.mergeableReader },
-  { id: "B-versions-owner", label: "Versions, Mate's owner", answer: B.mergeableAuthor },
-];
-
-const KIT_TIMES = [
-  "2026-11-29T08:15:00+01:00",
-  "2026-11-28T17:40:00+01:00",
-  "2026-11-21T08:15:00+01:00",
-] as const;
-const KIT_VERSIONS = KIT_TIMES.map((acceptedAt, index) => ({
-  number: 3 - index,
-  title: "Colours",
-  heads: { web: HEAD },
-  acceptedAt,
-}));
-const accepted = ({ heads, ...version }: (typeof KIT_VERSIONS)[number], body: string) => ({
-  ...version,
-  repos: Object.entries(heads).map(([repo, head]) => ({
-    repo,
-    head,
-    main: BASE,
-    builtTree: HEAD,
-    headRef: "refs/mate/versions/3/head",
-    builtRef: "refs/mate/versions/3/built",
-  })),
-  text: "description-with-colours",
-  body,
-  buildId: "preview-3",
-  latestBuildId: "preview-3",
-  snapshot: { services: [], vaultDigest: "colour-settings" },
-});
-const KIT_PR = {
-  number: 358,
-  url: "https://github.com/acme/tea-shop/pull/358",
-  state: "open",
-  checks: "pending",
-} as const;
-const KIT_PR_UNREAD = {
-  number: KIT_PR.number,
-  url: KIT_PR.url,
-  state: KIT_PR.state,
-} as const;
-const KIT_NAMES = new Map([
-  ["dana", "Dana"],
-  ["sam", "Sam R."],
-  ["u-dana", "Dana"],
-  ["u-ada", "Ada K."],
-  ["u-sam", "Sam R."],
-]);
-
-const KIT_LINK = { appId: "g-wren", repo: "web", number: 7 } as const;
-const WEB_PREVIEW_BUILD = {
-  id: "preview-3",
-  number: KIT_LINK.number,
-  repos: [{ repo: KIT_LINK.repo, head: HEAD }],
-  origin: "accept",
-  state: "building",
-  at: KIT_TIMES[0],
-  steps: [
-    { part: "web", phase: "build", state: "passed" },
-    { part: "web", phase: "deploy", state: "passed" },
-    { part: "web", phase: "health", state: "started" },
-  ],
-} as const satisfies HqChange["previewBuild"];
-const WEB_PART = {
-  repo: "web",
-  part: "web",
-  setup: "web",
-  role: "changed",
-  service: "webc7",
-  address: "https://webc7-wren.example.com",
-} as const;
-
-function kitPreviewBuild(id: string): HqChange["previewBuild"] {
-  switch (id) {
-    case "B-accepting":
-    case "B-accepting-other":
-      return { ...WEB_PREVIEW_BUILD, steps: acceptingPreviewBuild.steps, at: minutesAgo(1) };
-    case "B-rebuilding":
-      return {
-        ...WEB_PREVIEW_BUILD,
-        origin: "rebuild",
-        version: 3,
-        at: minutesAgo(1),
-        steps: acceptingPreviewBuild.steps,
-      };
-    case "B-accepting-unavailable":
-      return {
-        ...WEB_PREVIEW_BUILD,
-        wait: "unavailable",
-        retryAt: "2026-11-29T08:21:00+01:00",
-        steps: [],
-      };
-    case "B-failed":
-    case "B-failed-waiting":
-    case "B-rule-stopped":
-    case "B-rebuild-failed":
-      return {
-        ...WEB_PREVIEW_BUILD,
-        origin: id === "B-rebuild-failed" ? "rebuild" : "accept",
-        ...(id === "B-rebuild-failed" ? { version: 3 } : {}),
-        state: "failed",
-        steps: [{ part: "web", phase: "build", state: "failed" }],
-        parts: [
-          { ...WEB_PART, outcome: "failed", phase: "build", reason: "The colour check failed" },
-        ],
-      };
-    case "B-mergeable":
-    case "B-main-moved":
-    case "B-main-failed":
-      return {
-        ...WEB_PREVIEW_BUILD,
-        state: "passed",
-        steps: WEB_PREVIEW_BUILD.steps.map((step) => ({ ...step, state: "passed" })),
-        parts: [{ ...WEB_PART, outcome: "ok" }],
-      };
-    default:
-      return undefined;
-  }
-}
-
-/**
- * Where HQ's Work stands a kit change, from its standing: making until its check passes (or while
- * it is checked again), checked from then until it merges, merged, or ended once dropped.
- */
-function kitWorkState(standing: HqChange["standing"]): HqWorkState {
-  const kind = standing.change?.kind;
-  if (kind === undefined) return standing.draft === null ? "ended" : "making";
-  if (kind === "merged") return "merged";
-  if (kind === "dropped") return "ended";
-  return "checked";
-}
-
-/**
- * One change state; `sheet`: standing at the work sheet's own place over the page (beside, or
- * opened wide), with what its host hands the sheet (its Mate's face, its crew, the walk, its task).
- */
-export function ChangeKitState({
-  state,
-  sheet,
-}: {
-  readonly state: ChangeKitStateEntry;
-  readonly sheet?:
-    | (Pick<ChangeReviewViewProps, "queue" | "builtMs"> & {
-        /** Its Mate's face, and its crew's beside it in the head. */
-        readonly face?: ReviewFaceProps | undefined;
-        readonly crew?: ProcessCrew | undefined;
-        readonly wide?: boolean;
-        /** The work the sheet's step draws, in place of the kit's colours change. */
-        readonly work?: SheetWork | undefined;
-        /** Its pull request on GitHub, where GitHub mirrors it. */
-        readonly pullRequest?: { readonly number: number; readonly url: string } | undefined;
-        /**
-         * Drawn inside what holds it (a conversation's side panel, the Board's page), which frames
-         * it: no card of its own, and the holder's Close, where it has one.
-         */
-        readonly held?: { readonly onClose?: (() => void) | undefined } | undefined;
-      })
-    | undefined;
-}) {
-  const { id, cutover } = state;
-  const work = sheet?.work;
-  const previewReplaced = id === "B-rule-preview-replaced";
-  const [openedBase, setOpenedBase] = useState<ChangeLink>();
-  // A write pressed here stands on its way, as a real press does until HQ answers; the presses
-  // it took are counted on the state's frame.
-  const [pressed, setPressed] = useState<
-    ReadonlyArray<Parameters<NonNullable<ChangeReviewViewProps["onPress"]>>[0]["press"]>
-  >([]);
-  const layout = baseStandingLiterals.layout;
-  const showingBase = openedBase?.appId === KIT_LINK.appId && openedBase.number === layout.number;
-  const answer = showingBase ? { ...B.ready, title: layout.title } : state.answer;
-  const versionsOpen = id === "B-versions" || id === "B-versions-owner";
-  const viewerId =
-    id === "B-versions" ||
-    id === "B-draft-other" ||
-    id === "B-accepting-other" ||
-    id === "B-stopped-other" ||
-    id === "B-conflict-other" ||
-    id === "B-newer-work-other" ||
-    id === "B-preview-not-yet-colleague" ||
-    id === "B-preview-not-yet-holds" ||
-    id === "B-mergeable" ||
-    previewReplaced
-      ? "u-ada"
-      : "u-dana";
-  const [stageRead, setStageRead] = useState(!state.stageArrivesOnPress);
-  const merged = answer.standing.change?.kind === "merged";
-  const hasDraft = answer.standing.draft != null;
-  const hasVersion = answer.standing.change != null;
-  const title = work?.title ?? answer.title ?? "Colours";
-  const body = showingBase
-    ? "Set the layout shared by the page and its footer."
-    : work !== undefined
-      ? work.body
-      : answer.title === undefined
-        ? "Use the same colours in the web app and in email."
-        : "Add contact details to the footer.";
-  const pullRequest =
-    sheet?.pullRequest !== undefined
-      ? { ...sheet.pullRequest, state: "merged" as const }
-      : id === "B-merge-waits-review"
-        ? { ...KIT_PR, checks: "passing" as const }
-        : id === "B-merge-waits-unread"
-          ? KIT_PR_UNREAD
-          : id === "B-sending" ||
-              id === "B-github-wait" ||
-              id === "B-merge-waits" ||
-              id === "B-drop-change" ||
-              previewReplaced
-            ? KIT_PR
-            : undefined;
-  const build = cutover
-    ? {
-        ...cutoverPreviewBuild,
-        number: KIT_LINK.number,
-        repos: [{ repo: KIT_LINK.repo, head: HEAD }],
-      }
-    : (work?.build ?? kitPreviewBuild(id));
-  const versions = cutover
-    ? [{ ...KIT_VERSIONS[0]!, number: 1, title }]
-    : KIT_VERSIONS.slice(0, work?.versions).map((version) => ({ ...version, title }));
-  const version = {
-    ...accepted(versions[0]!, body),
-    ...(previewReplaced || id === "B-rule-author" ? { byRule: true } : {}),
-  };
-  const acceptedVersion = cutover
-    ? {
-        ...version,
-        repos: version.repos.map((entry) => ({
-          ...entry,
-          main: null,
-          builtTree: null,
-          headRef: `refs/changes/${KIT_LINK.number}/versions/1/head`,
-          builtRef: `refs/changes/${KIT_LINK.number}/versions/1/built`,
-        })),
-        snapshot: null,
-        buildId: cutoverPreviewBuild.id,
-        latestBuildId: cutoverPreviewBuild.id,
-      }
-    : version;
-  // HQ's Open: the change's preview while its latest Accepted version runs there.
-  const open =
-    !hasVersion || cutover || showingBase || hasDraft
-      ? null
-      : previewReplaced
-        ? null
-        : ({
-            slot: "preview",
-            address: "https://preview.sprig.example",
-            state: "running",
-          } as const);
-  const { branch, ...record } = CHANGE;
-  const value: ChangeMetadataResponse = {
-    change: {
-      ...record,
-      appId: KIT_LINK.appId,
-      number: KIT_LINK.number,
-      ...answer,
-      work: {
-        key: `c:${String(KIT_LINK.number)}`,
-        title: "Work title",
-        state: id === "B-merged-live" ? "live" : kitWorkState(answer.standing),
-        stands: null,
-      },
-      ...(showingBase ? { number: layout.number } : {}),
-      ...(work === undefined ? {} : { number: work.number }),
-      ...(work?.task === undefined ? {} : { task: work.task }),
-      title,
-      body,
-      authorUserId: previewReplaced ? null : "u-dana",
-      ...(hasDraft
-        ? {
-            branch: branch ?? "colours",
-            revision: {
-              heads: { [KIT_LINK.repo]: HEAD },
-              text: "draft-text",
-              state: "ready",
-            } as const,
-          }
-        : {}),
-      ...(hasVersion ? { acceptedVersion } : {}),
-      open,
-      ...(previewReplaced ? { without: [KIT_LINK.number + 1] } : {}),
-      ...(build === undefined ? {} : { previewBuild: build }),
-      versions: hasVersion || work?.versions !== undefined ? versions : [],
-      repos: [
-        {
-          ...record.repos[0]!,
-          repo: KIT_LINK.repo,
-          ...(merged ? { mergedSha: MERGED_SHA } : {}),
-          ...(pullRequest === undefined ? {} : { pullRequest }),
-          // The kit's pull requests merge on GitHub; a sheet's mirrors a change merged in Mate.
-          ...((pullRequest !== undefined && sheet?.pullRequest === undefined) ||
-          id === "B-ready-github"
-            ? { mergeRoute: { via: "github" } as const }
-            : {}),
-        },
-      ],
-      ...(id === "B-mergeable-other" ? { mergeCandidates: ["u-ada", "u-sam"] } : {}),
-      ...(id === "B-asked-merger"
-        ? {
-            mergeCandidates: ["u-ada", "u-unread-merger"],
-            asked: { userId: "u-ada", at: minutesAgo(5) },
-          }
-        : {}),
-      ...(merged ? { state: "merged" as const, mergedAt: minutesAgo(2) } : {}),
-      ...(id === "B-dropped" || id === "B-dropped-draft"
-        ? { state: "closed" as const, closedByMate: true as const, closedAt: minutesAgo(2) }
-        : {}),
-    },
-    review: {
-      mergeBase: BASE,
-      files: work?.files.files ?? FILES.files.slice(0, 3),
-      filesTruncated: false,
-      commits: commits(3),
-      commitsTruncated: false,
-      conflictPaths:
-        answer.standing.change?.kind === "conflict" ? ["web/index.ts", "web/theme.ts"] : [],
-    },
-  };
-  const kitComments = [
-    said(1, "u-dana", "These colours should match the welcome email.", 8),
-    {
-      ...said(2, "u-ada", "The text is easier to read on a small screen.", 3),
-      authorUserId: null,
-    },
-  ];
-  const stageJob: HqJob | undefined =
-    !stageRead || state.stage === undefined
-      ? undefined
-      : {
-          id: "stage-deploy",
-          kind: "deploy",
-          service: "web",
-          state: state.stage,
-          sha: MERGED_SHA,
-          ref: null,
-          cause: "merge",
-          reason: state.stage === "failed" ? "The health check returned 503." : null,
-          appVersionId: null,
-          processId: null,
-          requestedBy: null,
-          at: minutesAgo(2),
-          endedAt: null,
-          supersededBy: null,
-        };
-  const label = `${id} · ${state.label}`;
-  const review = (
-    <ChangeReviewView
-      builtMs={sheet?.builtMs}
-      queue={sheet?.queue}
-      key={value.change.number}
-      comments={comments({ kind: "read", comments: kitComments })}
-      commits={{ kind: "read", value: commits(3) }}
-      confirmsDrop={id === "B-drop-draft" || id === "B-drop-change"}
-      detail={value}
-      diffs={
-        work === undefined ? undefined : { diffOf: (path) => work.files.diffs.get(path) ?? NO_DIFF }
-      }
-      modeHintLink={
-        id === "G-hint" && draftModeLiterals.all.draftMode.hint ? (
-          <InlineButton onClick={noop}>Choose how</InlineButton>
-        ) : undefined
-      }
-      sources={{
-        mate: {
-          id: value.change.mateProjectId,
-          name: work?.mateName ?? "Wren",
-          tint: sheet?.face?.tint ?? "violet",
-          shape: sheet?.face?.shape,
-        },
-        people: Object.fromEntries(KIT_NAMES),
-        pictures: {},
-        delivery:
-          id === "B-merged-live"
-            ? undefined
-            : merged
-              ? {
-                  environments:
-                    stageJob === undefined
-                      ? undefined
-                      : [{ id: REVIEW_STAGE_ID, tier: "stage", jobs: [stageJob] }],
-                  ladder: MERGEABLE_LADDER,
-                }
-              : id === "B-mergeable"
-                ? { ladder: MERGEABLE_LADDER }
-                : undefined,
-        nextRelease: undefined,
-        releasesEnded: [],
-        atWork: state.atWork === true,
-        mainFailed: state.mainFailed,
-        pausedRepos: [],
-        related: [layout, ...[...HELD_TITLES].map(([number, title]) => ({ number, title }))],
-        crew: sheet?.crew,
-      }}
-      onFixMain={state.mainFailed === undefined ? undefined : noop}
-      onAskMate={answer?.title === undefined ? undefined : () => undefined}
-      onViewBase={id === "B-blocked-base" ? setOpenedBase : noop}
-      now={NOW}
-      onClose={
-        showingBase
-          ? () => setOpenedBase(undefined)
-          : sheet?.held === undefined
-            ? noop
-            : sheet.held.onClose
-      }
-      onReadAgain={noop}
-      onSelect={noop}
-      openFold={versionsOpen ? "versions" : work?.openFold}
-      onPress={(action) => setPressed((presses) => [...presses, action.press])}
-      operation={{
-        blocked: pressed.length > 0,
-        moved: id === "B-moved",
-        reason: undefined,
-        ...(pressed[0] === undefined ? {} : { request: { action: { press: pressed[0] } } }),
-      }}
-      previewVersions={reviewPreviewOf(value.change)}
-      viewerId={viewerId}
-      watching={id === "B-mergeable"}
-    />
-  );
-  return (
-    <div data-kit-state={`change/${id}`}>
-      {sheet === undefined ? (
-        <ReviewStage label={label}>{review}</ReviewStage>
-      ) : sheet.held !== undefined ? (
-        review
-      ) : (
-        <HarnessSheetCard label={label} opensWide={sheet.wide}>
-          {review}
-        </HarnessSheetCard>
-      )}
-      {stageRead ? null : (
-        <Button onClick={() => setStageRead(true)} variant="secondary">
-          Receive Stage result
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function said(id: number, author: string, body: string, minutes: number): HqChangeComment {
-  return {
-    id: `c${String(id)}`,
-    authorUserId: author,
-    authorMateProjectId: null,
-    body,
-    createdAt: minutesAgo(minutes),
-  };
-}
 
 const TALK: ReadonlyArray<HqChangeComment> = [
   said(
@@ -3454,7 +2688,7 @@ function BesideTask({
   released,
 }: {
   readonly task: HqAppTask;
-  readonly state: ChangeKitStateEntry;
+  readonly state: ChangeSheetKitState;
   readonly sheet: Pick<ChangeReviewViewProps, "builtMs"> & {
     readonly face: ReviewFaceProps;
     readonly work: SheetWork;
@@ -3642,14 +2876,17 @@ function BoardMergedTask() {
 const SHEET_BUILT_MS = (6 * 60 + 20) * 1000;
 /** How long the crew took over the Draft, from its plan to its last piece (P56, P57). */
 const SHEET_CREW_BUILT_MS = 38 * 60 * 1000;
-const SHEET_READY = CHANGE_KIT_STATES.find((entry) => entry.id === "B-ready")!;
+const kitState = (id: string): ChangeSheetKitState =>
+  CHANGE_SHEET_KIT.find((entry) => entry.id === id)!;
+const SHEET_FIRST = kitState("B-first");
+const SHEET_READY = kitState("B-ready");
 /** The same Draft where HQ offers the reader no Drop. */
 const SHEET_READY_NO_DROP = {
   ...SHEET_READY,
   answer: { ...SHEET_READY.answer, may: SHEET_READY.answer.may.filter((may) => may !== "drop") },
 };
-const SHEET_ON_STAGE = CHANGE_KIT_STATES.find((entry) => entry.id === "B-merged-on-stage")!;
-const SHEET_LIVE = CHANGE_KIT_STATES.find((entry) => entry.id === "B-merged-live")!;
+const SHEET_ON_STAGE = kitState("B-merged-on-stage");
+const SHEET_LIVE = kitState("B-merged-live");
 const SHEET_SOL = { tint: "sky", shape: "squircle", state: "idle" } as const;
 
 const REVIEWS_DIFF = [
@@ -3931,6 +3168,59 @@ export function WorkSheetState({ step }: { readonly step: WorkSheetStep }) {
 }
 
 /** A sheet on its own over the stage, beside or wide as its reader asks. */
+/**
+ * One change state at the work sheet's own place over the page (beside, or opened wide), with what
+ * its host hands the sheet: its Mate's face, its crew, the work it draws, its task.
+ */
+function ChangeKitState({
+  state,
+  sheet,
+}: {
+  readonly state: ChangeSheetKitState;
+  readonly sheet: Pick<ChangeReviewViewProps, "queue" | "builtMs"> & {
+    /** Its Mate's face, and its crew's beside it in the head. */
+    readonly face?: ReviewFaceProps | undefined;
+    readonly crew?: ProcessCrew | undefined;
+    readonly wide?: boolean;
+    /** The work the sheet's step draws, in place of the kit's colours change. */
+    readonly work?: SheetWork | undefined;
+    /** Its pull request on GitHub, where GitHub mirrors it. */
+    readonly pullRequest?: { readonly number: number; readonly url: string } | undefined;
+    /**
+     * Drawn inside what holds it (a conversation's side panel, the Board's page), which frames
+     * it: no card of its own, and the holder's Close, where it has one.
+     */
+    readonly held?: { readonly onClose?: (() => void) | undefined } | undefined;
+  };
+}) {
+  const { work } = sheet;
+  const review = (
+    <KitChangeSheet
+      {...changeSheetKit(state, {
+        face: sheet.face,
+        crew: sheet.crew,
+        pullRequest: sheet.pullRequest,
+        work: work === undefined ? undefined : { ...work, files: work.files.files },
+      })}
+      builtMs={sheet.builtMs}
+      diffs={work?.files.diffs}
+      onClose={sheet.held === undefined ? noop : sheet.held.onClose}
+      queue={sheet.queue}
+    />
+  );
+  return (
+    <div data-kit-state={`change/${state.id}`}>
+      {sheet.held === undefined ? (
+        <HarnessSheetCard label={`change ${state.id}`} opensWide={sheet.wide}>
+          {review}
+        </HarnessSheetCard>
+      ) : (
+        review
+      )}
+    </div>
+  );
+}
+
 function HarnessSheetCard({
   label,
   opensWide = false,

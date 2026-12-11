@@ -1,10 +1,8 @@
 import { mateStandingRows } from "../SidebarProjectReview.logic";
 import { expect, it } from "vite-plus/test";
-import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CHANGE_KIT_STATES, ChangeKitState } from "~/design/reviewHarnessStates";
-import { NOW } from "~/design/time.fixtures";
-import { FixedNowContext } from "~/zerops/useNowMs";
+import { stateElement } from "~/design/mount";
+import reviewFlow from "~/design/review.flow";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
 import { carriedMoved, changePressWords } from "@t3tools/client-runtime/zerops";
@@ -534,14 +532,7 @@ it("RV26: Review shows GitHub's aggregate on the accepted version, and sends mai
   });
 });
 
-const renderChangeState = (id: string) =>
-  renderToStaticMarkup(
-    createElement(
-      FixedNowContext,
-      { value: NOW },
-      createElement(ChangeKitState, { state: CHANGE_KIT_STATES.find((state) => state.id === id)! }),
-    ),
-  );
+const renderChangeState = (id: string) => renderToStaticMarkup(stateElement(reviewFlow, id));
 
 // witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts | const ladder = delivery?.ladder; → const ladder = undefined;
 it("RV36: Merge describes HQ T9 and T10 including the rollout only when a Stage follows main", () => {
