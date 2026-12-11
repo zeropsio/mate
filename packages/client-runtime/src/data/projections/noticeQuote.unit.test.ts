@@ -77,7 +77,7 @@ function quoted(
 }
 
 // witness: packages/client-runtime/src/data/projections/work/noticeQuote.ts | build?.state === "failed" && build.id === about.buildId ? build : undefined → build?.state === "failed" ? build : undefined
-it("PJ304: The words a turn quotes for HQ's notice that a Draft's check failed give the reason of the Preview build the notice names, read from navigation's row, and no reason once a later build of the Draft failed; breaks: the quote says why a later build failed as why the one the Mate was told about did", () => {
+it("PJ304: The words a turn quotes for HQ's notice that a Draft's check failed give the reason of the Preview build the notice names, read from navigation's row, in its lead clause without the files it lists, and no reason once a later build of the Draft failed; breaks: the quote says why a later build failed as why the one the Mate was told about did, or quotes a list of file paths", () => {
   expect(
     quoted(rowWithBuild("b-1", "The build step exited with 1."), ["preview-build"], "b-1"),
   ).toBe("failed its check: The build step exited with 1.");
@@ -91,4 +91,11 @@ it("PJ304: The words a turn quotes for HQ's notice that a Draft's check failed g
   expect(quoted(rowWithBuild("b-2", "Health check timed out."), ["preview-build"], "b-1")).toBe(
     "failed its check.",
   );
+  expect(
+    quoted(
+      rowWithBuild("b-1", "merge conflict: apps/web/src/a.tsx, apps/web/src/b.tsx"),
+      ["preview-build"],
+      "b-1",
+    ),
+  ).toBe("failed its check: merge conflict.");
 });

@@ -1,8 +1,8 @@
 /**
  * What happened to a Draft, in the words the turn its HQ notice woke quotes after the Draft's
  * number, as one sentence with it ("#7 failed its check in web: …"): it conflicts with main, its
- * check failed (with why, where the Preview build the notice names says), or its GitHub checks
- * failed.
+ * check failed (with why in a clause, where the Preview build the notice names says), or its
+ * GitHub checks failed.
  */
 import type { MateMessageAbout } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
@@ -19,8 +19,11 @@ export function noticeQuoteOf(
   if (!about.failed.includes("preview-build")) return "failed its GitHub checks.";
   // Only the build the notice names says why: a later build of the Draft is another story.
   const told = build?.state === "failed" && build.id === about.buildId ? build : undefined;
+  // Its lead clause: what follows a colon lists files and lines, the card's to show, not a quote's.
   const reason =
-    told === undefined ? undefined : previewBuildFailure(told).state.reason?.replace(/\.$/u, "");
+    told === undefined
+      ? undefined
+      : previewBuildFailure(told).state.reason?.split(": ")[0]?.replace(/\.$/u, "");
   // A change across repositories names the one whose check did not pass (`previewFailedRepo`).
   const repo = previewFailedRepo(told);
   const head = repo === undefined ? "failed its check" : `failed its check in ${repo}`;
