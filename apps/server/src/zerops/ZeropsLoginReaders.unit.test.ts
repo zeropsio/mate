@@ -1,7 +1,9 @@
 import { expect, it } from "@effect/vitest";
 import { ProviderDriverKind } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Stream from "effect/Stream";
@@ -83,6 +85,56 @@ it.effect(
       yield* defaults.recheckNow("claude-code");
       yield* TestClock.adjust("1 second");
       expect(yield* claude).toMatchObject({ verification: { status: "unauthenticated" } });
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Path.layer),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+    );
+  },
+);
+
+// witness: apps/server/src/zerops/ZeropsAgentAuth.ts |       if (!keptStands) { →       if (keptStands) {
+it.effect(
+  "RH-KEPTSIGNIN: A restart keeps an agent's sign-in verified before it while its credential and platform flag were not written since, and runs no login check. Breaks: every restart runs each signed-in agent's login check and reads its account again, seconds of a one-core Mate's first minute",
+  () => {
+    let checks = 0;
+    const fileSystem = FileSystem.makeNoop({
+      exists: (file) => Effect.succeed(file.endsWith("/.credentials.json")),
+      readFileString: (file) =>
+        Effect.succeed(
+          file === "/state/kept.json"
+            ? '{"claude-code":{"checkedAt":5000,"marked":true}}'
+            : '{"ZCP_AGENT_OAUTH_CLAUDE_CODE":"true"}',
+        ),
+      stat: () =>
+        Effect.succeed({
+          type: "File",
+          mtime: Option.some(DateTime.toDateUtc(DateTime.makeUnsafe(1_000))),
+        } as FileSystem.File.Info),
+    });
+
+    return Effect.gen(function* () {
+      const feed = yield* ZeropsAgentAuth.make({
+        agentFlag: { markSignedIn: () => Effect.die("Unexpected platform flag write") },
+        refreshProviderAuth: () =>
+          Effect.sync(() => {
+            checks += 1;
+            return { status: "authenticated" as const, checkedAt: 9_000 };
+          }),
+        homeDir: "/mate",
+        envStorePath: "/env-store",
+        keptSignInsPath: "/state/kept.json",
+        isZeropsEnvironment: true,
+        watch: () => ({ dispose: () => {} }),
+      });
+
+      yield* TestClock.adjust("2 seconds");
+      expect(checks).toBe(0);
+      const { agents } = yield* feed.latest;
+      expect(agents.find(({ agentId }) => agentId === "claude-code")).toMatchObject({
+        providerAuth: "authenticated",
+        verification: { status: "authenticated", checkedAt: 5_000 },
+      });
     }).pipe(
       Effect.scoped,
       Effect.provide(Path.layer),

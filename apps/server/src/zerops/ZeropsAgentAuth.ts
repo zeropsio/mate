@@ -68,6 +68,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
@@ -218,6 +219,14 @@ const STATE_PUSH_DEBOUNCE_MS = 400;
  */
 const PROVIDER_CHECK_DEBOUNCE_MS = 1000;
 
+/** A sign-in a check verified: when that check started, and whether this server wrote its platform flag. */
+const KeptSignIn = Schema.Struct({ checkedAt: Schema.Number, marked: Schema.Boolean });
+type KeptSignIn = typeof KeptSignIn.Type;
+type KeptSignIns = Readonly<Partial<Record<ZeropsAgentId, KeptSignIn>>>;
+const KeptSignInsJson = Schema.fromJsonString(Schema.Record(Schema.String, KeptSignIn));
+const decodeKeptSignIns = Schema.decodeUnknownEffect(KeptSignInsJson);
+const encodeKeptSignIns = Schema.encodeUnknownEffect(KeptSignInsJson);
+
 /** Who this server saw sign the agent's own login in, as its row says; none for a row naming nobody. */
 export const agentSigner = (snapshot: ZeropsAgentAuthSnapshot, agentId: ZeropsAgentId) =>
   snapshot.agents.find((row) => row.agentId === agentId)?.authorizedBy?.subject;
@@ -316,6 +325,12 @@ export interface ZeropsAgentAuthOptions {
   /** Resolved the same way the provider drivers do by default: `os.homedir()`, never `CLAUDE_CONFIG_DIR`. */
   readonly homeDir: string;
   readonly envStorePath: string;
+  /**
+   * Where each agent's last verified sign-in is kept across restarts. A boot checks an agent again
+   * only when it has no kept sign-in, or what that sign-in rests on (its credential file and
+   * platform flag, or the env store holding its token) was written since. Absent, every boot checks.
+   */
+  readonly keptSignInsPath?: string;
   /**
    * The turn gate's signer map and its changes. Absent disables provenance entirely — every
    * snapshot then omits `authorizedBy`.
@@ -441,6 +456,7 @@ export const make = (options: ZeropsAgentAuthOptions) =>
       refreshProviderSnapshot,
       homeDir,
       envStorePath,
+      keptSignInsPath,
       projectSigners,
       turnAuthFailures,
       watch,
@@ -484,10 +500,50 @@ export const make = (options: ZeropsAgentAuthOptions) =>
       lastPublished: undefined,
     });
 
+    const credentialPath = (agentId: ZeropsAgentId) =>
+      path.join(homeDir, ...agentCredentialSegments(agentId));
     const probeCredential = (agentId: ZeropsAgentId): Effect.Effect<boolean> =>
-      fs
-        .exists(path.join(homeDir, ...agentCredentialSegments(agentId)))
-        .pipe(Effect.orElseSucceed(() => false));
+      fs.exists(credentialPath(agentId)).pipe(Effect.orElseSucceed(() => false));
+
+    // None: no file, or one that does not read; every agent is then checked.
+    const readKeptSignIns: Effect.Effect<Option.Option<KeptSignIns>> =
+      keptSignInsPath === undefined
+        ? Effect.succeedNone
+        : fs.readFileString(keptSignInsPath).pipe(Effect.flatMap(decodeKeptSignIns), Effect.option);
+    const keptMutex = yield* Semaphore.make(1);
+    const keepSignIn = (agentId: ZeropsAgentId, signedIn: KeptSignIn | undefined) =>
+      keptSignInsPath === undefined
+        ? Effect.void
+        : keptMutex
+            .withPermits(1)(
+              Effect.gen(function* () {
+                const { [agentId]: _previous, ...others } = Option.getOrElse(
+                  yield* readKeptSignIns,
+                  (): KeptSignIns => ({}),
+                );
+                const next = signedIn === undefined ? others : { ...others, [agentId]: signedIn };
+                yield* fs.writeFileString(keptSignInsPath, yield* encodeKeptSignIns(next));
+              }),
+            )
+            .pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("zerops agent auth: kept sign-in not written", {
+                  agentId,
+                  cause,
+                }),
+              ),
+            );
+    const writtenAfter = (file: string, at: number) =>
+      fs.stat(file).pipe(
+        Effect.option,
+        // A file that does not stat may have been written: the agent is checked.
+        Effect.map(
+          Option.match({
+            onNone: () => true,
+            onSome: (info) => Option.exists(info.mtime, (mtime) => mtime.getTime() > at),
+          }),
+        ),
+      );
 
     // One publish at a time: a read and its publish are never overtaken by a newer read's.
     const publishMutex = yield* Semaphore.make(1);
@@ -643,6 +699,13 @@ export const make = (options: ZeropsAgentAuthOptions) =>
             yield* markOAuthOnce(agentId, generation, epochAtStart);
           }
         }
+        // Kept from when the check started: a credential written while it ran is newer.
+        yield* keepSignIn(
+          agentId,
+          status === "authenticated"
+            ? { checkedAt: startedAt, marked: (yield* Ref.get(state)).markedOAuth[agentId] }
+            : undefined,
+        );
         yield* publish;
         // After the publish: the card flips now, the picker's re-probe (a
         // Claude probe takes seconds) follows on this agent's own queue.
@@ -779,24 +842,56 @@ export const make = (options: ZeropsAgentAuthOptions) =>
     // immediately gets real state rather than an empty placeholder. An
     // agent whose credential already exists at startup (e.g. a restored
     // volume) also gets an initial coalesced provider check.
+    // A token already set has no credential file to set its check off, so it starts one here too;
+    // the Mate leaves the token's seat pending until that check finishes.
+    const initialEnv = yield* readZembedEnv(fs, envStorePath);
+    yield* Ref.update(state, (current) => ({ ...current, env: initialEnv }));
+    const keptSignIns = yield* readKeptSignIns;
     for (const agentId of KNOWN_AGENT_IDS) {
+      const suffix = AGENT_OAUTH_SUFFIX[agentId];
       const present = yield* probeCredential(agentId);
+      const token = !!initialEnv?.[`ZCP_AGENT_TOKEN_${suffix}`];
       yield* Ref.update(state, (current) => ({
         ...current,
         credPresence: { ...current.credPresence, [agentId]: present },
       }));
-      if (present) {
-        yield* requestProviderCheck(agentId, { fromCredential: true });
+      if (!present && !token) continue;
+      // A sign-in verified before this restart stands while nothing it rests on was written since:
+      // checking it again runs the agent's CLI, seconds of a one-core Mate's first minute.
+      const kept = Option.getOrUndefined(keptSignIns)?.[agentId];
+      const keptStands =
+        kept !== undefined &&
+        (!present ||
+          (kept.marked &&
+            initialEnv?.[`ZCP_AGENT_OAUTH_${suffix}`] === "true" &&
+            !(yield* writtenAfter(credentialPath(agentId), kept.checkedAt)))) &&
+        !(token && (yield* writtenAfter(envStorePath, kept.checkedAt)));
+      if (!keptStands) {
+        yield* requestProviderCheck(agentId, { fromCredential: present });
+        continue;
       }
-    }
-    const initialEnv = yield* readZembedEnv(fs, envStorePath);
-    yield* Ref.update(state, (current) => ({ ...current, env: initialEnv }));
-    // A token already set has no credential file to set its check off, so start its check here.
-    // The Mate leaves the token's seat pending until this check finishes.
-    for (const agentId of KNOWN_AGENT_IDS) {
-      if (initialEnv?.[`ZCP_AGENT_TOKEN_${AGENT_OAUTH_SUFFIX[agentId]}`]) {
-        yield* requestProviderCheck(agentId, { fromCredential: false });
-      }
+      yield* Ref.update(state, (current) => ({
+        ...current,
+        providerAuth: { ...current.providerAuth, [agentId]: "authenticated" },
+        markedOAuth: { ...current.markedOAuth, [agentId]: kept.marked },
+        verification: {
+          ...current.verification,
+          [agentId]: {
+            status: "authenticated",
+            checkedAt: kept.checkedAt,
+            generation: current.generation[agentId],
+          },
+        },
+        ...(present
+          ? {
+              registration: {
+                ...current.registration,
+                [agentId]: { ...current.registration[agentId], status: "registered" },
+              },
+            }
+          : {}),
+      }));
+      completedChecks[agentId] = (yield* Ref.get(state)).generation[agentId];
     }
     yield* publish;
     if (signerMoved !== undefined) {
@@ -942,6 +1037,7 @@ export const layer = Layer.effect(
       homeDir: config.homeDir,
       // Outside a Zerops container the feed is off and reads no store.
       envStorePath: config.zerops?.envStorePath ?? "",
+      keptSignInsPath: (yield* Path.Path).join(config.stateDir, "agent-sign-ins-verified.json"),
       projectSigners,
       turnAuthFailures: bus.events.pipe(
         Stream.map(turnAuthFailureAgent),
