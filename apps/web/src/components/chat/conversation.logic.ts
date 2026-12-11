@@ -397,12 +397,21 @@ function deriveTurnSpans(input: {
       (left.runs[0]?.ordinal ?? Number.POSITIVE_INFINITY) -
       (right.runs[0]?.ordinal ?? Number.POSITIVE_INFINITY),
   );
+  // A message the engine files under a card it holds is a line of that card (the card it waited
+  // behind, CS-TAKENPLACE), so it opens no other card, even one whose run took it up.
+  const ownCard = (index: number | undefined) => {
+    const entry = index === undefined ? undefined : entries[index];
+    const filed = entry !== undefined && isUserMessageEntry(entry) ? entry.message.turnId : null;
+    return filed != null && input.runCards[filed] !== undefined ? filed : null;
+  };
   for (const [id, card] of cards) {
     const turnId = TurnId.make(id);
+    const named =
+      card.openerMessageId === undefined ? undefined : personAt.get(card.openerMessageId);
+    const filed = ownCard(named);
     const opener =
-      personEntry(
-        card.openerMessageId === undefined ? undefined : personAt.get(card.openerMessageId),
-      ) ?? personEntry(filedAt.get(turnId));
+      personEntry(filed === null || filed === turnId ? named : undefined) ??
+      personEntry(filedAt.get(turnId));
     open(turnId, opener);
   }
   const calls = callTurns(entries);

@@ -11,6 +11,7 @@ import { timelineEntryTurnId, ZEROPS_TOOL_KIND } from "../conversation.logic";
 /** A run's card as the engine hands it, in the parts these fixtures fill. */
 interface FixtureCard {
   readonly runs: ReadonlyArray<RunRecord>;
+  readonly limitWaits: ReadonlyArray<never>;
   readonly liveCalls: ReadonlyArray<never>;
   readonly atWork?: true;
   readonly openerMessageId?: string;
@@ -82,8 +83,8 @@ export function turnRunCards(
       return [
         turnId,
         live
-          ? { runs: [run], liveCalls: [], atWork: true, ...opened }
-          : { runs: [run], liveCalls: [], ...opened },
+          ? { runs: [run], limitWaits: [], liveCalls: [], atWork: true, ...opened }
+          : { runs: [run], limitWaits: [], liveCalls: [], ...opened },
       ];
     }),
   );
@@ -148,6 +149,7 @@ export function harnessRunCards(timeline: HarnessTimeline): RunCards {
         summary: { items: 0, calls: {}, answerItemId: null, lastItemSeq: null },
       }),
     ],
+    limitWaits: [],
     liveCalls: [],
     atWork: true,
     ...(opener?.kind === "message" ? { openerMessageId: opener.message.id } : {}),

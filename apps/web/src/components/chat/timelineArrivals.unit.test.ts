@@ -10,6 +10,7 @@ import {
   idleSeamDrops,
   type MessagesTimelineRow,
 } from "./MessagesTimeline.logic";
+import { turnRunCards } from "./__fixtures__/runCards";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
 
@@ -121,18 +122,21 @@ it("CS-QUEUEDWAITS: A message sent while the Mate works and held in the queue fo
     createdAt: at(time),
     entry: { id, createdAt: at(time), label: "Ran the build", tone: "tool", turnId: turn },
   });
-  const receiptOf = (waiting: boolean) =>
-    deriveMessagesTimelineRows({
+  const receiptOf = (waiting: boolean) => {
+    const timelineEntries = [
+      sent("asks", "10:00", false),
+      step("build", "10:01"),
+      sent("also", "10:02", waiting),
+      step("test", "10:03"),
+    ];
+    return deriveMessagesTimelineRows({
+      runCards: turnRunCards(timelineEntries, true),
       isWorking: true,
       activeTurnStartedAt: at("10:00"),
       runningTurnId: turn,
-      timelineEntries: [
-        sent("asks", "10:00", false),
-        step("build", "10:01"),
-        sent("also", "10:02", waiting),
-        step("test", "10:03"),
-      ],
+      timelineEntries,
     }).flatMap((row) => (row.kind === "message" && row.id === "also" ? [row.receipt] : []));
+  };
   expect(receiptOf(true)).toEqual(["queued"]);
   expect(receiptOf(false)).toEqual(["seen"]);
 });
