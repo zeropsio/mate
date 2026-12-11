@@ -107,8 +107,9 @@ export const computeSpend: Projection<ComputeSpendKey, ProjectsComputeRead> = {
 
 /**
  * The organization's Billing page's spending, every figure on the viewer's one clock: its last 30
- * days as bars, today the last (today, the last 7 and 30 days, and the 30 days' cost a day, which
- * the dashed line and its caption both say, are those bars' sums), and this month and last, each
+ * days as bars, today the last (today, the last 7 and 30 days are those bars' sums; the rates, a
+ * day's cost over the last 7 and 30 days, count only the whole days Zerops has billed, and the
+ * balance lasts at the higher of the two), and this month and last, each
  * project's month apart, from the month read cut in the same zone. Unknown where a read failed
  * with nothing held, answered only part of its rows, or the two reads were made on either side of
  * a month's turn; refused where billing refuses the viewer.
@@ -126,8 +127,17 @@ export type OrganizationSpending =
       readonly today: number;
       readonly last7Days: number;
       readonly last30Days: number;
-      /** The last 30 days' cost a day. */
+      /**
+       * A day's cost over the window's whole days Zerops has billed: from the first day that cost
+       * anything to the last, today left out. The dashed line and the 30 days' caption say it.
+       */
       readonly perDay: number;
+      /** The same over the last 7 of those days. */
+      readonly weekPerDay: number;
+      /** The last day the rates count; null where no whole day cost anything. */
+      readonly ratesThrough: SpendDay | null;
+      /** The higher of the two rates: what the balance's days are counted at. */
+      readonly runwayPerDay: number;
       /** This month and the one before, by their first days. */
       readonly month: SpendDay;
       readonly previousMonth: SpendDay;
@@ -164,6 +174,17 @@ export function organizationSpendingOf(read: ProjectionReads, orgId: string): Or
   const monthSources = [...Object.values(months.value.byProject), months.value.outsideProjects];
   const monthOf = (first: SpendDay) =>
     monthSources.reduce((sum, byMonth) => sum + (byMonth[first] ?? 0), 0);
+  // Rates count whole days Zerops has billed: today is still running, the latest days can stay
+  // unbilled for over a day (measured 2026-12-11 at 06:35 Prague: the 10th still read 0), and an
+  // organization younger than the window has no days before its first.
+  const whole = usd.slice(0, -1);
+  const firstBilled = whole.findIndex((day) => day > 0);
+  const lastBilled = whole.length - 1 - [...whole].reverse().findIndex((day) => day > 0);
+  const billed = firstBilled < 0 ? [] : whole.slice(firstBilled, lastBilled + 1);
+  const rateOf = (span: ReadonlyArray<number>) =>
+    span.length === 0 ? 0 : span.reduce((sum, day) => sum + day, 0) / span.length;
+  const perDay = rateOf(billed);
+  const weekPerDay = rateOf(billed.slice(-7));
   const previousMonth = monthBefore(month);
   return {
     kind: "read",
@@ -172,7 +193,10 @@ export function organizationSpendingOf(read: ProjectionReads, orgId: string): Or
     today: usd.at(-1) ?? 0,
     last7Days: last(7),
     last30Days: last(SPEND_DAYS),
-    perDay: last(SPEND_DAYS) / SPEND_DAYS,
+    perDay,
+    weekPerDay,
+    ratesThrough: firstBilled < 0 ? null : (days[lastBilled] ?? null),
+    runwayPerDay: Math.max(perDay, weekPerDay),
     month,
     previousMonth,
     thisMonth: monthOf(month),

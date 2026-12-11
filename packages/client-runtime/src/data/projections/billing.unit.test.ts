@@ -48,9 +48,15 @@ it("PJ4: A project's stop is said in the Zerops GUI's own thresholds, then in ho
   expect(stopWords(60)).toBe("in about 3 days");
 });
 
-// witness: packages/client-runtime/src/data/families/organizationCost.ts | perDay: (period?.last30days ?? 0) / 30, → perDay: period?.last30days ?? 0,
-it("PJ5: An organization's cost reads each period, and its daily rate is a thirtieth of the last 30 days' cost", () => {
-  const period = { today: 3, thisMonth: 90, last30days: 120, averageLast30Days: 150 };
+// witness: packages/client-runtime/src/data/families/organizationCost.ts | / (days > 0 ? days : 30), → / 30,
+it("PJ5: An organization's cost reads each period, and its daily rate is the last 30 days' cost over the days of them that have data; breaks: a 20-day-old organization's day reads two thirds of what it costs", () => {
+  const period = {
+    today: 3,
+    thisMonth: 90,
+    last30days: 120,
+    averageLast30Days: 180,
+    averageLast30DaysPrecision: 20,
+  };
   const noOther = { yesterday: 0, last7Days: 0, lastMonth: 0 };
   expect(
     readOrganizationCost({
@@ -59,7 +65,7 @@ it("PJ5: An organization's cost reads each period, and its daily rate is a thirt
       stack: [],
     }),
   ).toEqual({
-    organization: { ...noOther, today: 3, thisMonth: 90, last30Days: 120, perDay: 4 },
+    organization: { ...noOther, today: 3, thisMonth: 90, last30Days: 120, perDay: 6 },
   });
 });
 

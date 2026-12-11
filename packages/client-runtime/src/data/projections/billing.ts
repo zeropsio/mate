@@ -157,7 +157,8 @@ export const organizationBilling: Projection<string, OrganizationBilling> = {
     const balance = fact.value;
     const live = balanceIsLive(read, orgId);
     const total = balance.credit + balance.promoCredit;
-    const perDay = cost.kind === "known" ? cost.value.organization.perDay : 0;
+    const spending = organizationSpendingOf(read, orgId);
+    const perDay = spending.kind === "read" ? spending.runwayPerDay : 0;
     const daysLeft = perDay > 0 ? Math.max(0, total) / perDay : null;
     return {
       kind: "known",
@@ -165,7 +166,7 @@ export const organizationBilling: Projection<string, OrganizationBilling> = {
       live,
       total,
       cost,
-      spending: organizationSpendingOf(read, orgId),
+      spending,
       daysLeft,
       soonest,
       verification,

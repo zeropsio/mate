@@ -308,9 +308,9 @@ function Keeps({ billing }: { readonly billing: OrganizationBilling }) {
   }
   if (billing.total <= 0) return <>Nothing is left: stopped projects can't start until a top-up.</>;
   if (billing.daysLeft === null) {
-    return billing.cost.kind === "reading" ? <Skeleton className="h-4 w-72" /> : null;
+    return billing.spending.kind === "reading" ? <Skeleton className="h-4 w-72" /> : null;
   }
-  const rate = billing.cost.kind === "known" ? billing.cost.value.organization.perDay : null;
+  const rate = billing.spending.kind === "read" ? billing.spending.runwayPerDay : null;
   return (
     <span className={cn(billing.lastsShort && "text-status-attention-text")}>
       Lasts about {daysWords(billing.daysLeft)}
@@ -380,15 +380,30 @@ const monthName = (first: string): string =>
 type Spending = OrganizationBilling["spending"];
 type SpendingRead = Extract<Spending, { readonly kind: "read" }>;
 
+/**
+ * How a rate is counted, in words: " on average", or where Zerops hasn't billed yesterday yet, the
+ * last day it counts: " on average to Dec 9".
+ */
+function rateWords(spending: SpendingRead): string {
+  const through = spending.ratesThrough;
+  if (through === null || through === spending.days.at(-2)) return " on average";
+  const day = new Date(`${through}T12:00:00.000Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+  return ` on average to ${day}`;
+}
+
 /** What the figure covers, in words: "Last 30 days · $41.20 a day on average". */
 function periodWords(period: Period, spending: SpendingRead): string {
   switch (period) {
     case "today":
       return "Today so far";
     case "last7Days":
-      return `Last 7 days · ${formatUsd(spending.last7Days / 7)} a day on average`;
+      return `Last 7 days · ${formatUsd(spending.weekPerDay)} a day${rateWords(spending)}`;
     case "last30Days":
-      return `Last 30 days · ${formatUsd(spending.perDay)} a day on average`;
+      return `Last 30 days · ${formatUsd(spending.perDay)} a day${rateWords(spending)}`;
     case "thisMonth":
       return `${monthName(spending.month)} so far`;
     case "lastMonth":

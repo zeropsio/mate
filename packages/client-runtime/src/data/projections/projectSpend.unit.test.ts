@@ -365,15 +365,33 @@ it("PJ-SPENDDAYS: The Billing page's today, last 7 and 30 days and its cost a da
   );
   expect(
     spending.kind === "read"
-      ? [
-          spending.today,
-          spending.last7Days,
-          spending.last30Days,
-          spending.perDay,
-          spending.usd.length,
-        ]
+      ? [spending.today, spending.last7Days, spending.last30Days, spending.usd.length]
       : spending,
-  ).toEqual([1.5, 3.5, 15.5, 15.5 / 30, 30]);
+  ).toEqual([1.5, 3.5, 15.5, 30]);
+});
+
+const rated = () =>
+  spendingOf(
+    organizationReads(
+      { tea: { "2026-11-20": 1, "2026-12-07": 10, "2026-12-08": 10, "2026-12-11": 9 } },
+      { tea: { "2026-12-01": 29 } },
+    ),
+  );
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | whole.slice(firstBilled, lastBilled + 1) → whole.slice(firstBilled)
+it("PJ-SPENDRATES: A day's cost is counted over the whole days Zerops has billed, from the first that cost anything to the last, today left out; breaks: an organization a few weeks old or a day Zerops hasn't billed yet reads as a cheaper day", () => {
+  const spending = rated();
+  expect(
+    spending.kind === "read"
+      ? [spending.perDay, spending.weekPerDay, spending.ratesThrough]
+      : spending,
+  ).toEqual([21 / 19, 20 / 7, "2026-12-08"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | runwayPerDay: Math.max(perDay, weekPerDay), → runwayPerDay: perDay,
+it("PJ-SPENDRUNWAY: The balance lasts at the higher of the last 7 and 30 days' rates; breaks: a week's climb in spend leaves the balance lasting days it doesn't have", () => {
+  const spending = rated();
+  expect(spending.kind === "read" ? spending.runwayPerDay : spending).toBe(20 / 7);
 });
 
 // witness: packages/client-runtime/src/data/projections/projectSpend.ts | const previousMonth = monthBefore(month); → const previousMonth = month;

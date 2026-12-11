@@ -27,6 +27,9 @@ const usd = DAYS.map((_, at) => (at === 29 ? 0.42 : 1.1 + ((at * 7) % 5) * 0.18)
 const since = (at: number) => usd.slice(at).reduce((sum, day) => sum + day, 0);
 /** December's 7 days are the bars' last 7. */
 const thisMonth = since(-7);
+/** The rates count whole days: all but today. */
+const whole = since(0) - 0.42;
+const week = (since(-8) - 0.42) / 7;
 const spending: OrganizationBilling["spending"] = {
   kind: "read",
   days: DAYS,
@@ -34,7 +37,10 @@ const spending: OrganizationBilling["spending"] = {
   today: 0.42,
   last7Days: since(-7),
   last30Days: since(0),
-  perDay: since(0) / 30,
+  perDay: whole / 29,
+  weekPerDay: week,
+  ratesThrough: DAYS[28] ?? null,
+  runwayPerDay: Math.max(whole / 29, week),
   month: "2026-12-01",
   previousMonth: "2026-11-01",
   thisMonth,
@@ -63,7 +69,7 @@ const known: OrganizationBilling = {
     value: { organization: period(1.46, 0.42) },
   },
   spending,
-  daysLeft: 104,
+  daysLeft: 152.3 / spending.runwayPerDay,
   soonest: null,
   verification: "verified",
   lastsShort: false,

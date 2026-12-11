@@ -44,22 +44,28 @@ const Period = Schema.Struct({
   thisMonth: Money,
   lastMonth: Money,
   last30days: Money,
+  averageLast30DaysPrecision: Money,
 });
 const Entry = Schema.Struct({ id: Schema.String, periodCost: Schema.optionalKey(Period) });
 const Answer = Schema.Struct({ client: Schema.optionalKey(Entry) });
 const decodeAnswer = Schema.decodeUnknownOption(Answer);
 
-const periodOf = (period: typeof Period.Type | undefined): PeriodCost => ({
-  today: period?.today ?? 0,
-  yesterday: period?.yesterday ?? 0,
-  last7Days: period?.last7days ?? 0,
-  thisMonth: period?.thisMonth ?? 0,
-  lastMonth: period?.lastMonth ?? 0,
-  last30Days: period?.last30days ?? 0,
-  // The last 30 days' cost over 30: what a day cost lately. `averageLast30Days` is not that
-  // (measured 2026-11-11: it read well under the 30 days' own cost, a rate barely half the spend).
-  perDay: (period?.last30days ?? 0) / 30,
-});
+const periodOf = (period: typeof Period.Type | undefined): PeriodCost => {
+  const days = period?.averageLast30DaysPrecision ?? 0;
+  return {
+    today: period?.today ?? 0,
+    yesterday: period?.yesterday ?? 0,
+    last7Days: period?.last7days ?? 0,
+    thisMonth: period?.thisMonth ?? 0,
+    lastMonth: period?.lastMonth ?? 0,
+    last30Days: period?.last30days ?? 0,
+    // The last 30 days' cost over the days of them that have data (`averageLast30DaysPrecision`),
+    // or over 30 where Zerops gives none. `averageLast30Days` is a month, not a day: those days'
+    // cost scaled to 30 of them, `last30days × 30 / averageLast30DaysPrecision` on every row of the
+    // 2026-12-08 record.
+    perDay: (period?.last30days ?? 0) / (days > 0 ? days : 30),
+  };
+};
 
 export function readOrganizationCost(answer: unknown): OrganizationCostValue | null {
   return Option.match(decodeAnswer(answer), {
