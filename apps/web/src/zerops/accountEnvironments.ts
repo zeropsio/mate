@@ -25,12 +25,14 @@ import {
   environmentTarget,
   indexDescriptors,
   isTerminalReachability,
+  mateLink,
   reachabilityPhrase,
   resolveEnvironment,
   selectReachability,
   type ConnectOutcome,
   type DescriptorIndex,
   type EnvironmentMachine,
+  type MateLink,
   type TargetKey,
 } from "@t3tools/client-runtime/zerops/environments";
 import type { ZeropsIdentityExchangeResult } from "@t3tools/client-runtime/zerops/identityExchange";
@@ -46,6 +48,7 @@ import { onAccountLifetimeClose } from "./accountLifetime";
 import { useAccountDataOptional, useProjectServices } from "./ZeropsAccountData";
 import { useInventoryCandidates } from "./inventoryContext";
 import { batchedPerTask } from "./taskBatch";
+import { environmentPresentations } from "../state/presentation";
 
 // ── The binding ──────────────────────────────────────────────────────────────────────────────
 
@@ -166,6 +169,25 @@ export function useEnvironmentMachines(): ReadonlyMap<TargetKey, EnvironmentMach
 /** Each Mate shown, as the account's store holds it: its machines, and whether it is read now. */
 export function useMateLinkValues(): ReadonlyMap<TargetKey, MateLinkValue> {
   return useShownMateLinks().targets;
+}
+
+/**
+ * A row's link read at a press, from the same store and through the same `mateLink` the Mate's
+ * page derives its own from (`useEnvironmentLinks`), so a door names the environment the page
+ * would open; it subscribes to nothing.
+ */
+export function readMateLink(
+  registry: AtomRegistry.AtomRegistry,
+  row: Pick<ZeropsCandidate, "key"> & { readonly project: { readonly id: string } },
+): MateLink {
+  const links = registry.get(shownMateLinksAtom);
+  return mateLink({
+    key: row.key,
+    projectId: row.project.id,
+    machines: links.machines,
+    index: indexDescriptors(links.machines, links.containers),
+    registered: new Set(registry.get(environmentPresentations.presentationsAtom).keys()),
+  });
 }
 
 /** The descriptor index over every present target (§4.8). */

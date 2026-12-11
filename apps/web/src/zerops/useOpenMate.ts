@@ -52,6 +52,7 @@ import { readThreadShells } from "../state/entities";
 import { environmentThreadHeldAtom } from "../state/threads";
 import { hqMainChatsAtom, hqPlacementsAtom } from "../state/zerops";
 import { buildThreadRouteParams } from "../threadRoutes";
+import { readMateLink } from "./accountEnvironments";
 import { creationsHeld } from "./creations";
 import { zeropsMateAt } from "./mateIdentities";
 import { awaitMateConversation } from "./mateOpening";
@@ -82,8 +83,11 @@ function doorEvidence(
   personId: string | undefined,
 ): OpeningEvidence | null {
   if (candidate === undefined) return null;
-  // The environment its connected row names, which its link opens.
-  const environmentId = mateConversationEnvironment(undefined, candidate);
+  // The environment the page would open: its link (its machine) first, else its connected row's.
+  const environmentId = mateConversationEnvironment(
+    readMateLink(registry, { key: candidate.key, project: candidate.project }),
+    candidate,
+  );
   const thread = matePrimaryThread(
     environmentId,
     readThreadShells(),
