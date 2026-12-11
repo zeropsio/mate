@@ -14,13 +14,18 @@
  * refusing or not answering, the socket closing, nobody taking it — ends in the client opening its
  * own stream, when it would have without this, and saying what went wrong there.
  *
- * Imports nothing: the boot entry is these few lines, run ahead of the app's bundle. The keys and
+ * The same opening asks the ticket of the Mate a reload of a conversation opens
+ * (`mateTicketAhead.ts`), with the same kept session.
+ *
+ * Imports only `mateTicketAhead.ts`, which imports nothing: the boot entry is these few lines, run
+ * ahead of the app's bundle. The keys and
  * shapes it reads are their owners' (`zerops/session.ts`, `zerops/account/session.ts`,
  * `zerops/keptSessions.ts`, and the web's `accountLifetime.ts` and `accountHq.ts`); the web's test
  * writes through those owners and reads through this.
  *
  * @module data/adapters/hqStreamAhead
  */
+import { openMateTicketAhead, releaseMateTicketAhead } from "./mateTicketAhead.ts";
 
 /** A socket as HQ's client holds one. */
 interface StreamSocket {
@@ -236,9 +241,17 @@ const page = globalThis as { __mateHqStreamAhead?: OpenedAhead | null };
 
 /**
  * Opens the page's one stream ahead ({@link makeHqStreamAhead}) over the browser's own transport,
- * with the sign-in `storage` keeps. Called once, by the page's boot entry.
+ * with the sign-in `storage` keeps, and the ticket of the Mate the page at `pathname` opens. Called
+ * once, by the page's boot entry.
  */
-export function openHqStreamAhead(hqOrigin: string, storage: Pick<Storage, "getItem">): void {
+export function openHqStreamAhead(
+  hqOrigin: string,
+  storage: Pick<Storage, "getItem">,
+  pathname = "",
+): void {
+  const address = hqOrigin.trim().replace(/\/+$/u, "");
+  const kept = address === "" ? null : keptHqStream(storage, address, Date.now());
+  if (kept !== null) openMateTicketAhead(address, kept, storage, pathname);
   page.__mateHqStreamAhead ??= makeHqStreamAhead(hqOrigin, {
     storage,
     fetch: (url, init) => fetch(url, init),
@@ -249,11 +262,12 @@ export function openHqStreamAhead(hqOrigin: string, storage: Pick<Storage, "getI
 }
 
 /**
- * Closes the stream the boot entry opened, untaken: the login whose kept session opened it is not
+ * Closes the stream the boot entry opened, and gives up the Mate's ticket it asked, untaken: the login whose kept session opened it is not
  * the one the platform names now.
  */
 export function releaseHqStreamAhead(): void {
   page.__mateHqStreamAhead?.stream.release();
+  releaseMateTicketAhead();
 }
 
 /** The stream opened ahead for `orgId`'s HQ at `address`, if the boot entry opened one. */

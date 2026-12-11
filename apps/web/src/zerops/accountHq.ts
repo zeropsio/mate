@@ -25,6 +25,7 @@ import type { ZeropsApiClient } from "@t3tools/client-runtime/zerops";
 import { useMemo } from "react";
 
 import { hqStreamAhead } from "@t3tools/client-runtime/data/hqStreamAhead";
+import { mateTicketAhead } from "@t3tools/client-runtime/data/mateTicketAhead";
 import { endHqSession, keptHqSessions } from "./keptSessions";
 import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
 
@@ -74,6 +75,7 @@ export function accountHqApi(client: ZeropsApiClient, clientId: string, hq: HqEn
       message: "This Zerops sign-in or its HQ has changed.",
     });
   const ahead = hqStreamAhead(hq.address, clientId);
+  const ticketAhead = mateTicketAhead(hq.address, clientId);
   const api = makeBrowserHqApi({
     address: hq.address,
     clientBuild: import.meta.env.APP_BUILD,
@@ -109,6 +111,7 @@ export function accountHqApi(client: ZeropsApiClient, clientId: string, hq: HqEn
     orgId: clientId,
     // A reload's boot entry may have begun this HQ's opening already (`boot.ts`).
     ...(ahead === null ? {} : { openedAhead: ahead }),
+    ...(ticketAhead === null ? {} : { mateTicketAhead: ticketAhead }),
   });
   if (clients === undefined) {
     clients = new Map();

@@ -1935,6 +1935,16 @@ export function makeHqApi(input: {
     /** Closes it untaken; nothing once it was asked for. */
     readonly release: () => void;
   };
+  /**
+   * A Mate's ticket the page asked for before this client existed (a reload's boot entry): the
+   * first `mateTicket` for its project takes HQ's answer in place of its own request, if it was
+   * asked with the session this client holds.
+   */
+  readonly mateTicketAhead?: {
+    readonly take: (projectId: string, session: string) => Promise<Response | null>;
+    /** Gives it up untaken; nothing once it was taken. */
+    readonly release: () => void;
+  };
   /** Captured account and HQ; checked immediately before each protected fetch. */
   readonly isCurrent?: () => boolean;
   /** HQ's session as the account keeps it for this organization and HQ across loads. */
@@ -1949,6 +1959,8 @@ export function makeHqApi(input: {
   const build = doorBuildOf(input[DOOR_BUILD_KEY]);
   /** The stream opened ahead, until the first open has asked for it. */
   let openedAhead = input.openedAhead;
+  /** The Mate's ticket asked ahead, until the first ticket's request has asked for it. */
+  let ticketAhead = input.mateTicketAhead;
   /** The session HQ issued, or the door exchange under way that will issue it. */
   let session: Promise<string> | null = null;
 
@@ -2264,6 +2276,25 @@ export function makeHqApi(input: {
       ),
       unreadable(STRUCTURE),
     );
+  /**
+   * HQ's answer to the Mate's ticket the boot entry asked for `projectId` with this very session,
+   * taken once by the first request for a ticket; `null` for another project, another session or
+   * none asked, and the client asks for its own. Whatever the first request finds, it is given up.
+   */
+  const takeTicketAhead = async (projectId: string): Promise<Response | null> => {
+    const ahead = ticketAhead;
+    ticketAhead = undefined;
+    if (ahead === undefined) return null;
+    let taken: Response | null = null;
+    try {
+      const kept = session ?? restore();
+      const token = kept === null ? null : await kept;
+      if (token !== null) taken = await ahead.take(projectId, token);
+    } finally {
+      if (taken === null) ahead.release();
+    }
+    return taken;
+  };
   // Only a lost release/rollback write answer needs this direct confirmation, never a load.
   const releasesOf = async (appId: string) =>
     (await readReleases(await authorized(releasesPath(appId)))).releases;
@@ -2272,14 +2303,15 @@ export function makeHqApi(input: {
     structure: structureOf,
     mateTicket: async (projectId, signal, options) =>
       json<HqMateTicket>(
-        await authorized(`/api/mates/${encodeURIComponent(projectId)}/ticket`, {
-          method: "POST",
-          signal:
-            signal === undefined
-              ? AbortSignal.timeout(MATE_TICKET_TIMEOUT_MS)
-              : AbortSignal.any([signal, AbortSignal.timeout(MATE_TICKET_TIMEOUT_MS)]),
-          ...(options?.extend === true ? { body: JSON.stringify({ extend: true }) } : {}),
-        }),
+        (options?.extend === true ? null : await takeTicketAhead(projectId)) ??
+          (await authorized(`/api/mates/${encodeURIComponent(projectId)}/ticket`, {
+            method: "POST",
+            signal:
+              signal === undefined
+                ? AbortSignal.timeout(MATE_TICKET_TIMEOUT_MS)
+                : AbortSignal.any([signal, AbortSignal.timeout(MATE_TICKET_TIMEOUT_MS)]),
+            ...(options?.extend === true ? { body: JSON.stringify({ extend: true }) } : {}),
+          })),
       ),
     openScopeSocket: async (on, signal) => {
       /** A socket's events, for the session its ticket was minted for. */

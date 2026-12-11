@@ -400,6 +400,10 @@
       "types": "./src/data/adapters/hqStreamAhead.ts",
       "default": "./src/data/adapters/hqStreamAhead.ts"
     },
+    "./data/mateTicketAhead": {
+      "types": "./src/data/adapters/mateTicketAhead.ts",
+      "default": "./src/data/adapters/mateTicketAhead.ts"
+    },
     "./data/mateImage": {
       "types": "./src/data/families/mateImage.ts",
       "default": "./src/data/families/mateImage.ts"
