@@ -126,3 +126,20 @@ export function crewReportEnd(
 /** Whether an ended run's report says more than its verdict: any piece. */
 export const crewReportSaysMore = (end: CrewReportEnd): boolean =>
   end.landed.length > 0 || end.held.length > 0 || end.open.length > 0;
+
+/**
+ * What a run's report says in its crew's one line, the line that heads the Mate's answer: how it
+ * ended and how far it got, "finished · 2 of 2 done", "stopped · 1 of 2 done"; a run that named no
+ * piece says only how it ended.
+ */
+export function crewReportSaid(receipt: CrewRunEndReceipt): string {
+  const { end, landed } = receipt;
+  const inCode = new Set(landed);
+  const left = (end.kind === "draft" || end.kind === "not-finished" ? end.holding : []).filter(
+    (held) => !inCode.has(held.task),
+  ).length;
+  const ended =
+    end.kind === "not-finished" ? "stopped" : end.kind === "unknown" ? "ended" : "finished";
+  const total = landed.length + left;
+  return total === 0 ? ended : `${ended} · ${String(landed.length)} of ${String(total)} done`;
+}

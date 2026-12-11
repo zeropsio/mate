@@ -20,7 +20,7 @@ import type {
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronDownIcon, UsersIcon } from "lucide-react";
+import { ChevronDownIcon, CornerDownRightIcon, UsersIcon } from "lucide-react";
 import { Fragment, use, useMemo, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -37,7 +37,12 @@ import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateFace } from "../zerops/primitives";
 import { AskGlyph, ConversationCard } from "./AskCard";
-import { crewReportEnd, type CrewReportEnd, type CrewReportPiece } from "./crewReport.logic";
+import {
+  crewReportEnd,
+  crewReportSaid,
+  type CrewReportEnd,
+  type CrewReportPiece,
+} from "./crewReport.logic";
 
 /** A report's heading where it does not name its crew. */
 const CREW_REPORT_UNNAMED = "The crew";
@@ -132,7 +137,12 @@ export function CrewReport({
   const name = body.receipt?.crewName ?? (named === null ? null : crewName);
   const opens = threadRef !== null && opensCrew ? threadRef : null;
   if (toldByRunCard)
-    return <CrewReportAnchor crewName={name} faces={faces} mateName={speaker.name} />;
+    return (
+      <CrewReportAnchor
+        crewName={name}
+        said={body.receipt === undefined ? null : crewReportSaid(body.receipt)}
+      />
+    );
   // A card of the conversation; its row spans the column, so it stands on the column's edges as
   // the crew's run card does.
   return (
@@ -149,29 +159,32 @@ export function CrewReport({
 }
 
 /**
- * The crew's report where its card draws it: the crew's one line, which the Mate's next turn
- * answers. It says when the report came; how the run ended stays on the card alone.
+ * The crew's report where its card draws it: one quoted line of what woke the Mate, which its next
+ * turn answers — the crew, how its run ended and how far it got (`crewReportSaid`). The rest stays
+ * on the run's card.
  */
 export function CrewReportAnchor({
   crewName,
-  faces,
-  mateName,
+  said,
 }: {
   /** The crew whose run it was; `null` where the report does not name it. */
   readonly crewName: string | null;
-  readonly faces: ReadonlyArray<CrewReportFace>;
-  readonly mateName: string;
+  /** How the run ended and how far it got; `null` for a report recorded as text. */
+  readonly said: string | null;
 }) {
   return (
     <div data-conversation-event="crew-report">
       <SpeakerTurn
-        face={<CrewFaces faces={faces} />}
-        meta={`reported back to ${mateName}`}
+        face={<CornerDownRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />}
+        meta={said ?? CREW_REPORT_REPORTED}
         name={crewName ?? CREW_REPORT_UNNAMED}
       />
     </div>
   );
 }
+
+/** A report recorded as text, in its crew's one line. */
+const CREW_REPORT_REPORTED = "reported back";
 
 export function CrewReportView({
   crewName,

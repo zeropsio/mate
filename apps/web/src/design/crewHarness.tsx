@@ -86,6 +86,7 @@ import { RightPanelPage } from "~/components/RightPanelPage";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { Text } from "~/components/ui/text";
 import { CrewReportAnchor, CrewReportView } from "~/components/ask/CrewReport";
+import { crewReportSaid } from "~/components/ask/crewReport.logic";
 import { CrewRunCardView } from "~/components/ask/CrewRunCard";
 import { crewRunCard, crewRunNow } from "~/components/ask/crewRunCard.logic";
 import { TEXT_EDGE } from "~/components/chat/runTray";
@@ -1594,8 +1595,7 @@ function Harness() {
             )}
             <CrewReportAnchor
               crewName={TOLD.input.crew?.crew?.name ?? null}
-              faces={TOLD_FACES}
-              mateName="Wren"
+              said={TOLD.input.report === null ? null : crewReportSaid(TOLD.input.report)}
             />
           </div>
         </main>
@@ -1643,7 +1643,7 @@ function Harness() {
                   title="Build the shop's navigation"
                 />
               </div>
-              <CrewReportAnchor crewName={REPORT_CREW} faces={REPORT_FACES} mateName="Wren" />
+              <CrewReportAnchor crewName={REPORT_CREW} said={crewReportSaid(report.receipt)} />
             </div>
           ) : (
             <CrewReportView
