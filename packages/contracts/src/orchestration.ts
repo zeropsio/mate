@@ -443,20 +443,6 @@ export const OrchestrationLatestTurn = Schema.Struct({
 });
 export type OrchestrationLatestTurn = typeof OrchestrationLatestTurn.Type;
 
-// Version changes even when a manual rename keeps the same text.
-export const ThreadTitleState = Schema.Struct({
-  source: Schema.Literals(["manual", "generated"]),
-  version: CommandId,
-  needsRefinement: Schema.Boolean,
-});
-export type ThreadTitleState = typeof ThreadTitleState.Type;
-
-export const ThreadTitleRegeneration = Schema.Struct({
-  requestId: CommandId,
-  startedAt: IsoDateTime,
-});
-export type ThreadTitleRegeneration = typeof ThreadTitleRegeneration.Type;
-
 export const ThreadLinkedPullRequest = Schema.Struct({
   projectId: ProjectId,
   repository: TrimmedNonEmptyString,
@@ -624,9 +610,6 @@ export const OrchestrationThread = Schema.Struct({
   // Survives manual settle, un-settle, and activity: only the user clears it.
   // Optional so payloads from older servers still decode.
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(IsoDateTime)),
-  // Pending-only state. Optional so older servers remain compatible.
-  titleRegeneration: Schema.optional(Schema.NullOr(ThreadTitleRegeneration)),
-  titleState: Schema.optional(Schema.NullOr(ThreadTitleState)),
   deletedAt: Schema.NullOr(IsoDateTime),
   messages: Schema.Array(OrchestrationMessage),
   proposedPlans: Schema.Array(OrchestrationProposedPlan).pipe(
@@ -778,8 +761,6 @@ export const OrchestrationThreadShell = Schema.Struct({
   pinOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   activeOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(IsoDateTime)),
-  titleRegeneration: Schema.optional(Schema.NullOr(ThreadTitleRegeneration)),
-  titleState: Schema.optional(Schema.NullOr(ThreadTitleState)),
   session: Schema.NullOr(OrchestrationSession),
   latestUserMessageAt: Schema.NullOr(IsoDateTime),
   /**
@@ -1347,14 +1328,6 @@ const ThreadTitleRefineCommand = Schema.Struct({
   expectedVersion: CommandId,
 });
 
-const ThreadTitleRegenerationCompleteCommand = Schema.Struct({
-  type: Schema.Literal("thread.title.regeneration.complete"),
-  commandId: CommandId,
-  threadId: ThreadId,
-  requestId: CommandId,
-  title: Schema.optional(TrimmedNonEmptyString),
-});
-
 // Sets (or, with null, clears) the thread's usage pause. The server's alone:
 // it follows the provider's usage limit, not a person's intent.
 const ThreadUsagePauseSetCommand = Schema.Struct({
@@ -1375,7 +1348,6 @@ const InternalOrchestrationCommand = Schema.Union([
   ThreadMessageReasoningCompleteCommand,
   ThreadProposedPlanUpsertCommand,
   ThreadActivityAppendCommand,
-  ThreadTitleRegenerationCompleteCommand,
   ThreadTitleGenerateCompleteCommand,
   ThreadTitleRefineCommand,
   ThreadUsagePauseSetCommand,
@@ -1562,11 +1534,6 @@ export const ThreadMetaUpdatedPayload = Schema.Struct({
   // new field while continuing to decode the event stream.
   activeOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   title: Schema.optional(TrimmedNonEmptyString),
-  /** Title at request time, used to avoid overwriting a later manual rename. */
-  previousTitle: Schema.optional(TrimmedNonEmptyString),
-  /** Pending state shared with clients. Null clears a matching request. */
-  titleRegeneration: Schema.optional(Schema.NullOr(ThreadTitleRegeneration)),
-  titleState: Schema.optional(Schema.NullOr(ThreadTitleState)),
   modelSelection: Schema.optional(ModelSelection),
   branch: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   worktreePath: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
