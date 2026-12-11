@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { TimelineEntry } from "../../session-logic";
 import { changeAnchor, rowCardAnchors } from "./conversationCards.logic";
-import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import { agentSwitchesShown, deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
 const turnId = TurnId.make("turn-filter");
@@ -115,4 +115,17 @@ const offerRows = (isWorking: boolean) =>
 it("CS33: A release the Mate offers mid-run stands in the conversation only once that run stops working, under its answer; breaks: the release card stands under a run still working, as if the Mate were done", () => {
   expect(offerRows(true)).not.toContain("offer-v0.1.1");
   expect(offerRows(false)).toContain("offer-v0.1.1");
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | const until = Date.parse(ordered[index + 1]?.createdAt ?? "") || Infinity; → const until = Infinity;
+it("CS-SWITCHLINE: An agent switch draws its line only where a turn began after it and before the next switch, so a pick changed again before sending, or never sent, leaves none; breaks: an empty Now on Claude Code line stands straight before Now on OpenCode", () => {
+  const shown = agentSwitchesShown(
+    [
+      { id: "to-claude", createdAt: at("10:00") },
+      { id: "to-opencode", createdAt: at("10:01") },
+      { id: "to-codex", createdAt: at("10:05") },
+    ],
+    [at("09:30"), at("10:02")],
+  );
+  expect([...shown]).toEqual(["to-opencode"]);
 });

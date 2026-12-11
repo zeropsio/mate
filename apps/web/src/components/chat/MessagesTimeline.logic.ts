@@ -3193,6 +3193,26 @@ function reportsToldByRunCard(rows: ReadonlyArray<MessagesTimelineRow>): Readonl
   return told;
 }
 
+/**
+ * The agent switches whose line the conversation draws, by entry id: a switch stands as a line only
+ * where a turn began after it and before the next switch. A pick the person changed again before
+ * sending, or never sent a turn on, leaves no line.
+ */
+export function agentSwitchesShown(
+  switches: ReadonlyArray<{ readonly id: string; readonly createdAt: string }>,
+  turnStarts: ReadonlyArray<string>,
+): ReadonlySet<string> {
+  const starts = turnStarts.map(Date.parse).filter((at) => !Number.isNaN(at));
+  const ordered = [...switches].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  return new Set(
+    ordered.flatMap((each, index) => {
+      const from = Date.parse(each.createdAt);
+      const until = Date.parse(ordered[index + 1]?.createdAt ?? "") || Infinity;
+      return starts.some((at) => at >= from && at < until) ? [each.id] : [];
+    }),
+  );
+}
+
 export function deriveMessagesTimelineRows(input: {
   readonly mate?: Pick<ZeropsMateIdentity, "name" | "projectId"> | undefined;
   /**
@@ -3333,6 +3353,15 @@ export function deriveMessagesTimelineRows(input: {
         }),
   });
   const turnByKey = new Map(structure.turns.map((turn) => [turn.key, turn]));
+  // Where another agent took the conversation over: a line between turns.
+  const isAgentSwitch = (entry: (typeof entries)[number]): boolean =>
+    entry.kind === "work" && entry.entry.sourceActivityKind === AGENT_SWITCHED_KIND;
+  const switchesShown = agentSwitchesShown(
+    entries.flatMap((entry) =>
+      isAgentSwitch(entry) ? [{ id: entry.id, createdAt: entry.createdAt }] : [],
+    ),
+    structure.turns.flatMap((turn) => turn.stretches.slice(0, 1).map((each) => each.startedAt)),
+  );
   // Which turn each change's card, and the work no Draft holds yet, stands under.
   const ownByTurn = builderPiecePlacement(structure.turns, input.builderPieces ?? []);
   const handedByTurn = handedPiecePlacement(structure.turns, input.handedPieces ?? []);
@@ -4662,7 +4691,8 @@ export function deriveMessagesTimelineRows(input: {
       } else if (entry.kind === "work" && entry.entry.crewSeam !== undefined) {
         if (!drawsNothing({ kind: "crew-seam", seam: entry.entry.crewSeam.seam }))
           rows.push(crewSeamRow(entry.id, entry.entry, entry.entry.crewSeam));
-      } else if (entry.kind === "work" && entry.entry.sourceActivityKind === AGENT_SWITCHED_KIND) {
+      } else if (entry.kind === "work" && isAgentSwitch(entry)) {
+        if (!switchesShown.has(entry.id)) continue;
         rows.push({
           kind: "seam",
           id: `seam:agent:${entry.id}`,
