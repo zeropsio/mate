@@ -75,6 +75,8 @@ export interface CrewTaskSheet {
   readonly acceptWaits: CrewAcceptWaits | null;
   /** Its reviewer's verdict, where one judged it. */
   readonly reviewWords: string | null;
+  /** A review piece's piece (`task.reviews`), by its name and id; `null` for any other piece. */
+  readonly reviews: { readonly taskId: string; readonly name: string } | null;
 }
 
 /** The piece's sheet, or `null` while its crew is still being read. */
@@ -112,6 +114,15 @@ export function useCrewTaskSheet(
         : (nameOf(task.createdBy) ?? "someone"),
   });
   return {
+    reviews: (() => {
+      const reviewed =
+        task.reviews === undefined
+          ? undefined
+          : snapshot.board.tasks.find((other) => other.id === task.reviews);
+      return reviewed === undefined
+        ? null
+        : { taskId: reviewed.id, name: crewTaskName(reviewed.title) };
+    })(),
     acceptWaits: crewAcceptWaits(
       task,
       view.crewmates.map((row) => ({
@@ -197,6 +208,7 @@ export function crewTaskSheetVerdict({
   pressedAt,
   lock,
   acceptWaits,
+  reviewsName = null,
 }: {
   readonly task: CrewTask;
   readonly ownerName: string;
@@ -206,6 +218,8 @@ export function crewTaskSheetVerdict({
   readonly pressedAt: string | undefined;
   readonly lock: CrewLock | null;
   readonly acceptWaits: CrewAcceptWaits | null;
+  /** The name of the piece a review piece reviews (`task.reviews`); `null` for none or unknown. */
+  readonly reviewsName?: string | null;
 }) {
   const model = crewTaskReview({
     ownerName,
@@ -219,6 +233,7 @@ export function crewTaskSheetVerdict({
     reason: task.reason,
     press,
     pressedAt,
+    ...(task.verdict === undefined ? {} : { review: { ...task.verdict, of: reviewsName } }),
   });
   const fix = lock === null ? model.verdict.fix : undefined;
   // An Accept that waits is offered off, its reason beside it: the Mate would refuse the press.

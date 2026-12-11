@@ -30,14 +30,14 @@ import type { MateMarkState, MateTintId } from "@t3tools/shared/brand";
 import type { ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import type { ReviewTarget } from "~/zerops/review";
+import { useOpenReview, type ReviewTarget } from "~/zerops/review";
 import {
   crewTaskSheetVerdict,
   type CrewTaskSheet,
@@ -111,12 +111,19 @@ function CrewTaskData({
   readonly onClose: () => void;
 }) {
   const presses = useCrewTaskPress(environmentId, crewId, sheet.task, sheet.builderThread, onClose);
+  const openReview = useOpenReview();
   const { task } = sheet;
+  const reviewed = sheet.reviews;
   return (
     <CrewTaskReviewView
       {...sheet}
       {...presses}
       onClose={onClose}
+      onOpenReviewed={
+        reviewed === null
+          ? undefined
+          : () => openReview({ kind: "crew-task", environmentId, crewId, taskId: reviewed.taskId })
+      }
       titleId={titleId}
       tryIt={
         // As the builder's result row offers it: its work tried before it goes in.
@@ -168,6 +175,10 @@ interface CrewTaskReviewViewProps {
   readonly acceptWaits?: CrewTaskSheet["acceptWaits"] | undefined;
   /** Its reviewer's verdict (`CrewTaskSheet.reviewWords`). */
   readonly reviewWords?: string | null | undefined;
+  /** A review piece's piece (`CrewTaskSheet.reviews`): its verdict links there. */
+  readonly reviews?: CrewTaskSheet["reviews"] | undefined;
+  /** Opens the sheet of the piece a review piece reviews; absent where nothing opens it. */
+  readonly onOpenReviewed?: (() => void) | undefined;
   /** *Ask <builder> to change it* beside Accept; `null` where its builder has no conversation yet. */
   readonly onChange?: (() => void) | null;
   /** Sends a crew command from the sheet: a conflict or a failed check handed back, Drop it. */
@@ -187,6 +198,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
     pressedAt: props.pressedAt,
     lock,
     acceptWaits: props.acceptWaits ?? null,
+    reviewsName: props.reviews?.name ?? null,
   });
   const builder: ProcessMate = {
     id: task.owner,
@@ -297,6 +309,12 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
             <Text render={<p />} variant="remark">
               {props.reviewWords}
             </Text>
+          )}
+          {/* A review piece is done with its verdict: it links to the piece that verdict moved. */}
+          {props.reviews == null || props.onOpenReviewed === undefined ? null : (
+            <InlineButton onClick={props.onOpenReviewed} tone="muted">
+              {props.reviews.name}
+            </InlineButton>
           )}
           {at !== undefined && !withheld ? null : (
             <Text render={<p />} variant="remark">

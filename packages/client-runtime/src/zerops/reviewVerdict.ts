@@ -877,6 +877,17 @@ export interface CrewTaskReviewInput {
   readonly reason?: string | null | undefined;
   readonly press?: ReviewPress | undefined;
   /**
+   * A review piece's verdict on the piece it reviews (`CrewTask.verdict`), and that piece's name
+   * (`CrewTask.reviews`); absent for any other piece, or before its reviewer reported.
+   */
+  readonly review?:
+    | {
+        readonly verdict: "accept" | "reject";
+        readonly note: string;
+        readonly of: string | null;
+      }
+    | undefined;
+  /**
    * The task's state when *Add to Fen's code* was pressed. The engine answering is not the work
    * going in — it answers too for work that waits on the Mate's edits, or stops — so until the
    * snapshot moves off this state it is on its way.
@@ -977,14 +988,31 @@ export function crewTaskReview(input: CrewTaskReviewInput): ReviewModel {
       primary: undefined,
     };
   }
-  // A review or an answer puts no code in: it closes, never "in the Mate's code".
+  // A review or an answer puts no code in: it closes, never "in the Mate's code". A review says
+  // its verdict on the piece it reviews, which that verdict moved.
   if (state === "answered" || state === "reviewed") {
+    const review = state === "reviewed" ? input.review : undefined;
+    const note = review?.note.trim() ?? "";
     return {
       verdict: {
         state: "land-closed",
         tone: "done",
-        title: state === "reviewed" ? `${owner} reviewed it` : `${owner} answered`,
-        why: `It added nothing to ${code}`,
+        title:
+          review === undefined
+            ? state === "reviewed"
+              ? `${owner} reviewed it`
+              : `${owner} answered`
+            : review.verdict === "accept"
+              ? `${owner} approved`
+              : `${owner} rejected it`,
+        why:
+          review === undefined
+            ? `It added nothing to ${code}`
+            : review.verdict === "reject" && note !== ""
+              ? note
+              : review.of === null
+                ? `Its review added nothing to ${code}`
+                : `Its review of ${review.of}`,
         fix: undefined,
       },
       consequence: "Nothing goes in from it.",
