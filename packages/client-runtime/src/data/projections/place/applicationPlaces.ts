@@ -80,8 +80,8 @@ type ProjectRoutings = (
  */
 function refusedAlone(read: ProjectionReads, orgId: string): boolean {
   return (
-    read.stream(routingsScope(orgId)).phase === "refused" &&
-    read.stream(linkKeys.zerops(orgId)).phase !== "refused"
+    read.phase(routingsScope(orgId)) === "refused" &&
+    read.phase(linkKeys.zerops(orgId)) !== "refused"
   );
 }
 
@@ -100,7 +100,7 @@ export function projectRoutings(
   };
   if (refusedAlone(read, orgId)) {
     const own = projectRoutingsScope(orgId, projectId);
-    if (read.stream(own).phase === "refused") return { kind: "failed", readsProject: true };
+    if (read.phase(own) === "refused") return { kind: "failed", readsProject: true };
     const coverage = read.coverage(own);
     if (coverage === "unknown") return { kind: "reading", readsProject: true };
     return {

@@ -34,7 +34,7 @@ export const gitBrowse: Projection<
   derive: (read, key) => {
     const fact = read.fact("hqGitBrowse", gitBrowseId(key));
     const stream = read.stream(gitBrowseScope(key));
-    const link = read.stream(gitBrowseLink(key)).fault;
+    const link = read.fault(gitBrowseLink(key));
     // HQ's denial, kept on the link, withholds the read whether or not it had answered before.
     if (
       key.allowed !== true ||

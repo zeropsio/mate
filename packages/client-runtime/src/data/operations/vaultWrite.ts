@@ -140,7 +140,7 @@ function observed(read: ProjectionReads, { orgId, projectId, scope }: Intent): b
     scope.kind === "shared"
       ? projectVariablesScope(orgId, projectId)
       : serviceVariablesScope(orgId, projectId);
-  return read.stream(listing).demanded;
+  return read.demanded(listing);
 }
 
 const FAILED_STATUSES: ReadonlySet<string> = new Set(["FAILED", "CANCELED"]);

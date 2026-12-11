@@ -39,7 +39,7 @@ function accessRead<Family extends "hqAccessOffers" | "hqGitStageAccess">(
   link: LinkKey,
 ): AccessRead<FamilyValues[Family]> {
   const fact = read.fact(family, id);
-  const fault = read.stream(link).fault ?? read.stream(scope).fault;
+  const fault = read.fault(link) ?? read.fault(scope);
   if (fact.kind === "withheld" || fault?.outcome === "authoritative-denial")
     return { state: "withheld" };
   if (fault !== null) return { state: "failed", words: fault.message };

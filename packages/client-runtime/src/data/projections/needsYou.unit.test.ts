@@ -372,7 +372,7 @@ it("PJ216: Needs you lists what waits newest first, by when each began to ask; b
   });
   expect(read().items.map(({ sourceKey }) => sourceKey)).toEqual(["c:2", "t:label", "c:1"]);
 });
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const fact = read.stream(hqAppWorkScope(orgId, appId)).demanded → const fact = true
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const fact = read.demanded(hqAppWorkScope(orgId, appId)) → const fact = true
 it("PJ231: Needs you takes a waiting Work's phase from its Mate's current Work in navigation while no open surface holds the application's Work, and from the Work row only while one does; breaks: the menu holds every application's Work to mark what waits, or marks it from a left application's stale row", () => {
   const { store, read } = account();
   const ask = { kind: "accept", since: at } as const;

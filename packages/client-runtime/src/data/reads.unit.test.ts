@@ -12,7 +12,7 @@ import {
   readMateFlag,
   readMateFlagOnceLive,
 } from "./reads.ts";
-import { makeAccountStore, readsOfState } from "./store.ts";
+import { makeAccountStore, readsOfState, type Projection } from "./store.ts";
 import { projectRoutingsScope, routingsScope } from "./families/publicRouting.ts";
 
 // witness: packages/client-runtime/src/data/reads.ts | return get(account.data.project(projectStanding, → return get.once(account.data.project(projectStanding,
@@ -244,4 +244,38 @@ it("ST35: A Mate's flag that could not be read while the organization's link was
 
     expect(await read).toBe(flag);
   }
+});
+
+// witness: packages/client-runtime/src/data/store.ts | (stream, name) => get(fieldOf(stream, name)), → (stream, name) => get(cell<StreamState>(`stream:${stream}`))[name],
+it("ST-HOLD: A stream's steps that keep its demand never derive again an answer that reads only its demand, while its hold does", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const scope = routingsScope(ORG);
+  let derived = 0;
+  const held: Projection<typeof scope, boolean> = {
+    name: "held",
+    derive: (read, key) => {
+      derived += 1;
+      return read.demanded(key);
+    },
+    equals: Object.is,
+    keyOf: (key) => key,
+  };
+  const atom = store.data.project(held, scope);
+  const stop = registry.mount(atom);
+  expect(registry.get(atom)).toBe(false);
+  const step = (event: StreamEvent) =>
+    store.dispatch({ kind: "stream", key: scope, now: 0, event });
+  step({ kind: "demand", demanded: true });
+  expect(registry.get(atom)).toBe(true);
+  const heldOnce = derived;
+  const before = readsOfState(store.state()).stream(scope);
+  step({ kind: "attempt" });
+  step({ kind: "handshake" });
+  expect(readsOfState(store.state()).stream(scope)).not.toEqual(before);
+  expect(registry.get(atom)).toBe(true);
+  expect(derived).toBe(heldOnce);
+  stop();
+  store.close();
+  registry.dispose();
 });

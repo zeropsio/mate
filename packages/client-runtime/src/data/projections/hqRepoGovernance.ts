@@ -27,7 +27,7 @@ export function rulesForSubject(
   const fact = read.fact("hqRepoGovernance", repoGovernanceId(key));
   const stream = read.stream(repoGovernanceScope(key));
   // A failed GET faults this scope's dedicated settings link. A refusal also faults the scope.
-  const fault = read.stream(repoGovernanceLink(key)).fault ?? stream.fault;
+  const fault = read.fault(repoGovernanceLink(key)) ?? stream.fault;
   const waiting: RepoGovernanceRead =
     fault !== null || stream.phase === "refused" ? { kind: "unavailable" } : { kind: "reading" };
   if (fact.kind !== "known")

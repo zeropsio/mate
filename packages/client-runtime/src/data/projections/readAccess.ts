@@ -20,7 +20,7 @@ export const orgReadAccessRequests: Projection<ReadAccessKey, ReadAccessRead> = 
   derive: (read, key) => {
     const fact = read.fact("hqReadAccessRequests", readAccessId(key));
     const stream = read.stream(readAccessScope(key));
-    const fault = read.stream(readAccessLink(key)).fault ?? stream.fault;
+    const fault = read.fault(readAccessLink(key)) ?? stream.fault;
     if (fact.kind === "withheld" || fault?.outcome === "authoritative-denial")
       return { state: "withheld" };
     if (fact.kind === "known") return { state: "known", requests: fact.value };

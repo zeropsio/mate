@@ -37,7 +37,7 @@ export const operationWait: Projection<
       record.receipt === null ? null : organizationLink(record.receipt.executor, key.orgId);
     return {
       kind: "waiting",
-      reconnecting: link !== null && RECONNECTING.has(read.stream(link).phase),
+      reconnecting: link !== null && RECONNECTING.has(read.phase(link)),
     };
   },
 };

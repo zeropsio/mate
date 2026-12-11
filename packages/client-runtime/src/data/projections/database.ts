@@ -189,7 +189,7 @@ export const databaseMentionContext: Projection<
   derive: (read, { environmentId, entry }) => {
     const slot = { kind: "mention", token: entry.token } as const;
     const fact = read.fact("database", databaseKey(environmentId, slot));
-    if (read.stream(databaseScope(environmentId, slot)).phase !== "live") return undefined;
+    if (read.phase(databaseScope(environmentId, slot)) !== "live") return undefined;
     if (
       fact.kind !== "known" ||
       fact.value.kind !== "result" ||

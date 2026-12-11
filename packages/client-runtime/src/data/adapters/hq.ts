@@ -311,14 +311,21 @@ export function hqNavigationLink(options: {
             const registered = detailOf(scope);
             if (registered !== null && fed.some(forgottenOnRelease))
               positions.delete(hqScopeKey(registered.wire));
-          } else
-            for (const fed of fedBy(scope))
-              store.dispatch({
-                kind: "stream",
-                key: fed,
-                now,
-                event: { kind: "demand", demanded },
-              });
+          } else {
+            // One hold is one publication, never one per scope it feeds.
+            const settle = store.gather();
+            try {
+              for (const fed of fedBy(scope))
+                store.dispatch({
+                  kind: "stream",
+                  key: fed,
+                  now,
+                  event: { kind: "demand", demanded },
+                });
+            } finally {
+              settle();
+            }
+          }
         }),
       ),
   });

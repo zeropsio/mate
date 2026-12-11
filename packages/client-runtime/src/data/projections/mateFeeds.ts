@@ -46,7 +46,7 @@ const makeMateFeedProjection = <F extends MateFeedFamily>(
   derive: (read, key) => {
     const fact = read.fact(family, mateFeedId(key));
     const source = read.stream(mateFeedScope(key));
-    const stream = { ...source, fault: read.stream(mateFeedLink(key)).fault ?? source.fault };
+    const stream = { ...source, fault: read.fault(mateFeedLink(key)) ?? source.fault };
     let known: Known<MateFeedValues[F]>;
     const retryAtMs = stream.next.kind === "retry" ? stream.next.at : null;
     const blocked =

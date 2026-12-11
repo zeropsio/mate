@@ -163,7 +163,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
     const attention = matesAttention.derive(read, orgId);
     const currentWork = currentWorkOf(read, orgId);
     const answered = (scope: ScopeKey) =>
-      read.coverage(scope) !== "unknown" || read.stream(scope).phase === "refused";
+      read.coverage(scope) !== "unknown" || read.phase(scope) === "refused";
     const whole =
       answered(placementsScope(orgId)) &&
       answered(hqAppsScope(orgId)) &&
@@ -221,7 +221,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       told: HqNavigationChange | undefined,
     ) => {
       const rowId = appWorkRecordId(appId, `work:${key}`);
-      const fact = read.stream(hqAppWorkScope(orgId, appId)).demanded
+      const fact = read.demanded(hqAppWorkScope(orgId, appId))
         ? read.fact("hqAppWork", rowId)
         : undefined;
       const row = fact?.kind === "known" && fact.value.kind === "row" ? fact.value.value : null;

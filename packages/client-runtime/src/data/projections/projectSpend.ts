@@ -71,7 +71,7 @@ export const computeSpend: Projection<ComputeSpendKey, ProjectsComputeRead> = {
     for (const id of new Set(projectIds)) {
       const fact = read.fact("projectSpend", id);
       if (fact.kind !== "known") {
-        if (fact.kind === "withheld" || read.stream(projectSpendScope(orgId, id)).fault !== null)
+        if (fact.kind === "withheld" || read.fault(projectSpendScope(orgId, id)) !== null)
           return { kind: "unknown" };
         reading = true;
         continue;
@@ -150,13 +150,13 @@ export type OrganizationSpending =
 /** The organization's spending as its Billing page says it (`OrganizationBilling`'s `spending`). */
 export function organizationSpendingOf(read: ProjectionReads, orgId: string): OrganizationSpending {
   const scopes = [projectSpendScope(orgId, orgId), organizationMonthSpendScope(orgId)];
-  if (scopes.some((scope) => read.stream(scope).phase === "refused")) return { kind: "refused" };
+  if (scopes.some((scope) => read.phase(scope) === "refused")) return { kind: "refused" };
   const daily = read.fact("projectSpend", orgId);
   const months = read.fact("organizationMonthSpend", orgId);
   if (daily.kind !== "known" || months.kind !== "known") {
     return daily.kind === "withheld" ||
       months.kind === "withheld" ||
-      scopes.some((scope) => read.stream(scope).fault !== null)
+      scopes.some((scope) => read.fault(scope) !== null)
       ? { kind: "unknown" }
       : { kind: "reading" };
   }

@@ -381,7 +381,7 @@ function navigationOf(
   const { complete, reconnecting, unavailableReason } = scopeFreshness(read, scope);
   const organizationFact = read.fact("hqOrganization", orgId);
   const organization = organizationFact.kind === "known" ? organizationFact.value : null;
-  const phase = read.stream(scope).phase;
+  const phase = read.phase(scope);
   const link = read.stream(linkKeys.hq(orgId));
   const refused = [link, read.stream(scope)].find((stream) => stream.phase === "refused");
   const declared = hqProtocolOf(read, orgId);

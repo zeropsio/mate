@@ -44,7 +44,7 @@ function spendOf(read: ProjectionReads, key: ProjectKey): PlaceSpendRead {
   const fact = read.fact("projectSpend", key.projectId);
   if (fact.kind !== "known") {
     return fact.kind === "withheld" ||
-      read.stream(projectSpendScope(key.orgId, key.projectId)).fault !== null
+      read.fault(projectSpendScope(key.orgId, key.projectId)) !== null
       ? { kind: "unknown" }
       : { kind: "reading" };
   }

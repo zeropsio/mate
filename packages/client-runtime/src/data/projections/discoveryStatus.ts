@@ -17,7 +17,7 @@ export const discoveryStatus: Projection<string, DiscoveryStatus> = {
     const hq = hqNavigation.derive(read, orgId);
     if (
       projects.unavailableReason !== undefined ||
-      read.stream(services).phase === "refused" ||
+      read.phase(services) === "refused" ||
       hq.refusal !== null ||
       hq.updateRequired
     )

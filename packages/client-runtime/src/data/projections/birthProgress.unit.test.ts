@@ -253,7 +253,7 @@ it("PJ137: An adopted birth carries what HQ says its attempt left in the project
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/projections/birthProgress.ts | const roleLive = membership.kind === "known" && read.stream(membership.scope).phase === "live"; → const roleLive = membership.kind === "known";
+// witness: packages/client-runtime/src/data/projections/birthProgress.ts | const roleLive = membership.kind === "known" && read.phase(membership.scope) === "live"; → const roleLive = membership.kind === "known";
 it("PJ96: A birth offers Delete only while its person's role is read live and allows it", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);

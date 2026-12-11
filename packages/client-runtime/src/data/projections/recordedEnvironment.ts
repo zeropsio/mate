@@ -34,7 +34,7 @@ export const recordedEnvironment: Projection<
     );
     if (environment !== undefined)
       return { kind: "recorded", name: environment.name, keyed: environmentKeyed(environment) };
-    return UNOBSERVED_PHASES.has(read.stream(linkKeys.hq(orgId)).phase)
+    return UNOBSERVED_PHASES.has(read.phase(linkKeys.hq(orgId)))
       ? { kind: "unobserved" }
       : { kind: "waiting" };
   },

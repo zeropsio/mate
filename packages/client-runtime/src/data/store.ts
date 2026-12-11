@@ -33,6 +33,9 @@ import {
 import { reduceAccount, streamOf, type AccountInput, type RuntimeDirective } from "./reducer.ts";
 import { graceSince, STREAM_POLICY, type StreamState } from "./streamMachine.ts";
 
+/** A stream's fields a reader may follow alone, so that its other steps do not re-derive it. */
+type StreamField = "phase" | "demanded" | "fault";
+
 /** A scope's membership as a reader sees it: listed ids, unproven departures and owner-proven exclusions. */
 export interface MembershipRead {
   readonly coverage: Coverage;
@@ -51,7 +54,20 @@ export interface ProjectionReads {
   readonly coverage: (scope: ScopeKey) => Coverage;
   /** The ids a family index counts under a key: `index("running", projectId)`. */
   readonly index: (name: string, key: string) => ReadonlySet<string>;
+  /**
+   * The whole stream: its reader derives again on every step of it (a hold, an attempt, a
+   * handshake, a reconnect). When the answer needs one field, read that field alone below.
+   */
   readonly stream: (key: StreamKey) => StreamState;
+  /** The stream's phase alone: its other steps do not reach the reader. */
+  readonly phase: (key: StreamKey) => StreamState["phase"];
+  /**
+   * Whether a reader holds the stream now. A hold or a release is not a change of data: a
+   * projection reads this, never `stream(key).demanded`, so that a hold reaches it once.
+   */
+  readonly demanded: (key: StreamKey) => boolean;
+  /** The stream's fault alone. */
+  readonly fault: (key: StreamKey) => StreamState["fault"];
   readonly operation: (requestId: string) => OperationRecord | undefined;
   /** The commit cursor of HQ's last delivery of one scope (`hqDeliveryKey`), while one is held. */
   readonly delivery: (key: string) => string | undefined;
@@ -219,13 +235,20 @@ function valueOf(state: AccountState, key: ReadKey): unknown {
 }
 
 /** Reads straight from a state: what a projection gets in a test, and inside its atom. */
-function readsOf(read: <T>(key: ReadKey) => T): ProjectionReads {
+function readsOf(
+  read: <T>(key: ReadKey) => T,
+  field: <F extends StreamField>(key: StreamKey, name: F) => StreamState[F] = (key, name) =>
+    read<StreamState>(`stream:${key}`)[name],
+): ProjectionReads {
   return {
     fact: (family, id) => read(`${family}:${id}`),
     members: (scope) => read(`members:${scope}`),
     coverage: (scope) => read(`coverage:${scope}`),
     index: (name, key) => read(`index:${name}:${key}`),
     stream: (key) => read(`stream:${key}`),
+    phase: (key) => field(key, "phase"),
+    demanded: (key) => field(key, "demanded"),
+    fault: (key) => field(key, "fault"),
     operation: (requestId) => read(`operation:${requestId}`),
     delivery: (key) => read(`hq-delivery:${key}`),
   };
@@ -246,6 +269,17 @@ export function makeAccountStore(registry: AtomRegistry.AtomRegistry): AccountSt
       cells.set(key, atom);
     }
     return atom as Atom.Writable<T>;
+  };
+  /** One atom per stream field read alone: it passes on a change of that field only. */
+  const fields = new Map<string, Atom.Atom<unknown>>();
+  const fieldOf = <F extends StreamField>(key: StreamKey, name: F): Atom.Atom<StreamState[F]> => {
+    const id = `${name}:${key}`;
+    let atom = fields.get(id);
+    if (atom === undefined) {
+      atom = Atom.make((get) => get(cell<StreamState>(`stream:${key}`))[name]);
+      fields.set(id, atom);
+    }
+    return atom as Atom.Atom<StreamState[F]>;
   };
   let closed = false;
   /** Each stream's grace, running: it ends the hold of the loss, or the patience of the first try, it was set for. */
@@ -329,7 +363,10 @@ export function makeAccountStore(registry: AtomRegistry.AtomRegistry): AccountSt
     if (atom === undefined) {
       atom = Atom.make((get) =>
         projection.derive(
-          readsOf(<T>(readKey: ReadKey) => get(cell<T>(readKey))),
+          readsOf(
+            <T>(readKey: ReadKey) => get(cell<T>(readKey)),
+            (stream, name) => get(fieldOf(stream, name)),
+          ),
           key,
         ),
       ).pipe(Atom.withEquality(projection.equals)) as Atom.Atom<unknown>;

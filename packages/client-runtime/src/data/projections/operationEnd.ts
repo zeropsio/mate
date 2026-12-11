@@ -50,9 +50,9 @@ export function outOfSight(
   const kind = operationKind(OPERATION_KINDS, record.intent);
   // The organization's link of the kind's executor: HQ's for what HQ executes.
   const link = organizationLink(kind.executor, orgId);
-  if (link !== null && UNOBSERVED_PHASES.has(read.stream(link).phase)) return true;
+  if (link !== null && UNOBSERVED_PHASES.has(read.phase(link))) return true;
   const demand = kind.observedIn?.(record.intent, receipt) ?? null;
-  return demand !== null && UNOBSERVED_PHASES.has(read.stream(detailScopeOf(orgId, demand)).phase);
+  return demand !== null && UNOBSERVED_PHASES.has(read.phase(detailScopeOf(orgId, demand)));
 }
 
 export type OperationEnd = OperationProgress | { readonly stage: "unobserved" } | null;

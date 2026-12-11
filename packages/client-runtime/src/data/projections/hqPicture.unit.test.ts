@@ -29,7 +29,7 @@ const apply = (inputs: ReadonlyArray<AccountInput>): AccountState =>
 const pictureOf = (inputs: ReadonlyArray<AccountInput>) =>
   hqPicture.derive(readsOfState(apply(inputs)), key);
 
-// witness: packages/client-runtime/src/data/projections/hqPicture.ts | if (fact.kind === "known") return → if (fact.kind === "known" && read.stream(pictureScope(key)).phase === "live") return
+// witness: packages/client-runtime/src/data/projections/hqPicture.ts | if (fact.kind === "known") return → if (fact.kind === "known" && read.phase(pictureScope(key)) === "live") return
 it("PJ45: A change's picture bytes are purged when HQ denies them, and kept through an outage", () => {
   const denied = pictureOf([
     baseline,

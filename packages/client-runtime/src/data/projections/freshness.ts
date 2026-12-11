@@ -47,7 +47,7 @@ export function scopeFreshness(read: ProjectionReads, scope: ScopeKey): ScopeFre
 export function scopeSlow(read: ProjectionReads, scope: ScopeKey): boolean {
   const stream = read.stream(scope);
   return (
-    CONNECTED.has(read.stream(linkOf(scope)).phase) &&
+    CONNECTED.has(read.phase(linkOf(scope))) &&
     WAITING.has(stream.phase) &&
     stream.held !== true &&
     stream.patientSince === undefined

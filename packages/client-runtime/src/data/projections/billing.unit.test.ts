@@ -189,7 +189,7 @@ it("PJ-BALANCELIVE: The balance is billing's answer, live only while Zerops' wor
   expect([lost.live, lost.total]).toEqual([false, live.total]);
 });
 
-// witness: packages/client-runtime/src/data/projections/billing.ts | kind: read.stream(scope).phase === "refused" ? "refused" : "reading", → kind: "reading",
+// witness: packages/client-runtime/src/data/projections/billing.ts | kind: read.phase(scope) === "refused" ? "refused" : "reading", → kind: "reading",
 it("PJ-BALANCEREFUSED: A balance billing refuses is said as refused, though Zerops' search lists the organization's status; breaks: a member without finance access sees a balance, or a loading figure with no end", () => {
   const refused = billingWith("refused");
   expect([refused.kind, refused.balance, refused.total]).toEqual(["refused", null, null]);

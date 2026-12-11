@@ -96,8 +96,8 @@ export const mateImagePreview: Projection<MateImageReference, MateImageRead> = {
       const fact = read.fact("mateImage", id);
       if (
         fact.kind === "known" &&
-        read.stream(fact.scope).fault?.outcome !== "access-unverified" &&
-        read.stream(fact.scope).fault?.outcome !== "authoritative-denial" &&
+        read.fault(fact.scope)?.outcome !== "access-unverified" &&
+        read.fault(fact.scope)?.outcome !== "authoritative-denial" &&
         fact.value.blob !== null &&
         !decodeURIComponent(id).includes('"rendition":"original"')
       )
@@ -129,7 +129,7 @@ export const mateImageDimensions: Projection<
         if (
           fact.kind !== "known" ||
           ["access-unverified", "authoritative-denial"].includes(
-            read.stream(fact.scope).fault?.outcome ?? "",
+            read.fault(fact.scope)?.outcome ?? "",
           )
         )
           continue;

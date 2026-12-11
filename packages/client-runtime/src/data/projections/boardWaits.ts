@@ -132,7 +132,7 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
       const asks = app.asks ?? {};
       // Its Work rows only while the open application's surfaces hold them: a released scope's
       // kept rows go stale; navigation's current Work names the rest.
-      const held = read.stream(hqAppWorkScope(orgId, id)).demanded;
+      const held = read.demanded(hqAppWorkScope(orgId, id));
       for (const [key, ask] of Object.entries(asks).sort(
         ([left], [right]) => Number(right.startsWith("t:")) - Number(left.startsWith("t:")),
       )) {

@@ -55,7 +55,7 @@ export const organizationProjects: Projection<string, OrganizationProjects> = {
       const fact = read.fact("project", id);
       if (fact.kind === "known" && fact.value.clientId === orgId) projects.push(fact.value);
     }
-    const phase = read.stream(scope).phase;
+    const phase = read.phase(scope);
     return {
       projects: projects.sort(byName),
       read: baselined ? "read" : phase === "idle" || phase === "paused" ? "unread" : "reading",
@@ -73,7 +73,7 @@ export const organizationProjects: Projection<string, OrganizationProjects> = {
 export const rosterAnswered: Projection<string, boolean> = {
   name: "rosterAnswered",
   keyOf: (orgId) => orgId,
-  derive: (read, orgId) => read.stream(projectsScope(orgId)).phase === "live",
+  derive: (read, orgId) => read.phase(projectsScope(orgId)) === "live",
   equals: Object.is,
 };
 

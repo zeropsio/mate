@@ -1857,7 +1857,7 @@ export const engineCardPaging: Projection<
 /** What a fault on the conversation's link says to a person, if anything. */
 function faultWords(read: ProjectionReads, key: EngineConversationKey): string | null {
   const scope = engineConversationScopes(key).item;
-  const fault = read.stream(scope).fault;
+  const fault = read.fault(scope);
   if (fault === null) return null;
   return fault.code === "update" ? UPDATE_WORDS : fault.message;
 }
@@ -1923,7 +1923,7 @@ function pageOf(
 ): Option.Option<EnvironmentThreadPageState> {
   const earlier = earlierOf(read, key);
   if (earlier === null || !earlier.more) return Option.none();
-  const phase = read.stream(engineEarlierScope(key)).phase;
+  const phase = read.phase(engineEarlierScope(key));
   const oldest = valuesOf(read, "mateEngineRun", "engineRunsIn", engineConversationId(key)).find(
     (run) => run.ordinal === earlier.before,
   );
@@ -2112,7 +2112,7 @@ export const engineRows: Projection<string, ReadonlyArray<ConversationRow>> = {
  * frozen header never speaks over the row.
  */
 const observed = (read: ProjectionReads, conversationKey: EngineConversationKey): boolean =>
-  read.stream(engineConversationScopes(conversationKey).conversation).demanded;
+  read.demanded(engineConversationScopes(conversationKey).conversation);
 
 /** The turn of each conversation of a Mate the account holds, by conversation id. */
 export const engineHeldTurns: Projection<string, Readonly<Record<string, HeldTurn>>> = {

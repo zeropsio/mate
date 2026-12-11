@@ -58,7 +58,7 @@ export const hqMateAnswered: Projection<MateProjectKey, boolean> = {
       read.fact("hqMate", projectId).kind === "known" ||
       read.fact("hqMateReport", projectId).kind === "known" ||
       read.coverage(scope) === "complete" ||
-      read.stream(scope).phase === "refused"
+      read.phase(scope) === "refused"
     );
   },
   equals: Object.is,

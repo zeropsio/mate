@@ -129,7 +129,7 @@ function verificationOf(read: ProjectionReads, orgId: string): OrganizationBilli
 function costRead(read: ProjectionReads, orgId: string): CostRead {
   const fact = read.fact("organizationCost", orgId);
   if (fact.kind === "known") return { kind: "known", value: fact.value };
-  return read.stream(organizationCostScope(orgId)).phase === "refused"
+  return read.phase(organizationCostScope(orgId)) === "refused"
     ? { kind: "refused" }
     : { kind: "reading" };
 }
@@ -254,7 +254,7 @@ export const organizationBilling: Projection<string, OrganizationBilling> = {
     if (fact.kind !== "known") {
       const soonest = soonestStop(read, orgId, null);
       return {
-        kind: read.stream(scope).phase === "refused" ? "refused" : "reading",
+        kind: read.phase(scope) === "refused" ? "refused" : "reading",
         balance: null,
         live: false,
         total: null,

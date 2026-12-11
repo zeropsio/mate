@@ -19,7 +19,7 @@ export const setupProgress: Projection<string, SetupProgress> = {
       setup: fact.kind === "known" && fact.value.kind === "setup" ? fact.value.setup : undefined,
       failure:
         stream.phase === "refused"
-          ? read.stream(`mate:${ownerId}`).fault?.code === "invalid"
+          ? read.fault(`mate:${ownerId}`)?.code === "invalid"
             ? "invalid"
             : "refused"
           : undefined,

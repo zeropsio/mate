@@ -33,7 +33,7 @@ export const activityPage: Projection<ActivityKey, ActivityPageRead> = {
     if (fact.kind === "known")
       return { state: "known", page: fact.value, stale: stream.fault !== null };
     if (fact.kind === "withheld") return { state: "withheld" };
-    const fault = read.stream(activityLink(key)).fault ?? stream.fault;
+    const fault = read.fault(activityLink(key)) ?? stream.fault;
     if (fault !== null) return { state: "failed", words: fault.message };
     return {
       state: stream.phase === "baselining" || stream.phase === "connecting" ? "reading" : "unread",

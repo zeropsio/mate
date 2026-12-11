@@ -173,7 +173,7 @@ export const sharedBirths: Projection<
     const roster = organizationProjects.derive(read, orgId);
     const current = roster.complete && rosterAnswered.derive(read, orgId);
     const membership = read.fact("organizationUser", orgId);
-    const roleLive = membership.kind === "known" && read.stream(membership.scope).phase === "live";
+    const roleLive = membership.kind === "known" && read.phase(membership.scope) === "live";
     const roleCurrent = personId !== "" && current && roleLive;
     const deletions = read.members(hqBirthDeletionsScope(orgId)).ids.flatMap((id) => {
       const fact = read.fact("hqBirthDeletion", id);
@@ -199,7 +199,7 @@ export const sharedBirths: Projection<
         const container =
           services?.services === undefined ||
           !services.live ||
-          read.stream(servicesScope(orgId)).phase !== "live"
+          read.phase(servicesScope(orgId)) !== "live"
             ? undefined
             : mateContainerOf(services.services);
         const service =

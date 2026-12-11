@@ -184,8 +184,7 @@ const byKey = <T extends { readonly key: string }>(left: T, right: T) =>
 
 /** Phases in which what the vault shows is not being kept current: its read failed or was refused. */
 const FAILING: ReadonlySet<string> = new Set(["refused", "recovering", "stale"]);
-const failing = (read: ProjectionReads, key: ScopeKey | LinkKey) =>
-  FAILING.has(read.stream(key).phase);
+const failing = (read: ProjectionReads, key: ScopeKey | LinkKey) => FAILING.has(read.phase(key));
 
 /**
  * One project's variables as references see them (`RefWorld`), with each service's rows sorted
@@ -211,7 +210,7 @@ function vaultWorldOf(read: ProjectionReads, { orgId, projectId }: VaultKey) {
         : "ready";
   // Refused is final until access changes; recovering and stale are tried again by themselves.
   const refused = [linkKeys.zerops(orgId), sharedScope, variablesScope].some(
-    (key) => read.stream(key).phase === "refused",
+    (key) => read.phase(key) === "refused",
   );
   const projectFact = read.fact("projectVariables", projectId);
   // An absence proves nothing until both answers are whole: nothing is "unread" or "missing".
