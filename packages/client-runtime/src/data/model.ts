@@ -301,4 +301,5 @@ export type ReadKey =
   | `index:${string}`
   | `stream:${StreamKey}`
   | `operation:${string}`
-  | `hq-delivery:${string}`;
+  | `hq-delivery:${string}`
+  | `covering:${string}`;

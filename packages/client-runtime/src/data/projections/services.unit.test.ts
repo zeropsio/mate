@@ -8,11 +8,16 @@ import {
 } from "../__fixtures__/account.ts";
 import { detailScopeOf } from "../demand.ts";
 import { ROUTE_PROJECT } from "../families/project.ts";
-import { servicesScope } from "../families/service.ts";
+import {
+  PROJECT_SERVICES,
+  PROJECTS_SERVICES,
+  projectsServicesScope,
+  servicesScope,
+} from "../families/service.ts";
 import { emptyAccount, linkKeys, type AccountState } from "../model.ts";
 import { reduceAccount, type AccountInput } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
-import { projectContainers, projectServices } from "./services.ts";
+import { projectContainers, projectServices, projectsServices } from "./services.ts";
 
 const apply = (inputs: ReadonlyArray<AccountInput>): AccountState =>
   inputs.reduce((current, input) => reduceAccount(current, input).state, emptyAccount);
@@ -74,4 +79,60 @@ it("PJ-CONTAINERS: A project's Mate container is read from the organization's li
   const key = { orgId: ORG, projectId: "p1" };
   expect(projectContainers.derive(read, key).services?.map(({ id }) => id)).toEqual(["zcp1"]);
   expect(projectServices.derive(read, key).services).toBeUndefined();
+});
+
+const setService = (id: string, projectId: string) => ({
+  family: "service" as const,
+  id,
+  value: { id, projectId, name: id, status: "ACTIVE" },
+  revision: zeropsVersion(1),
+});
+
+// witness: packages/client-runtime/src/data/projections/services.ts | read.covering(projectsServicesPrefix(orgId), projectId) !== null → false
+it("PJ-SET: Several projects drawn together have their services read as one listing of the set, and each project's services are known from it, also to a reader of that project alone, while its own listing is unread; breaks: the open asks one listing per project of the menu, 66 searches whose answers land over a second, or a project's card waits on a listing nobody asks", () => {
+  const set = projectsServicesScope(ORG, ["p1", "p2"]);
+  const state = apply([
+    ...liveZerops({ running: [], projects: [{ id: "p1" }, { id: "p2" }] }),
+    ...liveScopes(linkKeys.zerops(ORG), [
+      {
+        scope: set,
+        via: "zerops-realtime",
+        members: ["s1", "s2"],
+        rows: [setService("s1", "p1"), setService("s2", "p2")],
+      },
+    ]),
+  ]);
+  const read = readsOfState(state);
+  const key = { orgId: ORG, projectIds: ["p1", "p2"] };
+  const answer = projectsServices.derive(read, key);
+  expect(answer.p1?.services?.map(({ id }) => id)).toEqual(["s1"]);
+  expect(answer.p2?.services?.map(({ id }) => id)).toEqual(["s2"]);
+  const alone = projectServices.derive(read, { orgId: ORG, projectId: "p2" });
+  expect(alone.services?.map(({ id }) => id)).toEqual(["s2"]);
+  expect(projectsServices.demand?.(read, key)).toEqual([
+    { family: "service", listing: PROJECTS_SERVICES, ownerId: "p1,p2" },
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/services.ts | if (setRefused(read, orgId, projectIds)) → if (false)
+it("PJ-SET-REFUSED: A set's listing the platform refuses, its link up, is asked of each project's own listing instead; breaks: a viewer refused the set's search sees no project's services anywhere", () => {
+  const set = projectsServicesScope(ORG, ["p1", "p2"]);
+  const event = (streamEvent: object): AccountInput =>
+    ({ kind: "stream", key: set, now: 0, event: streamEvent }) as AccountInput;
+  const state = apply([
+    ...liveZerops({ running: [], projects: [{ id: "p1" }, { id: "p2" }] }),
+    event({ kind: "demand", demanded: true }),
+    event({ kind: "attempt" }),
+    event({
+      kind: "fault",
+      jitter: 0,
+      fault: { outcome: "definitive-refusal", message: "HTTP 400" },
+    }),
+  ]);
+  expect(
+    projectsServices.demand?.(readsOfState(state), { orgId: ORG, projectIds: ["p1", "p2"] }),
+  ).toEqual([
+    { family: "service", listing: PROJECT_SERVICES, ownerId: "p1" },
+    { family: "service", listing: PROJECT_SERVICES, ownerId: "p2" },
+  ]);
 });

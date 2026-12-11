@@ -21,6 +21,7 @@ import { Atom, type AtomRegistry } from "effect/reactivity";
 import type { ZeropsOrganization } from "../zerops/api/account.ts";
 import type { OrganizationRef } from "../zerops/data/types.ts";
 import type { DetailDemand } from "./demand.ts";
+import { demandOf, type AccountStore } from "./store.ts";
 import type { StreamState } from "./streamMachine.ts";
 import { linkKeys } from "./model.ts";
 import { mateVariablesScope } from "./families/mateVariables.ts";
@@ -90,7 +91,6 @@ import {
   type HqPersonFacts,
   type HqStatusValue,
 } from "./families/hqNavigation.ts";
-import type { AccountStore } from "./store.ts";
 import { platformMembership } from "./projections/platformCapabilities.ts";
 
 export interface AccountReads {
@@ -417,21 +417,32 @@ export const vaultAtom = Atom.family((projectId: string) =>
 
 const NO_PROJECTS_SERVICES: Readonly<Record<string, ProjectServices>> = {};
 
+/** The set's demand: one listing of the projects together, held while a reader is observed. */
+const projectsServicesDemandAtom = Atom.family((projectIds: string) =>
+  Atom.make((get) => {
+    const account = get(accountReadsAtom);
+    if (account === null || account.orgId === null || projectIds === "") return;
+    const key = { orgId: account.orgId, projectIds: projectIds.split(",") };
+    for (const read of get(account.data.project(demandOf(projectsServices), key)))
+      get.onObserved(() => account.demandDetail(read));
+  }),
+);
+
 /**
  * Several projects' services at once, as the mounted account holds them, by project id; nothing
- * without one. Keyed by the ids joined with `,`. Observing it reads each project's own listing.
+ * without one. Keyed by the ids joined with `,`, in any order. Observing it reads them as one
+ * listing of the sorted set (`PROJECTS_SERVICES`), never one per project.
  */
 export const projectsServicesAtom = Atom.family((projectIds: string) =>
   Atom.make((get): Readonly<Record<string, ProjectServices>> => {
-    for (const projectId of projectIds === "" ? [] : projectIds.split(","))
-      get(projectServicesDemandAtom(projectId));
+    const sorted = projectIds === "" ? "" : projectIds.split(",").sort().join(",");
+    get(projectsServicesDemandAtom(sorted));
     const account = get(accountReadsAtom);
-    if (account === null || account.orgId === null || projectIds === "")
-      return NO_PROJECTS_SERVICES;
+    if (account === null || account.orgId === null || sorted === "") return NO_PROJECTS_SERVICES;
     return get(
       account.data.project(projectsServices, {
         orgId: account.orgId,
-        projectIds: projectIds.split(","),
+        projectIds: sorted.split(","),
       }),
     );
   }).pipe(Atom.withLabel(`data:projects-services:${projectIds}`)),

@@ -11,7 +11,17 @@
  * @module data/projections/services
  */
 import { projectsScope } from "../families/project.ts";
-import { projectServicesScope, routeServicesScope, servicesScope } from "../families/service.ts";
+import type { DetailDemand } from "../demand.ts";
+import {
+  PROJECT_SERVICES,
+  PROJECTS_SERVICES,
+  projectServicesScope,
+  projectsServicesPrefix,
+  projectsServicesScope,
+  routeServicesScope,
+  servicesScope,
+} from "../families/service.ts";
+import { linkKeys } from "../model.ts";
 import { isZcpService } from "../../zerops/containerAddress.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
@@ -45,7 +55,8 @@ export function servicesListingCovers(
 export function projectListingCovers(read: ProjectionReads, orgId: string, projectId: string) {
   return (
     read.coverage(projectServicesScope(orgId, projectId)) === "complete" ||
-    read.coverage(routeServicesScope(orgId, projectId)) === "complete"
+    read.coverage(routeServicesScope(orgId, projectId)) === "complete" ||
+    read.covering(projectsServicesPrefix(orgId), projectId) !== null
   );
 }
 
@@ -79,10 +90,13 @@ export const projectServices: Projection<ProjectKey, ProjectServices> = {
   name: "projectServices",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: (read, key) => {
-    const { complete: _complete, ...freshness } = scopeFreshness(
-      read,
-      projectServicesScope(key.orgId, key.projectId),
-    );
+    const own = projectServicesScope(key.orgId, key.projectId);
+    // Read with other projects in one listing, that listing says how fresh it is.
+    const set =
+      read.coverage(own) === "complete"
+        ? null
+        : read.covering(projectsServicesPrefix(key.orgId), key.projectId);
+    const { complete: _complete, ...freshness } = scopeFreshness(read, set ?? own);
     return servicesOf(
       read,
       key,
@@ -108,7 +122,16 @@ export const projectContainers: Projection<ProjectKey, ProjectServices> = {
   equals: sameValue,
 };
 
-/** Several projects' services at once: what a surface weighing a whole app's projects reads. */
+/** Whether the set's listing was refused to the viewer alone, its link up. */
+const setRefused = (read: ProjectionReads, orgId: string, projectIds: ReadonlyArray<string>) =>
+  read.phase(projectsServicesScope(orgId, projectIds)) === "refused" &&
+  read.phase(linkKeys.zerops(orgId)) !== "refused";
+
+/**
+ * Several projects' services at once, their ids sorted: what a surface drawing them all reads, as
+ * one listing of the whole set; refused, each project's own. Every reader of one of them reads it
+ * from that listing too (`projectListingCovers`).
+ */
 export const projectsServices: Projection<
   { readonly orgId: string; readonly projectIds: ReadonlyArray<string> },
   Readonly<Record<string, ProjectServices>>
@@ -123,6 +146,16 @@ export const projectsServices: Projection<
       ]),
     ),
   equals: sameValue,
+  demand: (read, { orgId, projectIds }): ReadonlyArray<DetailDemand> => {
+    if (projectIds.length === 0) return [];
+    if (setRefused(read, orgId, projectIds))
+      return projectIds.map((ownerId) => ({
+        family: "service",
+        listing: PROJECT_SERVICES,
+        ownerId,
+      }));
+    return [{ family: "service", listing: PROJECTS_SERVICES, ownerId: projectIds.join(",") }];
+  },
 };
 
 /** Several projects' Mate containers at once: what a fold of every project's candidates reads. */

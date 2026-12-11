@@ -1,6 +1,14 @@
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
-import { fixtureOrganization, liveZerops, ORG } from "./__fixtures__/account.ts";
+import {
+  fixtureOrganization,
+  liveScopes,
+  liveZerops,
+  ORG,
+  zeropsVersion,
+} from "./__fixtures__/account.ts";
+import { projectsServicesScope } from "./families/service.ts";
+import { projectServices } from "./projections/services.ts";
 import { detailScopeOf, type DetailDemand } from "./demand.ts";
 import type { StreamEvent } from "./streamMachine.ts";
 import { linkKeys } from "./model.ts";
@@ -309,6 +317,35 @@ it("ST-ITEM: A change of one item re-derives that item's answer, never the answe
   store.dispatch({ kind: "stream", key: first, now: 0, event: { kind: "demand", demanded: true } });
   expect(registry.get(atom)[0]).not.toBe("idle");
   expect(derivedFor.get(second)).toBe(beside);
+  stop();
+  store.close();
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/store.ts | if (coveringChanged(changed, key)) registry.set(cells.get(key)!, valueOf(state, key)); → if (false) registry.set(cells.get(key)!, valueOf(state, key));
+it("ST-COVER: A project's services shown alone become known when a listing of a set naming it is read whole; breaks: a project's card stays checking what runs there after the menu's one listing of every project has answered", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  liveZerops({ running: [], projects: [{ id: "p1" }, { id: "p2" }] }).forEach(store.dispatch);
+  const atom = store.data.project(projectServices, { orgId: ORG, projectId: "p1" });
+  const stop = registry.mount(atom);
+  expect(registry.get(atom).services).toBeUndefined();
+  liveScopes(linkKeys.zerops(ORG), [
+    {
+      scope: projectsServicesScope(ORG, ["p1", "p2"]),
+      via: "zerops-realtime",
+      members: ["s1"],
+      rows: [
+        {
+          family: "service",
+          id: "s1",
+          value: { id: "s1", projectId: "p1", name: "s1", status: "ACTIVE" },
+          revision: zeropsVersion(1),
+        },
+      ],
+    },
+  ]).forEach(store.dispatch);
+  expect(registry.get(atom).services?.map(({ id }) => id)).toEqual(["s1"]);
   stop();
   store.close();
   registry.dispose();

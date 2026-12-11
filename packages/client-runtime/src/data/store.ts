@@ -72,6 +72,11 @@ export interface ProjectionReads {
   /** The commit cursor of HQ's last delivery of one scope (`hqDeliveryKey`), while one is held. */
   readonly delivery: (key: string) => string | undefined;
   /**
+   * A complete scope of a set listing — `<prefix>:<owner>,<owner>…`, several owners read as one
+   * listing — that names this owner, or `null`: what reads them together covers each of them.
+   */
+  readonly covering: (prefix: string, ownerId: string) => ScopeKey | null;
+  /**
    * Another projection's answer for a key, as the account holds it: derived once for every reader
    * of that key, and again only when what it reads changes. A projection built from others reads
    * them here, never through their `derive`, so that a change of one item re-derives that item's
@@ -236,9 +241,35 @@ function valueOf(state: AccountState, key: ReadKey): unknown {
       return state.operations.get(rest);
     case "hq-delivery":
       return state.hqDeliveries.get(rest)?.cursor;
+    case "covering":
+      return coveringScope(state, rest);
     default:
       return publicRead(state.facts.get(key as FactKey), head as Family);
   }
+}
+
+/**
+ * The complete set scope under `<prefix>|<owner>`'s prefix whose owners name the owner; of
+ * several, the first by key, so every reader reads the same one.
+ */
+function coveringScope(state: AccountState, key: string): ScopeKey | null {
+  const bar = key.lastIndexOf("|");
+  const prefix = `${key.slice(0, bar)}:`;
+  const owner = key.slice(bar + 1);
+  let found: ScopeKey | null = null;
+  for (const [scope, membership] of state.memberships) {
+    if (membership.coverage !== "complete" || !scope.startsWith(prefix)) continue;
+    if (!scope.slice(prefix.length).split(",").includes(owner)) continue;
+    if (found === null || scope < found) found = scope;
+  }
+  return found;
+}
+
+/** Whether a changed scope's coverage can change what a `covering:` read answers. */
+function coveringChanged(changed: ReadonlySet<ReadKey>, coveringKey: string): boolean {
+  const prefix = `coverage:${coveringKey.slice("covering:".length, coveringKey.lastIndexOf("|"))}:`;
+  for (const key of changed) if (key.startsWith(prefix)) return true;
+  return false;
 }
 
 /** Reads straight from a state: what a projection gets in a test, and inside its atom. */
@@ -259,6 +290,7 @@ function readsOf(
     fault: (key) => field(key, "fault"),
     operation: (requestId) => read(`operation:${requestId}`),
     delivery: (key) => read(`hq-delivery:${key}`),
+    covering: (prefix, ownerId) => read(`covering:${prefix}|${ownerId}`),
     derived: derived ?? ((projection, key) => projection.derive(reads, key)),
   };
   return reads;
@@ -272,11 +304,14 @@ export function makeAccountStore(registry: AtomRegistry.AtomRegistry): AccountSt
   const listeners = new Set<() => void>();
   const finalizers = new Set<() => void>();
   const cells = new Map<ReadKey, Atom.Writable<unknown>>();
+  /** The `covering:` cells, answered again when a scope under their prefix changes coverage. */
+  const coveringCells = new Set<ReadKey>();
   const cell = <T>(key: ReadKey): Atom.Writable<T> => {
     let atom = cells.get(key);
     if (atom === undefined) {
       atom = Atom.keepAlive(Atom.make(valueOf(state, key)));
       cells.set(key, atom);
+      if (key.startsWith("covering:")) coveringCells.add(key);
     }
     return atom as Atom.Writable<T>;
   };
@@ -331,6 +366,8 @@ export function makeAccountStore(registry: AtomRegistry.AtomRegistry): AccountSt
         const atom = cells.get(key);
         if (atom !== undefined) registry.set(atom, valueOf(state, key));
       }
+      for (const key of coveringCells)
+        if (coveringChanged(changed, key)) registry.set(cells.get(key)!, valueOf(state, key));
     });
     for (const listener of [...listeners]) listener();
   };

@@ -199,6 +199,11 @@ export const ROUTE_SERVICES = "route-services";
 export const ROUTE_SERVICE = "route-service";
 /** One project's services, every kind, read while a screen draws them. */
 export const PROJECT_SERVICES = "project-services";
+/**
+ * Several projects' services, every kind, read together while one surface draws them all: its
+ * owner is the projects' ids, sorted and joined with `,`.
+ */
+export const PROJECTS_SERVICES = "projects-services";
 
 /** One project's services as Zerops lists them under the project. */
 const projectListing: Pick<DetailListing["zerops"], "path" | "items"> = {
@@ -282,6 +287,19 @@ export const serviceFamily: FamilySpec<"service"> = {
         ],
       },
     },
+    {
+      // Several projects' services read together (the menu's applications): one list/update
+      // pair filtered by the set, never one per project. No GET reads a set: refused, its readers
+      // ask each project's own listing (`projectsServices`).
+      suffix: PROJECTS_SERVICES,
+      leaving: "absent-unverified",
+      zerops: {
+        subscription: ({ orgId, ownerId }) => [
+          ...organization(orgId),
+          { name: "projectId", operator: "in", value: (ownerId ?? "").split(",") },
+        ],
+      },
+    },
   ],
   zerops: {
     entity: "service-stack",
@@ -311,6 +329,14 @@ export const servicesScope = (orgId: string): ScopeKey => scopeOf(serviceFamily,
 /** The route's project's services, read ahead of the organization's listing. */
 export const routeServicesScope = (orgId: string, projectId: string): ScopeKey =>
   `zerops:${orgId}:${ROUTE_SERVICES}:${projectId}`;
+
+/** What every set of projects' services listing (`PROJECTS_SERVICES`) is keyed under. */
+export const projectsServicesPrefix = (orgId: string) =>
+  `zerops:${orgId}:${PROJECTS_SERVICES}` as const;
+
+/** Several projects' services read as one listing (`PROJECTS_SERVICES`), by their sorted ids. */
+export const projectsServicesScope = (orgId: string, projectIds: ReadonlyArray<string>): ScopeKey =>
+  `${projectsServicesPrefix(orgId)}:${projectIds.join(",")}`;
 
 /** One project's own services listing, every kind (`PROJECT_SERVICES`). */
 export const projectServicesScope = (orgId: string, projectId: string): ScopeKey =>
