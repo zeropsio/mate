@@ -300,6 +300,7 @@ function spendEvidence(costs: Readonly<Record<string, number>>) {
           outsideProjects: {},
           byService: {},
           outsideServices: 0,
+          names: {},
           complete: true,
           lastDay,
         },

@@ -45,6 +45,7 @@ const spend = (
           outsideProjects: {},
           byService: {},
           outsideServices: 0,
+          names: {},
           ...value,
         },
         revision: { kind: "zerops", version: null },
@@ -234,6 +235,7 @@ it("PJ291: A place's services as shown add up to its total as shown: the total i
         outsideProjects: {},
         byService: { "svc-apppool": 0.194, "svc-appstage": 0.194 },
         outsideServices: 0,
+        names: {},
         complete: true,
       }),
     ]),
@@ -324,6 +326,7 @@ const organizationReads = (
           outsideProjects: outsideDays,
           byService: {},
           outsideServices: 0,
+          names: {},
         },
         revision: { kind: "zerops", version: null },
       },
@@ -339,7 +342,13 @@ const organizationReads = (
       {
         family: "organizationMonthSpend",
         id: ORG,
-        value: { month, complete: true, byProject: months, outsideProjects: outsideMonths },
+        value: {
+          month,
+          complete: true,
+          byProject: months,
+          outsideProjects: outsideMonths,
+          names: {},
+        },
         revision: { kind: "zerops", version: null },
       },
     ],
@@ -433,4 +442,21 @@ it("PJ-SPENDCLOCKS: Days and months read on either side of a month's turn give n
     },
   );
   expect(spendingOf(split).kind).toBe("unknown");
+});
+
+// witness: packages/client-runtime/src/data/families/projectSpend.ts | names[item.projectId] = item.projectName; → names[item.projectId] = item.projectId;
+it('PJ-SPENDNAMES: Billing\'s spend answer names each project as Zerops wrote it, so a project the person no longer sees still has its name; breaks: This month by project says "A project no longer listed" for a project billing names', () => {
+  const read = projectSpendFamily.sampled!.decode(
+    recordedValue(SEARCH, "zerops/place-spend.by-service"),
+  );
+  expect(read?.names).toEqual({ "place-dev": "place - Dev" });
+});
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | tokensRead: tokens !== null, → tokensRead: true,
+it('PJ-SPENDTOKENS: A spend joined without its model tokens says they were not read, and one with them says they were, at $0.00 too; breaks: the Billing page\'s bars say "Model tokens $0.00" on days nobody read tokens for', () => {
+  const compute = { days: ["2026-12-07"], usd: [1] };
+  expect([
+    joinSpend(compute, null, "2026-12-07").tokensRead,
+    joinSpend(compute, new Map(), "2026-12-07").tokensRead,
+  ]).toEqual([false, true]);
 });

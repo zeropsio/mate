@@ -31,6 +31,8 @@ export interface OrganizationMonthSpendValue {
   readonly byProject: Readonly<Record<string, Readonly<Record<SpendDay, number>>>>;
   /** What cost something outside any project, by month. */
   readonly outsideProjects: Readonly<Record<SpendDay, number>>;
+  /** Each project's name as billing wrote it, by its id. */
+  readonly names: Readonly<Record<string, string>>;
   /** Whether the answer held every row it counted: a partial answer is unknown, never free. */
   readonly complete: boolean;
 }
@@ -63,6 +65,7 @@ function decodeMonths(answer: unknown): OrganizationMonthSpendValue | null {
         month: spendMonthStart(spend.lastDay),
         byProject: spend.byProject,
         outsideProjects: spend.outsideProjects,
+        names: spend.names,
         complete: spend.complete,
       };
 }

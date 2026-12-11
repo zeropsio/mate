@@ -43,6 +43,11 @@ export interface ProjectSpendValue {
   /** A project's own read: what it cost outside any service (a row with no service), in dollars. */
   readonly outsideServices: number;
   /**
+   * Each project's name as billing wrote it, by its id: what names a project the person no longer
+   * sees, or one deleted since, which still cost what it cost.
+   */
+  readonly names: Readonly<Record<string, string>>;
+  /**
    * Whether the answer held every row it counted (`totalHits`): a project missing from a partial
    * answer is unknown, never free.
    */
@@ -128,6 +133,7 @@ const lastDayOf = (till: string): SpendDay =>
 
 const Item = Schema.Struct({
   projectId: Schema.NullOr(Schema.String),
+  projectName: Schema.optionalKey(Schema.NullOr(Schema.String)),
   stackId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   from: Schema.String.check(Schema.isPattern(DAY)),
   sumTotalPrice: Schema.Finite,
@@ -153,6 +159,7 @@ export function decodeProjectSpend(answer: unknown): ProjectSpendValue | null {
       const byProject: Record<string, Record<SpendDay, number>> = {};
       const outsideProjects: Record<SpendDay, number> = {};
       const byService: Record<string, number> = {};
+      const names: Record<string, string> = {};
       let outsideServices = 0;
       const byStack = listing.groupBy === "stackId";
       let read = 0;
@@ -166,6 +173,8 @@ export function decodeProjectSpend(answer: unknown): ProjectSpendValue | null {
             ? outsideProjects
             : (byProject[item.projectId] ??= {});
         days[day] = (days[day] ?? 0) + item.sumTotalPrice;
+        if (item.projectId !== null && item.projectId !== "" && item.projectName)
+          names[item.projectId] = item.projectName;
         if (!byStack) continue;
         if (item.stackId == null || item.stackId === "") outsideServices += item.sumTotalPrice;
         else byService[item.stackId] = (byService[item.stackId] ?? 0) + item.sumTotalPrice;
@@ -176,6 +185,7 @@ export function decodeProjectSpend(answer: unknown): ProjectSpendValue | null {
         outsideProjects,
         byService,
         outsideServices,
+        names,
         complete:
           read === listing.items.length &&
           (listing.totalHits == null || listing.totalHits <= listing.items.length),

@@ -49,7 +49,9 @@ const spending: OrganizationBilling["spending"] = {
     "weather-production": thisMonth * 0.56,
     "weather-stage": thisMonth * 0.21,
     "weather-mate": thisMonth * 0.23,
+    "weather-old": thisMonth * 0.04,
   },
+  names: { "weather-old": "weather - Old stage" },
 };
 
 const balance = {

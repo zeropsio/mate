@@ -234,11 +234,13 @@ export function SpendBars({
                   label="Compute"
                   value={formatUsd(row.computeUsd)}
                 />
-                <ChartReadoutRow
-                  color="var(--color-spend-tokens)"
-                  label="Model tokens"
-                  value={formatUsd(row.tokensUsd)}
-                />
+                {series.tokensRead ? (
+                  <ChartReadoutRow
+                    color="var(--color-spend-tokens)"
+                    label="Model tokens"
+                    value={formatUsd(row.tokensUsd)}
+                  />
+                ) : null}
               </ChartReadout>
             </TooltipPopup>
           );
@@ -246,7 +248,7 @@ export function SpendBars({
       </Tooltip>
       <div
         role="img"
-        aria-label={`Daily spend, last ${String(series.days.length)} days: compute ${formatUsd(series.computeUsd)}, model tokens ${formatUsd(series.tokensUsd)}`}
+        aria-label={`Daily spend, last ${String(series.days.length)} days: compute ${formatUsd(series.computeUsd)}${series.tokensRead ? `, model tokens ${formatUsd(series.tokensUsd)}` : ""}`}
         className={cn(
           "relative flex items-end",
           geometry.slot === null ? "w-full" : "shrink-0",

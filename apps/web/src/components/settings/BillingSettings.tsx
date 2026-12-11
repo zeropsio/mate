@@ -422,8 +422,7 @@ function periodWords(period: Period, spending: SpendingRead): string {
 function SpendingSection({ spending }: { readonly spending: Spending }): JSX.Element {
   const [period, setPeriod] = useState<Period>("last30Days");
   const series = useMemo(
-    () =>
-      spending.kind === "read" ? joinSpend(spending, new Map(), spending.days.at(-1) ?? "") : null,
+    () => (spending.kind === "read" ? joinSpend(spending, null, spending.days.at(-1) ?? "") : null),
     [spending],
   );
   return (
@@ -550,7 +549,14 @@ function ProjectsSection({ spending }: { readonly spending: Spending }): JSX.Ele
       ) : (
         <List className="flex flex-col" render={<ol />}>
           {shown.map(([projectId, usd]) => (
-            <ProjectRow key={projectId} month={month} projectId={projectId} top={top} usd={usd} />
+            <ProjectRow
+              billedAs={spending.names[projectId]}
+              key={projectId}
+              month={month}
+              projectId={projectId}
+              top={top}
+              usd={usd}
+            />
           ))}
         </List>
       )}
@@ -567,11 +573,14 @@ function ProjectsSection({ spending }: { readonly spending: Spending }): JSX.Ele
 
 function ProjectRow({
   projectId,
+  billedAs,
   usd,
   top,
   month,
 }: {
   readonly projectId: string;
+  /** Its name as billing wrote it: what names a project no longer listed. */
+  readonly billedAs: string | undefined;
   readonly usd: number;
   /** The costliest project's amount: what each bar is measured against. */
   readonly top: number;
@@ -589,7 +598,7 @@ function ProjectRow({
           project === null ? "text-muted-foreground" : "text-foreground",
         )}
       >
-        {project?.name ?? "A project no longer listed"}
+        {project?.name ?? billedAs ?? "A project no longer listed"}
       </span>
       <Meter
         className="hidden w-32 shrink-0 sm:block"

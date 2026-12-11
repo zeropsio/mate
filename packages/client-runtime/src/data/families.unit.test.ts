@@ -449,6 +449,7 @@ it("ST-MONTHSPEND: The organization's months are asked by calendar month in the 
     month: "2026-12-01",
     byProject: { p1: { "2026-11-01": 347.2361, "2026-12-01": 89.24 } },
     outsideProjects: { "2026-12-01": 0.7 },
+    names: {},
     complete: true,
   });
 });

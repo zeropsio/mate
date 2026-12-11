@@ -145,6 +145,8 @@ export type OrganizationSpending =
       readonly lastMonth: number;
       /** What each project the month read names cost this month, by its id. */
       readonly projects: Readonly<Record<string, number>>;
+      /** Each of those projects' names as billing wrote them: what names one no longer listed. */
+      readonly names: Readonly<Record<string, string>>;
     };
 
 /** The organization's spending as its Billing page says it (`OrganizationBilling`'s `spending`). */
@@ -204,6 +206,7 @@ export function organizationSpendingOf(read: ProjectionReads, orgId: string): Or
     projects: Object.fromEntries(
       Object.entries(months.value.byProject).map(([id, byMonth]) => [id, byMonth[month] ?? 0]),
     ),
+    names: months.value.names,
   };
 }
 
@@ -219,6 +222,8 @@ export interface SpendSeries {
   readonly days: ReadonlyArray<SpendDayRow>;
   readonly computeUsd: number;
   readonly tokensUsd: number;
+  /** Whether model tokens were read: where they were not, no figure names them, not even $0.00. */
+  readonly tokensRead: boolean;
   readonly totalUsd: number;
   /** The total in money words, as every surface says a spend: "$64.30", "<$0.01". */
   readonly total: string;
@@ -323,15 +328,15 @@ export function automatedSpendByMate(
   );
 }
 
-/** The two halves joined on the compute read's days. */
+/** The two halves joined on the compute read's days; `null` tokens are compute alone, tokens unread. */
 export function joinSpend(
   compute: { readonly days: ReadonlyArray<SpendDay>; readonly usd: ReadonlyArray<number> },
-  tokens: ReadonlyMap<SpendDay, number>,
+  tokens: ReadonlyMap<SpendDay, number> | null,
   today: SpendDay,
 ): SpendSeries {
   const days = compute.days.map((day, at) => {
     const computeUsd = compute.usd[at] ?? 0;
-    const tokensUsd = tokens.get(day) ?? 0;
+    const tokensUsd = tokens?.get(day) ?? 0;
     return { day, computeUsd, tokensUsd, totalUsd: computeUsd + tokensUsd };
   });
   const sum = (pick: (row: SpendDayRow) => number) =>
@@ -341,6 +346,7 @@ export function joinSpend(
     days,
     computeUsd: sum((row) => row.computeUsd),
     tokensUsd: sum((row) => row.tokensUsd),
+    tokensRead: tokens !== null,
     totalUsd,
     total: formatUsd(totalUsd),
     averageUsd: days.length === 0 ? 0 : totalUsd / days.length,
