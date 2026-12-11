@@ -49,6 +49,11 @@ export interface AppAddress {
    * and opening it wakes it. Absent on every other address.
    */
   readonly sleep?: PreviewSleep;
+  /**
+   * Whether a surface lists it: open, or a preview or Draft its Mate wakes when opened. The
+   * Browser's versions and a review's addresses list by it.
+   */
+  readonly listed: boolean;
   readonly tab: string;
   readonly line: ReadonlyArray<string>;
   readonly versionKey: string | undefined;

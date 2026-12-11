@@ -4,7 +4,7 @@ import type {
   PreviewSleep,
   VersionsFrom,
 } from "@t3tools/client-runtime/data/projections/place";
-import { addressAt, firstAddress, isListed } from "@t3tools/client-runtime/zerops";
+import { addressAt, firstAddress } from "@t3tools/client-runtime/zerops";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 
 /**
@@ -34,7 +34,7 @@ const versionLabel = ({ tab, host }: AppAddress) => {
 };
 
 /**
- * The listed addresses as versions (open, or a preview or Draft its Mate wakes, `isListed`), in the
+ * The listed addresses as versions (open, or a preview or Draft its Mate wakes, `listed`), in the
  * addresses' own order (the ladder's, the reader's Mates first).
  */
 export function browserVersions(
@@ -42,7 +42,7 @@ export function browserVersions(
 ): ReadonlyArray<BrowserVersion> {
   const versions = new Map<string, { -readonly [K in keyof BrowserVersion]: BrowserVersion[K] }>();
   for (const address of addresses) {
-    if (!isListed(address)) continue;
+    if (!address.listed) continue;
     const key = versionKey(address);
     const version = versions.get(key);
     if (version === undefined)

@@ -30,6 +30,7 @@ const address: AppAddress = {
   state: "live",
   answers: "serves",
   open: true,
+  listed: true,
   tab: "Draft #8",
   line: ["Draft", "A contact page", "#8", "temporary"],
   versionKey: undefined,
@@ -114,7 +115,7 @@ it("ZV444: An unknown host gets no Draft destination even when it resembles a re
 // witness: packages/client-runtime/src/zerops/draftAddress.ts | return address.open → return address.open || address.answers === "empty"
 it("ZV445: An exact address with no running version has no Open action.", () => {
   // A Draft whose copy holds nothing is not open (`isOpen`).
-  const empty = { ...address, answers: "empty" as const, open: false };
+  const empty = { ...address, answers: "empty" as const, open: false, listed: false };
   expect(draftAddress({ ...input, addresses: [empty] })).toEqual({
     kind: "unavailable",
     address: empty,

@@ -215,6 +215,7 @@ export const contactDraftAddress: AppAddress = {
   state: "live",
   answers: "unknown",
   open: false,
+  listed: false,
   tab: "Draft #5",
   line: ["Draft", "Add a contact page", "#5", "temporary"],
   versionKey: undefined,

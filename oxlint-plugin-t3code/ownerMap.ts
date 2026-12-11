@@ -205,6 +205,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`placeLineAtom` or `shownPlaceLinesAtom` from `zerops/applicationFlow.ts`",
   },
   {
+    // One project's addresses as the place door answers them, with the project's own routings
+    // listing held while drawn where the organization's are refused to the viewer.
+    concept: "place addresses",
+    owner: [`${PROJECTIONS}/place/applicationPlaces.ts`, `${WEB}/zerops/usePlaceAddresses.ts`],
+    answer: ["usePlacePage", "usePlaceAddresses", "PlaceAddressesView"],
+    derive: [],
+    read: "`usePlacePage` for a project's addresses by key, `usePlaceAddresses` for the account's project, from `zerops/usePlaceAddresses.ts`",
+  },
+  {
     concept: "place rows",
     owner: [`${PROJECTIONS}/place/placeRows.ts`, `${WEB}/zerops/applicationFlow.ts`],
     answer: [

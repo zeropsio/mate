@@ -24,6 +24,7 @@ export const ASLEEP_DRAFT = {
   answers: "stopped",
   open: false,
   sleep: "asleep",
+  listed: true,
   mate: { projectId: "wren", name: "Wren" },
   part: "webpool-7",
   change: { number: 7 },

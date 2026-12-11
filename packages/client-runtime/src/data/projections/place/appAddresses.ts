@@ -427,7 +427,7 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
     },
     address: Omit<
       AppAddress,
-      "key" | "host" | "url" | "answers" | "open" | "sleep" | "line" | "serviceType"
+      "key" | "host" | "url" | "answers" | "open" | "sleep" | "listed" | "line" | "serviceType"
     >,
     version: AddressVersion,
   ) => {
@@ -441,7 +441,16 @@ export function appAddresses(input: AppAddressesInput): ReadonlyArray<AppAddress
       projectId === undefined
         ? undefined
         : input.services[projectId]?.find(({ name }) => name === service)?.base;
-    byHost.set(host, { ...address, key: host, host, url, ...stands, line, serviceType });
+    byHost.set(host, {
+      ...address,
+      key: host,
+      host,
+      url,
+      ...stands,
+      listed: isListed(stands),
+      line,
+      serviceType,
+    });
   };
   for (const kind of ["production", "stage"] as const) {
     for (const place of input.places.filter((place) => place.role === kind)) {

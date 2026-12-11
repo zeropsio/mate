@@ -394,7 +394,6 @@ export {
 } from "./releaseFacts.ts";
 export { addressAt, addressAtUrl, firstAddress } from "./addressFirst.ts";
 export { reviewAddresses } from "./draftAddress.ts";
-export { isListed } from "./placeAddresses.ts";
 export { crewCopyAddress, crewCopyAddresses } from "./addressCopies.ts";
 export { addressOpenTarget } from "./addressOpen.ts";
 export { releaseCreationsFailed, releaseEndedEvents } from "./releaseEnded.ts";

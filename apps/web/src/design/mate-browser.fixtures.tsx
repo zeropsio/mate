@@ -18,7 +18,7 @@ function frameAt(place: AddressPlace, host: string): string {
 }
 
 function address(
-  tab: Omit<AppAddress, "state" | "answers" | "open" | "key" | "kind" | "url"> & {
+  tab: Omit<AppAddress, "state" | "answers" | "open" | "listed" | "key" | "kind" | "url"> & {
     readonly state?: AppAddress["state"];
     readonly answers?: AppAddress["answers"];
   },
@@ -27,7 +27,17 @@ function address(
   const host = new URL(url).hostname;
   // Routed live and serving unless a fixture says otherwise: only then is it open.
   const open = (tab.state ?? "live") === "live" && (tab.answers ?? "serves") === "serves";
-  return { state: "live", answers: "serves", open, ...tab, host, key: host, kind: tab.place, url };
+  return {
+    state: "live",
+    answers: "serves",
+    open,
+    listed: open || tab.sleep !== undefined,
+    ...tab,
+    host,
+    key: host,
+    kind: tab.place,
+    url,
+  };
 }
 
 const wren = { projectId: "nextstore-wren", name: "Wren" };

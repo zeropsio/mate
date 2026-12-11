@@ -44,6 +44,7 @@ const draft: AppAddress = {
   state: "live",
   answers: "serves",
   open: true,
+  listed: true,
   tab: "Draft · Mika",
   line: ["Draft", "Add a guestbook"],
   versionKey: undefined,

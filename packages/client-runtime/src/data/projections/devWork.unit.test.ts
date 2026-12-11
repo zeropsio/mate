@@ -20,6 +20,7 @@ const address = (
   state: "live",
   answers: "serves",
   open: true,
+  listed: true,
   tab: host,
   versionKey: undefined,
   ...facts,

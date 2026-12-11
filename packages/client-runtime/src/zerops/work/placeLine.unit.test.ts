@@ -370,6 +370,7 @@ it("WSA152: A place's line stands at its first serving address in the projection
     state: "live",
     answers: open ? "serves" : "stopped",
     open,
+    listed: open,
     tab: url,
     line: [],
     versionKey: undefined,

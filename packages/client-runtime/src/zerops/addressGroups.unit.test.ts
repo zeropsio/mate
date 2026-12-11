@@ -20,6 +20,7 @@ function address(
     state: "live",
     answers,
     open: isOpen({ place, state: "live", answers }),
+    listed: isOpen({ place, state: "live", answers }),
     tab: name,
     line: [],
     versionKey: undefined,

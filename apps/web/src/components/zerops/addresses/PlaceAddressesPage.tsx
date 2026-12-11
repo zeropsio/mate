@@ -10,12 +10,7 @@
  * opened again still shows them, and drawn on the place at once
  * (`withOwnWrites`): the organization's search finds a write seconds after Zerops took it.
  */
-import {
-  NOT_READ_ADDRESSES,
-  PROJECT_ROUTINGS_LISTING,
-  type Projection,
-} from "@t3tools/client-runtime/data";
-import { placePage, type PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
+import type { Projection } from "@t3tools/client-runtime/data";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -23,6 +18,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useAccountOperations } from "~/zerops/accountOperations";
+import { usePlacePage } from "~/zerops/usePlaceAddresses";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useAccountDataOptional, useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 
@@ -75,7 +71,6 @@ const placeFacts: Projection<PlaceKey, PlaceFacts> = {
   equals: sameValue,
 };
 
-const NOT_READ = Atom.make<PlaceAddresses>(NOT_READ_ADDRESSES);
 const NO_FACTS = Atom.make<PlaceFacts>({ ipv4: { state: "reading" } });
 
 /** One place's writes, as the page shows them and asks for them. */
@@ -155,8 +150,7 @@ export function PlaceAddressesPage({
   const shownKey = `${orgId}/${projectId}/${intent ?? ""}/${domain ?? ""}`;
   const { operate, administer } = useProjectCapabilities(projectId);
   const again = useAccountDataOptional()?.retry;
-  const read = useProjection(placePage, key, NOT_READ);
-  useDetailDemand("publicRouting", PROJECT_ROUTINGS_LISTING, read.readsProject ? projectId : null);
+  const read = usePlacePage(key);
   useDetailDemand("projectAddons", undefined, administer ? orgId : null);
   const facts = useProjection(placeFacts, key, NO_FACTS);
   const nowMs = useMinuteClock(shownKey);

@@ -1,7 +1,7 @@
 import { changeOfZcpAnswer, type ChangeLink, type HqChange } from "@t3tools/shared/hqChanges";
 
 import { addressAt } from "./addressFirst.ts";
-import { isListed, type AppAddress } from "./placeAddresses.ts";
+import type { AppAddress } from "./placeAddresses.ts";
 import { readRecord, readStringArray, readZeropsCardSource } from "./cards/decode.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
@@ -147,7 +147,7 @@ export function reviewAddresses(
 ) {
   const matching = addresses.filter(
     (address) =>
-      isListed(address) &&
+      address.listed &&
       address.mate?.projectId === change.mateProjectId &&
       address.change?.number === change.number,
   );

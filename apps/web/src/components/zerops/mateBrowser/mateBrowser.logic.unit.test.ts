@@ -35,6 +35,7 @@ const production: AppAddress = {
   state: "live",
   answers: "unknown",
   open: true,
+  listed: true,
   tab: "Live v1.8.0",
   line: ["Live", "v1.8.0"],
   versionKey: "v1.8.0",
@@ -49,6 +50,7 @@ const stage: AppAddress = {
   state: "live",
   answers: "unknown",
   open: true,
+  listed: true,
   tab: "Merged · stage.sprig.example",
   line: ["Merged", "Add a guestbook"],
   versionKey: "0ca11ab",
@@ -86,6 +88,7 @@ it("MB2: An explicit address of a known empty Preview shows why nothing runs the
     state: "live",
     answers: "empty",
     open: false,
+    listed: false,
     tab: "In review · Mika",
     line: ["In review", "nothing accepted yet"],
     versionKey: undefined,
@@ -98,7 +101,7 @@ it("MB2: An explicit address of a known empty Preview shows why nothing runs the
   }
 });
 
-// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (!isListed(address)) continue; → if (!address.open) continue;
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (!address.listed) continue; → if (!address.open) continue;
 it("MB8: An asleep Preview its Mate wakes stays among the Mate bar's versions, and opened it shows asleep where its page would load, never a frame or why nothing runs; breaks: a person cannot reach an asleep preview to wake it", () => {
   const asleep: AppAddress = {
     key: "mika-12.sprig.example",
@@ -112,6 +115,7 @@ it("MB8: An asleep Preview its Mate wakes stays among the Mate bar's versions, a
     answers: "stopped",
     open: false,
     sleep: "asleep",
+    listed: true,
     tab: "In review #12",
     line: ["In review", "asleep"],
     versionKey: undefined,

@@ -505,23 +505,25 @@ Steps, each shipped whole with the product working:
 
 1. Address types. Surfaces name address types through the place door. Deletes
    `./zerops/placeAddresses` from exports and the address type lines of both barrels.
-2. Address formulas. `isListed`, `dnsAdvice` and `NOT_READ_ADDRESSES` become place door answers (the listed
-   addresses as versions, a domain's records, the unread addresses behind one web read). Deletes their barrel lines.
-3. Ladder. `ApplicationLadder` and `changePressWords` come through the place door's answer for a Draft's path to
+2. Address formulas. Each address says `listed` in the door's answer (`isListed` leaves the barrels);
+   `usePlacePage` is the one web read of `placePage`. Deletes `isListed` and `NOT_READ_ADDRESSES` from the barrels.
+3. DNS records. Address writes in flight are held in the store, so the door answers each domain's records, those
+   added this minute too. Deletes `dnsAdvice` from the `data` barrel and `recordsOf` from the web.
+4. Ladder. `ApplicationLadder` and `changePressWords` come through the place door's answer for a Draft's path to
    Production. Deletes `applicationLadder` from the `zerops` barrel.
-4. Production's history. Release rows (`FlowReleaseRow`, carried and moved commits, rollback target, live versions)
+5. Production's history. Release rows (`FlowReleaseRow`, carried and moved commits, rollback target, live versions)
    are one door projection keyed by application; the project card, history, Places and the Board read it. Deletes the
    barrel lines of `release.ts`, `releaseCarried`, `releaseCompare` that surfaces used.
-5. The release sheet. `useReleaseSheet` keeps the verbs and layout; facts, steps, follows, version suggestions and
+6. The release sheet. `useReleaseSheet` keeps the verbs and layout; facts, steps, follows, version suggestions and
    rollback reads are one door projection keyed by application and tag. Deletes `./zerops/work/releaseSteps`,
    `./zerops/releaseFacts` from exports and the barrel lines of `releaseFacts`, `releaseRecorded`,
    `releaseVersion`.
-6. Words of a place. `environmentTitle`, `runsWords`, `PRODUCTION_RELEASING`, `PRODUCTION_FAILED`,
+7. Words of a place. `environmentTitle`, `runsWords`, `PRODUCTION_RELEASING`, `PRODUCTION_FAILED`,
    `placeStandingLine` come in `placeLine`'s answer. `./zerops/work/stageLine` loses its export.
-7. Row 17, mate-hq half (its own bench): `ReleaseRollout` (`internal/releases/admission/standing.go` `Rollout`)
+8. Row 17, mate-hq half (its own bench): `ReleaseRollout` (`internal/releases/admission/standing.go` `Rollout`)
    carries one closed `state` HQ decides (planned, rolling, live, failed, refused), including a failed release
    followed by a refused attempt; `planned`, `ended`, `landed` leave the wire once z3 reads `state`.
-8. Row 17, z3 half (after 7): Production's standing is one door projection keyed by application, read from `state`;
+9. Row 17, z3 half (after 8): Production's standing is one door projection keyed by application, read from `state`;
    `lastReleaseFailed` (`boardWaits.ts`) and `releaseStalled`/`releaseDeploy` (`release.ts`) are deleted;
    `productionStanding` and `./zerops/work/placeLine` lose their export. A failed-then-refused fixture shows one
    state on the Board wait, menu chip, project card and release review. Row 19 ends here.

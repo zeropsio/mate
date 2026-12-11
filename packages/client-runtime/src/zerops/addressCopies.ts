@@ -71,6 +71,7 @@ export function crewCopyAddress(
     answers,
     // A copy on the Mate's live routes is open while its crewmate's app serves there.
     open: answers === "serves",
+    listed: answers === "serves",
     tab: `${PHASE_WORDS.draft} · ${crewmate.displayName}`,
     line: [
       PHASE_WORDS.draft,

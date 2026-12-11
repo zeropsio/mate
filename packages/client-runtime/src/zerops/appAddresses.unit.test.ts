@@ -339,7 +339,7 @@ it("ZV433: An accepted version's change card opens only the Preview serving that
   expect(review.draft).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/draftAddress.ts | isListed(address) && → !isListed(address) &&
+// witness: packages/client-runtime/src/zerops/draftAddress.ts | address.listed && → !address.listed &&
 it("ZV434: A first version offers its Draft site only while it is offered.", () => {
   const change = { mateProjectId: wren.projectId, number: 8 };
   const addresses = appAddresses({ places: [], mates: [wren], ...unreadServices });
@@ -353,6 +353,7 @@ it("ZV434: A first version offers its Draft site only while it is offered.", () 
     ...address,
     answers: address.kind === "draft" ? ("stopped" as const) : ("empty" as const),
     open: false,
+    listed: false,
   }));
   expect(reviewAddresses(refused, change, { draft: true })).toEqual({
     draft: undefined,

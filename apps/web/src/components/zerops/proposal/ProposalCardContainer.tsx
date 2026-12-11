@@ -14,8 +14,6 @@ import { useTimelineRowReading, useTimelineRowSettling } from "~/components/chat
 import {
   NOT_READ_PROJECTS,
   NOT_READ_VAULT,
-  PROJECT_ROUTINGS_LISTING,
-  NOT_READ_ADDRESSES,
   vaultAtom,
   vaultRestarts,
   type VaultChange,
@@ -39,7 +37,6 @@ import {
   type MembersRead,
   type ProjectGrantsRead,
 } from "@t3tools/client-runtime/data";
-import { placePage, type PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { placeKind, type PlaceKind } from "@t3tools/client-runtime/data/projections/place";
 import type { HqOperation, HqProposalEffect } from "@t3tools/client-runtime/zerops/hq";
@@ -52,6 +49,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useState } from "r
 import { randomUUID } from "~/lib/utils";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { useOpenMate } from "~/zerops/useOpenMate";
+import { usePlacePage } from "~/zerops/usePlaceAddresses";
 import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 import { useKnownMate, useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
@@ -135,8 +133,6 @@ const UNREAD_PLACEMENTS = Atom.make<PlacementsRead>({
 /** A scope's read can still answer: neither lost nor refused. */
 const scopeAnswers = (scope: Pick<PlacementsRead, "downSince" | "unavailableReason">) =>
   scope.downSince === undefined && scope.unavailableReason === undefined;
-
-const UNREAD_ADDRESSES = Atom.make<PlaceAddresses>(NOT_READ_ADDRESSES);
 
 /**
  * The newest release ask of the conversation the cards stand in, by its proposal id: an earlier
@@ -317,14 +313,9 @@ function Proposal({
         : { orgId: home.orgId, projectId: proposal.projectId },
     [home, proposal, stage],
   );
-  const place = useProjection(placePage, domainPlace, UNREAD_ADDRESSES);
+  const place = usePlacePage(domainPlace);
   // Its records and their state come with the addresses: a conversation opening waits for them.
   useTimelineRowReading(domainPlace !== null && place.state === "reading");
-  useDetailDemand(
-    "publicRouting",
-    PROJECT_ROUTINGS_LISTING,
-    domainPlace !== null && place.readsProject ? domainPlace.projectId : null,
-  );
   // An access change's people are found among the organization's members while its card offers it.
   const accessOrg =
     home === undefined || proposal.kind !== "access.set" || stage !== "open"

@@ -195,7 +195,7 @@ export {
   type MateAddressFacts,
   type MateAddressSite,
 } from "./projections/place/appAddresses.ts";
-export { dnsAdvice, NOT_READ_ADDRESSES } from "../zerops/placeAddresses.ts";
+export { dnsAdvice } from "../zerops/placeAddresses.ts";
 export { type BillingTone, type OrganizationBilling } from "./projections/billing.ts";
 export { type PipelineValue } from "./families/pipeline.ts";
 export { type PipelineRead } from "./projections/pipeline.ts";

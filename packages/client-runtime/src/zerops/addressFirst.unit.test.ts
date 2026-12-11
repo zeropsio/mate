@@ -14,6 +14,7 @@ function address(host: string, place: AddressPlace, answers: Answers = "serves")
     state: "live",
     answers,
     open: isOpen({ place, state: "live", answers }),
+    listed: isOpen({ place, state: "live", answers }),
     tab: host,
     line: [host],
     versionKey: undefined,
