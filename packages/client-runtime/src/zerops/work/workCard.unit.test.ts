@@ -533,7 +533,7 @@ it("WSA196: A running check's bar is paced by its application's usual check time
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | ({ name: partName(hostname), state }) → ({ name: hostname, state })
-it("WSA177: A running Preview check names each part as people read it, its stage hostname without the trailing stage, counting them only where the build has several, and one part's check is the Preview's own; breaks: the card reads Building appstage · 1 of 1 while the change's own preview service builds", () => {
+it("WSA177: A running Preview check names each part as people read it, its stage hostname without the trailing stage, counting them only where the build has several, one part by its name too, and the Preview only before its build names a part; breaks: the card reads Building appstage · 1 of 1, or a one-repository change's check names no part while a two-repository one names each", () => {
   const runOf = (
     steps: ReadonlyArray<{
       readonly part: string;
@@ -573,7 +573,7 @@ it("WSA177: A running Preview check names each part as people read it, its stage
       { part: "apistage", phase: "deploy", state: "passed" },
       { part: "webstage", phase: "build", state: "started" },
     ]),
-  ]).toEqual([["Building the Preview"], ["Building api · 1 of 2", "Building web · 2 of 2"]]);
+  ]).toEqual([["Building app"], ["Building api · 1 of 2", "Building web · 2 of 2"]]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     : { number: pullRequest.number }; →     : undefined;

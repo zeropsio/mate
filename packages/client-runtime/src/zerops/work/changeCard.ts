@@ -176,13 +176,16 @@ export const CHANGE_CARD_WORDS = {
   leaveRuns: "It goes on if you leave.",
   checkingLabel: CHECKING_WORD,
   /**
-   * One part's check is the Preview's; several are counted, each by its part's name. A recheck HQ
-   * started because a repository's main moved says so in its place.
+   * Each part's check by its part's name, counted where there are several; before its build names
+   * a part, the Preview's. A recheck HQ started because a repository's main moved says so in its
+   * place.
    */
   checkStep: (part: string, index: number, total: number, mainMoved?: string) =>
     total === 1
       ? mainMoved === undefined
-        ? `Building the ${PLACE_WORDS.preview}`
+        ? part === PLACE_WORDS.preview
+          ? `Building the ${PLACE_WORDS.preview}`
+          : `Building ${part}`
         : `Checking again: ${mainMoved}’s main moved`
       : `${mainMoved === undefined ? "Building" : "Checking again ·"} ${part} · ${String(index + 1)} of ${String(total)}`,
   changing: (mate: string) => ({ line: `${mate} is changing it.`, word: `${mate} is changing it` }),
