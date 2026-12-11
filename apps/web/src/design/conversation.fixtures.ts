@@ -10,6 +10,8 @@ import {
   type OrchestrationThread,
   type OrchestrationThreadActivity,
 } from "@t3tools/contracts";
+import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ComponentProps } from "react";
 import type { ConversationTranscript } from "~/components/chat/ConversationTranscript";
@@ -592,3 +594,130 @@ function askedConversation(
 export const settledAsksConversation = askedConversation("connected", false);
 export const openAskConversation = askedConversation("open", false);
 export const watchedAsksConversation = askedConversation("connected", true);
+
+// ── A task put from the conversation stands after the item it was put at ─────────────────────
+
+const putTurn = TurnId.make("shop-photos");
+const laterTurn = TurnId.make("shop-banner");
+const putThread = { environmentId, threadId: ThreadId.make("shop-photos") };
+const said = (
+  id: string,
+  role: ChatMessage["role"],
+  turnId: TurnId,
+  at: string,
+  text: string,
+): ChatMessage => ({
+  id: MessageId.make(id),
+  role,
+  text,
+  turnId,
+  createdAt: at,
+  updatedAt: at,
+  streaming: false,
+});
+const putMessages = [
+  said(
+    "photos-ask",
+    "user",
+    putTurn,
+    "2026-11-20T09:30:00.000Z",
+    "Product photos load slowly on phones. What would help?",
+  ),
+  said(
+    "photos-answer",
+    "assistant",
+    putTurn,
+    "2026-11-20T09:33:00.000Z",
+    "Serving smaller pictures to phones would help most. That is a change of its own, so it can wait for the Board.",
+  ),
+  said(
+    "banner-ask",
+    "user",
+    laterTurn,
+    "2026-11-20T09:40:00.000Z",
+    "Meanwhile, change the sale banner to say 20 % off.",
+  ),
+  said(
+    "banner-answer",
+    "assistant",
+    laterTurn,
+    "2026-11-20T09:41:00.000Z",
+    "The banner says 20 % off now, on the dev copy.",
+  ),
+];
+// Put from the photos answer while the banner was being asked about: its put time falls after the
+// banner ask, so a clock would stand it there; the item it was put at stands it under the answer.
+const putTask: HqAppTask = {
+  id: "61",
+  title: "Serve smaller product photos to phones",
+  label: "a conversation",
+  url: null,
+  state: "queued",
+  mate: null,
+  position: 1,
+  requestedBy: null,
+  createdAt: "2026-11-20T09:40:30.000Z",
+  startedAt: null,
+  endedAt: null,
+  spentUsd: null,
+  workedMs: null,
+  detail: null,
+  change: null,
+  pullRequest: null,
+  link: null,
+  brief: "Resize each product photo for phones and serve the small one there.",
+  taker: null,
+  source: {
+    kind: "conversation",
+    putBy: user.id,
+    mateProjectId: projectId,
+    conversationId: putThread.threadId,
+    itemId: "photos-answer",
+    title: "Serve smaller product photos to phones",
+  },
+  ...hqFiled("61", "Serve smaller product photos to phones", "queued", null),
+};
+
+function putConversation(): EvidenceFixture<ComponentProps<typeof ConversationTranscript>> {
+  const draft = draftConversation([], true);
+  const { threadKey, entries: putEntries } = fixtureTimeline(putThread, putMessages, []);
+  return {
+    ...draft,
+    props: {
+      timeline: {
+        ...draft.props.timeline,
+        open: threadKey,
+        timeline: {
+          ...draft.props.timeline.timeline,
+          routeThreadKey: threadKey,
+          timelineEntries: putEntries,
+          latestTurn: {
+            turnId: laterTurn,
+            state: "completed",
+            startedAt: putMessages[2]!.createdAt,
+            completedAt: putMessages[3]!.createdAt,
+          },
+        },
+      },
+    },
+    evidence: {
+      ...draft.evidence,
+      account: {
+        ...draft.evidence.account!,
+        commits: [
+          ...draft.evidence.account!.commits,
+          baseline(`hq:${orgId}:app-tasks:${JSON.stringify([orgId, appId])}`, [
+            {
+              family: "hqAppTasks",
+              id: JSON.stringify([orgId, appId]),
+              revision: hqRevision,
+              value: [putTask],
+            },
+          ]),
+        ],
+      },
+    },
+  };
+}
+
+export const putAtItemConversation = putConversation();

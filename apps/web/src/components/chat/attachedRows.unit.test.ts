@@ -176,3 +176,40 @@ it("CS-PIECE-BY-CARD: A builder's own piece stands under the first turn its crew
     "answer-2",
   ]);
 });
+
+/** A step the Mate ran in turn `turn`: the turn's card holds it, and any note before it. */
+const ran = (id: string, time: string, turn: string): TimelineEntry => ({
+  id,
+  kind: "work",
+  createdAt: at(time),
+  entry: {
+    id,
+    createdAt: at(time),
+    label: "Ran the build",
+    tone: "tool",
+    turnId: TurnId.make(turn),
+  },
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     row.kind === "record" && →     false &&
+it("CS-ITEM-IN-CARD: A crew run started while the conversation's last item was a note the Mate wrote mid-run stands after the card that holds that note, before what came after; breaks: the run, its item found in no row of its own, stands at the conversation's end under turns written after its start", () => {
+  // Lark wrote a note, then ran the build, then answered; the crew was started at the note.
+  const entries = [
+    said("ask-1", "10:00:00"),
+    said("note-1", "10:00:20", "turn-1"),
+    ran("build-1", "10:00:40", "turn-1"),
+    said("answer-1", "10:01:00", "turn-1"),
+    said("ask-2", "10:20:00"),
+    said("answer-2", "10:21:00", "turn-2"),
+  ];
+  const order = deriveMessagesTimelineRows({
+    runCards: turnRunCards(entries),
+    isWorking: false,
+    activeTurnStartedAt: null,
+    timelineEntries: entries,
+    crewRuns: crewRunsIn([{ crewId: "", snapshot: crew("10:00:30", "note-1") }], "main"),
+  }).flatMap((row) =>
+    row.kind === "crew-run" ? ["run"] : row.kind === "message" ? [row.message.id] : [],
+  );
+  expect(order).toEqual(["ask-1", "answer-1", "run", "ask-2", "answer-2"]);
+});

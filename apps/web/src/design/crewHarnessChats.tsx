@@ -10,9 +10,11 @@
  * ships.
  */
 import { RegistryContext } from "@effect/atom-react";
+import { deriveCrewView } from "@t3tools/client-runtime/zerops/projections/crew";
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
   type CrewCard,
+  type CrewSnapshot,
   type CrewTask,
   type EnvironmentId,
   MessageId,
@@ -28,13 +30,17 @@ import { useMemo, useRef } from "react";
 import { parseCrewAsk } from "~/components/ask/crewAsk.logic";
 import { AppBarView, type AppBarViewProps } from "~/components/chat/appBar/AppBar";
 import { deriveDock } from "~/components/chat/conversationDock.logic";
+import { harnessRunCards } from "~/components/chat/__fixtures__/runCards";
 import { KeptTimelines } from "~/components/chat/KeptTimelines";
+import { GivenRunCards } from "~/components/chat/useEngineCardPaging";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import type { CrewTimeline } from "~/components/zerops/crew/CrewTaskCard";
 import type { TimelineEntry } from "~/session-logic";
 import { zeropsFeeds } from "~/zerops/feeds";
 import { emptyInventoryRegistry } from "./harnessKit";
-import type { CrewRead } from "~/zerops/crew/useCrew";
+import { readCrewThread, type CrewRead } from "~/zerops/crew/useCrew";
+import { ZeropsSessionContext } from "~/zerops/sessionContext";
+import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import { harnessAppBar } from "./app-bar.fixtures";
 import { harnessAppearance } from "./harnessPage";
@@ -230,6 +236,7 @@ export function CrewChat({
   chat,
   fence,
   pill,
+  entries: given,
 }: {
   readonly environmentId: EnvironmentId;
   readonly mate: { readonly name: string; readonly tint: MateTintId };
@@ -240,6 +247,8 @@ export function CrewChat({
   readonly fence: string;
   /** What the pill says and its project, where the state has the Mate at work; at rest otherwise. */
   readonly pill?: Pick<AppBarViewProps, "bar" | "project"> | undefined;
+  /** The Mate's own chat as the state has it, in place of the crew's ask. */
+  readonly entries?: ReadonlyArray<TimelineEntry> | undefined;
 }) {
   // The crew card reads the crew feed and the Mate's directory: the flow answers both.
   const registry = useMemo(
@@ -284,8 +293,13 @@ export function CrewChat({
   const thread = seat === null ? null : (threads[seat.handle] ?? { ago: 60 });
   const tasks = crew.snapshot?.board.tasks ?? [];
   const entries = useMemo(
-    () => (seat === null || thread === null ? mateChat(fence) : crewmateChat(seat, thread, tasks)),
-    [fence, seat, tasks, thread],
+    () =>
+      seat === null || thread === null
+        ? given === undefined
+          ? mateChat(fence)
+          : [...given]
+        : crewmateChat(seat, thread, tasks),
+    [fence, given, seat, tasks, thread],
   );
   const working = thread?.step !== undefined;
   const threadId = ThreadId.make(seat === null ? "thread-fen" : `thread-crew-${seat.handle}`);
@@ -298,6 +312,17 @@ export function CrewChat({
       completedAt: working ? null : minutesAgo(thread?.ago ?? 60),
     }),
     [chat, thread, working],
+  );
+  // The engine's word on the chat's runs, as a Mate's conversation has it: each turn one run.
+  const runCards = useMemo(
+    () =>
+      harnessRunCards({
+        timelineEntries: entries,
+        isWorking: working,
+        runningTurnId: working ? latestTurn.turnId : null,
+        latestTurn,
+      }),
+    [entries, latestTurn, working],
   );
   const dock = useMemo(
     () =>
@@ -348,39 +373,41 @@ export function CrewChat({
         </WorkspacePageHeader>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="relative flex min-h-0 flex-1 flex-col">
-            <KeptTimelines
-              alive={keptForever}
-              crewTimeline={crewTimeline}
-              open={routeThreadKey}
-              Reader={readsNothing}
-              timeline={{
-                isWorking: working,
-                activeTurnStartedAt: working ? latestTurn.startedAt : null,
-                listRef,
-                timelineEntries: entries,
-                latestTurn,
-                runningTurnId: working ? latestTurn.turnId : null,
-                working: dock,
-                routeThreadKey,
-                onImageExpand: noop,
-                activeThreadEnvironmentId: environmentId,
-                markdownCwd: undefined,
-                resolvedTheme: harnessAppearance,
-                timestampFormat: "locale",
-                workspaceRoot: undefined,
-                anchorMessageId: null,
-                onAnchorReady: noop,
-                contentInsetEndAdjustment: COMPOSER_HEIGHT,
-                liveFollowEnabled: true,
-                onIsAtEndChange: noop,
-                onPersonInput: noop,
-                onManualNavigation: noop,
-                hideEmptyPlaceholder: false,
-                loading: false,
-                syncing: false,
-                topFadeEnabled: true,
-              }}
-            />
+            <GivenRunCards value={runCards}>
+              <KeptTimelines
+                alive={keptForever}
+                crewTimeline={crewTimeline}
+                open={routeThreadKey}
+                Reader={readsNothing}
+                timeline={{
+                  isWorking: working,
+                  activeTurnStartedAt: working ? latestTurn.startedAt : null,
+                  listRef,
+                  timelineEntries: entries,
+                  latestTurn,
+                  runningTurnId: working ? latestTurn.turnId : null,
+                  working: dock,
+                  routeThreadKey,
+                  onImageExpand: noop,
+                  activeThreadEnvironmentId: environmentId,
+                  markdownCwd: undefined,
+                  resolvedTheme: harnessAppearance,
+                  timestampFormat: "locale",
+                  workspaceRoot: undefined,
+                  anchorMessageId: null,
+                  onAnchorReady: noop,
+                  contentInsetEndAdjustment: COMPOSER_HEIGHT,
+                  liveFollowEnabled: true,
+                  onIsAtEndChange: noop,
+                  onPersonInput: noop,
+                  onManualNavigation: noop,
+                  hideEmptyPlaceholder: false,
+                  loading: false,
+                  syncing: false,
+                  topFadeEnabled: true,
+                }}
+              />
+            </GivenRunCards>
           </div>
           <div
             className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pt-2"
@@ -394,5 +421,38 @@ export function CrewChat({
         </div>
       </main>
     </RegistryContext>
+  );
+}
+
+// Dana is signed in, as in the crew harness: a card writes to its conversation as her.
+const SNAPSHOT_VIEWER = {
+  status: "signed-in",
+  user: { id: "dana", fullName: "Dana Novak" },
+  activeOrganization: null,
+} as unknown as ZeropsSessionValue;
+
+/**
+ * A Mate's chat on its page, signed in, whose crew is read from a snapshot as the app reads one:
+ * applied and current.
+ */
+export function SnapshotCrewChat({
+  snapshot,
+  ...props
+}: Omit<Parameters<typeof CrewChat>[0], "crew"> & { readonly snapshot: CrewSnapshot }) {
+  const crew = useMemo<CrewRead>(
+    () => ({
+      status: "applied",
+      snapshot,
+      view: deriveCrewView(snapshot, [], readCrewThread),
+      current: true,
+    }),
+    [snapshot],
+  );
+  return (
+    <ZeropsSessionContext.Provider value={SNAPSHOT_VIEWER}>
+      <div className="flex h-screen bg-background text-foreground">
+        <CrewChat {...props} crew={crew} />
+      </div>
+    </ZeropsSessionContext.Provider>
   );
 }

@@ -381,7 +381,12 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
     const lastDrawn: MateEngineService["lastDrawn"] = (conversationId) =>
       readLastDrawn(conversationId).pipe(
         Effect.provideService(SqlClient.SqlClient, sql),
-        Effect.orElseSucceed(() => undefined),
+        // Unread, a start names no item and its card stands at the end: said, not swallowed.
+        Effect.catch((cause) =>
+          Effect.logWarning("engine: the last drawn item could not be read", cause).pipe(
+            Effect.as(undefined),
+          ),
+        ),
       );
 
     /**

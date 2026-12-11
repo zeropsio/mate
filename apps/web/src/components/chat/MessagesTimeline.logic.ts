@@ -3047,6 +3047,20 @@ interface AttachedRow {
 }
 
 /**
+ * The row that draws the item by that id: its own row, or the card that holds it among its run's
+ * record (a note the Mate wrote mid-run, a message sent into the run).
+ */
+function holdsItem(row: MessagesTimelineRow, itemId: string): boolean {
+  if (row.id === itemId || (row.kind === "message" && row.message.id === itemId)) return true;
+  return (
+    row.kind === "record" &&
+    row.items.some(
+      (item) => item.key === itemId || ("message" in item && item.message?.id === itemId),
+    )
+  );
+}
+
+/**
  * The rows other parts made in the conversation, each where its keys say: at the foot of its
  * task's chapter (before the next task's heading, and the date over it), whatever else the chapter
  * holds; else after the item it was made at, before the first thing that opened after that; one
@@ -3066,12 +3080,7 @@ function placeAttached(
     const head =
       taskId === null ? -1 : rows.findLastIndex((other) => headedTask(other)?.taskId === taskId);
     const item =
-      head >= 0 || itemId === null
-        ? -1
-        : rows.findIndex(
-            (other) =>
-              other.id === itemId || (other.kind === "message" && other.message.id === itemId),
-          );
+      head >= 0 || itemId === null ? -1 : rows.findIndex((other) => holdsItem(other, itemId));
     const floor = live === true ? rows.findIndex((other) => other.id === EARLIER_SEAM_ID) + 1 : 0;
     const above = head < 0 && itemId !== null && item < 0 && !allLoaded;
     if (above && floor === 0) continue;
