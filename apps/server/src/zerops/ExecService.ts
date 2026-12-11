@@ -2,8 +2,8 @@
  * ExecService - run one command in the container and report how it went.
  *
  * This is the operator's replacement for reaching into the container over SSH:
- * a script, or a person driving the client, asks the environment to run
- * something and reads back the exit code and the output. It is deliberately
+ * HQ's operator sends a link command (`zeropsLinkCommand.ts`), the environment
+ * runs it and answers the exit code and the output. It is deliberately
  * the smallest thing that does that job - one command, one result, no session,
  * no pty. The terminal RPCs already exist for interactive work.
  *

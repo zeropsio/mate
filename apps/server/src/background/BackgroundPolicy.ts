@@ -17,10 +17,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
-import * as Semaphore from "effect/Semaphore";
-import * as Stream from "effect/Stream";
 
 import { ServerSettingsService } from "../serverSettings.ts";
 import { ServerCommandReadiness } from "../spi/serverCommandReadiness.ts";
@@ -39,7 +36,6 @@ export class BackgroundPolicy extends Context.Service<
       rpcClientId: RpcClientId,
     ) => Effect.Effect<void>;
     readonly snapshot: Effect.Effect<BackgroundPolicySnapshot>;
-    readonly streamChanges: Stream.Stream<BackgroundPolicySnapshot>;
     readonly hasDemand: (scope: BackgroundScope) => Effect.Effect<boolean>;
     readonly shouldRunScopeWork: (scope: BackgroundScope) => Effect.Effect<boolean>;
     readonly shouldRunOpportunisticWork: Effect.Effect<boolean>;
@@ -207,8 +203,6 @@ export const make = Effect.fn("background.policy.make")(function* () {
   const hostPowerMonitor = yield* HostPowerMonitor.HostPowerMonitor;
   const serverSettings = yield* ServerSettingsService;
   const leasesRef = yield* Ref.make(new Map<string, ClientActivityLease>());
-  const changes = yield* PubSub.sliding<BackgroundPolicySnapshot>(1);
-  const publishMutex = yield* Semaphore.make(1);
   const readiness = yield* Effect.serviceOption(ServerCommandReadiness);
 
   const backgroundActivitySettings = serverSettings.getSettings.pipe(
@@ -226,56 +220,46 @@ export const make = Effect.fn("background.policy.make")(function* () {
     return computeSnapshot({ hostPower, leases, now, settings, updatedAt: now });
   });
 
-  const publishSnapshotUnlocked = snapshot.pipe(
-    Effect.flatMap((next) => PubSub.publish(changes, next)),
-  );
-  const publishSnapshot = publishMutex.withPermits(1)(publishSnapshotUnlocked);
-
   const reportClientActivity: BackgroundPolicy["Service"]["reportClientActivity"] = (
     sessionId,
     rpcClientId,
     input,
   ) =>
-    publishMutex.withPermits(1)(
-      Effect.gen(function* () {
-        const now = yield* DateTime.now;
-        const lease: ClientActivityLease = {
-          sessionId,
-          rpcClientId,
-          clientId: input.clientId,
-          clientKind: input.clientKind,
-          visible: input.visible,
-          focused: input.focused,
-          ...(input.idleMs !== undefined
-            ? { lastInteractionAt: DateTime.subtract(now, { milliseconds: input.idleMs }) }
-            : {}),
-          ...(input.appState !== undefined ? { appState: input.appState } : {}),
-          ...(input.lowPowerMode !== undefined ? { lowPowerMode: input.lowPowerMode } : {}),
-          ...(input.batteryState !== undefined ? { batteryState: input.batteryState } : {}),
-          ...(input.networkType !== undefined ? { networkType: input.networkType } : {}),
-          scopes: input.scopes,
-          updatedAt: now,
-        };
-        yield* Ref.update(leasesRef, (leases) => upsertClientActivityLease(leases, lease));
-        yield* publishSnapshotUnlocked;
-      }),
-    );
+    Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const lease: ClientActivityLease = {
+        sessionId,
+        rpcClientId,
+        clientId: input.clientId,
+        clientKind: input.clientKind,
+        visible: input.visible,
+        focused: input.focused,
+        ...(input.idleMs !== undefined
+          ? { lastInteractionAt: DateTime.subtract(now, { milliseconds: input.idleMs }) }
+          : {}),
+        ...(input.appState !== undefined ? { appState: input.appState } : {}),
+        ...(input.lowPowerMode !== undefined ? { lowPowerMode: input.lowPowerMode } : {}),
+        ...(input.batteryState !== undefined ? { batteryState: input.batteryState } : {}),
+        ...(input.networkType !== undefined ? { networkType: input.networkType } : {}),
+        scopes: input.scopes,
+        updatedAt: now,
+      };
+      yield* Ref.update(leasesRef, (leases) => upsertClientActivityLease(leases, lease));
+    });
 
   const removeRpcClient: BackgroundPolicy["Service"]["removeRpcClient"] = (
     sessionId,
     rpcClientId,
   ) =>
-    publishMutex.withPermits(1)(
-      Ref.update(leasesRef, (leases) => {
-        const next = new Map(leases);
-        for (const [key, lease] of next) {
-          if (lease.sessionId === sessionId && lease.rpcClientId === rpcClientId) {
-            next.delete(key);
-          }
+    Ref.update(leasesRef, (leases) => {
+      const next = new Map(leases);
+      for (const [key, lease] of next) {
+        if (lease.sessionId === sessionId && lease.rpcClientId === rpcClientId) {
+          next.delete(key);
         }
-        return next;
-      }).pipe(Effect.andThen(publishSnapshotUnlocked), Effect.asVoid),
-    );
+      }
+      return next;
+    });
 
   const hasDemand: BackgroundPolicy["Service"]["hasDemand"] = (scope) =>
     Effect.map(snapshot, (current) => current.activeScopeKeys.includes(scopeKey(scope)));
@@ -296,18 +280,10 @@ export const make = Effect.fn("background.policy.make")(function* () {
     (current) => current.shouldRunOpportunisticWork,
   );
 
-  yield* Stream.runForEach(hostPowerMonitor.streamChanges, () => publishSnapshot).pipe(
-    Effect.forkScoped,
-  );
-  yield* Stream.runForEach(serverSettings.streamChanges, () => publishSnapshot).pipe(
-    Effect.forkScoped,
-  );
-
   return BackgroundPolicy.of({
     reportClientActivity,
     removeRpcClient,
     snapshot,
-    streamChanges: Stream.fromPubSub(changes),
     hasDemand,
     shouldRunScopeWork,
     shouldRunOpportunisticWork,

@@ -732,8 +732,8 @@ const CredentialFingerprint = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64
 export const LINK_COMMAND_PROTOCOL = 1;
 
 /**
- * One command HQ's operator has the Mate run in its container, by `exec.run`'s meaning and limits:
- * an executable and its argument list, never a shell string. Run at most once per `id` in a server
+ * One command HQ's operator has the Mate run in its container, within `ExecRunInput`'s limits: an
+ * executable and its argument list, never a shell string. Run at most once per `id` in a server
  * process, whatever the update phase and whether or not the Mate is automated.
  */
 export const LinkCommandDown = Schema.Struct({
@@ -746,7 +746,7 @@ export const LinkCommandDown = Schema.Struct({
 });
 export type LinkCommandDown = typeof LinkCommandDown.Type;
 
-/** Why a `command` did not run: `exec.run`'s reasons, or an `id` this server process already ran. */
+/** Why a `command` did not run: `ExecErrorReason`, or an `id` this server process already ran. */
 export const LinkCommandNotRun = Schema.Union([ExecErrorReason, Schema.Literal("duplicate")]);
 export type LinkCommandNotRun = typeof LinkCommandNotRun.Type;
 

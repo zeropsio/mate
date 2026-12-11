@@ -103,7 +103,14 @@ export const RelayAgentActivityAggregateState = Schema.Struct({
 });
 export type RelayAgentActivityAggregateState = typeof RelayAgentActivityAggregateState.Type;
 
-/** Where clients reach an environment: its own public origin. */
+/**
+ * Where clients reach an environment: its own public origin.
+ *
+ * No released build speaks the relay seam: the release workflows build the web and the Mate server
+ * with no relay URL, HQ and zcp set none on a Mate, mobile is not released and no relay is hosted
+ * (docs/internals/zerops/fork.md §4). So a change here moves every side in one change; a hosted
+ * relay starts the expand, move, cut of docs/seam-rules.md.
+ */
 export const RelayEnvironmentEndpoint = Schema.Struct({
   httpBaseUrl: TrimmedNonEmptyString,
   wsBaseUrl: TrimmedNonEmptyString,

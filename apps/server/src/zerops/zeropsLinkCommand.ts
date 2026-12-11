@@ -1,9 +1,9 @@
 /**
  * The operator's command HQ sends down the Mate link (`LinkCommandDown`; mate-hq `spec/protocol.md`):
  * run through `runExecCommand`, the one way a command runs in the container, at most once per id in
- * this server process, and answered `command-result` fitted to the link's frame bound. Neither the
- * update admission that fences the web's `exec.run` nor the Mate's automation gates it: a stuck
- * update is one reason an operator sends one.
+ * this server process, and answered `command-result` fitted to the link's frame bound. Neither an
+ * update in progress nor the Mate's automation gates it: a stuck update is one reason an operator
+ * sends one.
  *
  * @module zerops/zeropsLinkCommand
  */
