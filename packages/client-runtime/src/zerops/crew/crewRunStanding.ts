@@ -783,12 +783,27 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     planRow === undefined &&
     leadAsks === undefined;
   const builderAsks = asks[0];
-  const question =
+  // A builder's question stands in the crew's attention whatever its piece's state (a built
+  // piece's question is answered in words, never a blocked report): it waits on the reader too.
+  const builderQuestion =
     builderAsks === undefined
-      ? leadAsks === undefined
-        ? undefined
-        : { face: leadAsks.handle, need: leadAsks }
-      : { face: builderAsks.task.owner, task: builderAsks.task, need: builderAsks.need };
+      ? attention.find(
+          (need) =>
+            need.kind === "question" && need.handle !== null && need.handle !== lead?.handle,
+        )
+      : undefined;
+  const question =
+    builderAsks !== undefined
+      ? { face: builderAsks.task.owner, task: builderAsks.task, need: builderAsks.need }
+      : builderQuestion !== undefined
+        ? {
+            face: builderQuestion.handle,
+            task: tasks.find((task) => task.id === builderQuestion.taskId),
+            need: builderQuestion,
+          }
+        : leadAsks === undefined
+          ? undefined
+          : { face: leadAsks.handle, need: leadAsks };
   const failures = onPlan.filter((piece) => piece.kind === "broke");
   const failure = failures[0];
   // Asked about a dev service, never about a piece: its task may be none.
@@ -800,6 +815,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     Number(planRow !== undefined) +
       ready.length +
       asks.length +
+      Number(builderQuestion !== undefined) +
       Number(leadAsks !== undefined) +
       failures.length +
       Number(brokenCopy !== undefined) +
@@ -830,6 +846,9 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     if (phase === "paused") return wait({ kind: "paused" });
     if (phase === "limit") return wait({ kind: "limit" });
     if (running && planRow !== undefined) return wait({ kind: "plan" }, { need: planRow });
+    // A question waits on the reader before a piece to review: its asker is held until answered.
+    if (running && question !== undefined && question.face !== null)
+      return wait({ kind: "asks", who: nameOf(question.face) }, question);
     if ((running || phase === "stopped" || phase === "ended") && review !== undefined) {
       // A run that stopped or ended counts no time on: its wait says no clock.
       return wait(
@@ -841,8 +860,6 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       );
     }
     if (!running) return null;
-    if (question !== undefined && question.face !== null)
-      return wait({ kind: "asks", who: nameOf(question.face) }, question);
     if (failure !== undefined && (failure.need === undefined || digest.canFix(failure.need))) {
       return wait(
         { kind: failure.need?.kind === "check-failed" ? "fails" : "stuck" },

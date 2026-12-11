@@ -159,7 +159,7 @@ it("AK38: A crew run card counts each piece of its own run once — in the Mate'
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts | const runs = viewer.kind === "runs"; → const runs = viewer.kind !== "runs";
-it("AK26: A crew run card offers one press, for what waits on its reader first — Accept for the lead's plan, which starts its pieces, a finished piece's review where the run leaves it to the person, a stopped piece — and none while a crewmate's question waits first, which its reply answers, nor to a reader who may not run the crew, who is told who may; breaks: the card asks for a review while the lead's plan holds the crew, or offers a colleague a press the server refuses", () => {
+it("AK26: A crew run card offers one press, for what waits on its reader first — Accept for the lead's plan, which starts its pieces, a finished piece's review where the run leaves it to the person, a stopped piece — and none while a crewmate's question waits, which comes before a piece to review, which its reply answers, nor to a reader who may not run the crew, who is told who may; breaks: the card asks for a review while the lead's plan holds the crew, or offers a colleague a press the server refuses", () => {
   const noPlan = FIXTURE.attention.filter((row) => row.kind !== "plan");
   const without = (...ids: ReadonlyArray<string>) =>
     FIXTURE.board.tasks.filter((task) => !ids.includes(task.id));
@@ -192,13 +192,15 @@ it("AK26: A crew run card offers one press, for what waits on its reader first �
     pressed(crewOn({ attention: noPlan, board: { tasks: without("task-13") } })),
     pressed(crewOn({ attention: [], board: { tasks: without("task-13", "task-14") } })),
     pressed(crewOn({ attention: noPlan }), reading),
+    pressed(crewOn({ attention: [], board: { tasks: without("task-14") } })),
   ]).toEqual([
     { press: "planAccept", told: false },
-    { press: "review task-13", told: false },
+    { press: null, told: false },
     { press: null, told: false },
     { press: null, told: false },
     { press: "taskRetry", told: false },
     { press: null, told: true },
+    { press: "review task-13", told: false },
   ]);
 });
 
@@ -436,4 +438,31 @@ it("AK-STOPCLOCK: A crew run card's wait on a piece to review counts how long it
       input(crewOn({ attention: [need], run: { ...RUN, state }, board: { tasks: ready } })),
     )?.waits?.waited ?? null;
   expect([waited("running") !== null, waited("stopped")]).toEqual([true, null]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |             need.kind === "question" && need.handle !== null && need.handle !== lead?.handle, →             false,
+it("AK-BUILDERASKS: A crew run card answers a builder's question that waits on the reader before a piece to review, whatever the question's piece's state, with the builder's face and its reply; breaks: a builder asks about a built piece and the card reads only 1 to review · Accept, the question nowhere", () => {
+  const question: CrewAttention = {
+    id: "question:task-12",
+    kind: "question",
+    handle: "backend",
+    taskId: "task-12",
+    text: "May I free port 3001?",
+    paths: [],
+    host: null,
+    at: "2026-09-27T09:50:00.000Z",
+  };
+  const card = crewRunCard(
+    input(
+      crewOn({
+        attention: [question],
+        board: {
+          tasks: FIXTURE.board.tasks.filter(
+            (task) => task.id === "task-12" || task.id === "task-13",
+          ),
+        },
+      }),
+    ),
+  );
+  expect([card?.waits?.kind, card?.reply?.handle]).toEqual(["asks", "backend"]);
 });
