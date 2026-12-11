@@ -1214,7 +1214,7 @@ export function BoardLanes({
   const [pickedTag, setPickedTag] = useState<string | null>(null);
   const versions = board.versions ?? NO_VERSIONS;
   const version = useMemo(() => livePick(versions, pickedTag), [versions, pickedTag]);
-  const { lanes, known, brought, empty } = boardLanes(
+  const { lanes, brought, standing } = boardLanes(
     read,
     changes?.read,
     opened,
@@ -1300,20 +1300,32 @@ export function BoardLanes({
         option={optionOf(item.key)}
       />
     );
-  if (lanes.length === 0) {
-    if (empty === "none") return <NoTasks />;
-    // Its tasks are withheld from the reader: the page's access line says why; no rows to come.
-    if (empty === "withheld") return null;
+  switch (standing.kind) {
     // While its rows are read the Board stands as rows to come, never a blank page.
-    if (empty === "reading") return <Loading count={6} label="Reading the Board" shape="rows" />;
+    case "reading":
+      return <Loading count={6} label="Reading the Board" shape="rows" />;
+    // Its tasks are withheld from the reader: the page's access line says why; no rows to come.
+    case "withheld":
+      return null;
+    case "none":
+      return <NoTasks />;
+    case "settling":
+    case "read":
+      break;
+    default:
+      return standing satisfies never;
   }
+  const known = standing.kind === "read";
   return (
     <div className={LANES_CLASS} data-zerops-surface="project-automation-board" ref={list}>
-      {read.state === "failed" ? <ReadFailed board={board} words={read.words} /> : null}
-      {changes?.failure === undefined ? null : (
-        <div className={LINE}>
-          <Failure cause={changes.failure} role="alert" size="line" />
-        </div>
+      {standing.failures.map((failure) =>
+        failure.read === "tasks" ? (
+          <ReadFailed board={board} key={failure.read} words={failure.words} />
+        ) : (
+          <div className={LINE} key={failure.read}>
+            <Failure cause={failure.words} role="alert" size="line" />
+          </div>
+        ),
       )}
       {lanes.map((lane) => {
         const heading = `${ids}-${lane.id}`;

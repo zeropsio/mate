@@ -876,7 +876,8 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  * Live holds every change HQ's Work answers live. With a version picked (`version`), it holds what
  * HQ says that release brought live (`stands.since`), whole: its changes and the tasks they came
  * from; one that brought none the Board lists says so. `brought` counts, by version, the rows Live
- * holds with that version picked, for the picker to show beside each.
+ * holds with that version picked, for the picker to show beside each. How the Board stands over all
+ * of its reads is one answer beside the lanes (`BoardStanding`).
  */
 export function boardLanes(
   read: BoardView["read"],
@@ -1071,14 +1072,50 @@ export function boardLanes(
       },
     ];
   });
+  const failures: ReadonlyArray<BoardReadFailure> = [
+    ...(read.state === "failed" ? [{ read: "tasks" as const, words: read.words }] : []),
+    ...(failure === undefined ? [] : [{ read: "changes" as const, words: failure }]),
+  ];
   return {
     lanes: listed,
-    known,
     brought: brought as ReadonlyMap<string, number>,
-    // With no lane to draw: its read's failure, that it holds no task yet, that its tasks are
-    // withheld from the reader, or that it still reads.
-    empty: emptyBoard({ known, tasks: read.state, failure }),
+    standing: boardStanding(read.state, known, listed.length > 0, failures),
   };
+}
+
+/**
+ * A read the Board could not take whole, in the words its line says: its tasks' (drawn with the
+ * way to read them again) or its changes' (failed, or holding changes this build cannot read).
+ */
+export interface BoardReadFailure {
+  readonly read: "tasks" | "changes";
+  readonly words: string;
+}
+
+/**
+ * How the Board stands, the one answer its page draws (`boardLanes`): rows to come while nothing
+ * is in hand (`reading`); nothing where HQ withholds its tasks and no change stands on it
+ * (`withheld`); that it holds no task yet once everything is read and nothing is on it (`none`);
+ * else its lanes under each read that failed or is not whole, as placeholders with no count and
+ * no press while a read is still out (`settling`), with their rows once all answered (`read`).
+ * What was not read is never "nothing": a failed read always stands as its words.
+ */
+export type BoardStanding =
+  | { readonly kind: "reading" }
+  | { readonly kind: "withheld" }
+  | { readonly kind: "none" }
+  | { readonly kind: "settling"; readonly failures: ReadonlyArray<BoardReadFailure> }
+  | { readonly kind: "read"; readonly failures: ReadonlyArray<BoardReadFailure> };
+
+function boardStanding(
+  tasks: "reading" | "known" | "failed" | "none",
+  known: boolean,
+  drawn: boolean,
+  failures: ReadonlyArray<BoardReadFailure>,
+): BoardStanding {
+  if (drawn || failures.length > 0) return { kind: known ? "read" : "settling", failures };
+  if (tasks === "none") return { kind: "withheld" };
+  return known && tasks === "known" ? { kind: "none" } : { kind: "reading" };
 }
 
 /** The version the reader picked over Live (`liveVersions`). */
@@ -1686,22 +1723,6 @@ export function taskRowPress(input: {
   if (action?.kind === "failed" || action?.kind === "unresolved")
     return { kind: "refused", words: action.words };
   return { kind: "idle" };
-}
-
-/**
- * What a Board with no lane to draw shows: its read failure, where its tasks' read failed or its
- * changes' read failed or is not whole (`failure`), since what was not read is never "nothing";
- * that its tasks are withheld from the reader (`withheld`: HQ answered, and nothing more comes);
- * else, once everything is read, that it holds no task yet; else that it still reads.
- */
-export function emptyBoard(input: {
-  readonly known: boolean;
-  readonly tasks: "reading" | "known" | "failed" | "none";
-  readonly failure: string | undefined;
-}): "failed" | "withheld" | "none" | "reading" {
-  if (input.tasks === "failed" || input.failure !== undefined) return "failed";
-  if (input.tasks === "none") return "withheld";
-  return input.known && input.tasks === "known" ? "none" : "reading";
 }
 
 /** A Board with no task yet: what a task is for, how one gets here and how it gets done. */

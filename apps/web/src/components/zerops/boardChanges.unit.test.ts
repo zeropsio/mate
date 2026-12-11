@@ -25,7 +25,7 @@ import {
   type BoardChangeRow,
   type WorkRows,
 } from "./projectAutomation/boardChanges.logic";
-import type { BoardView } from "./projectAutomation/boardView";
+import type { BoardChangesView, BoardView } from "./projectAutomation/boardView";
 import {
   boardLanes,
   changeLead,
@@ -749,130 +749,130 @@ it("MN552: Each version Live offers counts the rows Live holds once it is picked
   expect(held).toEqual({ "v0.1.31": 0, ...counts });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const held = changeRead?.sections; → const held = changeRead?.state === "known" ? changeRead.sections : undefined;
-it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on its releases have all answered, no lane holds a row or a count: while the tasks read there is no lane at all, and once they are in each lane stands with its heading and as many placeholders as it would show from what is in hand; breaks: a reloaded Board says In progress 4, Merged 3, Live 16 for seconds, then jumps to other lanes and counts", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const known = read.state !== "reading" && changeRead?.state !== "reading"; → const known = read.state !== "reading";
+it("MN-STANDING: How the Board stands is one answer over every state of its tasks' read, its changes' read with HQ's word on its releases, and that read's failure: rows to come while nothing is in hand, nothing where its tasks are withheld, None yet once all is read and empty, else its lanes under each read that failed or is not whole, as placeholders with no count until every read answered; breaks: a reloaded Board draws rows and counts it then takes back, or a read that failed or left changes out shows as an empty Board", () => {
   const sections = read(literals.legend);
   const mergedAt = "2026-12-01T10:00:00Z";
-  const ended = (id: string, state: "done" | "merged", number?: number) =>
+  const ended = (id: string) =>
     ({
       ...boardStageEvidence.stageTask,
       id,
-      state,
+      state: "done",
       endedAt: mergedAt,
-      change: number === undefined ? null : { repo: "web", number },
-      ...hqFiled(
-        id,
-        boardStageEvidence.stageTask.title,
-        state,
-        number === undefined ? null : { repo: "web", number },
-      ),
+      change: null,
+      ...hqFiled(id, boardStageEvidence.stageTask.title, "done"),
     }) as const;
   const tasks = [
     {
-      ...ended("working", "done"),
+      ...ended("working"),
       state: "working",
       endedAt: null,
       ...hqFiled("working", boardStageEvidence.stageTask.title, "working"),
     } as const,
-    ...["a", "b", "c", "d", "e", "f", "g"].map((id) => ended(id, "done")),
+    ...["a", "b", "c", "d", "e", "f", "g"].map(ended),
   ];
-  const known = { state: "known", board: boardOf(tasks, Date.parse(mergedAt), {}) } as const;
-  const reading = { state: "reading" } as const;
-  const lanes = (tasksRead: BoardView["read"], changes: Parameters<typeof boardLanes>[1]) => {
-    const board = boardLanes(tasksRead, changes, new Set(), Date.parse(mergedAt));
-    return [
-      board.known,
-      board.lanes.map(({ id, count, items, placeholders }) => [
-        id,
-        count ?? null,
-        items.length,
-        placeholders,
-      ]),
-    ];
+  // Keyed by each read's states: a state either read gains fails typecheck until it has its rows.
+  const taskReads = {
+    reading: { reading: { state: "reading" } },
+    known: {
+      known: { state: "known", board: boardOf(tasks, Date.parse(mergedAt), {}) },
+      empty: { state: "known", board: boardOf([], Date.parse(mergedAt), {}) },
+    },
+    failed: { failed: { state: "failed", words: "Couldn't read its tasks." } },
+    none: { none: { state: "none" } },
+  } satisfies {
+    readonly [S in BoardView["read"]["state"]]: Readonly<
+      Record<string, Extract<BoardView["read"], { readonly state: S }>>
+    >;
   };
-  const reviewed = sections.inReview.length;
-  for (const changes of [reading, { state: "reading", sections }] as const)
-    expect(lanes(reading, changes)).toEqual([false, []]);
-  // HQ's word on its releases not yet in: the changes in hand stand as placeholders.
-  expect(lanes(known, { state: "reading", sections })).toEqual([
-    false,
-    [
-      ["progress", null, 0, sections.inProgress.length + 1],
-      ["review", null, 0, reviewed],
-      ["done", null, 0, 5],
-    ],
-  ]);
-  expect(lanes(known, { state: "known", sections })).toEqual([
-    true,
-    [
-      ["progress", String(sections.inProgress.length + 1), sections.inProgress.length + 1, 0],
-      ["review", String(reviewed), reviewed, 0],
-      ["done", "7 this week", 5, 0],
-    ],
-  ]);
-});
-
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const known = read.state !== "reading" && changeRead?.state !== "reading"; → const known = read.state !== "reading";
-it("MN575: How the Board stands, over each state of its tasks' read, its changes' read and HQ's word on its releases: lanes, their counts and placeholders, and what a Board with no lane says, as before its changes and releases shared one read; breaks: a Board whose changes or releases still read draws rows it takes back, or says it holds nothing", () => {
-  const sections = read(literals.legend);
-  const mergedAt = "2026-12-01T10:00:00Z";
-  const tasks = ["a", "b", "c"].map(
-    (id) =>
-      ({
-        ...boardStageEvidence.stageTask,
-        id,
-        state: "done",
-        endedAt: mergedAt,
-        change: null,
-        ...hqFiled(id, id, "done"),
-      }) as const,
-  );
-  const reads: Record<string, BoardView["read"]> = {
-    reading: { state: "reading" },
-    known: { state: "known", board: boardOf(tasks, Date.parse(mergedAt), {}) },
-    failed: { state: "failed", words: "Couldn't read its tasks." },
-    none: { state: "none" },
+  // The changes' read stands reading while either the changes or HQ's word on the application
+  // reads, with the changes in hand where they are (`placing`); absent where a view has none.
+  const changeReads = {
+    reading: { reading: { state: "reading" }, placing: { state: "reading", sections } },
+    known: { known: { state: "known", sections } },
+  } satisfies {
+    readonly [S in BoardChangesView["read"]["state"]]: Readonly<
+      Record<string, Extract<BoardChangesView["read"], { readonly state: S }>>
+    >;
   };
-  const table = Object.entries(reads).flatMap(([tasksRead, taskRead]) =>
-    (["reading", "known"] as const).flatMap((changesRead) =>
-      (["reading", "known"] as const).map((versionsRead) => {
-        // The changes' read stands reading while either the changes or HQ's word on the
-        // application reads, with the changes in hand where they are.
-        const changes: Parameters<typeof boardLanes>[1] =
-          changesRead === "reading"
-            ? { state: "reading" }
-            : versionsRead === "reading"
-              ? { state: "reading", sections }
-              : { state: "known", sections };
-        const board = boardLanes(taskRead, changes, new Set(), Date.parse(mergedAt));
-        return [
-          `${tasksRead} ${changesRead} ${versionsRead}`,
-          board.known,
-          board.empty,
-          board.lanes.map(({ id, count, items, placeholders }) =>
-            [id, count ?? null, items.length, placeholders].join(" "),
-          ),
-        ];
-      }),
+  const changesOf: ReadonlyArray<[string, BoardChangesView["read"] | undefined]> = [
+    ["absent", undefined],
+    ...Object.values(changeReads).flatMap((each) => Object.entries(each)),
+  ];
+  const table = Object.values(taskReads).flatMap((each) =>
+    Object.entries(each).flatMap(([tasksRead, taskRead]: [string, BoardView["read"]]) =>
+      changesOf.flatMap(([changesRead, changes]) =>
+        [undefined, "2 changes could not be read"].map((failure) => {
+          const { standing, lanes } = boardLanes(
+            taskRead,
+            changes,
+            new Set(),
+            Date.parse(mergedAt),
+            undefined,
+            undefined,
+            failure,
+          );
+          return [
+            `${tasksRead} ${changesRead} ${failure === undefined ? "-" : "failure"}`,
+            [
+              standing.kind,
+              ...(standing.kind === "settling" || standing.kind === "read"
+                ? standing.failures.map(({ read }) => read)
+                : []),
+            ].join(" "),
+            lanes.map(({ id, count, items, placeholders }) =>
+              [id, count ?? null, items.length, placeholders].join(" "),
+            ),
+          ];
+        }),
+      ),
     ),
   );
   expect(table).toEqual([
-    ["reading reading reading", false, "reading", []],
-    ["reading reading known", false, "reading", []],
-    ["reading known reading", false, "reading", []],
-    ["reading known known", false, "reading", []],
-    ["known reading reading", false, "reading", ["done  0 3"]],
-    ["known reading known", false, "reading", ["done  0 3"]],
-    ["known known reading", false, "reading", ["progress  0 1", "review  0 3", "done  0 3"]],
-    ["known known known", true, "none", ["progress 1 1 0", "review 3 3 0", "done 3 3 0"]],
-    ["failed reading reading", false, "failed", []],
-    ["failed reading known", false, "failed", []],
-    ["failed known reading", false, "failed", ["progress  0 1", "review  0 3"]],
-    ["failed known known", true, "failed", ["progress 1 1 0", "review 3 3 0"]],
-    ["none reading reading", false, "withheld", []],
-    ["none reading known", false, "withheld", []],
-    ["none known reading", false, "withheld", ["progress  0 1", "review  0 3"]],
-    ["none known known", true, "withheld", ["progress 1 1 0", "review 3 3 0"]],
+    ["reading absent -", "reading", []],
+    ["reading absent failure", "settling changes", []],
+    ["reading reading -", "reading", []],
+    ["reading reading failure", "settling changes", []],
+    ["reading placing -", "reading", []],
+    ["reading placing failure", "settling changes", []],
+    ["reading known -", "reading", []],
+    ["reading known failure", "settling changes", []],
+    ["known absent -", "read", ["progress 1 1 0", "done 7 this week 5 0"]],
+    ["known absent failure", "read changes", ["progress 1 1 0", "done 7 this week 5 0"]],
+    ["known reading -", "settling", ["progress  0 1", "done  0 5"]],
+    ["known reading failure", "settling changes", ["progress  0 1", "done  0 5"]],
+    ["known placing -", "settling", ["progress  0 2", "review  0 3", "done  0 5"]],
+    ["known placing failure", "settling changes", ["progress  0 2", "review  0 3", "done  0 5"]],
+    ["known known -", "read", ["progress 2 2 0", "review 3 3 0", "done 7 this week 5 0"]],
+    [
+      "known known failure",
+      "read changes",
+      ["progress 2 2 0", "review 3 3 0", "done 7 this week 5 0"],
+    ],
+    ["empty absent -", "none", []],
+    ["empty absent failure", "read changes", []],
+    ["empty reading -", "reading", []],
+    ["empty reading failure", "settling changes", []],
+    ["empty placing -", "settling", ["progress  0 1", "review  0 3"]],
+    ["empty placing failure", "settling changes", ["progress  0 1", "review  0 3"]],
+    ["empty known -", "read", ["progress 1 1 0", "review 3 3 0"]],
+    ["empty known failure", "read changes", ["progress 1 1 0", "review 3 3 0"]],
+    ["failed absent -", "read tasks", []],
+    ["failed absent failure", "read tasks changes", []],
+    ["failed reading -", "settling tasks", []],
+    ["failed reading failure", "settling tasks changes", []],
+    ["failed placing -", "settling tasks", ["progress  0 1", "review  0 3"]],
+    ["failed placing failure", "settling tasks changes", ["progress  0 1", "review  0 3"]],
+    ["failed known -", "read tasks", ["progress 1 1 0", "review 3 3 0"]],
+    ["failed known failure", "read tasks changes", ["progress 1 1 0", "review 3 3 0"]],
+    ["none absent -", "withheld", []],
+    ["none absent failure", "read changes", []],
+    ["none reading -", "withheld", []],
+    ["none reading failure", "settling changes", []],
+    ["none placing -", "settling", ["progress  0 1", "review  0 3"]],
+    ["none placing failure", "settling changes", ["progress  0 1", "review  0 3"]],
+    ["none known -", "read", ["progress 1 1 0", "review 3 3 0"]],
+    ["none known failure", "read changes", ["progress 1 1 0", "review 3 3 0"]],
   ]);
 });
 
