@@ -1218,6 +1218,15 @@ export const resumeRun = (b: Builder, input: Extract<CrewCommand, { _tag: "resum
   takeUpWaiting(b);
 };
 
+/**
+ * A run needs a crewmate to work it: a crew left with nobody, by the editor's save or a crewmate's
+ * removal, stops the run it had on, paused included, which nothing could end otherwise.
+ */
+export const stopRunOfNobody = (b: Builder): void => {
+  const run = runOn(b.state);
+  if (run !== undefined && b.state.order.length === 0) stopRun(b, run.id);
+};
+
 export const stopRun = (b: Builder, runId: string): void => {
   const starting = b.state.starting;
   if (starting !== null && starting.run.id === runId) return stopStart(b, starting);

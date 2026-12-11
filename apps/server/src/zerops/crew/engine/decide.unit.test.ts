@@ -1007,6 +1007,16 @@ it("CD23: A copy whose lease had already ended is removed and says so", () => {
   expect(w.state.lastError?.text).toContain("Bob is removed");
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | b.state.order.length === 0) stopRun → b.state.order.length < 0) stopRun
+it("CD-NOBODY: A run on, paused or running, stops when its crew loses its last crewmate; breaks: the Crew tab shows the crew at work with nobody in it, and it can be neither stopped nor removed", () => {
+  const w = new CrewWorld();
+  w.apply(home(reader("reviewer")));
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  w.press({ _tag: "pause", runId: w.state.run!.id });
+  w.press({ _tag: "removeCrewmate", handle: "reviewer", discardUnlanded: false });
+  expect(w.state.run?.state).toBe("stopped");
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | tasksOf(b.state, member.handle).map(taskAssignment) → Object.values(b.state.tasks).map(taskAssignment)
 it("CD24: Discarding a writer's task keeps its attempt aside naming every task of that crewmate and no other crewmate's, so the kept-attempt bound never prunes another crewmate's work", () => {
   const w = new CrewWorld();

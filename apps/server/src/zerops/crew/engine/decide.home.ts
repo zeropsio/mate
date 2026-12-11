@@ -38,7 +38,7 @@ import {
 } from "./decide.step.ts";
 import { deliver, rotateSession } from "./decide.turns.ts";
 import { seam } from "./decide.land.ts";
-import { copySettledWhileStarting } from "./decide.run.ts";
+import { copySettledWhileStarting, stopRunOfNobody } from "./decide.run.ts";
 
 /** A crew home's crewmates and the login each would run on. */
 const homeLogins = (definition: CrewDefinition | undefined) =>
@@ -404,6 +404,7 @@ export const applyHome = (
     removed,
     at: b.now,
   });
+  stopRunOfNobody(b);
   beforeCopies?.();
   for (const member of membersInOrder(b.state)) {
     const old = before[member.handle];

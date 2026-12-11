@@ -62,6 +62,7 @@ import {
   requireRun,
   resumeRun,
   stopRun,
+  stopRunOfNobody,
   finishRun,
   followAgain,
   followRowHost,
@@ -825,4 +826,5 @@ const removeCrewmate = (b: Builder, member: MemberRecord, discardUnlanded: boole
     removed: [member.handle],
     at: b.now,
   });
+  stopRunOfNobody(b);
 };
