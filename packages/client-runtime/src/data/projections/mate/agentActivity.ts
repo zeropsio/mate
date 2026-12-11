@@ -15,7 +15,12 @@ import {
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { rowKind } from "@t3tools/shared/conversationKind";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
-import { maskSecrets, messagePreviewText, messageWords } from "@t3tools/shared/messagePreview";
+import {
+  maskSecrets,
+  messagePreviewText,
+  messageWords,
+  pathNames,
+} from "@t3tools/shared/messagePreview";
 import {
   hasUnseenCompletion,
   mateMarkStateForThread,
@@ -374,8 +379,9 @@ export function agentActivitySnippet(
 ): string | undefined {
   const preview = thread.latestMessagePreview;
   if (preview === undefined || preview === null || preview.role !== "assistant") return undefined;
-  // A row is one line of words, never a secret: the preview is masked and made plain here.
-  return maskSecrets(messageWords(preview.text));
+  // A row is one line of words, never a secret: the preview is masked and made plain here, a
+  // path said by its file's name as the conversation's chip says it.
+  return pathNames(maskSecrets(messageWords(preview.text)));
 }
 
 /**
@@ -723,7 +729,7 @@ export function rowAgentActivity(
     snippet:
       state.kind === "queued" || row.snippet === null
         ? undefined
-        : maskSecrets(messageWords(row.snippet)),
+        : pathNames(maskSecrets(messageWords(row.snippet))),
     ...(state.kind === "queued" ? { awaitingWords: true as const } : {}),
     unread,
     limit,

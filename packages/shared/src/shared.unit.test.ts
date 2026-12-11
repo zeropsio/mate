@@ -33,6 +33,7 @@ import { THEME_COLOR_ROLES, ZEROPS_THEME, type ThemeColorRole } from "./themePal
 import { contrastRatio, parseThemeColor } from "./themePreview.ts";
 import { resolveThreadStatus } from "./threadStatus.ts";
 import { rowKind } from "./conversationKind.ts";
+import { pathNames } from "./messagePreview.ts";
 import { backgroundAfterErrorVector, threadStatusVectors } from "./threadStatus.vectors.ts";
 import {
   addMatePermission,
@@ -1411,4 +1412,21 @@ it("SH56: A Reader of an application puts no task on its Board, directly or from
     basicDirect: "allow",
     basicFromChat: "allow",
   });
+});
+
+// witness: packages/shared/src/messagePreview.ts | const FILE_PATH = /(?<![\w.:/~-])~?(?:\/\.?[\w@-](?:[\w.@-]*[\w@-])?){2,}\/?/gu; → const FILE_PATH = /(?<![\w.~-])~?(?:\/\.?[\w@-](?:[\w.@-]*[\w@-])?){2,}\/?/gu;
+it("SH-PATHNAME: A row's words say each file path by its last part, as its chip in the conversation does, and leave an address, a relative path and a lone root alone; breaks: a Mate's line spells /var/www/app/… in full, or an address is cut to its last part", () => {
+  expect(
+    [
+      "The three files under /var/www/app/web/src are ready.",
+      "Edited ~/www/app/index.html, ~/.config/mate and /srv/site/.",
+      "Live at https://app.example.com/docs/start and in docs/start.",
+      "Run it from /tmp.",
+    ].map(pathNames),
+  ).toEqual([
+    "The three files under src are ready.",
+    "Edited index.html, mate and site.",
+    "Live at https://app.example.com/docs/start and in docs/start.",
+    "Run it from /tmp.",
+  ]);
 });

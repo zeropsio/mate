@@ -76,6 +76,20 @@ export function messageWords(markdown: string): string {
     .trim();
 }
 
+/**
+ * A file path of two or more parts, standing alone in prose: never one inside an address (a `/`
+ * after a word, a dot, a colon or another `/`).
+ */
+const FILE_PATH = /(?<![\w.:/~-])~?(?:\/\.?[\w@-](?:[\w.@-]*[\w@-])?){2,}\/?/gu;
+
+/**
+ * A line's words with each file path said by its last part, as the conversation names a path on
+ * its file's chip: a row's line never spells `/var/www/app/…` the chat does not.
+ */
+export function pathNames(text: string): string {
+  return text.replace(FILE_PATH, (path) => path.replace(/\/$/u, "").split("/").at(-1) ?? path);
+}
+
 /** A markdown message as plain words, or null when nothing is left to quote. */
 export function messagePreviewText(markdown: string): string | null {
   const words = maskSecrets(messageWords(markdown));
