@@ -3103,7 +3103,9 @@ function foldFailureRows(rows: MessagesTimelineRow[]): ReadonlySet<number> {
  * foot of its task's chapter (before the next task's heading, and the date over it), whatever else
  * the chapter holds (the Mate's own turns on the task, their Drafts); a run whose task has no
  * chapter here, or that is for none, where it started, before the first thing that opened after.
- * Never inside another card: a card's rows (`cardRanges`) move down under it.
+ * Never inside another card: a card's rows (`cardRanges`) move down under it. A live run's card is
+ * never above the loaded turns' line (`seam:earlier`), however early it started: its Stop stays in
+ * reach without loading earlier turns.
  */
 function placeCrewRuns(
   rows: MessagesTimelineRow[],
@@ -3124,8 +3126,9 @@ function placeCrewRuns(
               (headedTask(row) !== null || isPersonRow(row) || opensRun(row)) &&
               Date.parse(row.createdAt) > startedMs,
           );
-    let at = next < 0 ? rows.length : next;
-    while (at > head + 1 && rows[at - 1]?.kind === "seam") at -= 1;
+    const floor = run.live ? rows.findIndex((row) => row.id === EARLIER_SEAM_ID) + 1 : 0;
+    let at = Math.max(next < 0 ? rows.length : next, floor);
+    while (at > Math.max(head + 1, floor) && rows[at - 1]?.kind === "seam") at -= 1;
     for (const [start, end] of cardRanges) if (start < at && at < end) at = end;
     rows.splice(at, 0, {
       kind: "crew-run",

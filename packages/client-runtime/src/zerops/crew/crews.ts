@@ -152,6 +152,8 @@ export interface CrewRunHere {
   readonly title: string;
   /** When it started: where its card stands in a conversation with no chapter for its task. */
   readonly startedAt: string;
+  /** It runs, or waits on the person: its card and its Stop stay in reach (`crewRunActive`). */
+  readonly live: boolean;
 }
 
 /**
@@ -178,6 +180,7 @@ export function crewRunsIn(
         taskId: run.from.task ?? null,
         title: snapshot?.crew?.briefTitle ?? "",
         startedAt: run.startedAt,
+        live: crewRunActive(run),
       },
     ];
   });
