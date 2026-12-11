@@ -711,7 +711,7 @@ it.effect(
 /** The next build's conversation kind: the same history, another snapshot key. */
 const staged = { ...conversationDomain, stateEpoch: "staged" };
 
-// witness: apps/server/src/engine/store/prefold.ts | const state = yield* store.owner(domain).load(owner); → const state = yield* store.owner(conversationDomain as AnyDomain).load(owner);
+// witness: apps/server/src/engine/store/prefold.ts | for (const owner of yield* ownersToFold(domainOf)) { → for (const owner of yield* ownersToFold(() => undefined)) {
 it.effect(
   "ES-PREFOLD: A staged build folds each owner into snapshots of its own key while the running build keeps committing, and its boot folds only what came since; breaks: a shape change costs a Mate's boot its whole history, or the staged fold clobbers the running build's snapshots",
   () =>

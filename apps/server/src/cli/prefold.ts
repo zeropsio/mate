@@ -6,10 +6,12 @@
  *
  * @module cli/prefold
  */
+import * as Clock from "effect/Clock";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { Command } from "effect/cli";
 
@@ -18,6 +20,11 @@ import { resolveBaseDir } from "../os-jank.ts";
 import * as NodeSqliteClient from "../persistence/NodeSqliteClient.ts";
 import { prefoldMate } from "../zerops/zeropsFeedsLayer.ts";
 import { baseDirFlag } from "./config.ts";
+
+const printReport = (report: unknown) =>
+  Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(report).pipe(
+    Effect.flatMap(Console.log),
+  );
 
 export const prefoldCommand = Command.make("prefold", { baseDir: baseDirFlag }).pipe(
   Command.withDescription(
@@ -29,18 +36,17 @@ export const prefoldCommand = Command.make("prefold", { baseDir: baseDirFlag }).
       const baseDir = yield* resolveBaseDir(Option.getOrUndefined(flags.baseDir));
       const { dbPath } = yield* ServerConfig.deriveServerPaths(baseDir, undefined);
       if (!(yield* fs.exists(dbPath))) {
-        return yield* Console.log(
-          JSON.stringify({ skipped: `no database at ${dbPath}`, owners: [] }),
-        );
+        return yield* printReport({ skipped: `no database at ${dbPath}`, owners: [] });
       }
-      const started = Date.now();
+      const started = yield* Clock.currentTimeMillis;
       const report = yield* Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
         // The running server writes the same file: wait out its short transactions.
         yield* sql`PRAGMA busy_timeout = 5000`;
         return yield* prefoldMate;
       }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
-      yield* Console.log(JSON.stringify({ ...report, ms: Date.now() - started }));
+      const ms = (yield* Clock.currentTimeMillis) - started;
+      yield* printReport({ ...report, ms });
     }),
   ),
 );

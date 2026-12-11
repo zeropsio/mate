@@ -8,6 +8,7 @@
  *
  * @module engine/store/prefold
  */
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { ConversationId } from "@t3tools/contracts";
@@ -51,9 +52,10 @@ export const prefold = Effect.fn("prefold")(function* (domains: ReadonlyArray<An
   const owners: Array<PrefoldReport["owners"][number]> = [];
   for (const owner of yield* ownersToFold(domainOf)) {
     const domain = domainOf(owner)!;
-    const started = Date.now();
+    const started = yield* Clock.currentTimeMillis;
     const state = yield* store.owner(domain).load(owner);
-    owners.push({ owner, kind: domain.kind, headSeq: state.headSeq, ms: Date.now() - started });
+    const ms = (yield* Clock.currentTimeMillis) - started;
+    owners.push({ owner, kind: domain.kind, headSeq: state.headSeq, ms });
   }
   return { owners } satisfies PrefoldReport;
 });
