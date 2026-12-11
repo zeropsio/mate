@@ -5,11 +5,13 @@ import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
 import {
   buildGateGraph,
+  checksLogRow,
   prepareLockPolicyCache,
   selectGateSteps,
   stageInputSets,
 } from "./gate-changed.ts";
 import { failureSummary } from "./gate-log.ts";
+import { reportStageCpu, stageCpuSeconds, stageCpuVariable } from "./lib/worker-cpu.ts";
 
 /** A workspace of two typechecked packages and the gate's selection for a diff of `paths`. */
 function stageFixture() {
@@ -242,5 +244,35 @@ it("GA65: The lockfile policy's run starts with no recorded pass and keeps the r
     expect(NodeFS.existsSync(NodePath.join(cache, "v11/metadata/react.json"))).toBe(true);
   } finally {
     NodeFS.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+// witness: scripts/gate-changed.ts | const cpu = result.cpuSeconds === undefined ? "" : result.cpuSeconds.toFixed(2); → const cpu = "";
+it("GA-CPU-LOGGED: A stage's row in the checks log carries the CPU seconds the stage measured and leaves the column empty when it measured none; breaks: a landing's CPU cost leaves no trace in the log, or an unmeasured stage reads as zero CPU", () => {
+  const time = "2026-12-11 07:00 CET";
+  expect(
+    checksLogRow(time, "z3 b33", { name: "t1", status: 0, durationMs: 90_000, cpuSeconds: 47.256 }),
+  ).toBe(`${time}\tz3 b33\tgate t1\tpassed\t1.500\t47.26\n`);
+  expect(checksLogRow(time, "gate", { name: "lint", status: 1, durationMs: 6_000 })).toBe(
+    `${time}\tgate\tgate lint\tcaught\t0.100\t\n`,
+  );
+});
+
+// witness: scripts/lib/worker-cpu.ts | NodeFS.writeFileSync(path, `${seconds.toFixed(2)}\n`); → NodeFS.writeFileSync(path, "");
+it("GA-CPU-HANDOFF: The CPU seconds a stage reports under the gate's variable read back for its row, and a stage that wrote none or no number reads as unmeasured; breaks: every row's CPU column stays empty while the gate is green, or a missing file logs zero CPU", () => {
+  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "stage-cpu-"));
+  const previous = process.env[stageCpuVariable];
+  try {
+    const path = NodePath.join(directory, "1.cpu");
+    process.env[stageCpuVariable] = path;
+    reportStageCpu(47.256);
+    expect(stageCpuSeconds(path)).toBe(47.26);
+    expect(stageCpuSeconds(NodePath.join(directory, "2.cpu"))).toBeUndefined();
+    NodeFS.writeFileSync(path, "\n");
+    expect(stageCpuSeconds(path)).toBeUndefined();
+  } finally {
+    if (previous === undefined) delete process.env[stageCpuVariable];
+    else process.env[stageCpuVariable] = previous;
+    NodeFS.rmSync(directory, { recursive: true, force: true });
   }
 });

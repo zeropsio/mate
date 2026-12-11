@@ -17,8 +17,7 @@ import {
 } from "./gate-changed.ts";
 import { parseWitness } from "./gate-input-scopes.ts";
 import { gateLogDirectory, removeGateLogs } from "./gate-log.ts";
-import { workerCpuMicroseconds } from "./lib/worker-cpu.ts";
-import { replayAllowanceFailure, type ReplayTiming } from "./lib/witness-allowance.ts";
+import { reportStageCpu, workerCpuMicroseconds } from "./lib/worker-cpu.ts";
 
 const usage =
   "Usage: node scripts/witness-replay.ts [--changed <base>] [--overlap] [<test file>…]\n" +
@@ -183,13 +182,13 @@ function observed(run: StageRun | undefined, replay: Replay): Outcome {
 }
 
 /**
- * One test stage's Vitest JSON report (undefined when Vitest wrote none), the run's unhandled
- * errors (a worker that died is one) and its workers' CPU.
+ * One test stage's Vitest JSON report (undefined when Vitest wrote none) and the run's unhandled
+ * errors (a worker that died is one). Its time is no input: a verdict read from time would judge
+ * the machine's load.
  */
 export interface StageRun {
   readonly report: VitestReport | undefined;
   readonly errors: ReadonlyArray<string>;
-  readonly workerCpuMs: number;
 }
 
 export type Verdict =
@@ -255,26 +254,14 @@ function restoreOwner(path: string, original: Buffer): void {
   }
 }
 
-interface FileRun extends ReplayTiming {
-  readonly run: StageRun | undefined;
-}
-
 async function runFiles(
   files: ReadonlyArray<string>,
   options: ReplayOptions,
-): Promise<Map<string, FileRun>> {
-  const runs = new Map<string, FileRun>();
+): Promise<Map<string, StageRun | undefined>> {
+  const runs = new Map<string, StageRun | undefined>();
   for (const file of files) {
     const [stage] = testStages([file], options.workspace);
-    const wallStarted = performance.now();
-    const cpuStarted = process.cpuUsage();
-    const run = stage ? await options.run(stage) : undefined;
-    const { user, system } = process.cpuUsage(cpuStarted);
-    runs.set(file, {
-      run,
-      cpuMs: (user + system) / 1000 + (run?.workerCpuMs ?? 0),
-      wallMs: performance.now() - wallStarted,
-    });
+    runs.set(file, stage ? await options.run(stage) : undefined);
   }
   return runs;
 }
@@ -329,31 +316,8 @@ export async function replayWitnesses(
   const allFiles = [...new Set([...jobs.values()].flatMap((job) => job.files))].sort();
   if (!allFiles.length) return witnessedAll;
   const baseline = await runFiles(allFiles, options);
-  const witnessesByFile = Map.groupBy(
-    [...jobs.values()].flatMap((job) => job.replays),
-    (replay) => replay.file,
-  );
-  const allowances = new Map(
-    [...witnessesByFile].map(([file, witnesses]) => [
-      file,
-      {
-        unmutated: baseline.get(file)!,
-        witnessCount: witnesses.length,
-        used: { cpuMs: 0, wallMs: 0 },
-      },
-    ]),
-  );
-  const failOverAllowance = (replay: Replay, durationMs = 0) => {
-    const { unmutated, witnessCount, used } = allowances.get(replay.file)!;
-    const reason = replayAllowanceFailure(unmutated, witnessCount, used);
-    if (reason === undefined) return false;
-    fail(replay, reason, durationMs);
-    return true;
-  };
   const replay = async (job: Job) => {
-    const pending = job.replays.filter((replay) => !failOverAllowance(replay));
-    if (!pending.length) return;
-    const replayFiles = new Set(pending.map((replay) => replay.file));
+    const replayFiles = new Set(job.replays.map((replay) => replay.file));
     const files = options.overlap ? job.files : job.files.filter((file) => replayFiles.has(file));
     let absolute: string;
     const started = Date.now();
@@ -362,17 +326,17 @@ export async function replayWitnesses(
       absolute = NodeFS.realpathSync(NodePath.join(root, job.owner));
       original = NodeFS.readFileSync(absolute);
     } catch {
-      for (const replay of pending) fail(replay, `names a missing owner ${job.owner}`);
+      for (const replay of job.replays) fail(replay, `names a missing owner ${job.owner}`);
       return;
     }
     const source = original.toString("utf8");
     const at = job.old ? source.indexOf(job.old) : -1;
     if (at < 0 || source.indexOf(job.old, at + 1) >= 0) {
-      for (const replay of pending)
+      for (const replay of job.replays)
         fail(replay, `old text does not occur exactly once in ${job.owner}`);
       return;
     }
-    let mutated: Map<string, FileRun>;
+    let mutated: Map<string, StageRun | undefined>;
     mutatedOwners.set(absolute, original);
     try {
       replaceOwner(absolute, (temporary) =>
@@ -383,7 +347,7 @@ export async function replayWitnesses(
       );
       options.changed(absolute);
       if (options.overlap)
-        for (const replay of pending)
+        for (const replay of job.replays)
           options.print({
             progress: "replaying",
             file: replay.file,
@@ -396,15 +360,8 @@ export async function replayWitnesses(
       options.changed(absolute);
     }
     const durationMs = Date.now() - started;
-    for (const file of replayFiles) {
-      const { used } = allowances.get(file)!;
-      const { cpuMs, wallMs } = mutated.get(file)!;
-      used.cpuMs += cpuMs;
-      used.wallMs += wallMs;
-    }
-    for (const replay of pending) {
-      if (failOverAllowance(replay, durationMs)) continue;
-      const verdict = judge(replay, baseline.get(replay.file)?.run, mutated.get(replay.file)?.run);
+    for (const replay of job.replays) {
+      const verdict = judge(replay, baseline.get(replay.file), mutated.get(replay.file));
       if (verdict.witnessed)
         options.print({
           file: replay.file,
@@ -418,8 +375,8 @@ export async function replayWitnesses(
     }
     if (!options.overlap) return;
     for (const file of job.files) {
-      const before = baseline.get(file)?.run?.report;
-      const after = mutated.get(file)?.run?.report;
+      const before = baseline.get(file)?.report;
+      const after = mutated.get(file)?.report;
       for (const result of after ? (fileResult(after, file)?.assertionResults ?? []) : []) {
         if (result.status !== "failed") continue;
         if (job.replays.some((replay) => replay.file === file && ofCase([result], replay).length))
@@ -540,6 +497,7 @@ async function vitestRunner(root: string, logs: string) {
   // Each fork appends its CPU here, as in T1; forks inherit the variable when they start.
   const cpuReport = NodePath.join(logs, "worker-cpu");
   process.env.MATE_T1_CPU_REPORT = cpuReport;
+  let workerCpuMs = 0;
   type Session = {
     readonly vitest: Awaited<ReturnType<typeof createVitest>>;
     readonly outputFile: string;
@@ -602,16 +560,18 @@ async function vitestRunner(root: string, logs: string) {
     const reason = "witness replay reads the forks' CPU";
     await vitest.cancelCurrentRun(reason as Parameters<typeof vitest.cancelCurrentRun>[0]);
     const workerCpu = NodeFS.existsSync(cpuReport) ? NodeFS.readFileSync(cpuReport, "utf8") : "";
+    if (workerCpu) workerCpuMs += workerCpuMicroseconds([workerCpu]) / 1000;
     return {
       report: NodeFS.existsSync(outputFile)
         ? decodeVitestReport(JSON.parse(NodeFS.readFileSync(outputFile, "utf8")))
         : undefined,
       errors: unhandledErrors.map(errorChain),
-      workerCpuMs: workerCpu ? workerCpuMicroseconds([workerCpu]) / 1000 : 0,
     };
   };
   return {
     run,
+    /** User and system CPU of every fork so far. */
+    workerCpuMs: () => workerCpuMs,
     changed: (absolutePath: string) => {
       for (const { vitest } of sessions.values()) vitest.invalidateFile(absolutePath);
     },
@@ -704,8 +664,12 @@ if (import.meta.main) {
     },
   });
   await runner.close();
+  // Printed and logged, never a verdict: on a shared machine the time measures the machine.
+  const own = process.cpuUsage();
+  const cpuSeconds = ((own.user + own.system) / 1000 + runner.workerCpuMs()) / 1000;
+  reportStageCpu(cpuSeconds);
   console.log(
-    `witness replay · ${replays.length} cases · ${failed} not witnessed · ${((Date.now() - started) / 1000).toFixed(2)}s`,
+    `witness replay · ${replays.length} cases · ${failed} not witnessed · CPU (user + sys) ${cpuSeconds.toFixed(2)} s · ${((Date.now() - started) / 1000).toFixed(2)}s wall`,
   );
   if (witnessed) removeGateLogs(logs);
   else console.error(`Vitest logs and JSON reports: ${logs}`);

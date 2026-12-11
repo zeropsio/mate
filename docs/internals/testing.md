@@ -21,7 +21,7 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   caches (tsgo, the lint cache, Go's build cache). Every stage runs for any diff except the web
   build, the server pack, release smoke, the lockfile policy and the resource monitor's checks,
   which run when the diff touches what they read. The runtime cycle ratchet and kit render run in
-  CI only. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set. A part built to land with others as one whole runs `--item`: the sentence
+  CI only. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set, with the CPU seconds T1 and witness replay measure (`MATE_GATE_CPU`). A part built to land with others as one whole runs `--item`: the sentence
   check, its touched files, the owner map, typecheck of its packages and T1's cases of the units its
   diff reaches (`t1.ts units`); the whole's landing runs the rest and T1 whole. Before a board
   builder's gate, the runner runs `--fix` and commits what it wrote: the formatter on the touched
@@ -54,9 +54,10 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   (`t1.ts replay <base>`) only the cases new or changed against the base and the witnesses whose
   mutated owner lines changed; the sentence check holds that every witness's `<old>` still occurs
   once in its owner.
-  Replay allows each witness twice its file's unmutated CPU time and at least 0.5 CPU-s, adding
-  user and system time from the runner and its Vitest workers. Wall time is diagnostic. After a
-  file crosses its allowance, replay reports its outstanding cases as not witnessed.
+  Replay judges a witness by its case's outcomes alone: a case whose awaited work its mutant stalls
+  fails at Vitest's case timeout without an assertion, so it is not witnessed; nothing bounds a
+  mutant that blocks a fork synchronously. Replay prints the
+  user and system CPU of the runner and its Vitest workers and the wall time; neither blocks.
 - The server's engine cases that need the store run on `engineDatabase`
   (`apps/server/src/engine/testing/fixtures.ts`): the engine's migrated tables on an in-process
   SQLite, in memory, or on a temporary file when a case spans a restart (two lifetimes over one

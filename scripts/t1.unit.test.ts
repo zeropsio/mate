@@ -3,19 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
-import { replayAllowanceFailure } from "./lib/witness-allowance.ts";
 import { replayWitnesses, type StageRun, type VitestReport } from "./witness-replay.ts";
-
-// witness: scripts/lib/witness-allowance.ts | if (used.cpuMs <= limitMs) → if (used.wallMs <= limitMs)
-it("GA18: A witness replay exhausts its file allowance only when the file exceeds its CPU budget, twice its unmutated CPU and never under half a CPU-second per witness; breaks: a few milliseconds of noise mark a tiny file's witnesses not witnessed", () => {
-  const unmutated = { cpuMs: 1000, wallMs: 1100 };
-  const withinBudget = { cpuMs: 1900, wallMs: 1900 + 210 }; // A 210 ms wait uses no CPU.
-  expect(replayAllowanceFailure(unmutated, 1, withinBudget)).toBeUndefined();
-  expect(replayAllowanceFailure(unmutated, 1, { cpuMs: 2100, wallMs: 2100 })).toBeDefined();
-  const tiny = { cpuMs: 20, wallMs: 30 };
-  expect(replayAllowanceFailure(tiny, 1, { cpuMs: 90, wallMs: 90 })).toBeUndefined();
-  expect(replayAllowanceFailure(tiny, 1, { cpuMs: 600, wallMs: 600 })).toBeDefined();
-});
 
 // witness: scripts/witness-replay.ts | `${seen.message}; ${run.errors.join("; ")}` → seen.message
 it("GA34: A witness replay whose test worker dies names the witness, its case and the worker's signal; breaks: CI's replay ends red without naming a witness or why", async () => {
@@ -41,8 +29,8 @@ it("GA34: A witness replay whose test worker dies names the witness, its case an
     const crash =
       "[vitest-pool]: Worker forks emitted error.: Worker exited unexpectedly with signal SIGSEGV during started state while running test file limit.unit.test.ts";
     const runs: StageRun[] = [
-      { report: report("passed"), errors: [], workerCpuMs: 1000 },
-      { report: report("pending"), errors: [crash], workerCpuMs: 0 },
+      { report: report("passed"), errors: [] },
+      { report: report("pending"), errors: [crash] },
     ];
     const printed: Array<Record<string, unknown>> = [];
     const witnessed = await replayWitnesses(root, [{ file, line: 3, titles: [title], witness }], {

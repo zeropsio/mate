@@ -21,6 +21,7 @@ import {
 } from "./gate-log.ts";
 import { readUnits } from "./check-sentences.ts";
 import { unitReplaySelection } from "./t1.ts";
+import { stageCpuSeconds, stageCpuVariable } from "./lib/worker-cpu.ts";
 import { parseSync, Visitor } from "oxc-parser";
 import { transform as parseCss } from "lightningcss";
 import { parse as parseHtml, type DefaultTreeAdapterMap } from "parse5";
@@ -1425,16 +1426,30 @@ export function testStages(
 /** The test runners' worker budget when MATE_TEST_JOBS does not set one. */
 const defaultTestJobs = "8";
 
-/**
- * One row per stage run in the laptop's log of check outcomes, when `MATE_GATE_CHECKS_LOG` names it
- * (bench ship sets it for a landing, with `MATE_GATE_CHECKS_WHO`): time, who, `gate <stage>`,
- * passed or caught, minutes. A failed write is ignored: the log never stops a gate.
- */
-function checkRow(result: {
+/** One stage's run as the gate records it; a stage that measures its CPU (T1, witness replay) adds it. */
+interface StageResult {
   readonly name: string;
   readonly status: number;
   readonly durationMs: number;
-}) {
+  readonly cpuSeconds?: number | undefined;
+}
+
+/**
+ * A row of the checks log: time, who, `gate <stage>`, passed or caught, minutes, and the stage's
+ * CPU seconds, empty when it measured none. Time is logged, never a verdict.
+ */
+export function checksLogRow(time: string, who: string, result: StageResult): string {
+  const outcome = result.status === 0 ? "passed" : "caught";
+  const cpu = result.cpuSeconds === undefined ? "" : result.cpuSeconds.toFixed(2);
+  return `${time}\t${who}\tgate ${result.name}\t${outcome}\t${(result.durationMs / 60_000).toFixed(3)}\t${cpu}\n`;
+}
+
+/**
+ * One row per stage run in the laptop's log of check outcomes, when `MATE_GATE_CHECKS_LOG` names it
+ * (bench ship sets it for a landing, with `MATE_GATE_CHECKS_WHO`). A failed write is ignored: the
+ * log never stops a gate.
+ */
+function checkRow(result: StageResult) {
   const path = process.env.MATE_GATE_CHECKS_LOG;
   if (!path) return;
   const at = new Date();
@@ -1444,11 +1459,10 @@ function checkRow(result: {
       .formatToParts(at)
       .find((part) => part.type === "timeZoneName")?.value ?? "";
   const time = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())} ${zone}`;
-  const outcome = result.status === 0 ? "passed" : "caught";
   try {
     NodeFS.appendFileSync(
       path,
-      `${time}\t${process.env.MATE_GATE_CHECKS_WHO ?? "gate"}\tgate ${result.name}\t${outcome}\t${(result.durationMs / 60_000).toFixed(3)}\n`,
+      checksLogRow(time, process.env.MATE_GATE_CHECKS_WHO ?? "gate", result),
     );
   } catch {
     // The log is the laptop's measure, never the gate's verdict.
@@ -1651,11 +1665,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       );
   } else {
     const gateStarted = Date.now();
-    const results: Array<{
-      readonly name: string;
-      readonly status: number;
-      readonly durationMs: number;
-    }> = [];
+    const results: StageResult[] = [];
     const logs = gateLogDirectory("gate-changed");
     const record = (result: (typeof results)[number]) => {
       results.push(result);
@@ -1680,9 +1690,11 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       const logPath = NodePath.join(logs, `${index + 1}.log`);
       const started = Date.now();
       const timingPath = NodePath.join(logs, `${index + 1}.timings.jsonl`);
+      const cpuPath = NodePath.join(logs, `${index + 1}.cpu`);
       const env: NodeJS.ProcessEnv = {
         ...stageEnvironment(root, step),
         MATE_GATE_TIMINGS: timingPath,
+        [stageCpuVariable]: cpuPath,
       };
       const cache = step.name === "lockfile policy" ? step.env?.PNPM_CONFIG_CACHE_DIR : undefined;
       if (cache) prepareLockPolicyCache(cache, step.env?.MATE_LOCK_POLICY_METADATA);
@@ -1711,7 +1723,12 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
             `at-risk: ${risk.file} > ${risk.test}: ${risk.durationMs}ms / ${risk.timeoutMs}ms`,
           );
       }
-      record({ name: step.name, status, durationMs: Date.now() - started });
+      record({
+        name: step.name,
+        status,
+        durationMs: Date.now() - started,
+        cpuSeconds: stageCpuSeconds(cpuPath),
+      });
       const output = NodeFS.readFileSync(logPath, "utf8");
       if (verbose) process.stdout.write(output);
       // A green stage prints its one line only with --verbose; the gate's last line counts it.
