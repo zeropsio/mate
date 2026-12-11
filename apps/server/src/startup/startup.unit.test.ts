@@ -356,6 +356,32 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/provider/providerFileWatch.ts |             (signedIn && input.signsInWithoutFiles !== true && signIn.includes("absent")) || →             (signedIn && signIn.includes("absent")) ||
+it.effect(
+  "BT-KEYED: A restart reads no change for an agent signed in by a key in its config, whose sign-in file never existed. Breaks: every restart runs OpenCode and its server again, seconds of a one-core Mate's CPU after the person's first page",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const home = yield* fileSystem.makeTempDirectoryScoped();
+        yield* fileSystem.writeFileString(path.join(home, "agent"), "{}");
+        yield* fileSystem.utimes(path.join(home, "agent"), 1_000, 1_000);
+        const watch = (signsInWithoutFiles: boolean) =>
+          watchProviderFiles({
+            binaryPath: path.join(home, "agent"),
+            environment: {},
+            credentialFiles: () => [path.join(home, "auth.json")],
+            signsInWithoutFiles,
+          });
+
+        assert.equal(yield* (yield* watch(true)).changedSince(2_000_000, true), false);
+        // A file-signed agent whose file is gone signed out.
+        assert.equal(yield* (yield* watch(false)).changedSince(2_000_000, true), true);
+      }).pipe(Effect.provide(NodeServices.layer)),
+    ),
+);
+
 // witness: apps/server/src/provider/makeManagedServerProvider.ts |       !(yield* input.files.changedSince( →       (yield* input.files.changedSince(
 it.effect(
   "BT-KEPT: A restart serves an agent's kept answer when none of its files changed since it was checked, though their directory did, and does not run the agent's CLI. Breaks: every restart of a one-core Mate runs each agent's CLI again, seconds of CPU taken from the person's first page",

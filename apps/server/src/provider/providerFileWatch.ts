@@ -52,6 +52,11 @@ export const watchProviderFiles = Effect.fn("watchProviderFiles")(function* (inp
   readonly binaryPath: string;
   readonly environment: NodeJS.ProcessEnv;
   readonly credentialFiles: (path: Path.Path, platform: NodeJS.Platform) => ReadonlyArray<string>;
+  /**
+   * The agent also signs in with none of these files (a key in its own config): a missing one
+   * does not read as a sign-out.
+   */
+  readonly signsInWithoutFiles?: boolean;
 }): Effect.fn.Return<ProviderFiles, never, FileSystem.FileSystem | Path.Path> {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -97,7 +102,7 @@ export const watchProviderFiles = Effect.fn("watchProviderFiles")(function* (inp
         Effect.map(
           ([signIn, binary]) =>
             signIn.includes("written") ||
-            (signedIn && signIn.includes("absent")) ||
+            (signedIn && input.signsInWithoutFiles !== true && signIn.includes("absent")) ||
             binary.includes("written") ||
             !binary.includes("kept"),
         ),

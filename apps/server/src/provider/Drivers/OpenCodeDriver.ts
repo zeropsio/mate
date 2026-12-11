@@ -263,6 +263,8 @@ export const OpenCodeDriver: ProviderDriver<OpenCodeSettings, OpenCodeDriverEnv>
             "auth.json",
           ),
         ],
+        // A provider key in opencode's config signs it in with no auth.json.
+        signsInWithoutFiles: true,
       });
       const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<OpenCodeSettings>>(
         {
