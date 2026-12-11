@@ -13,7 +13,6 @@
  */
 import type { GroupFlowAddress, GroupFlowStop } from "../../../zerops/groupFlow.ts";
 import type { ReleaseFailure } from "../../../zerops/releaseFacts.ts";
-import { rolledBackTo } from "../../../zerops/release.ts";
 import { rolledBackDescription } from "../../../zerops/releaseCarried.ts";
 import { PRODUCTION_FAILED, environmentTitle } from "../../../zerops/work/placeLine.ts";
 import type { ProjectionReads } from "../../store.ts";
@@ -498,7 +497,7 @@ export function placeRowsOfApplication(
     const release = every.find((each) => each.tag === tag);
     return release === undefined
       ? undefined
-      : { rolledBackTo: rolledBackTo(release, every), at: release.taggedAt };
+      : { rolledBackTo: release.rollbackOf, at: release.taggedAt };
   };
   const factsOf = (stop: GroupFlowStop, production: boolean): PlaceRowFacts => {
     const facts = line.places[stop.id];

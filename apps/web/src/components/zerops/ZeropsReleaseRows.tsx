@@ -4,7 +4,6 @@ import {
   releaseCarriedToggleLabel,
   releaseDescription,
   rolledBackDescription,
-  rolledBackTo,
   type FlowReleaseRow,
   type GitDelivery,
   type GitDeliveryEnvironment,
@@ -163,7 +162,7 @@ function ReleaseRow({
   const by = live && liveBy !== undefined ? `released by ${liveBy}` : undefined;
   // A refused release's line is HQ's reason, and the reason stays. A roll back carried nothing
   // new: it says what it went back to.
-  const back = rolledBackTo(release, releases);
+  const back = release.rollbackOf;
   const titled = releaseTitle(release, every);
   // A release says what it carried in words: its services' commits are no words for a person,
   // and a release whose changes were not recorded says nothing of them — opened, it lists its
