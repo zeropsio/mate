@@ -11,7 +11,7 @@ import type { ReleaseStep } from "@t3tools/shared/hqRelease";
 import {
   releaseOutcome57,
   releasersOnly,
-  RELEASE_REFUSALS,
+  KIT_RELEASE_REFUSALS,
   releaseTagOf,
   secondsAgo,
 } from "@t3tools/client-runtime/zerops/__fixtures__/changeReview";
@@ -27,7 +27,7 @@ import type {
   ReleaseProgress,
   ReleaseValueWrite,
 } from "~/components/zerops/review/releaseSheet.logic";
-import { ChangeReviewStage, type ChangeReviewStageProps } from "./change-review.fixtures";
+import type { ChangeReviewStageProps } from "./change-review.fixtures";
 import type states from "./release-review.states";
 import { rollbackCommitFacts } from "./rollback.fixtures";
 import { minutesAgo, NOW } from "./time.fixtures";
@@ -565,8 +565,8 @@ const RELEASE_SHEETS = [
     id: "release-reading-unanswered",
     props: {
       over: {
-        gate: { allowed: false, reason: RELEASE_REFUSALS.noAnswer },
-        servicePlanFailure: RELEASE_REFUSALS.noAnswer,
+        gate: { allowed: false, reason: KIT_RELEASE_REFUSALS.noAnswer },
+        servicePlanFailure: KIT_RELEASE_REFUSALS.noAnswer,
         onRetryServicePlan: noop,
       },
     },
@@ -647,13 +647,15 @@ const RELEASE_SHEETS = [
     props: {
       over: {
         ...LIMITED,
-        ask: releaseAsk({ kind: "ask" }, { refused: RELEASE_REFUSALS.nobody }),
+        ask: releaseAsk({ kind: "ask" }, { refused: KIT_RELEASE_REFUSALS.nobody }),
       },
     },
   },
   {
     id: "release-nothing",
-    props: { over: { gate: { allowed: false, reason: RELEASE_REFUSALS.nothingMerged }, rows: [] } },
+    props: {
+      over: { gate: { allowed: false, reason: KIT_RELEASE_REFUSALS.nothingMerged }, rows: [] },
+    },
   },
   {
     id: "release-value-lacking",
@@ -1077,5 +1079,3 @@ export const releaseReviewFixtures = {
     ),
   },
 } satisfies Record<ReleaseId, ChangeReviewStageProps>;
-
-export { ChangeReviewStage as ReleaseReviewStage };

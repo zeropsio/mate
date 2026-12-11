@@ -21,7 +21,7 @@ import {
   REVIEW_WIDE,
   reviewChange,
   reviewCrewTask,
-  reviewDescription,
+  kitDescription,
   reviewPictures,
   reviewRecipeRead,
   type ReviewReadout,
@@ -31,9 +31,7 @@ import {
   ChangeReviewView,
   type ChangeReviewViewProps,
 } from "~/components/zerops/review/ZeropsChangeReview";
-import { ChangePageFrame } from "~/components/zerops/ZeropsGroupDetail";
 import { CrewTaskReviewView } from "~/components/zerops/review/ZeropsCrewTaskReview";
-import { WORK_SHEET_CARD } from "~/components/zerops/review/WorkSheet";
 import {
   WorkspaceBreadcrumb,
   WorkspaceBreadcrumbItem,
@@ -160,19 +158,6 @@ export interface ChangeReviewStageProps {
   readonly sheet: ReactElement;
 }
 
-/** One state as the app stands it: the change's page, or its sheet 640 wide over the page. */
-export function ChangeReviewStage({ page, sheet }: ChangeReviewStageProps) {
-  return page ? (
-    <div className="h-dvh overflow-hidden" data-review-page="">
-      <ChangePageFrame>{sheet}</ChangePageFrame>
-    </div>
-  ) : (
-    <div className="flex justify-end bg-background p-3">
-      <div className={`w-160 ${WORK_SHEET_CARD}`}>{sheet}</div>
-    </div>
-  );
-}
-
 const orgId = "change-review-fixture";
 
 /**
@@ -181,10 +166,10 @@ const orgId = "change-review-fixture";
  */
 function described(
   sheet: (description: string) => ReactElement,
-  options: Parameters<typeof reviewDescription>[0] & { readonly after?: number } = {},
+  options: Parameters<typeof kitDescription>[0] & { readonly after?: number } = {},
   page?: true,
 ): EvidenceFixture<ChangeReviewStageProps> {
-  const description = reviewDescription(options);
+  const description = kitDescription(options);
   const pictures = reviewPictures(orgId, description, options.after);
   const evidence: FlowEvidence = {
     viewer: {

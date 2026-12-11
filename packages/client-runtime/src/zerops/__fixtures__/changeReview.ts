@@ -84,7 +84,7 @@ const DIFF = [
 ].join("\n");
 
 /** The files HQ recorded of a change, and each one's diff as unfolding it reads it. */
-export interface ReviewFiles {
+export interface KitReviewFiles {
   readonly files: ReadonlyArray<RecordedChangeFile>;
   readonly diffs: ReadonlyMap<string, ReviewKitDiff>;
 }
@@ -97,7 +97,7 @@ export function reviewFiles(
   diff: string,
   counts: ReadonlyArray<readonly [path: string, added: number, deleted: number]>,
   cutAt?: number,
-): ReviewFiles {
+): KitReviewFiles {
   const patches = diff.split(/\n(?=diff --git )/u);
   return {
     files: counts.map(([path, added, deleted]) => ({ path, added, deleted, binary: false })),
@@ -142,7 +142,7 @@ export function reviewPull(over: Partial<FlowPullRequest> = {}): FlowPullRequest
 /** What HQ recorded of the change, `over` it, as its review reads it (`changeReadoutOfRecord`). */
 export function reviewRead(
   over: {
-    readonly files?: ReviewFiles;
+    readonly files?: KitReviewFiles;
     readonly filesTruncated?: boolean;
     readonly commits?: ReadonlyArray<ChangeCommit>;
   } = {},
@@ -380,7 +380,7 @@ export const releasersOnly = (named: number) =>
   mergeLimitWords(["Ada K.", "Sam R.", "Lee P."].slice(0, named), (name) => name, "release");
 
 /** The refusals a release sheet words as the app does. */
-export const RELEASE_REFUSALS = {
+export const KIT_RELEASE_REFUSALS = {
   noAnswer: NO_ANSWER_IN_TIME,
   nobody: NOBODY_RELEASES,
   nothingMerged: RELEASE_NOTHING_MERGED,
@@ -481,7 +481,7 @@ const PICTURES_AT = "/api/apps/g-snap/changes/2/attachments";
  * A description in full with its two screenshots: `missing` names a second HQ does not keep,
  * `unreadable` makes both unreadable.
  */
-export function reviewDescription(
+export function kitDescription(
   options: {
     readonly missing?: boolean;
     readonly unreadable?: boolean;

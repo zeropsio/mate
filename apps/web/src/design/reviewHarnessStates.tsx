@@ -46,7 +46,7 @@ import { KitChangeSheet } from "./review.fixtures";
 import {
   reviewCrewTask,
   reviewFiles,
-  type ReviewFiles,
+  type KitReviewFiles,
 } from "@t3tools/client-runtime/zerops/__fixtures__/changeReview";
 import { minutesAgo, NOW } from "./time.fixtures";
 
@@ -324,7 +324,7 @@ interface SheetWork {
   readonly body: string;
   readonly number: number;
   readonly mateName: string;
-  readonly files: ReviewFiles;
+  readonly files: KitReviewFiles;
   readonly build: HqChange["previewBuild"];
   /** How many versions it has had accepted; none, no Versions fold. */
   readonly versions?: number | undefined;
