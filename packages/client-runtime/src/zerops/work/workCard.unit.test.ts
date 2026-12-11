@@ -1299,3 +1299,39 @@ it("WSA-CONFLICTASK: A change that clashes with main, whose Mate took the notice
   };
   expect([acts(false), acts(true)]).toEqual([["ask-mate"], []]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | if ((change?.kind === "rebuild-failed" || ask === "rebuild") && draft?.kind !== "ready") { → if (change?.kind === "rebuild-failed" || ask === "rebuild") {
+it("WSA-NEWHEAD: A change whose recheck failed, and whose Mate then pushed a new version and described it, offers its owner that version's Accept, as HQ does, not only a fix of the old one; breaks: the reader can only ask the Mate to fix a version it already replaced, and the change never merges", () => {
+  const change = {
+    ...navigationStandingLiteral(7, "Search", {
+      standing: { draft: { kind: "ready" }, change: { kind: "rebuild-failed" } },
+      may: ["review", "accept", "send-back", "rebuild"],
+      asks: true,
+      next: { who: ["dana"], move: "accept" },
+    }),
+    authorUserId: "dana",
+  };
+  const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, standingReader);
+  const people = changeWorkPeople(
+    change,
+    { accept: true, merge: false, waits: step.waits },
+    standingReader,
+  );
+  const { process } = changeWorkProcess(
+    change,
+    { step, people, presses: ["review", "accept", "send-back", "rebuild"] },
+    { ...standingReader, mate: lark },
+  );
+  if (process === null) throw new Error("no moment");
+  const acts = changeCard(process, reader(people.reader), {
+    number: 7,
+    app: "web",
+    production: true,
+  }).presses.map(({ act }) => act);
+  // The step Needs you, the strip and the sheet read: the new version's Accept, no failed recheck.
+  expect({ cell: step.cell, accepts: acts.includes("accept-draft") }).toEqual({
+    cell: "D3",
+    accepts: true,
+  });
+});

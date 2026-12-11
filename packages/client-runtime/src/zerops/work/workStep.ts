@@ -579,7 +579,9 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
 
     if (change?.kind === "main-moved")
       return cell("C10-main-moved", { moved: change.repo }, writesWith(write("rebuild")));
-    if (change?.kind === "rebuild-failed" || ask === "rebuild") {
+    // A failed recheck holds the accepted version; a Draft its Mate pushed since and described
+    // stands ready on its own, and HQ offers its Accept: the new version is the way out.
+    if ((change?.kind === "rebuild-failed" || ask === "rebuild") && draft?.kind !== "ready") {
       const again = write("rebuild");
       const unavailable = build?.origin === "rebuild" && build.state === "unavailable";
       // HQ supplies the latest build of the latest Accepted version: one brought over before the
