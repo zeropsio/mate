@@ -17,6 +17,10 @@ import {
   crewRunProgressLine,
 } from "./crewRunCard.logic.ts";
 import { crewRunTell } from "./crewRunAsk.logic.ts";
+import {
+  crewAcceptWaitsWords,
+  crewReviewVerdictWords,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
 
 const KEY = "card-a";
 const NOW = Date.parse("2026-09-27T10:00:00.000Z");
@@ -512,5 +516,53 @@ it("AK-NOPORT: A crew run card says a builder at work has no crew port, naming i
   expect([card?.waits?.kind, card?.press?.kind === "addPorts" ? card.press.host : null]).toEqual([
     "port",
     "appdev",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |         return waits === null ? null : crewAcceptWaitsWords(waits); →         return null;
+it("AK-REVIEWROW: A crew run card counts only the pieces of work, never a review of one, and its rows say who reviews a piece while they do and, once they did, their verdict, as the piece's sheet says them; breaks: the card says 0 of 2 pieces while the sheet says Piece 1/1, and its rows read Checking and Reviewed while the sheet names the reviewer and the verdict", () => {
+  const built: CrewTask = {
+    ...taskOf("task-12"),
+    id: "task-built",
+    state: "ready",
+    reviewing: ["erik"],
+  };
+  const review: CrewTask = {
+    ...taskOf("task-12"),
+    id: "task-review",
+    number: 40,
+    owner: "erik",
+    state: "working",
+    reviews: built.id,
+  };
+  const verdict = { verdict: "accept", note: "Tidy" } as const;
+  const rows = (tasks: ReadonlyArray<CrewTask>) => {
+    const card = crewRunCard(input(crewOn({ board: { tasks: [...tasks] }, attention: [] })));
+    return {
+      total: card?.progress?.total,
+      rows: card?.pieces.map((piece) => [piece.id, piece.words]),
+    };
+  };
+  expect([
+    rows([built, review]),
+    rows([
+      { ...built, reviewing: [] },
+      { ...review, state: "reviewed", verdict },
+    ]),
+  ]).toEqual([
+    {
+      total: 1,
+      rows: [
+        ["task-built", crewAcceptWaitsWords({ kind: "reviewing", names: ["Erik"] })],
+        ["task-review", null],
+      ],
+    },
+    {
+      total: 1,
+      rows: [
+        ["task-built", null],
+        ["task-review", crewReviewVerdictWords(verdict, "Erik")],
+      ],
+    },
   ]);
 });

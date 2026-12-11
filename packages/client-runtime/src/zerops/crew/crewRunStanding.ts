@@ -58,6 +58,8 @@ import {
   crewClaimLapsedWords,
   crewNoPortWords,
   crewShowOnDevAsk,
+  crewAcceptWaitsWords,
+  crewReviewVerdictWords,
 } from "./phrases.ts";
 
 export type CrewRunPhase =
@@ -1150,6 +1152,10 @@ export function crewRunPieceWords(
 ) {
   return { place: placeOf(), words: pieceWords() };
 
+  function nameOfHandle(handle: string): string {
+    return snapshot.crewmates.find((crewmate) => crewmate.handle === handle)?.displayName ?? handle;
+  }
+
   /** What a piece's row in the fold adds to its group's name; `null` where the group says it all. */
   function pieceWords(): string | null {
     const after = piece.after === undefined ? null : crewTaskName(piece.after.title);
@@ -1171,15 +1177,29 @@ export function crewRunPieceWords(
         return after === null ? null : `Waits for ${after}`;
       case "next":
         return after === null ? null : `After ${after}`;
+      case "checking": {
+        // Its reviewers judge it: who, as its sheet says it (`crewAcceptWaits`).
+        const waits = crewAcceptWaits(
+          piece.task,
+          snapshot.crewmates.map((crewmate) => ({
+            handle: crewmate.handle,
+            name: crewmate.displayName,
+            working: false,
+          })),
+        );
+        return waits === null ? null : crewAcceptWaitsWords(waits);
+      }
       case "builds":
-      case "checking":
       case "added":
-      case null:
-        return piece.lane === "off"
-          ? piece.task.state === "discarded"
-            ? "Taken off the plan"
-            : "Nothing to add"
-          : null;
+      case null: {
+        if (piece.lane !== "off") return null;
+        if (piece.task.state === "discarded") return "Taken off the plan";
+        // A review piece says its verdict, in the words the sheet of the piece it judged says it.
+        const verdict = piece.task.verdict;
+        return piece.task.state === "reviewed" && verdict !== undefined
+          ? crewReviewVerdictWords(verdict, nameOfHandle(piece.task.owner))
+          : "Nothing to add";
+      }
     }
   }
 
@@ -1196,10 +1216,11 @@ export function crewRunPieceWords(
       case "next":
         // On a plan its lead proposed, until the person accepts it.
         return piece.task.state === "proposed" ? "Proposed" : stopped ? "Left" : "Up next";
+      // A review piece judges another piece: it reviews, never builds.
       case "builds":
-        return "Building";
+        return crewCountsAsPiece(piece.task) ? "Building" : "Reviewing";
       case "waits":
-        return "Started";
+        return crewCountsAsPiece(piece.task) ? "Started" : "Reviewing";
       case "asks":
         return "Asks";
       case "broke":
