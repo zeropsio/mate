@@ -174,6 +174,8 @@ import {
   CrewCommandResult,
   CrewFeedFrame,
   CrewFiles,
+  CrewFilesPut,
+  CrewFilesSaved,
   CrewTaskPage,
   CrewTaskPageInput,
 } from "./zeropsCrew.ts";
@@ -988,9 +990,13 @@ const WsZeropsCrewFilesGetRpc = Rpc.make(WS_METHODS.zeropsCrewFilesGet, {
   error: Schema.Union([CrewCommandError, EnvironmentAuthorizationError]),
 });
 
-/** Saves editor or *Describe it* output into the crew home; nothing applies until a command does. */
+/**
+ * Saves editor or *Describe it* output into a crew's home, or makes a new crew the Mate names;
+ * nothing applies until a command does.
+ */
 const WsZeropsCrewFilesPutRpc = Rpc.make(WS_METHODS.zeropsCrewFilesPut, {
-  payload: CrewFiles,
+  payload: CrewFilesPut,
+  success: CrewFilesSaved,
   error: Schema.Union([CrewCommandError, EnvironmentAuthorizationError]),
 });
 

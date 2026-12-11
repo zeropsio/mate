@@ -168,3 +168,13 @@ it.effect(
       }),
     ),
 );
+
+// witness: apps/server/src/zerops/crew/CrewHome.ts | if (!used.has(id)) return id; → return id;
+it("CM-CREWID: A new crew takes main first, then the first crew<n> from 2 that no crew's home or engine record holds, so a removed crew's id is never given again; breaks: a new crew picks up a removed crew's record and starts mid-history", () => {
+  expect([
+    CrewHome.nextCrewId(new Set()),
+    CrewHome.nextCrewId(new Set(["main"])),
+    CrewHome.nextCrewId(new Set(["main", "crew2", "crew3"])),
+    CrewHome.nextCrewId(new Set(["main", "crew3"])),
+  ]).toEqual(["main", "crew2", "crew4", "crew2"]);
+});

@@ -5,7 +5,8 @@
  * **A Mate has several crews**, each in its own directory
  * `<ServerConfig.cwd>/.mate/crew/<crew>/`, its id fixed for good: it names the
  * crew's engine owner (`crew/<crew>`) and each of its copies. A crew is there
- * while its directory is; Remove crew deletes it. The crewmates themselves are
+ * while its directory is; Remove crew deletes it, and its id is never given
+ * again (`nextCrewId`). The crewmates themselves are
  * one Mate-level file, `.mate/crew/crewmates.yaml`, beside the homes: each
  * crew's read carries it, and a crew's write merges the records it names into
  * it, so a crewmate seated in two crews is one record. A crewmate no crew
@@ -23,6 +24,7 @@ import {
   CREW_FILE_PATH_PATTERN,
   CREW_ID_PATTERN,
   CrewCommandError,
+  FIRST_CREW_ID,
   type CrewRefusalReason,
 } from "@t3tools/contracts";
 import {
@@ -60,6 +62,19 @@ export const refusalOf = (issues: ReadonlyArray<CrewDefinitionIssue>): CrewComma
     reason: named ?? "invalid-definition",
     detail: issues.map((issue) => `${issue.path}: ${issue.message}`).join("\n"),
   });
+};
+
+/**
+ * The id a new crew is written under: the first crew's `main`, else the first `crew<n>` from 2 the
+ * Mate never used. `used` holds every crew's id with a home or a record in the engine, so a removed
+ * crew's id, whose record stays, is never given again. Never shown: a crew is named by its name.
+ */
+export const nextCrewId = (used: ReadonlySet<string>): string => {
+  if (!used.has(FIRST_CREW_ID)) return FIRST_CREW_ID;
+  for (let count = 2; ; count += 1) {
+    const id = `crew${count}`;
+    if (!used.has(id)) return id;
+  }
 };
 
 export interface CrewHomeService {

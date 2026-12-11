@@ -40,6 +40,7 @@ import {
   crewOwnerId,
   type CrewCommand,
   type CrewCommandResult,
+  type CrewFiles,
   type CrewLogin,
   type CrewRefusalReason,
   type CrewSnapshot,
@@ -97,7 +98,7 @@ import { proposeCrewPorts, readDeclaredPorts } from "../crewPorts.ts";
 import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { subscribeUpdateChanges } from "../../../update/subscribeChanges.ts";
 import { CrewEngine, type CrewEngineService } from "../CrewEngine.ts";
-import { CrewHome, refusalOf } from "../CrewHome.ts";
+import { CrewHome, nextCrewId, refusalOf } from "../CrewHome.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
 import { CrewReads } from "../CrewReads.ts";
@@ -367,6 +368,25 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const homeWrites = yield* Semaphore.make(1);
     /** A start and a crew's turn coming are judged one at a time: a Mate's crews work in turn. */
     const startGate = yield* Semaphore.make(1);
+    /** A new crew's id is picked and written one at a time. */
+    const naming = yield* Semaphore.make(1);
+    /** The crew has a record in the engine: it was applied once, removed or not. */
+    const recorded = (crewId: string) =>
+      Effect.map(
+        sql`SELECT 1 FROM engine_event WHERE conversation_id = ${crewOwnerId(crewId)} LIMIT 1`,
+        (rows) => rows.length > 0,
+      ).pipe(Effect.orDie);
+    /** Every crew id the Mate has used: a home on disk, or a record in the engine. */
+    const usedCrewIds = Effect.gen(function* () {
+      const born = yield* sql<{ readonly conversation_id: string }>`
+        SELECT conversation_id FROM engine_event
+        WHERE conversation_id LIKE ${"crew/%"} AND seq = 1
+      `.pipe(Effect.orDie);
+      return new Set([
+        ...(yield* home.list),
+        ...born.map((row) => crewIdOfOwner(row.conversation_id)),
+      ]);
+    });
     /** The Mate's crews in their order, each feed naming them all. */
     const crewList = yield* SubscriptionRef.make<ReadonlyArray<string>>([]);
     const fronts = new Map<string, FrontOfOne>();
@@ -1570,12 +1590,22 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
         // Under the Mate's home lock: a crewmate written with its seat is never pruned between the
         // two files.
-        const writeFiles: CrewEngineService["writeFiles"] = (files, principal) =>
+        const writeFiles = (
+          files: CrewFiles,
+          principal: TurnPrincipal,
+        ): Effect.Effect<void, CrewCommandError> =>
           Semaphore.withPermits(
             homeWrites,
             1,
           )(
             Effect.gen(function* () {
+              // A crew with a record and no home was removed: its id is not written again.
+              if (!(yield* home.list).includes(crewId) && (yield* recorded(crewId))) {
+                return yield* refuse(
+                  "wrong-state",
+                  "This crew was removed. A new crew gets an id of its own.",
+                );
+              }
               const current = yield* home.read(crewId);
               const written = new Set(files.files.map((file) => file.path));
               const parse = yield* home.load(crewId);
@@ -1986,10 +2016,28 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       updateChanges: Stream.fromPubSub(updateChanged),
       subscribeUpdateChanges: subscribeUpdateChanges(updateChanged),
       readFiles: (crewId) => Effect.flatMap(frontOf(crewId), (front) => front.service.readFiles),
-      writeFiles: (files, principal) =>
-        Effect.flatMap(frontOf(files.crewId), (front) =>
-          front.service.writeFiles(files, principal),
-        ),
+      writeFiles: (files, principal) => {
+        const named = files.crewId;
+        if (named !== undefined) {
+          return Effect.flatMap(frontOf(named), (front) =>
+            Effect.as(front.service.writeFiles({ crewId: named, files: files.files }, principal), {
+              crewId: named,
+            }),
+          );
+        }
+        // A new crew: the Mate names it, one name at a time, from every id it ever used.
+        return Semaphore.withPermits(
+          naming,
+          1,
+        )(
+          Effect.gen(function* () {
+            const crewId = nextCrewId(yield* usedCrewIds);
+            const front = yield* frontOf(crewId);
+            yield* front.service.writeFiles({ crewId, files: files.files }, principal);
+            return { crewId };
+          }),
+        );
+      },
       command: (press, principal) =>
         Effect.flatMap(frontOf(press.crewId), (front) => front.service.command(press, principal)),
       taskPage: (input) =>

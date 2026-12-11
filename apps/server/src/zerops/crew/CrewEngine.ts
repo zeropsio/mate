@@ -22,6 +22,8 @@ import {
   type CrewCommandInput,
   type CrewCommandResult,
   type CrewFiles,
+  type CrewFilesPut,
+  type CrewFilesSaved,
   type CrewSnapshot,
   type CrewTaskHold,
   type CrewTaskPage,
@@ -61,10 +63,11 @@ export interface CrewEngineService {
   readonly updateChanges?: Stream.Stream<void>;
   readonly subscribeUpdateChanges?: SubscribeUpdateChanges;
   readonly readFiles: (crewId: string) => Effect.Effect<CrewFiles, CrewCommandError>;
+  /** Writes a crew's files, or makes a new crew under a fresh id (`nextCrewId`): its id either way. */
   readonly writeFiles: (
-    files: CrewFiles,
+    files: CrewFilesPut,
     principal: TurnPrincipal,
-  ) => Effect.Effect<void, CrewCommandError>;
+  ) => Effect.Effect<CrewFilesSaved, CrewCommandError>;
   readonly command: (
     command: CrewCommandInput,
     principal: TurnPrincipal,

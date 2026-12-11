@@ -1168,6 +1168,21 @@ export const CrewFiles = Schema.Struct({
 });
 export type CrewFiles = typeof CrewFiles.Type;
 
+/**
+ * `zerops.crew.files.put`'s input: the files, and the crew whose home they are. Without a crew,
+ * they make a new crew, which the Mate names: an id is never used twice, as a removed crew's
+ * record stays under its id.
+ */
+export const CrewFilesPut = Schema.Struct({
+  crewId: Schema.optionalKey(CrewId),
+  files: CrewFiles.fields.files,
+});
+export type CrewFilesPut = typeof CrewFilesPut.Type;
+
+/** What `zerops.crew.files.put` wrote: the crew's id, the Mate's own name for a new crew. */
+export const CrewFilesSaved = Schema.Struct({ crewId: CrewId });
+export type CrewFilesSaved = typeof CrewFilesSaved.Type;
+
 /** A `crew/*` branch on a dev service that no crewmate owns (CONCEPT §3.1 *Adopt*). */
 export const CrewOrphan = Schema.Struct({
   host: TrimmedNonEmptyString,
