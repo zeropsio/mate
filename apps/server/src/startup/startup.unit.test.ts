@@ -308,6 +308,8 @@ it("BT9: A Zerops container announces its address and the HQ it is opened throug
   );
 });
 
+const antigravitySettings = Schema.decodeSync(AntigravitySettings)({ enabled: true });
+
 const antigravityAnswer: ServerProvider = {
   instanceId: defaultInstanceIdForAgent("antigravity"),
   driver: ProviderDriverKind.make("antigravity"),
@@ -478,17 +480,14 @@ it.effect(
         });
         const probes = yield* Ref.make(0);
         const readiness = yield* ServerCommandReadiness;
-        const antigravity = yield* makeAntigravityProvider(
-          Schema.decodeSync(AntigravitySettings)({ enabled: true }),
-          {
-            stampIdentity: (draft) => Effect.succeed({ ...antigravityAnswer, ...draft }),
-            probe: Ref.update(probes, (count) => count + 1).pipe(
-              Effect.as({ _tag: "Installed", version: "2.0.0", auth: "authenticated" } as const),
-            ),
-            fetchCatalog: Effect.void,
-            files,
-          },
-        );
+        const antigravity = yield* makeAntigravityProvider(antigravitySettings, {
+          stampIdentity: (draft) => Effect.succeed({ ...antigravityAnswer, ...draft }),
+          probe: Ref.update(probes, (count) => count + 1).pipe(
+            Effect.as({ _tag: "Installed", version: "2.0.0", auth: "authenticated" } as const),
+          ),
+          fetchCatalog: Effect.void,
+          files,
+        });
         // Checked after the files were written.
         yield* (
           antigravity.snapshot.keep?.({
