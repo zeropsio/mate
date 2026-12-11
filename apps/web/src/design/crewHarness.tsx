@@ -864,7 +864,13 @@ const STATES: Readonly<Record<string, CrewState>> = {
         state: "rework",
       }),
     ],
-    run: run({ state: "paused", reason: "budget", spentUsd: 20, elapsedMs: 5 * 3_600_000 }),
+    run: run({
+      state: "paused",
+      reason: "budget",
+      spentUsd: 20,
+      elapsedMs: 5 * 3_600_000,
+      pausedAt: minutesAgo(8),
+    }),
     attention: [
       need("stalled", SERVER.handle, CLOCK, { text: "when the $20 ran out", at: minutesAgo(8) }),
       need("sent-back", SYSTEMS.handle, WEATHER, { text: "rain falls upward on slopes" }),
@@ -1043,7 +1049,13 @@ const STATES: Readonly<Record<string, CrewState>> = {
   },
   outoftime: {
     tasks: [],
-    run: run({ state: "paused", reason: "time", spentUsd: 0, elapsedMs: 8 * 3_600_000 }),
+    run: run({
+      state: "paused",
+      reason: "time",
+      spentUsd: 0,
+      elapsedMs: 8 * 3_600_000,
+      pausedAt: minutesAgo(3),
+    }),
     attention: [],
     threads: AT_REST(8 * 60),
     notShipped: 0,

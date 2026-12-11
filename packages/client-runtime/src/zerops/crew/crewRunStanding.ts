@@ -909,7 +909,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
 
   const phaseWords = phase === null ? null : PHASE_WORDS[phase];
   const progressWords = phaseWords ?? (building === 0 ? null : `${building} building`);
-  const stoppedWords = ownRun?.state === "paused" ? crewStoppedWords(ownRun, plan) : null;
+  const stoppedWords = ownRun?.state === "paused" ? crewStoppedWords(ownRun, nowMs, plan) : null;
   if (phase === "limit" || (phase === "paused" && ownRun?.reason === "refused")) say = stoppedWords;
   if (
     phase === "finishing" ||
@@ -995,7 +995,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     if (ownRun.state === "finishing") return line(PHASE_WORDS.finishing);
     const canKeepGoing =
       ownRun.reason !== "time" || atWork || tasks.some((task) => task.state === "queued");
-    const words = stoppedWords ?? crewStoppedWords(ownRun, plan);
+    const words = stoppedWords ?? crewStoppedWords(ownRun, nowMs, plan);
     return line(
       words,
       ownRun.reason === "refused" ? "tryAgain" : canKeepGoing ? "keepGoing" : undefined,

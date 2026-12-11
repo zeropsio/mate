@@ -333,45 +333,63 @@ function crewLimitClauses(
     .join(", ");
 }
 
-const STOPPED = "Stopped working on its own";
+/** When a paused run stopped, as its line says it: today its time, earlier its day. */
+function stoppedAt(at: string | undefined, nowMs: number): string | null {
+  const atMs = at === undefined ? Number.NaN : Date.parse(at);
+  if (Number.isNaN(atMs)) return null;
+  return STOPPED_DATE.format(atMs) === STOPPED_DATE.format(nowMs)
+    ? STOPPED_TIME.format(atMs)
+    : STOPPED_DAY.format(atMs);
+}
+
+const STOPPED_TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const STOPPED_DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const STOPPED_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "short" });
 
 /**
- * Why a run stopped working on its own, as its mode line says it. Its time
- * running out says what it spent — and nothing about money when that comes
- * to less than a cent.
+ * Why a run stopped working on its own, as the crew card and its mode line say it: the state with
+ * its time ("Stopped 1:47 PM"), then the limit it reached. A plan is named as its meter names it
+ * ("Claude plan"), never "your plan"; its time running out says what it spent — and nothing about
+ * money when that comes to less than a cent.
  */
 export function crewStoppedWords(
-  run: Pick<CrewRun, "reason" | "reasonDetail" | "spentUsd" | "usagePercent" | "options">,
+  run: Pick<
+    CrewRun,
+    "reason" | "reasonDetail" | "spentUsd" | "usagePercent" | "options" | "pausedAt"
+  >,
+  nowMs: number,
   plan: string = NEUTRAL_PLAN,
 ): string {
   const { budgetUsd, timeLimitHours, stopAtUsagePercent } = run.options;
+  const when = stoppedAt(run.pausedAt, nowMs);
+  const stopped = when === null ? "Stopped" : `Stopped ${when}`;
   switch (run.reason) {
     case "budget":
       return budgetUsd === "unlimited"
-        ? `${STOPPED}: it spent ${dollars(run.spentUsd, true)}`
-        : `${STOPPED}: it spent its ${dollars(budgetUsd)}`;
+        ? `${stopped}: it spent ${dollars(run.spentUsd, true)}`
+        : `${stopped}: it spent its ${dollars(budgetUsd)}`;
     case "time": {
       const why =
         timeLimitHours === "unlimited"
-          ? STOPPED
+          ? stopped
           : timeLimitHours === 1
-            ? `${STOPPED}: its hour is up`
-            : `${STOPPED}: its ${timeLimitHours} hours are up`;
+            ? `${stopped}: its hour is up`
+            : `${stopped}: its ${timeLimitHours} hours are up`;
       return Math.round(run.spentUsd * 100) === 0
         ? why
         : `${why}. It spent ${dollars(run.spentUsd, true)}.`;
     }
     case "usage": {
       const percent = Math.round(run.usagePercent ?? stopAtUsagePercent ?? 0);
-      return `${STOPPED}: ${plan} is at ${percent} %`;
+      return `${stopped}: ${crewPlanLabel(plan)} at ${percent} %`;
     }
     case "refused":
       return run.reasonDetail === null || run.reasonDetail.trim() === ""
-        ? STOPPED
-        : `${STOPPED}: ${run.reasonDetail.trim()}`;
+        ? stopped
+        : `${stopped}: ${run.reasonDetail.trim()}`;
     case "person":
     case null:
-      return STOPPED;
+      return stopped;
   }
 }
 
