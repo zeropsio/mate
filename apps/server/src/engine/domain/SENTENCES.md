@@ -1,4 +1,4 @@
-next: ED191
+next: ED192
 
 - ED1 — An origin ask is closed without the person's answer, and the agent hears nothing, once zcp says its repository's address already is an origin in HQ or the Mate withdraws it; another repository's ask of that address and an ask of another address stay open
 - ED2 — An origin asked again for the same repository supersedes the earlier ask, never another repository's
@@ -165,3 +165,4 @@ next: ED191
 - ED187 — Each turn of a taken task's chapter tells the agent that task's id, from its brief's turn until another task's brief reaches the agent, however many turns later; a turn before the conversation's first Take, and every turn of the Mate's tasks conversation, names none; breaks: a Draft opened for unrelated work after a task's answer is linked to that task, or a Draft doing the task's work, opened many turns after its brief, never names it
 - ED188 — A taken task HQ stops or puts back ends its chapter: later turns name no task until a task's brief, the same task's again included, reaches the agent, and a stop of a task other than the chapter's leaves the chapter as it is; breaks: the agent names on its Draft a task that is no longer its Mate's, and HQ refuses to open the Draft
 - ED189 — A person's message carries the language of their app into its run's where block, after the admission's read, and a run sent without one names no language; breaks: a message whose words fit two languages (Czech typed without diacritics reads as Slovak) is answered in the wrong one
+- ED191 — Every state of a run meets every command and signal that names the run, its turn, its request or its session as the run's table declares: refused, unchanged, or moved only along a move the table lists; breaks: a signal no sentence named for that state moves a run where no rule expects it, as a late turn's end reviving an ended run

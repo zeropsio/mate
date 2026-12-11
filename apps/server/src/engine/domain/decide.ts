@@ -1,7 +1,7 @@
 /**
  * `decide(state, envelope, now)`: every rule and guard of a conversation, pure.
  *
- * A run moves queued → admitted → sending → running ⇄ waiting → ended, one active at a time.
+ * A run moves only along its table (`runTable.ts`), one active at a time.
  * Admission asks the run's principal first (`run.prepare`), for the agent instance the run goes on
  * (an admission for another instance is asked again), then opens a session as an effect
  * when none fits (never as a side effect of a send), and waits while a usage limit pauses the

@@ -27,6 +27,7 @@ import type {
   ItemDetailDraft,
 } from "./command.ts";
 import { evolve, stampEvents } from "./evolve.ts";
+import { undeclaredMove } from "./runTable.ts";
 import type { ConversationState, RunRecord } from "./state.ts";
 
 /** The effects `decide` asks for, with the lane they queue in and what a restart does to them. */
@@ -78,7 +79,10 @@ export class StepBuilder {
     this.now = now;
   }
 
+  /** Folds one event; a run moved along an edge its table does not declare is a defect of the rule. */
   emit(draft: EventDraft): void {
+    const undeclared = undeclaredMove(this.state.runs, draft);
+    if (undeclared !== null) throw new Error(undeclared);
     const [event] = stampEvents(this.state.headSeq, this.envelope, [draft], this.now);
     this.events.push(draft);
     this.state = evolve(this.state, event!);

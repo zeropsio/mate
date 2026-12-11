@@ -20,6 +20,7 @@ import type { Envelope, EventDraft } from "./command.ts";
 import type { RunPreparedValue } from "./decide.effects.ts";
 import { chapterTask } from "./decide.taskChange.ts";
 import { answerHeard, asksAfter, outlivedBy } from "./mateAsks.ts";
+import { RUN_MOVES } from "./runTable.ts";
 import {
   KEPT_ENDED_RUNS,
   contentDigest,
@@ -126,7 +127,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         principal: event.principal,
         maintenance: event.maintenance,
         text: event.text,
-        state: "queued",
+        state: RUN_MOVES.RunQueued.to,
         sessionId: null,
         providerTurnId: null,
         turn: null,
@@ -181,7 +182,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           activeRunId: event.runId,
         },
         event.runId,
-        (run) => ({ ...run, state: "admitted", admittedAt: event.at }),
+        (run) => ({ ...run, state: RUN_MOVES.RunAdmitted.to, admittedAt: event.at }),
       );
     case "RunSending": {
       // The engine's handle for the message it sends is the run's own id.
@@ -194,7 +195,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         sent === undefined ? holding : { ...holding, chapter: chapterTask(holding, sent) };
       return withRun(withTurn(chaptered, event.runId, event.runId), event.runId, (run) => ({
         ...run,
-        state: "sending",
+        state: RUN_MOVES.RunSending.to,
         sessionId: event.sessionId,
         turn: run.turn ?? (event.runId as string as TurnHandle),
       }));
@@ -209,7 +210,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       const turned = event.turn === null ? took : withTurn(took, event.turn, event.runId);
       return withRun(turned, event.runId, (run) => ({
         ...run,
-        state: "running",
+        state: RUN_MOVES.RunStarted.to,
         startedAt: event.at,
         providerTurnId: event.providerTurnId,
         turn: event.turn ?? run.turn,
@@ -225,13 +226,13 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
     case "RunWaiting":
       return withRun(state, event.runId, (run) => ({
         ...run,
-        state: "waiting",
+        state: RUN_MOVES.RunWaiting.to,
         waitingOn: event.requestId,
       }));
     case "RunResumed":
       return withRun(state, event.runId, (run) => ({
         ...run,
-        state: "running",
+        state: RUN_MOVES.RunResumed.to,
         waitingOn: null,
         lastActivityAt: event.at,
         unresponsiveSince: null,
@@ -259,7 +260,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           : state;
       const ended = withRun(carried, event.runId, (run) => ({
         ...run,
-        state: "ended",
+        state: RUN_MOVES.RunEnded.to,
         end: event.end,
         endSource: event.source,
         endedAt: event.at,
@@ -309,7 +310,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         event.runId,
         (run) => ({
           ...run,
-          state: "queued",
+          state: RUN_MOVES.RunRequeued.to,
           sessionId: null,
           admittedAt: null,
           awaitsMessage: false,

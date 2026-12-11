@@ -127,7 +127,7 @@ it("ED184: The person's messages queued behind a running turn go, once it ends, 
   expect(sendOf(play([...brief, prepared(2)]))).toMatchObject({ runId: r(2), text: "one" });
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | state: "waiting", → state: "running",
+// witness: apps/server/src/engine/domain/evolve.ts | state: RUN_MOVES.RunWaiting.to, → state: RUN_MOVES.RunResumed.to,
 it("ED33: A request makes its run wait, and an answer, or the provider closing the request, resumes it", () => {
   expect(play([...running, requestOpened()]).state.runs[r(1)]?.state).toBe("waiting");
   const answer = play([
