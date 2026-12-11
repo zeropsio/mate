@@ -99,7 +99,7 @@ import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { subscribeUpdateChanges } from "../../../update/subscribeChanges.ts";
 import { CrewEngine, type CrewEngineService } from "../CrewEngine.ts";
 import { CrewHome, nextCrewId, refusalOf } from "../CrewHome.ts";
-import { recordedCrewIds, takenCrewIds } from "./crewIds.ts";
+import { crewWriteRefusal, recordedCrewIds, takenCrewIds } from "./crewIds.ts";
 import { parsePieceDiff } from "../crewPieceDiff.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
@@ -390,12 +390,11 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const startGate = yield* Semaphore.make(1);
     /** A new crew's id is picked and written one at a time. */
     const naming = yield* Semaphore.make(1);
-    /** The crew has a record in the engine (`recordedCrewIds`): applied once, removed or not. */
-    const recorded = (crewId: string) =>
-      Effect.map(recordedCrewIds, (ids) => ids.has(crewId)).pipe(
-        Effect.provideService(SqlClient.SqlClient, sql),
-        Effect.orDie,
-      );
+    /** The crews the engine has a record of (`recordedCrewIds`): applied once, removed or not. */
+    const recordedIds = recordedCrewIds.pipe(
+      Effect.provideService(SqlClient.SqlClient, sql),
+      Effect.orDie,
+    );
     /** Every crew id the Mate has used, by the same rule (`takenCrewIds`). */
     const usedCrewIds = Effect.flatMap(home.list, (homes) =>
       takenCrewIds(homes).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie),
@@ -1698,13 +1697,6 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             1,
           )(
             Effect.gen(function* () {
-              // A crew with a record and no home was removed: its id is not written again.
-              if (!(yield* home.list).includes(crewId) && (yield* recorded(crewId))) {
-                return yield* refuse(
-                  "wrong-state",
-                  "This crew was removed. A new crew gets an id of its own.",
-                );
-              }
               const current = yield* home.read(crewId);
               const written = new Set(files.files.map((file) => file.path));
               const parse = yield* home.load(crewId);
@@ -2133,11 +2125,14 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       writeFiles: (files, principal) => {
         const named = files.crewId;
         if (named !== undefined) {
-          return Effect.flatMap(frontOf(named), (front) =>
-            Effect.as(front.service.writeFiles({ crewId: named, files: files.files }, principal), {
-              crewId: named,
-            }),
-          );
+          // Judged before the crew's front boots: booting records a crew, a removed one included.
+          return Effect.gen(function* () {
+            const refusal = crewWriteRefusal(named, yield* home.list, yield* recordedIds);
+            if (refusal !== null) return yield* refuse("wrong-state", refusal);
+            const front = yield* frontOf(named);
+            yield* front.service.writeFiles({ crewId: named, files: files.files }, principal);
+            return { crewId: named };
+          });
         }
         // A new crew: the Mate names it, one name at a time, from every id it ever used.
         return Semaphore.withPermits(

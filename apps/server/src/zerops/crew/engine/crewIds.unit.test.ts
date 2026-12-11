@@ -4,7 +4,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { sqliteWithEngineTables } from "../../../engine/testing/fixtures.ts";
 import { nextCrewId } from "../CrewHome.ts";
-import { takenCrewIds } from "./crewIds.ts";
+import { crewWriteRefusal, takenCrewIds } from "./crewIds.ts";
 
 // witness: apps/server/src/zerops/crew/engine/crewIds.ts | SELECT conversation_id FROM engine_conversation WHERE conversation_id LIKE ${"crew/%"} → SELECT conversation_id FROM engine_event WHERE seq = 1 AND conversation_id LIKE ${"crew/%"}
 it.effect(
@@ -31,3 +31,14 @@ it.effect(
       expect(nextCrewId(yield* takenCrewIds(["main", "crew2", "crew3"]))).toBe("crew6");
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
+
+// witness: apps/server/src/zerops/crew/engine/crewIds.ts | named !== undefined && !homes.includes(named) && recorded.has(named) → !homes.includes(named ?? "") && recorded.has(named ?? "crew6")
+it("CD-CREWWRITE: A write naming a crew with a record and no home is refused as a removed crew's; a new crew's first write names none and is written though its booting front has just recorded its id, and a crew with a home is written; breaks: Create crew refuses its own fresh id as a removed crew's", () => {
+  const recorded = new Set(["main", "crew4", "crew6"]);
+  const homes = ["main"];
+  expect([
+    crewWriteRefusal("crew4", homes, recorded),
+    crewWriteRefusal(undefined, homes, recorded),
+    crewWriteRefusal("main", homes, recorded),
+  ]).toEqual(["This crew was removed. A new crew gets an id of its own.", null, null]);
+});
