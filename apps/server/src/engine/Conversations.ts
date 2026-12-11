@@ -59,8 +59,7 @@ import {
   type OwnerEvent,
 } from "./owners.ts";
 import {
-  crossesSnapshot,
-  snapshotKey,
+  ownersToFold,
   EngineStore,
   EngineStoreError,
   type OwnerStore,
@@ -112,8 +111,8 @@ export interface ConversationsShape {
    */
   readonly read: (owner: ConversationId) => Effect.Effect<void, EngineStoreError>;
   /**
-   * The owners whose `read` writes: its fold crosses the snapshot cadence (`crossesSnapshot`),
-   * as one whose snapshot is of another state shape or epoch does. Reading any other owner writes
+   * The owners whose `read` writes: its fold crosses the snapshot cadence (`ownersToFold`),
+   * as one with no snapshot of this build's key, or one a staged build folded, does. Reading any other owner writes
    * nothing, so the boot leaves it to its first use.
    */
   readonly refolds: Effect.Effect<ReadonlyArray<ConversationId>, EngineStoreError>;
@@ -343,28 +342,8 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
       const domain = domainOf(owner);
       return domain === undefined ? Effect.void : Effect.asVoid(storeOf(domain).load(owner));
     },
-    refolds: sql<{
-      readonly conversation_id: string;
-      readonly head_seq: number;
-      readonly snapshot_seq: number | null;
-      readonly snapshot_v: string | number | null;
-    }>`
-      SELECT conversation_id, head_seq, snapshot_seq,
-        CASE WHEN json_valid(snapshot_json) THEN json_extract(snapshot_json, '$.v') END AS snapshot_v
-      FROM engine_conversation ORDER BY conversation_id
-    `.pipe(
-      Effect.map((rows) =>
-        rows.flatMap((row) => {
-          const owner = ConversationId.make(row.conversation_id);
-          const domain = domainOf(owner);
-          if (domain === undefined) return [];
-          const from =
-            row.snapshot_v === snapshotKey(domain) && row.snapshot_seq !== null
-              ? row.snapshot_seq
-              : 0;
-          return crossesSnapshot(from, row.head_seq) ? [owner] : [];
-        }),
-      ),
+    refolds: ownersToFold(domainOf).pipe(
+      Effect.provideService(SqlClient.SqlClient, sql),
       Effect.mapError((cause) => new EngineStoreError({ operation: "refolds", cause })),
     ),
     kindOf: (owner) => domainOf(owner)?.kind,

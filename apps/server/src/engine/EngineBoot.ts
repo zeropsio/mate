@@ -7,9 +7,11 @@
  *    sender of a server process tells (a boot's `Recovered`, each kind's `processCommandPrefixes`)
  *    are deleted: every such sender ended with the previous process and none can tell its
  *    command again. A receipt another sender can ask about after a restart stays.
- * 2. Every owner's record whose read writes is read now (`Conversations.refolds`): a snapshot of
- *    another state shape is rewritten as this version folds it (`EngineStore.load`). Any other
- *    record's read writes nothing, so it is read at its first use and costs the start nothing.
+ * 2. Every owner's record whose read writes is read now (`Conversations.refolds`): with no snapshot
+ *    of this version's key, or one a staged build folded before it went live (`mate prefold`),
+ *    this version folds it as far as its head (`EngineStore.load`). Any other record's read writes
+ *    nothing, so it is read at its first use and costs the start nothing. Then every snapshot of
+ *    another key goes: no build that runs after this one reads it.
  * 3. Replay-safe work another boot was running goes back to its queue (an admission, an import).
  * 4. Every conversation the restart touched — process-bound work left behind, a live run, a
  *    session still open — is told `Recovered`, with typed platform restart evidence: what was
@@ -47,7 +49,7 @@ import { tailOf } from "./domain/state.ts";
 import { makeEffectWorker } from "./outbox/EffectWorker.ts";
 import { OwnerDomains } from "./owners.ts";
 import { RestartEvidence } from "./ports.ts";
-import { EngineStoreError } from "./store/EngineStore.ts";
+import { EngineStoreError, dropOtherSnapshots } from "./store/EngineStore.ts";
 import { TurnPump } from "./pump/TurnPump.ts";
 import { makeWakeScheduler } from "./wakes/WakeScheduler.ts";
 
@@ -128,6 +130,9 @@ export const bootEngine = (bootId: BootId) =>
         });
       }
     }
+    yield* dropOtherSnapshots([conversationDomain, ...registered]).pipe(
+      Effect.mapError((cause) => new EngineStoreError({ operation: "boot", cause })),
+    );
     const { deferred, ...reconciled } = yield* worker.reconcileAtBoot(restartFor, lastWordsFor);
     const report = {
       bootId,

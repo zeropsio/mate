@@ -34,7 +34,18 @@ import {
 import { makeRecords } from "../wire/records.ts";
 import { Conversations } from "../Conversations.ts";
 import { engineLayer } from "../testing/world.ts";
-import { EngineStore, REFOLD_SNAPSHOT_EVERY, makeEngineStore } from "./EngineStore.ts";
+import { conversationDomain } from "../conversationDomain.ts";
+import {
+  EngineStore,
+  REFOLD_SNAPSHOT_EVERY,
+  dropOtherSnapshots,
+  makeEngineStore,
+  ownersToFold,
+  snapshotKey,
+} from "./EngineStore.ts";
+import { prefold } from "./prefold.ts";
+import Migration0017 from "./Migrations/0017_EngineSnapshot.ts";
+import * as NodeSqliteClient from "../../persistence/NodeSqliteClient.ts";
 
 /** Each engine table's row count, by name. */
 const counts = Effect.gen(function* () {
@@ -58,8 +69,10 @@ const conversationRow = (id: ConversationId) =>
       readonly snapshot_seq: number | null;
       readonly agent_json: string | null;
     }>`
-      SELECT head_seq, snapshot_seq, agent_json FROM engine_conversation
-      WHERE conversation_id = ${id}
+      SELECT head_seq, agent_json,
+        (SELECT seq FROM engine_snapshot WHERE owner_id = conversation_id
+          AND key = ${snapshotKey(conversationDomain)}) AS snapshot_seq
+      FROM engine_conversation WHERE conversation_id = ${id}
     `;
     return row;
   });
@@ -345,7 +358,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/store/EngineStore.ts | if (snapshot.v === key) state = snapshot.state; → state = snapshot.state;
+// witness: apps/server/src/engine/store/EngineStore.ts | SELECT state_json FROM engine_snapshot WHERE owner_id = ${owner} AND key = ${key} → SELECT state_json FROM engine_snapshot WHERE owner_id = ${owner}
 it.effect(
   "ES7: A snapshot written under another state shape or epoch is never read: the conversation is folded from its record; breaks: a release that changes the state's shape loads its conversations wrong",
   () =>
@@ -358,11 +371,10 @@ it.effect(
       ]);
       // An older build's snapshot at the head: it knew no lease.
       const { leases: _leases, ...older } = state;
+      yield* sql`DELETE FROM engine_snapshot`;
       yield* sql`
-        UPDATE engine_conversation
-        SET snapshot_json = ${JSON.stringify({ v: "another-shape/hash-keyed", state: older })},
-          snapshot_seq = ${state.headSeq}
-        WHERE conversation_id = ${conversation}
+        INSERT INTO engine_snapshot (owner_id, key, seq, state_json)
+        VALUES (${conversation}, 'another-shape/hash-keyed', ${state.headSeq}, ${JSON.stringify(older)})
       `;
       const loaded = yield* (yield* makeEngineStore()).load(conversation);
       expect({ leases: loaded.leases, loaded }).toEqual({
@@ -578,7 +590,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/Conversations.ts | return crossesSnapshot(from, row.head_seq) ? [owner] : []; → return [owner];
+// witness: apps/server/src/engine/store/EngineStore.ts | return crossesSnapshot(from, row.head_seq) ? [owner] : []; → return [owner];
 it.effect(
   "ES-REFOLD: The boot reads exactly the records whose read writes: a snapshot of another state version, or none past the cadence; breaks: every restart folds every conversation's history again, or a stale snapshot is never rewritten",
   () =>
@@ -587,10 +599,11 @@ it.effect(
       const store = yield* EngineStore;
       const conversations = yield* Conversations;
       const snapshotOf = Effect.map(
-        sql<{ readonly snapshot_json: string | null }>`
-          SELECT snapshot_json FROM engine_conversation WHERE conversation_id = ${conversation}
+        sql<{ readonly state_json: string }>`
+          SELECT state_json FROM engine_snapshot
+          WHERE owner_id = ${conversation} AND key = ${snapshotKey(conversationDomain)}
         `,
-        (rows) => rows[0]?.snapshot_json ?? null,
+        (rows) => rows[0]?.state_json ?? null,
       );
       // A read is the boot's: what it wrote, and what the boot would read next time.
       const boot = Effect.gen(function* () {
@@ -605,16 +618,9 @@ it.effect(
       for (let n = 2; state.headSeq < 120; n++)
         ({ state } = yield* drive(store, state, runCycle(n)));
       const current = yield* boot;
-      yield* sql`
-        UPDATE engine_conversation
-        SET snapshot_json = json_set(snapshot_json, '$.v', 'another-shape/hash-keyed')
-        WHERE conversation_id = ${conversation}
-      `;
+      yield* sql`UPDATE engine_snapshot SET key = 'another-shape/hash-keyed'`;
       const older = yield* boot;
-      yield* sql`
-        UPDATE engine_conversation SET snapshot_json = NULL, snapshot_seq = NULL
-        WHERE conversation_id = ${conversation}
-      `;
+      yield* sql`DELETE FROM engine_snapshot`;
       const none = yield* boot;
       const after = yield* conversations.refolds;
       expect({ short, current, older, none, after }).toEqual({
@@ -638,13 +644,14 @@ it.effect(
       for (let n = 1; state.headSeq < 2 * REFOLD_SNAPSHOT_EVERY + 500; n++)
         ({ state } = yield* drive(store, state, runCycle(n)));
       yield* sql`CREATE TABLE snapshot_writes (seq INTEGER)`;
+      yield* sql`UPDATE engine_snapshot SET key = 'another-shape/hash-keyed'`;
       yield* sql`
-        CREATE TRIGGER count_snapshot_writes AFTER UPDATE OF snapshot_json ON engine_conversation
-        BEGIN INSERT INTO snapshot_writes (seq) VALUES (new.snapshot_seq); END
+        CREATE TRIGGER count_snapshot_inserts AFTER INSERT ON engine_snapshot
+        BEGIN INSERT INTO snapshot_writes (seq) VALUES (new.seq); END
       `;
       yield* sql`
-        UPDATE engine_conversation
-        SET snapshot_json = json_set(snapshot_json, '$.v', 'another-shape/hash-keyed')
+        CREATE TRIGGER count_snapshot_updates AFTER UPDATE ON engine_snapshot
+        BEGIN INSERT INTO snapshot_writes (seq) VALUES (new.seq); END
       `;
       yield* sql`DELETE FROM snapshot_writes`;
       const loaded = yield* store.load(conversation);
@@ -655,4 +662,143 @@ it.effect(
       });
     }).pipe(Effect.provide(sqliteWithEngineTables)),
   60_000,
+);
+
+// witness: apps/server/src/engine/store/Migrations/0017_EngineSnapshot.ts | SELECT conversation_id, CAST(json_extract(snapshot_json, '$.v') AS TEXT), snapshot_seq, → SELECT conversation_id, 'moved', snapshot_seq,
+it.effect(
+  "ES-MIGRATE-17: Each owner's snapshot moves to its own row keyed by the key it was written under, and the owner's row keeps no snapshot; breaks: the first boot after the move folds every Mate's whole history again",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        CREATE TABLE engine_conversation (
+          conversation_id TEXT PRIMARY KEY, head_seq INTEGER NOT NULL, snapshot_json TEXT,
+          snapshot_seq INTEGER, updated_at INTEGER NOT NULL,
+          owner_kind TEXT NOT NULL DEFAULT 'conversation'
+        )
+      `;
+      yield* sql`
+        INSERT INTO engine_conversation (conversation_id, head_seq, snapshot_json, snapshot_seq, updated_at)
+        VALUES ('hashed', 250, '{"v":"e53e4fc790203469/hash-keyed","state":{"headSeq":200}}', 200, 1),
+          ('numbered', 120, '{"v":45,"state":{"headSeq":100}}', 100, 1),
+          ('none', 40, NULL, NULL, 1)
+      `;
+      yield* Migration0017;
+      const rows = yield* sql<{
+        readonly owner_id: string;
+        readonly key: string;
+        readonly seq: number;
+        readonly state_json: string;
+      }>`SELECT owner_id, key, seq, state_json FROM engine_snapshot ORDER BY owner_id`;
+      const columns = yield* sql<{ readonly name: string }>`
+        SELECT name FROM pragma_table_info('engine_conversation') ORDER BY cid
+      `;
+      expect({ rows, columns: columns.map((column) => column.name) }).toEqual({
+        rows: [
+          {
+            owner_id: "hashed",
+            key: "e53e4fc790203469/hash-keyed",
+            seq: 200,
+            state_json: '{"headSeq":200}',
+          },
+          { owner_id: "numbered", key: "45", seq: 100, state_json: '{"headSeq":100}' },
+        ],
+        columns: ["conversation_id", "head_seq", "updated_at", "owner_kind"],
+      });
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+);
+
+/** The next build's conversation kind: the same history, another snapshot key. */
+const staged = { ...conversationDomain, stateEpoch: "staged" };
+
+// witness: apps/server/src/engine/store/prefold.ts | const state = yield* store.owner(domain).load(owner); → const state = yield* store.owner(conversationDomain as AnyDomain).load(owner);
+it.effect(
+  "ES-PREFOLD: A staged build folds each owner into snapshots of its own key while the running build keeps committing, and its boot folds only what came since; breaks: a shape change costs a Mate's boot its whole history, or the staged fold clobbers the running build's snapshots",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = yield* makeEngineStore();
+      let state = initialState(conversation);
+      for (let n = 1; state.headSeq < 1200; n++)
+        ({ state } = yield* drive(store, state, runCycle(n)));
+      const running = yield* sql<{ readonly seq: number; readonly state_json: string }>`
+        SELECT seq, state_json FROM engine_snapshot WHERE key = ${snapshotKey(conversationDomain)}
+      `;
+      const report = yield* prefold([staged]);
+      const prefolded = state.headSeq;
+      // The running build serves on: a few more turns, no cadence crossed for the staged key.
+      for (let n = 1000; state.headSeq < prefolded + 60; n++)
+        ({ state } = yield* drive(store, state, runCycle(n)));
+      const keys = yield* sql<{ readonly key: string; readonly seq: number }>`
+        SELECT key, seq FROM engine_snapshot ORDER BY key
+      `;
+      const runningAfter = yield* sql<{ readonly seq: number; readonly state_json: string }>`
+        SELECT seq, state_json FROM engine_snapshot WHERE key = ${snapshotKey(conversationDomain)}
+      `;
+      const toFold = yield* ownersToFold(() => staged);
+      const loaded = yield* store.owner(staged).load(conversation);
+      expect({
+        report: report.owners.map(({ owner, kind, headSeq }) => ({ owner, kind, headSeq })),
+        stagedRow: keys.find((row) => row.key === snapshotKey(staged))?.seq,
+        runningKept: runningAfter[0]!.seq >= running[0]!.seq,
+        toFold,
+        loaded,
+      }).toEqual({
+        report: [{ owner: conversation, kind: "conversation", headSeq: prefolded }],
+        stagedRow: prefolded,
+        runningKept: true,
+        toFold: [],
+        loaded: fold(initialState(conversation), yield* store.events(conversation, 0, 1_000_000)),
+      });
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+  60_000,
+);
+
+// witness: apps/server/src/engine/store/prefold.ts | if (applied !== KNOWN_ENGINE_MIGRATION_ID) { → if (applied === null) {
+it.effect(
+  "ES-PREFOLD-SKIP: A staged build whose engine migrations the database has not run folds nothing; breaks: a staged build reads and writes tables its own boot has yet to migrate",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = yield* makeEngineStore();
+      yield* drive(store, initialState(conversation), runCycle(1));
+      yield* sql`DELETE FROM engine_migrations WHERE migration_id = (SELECT MAX(migration_id) FROM engine_migrations)`;
+      const report = yield* prefold([staged]);
+      const rows = yield* sql<{ readonly key: string }>`SELECT key FROM engine_snapshot`;
+      expect({
+        skipped: report.skipped !== undefined,
+        owners: report.owners,
+        staged: rows.some((row) => row.key === snapshotKey(staged)),
+      }).toEqual({
+        skipped: true,
+        owners: [],
+        staged: false,
+      });
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/engine/store/EngineStore.ts | DELETE FROM engine_snapshot WHERE key != ${snapshotKey(domain)} AND owner_id IN ( → DELETE FROM engine_snapshot WHERE key != ${snapshotKey(domain)} OR owner_id IN (
+it.effect(
+  "ES-DROP: The boot deletes its kinds' snapshots of any other key and keeps its own and other kinds'; breaks: snapshots of every past shape pile up, or a kind this build does not run loses its own",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO engine_conversation (conversation_id, owner_kind, head_seq, updated_at)
+        VALUES ('mate', 'conversation', 300, 1), ('crew/x', 'crew', 300, 1)
+      `;
+      yield* sql`
+        INSERT INTO engine_snapshot (owner_id, key, seq, state_json)
+        VALUES ('mate', ${snapshotKey(conversationDomain)}, 300, '{}'), ('mate', 'old/hash-keyed', 200, '{}'),
+          ('mate', ${snapshotKey(staged)}, 250, '{}'), ('crew/x', 'crew-shape/hash-keyed', 300, '{}')
+      `;
+      yield* dropOtherSnapshots([conversationDomain]);
+      const rows = yield* sql<{ readonly owner_id: string; readonly key: string }>`
+        SELECT owner_id, key FROM engine_snapshot ORDER BY owner_id, key
+      `;
+      expect(rows).toEqual([
+        { owner_id: "crew/x", key: "crew-shape/hash-keyed" },
+        { owner_id: "mate", key: snapshotKey(conversationDomain) },
+      ]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
 );

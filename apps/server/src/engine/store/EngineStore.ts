@@ -27,7 +27,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import {
   CommandResult,
   ENGINE_EVENT_VERSION,
-  type ConversationId,
+  ConversationId,
   type EffectOutcome,
   type EngineEvent,
   type KnownEngineEvent,
@@ -154,6 +154,49 @@ const SNAPSHOT_EVERY = 100;
 export const crossesSnapshot = (fromSeq: number, headSeq: number): boolean =>
   Math.floor(headSeq / SNAPSHOT_EVERY) > Math.floor(fromSeq / SNAPSHOT_EVERY);
 const DEFAULT_EVENTS_PAGE = 1000;
+
+/**
+ * Deletes every snapshot of a key other than these domains' own, for the owners of their kinds: the
+ * boot's, once it has read its own. Another kind's owners are left alone.
+ */
+export const dropOtherSnapshots = Effect.fn("dropOtherSnapshots")(function* (
+  domains: ReadonlyArray<Parameters<typeof snapshotKey>[0]>,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  for (const domain of domains) {
+    yield* sql`
+      DELETE FROM engine_snapshot WHERE key != ${snapshotKey(domain)} AND owner_id IN (
+        SELECT conversation_id FROM engine_conversation WHERE owner_kind = ${domain.kind}
+      )
+    `;
+  }
+});
+
+/**
+ * The owners whose load writes: its fold from its own key's snapshot (or from nothing) crosses the
+ * cadence. Owners no domain takes are left out.
+ */
+export const ownersToFold = Effect.fn("ownersToFold")(function* (
+  domainOf: (owner: ConversationId) => Parameters<typeof snapshotKey>[0] | undefined,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const [rows, snapshots] = yield* Effect.all([
+    sql<{ readonly conversation_id: string; readonly head_seq: number }>`
+      SELECT conversation_id, head_seq FROM engine_conversation ORDER BY conversation_id
+    `,
+    sql<{ readonly owner_id: string; readonly key: string; readonly seq: number }>`
+      SELECT owner_id, key, seq FROM engine_snapshot
+    `,
+  ]);
+  const seqs = new Map(snapshots.map((row) => [`${row.owner_id}\n${row.key}`, row.seq]));
+  return rows.flatMap((row) => {
+    const owner = ConversationId.make(row.conversation_id);
+    const domain = domainOf(owner);
+    if (domain === undefined) return [];
+    const from = seqs.get(`${owner}\n${snapshotKey(domain)}`) ?? 0;
+    return crossesSnapshot(from, row.head_seq) ? [owner] : [];
+  });
+});
 /**
  * A load that folds a long history writes its snapshot every this many events, and once more at
  * the head. Each write stringifies the whole state, so commit's cadence would write a large
@@ -289,6 +332,13 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
     domain: Domain<S, C, E, D>,
   ): OwnerStore<S, C, E, D> => {
     const key = snapshotKey(domain);
+    const writeSnapshot = (owner: ConversationId, state: S) =>
+      sql`
+        INSERT INTO engine_snapshot (owner_id, key, seq, state_json)
+        VALUES (${owner}, ${key}, ${state.headSeq}, ${jsonText(state)})
+        ON CONFLICT (owner_id, key) DO UPDATE SET seq = excluded.seq,
+          state_json = excluded.state_json
+      `;
     const settleReceipt = (envelope: OwnerEnvelope<C>, result: CommandResult) =>
       sql`
         UPDATE engine_receipt SET status = ${result._tag === "Accepted" ? "accepted" : "rejected"},
@@ -421,33 +471,16 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
       // A step that recorded nothing (a no-op command) is no activity: the conversation keeps the
       // time it last moved, which its row's `at` and the menu's order read.
       const moved = events.length > 0 || step.effects.length > 0 ? 1 : 0;
-      const snapshot = crossesSnapshot(head, newHead);
-      if (snapshot) {
-        const snapshotJson = jsonText({ v: key, state: next });
-        yield* sql`
-          INSERT INTO engine_conversation (
-            conversation_id, owner_kind, head_seq, snapshot_json, snapshot_seq, updated_at,
-            agent_json
-          ) VALUES (
-            ${c}, ${domain.kind}, ${newHead}, ${snapshotJson}, ${newHead}, ${now}, ${agent}
-          )
-          ON CONFLICT (conversation_id) DO UPDATE SET head_seq = excluded.head_seq,
-            snapshot_json = excluded.snapshot_json, snapshot_seq = excluded.snapshot_seq,
-            updated_at = CASE WHEN ${moved} = 1 THEN excluded.updated_at
-              ELSE engine_conversation.updated_at END,
-            agent_json = excluded.agent_json
-        `;
-      } else {
-        yield* sql`
-          INSERT INTO engine_conversation (
-            conversation_id, owner_kind, head_seq, updated_at, agent_json
-          ) VALUES (${c}, ${domain.kind}, ${newHead}, ${now}, ${agent})
-          ON CONFLICT (conversation_id) DO UPDATE SET head_seq = excluded.head_seq,
-            updated_at = CASE WHEN ${moved} = 1 THEN excluded.updated_at
-              ELSE engine_conversation.updated_at END,
-            agent_json = excluded.agent_json
-        `;
-      }
+      yield* sql`
+        INSERT INTO engine_conversation (
+          conversation_id, owner_kind, head_seq, updated_at, agent_json
+        ) VALUES (${c}, ${domain.kind}, ${newHead}, ${now}, ${agent})
+        ON CONFLICT (conversation_id) DO UPDATE SET head_seq = excluded.head_seq,
+          updated_at = CASE WHEN ${moved} = 1 THEN excluded.updated_at
+            ELSE engine_conversation.updated_at END,
+          agent_json = excluded.agent_json
+      `;
+      if (crossesSnapshot(head, newHead)) yield* writeSnapshot(c, next);
 
       return {
         result,
@@ -475,23 +508,13 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
 
     const load = (owner: ConversationId) =>
       Effect.gen(function* () {
-        const [row] = yield* sql<{
-          readonly snapshot_json: string | null;
-          readonly snapshot_seq: number | null;
-        }>`
-          SELECT snapshot_json, snapshot_seq FROM engine_conversation
-          WHERE conversation_id = ${owner}
+        const [row] = yield* sql<{ readonly state_json: string }>`
+          SELECT state_json FROM engine_snapshot WHERE owner_id = ${owner} AND key = ${key}
         `;
         let state = domain.initial(owner);
-        if (row?.snapshot_json != null && row.snapshot_seq != null) {
-          const snapshot = (yield* decodeJson(row.snapshot_json)) as {
-            readonly v: unknown;
-            readonly state: S;
-          };
-          if (snapshot.v === key) state = snapshot.state;
-        }
-        // A snapshot of another state shape or epoch is unusable and commit rewrites it only when the head
-        // next crosses the cadence, so a quiet owner with a long history would fold all of it on
+        if (row !== undefined) state = (yield* decodeJson(row.state_json)) as S;
+        // With no snapshot of this key (another state shape or epoch wrote the owner's), commit
+        // writes one only when the head next crosses the cadence, so a quiet owner with a long history would fold all of it on
         // every load. The fold rewrites it every REFOLD_SNAPSHOT_EVERY events and at the head when
         // that crosses commit's cadence: the next load starts there, and a load cut short (a boot
         // killed for missing its budget) keeps what it folded. Any state folded from the stored
@@ -507,12 +530,7 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
               ? crossesSnapshot(snapshotSeq, state.headSeq)
               : state.headSeq - snapshotSeq >= REFOLD_SNAPSHOT_EVERY
           ) {
-            yield* sql`
-              UPDATE engine_conversation
-              SET snapshot_json = ${jsonText({ v: key, state })},
-                snapshot_seq = ${state.headSeq}
-              WHERE conversation_id = ${owner}
-            `;
+            yield* writeSnapshot(owner, state);
             snapshotSeq = state.headSeq;
           }
           if (last) return state;

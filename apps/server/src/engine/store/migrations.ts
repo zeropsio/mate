@@ -27,6 +27,7 @@ import Migration0014 from "./Migrations/0014_EngineTaskTake.ts";
 import Migration0015 from "./Migrations/0015_EngineRunTally.ts";
 import Migration0016 from "./Migrations/0016_EngineWorkMessage.ts";
 import Migration0017 from "./Migrations/0017_EngineItemFrom.ts";
+import Migration0018 from "./Migrations/0018_EngineSnapshot.ts";
 
 export const ENGINE_MIGRATIONS_TABLE = "engine_migrations";
 
@@ -48,6 +49,7 @@ const migrations = {
   "15_EngineRunTally": Migration0015,
   "16_EngineWorkMessage": Migration0016,
   "17_EngineItemFrom": Migration0017,
+  "18_EngineSnapshot": Migration0018,
 } as const;
 
 /** The highest engine migration this server knows. */
