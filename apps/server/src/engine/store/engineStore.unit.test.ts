@@ -44,7 +44,7 @@ import {
   snapshotKey,
 } from "./EngineStore.ts";
 import { prefold } from "./prefold.ts";
-import Migration0017 from "./Migrations/0017_EngineSnapshot.ts";
+import Migration0018 from "./Migrations/0018_EngineSnapshot.ts";
 import * as NodeSqliteClient from "../../persistence/NodeSqliteClient.ts";
 
 /** Each engine table's row count, by name. */
@@ -664,9 +664,9 @@ it.effect(
   60_000,
 );
 
-// witness: apps/server/src/engine/store/Migrations/0017_EngineSnapshot.ts | SELECT conversation_id, CAST(json_extract(snapshot_json, '$.v') AS TEXT), snapshot_seq, → SELECT conversation_id, 'moved', snapshot_seq,
+// witness: apps/server/src/engine/store/Migrations/0018_EngineSnapshot.ts | SELECT conversation_id, CAST(json_extract(snapshot_json, '$.v') AS TEXT), snapshot_seq, → SELECT conversation_id, 'moved', snapshot_seq,
 it.effect(
-  "ES-MIGRATE-17: Each owner's snapshot moves to its own row keyed by the key it was written under, and the owner's row keeps no snapshot; breaks: the first boot after the move folds every Mate's whole history again",
+  "ES-MIGRATE-18: Each owner's snapshot moves to its own row keyed by the key it was written under, and the owner's row keeps no snapshot; breaks: the first boot after the move folds every Mate's whole history again",
   () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -683,7 +683,7 @@ it.effect(
           ('numbered', 120, '{"v":45,"state":{"headSeq":100}}', 100, 1),
           ('none', 40, NULL, NULL, 1)
       `;
-      yield* Migration0017;
+      yield* Migration0018;
       const rows = yield* sql<{
         readonly owner_id: string;
         readonly key: string;
