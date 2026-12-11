@@ -48,6 +48,7 @@ const spending: OrganizationBilling["spending"] = {
   /** A project core charged this month, 2 December. */
   addons: { today: 0, last7Days: 10, last30Days: 10, thisMonth: 10, lastMonth: 0 },
   names: { "weather-old": "weather - Old stage" },
+  readAt: Date.parse("2026-12-11T09:42:00Z"),
 };
 
 const balance = {
@@ -61,6 +62,7 @@ const known: OrganizationBilling = {
   kind: "known",
   balance,
   live: true,
+  readAt: Date.parse("2026-12-11T09:40:00Z"),
   total: 152.3,
   spending,
   daysLeft: 152.3 / spending.runwayPerDay,
@@ -138,6 +140,7 @@ export default defineFlow<
         kind: "failed",
         balance: null,
         live: false,
+        readAt: null,
         total: null,
         spending: { kind: "unknown" },
         daysLeft: null,
@@ -150,6 +153,7 @@ export default defineFlow<
         kind: "reading",
         balance: null,
         live: false,
+        readAt: null,
         total: null,
         spending: { kind: "reading" },
         daysLeft: null,

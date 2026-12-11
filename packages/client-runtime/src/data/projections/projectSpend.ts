@@ -167,6 +167,11 @@ export type OrganizationSpending =
       };
       /** Each of those projects' names as billing wrote them: what names one no longer listed. */
       readonly names: Readonly<Record<string, string>>;
+      /**
+       * When billing answered the oldest of its three reads, where each names it: the figures are
+       * as of then, never later.
+       */
+      readonly readAt: number | null;
     };
 
 /** The organization's spending as its Billing page says it (`OrganizationBilling`'s `spending`). */
@@ -225,6 +230,7 @@ export function organizationSpendingOf(read: ProjectionReads, orgId: string): Or
   const outsideProjects = months.value.outsideProjects[month] ?? 0;
   const ids = Object.keys(projects);
   const percents = sharePercents([...ids.map((id) => projects[id] ?? 0), outsideProjects]);
+  const readAts = scopes.map((scope) => read.stream(scope).readAt);
   const addonsOn = (counted: (day: SpendDay) => boolean) =>
     addonCharges.value.charges.reduce((sum, { day, usd }) => (counted(day) ? sum + usd : sum), 0);
   return {
@@ -254,6 +260,7 @@ export function organizationSpendingOf(read: ProjectionReads, orgId: string): Or
       lastMonth: addonsOn((day) => spendMonthStart(day) === previousMonth),
     },
     names: months.value.names,
+    readAt: readAts.some((at) => at === undefined) ? null : Math.min(...readAts.map(Number)),
   };
 }
 

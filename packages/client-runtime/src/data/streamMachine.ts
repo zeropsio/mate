@@ -88,6 +88,11 @@ export interface StreamState {
   readonly repaired: boolean;
   readonly fault: StreamFault | null;
   readonly next: NextAction;
+  /**
+   * When its source answered the value it holds, where the source names it (a sampled read, or an
+   * earlier one still fresh enough to stand for it): what a figure's "as of" says.
+   */
+  readonly readAt?: number;
   /** When it last stopped being live, while it is not live again: when an outage began. */
   readonly lostAt?: number;
   /**
@@ -125,9 +130,13 @@ export type StreamEvent =
   | { readonly kind: "socket-created" }
   /**
    * `freshUntil`: when the value read stops being fresh by its family's own age; a sampled source
-   * is read again then, on the cadence where it names none.
+   * is read again then, on the cadence where it names none. `readAt`: when the source answered it.
    */
-  | { readonly kind: "baseline-committed"; readonly freshUntil?: number | undefined }
+  | {
+      readonly kind: "baseline-committed";
+      readonly freshUntil?: number | undefined;
+      readonly readAt?: number | undefined;
+    }
   /** `jitter` is a uniform draw in [0, 1] the caller supplies, so the function stays pure. */
   | { readonly kind: "fault"; readonly fault: StreamFault; readonly jitter: number }
   /** The retry the stream named came due. */
@@ -447,6 +456,7 @@ function step(state: StreamState, event: StreamEvent, now: number): StreamTransi
             failures: 0,
             repaired: false,
             fault: null,
+            ...(event.readAt === undefined ? {} : { readAt: event.readAt }),
             next:
               state.mode === "sampled"
                 ? {

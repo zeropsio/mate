@@ -338,6 +338,7 @@ const BILLING_READING: OrganizationBilling = {
   kind: "reading",
   balance: null,
   live: false,
+  readAt: null,
   total: null,
   spending: { kind: "reading" },
   daysLeft: null,

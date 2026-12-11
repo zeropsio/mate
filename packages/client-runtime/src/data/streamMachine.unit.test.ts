@@ -124,3 +124,18 @@ it("ST77: A first attempt gets the same grace before its failure is trouble", ()
   const over = transition(failed, { kind: "grace-over", since: 1_000 }, 6_000).state;
   expect(streamTrouble(over)).toBe("retrying");
 });
+
+// witness: packages/client-runtime/src/data/streamMachine.ts | ...(event.readAt === undefined ? {} : { readAt: event.readAt }), → ...{},
+it("ST-READAT: A stream keeps when its source answered what it holds through a loss after it, and its next answer's time replaces it; breaks: a held balance says no time, or the time of the read before the last", () => {
+  const answered = run(connecting, [
+    [{ kind: "handshake" }, 0],
+    [{ kind: "baseline-committed", readAt: 1_000 }, 5_000],
+  ]);
+  const lost = run(answered, [[dropped, 6_000]]);
+  const again = run(lost, [
+    [{ kind: "retry-due" }, 7_000],
+    [{ kind: "handshake" }, 7_100],
+    [{ kind: "baseline-committed", readAt: 7_200 }, 7_200],
+  ]);
+  expect([answered.readAt, lost.readAt, again.readAt]).toEqual([1_000, 1_000, 7_200]);
+});

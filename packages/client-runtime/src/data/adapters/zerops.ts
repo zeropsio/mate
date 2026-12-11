@@ -1226,6 +1226,7 @@ export function zeropsNavigationLink(options: {
             return yield* signal(scope, {
               kind: "baseline-committed",
               freshUntil: held.content.kind === "value" ? freshUntil(sampled, readAt) : undefined,
+              readAt,
             });
           store.dispatch({ kind: "baseline-begin", scope, generation: generationOf(scope) });
           const navigationGeneration = streamOf(store.state(), scopeOf(spec, orgId)).generation;
@@ -1364,6 +1365,7 @@ export function zeropsNavigationLink(options: {
             return yield* signal(scope, {
               kind: "baseline-committed",
               freshUntil: freshUntil(sampled, answeredAt),
+              readAt: answeredAt,
             });
           }
           const items = detail?.zerops.items?.(answer.body, owner);

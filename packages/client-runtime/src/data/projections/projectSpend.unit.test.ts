@@ -617,3 +617,28 @@ it("PJ-UNPRICEDMATE: An automated Mate whose tokens HQ cannot all price has no m
   expect(spent?.get("2026-12-10")).toBe(1);
   expect(spent?.get("2026-12-11")).toBeNull();
 });
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | ? null : Math.min(...readAts.map(Number)), → ? null : Math.max(...readAts.map(Number)),
+it("PJ-READAT: The Billing page's spending is as of the oldest of its three reads, and names no time while one of them names none; breaks: the page says its spending is as of 10:42 when the month figures beside it were read at 9:40", () => {
+  const answeredAt = (scope: ScopeKey, at: number): ReadonlyArray<AccountInput> =>
+    [
+      { kind: "demand", demanded: true },
+      { kind: "attempt" },
+      { kind: "handshake" },
+      { kind: "baseline-committed", readAt: at },
+    ].map((event) => ({ kind: "stream", key: scope, now: at, event }) as AccountInput);
+  const facts = organizationReads({ tea: { "2026-12-11": 1 } }, { tea: { "2026-12-01": 7 } });
+  const daysAndMonths = [
+    ...facts,
+    ...answeredAt(projectSpendScope(ORG, ORG), 3_000),
+    ...answeredAt(organizationMonthSpendScope(ORG), 1_000),
+  ];
+  const readAtOf = (inputs: ReadonlyArray<AccountInput>) => {
+    const spending = spendingOf(inputs);
+    return spending.kind === "read" ? spending.readAt : spending.kind;
+  };
+  expect({
+    all: readAtOf([...daysAndMonths, ...answeredAt(organizationAddonSpendScope(ORG), 2_000)]),
+    addonsNamesNone: readAtOf(daysAndMonths),
+  }).toEqual({ all: 1_000, addonsNamesNone: null });
+});

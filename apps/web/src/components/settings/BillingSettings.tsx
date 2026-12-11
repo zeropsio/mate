@@ -302,7 +302,10 @@ function BalanceCard({
               render={<p />}
               variant="description"
             >
-              Not live: the balance Zerops last gave. It updates once Zerops is back.
+              {billing.readAt === null
+                ? "Not live: the balance Zerops last gave."
+                : `Not live: the balance Zerops gave at ${asOfWords(billing.readAt)}.`}{" "}
+              It updates once Zerops is back.
             </Text>
           )}
         </div>
@@ -453,6 +456,17 @@ function rateWords(spending: SpendingRead): string {
   return ` on average to ${day}`;
 }
 
+/**
+ * When a figure was read, in words: "10:42" today, "Dec 10, 22:15" before it, in the viewer's zone.
+ */
+function asOfWords(at: number): string {
+  const read = new Date(at);
+  const time = read.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (read.toDateString() === new Date().toDateString()) return time;
+  const day = read.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return `${day}, ${time}`;
+}
+
 /** What the figure covers, in words: "Last 30 days · $41.20 a day on average". */
 function periodWords(period: Period, spending: SpendingRead): string {
   switch (period) {
@@ -495,6 +509,7 @@ function SpendingSection({
               <Figure size="title" usd={spending[period]} />
               <Text render={<p />} variant="note">
                 {periodWords(period, spending)}
+                {spending.readAt === null ? null : ` · as of ${asOfWords(spending.readAt)}`}
               </Text>
               {/* Add-on charges are billed apart: the figure and the bars leave them out. */}
               {Math.abs(spending.addons[period]) >= 0.005 ? (

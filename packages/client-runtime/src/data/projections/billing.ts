@@ -70,6 +70,8 @@ export interface OrganizationBilling {
    * last answered, and a change since would go unread until Zerops' signal is back.
    */
   readonly live: boolean;
+  /** When billing answered the balance held, where it names it: what a held balance is as of. */
+  readonly readAt: number | null;
   /** Credit and promo credit together: what Zerops spends from. */
   readonly total: number | null;
   /** What it spent by day and by month, on the viewer's one clock. */
@@ -249,6 +251,7 @@ export const organizationBilling: Projection<string, OrganizationBilling> = {
               : "failed",
         balance: null,
         live: false,
+        readAt: null,
         total: null,
         spending: organizationSpendingOf(read, orgId),
         daysLeft: null,
@@ -270,6 +273,7 @@ export const organizationBilling: Projection<string, OrganizationBilling> = {
       kind: "known",
       balance,
       live,
+      readAt: read.stream(scope).readAt ?? null,
       total,
       spending,
       daysLeft,
