@@ -18,7 +18,6 @@ import type {
   StandUpVerdict,
   ZeropsAgentAuth,
   ZeropsAgentId,
-  ZeropsCopyStatus,
   ZeropsUserId,
 } from "@t3tools/contracts";
 import * as Hash from "effect/Hash";
