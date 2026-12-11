@@ -376,6 +376,8 @@ export interface RunRecord {
   /** The time the crew worked and the run kept; `since` counts on while a crew turn runs. */
   readonly keptMs: number;
   readonly since: number | null;
+  /** When it last paused, while it is paused; `null` (or absent) otherwise. */
+  readonly pausedAt?: number | null;
   /** The lead's wakes in this run. */
   readonly leadWakes: number;
   /** The crew-run card whose press started it; absent for any other run. */

@@ -570,6 +570,8 @@ export const CrewRun = Schema.Struct({
    * it stands (nobody works); absent from a Mate that does not say, read as standing.
    */
   countingFrom: Schema.optionalKey(Schema.NullOr(IsoDateTime)),
+  /** While it is paused, when it paused; absent otherwise, and from a Mate that does not say. */
+  pausedAt: Schema.optionalKey(IsoDateTime),
   spentUsd: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
   /** The usage window's current use; `null` when the login reports none. */
   usagePercent: Schema.NullOr(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 }))),

@@ -323,6 +323,7 @@ export const pauseRun = (b: Builder, reason: CrewRunReason, detail: string | nul
       reasonDetail: detail,
       keptMs: runElapsedMs(run, b.now),
       since: null,
+      pausedAt: b.now,
     },
   });
   b.cancel("run-time", run.id, "the run paused");
@@ -1250,7 +1251,7 @@ export const resumeRun = (b: Builder, input: Extract<CrewCommand, { _tag: "resum
   if (refusal !== undefined) throw wrongState(refusal);
   b.emit({
     _tag: "RunUpdated",
-    set: { state: "running", reason: null, reasonDetail: null, options },
+    set: { state: "running", reason: null, reasonDetail: null, pausedAt: null, options },
   });
   rotateForBudget(b, b.envelope.principal);
   takeUpWaiting(b);

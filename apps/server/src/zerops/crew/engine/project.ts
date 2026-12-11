@@ -533,6 +533,7 @@ const toRun = (state: CrewState, nowMs: number): CrewRun | null => {
     ...(run.lands === undefined ? {} : { lands: run.lands }),
     elapsedMs: runElapsedMs(run, nowMs),
     countingFrom: run.since === null ? null : iso(nowMs),
+    ...(run.state === "paused" && run.pausedAt != null ? { pausedAt: iso(run.pausedAt) } : {}),
     spentUsd: run.spentUsd,
     usagePercent: usagePercentOf(state),
     options: run.options,
