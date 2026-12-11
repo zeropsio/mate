@@ -4,18 +4,22 @@
  * 0.16.544). At the engine's start, for every V1 thread its events hold, deleted ones aside:
  *
  * - the engine holds nothing of it: it is imported whole as its own conversation, as it was;
- * - its engine conversation holds every message its events hold: nothing happens;
+ * - its engine conversation holds every message and turn its events hold: nothing happens (an
+ *   engine conversation of its id that no import names: when it holds as many messages);
  * - an import of it started and never ended, and the same plan still describes it: that import
  *   resumes where its last batch ended;
  * - otherwise (an import the old turn limits cut, or messages V1 kept after it): its whole history,
  *   rebuilt from its events, becomes its own archived conversation (`v1h-<thread>`) with V1's
  *   times, and the live conversation is untouched.
  *
- * Every import is unbounded, one transaction per thread, and counted against the thread's events
- * before it commits; a thread whose count differs is rolled back and logged, the others go on.
+ * Every import is unbounded, one transaction per thread, and counted against the messages the
+ * plan placed from the thread's events before it commits (a message no turn holds, such as an ask
+ * whose turn never started, is counted apart as `unplaced` and logged); a thread whose count
+ * differs is rolled back and logged, the others go on, and a resume that fails falls to the copy.
  * When every thread holds whole, the V1 thread tables still present on a Mate drop (only when each
- * of their threads is in the events), and a mark in `projection_state` ends the work for every
- * later start. `orchestration_events` itself is only read.
+ * of their threads is in the events; else they stay and are logged), and a mark in
+ * `projection_state` ends the work for every later start. `orchestration_events` itself is only
+ * read.
  *
  * Cost: one fold per V1 thread, once per Mate (about 10^4 events for the largest thread measured);
  * every later start reads the mark and two maxima.
@@ -184,6 +188,32 @@ const importedMessages = (conversationId: string) =>
     return row?.n ?? 0;
   });
 
+/** The runs an import brought into a conversation. */
+const importedRuns = (conversationId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql<{ readonly n: number }>`
+      SELECT count(*) AS n FROM engine_event
+      WHERE conversation_id = ${conversationId} AND type = 'RunImported'
+    `;
+    return row?.n ?? 0;
+  });
+
+/** Every message a conversation holds, imported or its own. */
+const heldMessages = (conversationId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql<{ readonly n: number }>`
+      SELECT count(*) AS n FROM engine_item
+      WHERE conversation_id = ${conversationId} AND kind IN ('person', 'note', 'thought')
+    `;
+    return row?.n ?? 0;
+  });
+
+/** The messages a plan places in its turns: what its import must hold. */
+const placedMessages = (plan: Plan) =>
+  plan.entries.reduce((sum, entry) => sum + (entry.kind === "message" ? 1 : 0), 0);
+
 /** An import the engine holds: where, of which threads, and how far it came. */
 interface HeldImport {
   readonly conversationId: string;
@@ -343,6 +373,8 @@ const importSteps = (
     for (let from = target.resumeFrom ?? 0; from < plan.entries.length;) {
       let to = Math.min(plan.entries.length, from + BATCH_RECORDS);
       const read = yield* thread.bodies(plan.entries.slice(from, to));
+      // Pictures are files, outside the transaction: a rolled-back thread leaves them, and the
+      // next import writes the same ones again.
       const kept = yield* Effect.promise(() =>
         keepSlicePictures(pictures, threadId, plan.entries.slice(from, to), read, root),
       );
@@ -381,11 +413,12 @@ const importSteps = (
         [{ _tag: "HistoryImportEnded", outcome: "failed" } as EventDraft],
         endedAt,
       );
+    const placed = placedMessages(plan);
     const counted = yield* importedMessages(target.conversationId);
-    if (counted !== thread.messages)
+    if (counted !== placed)
       return yield* new V1RecoverRefused({
         threadId,
-        reason: `events hold ${thread.messages} messages, ${target.conversationId} imported ${counted}`,
+        reason: `the plan placed ${placed} messages, ${target.conversationId} imported ${counted}`,
       });
   });
 
@@ -396,52 +429,87 @@ export interface V1RecoverOutcome {
   readonly resumed: number;
   readonly copied: number;
   readonly messages: number;
+  /** Messages the events hold that no turn does (an ask whose turn never started): not imported. */
+  readonly unplaced: number;
   readonly refused: ReadonlyArray<string>;
+  /** V1 threads only the V1 tables hold: the tables stay for them. */
+  readonly outside: number;
   readonly tablesDropped: boolean;
 }
+
+/** A thread's plan and what a chain of it must hold. */
+interface Counted {
+  readonly placed: number;
+  readonly runs: number;
+}
+
+/** The archived conversation of a thread's whole history, closing its started import if any. */
+const copyOf = (thread: V1Thread, closes: string | null): Target => {
+  const updated = at(thread.meta.updatedAt, 0);
+  return {
+    conversationId: historyCopyOf(thread.meta.threadId),
+    resumeFrom: null,
+    archivedAt: at(thread.meta.archivedAt, updated),
+    closes,
+  };
+};
 
 /** Where a thread goes, from what the engine holds of it; none when it holds it whole. */
 const targetOf = (
   thread: V1Thread,
   plan: Plan,
   imports: ReadonlyArray<HeldImport>,
-  messagesOf: ReadonlyMap<string, number>,
+  countedOf: ReadonlyMap<string, Counted>,
 ) =>
   Effect.gen(function* () {
     const threadId = thread.meta.threadId;
     const copy = historyCopyOf(threadId);
     // A copy is written in one transaction: present, it is whole.
     if (yield* conversationExists(copy)) return null;
-    const archived = thread.meta.archivedAt === null ? null : at(thread.meta.archivedAt, 0);
     const home = imports.find(
       (held) => held.conversationId !== copy && held.threads.includes(threadId),
     );
-    if (home === undefined && !(yield* conversationExists(threadId)))
-      return {
-        conversationId: threadId,
-        resumeFrom: null,
-        archivedAt: archived,
-        closes: null,
-      } satisfies Target;
-    if (home !== undefined) {
-      const expected = home.threads.reduce((sum, id) => sum + (messagesOf.get(id) ?? 0), 0);
-      if (home.ended === "complete" && (yield* importedMessages(home.conversationId)) === expected)
-        return null;
-      if (home.ended === null && home.threads.length === 1 && home.runs === plan.runs.length)
+    if (home === undefined) {
+      if (!(yield* conversationExists(threadId)))
         return {
-          conversationId: home.conversationId,
-          resumeFrom: home.cursor,
-          archivedAt: archived,
+          conversationId: threadId,
+          resumeFrom: null,
+          archivedAt:
+            thread.meta.archivedAt === null
+              ? null
+              : at(thread.meta.archivedAt, at(thread.meta.updatedAt, 0)),
           closes: null,
         } satisfies Target;
+      // A conversation of its id that no import names holds it when it holds as many messages.
+      return (yield* heldMessages(threadId)) >= placedMessages(plan) ? null : copyOf(thread, null);
     }
-    const updated = at(thread.meta.updatedAt, 0);
-    return {
-      conversationId: copy,
-      resumeFrom: null,
-      archivedAt: archived ?? updated,
-      closes: home !== undefined && home.ended === null ? home.conversationId : null,
-    } satisfies Target;
+    const expected = home.threads.reduce(
+      (sum, id) => {
+        const counted = countedOf.get(id);
+        return {
+          placed: sum.placed + (counted?.placed ?? 0),
+          runs: sum.runs + (counted?.runs ?? 0),
+        };
+      },
+      { placed: 0, runs: 0 },
+    );
+    if (
+      home.ended === "complete" &&
+      (yield* importedMessages(home.conversationId)) === expected.placed &&
+      (yield* importedRuns(home.conversationId)) >= expected.runs
+    )
+      return null;
+    if (home.ended === null && home.threads.length === 1 && home.runs === plan.runs.length)
+      return {
+        conversationId: home.conversationId,
+        resumeFrom: home.cursor,
+        archivedAt:
+          thread.meta.archivedAt === null
+            ? null
+            : at(thread.meta.archivedAt, at(thread.meta.updatedAt, 0)),
+        closes: null,
+      } satisfies Target;
+    return copyOf(thread, home.ended === null ? home.conversationId : null);
   });
 
 /**
@@ -461,47 +529,67 @@ export const recoverV1History = Effect.fn("recoverV1History")(function* () {
   const pictures = Option.isSome(config) ? contentAssetsAt(config.value.stateDir) : null;
   const ids = yield* v1EventThreads;
   // Every thread's count first: an import of a chain is whole when it holds all its threads'.
-  const messagesOf = new Map<string, number>();
-  const live: Array<string> = [];
+  const countedOf = new Map<string, Counted>();
+  const live: Array<{ readonly thread: V1Thread; readonly plan: Plan }> = [];
   for (const id of ids) {
     const thread = yield* readV1Thread(id);
-    messagesOf.set(id, thread.messages);
-    if (!thread.meta.deleted) live.push(id);
+    const plan = planOfChain(
+      [{ threadId: id, boundary: null, skeleton: thread.skeleton }],
+      UNBOUNDED,
+    );
+    countedOf.set(id, { placed: placedMessages(plan), runs: plan.runs.length });
+    if (!thread.meta.deleted) live.push({ thread, plan });
   }
   const imports = yield* heldImports;
   let whole = 0,
     imported = 0,
     resumed = 0,
     copied = 0,
-    messages = 0;
+    messages = 0,
+    unplaced = 0;
   const refused: Array<string> = [];
-  for (const id of live) {
-    const thread = yield* readV1Thread(id);
-    const plan = planOfChain(
-      [{ threadId: id, boundary: null, skeleton: thread.skeleton }],
-      UNBOUNDED,
-    );
-    const target = yield* targetOf(thread, plan, imports, messagesOf);
+  for (const { thread, plan } of live) {
+    const id = thread.meta.threadId;
+    const placed = placedMessages(plan);
+    if (placed < thread.messages) {
+      unplaced += thread.messages - placed;
+      yield* Effect.logInfo("V1 messages no turn holds: not imported", {
+        threadId: id,
+        messages: thread.messages - placed,
+      });
+    }
+    const target = yield* targetOf(thread, plan, imports, countedOf);
     if (target === null) {
       whole += 1;
       continue;
     }
-    const exit = yield* Effect.exit(importThread(thread, plan, target, pictures));
+    let landed = target;
+    let exit = yield* Effect.exit(importThread(thread, plan, target, pictures));
+    // A resume the events' plan cannot finish would fail the same way on every start.
+    if (exit._tag === "Failure" && target.resumeFrom !== null) {
+      yield* Effect.logWarning("V1 import could not resume: its whole history goes to a copy", {
+        threadId: id,
+        cause: exit.cause,
+      });
+      landed = copyOf(thread, target.conversationId);
+      exit = yield* Effect.exit(importThread(thread, plan, landed, pictures));
+    }
     if (exit._tag === "Failure") {
       refused.push(id);
       yield* Effect.logWarning("V1 thread not recovered: it stays in orchestration_events", {
         threadId: id,
-        target: target.conversationId,
+        target: landed.conversationId,
         cause: exit.cause,
       });
       continue;
     }
-    messages += thread.messages;
-    if (target.conversationId === historyCopyOf(id)) copied += 1;
-    else if (target.resumeFrom !== null) resumed += 1;
+    messages += placed;
+    if (landed.conversationId === historyCopyOf(id)) copied += 1;
+    else if (landed.resumeFrom !== null) resumed += 1;
     else imported += 1;
   }
   let tablesDropped = false;
+  let outsideCount = 0;
   if (refused.length === 0) {
     const [tables] = yield* sql<{ readonly n: number }>`
       SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'projection_threads'`;
@@ -511,7 +599,8 @@ export const recoverV1History = Effect.fn("recoverV1History")(function* () {
           AND NOT EXISTS (SELECT 1 FROM orchestration_events e
             WHERE e.aggregate_kind = 'thread' AND e.stream_id = t.thread_id)`;
       if (outside.length > 0) {
-        refused.push(...outside.map((row) => row.threadId));
+        // No start can import them from the events: the tables keep them, and the mark is written.
+        outsideCount = outside.length;
         yield* Effect.logWarning("V1 threads only the V1 tables hold: the V1 thread tables stay", {
           threads: outside.length,
         });
@@ -541,7 +630,9 @@ export const recoverV1History = Effect.fn("recoverV1History")(function* () {
     resumed,
     copied,
     messages,
+    unplaced,
     refused,
+    outside: outsideCount,
     tablesDropped,
   });
 });

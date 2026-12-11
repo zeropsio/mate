@@ -168,6 +168,46 @@ const tableNames = Effect.gen(function* () {
   return rows.map((row) => row.name);
 });
 
+/** An import an earlier release started into the thread's own conversation and never ended. */
+const startedImport = (threadId: string, runs: number) =>
+  Effect.gen(function* () {
+    const store = yield* EngineStore;
+    const c = ConversationId.make(threadId);
+    const state = yield* store.load(c);
+    yield* store.commit({
+      envelope: {
+        commandId: CommandId.make("v1-drain-start:" + threadId),
+        conversationId: c,
+        principal: { kind: "engine" },
+        command: { _tag: "V1Import" } as never,
+      },
+      decision: {
+        _tag: "Accept",
+        step: {
+          events: [{ _tag: "HistoryImportStarted", source: { kind: "v1", threadId }, runs }],
+          effects: [],
+          details: [],
+          result: { _tag: "Accepted", seq: state.headSeq + 1 },
+        },
+      } as never,
+      state,
+      now: BEGAN,
+    });
+  });
+
+/** The runs a thread's events plan. */
+const plannedRuns = (threadId: string) =>
+  Effect.map(
+    readV1Thread(threadId),
+    (thread) => planOfChain([{ threadId, boundary: null, skeleton: thread.skeleton }]).runs.length,
+  );
+
+const runsOf = (conversationId: string) =>
+  Effect.map(
+    eventsOf(conversationId),
+    (events) => events.filter((e) => e.type === "RunImported").length,
+  );
+
 // witness: apps/server/src/engine/history/v1Recover.ts | const UNBOUNDED = { turns: Number.POSITIVE_INFINITY, records: Number.POSITIVE_INFINITY }; → const UNBOUNDED = { turns: 200, records: 10_000 };
 it.effect(
   "VR-WHOLE: A V1 thread the engine holds nothing of is rebuilt from its events and imported as itself, every turn past 200, at V1's times and with its archive; a deleted one stays out, the events stay as they were, and a second start imports nothing; breaks: a person's long V1 conversation comes over cut, dated today, or twice",
@@ -225,7 +265,7 @@ it.effect(
     }).pipe(Effect.provide(mateStore)),
 );
 
-// witness: apps/server/src/engine/history/v1Recover.ts | (yield* importedMessages(home.conversationId)) === expected → (yield* importedMessages(home.conversationId)) >= 0
+// witness: apps/server/src/engine/history/v1Recover.ts | (yield* importedMessages(home.conversationId)) === expected.placed && → (yield* importedMessages(home.conversationId)) >= 0 &&
 it.effect(
   "VR-COPY: A thread whose engine conversation holds fewer messages than its events gets its whole V1 history as its own archived conversation at V1's times, and the live conversation is untouched; breaks: V1 turns the engine never imported stay lost, or the conversation a person goes on with is rewritten",
   () =>
@@ -235,8 +275,21 @@ it.effect(
       yield* turns("gap", 1, 1);
       yield* recoverV1History();
       const live = yield* eventsOf("gap");
-      // V1 went on after the engine's import: its later turns are only in the events.
-      yield* turns("gap", 2, 3);
+      // V1 went on after the engine's import: the turn's later answer is only in the events.
+      yield* append(
+        "gap",
+        "thread.message-sent",
+        {
+          messageId: "gap-turn-1-late",
+          role: "assistant",
+          text: "Restarted too",
+          turnId: "gap-turn-1",
+          streaming: false,
+          createdAt: iso(2),
+          updatedAt: iso(2),
+        },
+        2,
+      );
 
       const outcome = yield* recoverV1History();
 
@@ -248,14 +301,11 @@ it.effect(
       expect(yield* engineTexts(copy)).toEqual([
         ["person", "Deploy number 1"],
         ["note", "Deployed number 1"],
-        ["person", "Deploy number 2"],
-        ["note", "Deployed number 2"],
-        ["person", "Deploy number 3"],
-        ["note", "Deployed number 3"],
+        ["note", "Restarted too"],
       ]);
       const events = yield* eventsOf(copy);
       expect(events[0]).toEqual({ type: "HistoryImportStarted", at: BEGAN });
-      expect(events.at(-1)).toEqual({ type: "ConversationArchived", at: BEGAN + 3 * 60_000 });
+      expect(events.at(-1)).toEqual({ type: "ConversationArchived", at: BEGAN + 2 * 60_000 });
       expect(yield* recoverV1History()).toEqual(Option.none());
     }).pipe(Effect.provide(mateStore)),
 );
@@ -265,37 +315,12 @@ it.effect(
   "VR-RESUME: An import that started and never ended resumes in its own conversation from where its batches ended, once; breaks: a half-imported conversation stays half, or its history lands twice",
   () =>
     Effect.gen(function* () {
-      const store = yield* EngineStore;
       yield* seedProject;
       yield* created("stuck");
       yield* turns("stuck", 1, 2);
-      const thread = yield* readV1Thread("stuck");
-      const runs = planOfChain([{ threadId: "stuck", boundary: null, skeleton: thread.skeleton }])
-        .runs.length;
+      const runs = yield* plannedRuns("stuck");
       // A start of an earlier release that stopped before its first batch.
-      const c = ConversationId.make("stuck");
-      const state = yield* store.load(c);
-      yield* store.commit({
-        envelope: {
-          commandId: CommandId.make("v1-drain-start:stuck"),
-          conversationId: c,
-          principal: { kind: "engine" },
-          command: { _tag: "V1Import" } as never,
-        },
-        decision: {
-          _tag: "Accept",
-          step: {
-            events: [
-              { _tag: "HistoryImportStarted", source: { kind: "v1", threadId: "stuck" }, runs },
-            ],
-            effects: [],
-            details: [],
-            result: { _tag: "Accepted", seq: state.headSeq + 1 },
-          },
-        } as never,
-        state,
-        now: BEGAN,
-      });
+      yield* startedImport("stuck", runs);
 
       const outcome = yield* recoverV1History();
 
@@ -315,7 +340,7 @@ it.effect(
     }).pipe(Effect.provide(mateStore)),
 );
 
-// witness: apps/server/src/engine/history/v1Recover.ts | if (counted !== thread.messages) → if (counted < 0)
+// witness: apps/server/src/engine/history/v1Recover.ts | refused.push(id); → void id;
 it.effect(
   "VR-KEEP: A thread whose import counts back different from its events is rolled back and logged while the others come over, the V1 tables and the events stay and the next start tries again; breaks: a Mate keeps a partial import as whole, or one thread stops the start",
   () =>
@@ -345,5 +370,187 @@ it.effect(
       const [mark] = yield* sql<{ readonly n: number }>`
         SELECT count(*) AS n FROM projection_state WHERE projector = ${RECOVERED}`;
       expect(mark!.n).toBe(0);
+    }).pipe(Effect.provide(mateStore)),
+);
+
+// witness: apps/server/src/engine/history/v1Recover.ts | if (counted !== placed) → if (counted !== thread.messages)
+it.effect(
+  "VR-PLACED: An ask whose turn never started is counted apart, not against the import, so the thread comes over and the work ends; breaks: such a thread is refused on every start and the recovery never finishes",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* seedProject;
+      yield* created("failed");
+      // The first ask: its provider never started the turn.
+      yield* append(
+        "failed",
+        "thread.message-sent",
+        {
+          messageId: "failed-ask-0",
+          role: "user",
+          text: "Deploy number 0",
+          turnId: null,
+          streaming: false,
+          createdAt: iso(0),
+          updatedAt: iso(0),
+        },
+        0,
+      );
+      yield* append(
+        "failed",
+        "thread.turn-start-requested",
+        { messageId: "failed-ask-0", createdAt: iso(0) },
+        0,
+      );
+      yield* append(
+        "failed",
+        "thread.activity-appended",
+        {
+          activity: {
+            id: "failed-start",
+            kind: "provider.turn.start.failed",
+            summary: "Turn did not start",
+            turnId: null,
+            payload: { requestId: "failed-ask-0" },
+            createdAt: iso(0),
+          },
+        },
+        0,
+      );
+      yield* turns("failed", 1, 1);
+
+      const outcome = yield* recoverV1History();
+
+      expect(Option.map(outcome, (o) => [o.imported, o.unplaced, o.refused])).toEqual(
+        Option.some([1, 1, []]),
+      );
+      expect(yield* engineTexts("failed")).toEqual([
+        ["person", "Deploy number 1"],
+        ["note", "Deployed number 1"],
+      ]);
+      const [mark] = yield* sql<{ readonly n: number }>`
+        SELECT count(*) AS n FROM projection_state WHERE projector = ${RECOVERED}`;
+      expect(mark!.n).toBe(1);
+    }).pipe(Effect.provide(mateStore)),
+);
+
+// witness: apps/server/src/engine/history/v1Recover.ts | (yield* importedRuns(home.conversationId)) >= expected.runs → (yield* importedRuns(home.conversationId)) >= 0
+it.effect(
+  "VR-RUNS: A completed import that holds every message but fewer turns than the events is not whole: the whole history goes to its copy; breaks: a turn of only calls stays with V1 while the recovery marks the Mate done",
+  () =>
+    Effect.gen(function* () {
+      yield* seedProject;
+      yield* created("calls");
+      yield* turns("calls", 1, 1);
+      yield* recoverV1History();
+      // A turn V1 ran with no message of its own: only a call.
+      yield* append(
+        "calls",
+        "thread.message-sent",
+        {
+          messageId: "calls-system-2",
+          role: "system",
+          text: "Scheduled check",
+          turnId: null,
+          streaming: false,
+          createdAt: iso(2),
+          updatedAt: iso(2),
+        },
+        2,
+      );
+      yield* append(
+        "calls",
+        "thread.turn-start-requested",
+        { messageId: "calls-system-2", createdAt: iso(2) },
+        2,
+      );
+      yield* append(
+        "calls",
+        "thread.session-set",
+        {
+          session: {
+            threadId: "calls",
+            status: "running",
+            providerName: "codex",
+            activeTurnId: "calls-turn-2",
+            lastError: null,
+            updatedAt: iso(2),
+          },
+        },
+        2,
+      );
+      yield* append(
+        "calls",
+        "thread.activity-appended",
+        {
+          activity: {
+            id: "calls-tool-2",
+            kind: "tool.completed",
+            summary: "Ran zcli",
+            turnId: "calls-turn-2",
+            payload: { toolCallId: "call-2", data: {} },
+            createdAt: iso(2),
+          },
+        },
+        2,
+      );
+      yield* append(
+        "calls",
+        "thread.session-set",
+        {
+          session: {
+            threadId: "calls",
+            status: "ready",
+            providerName: "codex",
+            activeTurnId: null,
+            lastError: null,
+            updatedAt: iso(2),
+          },
+        },
+        2,
+      );
+      expect(yield* plannedRuns("calls")).toBe(2);
+
+      const outcome = yield* recoverV1History();
+
+      expect(Option.map(outcome, (o) => [o.whole, o.copied, o.refused])).toEqual(
+        Option.some([0, 1, []]),
+      );
+      expect(yield* runsOf("calls")).toBe(1);
+      expect(yield* runsOf(historyCopyOf("calls"))).toBe(2);
+    }).pipe(Effect.provide(mateStore)),
+);
+
+// witness: apps/server/src/engine/history/v1Recover.ts | if (exit._tag === "Failure" && target.resumeFrom !== null) { → if (exit._tag === "Failure" && target.resumeFrom === -1) {
+it.effect(
+  "VR-RESUME-FAILS: A resume that fails goes to the copy at once, closing the started import as failed, instead of failing again on every start; breaks: a stuck import retries forever and its history never arrives",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* seedProject;
+      yield* created("stuck");
+      yield* turns("stuck", 1, 2);
+      yield* startedImport("stuck", yield* plannedRuns("stuck"));
+      // Whatever lands in the stuck conversation loses its answers: the resume cannot count whole.
+      yield* sql`
+        CREATE TRIGGER resume_differs AFTER INSERT ON engine_item WHEN NEW.conversation_id = 'stuck'
+        BEGIN DELETE FROM engine_item WHERE item_id = NEW.item_id AND NEW.kind = 'note'; END
+      `;
+
+      const outcome = yield* recoverV1History();
+
+      expect(Option.map(outcome, (o) => [o.resumed, o.copied, o.refused])).toEqual(
+        Option.some([0, 1, []]),
+      );
+      expect(yield* engineTexts(historyCopyOf("stuck"))).toEqual([
+        ["person", "Deploy number 1"],
+        ["note", "Deployed number 1"],
+        ["person", "Deploy number 2"],
+        ["note", "Deployed number 2"],
+      ]);
+      expect((yield* eventsOf("stuck")).map((e) => e.type)).toEqual([
+        "HistoryImportStarted",
+        "HistoryImportEnded",
+      ]);
     }).pipe(Effect.provide(mateStore)),
 );
