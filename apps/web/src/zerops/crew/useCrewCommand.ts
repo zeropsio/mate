@@ -284,7 +284,8 @@ export function useCrewCommand(
         () => runFilesPut({ environmentId, input: { files: written.files } }),
         origin ?? null,
       );
-      if (!put.ok) return null;
+      // A Mate that answers no crew made none: Create is offered only where it names one.
+      if (!put.ok || put.value === undefined) return null;
       const { crewId: made } = put.value;
       const input = crewCommandInput({ _tag: "apply" }, made, mateTint);
       const applied = await track(

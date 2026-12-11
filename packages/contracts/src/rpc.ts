@@ -175,7 +175,7 @@ import {
   CrewFeedFrame,
   CrewFiles,
   CrewFilesPut,
-  CrewFilesSaved,
+  CrewFilesPutAnswer,
   CrewTaskPage,
   CrewTaskPageInput,
 } from "./zeropsCrew.ts";
@@ -1005,7 +1005,7 @@ const WsZeropsCrewFilesGetRpc = Rpc.make(WS_METHODS.zeropsCrewFilesGet, {
  */
 const WsZeropsCrewFilesPutRpc = Rpc.make(WS_METHODS.zeropsCrewFilesPut, {
   payload: CrewFilesPut,
-  success: CrewFilesSaved,
+  success: CrewFilesPutAnswer,
   error: Schema.Union([CrewCommandError, EnvironmentAuthorizationError]),
 });
 

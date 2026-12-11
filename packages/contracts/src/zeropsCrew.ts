@@ -1201,6 +1201,14 @@ export type CrewFilesPut = typeof CrewFilesPut.Type;
 export const CrewFilesSaved = Schema.Struct({ crewId: CrewId });
 export type CrewFilesSaved = typeof CrewFilesSaved.Type;
 
+/**
+ * `zerops.crew.files.put`'s answer: the crew it wrote (`CrewFilesSaved`), or nothing from a Mate
+ * from before it named new crews. A client reads either, and offers a new crew only where the Mate
+ * says it names one (`capabilities.crewIds`).
+ */
+export const CrewFilesPutAnswer = Schema.Union([CrewFilesSaved, Schema.Void]);
+export type CrewFilesPutAnswer = typeof CrewFilesPutAnswer.Type;
+
 /** One hunk of a file's change: git's `@@` header and its lines, each led by " ", "+", "-" or "\\". */
 export const CrewDiffHunk = Schema.Struct({
   header: Schema.String,

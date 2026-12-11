@@ -21,7 +21,12 @@ import { EngineAnswer, EngineConversationFrame } from "./engineWire.ts";
 import { ReviewDiffFileContentsInput, ReviewDiffPreviewInput } from "./review.ts";
 import { MateMessage, mateMessageItemOf } from "./mateMessage.ts";
 import { ServerSettings } from "./settings.ts";
-import { CrewCommandInput, CrewFiles, CrewTaskPageInput } from "./zeropsCrew.ts";
+import {
+  CrewCommandInput,
+  CrewFiles,
+  CrewFilesPutAnswer,
+  CrewTaskPageInput,
+} from "./zeropsCrew.ts";
 
 /** A decode's value, or the case fails on an assertion (never a thrown parse error) when it failed. */
 const decoded = <A>(exit: Exit.Exit<A, unknown>): A => {
@@ -412,4 +417,11 @@ it("CT-FROM-OLD-FRAME: A conversation frame from a Mate older than from carries 
       { seq: 3, from: { kind: "aimed", panel: true } },
     ],
   });
+});
+
+// witness: packages/contracts/src/zeropsCrew.ts | export const CrewFilesPutAnswer = Schema.Union([CrewFilesSaved, Schema.Void]); → export const CrewFilesPutAnswer = CrewFilesSaved;
+it("CT-PUTANSWER: A crew-files write is answered by the crew it wrote, or by nothing from a Mate from before it named new crews, and both are read; breaks: every crew editor's save to an older Mate fails as unreadable", () => {
+  const read = (answer: unknown) =>
+    Exit.isSuccess(Schema.decodeUnknownExit(CrewFilesPutAnswer)(answer));
+  expect([read({ crewId: "crew2" }), read(undefined)]).toEqual([true, true]);
 });
