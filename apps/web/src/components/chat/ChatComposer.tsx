@@ -862,12 +862,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const selectedProviderSlashCommands = selectedProviderStatus
     ? resolveProviderSlashCommandsForCwd(selectedProviderStatus, gitCwd)
     : NO_PROVIDER_SLASH_COMMANDS;
-  useWorkspaceSnapshotRefresh({
-    environmentId,
-    gitCwd,
-    selectedProviderEntry,
-    selectedProviderStatus,
-  });
   const selectedProviderModels = useMemo<ReadonlyArray<ServerProvider["models"][number]>>(
     () => selectedProviderEntry?.models ?? [],
     [selectedProviderEntry],
@@ -1335,6 +1329,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
 
   const composerMenuOpen = Boolean(composerTrigger);
+  useWorkspaceSnapshotRefresh({
+    environmentId,
+    gitCwd,
+    menuOpen: composerMenuOpen,
+    selectedProviderEntry,
+    selectedProviderStatus,
+  });
   // The suggestion list's id, apart for every composer on the page: the editor points a screen
   // reader at the option the keys are on by it.
   const composerSuggestionListId = `${useId()}-suggestions`;

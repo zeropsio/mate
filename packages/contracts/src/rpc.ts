@@ -115,7 +115,7 @@ import {
   TerminalWriteInput,
 } from "./terminal.ts";
 import {
-  ServerConfigStreamEvent,
+  ServerConfigWireEvent,
   ServerProviderUpdateError,
   ServerProviderUpdateInput,
   ServerLifecycleStreamEvent,
@@ -711,8 +711,14 @@ export const WsSubscribeServerConfigRpc = Rpc.make(WS_METHODS.subscribeServerCon
      * `providerStatuses`.
      */
     providerChanges: Schema.optional(Schema.Boolean),
+    /**
+     * The `revision` of the snapshot this client holds from an earlier socket. Still current, it
+     * is answered by `snapshotHeld` instead of the snapshot; an older server drops the field and
+     * sends the snapshot.
+     */
+    heldRevision: Schema.optional(Schema.String),
   }),
-  success: ServerConfigStreamEvent,
+  success: ServerConfigWireEvent,
   error: Schema.Union([KeybindingsConfigError, ServerSettingsError, EnvironmentAuthorizationError]),
   stream: true,
 });

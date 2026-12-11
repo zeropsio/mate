@@ -4,3 +4,4 @@
 - AW4 — Every server settings field named like a credential carries the schema's secret mark, and a field added without it is refused
 - AW-KEPTPATH — A start with a kept login-shell PATH uses it without waiting for the shell and takes a changed reading when it arrives
 - AW-FIRSTPATH — A start with nothing kept waits for the login shell once and keeps its PATH for the next start
+- AW-HELD — A config subscription that names the revision of the current config is told it holds it instead of being sent the snapshot again, and a changed config is sent whole under a new revision

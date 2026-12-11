@@ -41,3 +41,4 @@
 - CS48 — A task as written is not put without its title, without its text, or past what a brief holds; breaks: an empty or cut task lands on the Board
 - CS49 — Each task put from a conversation as written keeps a trace card there, oldest first, and a task a board ask of it put, its plan's too, or one put from another conversation, keeps none; breaks: a put task vanishes from its conversation, stands twice beside its ask's card, or shows in a conversation it was not put from
 - CS50 — A task put as written stands in its conversation where it was put, after the talk before it and before the message sent after it; breaks: its trace card jumps to the conversation's bottom or above the words that led to it
+- CS-SCAN — Opening a conversation asks its Mate for no workspace scan, and the composer asks once its menu opens on a workspace whose commands and skills are not complete; breaks: every open holds the Mate in a scan before anyone types.

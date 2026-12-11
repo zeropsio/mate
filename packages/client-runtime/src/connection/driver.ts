@@ -9,7 +9,6 @@ import type { ConnectionCatalogEntry } from "./catalog.ts";
 import {
   ConnectionTransientError,
   type ConnectionAttemptError,
-  type ConnectionAttemptStage,
   type PreparedConnection,
   engineProtocolEvidence,
 } from "./model.ts";
@@ -21,8 +20,14 @@ export type ConnectionDriverProgress =
       readonly stage: "preparing";
     }
   | {
-      readonly stage: Exclude<ConnectionAttemptStage, "preparing">;
+      readonly stage: "opening";
       readonly prepared: PreparedConnection;
+    }
+  | {
+      readonly stage: "synchronizing";
+      readonly prepared: PreparedConnection;
+      /** Open and taking requests: they ride the socket's first flight beside the config. */
+      readonly session: RpcSession.RpcSession;
     };
 
 export interface EnvironmentConnectionLease {
@@ -96,7 +101,7 @@ export const make = Effect.gen(function* () {
         );
       }),
     );
-    yield* reportProgress({ stage: "synchronizing", prepared });
+    yield* reportProgress({ stage: "synchronizing", prepared, session });
     yield* session.ready;
     if (target._tag === "ZeropsMateConnectionTarget") {
       // Tickets skip the descriptor request. The admitted socket reports the engine protocol.

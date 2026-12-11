@@ -1,9 +1,14 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
+
 import type {
   EditorId,
   FileManagerRevealKind,
   MateHqKey,
+  ServerConfig as ServerConfigSnapshot,
   ServerConfigProvidersChangedPayload,
   ServerConfigStreamEvent,
+  ServerConfigWireEvent,
   ServerProvider,
   WsSubscribeServerConfigRpc,
 } from "@t3tools/contracts";
@@ -65,6 +70,22 @@ export function providersChangedSince(
     instanceIds.length === sent.length &&
     instanceIds.every((instanceId, index) => sent[index]?.instanceId === instanceId);
   return providers.length === 0 && sameInstances ? null : { providers, instanceIds };
+}
+
+/**
+ * A socket's first config answer. The revision is the snapshot's own content, so a client that
+ * names it holds exactly this config and is told so instead of being sent it again.
+ */
+export function openingConfigEvent(
+  config: ServerConfigSnapshot,
+  heldRevision: string | undefined,
+): ServerConfigWireEvent {
+  const revision = NodeCrypto.createHash("sha256")
+    .update(JSON.stringify(config))
+    .digest("base64url");
+  return heldRevision === revision
+    ? { version: 1, type: "snapshotHeld" }
+    : { version: 1, type: "snapshot", config, revision };
 }
 
 const PROVIDER_STATUS_DEBOUNCE_MS = 200;
@@ -310,7 +331,7 @@ export const makeServerConfigFeed = ({
         );
 
         return Stream.concat(
-          Stream.make({ version: 1 as const, type: "snapshot" as const, config }),
+          Stream.make(openingConfigEvent(config, input.heldRevision)),
           liveUpdates,
         );
       }),

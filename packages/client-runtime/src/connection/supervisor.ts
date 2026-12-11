@@ -317,6 +317,12 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     if ("prepared" in progress && target._tag !== "ZeropsMateConnectionTarget") {
       yield* SubscriptionRef.set(prepared, Option.some(progress.prepared));
     }
+    // The open socket takes requests before its config answers (the Mate holds frames behind the
+    // ticket until it admits them), so the conversation never waits for the config. A refused or
+    // failed attempt clears it with its lease.
+    if (progress.stage === "synchronizing") {
+      yield* SubscriptionRef.set(session, Option.some(progress.session));
+    }
     yield* setState(
       connectingState(yield* Ref.get(intent), generation, attempt, lastFailure, progress.stage),
     );
@@ -755,8 +761,8 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
 
     const connectedAt = yield* Clock.currentTimeMillis;
     const active = establishment.exit.value;
+    // The session is already out, since the attempt reported it synchronizing.
     yield* SubscriptionRef.set(prepared, Option.some(active.lease.prepared));
-    yield* SubscriptionRef.set(session, Option.some(active.lease.session));
     yield* setState({
       desired: true,
       network: currentIntent.network,

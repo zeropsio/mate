@@ -1,6 +1,8 @@
 import {
+  type EnvironmentId,
   type ServerConfig,
   type ServerConfigStreamEvent,
+  type ServerConfigWireEvent,
   WsSubscribeServerConfigRpc,
   WS_METHODS,
 } from "@t3tools/contracts";
@@ -138,6 +140,31 @@ function serverConfigReplayEvents(
   return state.sourcesEvent === undefined ? [snapshot] : [snapshot, state.sourcesEvent];
 }
 
+/** A Mate's config as an earlier socket received it, named by the revision its snapshot carried. */
+interface HeldServerConfig {
+  readonly revision: string;
+  readonly config: ServerConfig;
+}
+
+/**
+ * A config answer as the rest of the client reads it: `snapshotHeld` is the snapshot this socket
+ * named. Only a socket that named one is told so; any other is the server's defect.
+ */
+function receivedServerConfigEvent(
+  event: ServerConfigWireEvent,
+  held: HeldServerConfig | undefined,
+): Effect.Effect<ServerConfigStreamEvent> {
+  if (event.type !== "snapshotHeld") return Effect.succeed(event);
+  return held === undefined
+    ? Effect.die(new Error("The server answered snapshotHeld to a socket that held no config."))
+    : Effect.succeed({
+        version: 1,
+        type: "snapshot",
+        config: held.config,
+        revision: held.revision,
+      });
+}
+
 function mapSessionRpcError(
   error: ProbeError | ServerConfigSubscriptionError,
 ): ConnectionAttemptError {
@@ -167,6 +194,11 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
 ) {
   const webSocketConstructor = yield* Socket.WebSocketConstructor;
   const { pingTimeoutPaused: _pingTimeoutPaused, ...serverConfigInput } = options;
+  /**
+   * Each Mate's config as its last socket received it: the next socket names it and is sent the
+   * snapshot only when it changed (50-135 KB a dial otherwise).
+   */
+  const heldConfigs = new Map<EnvironmentId, HeldServerConfig>();
 
   const connect = Effect.fnUntraced(function* (connection: PreparedConnection) {
     yield* Effect.annotateCurrentSpan({
@@ -301,11 +333,23 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       reason: "remote-unavailable",
       detail: `${connection.label} config subscription ended.`,
     });
+    const held = heldConfigs.get(connection.environmentId);
     const serverConfigSource = protocolClient[WS_METHODS.subscribeServerConfig](
-      serverConfigInput,
+      held === undefined
+        ? serverConfigInput
+        : { ...serverConfigInput, heldRevision: held.revision },
     ).pipe(
-      Stream.runForEach((event) =>
+      Stream.runForEach((wireEvent) =>
         Effect.gen(function* () {
+          const event = yield* receivedServerConfigEvent(wireEvent, held);
+          if (event.type === "snapshot") {
+            if (event.revision === undefined) heldConfigs.delete(connection.environmentId);
+            else
+              heldConfigs.set(connection.environmentId, {
+                revision: event.revision,
+                config: event.config,
+              });
+          }
           const buffered = yield* Ref.modify(serverConfigState, (current) => {
             const projection = applyServerConfigProjection(
               Option.map(current, (state) => state.projection),
@@ -427,7 +471,9 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     const subscribeServerConfig = (input: ServerConfigSubscriptionInput) =>
       Equal.equals(input, serverConfigInput)
         ? serverConfigEvents
-        : protocolClient[WS_METHODS.subscribeServerConfig](input);
+        : protocolClient[WS_METHODS.subscribeServerConfig](input).pipe(
+            Stream.mapEffect((event) => receivedServerConfigEvent(event, undefined)),
+          );
     const probe = initialConfig.pipe(
       Effect.andThen(
         protocolClient[WS_METHODS.serverProbe]({}).pipe(Effect.mapError(mapSessionRpcError)),

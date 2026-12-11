@@ -599,6 +599,8 @@ export const ServerConfigStreamSnapshotEvent = Schema.Struct({
   version: Schema.Literal(1),
   type: Schema.Literal("snapshot"),
   config: ServerConfig,
+  /** Names this config: a later socket that holds it sends it as `heldRevision`. */
+  revision: Schema.optional(Schema.String),
 });
 export type ServerConfigStreamSnapshotEvent = typeof ServerConfigStreamSnapshotEvent.Type;
 
@@ -672,6 +674,26 @@ export const ServerConfigStreamEvent = Schema.Union([
   ServerConfigStreamUsageLimitSourcesUpdatedEvent,
 ]);
 export type ServerConfigStreamEvent = typeof ServerConfigStreamEvent.Type;
+
+/** The answer to a `heldRevision` that is still current: the config the client holds is the snapshot. */
+export const ServerConfigStreamSnapshotHeldEvent = Schema.Struct({
+  version: Schema.Literal(1),
+  type: Schema.Literal("snapshotHeld"),
+});
+
+/** What `subscribeServerConfig` sends: a client turns `snapshotHeld` into the snapshot it holds. */
+export const ServerConfigWireEvent = Schema.Union([
+  ServerConfigStreamSnapshotHeldEvent,
+  ServerConfigStreamHqKeyEvent,
+  ServerConfigStreamMateUpdateEvent,
+  ServerConfigStreamSnapshotEvent,
+  ServerConfigStreamKeybindingsUpdatedEvent,
+  ServerConfigStreamProviderStatusesEvent,
+  ServerConfigStreamProvidersChangedEvent,
+  ServerConfigStreamSettingsUpdatedEvent,
+  ServerConfigStreamUsageLimitSourcesUpdatedEvent,
+]);
+export type ServerConfigWireEvent = typeof ServerConfigWireEvent.Type;
 
 export const ServerLifecycleReadyPayload = Schema.Struct({
   at: IsoDateTime,

@@ -1,6 +1,7 @@
 import {
   EnvironmentAuthorizationError,
   ORCHESTRATION_WS_METHODS,
+  type ServerConfigStreamEvent,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -110,10 +111,13 @@ export type EnvironmentRpcFailure<TTag extends EnvironmentUnaryRpcTag> =
     ? E
     : never;
 
+/** The config is read through `RpcSession.subscribeServerConfig`, which answers `snapshotHeld` itself. */
 export type EnvironmentRpcStreamValue<TTag extends EnvironmentStreamRpcTag> =
-  RpcMethod<TTag> extends (input: any, options?: any) => Stream.Stream<infer A, any, any>
-    ? A
-    : never;
+  TTag extends typeof WS_METHODS.subscribeServerConfig
+    ? ServerConfigStreamEvent
+    : RpcMethod<TTag> extends (input: any, options?: any) => Stream.Stream<infer A, any, any>
+      ? A
+      : never;
 
 export type EnvironmentRpcStreamFailure<TTag extends EnvironmentStreamRpcTag> =
   RpcMethod<TTag> extends (input: any, options?: any) => Stream.Stream<any, infer E, any>

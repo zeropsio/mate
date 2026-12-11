@@ -206,11 +206,31 @@ export function useComposerCommandMenu({
     selectedProviderStatus,
     projectCwd,
   );
-  // One ask per workspace while its snapshot is not complete: the composer's
-  // demand, never repeated. The server completes a scan that came back pending.
+  const trigger = useMemo(() => {
+    if (!enabled || selection.start !== selection.end) {
+      return null;
+    }
+    return detectComposerTrigger(draftMessage, selection.end);
+  }, [draftMessage, enabled, selection]);
+  const pathSearch = useComposerPathSearch({
+    environmentId,
+    cwd: trigger?.kind === "path" ? projectCwd : null,
+    query: trigger?.kind === "path" ? trigger.query : null,
+  });
+
+  // One ask per workspace while its snapshot is not complete, when the menu first
+  // opens: opening a conversation asks nothing. Never repeated; the server
+  // completes a scan that came back pending.
+  const menuOpen = trigger !== null;
   const askedWorkspaceKeysRef = useRef(new Set<string>());
   useEffect(() => {
-    if (!environmentId || !projectCwd || !selectedProviderInstanceId || hasWorkspaceSnapshot) {
+    if (
+      !menuOpen ||
+      !environmentId ||
+      !projectCwd ||
+      !selectedProviderInstanceId ||
+      hasWorkspaceSnapshot
+    ) {
       return;
     }
     const key = [environmentId, selectedProviderInstanceId, projectCwd].join(":");
@@ -226,19 +246,8 @@ export function useComposerCommandMenu({
     projectCwd,
     refreshProviders,
     selectedProviderInstanceId,
+    menuOpen,
   ]);
-
-  const trigger = useMemo(() => {
-    if (!enabled || selection.start !== selection.end) {
-      return null;
-    }
-    return detectComposerTrigger(draftMessage, selection.end);
-  }, [draftMessage, enabled, selection]);
-  const pathSearch = useComposerPathSearch({
-    environmentId,
-    cwd: trigger?.kind === "path" ? projectCwd : null,
-    query: trigger?.kind === "path" ? trigger.query : null,
-  });
 
   const items = useMemo<ComposerCommandItem[]>(() => {
     if (!trigger) return [];
