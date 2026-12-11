@@ -404,6 +404,8 @@ export const CREW_MODE_PRESS = {
 export const CREW_MODE_PRESS_LINES = {
   letItWork: "It carries on without asking, within your limits.",
   stop: "Everyone stops where they are. Their work is kept.",
+  /** Stop on a run for a Board task: HQ ends the task at the stop. */
+  stopTask: "Everyone stops where they are. Their work is kept; its Board task moves to Stopped.",
   keepGoing: "More money or time, and it carries on.",
   tryAgain: "It carries on where it stopped.",
 } as const;
@@ -419,6 +421,8 @@ export const CREW_RUN_PRESS = {
   startLine: "Opens the run's limits; Start there begins it.",
   stop: "Stop",
   stopLine: "Ends the run; what the builders made stays in their copies.",
+  /** Stop on a run for a Board task: HQ ends the task at the stop. */
+  stopTaskLine: "Ends the run and moves its Board task to Stopped; what the builders made stays.",
   stopStartLine: "Ends the start; nothing was built yet.",
   /** On a run that stopped or ended with pieces left: a new run on them, its limits picked first. */
   finish: "Start again on what's left…",

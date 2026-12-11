@@ -976,7 +976,10 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
           : {
               kind,
               label: CREW_MODE_PRESS[kind],
-              line: CREW_MODE_PRESS_LINES[kind],
+              line:
+                kind === "stop" && ownRun?.from?.task !== undefined
+                  ? CREW_MODE_PRESS_LINES.stopTask
+                  : CREW_MODE_PRESS_LINES[kind],
             },
     });
     const atWork = working.size > 0 || tasks.some((task) => BUILDING.has(task.state));

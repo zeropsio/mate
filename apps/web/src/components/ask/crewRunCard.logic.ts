@@ -717,7 +717,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     if (stops !== null && input.stops)
       return press(
         CREW_RUN_PRESS.stop,
-        CREW_RUN_PRESS.stopLine,
+        ownRun?.from?.task === undefined ? CREW_RUN_PRESS.stopLine : CREW_RUN_PRESS.stopTaskLine,
         { kind: "command", command: { _tag: "stop", runId: stops } },
         "secondary",
       );
