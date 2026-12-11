@@ -149,7 +149,7 @@ const signedOut = {
   coverage: "complete",
   freshness: { kind: "live" },
 } as const;
-// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | return input.owner?.mine === false || input.operate === false; → return input.owner?.mine === true || input.operate === false;
+// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | input.owner?.mine === false || → input.owner?.mine === true ||
 it("PJ70: A colleague's Mate, as HQ records whose it is, is read along and never written to", () => {
   for (const [owner, footer, asks] of [
     [{ mine: true }, "composer", true],
@@ -171,7 +171,7 @@ it("PJ70: A colleague's Mate, as HQ records whose it is, is read along and never
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | return input.owner?.mine === false || input.operate === false; → return input.owner?.mine === false;
+// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | input.operate === false || → false ||
 it("PJ100: Losing the right to operate a project natively closes its Mate's composer, though its owner stays signed in; breaks: a person downgraded to Read only keeps a composer whose sends the server refuses", () => {
   const input = {
     environmentId: "mate",
@@ -338,4 +338,32 @@ it("PJ-SIGNEDOUT: A Mate whose agent lost its sign-in is told it is signed out o
           },
     );
   }
+});
+
+/** The footer before HQ's navigation names the Mate's owner, by the ticket the connection came in on. */
+const beforeHq = (input: {
+  readonly admitted?: "operates" | "watches";
+  readonly empty?: boolean;
+}) =>
+  agentAdmission({
+    environmentId: "env-Ada",
+    instanceId: provider.instanceId,
+    viewerSubject: ZeropsUserId.make("viewer"),
+    read: known(signedInBy(ZeropsUserId.make("viewer"))),
+    providers: [provider],
+    mateName: "Ada",
+    empty: input.empty ?? false,
+    ...(input.admitted === undefined
+      ? {}
+      : { conversation: { read: true, write: input.admitted === "operates" } }),
+  }).footer;
+
+// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | (input.conversation?.read !== true || input.empty === true)) || → (true || input.empty === true)) ||
+it("PJ-TICKET: The ticket a conversation came in on says who writes there before HQ names the Mate's owner: let in to operate, the composer comes with the conversation; to watch, it is read along; breaks: the composer arriving long after the conversation, on HQ's first answer", () => {
+  expect([
+    beforeHq({ admitted: "operates" }),
+    beforeHq({ admitted: "watches" }),
+    beforeHq({}),
+    beforeHq({ admitted: "operates", empty: true }),
+  ]).toEqual(["composer", "read-only", "held", "held"]);
 });

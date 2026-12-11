@@ -2208,6 +2208,7 @@ function ConversationView(props: ChatViewProps) {
     automated: automatedHere,
     hqSigners: admissionSigners,
     mateSignIn: signInStanding,
+    conversation: conversationOffers,
     owner:
       admissionMate.kind === "nobody" || admissionPeople?.owned === false
         ? null

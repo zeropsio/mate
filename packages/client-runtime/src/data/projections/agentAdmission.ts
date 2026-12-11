@@ -46,14 +46,26 @@ import {
 import type { AgentAdmissionAttention } from "../../zerops/agentAdmissionAttention.ts";
 
 /**
- * Whether the viewer only reads along: a colleague's Mate as HQ records it, or a Mate HQ says they
- * do not operate (`mateReach`). Admission's read-only, without its auth read.
+ * Whether the viewer only reads along: a colleague's Mate as HQ records it, a Mate HQ says they
+ * do not operate (`mateReach`), or one HQ let them in to watch. Admission's read-only, without its
+ * auth read.
  */
 function readsAlong(input: {
   readonly operate?: boolean | undefined;
   readonly owner?: { readonly mine: boolean } | null | undefined;
+  readonly conversation?: ConversationOffers | undefined;
 }): boolean {
-  return input.owner?.mine === false || input.operate === false;
+  return (
+    input.owner?.mine === false ||
+    input.operate === false ||
+    (input.conversation?.read === true && !input.conversation.write)
+  );
+}
+
+/** What HQ's entry offers the viewer in a Mate's conversation (`mateConversationOffers`). */
+interface ConversationOffers {
+  readonly read: boolean;
+  readonly write: boolean;
 }
 
 /**
@@ -81,6 +93,13 @@ export function agentAdmission(input: {
    */
   readonly owner?: { readonly mine: boolean } | null | undefined;
   /**
+   * What the entry HQ let the viewer in with offers in the conversation: the ticket's the
+   * connection came in on, in hand before any of its messages, else HQ's navigation's. HQ decides
+   * it by the Mate's recorded owner (the opener rule), so it says whether a colleague owns the Mate
+   * while HQ's navigation has not named the owner yet; nothing read where nobody let them in.
+   */
+  readonly conversation?: ConversationOffers | undefined;
+  /**
    * An automated Mate: its agents run on the organization's key, never a person's sign-in — it
    * raises no sign-in and holds its composer for none; with no agent it can run, its composer
    * says it waits for the organization's API key (`automatedAgentUsable`).
@@ -94,8 +113,13 @@ export function agentAdmission(input: {
   const provider = input.providers.find((p) => p.instanceId === input.instanceId) ?? null;
   const spent = resolveSpentLogin(input.instanceId, snapshot, input.providers);
   const login = snapshot?.logins?.find((row) => !row.default && row.id === spent?.key);
+  // Who writes here: HQ's navigation names the owner; before it, the ticket the connection came
+  // in on says it, so the composer comes with the conversation rather than with HQ's answer. An
+  // empty conversation still waits for that answer: its sign-in standing is HQ's.
   const cold =
-    input.owner === undefined || input.read?.state === "unread" || input.read?.state === "reading";
+    (input.owner === undefined && (input.conversation?.read !== true || input.empty === true)) ||
+    input.read?.state === "unread" ||
+    input.read?.state === "reading";
   const signer =
     spent?.agent.authorizedBy?.subject || (spent ? input.hqSigners?.[spent.key] : undefined);
   const providerAuth = spent === undefined ? null : classifyZeropsAgentAuth(spent.agent).kind;
@@ -195,7 +219,8 @@ export function agentAdmission(input: {
     // Held a moment — its agents' sign-in still read, or its person's stand-up on its way — a send
     // goes by itself once that is over: a request waits for it (`composerAdmits`).
     sendWaits: refusal === null && !readOnly && (cold || input.standUpHolds === true),
-    // HQ's recorded owner, the project's operate permission, and the agent's signer each make it read along.
+    // HQ's recorded owner or the ticket's entry, the project's operate permission, and the agent's
+    // signer each make it read along.
     readOnly,
     holdsComposer,
   };
