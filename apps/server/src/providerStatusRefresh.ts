@@ -19,6 +19,21 @@ type RefreshProvidersInput = Rpc.Payload<
   Rpc.ExtractTag<RpcGroup.Rpcs<typeof WsRpcGroup>, typeof WS_METHODS.serverRefreshProviders>
 >;
 
+/**
+ * The providers a refresh answers with. A targeted refresh answers with the one provider it looked
+ * at, and one whose caller reads its config feed with none: the config stream carries the change
+ * to every client.
+ */
+export function refreshAnswerOf(
+  input: RefreshProvidersInput,
+  providers: ReadonlyArray<ServerProvider>,
+): ReadonlyArray<ServerProvider> {
+  if (input.providersOnFeed === true) return [];
+  return input.instanceId === undefined
+    ? providers
+    : providers.filter((provider) => provider.instanceId === input.instanceId);
+}
+
 export interface RefreshProvidersDeps {
   readonly modelManifest: ModelManifest["Service"];
   readonly providerInstances: ProviderInstanceRegistry["Service"];
@@ -108,13 +123,5 @@ export const refreshProviders =
           providers = yield* providerRegistry.refreshInstance(instance.instanceId);
         }
       }
-      // A targeted refresh answers with the one provider it looked at;
-      // the config stream carries the change to every client.
-      return {
-        providers: yield* withZeropsAgentAuth(
-          input.instanceId === undefined
-            ? providers
-            : providers.filter((provider) => provider.instanceId === input.instanceId),
-        ),
-      };
+      return { providers: yield* withZeropsAgentAuth(refreshAnswerOf(input, providers)) };
     });

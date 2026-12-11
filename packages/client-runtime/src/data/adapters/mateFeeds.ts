@@ -58,6 +58,7 @@ export const MATE_SERVER_CONFIG_SUBSCRIPTION = {
   hqKey: true,
   providerChanges: true,
   catalogsLater: true,
+  catalogsKept: true,
 } as const;
 
 /**

@@ -227,7 +227,7 @@ export function useComposerCommandMenu({
     const forget = () => askedWorkspaceKeysRef.current.delete(key);
     void refreshProviders({
       environmentId,
-      input: { instanceId: selectedProviderInstanceId, cwd: projectCwd },
+      input: { instanceId: selectedProviderInstanceId, cwd: projectCwd, providersOnFeed: true },
     }).then((result) => {
       if (!AsyncResult.isSuccess(result)) forget();
     }, forget);

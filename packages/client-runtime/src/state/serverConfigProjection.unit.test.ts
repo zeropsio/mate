@@ -46,3 +46,28 @@ it("CF-CATALOGS: A later snapshot and its catalogs make the whole config again, 
   } as ServerConfigStreamEvent);
   expect(Option.getOrThrow(filled).config).toEqual(whole);
 });
+
+// witness: packages/client-runtime/src/state/serverConfigProjection.ts | kept.has(provider.instanceId) && previous !== undefined → false
+it("CF-KEPT: A provider change that names an entry's catalogs kept takes its new status and keeps the models, slash commands and skills held for it", () => {
+  const opened = applyServerConfigProjection(Option.none(), {
+    version: 1,
+    type: "snapshot",
+    config: whole,
+  });
+  const changed = applyServerConfigProjection(opened, {
+    version: 1,
+    type: "providersChanged",
+    payload: {
+      providers: [
+        { instanceId: "claudeAgent", status: "warning", models: [], slashCommands: [], skills: [] },
+      ],
+      instanceIds: ["claudeAgent", "codex"],
+      catalogsKept: ["claudeAgent"],
+    },
+  } as unknown as ServerConfigStreamEvent);
+  const [claude, codex] = whole.providers;
+  expect(Option.getOrThrow(changed).config.providers).toEqual([
+    { ...claude, status: "warning" },
+    codex,
+  ]);
+});

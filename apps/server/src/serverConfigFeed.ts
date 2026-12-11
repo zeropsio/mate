@@ -62,17 +62,43 @@ const resolveFileManagerRevealKindForConfig = <E, R>(
 export function providersChangedSince(
   sent: ReadonlyArray<ServerProvider>,
   next: ReadonlyArray<ServerProvider>,
+  keepCatalogs = false,
 ): ServerConfigProvidersChangedPayload | null {
-  const sentById = new Map(sent.map((provider) => [provider.instanceId, JSON.stringify(provider)]));
-  const providers = next.filter(
-    (provider) => sentById.get(provider.instanceId) !== JSON.stringify(provider),
+  const sentById = new Map(sent.map((provider) => [provider.instanceId, provider]));
+  const changed = next.filter(
+    (provider) => JSON.stringify(sentById.get(provider.instanceId)) !== JSON.stringify(provider),
+  );
+  // A refresh restamps a provider's status; its catalogs are the bulk of its entry and seldom move.
+  const catalogsKept = keepCatalogs
+    ? changed.flatMap((provider) => {
+        const previous = sentById.get(provider.instanceId);
+        return previous !== undefined &&
+          JSON.stringify(catalogsOfProvider(previous)) ===
+            JSON.stringify(catalogsOfProvider(provider))
+          ? [provider.instanceId]
+          : [];
+      })
+    : [];
+  const providers = changed.map((provider) =>
+    catalogsKept.includes(provider.instanceId)
+      ? { ...provider, models: [], slashCommands: [], skills: [] }
+      : provider,
   );
   const instanceIds = next.map((provider) => provider.instanceId);
   const sameInstances =
     instanceIds.length === sent.length &&
     instanceIds.every((instanceId, index) => sent[index]?.instanceId === instanceId);
-  return providers.length === 0 && sameInstances ? null : { providers, instanceIds };
+  if (providers.length === 0 && sameInstances) return null;
+  return catalogsKept.length === 0
+    ? { providers, instanceIds }
+    : { providers, instanceIds, catalogsKept };
 }
+
+const catalogsOfProvider = (provider: ServerProvider) => [
+  provider.models,
+  provider.slashCommands,
+  provider.skills,
+];
 
 /**
  * A socket's first config answer. The revision is the snapshot's own content, so a client that
@@ -343,7 +369,11 @@ export const makeServerConfigFeed = ({
                 Stream.mapAccum(
                   (): ReadonlyArray<ServerProvider> => config.providers,
                   (sent, providers) => {
-                    const payload = providersChangedSince(sent, providers);
+                    const payload = providersChangedSince(
+                      sent,
+                      providers,
+                      input.catalogsKept === true,
+                    );
                     return [
                       providers,
                       payload === null

@@ -583,6 +583,12 @@ export const ServerConfigProvidersChangedPayload = Schema.Struct({
   providers: ServerProviders,
   /** Every provider the list now holds, in order; one absent here is gone. */
   instanceIds: Schema.Array(ProviderInstanceId),
+  /**
+   * Entries of `providers` sent with `models`, `slashCommands` and `skills` empty because they
+   * are what the client was last sent: it keeps its own. Sent only to a client that asks
+   * `catalogsKept`; a status refresh otherwise resends a provider's 35 KB of catalogs.
+   */
+  catalogsKept: Schema.optionalKey(Schema.Array(ProviderInstanceId)),
 });
 export type ServerConfigProvidersChangedPayload = typeof ServerConfigProvidersChangedPayload.Type;
 

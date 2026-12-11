@@ -79,7 +79,21 @@ export function applyServerConfigProjection(
         const byId = new Map(
           projection.config.providers.map((provider) => [provider.instanceId, provider]),
         );
-        for (const provider of event.payload.providers) byId.set(provider.instanceId, provider);
+        const kept = new Set(event.payload.catalogsKept ?? []);
+        for (const provider of event.payload.providers) {
+          const previous = byId.get(provider.instanceId);
+          byId.set(
+            provider.instanceId,
+            kept.has(provider.instanceId) && previous !== undefined
+              ? {
+                  ...provider,
+                  models: previous.models,
+                  slashCommands: previous.slashCommands,
+                  skills: previous.skills,
+                }
+              : provider,
+          );
+        }
         return {
           config: {
             ...projection.config,

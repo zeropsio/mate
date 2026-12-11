@@ -370,6 +370,9 @@ const WsServerRefreshProvidersRpc = Rpc.make(WS_METHODS.serverRefreshProviders, 
     /** Explicit user request: bypass T3-owned caches and rediscover models.
      * Background status refreshes must not open agent sessions. */
     refreshModels: Schema.optional(Schema.Boolean),
+    /** The caller reads the change on its config feed, which carries it to every client: the
+     * answer is sent with no providers instead of a 35 KB entry the feed sends again. */
+    providersOnFeed: Schema.optional(Schema.Boolean),
   }),
   success: ServerProviderUpdatedPayload,
   error: Schema.Union([EnvironmentAuthorizationError, ProviderSetupError]),
@@ -706,6 +709,12 @@ export const WsSubscribeServerConfigRpc = Rpc.make(WS_METHODS.subscribeServerCon
      * conversation a page opens, and nothing on its first paint reads them.
      */
     catalogsLater: Schema.optional(Schema.Boolean),
+    /**
+     * Whether this client keeps a provider's models, slash commands and skills when a
+     * `providersChanged` event lists it in `catalogsKept`: a refresh that changed only its status
+     * then carries none of them.
+     */
+    catalogsKept: Schema.optional(Schema.Boolean),
     /**
      * The `revision` of the snapshot this client holds from an earlier socket. Still current, it
      * is answered by `snapshotHeld` instead of the snapshot; an older server drops the field and

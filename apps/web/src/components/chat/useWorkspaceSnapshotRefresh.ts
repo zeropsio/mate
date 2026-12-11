@@ -54,7 +54,10 @@ export function useWorkspaceSnapshotRefresh({
     if (askedKeysRef.current.has(askKey)) return;
     askedKeysRef.current.add(askKey);
     const forget = () => askedKeysRef.current.delete(askKey);
-    void refreshProviders({ environmentId, input: { instanceId, cwd: gitCwd } }).then((result) => {
+    void refreshProviders({
+      environmentId,
+      input: { instanceId, cwd: gitCwd, providersOnFeed: true },
+    }).then((result) => {
       if (!AsyncResult.isSuccess(result)) forget();
     }, forget);
   }, [askKey, conversationIn, environmentId, gitCwd, instanceId, menuOpen, refreshProviders]);
