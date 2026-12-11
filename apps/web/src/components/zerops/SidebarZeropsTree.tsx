@@ -758,7 +758,18 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     if (row == null) return;
     shownActiveRef.current = { conversation, shown: next.reveal, owed: false, reload: false };
     const still = next.instant || prefersReducedMotion();
-    row.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+    if (next.instant) {
+      row.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+      return;
+    }
+    // A slide waits for the frame the open paints: scrolled from here, the menu would lay out
+    // the whole open's commit again inside the press's own task.
+    // The effect runs at every draw, so a later draw must not cancel it: the row's own
+    // presence decides.
+    requestAnimationFrame(() => {
+      if (row.isConnected)
+        row.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+    });
   });
   // Each Mate's face, as its own row wears it (`useMateFaceViews`): the cluster's and the jump box's.
   const mateFaceOf = useMateFaceViews();

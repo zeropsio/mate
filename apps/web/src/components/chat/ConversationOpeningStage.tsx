@@ -110,7 +110,18 @@ export function ConversationOpeningProvider({ children }: { readonly children: R
   // A rendered gap ends the opening. Batched source → destination replacement has no gap.
   if (stage === null && lastStage !== null) setStage({ ...opening, lastStage: null });
   const completed = useRef(false);
-  const [avatar, setAvatar] = useState<AvatarSlot | null>(null);
+  const [avatar, setAvatarSlot] = useState<AvatarSlot | null>(null);
+  // The header's slot reports its face at each of its draws; only a new slot or another face
+  // is news, so the stage's provider does not draw again for the same one.
+  const setAvatar = useCallback(
+    (next: AvatarSlot) =>
+      setAvatarSlot((current) =>
+        current !== null && current.node === next.node && sameFace(current.face, next.face)
+          ? current
+          : next,
+      ),
+    [],
+  );
   const [host] = useState(() => document.createElement("div"));
   const registerStage = useCallback(
     (next: StageSlot) =>
@@ -670,4 +681,17 @@ function OpeningFaceSource({
 }) {
   useLayoutEffect(() => receive(face), [face, receive]);
   return <div className={MATE_EMPTY_FACE_CLASS} ref={sourceRef} />;
+}
+
+/** One face drawn the same: the same component, key and props, each prop the same value. */
+function sameFace(a: ReactElement<MateFaceProps>, b: ReactElement<MateFaceProps>): boolean {
+  if (a === b) return true;
+  if (a.type !== b.type || a.key !== b.key) return false;
+  const left = a.props as Readonly<Record<string, unknown>>;
+  const right = b.props as Readonly<Record<string, unknown>>;
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every((key) => Object.is(left[key], right[key]))
+  );
 }
