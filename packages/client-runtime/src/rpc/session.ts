@@ -148,21 +148,23 @@ interface HeldServerConfig {
 
 /**
  * A config answer as the rest of the client reads it: `snapshotHeld` is the snapshot this socket
- * named. Only a socket that named one is told so; any other is the server's defect.
+ * named, and a snapshot's revision stays with the socket. Only a socket that named one is told
+ * it holds it; any other is the server's defect.
  */
 function receivedServerConfigEvent(
   event: ServerConfigWireEvent,
   held: HeldServerConfig | undefined,
 ): Effect.Effect<ServerConfigStreamEvent> {
-  if (event.type !== "snapshotHeld") return Effect.succeed(event);
-  return held === undefined
-    ? Effect.die(new Error("The server answered snapshotHeld to a socket that held no config."))
-    : Effect.succeed({
-        version: 1,
-        type: "snapshot",
-        config: held.config,
-        revision: held.revision,
-      });
+  switch (event.type) {
+    case "snapshotHeld":
+      return held === undefined
+        ? Effect.die(new Error("The server answered snapshotHeld to a socket that held no config."))
+        : Effect.succeed({ version: 1, type: "snapshot", config: held.config });
+    case "snapshot":
+      return Effect.succeed({ version: 1, type: "snapshot", config: event.config });
+    default:
+      return Effect.succeed(event);
+  }
 }
 
 function mapSessionRpcError(
@@ -353,15 +355,13 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     ).pipe(
       Stream.runForEach((wireEvent) =>
         Effect.gen(function* () {
-          const event = yield* receivedServerConfigEvent(wireEvent, held);
-          if (event.type === "snapshot") {
-            if (event.revision === undefined) heldConfigs.delete(connection.environmentId);
-            else
-              holdConfig(connection.environmentId, {
-                revision: event.revision,
-                config: event.config,
-              });
+          if (wireEvent.type === "snapshot") {
+            holdConfig(connection.environmentId, {
+              revision: wireEvent.revision,
+              config: wireEvent.config,
+            });
           }
+          const event = yield* receivedServerConfigEvent(wireEvent, held);
           const buffered = yield* Ref.modify(serverConfigState, (current) => {
             const projection = applyServerConfigProjection(
               Option.map(current, (state) => state.projection),

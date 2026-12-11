@@ -595,10 +595,15 @@ export const ServerConfigStreamSnapshotEvent = Schema.Struct({
   version: Schema.Literal(1),
   type: Schema.Literal("snapshot"),
   config: ServerConfig,
-  /** Names this config: a later socket that holds it sends it as `heldRevision`. */
-  revision: Schema.optional(Schema.String),
 });
 export type ServerConfigStreamSnapshotEvent = typeof ServerConfigStreamSnapshotEvent.Type;
+
+/** The snapshot as a socket's first answer sends it, named by its revision. */
+export const ServerConfigWireSnapshotEvent = Schema.Struct({
+  ...ServerConfigStreamSnapshotEvent.fields,
+  /** Names this config: a later socket that holds it sends it as `heldRevision`. */
+  revision: Schema.String,
+});
 
 export const ServerConfigStreamKeybindingsUpdatedEvent = Schema.Struct({
   version: Schema.Literal(1),
@@ -659,15 +664,21 @@ export const ServerConfigStreamHqKeyEvent = Schema.Struct({
   payload: Schema.Struct({ hqKey: Schema.NullOr(MateHqKey) }),
 });
 
-export const ServerConfigStreamEvent = Schema.Union([
+/** What a config stream sends after its snapshot. */
+const ServerConfigStreamChanges = [
   ServerConfigStreamHqKeyEvent,
   ServerConfigStreamMateUpdateEvent,
-  ServerConfigStreamSnapshotEvent,
   ServerConfigStreamKeybindingsUpdatedEvent,
   ServerConfigStreamProviderStatusesEvent,
   ServerConfigStreamProvidersChangedEvent,
   ServerConfigStreamSettingsUpdatedEvent,
   ServerConfigStreamUsageLimitSourcesUpdatedEvent,
+] as const;
+
+/** A config stream as a client reads it: a snapshot, then its changes. */
+export const ServerConfigStreamEvent = Schema.Union([
+  ServerConfigStreamSnapshotEvent,
+  ...ServerConfigStreamChanges,
 ]);
 export type ServerConfigStreamEvent = typeof ServerConfigStreamEvent.Type;
 
@@ -680,14 +691,8 @@ export const ServerConfigStreamSnapshotHeldEvent = Schema.Struct({
 /** What `subscribeServerConfig` sends: a client turns `snapshotHeld` into the snapshot it holds. */
 export const ServerConfigWireEvent = Schema.Union([
   ServerConfigStreamSnapshotHeldEvent,
-  ServerConfigStreamHqKeyEvent,
-  ServerConfigStreamMateUpdateEvent,
-  ServerConfigStreamSnapshotEvent,
-  ServerConfigStreamKeybindingsUpdatedEvent,
-  ServerConfigStreamProviderStatusesEvent,
-  ServerConfigStreamProvidersChangedEvent,
-  ServerConfigStreamSettingsUpdatedEvent,
-  ServerConfigStreamUsageLimitSourcesUpdatedEvent,
+  ServerConfigWireSnapshotEvent,
+  ...ServerConfigStreamChanges,
 ]);
 export type ServerConfigWireEvent = typeof ServerConfigWireEvent.Type;
 

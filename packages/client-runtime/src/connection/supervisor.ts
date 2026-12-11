@@ -95,6 +95,8 @@ type EstablishmentEvent =
       readonly exit: Exit.Exit<ScopedConnection, AttemptFailure>;
     }
   | { readonly _tag: "Interrupted"; readonly resetRetry: boolean }
+  /** A durable stream reported the attempt's published session defective. */
+  | { readonly _tag: "Defective" }
   | { readonly _tag: "TimedOut" };
 
 interface EnvironmentSupervisorOptions {
@@ -282,12 +284,6 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   // failed before answering, so the follow-up reconnect skips the first backoff
   // rung instead of sleeping.
   const probeUnanswered = yield* Ref.make(false);
-  /**
-   * The session a durable stream reported defective while its attempt still synchronized. The
-   * session is out before the attempt is watched as connected, so the defect is held and acted on
-   * once it is.
-   */
-  const heldDefect = yield* Ref.make(Option.none<RpcSession.RpcSession>());
   const state = yield* SubscriptionRef.make<SupervisorConnectionState>(
     !initialIntent.desired
       ? availableState(initialIntent, 0)
@@ -416,32 +412,42 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     );
   });
 
-  const waitForEstablishmentInterrupt = Effect.fnUntraced(function* (ignoreOffline: boolean) {
+  type ForkedConnection = Effect.Success<ReturnType<typeof forkScopedConnection>>;
+
+  const waitForEstablishmentInterrupt = Effect.fnUntraced(function* (
+    ignoreOffline: boolean,
+  ): Effect.fn.Return<Exclude<EstablishmentEvent, { readonly _tag: "Completed" | "TimedOut" }>> {
     for (;;) {
       const next = yield* Queue.take(signals);
       switch (next._tag) {
         case "DisconnectRequested":
         case "CredentialRotated":
-          return false;
+          return { _tag: "Interrupted", resetRetry: false };
         case "RetryRequested":
           // Once the loop has taken this retry's flag, the running attempt is the one it asked for.
-          if (yield* Ref.get(resetRetryState)) return false;
+          if (yield* Ref.get(resetRetryState)) return { _tag: "Interrupted", resetRetry: false };
           break;
         case "NetworkChanged":
           // An attempt the person asked for, or a long resume's replacement, rides out an offline
           // report: the report is often wrong.
           if (next.network === "offline" && !ignoreOffline) {
-            return false;
+            return { _tag: "Interrupted", resetRetry: false };
           }
           break;
         case "ConnectRequested":
           break;
-        case "StreamDefect":
-          yield* Ref.set(heldDefect, Option.some(next.session));
+        case "StreamDefect": {
+          // The session is out from "synchronizing" on, so its defect ends the attempt then; a
+          // defect of an earlier session is that session's, long replaced.
+          const published = yield* SubscriptionRef.get(session);
+          if (Option.isSome(published) && published.value === next.session) {
+            return { _tag: "Defective" };
+          }
           break;
+        }
         case "Wakeup":
           if (next.reason === "application-active-reconnect") {
-            return true;
+            return { _tag: "Interrupted", resetRetry: true };
           }
           break;
       }
@@ -452,13 +458,12 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
    * A durable subscription on this lease died of a defect: the lease is no longer trusted, and
    * the supervisor reconnects on its backoff ladder, showing reconnecting meanwhile.
    */
-  const streamDefect = () =>
-    Effect.fail(
-      new ConnectionTransientError({
-        reason: "transport",
-        detail: `${target.label} sent data this client could not read.`,
-      }),
-    );
+  const defectError = () =>
+    new ConnectionTransientError({
+      reason: "transport",
+      detail: `${target.label} sent data this client could not read.`,
+    });
+  const streamDefect = () => Effect.fail(defectError());
 
   /**
    * How long a signal gives the live session to answer a probe, or undefined when the signal does
@@ -702,17 +707,14 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
    */
   let closing = false;
 
-  const runAttempt = Effect.fnUntraced(function* (
+  /** Watches one attempt's connection from its establishment to its end. */
+  const runEstablishment = Effect.fnUntraced(function* (
+    initial: ForkedConnection,
     attempt: number,
     previousGeneration: number,
-    lastFailure: ConnectionAttemptError | null,
     ignoreOffline: boolean,
   ) {
     const initialGeneration = previousGeneration + 1;
-    yield* SubscriptionRef.set(prepared, Option.none());
-    yield* Ref.set(heldDefect, Option.none());
-    yield* SubscriptionRef.set(setup, { stage: 0, queued: false });
-    const initial = yield* forkScopedConnection(attempt, initialGeneration, lastFailure, true);
     const establishment = yield* Effect.raceAllFirst([
       Fiber.await(initial.fiber).pipe(
         Effect.map((exit): EstablishmentEvent => ({
@@ -720,21 +722,13 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
           exit,
         })),
       ),
-      waitForEstablishmentInterrupt(ignoreOffline).pipe(
-        Effect.map((resetRetry): EstablishmentEvent => ({
-          _tag: "Interrupted",
-          resetRetry,
-        })),
-      ),
+      waitForEstablishmentInterrupt(ignoreOffline),
       setupTimeout.pipe(Effect.as<EstablishmentEvent>({ _tag: "TimedOut" })),
     ]);
 
     if (establishment._tag !== "Completed") {
       yield* Fiber.interrupt(initial.fiber);
       yield* Fiber.await(initial.fiber);
-      yield* Scope.close(initial.scope, Exit.void).pipe(Effect.ignore);
-    } else if (Exit.isFailure(establishment.exit)) {
-      yield* Scope.close(initial.scope, Exit.void).pipe(Effect.ignore);
     }
     if (establishment._tag === "Interrupted") {
       return {
@@ -744,6 +738,15 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         stable: false,
         resetRetry: establishment.resetRetry,
         longResume: establishment.resetRetry,
+      } satisfies AttemptOutcome;
+    }
+    if (establishment._tag === "Defective") {
+      return {
+        _tag: "Failure",
+        established: false,
+        generation: previousGeneration,
+        stable: false,
+        failure: { error: defectError() },
       } satisfies AttemptOutcome;
     }
     if (establishment._tag === "TimedOut") {
@@ -791,10 +794,6 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       lastFailure: null,
       retryAt: null,
     });
-    const defect = yield* Ref.getAndSet(heldDefect, Option.none());
-    if (Option.isSome(defect) && defect.value === active.lease.session) {
-      yield* signal({ _tag: "StreamDefect", session: defect.value });
-    }
 
     const connectedExit = yield* waitForActiveCompletion(active);
     const stable = (yield* Clock.currentTimeMillis) - connectedAt >= BACKOFF_RESET_AFTER_MS;
@@ -811,6 +810,23 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     return yield* recordConnectionLost(
       failureFromExit(target, connectedExit, true, initialGeneration, stable),
       connectedAt,
+    );
+  });
+
+  const runAttempt = Effect.fnUntraced(function* (
+    attempt: number,
+    previousGeneration: number,
+    lastFailure: ConnectionAttemptError | null,
+    ignoreOffline: boolean,
+  ) {
+    const initialGeneration = previousGeneration + 1;
+    yield* SubscriptionRef.set(prepared, Option.none());
+    yield* SubscriptionRef.set(setup, { stage: 0, queued: false });
+    const initial = yield* forkScopedConnection(attempt, initialGeneration, lastFailure, true);
+    // The connection's scope ends with its attempt, however the attempt ends: refused, timed out,
+    // interrupted, or live until its session closed.
+    return yield* runEstablishment(initial, attempt, previousGeneration, ignoreOffline).pipe(
+      Effect.ensuring(Scope.close(initial.scope, Exit.void).pipe(Effect.ignore)),
     );
   }, Effect.ensuring(clearLease));
 

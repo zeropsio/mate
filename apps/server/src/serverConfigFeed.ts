@@ -7,7 +7,6 @@ import type {
   MateHqKey,
   ServerConfig as ServerConfigSnapshot,
   ServerConfigProvidersChangedPayload,
-  ServerConfigStreamEvent,
   ServerConfigWireEvent,
   ServerProvider,
   WsSubscribeServerConfigRpc,
@@ -240,7 +239,7 @@ export const makeServerConfigFeed = ({
         // A provider entry carries its whole model and command catalog, and a
         // refresh restamps only the one it looked at: a capable client is sent
         // just the entries that differ from what it was last sent.
-        const providerUpdates: Stream.Stream<ServerConfigStreamEvent> =
+        const providerUpdates: Stream.Stream<ServerConfigWireEvent> =
           input.providerChanges === true
             ? providerStatuses.pipe(
                 Stream.mapAccum(

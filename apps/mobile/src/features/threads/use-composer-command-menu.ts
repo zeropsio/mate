@@ -18,6 +18,7 @@ import {
   hasCompleteProviderWorkspaceSnapshot,
   resolveProviderSkillsForCwd,
 } from "@t3tools/client-runtime/providerSkills";
+import { AsyncResult } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ComposerEditorSelection } from "../../components/ComposerEditor";
@@ -206,34 +207,38 @@ export function useComposerCommandMenu({
     selectedProviderStatus,
     projectCwd,
   );
-  // One ask per workspace while its snapshot is not complete: the composer's
-  // demand, never repeated. The server completes a scan that came back pending.
-  const askedWorkspaceKeysRef = useRef(new Set<string>());
-  useEffect(() => {
-    if (!environmentId || !projectCwd || !selectedProviderInstanceId || hasWorkspaceSnapshot) {
-      return;
-    }
-    const key = [environmentId, selectedProviderInstanceId, projectCwd].join(":");
-    if (askedWorkspaceKeysRef.current.has(key)) return;
-    askedWorkspaceKeysRef.current.add(key);
-    void refreshProviders({
-      environmentId,
-      input: { instanceId: selectedProviderInstanceId, cwd: projectCwd },
-    });
-  }, [
-    environmentId,
-    hasWorkspaceSnapshot,
-    projectCwd,
-    refreshProviders,
-    selectedProviderInstanceId,
-  ]);
-
   const trigger = useMemo(() => {
     if (!enabled || selection.start !== selection.end) {
       return null;
     }
     return detectComposerTrigger(draftMessage, selection.end);
   }, [draftMessage, enabled, selection]);
+  // The workspace's commands and skills are asked when a command or skill menu opens on a folder
+  // whose snapshot is not complete, never on mount: the scan (1.4 s on the Mate) must not ride a
+  // conversation's opening. A failed ask is forgotten, so the next opening asks again.
+  const menuAsksWorkspace = trigger?.kind === "slash-command" || trigger?.kind === "skill";
+  const askedWorkspaceKeysRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (!menuAsksWorkspace || hasWorkspaceSnapshot) return;
+    if (!environmentId || !projectCwd || !selectedProviderInstanceId) return;
+    const key = [environmentId, selectedProviderInstanceId, projectCwd].join(":");
+    if (askedWorkspaceKeysRef.current.has(key)) return;
+    askedWorkspaceKeysRef.current.add(key);
+    const forget = () => askedWorkspaceKeysRef.current.delete(key);
+    void refreshProviders({
+      environmentId,
+      input: { instanceId: selectedProviderInstanceId, cwd: projectCwd },
+    }).then((result) => {
+      if (!AsyncResult.isSuccess(result)) forget();
+    }, forget);
+  }, [
+    environmentId,
+    hasWorkspaceSnapshot,
+    menuAsksWorkspace,
+    projectCwd,
+    refreshProviders,
+    selectedProviderInstanceId,
+  ]);
   const pathSearch = useComposerPathSearch({
     environmentId,
     cwd: trigger?.kind === "path" ? projectCwd : null,
