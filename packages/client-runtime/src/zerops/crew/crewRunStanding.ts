@@ -12,7 +12,7 @@ import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
 
 import { matePose } from "../matePose.ts";
-import { crewCluster } from "./crewLineUp.ts";
+import { mateCrews } from "./crewLineUp.ts";
 import { crewShowsMoney, crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import {
   CREW_BROKE_WORDS,
@@ -49,7 +49,6 @@ import {
   crewPieceWords,
   crewPossessive,
   crewReadyWords,
-  crewRowWords,
   crewRunKeepsWords,
   crewRunLimitParts,
   crewStoppedWords,
@@ -1223,15 +1222,36 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
               crewmate: nameOf(firstReady.owner),
               words: crewLineReadyWord(ready.map((task) => nameOf(task.owner))),
             };
-  // The menu's cluster: the lead first, in the crew's order whatever each is at.
-  const cluster = crewCluster(
-    all.map((mate) => ({
-      handle: mate.id,
-      tint: mate.tint,
-      shape: mate.shape,
-      state: mate.state === "needs" ? "asks" : mate.state,
-    })),
-  );
+  // The Mate's one mark (`mateCrews`): this crew, the one the Mate sends (at work, else its
+  // first), the lead first and then in the crew's order whatever each is at; then its other crews'.
+  const { cluster, crewmates: said } = mateCrews([
+    {
+      atWork: false,
+      seats: all.map((mate) => ({
+        handle: mate.id,
+        name: mate.name,
+        tint: mate.tint,
+        shape: mate.shape,
+        kind: mate.lead ? ("lead" as const) : ("writer" as const),
+        state: mate.state === "needs" ? ("asks" as const) : mate.state,
+      })),
+    },
+    {
+      atWork: false,
+      seats: (overview.others ?? []).map((mate) => {
+        const tint = MATE_TINT_IDS.find((id) => id === mate.tint) ?? MATE_TINT_IDS[0];
+        return {
+          handle: mate.handle,
+          name: mate.displayName,
+          tint,
+          shape: MATE_SHAPE_OF_TINT[tint],
+          // The Mate sends them in their crews' order and seat order: one kind keeps that order.
+          kind: "writer" as const,
+          state: "idle" as const,
+        };
+      }),
+    },
+  ]);
   const seatById = new Map(seats.map((seat) => [seat.id, seat]));
   const fallback = all[0]!;
   const seatOf = (handle: string | null) =>
@@ -1263,7 +1283,8 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
     waits,
     workingCount: seats.filter((seat) => seat.state === "working").length,
     hasActiveSeats: seats.some((seat) => seat.state === "working" || seat.chatNeeds),
-    words: crewRowWords(all),
+    /** Every crewmate of the Mate's crews once, in the mark's order: what it says (`crewsSaid`). */
+    crewmates: said,
   };
 }
 

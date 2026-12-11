@@ -149,6 +149,9 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
         ...(sources.lastSigners === undefined ? {} : { lastSigners: yield* sources.lastSigners }),
         ...(sources.signedAt === undefined ? {} : { signedAt: yield* sources.signedAt }),
         crew: yield* Ref.get(crew),
+        ...(sources.crew.inventory === undefined
+          ? {}
+          : { crews: yield* sources.crew.inventory.snapshot }),
       });
       const operator = mateOperatorOf({
         update: (yield* sources.update.current) ?? null,
@@ -173,6 +176,8 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           ...(sources.zcpStatus === undefined ? [] : [sources.zcpStatus.changes]),
           ...(sources.connections === undefined ? [] : [sources.connections.changes]),
           Stream.fromPubSub(crewMoved),
+          // Another crew's roster: the digest names its crewmates after the crew it shows.
+          ...(sources.crew.inventory === undefined ? [] : [sources.crew.inventory.changes]),
           sources.agentAuth.changes,
           sources.agentLogin.changes,
           sources.logins.changes,

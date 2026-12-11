@@ -270,3 +270,50 @@ export function crewCluster(
     corner: crews.asks || any("asks") ? "asks" : crews.working || any("working") ? "working" : null,
   };
 }
+
+/** A crewmate in one of a Mate's crews, as the Mate's one cluster takes it. */
+export interface MateCrewsSeat extends CrewClusterCrewmate {
+  readonly name: string;
+  readonly kind: CrewMemberKind;
+}
+
+/** One of a Mate's crews, as its cluster takes it: whether its run is on, and its crewmates. */
+export interface MateCrewsCrew {
+  readonly atWork: boolean;
+  readonly seats: ReadonlyArray<MateCrewsSeat>;
+}
+
+/** A Mate's crews as one mark: the cluster, and every crewmate behind it in its order. */
+export interface MateCrews {
+  readonly cluster: CrewCluster;
+  /** Each crewmate once, in the cluster's order, wearing its most pressing state: what it says. */
+  readonly crewmates: ReadonlyArray<MateCrewsSeat>;
+}
+
+const SEAT_ORDER: Record<CrewMemberKind, number> = { lead: 0, writer: 1, reader: 2 };
+
+/**
+ * A Mate's crews as one mark, the one derivation the pill, the menu's row and the record row
+ * read: the crew at work first, as the Mate's overview sends it (a Mate with several crews sends
+ * the crew at work, else its first), then the others in the order they were made, each in seat
+ * order (lead, builders, reviewers); every crewmate once, wearing its most pressing state.
+ */
+export function mateCrews(
+  crews: ReadonlyArray<MateCrewsCrew>,
+  state?: { readonly working: boolean; readonly asks: boolean },
+): MateCrews {
+  const atWork = crews.findIndex((crew) => crew.atWork);
+  const ordered =
+    atWork <= 0 ? crews : [crews[atWork]!, ...crews.slice(0, atWork), ...crews.slice(atWork + 1)];
+  const once = new Map<string, MateCrewsSeat>();
+  for (const crew of ordered) {
+    // A copy, so the sort leaves the input be; `toSorted` is not in Hermes.
+    for (const seat of [...crew.seats].sort((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind])) {
+      const before = once.get(seat.handle);
+      if (before === undefined || RANK[seat.state] > RANK[before.state])
+        once.set(seat.handle, before === undefined ? seat : { ...before, state: seat.state });
+    }
+  }
+  const crewmates = [...once.values()];
+  return { cluster: crewCluster(crewmates, state), crewmates };
+}

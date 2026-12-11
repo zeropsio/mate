@@ -119,7 +119,9 @@ const LIFE: ReadonlyArray<Readonly<Record<string, MateThreadKind>>> = [
 const LIFE_READS = LIFE.map((kinds) => crew(3, kinds));
 
 function MateRow({ row }: { readonly row: Row }) {
-  const facts = useCrewRows([{ projectId: row.id, mine: true, read: row.read }]).get(row.id);
+  const facts = useCrewRows([
+    { projectId: row.id, mine: true, name: row.mate, read: row.read },
+  ]).get(row.id);
   return (
     <KitRow
       badges={facts === undefined ? undefined : <SidebarCrewMinis facts={facts} />}

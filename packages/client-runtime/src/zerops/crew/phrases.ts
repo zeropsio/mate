@@ -1512,11 +1512,16 @@ export const CREW_MINI_NEEDS_WORD = "Needs you";
  * The whole crew in words, for its Mate's row's accessible name: "Crew: Ada working, Bo needs
  * you, Cy" — every crewmate, the ones folded into "+N" too.
  */
-export function crewRowWords(
-  minis: ReadonlyArray<{ readonly name: string; readonly state: "working" | "needs" | "idle" }>,
+/**
+ * A Mate's crews as its one mark says them to a reader who cannot see it, the pill and the menu's
+ * row alike: "Opal's crews: Lena needs you, Theo working, Mira".
+ */
+export function crewsSaid(
+  mateName: string,
+  crewmates: ReadonlyArray<{ readonly name: string; readonly state: string }>,
 ): string {
-  const word = { working: " working", needs: " needs you", idle: "" } as const;
-  return `Crew: ${minis.map((mini) => `${mini.name}${word[mini.state]}`).join(", ")}`;
+  const word: Readonly<Record<string, string>> = { working: " working", asks: " needs you" };
+  return `${mateName}'s crews: ${crewmates.map((mate) => `${mate.name}${word[mate.state] ?? ""}`).join(", ")}`;
 }
 
 /** Which crewmates run on a login, by name, the lead said as the lead. */

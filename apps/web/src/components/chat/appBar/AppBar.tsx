@@ -15,6 +15,7 @@
  * crews' card come in as slots.
  */
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import { crewsSaid as crewsSaidOf } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   MATE_BAR_WORDS,
   type MateBar,
@@ -503,8 +504,7 @@ export function AppBarView({
   const [sheetOpen, setSheetOpen] = useState(open === "panel");
   usePillFold(wrap, pill);
   const crews = bar.crew;
-  const crewsSaid =
-    mate === null || crews === null ? "" : MATE_BAR_WORDS.crewsSaid(mate.name, crews.names);
+  const crewsSaid = mate === null || crews === null ? "" : crewsSaidOf(mate.name, crews.crewmates);
   const parts = pillParts({
     here,
     mate: mate?.name ?? null,

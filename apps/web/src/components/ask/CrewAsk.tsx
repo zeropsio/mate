@@ -22,7 +22,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewStartOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
 import { crewCardKind } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
-import { mateCrewsCluster } from "@t3tools/client-runtime/zerops/mateBar";
+import { mateCrews } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import type {
   CrewSetupProcess,
   ProcessPress,
@@ -374,9 +374,18 @@ function CrewAskCard({
     <div className="grid max-w-[46rem] gap-3">
       <CrewAskCardView
         busy={commands.pending}
-        cluster={mateCrewsCluster(
-          seated.map((rows) => rows.map((row) => ({ ...row, state: "idle" as const }))),
-        )}
+        cluster={
+          mateCrews(
+            crews.map((row) => ({
+              atWork: crewRunActive(row.crew.snapshot?.run ?? null),
+              seats: (row.crew.snapshot?.crewmates ?? []).map((crewmate) => ({
+                ...crewmate,
+                name: crewmate.displayName,
+                state: "idle" as const,
+              })),
+            })),
+          ).cluster
+        }
         createOff={plan?.kind !== "ready" || draft?.closed === true}
         jobs={step.kind === "propose" ? crewCardJobs(definition.members, providers) : null}
         limits={{ values, spend, onPick: pickValues }}
@@ -537,7 +546,7 @@ export function CrewAskCardView({
   readonly opened: string | null;
   /** A face pressed: its job opens, or closes when it is the one open. */
   readonly onOpen: (handle: string | null) => void;
-  /** The Mate's crewmates, on the folded row (`mateCrewsCluster`). */
+  /** The Mate's crewmates, on the folded row (`mateCrews`). */
   readonly cluster: CrewCluster;
   /** What each task may use, changed here as in the Crew tab. */
   readonly limits: CrewValuesRow;

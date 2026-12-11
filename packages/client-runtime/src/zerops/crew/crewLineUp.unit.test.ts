@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { crewCluster, crewLineUp, type CrewLineUpSeat } from "./crewLineUp.ts";
+import { crewCluster, crewLineUp, mateCrews, type CrewLineUpSeat } from "./crewLineUp.ts";
 
 const seat = (
   handle: string,
@@ -119,4 +119,46 @@ it("CA69: While no crewmate reviews, the Reviews seat is the Mate's own person: 
     own: reviews({ name: "Dana" }) === reviews({ name: "Someone else" }),
     colleague: reviews({ name: "Nell", colleague: true }),
   }).toEqual({ own: true, colleague: "Nell" });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewLineUp.ts | const atWork = crews.findIndex((crew) => crew.atWork); → const atWork = -1;
+it("CA-CREWS: A Mate's crews as one mark stand the crew at work first, then the others in the order they were made, each crew in seat order and each crewmate once, wearing its most pressing state wherever it sits, and say every crewmate in that order; breaks: the pill draws the first crew's faces with the needs-you dot while another crew is the one that works and waits", () => {
+  const fix = {
+    atWork: false,
+    seats: [seat("mira", "reader"), seat("theo", "writer"), seat("nell", "lead")],
+  };
+  const feature = {
+    atWork: true,
+    seats: [seat("pax", "writer", "asks"), seat("nell", "lead", "working")],
+  };
+  const marks = (crews: Parameters<typeof mateCrews>[0]) => {
+    const { cluster, crewmates } = mateCrews(crews);
+    return [
+      cluster.faces.map((face) => face.key),
+      cluster.more,
+      crewmates.map((mate) => [mate.handle, mate.state]),
+    ];
+  };
+  expect([marks([fix, feature]), marks([fix, { ...feature, atWork: false }])]).toEqual([
+    [
+      ["nell", "pax", "theo"],
+      1,
+      [
+        ["nell", "working"],
+        ["pax", "asks"],
+        ["theo", "idle"],
+        ["mira", "idle"],
+      ],
+    ],
+    [
+      ["nell", "theo", "mira"],
+      1,
+      [
+        ["nell", "working"],
+        ["theo", "idle"],
+        ["mira", "idle"],
+        ["pax", "asks"],
+      ],
+    ],
+  ]);
 });

@@ -167,7 +167,14 @@ const crewsOf = (crews: ReadonlyArray<MateBarCrewInput>): MateBar["crew"] => {
           ? "working"
           : null,
     },
-    names: seats.map((each) => each.name),
+    crewmates: seats.map((each) => ({
+      ...each,
+      state: everyone.some((one) => one.handle === each.handle && one.asks)
+        ? ("asks" as const)
+        : everyone.some((one) => one.handle === each.handle && one.working)
+          ? ("working" as const)
+          : ("idle" as const),
+    })),
   };
 };
 const THREE_CREWS = crewsOf([FEATURE_AT_WORK, FIX_CREW, DOCS_CREW]);

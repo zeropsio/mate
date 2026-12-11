@@ -272,7 +272,7 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |       .sort((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]) →       .sort(() => 0)
-  it("ZV546: A Mate's app bar lists its crews in the order they were made whatever each does, each crewmate in seat order (lead, builders, reviewers) and working where its crew's run or its own piece works, and stands them all as one cluster, the first crew's lead first and each crewmate once, its corner asking over working; breaks: the crew at work jumps to the top of the popover, a reviewer stands before the lead, a crewmate seated in two crews takes two faces, or a builder at its own piece rests on the pill", () => {
+  it("ZV546: A Mate's app bar lists its crews in the order they were made whatever each does, each crewmate in seat order (lead, builders, reviewers) and working where its crew's run or its own piece works, and stands them all as one cluster, the crew at work first and each crewmate once, its corner asking over working; breaks: the crew at work jumps to the top of the popover, a reviewer stands before the lead, a crewmate seated in two crews takes two faces, or a builder at its own piece rests on the pill", () => {
     const bar = mateBar(
       input({
         builderWork: [
@@ -320,13 +320,13 @@ describe("mateBar", () => {
     expect(bar.crew?.cluster).toMatchObject({
       faces: [
         { key: "nell", state: "working" },
+        { key: "pax", state: "needs" },
         { key: "theo", state: "working" },
-        { key: "mira", state: "idle" },
       ],
       more: 1,
       corner: "asks",
     });
-    expect(bar.crew?.names).toEqual(["nell", "theo", "mira", "pax"]);
+    expect(bar.crew?.crewmates.map((mate) => mate.name)).toEqual(["nell", "pax", "theo", "mira"]);
     expect(mateBar(input({ crews: [] })).crew).toBeNull();
   });
 

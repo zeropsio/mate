@@ -30,6 +30,7 @@ it("MN125: A crew's faces in the menu stand in one order, the lead first and the
       }),
       current: true,
       mine: true,
+      mateName: "Opal",
     })?.cluster.faces.map((face) => [face.key, face.state]);
   expect([facts([null, "working", "input"]), facts(["working", null, null])]).toEqual([
     [
@@ -45,7 +46,7 @@ it("MN125: A crew's faces in the menu stand in one order, the lead first and the
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |       state: mate.state === "needs" ? "asks" : mate.state, →       state: mate.state === "needs" ? "idle" : mate.state,
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | state: mate.state === "needs" ? ("asks" as const) : mate.state, → state: mate.state === "needs" ? ("idle" as const) : mate.state,
 it('MN493: A Mate\'s crew in the menu is one cluster of its crewmates, three faces and "+N" for the rest, its corner the needs-you dot while any of them needs the viewer, whether its face is drawn or folded into "+N"; breaks: a crew\'s sixth crewmate asks the person something and nothing in the menu shows it', () => {
   const facts = (asking: string | null) =>
     crewRowFacts({
@@ -59,6 +60,7 @@ it('MN493: A Mate\'s crew in the menu is one cluster of its crewmates, three fac
       }),
       current: true,
       mine: true,
+      mateName: "Opal",
     })?.cluster;
   expect(
     [facts("eve"), facts("ada"), facts(null)].map((row) => [
@@ -71,4 +73,30 @@ it('MN493: A Mate\'s crew in the menu is one cluster of its crewmates, three fac
     [["lead", "ada", "bo"], 3, "asks"],
     [["lead", "ada", "bo"], 3, null],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | seats: (overview.others ?? []).map( → seats: [].map(
+it('MN-CREWS: A Mate\'s crews in the menu are the app bar\'s one mark: the crew its Mate sends first, then the crewmates of its other crews, three faces and "+N" for the rest, and its words name every crewmate of every crew; breaks: the menu row of a Mate with several crews draws one crew with no "+N" and its name lists only that crew', () => {
+  const facts = crewRowFacts({
+    crew: Schema.decodeUnknownSync(CrewDigest)({
+      crewmates: [crewmate("lena", true, "input"), crewmate("bram", false, null)],
+      attention: [],
+      readyTasks: [],
+      personLands: true,
+      others: ["ines", "theo", "mira", "pax"].map((handle) => ({
+        handle,
+        displayName: handle,
+        tint: "slate",
+        lead: handle === "ines",
+      })),
+    }),
+    current: true,
+    mine: true,
+    mateName: "Opal",
+  });
+  expect([
+    facts?.cluster.faces.map((face) => face.key),
+    facts?.cluster.more,
+    ["lena", "bram", "ines", "theo", "mira", "pax"].every((name) => facts?.words.includes(name)),
+  ]).toEqual([["lena", "bram", "ines"], 3, true]);
 });

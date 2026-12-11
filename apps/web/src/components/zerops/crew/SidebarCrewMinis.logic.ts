@@ -1,6 +1,7 @@
 /** The menu's cluster of a Mate's crewmates, from its crews' standing. */
 import type { CrewCluster } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewsSaid } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewStatus } from "@t3tools/contracts";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 
@@ -20,10 +21,12 @@ export interface CrewRowRead {
   readonly current: boolean;
   /** Its Mate is the viewer's own (HQ's `waitsOnViewer`): only then does the crew need them. */
   readonly mine: boolean;
+  /** Its Mate's name, as its crews' words say them (`crewsSaid`). */
+  readonly mateName: string;
 }
 
 export interface CrewRowFacts {
-  /** Its crewmates as one cluster: three faces, "+N" for the rest, its corner what needs the viewer. */
+  /** Its crews as one cluster (`mateCrews`): three faces, "+N" for the rest, its corner what needs the viewer. */
   readonly cluster: CrewCluster;
   /**
    * Whether the states are read now: otherwise they stand at rest from memory, and a change is
@@ -36,13 +39,13 @@ export interface CrewRowFacts {
    * those that ask the viewer.
    */
   readonly asks: boolean;
-  /** The crew's whole state in words, for the Mate row's accessible name. */
+  /** Its crews in words, as the app bar says them, for the Mate row's accessible name. */
   readonly words: string;
 }
 
 /** What the menu draws. */
 export function crewRowFacts(read: CrewRowRead): CrewRowFacts | undefined {
-  const { crew, current, mine } = read;
+  const { crew, current, mine, mateName } = read;
   if (crew === null) return undefined;
   const standing = crewRunStanding({ overview: crew, current, mine }, null);
   if (standing === undefined) return undefined;
@@ -50,6 +53,6 @@ export function crewRowFacts(read: CrewRowRead): CrewRowFacts | undefined {
     cluster: standing.cluster,
     known: standing.known,
     asks: standing.need?.kind === "ask",
-    words: standing.words,
+    words: crewsSaid(mateName, standing.crewmates),
   };
 }

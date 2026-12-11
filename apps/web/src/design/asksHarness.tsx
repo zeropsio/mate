@@ -15,7 +15,7 @@
  */
 import { deriveZeropsThreadModel, operationLineWords } from "@t3tools/client-runtime/zerops/model";
 import type { CrewLineUpSeat } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
-import { mateCrewsCluster } from "@t3tools/client-runtime/zerops/mateBar";
+import { mateCrews } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { crewAloneWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
@@ -1302,10 +1302,11 @@ function CrewSetUp() {
   const proposed = crewSeats(availability);
   const seats = step.kind === "use" ? GUESTBOOK_SEATS : proposed;
   // The Mate's crews once this one stands: the Guestbook crew, then the Release crew.
-  const cluster = mateCrewsCluster(
-    [GUESTBOOK_SEATS, ...(step.kind === "created" ? [proposed] : [])].map((rows) =>
-      rows.map((row) => ({ ...row, state: "idle" as const })),
-    ),
+  const { cluster } = mateCrews(
+    [GUESTBOOK_SEATS, ...(step.kind === "created" ? [proposed] : [])].map((rows) => ({
+      atWork: false,
+      seats: rows.map((row) => ({ ...row, state: "idle" as const })),
+    })),
   );
   return (
     <Specimen

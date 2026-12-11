@@ -16,6 +16,7 @@ import {
   ProviderDriverKind,
   type ConversationRow,
   type CrewSnapshot,
+  type Crewmate,
   type OrchestrationThreadShell,
   type ThreadLiveCall,
   type ThreadLiveStep,
@@ -72,8 +73,10 @@ export interface MateOverviewInput {
   readonly lastSigners?: Readonly<Record<string, ZeropsUserId>>;
   /** When each last signer signed their login in, where the server watched it (`signedAt`). */
   readonly signedAt?: Readonly<Record<string, string>>;
-  /** The crew engine's snapshot; none before its first. */
+  /** The crew engine's snapshot of the crew it shows (at work, else the first); none before its first. */
   readonly crew: CrewSnapshot | undefined;
+  /** Every crew's latest snapshot, in the order they were made; none from an engine without them. */
+  readonly crews?: ReadonlyArray<CrewSnapshot>;
 }
 
 export interface MateOperatorInput {
@@ -387,30 +390,51 @@ const loginKeyOf = (login: {
   readonly agent?: string | undefined;
 }): string | null => (extraLoginAgent(login.id) === undefined ? (login.agent ?? null) : login.id);
 
+const SEAT_ORDER: Record<Crewmate["kind"], number> = { lead: 0, writer: 1, reader: 2 };
+
+/** A crew's crewmates in seat order (lead, builders, reviewers), as the one mark of crews draws them. */
+const inSeatOrder = (crewmates: ReadonlyArray<Crewmate>): ReadonlyArray<Crewmate> =>
+  crewmates.toSorted((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind]);
+
 /**
  * The crew as the Mate's menu and its line read it: its status — crew mode off until the engine is
- * heard from — and, once a crew is applied, its digest as the sidebar draws it.
+ * heard from — and, once a crew is applied, its digest as the sidebar draws it, with the Mate's
+ * other crews' crewmates after it (`others`), so the menu draws every crew as the app bar does.
  */
-function crewOf(crew: CrewSnapshot | undefined, threads: ReadonlyArray<EngineChat>): OverviewCrew {
+function crewOf(
+  crew: CrewSnapshot | undefined,
+  crews: ReadonlyArray<CrewSnapshot>,
+  threads: ReadonlyArray<EngineChat>,
+): OverviewCrew {
   if (crew === undefined) return { status: "off" };
   if (crew.status !== "applied") return { status: crew.status };
   const byId = new Map(threads.map((chat) => [chat.shell.id, chat]));
+  const seated = new Set(crew.crewmates.map((mate) => mate.handle));
+  const others = new Map<string, Crewmate>();
+  for (const other of crews) {
+    if (other.crewId === crew.crewId || other.status !== "applied") continue;
+    for (const mate of inSeatOrder(other.crewmates)) {
+      if (!seated.has(mate.handle) && !others.has(mate.handle)) others.set(mate.handle, mate);
+    }
+  }
   return {
     status: "applied",
-    crewmates: crew.crewmates.slice(0, MATE_CREW_BOUNDS.crewmates).map((mate) => {
-      const chat = mate.currentThreadId === null ? undefined : byId.get(mate.currentThreadId);
-      const turnId = chat?.shell.latestTurn?.turnId;
-      return {
-        handle: mate.handle,
-        displayName: mate.displayName,
-        tint: mate.tint,
-        lead: mate.kind === "lead",
-        threadId: mate.currentThreadId,
-        threadKind: chat === undefined ? null : crewmateKindOf(chat),
-        loginKey: loginKeyOf(mate.login),
-        ...(turnId === undefined ? {} : { turnId }),
-      };
-    }),
+    crewmates: inSeatOrder(crew.crewmates)
+      .slice(0, MATE_CREW_BOUNDS.crewmates)
+      .map((mate) => {
+        const chat = mate.currentThreadId === null ? undefined : byId.get(mate.currentThreadId);
+        const turnId = chat?.shell.latestTurn?.turnId;
+        return {
+          handle: mate.handle,
+          displayName: mate.displayName,
+          tint: mate.tint,
+          lead: mate.kind === "lead",
+          threadId: mate.currentThreadId,
+          threadKind: chat === undefined ? null : crewmateKindOf(chat),
+          loginKey: loginKeyOf(mate.login),
+          ...(turnId === undefined ? {} : { turnId }),
+        };
+      }),
     attention: crew.attention
       .slice(0, MATE_CREW_BOUNDS.attention)
       .map((row) => ({ id: row.id, kind: row.kind, handle: row.handle })),
@@ -419,6 +443,16 @@ function crewOf(crew: CrewSnapshot | undefined, threads: ReadonlyArray<EngineCha
       .slice(0, MATE_CREW_BOUNDS.readyTasks)
       .map((task) => ({ id: task.id, owner: task.owner })),
     personLands: personLands(crew.run),
+    ...(others.size === 0
+      ? {}
+      : {
+          others: [...others.values()].slice(0, MATE_CREW_BOUNDS.crewmates).map((mate) => ({
+            handle: mate.handle,
+            displayName: mate.displayName,
+            tint: mate.tint,
+            lead: mate.kind === "lead",
+          })),
+        }),
   };
 }
 
@@ -549,7 +583,7 @@ export function mateOverviewOf(
       main: primary === undefined ? null : mainOf(primary),
       threads: threadsOf(input.threads),
       logins: loginsOf(input.auth, input.lastSigners, input.signedAt),
-      crew: crewOf(input.crew, input.threads),
+      crew: crewOf(input.crew, input.crews ?? [], input.threads),
       conversations: conversationsOf(input.conversations),
     },
     maxBytes,

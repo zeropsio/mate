@@ -1,6 +1,6 @@
 /**
  * A Mate's crewmates after its name, on the row's first line: the one cluster (FINAL rule 2) at
- * 20 px, every crewmate once, the lead first, in the crew's order whatever each is at; the rest as
+ * 20 px, the app bar's own (`mateCrews`), every crewmate of its crews once; the rest as
  * a quiet "+N" beside it, and its corner the needs-you dot while any of them needs the viewer. At
  * 20 px the spinner would stand as tall as the faces: a crewmate at work says so in its own face.
  * A row never grows, and nothing moves when a crew starts or ends.
@@ -28,6 +28,8 @@ export interface CrewRowMate {
   readonly projectId: string;
   /** Its Mate is the viewer's own (HQ's `waitsOnViewer`): only then does the crew need them. */
   readonly mine: boolean;
+  /** Its Mate's name, as its crews' words say them. */
+  readonly name: string;
   /** A crew handed in instead of HQ's; absent, the row reads HQ's. */
   readonly read?: SidebarCrewRead | undefined;
 }
@@ -39,8 +41,12 @@ export interface CrewRowMate {
  */
 const FACTS = new WeakMap<object, Map<string, CrewRowFacts | undefined>>();
 
-function factsOf(source: MateCrewRead | SidebarCrewRead, mine: boolean): CrewRowFacts | undefined {
-  const key = String(mine);
+function factsOf(
+  source: MateCrewRead | SidebarCrewRead,
+  mine: boolean,
+  mateName: string,
+): CrewRowFacts | undefined {
+  const key = `${String(mine)}\n${mateName}`;
   let held = FACTS.get(source);
   if (held === undefined) {
     held = new Map();
@@ -51,6 +57,7 @@ function factsOf(source: MateCrewRead | SidebarCrewRead, mine: boolean): CrewRow
     crew: source.crew,
     current: "current" in source ? source.current : true,
     mine,
+    mateName,
   });
   held.set(key, facts);
   return facts;
@@ -69,7 +76,7 @@ export function useCrewRows(mates: ReadonlyArray<CrewRowMate>): ReadonlyMap<stri
   for (const mate of mates) {
     const source = mate.read ?? fromHq.get(mate.projectId);
     if (source === undefined) continue;
-    const facts = factsOf(source, mate.mine);
+    const facts = factsOf(source, mate.mine, mate.name);
     if (facts !== undefined) rows.set(mate.projectId, facts);
   }
   return rows;

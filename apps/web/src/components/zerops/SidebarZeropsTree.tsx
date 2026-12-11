@@ -667,9 +667,10 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       candidates.filter(hasMate).map((item) => ({
         projectId: item.project.id,
         mine: waitsOnViewer(item.project.id),
+        name: rowName(mateFacts, item.project.id),
         read: getCrew?.(item),
       })),
-    [candidates, hasMate, waitsOnViewer, getCrew],
+    [candidates, hasMate, waitsOnViewer, getCrew, mateFacts],
   );
   const crewRows = useCrewRows(crewMates);
   // What each project's rows are handed (`ProjectRefs`): the same functions from draw to draw,

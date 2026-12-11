@@ -364,6 +364,21 @@ export const CrewDigest = Schema.Struct({
   ).check(atMost(MATE_CREW_BOUNDS.readyTasks)),
   /** The person lands ready work themselves (`crewPersonLands`). */
   personLands: Schema.Boolean,
+  /**
+   * The Mate's other crews' crewmates this crew does not seat, each once, in the order the crews
+   * were made and each crew's seat order: the one mark of a Mate's crews draws them after this
+   * crew's. Absent from a Mate older than it.
+   */
+  others: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        handle: CrewHandle,
+        displayName: TrimmedNonEmptyString,
+        tint: TrimmedNonEmptyString,
+        lead: Schema.Boolean,
+      }),
+    ).check(atMost(MATE_CREW_BOUNDS.crewmates)),
+  ),
 });
 export type CrewDigest = typeof CrewDigest.Type;
 

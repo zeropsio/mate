@@ -677,6 +677,42 @@ it("HO5: A crewmate's chat is never listed among the person's chats; the crew di
   });
 });
 
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | if (!seated.has(mate.handle) && !others.has(mate.handle)) others.set(mate.handle, mate); → if (!others.has(mate.handle)) others.set(mate.handle, mate);
+it("HO-CREWS: A Mate with several crews names in its crew digest, after the crew it sends, its other crews' crewmates that crew does not seat, each once, in the order the crews were made and each crew in seat order; breaks: the menu draws one crew of a Mate with several while the app bar draws them all", () => {
+  const seated = (handle: string, kind: "lead" | "writer" | "reader") => ({
+    ...crewmate(handle, kind === "lead" ? "lead" : "writer", null, {
+      id: "claudeAgent",
+      agent: "claude-code",
+    }),
+    kind,
+    displayName: handle,
+  });
+  const other = (crewId: string, crewmates: ReadonlyArray<ReturnType<typeof seated>>) =>
+    decodeCrew({ ...CREW_OFF_SNAPSHOT, crewId, status: "applied", crew: CREW.crew, crewmates });
+  const crews = [
+    CREW,
+    other("crew2", [seated("backend", "writer"), seated("ines", "reader"), seated("theo", "lead")]),
+    other("crew3", [seated("mira", "writer"), seated("theo", "writer")]),
+  ];
+  const digest = decodeOverview(
+    mateOverviewOf({
+      identity: IDENTITY,
+      threads: [],
+      conversations: [],
+      auth: NO_LOGINS,
+      crew: CREW,
+      crews,
+    }),
+  ).crew;
+  expect(
+    digest.status === "applied" ? digest.others?.map((mate) => [mate.handle, mate.lead]) : null,
+  ).toEqual([
+    ["theo", true],
+    ["ines", false],
+    ["mira", false],
+  ]);
+});
+
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | step.calls.slice(-MATE_LIVE_STEP_BOUNDS.calls) → step.calls.slice(0, MATE_LIVE_STEP_BOUNDS.calls)
 it("HO6: A running turn's live step keeps its four newest calls, each of their words cut to what a row shows", () => {
   const call = (index: number) => ({

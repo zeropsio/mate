@@ -15,12 +15,13 @@ import { changeWorkKey } from "@t3tools/shared/hqWork";
 import type { HqWorkRow } from "@t3tools/shared/hqWork";
 
 import {
-  crewCluster,
   crewLineUp,
+  mateCrews,
   type CrewCluster,
   type CrewFaceState,
   type CrewLineUpModel,
   type CrewLineUpReader,
+  type MateCrewsSeat,
 } from "./crew/crewLineUp.ts";
 import { WORK_CARD_WORDS } from "./phaseWords.ts";
 import type { MergedGatePill } from "./work/mergedGate.ts";
@@ -190,13 +191,10 @@ export interface MateBarCrew {
 export interface MateBarCrews {
   /** In the order they were made, whatever each does: nothing re-sorts with state. */
   readonly crews: ReadonlyArray<MateBarCrew>;
-  /**
-   * Every crewmate of them once, the first crew's lead first and then in seat order across the
-   * crews; its corner the one state: something asks, else something works, else nothing.
-   */
+  /** Every crewmate of them once (`mateCrews`), the crew at work first; its corner the one state. */
   readonly cluster: CrewCluster;
-  /** The names behind the cluster, in its order: what it says to a reader who cannot see it. */
-  readonly names: ReadonlyArray<string>;
+  /** The crewmates behind the cluster, in its order: what it says to a reader who cannot see it. */
+  readonly crewmates: ReadonlyArray<MateCrewsSeat>;
 }
 
 export interface MateBar {
@@ -283,31 +281,6 @@ const SEAT_ORDER: Record<CrewMemberKind, number> = { lead: 0, writer: 1, reader:
 const seatState = (seat: MateBarSeat): CrewFaceState =>
   seat.asks ? "asks" : seat.working ? "working" : "idle";
 
-/** A crewmate in one of the Mate's crews, as the Mate's cluster draws it. */
-export interface MateCrewsClusterSeat {
-  readonly handle: string;
-  readonly tint: MateTintId;
-  readonly shape?: MateShapeId | undefined;
-  readonly kind: CrewMemberKind;
-  readonly state: CrewFaceState;
-}
-
-/**
- * The Mate's one cluster: every crewmate of its crews (given in the order they were made) once,
- * the first crew's lead first, then each crew's seats in the order the work flows (lead, builders,
- * reviewers). The pill, the menu's row and the conversation's record row all draw this.
- */
-export function mateCrewsCluster(
-  crews: ReadonlyArray<ReadonlyArray<MateCrewsClusterSeat>>,
-  state?: { readonly working: boolean; readonly asks: boolean },
-): CrewCluster {
-  return crewCluster(
-    // A copy, so the sort leaves the input be; `toSorted` is not in Hermes.
-    crews.flatMap((seats) => [...seats].sort((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind])),
-    state,
-  );
-}
-
 /**
  * The Mate's crews on the pill, in the order they were made, each crewmate in seat order and
  * working where its crew's run or its own piece works; and their one cluster. `null` while it has
@@ -328,16 +301,17 @@ function crewsOf(
       .sort((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind])
       .map((seat) => (building.has(seat.handle) ? { ...seat, working: true } : seat)),
   }));
-  const everyone = drawn.flatMap((crew) => crew.seats);
-  const cluster = mateCrewsCluster(
-    drawn.map((crew) => crew.seats.map((seat) => ({ ...seat, state: seatState(seat) }))),
+  const { cluster, crewmates } = mateCrews(
+    drawn.map((crew) => ({
+      atWork: crew.doing.kind === "at-work",
+      seats: crew.seats.map((seat) => ({ ...seat, state: seatState(seat) })),
+    })),
     {
       working: drawn.some((crew) => crew.doing.kind === "at-work"),
       asks: false,
     },
   );
-  const names = [...new Map(everyone.map((seat) => [seat.handle, seat.name])).values()];
-  return { crews: drawn, cluster, names };
+  return { crews: drawn, cluster, crewmates };
 }
 
 /**
@@ -526,8 +500,6 @@ export const MATE_BAR_WORDS = {
   queuedSaid: (queued: number) =>
     `${plural(queued, "taken task waits its", "taken tasks wait their")} turn`,
   /** The crews' cluster: whose crews, then every crewmate in it. */
-  crewsSaid: (mateName: string, names: ReadonlyArray<string>) =>
-    `${mateName}'s crews: ${names.join(", ")}`,
   crews: (mateName: string) => `${mateName}'s crews`,
   /** The crews' popover's foot: the Crew tab itself. */
   crewTab: "Crew tab",
