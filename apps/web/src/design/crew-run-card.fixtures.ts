@@ -156,6 +156,8 @@ export interface CrewRunCardState {
   readonly forTask?: string;
   /** The fold open from the first frame. */
   readonly unfolded?: boolean;
+  /** When its run ended, as its report came: an ended row's time. */
+  readonly endedAt?: string;
 }
 
 const state = (
@@ -165,14 +167,16 @@ const state = (
     readonly forTask?: string;
     readonly unfolded?: boolean;
     readonly title?: string;
+    readonly endedAt?: string;
   } = {},
 ): CrewRunCardState => {
-  const { forTask, unfolded, title, ...input } = fields;
+  const { forTask, unfolded, title, endedAt, ...input } = fields;
   return {
     label,
     title: title ?? "Build the shop's catalogue",
     ...(forTask === undefined ? {} : { forTask }),
     ...(unfolded === undefined ? {} : { unfolded }),
+    ...(endedAt === undefined ? {} : { endedAt }),
     input: {
       key: CREW_RUN_CARD_KEY,
       proposal: {
@@ -249,7 +253,7 @@ export const CREW_RUN_CARD_STATES = {
     }),
   ),
   refused: state(
-    "Its Draft refused the start",
+    "Could not start: the reason, with the press that clears it",
     crew({
       run: null,
       attention: [
@@ -264,7 +268,7 @@ export const CREW_RUN_CARD_STATES = {
       ],
     }),
   ),
-  planning: state("The lead plans", crew({}), { working: new Set(["lead"]) }),
+  planning: state("Planning: a ring on the lead", crew({}), { working: new Set(["lead"]) }),
   leadAsks: state(
     "The lead asks you, planning",
     crew({
@@ -280,14 +284,14 @@ export const CREW_RUN_CARD_STATES = {
     }),
   ),
   plan: state(
-    "The plan waits",
+    "The plan waits on you: open, Accept under its pieces",
     crew({
       board: tasks(pieces(1, 17, "proposed")),
       attention: [row("plan", "lead", null, "09:54")],
     }),
   ),
   working: state(
-    "Working",
+    "Building: a ring on each builder, the meter moving",
     crew({
       board: tasks(pieces(1, 2, "landed"), pieces(3, 6, "working"), pieces(7, 17, "queued")),
     }),
@@ -313,7 +317,7 @@ export const CREW_RUN_CARD_STATES = {
     { working: new Set(["backend", "frontend"]) },
   ),
   review: state(
-    "Review waits",
+    "A piece is ready for you: Review it",
     crew({
       board: tasks(pieces(1, 3, "landed"), pieces(4, 7, "review"), pieces(8, 17, "queued")),
       attention: [4, 5, 6, 7].map((n) =>
@@ -346,7 +350,7 @@ export const CREW_RUN_CARD_STATES = {
     { working: new Set(["backend", "erik"]) },
   ),
   choice: state(
-    "A question with choices",
+    "A crewmate's question: its choices as presses",
     crew({
       board: tasks(
         pieces(1, 2, "landed"),
@@ -462,26 +466,80 @@ export const CREW_RUN_CARD_STATES = {
     }),
   ),
   limit: state(
-    "At a limit",
+    "Paused at a limit: Keep going, Stop",
     crew({
       run: { ...RUN, state: "paused", reason: "usage", usagePercent: 80 },
       board: tasks(pieces(1, 8, "landed"), pieces(9, 17, "queued")),
     }),
   ),
   stopped: state(
-    "Stopped with work left",
+    "Stopped, nothing left for you: one row",
     crew({
       run: { ...RUN, state: "stopped", elapsedMs: 233 * 60_000, usagePercent: 58 },
       board: tasks(pieces(1, 6, "landed"), pieces(7, 17, "queued")),
     }),
-    { unfolded: true },
+    { endedAt: at("09:48") },
   ),
-  stoppedReview: state(
-    "Stopped, reviews waiting",
+  stoppedOpen: state(
+    "Stopped, its row opened: who did what, and what it used",
     crew({
       run: { ...RUN, state: "stopped", elapsedMs: 233 * 60_000, usagePercent: 58 },
-      board: tasks(pieces(1, 6, "landed"), pieces(7, 8, "review"), pieces(9, 17, "queued")),
+      board: tasks(pieces(1, 6, "landed"), piece(7, "discarded"), pieces(8, 17, "queued")),
     }),
+    { unfolded: true, endedAt: at("09:48") },
+  ),
+  stoppedReview: state(
+    "Stopped, something left: Review it, Drop it",
+    crew({
+      run: { ...RUN, state: "stopped", elapsedMs: 233 * 60_000, usagePercent: 58 },
+      board: tasks(pieces(1, 6, "landed"), piece(7, "review"), pieces(8, 17, "queued")),
+      attention: [row("ready-to-land", PIECES[6]![1], "piece-7", "09:40")],
+    }),
+    { endedAt: at("09:48") },
+  ),
+  dev: state(
+    "A crewmate asks to show its work: Show it, Not now",
+    crew({
+      board: tasks(pieces(1, 2, "landed"), pieces(3, 4, "working"), pieces(5, 17, "queued")),
+      attention: [{ ...row("show-on-dev", "frontend", null, "09:50"), host: "appdev" }],
+    }),
+    { working: new Set(["backend"]) },
+  ),
+  checking: state(
+    "The crew's reviewer has it: a ring on the reviewer",
+    crew({
+      board: tasks(
+        pieces(1, 3, "landed"),
+        piece(4, "review", { reviewing: ["vale"] }),
+        pieces(5, 17, "queued"),
+      ),
+    }),
+    { working: new Set(["vale"]) },
+  ),
+  sentBack: state(
+    "The reviewer sent it back: no press, the builder is on it",
+    crew({
+      board: tasks(
+        pieces(1, 3, "landed"),
+        piece(4, "rework", {
+          review: { verdict: "reject", note: "The size filter does not clear.", by: "vale" },
+        }),
+        pieces(5, 17, "queued"),
+      ),
+    }),
+    { working: new Set(["frontend"]) },
+  ),
+  near: state(
+    "Near a limit: that limit comes up, alone",
+    crew({
+      run: {
+        ...RUN,
+        elapsedMs: 460 * 60_000,
+        options: { ...RUN.options, timeLimitHours: 8 },
+      },
+      board: tasks(pieces(1, 9, "landed"), pieces(10, 11, "working"), pieces(12, 17, "queued")),
+    }),
+    { working: new Set(["backend", "frontend"]) },
   ),
   finishing: state(
     "Started again on what was left",
@@ -498,7 +556,7 @@ export const CREW_RUN_CARD_STATES = {
     },
   ),
   added: state(
-    "Ended, added to the Draft",
+    "Finished: one row, the Draft it went into",
     crew({ run: { ...RUN, state: "finished" }, board: tasks(pieces(1, 17, "landed")) }),
     {
       report: report(
@@ -509,6 +567,7 @@ export const CREW_RUN_CARD_STATES = {
         },
         PIECES.map(([title]) => title),
       ),
+      endedAt: at("09:36"),
     },
   ),
   nothing: state("Ended with nothing to add", crew({ run: { ...RUN, state: "finished" } }), {

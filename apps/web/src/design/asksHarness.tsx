@@ -24,7 +24,7 @@ import type {
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
-import { type OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
+import { type OrchestrationThreadActivity, ThreadId, TurnId } from "@t3tools/contracts";
 import { type ReactNode, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -1389,7 +1389,15 @@ const CREW_RUN_ACTIONS: CrewRunCardActions = {
   onMenu: NOTHING,
   onPiece: NOTHING,
   onOpen: NOTHING,
-  faces: [],
+  // Each crewmate with a conversation of its own, so Ask … to change it stands as it does in one.
+  faces: CREW_RUN_CARD_STATES.working.input.crew!.crewmates.map((crewmate) => ({
+    handle: crewmate.handle,
+    displayName: crewmate.displayName,
+    tint: crewmate.tint,
+    working: false,
+    chat: ThreadId.make(`chat-${crewmate.handle}`),
+  })),
+  onOpenChat: NOTHING,
 };
 
 const CREW_RUN_STATES = Object.entries(CREW_RUN_CARD_STATES).map(
@@ -1423,6 +1431,7 @@ function CrewRun() {
         }
         title={shown.title}
         unfolded={"unfolded" in shown ? shown.unfolded : false}
+        endedAt={"endedAt" in shown ? shown.endedAt : null}
       />
     </Specimen>
   );
@@ -1434,11 +1443,13 @@ function CrewRunSpecimen({
   title,
   line,
   unfolded,
+  endedAt = null,
 }: {
   readonly input: CrewRunCardInput;
   readonly title: string;
   readonly line?: ReactNode;
   readonly unfolded?: boolean;
+  readonly endedAt?: string | null;
 }) {
   const card = crewRunCard(input);
   if (card === null) return null;
@@ -1447,6 +1458,7 @@ function CrewRunSpecimen({
       {...CREW_RUN_ACTIONS}
       card={card}
       line={line}
+      endedAt={endedAt}
       title={title}
       unfolded={unfolded}
     />
