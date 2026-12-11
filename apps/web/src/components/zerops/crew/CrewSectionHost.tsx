@@ -385,8 +385,19 @@ export function CrewSectionHost({
     }
   };
 
-  /** Remove crew, answered on its line: the crew and its home go, its crewmates stay the Mate's. */
+  /**
+   * Remove crew, answered on its line: the crew and its home go, its crewmates stay the Mate's. A
+   * Board task waiting up next for it goes back on the Board first (its Put back), else it stayed
+   * taken on the Mate with nothing to start it; HQ's refusal of that is said on the line.
+   */
   const removeCrew = async () => {
+    const waiting = crew?.putsBackOnRemove ?? null;
+    if (waiting !== null) {
+      if (putBack === null) return;
+      setFailure(null);
+      const refused = await putBack(waiting);
+      if (refused !== null) return setFailure(refused);
+    }
     // The question named the work that goes with it: its press drops it.
     const removed = await commands.send(
       { _tag: "removeCrew", ...(crewDrops.length === 0 ? {} : { discardUnlanded: true }) },

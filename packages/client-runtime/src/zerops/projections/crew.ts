@@ -105,8 +105,19 @@ export interface CrewView<S extends CrewShellInput = CrewShellInput> {
   /** Every task but a dropped one, in the snapshot's order. */
   readonly tasks: ReadonlyArray<CrewTaskView<S>>;
   readonly workingCount: number;
+  /** The Board task its removal puts back first (`crewRemovalPutsBack`); `null` for none. */
+  readonly putsBackOnRemove: string | null;
   readonly retiredThreadIds: ReadonlySet<ThreadId>;
   readonly stints: ReadonlyMap<ThreadId, CrewStintRef>;
+}
+
+/**
+ * The Board task a crew's removal puts back on the Board first: the one its start waits up next
+ * for, which never started, so it returns to the Backlog through its own Put back; `null` where
+ * nothing waits up next for the crew.
+ */
+export function crewRemovalPutsBack(crew: Pick<CrewSnapshot, "upNext">): string | null {
+  return crew.upNext?.from?.task ?? null;
 }
 
 function pendingVersions(crewmate: Crewmate): CrewPendingVersions | null {
@@ -204,6 +215,7 @@ export function deriveCrewView<S extends CrewShellInput>(
     personLands,
     tasks,
     workingCount: crewmates.filter((row) => row.working).length,
+    putsBackOnRemove: crewRemovalPutsBack(snapshot),
     retiredThreadIds,
     stints,
   };
