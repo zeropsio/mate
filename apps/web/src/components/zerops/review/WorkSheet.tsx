@@ -407,6 +407,8 @@ export interface WorkCardSheetProps {
   readonly frame?: "sheet" | "wide" | "page";
   /** Its `#N`, before its title. */
   readonly number?: ReactNode;
+  /** Before its title, what it follows from: a release's running version and its →. */
+  readonly lead?: ReactNode;
   readonly title: string;
   /** Its title as drawn, where it sets a name apart (a release's version); `title` is its text. */
   readonly titleWords?: ReactNode;
@@ -415,7 +417,7 @@ export interface WorkCardSheetProps {
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
   /** Its title as a field, where its words are being edited: it stands in the title's place. */
   readonly titleField?: ReactNode;
-  /** On its own page: where it sits, over its title. */
+  /** Where it sits, over its title: on its own page its trail, in a sheet its project's press. */
   readonly trail?: ReactNode;
   /** Stepped into from another review (a release's change): the way back to it. */
   readonly back?: { readonly label: string; readonly onPress: () => void } | undefined;
@@ -436,6 +438,8 @@ export interface WorkCardSheetProps {
   readonly aside?: ReactNode;
   /** The folds, in their order, close under each other. */
   readonly children?: ReactNode;
+  /** Under the folds, past a rule: where it leads on (a release's Board). */
+  readonly base?: ReactNode;
 }
 
 /**
@@ -457,6 +461,7 @@ const CARD_FOLDS =
 export function WorkCardSheet({
   frame = "sheet",
   number,
+  lead,
   title,
   titleWords,
   titleId,
@@ -472,6 +477,7 @@ export function WorkCardSheet({
   foot,
   aside,
   children,
+  base,
 }: WorkCardSheetProps) {
   const Title = frame === "page" ? "h1" : "h2";
   const page = frame === "page";
@@ -490,7 +496,9 @@ export function WorkCardSheet({
         data-queue-in={walk?.arrived}
         data-work-sheet-head=""
       >
-        {page && trail !== undefined ? <div className="flex min-w-0">{trail}</div> : null}
+        {trail === undefined ? null : (
+          <div className={cn("flex min-w-0", !page && "-mb-1 -ms-2.5")}>{trail}</div>
+        )}
         {back === undefined ? null : (
           <div className="-mb-1 -ms-2.5 flex min-w-0">
             <Button data-review-back="" onClick={back.onPress} size="sm" variant="ghost-muted">
@@ -501,6 +509,9 @@ export function WorkCardSheet({
         )}
         <div className="flex min-w-0 items-start gap-2">
           {number === undefined ? null : <span className="flex h-7 items-center">{number}</span>}
+          {lead === undefined ? null : (
+            <span className="flex h-7 shrink-0 items-center gap-1.5">{lead}</span>
+          )}
           {titleField === undefined ? null : <span className="min-w-0 flex-1">{titleField}</span>}
           <Title
             className="m-0 line-clamp-3 min-w-0 flex-1 text-title font-semibold text-balance wrap-anywhere text-foreground outline-none"
@@ -548,6 +559,9 @@ export function WorkCardSheet({
       >
         {children}
       </div>
+      {base === undefined ? null : (
+        <div className={cn("flex-none border-t border-rule py-2", page ? "" : "px-3")}>{base}</div>
+      )}
     </>
   );
   const scrolls =

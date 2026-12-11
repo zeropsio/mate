@@ -19,3 +19,4 @@ export { VerdictPanel, VerdictPanelWaiting } from "./VerdictPanel";
 export { StepGlyph } from "./StepGlyph";
 export type { StepGlyphState } from "./StepGlyph";
 export { STATUS_BADGE_TONE } from "./statusBadgeTone";
+export { BoardPressWords, RunsThen, VersionChip } from "./ProjectWays";

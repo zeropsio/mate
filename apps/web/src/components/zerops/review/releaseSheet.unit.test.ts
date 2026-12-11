@@ -25,6 +25,7 @@ it("RV23: A rollback sheet puts the target commits under Where so its head and s
     leaving: empty,
     comingBack: empty,
     nextTag: "v0.1.58",
+    project: { name: "Beviro", board: 0, onProject: () => {}, onBoard: () => {} },
     untold: [],
     permission: { allowed: true },
     press: { kind: "idle" },

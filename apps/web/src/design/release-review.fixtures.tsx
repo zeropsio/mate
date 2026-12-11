@@ -20,6 +20,7 @@ import {
   ReleaseReadingView,
   ReleaseReviewView,
   RollbackReviewView,
+  type ReleaseSheetProject,
   type ReleaseAskView,
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
@@ -30,6 +31,14 @@ import { rollbackCommitFacts } from "./rollback.fixtures";
 import { minutesAgo, NOW } from "./time.fixtures";
 
 const noop = () => {};
+/** The project each sheet is of: its name over the title, its Board's count at the foot. */
+const BEVIRO: ReleaseSheetProject = { name: "Beviro", board: 2, onProject: noop, onBoard: noop };
+const PLANT_SHOP: ReleaseSheetProject = {
+  name: "Plant shop",
+  board: 3,
+  onProject: noop,
+  onBoard: noop,
+};
 const IDLE: ReviewPress = { kind: "idle" };
 const OFFERED = { kind: "offered" } as const;
 const NONE_OPEN: ReadonlyArray<string> = [];
@@ -107,6 +116,7 @@ function Rollback({
       leaving={leaving}
       permission={{ allowed: true }}
       nextTag="v0.1.58"
+      project={BEVIRO}
       reader={RELEASE_READER}
       now={NOW}
       onClose={noop}
@@ -264,6 +274,7 @@ const PLANT_ROWS = [
   },
 ];
 const PLANT = {
+  project: PLANT_SHOP,
   tag: "v0.4.2",
   fixer: "Lark",
   reader: PLANT_READER,
@@ -367,6 +378,7 @@ function Release({
     <ReleaseReviewView
       onOpenChange={onOpenChange}
       fixer="Juno"
+      project={BEVIRO}
       reader={RELEASE_READER}
       gate={{ allowed: true }}
       permission={{ allowed: true }}
@@ -501,6 +513,7 @@ const RELEASE_SHEETS = [
       over: {
         ...PLANT,
         started: { at: secondsAgo(152), by: "you" },
+        steps: hqSteps(["done", "now", "next", "next"]),
         progress: {
           creation: undefined,
           deploys: [
@@ -519,6 +532,7 @@ const RELEASE_SHEETS = [
       over: {
         ...PLANT,
         started: { at: secondsAgo(240), by: "you" },
+        steps: hqSteps(["done", "failed", "next", "next"], secondsAgo(60)),
         progress: {
           creation: undefined,
           deploys: [
@@ -1054,7 +1068,12 @@ export const releaseReviewFixtures = {
       {
         sheet:
           sheet.id === "release-reading-project" ? (
-            <ReleaseReadingView kind="release" onClose={noop} titleId="release-reading-project" />
+            <ReleaseReadingView
+              kind="release"
+              onClose={noop}
+              project={{ ...BEVIRO, name: undefined, board: null }}
+              titleId="release-reading-project"
+            />
           ) : (
             <Release {...sheet.props} />
           ),

@@ -18,6 +18,9 @@ import { GitDeliveryStatus } from "../GitDeliveryStatus";
  * each change opening its review in place with "← Roll back"; then Where, the commit each service
  * goes back to.
  *
+ * In every state, its project stands over its title, a press to its page, and its Board with the
+ * tasks nobody has taken at its foot; what Production runs leads the title.
+ *
  * The views take every read handed in, so the harness shows each state.
  */
 import {
@@ -38,7 +41,8 @@ import {
   type ReleaseVersionSuggestion,
   type ReviewPress,
 } from "@t3tools/client-runtime/zerops";
-import { ArrowUpRightIcon, CircleCheckIcon, GlobeIcon } from "lucide-react";
+import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
+import { ArrowUpRightIcon, ChevronRightIcon, CircleCheckIcon, GlobeIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { Input } from "~/components/ui/input";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -53,7 +57,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { ProcessLine, StepPress } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkSheetMenuItem } from "./WorkSheet";
-import { MateFace } from "../primitives";
+import { BoardPressWords, MateFace, RunsThen } from "../primitives";
 import { GitHubIcon } from "~/components/Icons";
 import { Chip } from "~/components/ui/chip";
 import { cn } from "~/lib/utils";
@@ -120,6 +124,7 @@ import { Text } from "~/components/ui/text";
 import {
   useReleaseDeployAnswer,
   useReleaseSheetData,
+  useReleaseSheetProject,
   useReleaseSheetRead,
   useRollbackSheetData,
   type OutsideCommits,
@@ -127,11 +132,12 @@ import {
   type ReleaseSheetDataProps,
   type ReleaseSheetGit,
   type ReleaseSheetPlanWait,
+  type ReleaseSheetProject,
   type RollbackList,
   type RollbackSheetDataProps,
 } from "~/zerops/useReleaseSheet";
 
-export type { ReleaseAskView, RollbackList } from "~/zerops/useReleaseSheet";
+export type { ReleaseAskView, ReleaseSheetProject, RollbackList } from "~/zerops/useReleaseSheet";
 
 type ReleaseTarget = Extract<ReviewTarget, { readonly kind: "release" | "rollback" }>;
 
@@ -145,9 +151,10 @@ export function ZeropsReleaseReview({
   readonly onClose: () => void;
 }) {
   const { detail, flow } = useReleaseSheetRead(target.groupId);
+  const project = useReleaseSheetProject(target.groupId, onClose);
   const kind = target.kind === "release" ? "release" : "rollback";
   if (flow === undefined) {
-    return <ReleaseReadingView kind={kind} onClose={onClose} titleId={titleId} />;
+    return <ReleaseReadingView kind={kind} onClose={onClose} project={project} titleId={titleId} />;
   }
   return target.kind === "release" ? (
     <ChangeSteps
@@ -160,6 +167,7 @@ export function ZeropsReleaseReview({
           flow={flow}
           onClose={onClose}
           onOpenChange={onOpenChange}
+          project={project}
           titleId={shownTitleId}
         />
       )}
@@ -176,6 +184,7 @@ export function ZeropsReleaseReview({
           flow={flow}
           onClose={onClose}
           onOpenChange={onOpenChange}
+          project={project}
           tag={target.tag}
           titleId={shownTitleId}
         />
@@ -226,8 +235,34 @@ function ChangeSteps({
   );
 }
 
-function ReleaseData(props: ReleaseSheetDataProps) {
-  return <ReleaseReviewView {...useReleaseSheetData(props)} />;
+function ReleaseData({
+  project,
+  ...props
+}: ReleaseSheetDataProps & { readonly project: ReleaseSheetProject }) {
+  return <ReleaseReviewView {...useReleaseSheetData(props)} project={project} />;
+}
+
+/** Where a release's sheet sits and leads on: its project's press over the title, the Board at its foot. */
+function ProjectWays(project: ReleaseSheetProject) {
+  return {
+    trail:
+      project.name === undefined ? undefined : (
+        <Button
+          aria-label={MATE_BAR_WORDS.projectSaid(project.name, null)}
+          onClick={project.onProject}
+          size="sm"
+          variant="ghost-muted"
+        >
+          {project.name}
+          <ChevronRightIcon aria-hidden="true" />
+        </Button>
+      ),
+    base: (
+      <Button className="w-full justify-start" onClick={project.onBoard} variant="ghost">
+        <BoardPressWords board={project.board} />
+      </Button>
+    ),
+  };
 }
 
 /** The count of commits outside changes, with Show commits to list them. */
@@ -282,6 +317,8 @@ function OutsideCommitsList({
 /** The commits a release carries that no change landed: how many, and their list once asked for. */
 
 export interface ReleaseReviewViewProps {
+  /** The project it is of: over its title, and its Board at its foot. */
+  readonly project: ReleaseSheetProject;
   readonly problems?: ReadonlyArray<ReleaseSheetProblem> | undefined;
   /**
    * What the release reads that production's vault lacks: `reading` while its code and
@@ -405,15 +442,18 @@ const ROWS_SHOWN = 6;
  */
 export function ReleaseReadingView({
   kind,
+  project,
   titleId,
   onClose,
 }: {
   readonly kind: "release" | "rollback";
+  readonly project: ReleaseSheetProject;
   readonly titleId: string;
   readonly onClose: () => void;
 }) {
   return (
     <WorkCardSheet
+      {...ProjectWays(project)}
       card={<ReleaseStepsSkeleton />}
       onClose={onClose}
       title={RELEASE_SHEET_WORDS.title(kind)}
@@ -881,6 +921,7 @@ interface StoppedStep {
  * on.
  */
 function ReleaseSheet(props: {
+  readonly project: ReleaseSheetProject;
   readonly tag: string;
   readonly outcome: ReleaseOutcome;
   readonly replaces: ReleaseReplaces;
@@ -942,6 +983,10 @@ function ReleaseSheet(props: {
   );
   return (
     <WorkCardSheet
+      {...ProjectWays(props.project)}
+      lead={
+        props.replaces.kind === "release" ? <RunsThen version={props.replaces.tag} /> : undefined
+      }
       card={
         props.nothing !== undefined ? undefined : (
           <div className="grid min-w-0 gap-4 pt-2">
@@ -1226,6 +1271,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   };
   return (
     <ReleaseSheet
+      project={props.project}
       before={
         lacking.length === 0 && values === undefined ? null : (
           <ReleaseValues
@@ -1380,6 +1426,7 @@ function GitReleaseView(
       : [{ act: "release", label: model.primary.label, tip: model.consequence, look: "primary" }];
   return (
     <ReleaseSheet
+      project={props.project}
       beside={
         version === undefined || fieldShown ? null : (
           <ChangeVersion onPress={() => setChanging(true)} />
@@ -1482,11 +1529,16 @@ function GitReleaseView(
   );
 }
 
-function RollbackData(props: RollbackSheetDataProps) {
-  return <RollbackReviewView {...useRollbackSheetData(props)} />;
+function RollbackData({
+  project,
+  ...props
+}: RollbackSheetDataProps & { readonly project: ReleaseSheetProject }) {
+  return <RollbackReviewView {...useRollbackSheetData(props)} project={project} />;
 }
 
 export interface RollbackReviewViewProps {
+  /** The project it is of: over its title, and its Board at its foot. */
+  readonly project: ReleaseSheetProject;
   /** The earlier release production goes back to. */
   readonly tag: string;
   /** When the roll back was made, and who asked for it: "you", or a person's name. */
@@ -1637,6 +1689,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
       : undefined;
   return (
     <ReleaseSheet
+      project={props.project}
       fixer={props.fixer}
       foot={
         <>

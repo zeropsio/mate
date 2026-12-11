@@ -60,6 +60,8 @@ import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { WorkTitleRow } from "@t3tools/client-runtime/zerops/work/workTitle";
+import { boardCount } from "@t3tools/client-runtime/zerops/mateBar";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
@@ -78,7 +80,8 @@ import { useAppWork } from "~/zerops/useAppWork";
 import { useDeployKeyRenewal } from "~/zerops/useEnvironmentOperation";
 import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
-import { useProjectRelease } from "~/zerops/projectDoor";
+import { useProjectName, useProjectRelease } from "~/zerops/projectDoor";
+import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useMateNames, useProjectFlows, type ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useReleaseComparisons, type ComparedCommits } from "~/zerops/useReleaseComparisons";
 import {
@@ -335,6 +338,37 @@ export function useReleaseSheetRead(groupId: string) {
     PLANNED,
   );
   return { detail, flow: flows.get(groupId) };
+}
+
+/**
+ * The project a release's or a roll back's sheet is of, in every state of it: its name over the
+ * title, a press to its page, and at its foot the Board with the tasks nobody has taken. Each press
+ * closes the sheet as it goes.
+ */
+export interface ReleaseSheetProject {
+  /** `undefined` until HQ said it. */
+  readonly name: string | undefined;
+  /** The tasks nobody has taken (`boardCount`); `null` until they are read. */
+  readonly board: number | null;
+  readonly onProject: () => void;
+  readonly onBoard: () => void;
+}
+
+export function useReleaseSheetProject(groupId: string, onClose: () => void): ReleaseSheetProject {
+  const navigate = useNavigate();
+  const tasks = useAppTaskSource("hqAppTasks", groupId).read.setting;
+  return {
+    name: useProjectName(groupId),
+    board: boardCount(tasks.state === "known" ? tasks.held : null),
+    onProject: () => {
+      onClose();
+      void navigate({ to: "/group/$groupId/settings", params: { groupId } });
+    },
+    onBoard: () => {
+      onClose();
+      void navigate({ to: "/group/$groupId/board", params: { groupId } });
+    },
+  };
 }
 
 export type ReleaseSheetDataProps = {
