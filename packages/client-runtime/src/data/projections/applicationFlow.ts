@@ -302,9 +302,30 @@ export function versionsAsSet(reads: ReadonlyArray<DetailDemand>): ReadonlyArray
 }
 
 /**
+ * The reads a surface holds, its projects' active versions asked as one listing of the set
+ * (`versionsAsSet`); a set the viewer alone is refused is asked project by project.
+ */
+export const heldAsSets: Projection<
+  { readonly orgId: string; readonly reads: ReadonlyArray<DetailDemand> },
+  ReadonlyArray<DetailDemand>
+> = {
+  name: "heldAsSets",
+  keyOf: (key) => JSON.stringify(key),
+  derive: (read, { orgId, reads }) => {
+    const asSet = versionsAsSet(reads);
+    const set = asSet.find(({ listing }) => listing === PROJECTS_VERSIONS);
+    const refused =
+      set !== undefined &&
+      read.phase(projectsVersionsScope(orgId, set.ownerId.split(","))) === "refused" &&
+      read.phase(linkKeys.zerops(orgId)) !== "refused";
+    return refused ? reads : asSet;
+  },
+  equals: sameValue,
+};
+
+/**
  * What a surface drawing many applications' places holds (the menu): what each one's stops name,
- * their projects' active versions and services each as one listing of the set. A set the viewer
- * alone is refused is asked project by project.
+ * their projects' active versions and services each as one listing of the set (`heldAsSets`).
  */
 export const applicationsReads: Projection<
   ReadonlyArray<ApplicationFlowKey>,
@@ -322,13 +343,7 @@ export const applicationsReads: Projection<
     ].sort();
     const services = projectsServices.demand?.(read, { orgId, projectIds }) ?? [];
     const reads = keys.flatMap((key) => applicationFlow.demand?.(read, key) ?? []);
-    const asSet = versionsAsSet(reads);
-    const set = asSet.find(({ listing }) => listing === PROJECTS_VERSIONS);
-    const refused =
-      set !== undefined &&
-      read.phase(projectsVersionsScope(orgId, set.ownerId.split(","))) === "refused" &&
-      read.phase(linkKeys.zerops(orgId)) !== "refused";
-    return [...services, ...(refused ? reads : asSet)];
+    return [...services, ...heldAsSets.derive(read, { orgId, reads })];
   },
   equals: sameValue,
 };

@@ -84,17 +84,11 @@ function applicationAtom<A>(
 }
 
 /**
- * One application's flow as `groupFlow` reads it (`applicationFlow`), in the organization the
- * mounted account shows: what each of its stops names to read is held while a surface draws it.
+ * One application's flow as a surface drawing many applications draws it (the menu, the overview's
+ * cards): it holds nothing; the menu's `shownApplicationsReadsAtom` holds every application's
+ * reads as one listing of the set, or a surface of one application its `placeLineAtom`.
  */
 export const applicationFlowAtom = applicationAtom(
-  applicationFlow,
-  UNREAD_APPLICATION_FLOW,
-  "application-flow",
-);
-
-/** One application's flow as the menu draws it: its reads held by the menu's (`shownApplicationsReadsAtom`). */
-const menuApplicationFlowAtom = applicationAtom(
   applicationFlow,
   UNREAD_APPLICATION_FLOW,
   "menu-application-flow",
@@ -107,7 +101,7 @@ export const shownApplicationFlowsAtom = Atom.make((get): ReadonlyMap<string, Ap
   return new Map(
     (get(shownHqNavigationAtom).structure?.apps ?? []).map((app) => [
       app.id,
-      get(menuApplicationFlowAtom(app.id)),
+      get(applicationFlowAtom(app.id)),
     ]),
   );
 }).pipe(Atom.withLabel("data:shown-application-flows"));

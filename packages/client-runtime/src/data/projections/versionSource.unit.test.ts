@@ -1,10 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
 import { liveScopes, liveZerops, ORG } from "../__fixtures__/account.ts";
-import { projectsVersionsScope, versionScope } from "../families/version.ts";
+import { PROJECT_VERSIONS, projectsVersionsScope, versionScope } from "../families/version.ts";
 import { emptyAccount, linkKeys, type AccountState } from "../model.ts";
 import { reduceAccount, type AccountInput } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
+import { heldAsSets } from "./applicationFlow.ts";
 import { versionSource } from "./versionSource.ts";
 
 const apply = (state: AccountState, inputs: ReadonlyArray<AccountInput>) =>
@@ -50,4 +51,26 @@ it("PJ-SETWAIT: A version a set's listing of active versions answered without is
   expect(
     versionSource.derive(readsOfState(state), { orgId: ORG, projectId: "p2", versionId: "v9" }),
   ).toEqual({ kind: "awaited" });
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationFlow.ts | return refused ? reads : asSet; → return asSet;
+it("PJ-SETREFUSED: Stops whose one listing of active versions the platform refuses have each project's own listing asked, while the account's link stands; breaks: a viewer refused one project of many never reads any stop's versions", () => {
+  const scope = projectsVersionsScope(ORG, ["p1", "p2"]);
+  const refused = apply(apply(emptyAccount, liveZerops({ running: [], active: [] })), [
+    event(scope, { kind: "demand", demanded: true }),
+    event(scope, { kind: "attempt" }),
+    event(scope, {
+      kind: "fault",
+      jitter: 0,
+      fault: { outcome: "definitive-refusal", message: "HTTP 403" },
+    }),
+  ]);
+  const reads = [
+    { family: "version" as const, listing: PROJECT_VERSIONS, ownerId: "p2" },
+    { family: "version" as const, listing: PROJECT_VERSIONS, ownerId: "p1" },
+  ];
+  expect(heldAsSets.derive(readsOfState(refused), { orgId: ORG, reads })).toEqual(reads);
+  expect(heldAsSets.derive(readsOfState(emptyAccount), { orgId: ORG, reads })).toEqual([
+    { family: "version", listing: "projects-versions", ownerId: "p1,p2" },
+  ]);
 });

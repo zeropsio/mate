@@ -97,6 +97,7 @@ export function projectsRowsAtom(input: ProjectsRowsInput) {
         groupFlowInputOf({
           groupId: group.groupId,
           members,
+          // Its reads are held by the surface: the overview's menu set, or one application's place lines.
           flow: get(applicationFlowAtom(group.groupId)),
           pending: group.pending,
         }),

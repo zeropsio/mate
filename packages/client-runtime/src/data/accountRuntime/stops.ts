@@ -5,6 +5,7 @@
  */
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
+import { heldAsSets } from "../projections/applicationFlow.ts";
 import { serviceRuns } from "../projections/serviceRuns.ts";
 import { readById, shownRuns, stopRuns } from "../projections/stopRuns.ts";
 import { versionSource } from "../projections/versionSource.ts";
@@ -169,7 +170,8 @@ export function makeStops(atomRegistry: AtomRegistry.AtomRegistry): Stops {
   /**
    * The reads held now: what each drawn stop names (`stopRuns`' demand), and each version an
    * asked service runs that the active versions, though answered, do not hold, by id — and, once
-   * read, one the platform does not have, so its refusal stays to be said.
+   * read, one the platform does not have, so its refusal stays to be said. The stops' active
+   * versions are asked as one listing of their projects (`heldAsSets`).
    */
   const wantedReads = Atom.make((get) => {
     const account = get(accountReadsAtom);
@@ -193,9 +195,9 @@ export function makeStops(atomRegistry: AtomRegistry.AtomRegistry): Stops {
       if (readById(sourceOf(get, account, service, versionId)))
         reads.push({ family: "version", listing: "version", ownerId: versionId });
     }
-    return { account, reads };
+    return { account, reads: get(account.data.project(heldAsSets, { orgId, reads })) };
   });
-  /** Each read held, by family and owner, with its release, and the account holding them. */
+  /** Each read held, by family, listing and owner, with its release, and the account holding them. */
   const reading = new Map<string, () => void>();
   let readingFrom: AccountReads | null = null;
   const releaseReads = () => {
@@ -211,7 +213,9 @@ export function makeStops(atomRegistry: AtomRegistry.AtomRegistry): Stops {
         readingFrom = account;
       }
       if (account === null) return;
-      const wanted = new Map(reads.map((read) => [`${read.family}:${read.ownerId}`, read]));
+      const wanted = new Map(
+        reads.map((read) => [`${read.family}:${read.listing ?? ""}:${read.ownerId}`, read]),
+      );
       for (const [key, release] of reading) {
         if (wanted.has(key)) continue;
         release();
