@@ -89,7 +89,6 @@ import { readZeropsToolCall } from "./zeropsToolResult.ts";
 export class ZeropsLifecycle extends Context.Service<
   ZeropsLifecycle,
   {
-    readonly get: (threadId: ThreadId) => Effect.Effect<ZeropsLifecycleState>;
     readonly subscribe: (threadId: ThreadId) => Effect.Effect<
       {
         readonly latest: ZeropsLifecycleState;
@@ -98,7 +97,6 @@ export class ZeropsLifecycle extends Context.Service<
       never,
       Scope.Scope
     >;
-    readonly copies: Effect.Effect<ZeropsMateCopies>;
     readonly subscribeCopies: Effect.Effect<
       { readonly latest: ZeropsMateCopies; readonly changes: Stream.Stream<ZeropsMateCopies> },
       never,
@@ -760,7 +758,6 @@ export const make = (options: ZeropsLifecycleOptions) =>
     const view = (threadId: ThreadId) => loadOrEmpty(threadId);
 
     return {
-      get: (threadId) => writeMutex.withPermits(1)(view(threadId)),
       // Under the write mutex no update can land between the subscription and
       // the snapshot, so a subscriber misses nothing and sees nothing twice.
       subscribe: (threadId) =>
@@ -771,7 +768,6 @@ export const make = (options: ZeropsLifecycleOptions) =>
             return { latest, changes: Stream.fromSubscription(subscription) };
           }),
         ),
-      copies: currentCopies,
       subscribeCopies: writeMutex.withPermits(1)(
         Effect.gen(function* () {
           const subscription = yield* PubSub.subscribe(copiesChannel);

@@ -27,6 +27,14 @@ import { ZEROPS_ENVELOPE_FENCE } from "../../zeropsEnvelope.ts";
 import * as ZeropsLifecycle from "../../ZeropsLifecycle.ts";
 import { parseZcpStatus } from "../../zeropsSetupSteps.ts";
 
+/** The state a new subscriber sees first: what the lifecycle answers for one conversation. */
+const latestOf = (lifecycle: ZeropsLifecycle.ZeropsLifecycle["Service"], threadId: ThreadId) =>
+  Effect.scoped(Effect.map(lifecycle.subscribe(threadId), (subscription) => subscription.latest));
+
+/** The Mate's copies a new subscriber sees first. */
+const copiesOf = (lifecycle: ZeropsLifecycle.ZeropsLifecycle["Service"]) =>
+  Effect.scoped(Effect.map(lifecycle.subscribeCopies, (subscription) => subscription.latest));
+
 const THREAD = "thread-1" as ThreadId;
 const CONVERSATION = ConversationId.make("mate");
 const SESSION = providerThreadOf(CONVERSATION);
@@ -260,9 +268,9 @@ it.effect(
       yield* withLifecycle((lifecycle) =>
         Effect.gen(function* () {
           yield* lifecycle.ingest(claudeEvent({}));
-          const state = yield* lifecycle.get(THREAD);
+          const state = yield* latestOf(lifecycle, THREAD);
           expect(state.envelope?.phase).toBe("develop-active");
-          expect((yield* lifecycle.copies).services?.[0]?.hostname).toBe("kanbandev");
+          expect((yield* copiesOf(lifecycle)).services?.[0]?.hostname).toBe("kanbandev");
           expect(state.envelope).not.toHaveProperty("services");
           expect(state.recentTools.at(-1)?.toolName).toBe("zerops_workflow");
         }),
@@ -271,7 +279,7 @@ it.effect(
         Effect.gen(function* () {
           yield* lifecycle.ingest(claudeEvent({ text: envelopeBlock("bootstrap-active") }));
           yield* lifecycle.ingest(claudeEvent({ text: envelopeBlock("develop-active") }));
-          expect((yield* lifecycle.get(THREAD)).envelope?.phase).toBe("develop-active");
+          expect((yield* latestOf(lifecycle, THREAD)).envelope?.phase).toBe("develop-active");
         }),
       );
       yield* withLifecycle((lifecycle) =>
@@ -283,7 +291,7 @@ it.effect(
               text: '{"service":"kanbandev","status":"ok"}',
             }),
           );
-          const state = yield* lifecycle.get(THREAD);
+          const state = yield* latestOf(lifecycle, THREAD);
           expect(state.envelope?.phase, "a result that carries none").toBe("develop-active");
           expect(state.recentTools.map((tool) => tool.toolName)).toEqual([
             "zerops_workflow",
@@ -320,10 +328,10 @@ it.effect(
               }),
             }),
           );
-          const state = yield* lifecycle.get(THREAD);
+          const state = yield* latestOf(lifecycle, THREAD);
           expect(state.envelope?.phase, "under a JSON envelope key").toBe("develop-active");
           expect(state.recentTools.at(-1)?.toolName).toBe("zerops_deploy");
-          expect((yield* lifecycle.copies).services, "its services as zcp sent them").toEqual(
+          expect((yield* copiesOf(lifecycle)).services, "its services as zcp sent them").toEqual(
             services,
           );
         }),
@@ -334,7 +342,7 @@ it.effect(
           yield* lifecycle.ingest(
             claudeEvent({ text: `text\n\n\`\`\`${ZEROPS_ENVELOPE_FENCE}\nnot json\n\`\`\`\n` }),
           );
-          expect((yield* lifecycle.get(THREAD)).envelope?.phase, "a corrupt one").toBe(
+          expect((yield* latestOf(lifecycle, THREAD)).envelope?.phase, "a corrupt one").toBe(
             "develop-active",
           );
         }),
@@ -356,7 +364,7 @@ it.effect(
               itemId: "toolu_deploy",
             }),
           );
-          expect((yield* lifecycle.get(THREAD)).recentTools).toEqual([
+          expect((yield* latestOf(lifecycle, THREAD)).recentTools).toEqual([
             expect.objectContaining({ toolName: "zerops_deploy", status: "inProgress" }),
           ]);
           yield* lifecycle.ingest(
@@ -366,7 +374,7 @@ it.effect(
               itemId: "toolu_deploy",
             }),
           );
-          expect((yield* lifecycle.get(THREAD)).recentTools).toEqual([
+          expect((yield* latestOf(lifecycle, THREAD)).recentTools).toEqual([
             expect.objectContaining({ toolName: "zerops_deploy", status: "completed" }),
           ]);
         }),
@@ -374,7 +382,7 @@ it.effect(
       yield* withLifecycle((lifecycle) =>
         Effect.gen(function* () {
           yield* lifecycle.ingest(claudeEvent({ toolName: "mcp__t3-code__browser_open" }));
-          const state = yield* lifecycle.get(THREAD);
+          const state = yield* latestOf(lifecycle, THREAD);
           expect(state.recentTools).toEqual([]);
           expect(state.envelope).toBeUndefined();
         }),
@@ -408,7 +416,7 @@ it.effect(
               },
             }),
           });
-        const servers = Effect.map(lifecycle.copies, (state) =>
+        const servers = Effect.map(copiesOf(lifecycle), (state) =>
           state.services?.[0]?.devServers?.map((server) => [
             server.name,
             server.status,
@@ -445,7 +453,7 @@ it.effect("CD54: A provider session's zerops tools are read on the conversation 
       yield* lifecycle.ingest(
         claudeEvent({ threadId: providerThreadOf(ConversationId.make(THREAD)) }),
       );
-      const state = yield* lifecycle.get(THREAD);
+      const state = yield* latestOf(lifecycle, THREAD);
       expect(state.envelope?.project.id).toBe("proj-1");
       expect(state.recentTools.map((tool) => tool.toolName)).toEqual(["zerops_workflow"]);
     }),
@@ -473,7 +481,7 @@ it.effect(
             toolEvents: Stream.empty as Stream.Stream<SpiEvent>,
             repository,
           });
-          expect((yield* restarted.get(THREAD)).envelope?.phase).toBe("develop-active");
+          expect((yield* latestOf(restarted, THREAD)).envelope?.phase).toBe("develop-active");
         }),
       ).pipe(Effect.provide(persistence));
 
@@ -498,7 +506,7 @@ it.effect(
             repository,
             threadOwner: conversationOfThread,
           });
-          expect((yield* restarted.copies).leases?.[0]).toMatchObject({
+          expect((yield* copiesOf(restarted)).leases?.[0]).toMatchObject({
             activity: first,
             unsaved,
           });
@@ -539,7 +547,7 @@ it.effect(
           yield* Ref.set(readsFail, false);
           const row = yield* repository.getByThreadId(THREAD);
           expect(Option.map(row, (stored) => stored.envelope !== null)).toEqual(Option.some(true));
-          expect((yield* lifecycle.get(THREAD)).envelope?.phase).toBe("develop-active");
+          expect((yield* latestOf(lifecycle, THREAD)).envelope?.phase).toBe("develop-active");
         }),
       ).pipe(Effect.provide(persistence));
     }),
@@ -554,10 +562,10 @@ it.effect(
         Effect.gen(function* () {
           yield* lifecycle.ingest(statusReading([lease("webpool-3")]));
           yield* lifecycle.ingest(statusReading(undefined));
-          const kept = (yield* lifecycle.copies).leases;
+          const kept = (yield* copiesOf(lifecycle)).leases;
           expect(kept?.map((one) => one.alias)).toEqual(["webpool-3"]);
           yield* lifecycle.ingest(statusReading([]));
-          expect((yield* lifecycle.copies).leases, "an empty read is none").toEqual([]);
+          expect((yield* copiesOf(lifecycle)).leases, "an empty read is none").toEqual([]);
         }),
       );
 
@@ -574,7 +582,7 @@ it.effect(
         };
       };
       const leasesOf = (lifecycle: ZeropsLifecycle.ZeropsLifecycle["Service"], _name: string) =>
-        Effect.map(lifecycle.copies, (state) => state.leases);
+        Effect.map(copiesOf(lifecycle), (state) => state.leases);
       const branchOf = (
         leases:
           | ReadonlyArray<{ readonly alias: string; readonly branch?: string | undefined }>
@@ -634,7 +642,7 @@ it.effect(
               readAt: "2026-10-23T12:00:00Z",
             },
           ];
-          const devServersOf = Effect.map(lifecycle.copies, (state) =>
+          const devServersOf = Effect.map(copiesOf(lifecycle), (state) =>
             state.leases?.find((one) => one.alias === "webpool-3"),
           );
           yield* lifecycle.ingest(
@@ -652,7 +660,7 @@ it.effect(
       yield* withLifecycle((lifecycle) =>
         Effect.gen(function* () {
           const first = read("2026-10-23T20:04:00Z", "2026-10-23T19:12:40Z");
-          const leaseOf = Effect.map(lifecycle.copies, (state) =>
+          const leaseOf = Effect.map(copiesOf(lifecycle), (state) =>
             state.leases?.find((one) => one.alias === "webpool-3"),
           );
           yield* lifecycle.ingest(
@@ -711,7 +719,7 @@ it.effect(
           ],
           ...(devServersReadAt === undefined ? {} : { devServersReadAt }),
         });
-        const shown = Effect.map(lifecycle.copies, (state) =>
+        const shown = Effect.map(copiesOf(lifecycle), (state) =>
           state.leases?.find((one) => one.alias === "webpool-3")?.devServers?.map((one) => one.url),
         );
         yield* lifecycle.ingest(statusReading([readOf("https://b.app", "2026-10-27T10:00:00Z")]));
@@ -735,7 +743,7 @@ it.effect(
       yield* withLifecycle((lifecycle) =>
         Effect.gen(function* () {
           const first = read("2026-10-23T20:04:00Z", "2026-10-23T19:12:40Z");
-          const leaseOf = Effect.map(lifecycle.copies, (state) =>
+          const leaseOf = Effect.map(copiesOf(lifecycle), (state) =>
             state.leases?.find((one) => one.alias === "webpool-3"),
           );
           const devServers = [
@@ -788,7 +796,7 @@ it.effect(
               readAt: "2026-10-23T12:00:00Z",
             },
           ];
-          const devServersOf = Effect.map(lifecycle.copies, (state) =>
+          const devServersOf = Effect.map(copiesOf(lifecycle), (state) =>
             state.leases?.find((one) => one.alias === "webpool-3"),
           );
           yield* lifecycle.ingest(
@@ -974,7 +982,7 @@ it.effect(
                 expect((yield* checkouts()).at(-1)).toEqual({ alias: fileLease.alias, bound: {} });
                 // An older envelope cannot resurrect a lease absent from the status file.
                 yield* lifecycle.ingest(statusReading([{ ...fileLease, state: "held" }]));
-                expect((yield* lifecycle.copies).leases).toEqual([]);
+                expect((yield* copiesOf(lifecycle)).leases).toEqual([]);
               }),
             ),
           Stream.map(Stream.fromQueue(writes), (raw) => parseZcpStatus(raw)?.copies),
@@ -989,7 +997,7 @@ it.effect("CD76: A conversation that never called zcp sees the Mate's leases", (
     Effect.scoped(
       Effect.gen(function* () {
         yield* lifecycle.ingestCopies({ leases: [fileLease], devServices: null });
-        const other = yield* lifecycle.get("never-called" as ThreadId);
+        const other = yield* latestOf(lifecycle, "never-called" as ThreadId);
         expect(other.envelope).toBeUndefined();
         const feed = yield* lifecycle.subscribeCopies;
         expect(feed.latest.leases?.map((lease) => lease.alias)).toEqual([fileLease.alias]);
@@ -1013,7 +1021,7 @@ it.effect(
           ],
         };
         yield* lifecycle.ingestCopies({ leases: null, devServices: [dev] });
-        expect((yield* lifecycle.copies).devServices).toEqual([dev]);
+        expect((yield* copiesOf(lifecycle)).devServices).toEqual([dev]);
       }),
     ),
 );
