@@ -266,6 +266,6 @@ The flow from first to last:
 | S8 Access, Code, General | `project/projectAccess.ts`, `access/*`, `code/CodeSection.tsx`, `GeneralSection.tsx`, `design/project-access.*`, `project-code.*`, `project-general.*`                                                                                                 | T1: merging words; repository fix offered (PCO8 kept)                                                                                        | the three tabs                           |
 | S9 Sweep and walk        | delete the concept's code and flow; 390 pass; production walk                                                                                                                                                                                          | none new                                                                                                                                     | every tab at 390 and 1440, on production |
 
-Parallel slices share only append-only ledgers: `PJ+k` lines in
-`packages/client-runtime/src/data/projections/SENTENCES.md`, and counts in
-`oxlint-plugin-t3code/exceptions/raw-reads.json` that only fall. The landing rebases those.
+Parallel slices share only the append-only sentence list
+`packages/client-runtime/src/data/projections/SENTENCES.md`; raw-read counts are computed, never
+stored.

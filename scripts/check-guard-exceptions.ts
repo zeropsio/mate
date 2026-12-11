@@ -645,12 +645,7 @@ const discoverRuleNames = (directory: string): ReadonlyArray<string> => {
   if (!NodeFS.existsSync(directory)) return [];
   return NodeFS.readdirSync(directory, { withFileTypes: true })
     .filter(
-      // `raw-reads.json` counts raw names for the owner map check; it is no rule's ledger.
-      (entry) =>
-        entry.isFile() &&
-        entry.name.endsWith(".json") &&
-        entry.name !== "phases.json" &&
-        entry.name !== "raw-reads.json",
+      (entry) => entry.isFile() && entry.name.endsWith(".json") && entry.name !== "phases.json",
     )
     .map((entry) => entry.name.slice(0, -".json".length))
     .toSorted();

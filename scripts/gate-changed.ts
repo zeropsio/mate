@@ -1472,9 +1472,8 @@ export function stageEnvironment(root: string, stage?: GateStage): NodeJS.Proces
 
 /**
  * The gate's autofix (`--fix`): writes only what follows mechanically from the diff, so a head red
- * on bookkeeping alone goes green without a builder round. The formatter runs on the touched files,
- * and the owner map rewrites its raw-reads ledger and drops unused baseline allowances. A sentence,
- * a lint finding and a grown count stay the builder's: the gate reports them. It commits
+ * on bookkeeping alone goes green without a builder round: the formatter runs on the touched files.
+ * A sentence, a lint finding and a grown count stay the builder's: the gate reports them. It commits
  * nothing; the board's runner commits what it wrote and gates that head.
  */
 function fixTree(
@@ -1491,11 +1490,6 @@ function fixTree(
   };
   if (selected("check touched files"))
     spawn("formatter", "vp", ["fmt", "--no-error-on-unmatched-pattern", ...existing]);
-  if (selected("owner map"))
-    spawn("owner map", process.execPath, [
-      NodePath.join(root, "scripts/check-owner-map.ts"),
-      "--fix",
-    ]);
   if (failed.length) console.error(`fix failed: ${failed.join(", ")}`);
   return failed.length ? 1 : 0;
 }

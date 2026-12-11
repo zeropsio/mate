@@ -40,8 +40,7 @@ How mate reaches users. Each step names the file that owns its detail.
   its `main` contains the pushed tip, the landing prints `LANDED <sha>` whatever stopped it. A lock
   directory that names no holder (no landing makes one) is refused `lock` with its path, to be
   removed once no landing runs. On the rebased tree the landing first writes the gate's autofix
-  (`gate-changed.ts --fix`: the formatter on the touched files, the owner map's ledger and pruned
-  baseline), so none of these is refused, and amends it into the rebased branch's last commit,
+  (`gate-changed.ts --fix`: the formatter on the touched files), so formatting is never refused, and amends it into the rebased branch's last commit,
   never a commit of its own, so a landing pushes only the branch's commits and the gate covers
   that tip; a landing that does not land leaves its branch on its own rebased commit.
 - **Hosted web client.** A `web-v*` tag deploys https://mate.zerops.io through `zerops.yml`'s `prod`

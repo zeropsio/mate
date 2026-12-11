@@ -88,49 +88,12 @@ function rowCounts(source: string): Map<string, number> {
   return counts;
 }
 
-function nameCounts(source: string): Map<string, number> | undefined {
-  const value: unknown = JSON.parse(source.replace(/^\uFEFF/u, ""));
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
-  const counts = new Map<string, number>();
-  for (const [name, count] of Object.entries(value)) {
-    if (!Number.isSafeInteger(count)) throw new Error(`Expected a whole count for ${name}.`);
-    counts.set(name, count as number);
-  }
-  return counts;
-}
-
-/** A ledger of counts per name (`raw-reads.json`) is exact on each side: both sides' changes add up. */
-function mergeNameCounts(
-  base: ReadonlyMap<string, number>,
-  ours: ReadonlyMap<string, number>,
-  theirs: ReadonlyMap<string, number>,
-): string {
-  const names = [...new Set([...base.keys(), ...ours.keys(), ...theirs.keys()])].sort((a, b) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  );
-  const merged: Record<string, number> = {};
-  for (const name of names) {
-    const was = base.get(name) ?? 0;
-    const count = (ours.get(name) ?? 0) + (theirs.get(name) ?? 0) - was;
-    if (count > 0) merged[name] = count;
-  }
-  return `${JSON.stringify(merged, null, 2)}\n`;
-}
-
 /** Some reviewed rows are identical. Each copy covers a separate occurrence in lint. */
 export function mergeExceptionLedgers(
   ancestor: string,
   current: string,
   incoming: string,
 ): { readonly merged: string } | { readonly conflicts: readonly string[] } {
-  const currentNames = nameCounts(current);
-  if (currentNames !== undefined) {
-    const incomingNames = nameCounts(incoming);
-    const baseNames = ancestor === "" ? new Map<string, number>() : nameCounts(ancestor);
-    if (incomingNames === undefined || baseNames === undefined)
-      throw new Error("Expected a JSON object of counts on every side of the ledger.");
-    return { merged: mergeNameCounts(baseNames, currentNames, incomingNames) };
-  }
   const base = ancestor === "" ? new Map<string, number>() : rowCounts(ancestor);
   const ours = rowCounts(current);
   const theirs = rowCounts(incoming);

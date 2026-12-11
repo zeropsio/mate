@@ -22,13 +22,3 @@ it("GA32: A rebase keeps both branches' edits to different exception rows and re
   );
   expect("merged" in result && JSON.parse(result.merged)).toEqual([repeated, repeated, z]);
 });
-
-// witness: scripts/merge-exception-ledgers.ts | const count = (ours.get(name) ?? 0) + (theirs.get(name) ?? 0) - was; → const count = ours.get(name) ?? 0;
-it("GA45: A rebase adds both branches' changes to a raw name's count and drops a name both bring to zero; breaks: a rebase keeps one side's count and banks the other side's lowered uses", () => {
-  const result = mergeExceptionLedgers(
-    JSON.stringify({ hqAtom: 3, wireType: 5 }, null, 2),
-    JSON.stringify({ hqAtom: 2, wireType: 6 }, null, 2),
-    JSON.stringify({ hqAtom: 1, wireType: 3 }, null, 2),
-  );
-  expect("merged" in result && JSON.parse(result.merged)).toEqual({ wireType: 4 });
-});

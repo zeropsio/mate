@@ -16,8 +16,7 @@ import * as NodeURL from "node:url";
 import { parseSync, Visitor, type Node, type ParserOptions, type Program } from "oxc-parser";
 import { LanguageVariant, SyntaxKind } from "typescript/unstable/ast";
 import { createScanner } from "typescript/unstable/ast/scanner";
-import { ownerMapBaseline } from "./gate-input-scopes.ts";
-import { ratchetBase, ratchetGrowth } from "./lib/github-ratchet.ts";
+import { ratchetBase, ratchetGrownAt } from "./lib/github-ratchet.ts";
 
 const sourcePath = /^(?:apps\/web\/src|packages\/[^/]+\/src)\/.+\.[cm]?[jt]sx?$/u;
 // TanStack's file router requires every route module to export its route as `Route`; files
@@ -102,6 +101,11 @@ interface TokenFile {
   readonly offsets: ReadonlyArray<number>;
 }
 
+const tokenized = new Map<
+  string,
+  { readonly source: string; readonly tokens: ReadonlyArray<Token>; readonly offsets: number[] }
+>();
+/** A source's tokens, scanned once per text: the merge base's tree shares most of HEAD's files. */
 function tokenize(
   path: string,
   source: string,
@@ -109,6 +113,20 @@ function tokenize(
   imports: ReadonlyArray<{ start: number; end: number }>,
   intern: (token: Token) => number,
 ): TokenFile {
+  let known = tokenized.get(path);
+  if (known?.source !== source) {
+    known = { source, ...scan(path, source, program, imports) };
+    tokenized.set(path, known);
+  }
+  return { path, source, values: known.tokens.map(intern), offsets: known.offsets };
+}
+
+function scan(
+  path: string,
+  source: string,
+  program: Program,
+  imports: ReadonlyArray<{ start: number; end: number }>,
+) {
   const ranges: Array<{ start: number; end: number; token?: Token }> = [...imports];
   const propertyNames = new Map<number, string>();
   const isDesignStates = /^apps\/web\/src\/design\/[^/]+\.states\.ts$/u.test(path);
@@ -165,10 +183,10 @@ function tokenize(
     true,
     path.endsWith("x") ? LanguageVariant.JSX : LanguageVariant.Standard,
   );
-  const values: number[] = [];
+  const tokens: Token[] = [];
   const offsets: number[] = [];
   const append = (token: Token, offset: number) => {
-    values.push(intern(token));
+    tokens.push(token);
     offsets.push(offset);
   };
   let start = 0;
@@ -186,7 +204,7 @@ function tokenize(
     start = range.end;
   }
   scanTo(source.length);
-  return { path, source, values, offsets };
+  return { tokens, offsets };
 }
 
 interface Window {
@@ -349,9 +367,8 @@ export function inspectOwnerMap(
 // Raw reads. A raw name is an export a surface could derive an answer from: one of a wire module,
 // one of the account store's outside the objects' doors and its operations, and one of any module whose imports reach
 // either, except a component it renders and the free names the object table lists. Its count is
-// its uses in UI files, and the count may only fall.
+// its uses in UI files, and the count may only fall: the check counts the merge base's tree too.
 
-export const rawReadsLedger = "oxlint-plugin-t3code/exceptions/raw-reads.json";
 const rawSourcePath = /^(?:apps\/(?:web|mobile)\/src|packages\/[^/]+\/src)\/.+\.[cm]?[jt]sx?$/u;
 const rawFixturePath =
   /(?:^|\/)(?:design|__tests__|__fixtures__|testing)\/|\.(?:test|spec|bench|scenario)\.[cm]?[jt]sx?$|\.d\.ts$/u;
@@ -865,11 +882,10 @@ export function checkDoors(
   return problems;
 }
 
-/** The refusals: a count above the base's, a name the base does not hold, a ledger out of date. */
+/** The refusals: a count above the base's, a name the base does not hold. */
 export function checkRawReads(
   reads: RawReads,
   base: Readonly<Record<string, number>>,
-  ledger: Readonly<Record<string, number>>,
 ): ReadonlyArray<string> {
   const problems = [...reads.problems];
   for (const [name, total] of reads.counts) {
@@ -884,11 +900,6 @@ export function checkRawReads(
         : `Raw name ${name} has ${String(total)} uses in UI files, the base ${String(allowed)} (${where}): read its answer from its object's door.`,
     );
   }
-  const exact =
-    Object.keys(ledger).length === reads.counts.size &&
-    [...reads.counts].every(([name, total]) => ledger[name] === total);
-  if (!exact)
-    problems.push(`${rawReadsLedger} does not hold the current counts; rewritten, commit it.`);
   return problems;
 }
 
@@ -904,43 +915,10 @@ function countFor(entries: Baseline[FindingKind], key: string): number {
   return Object.hasOwn(entries, key) ? entries[key]! : 0;
 }
 
-/**
- * The baseline without the allowances the tree no longer uses, the gate's autofix: each limit falls
- * to the tree's count (`current`), one under 2 goes, and none is added or raised.
- */
-export function prunedBaseline(baseline: Baseline, current: Baseline): Baseline {
-  const prune = (kind: FindingKind) =>
-    Object.fromEntries(
-      Object.entries(baseline[kind]).flatMap(([key, limit]) => {
-        const count = Math.min(limit, countFor(current[kind], key));
-        return count < 2 ? [] : [[key, count] as const];
-      }),
-    );
-  return { exports: prune("exports"), clones: prune("clones") };
-}
-
-export function checkOwnerMap(
-  inspection: Inspection,
-  baseline: Baseline,
-  previous: Baseline,
-): ReadonlyArray<string> {
+/** The refusals: the map's problems, and a duplicate or clone found more often than at the base. */
+export function checkOwnerMap(inspection: Inspection, baseline: Baseline): ReadonlyArray<string> {
   const problems = [...inspection.mapProblems];
   for (const kind of findingKinds) {
-    const additions: string[] = [];
-    let stale = 0;
-    for (const [key, limit] of Object.entries(baseline[kind])) {
-      if (limit > countFor(previous[kind], key)) additions.push(key);
-      if (limit > (inspection[kind].get(key)?.count ?? 0)) stale += 1;
-    }
-    if (additions.length)
-      problems.push(
-        `Owner map ${kind} baseline grew by ${additions.length} entries, including ${additions[0]}.`,
-      );
-    if (stale)
-      problems.push(
-        `Remove ${stale} unused allowances from the owner map ${kind} baseline. List current findings with --print-baseline.`,
-      );
-
     const newLocations = new Map<string, string>();
     for (const [key, finding] of inspection[kind]) {
       if (finding.count > countFor(baseline[kind], key))
@@ -951,139 +929,158 @@ export function checkOwnerMap(
   return problems;
 }
 
-function decodeBaseline(raw: string): Baseline {
-  const value = JSON.parse(raw) as Partial<Baseline> | null;
-  for (const kind of findingKinds) {
-    const counts = value?.[kind];
-    if (
-      typeof counts !== "object" ||
-      counts === null ||
-      Array.isArray(counts) ||
-      Object.values(counts).some((count) => !Number.isSafeInteger(count) || count < 2)
-    )
-      throw new Error(`Invalid owner map ${kind} baseline`);
-  }
-  return value as Baseline;
-}
+const manifestPath = /^(?:apps|packages)\/[^/]+\/package\.json$/u;
 
 /** The workspace packages' public entries, from their manifests' `exports`. */
-function packageEntries(root: string): ReadonlyMap<string, PackageEntries> {
+function packageEntries(
+  manifests: ReadonlyMap<string, string>,
+): ReadonlyMap<string, PackageEntries> {
   const packages = new Map<string, PackageEntries>();
-  for (const parent of ["apps", "packages"])
-    for (const entry of NodeFS.readdirSync(NodePath.join(root, parent), { withFileTypes: true })) {
-      const manifestPath = NodePath.join(root, parent, entry.name, "package.json");
-      if (!entry.isDirectory() || !NodeFS.existsSync(manifestPath)) continue;
-      const manifest = JSON.parse(NodeFS.readFileSync(manifestPath, "utf8")) as {
-        name?: string;
-        exports?: Record<string, string | Record<string, string>>;
-      };
-      if (manifest.name === undefined || manifest.exports === undefined) continue;
-      const exports: Record<string, string> = {};
-      for (const [subpath, target] of Object.entries(manifest.exports)) {
-        const file =
-          typeof target === "string" ? target : (target.types ?? target.import ?? target.default);
-        if (file !== undefined) exports[subpath] = file;
-      }
-      packages.set(manifest.name, { directory: `${parent}/${entry.name}`, exports });
+  for (const [path, text] of manifests) {
+    const manifest = JSON.parse(text) as {
+      name?: string;
+      exports?: Record<string, string | Record<string, string>>;
+    };
+    if (manifest.name === undefined || manifest.exports === undefined) continue;
+    const exports: Record<string, string> = {};
+    for (const [subpath, target] of Object.entries(manifest.exports)) {
+      const file =
+        typeof target === "string" ? target : (target.types ?? target.import ?? target.default);
+      if (file !== undefined) exports[subpath] = file;
     }
+    packages.set(manifest.name, { directory: NodePath.posix.dirname(path), exports });
+  }
   return packages;
 }
 
-function decodeRawReads(raw: string): Readonly<Record<string, number>> {
-  const value = JSON.parse(raw) as unknown;
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    Object.values(value).some((count) => !Number.isSafeInteger(count) || (count as number) < 1)
-  )
-    throw new Error(`Invalid ${rawReadsLedger}`);
-  return value as Record<string, number>;
+/** A tree the check reads: the worktree or a commit's. */
+interface Tree {
+  /** Its files under `apps/` and `packages/`. */
+  readonly paths: ReadonlyArray<string>;
+  /** The text of each of `paths` the tree holds. */
+  readonly read: (paths: ReadonlyArray<string>) => ReadonlyMap<string, string>;
 }
 
-const encodeRawReads = (counts: ReadonlyMap<string, number>) =>
-  `${JSON.stringify(Object.fromEntries(counts), null, 2)}\n`;
+function git(root: string, ...args: string[]): string {
+  return NodeChildProcess.execFileSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
+/** The worktree: tracked and untracked files, as they stand. */
+function worktree(root: string): Tree {
+  return {
+    paths: git(
+      root,
+      "ls-files",
+      "-z",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "--",
+      "apps",
+      "packages",
+    )
+      .split("\0")
+      .filter(Boolean),
+    read: (paths) =>
+      new Map(
+        paths.flatMap((path) => {
+          const full = NodePath.join(root, path);
+          return NodeFS.existsSync(full)
+            ? [[path, NodeFS.readFileSync(full, "utf8")] as const]
+            : [];
+        }),
+      ),
+  };
+}
+
+/** A commit's tree, its files read in one `git cat-file --batch`. */
+function commitTree(root: string, commit: string): Tree {
+  return {
+    paths: git(root, "ls-tree", "-r", "-z", "--name-only", commit, "--", "apps", "packages")
+      .split("\0")
+      .filter(Boolean),
+    read: (paths) => {
+      const batch = NodeChildProcess.spawnSync("git", ["cat-file", "--batch"], {
+        cwd: root,
+        input: paths.map((path) => `${commit}:${path}\n`).join(""),
+        maxBuffer: 1024 * 1024 * 1024,
+      });
+      if (batch.status !== 0) throw new Error(`git cat-file of ${commit} failed`);
+      const output = batch.stdout;
+      const texts = new Map<string, string>();
+      let offset = 0;
+      for (const path of paths) {
+        const end = output.indexOf(10, offset);
+        const header = output.toString("utf8", offset, end);
+        offset = end + 1;
+        if (header.endsWith(" missing")) continue;
+        const size = Number(header.split(" ")[2]);
+        texts.set(path, output.toString("utf8", offset, offset + size));
+        offset += size + 1;
+      }
+      return texts;
+    },
+  };
+}
+
+/** The owner map's findings and the raw reads of one tree, by this check's own rules. */
+function inspectTree(tree: Tree) {
+  const listed = tree.paths.filter((path) => rawSourcePath.test(path));
+  const manifests = tree.paths.filter((path) => manifestPath.test(path));
+  const owners = OWNER_MAP.flatMap((row) => row.owner);
+  const texts = tree.read([...new Set([...listed, ...owners, ...manifests, "imported.lock"])]);
+  const imported = Object.keys(
+    (JSON.parse(texts.get("imported.lock") ?? '{"paths":{}}') as { paths: object }).paths,
+  );
+  const paths = new Set(
+    listed.filter((path) => !imported.some((zone) => path.startsWith(`${zone}/`))),
+  );
+  for (const path of owners) paths.add(path);
+  const sources = new Map<string, string>();
+  for (const path of [...paths].sort()) {
+    const text = texts.get(path);
+    if (text !== undefined) sources.set(path, text);
+  }
+  const ownerSources = new Map([...sources].filter(([path]) => !path.startsWith("apps/mobile/")));
+  const entries = packageEntries(
+    new Map(manifests.flatMap((path) => (texts.has(path) ? [[path, texts.get(path)!]] : []))),
+  );
+  return {
+    sources,
+    inspection: inspectOwnerMap(OWNER_MAP, ownerSources, imported),
+    rawReads: inspectRawReads(
+      OBJECTS,
+      FREE_NAMES,
+      sources,
+      makeResolver((path) => sources.has(path), entries),
+      OWNER_MAP,
+    ),
+  };
+}
+
+type Inspected = ReturnType<typeof inspectTree>;
+
+/** A maintainer-decided revert grows the counts with `Ratchet-grows: scripts/check-owner-map.ts - <reason>`. */
+const ratchetName = "scripts/check-owner-map.ts";
 
 function run(root: string, args: ReadonlyArray<string>): number {
-  const print = args.length === 1 && args[0] === "--print-baseline";
-  const fix = args.length === 1 && args[0] === "--fix";
   const printWire = args.length === 1 && args[0] === "--print-wire-modules";
   const printObject = args.length === 2 && args[0] === "--print-object" ? args[1] : undefined;
   if (
-    !print &&
-    !fix &&
     !printWire &&
     printObject === undefined &&
     args.length !== 0 &&
     !(args.length === 2 && args[0] === "--base")
   )
     throw new Error(
-      "Usage: node scripts/check-owner-map.ts [--base <ref> | --fix | --print-baseline | --print-wire-modules | --print-object <object>]",
+      "Usage: node scripts/check-owner-map.ts [--base <ref> | --print-wire-modules | --print-object <object>]",
     );
-  const git = (...arguments_: string[]) =>
-    NodeChildProcess.execFileSync("git", arguments_, {
-      cwd: root,
-      encoding: "utf8",
-      maxBuffer: 8 * 1024 * 1024,
-    });
-  const read = (path: string) => NodeFS.readFileSync(NodePath.join(root, path), "utf8");
-  const imported = Object.keys((JSON.parse(read("imported.lock")) as { paths: object }).paths);
-  const listed = git(
-    "ls-files",
-    "-z",
-    "--cached",
-    "--others",
-    "--exclude-standard",
-    "--",
-    "apps/web/src",
-    "apps/mobile/src",
-    "packages",
-  )
-    .split("\0")
-    .filter(
-      (path) => rawSourcePath.test(path) && !imported.some((zone) => path.startsWith(`${zone}/`)),
-    );
-  const paths = new Set(listed);
-  for (const row of OWNER_MAP) for (const path of row.owner) paths.add(path);
-  const sources = new Map<string, string>();
-  for (const path of [...paths].sort())
-    if (NodeFS.existsSync(NodePath.join(root, path))) sources.set(path, read(path));
-  const ownerSources = new Map([...sources].filter(([path]) => !path.startsWith("apps/mobile/")));
-  const inspection = inspectOwnerMap(OWNER_MAP, ownerSources, imported);
-  if (print) {
-    if (inspection.mapProblems.length) {
-      console.error(inspection.mapProblems.join("\n"));
-      return 1;
-    }
-    console.log(JSON.stringify(baselineOf(inspection), null, 2));
-    return 0;
-  }
-  const rawReads = inspectRawReads(
-    OBJECTS,
-    FREE_NAMES,
-    sources,
-    makeResolver((path) => sources.has(path), packageEntries(root)),
-    OWNER_MAP,
-  );
-  // --fix writes what follows from the tree: the raw-reads ledger and the pruned baseline.
-  if (fix) {
-    const written = (
-      [
-        [rawReadsLedger, encodeRawReads(rawReads.counts)],
-        [
-          ownerMapBaseline,
-          `${JSON.stringify(prunedBaseline(decodeBaseline(read(ownerMapBaseline)), baselineOf(inspection)), null, 2)}\n`,
-        ],
-      ] as const
-    ).filter(
-      ([path, text]) => !NodeFS.existsSync(NodePath.join(root, path)) || read(path) !== text,
-    );
-    for (const [path, text] of written) {
-      NodeFS.writeFileSync(NodePath.join(root, path), text);
-      console.log(`fixed owner map: ${path}`);
-    }
-    return 0;
-  }
+  const head = inspectTree(worktree(root));
+  const { inspection, rawReads } = head;
   if (printWire) {
     console.log(rawReads.wireModules.join("\n"));
     return 0;
@@ -1096,40 +1093,33 @@ function run(root: string, args: ReadonlyArray<string>): number {
     return 0;
   }
 
+  // The base is the same check run on the merge base's tree: nothing is stored to compare with.
+  // A Ratchet-grows commit's tree is the comparison instead, and the tree before that commit may
+  // not grow on the base, so the trailer lets only its own commit's growth through.
   const base = ratchetBase(root, args[1] ?? "origin/main");
-  const grown = ratchetGrowth(root, base, "HEAD");
-  // A branch introducing a ledger compares with its first committed seed until it lands; a ledger
-  // a Ratchet-grows trailer names compares with the commit that carries it.
-  const committedAt = (ledger: string) => {
-    const growth = grown.get(ledger);
-    if (growth !== undefined) return growth;
-    if (git("ls-tree", "--name-only", base, "--", ledger).trim()) return base;
-    return git("log", "--reverse", "--format=%H", "--diff-filter=A", `${base}..HEAD`, "--", ledger)
-      .trim()
-      .split("\n")[0]!;
-  };
-  const ownerRevision = committedAt(ownerMapBaseline);
-  if (!ownerRevision) throw new Error("Owner map has no committed baseline");
-  const problems = [
-    ...checkOwnerMap(
-      inspection,
-      decodeBaseline(read(ownerMapBaseline)),
-      decodeBaseline(git("show", `${ownerRevision}:${ownerMapBaseline}`)),
-    ),
+  const grownAt = ratchetGrownAt(root, base, "HEAD", ratchetName);
+  const growth = (now: Inspected, then: Inspected) => [
+    ...checkOwnerMap(now.inspection, baselineOf(then.inspection)),
+    ...checkRawReads(now.rawReads, Object.fromEntries(then.rawReads.counts)),
   ];
-  const ledgerPath = NodePath.join(root, rawReadsLedger);
-  const current = encodeRawReads(rawReads.counts);
-  // The ledger's first generation is its own seed.
-  const ledger = NodeFS.existsSync(ledgerPath) ? read(rawReadsLedger) : current;
-  const rawRevision = committedAt(rawReadsLedger);
-  problems.push(...checkDoors(OBJECTS, sources));
-  problems.push(
-    ...checkRawReads(
-      rawReads,
-      decodeRawReads(rawRevision ? git("show", `${rawRevision}:${rawReadsLedger}`) : ledger),
-      decodeRawReads(ledger),
-    ),
-  );
+  const baseTree = inspectTree(commitTree(root, base));
+  const problems = [
+    ...growth(head, grownAt === undefined ? baseTree : inspectTree(commitTree(root, grownAt))),
+    ...checkDoors(OBJECTS, head.sources),
+  ];
+  if (grownAt !== undefined) {
+    const before = inspectTree(commitTree(root, `${grownAt}^`));
+    problems.push(
+      ...growth(
+        {
+          ...before,
+          inspection: { ...before.inspection, mapProblems: [] },
+          rawReads: { ...before.rawReads, problems: [] },
+        },
+        baseTree,
+      ),
+    );
+  }
   if (problems.length) {
     console.error(problems.join("\n"));
     return 1;

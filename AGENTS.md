@@ -48,7 +48,8 @@ before the first edit: they bind every change. Claude Code loads them through `C
   high-refresh displays.
 - Important invariants get deterministic checks with an exception ledger that may only shrink.
   Only a revert a maintainer decided may grow one: its commit carries
-  `Ratchet-grows: <ledger path> - <reason>` per ledger.
+  `Ratchet-grows: <ledger path> - <reason>` per ledger, or the check's path for a check that
+  counts the tree itself (`scripts/check-owner-map.ts`).
 - Prefer inferred types and avoid `any`. Keep comments about use with the code they describe.
   Apply security rules to dev and maintainer features as well.
 - Carry a change to every surface it has: Settings, the command palette and keybindings for chat

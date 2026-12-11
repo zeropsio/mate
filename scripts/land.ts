@@ -29,8 +29,8 @@
  * holds it.
  *
  * A landing does the bookkeeping a tool can write instead of refusing it: on the rebased tree it
- * runs the gate's own autofix (`gate-changed.ts --fix`: the formatter on the touched files, the
- * owner map's raw-reads ledger and pruned baseline) and amends what it wrote into the branch's last
+ * runs the gate's own autofix (`gate-changed.ts --fix`: the formatter on the touched files) and
+ * amends what it wrote into the branch's last
  * commit, never into a commit of its own, so a landing pushes only the branch's commits and the
  * gate covers that tip. Only what the fix cannot write is refused. When the landing does not land,
  * its branch is reset to its own rebased commit, so a branch never carries what a landing wrote.

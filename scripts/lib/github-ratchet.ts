@@ -32,6 +32,28 @@ export const ratchetGrowsOf = (trailerValues: ReadonlyArray<string>): ReadonlyAr
     return match === null ? [] : [match[1]!];
   });
 
+/** Each commit in `revision..head`, newest first, with the ledgers its trailers let grow. */
+function growthCommits(
+  root: string,
+  revision: string,
+  head: string,
+): ReadonlyArray<readonly [commit: string, ledgers: ReadonlyArray<string>]> {
+  const log = NodeChildProcess.execFileSync(
+    "git",
+    [
+      "log",
+      "--format=%H%x00%(trailers:key=Ratchet-grows,valueonly,separator=%x01)%x02",
+      `${revision}..${head}`,
+    ],
+    { cwd: root, encoding: "utf8" },
+  );
+  return log.split("\u0002").flatMap((record) => {
+    const [commit, values] = record.trim().split("\u0000");
+    if (commit === undefined || commit === "" || values === undefined) return [];
+    return [[commit, ratchetGrowsOf(values.split("\u0001"))] as const];
+  });
+}
+
 /**
  * Where each grown ledger's baseline stands: the newest commit in `revision..head` whose
  * `Ratchet-grows` trailer names it, so that commit's ledger is the baseline and only growth past
@@ -42,15 +64,6 @@ export function ratchetGrowth(
   revision: string,
   head: string,
 ): ReadonlyMap<string, string> {
-  const log = NodeChildProcess.execFileSync(
-    "git",
-    [
-      "log",
-      "--format=%H%x00%(trailers:key=Ratchet-grows,valueonly,separator=%x01)%x02",
-      `${revision}..${head}`,
-    ],
-    { cwd: root, encoding: "utf8" },
-  );
   // The trailer allows only its own commit's growth: one whose parent already holds a grown ledger
   // allows nothing, so an earlier commit's growth is never bought by a later trailer.
   const sameBlob = (left: string, right: string): boolean => {
@@ -62,14 +75,25 @@ export function ratchetGrowth(
     return blob(left) === blob(right);
   };
   const grown = new Map<string, string>();
-  for (const record of log.split("\u0002")) {
-    const [commit, values] = record.trim().split("\u0000");
-    if (commit === undefined || commit === "" || values === undefined) continue;
-    for (const ledger of ratchetGrowsOf(values.split("\u0001")))
+  for (const [commit, ledgers] of growthCommits(root, revision, head))
+    for (const ledger of ledgers)
       if (!grown.has(ledger) && sameBlob(`${commit}^:${ledger}`, `${revision}:${ledger}`))
         grown.set(ledger, commit);
-  }
   return grown;
+}
+
+/**
+ * The newest commit in `revision..head` whose `Ratchet-grows` trailer names `check`, a check
+ * that counts the tree itself rather than a ledger: its tree is the check's baseline, and the
+ * check holds the tree before it to `revision` so the trailer allows only its own commit's growth.
+ */
+export function ratchetGrownAt(
+  root: string,
+  revision: string,
+  head: string,
+  check: string,
+): string | undefined {
+  return growthCommits(root, revision, head).find(([, ledgers]) => ledgers.includes(check))?.[0];
 }
 
 /**

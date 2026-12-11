@@ -24,8 +24,7 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   check, its touched files, the owner map, typecheck of its packages and T1's cases of the units its
   diff reaches (`t1.ts units`); the whole's landing runs the rest and T1 whole. Before a board
   builder's gate, the runner runs `--fix` and commits what it wrote: the formatter on the touched
-  files, and the owner map's raw-reads ledger and pruned baseline. Sentences, lint findings and
-  grown counts stay the builder's. The web build takes the switches of the `prod` setup in `zerops.yml`, including
+  files. Sentences, lint findings and grown counts stay the builder's. The web build takes the switches of the `prod` setup in `zerops.yml`, including
   the service worker and the design harness, and fails if they are missing. CI runs its stages against
   a clean checkout.
 - A check is quiet when green and precise when red. The gate, a package's `typecheck` script
@@ -35,10 +34,9 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   printed log under the temporary directory, kept for a day; a green check removes its log. `--verbose` replays the gate's stage logs. CI runs each
   stage as `--stage <id>`, whose output goes whole to the job log; Vitest under the gate keeps its
   default report.
-- When removing duplicate client exports or clones, shrink `scripts/owner-map-baseline.json`.
-  `node scripts/check-owner-map.ts --print-baseline` lists the current findings; `--fix` writes the
-  shrunk baseline and the raw-reads ledger. The gate refuses
-  added allowances and allowances that no longer correspond to a duplicate.
+- The owner map check counts duplicate client exports, clones and raw reads at HEAD and at the
+  merge base, by HEAD's own rules: a count above the base's is refused, and nothing is stored, so a
+  removed duplicate needs no bookkeeping.
   The clone check uses literal design state ids to distinguish rows in the kit's state manifests.
 - `scripts/data-paths-ledger.json` lists each gesture's crossings (engineering rules §2) and
   `scripts/check-data-paths.ts` holds it: a line grows only with a decision id of its own, and a

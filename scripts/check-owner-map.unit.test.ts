@@ -13,7 +13,6 @@ import {
   inspectOwnerMap,
   inspectRawReads,
   makeResolver,
-  prunedBaseline,
 } from "./check-owner-map.ts";
 import { ratchetGrowsOf } from "./lib/github-ratchet.ts";
 
@@ -48,13 +47,13 @@ it("GA25: A second cross-file definition of an exported client name is refused",
     ["packages/effect-acp/src/place.ts", releaseTarget],
   ]);
   const imported = ["packages/effect-acp"];
-  expect(checkOwnerMap(inspectOwnerMap([], firstOwner, imported), empty, empty)).toEqual([]);
+  expect(checkOwnerMap(inspectOwnerMap([], firstOwner, imported), empty)).toEqual([]);
 
   const duplicates = new Map(firstOwner).set(
     project,
     "export function rollBackTarget() { return 1; }",
   );
-  expect(checkOwnerMap(inspectOwnerMap([], duplicates, imported), empty, empty)).toEqual([
+  expect(checkOwnerMap(inspectOwnerMap([], duplicates, imported), empty)).toEqual([
     `Duplicate export rollBackTarget in ${place}, ${project}`,
   ]);
 
@@ -64,20 +63,7 @@ it("GA25: A second cross-file definition of an exported client name is refused",
     answer: ["rollBackTarget"],
     derive: [],
   };
-  expect(checkOwnerMap(inspectOwnerMap([shared], duplicates, imported), empty, empty)).toEqual([]);
-});
-
-// witness: scripts/check-owner-map.ts |         const count = Math.min(limit, countFor(current[kind], key)); →         const count = countFor(current[kind], key);
-it("GA55: The owner map's autofix lowers each baseline allowance to the tree's count and drops one the tree no longer needs, never adding or raising one; breaks: an unused allowance sends a head back to its builder, or the autofix grants a new duplicate", () => {
-  const baseline = {
-    exports: { Kept: 2, Lowered: 4, Gone: 3, Grown: 2 },
-    clones: { "a.ts:b.ts": 2 },
-  };
-  const current = { exports: { Kept: 2, Lowered: 3, Grown: 5, Added: 2 }, clones: {} };
-  expect(prunedBaseline(baseline, current)).toEqual({
-    exports: { Kept: 2, Lowered: 3, Grown: 2 },
-    clones: {},
-  });
+  expect(checkOwnerMap(inspectOwnerMap([shared], duplicates, imported), empty)).toEqual([]);
 });
 
 // witness: scripts/check-owner-map.ts | if (name === "Route" && fileRoutePath.test(path)) continue; → if (name === "Route") continue;
@@ -87,10 +73,10 @@ it("GA39: A page's route module may export `Route`, the name the router requires
     ["apps/web/src/routes/_chat.group.$groupId.index.tsx", route],
     ["apps/web/src/routes/_chat.group.$groupId.board.tsx", route],
   ]);
-  expect(checkOwnerMap(inspectOwnerMap([], pages, []), empty, empty)).toEqual([]);
+  expect(checkOwnerMap(inspectOwnerMap([], pages, []), empty)).toEqual([]);
 
   const outside = new Map(pages).set("apps/web/src/routes/-door.ts", route).set(place, route);
-  expect(checkOwnerMap(inspectOwnerMap([], outside, []), empty, empty)).toEqual([
+  expect(checkOwnerMap(inspectOwnerMap([], outside, []), empty)).toEqual([
     `Duplicate export Route in apps/web/src/routes/-door.ts, ${place}`,
   ]);
 });
@@ -102,11 +88,11 @@ it("GA26: A new client file that copies more than 200 normalized tokens is refus
     [place, `${imports}\nexport const label = \`Stage \${stage1}\`;`],
     [project, `${imports}\nexport const title = \`Release \${stage2}\`;`],
   ]);
-  expect(checkOwnerMap(inspectOwnerMap([], onlyImports, []), empty, empty)).toEqual([]);
+  expect(checkOwnerMap(inspectOwnerMap([], onlyImports, []), empty)).toEqual([]);
   const sources = new Map(
     [...onlyImports].map(([path, source]) => [path, source + copy.get(path)]),
   );
-  expect(checkOwnerMap(inspectOwnerMap([], sources, []), empty, empty)).toEqual([
+  expect(checkOwnerMap(inspectOwnerMap([], sources, []), empty)).toEqual([
     expect.stringMatching(
       /Cross-file clone.*apps\/web\/src\/place\.ts.*packages\/client-runtime\/src\/project\.ts/u,
     ),
@@ -128,10 +114,10 @@ it("GA33: Design state ids distinguish rows in the clone check so a new state ca
     [addresses, states("address")],
     [team, states("person")],
   ]);
-  expect(checkOwnerMap(inspectOwnerMap([], sources, []), empty, empty)).toEqual([]);
+  expect(checkOwnerMap(inspectOwnerMap([], sources, []), empty)).toEqual([]);
 
   sources.set(team, states("address"));
-  expect(checkOwnerMap(inspectOwnerMap([], sources, []), empty, empty)).toEqual([
+  expect(checkOwnerMap(inspectOwnerMap([], sources, []), empty)).toEqual([
     expect.stringContaining("Cross-file clone"),
   ]);
 });
@@ -141,7 +127,7 @@ it("GA27: A ledgered clone keeps its allowance when one copy moves to another fi
   const inspected = inspectOwnerMap([], copy, []);
   const approved = baselineOf(inspected);
   expect(Object.keys(approved.clones).length).toBeGreaterThan(0);
-  expect(checkOwnerMap(inspected, approved, approved)).toEqual([]);
+  expect(checkOwnerMap(inspected, approved)).toEqual([]);
 
   const moved = new Map(copy);
   moved.delete(place);
@@ -149,17 +135,7 @@ it("GA27: A ledgered clone keeps its allowance when one copy moves to another fi
     "apps/web/src/moved.ts",
     `prefix.stageLabel();\n${copy.get(place)}\nsuffix.stageDone();`,
   );
-  expect(checkOwnerMap(inspectOwnerMap([], moved, []), approved, approved)).toEqual([]);
-});
-
-// witness: scripts/check-owner-map.ts | if (limit > countFor(previous[kind], key)) additions.push(key); → if (Object.hasOwn(previous[kind], key) && limit > countFor(previous[kind], key)) additions.push(key);
-it("GA28: Adding allowances for new duplicate exports or clones is refused", () => {
-  const sources = new Map([...copy].map(([path, source]) => [path, releaseTarget + source]));
-  const inspected = inspectOwnerMap([], sources, []);
-  expect(checkOwnerMap(inspected, baselineOf(inspected), empty)).toEqual([
-    expect.stringContaining("exports baseline grew"),
-    expect.stringContaining("clones baseline grew"),
-  ]);
+  expect(checkOwnerMap(inspectOwnerMap([], moved, []), approved)).toEqual([]);
 });
 
 // witness: scripts/check-owner-map.ts | if (exports === undefined) { → if (exports === undefined && row.owner.length > 1) {
@@ -175,7 +151,7 @@ it("GA29: A map row pointing to a missing owner path or export is refused", () =
     },
   ];
   const sources = new Map([[project, "export interface Scope { settingsReadHost: () => void; }"]]);
-  expect(checkOwnerMap(inspectOwnerMap(rows, sources, []), empty, empty)).toEqual([
+  expect(checkOwnerMap(inspectOwnerMap(rows, sources, []), empty)).toEqual([
     `release target: missing owner ${place}`,
     `settings readers: input reader ${place} is not one of its owners`,
     `settings readers: makeReadHosts is missing from exports of ${project}`,
@@ -252,7 +228,7 @@ it("GA41: A raw name's count in UI files may not rise against the base; breaks: 
 export function MateVersions() { return <p>{hqMateVersionsAtom.rows.length}</p>; }`;
   const base = { hqMateVersionsAtom: 1 };
   const today = rawReadsOf([[versions, one]]);
-  expect(checkRawReads(today, base, base)).toEqual([]);
+  expect(checkRawReads(today, base)).toEqual([]);
 
   const split = rawReadsOf([
     [
@@ -261,7 +237,7 @@ export function MateVersions() { return <p>{hqMateVersionsAtom.rows.length}</p>;
     ],
     ["apps/web/src/components/Count.tsx", one.replace("function MateVersions", "function Count")],
   ]);
-  expect(checkRawReads(split, base, base)).toEqual([]);
+  expect(checkRawReads(split, base)).toEqual([]);
 
   const more = rawReadsOf([
     [
@@ -272,7 +248,7 @@ export function MateVersions() { return <p>{hqMateVersionsAtom.rows.length}</p>;
       ),
     ],
   ]);
-  expect(checkRawReads(more, base, { hqMateVersionsAtom: 2 })).toHaveLength(1);
+  expect(checkRawReads(more, base)).toHaveLength(1);
 });
 
 // witness: scripts/check-owner-map.ts | const allowed = Object.hasOwn(base, name) ? base[name]! : undefined; → const allowed = Object.hasOwn(base, name) ? base[name]! : Infinity;
@@ -285,7 +261,7 @@ it("GA42: A raw name the base does not hold is refused; breaks: a new component 
 export function MateCard({ mate }: { mate: MateRow }) { return <p>{mate.id}</p>; }`,
     ],
   ]);
-  expect(checkRawReads(reads, {}, { MateRow: 1 })).toHaveLength(1);
+  expect(checkRawReads(reads, {})).toHaveLength(1);
 });
 
 // witness: scripts/check-owner-map.ts | if (key === "typeAnnotation") return false; → if (key === "typeAnnotation") return true;
@@ -394,12 +370,12 @@ export const projectRepositories: Projection<ProjectKey, number> = { name: "r", 
 });
 
 // witness: scripts/lib/github-ratchet.ts | const match = /^(\S+) - \S/u.exec(value.trim()); → const match = /^(\S+)/u.exec(value.trim());
-it("GA62: A Ratchet-grows trailer lets grow only the ledger it names, and only with a reason; breaks: a bare trailer or a misspelt one lets any ledger grow unexplained", () => {
+it("GA62: A Ratchet-grows trailer lets grow only the ledger or check it names, and only with a reason; breaks: a bare trailer or a misspelt one lets any ledger grow unexplained", () => {
   expect(
     ratchetGrowsOf([
-      "oxlint-plugin-t3code/exceptions/raw-reads.json - Karel 12-10: the old Board restored",
-      "scripts/owner-map-baseline.json",
-      "scripts/owner-map-baseline.json -",
+      "scripts/check-owner-map.ts - Karel 12-10: the old Board restored",
+      "scripts/check-guard-exceptions.ts",
+      "scripts/check-guard-exceptions.ts -",
     ]),
-  ).toEqual(["oxlint-plugin-t3code/exceptions/raw-reads.json"]);
+  ).toEqual(["scripts/check-owner-map.ts"]);
 });

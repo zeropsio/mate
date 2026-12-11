@@ -20,7 +20,6 @@
 - GA25 — A second cross-file definition of an exported client name is refused
 - GA26 — A new client file that copies more than 200 normalized tokens is refused
 - GA27 — A ledgered clone keeps its allowance when one copy moves to another file
-- GA28 — Adding allowances for new duplicate exports or clones is refused
 - GA29 — A map row pointing to a missing owner path or export is refused
 - GA30 — Lint reports browser storage bypasses outside the stored-state owner and the reviewed sites
 - GA32 — A rebase keeps both branches' edits to different exception rows and retains repeated findings
@@ -36,7 +35,6 @@
 - GA42 — A raw name the base does not hold is refused; breaks: a new component imports a wire type and passes
 - GA43 — A file that contains JSX is a UI file wherever it is; a mobile file is a UI file; breaks: a component outside the web's screen folders or a mobile screen reads raw data unseen
 - GA44 — Of the session's and the verbs' modules only the named exports are free; breaks: a session module's data hook passes as free, or a free name that is no export hides a typo
-- GA45 — A rebase adds both branches' changes to a raw name's count and drops a name both bring to zero; breaks: a rebase keeps one side's count and banks the other side's lowered uses
 - GA46 — A module outside an object's directory that reads its family is refused and told who owns it; breaks: a second projection works out the project's repositories from HQ's records and passes the gate
 - GA51 — A read of which builds failed is refused wherever its record is a work's: a work, a `Pick` of a Work row and an item of `appWorkRows`, never a release's; breaks: a surface that reads a Work row's failed builds through a `Pick` of the row or a list of rows calls the work failed on its own and passes the gate
 - GA52 — A record's declared type says whose standing a read reads, whatever the record is called: a change typed as HQ's is refused, a Mate's own project change is not; breaks: a Mate's start or stop operation called `change` buys a ledger entry for HQ's change standing, or a typed HQ change read under another name passes
@@ -46,11 +44,10 @@
 - GA49 — A top-level binding's type annotation names the types it holds, never bindings it declares, so a plain type another binding's annotation names stays plain; breaks: a type turns raw the moment a raw value's annotation names it, and every surface that draws it is refused as a new raw read
 - GA50 — The retired-mechanism ledger admits new exceptions only for a token its base list does not retire yet; breaks: a new chat surface draws the retired work card and buys a ledger entry
 - GA53 — A red check shows at most ten failures and names the log that holds the rest; breaks: a red typecheck or test run pours every error into the reader's context
-- GA55 — The owner map's autofix lowers each baseline allowance to the tree's count and drops one the tree no longer needs, never adding or raising one; breaks: an unused allowance sends a head back to its builder, or the autofix grants a new duplicate
 - GA58 — A test target's web deploy builds what zerops.yml's staging setup of that commit declares, through extends, with the service's own variables; breaks: alfa's web is built with other commands or another HQ than a Zerops build of the same setup
 - GA59 — A test target's web deploy refuses a build variable its service lacks and a backend pin; breaks: a deploy ships a web pointed at no HQ or at one backend
 - GA60 — A test target's web deploy sends the files from where the build leaves them; breaks: zcli deploys an empty or wrong directory
-- GA62 — A Ratchet-grows trailer lets grow only the ledger it names, and only with a reason; breaks: a bare trailer or a misspelt one lets any ledger grow unexplained
+- GA62 — A Ratchet-grows trailer lets grow only the ledger or check it names, and only with a reason; breaks: a bare trailer or a misspelt one lets any ledger grow unexplained
 - GA65 — The lockfile policy's run starts with no recorded pass and keeps the registry metadata the runs before it fetched; breaks: a recorded pass skips a later run's check, or every gate downloads the registry's metadata again
 - GA66 — Every gate stage runs for any diff and typechecks every package, except the builds, release smoke, the lockfile policy and the resource monitor's checks, which run when the diff touches what they read, and the runtime cycle ratchet and kit render, which run in CI only; breaks: a landing skips a check by a hand-kept input list, or runs a check that has only ever caught in CI
 - GA-WORDID — A branch that adds a numbered sentence id is refused, while an added word id and every numbered id its base holds pass; breaks: two branches write the same next number and the later landing goes red on a duplicate id
