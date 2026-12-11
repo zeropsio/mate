@@ -191,6 +191,20 @@ const DEPLOY_TONES: Record<HqJob["state"], GroupRowTone> = {
  * that is not running what it says it runs, and averaging that away is how a
  * screen ends up saying "configured" for a broken setup.
  */
+/**
+ * The merged changes an environment runs from main: each that touched a repository any of its
+ * services is built from, a change in only one of a two-repository Stage's repositories included.
+ */
+export function mergedChangesHere<
+  Change extends { readonly repos: ReadonlyArray<{ readonly repo: string }> },
+>(
+  merged: ReadonlyArray<Change>,
+  services: ReadonlyArray<Pick<EnvironmentServiceState, "repository">>,
+): ReadonlyArray<Change> {
+  const runs = new Set(services.flatMap(({ repository }) => repository ?? []));
+  return merged.filter((change) => change.repos.some(({ repo }) => runs.has(repo)));
+}
+
 export function deployTone(services: ReadonlyArray<EnvironmentServiceState>): GroupRowTone {
   let seen: GroupRowTone = "neutral";
   let unresolved = false;

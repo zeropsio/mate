@@ -512,6 +512,7 @@ export {
 export {
   deployedCommit,
   deployedVersion,
+  mergedChangesHere,
   canonicalEnvironmentRow,
   type CanonicalEnvironmentRow,
   type DeployedVersion,

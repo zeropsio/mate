@@ -27,6 +27,7 @@ import {
   type CompareRead,
   type FlowReleaseRow,
   type GroupEnvironmentRowInput,
+  mergedChangesHere,
   sameCommit,
 } from "@t3tools/client-runtime/zerops";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
@@ -870,8 +871,8 @@ function usePlaceWork({
         {stage && repo !== undefined ? (
           <RecordedStageHistory
             changes={
-              flow.changesKnown
-                ? flow.merged.filter((change) => change.repos.some((entry) => entry.repo === repo))
+              flow.changesKnown && declared !== undefined
+                ? mergedChangesHere(flow.merged, declared.services)
                 : undefined
             }
             key={repo}
