@@ -79,7 +79,7 @@ export function CrewmateJob({
   pools,
   mateTint,
   saveLock,
-  mateHandles,
+  mateCrewmates,
   onBack,
   onOpened,
   onRemove,
@@ -105,8 +105,11 @@ export function CrewmateJob({
   readonly mateTint: MateTintId | undefined;
   /** What a save onto `login` meets for this viewer (D6); `null` where it is theirs. */
   readonly saveLock: (login: string) => CrewLock | null;
-  /** Every handle the Mate's crewmates hold: someone new never takes another's. */
-  readonly mateHandles: ReadonlySet<string>;
+  /** The Mate's crewmates of every crew: a new one takes a handle and a face none of them has. */
+  readonly mateCrewmates: ReadonlyArray<{
+    readonly handle: string;
+    readonly tint?: string | null | undefined;
+  }>;
   readonly onBack: () => void;
   /** A crewmate seated here now has a handle: the page follows it. */
   readonly onOpened: (handle: string) => void;
@@ -123,8 +126,12 @@ export function CrewmateJob({
           ...emptyCrewmateDraft(false),
           displayName: "",
           handle: "",
-          // Someone new is given its face among the crew's at once.
-          tint: crewTints([...definition.members, { handle: NEW }], mateTint).get(NEW),
+          // Someone new is given a face no crewmate of the Mate wears, at once.
+          tint: crewTints(
+            [...definition.members, { handle: NEW }],
+            mateTint,
+            mateCrewmates.map((crewmate) => crewmate.tint),
+          ).get(NEW),
         }
       : crewmateDraftOf(known),
   );
@@ -162,7 +169,10 @@ export function CrewmateJob({
       known?.handle ??
       crewHandleFor(
         next.displayName,
-        new Set([...mateHandles, ...definition.members.map((member) => member.handle)]),
+        new Set([
+          ...mateCrewmates.map((crewmate) => crewmate.handle),
+          ...definition.members.map((member) => member.handle),
+        ]),
       );
     const writes = nextSeat === "writer";
     // A builder takes the one place there is, or the first of several until it is moved.

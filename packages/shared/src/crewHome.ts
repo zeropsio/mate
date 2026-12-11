@@ -271,18 +271,22 @@ export const CREW_TINTS: ReadonlyArray<MateTintId> = [
 
 /**
  * Each crewmate's tint, in the crew's order: the one it wears (its crew.yaml's, or the one it was
- * given before), else the first of {@link CREW_TINTS} no other crewmate wears, never its Mate's
- * own — one colour per crewmate, the same wherever it is drawn, for a hand-written crew too. With
- * more crewmates than tints, they take them again from the first.
+ * given before), else the first of {@link CREW_TINTS} no other crewmate wears — of this crew, nor
+ * of the Mate's other crews (`elsewhere`, the tints they wear) — never its Mate's own: one colour
+ * per crewmate, the same wherever it is drawn, for a hand-written crew too. With more crewmates
+ * than tints, they take them again from the first.
  */
 export const crewTints = (
   members: ReadonlyArray<{ readonly handle: string; readonly tint?: string | null | undefined }>,
   mateTint?: MateTintId,
+  elsewhere: ReadonlyArray<string | null | undefined> = [],
 ): ReadonlyMap<string, MateTintId> => {
   const named = (tint: string | null | undefined): MateTintId | undefined =>
     MATE_TINT_IDS.find((id) => id === tint);
   const offered = CREW_TINTS.filter((tint) => tint !== mateTint);
-  const worn = new Set(members.flatMap((member) => named(member.tint) ?? []));
+  const worn = new Set(
+    [...members.map((member) => member.tint), ...elsewhere].flatMap((tint) => named(tint) ?? []),
+  );
   const tints = new Map<string, MateTintId>();
   let again = 0;
   for (const member of members) {

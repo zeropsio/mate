@@ -802,7 +802,7 @@ it("SH14: Among several dev services and dev pools a crew's builder is placed on
   });
 });
 
-// witness: packages/shared/src/crewHome.ts | const worn = new Set(members.flatMap((member) => named(member.tint) ?? [])); → const worn = new Set<MateTintId>();
+// witness: packages/shared/src/crewHome.ts |     [...members.map((member) => member.tint), ...elsewhere].flatMap((tint) => named(tint) ?? []), →     [...elsewhere].flatMap((tint) => named(tint) ?? []),
 it("SH15: A crewmate its crew home gives no tint wears the first of the crew's tints no other crewmate wears, named or given before it, never its Mate's, in the crew's order, and one that names a tint keeps it; breaks: a hand-written crew's crewmates share a colour or their Mate's, or wear one in the top bar and another in the editor", () => {
   expect([
     ...crewTints(
@@ -814,6 +814,17 @@ it("SH15: A crewmate its crew home gives no tint wears the first of the crew's t
     ["builds", "sky"],
     ["reviews", "olive"],
   ]);
+});
+
+// witness: packages/shared/src/crewHome.ts |     [...members.map((member) => member.tint), ...elsewhere].flatMap((tint) => named(tint) ?? []), →     [...members.map((member) => member.tint)].flatMap((tint) => named(tint) ?? []),
+it("SH-TINTMATE: Someone new in a crew wears a tint no crewmate of the Mate wears, of this crew nor of its other crews, never its Mate's; breaks: a new crewmate in a second crew takes the face a crewmate of the first already wears, and the app bar's crews cannot tell them apart", () => {
+  expect(
+    crewTints([{ handle: "lead", tint: "coral" }, { handle: "kip" }], "violet", [
+      "sky",
+      "olive",
+      null,
+    ]).get("kip"),
+  ).toBe("rose");
 });
 
 const CAREFUL = {

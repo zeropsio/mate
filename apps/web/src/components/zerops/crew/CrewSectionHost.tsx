@@ -474,7 +474,7 @@ export function CrewSectionHost({
             crewmates={created && snapshot !== null ? snapshot.crewmates : []}
             environmentId={environmentId}
             key={view.handle ?? `new:${view.seat ?? "writer"}`}
-            mateHandles={new Set(mateCrewmates?.map((crewmate) => crewmate.handle))}
+            mateCrewmates={mateCrewmates ?? []}
             mateTint={mate?.tint}
             onBack={() => setView(null)}
             // Added, it stands in its crew's card: the page that made it is done.
