@@ -20,6 +20,8 @@ export interface PlaceFooterFacts {
   readonly facts: ReadonlyArray<string>;
   /** Its last 30 days' cost in whole cents; none where billing named none. */
   readonly cents: number | undefined;
+  /** Some of it is left out (tokens HQ could not price): the cost is a floor, said "at least". */
+  readonly atLeast?: boolean;
 }
 
 /**
@@ -142,6 +144,7 @@ export function PlaceFooterLine({
       )}
       {footer.cents === undefined ? null : (
         <Text className="whitespace-nowrap" data-place-spend="" variant="meta">
+          {footer.atLeast === true ? "at least " : ""}
           <MoneyRow usd={footer.cents / 100} /> last 30 days
         </Text>
       )}

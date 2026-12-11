@@ -178,7 +178,11 @@ export const placeFooterRecords: Partial<
   },
   p2team: {
     "p2team-production": { facts: ["1 service", "2 Vault values"], cents: 140 },
-    dev: { facts: [], cents: 312 },
+    dev: {
+      facts: ["Mate computers $2.12", "Model tokens at least $1.00"],
+      cents: 312,
+      atLeast: true,
+    },
   },
   xyz: {
     "xyz-production": { facts: ["1 service", "No Vault values"], cents: 210 },

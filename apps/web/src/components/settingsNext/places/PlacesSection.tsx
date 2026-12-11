@@ -148,18 +148,25 @@ function PlaceFooter({ groupId, row }: { readonly groupId: string; readonly row:
   return <PlaceProjectFooter projectId={row.page} />;
 }
 
-/** Dev's cost: its Mates' computers and the model tokens they spent, in cents shared from its total. */
+/**
+ * Dev's cost: its Mates' computers and the model tokens they spent, in cents shared from its total;
+ * "at least" where HQ could not price some of the tokens, since the figure leaves those out.
+ */
 function DevFooter({ groupId }: { readonly groupId: string }) {
   const { state, places } = useProjectSpend({ appId: groupId });
   const cents = places?.devCents;
+  const atLeast = state.kind === "loaded" && state.series.tokensUnpriced;
   const facts =
-    cents === undefined || cents.tokens === 0
+    cents === undefined || (cents.tokens === 0 && !atLeast)
       ? []
       : [
           `Mate computers ${formatCents(cents.computers)}`,
-          `Model tokens ${formatCents(cents.tokens)}`,
+          `Model tokens ${atLeast ? "at least " : ""}${formatCents(cents.tokens)}`,
         ];
   return (
-    <PlaceFooterLine footer={{ facts, cents: cents?.total }} reading={state.kind === "loading"} />
+    <PlaceFooterLine
+      footer={{ facts, cents: cents?.total, atLeast }}
+      reading={state.kind === "loading"}
+    />
   );
 }
