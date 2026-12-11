@@ -744,6 +744,33 @@ function gaugeActivities(
   ];
 }
 
+/**
+ * A try a usage wake made (its resume at the reset, or a probe of a reset nobody knows) that the
+ * limit refused before it did anything: its card says that limit and its wait already. A limit
+ * with no known reset is tried again every hour until it lifts, so each refusal drawn again filled
+ * the card for as long as the limit held.
+ */
+const refusedUsageTry = (run: RunRecord): boolean =>
+  run.trigger.kind === "wake" &&
+  (run.trigger.cause === "usage-probe" || run.trigger.cause === "usage-resume") &&
+  run.end?.kind === "usage-limit" &&
+  run.summary.answerItemId === null &&
+  Object.keys(run.summary.calls).length === 0;
+
+/**
+ * Where a usage limit cut a card's work and the card went on, one wait each: from the run the limit
+ * ended to the run that went on, the tries the limit refused again inside it.
+ */
+function limitWaitsOf(runs: ReadonlyArray<RunRecord>): ReadonlyArray<EngineLimitWait> {
+  return runs.flatMap((run, index) => {
+    if (refusedUsageTry(run) || run.end?.kind !== "usage-limit" || run.endedAt === null) return [];
+    const next = runs.slice(index + 1).find((later) => !refusedUsageTry(later));
+    return next?.startedAt == null
+      ? []
+      : [{ runId: next.id, from: run.endedAt, to: next.startedAt }];
+  });
+}
+
 /** The usage-limit notice still read by the separate limit presentation. */
 function usageLimitActivity(run: RunRecord, card: string): OrchestrationThreadActivity | null {
   const end = run.end;
@@ -1370,7 +1397,10 @@ export function engineThreadOf(
         : [],
     ),
   );
+  // A try the limit refused again says nothing new: the card keeps the limit's first words.
+  const refusedTries = new Set(runs.filter(refusedUsageTry).map((run) => run.id as string));
   for (const item of items) {
+    if (item.runId !== null && refusedTries.has(item.runId)) continue;
     const message = messageOf(
       item,
       item.kind === "person" ? messageCardOf : cardOf,
@@ -1497,9 +1527,18 @@ export interface EngineLiveCall {
   readonly toolName: string;
 }
 
+/** A wait for a usage limit in a card: when the limit ended a run, and the run that went on. */
+export interface EngineLimitWait {
+  readonly runId: string;
+  readonly from: number;
+  readonly to: number;
+}
+
 /** A card's typed runs, and the conversation verdict when the row names that card. */
 export interface EngineRunCard {
   readonly runs: ReadonlyArray<RunRecord>;
+  /** Where a usage limit held its work and it went on, oldest first. */
+  readonly limitWaits: ReadonlyArray<EngineLimitWait>;
   /** Calls the active run is waiting on, straight from its open items. */
   readonly liveCalls: ReadonlyArray<EngineLiveCall>;
   readonly openerMessageId?: string;
@@ -1541,6 +1580,7 @@ export const engineRunCards: Projection<
       string,
       {
         runs: RunRecord[];
+        limitWaits: ReadonlyArray<EngineLimitWait>;
         liveCalls: EngineLiveCall[];
         openerMessageId?: string;
         refused?: { messageId: string; text: string };
@@ -1551,8 +1591,11 @@ export const engineRunCards: Projection<
       }
     > = {};
     for (const run of runs)
-      (cards[cardOf(run.id) ?? run.id] ??= { runs: [], liveCalls: [] }).runs.push(run);
+      (cards[cardOf(run.id) ?? run.id] ??= { runs: [], limitWaits: [], liveCalls: [] }).runs.push(
+        run,
+      );
     for (const card of Object.values(cards)) {
+      card.limitWaits = limitWaitsOf(card.runs);
       // What its runs left running in the background, once they are over (a monitor watches for
       // hours: never waited on).
       let helpers = 0;

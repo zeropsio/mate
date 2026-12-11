@@ -133,6 +133,58 @@ it("PJ71: A message no agent has taken yet can be withdrawn; one the agent took 
   ]);
 });
 
+const ms = (value: number) => value as RunRecord["queuedAt"];
+/** A try the usage wake `ordinal` made that the limit refused again, started at `startedAt`. */
+const refusedTry = (ordinal: number, startedAt: number) =>
+  engineRun("thread-ada", ordinal, {
+    trigger: { kind: "wake", cause: "usage-probe", wakeId: null },
+    joins: run1 as RunRecord["joins"],
+    startedAt: ms(startedAt),
+    endedAt: ms(startedAt + 1),
+    end: { kind: "usage-limit", resetsAt: 9 },
+    summary: { items: 1, calls: {}, answerItemId: null, lastItemSeq: ordinal + 1 },
+  });
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | run.end?.kind === "usage-limit" && → run.end?.kind !== "usage-limit" &&
+it("PJ-RETRIED: A try the usage limit refused again adds nothing to the conversation; its first refusal stays; breaks: a spend limit tried every hour fills the card with the same refusal", () => {
+  const limit = "You've hit your monthly spend limit.";
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1, { end: { kind: "usage-limit", resetsAt: 9 } }),
+      refusedTry(2, 2_000),
+      refusedTry(3, 3_000),
+    ],
+    items: [
+      personItem(run1, 1, "Deploy the api"),
+      noteItem(run1, 2, limit),
+      noteItem("thread-ada/r/2", 1, limit, { seq: 3 }),
+      noteItem("thread-ada/r/3", 1, limit, { seq: 4 }),
+    ],
+  });
+  expect(thread(state)?.messages.map((message) => message.text)).toEqual(["Deploy the api", limit]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const next = runs.slice(index + 1).find((later) => !refusedUsageTry(later)); → const next = runs[index + 1];
+it("PJ-ONEWAIT: A usage limit's wait runs from the run it ended to the run that went on, the tries it refused again inside it; breaks: the card says another wait for every hourly try", () => {
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1, { endedAt: ms(1_000), end: { kind: "usage-limit", resetsAt: 9 } }),
+      refusedTry(2, 2_000),
+      refusedTry(3, 3_000),
+      engineRun("thread-ada", 4, {
+        trigger: { kind: "wake", cause: "usage-probe", wakeId: null },
+        joins: run1 as RunRecord["joins"],
+        startedAt: ms(4_000),
+        endedAt: ms(9_000),
+      }),
+    ],
+    items: [personItem(run1, 1, "Deploy the api")],
+  });
+  expect(engineRunCards.derive(readsOfState(state), key)?.[run1]?.limitWaits).toEqual([
+    { runId: "thread-ada/r/4", from: 1_000, to: 4_000 },
+  ]);
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.delivery.state === "refused" && refusedAtAdmission(item.runId)) return null; → if (item.delivery.state === "queued" && refusedAtAdmission(item.runId)) return null;
 it("PJ72: A message whose admission was refused before anything ran goes back to its sender, never into the conversation", () => {
   const state = held({

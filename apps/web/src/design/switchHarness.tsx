@@ -953,7 +953,7 @@ const engineCardsAtom = Atom.make<Readonly<Record<string, EngineRunCard>>>(
             lastItemSeq: null,
           },
         });
-        return [turnId, { runs: [run], liveCalls: [] }] as const;
+        return [turnId, { runs: [run], limitWaits: [], liveCalls: [] }] as const;
       }),
     ),
   ),
@@ -987,6 +987,7 @@ function send(key: string, text = "Ship it to stage when the tests pass.") {
             ...patch,
           }),
         ],
+        limitWaits: [],
         liveCalls: [],
         openerMessageId: optimistic.message.id,
       },

@@ -4040,17 +4040,14 @@ export function deriveMessagesTimelineRows(input: {
     // Where a usage limit cut a run of the card and the card went on: its history says the wait,
     // at the seam, and its clock leaves it out (the owner's B5, 2026-10-12).
     let limitWaitMs = 0;
-    engineCard?.runs.forEach((run, index) => {
-      const next = engineCard.runs[index + 1];
-      const wentOn = next?.startedAt ?? null;
-      if (run.end?.kind !== "usage-limit" || run.endedAt === null || wentOn === null) return;
-      const from = new Date(run.endedAt).toISOString();
-      const to = new Date(wentOn).toISOString();
-      limitWaitMs += Math.max(0, wentOn - run.endedAt);
-      const at = items.findIndex((item) => Date.parse(item.at) >= wentOn);
+    engineCard?.limitWaits.forEach((wait) => {
+      const from = new Date(wait.from).toISOString();
+      const to = new Date(wait.to).toISOString();
+      limitWaitMs += Math.max(0, wait.to - wait.from);
+      const at = items.findIndex((item) => Date.parse(item.at) >= wait.to);
       items.splice(at === -1 ? items.length : at, 0, {
         kind: "event",
-        key: `waited:${next!.id}`,
+        key: `waited:${wait.runId}`,
         at: to,
         event: { type: "waited", from, to },
       });
