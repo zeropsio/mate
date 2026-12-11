@@ -35,7 +35,6 @@ import { mcpServersEnvironment } from "~/state/mcpServers";
 import { serverEnvironment } from "~/state/server";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useMateScreenLease } from "~/zerops/accountEnvironments";
-import { useCrew } from "~/zerops/crew/useCrew";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { newProjectView } from "~/zerops/newProjectBirth";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
@@ -289,7 +288,6 @@ function ExistingMatePage({
     NO_PAGE,
   );
   const agentEnvironment = automatedKey === undefined ? (controlsEnvironment ?? null) : null;
-  const crew = useCrew(agentEnvironment);
   const signIn = useZeropsAgentSignInDialog(agentEnvironment);
   const phase = useEnvironment(controlsEnvironment ?? null)?.connection.phase;
   const connected = phase === "connected";
@@ -395,7 +393,6 @@ function ExistingMatePage({
       agents={
         automatedKey === undefined ? (
           <ZeropsAgentSettings
-            crew={crew.snapshot}
             environmentId={agentEnvironment}
             mateName={name}
             openAgentSignIn={signIn.openFor}

@@ -1,13 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { hqMateOverviewAtom } from "@t3tools/client-runtime/data";
 import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
-import { mateLoginRows } from "@t3tools/client-runtime/zerops/logins";
 import { recordedAgentSignIns } from "@t3tools/client-runtime/zerops/mateSignIn";
 import {
   agentIdForDriverKind,
   agentIdForProviderInstance,
   isZeropsAgentId,
-  type CrewSnapshot,
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { mateSigners } from "@t3tools/client-runtime/data/projections/mate";
@@ -52,7 +50,6 @@ export function ZeropsAgentSettings({
   projectId,
   orgId,
   mateName = null,
-  crew,
   writable,
   section = false,
   signInDemanded = false,
@@ -62,7 +59,6 @@ export function ZeropsAgentSettings({
   readonly projectId?: string | undefined;
   readonly orgId?: string | undefined;
   readonly mateName?: string | null;
-  readonly crew: CrewSnapshot | null;
   readonly writable: boolean;
   readonly section?: boolean;
   readonly signInDemanded?: boolean;
@@ -172,7 +168,7 @@ export function ZeropsAgentSettings({
     content = (
       <ZeropsAgentAuthCard
         snapshot={snapshot}
-        logins={mateLoginRows(snapshot, crew)}
+        logins={logins.rowsOf(snapshot)}
         viewer={viewer}
         nameOf={nameOf}
         mateName={mateName}

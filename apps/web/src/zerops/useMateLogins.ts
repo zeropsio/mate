@@ -13,19 +13,21 @@ import {
   EnvironmentAuthorizationError,
   ZeropsAgentLoginError,
   type EnvironmentId,
+  type ZeropsAgentAuthSnapshot,
   type ZeropsLoginAddInput,
 } from "@t3tools/contracts";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { MateLoginRow } from "@t3tools/client-runtime/zerops/logins";
+import { mateLoginRows, type MateLoginRow } from "@t3tools/client-runtime/zerops/logins";
 import * as Schema from "effect/Schema";
 import { useCallback, useState } from "react";
 
 import { requestConfirmDialog } from "../confirmDialog";
 import { zeropsCommands } from "../state/zeropsCommands";
 import { useAtomCommand } from "../state/use-atom-command";
+import { useCrewsOfMate } from "./crew/useCrew";
 
 const isZeropsAgentLoginError = Schema.is(ZeropsAgentLoginError);
 const isEnvironmentAuthorizationError = Schema.is(EnvironmentAuthorizationError);
@@ -42,6 +44,8 @@ interface MateLoginStatus {
 }
 
 interface UseMateLogins {
+  /** The logins the feed lists, each with who of every crew of the Mate runs on it (`mateLoginRows`). */
+  readonly rowsOf: (snapshot: ZeropsAgentAuthSnapshot | null) => ReadonlyArray<MateLoginRow>;
   /** Resolves the new login's id, or `undefined` when the server refused it (`addError` says why). */
   readonly add: (input: ZeropsLoginAddInput) => Promise<string | undefined>;
   readonly addError: string | undefined;
@@ -51,6 +55,9 @@ interface UseMateLogins {
 }
 
 export function useMateLogins(environmentId: EnvironmentId | null): UseMateLogins {
+  const crews = useCrewsOfMate(environmentId).flatMap(({ crew }) =>
+    crew.snapshot === null ? [] : [crew.snapshot],
+  );
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<ReadonlyMap<string, string>>(new Map());
   const [addError, setAddError] = useState<string | undefined>(undefined);
@@ -134,6 +141,7 @@ export function useMateLogins(environmentId: EnvironmentId | null): UseMateLogin
   );
 
   return {
+    rowsOf: (snapshot) => mateLoginRows(snapshot, crews),
     add,
     addError,
     signOut,

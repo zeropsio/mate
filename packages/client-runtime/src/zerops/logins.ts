@@ -41,15 +41,21 @@ export interface MateLoginRow extends ZeropsLogin {
 }
 
 /**
- * Every login the feed lists, titled, with its crewmates. A server from
- * before logins lists none — and runs no crew to pick one for.
+ * Every login the feed lists, titled, with the crewmates of every crew of the Mate that run on it,
+ * each once, in the crews' order. A server from before logins lists none — and runs no crew to
+ * pick one for.
  */
 export function mateLoginRows(
   snapshot: ZeropsAgentAuthSnapshot | null | undefined,
-  crew: Pick<CrewSnapshot, "crewmates"> | null | undefined,
+  crews: ReadonlyArray<Pick<CrewSnapshot, "crewmates">>,
 ): ReadonlyArray<MateLoginRow> {
+  const crewmates = [
+    ...new Map(
+      crews.flatMap((crew) => crew.crewmates).map((crewmate) => [crewmate.handle, crewmate]),
+    ).values(),
+  ];
   return (snapshot?.logins ?? []).map((login) => {
-    const running = (crew?.crewmates ?? []).filter((crewmate) => crewmate.login.id === login.id);
+    const running = crewmates.filter((crewmate) => crewmate.login.id === login.id);
     return {
       ...login,
       title: zeropsLoginTitle(login),
