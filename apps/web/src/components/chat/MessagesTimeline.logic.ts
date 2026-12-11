@@ -3124,24 +3124,47 @@ function placeAttached(
   }
 }
 
-/**
- * The crew's end reports a run's card already says, so the run says itself once: a report naming
- * the card whose press started the run (that card draws it), and one whose run's card stands in
- * the conversation, wherever. With no card of its run here, a report is a card of its own. A run
- * reported again (a stopped run's piece accepted afterwards lands, and its report is sent anew)
- * says itself where it first reported, with what its newest report says (`restated`); each later
- * report of it is the crew's one line.
- */
 /** A run's end report, as a crew card carries it. */
 type RunEnd = NonNullable<
   NonNullable<Extract<MessagesTimelineRow, { kind: "crew-card" }>["task"]["typed"]>["runEnd"]
 >;
 
-function runReports(rows: ReadonlyArray<MessagesTimelineRow>): {
+/** The run a crew card's end report names; none for a report recorded before it named one. */
+function reportedRun(row: MessagesTimelineRow | undefined): string | undefined {
+  return row?.kind === "crew-card" ? row.task.typed?.runEnd?.run : undefined;
+}
+
+/**
+ * The reports that stand right under their own run's card: that card says how the run ended, and
+ * the answer under it is the turn its report woke, so the report draws no row of its own.
+ */
+function reportsUnderTheirRun(rows: ReadonlyArray<MessagesTimelineRow>): ReadonlyArray<number> {
+  return rows.flatMap((row, index) => {
+    const run = reportedRun(row);
+    const above = rows[index - 1];
+    return run !== undefined && above?.kind === "crew-run" && above.run.runId === run
+      ? [index]
+      : [];
+  });
+}
+
+/**
+ * The crew's end reports a run's card already says, so the run says itself once: a report naming
+ * the card whose press started the run (that card draws it), and one whose run has its card in the
+ * conversation (`crewRunsIn`), loaded or not, so a report keeps one look however far back the
+ * conversation is read. With no card of its run here, a report is a card of its own. A run
+ * reported again (a stopped run's piece accepted afterwards lands, and its report is sent anew)
+ * says itself where it first reported, with what its newest report says (`restated`); each later
+ * report of it is the crew's one line.
+ */
+function runReports(
+  rows: ReadonlyArray<MessagesTimelineRow>,
+  /** The runs that have their own card in the conversation, wherever it stands. */
+  runCards: ReadonlySet<string>,
+): {
   readonly told: ReadonlySet<number>;
   readonly restated: ReadonlyMap<number, RunEnd>;
 } {
-  const runCards = new Set(rows.flatMap((row) => (row.kind === "crew-run" ? [row.run.runId] : [])));
   const told = new Set<number>();
   const first = new Map<string, { readonly index: number; readonly receipt: RunEnd }>();
   const newest = new Map<string, RunEnd>();
@@ -4690,6 +4713,7 @@ export function deriveMessagesTimelineRows(input: {
     ...foldFailureRows(rows),
     ...foldCrewNotes(rows),
     ...idleSeamDrops(rows),
+    ...reportsUnderTheirRun(rows),
   ]);
   if (drops.size > 0) {
     const before = (index: number) => [...drops].filter((dropped) => dropped < index).length;
@@ -4760,7 +4784,10 @@ export function deriveMessagesTimelineRows(input: {
     chapters.set(index, { taskId, title: source.title });
     if (index < lastHeading) older.add(index);
   });
-  const { told: toldByRunCard, restated } = runReports(rows);
+  const { told: toldByRunCard, restated } = runReports(
+    rows,
+    new Set((input.crewRuns ?? []).map((run) => run.runId)),
+  );
   for (const [index, runEnd] of restated) {
     const row = rows[index];
     if (row?.kind === "crew-card" && row.task.typed !== undefined)

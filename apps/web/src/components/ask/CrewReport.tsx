@@ -1,11 +1,12 @@
 /**
  * The crew reports to the Mate that started its run. A report its run's card already says (the
- * card whose press started the run, or the run's own card right over it: `toldByRunCard`) is that
- * card's to draw (`CrewRunCardView`): how the run ended, and its pieces behind its fold; in the
- * conversation it stands as the crew's one line, the turn the Mate's answer answers. Any other
- * report (its run's card gone, or turns between them) draws it all here, as a card of the
- * conversation under the crew's name, with Open crew run as its press (a run whose crew is gone
- * is an ended run's row instead: `GoneCrewRunRow`): how the run ended, first,
+ * card whose press started the run, or the run's own card in the conversation, loaded or not:
+ * `toldByRunCard`) is that card's to draw (`CrewRunCardView`): how the run ended, and its pieces
+ * behind its fold; in the conversation it stands as the crew's one line, the turn the Mate's answer
+ * answers, and right under its run's card it draws nothing. Any other report (its run has no card
+ * here) draws it all here, as a card of the conversation under the crew's name, with Open crew run
+ * as its press (a run whose crew is gone is an ended run's row instead: `GoneCrewRunRow`): how the
+ * run ended, first,
  * as words with a tone; then where its pieces are now (`crewReportEnd`),
  * each group under its count — added to the Mate's code, or, for a stopped run, each place its
  * landings stand in (and what takes them on from there), still with a crewmate (a row each, its

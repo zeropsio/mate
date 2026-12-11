@@ -190,6 +190,34 @@ it("CS11: A crew run's end report whose run's card stands in the conversation, r
   ).toEqual(["run", "gap", true]);
 });
 
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     new Set((input.crewRuns ?? []).map((run) => run.runId)), →     new Set(rows.flatMap((row) => (row.kind === "crew-run" ? [row.run.runId] : []))),
+it("CS-REPORTLOOK: A run's end report keeps one look however far back the conversation is read: right under its run's card it draws no row, and with its run's card above the loaded turns it is the crew's one line, never a card of its own; breaks: Load earlier turns turns a stopped run's full card into a line, and an ended run says itself twice", () => {
+  const own = message("answer-early", "10:00", { turn: "turn-early" });
+  const reported = report("report", "10:05", "run-t-hours");
+  const started = crew("main", "t-hours", undefined, "answer-early");
+  const ended = { ...started, run: { ...started.run!, state: "stopped" as const } };
+  // All of it read, or only from the report on: the run started at an answer not loaded yet.
+  const drawn = (earlierFrom: string | null) => {
+    const timelineEntries = earlierFrom === null ? [own, reported] : [reported];
+    return deriveMessagesTimelineRows({
+      runCards: turnRunCards(timelineEntries),
+      isWorking: false,
+      activeTurnStartedAt: null,
+      mate: { name: "Lark", projectId: "p-lark" },
+      timelineEntries,
+      earlierFrom,
+      crewRuns: crewRunsIn([{ crewId: "", snapshot: ended }], "main"),
+    }).flatMap((row): ReadonlyArray<string | boolean> =>
+      row.kind === "crew-card"
+        ? [row.toldByRunCard === true]
+        : row.kind === "crew-run"
+          ? ["run"]
+          : [],
+    );
+  };
+  expect([drawn(null), drawn(at("10:02"))]).toEqual([["run"], [true]]);
+});
+
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     const floor = live === true ? rows.findIndex((other) => other.id === EARLIER_SEAM_ID) + 1 : 0; →     const floor = 0;
 it("CS-LIVEFLOOR: A live crew run that started before the conversation's loaded turns stands under their Load earlier line, never above it among what was kept from earlier; breaks: the running crew's card and its Stop hide behind Load earlier turns", () => {
   // An answer kept from an earlier turn, then the loaded turns from 10:30.
