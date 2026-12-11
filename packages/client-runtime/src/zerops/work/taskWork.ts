@@ -77,9 +77,11 @@ export interface TaskAnswered {
 }
 
 /**
- * Whether its Mate answered a taken task: its Mate and crew finished with no change of it and no
- * brief of it queued. Its work stays In progress, and the next step is its taker's: it waits on
- * the reader where they may mark it done (`BoardTaskOffer.done`). `null`: not answered.
+ * Whether its Mate answered a taken task: its Mate finished with no change of it, no brief of it
+ * queued and no crew run on it. Its work stays In progress, and the next step is its taker's: it
+ * waits on the reader where they may mark it done (`BoardTaskOffer.done`). `null`: not answered.
+ * A crew that ran on it, at work or ended, says where it stands itself: a stopped run's work is
+ * still with its crew and may wait on the reader's Accept, a finished one's went into a Draft.
  */
 export function answeredByItsMate(input: {
   readonly status: TaskStatus;
@@ -89,12 +91,11 @@ export function answeredByItsMate(input: {
   readonly crew: HqTaskProgressState | null | undefined;
   readonly mayMarkDone: boolean;
 }): TaskAnswered | null {
-  const crewAtIt = input.crew === "working" || input.crew === "waiting" || input.crew === "paused";
   return input.status === "taken" &&
     input.change === null &&
     !input.briefQueued &&
     !input.workingOnIt &&
-    !crewAtIt
+    input.crew == null
     ? { yours: input.mayMarkDone }
     : null;
 }

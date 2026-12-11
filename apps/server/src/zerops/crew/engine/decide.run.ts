@@ -1375,14 +1375,13 @@ export const runProgress = (
     const piece = pieceOf(state, run, task);
     return piece.kind === "landed" || piece.kind === "read-only";
   }).length;
-  const progress =
-    run.state === "finished" || run.state === "stopped"
+  // Its person's wait outranks how the run ended: a stopped run's built piece still waits on their
+  // Accept, as its Needs you says.
+  const progress = waitsOnPerson
+    ? "waiting"
+    : run.state === "finished" || run.state === "stopped" || run.state === "paused"
       ? run.state
-      : waitsOnPerson
-        ? "waiting"
-        : run.state === "paused"
-          ? "paused"
-          : "working";
+      : "working";
   return { state: progress, done, total: pieces.length };
 };
 

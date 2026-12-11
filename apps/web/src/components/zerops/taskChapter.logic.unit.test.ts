@@ -99,8 +99,8 @@ it("MN383: The task a conversation's run works on is the one whose brief opened 
   }).toEqual({ second: TAKEN.id, olderServer: FIRST.title, none: null });
 });
 
-// witness: apps/web/src/zerops/taskSession.logic.ts | crew: record?.progress?.state, → crew: undefined,
-it("MN429: A task a person took whose run in its chapter ended says Replied with Mark done only while its crew is not at it, as the Board files it: a crew working, waiting on someone or paused keeps the chapter from Replied, and a crew finished or stopped does not; breaks: the chapter asks for Mark done while the Board says the task's crew is still at it", () => {
+// witness: packages/client-runtime/src/zerops/work/taskWork.ts |     input.crew == null →     input.crew !== "working" && input.crew !== "waiting" && input.crew !== "paused"
+it("MN429: A task a person took whose run in its chapter ended says Replied with Mark done only where no crew ran on it, as the Board files it: a crew working, waiting on someone, paused, stopped or finished says where the task stands itself; breaks: the chapter and the Board say Replied while Needs you says Accept the builder's work of the stopped run", () => {
   const press = (state: HqTaskProgressState) =>
     taskChapterPress(
       taskSession({
@@ -125,8 +125,8 @@ it("MN429: A task a person took whose run in its chapter ended says Replied with
     working: null,
     waiting: null,
     paused: null,
-    finished: { kind: "done" },
-    stopped: { kind: "done" },
+    finished: null,
+    stopped: null,
   });
 });
 

@@ -2887,13 +2887,26 @@ it("CD117: A run's progress counts its pieces but the proposed ones and the revi
     [run, false],
     [run, true],
     [{ ...run, state: "paused" }, false],
-    [{ ...run, state: "finished" }, true],
+    [{ ...run, state: "finished" }, false],
   ];
   expect(table.map(([at, waits]) => runProgress({ ...base, tasks, run: at }, at!, waits))).toEqual([
     { state: "working", done: 2, total: 3 },
     { state: "waiting", done: 2, total: 3 },
     { state: "paused", done: 2, total: 3 },
     { state: "finished", done: 2, total: 3 },
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   const progress = waitsOnPerson →   const progress = waitsOnPerson && run.state !== "stopped"
+it("CD-STOPWAIT: A stopped run's progress on its Board task waits on its person while its Needs you holds a row, its built piece still to accept, and says it stopped once nothing waits; breaks: the Board says Crew stopped, or Replied, while Needs you says Accept the builder's work", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
+  newTask(w, "backend", "Build it");
+  const stopped = { ...w.state.run!, state: "stopped" as const };
+  expect([true, false].map((waits) => runProgress(w.state, stopped, waits).state)).toEqual([
+    "waiting",
+    "stopped",
   ]);
 });
 
