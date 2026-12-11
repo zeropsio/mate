@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off globalJsonInEffect:off -- host witness replay.
+// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off globalJsonInEffect:off globalTimers:off -- host witness replay.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -184,28 +184,46 @@ function observed(run: StageRun | undefined, replay: Replay): Outcome {
 /**
  * One test stage's Vitest JSON report (undefined when Vitest wrote none) and the run's unhandled
  * errors (a worker that died is one). Its time is no input: a verdict read from time would judge
- * the machine's load.
+ * the machine's load. The one exception is a mutated run past its hung bound.
  */
 export interface StageRun {
   readonly report: VitestReport | undefined;
   readonly errors: ReadonlyArray<string>;
 }
 
+/**
+ * How long a test file's mutated run may take before the replay ends it as hung: five times the
+ * same file's unmutated run, plus ten seconds. The mutated run does the unmutated run's work with
+ * one line changed, on the same machine under the same load, so a mutant that still finishes takes
+ * about as long; the ten seconds cover a run of milliseconds, whose fork start and transform vary
+ * by more than five times. Vitest's case timeout cannot end a mutant that blocks a fork's event
+ * loop, and nothing else would. A slow mutant that would have finished counts as hung: the case
+ * did not pass under the mutation, so it witnesses the line anyway.
+ */
+export const hungBoundMs = (unmutatedMs: number) => 5 * unmutatedMs + 10_000;
+
+/** A mutated file's run: what Vitest reported, or hung when the replay ended it at its bound. */
+export type MutatedRun = StageRun | "hung";
+
 export type Verdict =
-  | { readonly witnessed: true }
+  | { readonly witnessed: true; readonly by: "assertion" | "hung" }
   | { readonly witnessed: false; readonly reason: string };
 
-/** Witnessed only when the case passes unmutated and its mutation fails it on an assertion. */
+/**
+ * Witnessed only when the case passes unmutated and its mutation fails it on an assertion or hangs
+ * its file's run.
+ */
 export function judge(
   replay: Replay,
   baseline: StageRun | undefined,
-  mutated: StageRun | undefined,
+  mutated: MutatedRun | undefined,
 ): Verdict {
   const before = outcome(baseline, replay);
   if (before.kind !== "passed")
     return { witnessed: false, reason: `the unmutated run fails: ${before.message}` };
+  if (mutated === "hung") return { witnessed: true, by: "hung" };
   const after = outcome(mutated, replay);
-  if (after.kind === "assertion") return { witnessed: true };
+  if (after.kind === "assertion") return { witnessed: true, by: "assertion" };
   if (after.kind === "passed")
     return { witnessed: false, reason: "the case stays green under the mutation" };
   return {
@@ -217,9 +235,27 @@ export function judge(
 /** Runs one test stage with Vitest's JSON reporter. */
 export type Runner = (stage: GateStage) => Promise<StageRun>;
 
+/** The wall clock a replay bounds its mutated runs by; a test drives a virtual one. */
+export interface ReplayClock {
+  readonly now: () => number;
+  /** Calls `expire` once `ms` have passed, unless the returned stop is called first. */
+  readonly after: (ms: number, expire: () => void) => () => void;
+}
+
+export const wallClock: ReplayClock = {
+  now: () => performance.now(),
+  after: (ms, expire) => {
+    const timer = setTimeout(expire, ms);
+    return () => clearTimeout(timer);
+  },
+};
+
 export interface ReplayOptions {
   readonly workspace: ReadonlyArray<GatePackage>;
   readonly run: Runner;
+  /** Ends the run in flight, its forks included; that run then settles. */
+  readonly end: () => void;
+  readonly clock: ReplayClock;
   /** Told of each write to an owner, before the next run reads it. */
   readonly changed: (absolutePath: string) => void;
   /** The other test files to run under each owner's mutation, for overlap reporting. */
@@ -254,14 +290,50 @@ function restoreOwner(path: string, original: Buffer): void {
   }
 }
 
-async function runFiles(
+interface UnmutatedRun {
+  readonly run: StageRun | undefined;
+  readonly wallMs: number;
+}
+
+async function runUnmutated(
   files: ReadonlyArray<string>,
   options: ReplayOptions,
-): Promise<Map<string, StageRun | undefined>> {
-  const runs = new Map<string, StageRun | undefined>();
+): Promise<Map<string, UnmutatedRun>> {
+  const runs = new Map<string, UnmutatedRun>();
   for (const file of files) {
     const [stage] = testStages([file], options.workspace);
-    runs.set(file, stage ? await options.run(stage) : undefined);
+    const started = options.clock.now();
+    const run = stage ? await options.run(stage) : undefined;
+    runs.set(file, { run, wallMs: options.clock.now() - started });
+  }
+  return runs;
+}
+
+// The bound's timer starts with each file's mutated run and stops when the run settles; when it
+// expires first, it ends the run and the file counts as hung.
+async function runMutated(
+  files: ReadonlyArray<string>,
+  options: ReplayOptions,
+  unmutated: ReadonlyMap<string, UnmutatedRun>,
+): Promise<Map<string, MutatedRun | undefined>> {
+  const runs = new Map<string, MutatedRun | undefined>();
+  for (const file of files) {
+    const [stage] = testStages([file], options.workspace);
+    if (!stage) {
+      runs.set(file, undefined);
+      continue;
+    }
+    let hung = false;
+    const stop = options.clock.after(hungBoundMs(unmutated.get(file)?.wallMs ?? 0), () => {
+      hung = true;
+      options.end();
+    });
+    try {
+      const run = await options.run(stage);
+      runs.set(file, hung ? "hung" : run);
+    } finally {
+      stop();
+    }
   }
   return runs;
 }
@@ -315,12 +387,12 @@ export async function replayWitnesses(
     ].sort();
   const allFiles = [...new Set([...jobs.values()].flatMap((job) => job.files))].sort();
   if (!allFiles.length) return witnessedAll;
-  const baseline = await runFiles(allFiles, options);
+  const baseline = await runUnmutated(allFiles, options);
   const replay = async (job: Job) => {
     const replayFiles = new Set(job.replays.map((replay) => replay.file));
     const files = options.overlap ? job.files : job.files.filter((file) => replayFiles.has(file));
     let absolute: string;
-    const started = Date.now();
+    const started = options.clock.now();
     let original: Buffer;
     try {
       absolute = NodeFS.realpathSync(NodePath.join(root, job.owner));
@@ -336,7 +408,7 @@ export async function replayWitnesses(
         fail(replay, `old text does not occur exactly once in ${job.owner}`);
       return;
     }
-    let mutated: Map<string, StageRun | undefined>;
+    let mutated: Map<string, MutatedRun | undefined>;
     mutatedOwners.set(absolute, original);
     try {
       replaceOwner(absolute, (temporary) =>
@@ -354,14 +426,14 @@ export async function replayWitnesses(
             line: replay.line,
             witness: replay.witness,
           });
-      mutated = await runFiles(files, options);
+      mutated = await runMutated(files, options, baseline);
     } finally {
       restoreOwner(absolute, original);
       options.changed(absolute);
     }
-    const durationMs = Date.now() - started;
+    const durationMs = Math.round(options.clock.now() - started);
     for (const replay of job.replays) {
-      const verdict = judge(replay, baseline.get(replay.file), mutated.get(replay.file));
+      const verdict = judge(replay, baseline.get(replay.file)?.run, mutated.get(replay.file));
       if (verdict.witnessed)
         options.print({
           file: replay.file,
@@ -369,14 +441,16 @@ export async function replayWitnesses(
           title: replay.titles[0],
           witness: replay.witness,
           witnessed: true,
+          ...(verdict.by === "hung" ? { hung: true } : {}),
           durationMs,
         });
       else fail(replay, verdict.reason, durationMs);
     }
     if (!options.overlap) return;
     for (const file of job.files) {
-      const before = baseline.get(file)?.report;
-      const after = mutated.get(file)?.report;
+      const before = baseline.get(file)?.run?.report;
+      const run = mutated.get(file);
+      const after = run === "hung" ? undefined : run?.report;
       for (const result of after ? (fileResult(after, file)?.assertionResults ?? []) : []) {
         if (result.status !== "failed") continue;
         if (job.replays.some((replay) => replay.file === file && ofCase([result], replay).length))
@@ -537,6 +611,7 @@ async function vitestRunner(root: string, logs: string) {
     sessions.set(cwd, created);
     return created;
   };
+  let inFlight: Session["vitest"] | undefined;
   const isTestFile = (arg: string) => /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(arg);
   const run: Runner = async (stage) => {
     const cwd = NodePath.join(root, stage.cwd ?? ".");
@@ -552,7 +627,10 @@ async function vitestRunner(root: string, logs: string) {
     );
     NodeFS.rmSync(outputFile, { force: true });
     NodeFS.rmSync(cpuReport, { force: true });
-    const { unhandledErrors } = await vitest.runTestSpecifications(specifications, false);
+    inFlight = vitest;
+    const { unhandledErrors } = await vitest
+      .runTestSpecifications(specifications, false)
+      .finally(() => (inFlight = undefined));
     // A fork writes its CPU in its environment's teardown, which runs when the pool stops it after
     // the file finished; the run resolves without awaiting that stop. Cancelling the finished run
     // awaits every fork's stop, so the report holds every fork's line before it is read. Vitest
@@ -570,6 +648,17 @@ async function vitestRunner(root: string, logs: string) {
   };
   return {
     run,
+    // A fork whose event loop a mutant blocks never answers Vitest's cancel, so its stop never
+    // ends. A cancel while one is under way forces it: Vitest stops each fork without waiting for
+    // its answer, by SIGTERM and SIGKILL after half a second, and the run settles.
+    end: () => {
+      const vitest = inFlight;
+      if (!vitest) return;
+      const reason = "witness replay ends a hung mutant" as Parameters<
+        typeof vitest.cancelCurrentRun
+      >[0];
+      void Promise.all([vitest.cancelCurrentRun(reason), vitest.cancelCurrentRun(reason)]);
+    },
     /** User and system CPU of every fork so far. */
     workerCpuMs: () => workerCpuMs,
     changed: (absolutePath: string) => {
@@ -638,10 +727,13 @@ if (import.meta.main) {
   const logs = gateLogDirectory("witness-replay");
   const started = Date.now();
   let failed = 0;
+  let hung = 0;
   const runner = await vitestRunner(root, logs);
   const witnessed = await replayWitnesses(root, replays, {
     workspace: related?.workspace ?? workspacePackages(root),
     run: runner.run,
+    end: runner.end,
+    clock: wallClock,
     changed: runner.changed,
     ...(overlap
       ? {
@@ -660,6 +752,7 @@ if (import.meta.main) {
       : {}),
     print: (line) => {
       if (line.witnessed === false) failed++;
+      if (line.hung === true) hung++;
       console.log(JSON.stringify(line));
     },
   });
@@ -669,7 +762,7 @@ if (import.meta.main) {
   const cpuSeconds = ((own.user + own.system) / 1000 + runner.workerCpuMs()) / 1000;
   reportStageCpu(cpuSeconds);
   console.log(
-    `witness replay · ${replays.length} cases · ${failed} not witnessed · CPU (user + sys) ${cpuSeconds.toFixed(2)} s · ${((Date.now() - started) / 1000).toFixed(2)}s wall`,
+    `witness replay · ${replays.length} cases · ${failed} not witnessed · ${hung} hung · CPU (user + sys) ${cpuSeconds.toFixed(2)} s · ${((Date.now() - started) / 1000).toFixed(2)}s wall`,
   );
   if (witnessed) removeGateLogs(logs);
   else console.error(`Vitest logs and JSON reports: ${logs}`);
