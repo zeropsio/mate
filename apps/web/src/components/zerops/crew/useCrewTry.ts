@@ -20,7 +20,11 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { crewCopyAddress } from "@t3tools/client-runtime/zerops";
-import { crewMenuFailureWord, crewTryOffWords } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  crewAppFailedWords,
+  crewMenuFailureWord,
+  crewTryOffWords,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewCommand, EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useParams } from "@tanstack/react-router";
@@ -128,6 +132,29 @@ export function useCrewTry(
   }, [waiting]);
 
   const name = row?.crewmate.displayName ?? handle ?? "";
+  /** What went wrong with a press, said once in a toast. */
+  const say = (title: string, description?: string) =>
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title,
+        ...(description === undefined ? {} : { description }),
+      }),
+    );
+  // A start that failed answers the wait in its own words. The press clears the last start's
+  // reason, so only a reason that came after the press clearing it is this press's answer.
+  const failure = crewmate?.app?.state === "stopped" ? crewmate.app.failure : undefined;
+  const cleared = useRef<object | null>(null);
+  useEffect(() => {
+    if (!waitingHere || waiting === null) return;
+    if (failure === undefined) {
+      cleared.current = waiting;
+      return;
+    }
+    if (cleared.current !== waiting) return;
+    setWaiting(null);
+    say(crewAppFailedWords(name, failure));
+  }, [failure, name, say, waiting, waitingHere]);
   const send = useCallback(
     async (command: CrewCommand, press: "try" | "stop"): Promise<boolean> => {
       if (environmentId === null) return false;
@@ -139,17 +166,14 @@ export function useCrewTry(
       setPending(false);
       if (result._tag === "Success") return true;
       if (!isAtomCommandInterrupted(result)) {
-        toastManager.add(
-          stackedThreadToast({
-            type: "error",
-            title: crewMenuFailureWord(press, name),
-            description: crewFailureSentence(squashAtomCommandFailure(result)),
-          }),
+        say(
+          crewMenuFailureWord(press, name),
+          crewFailureSentence(squashAtomCommandFailure(result)),
         );
       }
       return false;
     },
-    [crewId, environmentId, name, runCommand],
+    [crewId, environmentId, name, runCommand, say],
   );
 
   if (copy === null || handle === null) return null;

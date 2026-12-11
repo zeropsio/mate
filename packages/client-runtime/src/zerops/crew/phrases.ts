@@ -1715,6 +1715,10 @@ export function crewJobSentence(jobFirstLine: string, name: string): string {
 /** A finished piece's result row, beside *Review*: its work tried before it goes in. */
 export const CREW_TRY_IT_WORD = "Try it";
 
+/** A crewmate's app that could not start, in its start's own words: "Theo's app couldn't start: port 3001 is busy." */
+export const crewAppFailedWords = (name: string, failure: string): string =>
+  `${crewPossessive(name)} app couldn't start: ${clause(failure)}`;
+
 /** Why *Try it* is off, beside it, in the person's words: what stands in the way and what frees it. */
 export function crewTryOffWords(why: "no-address" | "dev-taken" | "working", name: string): string {
   switch (why) {
