@@ -36,8 +36,14 @@ import {
 import type { DraftOf, EngineInput, OwnerDecision } from "../../engine/owners.ts";
 import { messageClass } from "../admission/admissionVerdict.ts";
 
-/** Bumped whenever {@link WorkState}'s shape changes. */
-export const WORK_STATE_VERSION = 2;
+/**
+ * A word naming the latest change that folds the same events into another state while the state's
+ * shape stays. A stored snapshot is read only by a build whose state has its shape (hashed by the
+ * build, `scripts/lib/state-shapes.ts`) and this word (`EngineStore`), so a change of shape needs
+ * nothing here; a change of meaning alone writes a new word. A word, never a counter: two changes in
+ * flight write different words and meet as a conflict.
+ */
+export const WORK_STATE_EPOCH = "hash-keyed";
 
 /** The wake that ends a message's wait on its run's background work. */
 const BACKGROUND_WAKE = "background";

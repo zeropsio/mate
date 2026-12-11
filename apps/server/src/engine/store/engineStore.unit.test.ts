@@ -14,7 +14,7 @@ import {
 import type { Command } from "../domain/command.ts";
 import { decide } from "../domain/decide.ts";
 import { fold } from "../domain/evolve.ts";
-import { STATE_VERSION, initialState, type ConversationState } from "../domain/state.ts";
+import { initialState, type ConversationState } from "../domain/state.ts";
 import {
   T0,
   conversation,
@@ -305,7 +305,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/store/EngineStore.ts | jsonText({ v: domain.stateVersion, state: next }) → jsonText({ v: domain.stateVersion, state: { ...next, leases: undefined } })
+// witness: apps/server/src/engine/store/EngineStore.ts | jsonText({ v: key, state: next }) → jsonText({ v: key, state: { ...next, leases: undefined } })
 it.effect(
   "ES6: A conversation loads from its snapshot and the events after it to the same state as a fold of its whole record, its lease included; breaks: after a restart the conversation is not the one its record holds",
   () =>
@@ -345,9 +345,9 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/store/EngineStore.ts | if (snapshot.v === domain.stateVersion) state = snapshot.state; → state = snapshot.state;
+// witness: apps/server/src/engine/store/EngineStore.ts | if (snapshot.v === key) state = snapshot.state; → state = snapshot.state;
 it.effect(
-  "ES7: A snapshot of another state version is never read: the conversation is folded from its record; breaks: a release that changes the state's shape loads its conversations wrong",
+  "ES7: A snapshot written under another state shape or epoch is never read: the conversation is folded from its record; breaks: a release that changes the state's shape loads its conversations wrong",
   () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -360,7 +360,7 @@ it.effect(
       const { leases: _leases, ...older } = state;
       yield* sql`
         UPDATE engine_conversation
-        SET snapshot_json = ${JSON.stringify({ v: STATE_VERSION - 1, state: older })},
+        SET snapshot_json = ${JSON.stringify({ v: "another-shape/hash-keyed", state: older })},
           snapshot_seq = ${state.headSeq}
         WHERE conversation_id = ${conversation}
       `;
@@ -604,7 +604,7 @@ it.effect(
       const current = yield* boot;
       yield* sql`
         UPDATE engine_conversation
-        SET snapshot_json = json_set(snapshot_json, '$.v', ${STATE_VERSION - 1})
+        SET snapshot_json = json_set(snapshot_json, '$.v', 'another-shape/hash-keyed')
         WHERE conversation_id = ${conversation}
       `;
       const older = yield* boot;

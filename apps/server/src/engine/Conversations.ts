@@ -60,6 +60,7 @@ import {
 } from "./owners.ts";
 import {
   crossesSnapshot,
+  snapshotKey,
   EngineStore,
   EngineStoreError,
   type OwnerStore,
@@ -106,13 +107,13 @@ export interface ConversationsShape {
     afterSeq: number,
   ) => Stream.Stream<EngineEvent, EngineStoreError>;
   /**
-   * Reads an owner's record as an actor's first use would (a snapshot of another state version is
-   * rewritten) and keeps nothing. An owner no registered kind takes is not read.
+   * Reads an owner's record as an actor's first use would (a snapshot of another state shape or
+   * epoch is rewritten) and keeps nothing. An owner no registered kind takes is not read.
    */
   readonly read: (owner: ConversationId) => Effect.Effect<void, EngineStoreError>;
   /**
    * The owners whose `read` writes: its fold crosses the snapshot cadence (`crossesSnapshot`),
-   * as one whose snapshot is of another state version does. Reading any other owner writes
+   * as one whose snapshot is of another state shape or epoch does. Reading any other owner writes
    * nothing, so the boot leaves it to its first use.
    */
   readonly refolds: Effect.Effect<ReadonlyArray<ConversationId>, EngineStoreError>;
@@ -346,7 +347,7 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
       readonly conversation_id: string;
       readonly head_seq: number;
       readonly snapshot_seq: number | null;
-      readonly snapshot_v: number | null;
+      readonly snapshot_v: string | number | null;
     }>`
       SELECT conversation_id, head_seq, snapshot_seq,
         CASE WHEN json_valid(snapshot_json) THEN json_extract(snapshot_json, '$.v') END AS snapshot_v
@@ -358,7 +359,7 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
           const domain = domainOf(owner);
           if (domain === undefined) return [];
           const from =
-            row.snapshot_v === domain.stateVersion && row.snapshot_seq !== null
+            row.snapshot_v === snapshotKey(domain) && row.snapshot_seq !== null
               ? row.snapshot_seq
               : 0;
           return crossesSnapshot(from, row.head_seq) ? [owner] : [];

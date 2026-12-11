@@ -76,7 +76,6 @@ it("GA66: Every gate stage runs for any diff and typechecks every package, excep
         "package shells",
         "workflow schema",
         "owner map",
-        "state shapes",
         "typecheck scripts",
         "typecheck app",
       ]),

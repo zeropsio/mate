@@ -37,7 +37,7 @@ import { OBSERVED_COMMAND_PREFIX } from "./CrewObserver.ts";
 import { decideCrew } from "./decide.ts";
 import { isKnownCrewEvent, type CrewEvent, type CrewEventDraft } from "./events.ts";
 import { evolveCrew } from "./evolve.ts";
-import { CREW_STATE_VERSION, initialCrewState, type CrewState, type TaskRecord } from "./state.ts";
+import { CREW_STATE_EPOCH, initialCrewState, type CrewState, type TaskRecord } from "./state.ts";
 
 /** What the crew owner takes: the crew's own inputs and the engine's three. */
 export type CrewOwnerCommand = CrewInput | EngineInput;
@@ -259,7 +259,7 @@ const projectCrew = (event: CrewEvent, state: CrewState) => {
 export const crewDomain: Domain<CrewState, CrewOwnerCommand, StoredCrewEvent, CrewEventDraft> = {
   kind: "crew",
   owns: (owner) => owner.startsWith("crew/"),
-  stateVersion: CREW_STATE_VERSION,
+  stateEpoch: CREW_STATE_EPOCH,
   initial: (owner) => initialCrewState(owner),
   decide: decideOwner,
   evolve: (state, event) => evolveCrew(state, event),

@@ -583,33 +583,13 @@ export interface AppliedCrew {
 }
 
 /**
- * Bumped whenever the shape changes: a snapshot of another version is ignored and refolded. 2
- * keeps the run that waits for its builders' trees (`starting`); 3 the conversation a starting
- * crew holds (`holding`); 4 the Board task a run is for (`run.from.task`) and the words of
- * progress told of it (`crew.taskProgress` effects); 5 a pending report's run and card keys in
- * its card's receipt (`runEnd.run`, `runEnd.ask`); 6 the landings a run handed to its Draft
- * (`run.draft.handed`); 7 what the last error is about (`lastError.about`); 8 the lead's
- * message to a crewmate as a card (`message`); 9 the member's pool container (`container`); 10 the
- * Mate's copies standing at the Draft's head (`run.draft.copies`); 11 the delivery a failed
- * delivery's row sends again (`attention[].redeliver`); 12 the attempt a reader's verdict judged
- * (`task.verdict.attempt`), the person's answers the lead's next turn carries (`lead.heard`), and a
- * task that closes with nothing to land ending answered or reviewed; 13 the landings a piece under
- * way hears of with its next turn (`landedMeanwhile`), where a run in no Draft lands (`run.lands`)
- * and the lead's next turn telling it (`lead.landsOn`); 14 where each landing of a run that did
- * not finish stands, in a pending report's card receipt (`runEnd.places`); 15 the answers a
- * question offers (`report.choices`, `lead.questions[].choices`), when the person accepted a piece
- * (`acceptedAt`), the last question answered on it (`answered`) and when each attempt started
- * (`attemptRows[].startedAt`); 16 the crew's own id in its lanes (`crew/<crew>`, copies keyed
- * `<crew>-<handle>`) and a start that waits while another crew works (`upNext`); 17 a seat pinned to
- * its place (`applied.definition.members[].pinned`), the conversation a builder's own piece is
- * handed to once it lands (`task.handTo`), when the crew was created (`applied.createdAt`) and when
- * each copy's making started and when it stood (`lane.startedAt`, `lane.stoodAt`), and the branch a
- * landing went out on (`shipRead.on`); 18 the crew a run's report names (`runEnd.crew`); 19 the
- * lead's wake to finish a run whose planned work all landed (`lead.serving.kind` "finish"); 20 a
- * crewmate's persona (`applied.definition.members[].persona`); 21 a run's Draft named by its number
- * alone (`run.draft`, no `repo`).
+ * A word naming the latest change that folds the same events into another state while the state's
+ * shape stays. A stored snapshot is read only by a build whose state has its shape (hashed by the
+ * build, `scripts/lib/state-shapes.ts`) and this word (`EngineStore`), so a change of shape needs
+ * nothing here; a change of meaning alone writes a new word. A word, never a counter: two changes in
+ * flight write different words and meet as a conflict.
  */
-export const CREW_STATE_VERSION = 21;
+export const CREW_STATE_EPOCH = "hash-keyed";
 
 /**
  * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a

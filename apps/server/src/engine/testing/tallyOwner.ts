@@ -193,7 +193,7 @@ const encodeEvent = Schema.encodeUnknownEffect(TallyEvent);
 export const tallyDomain: Domain<TallyState, TallyCommand, TallyEvent> = {
   kind: "crew",
   owns: (owner) => owner.startsWith("crew/"),
-  stateVersion: 1,
+  stateEpoch: "tally",
   initial: (owner) => ({
     owner,
     headSeq: 0,

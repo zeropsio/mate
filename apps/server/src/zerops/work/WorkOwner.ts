@@ -15,7 +15,7 @@ import { ConversationId, MateMessage } from "@t3tools/contracts";
 
 import { type AnyDomain, type Domain, OwnerDomains } from "../../engine/owners.ts";
 import {
-  WORK_STATE_VERSION,
+  WORK_STATE_EPOCH,
   WorkEvent,
   decideMessage,
   evolveMessages,
@@ -78,7 +78,7 @@ export const takenMessageOf = (messageId: string) =>
 export const workDomain: Domain<WorkState, WorkCommand, WorkEvent, WorkEventDraft> = {
   kind: "work",
   owns: (owner) => owner.startsWith(WORK_PREFIX),
-  stateVersion: WORK_STATE_VERSION,
+  stateEpoch: WORK_STATE_EPOCH,
   initial: initialWorkState,
   decide: (state, envelope) => decideMessage(state, envelope.command),
   evolve: evolveMessages,

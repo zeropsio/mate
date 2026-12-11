@@ -1,10 +1,12 @@
 import "vite-plus/test/config";
 
+import { fileURLToPath } from "node:url";
+
 import { defineConfig, mergeConfig } from "vite-plus";
 
 import baseConfig from "../../vite.config.ts";
-import packageJson from "./package.json" with { type: "json" };
 import { SpreadShardSequencer } from "../../scripts/lib/spread-shard.ts";
+import { stateShapeHashes } from "../../scripts/lib/state-shapes.ts";
 
 // The bundle used to inline only workspace packages, leaving every third-party
 // runtime dep external. External deps must exist on the real filesystem (the WSL
@@ -21,7 +23,7 @@ import {
 
 export { shouldBundleCliDependency };
 
-const cliBuildChannel = packageJson.version.includes("-nightly.") ? "nightly" : "latest";
+const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 export default mergeConfig(
   baseConfig,
@@ -61,9 +63,18 @@ export default mergeConfig(
       banner: {
         js: "#!/usr/bin/env node\n",
       },
-      define: {
-        __T3CODE_BUILD_CHANNEL__: JSON.stringify(cliBuildChannel),
-      },
+      // Each owner kind's state shape hash, the key of its stored snapshots (`EngineStore`): read
+      // from the server's types when the pack runs, so no other command of this config pays for it.
+      inputOptions: (options) => ({
+        ...options,
+        transform: {
+          ...options.transform,
+          define: {
+            ...options.transform?.define,
+            __MATE_STATE_SHAPES__: JSON.stringify(stateShapeHashes(repositoryRoot)),
+          },
+        },
+      }),
     },
     test: {
       // CI distributes whole files over its shards by measured duration, longest first.

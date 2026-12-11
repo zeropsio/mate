@@ -895,7 +895,6 @@ export function buildGateGraph(
 }
 
 const runtimeCycleStage = "runtime cycle ratchet";
-const stateShapeStage = "state shapes";
 
 /**
  * The two builds of the hosted product, run at once: the web client's and the server's pack (the
@@ -1128,13 +1127,6 @@ const gateStageTable = {
   // CI only: it has caught nothing a landing gate needed, and main's CI still holds it.
   "runtime-cycles": (c: StageContext): GateStage[] =>
     c.ci ? [nodeCheck(runtimeCycleStage, "scripts/check-runtime-cycles.ts")] : [],
-  "state-shapes": (c: StageContext): GateStage[] => [
-    nodeCheck(
-      stateShapeStage,
-      "scripts/check-state-shapes.ts",
-      c.ci ? [] : ["--base", c.comparison!],
-    ),
-  ],
   sentences: (c: StageContext): GateStage[] => [
     nodeCheck(
       "sentences",

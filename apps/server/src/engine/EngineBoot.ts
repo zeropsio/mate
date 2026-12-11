@@ -8,7 +8,7 @@
  *    are deleted: every such sender ended with the previous process and none can tell its
  *    command again. A receipt another sender can ask about after a restart stays.
  * 2. Every owner's record whose read writes is read now (`Conversations.refolds`): a snapshot of
- *    another state version is rewritten as this version folds it (`EngineStore.load`). Any other
+ *    another state shape is rewritten as this version folds it (`EngineStore.load`). Any other
  *    record's read writes nothing, so it is read at its first use and costs the start nothing.
  * 3. Replay-safe work another boot was running goes back to its queue (an admission, an import).
  * 4. Every conversation the restart touched — process-bound work left behind, a live run, a

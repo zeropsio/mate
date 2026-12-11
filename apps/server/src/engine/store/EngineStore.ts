@@ -10,7 +10,8 @@
  * back. The kind can reserve a claim shared by its owners inside the same transaction. A rejected
  * command writes its receipt so a retry returns the same answer. `load` is the latest snapshot
  * plus a fold of the events after it; a fold past the cadence
- * (a snapshot of another state version, or none) writes its snapshot as it goes.
+ * (a snapshot of another state shape or epoch, or none) writes its snapshot as it goes. A snapshot
+ * is keyed by its kind's state shape, which the build hashes, and its epoch (`snapshotKey`).
  *
  * `load`, `commit` and `events` are the conversation's; `owner(domain)` gives any kind the same.
  *
@@ -22,6 +23,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import {
   CommandResult,
   ENGINE_EVENT_VERSION,
@@ -30,6 +32,7 @@ import {
   type EngineEvent,
   type ItemId,
   type KnownEngineEvent,
+  type OwnerKind,
 } from "@t3tools/contracts";
 
 import type { Command, EventDraft } from "../domain/command.ts";
@@ -38,6 +41,22 @@ import { readTaskTake } from "./takenTaskHolds.ts";
 import type { ConversationState } from "../domain/state.ts";
 import type { Domain, OwnerDecision, OwnerEnvelope, OwnerEvent } from "../owners.ts";
 import { ServerCommandReadiness } from "../../spi/serverCommandReadiness.ts";
+
+/**
+ * Each owner kind's state shape hash, which the server's build writes into its bundle
+ * (`scripts/lib/state-shapes.ts`, `apps/server/vite.config.ts`). Run from source, nothing wrote
+ * it: the shape is this process's own, so no snapshot written by other code is read.
+ */
+declare const __MATE_STATE_SHAPES__: Readonly<Record<string, string>>;
+const builtShapes: Readonly<Record<string, string>> =
+  typeof __MATE_STATE_SHAPES__ === "undefined" ? {} : __MATE_STATE_SHAPES__;
+const processShape = `source-${SecureRandom.uuidV4Unsafe()}`;
+
+/** The key of the snapshots an owner kind reads and writes: its state's shape and its epoch. */
+export const snapshotKey = (domain: {
+  readonly kind: OwnerKind;
+  readonly stateEpoch: string;
+}): string => `${builtShapes[domain.kind] ?? processShape}/${domain.stateEpoch}`;
 
 /** The record could not be read or written, or held a row this build cannot decode. */
 export class EngineStoreError extends Schema.TaggedError<EngineStoreError>()("EngineStoreError", {
@@ -264,6 +283,7 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
   >(
     domain: Domain<S, C, E, D>,
   ): OwnerStore<S, C, E, D> => {
+    const key = snapshotKey(domain);
     const settleReceipt = (envelope: OwnerEnvelope<C>, result: CommandResult) =>
       sql`
         UPDATE engine_receipt SET status = ${result._tag === "Accepted" ? "accepted" : "rejected"},
@@ -398,7 +418,7 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
       const moved = events.length > 0 || step.effects.length > 0 ? 1 : 0;
       const snapshot = crossesSnapshot(head, newHead);
       if (snapshot) {
-        const snapshotJson = jsonText({ v: domain.stateVersion, state: next });
+        const snapshotJson = jsonText({ v: key, state: next });
         yield* sql`
           INSERT INTO engine_conversation (
             conversation_id, owner_kind, head_seq, snapshot_json, snapshot_seq, updated_at,
@@ -460,12 +480,12 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
         let state = domain.initial(owner);
         if (row?.snapshot_json != null && row.snapshot_seq != null) {
           const snapshot = (yield* decodeJson(row.snapshot_json)) as {
-            readonly v: number;
+            readonly v: unknown;
             readonly state: S;
           };
-          if (snapshot.v === domain.stateVersion) state = snapshot.state;
+          if (snapshot.v === key) state = snapshot.state;
         }
-        // A snapshot of another state version is unusable and commit rewrites it only when the head
+        // A snapshot of another state shape or epoch is unusable and commit rewrites it only when the head
         // next crosses the cadence, so a quiet owner with a long history would fold all of it on
         // every load. The fold rewrites it at commit's cadence instead: the next load starts here,
         // and a load cut short (a boot killed for missing its budget) keeps what it folded. Any
@@ -478,7 +498,7 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
           if (crossesSnapshot(snapshotSeq, state.headSeq)) {
             yield* sql`
               UPDATE engine_conversation
-              SET snapshot_json = ${jsonText({ v: domain.stateVersion, state })},
+              SET snapshot_json = ${jsonText({ v: key, state })},
                 snapshot_seq = ${state.headSeq}
               WHERE conversation_id = ${owner}
             `;

@@ -18,7 +18,6 @@ import {
   type MessagePhase,
   type WorkCommand,
   type WorkState,
-  WORK_STATE_VERSION,
 } from "./messageLifecycle.ts";
 import { MATE_MESSAGES_OWNER } from "./WorkOwner.ts";
 
@@ -41,7 +40,7 @@ const tell = (state: WorkState, command: WorkCommand) => {
     (current: WorkState, draft, index) =>
       evolveMessages(current, {
         ...draft,
-        v: WORK_STATE_VERSION,
+        v: 1,
         conversationId: MATE_MESSAGES_OWNER,
         seq: state.headSeq + index + 1,
         at: 1_000,

@@ -43,33 +43,13 @@ import type { Take } from "./takeTable.ts";
 export const KEPT_ENDED_RUNS = 16;
 
 /**
- * Bumped whenever the shape changes: a snapshot of another version is ignored and refolded. 19
- * keeps the messages it sent other Mates that no answer met yet (`awaits`), the answers heard
- * (`answered`) and its latest Mate message's item (`lastMateItem`); 20 keeps on each run the
- * instance its latest admission ask was for (`preparedFor`) and how many it made (`prepareAsks`).
- * 21 keeps the last context reading recorded at a turn end. 22 keeps the usage refusal and its credential.
- * 23 drops the history import's progress. 24 keeps closed items by run. 25 refolds notices with
- * their failure sources after the stored events have been brought to the current shape. 26 keeps
- * every task taken into it (`takenTasks`). 28 keeps every lease bound to it, each with the task
- * whose run acquired it (`leases`). 29 projects each run's task from its message or the run it
- * joins, so a continuation keeps its task after older runs leave state. 30 holds the queue while the
- * crew the conversation set up starts (`heldBy`). 31 keeps, on a queued crew report's card, the
- * run and the card it reports on (`card.runEnd.run`, `card.runEnd.ask`). 33 keeps a check notice's
- * failing GitHub checks (`about.checks`). 34 takes the lead's message to a crewmate as a crew
- * card (`message`). 35 knows the crew's card asking its lead to describe its run's Draft
- * (`card.kind` "describe"). 36 keeps on a run the person's messages queued before it that go in
- * its turn (`folded`). 37 keeps on a run the gate's refusals its driver could not tell the
- * agent (`refused`). 38 keeps, on a queued crew report's card, where each landing of a run that
- * did not finish stands (`card.runEnd.places`). 39 drops a session's launch task and a run's
- * admitted follow-up task: the agent names a Draft's task itself. 40 knows the crew's card asking
- * the Mate to open a Draft of a builder's own piece (`card.kind` "draft"). 41 keeps, on a queued
- * crew report's card, the crew whose run it reports (`card.runEnd.crew`). 42 keeps the task of
- * the conversation's chapter (`chapter`), so it outlives its brief's run. 43 keeps on a run the
- * language of the person's app it was sent with (`locale`). 44 names the change a person's message
- * is about by its number alone (`about`, no `repo`). 45 keeps each Board task taken into it as one
- * take with its state (`takes`), in place of `takenTasks` and `chapter`.
+ * A word naming the latest change that folds the same events into another state while the state's
+ * shape stays. A stored snapshot is read only by a build whose state has its shape (hashed by the
+ * build, `scripts/lib/state-shapes.ts`) and this word (`EngineStore`), so a change of shape needs
+ * nothing here; a change of meaning alone writes a new word. A word, never a counter: two changes in
+ * flight write different words and meet as a conflict.
  */
-export const STATE_VERSION = 45;
+export const STATE_EPOCH = "hash-keyed";
 
 export interface RunRecord {
   readonly id: RunId;
