@@ -36,43 +36,27 @@ export function useWorkspaceSnapshotRefresh({
   const [scans, setScans] = useState<ReadonlyMap<string, "out" | "answered">>(() => new Map());
   const instanceId = selectedProviderEntry?.instanceId;
   const snapshotComplete = hasCompleteProviderWorkspaceSnapshot(selectedProviderStatus, gitCwd);
-  useEffect(() => {
-    const ask = workspaceSnapshotAsk({
-      menuOpen,
-      conversationIn,
-      instanceId,
-      cwd: gitCwd,
-      snapshotComplete,
-    });
-    if (ask === null) return;
-    const key = `${environmentId}:${ask.instanceId}:${ask.cwd}`;
-    if (askedKeysRef.current.has(key)) return;
-    askedKeysRef.current.add(key);
-    setScans((current) => new Map(current).set(key, "out"));
-    void refreshProviders({ environmentId, input: ask }).finally(() =>
-      setScans((current) => new Map(current).set(key, "answered")),
-    );
-  }, [
-    conversationIn,
-    environmentId,
-    gitCwd,
-    instanceId,
+  const ask = workspaceSnapshotAsk({
     menuOpen,
-    refreshProviders,
+    conversationIn,
+    instanceId,
+    cwd: gitCwd,
     snapshotComplete,
-  ]);
+  });
+  const askKey = ask === null ? null : `${environmentId}:${ask.instanceId}:${ask.cwd}`;
+  useEffect(() => {
+    if (askKey === null || instanceId === undefined || gitCwd === null) return;
+    if (askedKeysRef.current.has(askKey)) return;
+    askedKeysRef.current.add(askKey);
+    setScans((current) => new Map(current).set(askKey, "out"));
+    void refreshProviders({ environmentId, input: { instanceId, cwd: gitCwd } }).finally(() =>
+      setScans((current) => new Map(current).set(askKey, "answered")),
+    );
+  }, [askKey, environmentId, gitCwd, instanceId, refreshProviders]);
   const scan =
     instanceId !== undefined && gitCwd !== null
       ? scans.get(`${environmentId}:${instanceId}:${gitCwd}`)
       : undefined;
-  const askDue =
-    workspaceSnapshotAsk({
-      menuOpen,
-      conversationIn,
-      instanceId,
-      cwd: gitCwd,
-      snapshotComplete,
-    }) !== null;
-  const scanOut = scan === "out" || (scan === undefined && askDue);
+  const scanOut = scan === "out" || (scan === undefined && ask !== null);
   return { snapshotComplete, scanOut };
 }

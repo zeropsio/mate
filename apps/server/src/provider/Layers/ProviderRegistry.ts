@@ -960,76 +960,82 @@ export const ProviderRegistryLive = Layer.effect(
         return providers;
       }
       const instance = yield* instanceRegistry.getInstance(input.instanceId);
-      if (!instance?.snapshotForCwd) return providers;
-      const claim = yield* workspaceScans.claim(instance, input.cwd);
-      // A joined request answers once the running scan ended, with what it wrote. A fresh scan
-      // never joins a running one, which may predate the change.
-      if (claim._tag === "Joined" && !input.fresh) {
-        yield* claim.scanEnded;
-        return yield* Ref.get(providersRef);
-      }
-      // Fresh scans also re-read the machine snapshot after invalidating caches.
-      const refreshMachineSnapshot = input.fresh
-        ? (instance.invalidateCaches ?? Effect.void).pipe(
-            Effect.andThen(refreshInstance(input.instanceId)),
-          )
-        : Effect.void;
-      // A scan that failed leaves the folder pending with what it had, else
-      // the machine's commands and skills; the agent's next change or a
-      // session there completes it.
-      const pendingScanOf = (
-        candidate: ServerProvider,
-        checkedAt: string,
-      ): ProviderWorkspaceSnapshot => {
-        const entry = workspaceSnapshotOf(candidate);
-        return {
-          ...candidate,
-          checkedAt,
-          slashCommands: entry?.slashCommands ?? candidate.slashCommands,
-          skills: entry?.skills ?? candidate.skills,
-          slashCommandsPending: true,
-        };
-      };
-      return yield* refreshMachineSnapshot.pipe(
-        Effect.andThen(
-          instance.snapshotForCwd(input.cwd).pipe(
-            Effect.map((scopedSnapshot) =>
-              scopedSnapshot.status === "error" && scopedSnapshot.slashCommandsPending === undefined
-                ? undefined
-                : scopedSnapshot,
-            ),
-            Effect.catchTags({
-              ProviderDriverError: (error) =>
-                Effect.logWarning("provider workspace scan failed; the folder stays pending", {
-                  instanceId: input.instanceId,
-                  cwd: input.cwd,
-                  detail: error.detail,
-                }).pipe(Effect.as(undefined)),
-            }),
-          ),
-        ),
-        Effect.flatMap((scopedSnapshot) =>
-          Effect.all([instanceRegistry.getInstance(input.instanceId), DateTime.now]).pipe(
-            Effect.flatMap(([currentInstance, now]) => {
-              if (currentInstance !== instance) return Ref.get(providersRef);
-              // Write only if the cwd's snapshot did not change during the
-              // scan. A session event or another scan that landed first is newer.
-              return updateProviders((currentProviders) =>
-                currentProviders.map((candidate) =>
-                  candidate.instanceId === input.instanceId &&
-                  Equal.equals(workspaceSnapshotOf(candidate), scannedFrom)
-                    ? upsertProviderWorkspaceSnapshot(
-                        candidate,
-                        input.cwd,
-                        scopedSnapshot ?? pendingScanOf(candidate, DateTime.formatIso(now)),
-                      )
-                    : candidate,
+      const snapshotForCwd = instance?.snapshotForCwd;
+      if (!instance || !snapshotForCwd) return providers;
+      return yield* Effect.scoped(
+        Effect.gen(function* () {
+          // A joined request answers once the running scan ended, with what it wrote; when that
+          // scan's request was abandoned mid-scan, this request takes the scan over. A fresh scan
+          // never joins a running one, which may predate the change.
+          while (true) {
+            const claim = yield* workspaceScans.claim(instance, input.cwd);
+            if (claim._tag === "Owner" || input.fresh) break;
+            if ((yield* claim.scanEnded) === "ended") return yield* Ref.get(providersRef);
+          }
+          // Fresh scans also re-read the machine snapshot after invalidating caches.
+          const refreshMachineSnapshot = input.fresh
+            ? (instance.invalidateCaches ?? Effect.void).pipe(
+                Effect.andThen(refreshInstance(input.instanceId)),
+              )
+            : Effect.void;
+          // A scan that failed leaves the folder pending with what it had, else
+          // the machine's commands and skills; the agent's next change or a
+          // session there completes it.
+          const pendingScanOf = (
+            candidate: ServerProvider,
+            checkedAt: string,
+          ): ProviderWorkspaceSnapshot => {
+            const entry = workspaceSnapshotOf(candidate);
+            return {
+              ...candidate,
+              checkedAt,
+              slashCommands: entry?.slashCommands ?? candidate.slashCommands,
+              skills: entry?.skills ?? candidate.skills,
+              slashCommandsPending: true,
+            };
+          };
+          return yield* refreshMachineSnapshot.pipe(
+            Effect.andThen(
+              snapshotForCwd(input.cwd).pipe(
+                Effect.map((scopedSnapshot) =>
+                  scopedSnapshot.status === "error" &&
+                  scopedSnapshot.slashCommandsPending === undefined
+                    ? undefined
+                    : scopedSnapshot,
                 ),
-              );
-            }),
-          ),
-        ),
-        Effect.ensuring(claim._tag === "Owner" ? claim.release : Effect.void),
+                Effect.catchTags({
+                  ProviderDriverError: (error) =>
+                    Effect.logWarning("provider workspace scan failed; the folder stays pending", {
+                      instanceId: input.instanceId,
+                      cwd: input.cwd,
+                      detail: error.detail,
+                    }).pipe(Effect.as(undefined)),
+                }),
+              ),
+            ),
+            Effect.flatMap((scopedSnapshot) =>
+              Effect.all([instanceRegistry.getInstance(input.instanceId), DateTime.now]).pipe(
+                Effect.flatMap(([currentInstance, now]) => {
+                  if (currentInstance !== instance) return Ref.get(providersRef);
+                  // Write only if the cwd's snapshot did not change during the
+                  // scan. A session event or another scan that landed first is newer.
+                  return updateProviders((currentProviders) =>
+                    currentProviders.map((candidate) =>
+                      candidate.instanceId === input.instanceId &&
+                      Equal.equals(workspaceSnapshotOf(candidate), scannedFrom)
+                        ? upsertProviderWorkspaceSnapshot(
+                            candidate,
+                            input.cwd,
+                            scopedSnapshot ?? pendingScanOf(candidate, DateTime.formatIso(now)),
+                          )
+                        : candidate,
+                    ),
+                  );
+                }),
+              ),
+            ),
+          );
+        }),
       );
     });
     yield* Deferred.succeed(workspaceRescan, (input) =>
