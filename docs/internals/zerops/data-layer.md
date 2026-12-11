@@ -512,8 +512,9 @@ Steps, each shipped whole with the product working:
    record's `dismissed`) and answers each domain's records (`dns`), those added this minute too. Deletes `dnsAdvice`
    from the `data` barrel, the web's `addressFlights` store, `recordsOf` and `withOwnWrites`, and the
    `restartOperations` index.
-4. Ladder. `ApplicationLadder` and `changePressWords` come through the place door's answer for a Draft's path to
-   Production. Deletes `applicationLadder` from the `zerops` barrel.
+4. Ladder. A reader holding an application's environments asks the work door where a change is placed
+   (`changePlacement`). Deletes `applicationLadder` from the `zerops` barrel; the
+   `ApplicationLadder` type and `changePressWords` words stay there (moving them is step 7's kind, dropped).
 5. Production's history. Release rows (`FlowReleaseRow`, carried and moved commits, rollback target, live versions)
    are one door projection keyed by application; the project card, history, Places and the Board read it. Deletes the
    barrel lines of `release.ts`, `releaseCarried`, `releaseCompare` that surfaces used.

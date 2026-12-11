@@ -452,7 +452,6 @@ export {
   type ReviewAction,
 } from "./changeAct.ts";
 export {
-  applicationLadder,
   ASK_TO_MERGE,
   changePressWords,
   changeUsesGithub,

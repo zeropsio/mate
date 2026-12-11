@@ -1,6 +1,7 @@
 import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
-import { applicationLadder, flowChange } from "@t3tools/client-runtime/zerops";
+import { flowChange } from "@t3tools/client-runtime/zerops";
+import { changePlacement } from "@t3tools/client-runtime/data/projections/work";
 import {
   DROPPED_WORD,
   STOP_WORDS,
@@ -121,8 +122,15 @@ function stageLines(
       },
     ]),
   );
-  const ladder = applicationLadder({ environments });
-  const stages = boardStagesOf(changes, { ladder, environments }, workRows);
+  // The work door's answer, over a read that holds these environments alone.
+  const placement = changePlacement.derive(
+    { derived: () => ({ environments, unread: [] }) } as unknown as Parameters<
+      typeof changePlacement.derive
+    >[0],
+    { orgId: "org", appId: "app" },
+  );
+  const { ladder } = placement;
+  const stages = boardStagesOf(changes, placement, workRows);
   const sections = overviewSections({
     changes: changes.map((change) => flowChange(change, "https://hq.example")),
     reader: { person: () => undefined, clock: (at) => at },
