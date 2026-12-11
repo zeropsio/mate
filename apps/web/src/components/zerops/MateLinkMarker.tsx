@@ -6,7 +6,8 @@ import { Text } from "~/components/ui/text";
 /**
  * A Mate whose link is being made again, beside its name in the conversation's header: a small
  * spinner and one word, in the seat its status takes, so nothing in the conversation moves when it
- * comes or goes. `onTryNow` is there once the link is slow: asking again is the person's to press.
+ * comes or goes. Once the link is slow (`onTryNow`) that word is the press that asks again: one
+ * state, one word, never an action standing without the state it acts on.
  */
 export function MateLinkMarker({
   words,
@@ -19,30 +20,36 @@ export function MateLinkMarker({
   readonly cause?: string | undefined;
   readonly onTryNow?: (() => void) | undefined;
 }) {
+  const said = cause === undefined ? words : `${words} ${cause}`;
   return (
-    <Text className="inline-flex min-w-0 items-center gap-1.5" variant="label">
+    <Text
+      aria-label={words}
+      className="inline-flex min-w-0 items-center"
+      data-mate-link="reconnecting"
+      role="status"
+      variant="label"
+    >
       <Tooltip>
         <TooltipTrigger
           render={
-            <span
-              aria-label={words}
-              className="inline-flex min-w-0 items-center gap-1.5"
-              data-mate-link="reconnecting"
-              role="status"
-            />
+            onTryNow === undefined ? (
+              <span className="inline-flex min-w-0 items-center gap-1.5" />
+            ) : (
+              <InlineButton
+                aria-label={`${words} Try now`}
+                className="min-w-0"
+                data-mate-link-try=""
+                onClick={onTryNow}
+              />
+            )
           }
         >
           <Spinner size="xs" />
-          {/* On a phone's header the words would draw over the Mate's name: the spinner stays. */}
-          <span className="truncate @max-md/header-actions:hidden">Reconnecting…</span>
+          {/* On a phone's header the word would draw over the Mate's name: the spinner stays. */}
+          <span className="truncate @max-sm/header-actions:hidden">Reconnecting…</span>
         </TooltipTrigger>
-        <TooltipPopup>{cause === undefined ? words : `${words} ${cause}`}</TooltipPopup>
+        <TooltipPopup>{onTryNow === undefined ? said : `${said} Press to try now.`}</TooltipPopup>
       </Tooltip>
-      {onTryNow === undefined ? null : (
-        <InlineButton data-mate-link-try="" onClick={onTryNow}>
-          Try now
-        </InlineButton>
-      )}
     </Text>
   );
 }
