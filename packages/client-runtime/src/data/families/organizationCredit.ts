@@ -1,8 +1,10 @@
 /**
  * Whether an organization is verified (`GET /client/{id}`, its `verifiedByTopUp` and
  * `verifiedManually`): Zerops makes a new organization's first project free and refuses any after it
- * until a first top-up — or Zerops itself — verifies the organization. Sampled while a create dialog
- * is open, read again on every new demand; a viewer Zerops refuses the record reads nothing.
+ * until a first top-up — or Zerops itself — verifies the organization. Read while a create dialog
+ * or the Billing page is open, again once an hour old and at once when the balance moves (a top-up
+ * is what verifies it), never on a 30-second cadence; a viewer Zerops refuses the record reads
+ * nothing.
  *
  * @module data/families/organizationCredit
  */
@@ -10,6 +12,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { ScopeKey } from "../model.ts";
+import { balanceMoved } from "./clientStatus.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
 interface OrganizationCreditValue {
@@ -29,6 +32,9 @@ const Answer = Schema.Struct({
 });
 const decodeAnswer = Schema.decodeUnknownOption(Answer);
 
+/** A verification moves with a top-up or Zerops' hand, not by the minute: an hour-old read stands. */
+export const VERIFIED_FRESH_MS = 3_600_000;
+
 export const organizationCreditFamily: FamilySpec<"organizationCredit"> = {
   family: "organizationCredit",
   authority: "zerops",
@@ -42,7 +48,9 @@ export const organizationCreditFamily: FamilySpec<"organizationCredit"> = {
           verified: verifiedByTopUp || verifiedManually === true,
         }),
       }),
-    freshMs: 0,
+    freshMs: VERIFIED_FRESH_MS,
+    // A top-up moves the balance: Zerops' word that it moved asks whether it verified too.
+    refreshOn: ({ orgId }, row) => balanceMoved(orgId, row),
   },
 };
 

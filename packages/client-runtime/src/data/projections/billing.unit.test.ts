@@ -4,6 +4,8 @@ import { ORG } from "../__fixtures__/account.ts";
 import { balanceMoved, clientStatusFamily, clientStatusScope } from "../families/clientStatus.ts";
 import { balanceScope } from "../families/organizationBalance.ts";
 import { organizationMonthSpendFamily } from "../families/organizationMonthSpend.ts";
+import { organizationAddonSpendFamily } from "../families/organizationAddonSpend.ts";
+import { organizationCreditFamily } from "../families/organizationCredit.ts";
 import { projectSpendFamily } from "../families/projectSpend.ts";
 import { projectsScope } from "../families/project.ts";
 import { projectStatusFamily, projectStatusScope } from "../families/projectStatus.ts";
@@ -194,11 +196,28 @@ it("PJ-BALANCEFAILED: A balance billing fails to give past the stream's grace is
 it("PJ-SPENDONDEBIT: Zerops' word that an organization's balance moved reads its spend again, by day and by month; breaks: the spending stands up to an hour behind the balance a debit just moved", () => {
   const previous = readsOfState(emptyAccount);
   const owner = { orgId: ORG, ownerId: ORG };
-  for (const family of [projectSpendFamily, organizationMonthSpendFamily]) {
+  for (const family of [
+    projectSpendFamily,
+    organizationMonthSpendFamily,
+    organizationAddonSpendFamily,
+  ]) {
     const refresh = family.sampled!.refreshOn!;
     expect(refresh(owner, asRow(statusRow("current", 55.9)), previous)).toBe(true);
     expect(refresh(owner, asRow(statusRow("other", 9, "another-org")), previous)).toBe(false);
   }
+});
+
+// witness: packages/client-runtime/src/data/families/organizationCredit.ts | freshMs: VERIFIED_FRESH_MS, → freshMs: 0,
+it("PJ-CREDITCADENCE: Whether an organization is verified is asked again once an hour old and at once when its balance moves, never every 30 seconds; breaks: an open Billing page or create dialog asks Zerops for the organization's record twice a minute", () => {
+  const refresh = organizationCreditFamily.sampled!.refreshOn!;
+  expect({
+    freshMs: organizationCreditFamily.sampled!.freshMs,
+    toppedUp: refresh(
+      { orgId: ORG, ownerId: ORG },
+      asRow(statusRow("current", 55.9)),
+      readsOfState(emptyAccount),
+    ),
+  }).toEqual({ freshMs: 3_600_000, toppedUp: true });
 });
 
 /** A project Zerops lists, and the status rows it serves: that project's, and one of a project gone. */
