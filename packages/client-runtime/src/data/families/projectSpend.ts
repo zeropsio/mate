@@ -20,6 +20,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { ScopeKey } from "../model.ts";
+import { balanceMoved } from "./clientStatus.ts";
 import { scopeOf, type FamilySpec, type SampledSource } from "./spec.ts";
 
 /** A calendar day, `YYYY-MM-DD`, in the time zone the read asked for. */
@@ -231,6 +232,9 @@ export function spendSource<Value>(read: {
     },
     decode: read.decode,
     freshMs: SPEND_FRESH_MS,
+    // A debit moves the balance and the spend together: Zerops' word that the balance moved reads
+    // the spend again, so the two figures on one page are of one moment, not an hour apart.
+    refreshOn: ({ orgId }, row) => balanceMoved(orgId, row),
   };
 }
 

@@ -3,7 +3,8 @@ import { expect, it } from "vite-plus/test";
 import { ORG } from "../__fixtures__/account.ts";
 import { balanceMoved, clientStatusFamily, clientStatusScope } from "../families/clientStatus.ts";
 import { balanceScope } from "../families/organizationBalance.ts";
-import { readOrganizationCost } from "../families/organizationCost.ts";
+import { organizationMonthSpendFamily } from "../families/organizationMonthSpend.ts";
+import { projectSpendFamily } from "../families/projectSpend.ts";
 import { projectsScope } from "../families/project.ts";
 import { projectStatusFamily, projectStatusScope } from "../families/projectStatus.ts";
 import { emptyAccount, linkKeys, type LinkKey, type ScopeKey } from "../model.ts";
@@ -50,32 +51,6 @@ it("PJ4: A project's stop is said in the Zerops GUI's own thresholds, then in ho
   expect(stopWords(13.2)).toBe("in about 14 hours");
   expect(stopWords(30)).toBe("in about a day");
   expect(stopWords(60)).toBe("in about 3 days");
-});
-
-// witness: packages/client-runtime/src/data/families/organizationCost.ts | / (days > 0 ? days : 30), → / 30,
-it("PJ5: An organization's cost reads each period, and its daily rate is the last 30 days' cost over the days of them that have data; breaks: a 20-day-old organization's day reads two thirds of what it costs", () => {
-  const period = {
-    today: 3,
-    thisMonth: 90,
-    last30days: 120,
-    averageLast30Days: 180,
-    averageLast30DaysPrecision: 20,
-  };
-  const noOther = { yesterday: 0, last7Days: 0, lastMonth: 0 };
-  expect(
-    readOrganizationCost({
-      client: { id: "org", periodCost: period },
-      project: [{ id: "p1", periodCost: { ...period, thisMonth: 40 } }],
-      stack: [],
-    }),
-  ).toEqual({
-    organization: { ...noOther, today: 3, thisMonth: 90, last30Days: 120, perDay: 6 },
-  });
-});
-
-// witness: packages/client-runtime/src/data/families/organizationCost.ts | ? null → ? { organization: periodOf(undefined) }
-it("PJ6: A cost answer without the organization reads as unread, never as nothing spent", () => {
-  expect(readOrganizationCost({ project: [] })).toBeNull();
 });
 
 /** Client-status frames as Zerops sends them: an old promo credit listed beside the current one. */
@@ -138,8 +113,19 @@ const refusedBalance: ReadonlyArray<AccountInput> = [
     fault: { outcome: "authoritative-denial", message: "403" },
   }),
 ];
+/** Billing answering 500 on its first read, past the grace a first attempt is given. */
+const failedBalance: ReadonlyArray<AccountInput> = [
+  at(balanceScope(ORG), { kind: "demand", demanded: true }),
+  at(balanceScope(ORG), { kind: "attempt" }),
+  at(balanceScope(ORG), {
+    kind: "fault",
+    jitter: 0,
+    fault: { outcome: "transient", message: "500" },
+  }),
+  at(balanceScope(ORG), { kind: "grace-over", since: 0 }, 6_000),
+];
 /** Billing's answer of 56.39, and both client-status rows listed: the stale 315.15 and the current. */
-const billingWith = (signal: "live" | "lost" | "never" | "refused") => {
+const billingWith = (signal: "live" | "lost" | "never" | "refused" | "failed") => {
   const link = linkKeys.zerops(ORG);
   const inputs: AccountInput[] = [
     at(link, { kind: "demand", demanded: true }),
@@ -147,14 +133,16 @@ const billingWith = (signal: "live" | "lost" | "never" | "refused") => {
     at(link, { kind: "baseline-committed" }),
     ...(signal === "refused"
       ? refusedBalance
-      : baselined(balanceScope(ORG), "zerops-read", [
-          {
-            family: "organizationBalance",
-            id: ORG,
-            value: { credit: -0.32, promoCredit: 56.71, autoTopUp: null, status: "ACTIVE" },
-            revision: { kind: "zerops", version: null },
-          } as Row,
-        ])),
+      : signal === "failed"
+        ? failedBalance
+        : baselined(balanceScope(ORG), "zerops-read", [
+            {
+              family: "organizationBalance",
+              id: ORG,
+              value: { credit: -0.32, promoCredit: 56.71, autoTopUp: null, status: "ACTIVE" },
+              revision: { kind: "zerops", version: null },
+            } as Row,
+          ])),
   ];
   if (signal !== "never")
     inputs.push(
@@ -189,10 +177,28 @@ it("PJ-BALANCELIVE: The balance is billing's answer, live only while Zerops' wor
   expect([lost.live, lost.total]).toEqual([false, live.total]);
 });
 
-// witness: packages/client-runtime/src/data/projections/billing.ts | kind: read.phase(scope) === "refused" ? "refused" : "reading", → kind: "reading",
+// witness: packages/client-runtime/src/data/projections/billing.ts | read.phase(scope) === "refused" → false
 it("PJ-BALANCEREFUSED: A balance billing refuses is said as refused, though Zerops' search lists the organization's status; breaks: a member without finance access sees a balance, or a loading figure with no end", () => {
   const refused = billingWith("refused");
   expect([refused.kind, refused.balance, refused.total]).toEqual(["refused", null, null]);
+});
+
+// witness: packages/client-runtime/src/data/projections/billing.ts | : streamTrouble(read.stream(scope)) === null → : true
+it("PJ-BALANCEFAILED: A balance billing fails to give past the stream's grace is said as failed, never as a figure still loading; breaks: a failed read shows a skeleton with no end and no way to try again", () => {
+  const failed = billingWith("failed");
+  expect([failed.kind, failed.balance, failed.total]).toEqual(["failed", null, null]);
+  expect(billingWith("refused").kind).toBe("refused");
+});
+
+// witness: packages/client-runtime/src/data/families/projectSpend.ts | refreshOn: ({ orgId }, row) => balanceMoved(orgId, row), → refreshOn: () => false,
+it("PJ-SPENDONDEBIT: Zerops' word that an organization's balance moved reads its spend again, by day and by month; breaks: the spending stands up to an hour behind the balance a debit just moved", () => {
+  const previous = readsOfState(emptyAccount);
+  const owner = { orgId: ORG, ownerId: ORG };
+  for (const family of [projectSpendFamily, organizationMonthSpendFamily]) {
+    const refresh = family.sampled!.refreshOn!;
+    expect(refresh(owner, asRow(statusRow("current", 55.9)), previous)).toBe(true);
+    expect(refresh(owner, asRow(statusRow("other", 9, "another-org")), previous)).toBe(false);
+  }
 });
 
 /** A project Zerops lists, and the status rows it serves: that project's, and one of a project gone. */

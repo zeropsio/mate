@@ -13,7 +13,6 @@ import {
   balanceScope,
   type OrganizationBalanceValue,
 } from "../families/organizationBalance.ts";
-import { organizationCostScope, type OrganizationCostValue } from "../families/organizationCost.ts";
 import {
   listedStatuses,
   statusOfProject,
@@ -21,7 +20,7 @@ import {
 } from "../families/projectStatus.ts";
 import { organizationSpendingOf, type OrganizationSpending } from "./projectSpend.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
-import { liveOrHeld } from "../streamMachine.ts";
+import { liveOrHeld, streamTrouble } from "../streamMachine.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
 
@@ -33,11 +32,6 @@ const STOP_IMMINENT_HOURS = 8;
 const LOW_DAYS = 3;
 
 export type BillingTone = "quiet" | "low" | "out";
-
-export type CostRead =
-  | { readonly kind: "known"; readonly value: OrganizationCostValue }
-  | { readonly kind: "reading" }
-  | { readonly kind: "refused" };
 
 /**
  * Why Zerops stops, or stopped, one project, by the Zerops GUI's own rule (its project strip): the
@@ -64,8 +58,12 @@ type BareStop =
     };
 
 export interface OrganizationBilling {
-  /** `known`: Zerops shows this account the balance; `refused`: it does not; else still reading. */
-  readonly kind: "known" | "reading" | "refused";
+  /**
+   * `known`: Zerops shows this account the balance; `refused`: it does not; `failed`: billing
+   * answered nothing readable past the stream's grace, so the page says so and offers another try
+   * (`streamTrouble`); else still reading.
+   */
+  readonly kind: "known" | "reading" | "refused" | "failed";
   readonly balance: OrganizationBalanceValue | null;
   /**
    * The balance held is the balance as it stands (`balanceIsLive`); else it is the one billing
@@ -74,8 +72,6 @@ export interface OrganizationBilling {
   readonly live: boolean;
   /** Credit and promo credit together: what Zerops spends from. */
   readonly total: number | null;
-  /** The cost read: known, still reading, or refused to this account. */
-  readonly cost: CostRead;
   /** What it spent by day and by month, on the viewer's one clock. */
   readonly spending: OrganizationSpending;
   /** How many days the total lasts at the last 30 days' rate; `null` with nothing to divide. */
@@ -96,7 +92,7 @@ export interface OrganizationBilling {
   readonly lastsShort: boolean;
   /**
    * The menu's and a project's tone: from the balance and Zerops's own hours alone, never from
-   * the cost read a billing page asked for — the same balance reads the same everywhere.
+   * the spending a billing page asked for — the same balance reads the same everywhere.
    */
   readonly tone: BillingTone;
 }
@@ -124,14 +120,6 @@ function verificationOf(read: ProjectionReads, orgId: string): OrganizationBilli
   const record = read.fact("organizationCredit", orgId);
   if (record.kind !== "known") return "unread";
   return record.value.verified ? "verified" : "unverified";
-}
-
-function costRead(read: ProjectionReads, orgId: string): CostRead {
-  const fact = read.fact("organizationCost", orgId);
-  if (fact.kind === "known") return { kind: "known", value: fact.value };
-  return read.phase(organizationCostScope(orgId)) === "refused"
-    ? { kind: "refused" }
-    : { kind: "reading" };
 }
 
 /** A stop with what it says after the project's name and whether a top-up is its way out. */
@@ -249,16 +237,19 @@ export const organizationBilling: Projection<string, OrganizationBilling> = {
   derive: (read, orgId) => {
     const scope = balanceScope(orgId);
     const fact = balanceOf(read, orgId);
-    const cost = costRead(read, orgId);
     const verification = verificationOf(read, orgId);
     if (fact.kind !== "known") {
       const soonest = soonestStop(read, orgId, null);
       return {
-        kind: read.phase(scope) === "refused" ? "refused" : "reading",
+        kind:
+          read.phase(scope) === "refused"
+            ? "refused"
+            : streamTrouble(read.stream(scope)) === null
+              ? "reading"
+              : "failed",
         balance: null,
         live: false,
         total: null,
-        cost,
         spending: organizationSpendingOf(read, orgId),
         daysLeft: null,
         soonest,
@@ -280,7 +271,6 @@ export const organizationBilling: Projection<string, OrganizationBilling> = {
       balance,
       live,
       total,
-      cost,
       spending,
       daysLeft,
       soonest,

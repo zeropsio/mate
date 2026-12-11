@@ -86,16 +86,22 @@ function OrganizationBillingPage({
 }): JSX.Element {
   // The data layer reads the organization a render after the session names it: until then the
   // page reads, and nothing is asked of the organization left behind.
-  const observed = useAccountDataOptional()?.orgId === orgId ? orgId : null;
+  const account = useAccountDataOptional();
+  const observed = account?.orgId === orgId ? orgId : null;
   useDetailDemand(BILLING_READS, undefined, observed);
   const billing = useAtomValue(organizationBillingAtom(orgId));
   const { addCredit } = useCreditOffers();
+  // The person's "Try again": only the reads it names are asked again, a refusal among them too.
+  const retry = (what: Retried) => {
+    for (const family of RETRIED[what]) account?.retryDetail({ family, ownerId: orgId });
+  };
   return (
     <BillingPageView
       addCredit={addCredit}
       billing={billing}
       hq={hqCreditUrl(orgId)}
       organizationName={organizationName}
+      retry={retry}
     />
   );
 }
@@ -109,12 +115,15 @@ export function BillingPageView({
   billing,
   addCredit,
   hq,
+  retry,
 }: {
   readonly organizationName: string;
   readonly billing: OrganizationBilling;
   readonly addCredit: boolean;
   /** HQ's billing page for the organization. */
   readonly hq: string;
+  /** Reads again what failed: the balance, or the spending's two reads. */
+  readonly retry: (what: Retried) => void;
 }): JSX.Element {
   if (billing.kind === "refused") {
     return (
@@ -131,8 +140,9 @@ export function BillingPageView({
         billing={billing}
         hq={hq}
         organizationName={organizationName}
+        retry={() => retry("balance")}
       />
-      <SpendingSection spending={billing.spending} />
+      <SpendingSection retry={() => retry("spending")} spending={billing.spending} />
       <ProjectsSection spending={billing.spending} />
       <Card render={<section />} variant="inset">
         <div className="flex flex-col items-start justify-between gap-3 px-5 py-4 sm:flex-row sm:items-center">
@@ -149,15 +159,40 @@ export function BillingPageView({
 }
 
 /**
- * What the page reads while it is drawn: the cost (the runway's rate), the organization's record
- * (verified or not), and its spending by day and by month.
+ * What the page reads while it is drawn: the organization's record (verified or not), and its
+ * spending by day and by month (the runway's rate).
  */
-const BILLING_READS = [
-  "organizationCost",
-  "organizationCredit",
-  "projectSpend",
-  "organizationMonthSpend",
-] as const;
+const BILLING_READS = ["organizationCredit", "projectSpend", "organizationMonthSpend"] as const;
+
+type Retried = "balance" | "spending";
+
+/** The reads each "Try again" asks again. */
+const RETRIED = {
+  balance: ["organizationBalance"],
+  spending: ["projectSpend", "organizationMonthSpend"],
+} as const;
+
+/** What failed, said, with the person's way to ask Zerops again. */
+function Failed({
+  surface,
+  words,
+  retry,
+}: {
+  readonly surface: string;
+  readonly words: string;
+  readonly retry: () => void;
+}): JSX.Element {
+  return (
+    <div className="flex flex-wrap items-center gap-3" data-zerops-surface={surface}>
+      <Text render={<p />} variant="description">
+        {words}
+      </Text>
+      <Button onClick={retry} size="sm" variant="secondary">
+        Try again
+      </Button>
+    </div>
+  );
+}
 
 function HqButton({
   href,
@@ -213,11 +248,13 @@ function BalanceCard({
   addCredit,
   hq,
   organizationName,
+  retry,
 }: {
   readonly billing: OrganizationBilling;
   readonly addCredit: boolean;
   readonly hq: string;
   readonly organizationName: string;
+  readonly retry: () => void;
 }): JSX.Element {
   const balance = billing.balance;
   const total = billing.total;
@@ -237,14 +274,22 @@ function BalanceCard({
       <div className="flex flex-col gap-6 p-6 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 flex-col gap-1.5">
           <h2 className="font-medium text-muted-foreground text-body">Balance</h2>
-          {balance === null || total === null ? (
+          {billing.kind === "failed" ? (
+            <Failed
+              retry={retry}
+              surface="billing-balance-failed"
+              words="Zerops didn't give the balance."
+            />
+          ) : balance === null || total === null ? (
             <Skeleton className="h-10 w-48" />
           ) : (
             <Figure size="hero" usd={total} />
           )}
-          <Text className="min-h-5" render={<p />} variant="description">
-            <Keeps billing={billing} />
-          </Text>
+          {billing.kind === "failed" ? null : (
+            <Text className="min-h-5" render={<p />} variant="description">
+              <Keeps billing={billing} />
+            </Text>
+          )}
           {balance === null || billing.live ? null : (
             <Text
               className="text-status-attention-text"
@@ -419,7 +464,13 @@ function periodWords(period: Period, spending: SpendingRead): string {
   }
 }
 
-function SpendingSection({ spending }: { readonly spending: Spending }): JSX.Element {
+function SpendingSection({
+  spending,
+  retry,
+}: {
+  readonly spending: Spending;
+  readonly retry: () => void;
+}): JSX.Element {
   const [period, setPeriod] = useState<Period>("last30Days");
   const series = useMemo(
     () => (spending.kind === "read" ? joinSpend(spending, null, spending.days.at(-1) ?? "") : null),
@@ -446,9 +497,11 @@ function SpendingSection({ spending }: { readonly spending: Spending }): JSX.Ele
               Spending isn't shared with you.
             </Text>
           ) : spending.kind === "unknown" ? (
-            <Text render={<p />} variant="description">
-              Zerops didn't give the spending. It shows once Zerops answers.
-            </Text>
+            <Failed
+              retry={retry}
+              surface="billing-spending-failed"
+              words="Zerops didn't give the spending, or only part of it."
+            />
           ) : (
             <>
               <Skeleton className="h-9 w-40" />

@@ -7,6 +7,7 @@ export default {
     { id: "refill-due", label: "An automatic top-up that has not come", shows: "known" },
     { id: "not-live", label: "A balance that is not live", shows: "known" },
     { id: "spending-unknown", label: "Spending Zerops didn't give", shows: "known" },
+    { id: "failed", label: "Balance and spending Zerops didn't give", shows: "failed" },
     { id: "reading", label: "Billing arriving", shows: "reading" },
     { id: "refused", label: "Billing not shared with the viewer", shows: "refused" },
   ],

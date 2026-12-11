@@ -209,7 +209,6 @@ export type {
   ServicePortChoice,
   ZeropsAddress,
 } from "../zerops/placeAddresses.ts";
-export { type PeriodCost } from "./families/organizationCost.ts";
 export { type BillingTone, type OrganizationBilling } from "./projections/billing.ts";
 export { type PipelineValue } from "./families/pipeline.ts";
 export { type PipelineRead } from "./projections/pipeline.ts";

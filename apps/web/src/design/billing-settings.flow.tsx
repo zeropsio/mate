@@ -1,4 +1,4 @@
-import type { OrganizationBilling, PeriodCost } from "@t3tools/client-runtime/data";
+import type { OrganizationBilling } from "@t3tools/client-runtime/data";
 import type { ComponentProps } from "react";
 
 import { BillingPageView } from "~/components/settings/BillingSettings";
@@ -7,16 +7,6 @@ import { defineFlow } from "./mount";
 import states from "./billing-settings.states";
 
 type BillingProps = ComponentProps<typeof BillingPageView>;
-
-const period = (perDay: number, today: number): PeriodCost => ({
-  today,
-  yesterday: perDay,
-  last7Days: perDay * 7,
-  thisMonth: perDay * 7 + today,
-  lastMonth: perDay * 30,
-  last30Days: perDay * 30,
-  perDay,
-});
 
 /** 8 November to 7 December 2026, today last. */
 const DAYS = [
@@ -66,10 +56,6 @@ const known: OrganizationBilling = {
   balance,
   live: true,
   total: 152.3,
-  cost: {
-    kind: "known",
-    value: { organization: period(1.46, 0.42) },
-  },
   spending,
   daysLeft: 152.3 / spending.runwayPerDay,
   soonest: null,
@@ -79,7 +65,12 @@ const known: OrganizationBilling = {
   tone: "quiet",
 };
 
-const base = { organizationName: "Acme", addCredit: true, hq: "https://hq.example/billing" };
+const base = {
+  organizationName: "Acme",
+  addCredit: true,
+  hq: "https://hq.example/billing",
+  retry: () => {},
+};
 
 export default defineFlow<
   (typeof states.states)[number],
@@ -134,6 +125,19 @@ export default defineFlow<
     },
     "not-live": { ...base, billing: { ...known, live: false } },
     "spending-unknown": { ...base, billing: { ...known, spending: { kind: "unknown" } } },
+    failed: {
+      ...base,
+      billing: {
+        ...known,
+        kind: "failed",
+        balance: null,
+        live: false,
+        total: null,
+        spending: { kind: "unknown" },
+        daysLeft: null,
+        verification: "unread",
+      },
+    },
     reading: {
       ...base,
       billing: {
@@ -141,7 +145,6 @@ export default defineFlow<
         balance: null,
         live: false,
         total: null,
-        cost: { kind: "reading" },
         spending: { kind: "reading" },
         daysLeft: null,
         soonest: null,
@@ -156,7 +159,6 @@ export default defineFlow<
       billing: {
         ...known,
         kind: "refused",
-        cost: { kind: "refused" },
         spending: { kind: "refused" },
       },
     },
