@@ -2861,8 +2861,8 @@ it("CD116: A crew run started for a Board task tells HQ its progress once per mo
   expect(progressWords(plain)).toEqual([]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts | const pieces = runTasks(state, run).filter((task) => task.state !== "proposed"); → const pieces = runTasks(state, run);
-it("CD117: A run's progress counts its pieces but the proposed ones, done the landed ones and a reader's reported done, and waits on its person while its Needs you holds a row; breaks: the Board counts a plan nobody approved, or says the crew works while it waits on you", () => {
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | (task) => task.state !== "proposed" && crewCountsAsPiece(task), → (task) => task.state !== "proposed",
+it("CD117: A run's progress counts its pieces but the proposed ones and the reviews of a piece, done the landed ones and a reader's reported done, and waits on its person while its Needs you holds a row; breaks: the Board counts a plan nobody approved or a review as a piece, or says the crew works while it waits on you", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend"), reader("reviewer")));
   w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
@@ -2881,6 +2881,7 @@ it("CD117: A run's progress counts its pieces but the proposed ones, done the la
       report: { status: "done", summary: "Read.", question: null },
     },
     working: { ...piece, id: "working", state: "working" },
+    review: { ...piece, id: "review", owner: "reviewer", state: "working", reviews: "working" },
   } as const;
   const table: ReadonlyArray<readonly [CrewState["run"], boolean]> = [
     [run, false],

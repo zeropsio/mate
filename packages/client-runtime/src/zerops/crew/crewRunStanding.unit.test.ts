@@ -372,7 +372,7 @@ it("CA57: A run's pieces are counted only where it has more than one: a run of o
   ]).toEqual([null, null, null, { done: 0, total: 2 }, { done: 3, total: 3 }]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   const pieces = runTasks(tasks, run).filter((task) => !offPlan(task)); →   const pieces = tasks.filter((task) => !offPlan(task));
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   const pieces = runTasks(tasks, run).filter((task) => !offPlan(task) && crewCountsAsPiece(task)); →   const pieces = tasks.filter((task) => !offPlan(task) && crewCountsAsPiece(task));
 it("CA-ORDINAL: A piece's sheet numbers it among its run's pieces, as the run's card counts them: none in the code before the run began, none dropped; breaks: the sheet says Piece 3/4 while the run's card counts 2", () => {
   const fixture = crewSnapshotFixture();
   const run = { ...fixture.run!, startedAt: "2026-09-27T09:00:00.000Z" };

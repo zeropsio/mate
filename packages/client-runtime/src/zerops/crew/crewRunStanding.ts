@@ -8,6 +8,7 @@ import {
   type Crewmate,
 } from "@t3tools/contracts";
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS, type MateMarkState } from "@t3tools/shared/brand";
+import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
 
@@ -249,7 +250,7 @@ export function crewPieceOrdinal(
   run: CrewRun | null,
   taskId: string,
 ): { readonly at: number; readonly of: number } | null {
-  const pieces = runTasks(tasks, run).filter((task) => !offPlan(task));
+  const pieces = runTasks(tasks, run).filter((task) => !offPlan(task) && crewCountsAsPiece(task));
   const at = pieces.findIndex((task) => task.id === taskId);
   return at < 0 ? null : { at: at + 1, of: pieces.length };
 }
@@ -722,8 +723,10 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     return { ...piece, after };
   });
   const onPlan = pieces.filter((piece) => piece.lane !== "off");
-  const inCode = onPlan.filter((piece) => piece.lane === "code").length;
-  const total = onPlan.length;
+  // The person counts pieces of work: a review piece is drawn, never counted.
+  const counted = onPlan.filter((piece) => crewCountsAsPiece(piece.task));
+  const inCode = counted.filter((piece) => piece.lane === "code").length;
+  const total = counted.length;
   const building = onPlan.filter((piece) => piece.kind === "builds").length;
   const place = `in ${crewPossessive(mateName)} code`;
   const runProgress = {

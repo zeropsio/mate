@@ -19,6 +19,7 @@ import {
   type Principal,
   type RunId,
 } from "@t3tools/contracts";
+import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
 import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import { crewRunReport } from "../crewCards.ts";
 import {
@@ -1366,7 +1367,10 @@ export const runProgress = (
   run: RunRecord,
   waitsOnPerson: boolean,
 ): RunProgress => {
-  const pieces = runTasks(state, run).filter((task) => task.state !== "proposed");
+  // The person counts pieces of work: a review piece is none (`crewCountsAsPiece`).
+  const pieces = runTasks(state, run).filter(
+    (task) => task.state !== "proposed" && crewCountsAsPiece(task),
+  );
   const done = pieces.filter((task) => {
     const piece = pieceOf(state, run, task);
     return piece.kind === "landed" || piece.kind === "read-only";
