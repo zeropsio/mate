@@ -126,6 +126,9 @@
  *   included) under the session's model, its cost the growth of the session's reported cost.
  *   A completed turn whose agent reported no meter is a fact of unknown components, never
  *   absent; a cancelled or failed one without a meter emits nothing. Additive.
+ * - (no version bump, 2026-12-11): Codex's `turn.usage.completed` names each line's model as
+ *   Codex reported it (its thread's model, or the model a turn was rerouted to), one line per
+ *   model, where it was always unknown. The payload shape is unchanged.
  *
  * @module providerRuntimeSpi
  */

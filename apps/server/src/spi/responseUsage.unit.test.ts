@@ -212,7 +212,7 @@ const codexResponse = (
   },
 });
 
-// witness: apps/server/src/spi/responseUsage.ts | if (JSON.stringify(old) !== JSON.stringify(components)) → if (JSON.stringify(old) === JSON.stringify(components))
+// witness: apps/server/src/spi/responseUsage.ts | if (JSON.stringify(old.components) !== JSON.stringify(components)) → if (JSON.stringify(old.components) === JSON.stringify(components))
 it("SP7: A Codex turn counts each of its own responses once, and conflicting retries fail instead of inflating the count", () => {
   const read = makeCodexTurnUsage();
   const first = codexResponse("thread", "turn-a", "resp-1", {
@@ -279,6 +279,29 @@ it("SP7: A Codex turn counts each of its own responses once, and conflicting ret
     },
   ]);
   expect(read("turn/completed", completed)).toEqual([]);
+});
+
+// witness: apps/server/src/spi/responseUsage.ts | turn.responses.set(responseId, { model: text(envelope.model), components }); → turn.responses.set(responseId, { model: null, components });
+it("SP-CODEXMODEL: A Codex turn counts each response under the model Codex reported for it, one line per model; breaks: every Codex turn reads as an unknown, unpriced model", () => {
+  const read = makeCodexTurnUsage();
+  const usage = { input: 100, cached: 40, output: 10, reasoning: 2 };
+  read("rawResponse/completed", {
+    ...codexResponse("thread", "turn-a", "r1", usage),
+    model: "gpt-a",
+  });
+  read("rawResponse/completed", {
+    ...codexResponse("thread", "turn-a", "r2", usage),
+    model: "gpt-a",
+  });
+  read("rawResponse/completed", {
+    ...codexResponse("thread", "turn-a", "r3", usage),
+    model: "gpt-b",
+  });
+  const [fact] = read("turn/completed", { threadId: "thread", turn: { id: "turn-a" } });
+  expect(fact?.models.map((line) => [line.model, line.components.inclusiveTotal])).toEqual([
+    ["gpt-a", "220"],
+    ["gpt-b", "110"],
+  ]);
 });
 
 const decodePromptResponse = Schema.decodeUnknownSync(AcpWireSchema.PromptResponse);

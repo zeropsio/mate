@@ -267,12 +267,20 @@ function codexComponents(usage: Record<string, unknown>): UsageComponents {
     inclusiveTotal: quantity(usage.totalTokens),
   });
 }
+interface CodexResponse {
+  /** The model the runtime knew Codex ran the response's thread on (`model`), if any. */
+  readonly model: string | null;
+  readonly components: UsageComponents;
+}
 interface CodexTurn {
-  readonly responses: Map<string, UsageComponents>;
+  readonly responses: Map<string, CodexResponse>;
   readonly parentId: string | null;
   completed: boolean;
 }
-/** Accumulate exact upstream response meters; context counters never participate. */
+/**
+ * Accumulate exact upstream response meters, each under the model Codex reported for its thread;
+ * context counters never participate.
+ */
 export function makeCodexTurnUsage() {
   const turns = new Map<string, CodexTurn>();
   return (method: string, payload: unknown): ReadonlyArray<TurnUsageCompletedPayload> => {
@@ -296,13 +304,13 @@ export function makeCodexTurnUsage() {
       const components = codexComponents(usage);
       const old = turn.responses.get(responseId);
       if (old) {
-        if (JSON.stringify(old) !== JSON.stringify(components))
+        if (JSON.stringify(old.components) !== JSON.stringify(components))
           throw new Error("Codex repeated a response identity with changed usage");
         return [];
       }
       if (turn.completed)
         throw new Error("Codex response meter arrived after native turn completion");
-      turn.responses.set(responseId, components);
+      turn.responses.set(responseId, { model: text(envelope.model), components });
       turns.set(key, turn);
       return [];
     }
@@ -320,14 +328,25 @@ export function makeCodexTurnUsage() {
     const turn = turns.get(JSON.stringify([threadId, turnId]));
     if (!turn || turn.completed) return [];
     turn.completed = true;
-    const meters = [...turn.responses.values()];
-    const components = normalizeComponents(meters.slice(1).reduce(add, meters[0]!));
-    if (!hasTokens(components)) return [];
+    const byModel = new Map<string | null, UsageComponents>();
+    for (const { model, components } of turn.responses.values()) {
+      const before = byModel.get(model);
+      byModel.set(model, before ? add(before, components) : components);
+    }
+    const models = [...byModel]
+      .map(([model, components]) => ({
+        model,
+        components: normalizeComponents(components),
+        nativeCost: null,
+      }))
+      .filter((line) => hasTokens(line.components))
+      .sort((a, b) => ((a.model ?? "") < (b.model ?? "") ? -1 : 1));
+    if (models.length === 0) return [];
     return [
       completedUsage({
         nativeThreadId: threadId,
         nativeTurnId: turnId,
-        models: [{ model: null, components, nativeCost: null }],
+        models,
         nativeCost: null,
         parentId: turn.parentId,
       }),

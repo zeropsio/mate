@@ -1389,6 +1389,8 @@ export const makeCodexSessionRuntime = (
     const collabReceiverTurnsRef = yield* Ref.make(new Map<string, TurnId>());
     const collabChildAgentsRef = yield* Ref.make(new Map<string, CollabChildAgentState>());
     const collabChildMetadataRef = yield* Ref.make(new Map<string, CollabChildMetadataState>());
+    /** The model Codex rerouted a running turn to, by its thread and turn, until the turn ends. */
+    const reroutedTurnsRef = yield* Ref.make(new Map<string, string>());
     /** Child provider-thread id → its currently running provider turn id. */
     const collabChildLiveTurnsRef = yield* Ref.make(new Map<string, string>());
     const suppressMemoryConsolidationNotification = makeMemoryConsolidationNotificationFilter();
@@ -1988,12 +1990,39 @@ export const makeCodexSessionRuntime = (
       Effect.gen(function* () {
         // Usage belongs to this dedicated Mate app-server connection. Child UI registration
         // can follow the child's first response; accounting must not wait for that metadata.
+        if (notification.method === "model/rerouted") {
+          const { threadId, turnId, toModel } = notification.params;
+          yield* Ref.update(reroutedTurnsRef, (turns) =>
+            new Map(turns).set(`${threadId}\n${turnId}`, toModel),
+          );
+        }
         if (
           notification.method === "rawResponse/completed" ||
           notification.method === "turn/completed"
         ) {
           const nativeThreadId = notification.params.threadId;
           const child = (yield* Ref.get(collabChildAgentsRef)).get(nativeThreadId);
+          const turnKey = `${nativeThreadId}\n${
+            notification.method === "turn/completed"
+              ? notification.params.turn.id
+              : notification.params.turnId
+          }`;
+          // A response's model, as Codex reported it: the turn's reroute, else its thread's model.
+          const model =
+            notification.method === "turn/completed"
+              ? undefined
+              : nonEmptyMetadataValue(
+                  (yield* Ref.get(reroutedTurnsRef)).get(turnKey) ??
+                    (child
+                      ? (yield* Ref.get(collabChildMetadataRef)).get(nativeThreadId)?.model
+                      : (yield* Ref.get(sessionRef)).model),
+                );
+          if (notification.method === "turn/completed")
+            yield* Ref.update(reroutedTurnsRef, (turns) => {
+              const next = new Map(turns);
+              next.delete(turnKey);
+              return next;
+            });
           yield* emitEvent({
             kind: "notification",
             threadId: options.threadId,
@@ -2009,6 +2038,7 @@ export const makeCodexSessionRuntime = (
             payload: {
               ...notification.params,
               ...(child ? { parentThreadId: child.parentThreadId } : {}),
+              ...(model ? { model } : {}),
             },
           });
           if (notification.method === "rawResponse/completed") return;
