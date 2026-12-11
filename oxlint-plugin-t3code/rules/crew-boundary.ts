@@ -25,7 +25,6 @@ const CREW_WIRING_FILES: ReadonlySet<string> = new Set([
   "apps/server/src/zerops/mateUpdateDrainLive.ts",
   "apps/server/src/ws.ts",
   "apps/server/src/zerops/zeropsFeedsLayer.ts",
-  "apps/server/src/zerops/ZeropsFixtureFeeds.ts",
 ]);
 const CREW_ALLOWED_OUTSIDE: ReadonlySet<string> = new Set([
   ...UPDATE_NEUTRAL_SEAMS,

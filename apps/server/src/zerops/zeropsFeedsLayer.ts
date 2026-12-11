@@ -39,7 +39,6 @@ import * as ZeropsHqLinkModule from "./ZeropsHqLink.ts";
 import * as ZeropsCliModule from "./ZeropsCli.ts";
 import * as ZeropsDataConsoleModule from "./ZeropsDataConsole.ts";
 import * as ZeropsGitRemoteProbeModule from "./ZeropsGitRemoteProbe.ts";
-import { loadFixtureScene, makeFixtureZeropsLayer } from "./ZeropsFixtureFeeds.ts";
 import * as ZeropsLifecycle from "./ZeropsLifecycle.ts";
 import { ZEROPS_WORKSPACE_ROOT } from "./ZeropsRepositorySource.ts";
 import * as ZeropsLoginsModule from "./ZeropsLogins.ts";
@@ -83,7 +82,7 @@ import * as ZeropsTurnAdmissionModule from "./ZeropsTurnAdmission.ts";
 export const ZeropsProjectFeedLive = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig;
-    const zerops = config.zeropsFixtures === undefined ? config.zerops : undefined;
+    const zerops = config.zerops;
     return zerops === undefined
       ? ZeropsProjectFeedModule.emptyLayer
       : ZeropsProjectFeedModule.layer(zerops);
@@ -432,22 +431,4 @@ const liveLayer = Layer.mergeAll(
   Layer.provide(ZeropsStandUpReceiptModule.layer),
 );
 
-export const selectZeropsFeedsLayer = (selector: string | undefined) =>
-  selector === undefined
-    ? Effect.succeed({ kind: "live", layer: liveLayer } as const)
-    : loadFixtureScene(selector).pipe(
-        Effect.map(
-          (scene) =>
-            ({
-              kind: "fixture",
-              layer: makeFixtureZeropsLayer(scene),
-            }) as const,
-        ),
-      );
-
-export const ZeropsLayerLive = Layer.unwrap(
-  Effect.gen(function* () {
-    const config = yield* ServerConfig;
-    return (yield* selectZeropsFeedsLayer(config.zeropsFixtures)).layer;
-  }),
-).pipe(Layer.provideMerge(mateAutoUpdatePolicyLayer));
+export const ZeropsLayerLive = liveLayer.pipe(Layer.provideMerge(mateAutoUpdatePolicyLayer));

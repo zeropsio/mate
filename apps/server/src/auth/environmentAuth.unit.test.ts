@@ -20,7 +20,6 @@ const configLayer = (zerops: ServerConfig.ServerConfig["Service"]["zerops"]) =>
     ServerConfig.ServerConfig,
     Effect.map(ServerConfig.ServerConfig, (config) => ({
       ...config,
-      zeropsFixtures: undefined,
       zerops,
     })),
   ).pipe(Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-auth-unit-" })));

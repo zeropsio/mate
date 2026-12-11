@@ -32,7 +32,6 @@ const noFlags: CliServerFlags = {
   baseDir: Option.none(),
   cwd: Option.none(),
   devUrl: Option.none(),
-  zeropsFixtures: Option.none(),
   noBrowser: Option.none(),
   autoBootstrapProjectFromCwd: Option.none(),
   logWebSocketEvents: Option.none(),
@@ -188,33 +187,6 @@ it.effect(
         zeropsSubdomainString: "https://zcp-3199-${port}.prg1.zerops.app",
       });
       expect(resolved.zerops?.publicOrigin).toBe("https://zcp-3199-8080.prg1.zerops.app");
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-);
-
-// witness: apps/server/src/cli/config.ts | zeropsFixtures === undefined → zeropsFixtures === undefined || env.zeropsProjectId !== undefined
-it.effect(
-  "ZC3: Fixture mode, from `--zerops-fixtures` or `T3CODE_ZEROPS_FIXTURES`, keeps the Zerops identity door off even inside a Zerops project, the flag outranking the environment",
-  () =>
-    Effect.gen(function* () {
-      const fromEnv = yield* resolveIn(noFlags, {
-        T3CODE_ZEROPS_FIXTURES: "web:service-map-live",
-      });
-      expect(fromEnv.zeropsFixtures).toBe("web:service-map-live");
-      expect(fromEnv.zerops).toBeUndefined();
-
-      const inZerops = yield* resolveIn(noFlags, {
-        T3CODE_ZEROPS_FIXTURES: "web:service-map-live",
-        T3CODE_ZEROPS_PROJECT_ID: "project-that-must-not-enable-the-door",
-      });
-      expect(inZerops.zeropsFixtures).toBe("web:service-map-live");
-      expect(inZerops.zerops).toBeUndefined();
-
-      const flagWins = yield* resolveIn(
-        { ...noFlags, zeropsFixtures: Option.some("web:agent-auth-ok") },
-        { T3CODE_ZEROPS_FIXTURES: "web:service-map-live" },
-      );
-      expect(flagWins.zeropsFixtures).toBe("web:agent-auth-ok");
-      expect(flagWins.zerops).toBeUndefined();
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

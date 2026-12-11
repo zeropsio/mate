@@ -353,7 +353,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
     let rpcRequest = request;
     let handle: string | undefined;
     let session: EnvironmentAuth.AuthenticatedSession;
-    if (config.zerops !== undefined && config.zeropsFixtures === undefined) {
+    if (config.zerops !== undefined) {
       if (Option.isNone(connections)) return HttpServerResponse.empty({ status: 503 });
       const socket = yield* Effect.orDie(request.upgrade);
       const reader = yield* Effect.orDie(socket.reader);

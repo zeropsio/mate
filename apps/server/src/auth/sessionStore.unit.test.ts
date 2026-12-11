@@ -14,12 +14,7 @@ import * as SessionStore from "./SessionStore.ts";
 const sessionStoreLayer = SessionStore.layer.pipe(
   Layer.provide(SqlitePersistenceMemory),
   Layer.provide(ServerSecretStore.layer),
-  Layer.provide(
-    Layer.effect(
-      ServerConfig.ServerConfig,
-      Effect.map(ServerConfig.ServerConfig, (config) => ({ ...config, zeropsFixtures: undefined })),
-    ).pipe(Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-auth-unit-" }))),
-  ),
+  Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-auth-unit-" })),
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 

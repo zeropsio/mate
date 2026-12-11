@@ -334,9 +334,7 @@ const AuthLayerLive = Layer.unwrap(
       Layer.Error<typeof EnvironmentAuth.zeropsLayer> | Layer.Error<typeof StoredAuthLayerLive>,
       | Layer.Services<typeof EnvironmentAuth.zeropsLayer>
       | Layer.Services<typeof StoredAuthLayerLive>
-    > = config.zerops !== undefined && config.zeropsFixtures === undefined
-      ? EnvironmentAuth.zeropsLayer
-      : StoredAuthLayerLive;
+    > = config.zerops !== undefined ? EnvironmentAuth.zeropsLayer : StoredAuthLayerLive;
     return auth;
   }),
 ).pipe(Layer.provideMerge(ZeropsConnectionsLive));

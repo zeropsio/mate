@@ -393,9 +393,6 @@ jobs:
       - name: Check imported.lock
         run: node scripts/gate-changed.ts --stage imported-lock
 
-      - name: Check showcase scenes
-        run: node scripts/gate-changed.ts --stage showcase
-
       - name: Cache guard findings
         uses: actions/cache@v4
         with:

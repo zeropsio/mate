@@ -46,7 +46,6 @@ it.effect(
               ServerConfig.ServerConfig,
               Effect.map(ServerConfig.ServerConfig, (config) => ({
                 ...config,
-                zeropsFixtures: undefined,
                 mode: "web" as const,
                 host: "127.0.0.1",
                 zerops: resolveZeropsEnvironment({
@@ -82,7 +81,6 @@ it.effect(
                   ServerConfig.ServerConfig,
                   Effect.map(ServerConfig.ServerConfig, (config) => ({
                     ...config,
-                    zeropsFixtures: undefined,
                     ...overrides,
                   })),
                 ).pipe(

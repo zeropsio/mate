@@ -60,12 +60,6 @@ export const devUrlFlag = Flag.String("dev-url").pipe(
   Flag.withDescription("Dev web URL to proxy/redirect to (equivalent to VITE_DEV_SERVER_URL)."),
   Flag.optional,
 );
-export const zeropsFixturesFlag = Flag.String("zerops-fixtures").pipe(
-  Flag.withDescription(
-    "Publish a Zerops showcase scene by web:<id> or an absolute scene JSON path (equivalent to T3CODE_ZEROPS_FIXTURES).",
-  ),
-  Flag.optional,
-);
 export const noBrowserFlag = Flag.Boolean("no-browser").pipe(
   Flag.withDescription("Disable automatic browser opening."),
   Flag.optional,
@@ -190,10 +184,6 @@ const EnvServerConfig = Config.all({
     Config.option,
     Config.map(Option.getOrUndefined),
   ),
-  zeropsFixtures: Config.String("T3CODE_ZEROPS_FIXTURES").pipe(
-    Config.option,
-    Config.map(Option.getOrUndefined),
-  ),
   // Crew mode (ARCHITECTURE seam 25): an env variable only, never a flag.
   zeropsCrew: Config.Boolean("T3CODE_ZEROPS_CREW").pipe(Config.withDefault(true)),
   noBrowser: Config.Boolean("T3CODE_NO_BROWSER").pipe(
@@ -218,7 +208,6 @@ export interface CliServerFlags {
   readonly baseDir: Option.Option<string>;
   readonly cwd: Option.Option<string>;
   readonly devUrl: Option.Option<URL>;
-  readonly zeropsFixtures: Option.Option<string>;
   readonly noBrowser: Option.Option<boolean>;
   readonly autoBootstrapProjectFromCwd: Option.Option<boolean>;
   readonly logWebSocketEvents: Option.Option<boolean>;
@@ -251,7 +240,6 @@ export const sharedServerCommandFlags = {
     Argument.optional,
   ),
   devUrl: devUrlFlag,
-  zeropsFixtures: zeropsFixturesFlag,
   noBrowser: noBrowserFlag,
   autoBootstrapProjectFromCwd: autoBootstrapProjectFromCwdFlag,
   logWebSocketEvents: logWebSocketEventsFlag,
@@ -298,7 +286,6 @@ export const resolveServerConfig = (
       baseDir: flags.baseDir ?? Option.none(),
       cwd: flags.cwd ?? Option.none(),
       devUrl: flags.devUrl ?? Option.none(),
-      zeropsFixtures: flags.zeropsFixtures ?? Option.none(),
       noBrowser: flags.noBrowser ?? Option.none(),
       autoBootstrapProjectFromCwd: flags.autoBootstrapProjectFromCwd ?? Option.none(),
       logWebSocketEvents: flags.logWebSocketEvents ?? Option.none(),
@@ -393,32 +380,18 @@ export const resolveServerConfig = (
         resolveOptionPrecedence(normalizedFlags.basePath, Option.fromUndefinedOr(env.basePath)),
       ),
     );
-    const zeropsFixtures = Option.getOrUndefined(
-      resolveOptionPrecedence(
-        normalizedFlags.zeropsFixtures,
-        Option.fromUndefinedOr(env.zeropsFixtures),
-      ),
-    );
-    if (zeropsFixtures !== undefined) {
-      yield* Effect.logInfo("Zerops identity door is off because fixture mode is on.", {
-        zeropsFixtures,
-      });
-    }
-    const zerops =
-      zeropsFixtures === undefined
-        ? resolveZeropsEnvironment({
-            projectId: env.zeropsProjectId,
-            apiHost: env.zeropsApiHost,
-            publicOrigin: env.zeropsPublicOrigin,
-            apiToken: env.zeropsApiToken,
-            hqOrigin: env.zeropsHqOrigin,
-            serviceId: env.zeropsServiceId,
-            hostname: env.zeropsHostname,
-            statusFile: env.zcpStatusFile,
-            mateBootFile: env.zcpMateBootFile,
-            mateStateFile: env.zcpMateStateFile,
-          })
-        : undefined;
+    const zerops = resolveZeropsEnvironment({
+      projectId: env.zeropsProjectId,
+      apiHost: env.zeropsApiHost,
+      publicOrigin: env.zeropsPublicOrigin,
+      apiToken: env.zeropsApiToken,
+      hqOrigin: env.zeropsHqOrigin,
+      serviceId: env.zeropsServiceId,
+      hostname: env.zeropsHostname,
+      statusFile: env.zcpStatusFile,
+      mateBootFile: env.zcpMateBootFile,
+      mateStateFile: env.zcpMateStateFile,
+    });
     if (zerops !== undefined && zerops.mateStateFile === undefined) {
       yield* Effect.logInfo("Zerops Mate state file is off: the launch names no state file.");
     }
@@ -472,7 +445,6 @@ export const resolveServerConfig = (
       staticDir,
       devUrl,
       devAllowedOrigins: env.devAllowedOrigins,
-      zeropsFixtures,
       zerops,
       zeropsCrew: env.zeropsCrew,
       noBrowser,
@@ -497,7 +469,6 @@ export const resolveCliAuthConfig = (
       baseDir: flags.baseDir,
       cwd: Option.none(),
       devUrl: flags.devUrl ?? Option.none(),
-      zeropsFixtures: Option.none(),
       noBrowser: Option.none(),
       autoBootstrapProjectFromCwd: Option.none(),
       logWebSocketEvents: Option.none(),

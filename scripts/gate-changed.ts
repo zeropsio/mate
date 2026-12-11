@@ -1144,9 +1144,6 @@ const gateStageTable = {
   "imported-lock": (): GateStage[] => [
     nodeCheck("imported lock", "scripts/imported-lock.ts", ["--check"]),
   ],
-  showcase: (): GateStage[] => [
-    nodeCheck("showcase scenes", "scripts/showcase-scenes.ts", ["--check"]),
-  ],
   "css-motion": (): GateStage[] => [nodeCheck("css motion", "scripts/check-css-motion.ts")],
   "css-tokens": (): GateStage[] => [nodeCheck("css theme tokens", "scripts/check-css-tokens.ts")],
   "generated-tokens": (): GateStage[] => [

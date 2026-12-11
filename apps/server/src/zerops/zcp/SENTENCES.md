@@ -1,6 +1,5 @@
 - ZC1 — `mate serve --help` advertises every flag of zcp's launch contract: `--mode`, `--host`, `--port`, `--base-path`, `--base-dir`, `--no-browser` and `--auto-bootstrap-project-from-cwd`
 - ZC2 — A Mate whose container zcp launched takes its public origin from the platform's `zeropsSubdomain`, with no variable set by hand
-- ZC3 — Fixture mode, from `--zerops-fixtures` or `T3CODE_ZEROPS_FIXTURES`, keeps the Zerops identity door off even inside a Zerops project, the flag outranking the environment
 - ZC4 — The base path, from `--base-path` or `T3CODE_BASE_PATH`, reads with one leading slash and no trailing one, the flag winning, and empty when neither names one
 - ZC5 — `mate serve` never opens a browser and bootstraps a project from its working directory only on its own flag, whatever the environment says
 - ZC6 — Crew mode is on unless `T3CODE_ZEROPS_CREW` turns it off

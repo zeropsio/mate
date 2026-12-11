@@ -479,10 +479,6 @@
       "types": "./src/claudeCompaction.ts",
       "import": "./src/claudeCompaction.ts"
     },
-    "./showcaseScenes": {
-      "types": "./src/showcaseScenes/index.ts",
-      "import": "./src/showcaseScenes/index.ts"
-    },
     "./hostClassification": {
       "types": "./src/hostClassification.ts",
       "import": "./src/hostClassification.ts"

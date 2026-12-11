@@ -187,7 +187,6 @@ it.effect(
           ServerConfig.ServerConfig,
           Effect.map(ServerConfig.ServerConfig, (config) => ({
             ...config,
-            zeropsFixtures: undefined,
             zerops,
           })),
         ).pipe(
