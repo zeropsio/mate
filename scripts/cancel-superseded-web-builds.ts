@@ -5,7 +5,7 @@
  * Zerops build pipeline on the production web service through Zerops' git trigger, and the
  * pipelines run one at a time, so tags cut minutes apart queue and each builds for minutes though
  * only the newest is ever served. Run after `release-web.ts` cut `--tag`, this cancels every
- * build of an older `web-v*` tag on the service that is still waiting or running; the newest
+ * build of an older `web-v*` tag on the service still waiting to build, never the one running; the newest
  * tag's commit contains theirs, so its build serves what they would have.
  *
  *   ZEROPS_TOKEN=… node scripts/cancel-superseded-web-builds.ts --tag web-v0.1.42 --service <id> [--dry-run]
@@ -13,8 +13,7 @@
  * The token reaches the service's project with the right to cancel its builds; the service is
  * named by the caller (release-web.yml: the ZEROPS_PROD_WEB_SERVICE variable). Without either it
  * cancels nothing and says so. A build is cancelled as the GUI's Cancel build does it
- * (`PUT /app-version/{id}/cancel-build`, for a build waiting or running; a running build's process
- * refuses `/process/{id}/cancel`). A cancel Zerops refuses leaves that build to run as before: it
+ * (`PUT /app-version/{id}/cancel-build`). A cancel Zerops refuses leaves that build to run as before: it
  * is a warning, never a failed release. Each cancel prints `CANCELLED <tag> <app version id>`.
  */
 import * as NodeUtil from "node:util";
@@ -47,7 +46,7 @@ const older = (a: ReadonlyArray<number>, b: ReadonlyArray<number>): boolean => {
 };
 
 /**
- * The builds `tag` supersedes: each build process still waiting or running whose app version was
+ * The builds `tag` supersedes: each build process still waiting (never the running one) whose app version was
  * built from an older `web-v*` tag. A build of no tag (a deploy by hand) or of a newer one stays.
  */
 export const supersededBuilds = (
@@ -62,7 +61,10 @@ export const supersededBuilds = (
   );
   return processes.flatMap((build) => {
     if (build.actionName !== "stack.build") return [];
-    if (build.status !== "PENDING" && build.status !== "RUNNING") return [];
+    // The running build is never cancelled: tags come faster than a build ends, so cancelling it on
+    // each new tag left none to finish (12-11: 1042, 1044 and 1046 cancelled mid-build, production
+    // web stuck). It finishes, then the newest waiting build runs.
+    if (build.status !== "PENDING") return [];
     const appVersionId = build.appVersion?.id;
     const built = appVersionId ? tagOf.get(appVersionId) : undefined;
     const version = built ? versionOf(built) : undefined;
