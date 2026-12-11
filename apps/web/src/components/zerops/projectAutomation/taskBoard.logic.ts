@@ -109,6 +109,49 @@ export const LANES: ReadonlyArray<{ readonly id: Lane; readonly name: string }> 
   { id: "stopped", name: STOPPED_WORD },
 ];
 
+/**
+ * The name a lane's rows never say again, its heading saying it: every lane's own, but Stopped's,
+ * which gathers work that ended in more than one way (dropped, stopped, failed), so each of its
+ * rows says how it ended.
+ */
+export function rowHeading(lane: { readonly id: Lane; readonly name: string }): string | undefined {
+  return lane.id === "stopped" ? undefined : lane.name;
+}
+
+/** "api", "api and web". */
+const REPO_LIST = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
+
+/**
+ * The repositories each change row names beside its title, by its key, where another row on the
+ * Board bears the same title: two changes titled alike read apart by where they change code. None
+ * for a title the Board holds once.
+ */
+export function sharedTitleParts(
+  items: ReadonlyArray<
+    | { readonly kind: "task"; readonly key: string; readonly row: { readonly title: string } }
+    | {
+        readonly kind: "change";
+        readonly key: string;
+        readonly change: {
+          readonly title: string;
+          readonly pull: { readonly repos: ReadonlyArray<{ readonly repo: string }> };
+        };
+      }
+  >,
+): ReadonlyMap<string, string> {
+  const titleOf = (item: (typeof items)[number]) =>
+    item.kind === "task" ? item.row.title : item.change.title;
+  const count = new Map<string, number>();
+  for (const item of items) count.set(titleOf(item), (count.get(titleOf(item)) ?? 0) + 1);
+  const parts = new Map<string, string>();
+  for (const item of items) {
+    if (item.kind !== "change" || (count.get(titleOf(item)) ?? 0) < 2) continue;
+    const repos = item.change.pull.repos.map(({ repo }) => repo);
+    if (repos.length > 0) parts.set(item.key, REPO_LIST.format(repos));
+  }
+  return parts;
+}
+
 /** The stop a lane stands for, whose glyph leads its heading; `null`: an outcome lane (Done, Stopped). */
 export const LANE_STOP: Readonly<Record<Lane, WorkStop | null>> = {
   queued: 0,

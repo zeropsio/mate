@@ -33,7 +33,9 @@ import {
   boardStagesOf,
   changeRowAsk,
   livePick,
+  rowHeading,
   rowLook,
+  sharedTitleParts,
   taskStageWords,
   type BoardItem,
   type RowLook,
@@ -1136,4 +1138,28 @@ it("MN555: An open change's Board row stands in the ink its card stands it (its 
     [6, "failed"],
     [5, "quiet"],
   ]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     if (item.kind !== "change" || (count.get(titleOf(item)) ?? 0) < 2) continue; →     if (item.kind !== "change") continue;
+it("MN-SHARED-TITLE: A change row whose title another row on the Board bears names its repositories beside its title, and a title the Board holds once names none; breaks: two rows read Set up the pooled parts with nothing telling the api one from the web one", () => {
+  const change = (key: string, title: string, repos: ReadonlyArray<string>) =>
+    ({
+      kind: "change",
+      key,
+      change: { title, pull: { repos: repos.map((repo) => ({ repo })) } },
+    }) as const;
+  const parts = sharedTitleParts([
+    change("c1", "Set up the pooled parts", ["api"]),
+    change("c3", "Set up the pooled parts", ["web"]),
+    change("c5", "Add web page showing API greeting", ["web"]),
+  ]);
+  expect([parts.get("c1"), parts.get("c3"), parts.get("c5")]).toEqual(["api", "web", undefined]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   return lane.id === "stopped" ? undefined : lane.name; →   return lane.name;
+it("MN-STOPPED-WORDS: In the Stopped lane every row says how its work ended, dropped, stopped or failed, while every other lane's rows leave its name to its heading; breaks: a dropped change says Dropped beside a stopped task that says nothing", () => {
+  expect([
+    rowHeading({ id: "stopped", name: "Stopped" }),
+    rowHeading({ id: "merged", name: "Merged" }),
+  ]).toEqual([undefined, "Merged"]);
 });

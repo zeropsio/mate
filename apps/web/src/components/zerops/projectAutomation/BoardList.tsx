@@ -87,8 +87,10 @@ import {
   changeLead,
   changeRowAsk,
   livePick,
+  rowHeading,
   rowLead,
   rowLook,
+  sharedTitleParts,
   taskStageWords,
   taskVerbs,
   type BoardChangeItem,
@@ -512,6 +514,7 @@ function BoardItemRow({
   rowKey,
   mark,
   title,
+  part,
   words,
   end,
   onOpen,
@@ -524,6 +527,8 @@ function BoardItemRow({
   readonly rowKey: string;
   readonly mark: ReactNode;
   readonly title: string;
+  /** Where it changes code, quiet after its title, where another row bears the same title. */
+  readonly part?: string | undefined;
   readonly words: ReactNode;
   readonly end: ReactNode;
   readonly onOpen: ((from: HTMLElement) => void) | undefined;
@@ -575,6 +580,11 @@ function BoardItemRow({
               <span className={LEAD}>{mark}</span>
               <Text className={TITLE} ref={titleRef} render={<span />} truncate variant="heading">
                 {title}
+                {part === undefined ? null : (
+                  <Text className="ms-2" render={<span />} variant="meta">
+                    {part}
+                  </Text>
+                )}
               </Text>
               <span className={WORDS}>{words}</span>
             </Row>
@@ -739,8 +749,8 @@ function TaskItem({
   stages,
 }: {
   readonly row: BoardRow;
-  /** The name of the lane's heading over it, which its words never say again. */
-  readonly heading: string;
+  /** The name of the lane's heading over it, which its words never say again (`rowHeading`). */
+  readonly heading: string | undefined;
   readonly board: BoardView;
   readonly option: RowOption;
   readonly stages: BoardStages | undefined;
@@ -826,10 +836,13 @@ function ChangeItem({
   changes,
   heading,
   option,
+  part,
 }: {
   readonly item: BoardChangeItem;
-  /** The name of the lane's heading over it, which its words never say again. */
-  readonly heading: string;
+  /** Its repositories, where another row bears its title (`sharedTitleParts`). */
+  readonly part: string | undefined;
+  /** The name of the lane's heading over it, which its words never say again (`rowHeading`). */
+  readonly heading: string | undefined;
   readonly board: BoardView;
   readonly changes: BoardChangesView;
   readonly option: RowOption;
@@ -870,6 +883,7 @@ function ChangeItem({
       option={option}
       picked={task !== null && task.id === board.selected}
       rowKey={item.key}
+      part={part}
       state={`change:${String(pull.number)}`}
       task={task?.id}
       title={change.title}
@@ -1284,7 +1298,8 @@ export function BoardLanes({
       setCursor(key);
     },
   });
-  const itemRow = (item: BoardItem, heading: string) =>
+  const parts = sharedTitleParts(lanes.flatMap((lane) => [...lane.items, ...lane.rest]));
+  const itemRow = (item: BoardItem, heading: string | undefined) =>
     item.kind === "task" ? (
       <TaskItem
         board={view}
@@ -1302,6 +1317,7 @@ export function BoardLanes({
         item={item}
         key={item.key}
         option={optionOf(item.key)}
+        part={parts.get(item.key)}
       />
     );
   switch (standing.kind) {
@@ -1362,7 +1378,7 @@ export function BoardLanes({
             />
             {lane.items.length === 0 ? null : (
               <ul aria-labelledby={heading} className={ROWS} role="listbox">
-                {lane.items.map((item) => itemRow(item, lane.name))}
+                {lane.items.map((item) => itemRow(item, rowHeading(lane)))}
               </ul>
             )}
             {lane.rest.length === 0 ? null : (
@@ -1376,7 +1392,7 @@ export function BoardLanes({
                       className={cn(ROWS, "mx-0 pt-0.5")}
                       role="listbox"
                     >
-                      {lane.rest.map((item) => itemRow(item, lane.name))}
+                      {lane.rest.map((item) => itemRow(item, rowHeading(lane)))}
                     </ul>
                   </CollapsiblePanel>
                 </Collapsible>
