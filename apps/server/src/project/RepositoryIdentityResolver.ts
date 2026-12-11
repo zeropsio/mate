@@ -14,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
 import * as ProcessRunner from "../processRunner.ts";
+import { gitEntryAbove } from "../vcs/gitEntryAbove.ts";
 
 const DEFAULT_REPOSITORY_IDENTITY_CACHE_CAPACITY = 512;
 // A Mate's agent runs `git init` and adds or changes remotes in its services
@@ -174,20 +175,6 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const cacheCapacity = options.cacheCapacity ?? DEFAULT_REPOSITORY_IDENTITY_CACHE_CAPACITY;
-  // Whether `cwd` or a folder above it holds a `.git` (a worktree's is a file). A relative
-  // folder, or a `.git` that cannot be checked, counts as one: Git decides.
-  const underGit = Effect.fnUntraced(function* (cwd: string) {
-    if (!path.isAbsolute(cwd)) return true;
-    for (let dir = cwd; ;) {
-      const found = yield* fileSystem
-        .exists(path.join(dir, ".git"))
-        .pipe(Effect.orElseSucceed(() => true));
-      if (found) return true;
-      const parent = path.dirname(dir);
-      if (parent === dir) return false;
-      dir = parent;
-    }
-  });
   // `missTtl` is how long a null answer is kept; failures are never kept.
   const timeToLive = (missTtl: Duration.Input) => (exit: Exit.Exit<unknown, unknown>) =>
     Exit.match(exit, {
@@ -198,7 +185,7 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
 
   const repositoryRootCache = yield* Cache.makeWith<string, string | null>(
     (cwd) =>
-      Effect.flatMap(underGit(cwd), (found) =>
+      Effect.flatMap(gitEntryAbove(fileSystem, path, cwd), (found) =>
         found
           ? resolveRepositoryIdentityCacheKey(cwd).pipe(
               Effect.provideService(ProcessRunner.ProcessRunner, processRunner),

@@ -240,7 +240,7 @@ it.effect(
   },
 );
 
-// witness: apps/server/src/project/RepositoryIdentityResolver.ts | if (parent === dir) return false; → if (parent === dir) return true;
+// witness: apps/server/src/vcs/gitEntryAbove.ts | if (parent === dir) return false; → if (parent === dir) return true;
 it.effect(
   "RI-NOGIT: A folder with no `.git` in it or above it has no repository without asking Git, and one made there later shows at once",
   () => {

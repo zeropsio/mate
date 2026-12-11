@@ -9,6 +9,7 @@ import * as Path from "effect/Path";
 
 import type { VcsDriverKind, VcsError, VcsRepositoryIdentity } from "@t3tools/contracts";
 import { VcsUnsupportedOperationError } from "@t3tools/contracts";
+import { gitEntryAbove } from "./gitEntryAbove.ts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
 import * as VcsProjectConfig from "./VcsProjectConfig.ts";
 import * as VcsDriver from "./VcsDriver.ts";
@@ -93,6 +94,9 @@ export const make = Effect.gen(function* () {
     driver: VcsDriver.VcsDriver["Service"],
     cwd: string,
   ) {
+    // Outside any repository no git process starts: a "no repository" answer is never cached, so
+    // each status subscription and refresh of such a folder would spawn one.
+    if (kind === "git" && !(yield* gitEntryAbove(fileSystem, path, cwd))) return null;
     const repository = yield* driver.detectRepository(cwd);
     if (!repository) {
       return null;

@@ -1,6 +1,7 @@
 import { assert, expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
+import { ChildProcessSpawner } from "effect/process";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -10,6 +11,7 @@ import * as ServerConfig from "../config.ts";
 import * as ReviewService from "../review/ReviewService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as WorkspaceEntries from "./WorkspaceEntries.ts";
 import * as WorkspaceFileSystem from "./WorkspaceFileSystem.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
@@ -240,4 +242,46 @@ it.effect(
         "WorkspaceRootNotDirectoryError",
       );
     }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/vcs/VcsDriverRegistry.ts | if (kind === "git" && !(yield* gitEntryAbove(fileSystem, path, cwd))) return null; → if (false) return null;
+it.effect(
+  "WS-NOGIT: A folder with no `.git` in it or above it is detected as no repository without starting git, and one made there later is detected at once",
+  () => {
+    const gitCalls: Array<ReadonlyArray<string>> = [];
+    return Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { root } = yield* scopedDisk;
+      const registry = yield* VcsDriverRegistry.VcsDriverRegistry;
+      expect(yield* registry.detect({ cwd: root })).toBeNull();
+      expect(yield* registry.detect({ cwd: root })).toBeNull();
+      expect(gitCalls).toEqual([]);
+
+      yield* fs.makeDirectory(path.join(root, ".git"));
+      expect((yield* registry.detect({ cwd: root }))?.repository.rootPath).toBe(root);
+      expect(gitCalls).toHaveLength(1);
+    }).pipe(
+      Effect.provide(
+        VcsDriverRegistry.layer.pipe(
+          Layer.provide(
+            Layer.succeed(VcsProcess.VcsProcess, {
+              run: (input) =>
+                Effect.sync(() => {
+                  gitCalls.push(input.args);
+                  return {
+                    exitCode: ChildProcessSpawner.ExitCode(0),
+                    stdout: `true\n${input.cwd}\n.git\n`,
+                    stderr: "",
+                    stdoutTruncated: false,
+                    stderrTruncated: false,
+                  };
+                }),
+            }),
+          ),
+          Layer.provideMerge(NodeServices.layer),
+        ),
+      ),
+    );
+  },
 );
