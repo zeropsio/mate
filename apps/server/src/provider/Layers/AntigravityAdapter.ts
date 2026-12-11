@@ -54,6 +54,7 @@ import { mapAcpToAdapterError, profiledThreadDirectory } from "../acp/AcpAdapter
 import {
   makeAcpAssistantItemEvent,
   makeAcpContentDeltaEvent,
+  makeAcpContextUsageEvent,
   makeAcpPlanUpdatedEvent,
   makeAcpRequestOpenedEvent,
   makeAcpRequestResolvedEvent,
@@ -654,8 +655,19 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
     yield* noteSelfTurnUpdate(context, event);
     switch (event._tag) {
       case "ModeChanged":
-      case "UsageUpdated":
         return;
+      case "UsageUpdated": {
+        const usage = makeAcpContextUsageEvent({
+          stamp: yield* stamp,
+          provider: PROVIDER,
+          threadId: context.threadId,
+          turnId: context.activeTurnId,
+          update: event,
+          rawPayload: event.rawPayload,
+        });
+        if (usage) yield* emit(usage);
+        return;
+      }
       case "AvailableCommandsUpdated":
         yield* options.onAvailableCommands?.(event.availableCommands, context.cwd) ?? Effect.void;
         return;

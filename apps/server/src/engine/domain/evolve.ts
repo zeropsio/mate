@@ -626,30 +626,34 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
             : state.rotatingFrom,
       };
     case "SessionRotated":
-      // A fresh session opens on a thread of its own: the provider's saved one stays behind.
+      // A fresh session opens on a thread of its own: the provider's saved one stays behind, and
+      // so does how full its context was.
       return {
         ...state,
         rotation: { reason: event.reason, fresh: event.fresh, seed: event.seed },
         threadGeneration: event.fresh ? state.threadGeneration + 1 : state.threadGeneration,
+        context: event.fresh ? null : state.context,
         // Read loosely: a snapshot from before the session's task was kept carries none.
         sessionTask: event.fresh ? null : (state.sessionTask ?? null),
       };
-    case "AgentAssigned":
+    case "AgentAssigned": {
       // The agent's own model, none included: null runs its driver's default. Another instance or
-      // driver cannot resume this one's native session: the next session starts on a new thread.
+      // driver cannot resume this one's native session: the next session starts on a new thread,
+      // whose context the old thread's reading says nothing of.
+      const newThread =
+        event.keepsThread !== true &&
+        state.agent !== null &&
+        (state.agent.instanceId !== event.agent.instanceId ||
+          state.agent.driver !== event.agent.driver);
       return {
         ...state,
         agent: event.agent,
         model: event.agent.model,
         brief: event.brief === true ? "due" : (state.brief ?? null),
-        threadGeneration:
-          event.keepsThread !== true &&
-          state.agent !== null &&
-          (state.agent.instanceId !== event.agent.instanceId ||
-            state.agent.driver !== event.agent.driver)
-            ? state.threadGeneration + 1
-            : state.threadGeneration,
+        threadGeneration: newThread ? state.threadGeneration + 1 : state.threadGeneration,
+        context: newThread ? null : state.context,
       };
+    }
     case "ModelSwitched":
       return {
         ...state,

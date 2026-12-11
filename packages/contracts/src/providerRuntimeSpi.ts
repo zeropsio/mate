@@ -118,6 +118,9 @@
  * - 2.12 (2026-11-19): Claude publishes the session's configured `autoCompactWindow` in
  *   `thread.token-usage.updated`. The context meter uses it when present. `maxTokens`
  *   still describes the model window.
+ * - (no version bump, 2026-12-11): Antigravity and Grok emit
+ *   `thread.token-usage.updated` from each `usage_update`: `used` as `usedTokens`, `size` as
+ *   `maxTokens`, a fresh session's zero reading included. Additive; the payload shape is unchanged.
  *
  * @module providerRuntimeSpi
  */

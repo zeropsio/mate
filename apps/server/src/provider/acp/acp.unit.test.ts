@@ -1,7 +1,9 @@
 import { expect, it } from "@effect/vitest";
 import {
+  EventId,
   ProviderDriverKind,
   RuntimeRequestId,
+  ThreadId,
   TurnId,
   type UserInputQuestion,
 } from "@t3tools/contracts";
@@ -13,6 +15,7 @@ import * as AcpWireSchema from "effect-acp/schema-v1";
 import askWire from "../testFixtures/antigravityAskQuestionWire.json" with { type: "json" };
 
 import {
+  makeAcpContextUsageEvent,
   makeAcpRequestOpenedEvent,
   makeAcpRequestResolvedEvent,
   makeAcpToolCallEvent,
@@ -1138,4 +1141,29 @@ it("AP26: The answer to an Antigravity `ask_question` is the next prompt's text:
   expect(antigravityAskAnswer(several, { "0": [], "1": "Large" })).toBeUndefined();
   expect(antigravityAskAnswer(one, { "0": "   " })).toBeUndefined();
   expect(antigravityAskAnswer(one, { "0": 3 })).toBeUndefined();
+});
+
+// witness: apps/server/src/provider/acp/AcpRuntimeModel.ts | used: upd.used, → used: upd.size,
+it("AP-CONTEXTGAUGE: Each context reading an ACP agent sends, as its session opens and after each model call, says how full its context is of its own window; breaks: the meter of an Antigravity or Grok conversation keeps the window of the agent before it", () => {
+  const readings = askWire.recordings.answered.messages.flatMap(({ message }) => {
+    const { method, params } = message as { method?: string; params?: unknown };
+    if (method !== "session/update") return [];
+    return parseSessionUpdateEvent(decodeWireNotification(params)).events.flatMap((event) => {
+      if (event._tag !== "UsageUpdated") return [];
+      const reading = makeAcpContextUsageEvent({
+        stamp: { eventId: EventId.make("event-1"), createdAt: "2026-12-11T10:00:00.000Z" },
+        provider: ProviderDriverKind.make("antigravity"),
+        threadId: ThreadId.make("thread-1"),
+        turnId: TurnId.make("turn-1"),
+        update: event,
+        rawPayload: params,
+      });
+      return reading?.type === "thread.token-usage.updated" ? [reading.payload.usage] : [];
+    });
+  });
+  expect(readings).toEqual([
+    { usedTokens: 0, maxTokens: 1_048_576 },
+    { usedTokens: 9525, maxTokens: 1_048_576 },
+    { usedTokens: 9586, maxTokens: 1_048_576 },
+  ]);
 });

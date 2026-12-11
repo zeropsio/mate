@@ -483,3 +483,15 @@ export function makeOpenCodeTurnUsage() {
     },
   };
 }
+
+/** How full an ACP session's context is, from its `usage_update`. */
+export function acpContextUsage(update: {
+  readonly used: number;
+  readonly size: number;
+}): ThreadTokenUsageSnapshot | undefined {
+  if (!Number.isSafeInteger(update.used) || update.used < 0) return undefined;
+  return {
+    usedTokens: update.used,
+    ...(Number.isSafeInteger(update.size) && update.size > 0 ? { maxTokens: update.size } : {}),
+  };
+}

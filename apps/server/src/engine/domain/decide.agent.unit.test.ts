@@ -11,6 +11,7 @@ import {
   running,
   send,
   settled,
+  signal,
   T,
   turnEnded,
 } from "../testing/scene.ts";
@@ -169,6 +170,24 @@ it("ED90: Before the conversation starts a person may pick any agent; after it s
     ]);
     expect(taken.state.threadGeneration).toBe(2);
   }
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | context: newThread ? null : state.context, → context: state.context,
+it("ED-THREADGAUGE: An agent that takes the conversation over on a new thread starts with no context reading, while one that resumes the old thread keeps it; breaks: the meter shows the old agent's window as the new agent's, frozen until its first reading", () => {
+  const context = { usedTokens: 66_000, maxTokens: 200_000 };
+  const read: ReadonlyArray<Command> = [
+    ...started.slice(0, -1),
+    signal({
+      kind: "turn-ended",
+      turn: T(1),
+      outcome: { kind: "completed" },
+      source: "agent",
+      context,
+    }),
+  ];
+  expect(play(read).state.context).toEqual(context);
+  expect(play([...read, choose("agy", "antigravity")]).state.context).toBeNull();
+  expect(play([...read, choose("claude-2", "claudeAgent", true)]).state.context).toEqual(context);
 });
 
 const turnEndedOn = (session: string, run: number): Command => ({

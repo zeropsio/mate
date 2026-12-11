@@ -12,6 +12,7 @@ import {
   type TurnId,
 } from "@t3tools/contracts";
 
+import { acpContextUsage } from "../../spi/responseUsage.ts";
 import {
   type AcpPermissionRequest,
   type AcpPlanUpdate,
@@ -232,5 +233,27 @@ export function makeAcpContentDeltaEvent(input: {
       method: "session/update",
       payload: input.rawPayload,
     },
+  };
+}
+
+/** How full the session's context is, from a `usage_update`; none when it reads nothing. */
+export function makeAcpContextUsageEvent(input: {
+  readonly stamp: AcpEventStamp;
+  readonly provider: ProviderDriverKind;
+  readonly threadId: ThreadId;
+  readonly turnId: TurnId | undefined;
+  readonly update: { readonly used: number; readonly size: number };
+  readonly rawPayload: unknown;
+}): ProviderRuntimeEvent | undefined {
+  const usage = acpContextUsage(input.update);
+  if (usage === undefined) return undefined;
+  return {
+    type: "thread.token-usage.updated",
+    ...input.stamp,
+    provider: input.provider,
+    threadId: input.threadId,
+    turnId: input.turnId,
+    payload: { usage },
+    raw: { source: "acp.jsonrpc", method: "session/update", payload: input.rawPayload },
   };
 }

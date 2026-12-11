@@ -134,8 +134,15 @@ export type AcpParsedSessionEvent =
       readonly rawPayload: unknown;
     }
   | {
-      /** What a reply used; agy ends every reply with one, also a reply it starts by itself. */
+      /**
+       * How full the session's context is (`used` of `size` tokens) and, when the agent tells it,
+       * the session's cumulative cost. agy sends one as a session opens and after each model call,
+       * also in a reply it starts by itself.
+       */
       readonly _tag: "UsageUpdated";
+      readonly used: number;
+      readonly size: number;
+      readonly cost?: { readonly amount: number; readonly currency: string } | null;
       readonly rawPayload: unknown;
     };
 
@@ -968,7 +975,13 @@ export function parseSessionUpdateEvent(params: EffectAcpSchema.SessionNotificat
       break;
     }
     case "usage_update": {
-      events.push({ _tag: "UsageUpdated", rawPayload: params });
+      events.push({
+        _tag: "UsageUpdated",
+        used: upd.used,
+        size: upd.size,
+        ...(upd.cost !== undefined ? { cost: upd.cost } : {}),
+        rawPayload: params,
+      });
       break;
     }
     default:
