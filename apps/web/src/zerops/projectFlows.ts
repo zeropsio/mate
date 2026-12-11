@@ -418,8 +418,27 @@ export function useProjectFlows(
       }),
     [appIds, held],
   );
+  // Only a release plan reads what a project runs, and of production only: a surface that plans
+  // nothing (the menu) reads no services here, so no project's services answer redraws it.
+  const productionIds = useMemo(
+    () =>
+      new Set<string>(
+        [...canonical.flows.values()].flatMap((flow) =>
+          flow.environmentInputs.flatMap((entry) =>
+            entry.tier === "production" && entry.target.kind === "zerops"
+              ? [entry.target.projectId]
+              : [],
+          ),
+        ),
+      ),
+    [canonical.flows],
+  );
   const heldServices = useProjectsServices(
-    useMemo(() => heldProjects.map(({ id }) => id), [heldProjects]),
+    useMemo(
+      () =>
+        planned ? heldProjects.flatMap(({ id }) => (productionIds.has(id) ? [id] : [])) : NO_APPS,
+      [heldProjects, planned, productionIds],
+    ),
   );
   const groupProjects = useMemo(
     () =>
