@@ -1653,6 +1653,7 @@ const reportRun = (
   const { text, card } = crewRunReport({
     run: run.id,
     ...(run.ask === undefined ? {} : { ask: run.ask }),
+    ...(run.from?.task === undefined ? {} : { task: run.from.task }),
     crew: crewIdOfOwner(b.state.ownerId),
     ...crewNameOf(b.state),
     ended,

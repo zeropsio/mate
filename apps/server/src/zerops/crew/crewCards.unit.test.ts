@@ -77,6 +77,28 @@ it("CM63: A run's report names every task that landed together, and every task t
   ]).toEqual([[landed], 1, false, false]);
 });
 
+// witness: apps/server/src/zerops/crew/crewCards.ts |       run.ended === "finished" && run.task !== undefined && end.kind === "draft" →       run.ended === "stopped" && run.task !== undefined && end.kind === "draft"
+it("CM-BOARD-TASK: A finished run's report names the Board task it was for, for the Draft that holds its work, and a stopped run's names none; breaks: the Mate opens the crew's Draft unlinked and the task stays In progress after its work merged, or names a task HQ ended at the stop", () => {
+  const task = "0b0e7d4a-3f43-4f7e-9b2c-5a1f3f0f6c21";
+  const report = (ended: "finished" | "stopped") =>
+    crewRunReport({
+      run: "run-1",
+      crew: "main",
+      ended,
+      end: {
+        kind: "draft",
+        drafts: [{ host: "appdev", branch: "main", head: "abc" }],
+        holding: [],
+      },
+      landed: ["Footer line"],
+      task,
+    }).text;
+  expect([report("finished").includes(`task=${task}`), report("stopped").includes(task)]).toEqual([
+    true,
+    false,
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/crewCards.ts |         end, →         end: end.kind === "not-finished" ? { kind: "no-draft" } : end,
 it("CM64: The crew end card carries the run's end decision intact, including the branch and each holding copy, so the conversation draws the right last row", () => {
   const holding = [{ task: "Search box", copy: "Rin" }];

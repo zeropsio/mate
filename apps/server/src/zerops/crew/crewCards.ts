@@ -147,11 +147,23 @@ const landedWhere = (places: NonNullable<CrewRunEndReceipt["places"]>): Readonly
       `${heading}${next === null ? "" : ` (${next})`}: ${quoted(tasks)}.`,
   );
 
+/**
+ * The Board task a finished run was for, as its report tells the Mate: only the Mate opens the
+ * Draft that holds the run's work, so only it can link that Draft to the task.
+ */
+const boardTaskLine = (task: string): string =>
+  ` This run was for Board task ${task}: pass task=${task} to zerops_workflow action="open-change" for the Draft that holds its work; on a Draft already open, open-change again with task=${task} links it.`;
+
+/**
+ * A run's report: what landed and what did not, where its work is, and, for a finished run for a
+ * Board task (`task`), that task, which the Draft holding its work names.
+ */
 export const crewRunReport = (
   run: CrewRunEndReceipt & {
     readonly run: string;
     readonly crew: string;
     readonly ended: "finished" | "stopped";
+    readonly task?: string | undefined;
   },
 ): { readonly text: string; readonly card: CrewCard } => {
   const { end, landed } = run;
@@ -187,7 +199,11 @@ export const crewRunReport = (
           .join(" ")}`
       : "";
   return {
-    text: `${CREW_REPORT_OPENER}\n${summary}${instruction}`,
+    text: `${CREW_REPORT_OPENER}\n${summary}${instruction}${
+      run.ended === "finished" && run.task !== undefined && end.kind === "draft"
+        ? boardTaskLine(run.task)
+        : ""
+    }`,
     card: {
       kind: "run-end",
       taskId: null,
