@@ -63,8 +63,6 @@ export interface ConnectionAdmission {
    * first after the route's, and released by what this returns without touching the route's.
    */
   readonly hold: (environmentId: EnvironmentId) => () => void;
-  /** The environment whose socket goes first now: the route's, else the latest hold's. */
-  readonly preferred: () => EnvironmentId | null;
   /**
    * The platform says this environment's server is down (its container restarting, stopped…):
    * none of its attempts starts, one connecting gives way, and it holds nobody else, until what
@@ -297,7 +295,6 @@ export function makeConnectionAdmission(
         settleClaims();
       };
     },
-    preferred: () => preferred,
     down: (environmentId) => {
       downs.set(environmentId, (downs.get(environmentId) ?? 0) + 1);
       for (const attempt of connecting) {
@@ -344,7 +341,6 @@ export const connectionAdmission: ConnectionAdmission = makeConnectionAdmission(
 export const passThroughAdmission: ConnectionAdmission = {
   prefer: () => undefined,
   hold: () => () => undefined,
-  preferred: () => null,
   down: () => () => undefined,
   admit: (_environmentId, signal) =>
     signal?.aborted

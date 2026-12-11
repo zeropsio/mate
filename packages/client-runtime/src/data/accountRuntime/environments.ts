@@ -142,6 +142,11 @@ export interface AccountEnvironmentPorts {
     readonly park: (environmentId: EnvironmentId) => void;
     /** `registry.unpark`: the socket opens on the credential the registration holds, no door. */
     readonly unpark: (environmentId: EnvironmentId) => void;
+    /**
+     * Asks HQ now for the Mate's next connection ticket, which its first attempt presents and
+     * whose answer names where it dials. Absent: each attempt asks for its own.
+     */
+    readonly primeTicket?: (mate: { readonly orgId: string; readonly projectId: string }) => void;
   };
   /**
    * Reads a Mate origin's descriptor and `/healthz` (`mateContainerReads`); rejects when the signal
@@ -297,6 +302,12 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
   let lastRoute: EnvironmentId | null = null;
   /** The route's target, as `updateRoute` last found it; its container is read first. */
   let routeKey: TargetKey | null = null;
+  /**
+   * The environment the load's route names, until its Mate's ticket is asked: once its project
+   * and organization are known, before the platform's reads that list the Mate answer. A route
+   * that moves off it first asks nothing: an open inside the app asks at its exchange.
+   */
+  let loadRoute: EnvironmentId | null = null;
   let activeOrganization: string | null = null;
   let onScreen: { readonly projectId: string } | null = null;
   /** The targets the route and the screen hold. */
@@ -666,10 +677,25 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     return before !== (preview?.rows ?? null);
   };
 
+  /** The load's route's Mate ticket, asked once its project and organization are known. */
+  const askLoadTicket = (projectId: string | null) => {
+    if (loadRoute === null) return;
+    if (route !== loadRoute) {
+      loadRoute = null;
+      return;
+    }
+    const organizationId =
+      projectId === null ? null : (listingOf(projectId)?.organizationId ?? activeOrganization);
+    if (projectId === null || organizationId === null) return;
+    loadRoute = null;
+    ports.door.primeTicket?.({ orgId: organizationId, projectId });
+  };
+
   /** Hold detail only for the route, the project on screen, or an explicit action. */
   const updateRoute = () => {
     if (adapter === null || closed) return;
     const routedProject = route === null ? null : projectOfEnvironment(route);
+    askLoadTicket(routedProject);
     const shownProject = onScreen?.projectId ?? null;
     // What the route's project read ahead holds is part of the listing: it is fed again, once.
     if (updatePreview(routedProject ?? shownProject)) return listingsChanged();
@@ -872,6 +898,7 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
   const start = (built: MateAdapter): EnvironmentStage => {
     adapter = built;
     route = ports.route?.() ?? route;
+    loadRoute = route;
     if (route !== null && route !== lastRoute) {
       lastRoute = route;
       notify();

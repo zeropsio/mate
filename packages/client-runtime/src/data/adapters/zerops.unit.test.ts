@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { AtomRegistry } from "effect/reactivity";
+import { EnvironmentId } from "@t3tools/contracts";
 
 import { fixtureOrganization } from "../__fixtures__/account.ts";
 import { fixtureWire, settle, type WireRequest } from "../__fixtures__/zeropsWire.ts";
@@ -186,6 +187,80 @@ it.effect(
       expect(
         fixture.requests.filter(({ path }) => path === "/project/v33/service-stack?limit=500"),
       ).toHaveLength(1);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | askLoadTicket(routedProject); → askLoadTicket(rows.length > 0 ? routedProject : null);
+it.effect(
+  "AD-LOAD-TICKET: A load's route asks HQ for its Mate's ticket as soon as HQ's index names the route's project, before the platform's reads of that project answer, and once; breaks: every load asks for its ticket only after the reads that compute the Mate's address, or asks again as the route is judged again.",
+  () =>
+    Effect.gen(function* () {
+      const registry = AtomRegistry.make();
+      const store = makeAccountStore(registry);
+      const organization = fixtureOrganization(ORG);
+      const fixture = fixtureWire(
+        (request) =>
+          request.path.startsWith("/project/v33")
+            ? Effect.never
+            : platform(() => ({ items: [] }))(request),
+        { rest: true, opening: Effect.never },
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      registry.set(accountReadsAtom, {
+        data: store.data,
+        organization,
+        demandDetail: link.demandDetail,
+        renewHeld: () => {},
+      });
+
+      const route = EnvironmentId.make("env-shop");
+      const primed: Array<{ readonly orgId: string; readonly projectId: string }> = [];
+      let door: DoorRequest | undefined;
+      const idle = () => () => {};
+      const account = yield* makeAccountRuntime({
+        account: { account: organization.account, epoch: AccountEpoch.make(1) },
+        signals: { hidden: () => false, online: () => true, listen: idle },
+        atomRegistry: registry,
+        store,
+        environments: {
+          clock: { now: () => ({ wall: 0, mono: 0 }), random: () => 0.5, setTimer: idle },
+          door: {
+            exchange: (request) => {
+              door = request;
+              return new Promise(() => {});
+            },
+            readDescriptor: () => new Promise(() => {}),
+            retryLink: () => {},
+            remove: () => {},
+            park: () => {},
+            unpark: () => {},
+            primeTicket: (mate) => {
+              primed.push(mate);
+            },
+          },
+          probe: async () => ({ reading: { kind: "unreachable" }, sentAt: { wall: 0, mono: 0 } }),
+          readInitAt: async () => null,
+          intents: { read: () => null, write: () => {} },
+          catalog: { listen: idle },
+          route: () => route,
+          hqIndex: { projectOf: (id) => (id === route ? "v33" : null), subscribe: idle },
+        },
+      });
+      account.environments.setActiveOrganization(ORG);
+      yield* TestClock.adjust(1_000);
+      yield* settle;
+      // The route is judged again: nothing more is asked.
+      account.environments.holdOnScreen("v33")();
+      account.environments.setRoute(route);
+      yield* settle;
+      yield* account.close("application-close");
+      yield* Fiber.interrupt(fiber);
+      store.close();
+      registry.dispose();
+
+      expect(fixture.requests.some(({ path }) => path === "/project/v33")).toBe(true);
+      expect(door).toBeUndefined();
+      expect(primed).toEqual([{ orgId: ORG, projectId: "v33" }]);
     }),
 );
 

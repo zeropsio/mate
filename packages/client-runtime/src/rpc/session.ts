@@ -93,20 +93,9 @@ export interface RpcSessionOptions extends ServerConfigSubscriptionInput {
 export class RpcSessionFactory extends Context.Service<
   RpcSessionFactory,
   {
-    /**
-     * `dialed` is the connection's own socket when its handshake was started ahead of its ticket
-     * (`dial`), at `connection.socketUrl`: used once, in place of a new one. The ticket is its
-     * first frame all the same.
-     */
     readonly connect: (
       connection: PreparedConnection,
-      dialed?: Socket.WebSocketLike,
     ) => Effect.Effect<RpcSession, ConnectionAttemptError, Scope.Scope>;
-    /**
-     * Starts a socket's handshake at an address, and nothing else: nothing is sent on it. Whoever
-     * dials hands it to `connect` or closes it (`driver.ts`).
-     */
-    readonly dial?: (socketUrl: string) => Socket.WebSocketLike;
   }
 >()("@t3tools/client-runtime/rpc/session/RpcSessionFactory") {}
 
@@ -179,10 +168,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
   const webSocketConstructor = yield* Socket.WebSocketConstructor;
   const { pingTimeoutPaused: _pingTimeoutPaused, ...serverConfigInput } = options;
 
-  const connect = Effect.fnUntraced(function* (
-    connection: PreparedConnection,
-    dialed?: Socket.WebSocketLike,
-  ) {
+  const connect = Effect.fnUntraced(function* (connection: PreparedConnection) {
     yield* Effect.annotateCurrentSpan({
       "connection.environment.id": connection.environmentId,
     });
@@ -226,13 +212,8 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       readonly socket: ReturnType<typeof webSocketConstructor>;
       waiting: number;
     } | null = null;
-    /** The socket dialed ahead for this connection, until it is used. */
-    let ahead = dialed;
     const constructor: typeof webSocketConstructor = (url, protocols) => {
-      // The attempt's own socket, its handshake begun beside its ticket request: the same
-      // address, nothing sent on it yet.
-      const socket = ahead ?? webSocketConstructor(url, protocols);
-      ahead = undefined;
+      const socket = webSocketConstructor(url, protocols);
       sending = { socket, waiting: 0 };
       if (firstFrame === undefined) return socket;
       // Before anything the protocol sends: the ticket is the connection's first frame. On a
@@ -474,10 +455,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     } satisfies RpcSession;
   });
 
-  return RpcSessionFactory.of({
-    connect,
-    dial: (socketUrl) => webSocketConstructor(socketUrl),
-  });
+  return RpcSessionFactory.of({ connect });
 });
 
 export const layerWithOptions = (options: RpcSessionOptions) =>

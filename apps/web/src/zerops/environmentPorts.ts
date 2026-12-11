@@ -257,6 +257,7 @@ export function webEnvironmentPorts(registry: AtomRegistry.AtomRegistry): Accoun
           ? { ...answer, credential: mateCredential(registry, answer.credential) }
           : answer;
       },
+      primeTicket: primeMateTicket,
       readDescriptor: async (origin, signal) =>
         descriptorFacts(
           await mateDescriptors.descriptor(zeropsMateBaseUrl(origin, servedApp()), signal),
