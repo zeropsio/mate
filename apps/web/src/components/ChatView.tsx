@@ -315,7 +315,12 @@ import { useStopConversation, useStopPress, useStopPressStore } from "../zerops/
 import { conversationStop, STOPPED_WORDS } from "../zerops/conversationStop.logic";
 import { environmentCatalog } from "../connection/catalog";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
-import { useKnownTerminalSessions, useThreadRunningTerminalIds } from "../state/terminalSessions";
+import {
+  useKnownTerminalSessions,
+  useTerminalsListed,
+  useThreadRunningTerminalIds,
+} from "../state/terminalSessions";
+import { conversationTerminalReads } from "./chat/terminalReads.logic";
 import { useEnvironmentQuery } from "../state/query";
 import {
   primaryServerAvailableEditorsAtom,
@@ -1083,12 +1088,33 @@ function ConversationView(props: ChatViewProps) {
   const isLocalDraftThread = !isServerThread && localDraftThread !== undefined;
   const activeThreadId = activeThread?.id ?? null;
   const activeThreadEnvironmentId = activeThread?.environmentId ?? null;
+  // The Mate's terminals are read while one is drawn or asked for, and the code checkouts a new
+  // one starts in once one is asked for (`conversationTerminalReads`): an open that draws no
+  // terminal reads neither.
+  const [terminalAsked, setTerminalAsked] = useState(false);
+  const terminalThreadEnvironmentId = activeThread?.environmentId ?? null;
+  const panelHoldsTerminal = useRightPanelStore((state) =>
+    terminalThreadEnvironmentId === null || activeThreadId === null
+      ? false
+      : selectThreadRightPanelState(
+          state.byThreadKey,
+          scopeThreadRef(terminalThreadEnvironmentId, activeThreadId),
+        ).surfaces.some((surface) => surface.kind === "terminal"),
+  );
+  const terminalReads = conversationTerminalReads({
+    asked: terminalAsked,
+    drawerOpen: terminalUiState.terminalOpen,
+    drawerTerminals: terminalUiState.terminalIds.length,
+    panelTerminals: panelHoldsTerminal,
+  });
+  const terminalsEnvironmentId = terminalReads.list ? terminalThreadEnvironmentId : null;
+  const terminalsListed = useTerminalsListed(terminalsEnvironmentId);
   const runningTerminalIds = useThreadRunningTerminalIds({
-    environmentId: activeThread?.environmentId ?? null,
+    environmentId: terminalsEnvironmentId,
     threadId: activeThreadId,
   });
   const activeThreadKnownSessionsRaw = useKnownTerminalSessions({
-    environmentId: activeThread?.environmentId ?? null,
+    environmentId: terminalsEnvironmentId,
     threadId: activeThreadId,
   });
   const activeThreadKnownSessions = useMemo(() => {
@@ -2010,17 +2036,50 @@ function ConversationView(props: ChatViewProps) {
       })
     : null;
   // A Mate's new terminal starts in its code checkout, never its bare workspace (`terminalStartCwd`).
+  // A new terminal waits for the checkouts and the terminals' list (`withTerminalCwd`), as long as
+  // `useMateRepositories` and `useTerminalsListed` let it.
   const mateLeases = useThreadLeases(activeProject ? environmentId : null, activeThread?.leases);
-  const mateRepositories = useMateRepositories(activeProject ? environmentId : null, mateLeases);
+  const mateRepositories = useMateRepositories(
+    activeProject && terminalReads.checkouts ? environmentId : null,
+    mateLeases,
+  );
   const terminalOpenCwd = activeProject
     ? terminalStartCwd({
         launchCwd: null,
         workspaceRoot: activeProject.workspaceRoot,
         leases: activeThread?.leases,
         worktreePath: activeThread?.worktreePath ?? null,
-        repositories: mateRepositories,
+        repositories: terminalReads.checkouts ? mateRepositories : null,
       })
     : null;
+  // A waiting open, for the conversation it was asked in.
+  const pendingTerminalOpen = useRef<{
+    readonly threadKey: string | null;
+    readonly open: (cwd: string) => void;
+  } | null>(null);
+  // A waiting open names its terminal from the list as it stands when it runs.
+  const allocatableTerminalIdsRef = useRef(allocatableActiveTerminalIds);
+  useLayoutEffect(() => {
+    allocatableTerminalIdsRef.current = allocatableActiveTerminalIds;
+  }, [allocatableActiveTerminalIds]);
+  const withTerminalCwd = useCallback(
+    (open: (cwd: string) => void) => {
+      if (terminalOpenCwd !== null && terminalsListed) {
+        open(terminalOpenCwd);
+        return;
+      }
+      pendingTerminalOpen.current = { threadKey: activeThreadKey, open };
+      setTerminalAsked(true);
+    },
+    [activeThreadKey, terminalOpenCwd, terminalsListed],
+  );
+  useEffect(() => {
+    const pending = pendingTerminalOpen.current;
+    if (pending === null || terminalOpenCwd === null || !terminalsListed) return;
+    pendingTerminalOpen.current = null;
+    // An open asked for in another conversation is not this one's.
+    if (pending.threadKey === activeThreadKey) pending.open(terminalOpenCwd);
+  }, [activeThreadKey, terminalOpenCwd, terminalsListed]);
   const gitStatusQuery = useEnvironmentQuery(
     gitCwd === null
       ? null
@@ -2384,24 +2443,25 @@ function ConversationView(props: ChatViewProps) {
       if (!activeThreadId || !activeProject) {
         return;
       }
-      const cwdForOpen = terminalOpenCwd ?? activeProject.workspaceRoot;
-      if (!cwdForOpen) {
-        return;
-      }
-      const terminalId = nextTerminalId(allocatableActiveTerminalIds);
-      storeEnsureTerminal(activeThreadRef, terminalId, { open: true });
-      void openTerminal({
-        environmentId,
-        input: {
-          threadId: activeThreadId,
-          terminalId,
-          cwd: cwdForOpen,
-          ...(activeThreadWorktreePath != null ? { worktreePath: activeThreadWorktreePath } : {}),
-          env: projectScriptRuntimeEnv({
-            project: { cwd: activeProject.workspaceRoot },
-            worktreePath: activeThreadWorktreePath,
-          }),
-        },
+      withTerminalCwd((cwdForOpen) => {
+        if (!cwdForOpen) {
+          return;
+        }
+        const terminalId = nextTerminalId(allocatableTerminalIdsRef.current);
+        storeEnsureTerminal(activeThreadRef, terminalId, { open: true });
+        void openTerminal({
+          environmentId,
+          input: {
+            threadId: activeThreadId,
+            terminalId,
+            cwd: cwdForOpen,
+            ...(activeThreadWorktreePath != null ? { worktreePath: activeThreadWorktreePath } : {}),
+            env: projectScriptRuntimeEnv({
+              project: { cwd: activeProject.workspaceRoot },
+              worktreePath: activeThreadWorktreePath,
+            }),
+          },
+        });
       });
       return;
     }
@@ -2413,7 +2473,7 @@ function ConversationView(props: ChatViewProps) {
     activeThreadWorktreePath,
     allocatableActiveTerminalIds,
     environmentId,
-    terminalOpenCwd,
+    withTerminalCwd,
     openTerminal,
     setTerminalOpen,
     storeEnsureTerminal,
@@ -2425,16 +2485,56 @@ function ConversationView(props: ChatViewProps) {
       if (!activeThreadRef || hasReachedSplitLimit || !activeThreadId || !activeProject) {
         return;
       }
-      const cwdForOpen = terminalOpenCwd ?? activeProject.workspaceRoot;
+      withTerminalCwd((cwdForOpen) => {
+        if (!cwdForOpen) {
+          return;
+        }
+        const terminalId = nextTerminalId(allocatableTerminalIdsRef.current);
+        if (direction === "vertical") {
+          storeSplitTerminalVertical(activeThreadRef, terminalId);
+        } else {
+          storeSplitTerminal(activeThreadRef, terminalId);
+        }
+        setTerminalFocusRequestId((value) => value + 1);
+        void openTerminal({
+          environmentId,
+          input: {
+            threadId: activeThreadId,
+            terminalId,
+            cwd: cwdForOpen,
+            ...(activeThreadWorktreePath != null ? { worktreePath: activeThreadWorktreePath } : {}),
+            env: projectScriptRuntimeEnv({
+              project: { cwd: activeProject.workspaceRoot },
+              worktreePath: activeThreadWorktreePath,
+            }),
+          },
+        });
+      });
+    },
+    [
+      activeProject,
+      activeThreadId,
+      allocatableActiveTerminalIds,
+      activeThreadRef,
+      openTerminal,
+      activeThreadWorktreePath,
+      environmentId,
+      withTerminalCwd,
+      hasReachedSplitLimit,
+      storeSplitTerminal,
+      storeSplitTerminalVertical,
+    ],
+  );
+  const createNewTerminal = useCallback(() => {
+    if (!activeThreadRef || !activeThreadId || !activeProject) {
+      return;
+    }
+    withTerminalCwd((cwdForOpen) => {
       if (!cwdForOpen) {
         return;
       }
-      const terminalId = nextTerminalId(allocatableActiveTerminalIds);
-      if (direction === "vertical") {
-        storeSplitTerminalVertical(activeThreadRef, terminalId);
-      } else {
-        storeSplitTerminal(activeThreadRef, terminalId);
-      }
+      const terminalId = nextTerminalId(allocatableTerminalIdsRef.current);
+      storeNewTerminal(activeThreadRef, terminalId);
       setTerminalFocusRequestId((value) => value + 1);
       void openTerminal({
         environmentId,
@@ -2449,44 +2549,6 @@ function ConversationView(props: ChatViewProps) {
           }),
         },
       });
-    },
-    [
-      activeProject,
-      activeThreadId,
-      allocatableActiveTerminalIds,
-      activeThreadRef,
-      openTerminal,
-      activeThreadWorktreePath,
-      environmentId,
-      terminalOpenCwd,
-      hasReachedSplitLimit,
-      storeSplitTerminal,
-      storeSplitTerminalVertical,
-    ],
-  );
-  const createNewTerminal = useCallback(() => {
-    if (!activeThreadRef || !activeThreadId || !activeProject) {
-      return;
-    }
-    const cwdForOpen = terminalOpenCwd ?? activeProject.workspaceRoot;
-    if (!cwdForOpen) {
-      return;
-    }
-    const terminalId = nextTerminalId(allocatableActiveTerminalIds);
-    storeNewTerminal(activeThreadRef, terminalId);
-    setTerminalFocusRequestId((value) => value + 1);
-    void openTerminal({
-      environmentId,
-      input: {
-        threadId: activeThreadId,
-        terminalId,
-        cwd: cwdForOpen,
-        ...(activeThreadWorktreePath != null ? { worktreePath: activeThreadWorktreePath } : {}),
-        env: projectScriptRuntimeEnv({
-          project: { cwd: activeProject.workspaceRoot },
-          worktreePath: activeThreadWorktreePath,
-        }),
-      },
     });
   }, [
     activeProject,
@@ -2496,7 +2558,7 @@ function ConversationView(props: ChatViewProps) {
     openTerminal,
     activeThreadWorktreePath,
     environmentId,
-    terminalOpenCwd,
+    withTerminalCwd,
     storeNewTerminal,
   ]);
   const closeTerminal = useCallback(
@@ -2943,48 +3005,9 @@ function ConversationView(props: ChatViewProps) {
   }, [closePreviewPanel, composerRef, rightPanelMaximized, shouldUseRightPanelSheet]);
   const addTerminalSurface = useCallback(() => {
     if (!activeThreadRef || !activeThreadId || !activeProject) return;
-    const cwd = terminalOpenCwd ?? activeProject.workspaceRoot;
-    const terminalId = nextTerminalId(allocatableActiveTerminalIds);
-    useRightPanelStore.getState().openTerminal(activeThreadRef, terminalId);
-    setTerminalFocusRequestId((value) => value + 1);
-    void openTerminal({
-      environmentId: activeThreadRef.environmentId,
-      input: {
-        threadId: activeThreadId,
-        terminalId,
-        cwd,
-        ...(activeThreadWorktreePath != null ? { worktreePath: activeThreadWorktreePath } : {}),
-        env: projectScriptRuntimeEnv({
-          project: { cwd: activeProject.workspaceRoot },
-          worktreePath: activeThreadWorktreePath,
-        }),
-      },
-    });
-  }, [
-    activeProject,
-    activeThreadId,
-    activeThreadRef,
-    activeThreadWorktreePath,
-    allocatableActiveTerminalIds,
-    terminalOpenCwd,
-    openTerminal,
-  ]);
-  const splitPanelTerminal = useCallback(
-    (direction: "horizontal" | "vertical" = "horizontal") => {
-      if (
-        !activeThreadRef ||
-        !activeThreadId ||
-        !activeProject ||
-        activeRightPanelSurface?.kind !== "terminal" ||
-        activeRightPanelSurface.terminalIds.length >= MAX_TERMINALS_PER_GROUP
-      ) {
-        return;
-      }
-      const terminalId = nextTerminalId(allocatableActiveTerminalIds);
-      const cwd = terminalOpenCwd ?? activeProject.workspaceRoot;
-      useRightPanelStore
-        .getState()
-        .splitTerminal(activeThreadRef, activeRightPanelSurface.id, terminalId, direction);
+    withTerminalCwd((cwd) => {
+      const terminalId = nextTerminalId(allocatableTerminalIdsRef.current);
+      useRightPanelStore.getState().openTerminal(activeThreadRef, terminalId);
       setTerminalFocusRequestId((value) => value + 1);
       void openTerminal({
         environmentId: activeThreadRef.environmentId,
@@ -2999,6 +3022,47 @@ function ConversationView(props: ChatViewProps) {
           }),
         },
       });
+    });
+  }, [
+    activeProject,
+    activeThreadId,
+    activeThreadRef,
+    activeThreadWorktreePath,
+    allocatableActiveTerminalIds,
+    withTerminalCwd,
+    openTerminal,
+  ]);
+  const splitPanelTerminal = useCallback(
+    (direction: "horizontal" | "vertical" = "horizontal") => {
+      if (
+        !activeThreadRef ||
+        !activeThreadId ||
+        !activeProject ||
+        activeRightPanelSurface?.kind !== "terminal" ||
+        activeRightPanelSurface.terminalIds.length >= MAX_TERMINALS_PER_GROUP
+      ) {
+        return;
+      }
+      withTerminalCwd((cwd) => {
+        const terminalId = nextTerminalId(allocatableTerminalIdsRef.current);
+        useRightPanelStore
+          .getState()
+          .splitTerminal(activeThreadRef, activeRightPanelSurface.id, terminalId, direction);
+        setTerminalFocusRequestId((value) => value + 1);
+        void openTerminal({
+          environmentId: activeThreadRef.environmentId,
+          input: {
+            threadId: activeThreadId,
+            terminalId,
+            cwd,
+            ...(activeThreadWorktreePath != null ? { worktreePath: activeThreadWorktreePath } : {}),
+            env: projectScriptRuntimeEnv({
+              project: { cwd: activeProject.workspaceRoot },
+              worktreePath: activeThreadWorktreePath,
+            }),
+          },
+        });
+      });
     },
     [
       activeProject,
@@ -3007,7 +3071,7 @@ function ConversationView(props: ChatViewProps) {
       activeThreadRef,
       activeThreadWorktreePath,
       allocatableActiveTerminalIds,
-      terminalOpenCwd,
+      withTerminalCwd,
       openTerminal,
     ],
   );

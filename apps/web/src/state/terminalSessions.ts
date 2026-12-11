@@ -16,7 +16,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useAtomValue } from "@effect/atom-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { formatEnvironmentQueryError } from "./query";
@@ -208,6 +208,27 @@ export function useKnownTerminalSessions(input: {
     () => selectKnownTerminalSessions(metadata, input.environmentId, input.threadId),
     [input.environmentId, input.threadId, metadata],
   );
+}
+
+/** How long a new terminal waits for the list before it takes an id. */
+const UNLISTED_WAIT_MS = 3000;
+
+/**
+ * The environment's terminals are listed, or were asked for longer than a new terminal waits for
+ * them; false while not asked (`environmentId` null).
+ */
+export function useTerminalsListed(environmentId: EnvironmentId | null): boolean {
+  const metadata = useAtomValue(
+    environmentId === null ? NO_TERMINALS_ATOM : terminalMetadataValueAtom(environmentId),
+  );
+  const unlisted = environmentId !== null && metadata === null;
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!unlisted) return;
+    const timer = setTimeout(() => setWaited(true), UNLISTED_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [unlisted]);
+  return environmentId !== null && (metadata !== null || waited);
 }
 
 export function useThreadRunningTerminalIds(input: {
