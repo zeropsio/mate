@@ -154,8 +154,8 @@ it("ED55: A reset learned later replaces the probe with a resume at that time", 
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.usage.ts | window.usedPercent < 100 && → window.usedPercent <= 100 &&
-it("ED56: A fresh report for a changed credential releases held work even without windows; the same credential needs windows with room and no matching reset", () => {
+// witness: apps/server/src/engine/domain/decide.usage.ts | limit.credentialFingerprint !== usage.credentialFingerprint → limit.credentialFingerprint !== usage.credentialFingerprint || usage.windows.every((window) => window.usedPercent < 100)
+it("ED56: A fresh report for a changed credential releases held work; for the same credential it keeps the pause, even with room in every window", () => {
   const stillHeld = {
     paused: reset,
     runs: [
@@ -174,7 +174,7 @@ it("ED56: A fresh report for a changed credential releases held work even withou
     ],
   };
   expect(shape(play([...held, usage([], T0 + MINUTE, "B")]).state)).toEqual(admitted);
-  expect(shape(play([...held, windowsWithRoom]).state)).toEqual(admitted);
+  expect(shape(play([...held, windowsWithRoom]).state)).toEqual(stillHeld);
   // A refusal on the newly admitted attempt belongs to B and names a new reset.
   const nextReset = reset + 60 * MINUTE;
   const refusedAgain = play([
@@ -191,13 +191,10 @@ it("ED56: A fresh report for a changed credential releases held work even withou
     usage([], T0 + 2 * MINUTE, "B"),
   ]).state;
   expect([refusedAgain.pausedUntil, refusedAgain.runs[r(3)]?.state]).toEqual([nextReset, "queued"]);
-  expect(shape(play([...pausedOn, windowsWithRoom]).state)).toEqual({
-    paused: null,
-    runs: [
-      [1, "ended", "person"],
-      [2, "admitted", "usage-resume"],
-    ],
-  });
+  // The run a limit refused is not tried again on a report: its resume waits for the reset.
+  const refused = play([...pausedOn, windowsWithRoom]).state;
+  expect(shape(refused)).toEqual({ paused: reset, runs: [[1, "ended", "person"]] });
+  expect(refused.wakes[resumeOf(1)]?.dueAt).toBe(reset);
   expect(shape(play([...held, usage([{ usedPercent: 99, resetsAt: reset }])]).state)).toEqual(
     stillHeld,
   );

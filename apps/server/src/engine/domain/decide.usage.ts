@@ -60,33 +60,19 @@ export const limited = (b: StepBuilder, run: RunRecord, resetsAt: number | null)
 };
 
 /**
- * How far a window's reset may sit from a limit's reset and still be that limit's window: a
- * limit's words round its reset (Claude says "resets 1pm"), the window keeps its own instant.
- */
-export const LIMIT_WINDOW_MATCH_MS = 60 * 60_000;
-
-/**
  * Whether the provider's report shows the limit that pauses the conversation is gone: read after
- * the limit, every window with room, none that resets when the limit does. A limit belongs to the
- * credential that hit it: a changed credential gets one attempt even without windows.
+ * the limit, under another credential than the one that hit it. Windows with room do not say so:
+ * a source can show room on a limit the provider still refuses on (a spend cap, a model's own
+ * limit), and every refused attempt ends a run that reads the sources again, so trusting them
+ * re-ran the refused run every few seconds. The pause waits for its resume or probe, or the person.
  */
 export const limitGone = (state: ConversationState, usage: ProviderUsageReport): boolean => {
-  const pausedUntil = state.pausedUntil;
   const limit = state.usageLimit;
-  if (pausedUntil === null || limit === null || usage.checkedAt <= limit.at) return false;
-  if (
+  if (state.pausedUntil === null || limit === null || usage.checkedAt <= limit.at) return false;
+  return (
     limit.credentialFingerprint !== null &&
     usage.credentialFingerprint !== null &&
     limit.credentialFingerprint !== usage.credentialFingerprint
-  )
-    return true;
-  if (usage.windows.length === 0) return false;
-  return usage.windows.every(
-    (window) =>
-      window.usedPercent < 100 &&
-      (pausedUntil === "unknown" ||
-        window.resetsAt === null ||
-        Math.abs(window.resetsAt - pausedUntil) > LIMIT_WINDOW_MATCH_MS),
   );
 };
 
