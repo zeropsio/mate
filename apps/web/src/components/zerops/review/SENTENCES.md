@@ -1,5 +1,3 @@
-next: RV51
-
 - RV49 — Under a change sheet's steps stands each of HQ's offers no step draws: no second Let it try again, and no Send back where a step asks the Draft's Mate, while a sheet that draws no steps keeps them all; breaks: the sheet offers one thing twice, Let it try again on its step and under it, or Ask Lark to fix it beside Send back
 - RV26 — Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets
 - RV2 — A description picture is read as the person's only when it is a change's picture at the official HQ's own origin, and none is while the official HQ is unknown
