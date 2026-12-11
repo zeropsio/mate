@@ -87,6 +87,7 @@ function headingRest(
   name: string,
 ): string | null {
   if (item.kind === "answer") return "answered";
+  if (item.kind === "follow-up") return "followed up";
   const project = item.from.projectName.trim();
   const parts = [
     ...(project === "" || project === name ? [] : [project]),
@@ -321,11 +322,11 @@ function PeerMessageRow({
   return (
     <SpeakerTurn
       face={<MateFace size={20} state="idle" {...look} />}
-      meta={answered ? "answered" : item.kind === "answer" ? null : rest}
+      meta={answered ? "answered" : item.kind === "ask" ? rest : null}
       name={name}
       surface="mate-message"
       to={answered ? undefined : mateName}
-      verb={item.kind === "answer" ? "answered" : "asked"}
+      verb={peerVerb(item.kind)}
       other={{ tint: look.tint }}
       toggle={answered ? { open, onToggle: () => setOpen((shown) => !shown) } : undefined}
     >
@@ -366,6 +367,11 @@ function PeerMessageRow({
   );
 }
 
+/** What another Mate did with its message: asked, answered, or followed up an answer. */
+function peerVerb(kind: "ask" | "answer" | "follow-up"): "asked" | "answered" | "followed up" {
+  return kind === "answer" ? "answered" : kind === "follow-up" ? "followed up" : "asked";
+}
+
 /** The mark of a message that reached the Mate in its work: its sender's face, a notice's mark. */
 export function MateMessageRunMark({ item }: { readonly item: MateMessageItem }) {
   return item.kind === "notice" ? <NoteMark /> : <PeerFace projectId={item.from.projectId} />;
@@ -394,7 +400,7 @@ export function MateMessageRunLine({
     <p className="min-w-0 truncate" data-chat-kind="mate-message">
       <span className="font-medium text-foreground">{mateMessageSenderName(item.from)}</span>
       <Text className="ms-1.5" render={<span />} variant="voice">
-        {item.kind === "answer" ? "answered" : "asked"}
+        {peerVerb(item.kind)}
       </Text>
       {line === "" ? null : <span className="ms-1.5 text-foreground">{line}</span>}
     </p>

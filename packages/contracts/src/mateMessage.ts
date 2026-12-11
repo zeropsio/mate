@@ -1,7 +1,9 @@
 /**
  * Mate messages: a person's Mates write to each other across projects, through HQ. One Mate asks
- * (`ask`); the asked Mate's run ends and HQ makes its answer (`answer`) from it, back to the asker.
- * HQ also sends a notice about a change. Messages are worked as runs in the receiving Mate's
+ * (`ask`); the asked Mate's turn that wrote the answer ends and HQ makes its answer (`answer`) from
+ * it, back to the asker. What the asked Mate writes later on work that turn left running goes back
+ * as a follow-up (`follow-up`), a second message on the same ask. HQ also sends a notice about a
+ * change. Messages are worked as runs in the receiving Mate's
  * conversation, using its owner's agent login. A conflict notice can settle before opening a run.
  *
  * The frames that carry them on the Mate's link are typed in `@t3tools/shared/mateLink`; the
@@ -12,7 +14,7 @@
 import * as Schema from "effect/Schema";
 
 /** The protocol a Mate that takes messages advertises in its overview (`identity.messages`). */
-export const MATE_MESSAGES_PROTOCOL = 3;
+export const MATE_MESSAGES_PROTOCOL = 4;
 
 /** How long a conversation shows it waits for another Mate's answer at most. */
 export const MATE_ANSWER_WAIT_MS = 24 * 60 * 60_000;
@@ -22,8 +24,8 @@ export const MATE_MESSAGE_ANSWER_MAX = 8000;
 
 const NOTICE = "notice";
 
-/** An ask, its answer, or a notice from HQ. */
-export const MateMessageKind = Schema.Literals(["ask", "answer", NOTICE]);
+/** An ask, its answer, a follow-up to that answer, or a notice from HQ. */
+export const MateMessageKind = Schema.Literals(["ask", "answer", "follow-up", NOTICE]);
 export type MateMessageKind = typeof MateMessageKind.Type;
 
 /** How the run a message started ended; `declined`: the Mate would not work it. */
@@ -91,7 +93,10 @@ export const MateMessageAbout = Schema.Union([CheckNotice, MateConflictNotice]);
 export const MateConflictNoticeSettlement = Schema.Literals(["merged", "closed", "obsolete"]);
 export type MateConflictNoticeSettlement = typeof MateConflictNoticeSettlement.Type;
 
-const peerFields = { kind: Schema.Literals(["ask", "answer"]), from: MateMessageFrom };
+const peerFields = {
+  kind: Schema.Literals(["ask", "answer", "follow-up"]),
+  from: MateMessageFrom,
+};
 const noticeFields = {
   kind: Schema.Literal(NOTICE),
   about: MateMessageAbout,

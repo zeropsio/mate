@@ -34,15 +34,21 @@
  *   where the conversation refuses the message for good (archived, an empty message), and after
  *   {@link TAKEN_BACK_WAIT_MS} of sends taken back for now since it was taken; a refusal for
  *   background work is sent again only once that work ended or the session changed.
- * - **Ended:** once the run its work is on has ended and nothing of it is still to come (a
- *   restart's continuation, a usage wake's resume, the agent's own turn on its finished work,
- *   background work its run left alive, for at most {@link BACKGROUND_WAIT_MS}, a question a
- *   restart or crash asked again by message while it waits for its person): `answered` when it
- *   completed, `stopped` when the person's Stop or a restart cut it or its conversation is gone,
- *   `failed` otherwise, a usage limit nothing resumes any more included. Its work is on the run it
- *   started, then on the run its person's answer to that question starts (`runOf`), as without a
- *   restart the run waits on them and the sender with it. An ask's end carries the agent's last
- *   words in those runs, cut to `MATE_MESSAGE_ANSWER_MAX`.
+ * - **Ended:** once the turn its work is on has ended and nothing of that turn is still to come (a
+ *   restart's continuation, a usage wake's resume, a question a restart or crash asked again by
+ *   message while it waits for its person): `answered` when it completed, `stopped` when the
+ *   person's Stop or a restart cut it or its conversation is gone, `failed` otherwise, a usage
+ *   limit nothing resumes any more included. Its work is on the run it started, then on the run its
+ *   person's answer to that question starts (`runOf`), as without a restart the run waits on them
+ *   and the sender with it. Background work the turn left running, and the agent's own turn on it,
+ *   hold no end: an ask is answered when the turn that wrote its answer ends. An ask's end carries
+ *   the agent's last words in those runs, cut to `MATE_MESSAGE_ANSWER_MAX`.
+ * - **Followed up:** an answered ask whose turn left work running (background work, the agent's own
+ *   turn on it, a run on in its conversation) is watched for follow-ups (`messageLifecycle`'s
+ *   `FollowUpWatch`): each of the agent's own turns on that work that ended says its last words
+ *   back to the asker, cut as an answer, under an id kept before it is sent. The watch ends once
+ *   nothing of that work is left, after `FOLLOW_UPS_MAX` follow-ups, or `FOLLOW_UP_WATCH_MS` after
+ *   the answer.
  *
  * @module zerops/work/MessageWork
  */
@@ -103,6 +109,10 @@ import { ZeropsTurnAdmission } from "../ZeropsTurnAdmission.ts";
 import {
   arrivedProviders,
   dueOf,
+  FOLLOW_UP_WATCH_MS,
+  FOLLOW_UPS_MAX,
+  followUpsDueOf,
+  type FollowUpWatch,
   type MessageMove,
   type MessagePlace,
   type MessageRecord,
@@ -134,6 +144,13 @@ const toldOf = (message: MateMessage): string => {
   if (message.kind === "answer") {
     return [
       `${sender} answered the message you sent it:`,
+      message.words,
+      "Carry on with what you asked it for. Tell your person what matters to them.",
+    ].join("\n\n");
+  }
+  if (message.kind === "follow-up") {
+    return [
+      `${sender} adds this to its answer to the message you sent it, from work it finished since:`,
       message.words,
       "Carry on with what you asked it for. Tell your person what matters to them.",
     ].join("\n\n");
@@ -194,9 +211,6 @@ const TAKEN_BACK_WAIT_MS = 24 * 60 * 60_000;
 /** A burst of conversation commits is one move: at most this many, gathered for this long. */
 const COMMIT_BURST_MAX = 256;
 const COMMIT_BURST_MS = 50;
-
-/** How long a message's end waits on the background work its run left alive: then it says what it has. */
-const BACKGROUND_WAIT_MS = 60 * 60_000;
 
 /**
  * What a message waits on before it is sent: admission, the stand-up's wait (its end), or HQ's
@@ -336,9 +350,10 @@ export const makeMessageWork = Effect.gen(function* () {
     );
 
   /**
-   * Marks the note that goes back as the answer to an ask, so every client draws it as addressed to
-   * the asking Mate. Under the ask's id, so a mark told again is recorded once; one that could not
-   * be recorded leaves the answer unmarked, never held back.
+   * Marks the note that goes back as the answer to an ask, or as a follow-up to it, so every client
+   * draws it as addressed to the asking Mate. Under the answer's or the follow-up's command id, so a
+   * mark told again is recorded once; one that could not be recorded leaves it unmarked, never held
+   * back.
    */
   const markAnswer = (
     conversationId: ConversationId,
@@ -346,12 +361,13 @@ export const makeMessageWork = Effect.gen(function* () {
     itemId: ItemId,
     to: MateMessageFrom,
     ownerUserId: string,
+    commandId: string,
   ) =>
     engine
       .deliver(
         conversationId,
         { _tag: "MarkMateAnswer", messageId, itemId, to },
-        CommandId.make(`mate-answer:${messageId}`),
+        CommandId.make(commandId),
         principalOf(messageId, ownerUserId),
       )
       .pipe(
@@ -380,9 +396,20 @@ export const makeMessageWork = Effect.gen(function* () {
     end: MateMessageEnd,
     words: string | null = null,
     reason: MateMessageNotAdmittedReason | null = null,
+    watchUntil?: number,
   ) =>
     Effect.gen(function* () {
-      if (!(yield* tellWork({ _tag: "EndMessage", messageId: id, end, reason, words }))) return;
+      if (
+        !(yield* tellWork({
+          _tag: "EndMessage",
+          messageId: id,
+          end,
+          reason,
+          words,
+          ...(watchUntil === undefined ? {} : { watchUntil }),
+        }))
+      )
+        return;
       const message = record.message;
       // An answer settled anyhow: the conversation that asked waits on it no more — told only
       // where it did not open there, which already said so.
@@ -467,7 +494,11 @@ export const makeMessageWork = Effect.gen(function* () {
         );
       let place = kept.target;
       let askedFrom = kept.askedFrom;
-      if (place === undefined && message.kind === "answer" && message.inReplyTo !== undefined) {
+      if (
+        place === undefined &&
+        (message.kind === "answer" || message.kind === "follow-up") &&
+        message.inReplyTo !== undefined
+      ) {
         askedFrom = yield* engine.askedIn(message.inReplyTo);
         const chosen = askedFrom ?? (yield* mainConversation);
         if (chosen === undefined) return undefined;
@@ -811,36 +842,84 @@ export const makeMessageWork = Effect.gen(function* () {
           ? yield* settle(id, record, "failed")
           : yield* again(id);
       const last = view.lastEnded?.id === run.runId ? view.lastEnded : undefined;
-      // A restart's continuation, or the agent's own turn on its finished work, is still to come.
-      if (last !== undefined && (view.runDue === true || view.turnDue === true)) return;
-      // Its run's background work is alive: its answer may still come, for a bounded while.
-      if (last !== undefined && view.background === "working") {
-        const left = (last.endedAt ?? 0) + BACKGROUND_WAIT_MS - (yield* Clock.currentTimeMillis);
-        // The owner's wake looks at it again then, across a restart too.
-        if (left > 0) {
-          if (record.wake === null)
-            yield* tellWork({
-              _tag: "AwaitBackground",
-              messageId: id,
-              dueAt: (last.endedAt ?? 0) + BACKGROUND_WAIT_MS,
-            });
-          return;
-        }
-      }
+      // A restart's continuation of its turn is still to come.
+      if (last !== undefined && view.runDue === true) return;
       const end = held ?? endOf(run.end);
       if (end === undefined) return;
       // An ask's end carries what its agent last said, its note marked as gone to the asking Mate
       // first; an answer's carries nothing.
       const said = record.message.kind === "ask" ? run.lastWords : undefined;
       if (said !== undefined && record.message.kind === "ask")
-        yield* markAnswer(conversationId, id, said.itemId, record.message.from, ownerUserId);
-      yield* settle(id, record, end, said === undefined ? null : answerWordsOf(said.text));
+        yield* markAnswer(
+          conversationId,
+          id,
+          said.itemId,
+          record.message.from,
+          ownerUserId,
+          `mate-answer:${id}`,
+        );
+      // Work its turn left running may still say more: watched for follow-ups, for a while.
+      const goesOn = view.background !== null || view.turnDue === true || view.activeRun !== null;
+      yield* settle(
+        id,
+        record,
+        end,
+        said === undefined ? null : answerWordsOf(said.text),
+        null,
+        goesOn ? (yield* Clock.currentTimeMillis) + FOLLOW_UP_WATCH_MS : undefined,
+      );
     }).pipe(
       Effect.catchTags({
         ViewUnreadable: () => Effect.void,
         DeliveryUnrecorded: () => Effect.void,
       }),
     );
+
+  /**
+   * An answered ask watched for follow-ups: each of the agent's own turns on its work that ended
+   * and said something is said back to the asker once, its note marked as gone to it; the watch
+   * ends once nothing of that work is left (no background work, no turn of its own due, no run on).
+   */
+  const lookFollowUps = (askId: string, watch: FollowUpWatch) =>
+    Effect.gen(function* () {
+      if (watch.watch === null) return;
+      const conversationId = ConversationId.make(watch.conversation);
+      const view = yield* engine.conversation(conversationId);
+      const runs =
+        view === undefined ? [] : yield* engine.followUpRuns({ conversationId, messageId: askId });
+      let said = watch.said.length;
+      for (const run of runs) {
+        if (said >= FOLLOW_UPS_MAX) return;
+        const words = run.lastWords;
+        if (words === undefined || watch.said.some((one) => one.runId === run.runId)) continue;
+        const followUpId = yield* crypto.uuidV4();
+        if (
+          !(yield* tellWork({
+            _tag: "SayFollowUp",
+            askId,
+            followUpId,
+            runId: run.runId,
+            words: answerWordsOf(words.text),
+          }))
+        )
+          return;
+        said += 1;
+        if (watch.ownerUserId !== null)
+          yield* markAnswer(
+            conversationId,
+            askId,
+            words.itemId,
+            watch.asker,
+            watch.ownerUserId,
+            `mate-follow-up:${followUpId}`,
+          );
+      }
+      if (
+        view === undefined ||
+        (view.background === null && view.turnDue !== true && view.activeRun === null)
+      )
+        yield* tellWork({ _tag: "EndFollowUps", askId });
+    }).pipe(Effect.catchTags({ ViewUnreadable: () => Effect.void }));
 
   /**
    * Looks at what a move reached, each open message once: a waiting one is started, a sent one
@@ -855,6 +934,15 @@ export const makeMessageWork = Effect.gen(function* () {
         const record = state.messages[id];
         return record === undefined || record.phase === "ended" ? [] : [[id, record] as const];
       });
+      const watched = move.kind === "messages" ? move.ids : followUpsDueOf(state, move);
+      yield* Effect.forEach(
+        watched,
+        (askId) => {
+          const watch = state.followUps[askId];
+          return watch === undefined ? Effect.void : lookFollowUps(askId, watch);
+        },
+        { discard: true },
+      );
       if (open.length === 0) return;
       const automated = yield* automation.automated;
       const now = yield* owner.owner;
@@ -964,7 +1052,9 @@ export const makeMessageWork = Effect.gen(function* () {
           ? [event.messageId]
           : event._tag === "MessagesDue"
             ? event.messageIds
-            : [],
+            : event._tag === "FollowUpsWatched"
+              ? [event.askId]
+              : [],
   }));
   const committed = engine.changes.pipe(
     // The work owner's own commits are named by its events above.
@@ -975,7 +1065,10 @@ export const makeMessageWork = Effect.gen(function* () {
       conversations: [...new Set(conversations)],
     })),
   );
-  const held: Look = { kind: "messages", ids: Object.keys(loaded.messages) };
+  const held: Look = {
+    kind: "messages",
+    ids: [...Object.keys(loaded.messages), ...Object.keys(loaded.followUps)],
+  };
   yield* Effect.forkScoped(
     Stream.runForEach(
       Stream.mergeAll([Stream.succeed(held), named, committed], { concurrency: "unbounded" }),

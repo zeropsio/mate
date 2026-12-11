@@ -61,6 +61,7 @@ export const inertMateEngine: MateEngineService = {
   callData: () => Effect.succeed([]),
   askedIn: () => Effect.succeed(undefined),
   runOf: () => Effect.succeed(undefined),
+  followUpRuns: () => Effect.succeed([]),
   deliver: () =>
     Effect.succeed({
       _tag: "Rejected",

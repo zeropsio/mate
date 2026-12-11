@@ -257,13 +257,15 @@ const noticeLineOf = (notice: Extract<MateMessageItem, { kind: "notice" }>): str
 
 /**
  * An ask's line as whoever made it said it: the person's as they wrote it, another Mate's message
- * as "<Mate>: …", and an answer that woke the asker as "<Mate> answered: …".
+ * as "<Mate>: …", an answer that woke the asker as "<Mate> answered: …", and a follow-up to it as
+ * "<Mate> followed up: …".
  */
 export const attributedLine = (line: string, from: MateMessageItem | undefined): string => {
   if (from === undefined) return line;
   if (from.kind === "notice") return noticeLineOf(from);
   const name = mateMessageSenderName(from.from);
-  return from.kind === "answer" ? `${name} answered: ${line}` : `${name}: ${line}`;
+  if (from.kind === "answer") return `${name} answered: ${line}`;
+  return from.kind === "follow-up" ? `${name} followed up: ${line}` : `${name}: ${line}`;
 };
 
 /**

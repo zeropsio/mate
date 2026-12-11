@@ -32,7 +32,7 @@ export function SpeakerTurn({
   readonly name: string;
   /** Whom it spoke to, where that is not the person reading, after `verb`: "Fia asked Opal". */
   readonly to?: string | undefined;
-  readonly verb?: "asked" | "answered" | "to";
+  readonly verb?: "asked" | "answered" | "followed up" | "to";
   /**
    * A line of what happened that names no speaker (a failure, a notice): what happened in the
    * weight of a name, whole and wrapped, the rest of the line quiet.

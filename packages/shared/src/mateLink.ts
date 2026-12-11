@@ -689,7 +689,7 @@ export type TaskStopDown = typeof TaskStopDown.Type;
  */
 const MessageDown = Schema.Struct({ type: Schema.Literal("message"), message: MateMessage });
 
-/** HQ recorded the Mate's `message-ended` for `id`: the Mate stops telling it. */
+/** HQ recorded the Mate's `message-ended` or `message-follow-up` for `id`: the Mate stops telling it. */
 const MessageAckDown = Schema.Struct({ type: Schema.Literal("message-ack"), id: Schema.String });
 
 /**
@@ -847,9 +847,10 @@ export const KeyLinkUp = Schema.Union([
   /** The Mate durably recorded the message: HQ keeps the first, and stops sending it. */
   Schema.Struct({ type: Schema.Literal("message-taken"), id: Schema.String }),
   /**
-   * The run the message started ended, or the Mate will not work it (`declined`). An ask's carries
-   * the run's last answer, at most `MATE_MESSAGE_ANSWER_MAX` characters and "…"; an answer's none.
-   * Told again on each new link, from its welcome, until HQ's `message-ack`.
+   * The turn the message started ended, or the Mate will not work it (`declined`). An ask's carries
+   * that turn's last answer, at most `MATE_MESSAGE_ANSWER_MAX` characters and "…"; the others none.
+   * Background work the turn left running holds no end. Told again on each new link, from its
+   * welcome, until HQ's `message-ack`.
    */
   Schema.Struct({
     type: Schema.Literal("message-ended"),
@@ -857,6 +858,17 @@ export const KeyLinkUp = Schema.Union([
     end: MateMessageEnd,
     reason: Schema.optionalKey(MateMessageNotAdmittedReason),
     words: Schema.optionalKey(Schema.String),
+  }),
+  /**
+   * What the agent wrote on work an answered ask's turn left running, once that work finished: a
+   * second message to the asker on the same ask (`inReplyTo`), under an id the Mate made, cut as an
+   * answer is. Told again on each new link, from its welcome, until HQ's `message-ack`.
+   */
+  Schema.Struct({
+    type: Schema.Literal("message-follow-up"),
+    id: Schema.String,
+    inReplyTo: Schema.String,
+    words: Schema.String,
   }),
 ]);
 export type KeyLinkUp = typeof KeyLinkUp.Type;

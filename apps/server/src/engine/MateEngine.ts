@@ -321,6 +321,20 @@ export interface MateEngineService {
       }
     | undefined
   >;
+  /**
+   * The agent's own turns on the work a Mate's message started (`cause: "self"` runs under its
+   * principal), ended, oldest first, each with its last words said whole and the note that said
+   * them: what goes back to an answered ask's asker as follow-ups.
+   */
+  readonly followUpRuns: (find: {
+    readonly conversationId: ConversationId;
+    readonly messageId: string;
+  }) => Effect.Effect<
+    ReadonlyArray<{
+      readonly runId: RunId;
+      readonly lastWords?: { readonly itemId: ItemId; readonly text: string };
+    }>
+  >;
 }
 
 export class MateEngine extends Context.Service<MateEngine, MateEngineService>()(

@@ -1,0 +1,72 @@
+import { assert, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import { engineDatabase } from "../testing/fixtures.ts";
+import { followUpRunsOf, latestMessageRun, messageLastWords } from "./messageRuns.ts";
+
+const find = { conversationId: "c", messageId: "m-1" };
+const principal = JSON.stringify({ kind: "mate", messageId: "m-1", ownerUserId: "u-1" });
+const person = (n: number) => JSON.stringify({ kind: "person", itemId: `p-${n}` });
+const wake = (cause: string) => JSON.stringify({ kind: "wake", cause, wakeId: null });
+const done = JSON.stringify({ kind: "completed" });
+
+/** A run of the message, ended or not, and the agent's note in it when it said one. */
+const run = (n: number, trigger: string, words: string | null, ended = true) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT INTO engine_run (run_id, conversation_id, ordinal, seq, rev, trigger_json,
+        principal_json, state, maintenance, end_json, queued_at)
+      VALUES (${`r-${n}`}, 'c', ${n}, ${n * 10}, 1, ${trigger}, ${principal},
+        ${ended ? "ended" : "running"}, 0, ${ended ? done : null}, ${n})
+    `;
+    if (words !== null)
+      yield* sql`
+        INSERT INTO engine_item (item_id, conversation_id, run_id, kind, state, by_json, body_json,
+          opened_seq, rev, at)
+        VALUES (${`i-${n}`}, 'c', ${`r-${n}`}, 'note', 'closed', '{"kind":"mate"}',
+          ${JSON.stringify({ text: words })}, ${n * 10 + 1}, 1, ${n})
+      `;
+  });
+
+/** What the reads say: the message's run, its answer's words, and each follow-up run with its words. */
+const read = Effect.gen(function* () {
+  const latest = yield* latestMessageRun(find);
+  const words = yield* messageLastWords(find, []);
+  const followUps = yield* followUpRunsOf(find);
+  return {
+    run: latest?.run_id ?? null,
+    answer: words?.text ?? null,
+    followUps: followUps.map((one) => [one.runId, one.lastWords?.text ?? null]),
+  };
+});
+
+// witness: apps/server/src/engine/read/messageRuns.ts | AND NOT (json_extract(trigger_json, '$.kind') = 'wake' → AND (json_extract(trigger_json, '$.kind') = 'wake'
+it.effect(
+  "RS-MESSAGE-SELF: A Mate message's run and answer never come from the agent's own turns on its work; those turns, once ended, are its follow-ups, oldest first, each with its own last words; a usage resume stays the message's run; breaks: an own turn after the answer becomes the message's run, so its end waits on background work",
+  () =>
+    Effect.gen(function* () {
+      yield* run(1, person(1), "pong");
+      yield* run(2, wake("self"), "The sleep finished.");
+      yield* run(3, wake("self"), null);
+      yield* run(4, wake("self"), "Still going.", false);
+      assert.deepStrictEqual(yield* read, {
+        run: "r-1",
+        answer: "pong",
+        followUps: [
+          ["r-2", "The sleep finished."],
+          ["r-3", null],
+        ],
+      });
+      yield* run(5, wake("usage"), "Resumed.");
+      assert.deepStrictEqual(yield* read, {
+        run: "r-5",
+        answer: "Resumed.",
+        followUps: [
+          ["r-2", "The sleep finished."],
+          ["r-3", null],
+        ],
+      });
+    }).pipe(Effect.provide(engineDatabase())),
+);

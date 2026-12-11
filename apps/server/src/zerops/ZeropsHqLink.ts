@@ -61,7 +61,8 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   comes ({@link HQ_TASK_HOLD}). The
  *   messages the person's other Mates send (`message`), held the same way, are worked by
  *   `ZeropsMateMessages`, which answers `message-taken` once it kept one, and whose ends go up
- *   as `message-ended`, every one HQ has not acknowledged (`message-ack`) told again on each
+ *   as `message-ended`, and an answered ask's follow-ups as `message-follow-up` once HQ
+ *   acknowledged its end, every one HQ has not acknowledged (`message-ack`) told again on each
  *   link from its welcome. The
  *   operator's command (`command`) is run aside (`zeropsLinkCommand.ts`) and its `command-result`
  *   goes up the link stated when it ends, or nowhere. An older

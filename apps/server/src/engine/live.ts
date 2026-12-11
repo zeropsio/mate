@@ -26,13 +26,18 @@ import {
   ConversationAgent,
   type ThreadId,
   ConversationId,
-  ItemId,
   Principal,
   RunEnd,
   RunId,
   RunEndSource,
 } from "@t3tools/contracts";
 
+import {
+  followUpRunsOf,
+  latestMessageRun,
+  messageLastWords,
+  type RunEndRow,
+} from "./read/messageRuns.ts";
 import { makeEngineUpdateDrain } from "./updateDrain.ts";
 import * as ConversationsModule from "./Conversations.ts";
 import { Conversations } from "./Conversations.ts";
@@ -73,24 +78,12 @@ const decodeSource = Schema.decodeUnknownEffect(RunEndSource);
 const decodePrincipal = Schema.decodeUnknownEffect(Schema.fromJsonString(Principal));
 /** The tool a Mate messages another of its person's Mates with (zcp's `zerops_message_mate`). */
 const MATE_MESSAGE_TOOL = "zerops_message_mate";
-/** A note's words, read past the rest of its body. */
-const decodeNoteText = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Struct({ text: Schema.String })),
-);
 
 interface CallDataRow {
   readonly item_id: string;
   readonly data_json: string;
   readonly at: number;
   readonly body_json: string;
-}
-
-interface RunEndRow {
-  readonly run_id: string;
-  readonly end_json: string | null;
-  readonly end_source: string | null;
-  readonly started_at: number | null;
-  readonly principal_json: string;
 }
 
 /** The run `runOf` found, the runs carrying a message's work on to it, and whether it awaits an answer. */
@@ -350,31 +343,13 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
 
     /**
      * The agent's last words said whole in the runs a Mate's message started and the runs that
-     * carry its work on, and the note that said them; none when none.
+     * carry its work on, and the note that said them; none when none. The agent's own turns on its
+     * work are not its runs: what they say goes back as follow-ups (`followUpRuns`).
      */
     const messageWords = (
       find: { readonly conversationId: ConversationId; readonly messageId: string },
       carriers: ReadonlyArray<string>,
-    ) =>
-      sql<{ readonly item_id: string; readonly body_json: string }>`
-        SELECT item.item_id, item.body_json FROM engine_item AS item
-        JOIN engine_run AS run ON run.run_id = item.run_id
-        WHERE item.conversation_id = ${find.conversationId} AND item.kind = 'note'
-          AND item.state = 'closed' AND json_extract(item.by_json, '$.kind') = 'mate'
-          AND ((json_extract(run.principal_json, '$.kind') = 'mate'
-            AND json_extract(run.principal_json, '$.messageId') = ${find.messageId})
-            ${carriers.length === 0 ? sql`` : sql`OR ${sql.in("run.run_id", carriers)}`})
-        ORDER BY item.opened_seq DESC LIMIT 1
-      `.pipe(
-        Effect.map((rows) => {
-          const row = rows[0];
-          if (row === undefined) return undefined;
-          const body = Option.getOrUndefined(decodeNoteText(row.body_json));
-          return body === undefined || body.text.trim() === ""
-            ? undefined
-            : { itemId: ItemId.make(row.item_id), text: body.text };
-        }),
-      );
+    ) => Effect.provideService(messageLastWords(find, carriers), SqlClient.SqlClient, sql);
 
     // Conversation by conversation, each on its calls' index: the message's id exactly, as its
     // result's JSON names it (a refusal's plain words are no JSON and match nothing).
@@ -427,22 +402,20 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       );
 
     /**
-     * The run a Mate's message is on: the latest it started, then each run its work goes on in
-     * (`goesOnIn`), with those carriers; and whether that run's work waits on its person's
-     * answer to a question asked again by message.
+     * The run a Mate's message is on: the latest it started, never the agent's own turn on its
+     * work, then each run its work goes on in (`goesOnIn`), with those carriers; and whether that
+     * run's work waits on its person's answer to a question asked again by message.
      */
     const messageRun = (find: {
       readonly conversationId: ConversationId;
       readonly messageId: string;
     }) =>
       Effect.gen(function* () {
-        let [row] = yield* sql<RunEndRow>`
-          SELECT run_id, end_json, end_source, started_at, principal_json FROM engine_run
-          WHERE conversation_id = ${find.conversationId}
-            AND json_extract(principal_json, '$.kind') = 'mate'
-            AND json_extract(principal_json, '$.messageId') = ${find.messageId}
-          ORDER BY ordinal DESC LIMIT 1
-        `;
+        let row: RunEndRow | undefined = yield* Effect.provideService(
+          latestMessageRun(find),
+          SqlClient.SqlClient,
+          sql,
+        );
         const carriers: Array<string> = [];
         while (row !== undefined && row.end_json !== null) {
           const asked = yield* sql<{ readonly state: string; readonly by_send: string | null }>`
@@ -472,6 +445,12 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
           ? undefined
           : ({ row, carriers, awaitsAnswer: false } satisfies FoundRun);
       });
+
+    const followUpRuns: MateEngineService["followUpRuns"] = (find) =>
+      followUpRunsOf(find).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.orElseSucceed(() => []),
+      );
 
     const runOf: MateEngineService["runOf"] = (find) => {
       const found =
@@ -629,6 +608,7 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       callData,
       askedIn,
       runOf,
+      followUpRuns,
       deliver,
       taskTake: store.taskTake,
       eventsAfter,

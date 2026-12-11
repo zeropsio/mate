@@ -8,11 +8,17 @@
  * - **sent:** its run is in a conversation.
  * - **ended:** how its work ended, told HQ until HQ acknowledges it; then it is gone.
  *
+ * An ask answered while work its turn left running (background work, the agent's own turn on it)
+ * may still say more is watched for follow-ups (`FollowUpWatch`): each of the agent's own turns on
+ * it that ended says its last words, kept under an id of their own and told HQ until acknowledged.
+ * The watch ends once nothing of that work is left, after {@link FOLLOW_UPS_MAX} follow-ups, or at
+ * its wake, {@link FOLLOW_UP_WATCH_MS} after the answer.
+ *
  * What moves a message on is an event too: the worker (`MessageWork.ts`) looks at a message when
  * it is taken or retried, when `MessagesDue` names it (a move of what it hangs on, its own
  * deadline's wake), and when a conversation it hangs on commits (`dueOf`). A wait is kept on the
- * message (`MessageWaits`), so it is said once and its provider snapshot is known; a run's
- * background work is waited on by the owner's wake, cancelled once the message moves on.
+ * message (`MessageWaits`), so it is said once and its provider snapshot is known. A watch is looked
+ * at when it starts and when its conversation commits.
  *
  * @module zerops/work/messageLifecycle
  */
@@ -22,6 +28,7 @@ import {
   ConversationId,
   MateMessage,
   MateMessageEnd,
+  MateMessageFrom,
   MateMessageNotAdmittedReason,
   isProviderAvailable,
   type Rejection,
@@ -45,8 +52,14 @@ import { messageClass } from "../admission/admissionVerdict.ts";
  */
 export const WORK_STATE_EPOCH = "hash-keyed";
 
-/** The wake that ends a message's wait on its run's background work. */
-const BACKGROUND_WAKE = "background";
+/** The wake that ends an answered ask's watch for follow-ups. */
+const FOLLOW_UP_WAKE = "follow-up";
+
+/** How long after its answer an ask is watched for follow-ups at most. */
+export const FOLLOW_UP_WATCH_MS = 60 * 60_000;
+
+/** The most follow-ups one ask has: HQ keeps no more (`spec/mate-link.md`). */
+export const FOLLOW_UPS_MAX = 5;
 
 const header = {
   v: Schema.Int,
@@ -104,6 +117,29 @@ const MessageAcked = Schema.TaggedStruct("MessageAcked", {
   messageId: Schema.String,
 });
 
+/** An answered ask is watched for follow-ups from the agent's own turns in `conversation`. */
+const FollowUpsWatched = Schema.TaggedStruct("FollowUpsWatched", {
+  ...header,
+  askId: Schema.String,
+  conversation: Schema.String,
+  asker: MateMessageFrom,
+  ownerUserId: Schema.NullOr(Schema.String),
+});
+/** One of the agent's own turns on an answered ask's work said `words`: a follow-up under its id. */
+const FollowUpSaid = Schema.TaggedStruct("FollowUpSaid", {
+  ...header,
+  askId: Schema.String,
+  followUpId: Schema.String,
+  runId: Schema.String,
+  words: Schema.String,
+});
+/** HQ recorded a follow-up: it is told no more. */
+const FollowUpAcked = Schema.TaggedStruct("FollowUpAcked", {
+  ...header,
+  askId: Schema.String,
+  followUpId: Schema.String,
+});
+
 /** What a waiting message waits on: its owner's sign-in, a provider's snapshot, the stand-up, HQ's standing. */
 export const MessageWait = Schema.Literals(["sign-in", "provider", "stand-up", "standing"]);
 export type MessageWait = typeof MessageWait.Type;
@@ -135,6 +171,9 @@ export const WorkEvent = Schema.Union([
   MessageAcked,
   MessageWaits,
   MessagesDue,
+  FollowUpsWatched,
+  FollowUpSaid,
+  FollowUpAcked,
   WakeArmed,
   WakeFired,
   WakeCancelled,
@@ -166,10 +205,26 @@ export interface MessageWaitRecord {
   readonly place: string | null;
 }
 
-/** The wake armed for a sent message's background work: when it fires, and its arming. */
-export interface MessageWake {
-  readonly dueAt: number;
-  readonly armedSeq: number;
+/** A follow-up said: its id, the turn that said it, its words, and whether HQ recorded it. */
+export interface FollowUp {
+  readonly id: string;
+  readonly runId: string;
+  readonly words: string;
+  readonly acked: boolean;
+}
+
+/**
+ * An answered ask's follow-ups: the conversation its work is in, the watch's wake while it is
+ * watched (none once it ended), and the follow-ups said, oldest first. Gone once the watch ended
+ * and HQ recorded every follow-up.
+ */
+export interface FollowUpWatch {
+  readonly conversation: string;
+  /** The Mate that asked, the follow-ups' receiver, and the owner the ask ran for. */
+  readonly asker: MateMessageFrom;
+  readonly ownerUserId: string | null;
+  readonly watch: { readonly dueAt: number; readonly armedSeq: number } | null;
+  readonly said: ReadonlyArray<FollowUp>;
 }
 
 export type MessageRecord =
@@ -181,7 +236,6 @@ export type MessageRecord =
   | (MessageTakenFacts & {
       readonly phase: "sent";
       readonly sentTo: string;
-      readonly wake: MessageWake | null;
     })
   | (MessageTakenFacts & {
       readonly phase: "ended";
@@ -196,12 +250,15 @@ export interface WorkState {
   readonly headSeq: number;
   /** Every message taken and not acknowledged, by id. */
   readonly messages: Readonly<Record<string, MessageRecord>>;
+  /** Every answered ask watched for follow-ups, or with one HQ has not recorded, by the ask's id. */
+  readonly followUps: Readonly<Record<string, FollowUpWatch>>;
 }
 
 export const initialWorkState = (ownerId: ConversationId): WorkState => ({
   ownerId,
   headSeq: 0,
   messages: {},
+  followUps: {},
 });
 
 export type WorkCommand =
@@ -225,8 +282,19 @@ export type WorkCommand =
       readonly end: MateMessageEnd;
       readonly reason: MateMessageNotAdmittedReason | null;
       readonly words: string | null;
+      /** An answered ask whose turn left work running: watched for follow-ups until then. */
+      readonly watchUntil?: number;
     }
   | { readonly _tag: "AckMessage"; readonly messageId: string }
+  | {
+      readonly _tag: "SayFollowUp";
+      readonly askId: string;
+      readonly followUpId: string;
+      readonly runId: string;
+      readonly words: string;
+    }
+  | { readonly _tag: "EndFollowUps"; readonly askId: string }
+  | { readonly _tag: "AckFollowUp"; readonly followUpId: string }
   | {
       readonly _tag: "WaitMessage";
       readonly messageId: string;
@@ -234,7 +302,6 @@ export type WorkCommand =
       readonly instance: string | null;
       readonly place: string | null;
     }
-  | { readonly _tag: "AwaitBackground"; readonly messageId: string; readonly dueAt: number }
   | { readonly _tag: "StirMessages"; readonly move: StirMove }
   | EngineInput;
 
@@ -284,6 +351,40 @@ const isDue = (record: MessageRecord, move: MessageMove): boolean => {
   }
 };
 
+/** The asks watched for follow-ups that a move reaches: every one for `all`, else those in a conversation that committed. */
+export const followUpsDueOf = (state: WorkState, move: MessageMove): ReadonlyArray<string> =>
+  Object.entries(state.followUps).flatMap(([askId, watch]) =>
+    watch.watch !== null &&
+    (move.kind === "all" ||
+      (move.kind === "conversations" && move.conversations.includes(watch.conversation)))
+      ? [askId]
+      : [],
+  );
+
+/** A follow-up to tell HQ: its id, the ask it follows, its words. */
+export interface FollowUpToTell {
+  readonly id: string;
+  readonly inReplyTo: string;
+  readonly words: string;
+}
+
+/**
+ * The follow-ups of an ask HQ has not recorded, once HQ recorded the ask's end (the owner holds the
+ * ask no more): HQ keeps one only for an ask it holds ended.
+ */
+export const followUpsToTell = (state: WorkState, askId: string): ReadonlyArray<FollowUpToTell> =>
+  state.messages[askId] !== undefined
+    ? []
+    : (state.followUps[askId]?.said ?? []).flatMap((said) =>
+        said.acked ? [] : [{ id: said.id, inReplyTo: askId, words: said.words }],
+      );
+
+/** The ask a follow-up HQ has not recorded is on; none for another id. */
+export const followUpAsk = (state: WorkState, followUpId: string): string | undefined =>
+  Object.entries(state.followUps).find(([, watch]) =>
+    watch.said.some((said) => said.id === followUpId && !said.acked),
+  )?.[0];
+
 /**
  * The instances a provider snapshot holds available, and of them those that were not available in
  * the snapshot before: only an instance that becomes available moves a message waiting on it.
@@ -302,12 +403,12 @@ export const arrivedProviders = (
 export const sameWait = (a: MessageWaitRecord, b: MessageWaitRecord): boolean =>
   a.on === b.on && a.instance === b.instance && a.place === b.place;
 
-const backgroundWake = (state: WorkState, messageId: string): WakeId =>
-  wakeId(state.ownerId, BACKGROUND_WAKE, messageId);
+const followUpWake = (state: WorkState, askId: string): WakeId =>
+  wakeId(state.ownerId, FOLLOW_UP_WAKE, askId);
 
-/** The message a background wake is for; none for another wake. */
-const messageOfWake = (state: WorkState, wake: string): string | undefined => {
-  const prefix = `${state.ownerId}/w/${BACKGROUND_WAKE}/`;
+/** The ask a follow-up wake watches; none for another wake. */
+const askOfWake = (state: WorkState, wake: string): string | undefined => {
+  const prefix = `${state.ownerId}/w/${FOLLOW_UP_WAKE}/`;
   return wake.startsWith(prefix) ? wake.slice(prefix.length) : undefined;
 };
 
@@ -339,21 +440,59 @@ export const decideMessage = (
     rejection: { reason },
   });
   switch (command._tag) {
-    // A message's background wait is over: it is looked at again.
+    // An ask's watch for follow-ups is over: what its work says from now on is not sent.
     case "WakeFired": {
-      const id = messageOfWake(state, command.wakeId);
-      const record = id === undefined ? undefined : state.messages[id];
+      const id = askOfWake(state, command.wakeId);
+      const watch = id === undefined ? undefined : state.followUps[id]?.watch;
       if (
-        id === undefined ||
-        record?.phase !== "sent" ||
-        record.wake === null ||
-        (command.armedSeq !== undefined && command.armedSeq !== record.wake.armedSeq)
+        watch === undefined ||
+        watch === null ||
+        (command.armedSeq !== undefined && command.armedSeq !== watch.armedSeq)
       )
         return refuse("wake-not-armed");
+      return accept([{ _tag: "WakeFired", wakeId: command.wakeId, dueAt: watch.dueAt }]);
+    }
+    // Said once per turn, while watched: the last one ends the watch.
+    case "SayFollowUp": {
+      const watch = state.followUps[command.askId];
+      if (watch?.said.some((said) => said.runId === command.runId) === true) return accept([]);
+      if (watch === undefined || watch.watch === null) return refuse("unknown");
       return accept([
-        { _tag: "WakeFired", wakeId: command.wakeId, dueAt: record.wake.dueAt },
-        { _tag: "MessagesDue", messageIds: [id], move: "deadline" },
+        {
+          _tag: "FollowUpSaid",
+          askId: command.askId,
+          followUpId: command.followUpId,
+          runId: command.runId,
+          words: command.words,
+        },
+        ...(watch.said.length + 1 < FOLLOW_UPS_MAX
+          ? []
+          : [
+              {
+                _tag: "WakeCancelled" as const,
+                wakeId: followUpWake(state, command.askId),
+                reason: "its follow-ups are all said",
+              },
+            ]),
       ]);
+    }
+    case "EndFollowUps":
+      return state.followUps[command.askId]?.watch == null
+        ? accept([])
+        : accept([
+            {
+              _tag: "WakeCancelled",
+              wakeId: followUpWake(state, command.askId),
+              reason: "nothing of its work is left",
+            },
+          ]);
+    case "AckFollowUp": {
+      const askId = followUpAsk(state, command.followUpId);
+      return accept(
+        askId === undefined
+          ? []
+          : [{ _tag: "FollowUpAcked", askId, followUpId: command.followUpId }],
+      );
     }
     case "StirMessages": {
       const due = dueOf(state, command.move);
@@ -382,17 +521,6 @@ export const decideMessage = (
     rejection: workRejection(command._tag, record?.phase ?? "absent"),
   });
   const id = command.messageId;
-  // A message that moves on from its run waits on its background work no more.
-  const unwake = (): ReadonlyArray<WorkEventDraft> =>
-    record?.phase === "sent" && record.wake !== null
-      ? [
-          {
-            _tag: "WakeCancelled",
-            wakeId: backgroundWake(state, id),
-            reason: "its message moved on",
-          },
-        ]
-      : [];
   switch (command._tag) {
     case "WaitMessage": {
       if (record?.phase !== "waiting") return refused();
@@ -408,21 +536,6 @@ export const decideMessage = (
         },
       ]);
     }
-    case "AwaitBackground":
-      if (record?.phase !== "sent") return refused();
-      if (record.wake !== null) return accept([]);
-      return accept([
-        {
-          _tag: "WakeArmed",
-          wakeId: backgroundWake(state, id),
-          kind: BACKGROUND_WAKE,
-          dueAt: command.dueAt,
-          cron: null,
-          principal: { kind: "engine" },
-          joins: null,
-          text: null,
-        },
-      ]);
     case "PlaceMessage":
       return record?.phase === "waiting"
         ? accept([{ _tag: "MessagePlaced", messageId: id, place: command.place }])
@@ -445,21 +558,47 @@ export const decideMessage = (
         : refused();
     case "RetryMessage":
       return record?.phase === "sent"
-        ? accept([...unwake(), { _tag: "MessageRetried", messageId: id }])
+        ? accept([{ _tag: "MessageRetried", messageId: id }])
         : refused();
-    case "EndMessage":
-      return record !== undefined && record.phase !== "ended"
-        ? accept([
-            ...unwake(),
-            {
-              _tag: "MessageEnded",
-              messageId: id,
-              end: command.end,
-              reason: command.reason,
-              words: command.words,
-            },
-          ])
-        : refused();
+    case "EndMessage": {
+      if (record === undefined || record.phase === "ended") return refused();
+      const ended: WorkEventDraft = {
+        _tag: "MessageEnded",
+        messageId: id,
+        end: command.end,
+        reason: command.reason,
+        words: command.words,
+      };
+      // Only an answered ask that was sent to a conversation has follow-ups.
+      if (
+        command.watchUntil === undefined ||
+        record.phase !== "sent" ||
+        record.message.kind !== "ask" ||
+        command.end !== "answered" ||
+        state.followUps[id] !== undefined
+      )
+        return accept([ended]);
+      return accept([
+        ended,
+        {
+          _tag: "FollowUpsWatched",
+          askId: id,
+          conversation: record.sentTo,
+          asker: record.message.from,
+          ownerUserId: record.ownerUserId,
+        },
+        {
+          _tag: "WakeArmed",
+          wakeId: followUpWake(state, id),
+          kind: FOLLOW_UP_WAKE,
+          dueAt: command.watchUntil,
+          cron: null,
+          principal: { kind: "engine" },
+          joins: null,
+          text: null,
+        },
+      ]);
+    }
     case "AckMessage":
       if (record === undefined) return accept([]);
       return record.phase === "ended"
@@ -471,6 +610,18 @@ export const decideMessage = (
 const without = (messages: WorkState["messages"], id: string) => {
   const { [id]: _gone, ...rest } = messages;
   return rest;
+};
+
+/** The follow-ups after a watch moved: gone once its watch ended and HQ recorded each it said. */
+const putWatch = (state: WorkState, askId: string, watch: FollowUpWatch): WorkState => {
+  const { [askId]: _was, ...rest } = state.followUps;
+  return {
+    ...state,
+    followUps:
+      watch.watch === null && watch.said.every((said) => said.acked)
+        ? rest
+        : { ...rest, [askId]: watch },
+  };
 };
 
 /** The messages after one event. */
@@ -490,12 +641,50 @@ export const evolveMessages = (previous: WorkState, event: WorkEvent): WorkState
     return { ...state, messages: { ...state.messages, [event.message.id]: record } };
   }
   if (event._tag === "MessagesDue") return state;
-  if (event._tag === "WakeArmed" || event._tag === "WakeFired" || event._tag === "WakeCancelled") {
-    const id = messageOfWake(state, event.wakeId);
-    const sent = id === undefined ? undefined : state.messages[id];
-    if (id === undefined || sent?.phase !== "sent") return state;
-    const wake = event._tag === "WakeArmed" ? { dueAt: event.dueAt, armedSeq: event.seq } : null;
-    return { ...state, messages: { ...state.messages, [id]: { ...sent, wake } } };
+  if (event._tag === "FollowUpsWatched") {
+    const watch: FollowUpWatch = {
+      conversation: event.conversation,
+      asker: event.asker,
+      ownerUserId: event.ownerUserId,
+      watch: null,
+      said: [],
+    };
+    return { ...state, followUps: { ...state.followUps, [event.askId]: watch } };
+  }
+  if (
+    event._tag === "WakeArmed" ||
+    event._tag === "WakeFired" ||
+    event._tag === "WakeCancelled" ||
+    event._tag === "FollowUpSaid" ||
+    event._tag === "FollowUpAcked"
+  ) {
+    const askId = "askId" in event ? event.askId : askOfWake(state, event.wakeId);
+    const watch = askId === undefined ? undefined : state.followUps[askId];
+    if (askId === undefined || watch === undefined) return state;
+    switch (event._tag) {
+      case "WakeArmed":
+        return putWatch(state, askId, {
+          ...watch,
+          watch: { dueAt: event.dueAt, armedSeq: event.seq },
+        });
+      case "FollowUpSaid":
+        return putWatch(state, askId, {
+          ...watch,
+          said: [
+            ...watch.said,
+            { id: event.followUpId, runId: event.runId, words: event.words, acked: false },
+          ],
+        });
+      case "FollowUpAcked":
+        return putWatch(state, askId, {
+          ...watch,
+          said: watch.said.map((said) =>
+            said.id === event.followUpId ? { ...said, acked: true } : said,
+          ),
+        });
+      default:
+        return putWatch(state, askId, { ...watch, watch: null });
+    }
   }
   const record = state.messages[event.messageId];
   if (record === undefined) return state;
@@ -524,7 +713,7 @@ export const evolveMessages = (previous: WorkState, event: WorkEvent): WorkState
           })
         : state;
     case "MessageSent":
-      return put({ ...facts, phase: "sent", sentTo: event.sentTo, wake: null });
+      return put({ ...facts, phase: "sent", sentTo: event.sentTo });
     case "MessageRetried":
       return put({ ...facts, phase: "waiting", attempt: attempt + 1, held: null, waits: null });
     case "MessageEnded":

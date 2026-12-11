@@ -127,7 +127,8 @@ export const asksAfter = (
  * The awaited answers once `ended` ended: a run a person's or a Mate's message started after an ask,
  * and that ran, outlives it. A continuation, a usage resume or the agent's own turn on the asking run
  * does not; nor does a run that never started (stopped in the queue, refused at admission), nor the
- * run an answer to one of this conversation's own asks opened — its other asks still wait.
+ * run an answer to one of this conversation's own asks, or a follow-up to one, opened — its other
+ * asks still wait.
  */
 export const outlivedBy = (
   awaits: ReadonlyArray<AwaitedAnswer>,
@@ -143,7 +144,9 @@ export const outlivedBy = (
   ended === undefined ||
   ended.trigger.kind !== "person" ||
   ended.startedAt === null ||
-  (ended.personBody?.from.kind === "mate" && ended.personBody.from.message.kind === "answer") ||
+  (ended.personBody?.from.kind === "mate" &&
+    (ended.personBody.from.message.kind === "answer" ||
+      ended.personBody.from.message.kind === "follow-up")) ||
   !awaits.some((awaited) => awaited.ordinal < ended.ordinal)
     ? awaits
     : awaits.filter((awaited) => awaited.ordinal >= ended.ordinal);

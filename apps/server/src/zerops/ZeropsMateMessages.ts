@@ -10,6 +10,9 @@
  * - **Told:** each end is kept until HQ's `message-ack`, and told on every link once it applied
  *   HQ's `signers`, then each new one as the owner records it. A restart reads the owner again, so
  *   neither a message waiting nor an end unheard is lost.
+ * - **Followed up:** what the agent wrote later on work an answered ask's turn left running goes up
+ *   as `message-follow-up`, told the same way until HQ's `message-ack` names it, and only once HQ
+ *   acknowledged the ask's end, so HQ holds the ask ended when it hears it.
  *
  * @module ZeropsMateMessages
  */
@@ -22,13 +25,21 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 import { type EngineStoreError, MateEngine } from "../engine/MateEngine.ts";
-import type { MessageRecord } from "./work/messageLifecycle.ts";
+import {
+  followUpAsk,
+  type FollowUpToTell,
+  followUpsToTell,
+  type MessageRecord,
+} from "./work/messageLifecycle.ts";
 import { makeMessageWork } from "./work/MessageWork.ts";
 import { MATE_MESSAGES_OWNER, workDomain } from "./work/WorkOwner.ts";
 import { ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 
 /** What the Mate says of messages up the link. */
-export type MessageUp = Extract<KeyLinkUp, { readonly type: "message-taken" | "message-ended" }>;
+export type MessageUp = Extract<
+  KeyLinkUp,
+  { readonly type: "message-taken" | "message-ended" | "message-follow-up" }
+>;
 
 type EndedUp = Extract<MessageUp, { readonly type: "message-ended" }>;
 
@@ -36,11 +47,14 @@ type EndedUp = Extract<MessageUp, { readonly type: "message-ended" }>;
 export interface MessageLink {
   /** HQ's `message` frame: taken, answered `message-taken`, then worked. */
   readonly receive: (message: MateMessage) => Effect.Effect<void>;
-  /** HQ's `message-ack`: the end it recorded is told no more. */
+  /** HQ's `message-ack`: the end or follow-up it recorded is told no more. */
   readonly ack: (id: string) => Effect.Effect<void>;
   /** A move of the Mate's changes (a merge) can resolve a conflict notice waiting for standing or its queued run. */
   readonly standingChanged: Effect.Effect<void>;
-  /** Once the link applied HQ's `signers`: every end HQ has not acknowledged, then each new one. */
+  /**
+   * Once the link applied HQ's `signers`: every end and follow-up HQ has not acknowledged, then
+   * each new one.
+   */
   readonly run: Effect.Effect<never, EngineStoreError>;
 }
 
@@ -66,6 +80,12 @@ const endedUp = (
   end: ended.end,
   ...(ended.reason === null ? {} : { reason: ended.reason }),
   ...(ended.words === null ? {} : { words: ended.words }),
+});
+
+/** A follow-up as HQ hears it. */
+const followUpUp = (followUp: FollowUpToTell): MessageUp => ({
+  type: "message-follow-up",
+  ...followUp,
 });
 
 export const make = Effect.gen(function* () {
@@ -119,12 +139,18 @@ export const make = Effect.gen(function* () {
     );
 
   /**
-   * Forgets an ended message. An ack of one not ended yet is not told: its receipt would refuse the
-   * ack HQ sends once it hears the end.
+   * Forgets an ended message, or a follow-up HQ recorded. An ack of a message not ended yet is not
+   * told: its receipt would refuse the ack HQ sends once it hears the end.
    */
   const ack = (id: string) =>
     Effect.gen(function* () {
-      const held = (yield* door.state(MATE_MESSAGES_OWNER)).messages[id];
+      const state = yield* door.state(MATE_MESSAGES_OWNER);
+      if (followUpAsk(state, id) !== undefined)
+        return yield* tellOwner(`mate-follow-up-ack:${id}`, {
+          _tag: "AckFollowUp",
+          followUpId: id,
+        });
+      const held = state.messages[id];
       if (held !== undefined && held.phase !== "ended")
         return yield* Effect.logWarning("zerops mate messages: an ack named a message not ended", {
           phase: held.phase,
@@ -139,8 +165,9 @@ export const make = Effect.gen(function* () {
     );
 
   /**
-   * Every end the owner holds, then each new one as it is recorded. One that cannot be read fails
-   * the link, whose next one tells every end HQ has not acknowledged again.
+   * Every end the owner holds, then each new one as it is recorded; each follow-up once HQ recorded
+   * its ask's end, then each new one. One that cannot be read fails the link, whose next one tells
+   * every end and follow-up HQ has not acknowledged again.
    */
   const tellEnds = (send: (frame: MessageUp) => Effect.Effect<void>) =>
     Effect.gen(function* () {
@@ -150,8 +177,27 @@ export const make = Effect.gen(function* () {
         ([id, record]) => (record.phase === "ended" ? send(endedUp(id, record)) : Effect.void),
         { discard: true },
       );
+      yield* Effect.forEach(
+        Object.keys(state.followUps).flatMap((askId) => followUpsToTell(state, askId)),
+        (followUp) => send(followUpUp(followUp)),
+        { discard: true },
+      );
       yield* Stream.runForEach(door.subscribe(MATE_MESSAGES_OWNER, state.headSeq), (event) =>
-        event._tag === "MessageEnded" ? send(endedUp(event.messageId, event)) : Effect.void,
+        Effect.gen(function* () {
+          if (event._tag === "MessageEnded") return yield* send(endedUp(event.messageId, event));
+          if (event._tag !== "MessageAcked" && event._tag !== "FollowUpSaid") return;
+          const now = yield* door.state(MATE_MESSAGES_OWNER);
+          const askId = event._tag === "MessageAcked" ? event.messageId : event.askId;
+          const told = followUpsToTell(now, askId);
+          // A follow-up said goes up alone; an ask's ack lets every one of it go up.
+          yield* Effect.forEach(
+            event._tag === "FollowUpSaid"
+              ? told.filter((followUp) => followUp.id === event.followUpId)
+              : told,
+            (followUp) => send(followUpUp(followUp)),
+            { discard: true },
+          );
+        }),
       );
       return yield* Effect.never;
     }).pipe(
