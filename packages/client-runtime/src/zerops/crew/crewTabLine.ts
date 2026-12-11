@@ -121,15 +121,35 @@ export interface CrewTabLineInput {
   readonly leaving?: ReadonlyArray<string> | undefined;
 }
 
-/** The press for what waits: the first need, on whom it stands (`crewNeedOwner`), and the rest. */
+/**
+ * The first thing a crew waits on the reader for, in the menu's Needs you words, on whom it stands
+ * (`crewNeedOwner`): "Accept Theo's work", "Answer Ines"; `null` while nothing waits.
+ */
+export function crewNeedOf(
+  needs: ReadonlyArray<Pick<CrewAttention, "kind" | "handle">>,
+  crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "kind" | "displayName">>,
+): string | null {
+  const [first] = needs;
+  if (first === undefined) return null;
+  const owner = crewNeedOwner(first, crewmates);
+  const crewmate = crewmates.find((row) => row.handle === owner);
+  if (crewmate === undefined) return null;
+  return crewNeedPhrase(
+    crewmate.displayName,
+    first.kind === "ready-to-land" ? { kind: "ready" } : { kind: "row", row: first.kind },
+  );
+}
+
+/** The press for what waits: the first need (`crewNeedOf`), where it is answered, and the rest. */
 function crewTabNeed(card: CrewTabLineInput): CrewTabNeed | null {
   const [first] = card.needs;
-  if (first === undefined) return null;
+  const words = crewNeedOf(card.needs, card.crewmates);
+  if (first === undefined || words === null) return null;
   const owner = crewNeedOwner(first, card.crewmates);
   const crewmate = card.crewmates.find((row) => row.handle === owner);
   if (crewmate === undefined) return null;
   return {
-    words: crewNeedPhrase(crewmate.displayName, { kind: "row", row: first.kind }),
+    words,
     more: card.needs.length - 1,
     opens: crewSeatOpens(
       {

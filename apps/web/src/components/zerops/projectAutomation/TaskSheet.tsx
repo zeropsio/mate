@@ -126,7 +126,7 @@ export function TaskSheet({
   const press = words.kind === "editing" ? RESTS : (verbs?.pressOf(row.id) ?? RESTS);
   const offer = verbs?.offerOf(row.id);
   const can = taskVerbs({ row, offer, press });
-  const { life, holder } = useTaskLife(row, face, null);
+  const { life, holder } = useTaskLife(row, face, null, undefined, board.crewOnOf?.(row));
   const asker = holder ?? "Its Mate";
   const question = row.asks === null ? null : row.question;
   const editing = words.kind === "editing" && verbs !== undefined && offer?.words === "edit";

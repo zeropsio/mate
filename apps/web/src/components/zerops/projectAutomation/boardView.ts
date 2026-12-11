@@ -4,6 +4,7 @@
  */
 import type { BoardTaskOffer, MonthSpend } from "@t3tools/client-runtime/data";
 import type { LiveVersion } from "@t3tools/client-runtime/zerops";
+import type { CrewOnTask } from "@t3tools/client-runtime/zerops/crew/crews";
 import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
@@ -74,6 +75,16 @@ export interface BoardView {
   readonly onOpenCrew?: ((projectId: string) => void) | undefined;
   /** A Mate's face by its project: a pool Mate's, or a person's own; `undefined` unknown. */
   readonly faceOf?: ((projectId: string) => BoardFace | undefined) | undefined;
+  /**
+   * The crew of the reader's Mate that holds a row's task (`crewOnTask`), where the Board reads
+   * that Mate's crews; absent or `null`: none known.
+   */
+  readonly crewOnOf?:
+    | ((row: {
+        readonly id: string;
+        readonly holder: { readonly projectId: string } | null;
+      }) => CrewOnTask | null)
+    | undefined;
   readonly verbs?: BoardVerbs | undefined;
   /**
    * Picks a task: on the Board's page its panel opens beside the list; on the project page the

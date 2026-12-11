@@ -3,11 +3,13 @@ import { expect, it } from "vite-plus/test";
 import {
   crewHoldOf,
   crewNameFor,
+  crewOnTask,
   crewSeatCandidates,
   crewToUse,
   newCrewId,
   type CrewChoice,
 } from "./crews.ts";
+import { crewNeedPhrase } from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts | if (!taken.includes(id)) return id; → return id;
@@ -82,4 +84,43 @@ it("CA72: A crew made without a name is called Crew, and the Mate's next ones Cr
     crewNameFor(["crew ", "Crew 2"]),
     crewNameFor(["Crew 2"]),
   ]).toEqual(["Crew", "Crew", "Crew 2", "Crew 3", "Crew"]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts | const working = crews.find((other) => crewRunActive(other.run)); → const working = crews.find((other) => other.run !== null);
+it("CA-ON-TASK: A Board task names the crew of its Mate that holds it: the crew whose run is on and works it, with the first thing it waits on the reader for, a finished piece as its builder's work to accept; or the crew it waits up next in, behind the crew of the Mate at work, none once no run is on; a task no crew holds names none; breaks: the Board row and the chat's Up next row say Up next without the crew, or name a crew whose run ended as the one it waits behind", () => {
+  const fixture = crewSnapshotFixture();
+  const run = fixture.run!;
+  const check = crewSnapshotFixture({
+    crew: { ...fixture.crew!, name: "Check" },
+    run: { ...run, from: { conversationId: "c", task: "b-7" } },
+    attention: [
+      {
+        id: "ready-to-land:task-12",
+        kind: "ready-to-land",
+        handle: "backend",
+        taskId: "task-12",
+        text: null,
+        paths: [],
+        host: null,
+        at: "2026-12-11T08:20:00.000Z",
+      },
+    ],
+  });
+  const docs = crewSnapshotFixture({
+    crew: { ...fixture.crew!, name: "Docs" },
+    run: null,
+    upNext: { at: "2026-12-11T08:21:00.000Z", from: { conversationId: "c", task: "b-9" } },
+  });
+  const ended = { ...check, run: { ...run, state: "finished" as const } };
+  expect([
+    crewOnTask([docs, check], "b-7"),
+    crewOnTask([docs, check], "b-9"),
+    crewOnTask([ended, docs], "b-9"),
+    crewOnTask([docs, check], "b-1"),
+  ]).toEqual([
+    { kind: "works", crew: "Check", need: crewNeedPhrase("Backend", { kind: "ready" }) },
+    { kind: "up-next", crew: "Docs", after: "Check" },
+    { kind: "up-next", crew: "Docs", after: null },
+    null,
+  ]);
 });

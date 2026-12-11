@@ -619,6 +619,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`mateCrews` from `@t3tools/client-runtime/zerops/crew/crewLineUp`: the pill, the menu's row and the record row draw its cluster and say its crewmates",
   },
   {
+    concept: "crew on a Board task",
+    owner: [`${RUNTIME}/crew/crews.ts`, `${WEB}/zerops/crew/useBoardCrewGive.ts`],
+    answer: ["useCrewOnTask", "CrewOnTask"],
+    derive: [],
+    read: "`useCrewOnTask` from `zerops/crew/useBoardCrewGive.ts`: the crew that holds a task, for its Board row, its sheet and its folded Up next row",
+  },
+  {
     concept: "crew spend limit",
     owner: [`${RUNTIME}/crew/crewMeter.ts`],
     answer: ["crewSpendOf", "CrewSpend"],

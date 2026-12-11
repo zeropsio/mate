@@ -18,6 +18,7 @@ import type {
   CrewMissingSeat,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import type { CrewLineUpModel, CrewSeatOpen } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { upNextWork } from "@t3tools/client-runtime/zerops/work/workCard";
 import {
   CREW_WORDS,
   crewCreateOff,
@@ -26,7 +27,6 @@ import {
 import {
   PROCESS_PRESS_WORDS,
   WORK_PHASE_WORDS,
-  WORK_CARD_WORDS,
   WORK_ENDED_WORD,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { CrewMemberKind } from "@t3tools/contracts";
@@ -311,17 +311,19 @@ function Line({
         </>
       );
     }
-    case "up-next":
+    case "up-next": {
+      // Drawn as every Up next is (`upNextWork`): the chat's folded row and the Board's.
+      const upNext = upNextWork(line.task ?? "", null);
       return (
         <>
           <span className="flex min-w-0 items-center gap-1.5">
-            <StopGlyph label={WORK_PHASE_WORDS[0]} stop={0} />
+            <StopGlyph label={upNext.stopName} stop={upNext.stop} tone="own" />
             <Text render={<span />} truncate variant="heading">
-              {line.task ?? ""}
+              {upNext.title}
             </Text>
           </span>
           <Text className="ms-auto shrink-0" render={<span />} variant="description">
-            {WORK_CARD_WORDS.upNext}
+            {upNext.word}
           </Text>
           {presses.onPutBack === null ? null : (
             <Button
@@ -339,6 +341,7 @@ function Line({
           <NeedPress need={line.need} onNeed={presses.onNeed} pushed={false} />
         </>
       );
+    }
     case "setup":
       return (
         <>

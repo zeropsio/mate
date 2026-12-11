@@ -17,6 +17,7 @@ import {
   type CrewTabLine,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import type { CrewValues } from "@t3tools/client-runtime/zerops/crew/crewValues";
+import { crewOnTask, type CrewOnTask } from "@t3tools/client-runtime/zerops/crew/crews";
 import type { CrewCommand, EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -29,7 +30,7 @@ import { useBoardOffers, useMateMainConversationOf } from "../useBoardTasks";
 import { useAppTaskSource, useBoardTaskWrites } from "../useTaskSourceSettings";
 import { crewCommands, crewFilesAtom } from "./crewCommands";
 import { useCrewValuesOf } from "./crewValues";
-import { useMateCrewsHeld } from "./useCrew";
+import { useMateCrewsHeld, type MateCrewsHeld } from "./useCrew";
 import { useCrewRequests } from "./useCrewCommand";
 import { crewGivableTasks, giveCrewTask, type CrewGiveRefusal } from "./useCrewGive";
 
@@ -130,6 +131,34 @@ export function useBoardTakeCrews(
       ),
     [configs, filesRead, held, valuesOf],
   );
+}
+
+/**
+ * The crew of a task's Mate that holds it (`crewOnTask`), for each Mate in `projectIds`, read from
+ * its own crews' feeds; `null` for another Mate, or a task none of its crews holds.
+ */
+export function useCrewOnTask(
+  projectIds: ReadonlyArray<string>,
+): (task: {
+  readonly id: string;
+  readonly holder: { readonly projectId: string } | null;
+}) => CrewOnTask | null {
+  const held = useMateCrewsHeld(projectIds);
+  return useMemo(() => crewOnTaskOf(held), [held]);
+}
+
+function crewOnTaskOf(held: ReadonlyMap<string, MateCrewsHeld>) {
+  return (task: {
+    readonly id: string;
+    readonly holder: { readonly projectId: string } | null;
+  }): CrewOnTask | null => {
+    const crews = task.holder === null ? undefined : held.get(task.holder.projectId)?.crews;
+    if (crews === undefined) return null;
+    return crewOnTask(
+      crews.flatMap(({ crew }) => (crew.snapshot?.status === "applied" ? [crew.snapshot] : [])),
+      task.id,
+    );
+  };
 }
 
 /** Where a give of a task to a crew stands: under way, or refused and why. */

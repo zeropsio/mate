@@ -6,6 +6,8 @@
  * answer: the surfaces only lay it out; who leads it is the Board's row's lead (`rowLead`).
  */
 import { crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import type { CrewOnTask } from "@t3tools/client-runtime/zerops/crew/crews";
+import { crewOnTaskWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   DROPPED_WORD,
   FAILED_WORD,
@@ -92,6 +94,11 @@ export interface TaskLifeInput {
   readonly mood: "working" | "needs" | "idle" | null;
   /** Merged, where its changes stand on Stage in a line's words (`taskStageWords`); none: not said. */
   readonly stage?: { readonly words: string; readonly failed: boolean } | null | undefined;
+  /**
+   * The crew of its Mate that holds it, where the reader reads that Mate's crews (`crewOnTask`):
+   * its words then name the crew and what it waits on, or the crew it is up next behind.
+   */
+  readonly crewOn?: CrewOnTask | null | undefined;
 }
 
 export interface TaskLife {
@@ -308,6 +315,7 @@ function standingOf(
   holder: string | null,
   mood: TaskLifeInput["mood"],
   stage: TaskLifeInput["stage"],
+  crewOn: CrewOnTask | null,
 ): Standing {
   const change = row.change?.said ?? null;
   // Merged: its change, and where it stands on Stage; a failed Stage build in the failure's ink.
@@ -409,12 +417,31 @@ function standingOf(
           fact: WORK_CARD_WORDS.repliedBy(mate),
         };
       }
+      // A crew of the reader's Mate holds it: the row names that crew and where it stands, its
+      // wait on the reader read from HQ's word of the run (`row.crew`), as Needs you reads it.
+      if (crewOn?.kind === "up-next")
+        return {
+          words: crewOnTaskWords(crewOn),
+          tone: "neutral",
+          standing: true,
+          fact: null,
+        };
+      const named =
+        crewOn?.kind === "works" ? { words: crewOnTaskWords(crewOn), standing: true as const } : {};
       const crew = row.crew;
+      if (crew === null && crewOn?.kind === "works")
+        return {
+          words: crewOnTaskWords(crewOn),
+          tone: "neutral",
+          pulse: true,
+          standing: true,
+          fact: null,
+        };
       if (crew !== null) {
         const taker = row.holder?.kind === "person" ? row.holder.name : null;
         switch (crew.state) {
           case "working":
-            return { words: "Crew at work", tone: "neutral", pulse: true, fact: null };
+            return { words: "Crew at work", tone: "neutral", pulse: true, fact: null, ...named };
           case "waiting":
             return taker === "you"
               ? {
@@ -423,6 +450,7 @@ function standingOf(
                   yours: true,
                   waiting: true,
                   fact: "Its crew waits on your answer",
+                  ...named,
                 }
               : {
                   words: WORK_CARD_WORDS.waitsOn(taker ?? A_PERSON),
@@ -529,7 +557,7 @@ export function taskLife(input: TaskLifeInput): TaskLife {
       crew: null,
     };
   }
-  const standing = standingOf(row, input.holder, input.mood, input.stage);
+  const standing = standingOf(row, input.holder, input.mood, input.stage, input.crewOn ?? null);
   const crew = row.crew;
   const line = workLine(row.work, row.reach);
   return {

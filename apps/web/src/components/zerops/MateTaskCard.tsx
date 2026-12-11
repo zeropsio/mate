@@ -311,6 +311,7 @@ export function TaskUpNext({
                   .getState()
                   .openTask(threadRef, { groupId: task.groupId, taskId: task.id })
         }
+        crewOn={task.crewOn}
         title={task.title}
       />
     </div>

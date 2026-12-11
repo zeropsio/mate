@@ -1,7 +1,9 @@
 /**
  * A task taken into the Mate that waits its turn behind the work under way, folded to one row:
- * its stop's glyph, its title (a press where it opens the task's brief) and Up next at its end.
+ * its stop's glyph, its title (a press where it opens the task's brief) and Up next at its end,
+ * naming the crew that holds it where one does.
  */
+import type { CrewOnTask } from "@t3tools/client-runtime/zerops/crew/crews";
 import { upNextWork } from "@t3tools/client-runtime/zerops/work/workCard";
 import { useMemo } from "react";
 
@@ -37,12 +39,15 @@ function Title({
 
 export function UpNextRow({
   title,
+  crewOn,
   onOpen,
 }: {
   readonly title: string;
+  /** The Mate's crew that holds it (`crewOnTask`), named at its end; `null`: none does. */
+  readonly crewOn: CrewOnTask | null;
   readonly onOpen?: (() => void) | undefined;
 }) {
-  const upNext = useMemo(() => upNextWork(title), [title]);
+  const upNext = useMemo(() => upNextWork(title, crewOn), [title, crewOn]);
   return (
     <Card data-work-folded="" variant="flat">
       <div className="grid min-w-0 px-3 py-4 sm:px-4">

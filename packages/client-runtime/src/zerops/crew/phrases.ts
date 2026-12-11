@@ -1100,6 +1100,26 @@ export const crewSeatTip = (
   return `${name} · ${seat} · ${words[corner]}`;
 };
 
+/**
+ * A crew that holds a Board task, as the task's row, sheet and folded Up next row say it: "Check at
+ * work", "Check · Accept Theo's work", "Docs · Up next after Check", "Docs · Up next".
+ */
+export function crewOnTaskWords(
+  on:
+    | { readonly kind: "works"; readonly crew: string; readonly need: string | null }
+    | { readonly kind: "up-next"; readonly crew: string; readonly after: string | null },
+): string {
+  if (on.kind === "works")
+    return on.need === null ? `${on.crew} at work` : `${on.crew} · ${on.need}`;
+  return `${on.crew} · ${crewUpNextWord(on.after)}`;
+}
+
+/** "Up next after Check", or "Up next" while no crew of the Mate is at work. */
+export const crewUpNextWord = (after: string | null): string =>
+  after === null ? CREW_WORDS_UP_NEXT : `${CREW_WORDS_UP_NEXT} after ${after}`;
+
+const CREW_WORDS_UP_NEXT = "Up next";
+
 /** Names as a sentence lists them: "Ines", "Ines and Theo", "Ines, Theo and 2 others". */
 export function crewNamesWords(names: ReadonlyArray<string>): string {
   if (names.length <= 1) return names[0] ?? "";

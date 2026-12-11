@@ -50,7 +50,7 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useBoardNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { openCrewTab } from "~/zerops/crew/crewTab";
-import { useBoardCrewGive, useBoardTakeCrews } from "~/zerops/crew/useBoardCrewGive";
+import { useBoardCrewGive, useBoardTakeCrews, useCrewOnTask } from "~/zerops/crew/useBoardCrewGive";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
@@ -378,6 +378,8 @@ function useTaskBoard(
     [offers],
   );
   const takeCrews = useBoardTakeCrews(takeable);
+  // The crew of the reader's Mate that holds each row's task, which the row and its sheet name.
+  const crewOnOf = useCrewOnTask(takeable);
   const crewGive = useBoardCrewGive(groupId);
   const openConversation = useOpenTaskConversation();
   const [asking, setAsking] = useState<string | null>(null);
@@ -506,6 +508,7 @@ function useTaskBoard(
       });
     },
     faceOf: (projectId) => poolFaces.get(projectId) ?? faces.get(projectId),
+    crewOnOf,
     verbs:
       offers === undefined
         ? undefined

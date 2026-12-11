@@ -13,6 +13,8 @@ import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import type { HqWork, HqWorkAsk, HqWorkReach } from "@t3tools/shared/hqWork";
 
 import type { PressContext } from "../applicationLadder.ts";
+import type { CrewOnTask } from "../crew/crews.ts";
+import { crewOnTaskWords } from "../crew/phrases.ts";
 import { firstAcceptOf, offeredPressWords } from "./changeReviewOffers.ts";
 import { chatDraftlessWork, type MateWorkLine } from "../mateWork.ts";
 import type { StandingReader } from "../standingReader.ts";
@@ -482,9 +484,18 @@ export const crewNameOf = (process: WorkProcess): string | undefined =>
 
 /* ------------------------------------------------------------ up next */
 
-/** A task taken into the Mate that waits its turn behind the work under way: a folded Up next row. */
-export function upNextWork(title: string): UpNextWork {
-  return { stop: 1, stopName: WORK_PHASE_WORDS[1], title, word: WORK_CARD_WORDS.upNext };
+/**
+ * A task taken into the Mate that waits its turn behind the work under way: a folded Up next row,
+ * the one glyph every surface draws an Up next with; where one of the Mate's crews holds it
+ * (`crewOnTask`), its word names that crew and the crew it waits behind.
+ */
+export function upNextWork(title: string, crewOn: CrewOnTask | null): UpNextWork {
+  return {
+    stop: 1,
+    stopName: WORK_PHASE_WORDS[1],
+    title,
+    word: crewOn === null ? WORK_CARD_WORDS.upNext : crewOnTaskWords(crewOn),
+  };
 }
 
 /* ------------------------------------------------------------ from the facts */

@@ -141,7 +141,7 @@ import type { OriginAskPlace } from "../zerops/origin/originAsk.logic";
 import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import type { ThreadEndNotice } from "./threadErrorNotice.logic";
 import type { ChapterTask } from "./chapterTask";
-import type { CrewRunHere } from "@t3tools/client-runtime/zerops/crew/crews";
+import type { CrewOnTask, CrewRunHere } from "@t3tools/client-runtime/zerops/crew/crews";
 import type { BoardPutHere } from "~/zerops/composerTask";
 import type { NoticeKey } from "@t3tools/client-runtime/data/projections/work";
 import { backgroundLineOf, backgroundRowItems, backgroundSaid } from "./backgroundLine.logic";
@@ -900,6 +900,8 @@ export interface UpNextTask {
   readonly title: string;
   /** When it was taken; the rows stand in this order. */
   readonly takenAt: string;
+  /** The Mate's crew that holds it (`crewOnTask`); `null`: none does, or none is read. */
+  readonly crewOn: CrewOnTask | null;
 }
 
 /** What became of a crew task, as its answer's card says it at its foot (`crew.seam`). */

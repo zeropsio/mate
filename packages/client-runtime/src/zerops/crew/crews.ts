@@ -8,6 +8,7 @@
 import type { CrewSnapshot } from "@t3tools/contracts";
 
 import { crewRunActive } from "./crewRunStanding.ts";
+import { crewNeedOf } from "./crewTabLine.ts";
 import { crewDefaultName } from "./phrases.ts";
 
 /**
@@ -27,6 +28,48 @@ export function crewHoldOf(
   if (crew.upNext?.from?.task === taskId) return { kind: "up-next" };
   const run = crew.run;
   return crewRunActive(run) && run.from?.task === taskId ? { kind: "run", runId: run.id } : null;
+}
+
+/**
+ * Which of a Mate's crews holds a Board task, as every surface of the task names it (its Board row,
+ * its sheet, its folded Up next row in the chat): the crew whose run works it, with the first thing
+ * it waits on the reader for in the words the menu's Needs you says it in (`need`), or the crew
+ * whose start waits up next for it, behind the crew of the Mate at work (`after`, `null` while
+ * none is); `null` where none of them holds it (`crewHoldOf`).
+ */
+export type CrewOnTask =
+  | { readonly kind: "works"; readonly crew: string; readonly need: string | null }
+  | { readonly kind: "up-next"; readonly crew: string; readonly after: string | null };
+
+/** A crew of the Mate as `crewOnTask` reads it: its feed's snapshot. */
+export type CrewOnTaskInput = Pick<
+  CrewSnapshot,
+  "crew" | "upNext" | "run" | "attention" | "crewmates"
+>;
+
+export function crewOnTask(
+  crews: ReadonlyArray<CrewOnTaskInput>,
+  taskId: string,
+): CrewOnTask | null {
+  const nameOf = (crew: CrewOnTaskInput) => crew.crew?.name || crewDefaultName(1);
+  for (const crew of crews) {
+    const held = crewHoldOf(crew, taskId);
+    if (held === null) continue;
+    if (held.kind === "run") {
+      return {
+        kind: "works",
+        crew: nameOf(crew),
+        need: crewNeedOf(crew.attention, crew.crewmates),
+      };
+    }
+    const working = crews.find((other) => crewRunActive(other.run));
+    return {
+      kind: "up-next",
+      crew: nameOf(crew),
+      after: working === undefined ? null : nameOf(working),
+    };
+  }
+  return null;
 }
 
 /** A crew as a choice among the Mate's crews reads it. */

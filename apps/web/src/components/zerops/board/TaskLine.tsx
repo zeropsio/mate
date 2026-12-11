@@ -8,6 +8,7 @@
  */
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { useAtomValue } from "@effect/atom-react";
+import type { CrewOnTask } from "@t3tools/client-runtime/zerops/crew/crews";
 import { Atom } from "effect/reactivity";
 import {
   CalendarClockIcon,
@@ -380,6 +381,7 @@ export function useTaskLife(
   face: BoardFace | undefined,
   proposal: TaskProposal | null,
   stage?: TaskLifeInput["stage"],
+  crewOn?: CrewOnTask | null,
 ): {
   readonly life: TaskLife;
   /** The face state of the Mate that has it, as the menu draws it (`useHolderMood`). */
@@ -396,7 +398,7 @@ export function useTaskLife(
       ? null
       : (face?.name ?? (row.holder.kind === "pool" ? row.holder.name : row.holder.mate));
   return {
-    life: taskLife({ proposal, row, holder, mood, stage }),
+    life: taskLife({ proposal, row, holder, mood, stage, crewOn }),
     state,
     holder,
     holderWords: row === null ? null : holderWords(row.holder, face?.name ?? null),

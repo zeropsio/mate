@@ -84,7 +84,7 @@ function folded(key: string, input: WorkCardInput) {
 
 const upNext = (title: string) => ({
   key: title,
-  element: <UpNextRow onOpen={nothing} title={title} />,
+  element: <UpNextRow crewOn={null} onOpen={nothing} title={title} />,
 });
 
 const boardTask = (title: string): MateTaskSource => ({ kind: "board", putBy: "u-rhea", title });
