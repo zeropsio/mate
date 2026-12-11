@@ -312,6 +312,40 @@ function MinimisedCard({
   );
 }
 
+/**
+ * A change that left the ladder without landing (dropped), as the card folded to one row: its
+ * struck-through glyph, its number and title, which open its sheet, and how it ended in a word.
+ * Nothing is left on it to press or unfold.
+ */
+export function EndedChangeCard({
+  number,
+  title,
+  word,
+  onOpen,
+}: {
+  readonly number: number;
+  readonly title: string;
+  /** How it ended, as its standing says it: Dropped. */
+  readonly word: string;
+  readonly onOpen: () => void;
+}) {
+  return (
+    <Card data-change-card="ended" variant="default">
+      <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
+        <StopGlyph ended label={word} stop={0} />
+        <HeadPress align="center" number={number} onOpen={onOpen}>
+          <Text className="min-w-0 flex-1" truncate variant="heading">
+            {title}
+          </Text>
+        </HeadPress>
+        <Text className="shrink-0 whitespace-nowrap" variant="meta">
+          {word}
+        </Text>
+      </div>
+    </Card>
+  );
+}
+
 /** The change's `#N`: on the card inside its head's press; at the head of its sheet, larger. */
 export function NumberChip({
   number,

@@ -55,6 +55,26 @@ it("CS8: A merged change navigation no longer lists keeps its row in the convers
   ]).toEqual([true, true, false]);
 });
 
+// witness: apps/web/src/components/chat/runResult.logic.ts |       ...(step.state === "ended" ? { dropped: true as const } : {}), →       ...(step.state === "merged" ? { dropped: true as const } : {}),
+it("CS-DROPROW: A chat's change HQ closed without merging keeps its card as the ended row, saying Dropped, while a merged one keeps its card on the ladder; breaks: a dropped Draft leaves nothing in its conversation, whose last words still call it ready to accept", () => {
+  const closed = changeNoticeLiterals.closedOnGitHub;
+  const merged = changeNoticeLiterals.merged;
+  const dropped = {
+    ...closed,
+    work: { key: "change:4", title: "Footer", state: "ended", stands: null },
+  };
+  const rowOf = (detail: HqChange) =>
+    changeRow({ number: detail.number }, handedOf([], [detail]))?.change;
+  const drawn = [rowOf(dropped as HqChange), rowOf(merged)].map((change) => [
+    change?.dropped === true,
+    change?.status.word,
+  ]);
+  expect(drawn).toEqual([
+    [true, "Dropped"],
+    [false, "in main"],
+  ]);
+});
+
 /** What HQ says to Ada of Opal's changes in the application: its navigation rows and its detail. */
 function handedOf(rows: ReadonlyArray<HqNavigationChange>, ended?: ReadonlyArray<HqChange>) {
   return handedChanges({

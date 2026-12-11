@@ -3,7 +3,7 @@
  * card from its Draft to Live wherever it stands, under a chat answer and in a taken task's
  * chapter alike: `#N`, its path with Accept and Merge, the check running in it; it minimises by
  * hand and by itself once the person asks again, and stands folded to its one row in an older
- * chapter. Its moment is the one its turn's result read (`changeRow`), the one its task's head
+ * chapter. Dropped, it stays as the ended row (`EndedChangeCard`), which opens its sheet. Its moment is the one its turn's result read (`changeRow`), the one its task's head
  * stands at, with the crew that built it; a press runs where the review sheet
  * runs it: Accept and Merge through HQ (`useChangeReviewPress`), Stop as the Preview build's stop,
  * Close and Drop on the review's confirmation, "Ask <Mate> to change it" written into this
@@ -51,7 +51,7 @@ import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { changeCardId } from "../ask/askReveal";
 import { SightedCard } from "../ask/SightedCard";
 import { githubConnectLocation } from "../zerops/gitMirror.logic";
-import { ChangeCard } from "../zerops/process/ChangeCard";
+import { ChangeCard, EndedChangeCard } from "../zerops/process/ChangeCard";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
 import { useProjectName } from "../../zerops/projectDoor";
 import { useApplicationAddresses } from "../zerops/system/useApplicationAddresses";
@@ -130,6 +130,19 @@ export function ChangeWorkCard({
     }),
     [now, timestampFormat, work.reader],
   );
+  const openReview = useOpenReview();
+  // Dropped, it keeps its place as the ended row: the conversation says once where it went.
+  if (card === null && change.dropped === true)
+    return (
+      <SightedCard cardId={changeCardId({ groupId: link.appId, number: link.number })}>
+        <EndedChangeCard
+          number={link.number}
+          onOpen={() => openReview(targetOf(change))}
+          title={title}
+          word={change.status.word}
+        />
+      </SightedCard>
+    );
   // A Draft another holds draws no card of its own: its holder's says it includes it.
   if (card === null || (card.process.at === "draft" && card.process.heldBy !== undefined))
     return null;

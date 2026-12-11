@@ -217,6 +217,8 @@ export interface ResultRow {
     readonly repository: string;
     /** Its work's moment, the one its card and its task's head draw (`changeWork`). */
     readonly work: ChangeWork;
+    /** It closed without merging (HQ's Work `ended`): its card is the ended row. */
+    readonly dropped?: true;
   };
 }
 
@@ -619,6 +621,7 @@ export function chatStandingRow(
       link: { appId: groupId, number },
       repository,
       work: changeWork(change, line, reader, builtMs, placement?.ladder),
+      ...(step.state === "ended" ? { dropped: true as const } : {}),
     },
     words: line.words ?? null,
     version: null,
