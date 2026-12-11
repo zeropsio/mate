@@ -297,18 +297,18 @@ export function resourceHealthChanges(
       };
       if (groupsRead === null) eventUnavailable("kernel-events");
       const watchers: Array<ReturnType<typeof NodeFS.watch>> = [];
-      const files = [
-        stateDir,
-        ...groups.flatMap((dir) =>
-          ["memory.events", "memory.high", "memory.max", "memory.swap.max"].map((file) =>
-            NodePath.join(dir, file),
-          ),
+      // The kernel's own events wake a reading. The state volume's free space is read at each
+      // sample; a watch on the state directory would wake a full reading at every write the Mate
+      // makes there (its database, its traces), so a busy Mate reread its cgroups back to back.
+      const files = groups.flatMap((dir) =>
+        ["memory.events", "memory.high", "memory.max", "memory.swap.max"].map((file) =>
+          NodePath.join(dir, file),
         ),
-      ];
+      );
       for (const file of files) {
-        const event = `watch:${file === stateDir ? "state-disk" : NodePath.basename(file)}`;
+        const event = `watch:${NodePath.basename(file)}`;
         try {
-          const watcher = NodeFS.watch(file, { recursive: file === stateDir }, notify);
+          const watcher = NodeFS.watch(file, notify);
           watcher.on("error", () => eventUnavailable(event));
           watchers.push(watcher);
         } catch {

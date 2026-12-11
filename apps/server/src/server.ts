@@ -203,8 +203,10 @@ const HttpServerLive = Layer.unwrap(
           // Context takeover stays enabled (ws default) so the compression
           // window is shared across frames — that also makes small frames cheap
           // to compress, so no size threshold is set (ws only honors
-          // `threshold` when context takeover is disabled).
-          websocket: { perMessageDeflate: true },
+          // `threshold` when context takeover is disabled). Level 1: a Mate's
+          // shared CPU deflates every frame it sends, and level 1 costs half
+          // the CPU of zlib's default 6 for about 17% more bytes of JSON.
+          websocket: { perMessageDeflate: { zlibDeflateOptions: { level: 1 } } },
         },
       );
     }
