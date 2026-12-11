@@ -2,7 +2,7 @@ import {
   type RuntimeEventRawSource,
   RuntimeItemId,
   type CanonicalRequestType,
-  type EventId,
+  EventId,
   type ProviderApprovalDecision,
   type ProviderApprovalOption,
   type ProviderDriverKind,
@@ -12,7 +12,7 @@ import {
   type TurnId,
 } from "@t3tools/contracts";
 
-import { acpContextUsage } from "../../spi/responseUsage.ts";
+import { acpContextUsage, type makeAcpTurnUsage } from "../../spi/responseUsage.ts";
 import {
   type AcpPermissionRequest,
   type AcpPlanUpdate,
@@ -256,4 +256,41 @@ export function makeAcpContextUsageEvent(input: {
     payload: { usage },
     raw: { source: "acp.jsonrpc", method: "session/update", payload: input.rawPayload },
   };
+}
+
+/**
+ * A runtime event as an ACP adapter publishes it: a turn's end comes after the turn's usage fact,
+ * so every ACP turn reaches the ledger, one whose agent reported no meter as unknown consumption.
+ */
+export function withAcpTurnUsage(
+  event: ProviderRuntimeEvent,
+  session:
+    | {
+        readonly turnUsage: ReturnType<typeof makeAcpTurnUsage>;
+        /** The ACP session id: the native thread its turns belong to. */
+        readonly nativeThreadId: string | undefined;
+        readonly model: string | undefined;
+      }
+    | undefined,
+): ReadonlyArray<ProviderRuntimeEvent> {
+  if (event.type !== "turn.completed" || event.turnId === undefined || !session?.nativeThreadId)
+    return [event];
+  const facts = session.turnUsage.complete({
+    nativeThreadId: session.nativeThreadId,
+    nativeTurnId: event.turnId,
+    model: session.model?.trim() || null,
+    completed: event.payload.state === "completed",
+  });
+  return [
+    ...facts.map((payload): ProviderRuntimeEvent => ({
+      type: "turn.usage.completed",
+      eventId: EventId.make(`${event.eventId}:usage`),
+      createdAt: event.createdAt,
+      provider: event.provider,
+      threadId: event.threadId,
+      turnId: event.turnId,
+      payload,
+    })),
+    event,
+  ];
 }

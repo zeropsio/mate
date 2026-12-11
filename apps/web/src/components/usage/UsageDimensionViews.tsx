@@ -1,6 +1,7 @@
 import {
   formatPercent,
   formatTokens,
+  formatUsageTokens,
   formatUsageCost,
   formatUsd,
 } from "@t3tools/shared/usageFormat";
@@ -44,13 +45,19 @@ function personColor(person: UsagePersonRow, index: number): string {
 
 function amount(
   metric: UsageDimensionMetric,
-  row: { costUsd: number; totalTokens: number; costKnown?: boolean; costPartial?: boolean },
+  row: {
+    costUsd: number;
+    totalTokens: number;
+    costKnown?: boolean;
+    costPartial?: boolean;
+    tokensKnown?: boolean;
+  },
 ) {
   return metric === "cost"
     ? row.costKnown === false
       ? "Unpriced"
       : formatUsageCost(row)
-    : formatTokens(row.totalTokens);
+    : formatUsageTokens(row);
 }
 
 function share(

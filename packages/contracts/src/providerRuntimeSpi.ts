@@ -121,6 +121,11 @@
  * - (no version bump, 2026-12-11): Antigravity and Grok emit
  *   `thread.token-usage.updated` from each `usage_update`: `used` as `usedTokens`, `size` as
  *   `maxTokens`, a fresh session's zero reading included. Additive; the payload shape is unchanged.
+ * - (no version bump, 2026-12-11): Antigravity and Grok emit `turn.usage.completed` before each
+ *   turn's end: the sum of the turn's `session/prompt` meters (an answered question's prompt
+ *   included) under the session's model, its cost the growth of the session's reported cost.
+ *   A completed turn whose agent reported no meter is a fact of unknown components, never
+ *   absent; a cancelled or failed one without a meter emits nothing. Additive.
  *
  * @module providerRuntimeSpi
  */

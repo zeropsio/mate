@@ -42,6 +42,7 @@ import {
   formatDayShort,
   formatPercent,
   formatTokens,
+  formatUsageTokens,
   formatUsd,
   formatUsageCost,
   makeWindow,
@@ -651,12 +652,12 @@ export function UsagePage({
                                   ? totals?.costKnown === false
                                     ? unpriced
                                     : formatUsageCost(totals)
-                                  : formatTokens(totals?.totalTokens ?? 0)}
+                                  : formatUsageTokens(totals ?? { totalTokens: 0 })}
                               </span>
                             </div>
                             <Text variant="note">
                               {metric === "cost"
-                                ? `${totals.costKnown === false ? unpriced : `${formatPercent(share)} of priced cost`} · ${formatTokens(totals.totalTokens)} tokens`
+                                ? `${totals.costKnown === false ? unpriced : `${formatPercent(share)} of priced cost`} · ${totals.tokensKnown === false ? "tokens not reported" : `${formatTokens(totals.totalTokens)} tokens`}`
                                 : `${formatPercent(share)} of tokens · ${totals?.costKnown === false ? unpriced : formatUsageCost(totals)}`}
                             </Text>
                           </div>
@@ -861,7 +862,7 @@ export function UsagePage({
                                   {share === null ? "—" : formatPercent(share)}
                                 </TableCell>
                                 <TableCell align="end" tone="muted">
-                                  {formatTokens(model.totalTokens)}
+                                  {formatUsageTokens(model)}
                                 </TableCell>
                               </TableRow>
                             );
@@ -916,7 +917,7 @@ export function UsagePage({
                                   {period.byProvider.get(provider) === undefined
                                     ? "No data"
                                     : metric === "tokens"
-                                      ? formatTokens(period.byProvider.get(provider)!.totalTokens)
+                                      ? formatUsageTokens(period.byProvider.get(provider)!)
                                       : formatUsageCost(period.byProvider.get(provider)!)}
                                 </TableCell>
                               ))}

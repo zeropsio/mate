@@ -47,6 +47,11 @@ export function formatUsageCost(row: {
     : `${formatUsd(row.costUsd)}${row.costPartial ? " · partial" : ""}`;
 }
 
+/** A row's tokens; a row whose turns reported none says so instead of a zero. */
+export function formatUsageTokens(row: { totalTokens: number; tokensKnown?: boolean }): string {
+  return row.tokensKnown === false ? "Not reported" : formatTokens(row.totalTokens);
+}
+
 export function formatUsdTick(value: number): string {
   return value > 0 && value < 1
     ? new Intl.NumberFormat("en-US", {

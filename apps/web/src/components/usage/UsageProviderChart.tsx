@@ -7,6 +7,7 @@ import {
   formatHourShort,
   formatDateTimeShort,
   formatTokens,
+  formatUsageTokens,
   formatUsd,
   formatUsdTick,
   formatUsageCost,
@@ -149,7 +150,7 @@ export function UsageProviderChart({
       ? "No data"
       : metric === "cost"
         ? formatUsageCost(row)
-        : formatTokens(row.totalTokens);
+        : formatUsageTokens(row);
   };
   const periodTotal = (period: string, column: DayColumn | undefined) =>
     byPeriod.has(period) !== true

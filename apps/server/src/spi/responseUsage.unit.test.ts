@@ -1,6 +1,14 @@
 import { expect, it } from "@effect/vitest";
+import * as Schema from "effect/Schema";
+import * as AcpWireSchema from "effect-acp/schema-v1";
 
-import { makeClaudeTurnUsage, makeCodexTurnUsage, makeOpenCodeTurnUsage } from "./responseUsage.ts";
+import askWire from "../provider/testFixtures/antigravityAskQuestionWire.json" with { type: "json" };
+import {
+  makeAcpTurnUsage,
+  makeClaudeTurnUsage,
+  makeCodexTurnUsage,
+  makeOpenCodeTurnUsage,
+} from "./responseUsage.ts";
 
 const usd = (amount: string) => ({
   amount,
@@ -271,4 +279,75 @@ it("SP7: A Codex turn counts each of its own responses once, and conflicting ret
     },
   ]);
   expect(read("turn/completed", completed)).toEqual([]);
+});
+
+const decodePromptResponse = Schema.decodeUnknownSync(AcpWireSchema.PromptResponse);
+const decodeSessionNotification = Schema.decodeUnknownSync(AcpWireSchema.SessionNotification);
+const unknownComponents = {
+  uncachedInput: null,
+  cachedInput: null,
+  cacheCreation: null,
+  output: null,
+  reasoning: null,
+  inclusiveTotal: null,
+};
+
+// witness: apps/server/src/spi/responseUsage.ts | meters.set(turnId, before ? normalizeComponents(add(before, components)) : components); → meters.set(turnId, components);
+it("SP-ACPTURN: An ACP turn counts each of its prompts' meters once, an answered question's prompt included, under its session's model; a completed turn whose agent reported no meter is recorded as of unknown consumption and a cancelled one as nothing; breaks: Antigravity and Grok turns never reach the ledger, or count only their last prompt", () => {
+  const read = makeAcpTurnUsage();
+  // The recorded turn: agy asks a question, and the person's answer is the turn's second prompt.
+  for (const { from, message } of askWire.recordings.answered.messages) {
+    const { method, params, result } = message as {
+      method?: string;
+      params?: unknown;
+      result?: unknown;
+    };
+    if (from !== "agent") continue;
+    if (result !== undefined) read.prompt("turn-1", decodePromptResponse(result).usage);
+    else if (method === "session/update") {
+      const { update } = decodeSessionNotification(params);
+      if (update.sessionUpdate === "usage_update") read.observe(update);
+    }
+  }
+  expect(
+    read.complete({
+      nativeThreadId: "session-1",
+      nativeTurnId: "turn-1",
+      model: "gemini-model",
+      completed: true,
+    }),
+  ).toEqual([
+    {
+      nativeThreadId: "session-1",
+      nativeTurnId: "turn-1",
+      parentId: null,
+      nativeCost: null,
+      models: [
+        {
+          model: "gemini-model",
+          components: {
+            uncachedInput: "11606",
+            cachedInput: "7215",
+            cacheCreation: "0",
+            output: "290",
+            reasoning: "244",
+            inclusiveTotal: "19111",
+          },
+          nativeCost: null,
+        },
+      ],
+    },
+  ]);
+  const turn = (nativeTurnId: string, completed: boolean) =>
+    read.complete({ nativeThreadId: "session-1", nativeTurnId, model: "gemini-model", completed });
+  expect(turn("turn-2", true)).toEqual([
+    {
+      nativeThreadId: "session-1",
+      nativeTurnId: "turn-2",
+      parentId: null,
+      nativeCost: null,
+      models: [{ model: "gemini-model", components: unknownComponents, nativeCost: null }],
+    },
+  ]);
+  expect(turn("turn-3", false)).toEqual([]);
 });

@@ -1,6 +1,7 @@
 import {
   formatPercent,
   formatTokens,
+  formatUsageTokens,
   formatUsd,
   formatUsageCost,
 } from "@t3tools/shared/usageFormat";
@@ -82,7 +83,7 @@ export function UsageModelDialog({
           : "Unpriced"
         : formatUsageCost(model),
     },
-    { label: "Tokens", value: formatTokens(model.totalTokens) },
+    { label: "Tokens", value: formatUsageTokens(model) },
     perMillion === null ? null : { label: "Per 1M tokens", value: formatUsd(perMillion) },
     hitRate === null ? null : { label: "Cache hit", value: formatPercent(hitRate) },
   ].filter((stat) => stat !== null);

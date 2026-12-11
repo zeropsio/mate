@@ -59,7 +59,9 @@ import {
   makeAcpRequestOpenedEvent,
   makeAcpRequestResolvedEvent,
   makeAcpToolCallEvent,
+  withAcpTurnUsage,
 } from "../acp/AcpCoreRuntimeEvents.ts";
+import { makeAcpTurnUsage } from "../../spi/responseUsage.ts";
 import { makeAcpNativeLoggerFactory } from "../acp/AcpNativeLogging.ts";
 import { parsePermissionRequest, type AcpToolCallState } from "../acp/AcpRuntimeModel.ts";
 import type * as AcpSessionRuntime from "../acp/AcpSessionRuntime.ts";
@@ -265,6 +267,7 @@ interface SessionContext {
   /** Keep only IDs after settlement or MCP exclusion so merged late updates cannot change identity. */
   readonly subagents: Map<string, OpenSubagent | "finished" | "mcp">;
   readonly turns: Array<{ id: TurnId; items: Array<unknown> }>;
+  readonly turnUsage: ReturnType<typeof makeAcpTurnUsage>;
   session: ProviderSession;
   activeTurnId: TurnId | undefined;
   /** Set while the active turn is a reply agy started by itself. */
@@ -420,7 +423,20 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
     eventId: Effect.map(randomId, EventId.make),
     createdAt: nowIso,
   });
-  const emit = (event: ProviderRuntimeEvent) => PubSub.publish(events, event).pipe(Effect.asVoid);
+  const emit = (event: ProviderRuntimeEvent) => {
+    const context = sessions.get(event.threadId);
+    return PubSub.publishAll(
+      events,
+      withAcpTurnUsage(
+        event,
+        context && {
+          turnUsage: context.turnUsage,
+          nativeThreadId: context.nativeSessionId,
+          model: context.session.model,
+        },
+      ),
+    ).pipe(Effect.asVoid);
+  };
 
   const withThreadLock = <A, E, R>(threadId: ThreadId, task: Effect.Effect<A, E, R>) =>
     SynchronizedRef.modifyEffect(locks, (current) => {
@@ -657,6 +673,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
       case "ModeChanged":
         return;
       case "UsageUpdated": {
+        context.turnUsage.observe(event);
         const usage = makeAcpContextUsageEvent({
           stamp: yield* stamp,
           provider: PROVIDER,
@@ -1044,6 +1061,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
             commands: new Map(),
             subagents: new Map(),
             turns: [],
+            turnUsage: makeAcpTurnUsage(),
             session,
             activeTurnId: undefined,
             selfTurn: undefined,
@@ -1612,6 +1630,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
         const record = context.turns.find((turn) => turn.id === launch.turn.turnId);
         if (record) record.items.push(result);
         else context.turns.push({ id: launch.turn.turnId, items: [result] });
+        context.turnUsage.prompt(launch.turn.turnId, result.usage);
         stopReason = result.stopReason;
         const questions =
           stopReason === "cancelled" ? undefined : antigravityWaitingQuestions(context.asks);

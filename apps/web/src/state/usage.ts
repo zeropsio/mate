@@ -17,7 +17,7 @@ import {
 import { usePlatformCapabilities } from "../zerops/usePlatformCapabilities";
 import { useZeropsSessionOptional } from "../zerops/ZeropsSessionProvider";
 import type { UsageScope } from "../components/usage/usageDimensions";
-import { usageReportQuery, usageReportTotals } from "./usage.logic";
+import { usageReportQuery, usageReportTotals, usageTokensKnown } from "./usage.logic";
 
 const READING: AgentUsageRead = { kind: "reading" };
 const UNREAD = Atom.make<AgentUsageRead>(READING);
@@ -127,6 +127,7 @@ export function usageReportView(
             provider: row.provider,
             costKnown: row.costUsdNanos !== null,
             costPartial: partial(row),
+            tokensKnown: usageTokensKnown(row.totals),
             costUsd: Number(row.costUsdNanos ?? 0) / 1e9,
             totalTokens: Number(row.totals.tokens),
             records: Number(row.totals.records),
@@ -147,6 +148,7 @@ export function usageReportView(
               model: row.model ?? "Unknown model",
               costKnown: row.costUsdNanos !== null,
               costPartial: partial(row),
+              tokensKnown: usageTokensKnown(row.totals),
               costUsd: Number(row.costUsdNanos ?? 0) / 1e9,
               totalTokens: Number(row.totals.tokens),
               tokens: {
@@ -183,7 +185,13 @@ export function usageReportView(
       totalTokens: number;
       byProvider: Map<
         ProviderTotals["provider"],
-        { costUsd: number; totalTokens: number; costKnown: boolean; costPartial: boolean }
+        {
+          costUsd: number;
+          totalTokens: number;
+          costKnown: boolean;
+          costPartial: boolean;
+          tokensKnown: boolean;
+        }
       >;
     }
   >();
@@ -209,6 +217,7 @@ export function usageReportView(
       totalTokens,
       costKnown: row.costUsdNanos !== null,
       costPartial: partial(row),
+      tokensKnown: usageTokensKnown(row.totals),
     });
     buckets.set(row.period, bucket);
   }
@@ -217,6 +226,7 @@ export function usageReportView(
     environmentId: EnvironmentId.make(row.key),
     costKnown: row.costUsdNanos !== null,
     costPartial: partial(row),
+    tokensKnown: usageTokensKnown(row.totals),
     costUsd: Number(row.costUsdNanos ?? 0) / 1e9,
     totalTokens: Number(row.totals.tokens),
     records: Number(row.totals.records),

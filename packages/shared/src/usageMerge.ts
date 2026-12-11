@@ -26,6 +26,8 @@ export interface EnvironmentUsage {
 export interface ProviderTotals {
   readonly costKnown?: boolean;
   readonly costPartial?: boolean;
+  /** False when every turn in the row reported no tokens: its count is unknown, not zero. */
+  readonly tokensKnown?: boolean;
   readonly provider: UsageProviderKind;
   readonly costUsd: number;
   readonly totalTokens: number;
@@ -38,6 +40,8 @@ export interface ProviderTotals {
 export interface ModelTotals {
   readonly costKnown?: boolean;
   readonly costPartial?: boolean;
+  /** False when every turn in the row reported no tokens: its count is unknown, not zero. */
+  readonly tokensKnown?: boolean;
   readonly model: string;
   readonly provider: UsageProviderKind;
   readonly costUsd: number;
@@ -74,7 +78,13 @@ export interface DailyTotals {
   readonly totalTokens: number;
   readonly byProvider: ReadonlyMap<
     UsageProviderKind,
-    { costUsd: number; totalTokens: number; costKnown?: boolean; costPartial?: boolean }
+    {
+      costUsd: number;
+      totalTokens: number;
+      costKnown?: boolean;
+      costPartial?: boolean;
+      tokensKnown?: boolean;
+    }
   >;
 }
 
@@ -87,7 +97,13 @@ export interface HourlyTotals {
   readonly totalTokens: number;
   readonly byProvider: ReadonlyMap<
     UsageProviderKind,
-    { costUsd: number; totalTokens: number; costKnown?: boolean; costPartial?: boolean }
+    {
+      costUsd: number;
+      totalTokens: number;
+      costKnown?: boolean;
+      costPartial?: boolean;
+      tokensKnown?: boolean;
+    }
   >;
 }
 
@@ -123,6 +139,8 @@ export interface SpeedCost {
 export interface EnvironmentTotals {
   readonly costKnown?: boolean;
   readonly costPartial?: boolean;
+  /** False when every turn in the row reported no tokens: its count is unknown, not zero. */
+  readonly tokensKnown?: boolean;
   readonly environmentId: EnvironmentId;
   readonly costUsd: number;
   readonly totalTokens: number;

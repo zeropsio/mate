@@ -65,7 +65,9 @@ import {
   makeAcpRequestOpenedEvent,
   makeAcpRequestResolvedEvent,
   makeAcpToolCallEvent,
+  withAcpTurnUsage,
 } from "../acp/AcpCoreRuntimeEvents.ts";
+import { makeAcpTurnUsage } from "../../spi/responseUsage.ts";
 import { parsePermissionRequest } from "../acp/AcpRuntimeModel.ts";
 import { makeAcpNativeLoggerFactory } from "../acp/AcpNativeLogging.ts";
 import {
@@ -162,6 +164,7 @@ interface GrokSessionContext {
   readonly pendingApprovals: Map<ApprovalRequestId, PendingApproval>;
   readonly pendingUserInputs: Map<ApprovalRequestId, PendingUserInput>;
   turns: Array<{ id: TurnId; items: Array<unknown> }>;
+  readonly turnUsage: ReturnType<typeof makeAcpTurnUsage>;
   lastPlanFingerprint: string | undefined;
   /**
    * Latest plan.md body + turn it was emitted for. Dedupe is turn-scoped so a
@@ -435,8 +438,20 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
         ),
       );
 
-    const offerRuntimeEvent = (event: ProviderRuntimeEvent) =>
-      PubSub.publish(runtimeEventPubSub, event).pipe(Effect.asVoid);
+    const offerRuntimeEvent = (event: ProviderRuntimeEvent) => {
+      const ctx = sessions.get(event.threadId);
+      return PubSub.publishAll(
+        runtimeEventPubSub,
+        withAcpTurnUsage(
+          event,
+          ctx && {
+            turnUsage: ctx.turnUsage,
+            nativeThreadId: ctx.acpSessionId,
+            model: ctx.currentModelId ?? ctx.session.model,
+          },
+        ),
+      ).pipe(Effect.asVoid);
+    };
 
     const getThreadSemaphore = (threadId: string) =>
       SynchronizedRef.modifyEffect(threadLocksRef, (current) => {
@@ -1340,6 +1355,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
             pendingApprovals,
             pendingUserInputs,
             turns: [],
+            turnUsage: makeAcpTurnUsage(),
             lastPlanFingerprint: undefined,
             lastKnownProposedPlanMarkdown: undefined,
             lastKnownProposedPlanTurnId: undefined,
@@ -1409,6 +1425,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
                   return;
                 }
                 if (event._tag === "UsageUpdated") {
+                  ctx.turnUsage.observe(event);
                   const usage = makeAcpContextUsageEvent({
                     stamp: yield* makeEventStamp(),
                     provider: PROVIDER,
@@ -2002,6 +2019,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
               }
 
               appendPromptResultToTurn(ctx, prepared.turnId, prepared.promptParts, result);
+              ctx.turnUsage.prompt(prepared.turnId, result.usage);
               ctx.session = {
                 ...ctx.session,
                 status: "running",

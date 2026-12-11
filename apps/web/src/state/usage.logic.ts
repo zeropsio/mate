@@ -25,6 +25,14 @@ export function usageReportQuery(input: UsageSummaryInput, scope: UsageScope): U
   };
 }
 
+/**
+ * Whether a report row's token count is known: a row whose every turn reported no meter (an agent
+ * that tells none) has zero tokens and unknown components, which is unknown, never zero.
+ */
+export function usageTokensKnown(totals: UsageReport["totals"]): boolean {
+  return totals.tokens !== "0" || totals.unknownComponents === "0";
+}
+
 export function usageReportTotals(report: UsageReport | null) {
   const records = Number(report?.totals.records ?? 0);
   const priced = Number(report?.pricing.pricedModelEntries ?? 0);

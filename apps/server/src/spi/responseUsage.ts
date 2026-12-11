@@ -22,11 +22,11 @@ function quantity(value: unknown): string | null {
   if (!Predicate.isNumber(value) || !Number.isSafeInteger(value) || value < 0) return null;
   return String(value);
 }
-function cost(value: unknown, basis: string): UsageNativeCost | null {
+function cost(value: unknown, basis: string, currency = "USD"): UsageNativeCost | null {
   if (!Predicate.isNumber(value) || !Number.isFinite(value) || value < 0) return null;
   const [mantissa = "", exponent = "0"] = String(value).split("e");
   const [whole = "", fraction = ""] = mantissa.split(".");
-  // Native USD numbers are rounded in decimal, avoiding both binary multiplication and float noise.
+  // Native numbers are rounded in decimal, avoiding both binary multiplication and float noise.
   const shift = 9 + Number(exponent) - fraction.length;
   const digits = BigInt(whole + fraction);
   const divisor = 10n ** BigInt(Math.max(0, -shift));
@@ -34,7 +34,7 @@ function cost(value: unknown, basis: string): UsageNativeCost | null {
     shift >= 0
       ? digits * 10n ** BigInt(shift)
       : digits / divisor + ((digits % divisor) * 2n >= divisor ? 1n : 0n);
-  const normalized: UsageNativeCost = { amount: String(amount), scale: 9, currency: "USD", basis };
+  const normalized: UsageNativeCost = { amount: String(amount), scale: 9, currency, basis };
   return isNativeCost(normalized) ? normalized : null;
 }
 function difference(current: string | null, previous: string | null): string | null {
@@ -484,6 +484,34 @@ export function makeOpenCodeTurnUsage() {
   };
 }
 
+/**
+ * One ACP prompt's meter (`session/prompt`'s `usage`). ACP leaves open whether `inputTokens` holds
+ * the cache reads and writes; the reported total says which (agy's leaves them out).
+ */
+function acpComponents(usage: Record<string, unknown>): UsageComponents {
+  const input = quantity(usage.inputTokens),
+    read = quantity(usage.cachedReadTokens),
+    written = quantity(usage.cachedWriteTokens),
+    output = quantity(usage.outputTokens),
+    total = quantity(usage.totalTokens);
+  let uncached: string | null = null;
+  if (input !== null && read !== null && written !== null && output !== null && total !== null) {
+    const i = BigInt(input),
+      cached = BigInt(read) + BigInt(written),
+      o = BigInt(output),
+      t = BigInt(total);
+    if (i + cached + o === t) uncached = input;
+    else if (i + o === t && i >= cached) uncached = String(i - cached);
+  }
+  return normalizeComponents({
+    uncachedInput: uncached,
+    cachedInput: read,
+    cacheCreation: written,
+    output,
+    reasoning: quantity(usage.thoughtTokens),
+    inclusiveTotal: total,
+  });
+}
 /** How full an ACP session's context is, from its `usage_update`. */
 export function acpContextUsage(update: {
   readonly used: number;
@@ -493,5 +521,60 @@ export function acpContextUsage(update: {
   return {
     usedTokens: update.used,
     ...(Number.isSafeInteger(update.size) && update.size > 0 ? { maxTokens: update.size } : {}),
+  };
+}
+/**
+ * An ACP session's turns: each prompt's own meter, summed over the prompts one turn takes (an
+ * answered question is a prompt of its own), and the session's cumulative cost its `usage_update`
+ * tells, whose growth over a turn is that turn's cost. A completed turn whose agent reported no
+ * meter is a turn of unknown consumption, never an absent one.
+ */
+export function makeAcpTurnUsage() {
+  const meters = new Map<string, UsageComponents>();
+  let told: UsageNativeCost | null = null;
+  // The cumulative cost when the last turn ended: unknown until a turn of this session ended.
+  let settled: UsageNativeCost | null = null;
+  return {
+    /** A `usage_update`'s cumulative session cost, when it carries one. */
+    observe: (update: { readonly cost?: unknown }): void => {
+      const charge = record(update.cost);
+      const currency = text(charge?.currency);
+      const next = currency ? cost(charge?.amount, "provider-reported-session", currency) : null;
+      if (next !== null) told = next;
+    },
+    /** One prompt of the turn answered, with or without its meter. */
+    prompt: (turnId: string, usage: unknown): void => {
+      const meter = record(usage);
+      if (!meter) return;
+      const components = acpComponents(meter);
+      const before = meters.get(turnId);
+      meters.set(turnId, before ? normalizeComponents(add(before, components)) : components);
+    },
+    complete: (input: {
+      readonly nativeThreadId: string;
+      readonly nativeTurnId: string;
+      readonly model: string | null;
+      readonly completed: boolean;
+    }): ReadonlyArray<TurnUsageCompletedPayload> => {
+      const components = meters.get(input.nativeTurnId);
+      meters.delete(input.nativeTurnId);
+      const nativeCost = settled === null || told === null ? null : costDifference(told, settled);
+      settled = told;
+      if (components === undefined && !input.completed) return [];
+      return [
+        completedUsage({
+          nativeThreadId: input.nativeThreadId,
+          nativeTurnId: input.nativeTurnId,
+          // The session's cost is the turn's, never allocated to its model.
+          models: [
+            components === undefined
+              ? unknownModel(input.model)
+              : { model: input.model, components, nativeCost: null },
+          ],
+          nativeCost,
+          parentId: null,
+        }),
+      ];
+    },
   };
 }
