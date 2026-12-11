@@ -1666,6 +1666,7 @@ it("CD98: Finishing tells the starting Mate once, at the verified head, even if 
     {
       run: runId,
       crew: "main",
+      crewName: "Game team",
       end: {
         kind: "draft",
         drafts: [{ host: "appdev", branch: "ui/navigation", head: COMMIT }],
@@ -1677,7 +1678,7 @@ it("CD98: Finishing tells the starting Mate once, at the verified head, even if 
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |     crew: crewIdOfOwner(b.state.ownerId), →     crew: "main",
-it("CD175: A run's report names the crew whose run it was, on a Mate's second crew as on its first; breaks: every crew's report reads as the Mate's first crew's", () => {
+it("CD175: A run's report names the crew whose run it was, by its id and by its name as the run ended, on a Mate's second crew as on its first; breaks: every crew's report reads as the Mate's first crew's, or a removed crew's report loses its name", () => {
   const w = new CrewWorld();
   w.state = initialCrewState(crewOwnerId("fix"));
   w.apply(home(writer("backend")));
@@ -1685,9 +1686,11 @@ it("CD175: A run's report names the crew whose run it was, on a Mate's second cr
   w.press({ _tag: "stop", runId: w.state.run!.id });
   expect(
     w.delivered.flatMap(({ command, handle }) =>
-      handle === null && command._tag === "Send" ? [command.card?.runEnd?.crew] : [],
+      handle === null && command._tag === "Send"
+        ? [[command.card?.runEnd?.crew, command.card?.runEnd?.crewName]]
+        : [],
     ),
-  ).toEqual(["fix"]);
+  ).toEqual([["fix", "Game team"]]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | const verified = integrations.find(({ draft }) => draft.host === host); → const verified = integrations.find(({ draft }) => draft.host === host || integrations.length > 1);
@@ -1745,6 +1748,7 @@ it("CD99: A crew on two dev services finishes when each head proves its own land
     {
       run: run.id,
       crew: "main",
+      crewName: "Game team",
       end: { kind: "draft", drafts: [api, web], holding: [] },
       landed: ["Navigation API", "Navigation page"],
     },

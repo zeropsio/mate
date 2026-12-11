@@ -200,6 +200,7 @@ export const crewRunReport = (
         run: run.run,
         ...(run.ask === undefined ? {} : { ask: run.ask }),
         crew: run.crew,
+        ...(run.crewName === undefined ? {} : { crewName: run.crewName }),
         end,
         landed,
         ...(places === undefined ? {} : { places }),

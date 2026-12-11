@@ -118,7 +118,8 @@ export function CrewReport({
     threadRef,
     feed,
   );
-  const name = named === null ? null : crewName;
+  // The name the run's own record keeps; a report recorded before it carried one, the live crew's.
+  const name = body.receipt?.crewName ?? (named === null ? null : crewName);
   const opens = threadRef !== null && opensCrew ? threadRef : null;
   if (toldByRunCard)
     return <CrewReportAnchor crewName={name} faces={faces} mateName={speaker.name} />;

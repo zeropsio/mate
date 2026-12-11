@@ -669,6 +669,12 @@ const landingsInDraft = (
     ? pieceLandings(pieceTasks(state, state.run))
     : new Map();
 
+/** The crew's name as its home names it now, for a record that keeps it; none for a crew without one. */
+const crewNameOf = (state: Builder["state"]): { readonly crewName?: string } => {
+  const name = state.applied?.definition.name.trim();
+  return name === undefined || name === "" ? {} : { crewName: name };
+};
+
 const changesRead = (b: Builder): MateChangesRead => {
   const input = b.envelope.input;
   return input._tag === "Press" || input._tag === "Tool" || input._tag === "YourTurn"
@@ -1597,6 +1603,7 @@ const reportRun = (
     run: run.id,
     ...(run.ask === undefined ? {} : { ask: run.ask }),
     crew: crewIdOfOwner(b.state.ownerId),
+    ...crewNameOf(b.state),
     ended,
     end,
     landed,

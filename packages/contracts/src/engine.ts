@@ -534,6 +534,8 @@ export const CrewRunEndReceipt = Schema.Struct({
   run: Schema.optionalKey(CrewRunId),
   ask: Schema.optionalKey(TrimmedNonEmptyString),
   crew: Schema.optionalKey(CrewId),
+  /** The crew's name when the run ended: its report keeps it once the crew is renamed or gone. */
+  crewName: Schema.optionalKey(TrimmedNonEmptyString),
   end: CrewRunEnd,
   landed: Schema.Array(Schema.String),
   places: Schema.optionalKey(
