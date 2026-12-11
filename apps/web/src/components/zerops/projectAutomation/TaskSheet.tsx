@@ -294,7 +294,6 @@ export function TaskSheet({
         reader={work.reader}
         steps={(run, yours) => (
           <ProcessLine
-            nowMs={work.reader.now}
             onPress={work.onPress}
             process={process}
             reader={work.reader}

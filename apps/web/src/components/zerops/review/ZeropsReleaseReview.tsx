@@ -902,7 +902,6 @@ function ReleaseSheet(props: {
   /** Why it stopped, where no step says it. */
   readonly why: string | undefined;
   readonly reader: ProcessReader;
-  readonly nowMs: number;
   /** A write of its own on its way, or the press held: its presses stand disabled. */
   readonly writing: boolean;
   readonly presses: (stopped: StoppedStep | undefined) => ReadonlyArray<ProcessPress>;
@@ -951,7 +950,6 @@ function ReleaseSheet(props: {
           <div className="grid min-w-0 gap-4 pt-2">
             {props.before}
             <ProcessLine
-              nowMs={props.nowMs}
               onPress={onPress}
               process={process}
               reader={reader}
@@ -1258,7 +1256,6 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           : undefined
       }
       nothing={nothing ? model.verdict.why : undefined}
-      nowMs={props.now}
       onClose={props.onClose}
       onPress={onPress}
       outcome={outcome}
@@ -1415,7 +1412,6 @@ function GitReleaseView(
           )}
         </>
       }
-      nowMs={props.now}
       onClose={props.onClose}
       onPress={(pressed) => {
         if (pressed.act === "release") props.onRelease();
@@ -1634,7 +1630,6 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
           {said === undefined || releaser !== undefined ? null : <SheetLine {...said} />}
         </>
       }
-      nowMs={props.now}
       onClose={props.onClose}
       onPress={(pressedOne) => {
         if (pressedOne.act === "release") props.onRollBack();

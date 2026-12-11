@@ -1034,7 +1034,6 @@ export function ChangeReviewView({
             reader={reader}
             steps={(run, yours) => (
               <ProcessLine
-                nowMs={now}
                 onPress={onProcessPress}
                 process={process}
                 reader={reader}

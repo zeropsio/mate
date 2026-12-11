@@ -139,8 +139,6 @@ export interface ProcessLineProps {
   readonly reader: ProcessReader;
   /** The check under way as the work's card shows it (`changeCard`'s run): its step's words. */
   readonly run?: ChangeCardRun | undefined;
-  /** The caller's clock, for a still picture of a run. */
-  readonly nowMs?: number | undefined;
   readonly onPress?: ((press: ProcessPress) => void) | undefined;
   /**
    * The reader's presses, the card's own (`ChangeCardExpanded`): they stand on the reader's step
@@ -238,7 +236,6 @@ function LineStep({
   current,
   reader,
   run,
-  nowMs,
   onPress,
   yours,
 }: {
@@ -246,7 +243,6 @@ function LineStep({
   readonly current: boolean;
   readonly reader: ProcessReader;
   readonly run: ChangeCardRun | undefined;
-  readonly nowMs: number | undefined;
   readonly onPress: ProcessLineProps["onPress"];
   readonly yours: ReactNode | null;
 }) {
@@ -348,10 +344,10 @@ function LineStep({
             <Progress
               at={run.at}
               className="min-w-0 flex-1"
+              estimateMs={run.usualMs ?? null}
               glyph={false}
               identity={run.label}
               label={run.label}
-              nowMs={nowMs}
               startedAtMs={run.startedAt === undefined ? null : Date.parse(run.startedAt)}
               steps={run.steps}
             />
@@ -417,7 +413,6 @@ export function ProcessLine({
   process,
   reader,
   run,
-  nowMs,
   onPress,
   yours,
   writing = false,
@@ -431,7 +426,6 @@ export function ProcessLine({
             current={index === view.current}
             item={item}
             key={item.key}
-            nowMs={nowMs}
             onPress={onPress}
             reader={reader}
             run={run}
