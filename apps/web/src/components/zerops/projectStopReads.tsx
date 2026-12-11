@@ -16,7 +16,6 @@ import { useCallback, useMemo } from "react";
 
 import { useInventoryRead, withheldProjectNotice } from "~/zerops/inventoryContext";
 import { useStopDeploymentsShown, type ZeropsProjectFlow } from "~/zerops/projectFlows";
-import type { useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { useCandidateHoldings, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 
 import { ZeropsReadFailure } from "./ZeropsReadFailure";
@@ -95,7 +94,8 @@ export function ProjectReadFailures({
   recipe,
   comparison,
 }: {
-  readonly recipe: ReturnType<typeof useHqAppFailure>;
+  /** Why HQ cannot read the application's setup, with the person's *Try again*; `undefined` otherwise. */
+  readonly recipe: { readonly reason: string; readonly again: () => void } | undefined;
   readonly comparison: ZeropsProjectFlow["release"]["comparisonFailure"];
 }) {
   return (
