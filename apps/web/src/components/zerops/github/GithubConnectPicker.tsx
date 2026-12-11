@@ -1517,7 +1517,7 @@ function progressStep(
     const governance = input.rules?.kind === "read" ? input.rules.governance : undefined;
     const gate = mirrorGateLine(
       entry?.remote,
-      governance,
+      input.rules,
       sent.app === null ? null : { name: sent.app.name, appId: sent.app.appId },
     );
     const open = (

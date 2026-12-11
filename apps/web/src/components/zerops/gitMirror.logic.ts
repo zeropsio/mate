@@ -14,22 +14,28 @@ export const waitingWords = (account: string) =>
 /**
  * Whether GitHub lets only what was approved in Mate reach the repository's main, through an app
  * only: governed, or advisory with the step that makes it governed — each naming the app's id a
- * ruleset requires `mate/gate` from. Nothing before HQ read it, and nothing once the app is gone.
+ * ruleset requires `mate/gate` from. Nothing once the app is gone.
+ * `rules`: HQ's read of the repository's rules. Nothing while it is on its way; a read that failed, or
+ * one GitHub did not answer, says main's protection is not known now.
  * `app`: the app the remote goes through; `null` where it is not known.
  */
 export function mirrorGateLine(
   remote: RepoListEntry["remote"],
-  governance: HqRepoGovernance | null | undefined,
+  rules:
+    | { readonly kind: "reading" | "unavailable" }
+    | { readonly kind: "read"; readonly governance: HqRepoGovernance | null }
+    | undefined,
   app: { readonly name: string; readonly appId: number } | null,
 ): string | undefined {
   if (remote?.via !== "app" || remote.invalidSince !== null) return;
   const name = app?.name ?? "the organization's GitHub app";
   const id = app === null ? undefined : `app ID ${String(app.appId)}`;
   const source = id ?? name;
+  if (rules === undefined || rules.kind === "reading") return undefined;
+  const governance = rules.kind === "read" ? rules.governance : null;
+  if (governance === null)
+    return "Mate can't tell now whether main is protected: GitHub's rules for it didn't answer. Open the repository's rules on GitHub to see them.";
   switch (governance) {
-    case null:
-    case undefined:
-      return undefined;
     case "governed":
       return `Main is protected by Mate. Nothing reaches main on GitHub without Mate's approval: mate/gate from ${source}.`;
     // An app made before it asked for statuses has none to approve until its owner adds them.

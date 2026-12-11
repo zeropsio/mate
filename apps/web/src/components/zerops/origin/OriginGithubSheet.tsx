@@ -104,7 +104,7 @@ export function OriginGithubSheet({
     step.kind === "mounted"
       ? mirrorGateLine(
           step.remote,
-          rules?.kind === "read" ? rules.governance : undefined,
+          rules,
           through === null ? null : { name: through.name, appId: through.appId },
         )
       : undefined;
