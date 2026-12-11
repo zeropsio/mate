@@ -68,7 +68,7 @@ export const nativeResumeBlocker = Effect.fnUntraced(function* (input: {
 const NATIVE_RESUME_BLOCKER = "native resume ";
 
 /**
- * Whether an operator's forced update may pass a blocker (zcp's `Overridable`, spec-mate §2.1e):
+ * Whether an operator's forced update may pass a blocker (zcp's `Overridable`, zcp `docs/mate-contract.md`, The updater seam):
  * only a native resume blocker, bare or after its conversation's id. Forcing it starts that
  * conversation's next session fresh; every other blocker, a running turn among them, still holds.
  */

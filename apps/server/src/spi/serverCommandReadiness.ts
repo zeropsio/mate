@@ -11,7 +11,7 @@
  * Until the gate opens the boot reports its steps with their times. Every unit of boot
  * work done advances one counter, and a failed startup records why. Each
  * change is written to the boot file zcp names, so zcp can tell a candidate
- * that is still booting from one that stopped (zcp `docs/spec-mate.md` §2.1d).
+ * that is still booting from one that stopped (zcp `docs/mate-contract.md`, The environment: `ZCP_MATE_BOOT_FILE`).
  *
  * @module serverCommandReadiness
  */

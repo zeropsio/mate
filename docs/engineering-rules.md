@@ -15,8 +15,8 @@ whole.
 
 - `zeropsio/mate-hq:docs/architecture/` is the conceptual architecture: which concepts exist and
   what they are called, which system owns each stored fact and each decision, where the trust
-  boundaries run. `zeropsio/mate-hq:spec/protocol.md` is HQ's wire; §2.8 of
-  `zeropsio/zcp:docs/spec-mate.md` is the zcp↔Mate contract. Code follows these documents: a
+  boundaries run. `zeropsio/mate-hq:spec/protocol.md` is HQ's wire;
+  `zeropsio/zcp:docs/mate-contract.md` is the zcp↔Mate contract. Code follows these documents: a
   change that needs one to say something else changes it first, in the same landing.
 - Read the owning page before adding or altering a domain concept, a stored fact (table, column,
   file, cache), a decision (who owns, who may act, role, membership, access), a credential or a

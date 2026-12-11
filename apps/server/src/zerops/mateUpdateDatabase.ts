@@ -1,5 +1,5 @@
 /**
- * The Mate server's database across an update (spec-mate §2.1e): before a migration it keeps a
+ * The Mate server's database across an update (zcp `docs/mate-contract.md`, The updater seam): before a migration it keeps a
  * snapshot of the database, named by the tuple of each migration chain's highest applied id, so an
  * older server that meets the migrated database (a candidate rolled back) restores the snapshot its
  * own tuple names instead of refusing to start. zcp never touches the database; this is the

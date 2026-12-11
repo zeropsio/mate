@@ -32,7 +32,7 @@ export interface ZeropsEnvironment {
   /**
    * This container's own public origin (e.g. `https://zcp-26a7-8080.prg1.zerops.app`): the
    * platform's `zeropsSubdomain`, which zcp's launch carries in from the live env store
-   * (spec-mate §2.8). The HQ link presents it in its hello.
+   * (zcp `docs/mate-contract.md`, The environment). The HQ link presents it in its hello.
    */
   readonly publicOrigin: string | undefined;
   /**

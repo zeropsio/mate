@@ -121,7 +121,7 @@ export const ExecutionEnvironmentUpdate = Schema.Struct({
   checkedAt: TrimmedNonEmptyString,
   automatic: Schema.optionalKey(
     Schema.Struct({
-      /** Protocol 2 (zcp's in-place updater, spec-mate §2.1e) names its phases idle, postponed,
+      /** Protocol 2 (zcp's in-place updater, zcp `docs/mate-contract.md`, The updater seam) names its phases idle, postponed,
        * updating, rolled-back and broken; an unknown phase is shown as it is, never refused. */
       protocol: Schema.Literals([1, 2]),
       phase: TrimmedNonEmptyString,

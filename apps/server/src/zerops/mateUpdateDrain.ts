@@ -139,7 +139,7 @@ export type MateUpdateExitVerdict =
   | { readonly exiting: false; readonly why: string };
 
 /**
- * zcp's fenced exit (spec-mate §2.1e): it goes only on this boot's own id while the drain that
+ * zcp's fenced exit (zcp `docs/mate-contract.md`, The updater seam): it goes only on this boot's own id while the drain that
  * answered yes still holds, so a stale or early exit never cuts a turn. Once exiting, it stays so.
  */
 export function mateUpdateExitVerdict(input: {

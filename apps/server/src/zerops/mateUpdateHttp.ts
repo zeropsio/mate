@@ -18,9 +18,9 @@ import {
 import { ZeropsMateUpdate } from "./ZeropsMateUpdate.ts";
 
 /**
- * The loopback updater protocol of readiness, drain and cancel (spec-mate §2.1d): the zcp out there
+ * The loopback updater protocol of readiness, drain and cancel (zcp `docs/mate-contract.md`, The updater seam): the zcp out there
  * reads 1, and `force` and the candidate change none of these answers. `exit` is protocol 2
- * (§2.1e), the updater's own route: a zcp that knows it knows this Mate by its version.
+ * (The updater seam), the updater's own route: a zcp that knows it knows this Mate by its version.
  */
 const PROTOCOL = 1;
 const EXIT_PROTOCOL = 2;
@@ -171,7 +171,7 @@ const cancelRoute = (
         return HttpServerResponse.jsonUnsafe({ protocol: PROTOCOL, reopened: false });
       yield* FiberHandle.clear(reopenAfterYes);
       if (isUpdateCandidate()) {
-        // A candidate's only cancel is zcp's commit (§2.1e): its migration stands from here on, so
+        // A candidate's only cancel is zcp's commit (The updater seam): its migration stands from here on, so
         // the snapshot before it goes first; while it stays, the candidate stays closed.
         const dropped = yield* dropDatabaseSnapshots((yield* ServerConfig).dbPath).pipe(
           Effect.as(true),
@@ -192,7 +192,7 @@ const cancelRoute = (
   );
 
 /**
- * zcp's fenced exit (§2.1e). The check and the latch run in one synchronous step, so no drain,
+ * zcp's fenced exit (The updater seam). The check and the latch run in one synchronous step, so no drain,
  * cancel or turn's admission lands between them. The answer goes out before the stop: the stop is
  * the runtime's own SIGTERM path (sockets close as a restart, stores close), and the process ends
  * with status 0, since this stop is the update's, not an interruption.

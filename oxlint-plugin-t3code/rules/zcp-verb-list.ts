@@ -1,5 +1,5 @@
 // The Mate server spawns `zcp` with no argv outside a closed list; the contract
-// is `zeropsio/zcp:docs/spec-mate.md` §0, invariant MA-6. Each verb has one
+// is `zeropsio/zcp:docs/mate-contract.md` (The commands the server runs). Each verb has one
 // spawner:
 // - `mate status`, `mate update` (ZeropsCli.ts, spec §2.9 MU-2);
 // - `mate configure` (ZeropsCli.ts: zcp's steps that need the Mate's key, run once at the first

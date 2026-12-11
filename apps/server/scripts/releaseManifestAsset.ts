@@ -2,12 +2,12 @@
 
 /**
  * Builds `stable.json`, the release-manifest asset the release workflow
- * publishes next to the tarball (spec-mate.md §2.1c). zcp tracks this
+ * publishes next to the tarball (zcp `docs/mate-contract.md`, The release manifest). zcp tracks this
  * asset — via GitHub's own `releases/latest/download/stable.json` redirect —
  * as the ONLY source for the desired mate release; there is no pin compiled
  * into zcp any more.
  *
- * Shape (spec-mate.md §2.1c):
+ * Shape (zcp `docs/mate-contract.md`, The release manifest):
  * `{version, asset, url, sha256, size, contract, publishedAt}`. `sha256`
  * must be the same digest `SHA256SUMS` carries for the tarball — this script
  * takes it as input rather than recomputing it, so the two files can never
@@ -23,7 +23,7 @@ import { Command, Flag } from "effect/cli";
 
 import { fromJsonStringPretty } from "@t3tools/shared/schemaJson";
 
-/** `contract` today (spec-mate.md §2.8: C-1…C-6). Bumped only alongside a zcp-side change. */
+/** `contract` today (zcp `docs/mate-contract.md`, Version rule). Bumped only alongside a zcp-side change. */
 export const RELEASE_MANIFEST_CONTRACT = 2;
 
 export const StableManifest = Schema.Struct({

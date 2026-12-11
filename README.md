@@ -74,7 +74,7 @@ zones. The zone map (imported, ported, owned core, owned product) is
 - [`docs/internals/zerops/fork.md`](docs/internals/zerops/fork.md): the fork rules: the freeze, the
   zones, product constraints, names and upstream rules.
 - `zeropsio/zcp:docs/spec-mate.md`: the zcp↔Mate seam: the envelope on the wire, delivery, trust and
-  credentials, git and agent sign-in; §2.8 is the contract.
+  credentials, git and agent sign-in; the contract is `zeropsio/zcp:docs/mate-contract.md`.
 - [`docs/internals/zerops/verified.md`](docs/internals/zerops/verified.md): platform assumptions
   and how to re-check them.
 - Private `zeropsio/mate-hq:docs/architecture/README.md`: conceptual architecture. Public

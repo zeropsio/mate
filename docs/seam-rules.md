@@ -5,8 +5,8 @@ Part of the [engineering rules](engineering-rules.md) (§1) for `zeropsio/mate`,
 message, a wire type, an endpoint, a launch argument.
 
 - **A spec is the contract of one seam** between separately released parts, in the repository of
-  the side that owns it: `zeropsio/mate-hq:spec/` for HQ's seams, `zeropsio/zcp:docs/spec-mate.md`
-  §2.8 for zcp↔Mate. It holds only what the other side is built against: messages, values,
+  the side that owns it: `zeropsio/mate-hq:spec/` for HQ's seams, `zeropsio/zcp:docs/mate-contract.md`
+  for zcp↔Mate. It holds only what the other side is built against: messages, values,
   refusals, version rules. Behaviour of one side is that side's test sentences, never a spec line.
   A repository that owns no seam has no spec.
 - **The spec changes first, then each side.** A change that crosses a seam changes every

@@ -6,7 +6,7 @@
  *
  * Tolerant by design: an `error` field on a status answer is a normal,
  * degraded-but-successful result (the manifest was unreachable, the
- * installed version keeps serving — spec-mate.md §2.1c), never a decode
+ * installed version keeps serving — zcp `docs/mate-contract.md`, The release manifest), never a decode
  * failure.
  */
 import * as Option from "effect/Option";

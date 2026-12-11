@@ -32,7 +32,7 @@ before the first edit: they bind every change. Claude Code loads them through `C
   Build the primary path on the container.
 - Use Zerops account sign-in as the only entry point. Keep internal identity grants internal.
   Run server integration in a disposable Zerops container.
-- `mate serve` accepts only the launch arguments in `zeropsio/zcp:docs/spec-mate.md` §2.2.
+- `mate serve` accepts only the launch arguments in `zeropsio/zcp:docs/mate-contract.md` (The launch).
   Add settings through the launch environment.
 - Draw UI flows from the product's components and the kit. Give each key state a name and render
   it with fixtures ([design system §7](docs/internals/zerops/design-system.md#7-building-with-the-kit),
@@ -86,7 +86,7 @@ Get consent before using the person's desktop.
 
 - Conceptual architecture → `zeropsio/mate-hq:docs/architecture/README.md`; client and server
   seams → "Seams" in its `client-data.md` and `agent-runtime.md`. HQ wire contract →
-  `zeropsio/mate-hq:spec/`. The zcp↔mate seam → `zeropsio/zcp:docs/spec-mate.md` §2.8.
+  `zeropsio/mate-hq:spec/`. The zcp↔mate seam → `zeropsio/zcp:docs/mate-contract.md`.
 - Behaviour invariants → each unit's case titles; `node scripts/check-sentences.ts list [<unit>]`
   prints the units' sentence lists, `… units` the units. Concept owners and the raw inputs only each concept's
   reader reads → `oxlint-plugin-t3code/ownerMap.ts`.

@@ -21,7 +21,7 @@ export interface MateBootReceipt {
 }
 
 /**
- * The boot's receipt in the file zcp names (`ZCP_MATE_BOOT_FILE`, zcp `docs/spec-mate.md` §2.1d),
+ * The boot's receipt in the file zcp names (`ZCP_MATE_BOOT_FILE`, zcp `docs/mate-contract.md`, The environment),
  * replaced whole in one rename so zcp never reads half of one. It is written synchronously, at the
  * step itself: the HTTP server answers nothing until startup completes, and a boot folding a long
  * history leaves the event loop no turn in which another writer could run. zcp removes the file
