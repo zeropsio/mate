@@ -182,6 +182,15 @@ export function crewRunsIn(
 }
 
 /**
+ * Whether a crew named by its id is gone from the Mate, as the Mate's list of its crews says:
+ * `null` while that list is unread, so a surface never says it stands and then that it went; a
+ * Mate of one crew lists none, and has lost none.
+ */
+export function crewGone(crews: ReadonlyArray<string> | undefined, crewId: string): boolean | null {
+  return crews === undefined ? null : crews.length > 0 && !crews.includes(crewId);
+}
+
+/**
  * Whether a crew holds a Board task by a run that stands as its own card in the conversation
  * (`crewRunsIn`): then that card is the task's one card there, and the task's Board card draws
  * nothing. A run for no task holds none.

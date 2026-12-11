@@ -2,6 +2,7 @@ import type { CrewTask } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
+  crewGone,
   crewHoldOf,
   crewHoldsTaskHere,
   crewNameFor,
@@ -170,4 +171,14 @@ it("CA-ONECARD: A Board task has one card in a conversation: while a crew's run 
     crewHoldsTaskHere(runs, "b-8"),
     crewHoldsTaskHere(runs, null),
   ]).toEqual([true, false, false]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |   return crews === undefined ? null : crews.length > 0 && !crews.includes(crewId); →   return crews === undefined ? false : crews.length > 0 && !crews.includes(crewId);
+it("CA-GONEUNREAD: A crew a report names is gone only once the Mate's list of its crews is read and leaves it out; unread, the answer is unknown, and a Mate of one crew lists none and has lost none; breaks: a removed crew's report draws the crew's card and swaps it for the ended run's row under the reader as the list arrives", () => {
+  expect([
+    crewGone(undefined, "crew-2"),
+    crewGone(["crew-1"], "crew-2"),
+    crewGone(["crew-1", "crew-2"], "crew-2"),
+    crewGone([], "crew-2"),
+  ]).toEqual([null, true, false, false]);
 });

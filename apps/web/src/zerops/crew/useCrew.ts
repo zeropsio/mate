@@ -41,6 +41,7 @@ import { useThreadShells } from "../../state/entities";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { crewOfDraft } from "@t3tools/client-runtime/zerops/crew/crewWork";
 import {
+  crewGone,
   crewHoldsTaskHere,
   crewRunsIn,
   type CrewRunHere,
@@ -259,6 +260,25 @@ const crewFeedKeyAtom = Atom.family((environmentId: EnvironmentId) =>
 
 export function useCrewFeedKey(environmentId: EnvironmentId, crewId: string | null): string {
   return useAtomValue(crewFeedKeyAtom(environmentId)(crewId ?? ""));
+}
+
+/**
+ * Whether a crew named by its id is gone from the Mate (`crewGone`), from the Mate's list of its
+ * crews on the feed every surface reads first (`""`), not the named crew's own, read only once
+ * that list names it.
+ */
+const crewGoneAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.family((crewId: string) =>
+    Atom.make((get) =>
+      crewGone(get(crewValueAtom(environmentId)("")).snapshot?.crews, crewId),
+    ).pipe(Atom.withLabel("zerops:crew-gone")),
+  ),
+);
+const NOT_NAMED_ATOM = Atom.make((): boolean | null => false);
+
+/** Whether the crew a report names is gone from the Mate; `false` for none named (`crewGoneAtom`). */
+export function useCrewGone(environmentId: EnvironmentId, crewId: string | null): boolean | null {
+  return useAtomValue(crewId === null ? NOT_NAMED_ATOM : crewGoneAtom(environmentId)(crewId));
 }
 
 export function useCrew(environmentId: EnvironmentId | null, crewId = ""): CrewRead {

@@ -27,11 +27,12 @@ import { Fragment, use, useMemo, useState, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { openCrewTab } from "~/zerops/crew/crewTab";
-import { useCrew, useCrewFeedKey } from "~/zerops/crew/useCrew";
+import { useCrew, useCrewFeedKey, useCrewGone } from "~/zerops/crew/useCrew";
 import { useNowMs } from "~/zerops/useNowMs";
 import { usePanelDraws } from "../chat/conversationWatch";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import { TimelineRowCtx } from "../chat/timelineContext";
+import { useTimelineRowReading } from "../chat/timelineRowReads";
 import { Button, InlineButton } from "../ui/button";
 import { Dot, type DotTone } from "../ui/dot";
 import { Row } from "../ui/row";
@@ -73,13 +74,9 @@ export function useCrewReportFaces(
   environmentId: EnvironmentId,
   threadRef: ScopedThreadRef | null,
   crewId = "",
-  /** The crew a report names; `null` for one recorded before it named its crew. */
-  named: string | null = null,
 ): {
   /** `null` while its feed names no crew: not read yet, or a crew removed since. */
   readonly crewName: string | null;
-  /** The crew it names is gone from the Mate, as the Mate's list of its crews says. */
-  readonly gone: boolean;
   readonly faces: ReadonlyArray<CrewReportFace>;
   readonly onOpenChat: ((chat: ThreadId) => void) | undefined;
 } {
@@ -102,11 +99,6 @@ export function useCrewReportFaces(
   const opens = threadRef !== null && opensCrew ? threadRef : null;
   return {
     crewName: snapshot?.crew?.name ?? null,
-    gone:
-      named !== null &&
-      snapshot !== null &&
-      snapshot.crews.length > 0 &&
-      !snapshot.crews.includes(named),
     faces,
     onOpenChat:
       opens === null
@@ -134,15 +126,19 @@ export function CrewReport({
   // The crew whose run it was, where the report names it; one recorded before names none.
   const named = body.receipt?.crew ?? null;
   const feed = useCrewFeedKey(activeThreadEnvironmentId, named);
-  const { crewName, faces, gone, onOpenChat } = useCrewReportFaces(
+  const gone = useCrewGone(activeThreadEnvironmentId, named);
+  const { crewName, faces, onOpenChat } = useCrewReportFaces(
     activeThreadEnvironmentId,
     threadRef,
     feed,
-    named,
   );
   // The name the run's own record keeps; a report recorded before it carried one, the live crew's.
   const name = body.receipt?.crewName ?? (named === null ? null : crewName);
   const opens = threadRef !== null && opensCrew ? threadRef : null;
+  // Whether it is the crew's card or a gone crew's ended row waits for the Mate's list of its
+  // crews: the conversation is placed out of sight until it comes, so the one is not swapped for
+  // the other under the reader. Unread, it stands as the card.
+  useTimelineRowReading(!toldByRunCard && gone === null && body.receipt !== undefined);
   if (toldByRunCard)
     return (
       <CrewReportAnchor
@@ -152,7 +148,7 @@ export function CrewReport({
     );
   // Its crew is gone, and its feed with it: the ended run's row, from the report alone, under the
   // name the run's record keeps.
-  if (gone && body.receipt !== undefined)
+  if (gone === true && body.receipt !== undefined)
     return (
       <GoneCrewRunRow at={at ?? null} receipt={body.receipt} title={name ?? CREW_REPORT_UNNAMED} />
     );
