@@ -1278,6 +1278,11 @@ export const ConversationRow = Schema.Struct({
    * an older server.
    */
   subjectTask: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * The subject is HQ's notice to the Mate (a check that failed, a conflict), told in the
+   * conversation as an ask nobody typed. Absent: the asker's own words, and from an older server.
+   */
+  subjectNotice: Schema.optionalKey(Schema.Literal(true)),
   snippet: Schema.NullOr(Schema.String),
   at: Millis,
   askedAt: Schema.NullOr(Millis),

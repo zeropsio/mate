@@ -242,6 +242,11 @@ export interface ZeropsAgentActivity {
    */
   readonly askedByTask?: true;
   /**
+   * Its latest ask is HQ's notice to the Mate (`ConversationRow.subjectNotice`): nobody typed it,
+   * so nobody is named as asking it.
+   */
+  readonly askedByNotice?: true;
+  /**
    * Not a word of now (`restingActivity`): HQ's last word of a Mate it holds no live link of, or a
    * reading whose socket does not stand — its words and its time, at rest, with nothing only true
    * then.
@@ -733,6 +738,7 @@ export function rowAgentActivity(
     task: agentActivitySubject(words, "idle"),
     ...(row.subjectFrom === undefined ? {} : { askedByMate: true as const }),
     ...(row.subjectTask === true ? { askedByTask: true as const } : {}),
+    ...(row.subjectNotice === true ? { askedByNotice: true as const } : {}),
     // Engine rows own state and words; their matching overview still owns the live step.
     ...agentActivityLiveStep(main?.id === threadId ? main : {}, kind, liveStepWords),
     ...(state.kind === "working" && state.waitsOnHelpers

@@ -329,6 +329,7 @@ export const conversationRowOf = (
     subject: said === null ? null : saidLineOf(said),
     ...(saidBy === undefined ? {} : { subjectFrom: saidBy }),
     ...(said !== null && taskTitleOf(said.task) !== null ? { subjectTask: true as const } : {}),
+    ...(said?.mateMessage?.kind === "notice" ? { subjectNotice: true as const } : {}),
     // Mask while quoted credentials are intact. Remove destinations before the row limit.
     snippet: rowText(answer === null ? null : messageWords(maskSecrets(answer.text))),
     at: view.updatedAt,

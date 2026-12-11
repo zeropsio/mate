@@ -234,6 +234,8 @@ export interface MateRowView {
   readonly askedByMate?: true;
   /** The ask is a task's brief, named by the task's title (`askedByTask`): nobody typed it. */
   readonly askedByTask?: true;
+  /** The ask is HQ's notice to the Mate (`askedByNotice`): nobody typed it. */
+  readonly askedByNotice?: true;
   readonly reply: MateRowReply;
   /** Still coming up, or never came (`mateComing`): its one line says so, in its place. */
   readonly coming?: MateComing;
@@ -327,6 +329,9 @@ export function mateRowView(
     ask,
     ...(ask !== undefined && activity.askedByMate === true ? { askedByMate: true as const } : {}),
     ...(ask !== undefined && activity.askedByTask === true ? { askedByTask: true as const } : {}),
+    ...(ask !== undefined && activity.askedByNotice === true
+      ? { askedByNotice: true as const }
+      : {}),
     // A run that broke off is said though nobody asked it: a restart cuts a Mate's own run too.
     reply: ask === undefined && state !== "failed" ? undefined : reply,
   });
@@ -604,6 +609,7 @@ export function mateRowAskLine(input: {
     readonly ask: string | undefined;
     readonly askedByMate?: true | undefined;
     readonly askedByTask?: true | undefined;
+    readonly askedByNotice?: true | undefined;
     readonly reply: MateRowReply;
     readonly coming?: MateComing | undefined;
   };
@@ -625,9 +631,12 @@ export function mateRowAskLine(input: {
 }): MateRowAskLine {
   const { view } = input;
   if (view.coming !== undefined) return undefined;
-  // Another Mate's message names its sender in its own words, and a task's brief is named by its
-  // task's title: nobody asks either as the person's.
-  const by = view.askedByMate === true || view.askedByTask === true ? undefined : input.asker;
+  // Another Mate's message names its sender in its own words, a task's brief is named by its
+  // task's title, and HQ's notice is nobody's words: nobody asks any of them as the person's.
+  const by =
+    view.askedByMate === true || view.askedByTask === true || view.askedByNotice === true
+      ? undefined
+      : input.asker;
   const task = view.askedByTask === true ? { task: true as const } : {};
   if (input.deleting) {
     return view.ask === undefined ? undefined : { kind: "ask", text: view.ask, by, ...task };

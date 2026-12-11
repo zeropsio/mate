@@ -220,7 +220,7 @@ it("MN113: A task's row carries its change's handoff to a person even without a 
   });
 });
 
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const by = view.askedByMate === true || view.askedByTask === true ? undefined : input.asker; → const by = view.askedByTask === true ? undefined : input.asker;
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts |     view.askedByMate === true || view.askedByTask === true || view.askedByNotice === true →     view.askedByTask === true || view.askedByNotice === true
 it("MN115: A Mate's row whose latest ask is another Mate's message leads it with that Mate's name alone, never with the person as its asker, while the person's own ask is still led by them; breaks: the row reads \"You: <Mate>: …\" as if the person had written another Mate's words", () => {
   const rowOf = (said: { subject: string; from?: string }) =>
     Schema.decodeUnknownSync(ConversationRow)({
@@ -261,7 +261,7 @@ it("MN115: A Mate's row whose latest ask is another Mate's message leads it with
   });
 });
 
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const by = view.askedByMate === true || view.askedByTask === true ? undefined : input.asker; → const by = view.askedByMate === true ? undefined : input.asker;
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts |     view.askedByMate === true || view.askedByTask === true || view.askedByNotice === true →     view.askedByMate === true || view.askedByNotice === true
 it("MN168: A Mate's row whose latest ask is a task's brief names the task by its title, led by the Board's mark and nobody's name, while the person's own ask is still led by them; breaks: the row reads \"You: <brief>\" for a Board task the person never typed", () => {
   const rowOf = (said: { subject: string; task?: true }) =>
     Schema.decodeUnknownSync(ConversationRow)({
@@ -297,6 +297,36 @@ it("MN168: A Mate's row whose latest ask is a task's brief names the task by its
     brief: { kind: "ask", text: "Say how many entries there are", by: undefined, task: true },
     typed: { kind: "ask", text: "Ship the fix", by: "You" },
   });
+});
+
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts |     view.askedByMate === true || view.askedByTask === true || view.askedByNotice === true →     view.askedByMate === true || view.askedByTask === true
+it("MN-NOTICE-NOBODY: A Mate's row whose latest ask is HQ's notice to it says the notice with nobody's name before it; breaks: the row reads \"You: Preview build failed\" as though the person had written HQ's notice", () => {
+  const row = Schema.decodeUnknownSync(ConversationRow)({
+    conversationId: "main",
+    agent: null,
+    revision: { environmentId: "env-1", epoch: 1, seq: 4 },
+    state: { kind: "idle" },
+    activeRunId: null,
+    latestRun: null,
+    subject: "Preview build failed with #7",
+    subjectNotice: true,
+    snippet: null,
+    at: 1_000,
+    askedAt: null,
+  });
+  const line = mateRowAskLine({
+    view: mateRowView(
+      rowAgentActivity(row, EnvironmentId.make("env-1"), undefined, reading),
+      "idle",
+    ),
+    signIn: undefined,
+    draft: undefined,
+    sent: undefined,
+    deleting: false,
+    read: true,
+    asker: mateAsker({ called: "Ana", isViewer: true }),
+  });
+  expect(line).toEqual({ kind: "ask", text: "Preview build failed with #7", by: undefined });
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/agentActivity.ts | ...(thread.latestUserMessagePreview?.from === "task" ? { askedByTask: true as const } : {}), → ...({}),
