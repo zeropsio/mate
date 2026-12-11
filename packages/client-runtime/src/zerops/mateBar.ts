@@ -24,7 +24,7 @@ import {
   type MateCrewsSeat,
 } from "./crew/crewLineUp.ts";
 import { WORK_CARD_WORDS } from "./phaseWords.ts";
-import type { MergedGatePill } from "./work/mergedGate.ts";
+import type { MergedGatePill, MergedGateState } from "./work/mergedGate.ts";
 import { answeredByItsMate, recordStatus, taskInHand, taskNotStarted } from "./work/taskWork.ts";
 import type { WorkStanding } from "./work/workCard.ts";
 import { workStep, type WorkStepRow } from "./work/workStep.ts";
@@ -112,6 +112,50 @@ export interface MateBarRelease {
   readonly pill: MergedGatePill | null;
   readonly said: string | null;
   readonly progress: { readonly done: number; readonly total: number } | null;
+}
+
+/** A release's own sheet: the release's, or the roll back's to the release `tag`. */
+export type ProjectSheet =
+  | { readonly kind: "release" }
+  | { readonly kind: "rollback"; readonly tag: string };
+
+/**
+ * What the project's part on the pill does: where its press goes (the project's page, or a
+ * release's sheet) and whether its card opens under the pointer.
+ */
+export interface ProjectPartOpens {
+  readonly press: { readonly kind: "page" } | ProjectSheet;
+  readonly card: boolean;
+}
+
+/** The project's part with no release on its way or stopped: its card, its press to its page. */
+export const PROJECT_PART_AT_REST: ProjectPartOpens = { press: { kind: "page" }, card: true };
+
+/**
+ * What the project's part opens, one outcome per state of the Merged gate. A release on its way
+ * opens its sheet at once, with no card in between (a roll back's sheet where the release on its
+ * way rolls back to `rollsBackTo`); a release that failed opens its sheet at the failure, its card
+ * still under the pointer; anything else opens the card, and the press goes to the project's page.
+ */
+export function projectPartOpens(
+  gate: MergedGateState["g"],
+  rollsBackTo: string | undefined,
+): ProjectPartOpens {
+  if (gate === "releasing")
+    return {
+      press:
+        rollsBackTo === undefined ? { kind: "release" } : { kind: "rollback", tag: rollsBackTo },
+      card: false,
+    };
+  if (gate === "failed") return { press: { kind: "release" }, card: true };
+  return PROJECT_PART_AT_REST;
+}
+
+/** The Board's count: the tasks its Backlog files (`taskNotStarted`); `null` until they are read. */
+export function boardCount(
+  tasks: ReadonlyArray<Parameters<typeof taskNotStarted>[0]> | null,
+): number | null {
+  return tasks === null ? null : tasks.filter((task) => taskNotStarted(task)).length;
 }
 
 export interface MateBarInput {
@@ -456,8 +500,6 @@ export function mateBar(input: MateBarInput): MateBar {
         ]
       : [],
   );
-  // The Board's Backlog, as the Board files it: nobody has taken a task HQ holds not started.
-  const untaken = (tasks ?? []).filter((task) => taskNotStarted(task));
   const whole = tasks !== null && input.openWork !== null && crews !== null;
   // The row the crew's run works leads In progress.
   const runKey = runAlone[0]?.key ?? runCarrier;
@@ -468,7 +510,7 @@ export function mateBar(input: MateBarInput): MateBar {
     ...drafted.filter((row) => row.stop === 1),
   ];
   return {
-    board: tasks === null ? null : untaken.length,
+    board: boardCount(tasks),
     inProgress: whole
       ? [
           ...atStop1.filter((row) => row.key === runKey),
@@ -509,6 +551,8 @@ export const MATE_BAR_WORDS = {
    */
   projectSaid: (projectName: string, version: string | null) =>
     version === null ? `${projectName} settings` : `${projectName} settings, ${version} is live`,
+  /** The project's press while it opens a release's sheet: the project, then that release. */
+  projectReleaseSaid: (projectName: string, release: string) => `${projectName}, ${release}`,
   sidePanel: "Side panel",
   /** The side panel's press off a conversation, where it stands still and opens nothing. */
   sidePanelOff: "Side panel opens in a conversation",

@@ -7,7 +7,9 @@ import {
   mateBar,
   mateBarLineUp,
   mateBarSeats,
+  projectPartOpens,
   upNextOnMate,
+  type ProjectPartOpens,
   type MateBarCrewInput,
   type MateBarHqWork,
   type MateBarInput,
@@ -17,6 +19,7 @@ import {
 import { hqFiled } from "./__fixtures__/hqTaskFiled.ts";
 import { crewSeatOpens } from "./crew/crewLineUp.ts";
 import { crewAsking } from "./crew/crewRunStanding.ts";
+import type { MergedGateState } from "./work/mergedGate.ts";
 
 const LARK = "lark-project";
 
@@ -77,7 +80,7 @@ const input = (extra: Partial<MateBarInput>): MateBarInput => ({
 });
 
 describe("mateBar", () => {
-  // witness: packages/client-runtime/src/zerops/mateBar.ts | filter((task) => taskNotStarted(task)); → filter((task) => task.state === "queued" || task.state === "held");
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | filter((task) => taskNotStarted(task)).length; → filter((task) => task.state === "queued" || task.state === "held").length;
   it("ZV524: A Mate's app bar counts on the Board exactly the tasks the Board's Backlog files, by HQ's verdict on a task's work where HQ gives one, else by its own record, so never a task taken into a Mate; breaks: the pill says Board 2 while the Backlog shows 1, counting a queued task whose work already went live, or counts a task already taken into a Mate", () => {
     const bar = mateBar(
       input({
@@ -455,4 +458,30 @@ it('ZV562: The pill\'s project press says it opens the project\'s settings, name
     expect(said).toContain("Watchlist");
     expect(said).toMatch(/settings/u);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/mateBar.ts |       card: false, →       card: true,
+it("ZV-PILLOPENS: The pill's project part opens one thing per state of the Merged gate: while a release or a roll back is on its way, its sheet at once with no card first; after a release failed, that release's sheet, its card still under the pointer; in every other state the project's card, its press to the project's page; breaks: pressing the project while v0.4.2 releases opens a card with one more press to its progress, or a roll back on its way opens the release's sheet", () => {
+  const page: ProjectPartOpens = { press: { kind: "page" }, card: true };
+  const table: ReadonlyArray<
+    readonly [MergedGateState["g"], string | undefined, ProjectPartOpens]
+  > = [
+    ["unread", undefined, page],
+    ["nothing", undefined, page],
+    ["released", undefined, page],
+    ["unknown", undefined, page],
+    ["hidden", undefined, page],
+    ["ready", undefined, page],
+    ["noRelease", undefined, page],
+    ["ask", undefined, page],
+    ["asked", undefined, page],
+    ["noReleaser", undefined, page],
+    ["noProduction", undefined, page],
+    ["outside", undefined, page],
+    ["releasing", undefined, { press: { kind: "release" }, card: false }],
+    ["releasing", "v0.4.1", { press: { kind: "rollback", tag: "v0.4.1" }, card: false }],
+    ["failed", undefined, { press: { kind: "release" }, card: true }],
+  ];
+  for (const [gate, rollsBackTo, opens] of table)
+    expect(projectPartOpens(gate, rollsBackTo), `${gate} ${String(rollsBackTo)}`).toEqual(opens);
 });
