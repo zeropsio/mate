@@ -500,6 +500,11 @@ export function makeMateEngineConversations(options: {
   const { store, wire, live } = options;
   const links = makeLinks({ ...options, keptReleased: ENGINE_KEPT_RELEASED });
   const cursors = new Map<string, EngineCursor>();
+  /**
+   * The runs a snapshot named in `outcomes` whose frames had not come when its subscription
+   * ended, by conversation: read once the next one synchronizes.
+   */
+  const unserved = new Map<string, ReadonlyArray<RunRecord>>();
   /** Every conversation held or kept, by environment: whom a denial forgets. */
   const known = new Map<string, Map<string, EngineConversationKey>>();
   const watches = new Map<string, Fiber.Fiber<void>>();
@@ -547,6 +552,7 @@ export function makeMateEngineConversations(options: {
     runs: ReadonlyArray<RunRecord>,
     items: ReadonlyArray<Item>,
     sent?: ReadonlyMap<string, SentOutcome>,
+    following?: ReadonlySet<string>,
   ): Effect.Effect<{
     readonly items: ReadonlyArray<Item>;
     readonly requests: ReadonlyArray<Request>;
@@ -555,14 +561,7 @@ export function makeMateEngineConversations(options: {
     Effect.gen(function* () {
       const read = readsOfState(store.state());
       const lacking = runs.flatMap((run) => {
-        const held = new Map<string, Item>(
-          items.flatMap((item) => (item.runId === run.id ? [[item.id as string, item]] : [])),
-        );
-        for (const id of read.index("engineItemsOfRun", engineFactId(key.environmentId, run.id))) {
-          const fact = read.fact("mateEngineItem", id);
-          if (fact.kind === "known" && !held.has(fact.value.id))
-            held.set(fact.value.id, fact.value);
-        }
+        const held = heldOf(key, run, items);
         return held.size < run.summary.items ? [{ run, held }] : [];
       });
       if (lacking.length === 0) return { items: [], requests: [], spans: [] };
@@ -596,38 +595,12 @@ export function makeMateEngineConversations(options: {
             const kept = read.fact("mateEngineSpan", engineFactId(key.environmentId, run.id));
             if (kept.kind === "known" && kept.value.from === null)
               return { items: [], requests: [], spans: [span(null, kept.value.to)] };
-            const items: Item[] = [];
-            const requests: Request[] = [];
-            const outcome = sent?.get(run.id);
-            if (outcome !== undefined) {
-              for (const item of outcome.items)
-                if (!held.has(item.id)) {
-                  held.set(item.id, item);
-                  items.push(item);
-                }
-              requests.push(...outcome.requests);
-            }
-            if (outcome === undefined ? Object.keys(run.summary.calls).length > 0 : outcome.more)
-              yield* Effect.gen(function* () {
-                let after = Math.max(0, ...(outcome?.items ?? []).map((item) => item.seq));
-                for (let page = 0; page < ENGINE_RUN_PAGES; page++) {
-                  const answer = yield* wire.readRun(key, run.id, {
-                    after,
-                    only: "outcome",
-                    tools: CLOSED_CARD_RESULT_TOOLS,
-                  });
-                  if (answer._tag !== "Page") return;
-                  for (const item of answer.items)
-                    if (!held.has(item.id)) {
-                      held.set(item.id, item);
-                      items.push(item);
-                    }
-                  requests.push(...answer.requests);
-                  if (!answer.more || answer.items.length === 0) return;
-                  after = Math.max(...answer.items.map((item) => item.seq));
-                }
-              }).pipe(Effect.orElseSucceed(() => undefined));
-            return { items, requests, spans: [span(null, 0)] };
+            // Its outcome follows the snapshot's `synchronized`, drawn as it comes.
+            if (following?.has(run.id)) return { items: [], requests: [], spans: [span(null, 0)] };
+            return {
+              ...(yield* outcomeItems(key, run, held, sent?.get(run.id))),
+              spans: [span(null, 0)],
+            };
           }),
         { concurrency: RUN_READS_AT_ONCE },
       );
@@ -636,6 +609,64 @@ export function makeMateEngineConversations(options: {
         requests: found.flatMap((run) => run.requests),
         spans: found.flatMap((run) => run.spans),
       };
+    });
+
+  /** A run's items `items` carries and the store holds, by id. */
+  const heldOf = (key: EngineConversationKey, run: RunRecord, items: ReadonlyArray<Item>) => {
+    const read = readsOfState(store.state());
+    const held = new Map<string, Item>(
+      items.flatMap((item) => (item.runId === run.id ? [[item.id as string, item]] : [])),
+    );
+    for (const id of read.index("engineItemsOfRun", engineFactId(key.environmentId, run.id))) {
+      const fact = read.fact("mateEngineItem", id);
+      if (fact.kind === "known" && !held.has(fact.value.id)) held.set(fact.value.id, fact.value);
+    }
+    return held;
+  };
+
+  /**
+   * What a finished run's closed card draws its result from that `held` lacks: what its
+   * subscription sent (`outcome`), and the rest read on after its last item; with nothing sent,
+   * read from the run's start when it made calls. A read that fails leaves what came.
+   */
+  const outcomeItems = (
+    key: EngineConversationKey,
+    run: RunRecord,
+    held: Map<string, Item>,
+    outcome: SentOutcome | undefined,
+  ) =>
+    Effect.gen(function* () {
+      const items: Item[] = [];
+      const requests: Request[] = [];
+      if (outcome !== undefined) {
+        for (const item of outcome.items)
+          if (!held.has(item.id)) {
+            held.set(item.id, item);
+            items.push(item);
+          }
+        requests.push(...outcome.requests);
+      }
+      if (outcome === undefined ? Object.keys(run.summary.calls).length > 0 : outcome.more)
+        yield* Effect.gen(function* () {
+          let after = Math.max(0, ...(outcome?.items ?? []).map((item) => item.seq));
+          for (let page = 0; page < ENGINE_RUN_PAGES; page++) {
+            const answer = yield* wire.readRun(key, run.id, {
+              after,
+              only: "outcome",
+              tools: CLOSED_CARD_RESULT_TOOLS,
+            });
+            if (answer._tag !== "Page") return;
+            for (const item of answer.items)
+              if (!held.has(item.id)) {
+                held.set(item.id, item);
+                items.push(item);
+              }
+            requests.push(...answer.requests);
+            if (!answer.more || answer.items.length === 0) return;
+            after = Math.max(...answer.items.map((item) => item.seq));
+          }
+        }).pipe(Effect.orElseSucceed(() => undefined));
+      return { items, requests };
     });
 
   /** A thought held only by its preview: the rest is read on demand, as the import kept it. */
@@ -704,6 +735,7 @@ export function makeMateEngineConversations(options: {
 
   const forget = (key: EngineConversationKey) => {
     cursors.delete(engineConversationId(key));
+    unserved.delete(engineConversationId(key));
     live.forget(key);
     store.dispatch({ kind: "forget", scopes: Object.values(engineConversationScopes(key)) });
   };
@@ -751,6 +783,8 @@ export function makeMateEngineConversations(options: {
         }));
         /** The finished runs' outcomes this subscription sent ahead of its snapshot, by run. */
         const sent = new Map<string, SentOutcome>();
+        /** The runs its snapshot named in `outcomes` whose frame has not come yet. */
+        const following = new Map<string, RunRecord>();
         /** The header of a split commit's first part, until the part that moves the cursor. */
         let splitHeader: { readonly from: number; readonly header: ConversationHeader } | undefined;
         /** An item whose record arrives whole drops its streamed text, settle frame or not. */
@@ -772,6 +806,27 @@ export function makeMateEngineConversations(options: {
             rows,
             removals: [],
           });
+        /** A finished run's outcome, drawn into what the conversation holds. */
+        const drawOutcome = (run: RunRecord, outcome: SentOutcome | undefined) =>
+          Effect.gen(function* () {
+            const got = yield* outcomeItems(key, run, heldOf(key, run, []), outcome);
+            const items = yield* wholeResults(key, got.items);
+            const at = cursors.get(id);
+            // A denial told while the run was read keeps nothing of it either.
+            if (closed || withheld.has(key.environmentId) || at === undefined) return;
+            Atom.batch(() =>
+              deliver(
+                rowsOf(
+                  key,
+                  at.epoch,
+                  { runs: [], items, requests: got.requests, head: at.seq },
+                  undefined,
+                ),
+                false,
+              ),
+            );
+            settleClosed(items);
+          });
         const handle = (
           frame: EngineConversationFrame,
         ): Effect.Effect<void, StreamFault | Resubscribe> =>
@@ -791,7 +846,17 @@ export function makeMateEngineConversations(options: {
                 return Effect.gen(function* () {
                   const outcomes = new Map(sent);
                   sent.clear();
-                  const lacked = yield* wholeRuns(key, frame.runs, frame.items, outcomes);
+                  unserved.delete(id);
+                  following.clear();
+                  const named = new Set<string>(frame.outcomes ?? []);
+                  for (const run of frame.runs) if (named.has(run.id)) following.set(run.id, run);
+                  const lacked = yield* wholeRuns(
+                    key,
+                    frame.runs,
+                    frame.items,
+                    outcomes,
+                    new Set(following.keys()),
+                  );
                   const items = yield* wholeResults(key, [...frame.items, ...lacked.items]);
                   // A denial told while the runs were read keeps nothing of this frame either.
                   if (closed || withheld.has(key.environmentId)) return;
@@ -890,9 +955,19 @@ export function makeMateEngineConversations(options: {
                   for (const scope of scopes) signal(scope, { kind: "baseline-committed" });
                   signal(link, { kind: "baseline-committed" });
                 });
-                return Effect.void;
+                const left = unserved.get(id) ?? [];
+                unserved.delete(id);
+                return Effect.forEach(left, (run) => drawOutcome(run, undefined), {
+                  concurrency: RUN_READS_AT_ONCE,
+                  discard: true,
+                });
               }
               case "outcome": {
+                const run = following.get(frame.runId);
+                if (run !== undefined) {
+                  following.delete(frame.runId);
+                  return drawOutcome(run, frame);
+                }
                 const outcome = sent.get(frame.runId);
                 sent.set(frame.runId, {
                   items: [...(outcome?.items ?? []), ...frame.items],
@@ -903,6 +978,7 @@ export function makeMateEngineConversations(options: {
               }
               case "reset":
                 sent.clear();
+                following.clear();
                 forget(key);
                 return Effect.void;
               case "live.open":
@@ -954,6 +1030,11 @@ export function makeMateEngineConversations(options: {
           wire.subscribe(key, cursors.get(id) ?? null),
           handle,
         ).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (following.size > 0) unserved.set(id, [...following.values()]);
+            }),
+          ),
           Effect.as("ended" as const),
           Effect.catch((error) =>
             error === RESUBSCRIBE ? Effect.succeed("resubscribe" as const) : Effect.fail(error),

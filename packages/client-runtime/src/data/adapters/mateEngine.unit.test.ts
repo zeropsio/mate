@@ -11,7 +11,13 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { AtomRegistry } from "effect/reactivity";
-import { engineHeader, engineRun, noteItem, personItem } from "../__fixtures__/mateEngine.ts";
+import {
+  callItem,
+  engineHeader,
+  engineRun,
+  noteItem,
+  personItem,
+} from "../__fixtures__/mateEngine.ts";
 import { settle } from "../__fixtures__/zeropsWire.ts";
 import { ENGINE_LIVE_POLICY, makeEngineLiveText } from "../engineLive.ts";
 import {
@@ -72,6 +78,7 @@ type Detailer = () => Effect.Effect<EngineDetail, StreamFault>;
 
 function rig(
   readDetail: Detailer = () => Effect.fail({ outcome: "transient", message: "no details" }),
+  onReadRun: (runId: string) => void = () => undefined,
 ) {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
@@ -108,7 +115,11 @@ function rig(
         ),
       subscribeRows: () => Stream.empty,
       readEarlier: () => Effect.fail({ outcome: "transient", message: "no pages" }),
-      readRun: () => Effect.fail({ outcome: "transient", message: "no pages" }),
+      readRun: (_key, runId) =>
+        Effect.suspend(() => {
+          onReadRun(runId);
+          return Effect.fail({ outcome: "transient", message: "no pages" });
+        }),
       readDetail,
       watch: (_environmentId, receive) =>
         Effect.sync(() => {
@@ -299,6 +310,32 @@ it.effect(
       const link = r.read().stream(engineConversationLink(ada));
       expect(link.phase).toBe("refused");
       expect(link.fault).toMatchObject({ code: "update" });
+      r.close();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | if (following?.has(run.id)) return { items: [], requests: [], spans: [span(null, 0)] }; → if (following?.has(run.id) && false) return { items: [], requests: [], spans: [span(null, 0)] };
+it.effect(
+  "AD-AFTER: A finished run's outcome that follows the snapshot's synchronized is drawn as it comes, never read",
+  () =>
+    Effect.gen(function* () {
+      const reads: Array<string> = [];
+      const r = rig(undefined, (runId) => reads.push(runId));
+      r.conversations.hold(ada);
+      yield* settle;
+      const run = engineRun("thread-ada", 1, {
+        rev: 9,
+        summary: { items: 3, calls: { Bash: 1 }, answerItemId: null, lastItemSeq: 3 },
+      });
+      yield* r.send(snapshot({ runs: [run], outcomes: [run.id] }), synchronized(12), {
+        type: "outcome",
+        runId: run.id,
+        items: [callItem(run1, 3, { rev: 9 })],
+        requests: [],
+        more: false,
+      } as EngineConversationFrame);
+      expect(r.item(`${run1}/i/3`).kind).toBe("known");
+      expect(reads).toEqual([]);
       r.close();
     }),
 );

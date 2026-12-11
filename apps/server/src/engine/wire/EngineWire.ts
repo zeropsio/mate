@@ -507,24 +507,46 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       }).pipe(Effect.catch(wireError(UNREADABLE)));
 
     /**
-     * What the finished runs of a snapshot draw their closed cards' results from, as
-     * `engine.readRun` reads it (`only: "outcome"`) from each run's start, with each result whole
-     * up to the outcome's budget: the runs whose items the snapshot does not carry. Each row is
-     * read, fitted and counted once; a read is sized by what the one before it learned an item
-     * weighs. A frame stays within a frame's budget and all of them within the opening's; a run
-     * the budget ends in says `more`, one it never reaches, or that cannot be read, has no frame,
-     * and the client reads what is left.
+     * The finished runs of a snapshot whose closed cards draw a result it does not carry: the
+     * ones it names in `outcomes`, whose `outcome` frames follow its `synchronized`.
+     */
+    const followingRuns = (
+      frame: Extract<EngineConversationFrame, { readonly type: "snapshot" }>,
+    ) => {
+      const carried = new Map<string, number>();
+      for (const item of frame.items)
+        if (item.runId !== null) carried.set(item.runId, (carried.get(item.runId) ?? 0) + 1);
+      return frame.runs.filter(
+        (run) =>
+          run.end !== null &&
+          Object.keys(run.summary.calls).length > 0 &&
+          (carried.get(run.id) ?? 0) < run.summary.items,
+      );
+    };
+
+    /**
+     * One `outcome` frame for each of `runs` (`followingRuns`), in order: what its closed card
+     * draws its result from, as `engine.readRun` reads it (`only: "outcome"`) from the run's
+     * start, with each result whole up to the outcome's budget. Each row is read, fitted and
+     * counted once; a read is sized by what the one before it learned an item weighs. A frame
+     * stays within a frame's budget and all of them within the opening's; a run the budget ends
+     * in says `more`, and one it never reaches, or that cannot be read, has a frame with no items
+     * that says `more`: the client reads what is left.
      */
     const outcomeFrames = (
       conversation: ConversationId,
-      frame: Extract<EngineConversationFrame, { readonly type: "snapshot" }>,
+      runs: Extract<EngineConversationFrame, { readonly type: "snapshot" }>["runs"],
       tools: ReadonlyArray<string>,
     ) =>
       Effect.gen(function* () {
         type Outcome = Extract<EngineConversationFrame, { readonly type: "outcome" }>;
-        const carried = new Map<string, number>();
-        for (const item of frame.items)
-          if (item.runId !== null) carried.set(item.runId, (carried.get(item.runId) ?? 0) + 1);
+        const unread = (runId: Outcome["runId"]): Outcome => ({
+          type: "outcome",
+          runId,
+          items: [],
+          requests: [],
+          more: true,
+        });
         const frames: Array<Outcome> = [];
         let left: number = ENGINE_WIRE_BUDGETS.outcomesBytes;
         // The tools that failed in a card, read once for all of its runs: a card of sixteen runs
@@ -541,16 +563,13 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
             failedIn.set(card, read);
             return read;
           });
-        for (const run of frame.runs) {
+        for (const run of runs) {
           // Too little left for a call's record: the runs after it are the client's to read.
-          if (left < ENGINE_WIRE_BUDGETS.itemBytes) break;
-          if (
-            run.end === null ||
-            Object.keys(run.summary.calls).length === 0 ||
-            (carried.get(run.id) ?? 0) >= run.summary.items
-          )
+          if (left < ENGINE_WIRE_BUDGETS.itemBytes) {
+            frames.push(unread(run.id));
             continue;
-          const budget = left;
+          }
+          const budget = Math.min(left, ENGINE_WIRE_BUDGETS.outcomeFrameBytes);
           const read = yield* Effect.gen(function* () {
             const items: Array<{ readonly item: Item; readonly bytes: number }> = [];
             let requests: ReadonlyArray<Request> | undefined;
@@ -590,36 +609,18 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                 Math.max(1, Math.ceil((budget - taken) / (taken / items.length))),
               );
             }
-            // Nothing of it fits: no frame, and the client reads the run from its start.
-            if (more && items.length === 0) return { frames: [] as Array<Outcome>, taken: 0 };
-            const packed: Array<Outcome> = [];
-            let held: Array<Item> = [];
-            let bytes = bytesOf(requests);
-            for (const next of items) {
-              if (held.length > 0 && bytes + next.bytes > ENGINE_WIRE_BUDGETS.outcomeFrameBytes) {
-                packed.push({
-                  type: "outcome",
-                  runId: run.id,
-                  items: held,
-                  requests: packed.length === 0 ? requests : [],
-                  more: true,
-                });
-                held = [];
-                bytes = 0;
-              }
-              held.push(next.item);
-              bytes += next.bytes;
-            }
-            packed.push({
+            // Nothing of it fits: the client reads the run from its start.
+            if (more && items.length === 0) return { frame: unread(run.id), taken: 0 };
+            const frame: Outcome = {
               type: "outcome",
               runId: run.id,
-              items: held,
-              requests: packed.length === 0 ? requests : [],
+              items: items.map((next) => next.item),
+              requests: requests ?? [],
               more,
-            });
-            return { frames: packed, taken };
-          }).pipe(Effect.orElseSucceed(() => ({ frames: [] as Array<Outcome>, taken: 0 })));
-          frames.push(...read.frames);
+            };
+            return { frame, taken };
+          }).pipe(Effect.orElseSucceed(() => ({ frame: unread(run.id), taken: 0 })));
+          frames.push(read.frame);
           left -= read.taken;
         }
         return frames;
@@ -659,8 +660,8 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
           const head = yield* records.head(conversation);
           const after = input.after;
           const opening: Array<EngineConversationFrame> = [];
-          /** A snapshot's `outcome` frames: each goes out as a message of its own, before it. */
-          let outcomes: ReadonlyArray<EngineConversationFrame> = [];
+          /** The runs a snapshot names in `outcomes`: their frames follow `synchronized`. */
+          let following: ReturnType<typeof followingRuns> = [];
           let cursor = head;
           let lastHeader = "";
           const resetReason =
@@ -702,9 +703,11 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
               origin,
             );
             lastHeader = headerJson(frame.header);
-            if (input.outcomes !== undefined)
-              outcomes = yield* outcomeFrames(conversation, frame, input.outcomes.tools);
-            opening.push(frame);
+            if (input.outcomes === undefined) opening.push(frame);
+            else {
+              following = followingRuns(frame);
+              opening.push({ ...frame, outcomes: following.map((run) => run.id) });
+            }
           }
           if (state.context !== null && (changed === null || state.activeRunId === null)) {
             opening.push({ type: "context", usage: state.context });
@@ -908,20 +911,23 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
             return [...first, ...(yield* Queue.clear(inbox))];
           });
 
-          // The opening is one message, as it always was: a window within its budget. Outcomes
-          // never ride in it: megabytes in one message hold the socket's other frames back, pongs
-          // among them, and decode as one task. A reset stays ahead of them: it forgets what the
-          // subscriber held, and would forget them too. `synchronized` is in the last message: the
-          // socket sends the opening ahead of the client's acknowledgements up to the message
-          // carrying it (`engineStreamWindows`).
-          const resets = opening.filter((frame) => frame.type === "reset");
+          // The opening is one message, as it always was: a window within its budget, and
+          // `synchronized` ends it, so the conversation is drawn on a few kilobytes. The outcomes
+          // its snapshot names follow, read after it went, each a message of its own: megabytes in
+          // one message hold the socket's other frames back, pongs among them, and decode as one
+          // task; ahead of the snapshot they held the conversation back by up to 580 KB.
           const opened =
-            outcomes.length === 0
+            following.length === 0 || input.outcomes === undefined
               ? Stream.fromIterable(opening)
-              : Stream.fromArrays(
-                  resets,
-                  ...outcomes.map((frame) => [frame]),
-                  opening.filter((frame) => frame.type !== "reset"),
+              : Stream.concat(
+                  Stream.fromIterable(opening),
+                  Stream.fromEffect(
+                    outcomeFrames(conversation, following, input.outcomes.tools),
+                  ).pipe(
+                    Stream.flatMap((frames) =>
+                      Stream.fromArrays(...frames.map((frame) => [frame])),
+                    ),
+                  ),
                 );
           return Stream.concat(
             opened,

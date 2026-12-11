@@ -82,8 +82,8 @@ export const ENGINE_WIRE_BUDGETS = {
   runPageItems: 200,
   runPageBytes: 512 * 1024,
   /**
-   * An opening's `outcome` frames: one frame, sent as a message of its own, under the window's
-   * budget; a call's result whole in it up to `outcomeResultBytes`, a longer one cut as anywhere;
+   * An opening's `outcome` frames: one a run, sent as a message of its own, under this budget;
+   * a call's result whole in it up to `outcomeResultBytes`, a longer one cut as anywhere;
    * every run's frames of one opening together within `outcomesBytes`. What does not fit is read
    * by the client (`engine.readRun`, `engine.readDetail`).
    */
@@ -229,14 +229,21 @@ export const EngineConversationFrame = forwardCompatibleUnion({
       items: ItemRecords,
       requests: RequestRecords,
       window: EngineWindow,
+      /**
+       * To a subscriber that asked for `outcomes`: the finished runs whose closed cards draw a
+       * result this snapshot does not carry. One `outcome` frame for each follows
+       * `synchronized`, in this order. A server before it sends none here and its frames ahead.
+       */
+      outcomes: Schema.optionalKey(Schema.Array(RunId)),
     }),
     /**
-     * Before a snapshot, to a subscriber that asked for `outcomes`: what a finished run of its
-     * window draws its closed card's result from, as `engine.readRun` reads it (`only:
-     * "outcome"`) from the run's start, in order, each frame a message of its own within the
-     * budgets (`outcomeFrameBytes`, `outcomesBytes`). `more`: the run holds outcome items after
-     * this frame's last that no frame of this opening carries; the subscriber reads on from it
-     * (`engine.readRun` with `afterSeq`). A run with no frame is read whole the same way.
+     * After `synchronized`, one for each run its snapshot names in `outcomes`: what the run's
+     * closed card draws its result from, as `engine.readRun` reads it (`only: "outcome"`) from the
+     * run's start, each frame a message of its own within the budgets (`outcomeFrameBytes`,
+     * `outcomesBytes`). `more`: the run holds outcome items after this frame's last (after its
+     * start, for a frame with none); the subscriber reads on from there (`engine.readRun` with
+     * `afterSeq`). A server before it sends them ahead of its snapshot, a run in several frames,
+     * and none for a run the subscriber then reads whole.
      */
     Schema.Struct({
       type: Schema.Literal("outcome"),
@@ -330,9 +337,10 @@ export const EngineSubscribeInput = Schema.Struct({
   /** Run groups the window opens with (default and cap: the budget's). */
   groups: Schema.optionalKey(Schema.Int),
   /**
-   * With a snapshot, its finished runs' `outcome` frames first, as far as their budgets carry:
-   * the results of these `tools`, as `engine.readRun` names them. A server before it ignores it
-   * and sends none; the client then reads each run (`engine.readRun`), drawn the same.
+   * With a snapshot, its finished runs' `outcome` frames after its `synchronized`, as far as
+   * their budgets carry: the results of these `tools`, as `engine.readRun` names them. A server
+   * before it ignores it and sends none; the client then reads each run (`engine.readRun`), drawn
+   * the same.
    */
   outcomes: Schema.optionalKey(Schema.Struct({ tools: Schema.Array(Schema.String) })),
 });
