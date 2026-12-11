@@ -1,7 +1,8 @@
 /**
  * A crew's card on the Crew tab (FINAL "The Crew tab"): its name with Edit, one line under it by the
  * crew's state (`crewTabLine`), and its line-up at 44 (`CrewLineUp`). Every state keeps one line,
- * so the card keeps its height and nothing under it moves.
+ * so the card keeps its height and nothing under it moves, but *Remove crew*'s question: what it
+ * would lose is said in full, wrapping, never cut off.
  *
  * Edit turns the card into its editing state where it stands: the name a field, a ghost seat after
  * each seat group's faces, a remove mark on each face, *Remove crew* and Done on the line. *Remove
@@ -175,7 +176,7 @@ export function CrewSection({
             </span>
           )}
         </div>
-        <div className="mt-1.5 flex h-7 min-w-0 items-center gap-2" data-crew-line={line.kind}>
+        <div className="mt-1.5 flex min-h-7 min-w-0 items-center gap-2" data-crew-line={line.kind}>
           {lock === null ? (
             <Line line={line} name={name} presses={presses} />
           ) : (
@@ -388,7 +389,8 @@ function Line({
     case "remove":
       return (
         <>
-          <span className="min-w-0 truncate text-body text-foreground">
+          {/* What it would lose is never cut off: the question wraps beside its presses. */}
+          <span className="min-w-0 flex-1 text-body text-foreground">
             {crewRemoveAsk(line.leaving, line.drops)}
           </span>
           <Button disabled={busy} onClick={presses.onRemove} size="sm" variant="destructive">
