@@ -1,9 +1,17 @@
+import type { MateHealth } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 import type { HqBirth } from "../../zerops/hq/client.ts";
 import { liveZerops, ORG } from "../__fixtures__/account.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
-import { makeAccountStore } from "../store.ts";
+import { mateSummaryKeyOf } from "../families/hqMate.ts";
+import { mateHealthFamily } from "../families/mateHealth.ts";
+import { scopeOf } from "../families/spec.ts";
+import { emptyAccount, linkKeys, type AccountState, type StreamKey } from "../model.ts";
+import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
+import { makeAccountStore, readsOfState } from "../store.ts";
+import type { StreamEvent } from "../streamMachine.ts";
 import {
   initialContainer,
   probeCadence,
@@ -104,4 +112,78 @@ it("PJ148: A new Mate's container is not read while HQ holds its birth open with
   });
   expect(hear(coming.state).effects.map((effect) => effect.kind)).toContain("probe");
   registry.dispose();
+});
+
+const diskHealth: MateHealth = {
+  source: { environmentId: EnvironmentId.make("env"), epoch: 1, incarnation: "run", revision: 7 },
+  sampledAt: "2026-12-11T00:00:00.000Z",
+  evidence: {
+    status: "strained",
+    severity: "critical",
+    resources: ["disk"],
+    memory: null,
+    io: null,
+    disk: { free: 0, total: 1024 },
+    unavailable: [],
+  },
+};
+const relayedHealth = scopeOf(mateHealthFamily, ORG);
+const stream = (key: StreamKey, event: StreamEvent): AccountInput => ({
+  kind: "stream",
+  key,
+  now: 0,
+  event,
+});
+/** HQ relays the Mate's health in its summary on navigation, live or as it stored it. */
+const healthRelayed = (healthState: "live" | "stored"): AccountInput => ({
+  kind: "delivery",
+  via: "hq-stream",
+  scopes: [{ scope: relayedHealth, generation: 1 }],
+  reset: true,
+  rows: [
+    {
+      family: "mateHealth",
+      id: "p",
+      revision: { kind: "hq", incarnation: "scope", revision: healthState === "live" ? 1 : 2 },
+      value: mateHealthFamily.hq!.decode(
+        {
+          identity: {},
+          main: null,
+          threads: null,
+          conversations: null,
+          crew: null,
+          logins: null,
+          presence: {
+            online: healthState === "live",
+            since: "2026-12-11T00:00:00Z",
+            overview: "none",
+          },
+          health: diskHealth,
+          healthState,
+          attention: null,
+          attentionState: "none",
+        },
+        mateSummaryKeyOf("p"),
+      ),
+    } as Row,
+  ],
+  removals: [],
+});
+
+// witness: packages/client-runtime/src/data/projections/mateRecovery.ts | !live && health?.evidence.status === "strained" && health.evidence.resources.includes("disk"); → false;
+it("PJ-DISKHEALTH: A Mate HQ no longer hears is said to have a full disk from its own last health on navigation, and one HQ hears is not (its health banner says it); breaks: every open reads Zerops usage to say a disk is full", () => {
+  const opened = (healthState: "live" | "stored"): AccountState =>
+    [
+      stream(linkKeys.hq(ORG), { kind: "demand", demanded: true }),
+      stream(linkKeys.hq(ORG), { kind: "handshake" }),
+      stream(linkKeys.hq(ORG), { kind: "baseline-committed" }),
+      stream(relayedHealth, { kind: "demand", demanded: true }),
+      stream(relayedHealth, { kind: "attempt" }),
+      stream(relayedHealth, { kind: "handshake" }),
+      healthRelayed(healthState),
+    ].reduce((state, input) => reduceAccount(state, input).state, emptyAccount);
+  const diskFull = (state: AccountState) => mateRecovery.derive(readsOfState(state), key).diskFull;
+
+  expect(diskFull(opened("stored"))).toBe(true);
+  expect(diskFull(opened("live"))).toBe(false);
 });

@@ -4,9 +4,9 @@
  */
 import type { ActivityProcess } from "../../zerops/activity/dto.ts";
 import type { Projection } from "../store.ts";
-import { usageOwnerOf, usageScope } from "../families/usage.ts";
 import { readRestartRecovery, type RestartRecovery } from "../../zerops/restart.ts";
 import { hqMatePresence } from "./hqMates.ts";
+import { mateHealth } from "./mateHealth.ts";
 import { projectRestarts } from "./restartEvidence.ts";
 import { sameValue } from "./equal.ts";
 import { projectProcesses, type ProjectKey } from "./processes.ts";
@@ -44,13 +44,11 @@ export const mateRecovery: Projection<
             process.actionName,
           ),
       );
-    const usage = usageScope(key.orgId, usageOwnerOf(key.orgId, key.projectId));
-    const diskFull = read.members(usage).ids.some((id) => {
-      const fact = read.fact("usage", id);
-      if (fact.kind !== "known" || fact.value.serviceId !== key.serviceId) return false;
-      const disk = fact.value.diskGBytes;
-      return disk !== null && disk.limit > 0 && disk.used >= disk.limit;
-    });
+    // The Mate's own last word on its disk, as HQ relays it on navigation (`mateHealth`): said here
+    // while HQ no longer hears the Mate; one it hears says it in its own health banner.
+    const { health, live } = mateHealth.derive(read, key);
+    const diskFull =
+      !live && health?.evidence.status === "strained" && health.evidence.resources.includes("disk");
     const status =
       standing.kind === "listed" && standing.project.status === "STOPPED"
         ? "STOPPED"

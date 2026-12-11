@@ -593,7 +593,7 @@ export function recoveryNotice(read: MateRecovery, mateName: string): RecoveryNo
     return { ...say(`${name} is starting.`, "", [], "default"), recovering: "start" };
   if (read.diskFull === true)
     return say(
-      `Zerops last reported ${name}'s disk is full.`,
+      `${name} last reported its disk full.`,
       "Free space before saving or running more work.",
       ["open-in-zerops"],
       "warning",

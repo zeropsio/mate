@@ -1,4 +1,4 @@
-import { mateRecovery, usageOwnerOf, type MateRecovery } from "@t3tools/client-runtime/data";
+import { mateRecovery, type MateRecovery } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useDetailDemand, useProjection } from "./ZeropsAccountData";
 
@@ -18,11 +18,6 @@ export function useMateRecovery(
     orgId === null || projectId === null ? null : { orgId, projectId, serviceId },
     NONE,
   );
-  useDetailDemand(
-    "usage",
-    undefined,
-    orgId === null || projectId === null ? null : usageOwnerOf(orgId, projectId),
-  );
   // A route opened before the roster knows its project, or beyond its page cap, needs the owner's
   // verdict by its id; a placed Mate's own row the account holds (`data/placedRows.ts`).
   useDetailDemand(
@@ -30,6 +25,8 @@ export function useMateRecovery(
     "project",
     orgId !== null && recovery.standing.kind === "unknown" ? projectId : null,
   );
-  useDetailDemand("process", "history", projectId);
+  // Its disk and its restart are said from what the page holds (the Mate's health, HQ's link, the
+  // running work); only a failure HQ's link does not outrank reads the history that names its cause.
+  useDetailDemand("process", "history", recovery.lifecycle?.state === "failed" ? projectId : null);
   return recovery;
 }
