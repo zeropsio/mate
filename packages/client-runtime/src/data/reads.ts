@@ -678,7 +678,10 @@ export const hqMateServiceIdAtom = Atom.family((projectId: string) =>
   }).pipe(Atom.withLabel(`data:hq-mate-service-id:${projectId}`)),
 );
 
-/** Holds the project's own row and the Mate's service ahead of the organization's listing. */
+/**
+ * Holds the project's own row, its services and the Mate's service ahead of the organization's
+ * listings.
+ */
 export function holdRoutePreview(
   registry: AtomRegistry.AtomRegistry,
   projectId: string,
@@ -693,8 +696,9 @@ export function holdRoutePreview(
       release = null;
       demandHeld = account?.demandDetail;
       if (account === null) return;
-      // Use HQ's named service if known. Otherwise the project's own services answer this hold,
-      // even if HQ names the service while that read is underway.
+      // The project's own services answer this hold, and what its conversation draws of them
+      // (a turn's report) before the organization's listing; HQ's named service is read beside
+      // them where known, even if HQ names it while that read is underway.
       const serviceId = registry.get(hqMateServiceIdAtom(projectId));
       const project = account.demandDetail({
         family: "project",
@@ -703,12 +707,17 @@ export function holdRoutePreview(
       });
       const services = account.demandDetail({
         family: "service",
-        listing: serviceId === null ? ROUTE_SERVICES : ROUTE_SERVICE,
-        ownerId: serviceId ?? projectId,
+        listing: ROUTE_SERVICES,
+        ownerId: projectId,
       });
+      const service =
+        serviceId === null
+          ? null
+          : account.demandDetail({ family: "service", listing: ROUTE_SERVICE, ownerId: serviceId });
       release = () => {
         project();
         services();
+        service?.();
       };
     },
     { immediate: true },

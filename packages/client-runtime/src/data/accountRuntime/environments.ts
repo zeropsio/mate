@@ -9,7 +9,8 @@
  *   read (A16);
  *   one they were read without is gone only once a direct read lacks it too (§9 C19). The route's
  *   project and the Mate on screen are read ahead of the listing (`holdRoutePreview`): their
- *   project and the service HQ names, so their Mate is found while the organization's search runs.
+ *   project, its services and the service HQ names, so their Mate is found, and what the conversation
+ *   draws of its services is known, while the organization's search runs.
  *   A load's route finds its Mate first from its ticket's answer (HQ names the Mate's service and
  *   origin): its project is read ahead only once that Mate connected, failed, or named none.
  *   A listing change that changes no row and settles no absence feeds nothing. No React holds a fact here:
