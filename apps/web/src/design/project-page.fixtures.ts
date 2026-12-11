@@ -3,7 +3,9 @@ import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import { sitesDraftLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqWork } from "@t3tools/shared/hqWork";
+import { changeWorkKey } from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 
@@ -152,6 +154,21 @@ const NO_OPEN_WORK: HqWork = {
   },
   live: null,
 };
+
+/**
+ * HQ's Work listing `changes`' open ones as its Board's lanes read them: a Draft in making, an
+ * accepted change in checked. A change HQ's Work does not list stands in no lane.
+ */
+export function openWorkOf(
+  changes: ReadonlyArray<Pick<HqChange, "number" | "state" | "acceptedVersion">>,
+): HqWork {
+  const open = changes.filter(({ state }) => state === "open");
+  const keys = (accepted: boolean) =>
+    open
+      .filter(({ acceptedVersion }) => (acceptedVersion !== undefined) === accepted)
+      .map(({ number }) => changeWorkKey(number));
+  return { ...NO_OPEN_WORK, phases: { making: keys(false), checked: keys(true), live: null } };
+}
 
 /** HQ's Work of `appId` (its Board's lanes read it), nothing open unless `work` says. */
 export function projectWork(appId: string, work: HqWork = NO_OPEN_WORK): Baseline {

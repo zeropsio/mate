@@ -2,6 +2,7 @@ import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import {
+  navigationStandingLiteral,
   overviewStandingLiterals,
   standingLiterals,
   taskStandingLiterals,
@@ -23,6 +24,7 @@ import type { EvidenceFixture, FlowEvidence } from "./mount";
 import type states from "./project-board.states";
 import {
   matePlacement,
+  openWorkOf,
   projectApp,
   projectDetail,
   projectWork,
@@ -42,6 +44,35 @@ const appId = "postcards";
 const appName = "Postcards";
 const detailScope = `hq:${projectFixtureOrg}:hq-app-detail:${appId}`;
 const automation = { projectId: "pax", name: "Pax", owner: null };
+const boardScopeId = JSON.stringify([projectFixtureOrg, appId]);
+
+/** HQ's answer for the Board's tasks: a Board without it stays on its loading rows. */
+function appTasksRead(tasks: ReadonlyArray<HqAppTask>): Commit {
+  return {
+    generation: 0,
+    method: "read",
+    via: "hq-stream",
+    kind: "rows",
+    scope: `hq:${projectFixtureOrg}:app-tasks:${boardScopeId}`,
+    rows: [
+      {
+        family: "hqAppTasks",
+        id: boardScopeId,
+        revision: { kind: "mate-link", sequence: 1 },
+        value: tasks,
+      },
+    ],
+  };
+}
+
+/** HQ's change as its Work answers it: an open one stands where its Work verdict says. */
+const withWork = (change: HqChange): HqChange =>
+  change.state === "open" && change.work === undefined
+    ? { ...change, work: navigationStandingLiteral(change.number, change.title, change).work! }
+    : change;
+
+const readsTasks = (commit: Commit): boolean =>
+  commit.kind === "rows" && commit.rows.some(({ family }) => family === "hqAppTasks");
 const { author, colleague, readers, mates, merger, stuck, empty, legend } =
   overviewStandingLiterals;
 const [, visibleToColleague] = colleague;
@@ -102,9 +133,11 @@ function board(
         ...(changes === undefined
           ? []
           : [
-              projectDetail(appId, [{ kind: "changes", value: changes, unread: 0 }]),
-              projectWork(appId),
+              projectDetail(appId, [{ kind: "changes", value: changes.map(withWork), unread: 0 }]),
+              projectWork(appId, openWorkOf(changes)),
             ]),
+        // A state that names no tasks has HQ answer none, so only what the state is about loads.
+        ...(commits.some(readsTasks) ? [] : [appTasksRead([])]),
         ...commits,
       ],
     }),
@@ -211,24 +244,7 @@ const stageEnvironments: ReadonlyArray<HqNavigationEnvironment> = (
   };
 });
 
-const boardScopeId = JSON.stringify([projectFixtureOrg, appId]);
-const stageCommits: ReadonlyArray<Commit> = [
-  {
-    generation: 0,
-    method: "read",
-    via: "hq-stream",
-    kind: "rows",
-    scope: `hq:${projectFixtureOrg}:app-tasks:${boardScopeId}`,
-    rows: [
-      {
-        family: "hqAppTasks",
-        id: boardScopeId,
-        revision: { kind: "mate-link", sequence: 1 },
-        value: [stageTask],
-      },
-    ],
-  },
-];
+const stageCommits: ReadonlyArray<Commit> = [appTasksRead([stageTask])];
 
 export const boardStageEvidence = {
   changes: stageChanges,
