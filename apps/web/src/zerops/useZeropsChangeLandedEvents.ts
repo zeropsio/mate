@@ -392,18 +392,26 @@ export function conversationReleases(input: {
       if (!failed.has(release.tag)) break;
     }
   }
-  // A release that carried its work is told only where it didn't go live, or rolled its work back
-  // out: a live one is said on each change's own box and task heading, never again at the end.
+  // A release that carried its work is told only where it didn't go live, rolled its work back
+  // out, or put it back live after such a roll back, so the last line told says what runs: a live
+  // one is otherwise said on each change's own box and task heading, never again at the end.
   const ours = (tag: string) => {
     const history = byTag.get(tag);
     return [...(history?.changes ?? []), ...(history?.removed ?? [])].some(isOurs);
   };
-  const placed = events.filter(
-    (event) =>
-      event.endedAt >= first.createdAt &&
-      (asked.has(event.tag) ||
-        (ours(event.tag) && (event.outcome === "failed" || event.rollbackOf !== undefined))),
-  );
+  const told = new Set<string>();
+  let rolledOut = false;
+  for (const event of events.toSorted((left, right) => left.endedAt.localeCompare(right.endedAt))) {
+    if (event.endedAt < first.createdAt) continue;
+    const its = ours(event.tag);
+    const back = its && event.rollbackOf !== undefined;
+    const again = its && rolledOut && event.outcome === "live";
+    if (asked.has(event.tag) || (its && event.outcome === "failed") || back || again)
+      told.add(event.key);
+    if (back) rolledOut = true;
+    else if (again) rolledOut = false;
+  }
+  const placed = events.filter((event) => told.has(event.key));
   return placed.length === 0 ? NO_ENDS : placed;
 }
 

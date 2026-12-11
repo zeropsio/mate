@@ -82,6 +82,47 @@ it("MN274: A completed rollback appears in the conversation of work that it remo
   expect(conversationReleases({ ...input, mine: new Set([4]) })).toEqual([]);
 });
 
+const decodeHistory = Schema.decodeSync(ReleaseHistory);
+
+// witness: apps/web/src/zerops/useZeropsChangeLandedEvents.ts |     const again = its && rolledOut && event.outcome === "live"; →     const again = false as boolean;
+it("MN-BACK-AGAIN: A release that puts a Mate's work back live after a roll back took it out is told in its conversation after the roll back, and one that only carried its work is not; breaks: the conversation's last release line says production was rolled back while a newer release runs", () => {
+  const history = (changes: ReadonlyArray<number>, removed: ReadonlyArray<number>) =>
+    decodeHistory({
+      ranges: [],
+      changes: changes.map((number) => ({ number, title: `Change ${String(number)}` })),
+      removed: removed.map((number) => ({ number, title: `Change ${String(number)}` })),
+      commitCount: 0,
+      outsideCommitCount: 0,
+    });
+  const ended = (tag: string, at: string, rollbackOf?: string) =>
+    ({
+      key: `release-ended:${tag}:live`,
+      tag,
+      taggedAt: `2026-11-30T${at}:00.000Z`,
+      outcome: "live",
+      ...(rollbackOf === undefined ? {} : { rollbackOf }),
+      endedAt: `2026-11-30T${at}:30.000Z`,
+      cause: undefined,
+      stillRuns: undefined,
+    }) as const;
+  const v18 = ended("v0.1.18", "08:30");
+  const v17 = ended("v0.1.17", "08:20", "v0.1.15");
+  const v16 = ended("v0.1.16", "08:10");
+  const told = conversationReleases({
+    events: [v18, v17, v16],
+    releases: [
+      { tag: v18.tag, taggedAt: v18.taggedAt, history: history([3], []) },
+      { tag: v17.tag, taggedAt: v17.taggedAt, history: history([], [3]) },
+      { tag: v16.tag, taggedAt: v16.taggedAt, history: history([3], []) },
+    ],
+    messages: [{ text: "", createdAt: "2026-11-30T08:00:00.000Z" }],
+    hqAddress: undefined,
+    asks: [],
+    mine: new Set([3]),
+  });
+  expect(told.map(({ tag }) => tag)).toEqual(["v0.1.18", "v0.1.17"]);
+});
+
 // witness: apps/web/src/components/zerops/proposal/productionAsk.logic.ts | outcome.historical === true || outcome.rollbackOf !== undefined → outcome.rollbackOf !== undefined
 it("MN275: A release ask describes a previous success in the past tense and names a rollback as a rollback", () => {
   const taggedAt = "2026-11-30T08:30:00.000Z";
