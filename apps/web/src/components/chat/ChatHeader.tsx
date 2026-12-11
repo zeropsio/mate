@@ -248,10 +248,6 @@ export const ChatHeader = memo(function ChatHeader({
     [actionsContainer, actionsCollapsed],
   );
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const fileScripts = useT3ProjectFileScripts(
-    activeThreadEnvironmentId,
-    activeProjectScripts ? activeProjectCwd : null,
-  );
   const remoteOpenState = useRemoteOpenState(activeThreadEnvironmentId);
   // A Mate's conversation is headed by the Mate — its
   // app bar (`MateAppBar`), its face wearing the chat's state,
@@ -466,6 +462,12 @@ export const ChatHeader = memo(function ChatHeader({
   // project needs.
   const showProjectScripts =
     !watching && whoLivesHere.kind === "nobody" && activeProjectScripts !== undefined;
+  // t3.json's scripts are offered in the scripts control alone, which a Mate's conversation never
+  // draws: its read waits for the control.
+  const fileScripts = useT3ProjectFileScripts(
+    activeThreadEnvironmentId,
+    showProjectScripts ? activeProjectCwd : null,
+  );
   const projectActionsInMenu = actionsCollapsed && (showProjectScripts || showOpenInPicker);
   const menuShown = projectActionsInMenu || terminalInMenu;
   if (!menuShown && actionsOpen) setActionsOpen(false);
