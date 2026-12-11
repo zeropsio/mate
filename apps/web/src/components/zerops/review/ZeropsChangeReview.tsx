@@ -31,6 +31,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
@@ -169,6 +170,9 @@ function AdmittedChangeReview({
 }) {
   const commitsFold = useReviewFold();
   const conversationFold = useReviewFold();
+  const navigate = useNavigate();
+  // Sign in, for a Mate that needs one before it can be asked, opens its agents page.
+  const mateSettings = useMateSettingsLocation(detail.change.appId, detail.change.mateProjectId);
   const side = useChangeSheetSide({
     target,
     detail,
@@ -212,6 +216,14 @@ function AdmittedChangeReview({
       onAskMate={side.onAskMate}
       onFixMain={side.onFixMain}
       onAskChange={side.onAskChange}
+      onSignIn={
+        side.signsIn && mateSettings !== null
+          ? () => {
+              props.onClose?.();
+              void navigate(mateSettings);
+            }
+          : undefined
+      }
       onViewBase={side.onViewBase}
       onOpenRun={side.onOpenRun}
       onPress={operation.press}
@@ -368,6 +380,8 @@ export interface ChangeReviewViewProps {
   readonly onAskChange?: ((press: ProcessPress, reason: string | undefined) => void) | undefined;
   /** "Ask ‹Mate› to fix it" under its Mate's main's previews that did not build. */
   readonly onFixMain?: (() => void) | undefined;
+  /** Sign in, where its Mate needs the reader's sign-in before it can be asked: its agents page. */
+  readonly onSignIn?: (() => void) | undefined;
   readonly now?: number | undefined;
   readonly code?: (GitRepoAt & { readonly sha: string }) | undefined;
   readonly confirmsDrop?: boolean | undefined;
@@ -579,6 +593,7 @@ export function ChangeReviewView({
     watching: props.watching,
     asksMate: props.onAskMate !== undefined,
     asksChange: props.onAskChange !== undefined,
+    signsIn: props.onSignIn !== undefined,
     canViewBase: props.onViewBase !== undefined,
     writeRefused: refused !== undefined,
     moved: props.operation?.moved === true,
@@ -657,6 +672,9 @@ export function ChangeReviewView({
       case "ask-to-change":
       case "ask-to-fix":
         props.onAskChange?.(press, hold?.reason);
+        return;
+      case "sign-in":
+        props.onSignIn?.();
         return;
       // The hold's Reconnect GitHub goes where the sheet's own Reconnect GitHub goes.
       case "reconnect-github":

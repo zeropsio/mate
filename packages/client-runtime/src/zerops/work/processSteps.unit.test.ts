@@ -318,3 +318,33 @@ it("WSA-WAITSFOR: A line waits for a colleague only where the step under way is 
     null,
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | ? [{ act: "sign-in", label: SIGN_IN_WORDS.press, look: press.look }] → ? []
+it("WSA-SIGNIN: A hold whose press asks the work's Mate offers Sign in in its place where the Mate needs the reader's sign-in first, and nothing to a reader who cannot ask it; breaks: a signed-out Mate is offered Ask it to fix it, a press that cannot wake it", () => {
+  const held: WorkProcess = {
+    process: "work",
+    mate: lark,
+    owner: dana,
+    step: { state: "checked", word: "", tone: "failed", waits: true },
+    at: "checked",
+    accepted: { by: dana, at: minutesAgo(30) },
+    checkParts: 1,
+    checkNotPassed: true,
+    merger: { kind: "person", person: dana },
+    hold: {
+      word: "Check didn't pass",
+      failed: true,
+      who: { kind: "person", person: dana },
+      press: { act: "ask-to-fix", label: "Ask Lark to fix it", look: "primary" },
+    },
+  };
+  const holdActs = (given: ProcessReader) => {
+    const hold = processSteps(held, given).steps.find(({ key }) => key === "hold");
+    return hold?.kind === "person" ? hold.presses.map(({ act, label }) => [act, label]) : null;
+  };
+  expect(holdActs(reader(dana))).toEqual([["ask-to-fix", "Ask Lark to fix it"]]);
+  expect(holdActs({ ...reader(dana), asks: false, signIn: true })).toEqual([
+    ["sign-in", "Sign in"],
+  ]);
+  expect(holdActs({ ...reader(dana), asks: false })).toEqual([]);
+});

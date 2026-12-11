@@ -5,7 +5,8 @@
  * first. Nobody writes to a colleague's Mate, so a colleague's conversation
  * with none of the person's own Mates in its project offers nothing. Only a
  * Mate the app is connected to is offered: the words go into its
- * conversation's composer, and one not connected has none to take them.
+ * conversation's composer, and one not connected has none to take them. A
+ * Mate that waits for its person's sign-in is offered nothing.
  */
 import { useMineMates } from "./mateScope";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -19,7 +20,13 @@ import { useMemo } from "react";
 import { useThreadShells } from "../state/entities";
 import { useUiStateStore } from "../uiStateStore";
 import { fixMateChoice, type FixMate } from "./fixRequest";
+import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
+import { Atom } from "effect/reactivity";
+import { useAccountOrgId, useProjection } from "./accountData";
+import { useZeropsSessionOptional } from "./sessionContext";
 import { useZeropsCandidates } from "./useZeropsCandidates";
+
+const NO_SIGN_INS = Atom.make<ReturnType<typeof matesWaitingForSignIn.derive>>({});
 
 interface FixMateOption extends FixMate {
   /** What the person calls it: "Ask Nova to fix it". */
@@ -95,6 +102,14 @@ export function useFixMates(
   const mine = useMineMates();
   const shells = useThreadShells();
   const visits = useUiStateStore((state) => state.threadLastVisitedAtById);
+  // A Mate that waits for its person's sign-in is asked nothing until then.
+  const orgId = useAccountOrgId();
+  const viewer = useZeropsSessionOptional()?.user?.id;
+  const signIns = useProjection(
+    matesWaitingForSignIn,
+    orgId === null || viewer === undefined ? null : { orgId, viewer },
+    NO_SIGN_INS,
+  );
   const projectId = mate?.projectId;
   const groupId = mate?.groupId;
   return useMemo(() => {
@@ -109,12 +124,12 @@ export function useFixMates(
     const options = fixMatesOf({
       projectId,
       groupId,
-      candidates,
+      candidates: candidates.filter((candidate) => signIns[candidate.project.id] !== true),
       isMine: (candidate) => mine?.includes(candidate.project.id),
       visitedAt,
     });
     return only === undefined
       ? options
       : options.filter((option) => personFacts[option.mateProjectId]?.entry === "operates");
-  }, [candidates, groupId, mine, only, personFacts, projectId, shells, visits]);
+  }, [candidates, groupId, mine, only, personFacts, projectId, shells, signIns, visits]);
 }

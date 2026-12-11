@@ -127,6 +127,13 @@ export function previewFailedRepo(build: HqChange["previewBuild"]): string | und
   return several ? parts.find(({ outcome }) => outcome === "failed")?.repo : undefined;
 }
 
+/** The Work asks whose press asks the work's Mate to act: a Mate that needs a sign-in takes none. */
+export const MATE_WAKING_ASKS: ReadonlySet<HqWorkAsk["kind"]> = new Set([
+  "fix",
+  "retry",
+  "ask-mate",
+]);
+
 /** The act a Work ask needs of the person, as every row that lists it ends (`WORK_ASK_PRESSES`). */
 export function workNeedWord(kind: HqWorkAsk["kind"]): string {
   return WORK_ASK_PRESSES[kind].word;

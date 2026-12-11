@@ -228,6 +228,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
           number,
           title,
           need: item.ask.kind,
+          ...(item.signIn === true ? { signIn: true as const } : {}),
         };
         if (item.projectId === null) return { key, kind: "work", change };
         return {

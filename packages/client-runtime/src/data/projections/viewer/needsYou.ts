@@ -9,9 +9,18 @@ import {
 } from "@t3tools/shared/hqWork";
 import { crewTaskReviewable } from "../../../zerops/crew/crewAccess.ts";
 import { crewRunStanding } from "../../../zerops/crew/crewRunStanding.ts";
-import { mateSignInNeeded, type MateSignInStanding } from "../../../zerops/mateSignIn.ts";
+import {
+  mateSignInNeeded,
+  mateSignInWaitsOnViewer,
+  type MateSignInStanding,
+} from "../../../zerops/mateSignIn.ts";
 import { knownWorkState } from "../../../zerops/phaseWords.ts";
-import { changeHoldRepo, workStep, type WorkStepRow } from "../../../zerops/work/workStep.ts";
+import {
+  changeHoldRepo,
+  MATE_WAKING_ASKS,
+  workStep,
+  type WorkStepRow,
+} from "../../../zerops/work/workStep.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../../families/hqAppWork.ts";
 import { hqMatesScope } from "../../families/hqMate.ts";
 import { hqAppsScope, placementsScope } from "../../families/hqNavigation.ts";
@@ -66,6 +75,11 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly appId: string;
       readonly projectId: string | null;
       readonly ask: HqWorkAsk;
+      /**
+       * Its ask would wake its Mate (`MATE_WAKING_ASKS`), whose sign-in waits on the reader
+       * (`mateSignInWaitsOnViewer`): the reader's press is Sign in.
+       */
+      readonly signIn?: true;
       readonly stand?: NeedsYouStand;
       /** The work's title, as HQ's ask names it (`HqNavigationAsk`), else its Work row. */
       readonly title?: string;
@@ -192,6 +206,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
     const viewer = zeropsViewerId(read, orgId);
     const attention = read.derived(matesAttention, orgId);
     const currentWork = currentWorkOf(read, orgId);
+    const signInOf = (projectId: string) => read.derived(mateSignIn, { orgId, projectId, viewer });
     const answered = (scope: ScopeKey) =>
       read.coverage(scope) !== "unknown" || read.phase(scope) === "refused";
     const whole =
@@ -222,7 +237,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         );
       }
 
-      const signIn = read.derived(mateSignIn, { orgId, projectId, viewer });
+      const signIn = signInOf(projectId);
       if (mateSignInNeeded(signIn) && signIn.waitsOnViewer)
         items.push({ kind: "sign-in", projectId, sourceKey: projectId, need: signIn.need });
     }
@@ -300,6 +315,10 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         const { title: rowTitle, ...work } = workOf(appId, sourceKey, mark, told);
         const title = ask.title ?? rowTitle;
         const repo = told === undefined ? undefined : changeHoldRepo(told);
+        const mateSignIn =
+          work.projectId === null || !MATE_WAKING_ASKS.has(ask.kind)
+            ? undefined
+            : signInOf(work.projectId);
         items.push({
           kind: "work",
           appId,
@@ -309,6 +328,9 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           ...(title === undefined ? {} : { title }),
           ...(repo === undefined ? {} : { repo }),
           ...(told?.standing.draft != null ? { draft: true as const } : {}),
+          ...(mateSignIn !== undefined && mateSignInWaitsOnViewer(mateSignIn)
+            ? { signIn: true as const }
+            : {}),
         });
       }
 

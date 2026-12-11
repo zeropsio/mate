@@ -40,6 +40,8 @@ export interface WaitingChange {
   readonly line?: string | undefined;
   /** What HQ's Work ask needs of the person on it (`workNeedWord`). */
   readonly need?: HqWorkAsk["kind"] | undefined;
+  /** Its ask would wake its Mate, which needs the person's sign-in first: they Sign in. */
+  readonly signIn?: true | undefined;
   /**
    * Two or more of its Mate's changes the person reviews themselves, in the order reviewing them
    * together goes through (`reviewQueueOrder`): its Review steps through every one.
@@ -298,6 +300,10 @@ export function waitLabel(item: WaitingMateItem): string {
 /** The change an item waits on: a change without a Mate, or a Mate's. */
 const changeOf = (item: WaitingItem): WaitingChange | undefined =>
   item.kind === "work" ? item.change : isMateWait(item) ? item.mate.change : undefined;
+
+/** The press a change waits for: Sign in where its Mate needs one first, else its ask's. */
+const changeNeedWord = (change: WaitingChange | undefined): string =>
+  change?.signIn === true ? NEED_WORDS.signIn : workNeedWord(change?.need ?? "accept");
 
 /** The act a change waits for, said on the work it waits for (`workNeedPhrase`). */
 export function changeNeedPhrase(item: WaitingItem, what: string): string {
@@ -662,7 +668,7 @@ export function needsYouRow(
         title: item.change.title,
         place: item.change.appName,
         mark,
-        word: workNeedWord(item.change.need ?? "accept"),
+        word: changeNeedWord(item.change),
         opens: "change",
       };
     case "task":
@@ -703,7 +709,7 @@ export function needsYouRow(
         title: item.mate.change?.title ?? item.mate.text ?? item.mate.name,
         place: placeOf(item.mate.change?.appName ?? item.mate.appName, item.mate.name),
         mark,
-        word: workNeedWord(item.mate.change?.need ?? "accept"),
+        word: changeNeedWord(item.mate.change),
         opens: "conversation",
       };
     case "plan":

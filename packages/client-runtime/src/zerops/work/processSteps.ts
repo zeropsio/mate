@@ -16,6 +16,7 @@ import { changePressWords } from "../applicationLadder.ts";
 import { baseNote, baseNoteSummary } from "../baseNote.ts";
 import { statusLabel } from "../statusPresentation.ts";
 import type { RolloutStep } from "./releaseSteps.ts";
+import { SIGN_IN_WORDS } from "../signInWords.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
   PLACE_WORDS,
@@ -66,11 +67,25 @@ export interface ProcessReader {
    * not write): no Ask ‹Mate› press is drawn for them, which would do nothing.
    */
   readonly asks?: false | undefined;
+  /**
+   * `true` where the work's Mate needs the reader's sign-in before it can be asked (`asks` is then
+   * `false`): the press that would ask it is Sign in.
+   */
+  readonly signIn?: true | undefined;
 }
 
 /** A press that asks the work's Mate, drawn only for a reader who can ask it. */
 function askable(reader: ProcessReader, press: ProcessPress): boolean {
   return reader.asks !== false || (press.act !== "ask-to-change" && press.act !== "ask-to-fix");
+}
+
+/** A hold's press: its own where the reader may press it, Sign in where its Mate needs one first. */
+function holdPresses(reader: ProcessReader, press: ProcessPress | undefined): ProcessPress[] {
+  if (press === undefined) return [];
+  if (askable(reader, press)) return [press];
+  return reader.signIn === true
+    ? [{ act: "sign-in", label: SIGN_IN_WORDS.press, look: press.look }]
+    : [];
 }
 
 export interface ProcessCheckPart {
@@ -402,7 +417,8 @@ export type ProcessAct =
   | "open-log"
   | "open-release"
   | "reconnect-github"
-  | "rebuild-copy";
+  | "rebuild-copy"
+  | "sign-in";
 
 /**
  * A press: what it does, its label and what happens on click. `primary` is the step's one filled
@@ -858,7 +874,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
             title: holdTitle(hold),
             tone: hold.failed ? "failed" : "attention",
-            presses: hold.press === undefined || !askable(reader, hold.press) ? [] : [hold.press],
+            presses: holdPresses(reader, hold.press),
           }),
           step("merge", "waiting", merge.label, {
             actor:

@@ -44,6 +44,11 @@ import { useGitBrowseReads } from "~/zerops/useGitBrowse";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
+import { useMateSignIn } from "~/zerops/useMateSignIn";
+import {
+  mateSignInNeeded,
+  mateSignInWaitsOnViewer,
+} from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
 import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
 import { useZeropsChangeRun } from "~/zerops/useZeropsChangeRun";
@@ -184,6 +189,7 @@ export function useChangeSheetSide({
   );
   const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
   const person = useHqProjectPerson(change.mateProjectId);
+  const signIn = useMateSignIn(change.mateProjectId);
   const conversation = useMateConversationOffers(null, person?.entry);
   const watching = conversation.read && !conversation.write;
   const showHint = !watching && hint && look.draft && change.standing?.draft?.kind === "ready";
@@ -318,7 +324,10 @@ export function useChangeSheetSide({
       send: options.send,
       failedCheck: options.failedCheck,
     });
-  const asks = conversation.write && person?.mine === true && change.mateGone !== true;
+  // A Mate that needs a sign-in is asked nothing; where its sign-in waits on the reader, its one
+  // press is Sign in, on its agents page.
+  const own = conversation.write && person?.mine === true && change.mateGone !== true;
+  const asks = own && !mateSignInNeeded(signIn);
 
   return {
     change,
@@ -361,6 +370,8 @@ export function useChangeSheetSide({
             failedCheck: press.act === "ask-to-fix" ? { reason } : undefined,
           })
       : undefined,
+    /** Its Mate needs the reader's sign-in before it can be asked: the sheet offers Sign in. */
+    signsIn: own && mateSignInWaitsOnViewer(signIn),
     onViewBase: (base: ChangeSheetLink, from: HTMLElement) => {
       if (dialog) {
         openReview({ kind: "change", groupId: base.appId, number: base.number }, { from });

@@ -108,6 +108,8 @@ export interface ChangeSheetAsk {
   readonly asksMate: boolean;
   /** The reader may ask its Mate to change it, or to fix it. */
   readonly asksChange: boolean;
+  /** Its Mate needs the reader's sign-in before it can be asked: the ask's press is Sign in. */
+  readonly signsIn?: boolean | undefined;
   /** The sheet opens the change it builds on. */
   readonly canViewBase: boolean;
   /** HQ refused the last write, or the base repair could not be handed over. */
@@ -183,6 +185,7 @@ export function changeSheetOf(
     now: ask.now,
     clock: ask.clock,
     ...(ask.asksChange ? {} : { asks: false }),
+    ...(ask.signsIn === true ? { signIn: true } : {}),
   };
   // The same moment, and the same hold, the work's card in the conversation draws: its steps offer
   // no Drop, which is the sheet's ··· (`menu`), and no site, which the sheet never opens.

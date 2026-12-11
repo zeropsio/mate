@@ -132,6 +132,11 @@ export function mateSignInNeeded(
   return standing.kind === "needs-sign-in" || standing.kind === "signing-in";
 }
 
+/** It needs a sign-in, and the reader is the one to give it (HQ's `waitsOnViewer`). */
+export function mateSignInWaitsOnViewer(standing: MateSignInStanding): boolean {
+  return mateSignInNeeded(standing) && standing.waitsOnViewer;
+}
+
 /** A first sign-in takes the row's second line while no ask has taken it. */
 export function mateSignInLine(standing: MateSignInStanding, asked: boolean): string | undefined {
   return mateSignInNeeded(standing) && (!asked || standing.need !== "first-sign-in")

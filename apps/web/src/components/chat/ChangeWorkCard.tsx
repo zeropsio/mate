@@ -58,6 +58,8 @@ import { useApplicationAddresses } from "../zerops/system/useApplicationAddresse
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
+import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
+import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 
 type ChangeOfRow = NonNullable<ResultRow["change"]>;
 
@@ -97,6 +99,8 @@ export interface ChangeWorkCardProps {
   readonly piece?: { readonly part: ProcessPart } | undefined;
 }
 
+const NO_SIGN_INS = Atom.make<ReturnType<typeof matesWaitingForSignIn.derive>>({});
+
 export function ChangeWorkCard({
   change,
   mateProjectId,
@@ -122,13 +126,23 @@ export function ChangeWorkCard({
     };
     return { title, draft: link.number, process };
   }, [crew, link.number, piece, title, work.process]);
+  // A Mate whose sign-in holds the reader is asked nothing: their press is Sign in.
+  const orgId = useAccountOrgId();
+  const viewer = session?.user?.id;
+  const signIns = useProjection(
+    matesWaitingForSignIn,
+    orgId === null || viewer === undefined ? null : { orgId, viewer },
+    NO_SIGN_INS,
+  );
+  const signsIn = mateProjectId !== undefined && signIns[mateProjectId] === true;
   const reader = useMemo<ProcessReader>(
     () => ({
       person: work.reader,
       now,
       clock: (iso) => formatDayAwareTimestamp(iso, timestampFormat),
+      ...(signsIn ? { asks: false, signIn: true } : {}),
     }),
-    [now, timestampFormat, work.reader],
+    [now, signsIn, timestampFormat, work.reader],
   );
   const openReview = useOpenReview();
   // Dropped, it keeps its place as the ended row: the conversation says once where it went.
@@ -197,6 +211,7 @@ function useChangePresses({
   const openReview = useOpenReview();
   const askMate = useAskMate();
   const navigate = useNavigate();
+  const mateSettings = useMateSettingsLocation(link.appId, mateProjectId);
   const stop = useStopPreviewBuild();
   const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const review = useChangeReviewRead(link);
@@ -270,6 +285,8 @@ function useChangePresses({
         return openReview(target, { openFold: "what-changed" });
       case "reconnect-github":
         return void navigate(githubConnectLocation(link.appId, change.repository));
+      case "sign-in":
+        return mateSettings === null ? openReview(target) : void navigate(mateSettings);
       default:
         return openReview(target);
     }

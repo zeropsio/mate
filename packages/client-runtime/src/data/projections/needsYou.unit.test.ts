@@ -769,3 +769,66 @@ it("PJ376: A Mate's changes that wait on the reader's review are read from its N
   expect(mate?.items.map(({ kind }) => kind)).toEqual(["mate", "work"]);
   expect(mate?.changes).toEqual([3]);
 });
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | ...(mateSignIn !== undefined && mateSignInWaitsOnViewer(mateSignIn) → ...(false
+it("PJ-SIGNIN: A change whose ask would wake its Mate waits on the reader's Sign in while that Mate needs their sign-in, and an ask the reader answers alone does not; breaks: Needs you offers Fix on a change whose Mate cannot be woken", () => {
+  const { store, read } = account();
+  for (const input of membershipInputs("OWNER")) store.dispatch(input);
+  seedHqNavigation(store, orgId, {
+    mates: {
+      [projectId]: {
+        presence,
+        identity: {
+          environmentId: EnvironmentId.make("wren-environment"),
+          serverVersion: "0.16.400",
+          signIn: "needed",
+          runsWithoutSignIn: false,
+        },
+        logins: {
+          codex: { state: "needs-reauth", signedInBy: null, present: true, token: false },
+        },
+      },
+    },
+    person,
+  });
+  const change = (number: number) =>
+    ({
+      repos: [{ repo: "api", hasHead: true }],
+      number,
+      title: `Change ${String(number)}`,
+      mateProjectId: projectId,
+      state: "open",
+      standing: { draft: { kind: "ready" }, change: null },
+      asks: true,
+      may: ["review", "accept"],
+      updatedAt: at,
+    }) as const;
+  // HQ's applications, again after the seed: the application its Mate's changes wait in.
+  const apps = hqAppsScope(orgId);
+  store.dispatch({ kind: "stream", key: apps, event: { kind: "attempt" }, now: 0 });
+  store.dispatch({ kind: "stream", key: apps, event: { kind: "handshake" }, now: 0 });
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: apps,
+    generation: store.state().streams.get(apps)?.generation ?? 0,
+    via: "hq-stream",
+    members: [appId],
+    rows: [
+      {
+        family: "hqApp",
+        id: appId,
+        revision,
+        value: {
+          id: appId,
+          asks: { "c:1": { kind: "fix", since: at }, "c:2": { kind: "merge", since: at } },
+          changes: [change(1), change(2)],
+        },
+      },
+    ],
+  });
+  store.dispatch({ kind: "stream", key: apps, event: { kind: "baseline-committed" }, now: 0 });
+  const work = read().items.flatMap((item) =>
+    item.kind === "work" ? [[item.sourceKey, item.signIn === true]] : [],
+  );
+  expect(Object.fromEntries(work)).toEqual({ "c:1": true, "c:2": false });
+});

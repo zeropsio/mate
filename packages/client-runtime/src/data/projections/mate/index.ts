@@ -28,6 +28,7 @@ import { hqProjectPerson } from "../hqProjectPeople.ts";
 import { menuTree, type MenuMate } from "../menuTree.ts";
 import { mateDeletionOf, mateGoing } from "../mateDeletion.ts";
 import { mateSignIn } from "./mateSignIn.ts";
+import { mateSignInWaitsOnViewer } from "../../../zerops/mateSignIn.ts";
 import { mateMomentOf } from "./mateMoment.ts";
 import { projectContainers, projectServices } from "../services.ts";
 import { PROJECT_SERVICES } from "../../families/service.ts";
@@ -594,6 +595,27 @@ export const mateSignInAsks: Projection<MateSignInAsksKey, Readonly<Record<strin
         asks[projectId] = true;
     }
     return asks;
+  },
+  equals: sameValue,
+};
+
+/**
+ * Facts: each placed Mate's sign-in standing (`mateSignIn`). Question: which Mates need a sign-in
+ * that waits on the reader (`mateSignInWaitsOnViewer`), by project id, whatever their container
+ * does, so none of them is asked anything until then? Demand: navigation.
+ */
+export const matesWaitingForSignIn: Projection<
+  MateSignInAsksKey,
+  Readonly<Record<string, true>>
+> = {
+  name: "matesWaitingForSignIn",
+  keyOf: ({ orgId, viewer }) => `${orgId}/${viewer}`,
+  derive: (read, { orgId, viewer }) => {
+    const waiting: Record<string, true> = {};
+    for (const projectId of read.members(placementsScope(orgId)).ids)
+      if (mateSignInWaitsOnViewer(read.derived(mateSignIn, { orgId, projectId, viewer })))
+        waiting[projectId] = true;
+    return waiting;
   },
   equals: sameValue,
 };

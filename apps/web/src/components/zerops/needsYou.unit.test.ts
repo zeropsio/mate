@@ -25,6 +25,7 @@ import {
   crewDevAskOf,
   heldOpenList,
   needsYouList,
+  needsYouRow,
   reviewWork,
   waitingPhrase,
   type WaitingCrewNeed,
@@ -323,6 +324,17 @@ it("MN-HOLDOPEN: While Needs you stands open, a thing that no longer waits keeps
     ],
     count: now.count,
   });
+});
+
+// witness: apps/web/src/zerops/waiting.logic.ts |   change?.signIn === true ? NEED_WORDS.signIn : workNeedWord(change?.need ?? "accept"); →   workNeedWord(change?.need ?? "accept");
+it("MN-SIGNIN: A change whose Mate needs the reader's sign-in before it can fix it ends its Needs you row in Sign in, not Fix; breaks: the row offers Fix, a press its signed-out Mate cannot take", () => {
+  const fix = waitingChange("fix", ["stand", "herbs"], "fix");
+  if (fix.kind !== "change" || fix.mate.change === undefined) throw new Error("no change");
+  const signedOut: WaitingItem = {
+    ...fix,
+    mate: { ...fix.mate, change: { ...fix.mate.change, signIn: true } },
+  };
+  expect([needsYouRow(fix).word, needsYouRow(signedOut).word]).toEqual(["Fix", "Sign in"]);
 });
 
 // witness: apps/web/src/zerops/waiting.logic.ts |   item.kind === "sign-in" && item.mate.signInNeed === "sign-in-again"; →   item.kind === "sign-in";
