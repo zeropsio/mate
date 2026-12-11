@@ -429,6 +429,8 @@ export interface RunStatus {
   readonly stoppedBy?: "person";
   /** The conversation's latest turn: what to do next is offered on it alone. */
   readonly latest?: true;
+  /** The agent that wrote it, where the agent changed before it ("Antigravity"). */
+  readonly agent?: string;
   /** Live while its Mate is out of reach: what the Mate's notice says (`MateAway`). */
   readonly away?: string;
   /** Live while the usage limit that cut it holds: it waits in its card for the reset. */
@@ -813,6 +815,8 @@ type MessagesTimelineRowBody =
       resumedAt: string | null;
       /** Attempts the same limit refused after this one. */
       held: number;
+      /** The limit refused the turn before it did anything: it never started. */
+      beforeStart?: true;
     }
   | { kind: "outcome"; id: string; createdAt: string; outcome: OutcomeModel }
   | {
@@ -833,11 +837,11 @@ type MessagesTimelineRowBody =
       /**
        * A new day, a long quiet stretch, where the person left off last time, where the
        * history import cut the conversation's earlier turns (`words` says what stayed behind),
-       * where another agent took the conversation over (`words` names it), or where the
+       * where an imported history begins (`words` names it), or where the
        * conversation's earlier turns, not loaded yet, stand between rows kept from them (an open
        * request) and the turns loaded.
        */
-      seam: "day" | "gap" | "new" | "cut" | "agent" | "earlier" | "imported";
+      seam: "day" | "gap" | "new" | "cut" | "earlier" | "imported";
       words?: string;
       /**
        * What changed about a crewmate around where the line stands (its job, the crew's goal):
@@ -3163,23 +3167,27 @@ function runReports(rows: ReadonlyArray<MessagesTimelineRow>): {
 }
 
 /**
- * The agent switches whose line the conversation draws, by entry id: a switch stands as a line only
- * where a turn began after it and before the next switch. A pick the person changed again before
- * sending, or never sent a turn on, leaves no line.
+ * The turns an agent switch is named on, by turn key → the switch's entry id: the first turn that
+ * began after it and before the next switch says which agent wrote it. A pick the person changed
+ * again before sending, or never sent a turn on, names none.
  */
-export function agentSwitchesShown(
+export function agentSwitchTurns(
   switches: ReadonlyArray<{ readonly id: string; readonly createdAt: string }>,
-  turnStarts: ReadonlyArray<string>,
-): ReadonlySet<string> {
-  const starts = turnStarts.map(Date.parse).filter((at) => !Number.isNaN(at));
+  turns: ReadonlyArray<{ readonly key: string; readonly startedAt: string }>,
+): ReadonlyMap<string, string> {
+  const starts = turns
+    .map((turn) => ({ key: turn.key, at: Date.parse(turn.startedAt) }))
+    .filter((turn) => !Number.isNaN(turn.at))
+    .sort((a, b) => a.at - b.at);
   const ordered = [...switches].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-  return new Set(
-    ordered.flatMap((each, index) => {
-      const from = Date.parse(each.createdAt);
-      const until = Date.parse(ordered[index + 1]?.createdAt ?? "") || Infinity;
-      return starts.some((at) => at >= from && at < until) ? [each.id] : [];
-    }),
-  );
+  const named = new Map<string, string>();
+  ordered.forEach((each, index) => {
+    const from = Date.parse(each.createdAt);
+    const until = Date.parse(ordered[index + 1]?.createdAt ?? "") || Infinity;
+    const first = starts.find((turn) => turn.at >= from && turn.at < until);
+    if (first !== undefined) named.set(first.key, each.id);
+  });
+  return named;
 }
 
 export function deriveMessagesTimelineRows(input: {
@@ -3312,11 +3320,28 @@ export function deriveMessagesTimelineRows(input: {
   // Where another agent took the conversation over: a line between turns.
   const isAgentSwitch = (entry: (typeof entries)[number]): boolean =>
     entry.kind === "work" && entry.entry.sourceActivityKind === AGENT_SWITCHED_KIND;
-  const switchesShown = agentSwitchesShown(
+  // Which agent wrote a turn, named on its line where the agent changed before it.
+  const agentNames = new Map(
     entries.flatMap((entry) =>
-      isAgentSwitch(entry) ? [{ id: entry.id, createdAt: entry.createdAt }] : [],
+      entry.kind === "work" && isAgentSwitch(entry) && entry.entry.label !== ""
+        ? [[entry.id, entry.entry.label] as const]
+        : [],
     ),
-    structure.turns.flatMap((turn) => turn.stretches.slice(0, 1).map((each) => each.startedAt)),
+  );
+  const agentByTurnKey = new Map(
+    [
+      ...agentSwitchTurns(
+        entries.flatMap((entry) =>
+          isAgentSwitch(entry) ? [{ id: entry.id, createdAt: entry.createdAt }] : [],
+        ),
+        structure.turns.flatMap((turn) =>
+          turn.stretches.slice(0, 1).map((each) => ({ key: turn.key, startedAt: each.startedAt })),
+        ),
+      ),
+    ].flatMap(([turnKey, switchId]) => {
+      const name = agentNames.get(switchId);
+      return name === undefined ? [] : [[turnKey, name] as const];
+    }),
   );
   // Which turn each change's card, and the work no Draft holds yet, stands under.
   const piecesByTurn = piecePlacement(
@@ -3353,9 +3378,13 @@ export function deriveMessagesTimelineRows(input: {
   // proof, its card's summary is (a reload holds the person's message and the run's last words).
   const refusedOnlyOf = (turn: ConversationTurn) =>
     turn.limitOnly && !(input.cardPaging?.[turn.turnId ?? ""]?.hasWork ?? false);
+  // The server's resume messages a pause already tells as picked up: the pause says it, once.
+  const resumesToldByPause = new Set<string>();
   // Picked up when it ran again: a held message was sent long before.
   const resumeOpenPause = (turn: ConversationTurn) => {
     if (openPause === null) return;
+    const opener = turn.span.opener;
+    if (opener !== null && isResumePrompt(opener.message.text)) resumesToldByPause.add(opener.id);
     const index = pauseRows.indexOf(openPause);
     const resumed = {
       ...openPause,
@@ -3400,6 +3429,7 @@ export function deriveMessagesTimelineRows(input: {
       resetsAt: turn.limit.resetsAt,
       resumedAt: null,
       held: 0,
+      ...(refusedOnlyOf(turn) ? { beforeStart: true as const } : {}),
     };
     pauseRows.push(row);
     pauseByTurnKey.set(turn.key, { row });
@@ -3583,6 +3613,7 @@ export function deriveMessagesTimelineRows(input: {
       };
     }
     if (isResumePrompt(entry.message.text)) {
+      if (resumesToldByPause.has(entry.id)) return null;
       return {
         kind: "event",
         id: entry.id,
@@ -4031,6 +4062,7 @@ export function deriveMessagesTimelineRows(input: {
       ...(turn.brokeOff === null ? {} : { brokeOff: turn.brokeOff }),
       ...(turn.stoppedByPerson ? { stoppedBy: "person" as const } : {}),
       ...(turn.latest ? { latest: true as const } : {}),
+      ...(agentByTurnKey.has(turn.key) ? { agent: agentByTurnKey.get(turn.key)! } : {}),
       ...(cutByLimit || (endKind !== undefined && endKind !== "completed")
         ? { unfinished: true as const }
         : {}),
@@ -4489,14 +4521,8 @@ export function deriveMessagesTimelineRows(input: {
         if (!drawsNothing({ kind: "crew-seam", seam: entry.entry.crewSeam.seam }))
           rows.push(crewSeamRow(entry.id, entry.entry, entry.entry.crewSeam));
       } else if (entry.kind === "work" && isAgentSwitch(entry)) {
-        if (!switchesShown.has(entry.id)) continue;
-        rows.push({
-          kind: "seam",
-          id: `seam:agent:${entry.id}`,
-          createdAt: entry.createdAt,
-          seam: "agent",
-          words: entry.entry.label,
-        });
+        // Said on the line of the first turn its agent wrote (`agentByTurnKey`), never a line.
+        continue;
       } else if (entry.kind === "work" && isErrorEntry(entry)) {
         rows.push({ kind: "error", id: entry.id, createdAt: entry.createdAt, entry: entry.entry });
       } else if (entry.kind === "operation" && entry.operation.changeRefused == null) {

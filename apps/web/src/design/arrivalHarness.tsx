@@ -1568,7 +1568,7 @@ function Pane({ state, go }: { readonly state: HarnessState; readonly go: (id: s
               <NoticeLine
                 notice={resumeCompactionNotice({
                   key: "limit-card",
-                  usedTokens: 154_000,
+                  mateName: "Wren",
                   unavailable: null,
                   onCompact: () => undefined,
                   onKeepFullHistory: () => undefined,

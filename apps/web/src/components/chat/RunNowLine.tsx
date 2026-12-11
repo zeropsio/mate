@@ -206,7 +206,7 @@ function NowWords({ line }: { readonly line: NowLineModel }) {
     case "condensing":
       return (
         <>
-          <span className={RUN_NOW_VERB}>Condensing the context</span>
+          <span className={RUN_NOW_VERB}>Summarising the earlier conversation</span>
           <TypingDots className={NOW_DOTS} />
         </>
       );

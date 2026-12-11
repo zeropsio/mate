@@ -704,13 +704,15 @@ export function workedWords(speaker: string, status: RunStatus, asker?: string):
  * "wrote 4s"), so the line says what opens under it, else how it ended, told once ("stopped by
  * you after 45s", "broke off after 2m", "didn't start", "worked 1m · until your message"). A run
  * that answered another Mate says to whom ("answered Fia · worked 36s"), one that followed its
- * answer up later says so ("followed up Fia · wrote 1s"). `asker` is whom the person's own
+ * answer up later says so ("followed up Fia · wrote 1s"); the first turn a newly picked agent wrote
+ * names it ("on Antigravity · worked 12s"). `asker` is whom the person's own
  * messages are headed with (`mateAsker`): a person's Stop is theirs.
  */
 export function workedMeta(status: RunStatus, asker?: string): string {
   const how = workedHow(status, asker);
-  if (status.answerTo === undefined) return how;
-  return `${status.followedUp === true ? "followed up" : "answered"} ${status.answerTo} · ${how}`;
+  const agent = status.agent === undefined ? "" : `on ${status.agent} · `;
+  if (status.answerTo === undefined) return `${agent}${how}`;
+  return `${agent}${status.followedUp === true ? "followed up" : "answered"} ${status.answerTo} · ${how}`;
 }
 
 function workedHow(status: RunStatus, asker: string | undefined): string {
@@ -1064,7 +1066,7 @@ export function nowLineWords(line: NowLine): string {
     case "writing":
       return WRITING_WORDS;
     case "condensing":
-      return "Condensing the context";
+      return "Summarising the earlier conversation";
     case "working":
       return "Working";
     case "away":
@@ -1121,7 +1123,7 @@ export function underHeadWords(line: NowLine, thought: string | null): string | 
     case "writing":
       return WRITING_WORDS;
     case "condensing":
-      return "Condensing the context";
+      return "Summarising the earlier conversation";
     default:
       return null;
   }

@@ -890,23 +890,27 @@ export function deriveConversationStructure(given: {
       live,
       driver: given.provider,
     });
-    const brokeOff = live
-      ? null
-      : isRefusedAttempt(run?.end)
-        ? {
-            entryId: null,
-            reason: refusedAttemptWords(run?.end),
-            next: null,
-            quiet: true as const,
-          }
-        : run?.end?.kind === "failed" || run?.end?.kind === "crashed"
+    // A usage limit is a pause, never a break: a run the limit refused or cut is told by its
+    // pause, never as a failure beside it (the audit: "Didn't start · The turn failed.", the
+    // limit's words, then "The usage limit reset", three rows for one stop).
+    const brokeOff =
+      live || refusal.limit !== null
+        ? null
+        : isRefusedAttempt(run?.end)
           ? {
               entryId: null,
-              reason: run.end.reason === UNSAID_FAILURE ? null : run.end.reason,
-              next: run.end.kind === "failed" && isLatestTurn ? run.end.next : null,
-              ...(run.summary.items === 0 ? { beforeStart: true as const } : {}),
+              reason: refusedAttemptWords(run?.end),
+              next: null,
+              quiet: true as const,
             }
-          : null;
+          : run?.end?.kind === "failed" || run?.end?.kind === "crashed"
+            ? {
+                entryId: null,
+                reason: run.end.reason === UNSAID_FAILURE ? null : run.end.reason,
+                next: run.end.kind === "failed" && isLatestTurn ? run.end.next : null,
+                ...(run.summary.items === 0 ? { beforeStart: true as const } : {}),
+              }
+            : null;
     // The words an engine card stands over: its runs' answers nothing in the card follows. The
     // engine names a run's last whole words its answer as they close, steps after them or not.
     const under = wordsUnderCard(turnEntries, cardRuns);

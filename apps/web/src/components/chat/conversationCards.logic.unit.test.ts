@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { TimelineEntry } from "../../session-logic";
 import { changeAnchor, rowCardAnchors } from "./conversationCards.logic";
-import { agentSwitchesShown, deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import { agentSwitchTurns, deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
@@ -123,15 +123,19 @@ it("CS33: A release the Mate offers mid-run stands in the conversation only once
   expect(offerRows(false)).toContain("offer-v0.1.1");
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | const until = Date.parse(ordered[index + 1]?.createdAt ?? "") || Infinity; → const until = Infinity;
-it("CS-SWITCHLINE: An agent switch draws its line only where a turn began after it and before the next switch, so a pick changed again before sending, or never sent, leaves none; breaks: an empty Now on Claude Code line stands straight before Now on OpenCode", () => {
-  const shown = agentSwitchesShown(
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | const first = starts.find((turn) => turn.at >= from && turn.at < until); → const first = starts.find((turn) => turn.at < until);
+it("CS-SWITCHLINE: An agent switch is named on the first turn that began after it and before the next switch, so a pick changed again before sending, or never sent, names no turn; breaks: the turn at 10:02 reads as written on Claude Code, a pick the person changed before sending", () => {
+  const named = agentSwitchTurns(
     [
       { id: "to-claude", createdAt: at("10:00") },
       { id: "to-opencode", createdAt: at("10:01") },
       { id: "to-codex", createdAt: at("10:05") },
     ],
-    [at("09:30"), at("10:02")],
+    [
+      { key: "before", startedAt: at("09:30") },
+      { key: "after", startedAt: at("10:02") },
+      { key: "later", startedAt: at("10:03") },
+    ],
   );
-  expect([...shown]).toEqual(["to-opencode"]);
+  expect([...named]).toEqual([["after", "to-opencode"]]);
 });

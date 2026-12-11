@@ -5,17 +5,19 @@
  */
 import { CircleAlertIcon, Minimize2Icon, RefreshCwIcon } from "lucide-react";
 
-import { formatContextWindowTokens } from "../../lib/contextWindow";
 import type { MateSetupFailure, MateSetupHandOver } from "../../zerops/mateStandUp";
 import type { CrewChatNotices } from "../zerops/crew/crewChatNotices";
 import type { TimelineEntry } from "../../session-logic";
 import type { ConversationNotice } from "./ConversationRows";
 
-/** An older session that holds a lot of context: Compact, or keep its whole history. */
+/**
+ * An older session that holds a lot of context, in the person's words: the conversation is long,
+ * and its Mate answers faster once it is summarised. Summarise, or keep its whole history.
+ */
 export function resumeCompactionNotice(input: {
   /** The thread and the snapshot it read: a dismissal holds for that snapshot. */
   readonly key: string;
-  readonly usedTokens: number;
+  readonly mateName: string;
   /** Why compacting cannot run now. */
   readonly unavailable: string | null;
   readonly onCompact: () => void;
@@ -24,13 +26,8 @@ export function resumeCompactionNotice(input: {
   return {
     id: `resume-compaction:${input.key}`,
     icon: <Minimize2Icon />,
-    words: (
-      <>
-        <strong>Resume with less context</strong> · {formatContextWindowTokens(input.usedTokens)}{" "}
-        tokens from an older session
-      </>
-    ),
-    action: { label: "Compact", onAction: input.onCompact, unavailable: input.unavailable },
+    words: `This conversation is long. ${input.mateName} answers faster after summarising it.`,
+    action: { label: "Summarise", onAction: input.onCompact, unavailable: input.unavailable },
     dismissLabel: "Keep full history",
     onDismiss: input.onKeepFullHistory,
   };

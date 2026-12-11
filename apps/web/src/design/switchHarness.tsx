@@ -909,7 +909,7 @@ const SENT_EVENT = "switch-harness-sent";
 const RESUME_NOTICE: ReadonlyArray<ConversationNotice> = [
   resumeCompactionNotice({
     key: "harness",
-    usedTokens: 182_000,
+    mateName: "Mira",
     unavailable: null,
     onCompact: () => undefined,
     onKeepFullHistory: () => undefined,

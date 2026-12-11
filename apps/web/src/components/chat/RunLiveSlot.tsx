@@ -105,7 +105,7 @@ function SlotFillerWords({ filler }: { readonly filler: SlotFiller }) {
     case "condensing":
       return (
         <>
-          <span className={SLOT_WORD}>Condensing the context</span>
+          <span className={SLOT_WORD}>Summarising the earlier conversation</span>
           <TypingDots className={NOW_DOTS} />
         </>
       );

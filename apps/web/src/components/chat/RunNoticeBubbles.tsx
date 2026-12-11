@@ -79,8 +79,8 @@ function recordEventWords(
       return { words: releaseEndedWords(event.event), detail: null };
     case "compaction":
       return {
-        words: "Context condensed",
-        detail: `${speaker} kept a summary of the conversation so far`,
+        words: `${speaker} summarised the earlier conversation to keep going`,
+        detail: null,
       };
     case "resumed":
       return {

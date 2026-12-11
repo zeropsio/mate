@@ -681,17 +681,10 @@ function markerActivity(
         item.seq,
       );
     case "agent-switched": {
-      // Drawn by the timeline as a line between the turns, never a step of a run.
+      // Its words are the agent's name alone, which the first turn it writes says on its line
+      // ("Opal on Antigravity · worked 12s"); empty where the record names no agent we know.
       const name = marker.driver === undefined ? null : agentNameOf(marker.driver);
-      return activity(
-        item.id,
-        AGENT_SWITCHED_KIND,
-        name === null ? "Now on another agent" : `Now on ${name}`,
-        {},
-        card,
-        item.at,
-        item.seq,
-      );
+      return activity(item.id, AGENT_SWITCHED_KIND, name ?? "", {}, card, item.at, item.seq);
     }
     case "history-cut":
       // Drawn by the timeline as a line at the conversation's top, never a step of its run.

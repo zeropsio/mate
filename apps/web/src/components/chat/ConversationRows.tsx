@@ -24,6 +24,7 @@ import { releaseEndedTitle, type ReleaseEndedEvent } from "@t3tools/client-runti
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
+  CheckIcon,
   CircleAlertIcon,
   ClockIcon,
   HourglassIcon,
@@ -46,7 +47,6 @@ import {
   formatUpcomingTimestamp,
   spokenUpcomingTimestamp,
 } from "../../timestampFormat";
-import { usageLimitWords } from "@t3tools/client-runtime/data/mateStatus";
 import { usageLimitHistoryWords } from "../../zerops/noticeWords";
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
@@ -295,7 +295,7 @@ export function Seam({
       ? "Earlier conversation"
       : row.seam === "cut"
         ? (row.words ?? "Earlier turns stayed with the previous engine.")
-        : row.seam === "agent" || row.seam === "imported"
+        : row.seam === "imported"
           ? (row.words ?? "Now on another agent")
           : row.seam === "day"
             ? dayLabel(row.createdAt)
@@ -443,7 +443,7 @@ export function EventLine({
     case "compaction":
       return (
         <EventShell at={at} icon={<Minimize2Icon />} timestampFormat={timestampFormat}>
-          Context condensed — {speaker.name} kept a summary of the conversation so far
+          {speaker.name} summarised the earlier conversation to keep going
         </EventShell>
       );
     case "failed": {
@@ -490,8 +490,8 @@ export function EventLine({
       const words =
         command.name === "compact"
           ? event.done
-            ? `Context condensed — ${speaker.name} kept a summary of the conversation so far`
-            : "Condensing the context"
+            ? `${speaker.name} summarised the earlier conversation to keep going`
+            : "Summarising the earlier conversation"
           : `You ran /${command.name}${command.args ? ` ${command.args}` : ""}`;
       return (
         <EventShell
@@ -717,6 +717,20 @@ export function ErrorLine({
   );
 }
 
+/**
+ * A usage limit in the person's words, whose plan is used up — "Rosa can't start: your Claude
+ * plan is used up", then until when — never the provider's own notice.
+ */
+function planUsedUpWords(input: {
+  readonly mateName: string;
+  readonly provider: string;
+  /** The limit refused the turn before it did anything. */
+  readonly beforeStart: boolean;
+}): string {
+  const plan = input.provider === "coding agent" ? "coding agent's" : input.provider;
+  return `${input.mateName} ${input.beforeStart ? "can't start" : "can't go on"}: your ${plan} plan is used up`;
+}
+
 /** A moment as a sentence says it: "at 10:25 PM", "yesterday at 10:25 PM", "on Sep 24 at 9:14 PM". */
 function spokenMoment(iso: string, timestampFormat: TimestampFormat): string {
   const stamp = formatDayAwareTimestamp(iso, timestampFormat);
@@ -891,10 +905,11 @@ export function PauseBlock({
                 : autoResume
                   ? `${speaker.name} will try again automatically at ${formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs)}.`
                   : `It resets ${formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs)}. Automatic continuation is off.`;
+  // The way on before the reset: the Mate's agents, where another agent or account signs in.
   const switchAccount =
     history || onSwitchAccount === null ? null : (
       <Button onClick={onSwitchAccount} size="sm" variant="ghost">
-        Switch account…
+        Use another agent
       </Button>
     );
   const actions = !resumed ? (
@@ -963,14 +978,30 @@ export function PauseBlock({
                 <HourglassIcon />
               </span>
               <span className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-pause-head>
-                <Text render={<span />} variant="headline">
-                  {usageLimitWords(provider ?? "coding agent", undefined, speaker.name, window)}
-                </Text>
+                <span className="min-w-0 text-prose text-foreground">
+                  {planUsedUpWords({
+                    mateName: speaker.name,
+                    provider: provider ?? "coding agent",
+                    beforeStart: row.beforeStart === true,
+                  })}
+                  {resetsAt === null ? null : (
+                    <>
+                      {" until "}
+                      <span className="font-semibold">
+                        {formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs)}
+                      </span>
+                    </>
+                  )}
+                  .
+                </span>
                 {held}
               </span>
-              <Text className="col-start-2" render={<p />} variant="remark" data-pause-detail>
-                {detail}
-              </Text>
+              {/* Its reset is the headline's; a line under it says only what that leaves out. */}
+              {resetsAt !== null && (serverPause === null || !waits) && !autoResume ? null : (
+                <Text className="col-start-2" render={<p />} variant="remark" data-pause-detail>
+                  {detail}
+                </Text>
+              )}
               {blockedByAnswer ? (
                 <Text className="col-start-2" render={<p />} variant="remark">
                   Respond to {speaker.name}'s pending request before continuing.
@@ -992,9 +1023,19 @@ export function PauseBlock({
       </Card>
     );
   }
-  // Resumed, the same block goes quiet — history, not a state to act on: a line like an
-  // event's — and keeps its height (its edge's room, its 12 px): newer rows may already sit
-  // under it.
+  // Picked up, the same place says so in one quiet line, and the server's resume message beside
+  // it draws nothing (`resumesToldByPause`): the stop is told once.
+  if (resumed) {
+    return (
+      <div data-conversation-pause={pause} role="status">
+        <EventShell at={row.resumedAt!} icon={<CheckIcon />} timestampFormat={timestampFormat}>
+          {`${speaker.name} picked the work up ${spokenMoment(row.resumedAt!, timestampFormat)}`}
+        </EventShell>
+      </div>
+    );
+  }
+  // History, not a state to act on: a line like an event's — and keeps its height (its edge's
+  // room, its 12 px): newer rows may already sit under it.
   return (
     <div
       className="relative grid gap-3 border-y border-transparent py-3 text-center text-muted-foreground"

@@ -3891,7 +3891,7 @@ function ConversationView(props: ChatViewProps) {
     }
     return resumeCompactionNotice({
       key: resumeCompactionKey,
-      usedTokens: activeContextWindow.usedTokens,
+      mateName: pageMateName ?? "This Mate",
       unavailable: compactDisabledReason,
       onCompact: () => {
         if (compactDisabled) return;
@@ -3910,6 +3910,7 @@ function ConversationView(props: ChatViewProps) {
     isSendBusy,
     nativeResumeCompactionDismissed,
     nowMinute,
+    pageMateName,
     pendingUserInputs.length,
     phase,
     resumeCompactionKey,
