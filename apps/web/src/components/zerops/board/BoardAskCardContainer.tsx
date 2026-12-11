@@ -22,7 +22,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { ArrowUpRightIcon } from "lucide-react";
 
+import { crewHoldsTaskHere } from "@t3tools/client-runtime/zerops/crew/crews";
 import { useRightPanelStore } from "~/rightPanelStore";
+import { useCrewRunsIn } from "~/zerops/crew/useCrew";
 import { hqPlacementsAtom } from "~/state/zerops";
 import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
@@ -134,6 +136,7 @@ function BoardAsk({
   const [putTaskId, setPutTaskId] = useState<string | null>(null);
   const taskId = ask.taskId ?? putTaskId;
   const place = useTaskCardPlace(environmentId, taskId);
+  const crewHolds = crewHoldsTaskHere(useCrewRunsIn(environmentId, threadRef.threadId), taskId);
   const { mate, location, mateProjectId, appId, writes, task, opens, faces } = place;
   const mateName = mate?.name ?? "Your Mate";
   const answered = useBoardAnswered(ask, location?.orgId ?? undefined);
@@ -224,6 +227,8 @@ function BoardAsk({
       title={title.trim() === "" ? ask.title : title}
     />
   );
+  // A crew holds the task by a run whose card stands here: that card is the task's.
+  if (crewHolds) return null;
   // Taken here, the card heads the task: its press and ··· are the head's.
   if (!headed) return view(null);
   const heading = <TaskAskHead {...head}>{(presses) => view(presses)}</TaskAskHead>;
@@ -251,7 +256,9 @@ export function BoardPutCard({
   const place = useTaskCardPlace(threadRef.environmentId, taskId);
   const { task, opens } = place;
   const { row, life, mark, holder } = useTaskCardFace(place, null);
-  if (task === null || row === null) return null;
+  const runs = useCrewRunsIn(threadRef.environmentId, threadRef.threadId);
+  // A crew holds the task by a run whose card stands here: that card is the task's.
+  if (task === null || row === null || crewHoldsTaskHere(runs, taskId)) return null;
   return (
     <BoardAskCardView
       brief=""

@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   crewHoldOf,
+  crewHoldsTaskHere,
   crewNameFor,
   crewOnTask,
   crewSeatCandidates,
@@ -159,4 +160,14 @@ it("CA-CREWDROPS: Removing a crew names the work that goes with it: each crewmat
     { kind: "piece", name: "Pot size" },
     { kind: "copy", name: "Bram" },
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts |   return taskId !== null && runs.some((run) => run.taskId === taskId); →   return runs.some((run) => run.taskId === taskId);
+it("CA-ONECARD: A Board task has one card in a conversation: while a crew's run that works it stands there as its own card, that card is the task's and its Board card draws nothing; a run of another task, or of no task, leaves a card nobody's run holds standing; breaks: one task stands as two cards with one title, or a task the crew never took loses its card", () => {
+  const runs = [{ taskId: "b-7" }, { taskId: null }];
+  expect([
+    crewHoldsTaskHere(runs, "b-7"),
+    crewHoldsTaskHere(runs, "b-8"),
+    crewHoldsTaskHere(runs, null),
+  ]).toEqual([true, false, false]);
 });

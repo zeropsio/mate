@@ -182,6 +182,18 @@ export function crewRunsIn(
 }
 
 /**
+ * Whether a crew holds a Board task by a run that stands as its own card in the conversation
+ * (`crewRunsIn`): then that card is the task's one card there, and the task's Board card draws
+ * nothing. A run for no task holds none.
+ */
+export function crewHoldsTaskHere(
+  runs: ReadonlyArray<Pick<CrewRunHere, "taskId">>,
+  taskId: string | null,
+): boolean {
+  return taskId !== null && runs.some((run) => run.taskId === taskId);
+}
+
+/**
  * The work that goes with a crewmate taken off its crew: its pieces not finished yet, which the
  * Mate drops as it removes the crewmate (`takeOffCrew`, by the same finished states), in the
  * board's order. Its removal names them before the press.
