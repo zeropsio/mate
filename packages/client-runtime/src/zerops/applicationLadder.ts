@@ -211,5 +211,11 @@ export function changePressWords(
         label: "Straight to main",
         sentence: `Finished drafts go on the Preview and merge by themselves when ready${mergeEnd}`,
       };
+    case "one-draft":
+      return {
+        label: "One draft",
+        sentence:
+          "Mate saves your work to one draft as it goes. You merge or release it when you want.",
+      };
   }
 }

@@ -49,5 +49,8 @@ export default {
     { id: "minimised-told", label: "Minimised, failed and told: the cause, its Mate on it" },
     { id: "minimised-changing", label: "Minimised, its Mate changing it: its face leads" },
     { id: "minimised-unsaved", label: "Minimised, no Draft yet: #–" },
+    { id: "quiet", label: "One draft: the author's Draft as a quiet note, Saved to #N" },
+    { id: "quiet-open", label: "One draft: the note clicked, Merge, Release and Open" },
+    { id: "quiet-no-merge", label: "One draft, no merge rights: Accept and Open" },
   ],
 } as const;

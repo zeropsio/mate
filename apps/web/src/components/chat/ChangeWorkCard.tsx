@@ -11,7 +11,8 @@
  * that carries a builder's own piece stands in the builder's conversation as the same card
  * (`piece`), named after the builder who built it, its steps in its side panel.
  */
-import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
+import { useAtomValue } from "@effect/atom-react";
+import { changeWaitsOnYou, shownHqNavigationAtom } from "@t3tools/client-runtime/data";
 import { mainPreviewFailed } from "@t3tools/client-runtime/data/projections/mate";
 import { previewCheckUsual } from "@t3tools/client-runtime/data/projections/work";
 import { changeReviewActions, reviewAddresses } from "@t3tools/client-runtime/zerops";
@@ -30,6 +31,7 @@ import { stepPressOpens } from "@t3tools/client-runtime/zerops/work/sheetPresses
 import { mergePressed, type WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { changeUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { use, useContext, useMemo, useState } from "react";
@@ -57,6 +59,7 @@ import { useApplicationAddresses } from "../zerops/system/useApplicationAddresse
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
+import { QuietDraftNote } from "./QuietDraftNote";
 
 type ChangeOfRow = NonNullable<ResultRow["change"]>;
 
@@ -264,8 +267,20 @@ function useChangePresses({
         return openReview(target);
     }
   };
+  // One-draft's Release: HQ's Accept and merge with the wish to put it live.
+  const release = () => {
+    const action = reviewed?.actions.find(
+      (candidate) => candidate.press === "accept-merge" && "write" in candidate,
+    );
+    if (action === undefined || !("write" in action) || operation.blocked) {
+      openReview(target);
+      return;
+    }
+    void operation.press({ ...action, write: { ...action.write, wish: "live" } } as typeof action);
+  };
   return {
     pressing,
+    release,
     // HQ offers the reader Drop.
     mayDrop: reviewed?.actions.some((action) => action.press === "drop") === true,
     onAct,
@@ -304,6 +319,8 @@ function ChatChangeCard({
   const { appId, number } = change.link;
   const waits = useProjection(changeWaitsOnYou, { appId, number }, NOT_WAITING);
   const props = { card, change, mateProjectId, reader, minimised, onMinimised, waits, picked };
+  const quiet = useQuietDraft(card, change, reader);
+  if (session && quiet) return <QuietChatChangeCard {...props} />;
   // Folded, it reads no review of the change unless its row carries the reader's press.
   return !session || (minimised && !waits) ? (
     <SettledChatChangeCard {...props} />
@@ -448,6 +465,51 @@ function PressingChatChangeCard({
       title={card.title}
       waits={waits}
       picked={picked}
+    />
+  );
+}
+
+/**
+ * One-draft mode: the reader's own code Draft waiting for their Accept stands as a quiet note
+ * (`QuietDraftNote`) instead of the card. A recipe change keeps today's card.
+ */
+function useQuietDraft(card: WorkCardInput, change: ChangeOfRow, reader: ProcessReader): boolean {
+  const mode = useAtomValue(
+    shownHqNavigationAtom,
+    (read) => read.structure?.apps.find((app) => app.id === change.link.appId)?.draftMode?.value,
+  );
+  const process = card.process;
+  return (
+    mode === "one-draft" &&
+    process.at === "draft" &&
+    process.owner.id === reader.person.id &&
+    process.hold === undefined &&
+    process.changing === undefined &&
+    change.repository !== RECIPE_REPO
+  );
+}
+
+/** The quiet note; Open, or any press, unfolds today's card, where the press plays on. */
+function QuietChatChangeCard(props: ChatCardProps) {
+  const [unfolded, setUnfolded] = useState(false);
+  const { card, change, mateProjectId } = props;
+  const { onAct, release } = useChangePresses({ card, change, mateProjectId });
+  if (unfolded) return <PressingChatChangeCard {...props} minimised={false} />;
+  const accepts = card.process.at === "draft" ? (card.process.accepts ?? []) : [];
+  const mayMerge = accepts.some((accept) => accept.act === "accept-merge");
+  const unfold = (then: () => void) => () => {
+    setUnfolded(true);
+    then();
+  };
+  return (
+    <QuietDraftNote
+      mayMerge={mayMerge}
+      number={change.link.number}
+      onAccept={unfold(() => onAct("accept-draft"))}
+      onMerge={unfold(() => onAct("accept-merge"))}
+      onOpen={() => setUnfolded(true)}
+      onRelease={unfold(release)}
+      title={card.title}
     />
   );
 }

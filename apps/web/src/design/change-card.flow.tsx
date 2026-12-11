@@ -1,6 +1,7 @@
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 
+import { QuietDraftNote } from "~/components/chat/QuietDraftNote";
 import { ChangeCard } from "~/components/zerops/process/ChangeCard";
 
 import { defineFlow } from "./mount";
@@ -29,6 +30,8 @@ interface CardState {
   readonly unsaved?: boolean;
   /** Its side panel is open. */
   readonly picked?: boolean;
+  /** One draft's quiet note: closed, its presses shown, or for who may not merge. */
+  readonly quiet?: "closed" | "open" | "no-merge";
 }
 
 /** The other Draft a card may name. */
@@ -67,7 +70,21 @@ function ChangeCardView({
   minimised = false,
   unsaved = false,
   picked = false,
+  quiet,
 }: CardState) {
+  if (quiet !== undefined)
+    return (
+      <QuietDraftNote
+        mayMerge={quiet !== "no-merge"}
+        number={NUMBER}
+        onAccept={nothing}
+        onMerge={nothing}
+        onOpen={nothing}
+        onRelease={nothing}
+        shown={quiet !== "closed"}
+        title={TITLE}
+      />
+    );
   return (
     <ChangeCard
       facts={given}
@@ -292,6 +309,9 @@ export default defineFlow(states, {
       process: { ...ready, step: hqStep("making", "working"), accepts: [], changing: true },
       minimised: true,
     },
+    quiet: { process: ready, quiet: "closed" },
+    "quiet-open": { process: ready, quiet: "open" },
+    "quiet-no-merge": { process: ready, quiet: "no-merge" },
     "minimised-unsaved": {
       process: { ...work, at: "building", tookMs: 64_000 },
       minimised: true,

@@ -5,6 +5,7 @@ export const HqDraftModeValue = Schema.Literals([
   "accept-and-merge",
   "changes-by-themselves",
   "straight-to-main",
+  "one-draft",
 ]);
 export type HqDraftModeValue = typeof HqDraftModeValue.Type;
 

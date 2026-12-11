@@ -1367,7 +1367,8 @@ export interface ChangeVersionPin {
   readonly expectedVersion: number;
 }
 
-export type AcceptChangeWish = "change" | "merge";
+/** live: Merge and put live (HQ's Accept wish `live`). */
+export type AcceptChangeWish = "change" | "merge" | "live";
 export type AcceptChangePin = ChangeRevisionPin & { readonly wish?: AcceptChangeWish };
 export type StopBuildPin = { readonly buildId: string } & (ChangeRevisionPin | ChangeVersionPin);
 /** A code change merges its Accepted version; a recipe change its reviewed head. */
