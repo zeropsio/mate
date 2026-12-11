@@ -3,7 +3,6 @@ import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthRelayReadScope,
-  AuthRelayWriteScope,
   AuthReviewWriteScope,
   AuthTerminalOperateScope,
   AuthExecOperateScope,
@@ -52,7 +51,6 @@ const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverRetryResourceTelemetry]: AuthOrchestrationOperateScope,
   [WS_METHODS.serverSignalProcess]: AuthOrchestrationOperateScope,
   [WS_METHODS.serverReportClientActivity]: AuthOrchestrationReadScope,
-  [WS_METHODS.cloudInstallRelayClient]: AuthRelayWriteScope,
   [WS_METHODS.projectsListEntries]: AuthOrchestrationReadScope,
   [WS_METHODS.projectsReadFile]: AuthOrchestrationReadScope,
   [WS_METHODS.projectsSearchContents]: AuthOrchestrationReadScope,
@@ -227,7 +225,6 @@ const RPC_DOORS = {
   [WS_METHODS.serverSignalProcess]: "operate",
   // The person's own client keeps the Mate's background work awake: the operator's call.
   [WS_METHODS.serverReportClientActivity]: "operate",
-  [WS_METHODS.cloudInstallRelayClient]: "operate",
   // Looks a repository up with the operator's source control sign-in.
   [WS_METHODS.projectsListEntries]: "work",
   [WS_METHODS.projectsReadFile]: "work",

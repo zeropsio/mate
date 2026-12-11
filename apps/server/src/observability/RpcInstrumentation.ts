@@ -38,7 +38,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverRetryResourceTelemetry]: "server",
   [WS_METHODS.serverSignalProcess]: "server",
   [WS_METHODS.serverReportClientActivity]: "server",
-  [WS_METHODS.cloudInstallRelayClient]: "cloud",
   [WS_METHODS.projectsListEntries]: "workspace",
   [WS_METHODS.projectsReadFile]: "workspace",
   [WS_METHODS.projectsSearchContents]: "workspace",

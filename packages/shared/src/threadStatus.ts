@@ -5,7 +5,7 @@ import {
   type OrchestrationThreadShell,
   type ProviderDriverKind,
 } from "@t3tools/contracts";
-import type { RelayAgentAwarenessPhase } from "@t3tools/contracts/relay";
+import type { AgentAwarenessPhase } from "@t3tools/contracts";
 import type { MateMarkState } from "./brand.ts";
 import { isLatestTurnSettled } from "./orchestrationTiming.ts";
 
@@ -220,11 +220,11 @@ export function mateMarkStateForThread(kind: ThreadStatusKind, paused: boolean):
 }
 
 export function kindForAwarenessPhase(
-  phase: Exclude<RelayAgentAwarenessPhase, "stale">,
+  phase: Exclude<AgentAwarenessPhase, "stale">,
 ): Exclude<ThreadStatusKind, "idle">;
 export function kindForAwarenessPhase(phase: "stale"): "idle";
-export function kindForAwarenessPhase(phase: RelayAgentAwarenessPhase): ThreadStatusKind;
-export function kindForAwarenessPhase(phase: RelayAgentAwarenessPhase): ThreadStatusKind {
+export function kindForAwarenessPhase(phase: AgentAwarenessPhase): ThreadStatusKind;
+export function kindForAwarenessPhase(phase: AgentAwarenessPhase): ThreadStatusKind {
   switch (phase) {
     case "waiting_for_approval":
       return "approval";

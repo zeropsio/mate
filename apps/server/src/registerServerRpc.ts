@@ -1,15 +1,11 @@
 import {
   type AuthSessionId,
-  RelayClientInstallFailedError,
-  type RelayClientInstallProgressEvent,
   RpcClientId,
   ServerSelfUpdateError,
   WS_METHODS,
   type WsRpcGroup,
 } from "@t3tools/contracts";
-import type { RelayClient } from "@t3tools/shared/relayClient";
 import * as Effect from "effect/Effect";
-import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
@@ -42,7 +38,6 @@ type ServerRpcTag =
   | typeof WS_METHODS.serverRetryResourceTelemetry
   | typeof WS_METHODS.serverSignalProcess
   | typeof WS_METHODS.serverReportClientActivity
-  | typeof WS_METHODS.cloudInstallRelayClient
   | typeof WS_METHODS.shellOpenInEditor
   | typeof WS_METHODS.subscribeServerConfig
   | typeof WS_METHODS.subscribeServerLifecycle
@@ -72,7 +67,6 @@ interface RegisterServerRpcDeps {
   readonly backgroundPolicy: BackgroundPolicy["Service"];
   readonly rpcClientIds: Ref.Ref<Set<RpcClientId>>;
   readonly currentSessionId: AuthSessionId;
-  readonly relayClient: RelayClient["Service"];
   readonly externalLauncher: ExternalLauncher["Service"];
   readonly lifecycleEvents: ServerLifecycleEvents["Service"];
   readonly admit: RpcAdmit;
@@ -90,7 +84,6 @@ export const registerServerRpc = ({
   backgroundPolicy,
   rpcClientIds,
   currentSessionId,
-  relayClient,
   externalLauncher,
   lifecycleEvents,
   admit,
@@ -143,31 +136,6 @@ export const registerServerRpc = ({
             input,
           ),
         ),
-      ),
-    [WS_METHODS.cloudInstallRelayClient]: (_input) =>
-      Stream.callback<RelayClientInstallProgressEvent, RelayClientInstallFailedError>((queue) =>
-        relayClient
-          .installWithProgress((event) => Queue.offer(queue, event).pipe(Effect.asVoid))
-          .pipe(
-            Effect.flatMap((status) =>
-              Queue.offer(queue, {
-                type: "complete",
-                status,
-              }),
-            ),
-            Effect.catchTags({
-              RelayClientInstallError: (error) =>
-                Queue.fail(
-                  queue,
-                  new RelayClientInstallFailedError({
-                    reason: error.reason,
-                    message: error.message,
-                  }),
-                ),
-            }),
-            Effect.andThen(Queue.end(queue)),
-            Effect.forkScoped,
-          ),
       ),
     [WS_METHODS.shellOpenInEditor]: (input) =>
       admit(WS_METHODS.shellOpenInEditor, externalLauncher.launchEditor(input)),

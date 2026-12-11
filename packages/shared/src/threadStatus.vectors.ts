@@ -1,6 +1,9 @@
-import type { OrchestrationLatestTurn, OrchestrationSession } from "@t3tools/contracts";
+import type {
+  AgentAwarenessPhase,
+  OrchestrationLatestTurn,
+  OrchestrationSession,
+} from "@t3tools/contracts";
 import { ThreadId, TurnId } from "@t3tools/contracts";
-import type { AgentAwarenessPhase } from "./agentAwareness.ts";
 import type { ThreadStatus, ThreadStatusInput, ThreadStatusToneId } from "./threadStatus.ts";
 
 type ThreadStatusVector = {

@@ -1,14 +1,12 @@
 import { providerUpdateSafetyLayer } from "./spi/ProviderUpdateSafety.ts";
 import { rpcUpdateAdmissionLayer } from "./RpcUpdateAdmission.ts";
 import { EnvironmentHttpApi } from "@t3tools/contracts";
-import * as Duration from "effect/Duration";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as PtyAdapter from "./terminal/PtyAdapter.ts";
 import * as Layer from "effect/Layer";
-import * as Schedule from "effect/Schedule";
 import { FetchHttpClient, HttpRouter, HttpServer } from "effect/http";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
@@ -61,8 +59,6 @@ import * as CheckpointRefsSweep from "./vcs/checkpointRefsSweep.ts";
 import * as GitCheckout from "./git/GitCheckout.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
-import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
-import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
 import { ProviderRegistryLive } from "./provider/Layers/ProviderRegistry.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import * as ProjectFaviconResolver from "./project/ProjectFaviconResolver.ts";
@@ -91,14 +87,9 @@ import * as ChildHome from "./process/childHome.ts";
 import * as ZeropsRepositorySource from "./zerops/ZeropsRepositorySource.ts";
 import { zeropsSetupRouteLayer } from "./zerops/http.ts";
 import { mcpSignInRouteLayer } from "./zerops/mcp/mcpSignInHttp.ts";
-import * as ReplayMarkers from "./auth/replayMarkers.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as AssetSigningKey from "./assets/AssetSigningKey.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
-import { connectHttpApiLayer, reconcileDesiredCloudLink } from "./cloud/http.ts";
-import { serverRelayBrokerTracingLayer } from "./cloud/relayTracing.ts";
-import * as CloudCliTokenManager from "./cloud/CliTokenManager.ts";
-import * as CloudCliState from "./cloud/CliState.ts";
 import * as ProcessDiagnostics from "./diagnostics/ProcessDiagnostics.ts";
 import * as ProcessResourceMonitor from "./diagnostics/ProcessResourceMonitor.ts";
 import * as TraceDiagnostics from "./diagnostics/TraceDiagnostics.ts";
@@ -117,8 +108,7 @@ import {
 import { orchestrationHttpApiLayer } from "./orchestration/http.ts";
 import { makeRedactedHttpLogger } from "@t3tools/shared/httpObservability";
 import * as NetService from "@t3tools/shared/Net";
-import * as RelayClient from "@t3tools/shared/relayClient";
-import { forkParked, ServerActivation } from "./serverActivation.ts";
+import { ServerActivation } from "./serverActivation.ts";
 
 // MCP handoff thread IDs include escaped provenance and can exceed find-my-way's
 // 100-character default for one path segment.
@@ -179,13 +169,6 @@ const ResourceDiagnosticsLayerLive = Layer.mergeAll(
   ResourceTelemetryLayerLive,
   ProcessDiagnostics.layer.pipe(Layer.provide(ResourceTelemetryLayerLive)),
   ProcessResourceMonitor.layer.pipe(Layer.provide(ResourceTelemetryLayerLive)),
-);
-
-const RelayClientLive = Layer.unwrap(
-  Effect.gen(function* () {
-    const config = yield* ServerConfig.ServerConfig;
-    return RelayClient.layerCloudflared({ baseDir: config.baseDir });
-  }),
 );
 
 const HttpServerLive = Layer.unwrap(
@@ -258,11 +241,6 @@ const PlatformServicesLive = Layer.unwrap(
       return Layer.mergeAll(services.layer, crypto.layer);
     }
   }),
-);
-
-// The cloud endpoints read the awareness relay (`cloud/http.ts`).
-const AgentAwarenessRelayLive = AgentAwarenessRelay.layer.pipe(
-  Layer.provide(ServerSecretStore.layer),
 );
 
 const ProviderSessionDirectoryLayerLive = ProviderSessionDirectoryLive.pipe(
@@ -358,62 +336,58 @@ export interface ServerLayerOptions {
 }
 
 const makeRuntimeCoreDependencies = (options: ServerLayerOptions) =>
-  AgentAwarenessRelayLive.pipe(
-    Layer.provideMerge(TerminalsEndWithSession.layer),
-    Layer.provideMerge(CheckpointRefsSweep.layer),
-    Layer.provideMerge(ReplayMarkers.layer),
-    // Core Services
-    Layer.provideMerge(ServerSettingsLayerLive),
-    Layer.provideMerge(GitVcsDriver.layer),
-    Layer.provideMerge(VcsLayerLive),
-    Layer.provideMerge(ProviderRuntimeLayerLive),
-    Layer.provideMerge(TerminalManager.layer),
-    Layer.provideMerge(PersistenceLayerLive),
-    // Both read a user-owned file out of the state directory and stream changes
-    // to clients; neither depends on the other.
-    Layer.provideMerge(Layer.mergeAll(Keybindings.layer, UsageLimitSources.layer)),
-    Layer.provideMerge(ProviderRegistryLive),
-    // The instance registry is the new routing keystone — text generation,
-    // adapter lookup, and runtime ingestion all resolve `ProviderInstanceId`
-    // through this layer. Its drivers come from `options.drivers`;
-    // `providerInstances` hydration merges `settings.providers.<kind>`
-    // with explicit `providerInstances` entries on boot.
-    Layer.provideMerge(makeProviderInstanceRegistryHydration(options.drivers)),
-  ).pipe(
-    // Shared native/canonical NDJSON writers used by both the per-instance
-    // drivers (native stream, written from inside each `<X>Adapter`) and
-    // `ProviderService` (canonical stream, written after event normalization).
-    // Provided once at the runtime level so every consumer sees the same
-    // logger instances.
-    // `ModelManifest.layer` is the legacy-model classification data, refreshed
-    // from the repo's `model-manifest.json` on `main` and applied by the
-    // Codex/Claude drivers.
-    Layer.provideMerge(
-      Layer.mergeAll(ProviderEventLoggers.layer, ModelManifest.layer, ResetCreditCoordinator.layer),
-    ),
-    // `OpenCodeDriver.create()` yields `OpenCodeRuntime`; previously the old
-    // `ProviderRegistryLive` pulled `OpenCodeRuntimeLive` in for itself, but
-    // the rewritten registry reads snapshots off the instance registry and
-    // no longer transitively provides it. Exposing it at the runtime level
-    // keeps a single Live for all opencode consumers.
-    Layer.provideMerge(OpenCodeRuntime.OpenCodeRuntimeLive),
-    Layer.provideMerge(WorkspaceLayerLive),
-    Layer.provideMerge(ProjectFaviconResolverLayerLive),
-    Layer.provideMerge(RepositoryIdentityResolver.layer),
-    Layer.provideMerge(ServerEnvironment.layer),
-    Layer.provideMerge(AuthLayerLive),
-    Layer.provideMerge(AssetSigningKey.layer),
-    Layer.provideMerge(ServerSecretStore.layer),
-    Layer.provideMerge(
-      Layer.mergeAll(
-        CloudCliTokenManager.layer.pipe(
-          Layer.provide(ServerSecretStore.layer),
-          Layer.provide(ExternalLauncher.layer),
+  Layer.empty
+    .pipe(
+      Layer.provideMerge(TerminalsEndWithSession.layer),
+      Layer.provideMerge(CheckpointRefsSweep.layer),
+      // Core Services
+      Layer.provideMerge(ServerSettingsLayerLive),
+      Layer.provideMerge(GitVcsDriver.layer),
+      Layer.provideMerge(VcsLayerLive),
+      Layer.provideMerge(ProviderRuntimeLayerLive),
+      Layer.provideMerge(TerminalManager.layer),
+      Layer.provideMerge(PersistenceLayerLive),
+      // Both read a user-owned file out of the state directory and stream changes
+      // to clients; neither depends on the other.
+      Layer.provideMerge(Layer.mergeAll(Keybindings.layer, UsageLimitSources.layer)),
+      Layer.provideMerge(ProviderRegistryLive),
+      // The instance registry is the new routing keystone — text generation,
+      // adapter lookup, and runtime ingestion all resolve `ProviderInstanceId`
+      // through this layer. Its drivers come from `options.drivers`;
+      // `providerInstances` hydration merges `settings.providers.<kind>`
+      // with explicit `providerInstances` entries on boot.
+      Layer.provideMerge(makeProviderInstanceRegistryHydration(options.drivers)),
+    )
+    .pipe(
+      // Shared native/canonical NDJSON writers used by both the per-instance
+      // drivers (native stream, written from inside each `<X>Adapter`) and
+      // `ProviderService` (canonical stream, written after event normalization).
+      // Provided once at the runtime level so every consumer sees the same
+      // logger instances.
+      // `ModelManifest.layer` is the legacy-model classification data, refreshed
+      // from the repo's `model-manifest.json` on `main` and applied by the
+      // Codex/Claude drivers.
+      Layer.provideMerge(
+        Layer.mergeAll(
+          ProviderEventLoggers.layer,
+          ModelManifest.layer,
+          ResetCreditCoordinator.layer,
         ),
-        RelayClientLive,
       ),
-    ),
-  );
+      // `OpenCodeDriver.create()` yields `OpenCodeRuntime`; previously the old
+      // `ProviderRegistryLive` pulled `OpenCodeRuntimeLive` in for itself, but
+      // the rewritten registry reads snapshots off the instance registry and
+      // no longer transitively provides it. Exposing it at the runtime level
+      // keeps a single Live for all opencode consumers.
+      Layer.provideMerge(OpenCodeRuntime.OpenCodeRuntimeLive),
+      Layer.provideMerge(WorkspaceLayerLive),
+      Layer.provideMerge(ProjectFaviconResolverLayerLive),
+      Layer.provideMerge(RepositoryIdentityResolver.layer),
+      Layer.provideMerge(ServerEnvironment.layer),
+      Layer.provideMerge(AuthLayerLive),
+      Layer.provideMerge(AssetSigningKey.layer),
+      Layer.provideMerge(ServerSecretStore.layer),
+    );
 
 const makeRuntimeBaseDependencies = (options: ServerLayerOptions) =>
   makeRuntimeCoreDependencies(options).pipe(
@@ -471,7 +445,6 @@ const commandReadinessLayer = HttpRouter.middleware(
 export const makeRoutesLayer = Layer.mergeAll(
   HttpApiBuilder.layer(EnvironmentHttpApi).pipe(
     Layer.provide(authHttpApiLayer),
-    Layer.provide(connectHttpApiLayer),
     Layer.provide(orchestrationHttpApiLayer),
     Layer.provide(serverEnvironmentHttpApiLayer),
     Layer.provide(environmentAuthenticatedAuthLayer),
@@ -518,7 +491,6 @@ export const makeServerLayer = (options: ServerLayerOptions) =>
       const awaitActivation = Deferred.await(activation);
       const activationLayer = Layer.succeed(ServerActivation, awaitActivation);
       const runtimeStateParked = yield* Deferred.make<void>();
-      const cloudLinkParked = yield* Deferred.make<void>();
       const routesReady = yield* Deferred.make<void>();
 
       const httpListeningLayer = Layer.effectDiscard(
@@ -560,59 +532,11 @@ export const makeServerLayer = (options: ServerLayerOptions) =>
             ),
         ),
       );
-      const cloudDesiredLinkReconcileLayer = Layer.effectDiscard(
-        Effect.gen(function* () {
-          if (!hasCloudPublicConfig) {
-            yield* Deferred.succeed(cloudLinkParked, undefined).pipe(Effect.orDie);
-            return;
-          }
-          yield* forkParked(
-            Effect.gen(function* () {
-              if (!(yield* CloudCliState.readCliDesiredCloudLink)) return;
-              const server = yield* HttpServer.HttpServer;
-              const address = server.address;
-              if (typeof address === "string" || !("port" in address)) return;
-              // No settling delay before the first attempt: routes are already
-              // serving by the time activation opens this gate (the startup
-              // sequence awaits routesReady), and the retry schedule below
-              // covers anything this sleep used to hedge against. Every
-              // millisecond here is dead time on the path to remote
-              // reachability after a restart.
-              yield* reconcileDesiredCloudLink(`http://127.0.0.1:${address.port}`).pipe(
-                Effect.retry({
-                  while: (error) =>
-                    error._tag !== "EnvironmentHttpBadRequestError" &&
-                    error._tag !== "EnvironmentHttpUnauthorizedError" &&
-                    error._tag !== "EnvironmentHttpConflictError",
-                  schedule: Schedule.exponential("1 second").pipe(
-                    Schedule.modifyDelay(({ duration }) =>
-                      Effect.succeed(Duration.min(duration, Duration.seconds(30))),
-                    ),
-                    Schedule.upTo({ duration: "10 minutes" }),
-                  ),
-                }),
-                Effect.tap(() => Effect.logInfo("T3 Connect desired link reconciled on startup")),
-                Effect.catch((cause) =>
-                  Effect.logWarning("Failed to reconcile T3 Connect desired link on startup", {
-                    cause,
-                  }),
-                ),
-              );
-            }),
-          );
-          yield* Deferred.succeed(cloudLinkParked, undefined).pipe(Effect.orDie);
-        }),
-      );
-
       const runtimeServicesLive = ServerRuntimeStartup.layerWithOptions({
         activate: Deferred.succeed(activation, undefined).pipe(Effect.asVoid),
         abort: (error) => Deferred.die(activation, error).pipe(Effect.asVoid),
         awaitAuxiliaryParked: Effect.all(
-          [
-            Deferred.await(runtimeStateParked),
-            Deferred.await(cloudLinkParked),
-            Deferred.await(routesReady),
-          ],
+          [Deferred.await(runtimeStateParked), Deferred.await(routesReady)],
           { concurrency: "unbounded" },
         ).pipe(Effect.asVoid),
       }).pipe(Layer.provideMerge(makeRuntimeDependencies(options)));
@@ -625,14 +549,12 @@ export const makeServerLayer = (options: ServerLayerOptions) =>
         routesLayer,
         httpListeningLayer,
         runtimeStateLayer,
-        cloudDesiredLinkReconcileLayer,
         HeapSnapshot.layer,
       );
 
       return serverApplicationLayer.pipe(
         Layer.provideMerge(runtimeServicesLive),
         Layer.provide(activationLayer),
-        Layer.provideMerge(serverRelayBrokerTracingLayer),
         Layer.provide(ApplicationObservabilityLive),
         Layer.provideMerge(FetchHttpClient.layer),
         Layer.provideMerge(VcsProcess.layer),

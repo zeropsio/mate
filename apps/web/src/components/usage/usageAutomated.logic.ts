@@ -4,7 +4,7 @@
  *
  * @module usageAutomated.logic
  */
-import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
+import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { recordStatus } from "@t3tools/client-runtime/zerops/work/taskWork";

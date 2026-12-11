@@ -5,13 +5,11 @@ import { AuthSessionId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
@@ -20,14 +18,12 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ServerConfig from "../config.ts";
 import { resolveZeropsEnvironment } from "../zerops/ZeropsEnvironment.ts";
 import * as EnvironmentAuthPolicy from "./EnvironmentAuthPolicy.ts";
-import { mapDpopReplayStoreError } from "./dpop.ts";
-import { pruneExpiredReplayMarkers, REPLAY_MARKER_MAX_AGE } from "./replayMarkers.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
 import type { SessionCredentialChange } from "./SessionStore.ts";
 import { awaitSessionEnd } from "./sessionLifetime.ts";
 import { isRemoteReachableHost, resolveSessionCookieName } from "./utils.ts";
 
-// witness: apps/server/src/auth/EnvironmentAuthPolicy.ts | ? ["bearer-access-token"] → ? ["bearer-access-token", "dpop-access-token"]
+// witness: apps/server/src/auth/EnvironmentAuthPolicy.ts | sessionMethods: ["bearer-access-token"] → sessionMethods: []
 it.effect(
   "AU1: Inside a Zerops container the server offers only the Zerops ticket door and bearer access tokens, and counts as remote-reachable though it binds loopback",
   () =>
@@ -161,27 +157,6 @@ it("AU4: `localhost`, every `127.` address and `::1` count as loopback, and the 
   expect(isRemoteReachableHost("192.168.1.50")).toBe(true);
 });
 
-// witness: apps/server/src/auth/dpop.ts | ServerSecretStore.isSecretAlreadyExistsError(error) → !ServerSecretStore.isSecretAlreadyExistsError(error)
-it("AU5: A DPoP proof whose replay marker already exists is refused as an invalid credential, and any other replay-store failure is an internal error, never a refusal", () => {
-  const storeFailure = (tag: "AlreadyExists" | "PermissionDenied") =>
-    new ServerSecretStore.SecretStorePersistError({
-      resource: "DPoP proof",
-      cause: PlatformError.systemError({
-        _tag: tag,
-        module: "FileSystem",
-        method: "open",
-        pathOrDescriptor: "dpop-proof.bin",
-      }),
-    });
-
-  expect(mapDpopReplayStoreError(storeFailure("AlreadyExists"))._tag).toBe(
-    "ServerAuthInvalidCredentialError",
-  );
-  expect(mapDpopReplayStoreError(storeFailure("PermissionDenied"))._tag).toBe(
-    "ServerAuthDpopReplayStateRecordError",
-  );
-});
-
 // witness: apps/server/src/auth/sessionLifetime.ts | (change) => change.type === "clientRemoved" && change.sessionId === input.sessionId, → (change) => change.type === "clientRemoved",
 it.effect(
   "AU6: A live connection's session ends as expired when its own deadline passes and as revoked when its own session is removed, never for another session's removal, and a session with no deadline is never ended by the clock",
@@ -236,85 +211,6 @@ it.effect(
         expect(outcome.pollUnsafe()).toBeUndefined();
       }).pipe(Effect.provide(TestClock.layer()));
     }),
-);
-
-// witness: apps/server/src/auth/replayMarkers.ts | name.endsWith(".bin") && REPLAY_MARKER_PREFIXES.some((prefix) => name.startsWith(prefix)), → REPLAY_MARKER_PREFIXES.some((prefix) => name.startsWith(prefix)),
-it.effect(
-  "AU7: The replay sweep deletes only replay markers older than a day, never another secret, a marker exactly a day old, or a pending write's temporary file",
-  () =>
-    Effect.gen(function* () {
-      // Every secret name the server stores today. The last two stand for names
-      // built from an id at runtime.
-      const realSecretNames = [
-        "server-signing-key",
-        "asset-access-signing-key",
-        "cloud-cli-oauth-token",
-        "cloud-cli-desired-link",
-        "cloud-link-ed25519-key-pair",
-        "cloud-link-ed25519-private-key",
-        "cloud-link-ed25519-public-key",
-        "cloud-mint-ed25519-public-key",
-        "cloud-endpoint-runtime-config",
-        "cloud-endpoint-confirmed-origin",
-        "cloud-linked-user-id",
-        "cloud-relay-url",
-        "cloud-relay-issuer",
-        "cloud-relay-environment-credential",
-        "cloud-publish-agent-activity",
-        "provider-env-Y29kZXg-T1BFTkFJX0FQSV9LRVk",
-        "usage-limit-source-aHVi",
-      ];
-      const secretStore = yield* ServerSecretStore.ServerSecretStore;
-      const { secretsDir } = yield* ServerConfig.ServerConfig;
-      const fileSystem = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const now = DateTime.makeUnsafe("2026-01-01T00:00:00Z");
-      const setAge = (fileName: string, age: Duration.Duration) => {
-        const mtime = DateTime.toDateUtc(DateTime.subtractDuration(now, age));
-        return fileSystem.utimes(path.join(secretsDir, fileName), mtime, mtime);
-      };
-      const writeAged = (name: string, age: Duration.Duration) =>
-        secretStore
-          .create(name, Uint8Array.from([1]))
-          .pipe(Effect.andThen(setAge(`${name}.bin`, age)));
-
-      const justExpired = Duration.sum(REPLAY_MARKER_MAX_AGE, Duration.seconds(1));
-      for (const name of [
-        "dpop-proof-old",
-        "cloud-mint-jti-old",
-        "cloud-mint-nonce-old",
-        "cloud-health-jti-old",
-        "cloud-health-nonce-old",
-      ]) {
-        yield* writeAged(name, justExpired);
-      }
-      yield* writeAged("dpop-proof-at-max-age", REPLAY_MARKER_MAX_AGE);
-      for (const name of realSecretNames) yield* writeAged(name, Duration.days(30));
-      const pendingSetFile = "dpop-proof-pending.bin.0000.tmp";
-      yield* fileSystem.writeFile(path.join(secretsDir, pendingSetFile), Uint8Array.from([1]));
-      yield* setAge(pendingSetFile, Duration.days(30));
-      yield* TestClock.setTime(DateTime.toEpochMillis(now));
-
-      yield* pruneExpiredReplayMarkers();
-
-      const remaining = yield* fileSystem.readDirectory(secretsDir);
-      expect(remaining.toSorted()).toEqual(
-        [
-          ...realSecretNames.map((name) => `${name}.bin`),
-          "dpop-proof-at-max-age.bin",
-          pendingSetFile,
-        ].toSorted(),
-      );
-    }).pipe(
-      Effect.provide(
-        ServerSecretStore.layer.pipe(
-          Layer.provideMerge(
-            ServerConfig.layerTest(process.cwd(), { prefix: "t3-replay-markers-test-" }),
-          ),
-          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-        ),
-      ),
-    ),
 );
 
 // witness: apps/server/src/auth/ServerSecretStore.ts | yield* fileSystem.chmod(serverConfig.secretsDir, 0o700).pipe( → yield* fileSystem.chmod(serverConfig.secretsDir, 0o755).pipe(

@@ -54,7 +54,8 @@ Account-backed Zerops access replaces upstream pairing, managed endpoints and Ta
 The container is the product environment; do not restore a local backend or a device-local
 preview browser as the primary path. Upstream marketing and release pipelines are excluded.
 Provider drivers may remain in the ported tree without being offered in the product catalog.
-Any retained activity relay belongs to us to host.
+The upstream relay, cloud link and DPoP access are deleted; an activity relay, if one returns,
+is ours to host.
 
 ### 4.1 Names
 

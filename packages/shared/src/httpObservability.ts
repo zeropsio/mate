@@ -1,28 +1,15 @@
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Headers from "effect/http/Headers";
 import * as HttpServerError from "effect/http/HttpServerError";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import type * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-export const httpHeaderRedactionLayer = Layer.effect(
-  Headers.CurrentRedactedNames,
-  Effect.map(Headers.CurrentRedactedNames, (names) => [...names, "dpop"]),
-);
-
 const REDACTED = "<redacted>";
 
 // Socket tickets and proofs, pairing tokens, and OAuth codes travel in query strings.
-const REDACTED_QUERY_PARAMS: ReadonlySet<string> = new Set([
-  "wsTicket",
-  "dpop",
-  "token",
-  "code",
-  "state",
-]);
+const REDACTED_QUERY_PARAMS: ReadonlySet<string> = new Set(["wsTicket", "token", "code", "state"]);
 
 const redactQuery = (query: string): string =>
   query

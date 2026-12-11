@@ -411,14 +411,14 @@ export class BootService extends Context.Service<
     readonly uninstall: Effect.Effect<boolean, BootServiceError>;
     readonly status: Effect.Effect<BootServiceStatus, BootServiceError>;
   }
->()("t3/cloud/bootService") {}
+>()("t3/cli/bootService") {}
 
 export interface BootServiceHost {
   readonly execPath: string;
   readonly entryPath: string;
 }
 
-export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
+export const make = Effect.fn("cli.boot_service.make")(function* (input: {
   readonly baseDir: string;
   readonly logsDir: string;
   readonly cliVersion: string;
@@ -493,7 +493,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       : Effect.succeed(detectedManager),
   );
 
-  const runStep = Effect.fn("cloud.boot_service.run_step")(function* (
+  const runStep = Effect.fn("cli.boot_service.run_step")(function* (
     step: string,
     command: string,
     args: ReadonlyArray<string>,
@@ -597,7 +597,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       ),
     );
     return plan;
-  }).pipe(Effect.withSpan("cloud.boot_service.install"));
+  }).pipe(Effect.withSpan("cli.boot_service.install"));
 
   const uninstall: BootService["Service"]["uninstall"] = Effect.gen(function* () {
     const manager = yield* requireManager;
@@ -613,7 +613,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
     yield* runSteps(manager.finalize);
     return true;
-  }).pipe(Effect.withSpan("cloud.boot_service.uninstall"));
+  }).pipe(Effect.withSpan("cli.boot_service.uninstall"));
 
   const status: BootService["Service"]["status"] = Effect.gen(function* () {
     if (detectedManager === undefined) {
@@ -639,7 +639,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     };
   }).pipe(
     Effect.mapError((cause) => new BootServiceInstallError({ cause })),
-    Effect.withSpan("cloud.boot_service.status"),
+    Effect.withSpan("cli.boot_service.status"),
   );
 
   return BootService.of({ install, uninstall, status });

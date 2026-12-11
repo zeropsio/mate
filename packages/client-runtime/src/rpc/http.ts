@@ -9,7 +9,6 @@ import {
   type EnvironmentScopeRequiredError,
 } from "@t3tools/contracts";
 import { normalizeBasePath } from "@t3tools/shared/basePath";
-import { httpHeaderRedactionLayer } from "@t3tools/shared/httpObservability";
 import * as Data from "effect/Data";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -84,12 +83,9 @@ type FetchCall = (
 ) => ReturnType<typeof globalThis.fetch>;
 
 export const remoteHttpClientLayer = (fetchFn: FetchCall): Layer.Layer<HttpClient.HttpClient> =>
-  Layer.merge(
-    // Effect only calls this port; Bun's global fetch type also carries a preconnect property.
-    FetchHttpClient.layer.pipe(
-      Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetchFn as typeof globalThis.fetch)),
-    ),
-    httpHeaderRedactionLayer,
+  // Effect only calls this port; Bun's global fetch type also carries a preconnect property.
+  FetchHttpClient.layer.pipe(
+    Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetchFn as typeof globalThis.fetch)),
   );
 
 /**

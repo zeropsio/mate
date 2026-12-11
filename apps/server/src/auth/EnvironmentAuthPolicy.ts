@@ -38,10 +38,7 @@ export const make = Effect.gen(function* () {
   const descriptor: ServerAuthDescriptor = {
     policy,
     bootstrapMethods,
-    // Zerops HTTP carries the live connection handle explicitly; it issues no cookie or DPoP token.
-    sessionMethods: isZerops
-      ? ["bearer-access-token"]
-      : ["bearer-access-token", "dpop-access-token"],
+    sessionMethods: ["bearer-access-token"],
     sessionCookieName: resolveSessionCookieName({
       mode: config.mode,
       port: config.port,

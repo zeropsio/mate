@@ -12,8 +12,6 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
-import { readAgentActivityPublishingActive } from "../cloud/config.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { resolveServerEnvironmentLabel } from "./ServerEnvironmentLabel.ts";
@@ -104,7 +102,6 @@ export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const serverConfig = yield* ServerConfig.ServerConfig;
-  const secrets = yield* ServerSecretStore.ServerSecretStore;
   const crypto = yield* SecureRandom.SecureRandom;
   const hostPlatform = yield* HostProcessPlatform;
   const hostArchitecture = yield* HostProcessArchitecture;
@@ -192,23 +189,14 @@ export const make = Effect.gen(function* () {
 
   return ServerEnvironment.of({
     getEnvironmentId: Effect.succeed(environmentId),
-    // The publish opt-in and relay link, and mate's update line
-    // (spec-mate.md §2.9), change at runtime, so both are read per
-    // descriptor request rather than baked in at startup.
-    getDescriptor: Effect.all([
-      readAgentActivityPublishingActive(secrets),
-      Effect.serviceOption(ZeropsMateUpdate).pipe(
-        Effect.flatMap((status) =>
-          status._tag === "None" ? Effect.succeed(undefined) : status.value.observation,
-        ),
+    // Mate's update line (spec-mate.md §2.9) changes at runtime, so it is read
+    // per descriptor request rather than baked in at startup.
+    getDescriptor: Effect.serviceOption(ZeropsMateUpdate).pipe(
+      Effect.flatMap((status) =>
+        status._tag === "None" ? Effect.succeed(undefined) : status.value.observation,
       ),
-    ]).pipe(
-      Effect.map(([agentActivityPublishing, mateUpdate]) => ({
+      Effect.map((mateUpdate) => ({
         ...descriptor,
-        capabilities: {
-          ...descriptor.capabilities,
-          agentActivityPublishing,
-        },
         ...(mateUpdate === undefined ? {} : { updateRead: mateUpdate.read }),
         ...(mateUpdate?.update === undefined ? {} : { update: mateUpdate.update }),
       })),
@@ -220,6 +208,6 @@ export const make = Effect.gen(function* () {
  * ServerEnvironment is acquired from persisted filesystem and host-process
  * state. It intentionally has no fallback Layer.succeed value: callers must
  * provide the external platform services, a ServerConfig, and the
- * ServerSecretStore backing the descriptor's publishing capability.
+ * host-process services backing the descriptor.
  */
 export const layer = Layer.effect(ServerEnvironment, make).pipe(Layer.provide(ProcessRunner.layer));

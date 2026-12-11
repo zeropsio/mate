@@ -41,7 +41,6 @@ import {
 } from "./assets/AttachmentUpload.ts";
 import * as BrowserTraceCollector from "./observability/BrowserTraceCollector.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
-import { traceRelayRequest } from "./cloud/traceRelayRequest.ts";
 import {
   annotateEnvironmentRequest,
   failEnvironmentScopeRequired,
@@ -228,7 +227,7 @@ export const browserApiCorsLayer = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
     // Inside a Zerops project the server is published on the public internet,
-    // and still answers every origin: its door is bearer/DPoP or a short-lived
+    // and still answers every origin: its door is bearer auth or a short-lived
     // signed ticket, never a cookie, so a foreign page holds nothing a browser would
     // attach for it and `credentials` stays off.
     const devOrigin = config.zerops === undefined ? config.devUrl?.origin : undefined;
@@ -299,7 +298,7 @@ export const serverEnvironmentHttpApiLayer = HttpApiBuilder.group(
       Effect.fn("environment.metadata.descriptor")(function* (args) {
         yield* annotateEnvironmentRequest(args.endpoint.name);
         return yield* serverEnvironment.getDescriptor;
-      }, traceRelayRequest),
+      }),
     );
   }),
 );

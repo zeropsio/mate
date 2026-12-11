@@ -337,7 +337,7 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
   - _Enforced by:_ `packages/shared/src/threadStatus.ts` + the vector test + `t3code/owner-map`
     (only the resolver reads a thread's status inputs)
   - _Test(s):_ `packages/shared/src/shared.unit.test.ts` (the one-resolver sentence: every vector
-    through the resolver and the relay's awareness phase)
+    through the resolver and its awareness phase)
 - **R6** — No continuous repaint
   - _Enforced by:_ `scripts/check-css-motion.ts` (`animation`/`animation-iteration-count` with
     `infinite` ⇒ stepped helper or exception) + `t3code/no-infinite-motion` (`withRepeat(-1)`

@@ -49,12 +49,6 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       allow worktrees, so only an explicit false from a Zerops server hides
       the client option; the server-side policy remains the enforcement. */
   worktreesAllowed: Schema.optionalKey(Schema.Boolean),
-  /** Agent-activity publishes (push notifications and Live Activities)
-      currently leave this environment: the publish opt-in is enabled and the
-      relay link credentials exist. Clients skip seeding a Live Activity when
-      this is false — no update would ever repaint it. Absent on older
-      servers, which may still publish, so only an explicit false skips. */
-  agentActivityPublishing: Schema.optionalKey(Schema.Boolean),
   /** `zerops.mate.update` is offered (spec-mate.md §2.9 MU-2): inside a
       Zerops project with `zcp` on PATH. Absent everywhere else, so a client
       renders the Update verb only where the RPC would actually work. */

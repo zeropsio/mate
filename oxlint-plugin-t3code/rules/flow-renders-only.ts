@@ -2,7 +2,6 @@
 import * as NodePath from "node:path";
 import { defineRule, type ESTree } from "@oxlint/plugins";
 import * as Contracts from "@t3tools/contracts";
-import * as RelayContracts from "@t3tools/contracts/relay";
 import * as SettingsContracts from "@t3tools/contracts/settings";
 import * as Schema from "effect/Schema";
 
@@ -15,7 +14,6 @@ const mountModules = new Set(["mount.tsx", "harnessPage.ts", "harnessKit.tsx"]);
 const flowModules = /\.(?:flow\.tsx|states\.ts|fixtures\.tsx?)$/u;
 const contractExports = new Map<string, Readonly<Record<string, unknown>>>([
   ["@t3tools/contracts", Contracts],
-  ["@t3tools/contracts/relay", RelayContracts],
   ["@t3tools/contracts/settings", SettingsContracts],
 ]);
 const browserGlobals = new Set([

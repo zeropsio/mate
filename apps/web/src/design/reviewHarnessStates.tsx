@@ -2,7 +2,7 @@
  * The review in every state it reaches (pass 16, R1–R8), for `design-change.html`: the views
  * the app runs, with made-up reads. Fixtures only — no route imports this module.
  */
-import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
+import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import {

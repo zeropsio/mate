@@ -1,14 +1,8 @@
-import {
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
-import { projectThreadAwareness } from "./agentAwareness.ts";
 import {
   crewTints,
   mateCrewmates,
@@ -459,26 +453,12 @@ it("SH8: Setting the automated Mates' key and making the GitHub app for a reposi
 });
 
 // witness: packages/shared/src/threadStatus.ts | if (thread.hasPendingUserInput) return status("input"); → if (thread.hasPendingUserInput) return status("approval");
-it("SH3: Every thread status resolves to one phrase through the one resolver, the same for the web row, the palette pill, the mobile row, the widget and the relay", () => {
+it("SH3: Every thread status resolves to one phrase through the one resolver, the same for the web row, the palette pill, the mobile row and the widget", () => {
   for (const vector of threadStatusVectors) {
     // The rows and the palette read the resolver's own answer.
     const status = resolveThreadStatus(vector.input);
     expect(status, vector.name).toEqual(vector.expected);
 
-    // The widget and the relay read the awareness the same resolver projects, and its phase
-    // comes back to the resolver's kind and tone: a finished run reads as done.
-    const awareness = projectThreadAwareness({
-      environmentId: EnvironmentId.make("env-1"),
-      project: { title: "Shop" },
-      thread: {
-        ...vector.input,
-        id: ThreadId.make("thread-1"),
-        title: "Fix failing CI",
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
-        updatedAt: AT,
-      },
-    });
-    expect(awareness?.phase ?? null, vector.name).toBe(vector.expectedAwarenessPhase);
     if (vector.expectedAwarenessPhase === null) continue;
     const kind = kindForAwarenessPhase(vector.expectedAwarenessPhase);
     expect(kind, vector.name).toBe(

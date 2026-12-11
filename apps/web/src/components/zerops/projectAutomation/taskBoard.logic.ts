@@ -31,7 +31,7 @@ import {
  * alongside its change number. The Board's head shows its automated Mates' faces and the
  * organization's spend this month against its budget as a meter (`monthSpend`).
  */
-import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
+import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
 import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
 import { nextOnItsMate, type HqAppTask, type HqTaskProgress } from "@t3tools/shared/hqIntake";
 import { formatUsd } from "@t3tools/shared/usageFormat";

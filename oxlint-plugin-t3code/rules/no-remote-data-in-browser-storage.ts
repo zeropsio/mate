@@ -40,7 +40,7 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/hooks/useLocalStorage.ts",
   "apps/web/src/lib/storedState.ts",
   "apps/web/src/zerops/accountLifetime.ts",
-  // Sign-in: sessions, a trip through HQ's request, the sign-in return path, kept tokens, DPoP keys.
+  // Sign-in: sessions, a trip through HQ's request, the sign-in return path and kept tokens.
   "apps/web/src/zerops/storage.ts",
   "apps/web/src/zerops/ZeropsSessionProvider.tsx",
   // A chat account link's code, carried from its address across a sign-in (never a source's answer).
@@ -53,10 +53,7 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   // The first frame names the account's Mates as its last visit had HQ name them, until HQ's
   // answer replaces them: a reload paints nothing it takes back (the owner's rule).
   "apps/web/src/zerops/mateIdentityMemory.ts",
-  "apps/web/src/cloud/dpop.ts",
   "apps/mobile/src/features/zerops/storage.ts",
-  "apps/mobile/src/features/cloud/dpop.ts",
-  "apps/mobile/src/features/cloud/managedRelayTokenStore.ts",
   "apps/mobile/src/persistence/mobile-secure-storage.ts",
   // Drafts: unsent composer text and stashed prompts.
   "apps/web/src/zerops/draftStorage.ts",

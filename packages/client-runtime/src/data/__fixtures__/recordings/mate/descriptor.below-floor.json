@@ -42,7 +42,6 @@
       "usageModelAliases": true,
       "threadTitleRegeneration": true,
       "threadPullRequestLinking": true,
-      "agentActivityPublishing": false,
       "mateUpdate": false,
       "mateUpdateCheck": false,
       "dataConsole": false,

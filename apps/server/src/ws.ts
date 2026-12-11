@@ -96,7 +96,6 @@ import * as SessionStore from "./auth/SessionStore.ts";
 import { awaitSessionEnd } from "./auth/sessionLifetime.ts";
 import { failEnvironmentCredentialRejected, failEnvironmentInternal } from "./auth/http.ts";
 import * as ProcessRunner from "./processRunner.ts";
-import * as RelayClient from "@t3tools/shared/relayClient";
 
 const isClientSurface = Schema.is(ClientSurface);
 const MAX_CLIENT_APP_VERSION_LENGTH = 64;
@@ -202,7 +201,6 @@ const makeWsRpcLayer = (
       // What a thread's agent wrote, read back; absent where no store backs it.
       const threadFileWrites = Option.getOrUndefined(yield* Effect.serviceOption(ThreadFileWrites));
       const crew = yield* CrewEngine;
-      const relayClient = yield* RelayClient.RelayClient;
       const admit = rpcAdmitOf(updateAdmission);
 
       const withZeropsAgentAuth = (providers: ReadonlyArray<ServerProvider>) =>
@@ -258,7 +256,6 @@ const makeWsRpcLayer = (
           backgroundPolicy,
           rpcClientIds,
           currentSessionId,
-          relayClient,
           externalLauncher,
           lifecycleEvents,
           admit,
