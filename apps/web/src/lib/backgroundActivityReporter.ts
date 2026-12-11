@@ -21,6 +21,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { isTabShown, subscribeTabShown } from "../zerops/browserSignals";
+import { activityWord } from "./activityReport.logic";
 import { storedValue } from "./storedState";
 import { randomUUID } from "./utils";
 
@@ -228,23 +229,35 @@ export const backgroundActivityReporterLayer = Layer.effectDiscard(
     };
     const passiveListenerOptions = { passive: true } as const;
 
+    // The word each Mate's socket last heard (`activityWord`): a report saying it again is not sent.
+    const told = new Map<string, string>();
     const reportRequest = Effect.gen(function* () {
       const observedAtMs = yield* Clock.currentTimeMillis;
       const idleMs = interaction.reportIdleMs(observedAtMs);
-      return (environmentId: EnvironmentId) =>
-        request(
-          WS_METHODS.serverReportClientActivity,
-          createActivityReport(environmentId, idleMs, observedAtMs),
+      return (environmentId: EnvironmentId, arrival: boolean) => {
+        const report = createActivityReport(environmentId, idleMs, observedAtMs);
+        const word = activityWord({ ...report, idleMs, observedAtMs });
+        if (!arrival && told.get(environmentId) === word) return Effect.void;
+        told.set(environmentId, word);
+        return request(WS_METHODS.serverReportClientActivity, report).pipe(
+          Effect.tapError(() =>
+            Effect.sync(() => {
+              if (told.get(environmentId) === word) told.delete(environmentId);
+            }),
+          ),
         );
+      };
     });
     const report = reportRequest.pipe(
-      Effect.flatMap((send) => reportToConnected(registry, send)),
+      Effect.flatMap((send) =>
+        reportToConnected(registry, (environmentId) => send(environmentId, false)),
+      ),
       Effect.withSpan("web.backgroundActivity.report"),
     );
     // The server holds a client's lease exactly as long as its socket, so each new socket hears it.
     const reportArrival = (environmentId: EnvironmentId) =>
       reportRequest.pipe(
-        Effect.flatMap((send) => registry.run(environmentId, send(environmentId))),
+        Effect.flatMap((send) => registry.run(environmentId, send(environmentId, true))),
         Effect.ignore,
         Effect.withSpan("web.backgroundActivity.arrival"),
       );
