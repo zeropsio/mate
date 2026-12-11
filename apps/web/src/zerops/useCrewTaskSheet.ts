@@ -1,0 +1,164 @@
+/**
+ * A crew piece's sheet, read on the web: the piece, its crewmate and lead as faces, what happened to
+ * it, who reads it and what its presses send. The sheet's view only draws what this answers.
+ */
+import type { ReviewPress } from "@t3tools/client-runtime/zerops";
+import type { CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
+import { crewPieceStory } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { CrewCommand, CrewTask, EnvironmentId } from "@t3tools/contracts";
+import { useState } from "react";
+
+import { useClientSettings } from "~/hooks/useSettings";
+import { formatDayAwareTimestamp } from "~/timestampFormat";
+import { crewmateFace, type CrewmateFace } from "~/zerops/crew/crewmateFace";
+import { useCrew } from "~/zerops/crew/useCrew";
+import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
+import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
+import { useNowMs } from "~/zerops/useNowMs";
+import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
+import { useZeropsMate } from "~/zerops/useZeropsMates";
+import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
+
+export type { CrewmateFace };
+
+/** What a crew piece's sheet shows, once its crew has been read. */
+export interface CrewTaskSheet {
+  readonly task: CrewTask;
+  /** The crewmate whose work it is. */
+  readonly face: CrewmateFace;
+  /** The crew's lead, who handed the piece out. */
+  readonly lead: CrewmateFace | undefined;
+  /** The paths its copy conflicts on. */
+  readonly conflicts: ReadonlyArray<string>;
+  /** The Mate whose code the work goes into. */
+  readonly mateName: string;
+  /** The task's crewmate is not this viewer's to run (D6). */
+  readonly lock: CrewLock | null;
+  /** Where it stands among its crew's pieces: "Piece 2/4". */
+  readonly piece: { readonly at: number; readonly of: number };
+  /** Who reads it: their own step is the one they act on. */
+  readonly reader: ProcessReader;
+  /** How long its builder took to build it. */
+  readonly builtMs: number | undefined;
+  /** What happened to it, oldest first. */
+  readonly history: ReadonlyArray<{ readonly words: string; readonly at: string }>;
+}
+
+/** The piece's sheet, or `null` while its crew is still being read. */
+export function useCrewTaskSheet(
+  environmentId: EnvironmentId,
+  taskId: string,
+): CrewTaskSheet | null {
+  const { snapshot, view } = useCrew(environmentId);
+  const access = useCrewAccess(environmentId, snapshot);
+  const mate = useZeropsMate(environmentId);
+  const row = view?.tasks.find((candidate) => candidate.task.id === taskId);
+  const session = useZeropsSessionOptional();
+  const nameOf = useHqPersonNames(session?.activeOrganization?.id);
+  const now = useNowMs();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  if (snapshot === null || view === null || row === undefined) return null;
+  const { task, owner } = row;
+  const pieces = [...view.tasks].sort((a, b) => a.task.number - b.task.number);
+  const viewerId = session?.user?.id ?? "";
+  const paths = snapshot.attention
+    .filter((entry) => entry.kind === "conflict" && entry.taskId === task.id)
+    .flatMap((entry) => entry.paths);
+  const laneConflicts =
+    owner?.crewmate.openTaskId === task.id && owner.crewmate.lane?.state === "conflicts";
+  const face = crewmateFace(task.owner, owner);
+  const lead = view.lead === null ? undefined : crewmateFace(view.lead.crewmate.handle, view.lead);
+  const mateName = mate.kind === "mate" ? mate.mate.name : "the Mate";
+  const story = crewPieceStory(task, snapshot.attention, {
+    builder: face.name,
+    lead: lead?.name,
+    mate: mateName,
+    person:
+      task.createdBy === null || task.createdBy === viewerId
+        ? "you"
+        : (nameOf(task.createdBy) ?? "someone"),
+  });
+  return {
+    conflicts: paths.length > 0 ? paths : laneConflicts ? ["the files it changed"] : [],
+    builtMs: story.builtMs,
+    face,
+    history: story.history,
+    // What adds the work or hands it back reaches its crewmate's login.
+    lock: access.reach({ kind: "tasks", taskIds: [task.id] }),
+    mateName,
+    lead,
+    piece: {
+      at: pieces.findIndex((candidate) => candidate.task.id === task.id) + 1,
+      of: pieces.length,
+    },
+    reader: {
+      person: { id: viewerId, name: nameOf(viewerId) ?? "You" },
+      now,
+      clock: (iso) => formatDayAwareTimestamp(iso, timestampFormat),
+    },
+    task,
+  };
+}
+
+/** Where the review's own presses are placed, so their refusal reads back here. */
+const REVIEW_ORIGIN = "review";
+
+/**
+ * The command a crew task's Land sends. *Land now* takes only work its crewmate never reported or
+ * that was sent back (the engine refuses it on anything else); *Land* takes the rest — a ready
+ * task, a reported one it accepts first, one that waited on the person's edits.
+ */
+export function crewLandCommand(task: { readonly id: string; readonly state: string }): {
+  readonly _tag: "land" | "landNow";
+  readonly taskId: string;
+} {
+  return {
+    _tag: task.state === "working" || task.state === "rework" ? "landNow" : "land",
+    taskId: task.id,
+  };
+}
+
+/** The sheet's presses: Add, and a crew command it sends, with how the last one went. */
+export function useCrewTaskPress(
+  environmentId: EnvironmentId,
+  task: CrewTask,
+  onClose: () => void,
+): {
+  readonly press: ReviewPress;
+  /** The task's state when Add was pressed. */
+  readonly pressedAt: string | undefined;
+  readonly onLand: () => void;
+  readonly onAsk: (command: CrewCommand) => void;
+} {
+  const crewCommand = useCrewCommand(environmentId);
+  const [press, setPress] = useState<ReviewPress>({ kind: "idle" });
+  // The task's state when Land was pressed: the engine answers before the snapshot moves.
+  const [pressedAt, setPressedAt] = useState<string | undefined>(undefined);
+  // A refusal's sentence is the engine's own, and shows once its answer has been read.
+  const refusal = crewCommand.errorAt(REVIEW_ORIGIN);
+  if (press.kind === "refused" && press.reason.length === 0 && refusal !== null) {
+    setPress({ kind: "refused", reason: refusal });
+  }
+  const land = async () => {
+    setPressedAt(task.state);
+    setPress({ kind: "running" });
+    const result = await crewCommand.send(crewLandCommand(task), REVIEW_ORIGIN);
+    setPress(result === null ? { kind: "refused", reason: "" } : { kind: "done" });
+  };
+  return {
+    onAsk: (command) => {
+      void crewCommand.send(command, REVIEW_ORIGIN).then((result) => {
+        if (result !== null) onClose();
+      });
+    },
+    onLand: () => {
+      void land();
+    },
+    press:
+      press.kind === "refused" && press.reason.length === 0
+        ? { kind: "refused", reason: "The crew didn't add it." }
+        : press,
+    pressedAt,
+  };
+}

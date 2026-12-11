@@ -324,6 +324,20 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "the web release and rollback surfaces read their application, flow, operations and prepared view through `useReleaseSheetRead`, `useReleaseSheetData` and `useRollbackSheetData`",
   },
   {
+    concept: "crew task sheet",
+    owner: [`${WEB}/zerops/useCrewTaskSheet.ts`, `${WEB}/zerops/crew/crewmateFace.ts`],
+    answer: [
+      "CrewTaskSheet",
+      "CrewmateFace",
+      "crewLandCommand",
+      "crewmateFace",
+      "useCrewTaskPress",
+      "useCrewTaskSheet",
+    ],
+    derive: [],
+    read: "a crew piece's sheet reads its piece, faces, story and reader through `useCrewTaskSheet`, and sends its presses through `useCrewTaskPress`",
+  },
+  {
     concept: "repository lines",
     owner: [
       `${PROJECTIONS}/project/repositoryLines.ts`,

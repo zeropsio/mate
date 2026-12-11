@@ -20,7 +20,6 @@ import type {
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
-import { crewPieceStory } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   CREW_PROCESS_WORDS,
   CREW_ROW_VERBS,
@@ -35,10 +34,7 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts";
 import type { MateMarkState, MateTintId } from "@t3tools/shared/brand";
-import { useState } from "react";
 
-import { useClientSettings } from "~/hooks/useSettings";
-import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -46,20 +42,12 @@ import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
-import { useCrew } from "~/zerops/crew/useCrew";
-import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
-import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
 import type { ReviewTarget } from "~/zerops/review";
-import { useNowMs } from "~/zerops/useNowMs";
-import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
-import { useZeropsMate } from "~/zerops/useZeropsMates";
-import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
+import { type CrewTaskSheet, useCrewTaskPress, useCrewTaskSheet } from "~/zerops/useCrewTaskSheet";
 
-import { crewmateFace } from "../crew/CrewLeadPlan.logic";
 import { MateFace, STATUS_BADGE_TONE } from "../primitives";
 import { ProcessLine, StepPress } from "../process/ProcessLine";
 import { useReviewWide, WorkSheet, WorkSheetChecksPassed, WorkSheetHistory } from "./WorkSheet";
-import { crewLandCommand } from "./ZeropsReview.logic";
 import { ReviewSection, useReviewFold } from "./ZeropsReviewSurface";
 
 /** A verdict's tone as the card under Now washes it. */
@@ -86,15 +74,8 @@ export function ZeropsCrewTaskReview({
   readonly titleId: string;
   readonly onClose: () => void;
 }) {
-  const { snapshot, view } = useCrew(target.environmentId);
-  const access = useCrewAccess(target.environmentId, snapshot);
-  const mate = useZeropsMate(target.environmentId);
-  const row = view?.tasks.find((candidate) => candidate.task.id === target.taskId);
-  const session = useZeropsSessionOptional();
-  const nameOf = useHqPersonNames(session?.activeOrganization?.id);
-  const now = useNowMs();
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  if (snapshot === null || view === null || row === undefined) {
+  const sheet = useCrewTaskSheet(target.environmentId, target.taskId);
+  if (sheet === null) {
     return (
       <WorkSheet
         now={<Loading label="The crew" shape="line" />}
@@ -104,96 +85,29 @@ export function ZeropsCrewTaskReview({
       />
     );
   }
-  const { task, owner } = row;
-  const pieces = [...view.tasks].sort((a, b) => a.task.number - b.task.number);
-  const viewerId = session?.user?.id ?? "";
-  const paths = snapshot.attention
-    .filter((entry) => entry.kind === "conflict" && entry.taskId === task.id)
-    .flatMap((entry) => entry.paths);
-  const laneConflicts =
-    owner?.crewmate.openTaskId === task.id && owner.crewmate.lane?.state === "conflicts";
-  const face = crewmateFace(task.owner, owner);
-  const lead = view.lead === null ? undefined : crewmateFace(view.lead.crewmate.handle, view.lead);
-  const mateName = mate.kind === "mate" ? mate.mate.name : "the Mate";
-  const story = crewPieceStory(task, snapshot.attention, {
-    builder: face.name,
-    lead: lead?.name,
-    mate: mateName,
-    person:
-      task.createdBy === null || task.createdBy === viewerId
-        ? "you"
-        : (nameOf(task.createdBy) ?? "someone"),
-  });
   return (
     <CrewTaskData
-      conflicts={paths.length > 0 ? paths : laneConflicts ? ["the files it changed"] : []}
       environmentId={target.environmentId}
-      builtMs={story.builtMs}
-      face={face}
-      history={story.history}
-      // What adds the work or hands it back reaches its crewmate's login.
-      lock={access.reach({ kind: "tasks", taskIds: [task.id] })}
-      mateName={mateName}
       onClose={onClose}
-      lead={lead}
-      piece={{
-        at: pieces.findIndex((candidate) => candidate.task.id === task.id) + 1,
-        of: pieces.length,
-      }}
-      reader={{
-        person: { id: viewerId, name: nameOf(viewerId) ?? "You" },
-        now,
-        clock: (iso) => formatDayAwareTimestamp(iso, timestampFormat),
-      }}
-      task={task}
+      sheet={sheet}
       titleId={titleId}
     />
   );
 }
 
-/** Where the review's own presses are placed, so their refusal reads back here. */
-const REVIEW_ORIGIN = "review";
-
 function CrewTaskData({
   environmentId,
-  ...props
-}: Omit<CrewTaskReviewViewProps, "press" | "pressedAt" | "onLand" | "onAsk"> & {
+  sheet,
+  titleId,
+  onClose,
+}: {
   readonly environmentId: EnvironmentId;
+  readonly sheet: CrewTaskSheet;
+  readonly titleId: string;
+  readonly onClose: () => void;
 }) {
-  const crewCommand = useCrewCommand(environmentId);
-  const [press, setPress] = useState<ReviewPress>({ kind: "idle" });
-  // The task's state when Land was pressed: the engine answers before the snapshot moves.
-  const [pressedAt, setPressedAt] = useState<string | undefined>(undefined);
-  // A refusal's sentence is the engine's own, and shows once its answer has been read.
-  const refusal = crewCommand.errorAt(REVIEW_ORIGIN);
-  if (press.kind === "refused" && press.reason.length === 0 && refusal !== null) {
-    setPress({ kind: "refused", reason: refusal });
-  }
-  const land = async () => {
-    setPressedAt(props.task.state);
-    setPress({ kind: "running" });
-    const result = await crewCommand.send(crewLandCommand(props.task), REVIEW_ORIGIN);
-    setPress(result === null ? { kind: "refused", reason: "" } : { kind: "done" });
-  };
-  return (
-    <CrewTaskReviewView
-      {...props}
-      onAsk={(command) => {
-        void crewCommand.send(command, REVIEW_ORIGIN).then((result) => {
-          if (result !== null) props.onClose();
-        });
-      }}
-      onLand={() => {
-        void land();
-      }}
-      press={
-        press.kind === "refused" && press.reason.length === 0
-          ? { kind: "refused", reason: "The crew didn't add it." }
-          : press
-      }
-      pressedAt={pressedAt}
-    />
-  );
+  const presses = useCrewTaskPress(environmentId, sheet.task, onClose);
+  return <CrewTaskReviewView {...sheet} {...presses} onClose={onClose} titleId={titleId} />;
 }
 
 interface CrewTaskReviewViewProps {

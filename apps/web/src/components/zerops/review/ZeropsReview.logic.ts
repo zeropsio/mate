@@ -1,6 +1,8 @@
 import type { ReviewPrimary } from "@t3tools/client-runtime/zerops";
 import { parseAttachmentUrl } from "@t3tools/shared/hqChanges";
 
+export { crewLandCommand } from "~/zerops/useCrewTaskSheet";
+
 export {
   changeTitleKey,
   changeTitles,
@@ -317,21 +319,6 @@ export function rollbackListNote(
 /** The commits a release carries that no change landed: counted from HQ's offer, listed on ask. */
 export function outsideCommitsWords(count: number, atLeast: boolean): string {
   return `${String(count)}${atLeast ? "+" : ""} ${count === 1 && !atLeast ? "commit" : "commits"} outside changes`;
-}
-
-/**
- * The command a crew task's Land sends. *Land now* takes only work its crewmate never reported or
- * that was sent back (the engine refuses it on anything else); *Land* takes the rest — a ready
- * task, a reported one it accepts first, one that waited on the person's edits.
- */
-export function crewLandCommand(task: { readonly id: string; readonly state: string }): {
-  readonly _tag: "land" | "landNow";
-  readonly taskId: string;
-} {
-  return {
-    _tag: task.state === "working" || task.state === "rework" ? "landNow" : "land",
-    taskId: task.id,
-  };
 }
 
 /** A field somebody types into: its keys are its own, ⌘↵ included. */
