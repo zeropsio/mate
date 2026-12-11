@@ -141,7 +141,9 @@ export function crewNeedOf(
 }
 
 /** The press for what waits: the first need (`crewNeedOf`), where it is answered, and the rest. */
-function crewTabNeed(card: CrewTabLineInput): CrewTabNeed | null {
+function crewTabNeed(
+  card: Pick<CrewTabLineInput, "crewId" | "needs" | "crewmates">,
+): CrewTabNeed | null {
   const [first] = card.needs;
   const words = crewNeedOf(card.needs, card.crewmates);
   if (first === undefined || words === null) return null;
@@ -159,6 +161,21 @@ function crewTabNeed(card: CrewTabLineInput): CrewTabNeed | null {
       crewmate.handle,
     ),
   };
+}
+
+/**
+ * What of its crew waits on the reader at one crewmate, as its page says it: the needs that stand
+ * on it (`crewNeedOwner`, as its face's corner reads them) in the line's own words; `null` when
+ * none does.
+ */
+export function crewmateNeed(
+  card: Pick<CrewTabLineInput, "crewId" | "needs" | "crewmates">,
+  handle: string,
+): CrewTabNeed | null {
+  return crewTabNeed({
+    ...card,
+    needs: card.needs.filter((need) => crewNeedOwner(need, card.crewmates) === handle),
+  });
 }
 
 /** Whether a crew may be removed: never while it holds a task, at work or up next, left half done. */

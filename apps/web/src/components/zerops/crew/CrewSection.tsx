@@ -431,7 +431,7 @@ function CreateLine({
  * What waits on the reader, at the line's end: the needs-you dot, the first need's words in the
  * press's own ink, and a quiet "+N" for the rest. It opens where the need is answered.
  */
-function NeedPress({
+export function NeedPress({
   need,
   onNeed,
   pushed = true,

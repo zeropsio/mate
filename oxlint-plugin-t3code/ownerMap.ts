@@ -411,6 +411,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "crewTaskSheetVerdict",
       "useCrewTaskPress",
       "useCrewTaskSheet",
+      "writePieceChangeAsk",
     ],
     derive: [],
     read: "a crew piece's sheet reads its piece, faces, story and reader through `useCrewTaskSheet`, and sends its presses through `useCrewTaskPress`",
@@ -640,6 +641,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["crewSpendOf", "CrewSpend"],
     derive: [],
     read: "`crewSpendOf` from `@t3tools/client-runtime/zerops/crew/crewMeter`, which judges by the Mate's own `crewSilentSpender`",
+  },
+  {
+    concept: "crewmate need",
+    owner: [`${RUNTIME}/crew/crewTabLine.ts`],
+    answer: ["crewmateNeed"],
+    derive: [],
+    read: "what of its crew waits on the reader at one crewmate: `crewmateNeed` from `@t3tools/client-runtime/zerops/crew/crewTabLine`, the same need the crew card's line presses",
   },
   {
     concept: "Mate settings address",

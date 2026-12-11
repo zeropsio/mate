@@ -25,6 +25,7 @@ import {
   crewCardSeats,
   crewCopies,
   crewRemovable,
+  crewmateNeed,
   type CrewCardMode,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { crewLineUp, type CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
@@ -79,7 +80,7 @@ import {
 import { crewFromTemplate } from "@t3tools/shared/crewTemplates";
 import { useNavigate } from "@tanstack/react-router";
 import { LockIcon, PlusIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { buildThreadRouteParams } from "../../../threadRoutes";
@@ -103,7 +104,7 @@ import { MateFace } from "../primitives";
 import { CREW_DEFAULT_LOGIN, crewmateSaveCommand } from "./CrewEditors.logic";
 import { crewGiveRefusalWords } from "./CrewGive.logic";
 import { CREW_ORIGIN } from "./CrewRows.logic";
-import { CrewNoneCard, CrewSection } from "./CrewSection";
+import { CrewNoneCard, CrewSection, NeedPress } from "./CrewSection";
 import { CrewmateJob } from "./CrewmateJob";
 
 /** No crewmate asks: a crew not made yet, or one whose feed has not answered. */
@@ -457,6 +458,23 @@ export function CrewSectionHost({
     void onAskMate(crewFixCopyAsk(row.displayName, row.lane?.detail ?? null)).then(setFailure);
   };
 
+  /** What waits on the reader opens where it is answered: a crewmate's conversation, or its page. */
+  const onNeed: ComponentProps<typeof NeedPress>["onNeed"] = (opens) =>
+    opens.kind === "conversation"
+      ? void navigate({
+          to: "/$environmentId/$threadId",
+          params: buildThreadRouteParams(scopeThreadRef(environmentId, opens.thread)),
+        })
+      : setView({ kind: "crewmate", handle: opens.handle, crew: opens.crewId });
+  // A crewmate's page says what of its crew waits on the reader at it, as the card's line does.
+  const pageNeed =
+    view?.handle == null || !created || snapshot === null
+      ? null
+      : crewmateNeed(
+          { crewId, needs: snapshot.attention, crewmates: snapshot.crewmates },
+          view.handle,
+        );
+
   if (view !== null) {
     return (
       <section className="flex flex-1 flex-col" data-zerops-crew>
@@ -473,6 +491,11 @@ export function CrewSectionHost({
             devHosts={devHosts}
             crewmates={created && snapshot !== null ? snapshot.crewmates : []}
             environmentId={environmentId}
+            need={
+              pageNeed?.opens.kind === "conversation" ? (
+                <NeedPress need={pageNeed} onNeed={onNeed} pushed={false} />
+              ) : null
+            }
             key={view.handle ?? `new:${view.seat ?? "writer"}`}
             mateCrewmates={mateCrewmates ?? []}
             mateTint={mate?.tint}
@@ -630,13 +653,7 @@ export function CrewSectionHost({
               : null,
           onPutBack: upNextTask === undefined ? null : () => void putUpNextBack(upNextTask),
           onFix: askFix,
-          onNeed: (opens) =>
-            opens.kind === "conversation"
-              ? void navigate({
-                  to: "/$environmentId/$threadId",
-                  params: buildThreadRouteParams(scopeThreadRef(environmentId, opens.thread)),
-                })
-              : setView({ kind: "crewmate", handle: opens.handle, crew: opens.crewId }),
+          onNeed,
           onEdit: () => onMode("editing"),
           onDone: () => onMode("shown"),
           onRemoveCrew: () => onMode("removing"),

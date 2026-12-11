@@ -31,12 +31,11 @@ import { elapsedWords } from "@t3tools/shared/timeWords";
 import { Atom } from "effect/reactivity";
 import { use, useMemo, useState } from "react";
 
-import { useComposerDraftStore } from "../../composerDraftStore";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { useProjectName } from "../../zerops/projectDoor";
 import { useOpenReview } from "../../zerops/review";
-import { askedDraft } from "../../zerops/useAskMate";
+import { writePieceChangeAsk } from "../../zerops/useCrewTaskSheet";
 import { useEnvironmentProjectRef } from "../../zerops/useZeropsFeeds";
 import {
   useHqPersonNames,
@@ -178,15 +177,7 @@ export function BuilderPieceRow({
           // The piece's builder is this conversation's: the ask is written into its composer.
           onChange={() => {
             const threadRef = row?.threadRef ?? null;
-            if (threadRef === null) return;
-            const drafts = useComposerDraftStore.getState();
-            drafts.setPrompt(
-              threadRef,
-              askedDraft(
-                drafts.getComposerDraft(threadRef)?.prompt,
-                CREW_PROCESS_WORDS.changeAbout(crewTaskName(task.title)),
-              ),
-            );
+            if (threadRef !== null) writePieceChangeAsk(threadRef, task.title);
           }}
           onOpen={openSheet}
           process={handedPieceProcess({

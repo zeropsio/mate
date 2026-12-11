@@ -10,6 +10,7 @@ import {
   crewHeldAfter,
   crewCopies,
   crewRemovable,
+  crewmateNeed,
   type CrewTabLineInput,
 } from "./crewTabLine.ts";
 import { CREWMATE_WORDS } from "./phrases.ts";
@@ -248,4 +249,41 @@ it("CA71: A crewmate's page in a new crew with no name yet says the crew where t
     ],
     unnamed: ["New crew", "Job", "What it does in the crew.", "Add to the crew"],
   });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |     needs: card.needs.filter((need) => crewNeedOwner(need, card.crewmates) === handle), →     needs: card.needs.filter((need) => need.handle === handle),
+it("CA-MATEWAITS: A crewmate's page says what of its crew waits on the reader at it, counting the rest, and opens its conversation: a builder's piece to accept on the builder, the lead's plan on the lead even where the need names nobody, and nothing on a crewmate nothing waits on; breaks: a builder whose work waits for your Accept reads on its page as if nothing waited, or the lead's plan goes unsaid", () => {
+  const crewmates = [
+    {
+      handle: "ines",
+      kind: "lead" as const,
+      displayName: "Ines",
+      currentThreadId: ThreadId.make("crew-docs-ines-1"),
+    },
+    {
+      handle: "theo",
+      kind: "writer" as const,
+      displayName: "Theo",
+      currentThreadId: ThreadId.make("crew-docs-theo-1"),
+    },
+    { handle: "mira", kind: "reader" as const, displayName: "Mira", currentThreadId: null },
+  ];
+  const card = {
+    crewId: "docs",
+    crewmates,
+    needs: [
+      { kind: "ready-to-land" as const, handle: "theo" },
+      { kind: "plan" as const, handle: null },
+      { kind: "ready-to-land" as const, handle: "theo" },
+    ],
+  };
+  const waits = (handle: string) => {
+    const need = crewmateNeed(card, handle);
+    return need === null ? null : [need.more, need.opens];
+  };
+  expect([waits("theo"), waits("ines"), waits("mira")]).toEqual([
+    [1, { kind: "conversation", thread: "crew-docs-theo-1" }],
+    [0, { kind: "conversation", thread: "crew-docs-ines-1" }],
+    null,
+  ]);
 });

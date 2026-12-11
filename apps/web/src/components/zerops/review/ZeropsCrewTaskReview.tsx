@@ -1,8 +1,9 @@
 /**
  * A crew piece's sheet: the one sheet of its work (`WorkSheet`) with no five-stop line of its own —
  * its holders row names it (its builder's face, "Piece 2/4", the lead who handed it out) — then
- * Now: the piece's steps (Built with how long it took, then the reader's Review with Accept), and
- * its folds: Checks, Brief, History (P41); ··· holds Drop it. Accept adds it to the Mate's code as
+ * Now: the piece's steps (Built with how long it took, then the reader's Review with Accept, and
+ * beside it what the builder's card in its conversation offers: Try it and Ask <builder> to change
+ * it), and its folds: the builder's Report (open), Checks, Brief, History (P41); ··· holds Drop it. Accept adds it to the Mate's code as
  * one commit, nothing shipped until the Mate ships it. A verdict the block draws no step for (a clash, a failing check, work on its way
  * in) says itself under Now, its own press with it: a clash or a failing check is the crewmate's
  * to fix, and the press hands it over with the crew's own ask.
@@ -26,6 +27,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { MateMarkState, MateTintId } from "@t3tools/shared/brand";
+import type { ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -34,6 +36,7 @@ import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import type { ReviewTarget } from "~/zerops/review";
 import {
   crewTaskSheetVerdict,
@@ -42,6 +45,7 @@ import {
   useCrewTaskSheet,
 } from "~/zerops/useCrewTaskSheet";
 
+import { CrewTryIt } from "../crew/CrewTryIt";
 import { MateFace, STATUS_BADGE_TONE } from "../primitives";
 import { ProcessLine, StepPress } from "../process/ProcessLine";
 import { useReviewWide, WorkSheet, WorkSheetChecksPassed, WorkSheetHistory } from "./WorkSheet";
@@ -106,8 +110,27 @@ function CrewTaskData({
   readonly titleId: string;
   readonly onClose: () => void;
 }) {
-  const presses = useCrewTaskPress(environmentId, crewId, sheet.task, onClose);
-  return <CrewTaskReviewView {...sheet} {...presses} onClose={onClose} titleId={titleId} />;
+  const presses = useCrewTaskPress(environmentId, crewId, sheet.task, sheet.builderThread, onClose);
+  const { task } = sheet;
+  return (
+    <CrewTaskReviewView
+      {...sheet}
+      {...presses}
+      onClose={onClose}
+      titleId={titleId}
+      tryIt={
+        // As the builder's result row offers it: its work tried before it goes in.
+        task.state === "ready" ? (
+          <CrewTryIt
+            crewId={crewId}
+            environmentId={environmentId}
+            handle={task.owner}
+            title={task.title}
+          />
+        ) : null
+      }
+    />
+  );
 }
 
 interface CrewTaskReviewViewProps {
@@ -139,6 +162,10 @@ interface CrewTaskReviewViewProps {
   /** What happened to it, oldest first (`crewPieceStory`). */
   readonly history: ReadonlyArray<{ readonly words: string; readonly at: string }>;
   readonly onLand: () => void;
+  /** *Try it* beside Accept, where its work can be tried before it goes in. */
+  readonly tryIt?: ReactNode;
+  /** *Ask <builder> to change it* beside Accept; `null` where its builder has no conversation yet. */
+  readonly onChange?: (() => void) | null;
   /** Sends a crew command from the sheet: a conflict or a failed check handed back, Drop it. */
   readonly onAsk: ReturnType<typeof useCrewTaskPress>["onAsk"];
   readonly onClose: () => void;
@@ -164,6 +191,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
   const onPress = (pressed: ProcessPress) => {
     if (pressed.act === "accept-piece") props.onLand();
   };
+  const reportFold = useReviewFold(true);
   const checksFold = useReviewFold();
   const briefFold = useReviewFold();
   const historyFold = useReviewFold();
@@ -218,16 +246,31 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
             // The reader's Review offers Accept where the piece is theirs to add.
             yours={
               at === "review" && primary !== undefined ? (
-                <StepPress
-                  onPress={onPress}
-                  press={{
-                    act: "accept-piece",
-                    label: WORK_PRESS_WORDS.accept,
-                    tip: CREW_PROCESS_WORDS.acceptPieceTip(face.name),
-                    look: "primary",
-                    target: task.id,
-                  }}
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <StepPress
+                    onPress={onPress}
+                    press={{
+                      act: "accept-piece",
+                      label: WORK_PRESS_WORDS.accept,
+                      tip: CREW_PROCESS_WORDS.acceptPieceTip(face.name),
+                      look: "primary",
+                      target: task.id,
+                    }}
+                  />
+                  {props.tryIt}
+                  {props.onChange == null ? null : (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={<Button onClick={props.onChange} size="sm" variant="ghost" />}
+                      >
+                        {WORK_PRESS_WORDS.change(face.name)}
+                      </TooltipTrigger>
+                      <TooltipPopup className="max-w-xs">
+                        {CREW_PROCESS_WORDS.changePieceTip(face.name)}
+                      </TooltipPopup>
+                    </Tooltip>
+                  )}
+                </div>
               ) : null
             }
           />
@@ -275,6 +318,11 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
       title={task.title}
       titleId={props.titleId}
     >
+      {task.report === null || task.report.trim() === "" ? null : (
+        <ReviewSection fold={reportFold} title="Report">
+          <p className="text-body leading-5.5 text-pretty whitespace-pre-line">{task.report}</p>
+        </ReviewSection>
+      )}
       {task.check === null ? null : (
         <ReviewSection
           count={task.check.state === "passed" ? <WorkSheetChecksPassed count={1} /> : "1"}

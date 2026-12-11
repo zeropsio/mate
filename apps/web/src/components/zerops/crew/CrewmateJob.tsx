@@ -31,7 +31,7 @@ import {
   type CrewDefinition,
 } from "@t3tools/shared/crewHome";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { buildThreadRouteParams } from "../../../threadRoutes";
 import {
@@ -83,6 +83,7 @@ export function CrewmateJob({
   onBack,
   onOpened,
   onRemove,
+  need,
 }: {
   readonly environmentId: EnvironmentId;
   readonly target: CrewmateTarget;
@@ -115,6 +116,8 @@ export function CrewmateJob({
   readonly onOpened: (handle: string) => void;
   /** *Remove from <crew>*, for a crewmate on the crew home. */
   readonly onRemove: (handle: string) => void;
+  /** What of its crew waits on the reader at it, as its crew's card presses it; `null` for nothing. */
+  readonly need: ReactNode;
 }) {
   const navigate = useNavigate();
   const org = useOrgPersonaTemplates();
@@ -214,6 +217,7 @@ export function CrewmateJob({
   const job = draft.howItWorks === "" ? draft.job : `${draft.job}\n${draft.howItWorks}`;
   return (
     <CrewmatePage
+      need={need}
       busy={adding || commands.pending}
       catalog={catalog}
       crewName={crewName}

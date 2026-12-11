@@ -7,7 +7,8 @@
  * The face is a press that changes its colour; the name is a press that becomes a field in place,
  * Enter or leaving it renames, Escape leaves it as it was. Someone new (`model.fresh`) stands with
  * its name field open and no conversation or seat to offer, and its foot holds *Add to <crew>*
- * and *Cancel*.
+ * and *Cancel*. What of its crew waits on the reader at it stands under its pickers, as its crew's
+ * card says it, and opens its conversation where it is answered.
  *
  * Drawn from what `CrewmateJob` reads and decides (`crewmatePage`); every change is reported.
  */
@@ -80,6 +81,8 @@ export interface CrewmatePageProps {
   readonly onSeat: (seat: CrewMemberKind) => void;
   readonly onPlace: (place: string | null) => void;
   readonly onOpenConversation: () => void;
+  /** What of its crew waits on the reader at it, as a press to where it is answered; `null` for nothing. */
+  readonly need: ReactNode;
   readonly onClear: () => void;
   readonly onRemove: () => void;
   readonly onAdd: () => void;
@@ -174,6 +177,7 @@ export function CrewmatePage(props: CrewmatePageProps) {
               />
             ) : null}
           </div>
+          {props.need === null ? null : <div className="-ms-2.5 flex min-w-0">{props.need}</div>}
         </div>
       </div>
       <label className="mt-7 grid min-w-0 gap-2">

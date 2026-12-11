@@ -12,9 +12,17 @@ import {
   type CrewCommand,
   type CrewTask,
   type EnvironmentId,
+  type ScopedThreadRef,
+  type ThreadId,
 } from "@t3tools/contracts";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { CREW_PROCESS_WORDS, crewTaskName } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { useComposerDraftStore } from "~/composerDraftStore";
+import { buildThreadRouteParams } from "~/threadRoutes";
+import { askedDraft } from "~/zerops/useAskMate";
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { crewmateFace, type CrewmateFace } from "~/zerops/crew/crewmateFace";
@@ -33,6 +41,8 @@ export interface CrewTaskSheet {
   readonly task: CrewTask;
   /** The crewmate whose work it is. */
   readonly face: CrewmateFace;
+  /** Its builder's conversation, where *Ask <builder> to change it* is written; `null` before one. */
+  readonly builderThread: ThreadId | null;
   /** The crew's lead, who handed the piece out. */
   readonly lead: CrewmateFace | undefined;
   /** The paths its copy conflicts on. */
@@ -89,6 +99,7 @@ export function useCrewTaskSheet(
   return {
     conflicts: paths.length > 0 ? paths : laneConflicts ? ["the files it changed"] : [],
     builtMs: story.builtMs,
+    builderThread: owner?.crewmate.currentThreadId ?? null,
     face,
     history: story.history,
     // What adds the work or hands it back reaches its crewmate's login.
@@ -106,6 +117,21 @@ export function useCrewTaskSheet(
     },
     task,
   };
+}
+
+/**
+ * *Ask <builder> to change it*: the ask about a piece, written into its builder's composer for the
+ * reader to finish. The builder's card in its conversation and the piece's sheet write the same.
+ */
+export function writePieceChangeAsk(builderThread: ScopedThreadRef, pieceTitle: string): void {
+  const drafts = useComposerDraftStore.getState();
+  drafts.setPrompt(
+    builderThread,
+    askedDraft(
+      drafts.getComposerDraft(builderThread)?.prompt,
+      CREW_PROCESS_WORDS.changeAbout(crewTaskName(pieceTitle)),
+    ),
+  );
 }
 
 /** Where the review's own presses are placed, so their refusal reads back here. */
@@ -186,20 +212,26 @@ export function crewTaskSheetVerdict({
   };
 }
 
-/** The sheet's presses: Add, and a crew command it sends, with how the last one went. */
+/**
+ * The sheet's presses: Add, a crew command it sends, with how the last one went, and *Ask
+ * <builder> to change it*, written into `builderThread` (`null` before it has one) and opened there.
+ */
 export function useCrewTaskPress(
   environmentId: EnvironmentId,
   crewId: string,
   task: CrewTask,
+  builderThread: ThreadId | null,
   onClose: () => void,
 ): {
   readonly press: ReviewPress;
+  readonly onChange: (() => void) | null;
   /** The task's state when Add was pressed. */
   readonly pressedAt: string | undefined;
   readonly onLand: () => void;
   readonly onAsk: (command: CrewCommand) => void;
 } {
   const crewCommand = useCrewCommand(environmentId, undefined, crewId);
+  const navigate = useNavigate();
   const [press, setPress] = useState<ReviewPress>({ kind: "idle" });
   // The task's state when Land was pressed: the engine answers before the snapshot moves.
   const [pressedAt, setPressedAt] = useState<string | undefined>(undefined);
@@ -215,6 +247,18 @@ export function useCrewTaskPress(
     setPress(result === null ? { kind: "refused", reason: "" } : { kind: "done" });
   };
   return {
+    onChange:
+      builderThread === null
+        ? null
+        : () => {
+            const thread = scopeThreadRef(environmentId, builderThread);
+            writePieceChangeAsk(thread, task.title);
+            onClose();
+            void navigate({
+              to: "/$environmentId/$threadId",
+              params: buildThreadRouteParams(thread),
+            });
+          },
     onAsk: (command) => {
       void crewCommand.send(command, REVIEW_ORIGIN).then((result) => {
         if (result !== null) onClose();
