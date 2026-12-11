@@ -692,6 +692,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`crewWorkDroppedWith` from `@t3tools/client-runtime/zerops/crew/crews`: a crewmate's removal names it before the press",
   },
   {
+    concept: "a Mate that names its new crews",
+    owner: [`${WEB}/zerops/crew/useMateMakesCrews.ts`],
+    answer: ["useMateMakesCrews"],
+    derive: [],
+    read: "`useMateMakesCrews` from `zerops/crew/useMateMakesCrews.ts`: the Crew tab offers New crew, or the Mate's update in its place",
+  },
+  {
     concept: "crew spend limit",
     owner: [`${RUNTIME}/crew/crewMeter.ts`],
     answer: ["crewSpendOf", "CrewSpend"],

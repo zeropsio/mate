@@ -1540,6 +1540,8 @@ for (const [crewId] of CREW_FILES) TAB_REGISTRY.mount(CREW_FILES_OF(crewId));
 function Column() {
   return (
     <CrewPanelBody
+      makesCrews
+      onUpdateMate={null}
       accessOf={(snapshot) =>
         crewAccess({
           readsAlong: false,

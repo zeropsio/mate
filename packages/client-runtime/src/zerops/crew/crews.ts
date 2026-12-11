@@ -84,17 +84,6 @@ export interface CrewChoice {
 }
 
 /**
- * The id a new crew is written under: never shown (its name is), so the first `crew<n>` from 2 no
- * crew of the Mate holds; it fits `CREW_ID_PATTERN`.
- */
-export function newCrewId(taken: ReadonlyArray<string>): string {
-  for (let count = 2; ; count += 1) {
-    const id = `crew${count}`;
-    if (!taken.includes(id)) return id;
-  }
-}
-
-/**
  * The name a crew made without one takes: "Crew", else the first of "Crew 2", "Crew 3" … that no
  * other crew of the Mate holds, so no two of its crews are called the same.
  */

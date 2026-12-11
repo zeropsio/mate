@@ -1101,6 +1101,12 @@ export const CREW_WORDS = {
   startsWithoutAsking: "Starts without asking",
 } as const;
 
+/** A Mate too old to name a new crew, in New crew's place: "Update Opal to make a new crew". */
+export const crewUpdateToMake = (mateName: string): string =>
+  `Update ${mateName} to make a new crew`;
+/** Its press, which opens where the Mate is updated. */
+export const crewUpdateMatePress = (mateName: string): string => `Update ${mateName}`;
+
 /** What a crew made without a name is called: "Crew", and the Mate's next ones "Crew 2", "Crew 3". */
 export const crewDefaultName = (count: number): string => (count === 1 ? "Crew" : `Crew ${count}`);
 

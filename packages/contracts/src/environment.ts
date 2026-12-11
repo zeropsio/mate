@@ -60,6 +60,10 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       the Mate's own page tells the waiting client when it finished. Absent on
       older servers, where the client waits for its next read of the list. */
   mcpSignInAwait: Schema.optionalKey(Schema.Boolean),
+  /** Server names a new crew: `zerops.crew.files.put` without a `crewId` makes one under an id it
+      picks and answers it. Absent on older servers, which refuse such a put, so a client offers
+      New crew only where it works and asks for the Mate's update elsewhere. */
+  crewIds: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 

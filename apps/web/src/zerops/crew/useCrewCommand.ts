@@ -98,6 +98,12 @@ export interface UseCrewCommand {
   readonly readFiles: () => Promise<CrewFiles | null>;
   /** Writes the files listed and leaves the rest; whether it saved. */
   readonly writeFiles: (files: CrewFilesWritten) => Promise<boolean>;
+  /**
+   * Writes a new crew's home under an id the Mate picks (a put naming no crew), applies it under
+   * that id, and answers it; `null` where either was refused (the failure shows at `origin`) or
+   * never answered.
+   */
+  readonly createCrew: (files: CrewFilesWritten, origin?: string) => Promise<string | null>;
   /** Anything of this caller's is in flight. */
   readonly pending: boolean;
   readonly isPending: (tag: CrewCommandTag | "filesGet" | "filesPut") => boolean;
@@ -270,6 +276,27 @@ export function useCrewCommand(
     [crewId, environmentId, runFilesPut, track],
   );
 
+  const createCrew = useCallback(
+    async (written: CrewFilesWritten, origin?: string) => {
+      if (environmentId === null) return null;
+      const put = await track(
+        "filesPut",
+        () => runFilesPut({ environmentId, input: { files: written.files } }),
+        origin ?? null,
+      );
+      if (!put.ok) return null;
+      const { crewId: made } = put.value;
+      const input = crewCommandInput({ _tag: "apply" }, made, mateTint);
+      const applied = await track(
+        "apply",
+        () => runCommand({ environmentId, input }),
+        origin ?? null,
+      );
+      return applied.ok ? made : null;
+    },
+    [environmentId, mateTint, runCommand, runFilesPut, track],
+  );
+
   const readFailure =
     files.state === "failed"
       ? files.failure.kind === "refused"
@@ -283,6 +310,7 @@ export function useCrewCommand(
     send,
     readFiles,
     writeFiles,
+    createCrew,
     pending: inFlight.size > 0,
     isPending: (key) => inFlight.has(key),
     error: shownFailure?.sentence ?? null,

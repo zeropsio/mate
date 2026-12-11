@@ -45,10 +45,16 @@ import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 
 import { ScrollArea } from "~/components/ui/scroll-area";
+import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
+import { useMateMakesCrews } from "~/zerops/crew/useMateMakesCrews";
 import { useServerConfigs, useThreadShells } from "~/state/entities";
 import { buildThreadRouteParams } from "~/threadRoutes";
-import { newCrewId } from "@t3tools/client-runtime/zerops/crew/crews";
-import { CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  CREW_WORDS,
+  crewUpdateMatePress,
+  crewUpdateToMake,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
+import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -93,6 +99,12 @@ export function CrewPanel({
   const access = accessOf(crews[0]?.crew.snapshot ?? null);
   const whoLivesHere = useZeropsMate(environmentId);
   const navigate = useNavigate();
+  // The Mate names a new crew; an older one is updated first, where its update stands.
+  const makesCrews = useMateMakesCrews(environmentId);
+  const mateSettings = useMateSettingsLocation(
+    whoLivesHere.kind === "mate" ? whoLivesHere.mate.groupId : null,
+    whoLivesHere.kind === "mate" ? whoLivesHere.mate.projectId : null,
+  );
   const reader = useCrewReviewer(
     whoLivesHere.kind === "mate" ? whoLivesHere.mate.projectId : undefined,
   );
@@ -152,7 +164,9 @@ export function CrewPanel({
       costOf={costOf}
       crews={crews}
       environmentId={environmentId}
+      makesCrews={makesCrews}
       mate={mate}
+      onUpdateMate={mateSettings === null ? null : () => void navigate(mateSettings)}
       // Every draft for the Mate goes into the chat the tab is open beside
       // when it is a person chat, else the main one.
       onAskMate={askMate}
@@ -162,6 +176,9 @@ export function CrewPanel({
     />
   );
 }
+
+/** The page's key for a new crew before the Mate names it: never a crew id, so never sent as one. */
+const NEW_CREW = "new crew";
 
 interface CrewPanelBodyProps {
   readonly environmentId: EnvironmentId;
@@ -183,6 +200,10 @@ interface CrewPanelBodyProps {
   readonly onSignIn: (lock: CrewLoginLock) => void;
   /** What a crew's run costs, by its snapshot (`useCrewMeterOf`). */
   readonly costOf: (snapshot: CrewSnapshot | null) => CrewMeterRead;
+  /** The Mate names a new crew; an older one offers its update in New crew's place. */
+  readonly makesCrews: boolean;
+  /** Opens where the Mate is updated; `null` where that place is not known yet. */
+  readonly onUpdateMate: (() => void) | null;
   /** The page as it opens: a crew edited or asked to be removed, a new crew held (a harness's states). */
   readonly opened?: {
     readonly editing?: string;
@@ -191,7 +212,11 @@ interface CrewPanelBodyProps {
   };
 }
 
-/** A new crew the page holds, under the id it will be written at; nothing of it is written yet. */
+/**
+ * A new crew the page holds; nothing of it is written yet. `id` keys it on the page: the first
+ * crew's feed id for a Mate with none, else `NEW_CREW`, until Create crew answers the id the Mate
+ * picked.
+ */
 export interface CrewDraft {
   readonly id: string;
   /** `null` until something is seated or named. */
@@ -215,6 +240,8 @@ export function CrewPanelBody({
   accessOf,
   onSignIn,
   costOf,
+  makesCrews,
+  onUpdateMate,
   opened,
 }: CrewPanelBodyProps) {
   const [asked, setView] = useCrewView(environmentId);
@@ -256,6 +283,7 @@ export function CrewPanelBody({
       ? {
           definition: draft.definition,
           onChange: (definition: CrewDefinition) => setDraft({ id: crewId, definition }),
+          onCreated: (made: string) => setDraft({ id: made, definition: draft.definition }),
         }
       : null;
   const host = (crewId: string, crew: CrewRead | null) => (
@@ -285,7 +313,7 @@ export function CrewPanelBody({
       }}
       onMode={(mode) => setModed(mode === "shown" ? null : { crewId, mode })}
       onNew={
-        firstFree && draft === null && accessOf(null).crew === null
+        firstFree && draft === null && accessOf(null).crew === null && makesCrews
           ? () => setDraft({ id: crewId, definition: null })
           : null
       }
@@ -318,10 +346,20 @@ export function CrewPanelBody({
       <div className="flex flex-col gap-4 px-5 pt-4 pb-6">
         {crews.map((row) => host(row.crewId, row.crew))}
         {drafted === null ? null : host(drafted.id, null)}
-        {offersNew ? (
+        {/* A Mate that cannot name a new crew offers its update in New crew's place. */}
+        {(offersNew || (firstFree && draft === null)) && !makesCrews ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Text variant="description">{crewUpdateToMake(mate?.name ?? MATE_WORD)}</Text>
+            {onUpdateMate === null ? null : (
+              <Button onClick={onUpdateMate} size="sm" variant="secondary">
+                {crewUpdateMatePress(mate?.name ?? MATE_WORD)}
+              </Button>
+            )}
+          </div>
+        ) : offersNew ? (
           <Button
             className="self-start"
-            onClick={() => setDraft({ id: newCrewId(ids), definition: null })}
+            onClick={() => setDraft({ id: NEW_CREW, definition: null })}
             size="sm"
             variant="secondary"
           >

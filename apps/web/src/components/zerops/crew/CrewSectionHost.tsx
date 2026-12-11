@@ -116,6 +116,8 @@ const NOBODY_ASKS: ReadonlySet<string> = new Set();
 export interface CrewHeld {
   readonly definition: CrewDefinition | null;
   readonly onChange: (definition: CrewDefinition) => void;
+  /** Create crew wrote it as a new crew under the id the Mate picked. */
+  readonly onCreated: (crewId: string) => void;
 }
 
 interface CrewSectionHostProps {
@@ -196,7 +198,8 @@ export function CrewSectionHost({
 }: CrewSectionHostProps) {
   const navigate = useNavigate();
   const commands = useCrewCommand(environmentId, mate?.tint, crewId);
-  const editorCommands = useCrewCommand(environmentId, mate?.tint, crewId, true);
+  // A new crew the page holds has no files on the Mate to read until Create crew writes them.
+  const editorCommands = useCrewCommand(environmentId, mate?.tint, crewId, held === null);
   const home = useCrewHome(editorCommands);
   const pools = useCrewPools(environmentId);
   const give = useCrewGive(environmentId, crewId, commands);
@@ -326,18 +329,28 @@ export function CrewSectionHost({
   const meter = created ? cost.meter : crewMetered(logins, providers);
   const spend = crewSpendOf(meter, logins, providers);
 
-  /** Create crew: its whole home, each builder placed, then the Mate applies it. */
+  /**
+   * Create crew: its whole home, each builder placed, written as a new crew the Mate names, then
+   * the Mate applies it under that name; a crew home written before (one the Mate proposed) is
+   * written and applied where it is.
+   */
   const create = async (name: string) => {
     setFailure(null);
     const placed = withBuildersPlaced(
       { ...definition, name: name.trim() === "" ? crewNameFor(otherNames) : name.trim() },
       places,
     );
-    const saved = await home.save(
-      placed,
-      renderCrewHome(placed).map((file) => file.path),
-    );
-    if (saved) await commands.send({ _tag: "apply" }, CREW_ORIGIN.run);
+    const files = { files: renderCrewHome(placed) };
+    if (!fresh) {
+      const saved = await home.save(
+        placed,
+        files.files.map((file) => file.path),
+      );
+      if (saved) await commands.send({ _tag: "apply" }, CREW_ORIGIN.run);
+      return;
+    }
+    const made = await commands.createCrew(files, CREW_ORIGIN.run);
+    if (made !== null) held.onCreated(made);
   };
 
   /**

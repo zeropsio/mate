@@ -7,21 +7,11 @@ import {
   crewOnTask,
   crewSeatCandidates,
   crewToUse,
-  newCrewId,
   crewWorkDroppedWith,
   type CrewChoice,
 } from "./crews.ts";
 import { crewNeedAct } from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
-
-// witness: packages/client-runtime/src/zerops/crew/crews.ts | if (!taken.includes(id)) return id; → return id;
-it("CA46: A new crew is written under the first crew<n> from 2 that no crew of the Mate holds; breaks: a new crew overwrites an existing crew's home", () => {
-  expect([newCrewId(["main"]), newCrewId(["main", "crew2", "crew4"]), newCrewId([])]).toEqual([
-    "crew2",
-    "crew3",
-    "crew2",
-  ]);
-});
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts | return crewmates.filter((crewmate) => !seated.includes(crewmate.handle)); → return crewmates;
 it("CA47: A crew's + seat offers the Mate's crewmates not seated in this crew yet, in the Mate's order; breaks: a crewmate is offered twice to one crew", () => {
