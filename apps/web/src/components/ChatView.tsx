@@ -366,7 +366,6 @@ import {
   ConversationOpeningArrival,
   ConversationOpeningWaits,
 } from "./chat/ConversationOpeningStage";
-import { useFillFact } from "~/lib/loadFills";
 import { useWarmTimelineAsk } from "./chat/warmTimeline";
 import { useChangesLeft } from "./chat/timelineContext";
 import { shouldTypeToFocusComposer } from "./chat/typeToFocus";
@@ -2907,10 +2906,9 @@ function ConversationView(props: ChatViewProps) {
     zeropsSignInDialog,
   ]);
   const zeropsFooter = watching ? "read-only" : admission.footer;
-  // Who writes here is read after the messages: the conversation's fill holds a moment for it,
-  // so the composer comes in with the conversation (`useFillFact`). No box stands ahead of it:
+  // Who writes here is read after the messages: the conversation's placing waits a moment for it
+  // (`footReading`), so the composer comes in with the conversation. No box stands ahead of it:
   // an empty one stood for as long as a slow Mate took to open, and went before the composer came.
-  useFillFact("page", zeropsFooter !== "held");
   const admissionPlacement = useAgentAdmissionPlacement(admission.attention);
   const zeropsHeldDraft = useComposerDraftStore((store) =>
     zeropsFooter === "held" ? (store.getComposerDraft(composerDraftTarget)?.prompt ?? "") : "",
@@ -5732,6 +5730,7 @@ function ConversationView(props: ChatViewProps) {
                               inset: composerOverlayHeight,
                             }),
                       askInComposer: composerAsks,
+                      footReading: zeropsFooter === "held",
                       liveFollowEnabled: timelineLiveFollowEnabled,
                       onIsAtEndChange,
                       onPersonInput: onTimelinePersonInput,

@@ -17,12 +17,6 @@ type FillRegion = "menu" | "page";
 /** The menu's patience for a page about to stand: one fade's length. */
 const MENU_WAITS_FOR_PAGE_MS = 150;
 
-/**
- * How long a ready region holds for a fact of its own still being read (`useFillFact`): as long
- * as the page holds for the menu anyway, so waiting for it makes no fill later than it was.
- */
-const FILL_WAITS_FOR_FACT_MS = 32;
-
 /** One surface mounted for a region: what it last said of itself. */
 interface Holder {
   ready: boolean;
@@ -46,8 +40,6 @@ interface Region {
   filled: boolean;
   /** How long it holds, ready, for a menu still being read. */
   patience: number;
-  /** Facts of its own still being read, each with a seat held for it. */
-  facts: number;
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -58,7 +50,6 @@ const make = (): Region => ({
   soon: false,
   filled: false,
   patience: 0,
-  facts: 0,
   timer: undefined,
 });
 const regions: Record<FillRegion, Region> = { menu: make(), page: make() };
@@ -77,11 +68,6 @@ function waitOf(region: FillRegion, patience = regions[region].patience): number
   return region === "menu" ? (other.soon ? MENU_WAITS_FOR_PAGE_MS : 0) : patience;
 }
 
-/** How long `region` holds from the moment it is ready: for the other, and for its own facts. */
-function holdOf(region: FillRegion, patience = regions[region].patience): number {
-  return Math.max(waitOf(region, patience), regions[region].facts > 0 ? FILL_WAITS_FOR_FACT_MS : 0);
-}
-
 function fill(region: FillRegion): void {
   const self = regions[region];
   self.filled = true;
@@ -94,13 +80,12 @@ function settle(region: FillRegion): void {
   if (!self.ready || self.filled) return;
   if (self.timer !== undefined) clearTimeout(self.timer);
   self.timer = undefined;
-  const left = self.readyAt + holdOf(region) - performance.now();
+  const left = self.readyAt + waitOf(region) - performance.now();
   if (left <= 0) {
     fill(region);
     // The other was holding for this one: both start in this frame.
     const other = regions[otherOf(region)];
-    if (other.holders.size > 0 && other.ready && !other.filled && other.facts === 0)
-      fill(otherOf(region));
+    if (other.holders.size > 0 && other.ready && !other.filled) fill(otherOf(region));
     emit();
     return;
   }
@@ -151,7 +136,7 @@ export function useLoadFill(
   // load's first fills have begun this is always true, and a later arrival costs no second pass.
   const free = useSyncExternalStore(
     subscribe,
-    region === null ? STANDS : () => regions[region].filled || holdOf(region, patience) === 0,
+    region === null ? STANDS : () => regions[region].filled || waitOf(region, patience) === 0,
     // Drawn with no page to load (a server's markup, a test's): nothing holds.
     STANDS,
   );
@@ -172,25 +157,6 @@ export function useLoadFill(
     reckon(region);
   }, [holder, region, ready, soon, patience]);
   return ready && free;
-}
-
-/**
- * A fact of `region`'s read apart from its content (who writes in a conversation, read after its
- * messages): while it is not `known` the region, ready, holds a moment for it, so it comes in with
- * the fill; later than that the fill goes without it, and it fades into the seat held for it.
- */
-export function useFillFact(region: FillRegion, known: boolean): void {
-  useLayoutEffect(() => {
-    if (known) return;
-    const self = regions[region];
-    self.facts += 1;
-    emit();
-    return () => {
-      self.facts -= 1;
-      settle(region);
-      emit();
-    };
-  }, [region, known]);
 }
 
 /** Whether `region`'s first fill has begun: what belongs to it but is read apart joins it. */

@@ -234,6 +234,12 @@ interface MessagesTimelineProps {
    */
   askInComposer?: boolean;
   /**
+   * The foot under the conversation still reads who writes here (`agentAdmission`'s `held`): what
+   * it brings over the end (a sign-in notice) is room the end makes, so placing waits for it as for
+   * a row still reading what it shows (`useTimelineRowReading`), up to the opening's own beat.
+   */
+  footReading?: boolean;
+  /**
    * Whether the timeline should keep pinning to the live edge as content
    * grows. Off while the user is reading history; LegendList's own
    * maintainScrollAtEnd would otherwise re-pin regardless of ChatView's
@@ -366,6 +372,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   contentInsetEndAdjustment,
   askRoomEnd = 0,
   askInComposer = false,
+  footReading = false,
   liveFollowEnabled,
   onIsAtEndChange,
   onPersonInput,
@@ -674,6 +681,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const [listPlaced, setListPlaced] = useState(false);
   // Rows still reading what they show keep the conversation out of sight while it is placed.
   const [rowReads] = useState(makeTimelineRowReads);
+  useLayoutEffect(() => (footReading ? rowReads.hold() : undefined), [footReading, rowReads]);
   const [minimapHasPersistentGutter, setMinimapHasPersistentGutter] = useState(false);
   const [minimapHitStripWidth, setMinimapHitStripWidth] = useState(0);
   const [minimapCurrentIndex, setMinimapCurrentIndex] = useState<number | null>(null);
