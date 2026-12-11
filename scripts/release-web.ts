@@ -8,6 +8,7 @@ import * as NodeSqlite from "node:sqlite";
 import * as NodeUtil from "node:util";
 import { githubApi, releaseVerdict } from "./ci-blame.ts";
 import { buildGateGraph, stageInputSets } from "./gate-changed.ts";
+import { workflowsChangedSince } from "./lib/web-release.ts";
 import { nextVersion, parseVersion } from "./release-mate.ts";
 
 const repository = "zeropsio/mate";
@@ -149,6 +150,15 @@ function main(): void {
     const released = releasedBy(source, tags);
     if (released) {
       console.log(`already released: ${released.name} includes source ${source}`);
+      return;
+    }
+    const workflows = workflowsChangedSince(
+      git("diff", "--name-only", "--no-renames", "-z", source, mainHead, "--").split("\0"),
+    );
+    if (workflows.length) {
+      console.log(
+        `superseded: main ${mainHead} changes ${workflows.join(", ")} since source ${source}; main's own CI run releases it`,
+      );
       return;
     }
 

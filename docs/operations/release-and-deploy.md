@@ -51,7 +51,9 @@ How mate reaches users. Each step names the file that owns its detail.
   prints the plan).
   The script uses `gh`; set `MATE_GH` to a release-token wrapper if needed. It requires the same
   green CI verdict as the server release, skips a commit already included in a web tag, and prints
-  `nothing to release` when no web build input changed. Configure the production web service's
+  `nothing to release` when no web build input changed. It cuts no tag at a commit whose workflow
+  files differ from `main`'s, since GitHub refuses that tag to the workflow token; `main`'s own CI
+  run releases the change (`superseded`). Configure the production web service's
   Zerops pipeline trigger to **New Tag** with regex `^web-v` and setup `prod`. Keep `main` releasable;
   never break signing in with a Zerops account.
   Before landing a higher Mate server floor, check installed versions in HQ's operator fleet view.
