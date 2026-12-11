@@ -13,6 +13,7 @@ import type { HqCommitCursor } from "@t3tools/shared/hqStream";
 import type {} from "./operations/mateRestart.ts";
 import { productionRolloutOf, rolloutOpen } from "../zerops/productionRollout.ts";
 import {
+  aheadTakerOf,
   FAMILIES,
   familySpec,
   ownScopeOf,
@@ -20,6 +21,7 @@ import {
   scopeListing,
   scopeSpec,
   streamMode,
+  takesOverAhead,
 } from "./families/index.ts";
 import { sameValue } from "./projections/equal.ts";
 
@@ -494,18 +496,15 @@ function commitBaseline(
       [...members].some(([id, member]) => membership.members.get(id) !== member))
   )
     changed.add(`members:${scope}`);
-  // The family's own whole read now says what its reads ahead previewed: what they hold that it
-  // did not take over is forgotten — unknown, never deleted — and they answer for nothing more.
-  return coverage === "complete" ? forget(next, readsAheadOf(next, scope), changed) : next;
+  // The whole read taking over its reads ahead now says what they previewed: they answer for
+  // nothing more (`takeOver`).
+  return coverage === "complete" ? takeOver(next, scope, readsAheadOf(next, scope), changed) : next;
 }
 
-/** The scopes read ahead of a navigation scope (`DetailListing.ahead`) that hold anything now. */
+/** The scopes read ahead that a scope's whole read takes over (`aheadTakerOf`), holding anything. */
 function readsAheadOf(state: AccountState, scope: ScopeKey): ReadonlyArray<ScopeKey> {
-  if (scopeListing(scope).detail !== null) return [];
-  const ahead = (candidate: ScopeKey) =>
-    candidate !== scope &&
-    scopeListing(candidate).detail?.ahead === true &&
-    ownScopeOf(candidate) === scope;
+  if (!takesOverAhead(scope)) return [];
+  const ahead = (candidate: ScopeKey) => candidate !== scope && aheadTakerOf(candidate) === scope;
   const scopes = new Set<ScopeKey>();
   for (const candidate of state.memberships.keys()) if (ahead(candidate)) scopes.add(candidate);
   for (const fact of state.facts.values()) if (ahead(fact.scope)) scopes.add(fact.scope);
@@ -759,6 +758,31 @@ function completeScopes(
     next = withMembership(next, scope, { ...membership, coverage: "complete" });
   }
   return next;
+}
+
+/**
+ * A whole read takes over its reads ahead: a fact it lists is its own, also where it kept the read
+ * ahead's row as newer than its own; what it does not list is forgotten — unknown, never deleted.
+ */
+function takeOver(
+  state: AccountState,
+  scope: ScopeKey,
+  aheads: ReadonlyArray<ScopeKey>,
+  changed: Set<ReadKey>,
+): AccountState {
+  if (aheads.length === 0) return state;
+  const taker = state.memberships.get(scope);
+  const from = new Set(aheads);
+  let facts: Map<FactKey, Fact<unknown>> | null = null;
+  for (const [key, fact] of state.facts) {
+    if (!from.has(fact.scope)) continue;
+    const id = key.slice(key.indexOf(":") + 1);
+    if (taker?.members.get(id) !== "member") continue;
+    facts ??= new Map(state.facts);
+    facts.set(key, { ...fact, scope });
+    changed.add(key);
+  }
+  return forget(facts === null ? state : { ...state, facts }, aheads, changed);
 }
 
 function forget(

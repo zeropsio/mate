@@ -137,9 +137,17 @@ export interface DetailListing {
    * A preview of what the family's own scope will say of one owner — the route's project, before
    * the organization's listing lands: read once per hold over plain REST (`ZeropsWire.read`),
    * outside the receiver, so neither its socket's login nor its family's registration holds it
-   * back. Its rows carry no revision, so any row the family's own scope reads replaces them.
+   * back. Its rows carry no revision: a row the scope taking it over reads replaces one unless the
+   * owner's clock says it is older (`FamilySpec.readIsNewer`), and that scope's whole read keeps
+   * what it lists and forgets the rest (`aheadOf`).
    */
   readonly ahead?: true;
+  /**
+   * The listing of the same owner whose whole read takes over this read ahead, where the family's
+   * own scope lists less than it does (the organization's services name only Mate containers);
+   * absent, the family's own scope does.
+   */
+  readonly aheadOf?: string;
   /** Zerops: the `GET` whose answer is the listing's baseline, and the rows in that answer. */
   readonly zerops: {
     readonly path?: (owner: ScopeOwner) => string;

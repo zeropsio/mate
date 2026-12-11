@@ -339,3 +339,27 @@ export function ownScopeOf(scope: ScopeKey): ScopeKey {
   const [source, linkOwner] = scope.split(":");
   return `${source}:${linkOwner}:${spec.scope.suffix}` as ScopeKey;
 }
+
+/**
+ * The scope whose whole read takes over what a read ahead (`DetailListing.ahead`) previewed: the
+ * listing it names for the same owner (`DetailListing.aheadOf`), else its family's own scope;
+ * `null` for a scope read otherwise.
+ */
+export function aheadTakerOf(scope: ScopeKey): ScopeKey | null {
+  const { detail } = scopeListing(scope);
+  if (detail?.ahead !== true) return null;
+  if (detail.aheadOf === undefined) return ownScopeOf(scope);
+  const [source, linkOwner, , ...owner] = scope.split(":");
+  return `${source}:${linkOwner}:${detail.aheadOf}:${owner.join(":")}` as ScopeKey;
+}
+
+/** The listings whose whole read takes over a read ahead: those named, and the families' own. */
+const AHEAD_TAKERS = new Set(
+  [...bySuffix.values()].flatMap(({ spec, detail }) =>
+    detail?.ahead === true ? [detail.aheadOf ?? spec.scope.suffix] : [],
+  ),
+);
+
+/** Whether a scope's whole read may take over a read ahead (`aheadTakerOf`). */
+export const takesOverAhead = (scope: ScopeKey): boolean =>
+  AHEAD_TAKERS.has(scope.split(":")[2] ?? "");

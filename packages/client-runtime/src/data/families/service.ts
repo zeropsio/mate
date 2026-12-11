@@ -268,10 +268,12 @@ export const serviceFamily: FamilySpec<"service"> = {
     {
       // The route's project's services, read ahead of the organization's listing
       // (`DetailListing.ahead`): where the route's Mate is served, while the platform's socket
-      // logs in and the organization's whole search is under way.
+      // logs in and the organization's whole search is under way. The project's own listing takes
+      // it over: the organization's names only Mate containers, and says nothing of the rest.
       suffix: ROUTE_SERVICES,
       leaving: "absent-unverified",
       ahead: true,
+      aheadOf: PROJECT_SERVICES,
       zerops: projectListing,
     },
     {

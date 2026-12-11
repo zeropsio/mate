@@ -183,3 +183,63 @@ it("PJ-OLDER-LISTING: A service row a later listing gives older than the project
   const services = projectServices.derive(readsOfState(state), { orgId: ORG, projectId: "p1" });
   expect(services.services?.map(({ id, status }) => [id, status])).toEqual([["app", "ACTIVE"]]);
 });
+
+const routeProjectRead = (lastUpdate: string): ReadonlyArray<AccountInput> => {
+  const scope = detailScopeOf(ORG, { family: "project", listing: ROUTE_PROJECT, ownerId: "p1" });
+  return [
+    { kind: "stream", key: scope, now: 0, event: { kind: "demand", demanded: true } },
+    { kind: "baseline-begin", scope, generation: 0 },
+    {
+      kind: "baseline-commit",
+      scope,
+      generation: 0,
+      via: "zerops-read",
+      members: ["p1"],
+      rows: [
+        {
+          family: "project",
+          id: "p1",
+          value: projectValue({ id: "p1", lastUpdate }),
+          revision: { kind: "zerops", version: null },
+        },
+      ],
+    },
+  ];
+};
+
+// witness: packages/client-runtime/src/data/reducer.ts | if (taker?.members.get(id) !== "member") continue; → continue;
+it("PJ-AHEAD-KEPT: The route's project the roster lists no newer than its read ahead stays known as the roster lands, and its services with it; breaks: the turn's report draws a service it had dropped, then drops it again once the project's own row is read", () => {
+  const at = "2026-10-04T11:02:06Z";
+  const state = apply([
+    ...routeProjectRead(at),
+    ...listingRead(ROUTE_SERVICES, [servedAt("app", "ACTIVE", at, null)]),
+    ...liveZerops({ running: [], projects: [{ id: "p1", lastUpdate: at }] }),
+  ]);
+  const read = readsOfState(state);
+  expect(read.fact("project", "p1").kind).toBe("known");
+  const services = projectServices.derive(read, { orgId: ORG, projectId: "p1" });
+  expect(services.services?.map(({ id }) => id)).toEqual(["app"]);
+});
+
+// witness: packages/client-runtime/src/data/families/service.ts | aheadOf: PROJECT_SERVICES, → aheadOf: undefined,
+it("PJ-AHEAD-CONTAINERS: The route's project's services read ahead stay known as the organization's listing, which names only Mate containers, lands; breaks: the turn's report draws a service it had dropped as that listing lands, and drops it again once the project's own listing answers", () => {
+  const at = "2026-12-09T21:17:12Z";
+  const container = { id: "zcp1", projectId: "p1", name: "zcp", base: "zcp@1", status: "ACTIVE" };
+  const state = apply([
+    ...listingRead(ROUTE_SERVICES, [
+      servedAt("app", "ACTIVE", at, null),
+      { ...servedAt("zcp1", "ACTIVE", at, null), value: { ...container, lastUpdate: at } },
+    ]),
+    ...liveZerops({ running: [], projects: [{ id: "p1" }] }),
+    ...liveScopes(linkKeys.zerops(ORG), [
+      {
+        scope: servicesScope(ORG),
+        via: "zerops-realtime",
+        members: ["zcp1"],
+        rows: [{ family: "service", id: "zcp1", value: container, revision: zeropsVersion(1) }],
+      },
+    ]),
+  ]);
+  const services = projectServices.derive(readsOfState(state), { orgId: ORG, projectId: "p1" });
+  expect(services.services?.map(({ id }) => id)).toEqual(["app", "zcp1"]);
+});
