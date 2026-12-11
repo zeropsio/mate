@@ -194,6 +194,8 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     const pingTimedOut = yield* Ref.make(false);
     // Set by the socket's own close, which runs before the protocol's disconnect hook.
     let closedBy: "mate-access-ended" | "mate-restarting" | null = null;
+    // Set by the socket's own close: what the client still writes then has no socket to go to.
+    let socketClosed = false;
     const hooks = RpcClient.ConnectionHooks.of({
       onConnect: Deferred.succeed(connected, undefined).pipe(Effect.asVoid),
       onDisconnect: Effect.all([Deferred.isDone(connected), Ref.get(pingTimedOut)]).pipe(
@@ -240,6 +242,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       socket.addEventListener(
         "close",
         (event) => {
+          socketClosed = true;
           closedBy =
             event.code === MATE_ACCESS_ENDED_CLOSE
               ? "mate-access-ended"
@@ -283,7 +286,18 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
             options.pingTimeoutPaused?.() === true
           );
         },
-      }),
+      }).pipe(
+        // The client interrupts and acknowledges a closed socket's calls as the attempt's scope
+        // closes, and a write to a closed socket waits out the client's 1 s interrupt timeout
+        // before the scope can close: neither needs an answer the socket could still carry.
+        Effect.map((protocol): RpcClient.Protocol["Service"] => ({
+          ...protocol,
+          send: (clientId, request, transferables) =>
+            socketClosed && request._tag !== "Request"
+              ? Effect.void
+              : protocol.send(clientId, request, transferables),
+        })),
+      ),
     ).pipe(
       Layer.provide(
         Layer.mergeAll(
