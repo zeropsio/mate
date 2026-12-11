@@ -242,7 +242,7 @@ it("AK27: A crew run started again on what a stopped run left draws the pieces i
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | at === undefined ? null : formatCrewDuration(Math.max(0, nowMs - Date.parse(at))); → at === undefined ? null : `${Math.max(0, nowMs - Date.parse(at))} ms`;
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | at == null ? null : formatCrewDuration(Math.max(0, nowMs - Date.parse(at))); → at == null ? null : `${Math.max(0, nowMs - Date.parse(at))} ms`;
 it("AK32: A crew run's card read again from a crew that says the same — its feed answered anew, its threads joined anew, the clock on within the minute — is the card already drawn, and a crew that changed is a new card; breaks: the card and the header's popover are drawn again on every unrelated thread update or clock tick", () => {
   const read = crewRunCardSharer();
   const first = read(crewRunCard(input(crewOn({ attention: FIXTURE.attention }))));
@@ -416,4 +416,24 @@ it("AK-REVIEWWAITS: A crew run card offers no Accept for a built piece its revie
     return press === null ? null : press.kind === "command" ? press.command._tag : press.kind;
   };
   expect([pressOf([]), pressOf([ask])]).toEqual([null, "claimGrant"]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |         running →         true
+it("AK-STOPCLOCK: A crew run card's wait on a piece to review counts how long it waited while the run works, and counts nothing on once the run stopped; breaks: a stopped run's card reads 1 to review · 16 m, then 48 m half an hour later", () => {
+  const ready = FIXTURE.board.tasks.filter((task) => task.id === "task-13");
+  const need: CrewAttention = {
+    id: "ready-to-land:task-13",
+    kind: "ready-to-land",
+    handle: "frontend",
+    taskId: "task-13",
+    text: null,
+    paths: [],
+    host: null,
+    at: "2026-09-27T09:40:00.000Z",
+  };
+  const waited = (state: CrewRun["state"]) =>
+    crewRunCard(
+      input(crewOn({ attention: [need], run: { ...RUN, state }, board: { tasks: ready } })),
+    )?.waits?.waited ?? null;
+  expect([waited("running") !== null, waited("stopped")]).toEqual([true, null]);
 });

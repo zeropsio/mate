@@ -805,12 +805,12 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       Number(brokenCopy !== undefined) +
       Number(devAsk !== undefined),
   );
-  const since = (at: string | undefined) =>
-    at === undefined ? null : formatCrewDuration(Math.max(0, nowMs - Date.parse(at)));
+  const since = (at: string | null | undefined) =>
+    at == null ? null : formatCrewDuration(Math.max(0, nowMs - Date.parse(at)));
   const wait = (
     about: WaitAbout,
     target: WaitTarget = {},
-    at = target.need?.at,
+    at: string | null | undefined = target.need?.at,
     waiting = count,
   ) => ({
     ...about,
@@ -831,10 +831,13 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     if (phase === "limit") return wait({ kind: "limit" });
     if (running && planRow !== undefined) return wait({ kind: "plan" }, { need: planRow });
     if ((running || phase === "stopped" || phase === "ended") && review !== undefined) {
+      // A run that stopped or ended counts no time on: its wait says no clock.
       return wait(
         { kind: "review", pieces: ready.length },
         { face: review.task.owner, task: review.task, need: review.need },
-        ready.flatMap((piece) => (piece.need === undefined ? [] : [piece.need.at])).sort()[0],
+        running
+          ? ready.flatMap((piece) => (piece.need === undefined ? [] : [piece.need.at])).sort()[0]
+          : null,
       );
     }
     if (!running) return null;
