@@ -131,6 +131,19 @@ const jsonLength = (value: unknown): number => {
   return Exit.isSuccess(encoded) ? encoded.value.length : -1;
 };
 
+/** A snapshot's JSON length by its top-level fields, and each provider's with its model count. */
+const snapshotParts = (config: ServerConfigSnapshot) => ({
+  fields: Object.fromEntries(
+    Object.entries(config).map(([field, value]) => [field, jsonLength(value)] as const),
+  ),
+  providers: config.providers.map((provider) => ({
+    instanceId: provider.instanceId,
+    bytes: jsonLength(provider),
+    models: provider.models.length,
+    modelBytes: jsonLength(provider.models),
+  })),
+});
+
 /** How long after a subscription opens its events are logged by type and size. */
 const LOGGED_OPENING_MS = 15_000;
 
@@ -154,6 +167,7 @@ const logOpeningEvents = <E, R>(
               bytes: jsonLength(event),
               afterMs,
               ...(event.type === "snapshot" && event.later === true ? { later: true } : {}),
+              ...(event.type === "snapshot" ? { parts: snapshotParts(event.config) } : {}),
               ...(event.type === "providersChanged" || event.type === "providerStatuses"
                 ? { instances: event.payload.providers.map((provider) => provider.instanceId) }
                 : {}),
