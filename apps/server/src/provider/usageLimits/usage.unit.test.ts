@@ -22,10 +22,12 @@ import {
   claudeUsageResponseToLimits,
 } from "../Layers/claudeUsageLimits.ts";
 import {
+  codexProbeUsageLimits,
   codexRateLimitsToLimits,
   codexRateLimitsToUpdate,
   codexUsageLimitBlock,
 } from "../Layers/codexUsageLimits.ts";
+import { withAntigravityUsageLimits } from "../Layers/AntigravityProvider.ts";
 import * as ResetCreditCoordinator from "../Layers/resetCreditCoordinator.ts";
 import { applyUsageLimitsUpdate, resolveUsageLimitsAfterProbe } from "../providerUsageLimits.ts";
 import { makeCliproxyApi } from "../../usage/cliproxyApi.ts";
@@ -212,6 +214,37 @@ it("US5: Codex usage shows only the main allowance: a Spark or other model-speci
       secondary: { usedPercent: 42, windowDurationMins: 10080 },
     })?.windows,
   ).toEqual([mainWeekly]);
+});
+
+// witness: apps/server/src/provider/Layers/codexUsageLimits.ts | if (!account) return undefined; → if (!account) return makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" });
+it("US-SIGNEDOUT: Codex limits are read only for a signed-in account: with none signed in there is no limits row, never a failed read, while a signed-in account whose read failed says so; breaks: Limits says Codex limits couldn't be read on a Mate where Codex isn't signed in", () => {
+  const checkedAt = "2026-12-11T10:00:00.000Z";
+  expect(
+    codexProbeUsageLimits({ account: null, rateLimits: undefined, checkedAt }),
+  ).toBeUndefined();
+  expect(
+    codexProbeUsageLimits({ account: { type: "chatgpt" }, rateLimits: undefined, checkedAt })
+      ?.unavailable?.reason,
+  ).toBe("probeFailed");
+});
+
+// witness: apps/server/src/provider/Layers/AntigravityProvider.ts | return draft.auth.status === "authenticated" → return draft.auth.status !== "unauthenticated"
+it("US-AGYUNREAD: A signed-in Antigravity, whose agent tells no subscription limits, has a limits row saying they cannot be read, and one not known to be signed in has none; breaks: Antigravity is missing from Limits, or a signed-out one reads as unreadable", () => {
+  const draft = {
+    displayName: "Antigravity",
+    enabled: true,
+    installed: true,
+    version: "1.5.25",
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt: "2026-12-11T10:00:00.000Z",
+    models: [],
+    slashCommands: [],
+    skills: [],
+  } as const;
+  expect(withAntigravityUsageLimits(draft).usageLimits?.unavailable?.reason).toBe("unsupported");
+  for (const status of ["unknown", "unauthenticated"] as const)
+    expect(withAntigravityUsageLimits({ ...draft, auth: { status } }).usageLimits).toBeUndefined();
 });
 
 // witness: apps/server/src/provider/Layers/codexUsageLimits.ts | const latest = exhausted.toSorted((a, b) => Date.parse(b.resetsAt!) - Date.parse(a.resetsAt!))[0]; → const latest = exhausted.toSorted((a, b) => Date.parse(a.resetsAt!) - Date.parse(b.resetsAt!))[0];

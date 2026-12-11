@@ -22,6 +22,7 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 
 import type { AcpSessionRuntimeStartResult } from "../acp/AcpSessionRuntime.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
+import { makeUnavailableUsageLimits } from "../providerUsageLimits.ts";
 import {
   makeManualOnlyProviderMaintenanceCapabilities,
   type ProviderMaintenanceCapabilities,
@@ -145,6 +146,26 @@ export const probeAntigravityCli = Effect.fn("probeAntigravityCli")(function* (
   } satisfies AntigravityCliStatus;
 });
 
+const LIMITS_UNREAD = "Its subscription limits can't be read.";
+
+/**
+ * agy tells no subscription limits, over ACP or any command: a signed-in Antigravity says so on
+ * Limits rather than being missing from it, and a signed-out one has no row.
+ */
+export function withAntigravityUsageLimits(draft: ServerProviderDraft): ServerProviderDraft {
+  const { usageLimits: _usageLimits, ...rest } = draft;
+  return draft.auth.status === "authenticated"
+    ? {
+        ...rest,
+        usageLimits: makeUnavailableUsageLimits({
+          checkedAt: draft.checkedAt,
+          reason: "unsupported",
+          message: LIMITS_UNREAD,
+        }),
+      }
+    : rest;
+}
+
 type SessionSetupResult = Pick<
   AcpSessionRuntimeStartResult["sessionSetupResult"],
   "configOptions" | "models"
@@ -265,8 +286,10 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   // rewrite the workspace entry with native commands and must keep these, or
   // the registry drops the suggestions and never re-reads the workspace.
   const discoveredSkills = new Map<string, ServerProvider["skills"]>();
+  const published = (draft: ServerProviderDraft) =>
+    options.stampIdentity(withAntigravityUsageLimits(draft));
   const getSnapshot = SubscriptionRef.get(metadata).pipe(
-    Effect.flatMap((state) => options.stampIdentity(state.draft)),
+    Effect.flatMap((state) => published(state.draft)),
   );
 
   const checkProvider = Effect.fn("checkAntigravityProvider")(function* () {
@@ -343,9 +366,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     checkProvider: checkProvider(),
     enrichSnapshot: ({ publishSnapshot }) =>
       SubscriptionRef.changes(metadata).pipe(
-        Stream.runForEach((state) =>
-          options.stampIdentity(state.draft).pipe(Effect.flatMap(publishSnapshot)),
-        ),
+        Stream.runForEach((state) => published(state.draft).pipe(Effect.flatMap(publishSnapshot))),
       ),
   });
 

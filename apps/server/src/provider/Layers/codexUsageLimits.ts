@@ -17,7 +17,11 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import type * as CodexErrors from "effect-codex-app-server/errors";
 
-import { clampPercent, makeUsageLimits } from "../providerUsageLimits.ts";
+import {
+  clampPercent,
+  makeUnavailableUsageLimits,
+  makeUsageLimits,
+} from "../providerUsageLimits.ts";
 
 interface CodexRateLimitWindow {
   readonly usedPercent: number;
@@ -133,6 +137,40 @@ export function codexRateLimitsToLimits(input: {
     }),
     ...(resetCredits ? { resetCredits } : {}),
   };
+}
+
+/** What the status probe's `account/rateLimits/read` answered, or why it has no answer. */
+export type CodexRateLimitsProbe =
+  | {
+      readonly snapshot: CodexRateLimitSnapshot;
+      readonly rateLimitsByLimitId?:
+        | Readonly<Record<string, CodexRateLimitSnapshot>>
+        | null
+        | undefined;
+      readonly resetCredits: CodexResetCreditsSummary | null | undefined;
+    }
+  | { readonly failure: string };
+
+/**
+ * The limits a probe publishes. Limits belong to a signed-in account: with none there is nothing to
+ * read, so no row rather than a failed read; an API key has no subscription limits.
+ */
+export function codexProbeUsageLimits(input: {
+  readonly account: { readonly type: string } | null | undefined;
+  readonly rateLimits: CodexRateLimitsProbe | undefined;
+  readonly checkedAt: string;
+}): ServerProviderUsageLimits | undefined {
+  const { account, rateLimits, checkedAt } = input;
+  if (!account) return undefined;
+  if (account.type === "apiKey")
+    return makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" });
+  if (rateLimits === undefined || "failure" in rateLimits)
+    return makeUnavailableUsageLimits({
+      checkedAt,
+      reason: "probeFailed",
+      ...(rateLimits ? { message: rateLimits.failure } : {}),
+    });
+  return codexRateLimitsToLimits({ ...rateLimits, checkedAt });
 }
 
 export function codexRateLimitsToUpdate(
