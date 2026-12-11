@@ -41,9 +41,9 @@ export interface ProviderFiles {
   readonly changes: Stream.Stream<void>;
   /**
    * Whether a file moved after `at` (epoch ms): a sign-in file written, or gone while `signedIn`;
-   * a binary written, or a directory that can hold it changed (an install, a replaced link, a
-   * removal). A credential directory is not read: an agent's own runs write beside its sign-in.
-   * Unreadable reads as changed.
+   * the binary written (an install or update over it), or none left on its path (a removal). No
+   * directory is read: an agent's own runs write beside its sign-in and its binary. Unreadable
+   * reads as changed.
    */
   readonly changedSince: (at: number, signedIn: boolean) => Effect.Effect<boolean>;
 }
@@ -72,12 +72,15 @@ export const watchProviderFiles = Effect.fn("watchProviderFiles")(function* (inp
       Stream.ignore,
     ),
   );
-  const modifiedAfter = (at: number, missing: boolean) => (target: string) =>
+  const fileState = (at: number) => (target: string) =>
     fileSystem.stat(target).pipe(
-      Effect.map((info) => Option.exists(info.mtime, (mtime) => mtime.getTime() > at)),
-      Effect.catch((error) => Effect.succeed(error.reason._tag === "NotFound" ? missing : true)),
+      Effect.map((info) =>
+        Option.exists(info.mtime, (mtime) => mtime.getTime() > at) ? "written" : "kept",
+      ),
+      Effect.catch((error) =>
+        Effect.succeed(error.reason._tag === "NotFound" ? "absent" : "written"),
+      ),
     );
-  const binaryDirectories = [...new Set(binaries.map((binary) => path.dirname(binary)))];
   return {
     changes: Stream.mergeAll(watches, { concurrency: "unbounded" }).pipe(
       Stream.debounce(SETTLE),
@@ -86,13 +89,18 @@ export const watchProviderFiles = Effect.fn("watchProviderFiles")(function* (inp
     changedSince: (at, signedIn) =>
       Effect.all(
         [
-          Effect.forEach(credentials, modifiedAfter(at, signedIn), { concurrency: "unbounded" }),
-          // A binary that is not there says nothing: its directory says whether it came or went.
-          Effect.forEach([...binaries, ...binaryDirectories], modifiedAfter(at, false), {
-            concurrency: "unbounded",
-          }),
+          Effect.forEach(credentials, fileState(at), { concurrency: "unbounded" }),
+          Effect.forEach(binaries, fileState(at), { concurrency: "unbounded" }),
         ],
         { concurrency: "unbounded" },
-      ).pipe(Effect.map((modified) => modified.flat().includes(true))),
+      ).pipe(
+        Effect.map(
+          ([signIn, binary]) =>
+            signIn.includes("written") ||
+            (signedIn && signIn.includes("absent")) ||
+            binary.includes("written") ||
+            !binary.includes("kept"),
+        ),
+      ),
   };
 });

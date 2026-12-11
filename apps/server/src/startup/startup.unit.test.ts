@@ -358,14 +358,18 @@ it.effect(
 
 // witness: apps/server/src/provider/makeManagedServerProvider.ts |       !(yield* input.files.changedSince( →       (yield* input.files.changedSince(
 it.effect(
-  "BT-KEPT: A restart serves an agent's kept answer when none of its files changed since it was checked, and does not run the agent's CLI. Breaks: every restart of a one-core Mate runs each agent's CLI again, seconds of CPU taken from the person's first page",
+  "BT-KEPT: A restart serves an agent's kept answer when none of its files changed since it was checked, though their directory did, and does not run the agent's CLI. Breaks: every restart of a one-core Mate runs each agent's CLI again, seconds of CPU taken from the person's first page",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const home = yield* fileSystem.makeTempDirectoryScoped();
-        yield* fileSystem.writeFileString(path.join(home, "auth.json"), "{}");
+        // Both files predate the check; the directory holding them was written after it.
+        for (const name of ["auth.json", "agent"]) {
+          yield* fileSystem.writeFileString(path.join(home, name), "{}");
+          yield* fileSystem.utimes(path.join(home, name), 1_000, 1_000);
+        }
         const files = yield* watchProviderFiles({
           binaryPath: path.join(home, "agent"),
           environment: {},
@@ -384,7 +388,7 @@ it.effect(
         });
         // Checked after the files were written.
         yield* (
-          provider.keep?.({ ...claudeAnswer, checkedAt: "2100-01-01T00:00:00.000Z" }) ??
+          provider.keep?.({ ...claudeAnswer, checkedAt: "1970-01-01T00:33:20.000Z" }) ??
             Effect.die("no kept answer offered")
         );
 
