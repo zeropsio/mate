@@ -62,8 +62,9 @@ import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
 import { sheetFilesOpen, sheetFoldsOpen, versionTime } from "./ZeropsChangeReview.logic";
-import { stepPressWrite } from "@t3tools/client-runtime/zerops/work/sheetPresses";
+import { stepPressOpens, stepPressWrite } from "@t3tools/client-runtime/zerops/work/sheetPresses";
 import { githubConnectLocation } from "../gitMirror.logic";
+import { useOpenReview } from "~/zerops/review";
 import type { ReviewFrame } from "./ZeropsReview.logic";
 import { useReviewWide, WorkSheetChecksPassed } from "./WorkSheet";
 import { useReviewHold } from "./ZeropsReviewDialog";
@@ -510,6 +511,7 @@ export function ChangeReviewView({
   const now = props.now ?? clock;
   const timeOf = useSheetClock();
   const navigate = useNavigate();
+  const openReview = useOpenReview();
   const [confirmation, setConfirmation] = useState<OfferedWrite | null>(null);
   // Send back's note field: open once its press is pressed, closed again by Cancel or the send.
   const [sendingBack, setSendingBack] = useState(false);
@@ -632,6 +634,11 @@ export function ChangeReviewView({
   const selected = props.selectedVersion;
   const latest = props.onSelect === undefined ? undefined : () => props.onSelect?.(undefined);
   const onProcessPress = (press: ProcessPress) => {
+    const opens = stepPressOpens(press.act, change.appId);
+    if (opens !== undefined) {
+      openReview(opens);
+      return;
+    }
     if (writeDisabled) return;
     const write = stepPressWrite(press.act, writes, firstAccept);
     if (write !== undefined) {

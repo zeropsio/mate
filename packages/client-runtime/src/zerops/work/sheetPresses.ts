@@ -33,6 +33,18 @@ export function stepPressWrite<Write extends { readonly press: string }>(
   );
 }
 
+/**
+ * The sheet a press of the work's steps opens instead of a write, the same from every place that
+ * draws the steps: Goes out in ‹tag› opens that release, the application's next one, whose What
+ * goes out lists the work. None for every other act.
+ */
+export function stepPressOpens(
+  act: ProcessAct,
+  appId: string,
+): { readonly kind: "release"; readonly groupId: string } | undefined {
+  return act === "open-release" ? { kind: "release", groupId: appId } : undefined;
+}
+
 /** What the block's person step holds, where the block draws the standing: the Accepts, Merge and Stop. */
 const PERSON_STEP_PRESSES = new Set(["accept", "accept-merge", "merge", "stop"]);
 

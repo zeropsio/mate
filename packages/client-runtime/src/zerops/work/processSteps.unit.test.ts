@@ -8,6 +8,7 @@ import {
   type ProcessReader,
   type WorkProcess,
 } from "./processSteps.ts";
+import { stepPressOpens } from "./sheetPresses.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
 const rhea: ProcessPerson = { id: "rhea", name: "Rhea" };
@@ -116,6 +117,24 @@ it("WSA101: Merged work ends in a link to the release that will carry it, carryi
     meter: undefined,
   });
   expect(merged({ tag: "v0.4.2", state: "failed" })).not.toMatchObject({ word: undefined });
+});
+
+// witness: packages/client-runtime/src/zerops/work/sheetPresses.ts | return act === "open-release" ? { kind: "release", groupId: appId } : undefined; → return act === "open-site" ? { kind: "release", groupId: appId } : undefined;
+it("WSA-GOESOUT: Merged work's Goes out in ‹tag› opens its application's next release, the same from its card and its sheet; breaks: the underlined line looks pressable and does nothing, or opens the change again", () => {
+  const link = processSteps(
+    {
+      process: "work",
+      mate: lark,
+      owner: dana,
+      step: { state: "merged", word: "", tone: "quiet", waits: false },
+      at: "merged",
+      inMainAt: "2026-12-06T15:26:00Z",
+      release: { tag: "v0.1.1", state: "ready" },
+    },
+    reader(dana),
+  ).steps.at(-1);
+  if (link?.kind !== "link") throw new Error("no release link");
+  expect(stepPressOpens(link.press.act, "app-1")).toEqual({ kind: "release", groupId: "app-1" });
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (presser !== undefined && presser.id === reader.person.id) → if (presser !== undefined && presser.id !== reader.person.id)

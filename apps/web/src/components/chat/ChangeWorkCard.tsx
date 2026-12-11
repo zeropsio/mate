@@ -26,6 +26,7 @@ import type {
   ProcessPress,
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { stepPressOpens } from "@t3tools/client-runtime/zerops/work/sheetPresses";
 import { mergePressed, type WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { changeUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
@@ -236,6 +237,8 @@ function useChangePresses({
   const hold = "hold" in card.process ? card.process.hold : undefined;
   const pin = change.status.stop;
   const onAct = (act: ProcessPress["act"]) => {
+    const opens = stepPressOpens(act, link.appId);
+    if (opens !== undefined) return openReview(opens);
     const offered = CARD_PRESSES[act];
     if (offered !== undefined) return write(offered);
     switch (act) {
