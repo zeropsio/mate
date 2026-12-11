@@ -6,10 +6,12 @@
  * reconcile them as a multiset, consuming one entry per occurrence.
  */
 
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
+import { endedMigrations, MIGRATIONS } from "./migrations.ts";
 
 /** The reviewed metadata stored for one exact guard finding; `path` is repo-relative. */
 export interface ExceptionEntry {
@@ -66,7 +68,9 @@ export interface FindingMessage {
   readonly ledgered: boolean;
 }
 
-const EXPIRY_PATTERN = /^(F[0-6][a-c]?|surface:[a-z0-9][a-z0-9-]*|never)$/;
+const EXPIRY_PATTERN = new RegExp(
+  `^(F[0-6][a-c]?|surface:[a-z0-9][a-z0-9-]*|never|${Object.keys(MIGRATIONS).join("|")})$`,
+);
 const ENTRY_FIELDS = ["path", "kind", "fingerprint", "owner", "reason", "expires"] as const;
 const DEFAULT_EXCEPTION_DIRECTORY = NodePath.join(
   NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)),
@@ -183,6 +187,8 @@ export const loadExceptionLedger = (
       if (ruleName === "no-failure-to-empty" && entry.class === undefined) {
         throw new Error("failure-to-empty exceptions require a class");
       }
+      if (entry.expires in MIGRATIONS && entry.expires !== ruleName)
+        throw new Error(`a row ends only by its own ledger's migration, ${ruleName}`);
       entries.push(entry);
     } catch (cause) {
       const field =
@@ -211,15 +217,20 @@ export const loadExceptionLedger = (
   };
 };
 
-/** Loads the completed phase IDs used to reject exceptions whose migration deadline passed. */
+/**
+ * The ended `expires` values: the completed phases, the migrations whose day has come, and `never`,
+ * which names no end (a base from before the migrations still decodes).
+ */
 export const loadCompletedPhases = (
   directory: string = DEFAULT_EXCEPTION_DIRECTORY,
+  today: string = DateTime.formatIsoDateUtc(DateTime.nowUnsafe()),
 ): ReadonlySet<string> => {
   const filePath = NodePath.join(directory, "phases.json");
-  if (!NodeFS.existsSync(filePath)) return new Set();
+  const ended = ["never", ...endedMigrations(today)];
+  if (!NodeFS.existsSync(filePath)) return new Set(ended);
 
   try {
-    return new Set(decodeCompletedPhases(readJsonFile(filePath)).completed);
+    return new Set([...decodeCompletedPhases(readJsonFile(filePath)).completed, ...ended]);
   } catch (cause) {
     throw new Error(`Invalid completed phases file ${filePath}.`, { cause });
   }
@@ -304,11 +315,14 @@ const findBestEntryIndex = ({
  * preserves every broader suffix for findings with fewer choices.
  */
 export const reconcileExceptions = ({
+  ruleName,
   entries,
   findings,
   completedPhases,
   scope,
 }: {
+  /** The ledger's rule: its migration's day ends every row, whatever finer end a row names. */
+  readonly ruleName: string;
   readonly entries: ReadonlyArray<ExceptionEntry>;
   readonly findings: ReadonlyArray<ExceptionFinding>;
   readonly completedPhases: ReadonlySet<string>;
@@ -335,11 +349,12 @@ export const reconcileExceptions = ({
     unmatchedEntryIndexes.delete(entryIndex);
   }
 
-  const expired = scopedEntries.filter((candidate) => completedPhases.has(candidate.expires));
+  const ledgerEnded = !(ruleName in MIGRATIONS) || completedPhases.has(ruleName);
+  const ended = (candidate: ExceptionEntry) =>
+    ledgerEnded || completedPhases.has(candidate.expires);
+  const expired = scopedEntries.filter(ended);
   const unmatchedActiveEntryIndexes = new Set(
-    [...unmatchedEntryIndexes].filter(
-      (index) => !completedPhases.has(scopedEntries[index]!.expires),
-    ),
+    [...unmatchedEntryIndexes].filter((index) => !ended(scopedEntries[index]!)),
   );
   const changedEntryIndexes = new Set<number>();
   for (const finding of unlisted) {
@@ -451,7 +466,7 @@ export const formatReconcileReport = ({
     ),
     ...result.expired.map(
       (candidate) =>
-        `${ruleName}: ${candidate.path}:${candidate.kind} — phase ${candidate.expires} is complete — the exception must go`,
+        `${ruleName}: ${candidate.path}:${candidate.kind} — its migration has ended (expires ${candidate.expires}) — the exception must go`,
     ),
   ];
 

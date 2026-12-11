@@ -6,7 +6,7 @@ export type KitGuardArea = (typeof KIT_GUARD_AREAS)[number];
 
 /**
  * Every guard the build runs over the web client whose exception ledger measures how far the app
- * still is from its rule: every entry is a place that breaks it, kept on purpose or still to fix.
+ * still is from its rule: every entry is a place that breaks it, still to fix.
  * Each says, in plain words, what it catches.
  */
 export const KIT_GUARDS = [
@@ -227,21 +227,16 @@ const ledgers: Readonly<Record<string, readonly LedgerEntry[]>> = import.meta.gl
   },
 );
 
-/** A guard's ledger: the places still to fix, and those it keeps on purpose (`expires: "never"`). */
+/** A guard's ledger: the places still to fix. */
 export interface KitGuardCount {
   readonly toFix: number;
-  readonly kept: number;
 }
 
 /** Each guard's ledger, by rule. */
 export const KIT_GUARD_COUNTS: ReadonlyMap<string, KitGuardCount> = new Map(
   Object.entries(ledgers).map(([path, all]) => {
     const entries = all.filter((entry) => entry.path.startsWith(WEB_CLIENT));
-    const kept = entries.filter((entry) => entry.expires === "never").length;
-    return [
-      path.slice(path.lastIndexOf("/") + 1, -".json".length),
-      { toFix: entries.length - kept, kept },
-    ];
+    return [path.slice(path.lastIndexOf("/") + 1, -".json".length), { toFix: entries.length }];
   }),
 );
 
@@ -250,10 +245,7 @@ export const KIT_GUARD_COUNTS: ReadonlyMap<string, KitGuardCount> = new Map(
  * so a new guard is counted from its first landing.
  */
 export const KIT_UNNAMED_GUARDS: readonly string[] = [...KIT_GUARD_COUNTS]
-  .filter(
-    ([rule, count]) =>
-      count.toFix + count.kept > 0 && !KIT_GUARDS.some((guard) => guard.rule === rule),
-  )
+  .filter(([rule, count]) => count.toFix > 0 && !KIT_GUARDS.some((guard) => guard.rule === rule))
   .map(([rule]) => rule);
 
 /** What the sections' sources draw, counted from their text. */

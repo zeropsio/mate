@@ -9,7 +9,7 @@ it("GA32: A rebase keeps both branches' edits to different exception rows and re
     fingerprint: "x",
     owner: "Sample",
     reason: "Reviewed",
-    expires: "never",
+    expires: "owner-map",
   };
   const x = { ...entry, reason: "First use" };
   const y = { ...entry, reason: "Second use" };

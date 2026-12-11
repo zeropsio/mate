@@ -16,6 +16,7 @@ import { MOTION, RADII, TYPE_SCALE } from "@t3tools/shared/brand";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import { Command } from "effect/cli";
+import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
@@ -24,6 +25,7 @@ import {
   isGeneratedCssSource,
   type CollectCssSourcesOptions,
 } from "./cssSources.ts";
+import { ratchetBase, ratchetGrownAt } from "./lib/github-ratchet.ts";
 
 const RULE_NAME = "no-theme-escape-hatches";
 const RAW_COLOR_PATTERN =
@@ -315,26 +317,16 @@ export const countOffScaleDeclarations = (
   return counts;
 };
 
-/**
- * The web stylesheets' off-scale declarations when the scale landed. A budget only shrinks: a
- * change that removes some lowers it; a new size, corner or length between the steps is refused.
- * The lengths left are measured choreographies, not a press's answer or a surface arriving: the
- * settings search target's double pulse, the crew mini's cheer and turn, a focused overview
- * card's ring, the Mate face moments' study frames, and reduced motion's 1 ms finish that still
- * ends a review step's leaving animation.
- */
-export const OFF_SCALE_BUDGET: Readonly<Record<ScaleProperty, number>> = {
-  "font-size": 0,
-  "border-radius": 3,
-  duration: 10,
-};
-
 const WEB_CSS_PREFIX = "apps/web/src/";
 
-/** Sums the web sources' off-scale declarations and names every property over its budget. */
+/**
+ * Sums the web sources' off-scale declarations and names every property with more than the
+ * budget, the same count at the merge base: a size, corner or length between the scale's steps
+ * may go, never come.
+ */
 export const checkOffScaleBudget = (
   sources: ReadonlyArray<{ readonly path: string; readonly source: string }>,
-  budget: Readonly<Record<ScaleProperty, number>> = OFF_SCALE_BUDGET,
+  budget: Readonly<Record<ScaleProperty, number>>,
 ): Readonly<{ counts: Record<ScaleProperty, number>; messages: ReadonlyArray<string> }> => {
   const counts: Record<ScaleProperty, number> = { "font-size": 0, "border-radius": 0, duration: 0 };
   for (const { path, source } of sources) {
@@ -348,7 +340,7 @@ export const checkOffScaleBudget = (
     .filter((property) => counts[property] > budget[property])
     .map(
       (property) =>
-        `${counts[property]} ${property} declarations sit between the scale's steps (budget ${budget[property]}); use a scale token (packages/shared/src/brand.ts).`,
+        `${counts[property]} ${property} declarations sit between the scale's steps (the merge base has ${budget[property]}); use a scale token (packages/shared/src/brand.ts).`,
     );
   return { counts, messages };
 };
@@ -441,6 +433,7 @@ export const reconcileCssTokenFindings = ({
     ledgered: ledger.has(finding),
   }));
   const result = reconcileExceptions({
+    ruleName: RULE_NAME,
     entries: ledger.entries,
     findings: reconciledFindings,
     completedPhases: loadCompletedPhases(directory),
@@ -455,11 +448,50 @@ export const reconcileCssTokenFindings = ({
   };
 };
 
+const CHECK = "scripts/check-css-tokens.ts";
+
+/** The web stylesheets' off-scale counts at a commit, read from Git. */
+const offScaleCountsAt = (root: string, commit: string): Record<ScaleProperty, number> => {
+  const git = (...args: string[]) =>
+    NodeChildProcess.execFileSync("git", args, {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  const paths = git("ls-tree", "-r", "-z", "--name-only", commit, "--", WEB_CSS_PREFIX)
+    .split("\0")
+    .filter((path) => path.endsWith(".css"));
+  const none = { "font-size": 0, "border-radius": 0, duration: 0 };
+  return checkOffScaleBudget(
+    paths.map((path) => ({ path, source: git("show", `${commit}:${path}`) })),
+    none,
+  ).counts;
+};
+
+/**
+ * The budget is the merge base's count, nothing stored. A Ratchet-grows commit's own count is the
+ * budget instead, and the tree before it may not grow on the base.
+ */
+const offScaleBaseline = (root: string) => {
+  const base = ratchetBase(root, "origin/main");
+  const grownAt = ratchetGrownAt(root, base, "HEAD", CHECK);
+  const atBase = offScaleCountsAt(root, base);
+  if (grownAt === undefined) return { budget: atBase, messages: [] };
+  const before = offScaleCountsAt(root, `${grownAt}^`);
+  const messages = (Object.keys(before) as Array<ScaleProperty>)
+    .filter((property) => before[property] > atBase[property])
+    .map(
+      (property) =>
+        `${property} grew before ${grownAt}: ${atBase[property]} → ${before[property]}.`,
+    );
+  return { budget: offScaleCountsAt(root, grownAt), messages };
+};
+
 /** Walks the web and mobile CSS roots and reconciles every ad-hoc raw-colour declaration. */
 export const checkCssTokens = Effect.fn("checkCssTokens")(function* ({
   cwd = DEFAULT_REPO_ROOT,
   directory = DEFAULT_EXCEPTION_DIRECTORY,
-  budget = OFF_SCALE_BUDGET,
+  budget,
   warn,
 }: {
   readonly cwd?: string;
@@ -473,11 +505,13 @@ export const checkCssTokens = Effect.fn("checkCssTokens")(function* ({
   });
   const findings = sources.flatMap(scanCssSource);
   const colours = reconcileCssTokenFindings({ directory, findings });
-  const scale = checkOffScaleBudget(sources, budget);
+  const baseline = budget === undefined ? offScaleBaseline(cwd) : { budget, messages: [] };
+  const scale = checkOffScaleBudget(sources, baseline.budget);
   const stylesheets = checkWebStylesheets(sources);
-  const problemCount = colours.problemCount + scale.messages.length + stylesheets.length;
+  const problemCount =
+    colours.problemCount + baseline.messages.length + scale.messages.length + stylesheets.length;
   return {
-    report: [colours.report, ...scale.messages, ...stylesheets].join("\n"),
+    report: [colours.report, ...baseline.messages, ...scale.messages, ...stylesheets].join("\n"),
     problemCount,
     exitCode: problemCount === 0 ? 0 : 1,
   } satisfies CssTokenCheckResult;

@@ -521,6 +521,7 @@ export const checkCssMotion = Effect.fn("checkCssMotion")(function* ({
       })),
     );
     const result = reconcileExceptions({
+      ruleName,
       entries: ledger.entries,
       findings,
       completedPhases,

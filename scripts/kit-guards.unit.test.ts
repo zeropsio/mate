@@ -6,7 +6,11 @@ import { missingKitCoverage } from "@t3tools/oxlint-plugin-t3code/rules/kit-modu
 import { surfacesWithoutFlow } from "@t3tools/oxlint-plugin-t3code/rules/surface-in-flow";
 import { repeatedTooltip } from "@t3tools/oxlint-plugin-t3code/rules/no-tooltip-repeat";
 import { parseSync, Visitor } from "oxc-parser";
-import { changedSurfacesWithoutFlow, retiredTokenSeeds } from "./check-guard-exceptions.ts";
+import {
+  changedSurfacesWithoutFlow,
+  newRootRows,
+  retiredTokenSeeds,
+} from "./check-guard-exceptions.ts";
 import { guardCacheKey, hashGuardGraphSources } from "./lib/guard-cache.ts";
 
 function moduleGraph(edges: Readonly<Record<string, ReadonlyArray<string>>>): WebModuleGraph {
@@ -130,10 +134,13 @@ it("GA10: a guard whose answer reads other files is not reused when one of them 
   expect(hashGuardGraphSources("kit-module-shown", flowDeleted)).toBe(kitInputs);
 });
 
-// witness: scripts/check-guard-exceptions.ts | if (expires !== "never" && changedPaths.has(path)) paths.add(path); → if (expires === "never" && changedPaths.has(path)) paths.add(path);
+// witness: scripts/check-guard-exceptions.ts | if (expires.startsWith("surface:") && changedPaths.has(path)) paths.add(path); → if (!expires.startsWith("surface:") && changedPaths.has(path)) paths.add(path);
 it("GA11: A diff that changes a surface no flow draws removes its ledger entry; breaks: a surface is restyled and the kit still does not show it", () => {
   const surface = { path: "apps/web/src/components/Example.tsx", expires: "surface:example" };
-  const coordinator = { path: "apps/web/src/components/Coordinator.tsx", expires: "never" };
+  const coordinator = {
+    path: "apps/web/src/components/Coordinator.tsx",
+    expires: "surface-in-flow",
+  };
   const entries = [surface, coordinator];
 
   expect(changedSurfacesWithoutFlow([...entries, surface], new Set([surface.path]))).toEqual([
@@ -154,7 +161,7 @@ it("GA50: The retired-mechanism ledger admits new exceptions only for a token it
     fingerprint,
     owner: "design: work card",
     reason: "Existing use of the retired anatomy.",
-    expires: "never",
+    expires: "no-retired-mechanism",
   });
   const baseList = `[
     { token: "useOldReader", family: "work", reason: "the data layer reads it" },
@@ -197,4 +204,28 @@ it("GA40: A tooltip that only says its press's visible words again, in any case 
 
   expect(repeats.map(refused)).toEqual([true, true, true]);
   expect(passes.map(refused)).toEqual([false, false, false, false, false]);
+});
+
+// witness: scripts/check-guard-exceptions.ts |   return entries.filter((entry) => !roots.some((root) => entry.path.startsWith(root))); →   return entries.filter((entry) => roots.some((root) => entry.path.startsWith(root)));
+it("GA-NEW-ROOT-ROWS: A failure ledger admits rows only under a directory its base's rule does not guard yet, and a root list it cannot read is refused; breaks: a change adds a read that turns unreadable into empty under a scanned root and buys a ledger row", () => {
+  const row = (path: string) => ({
+    path,
+    kind: "failure-to-empty",
+    fingerprint: "?? []",
+    owner: "reads",
+    reason: "Unread resembles none.",
+    expires: "no-failure-to-empty",
+  });
+  const baseRule = [
+    'const SERVER_ROOT = "apps/server/src/zerops/";',
+    'const GUARDED_ROOTS = ["apps/web/src/", SERVER_ROOT] as const;',
+    'for (const root of ["apps/web/src/", "packages/client-runtime/src/"]) {}',
+  ].join("\n");
+  const scanned = row("apps/web/src/components/List.tsx");
+  const server = row("apps/server/src/zerops/reads.ts");
+  const enrolled = row("packages/client-runtime/src/data/reads.ts");
+  expect(newRootRows(baseRule, [scanned, server, enrolled])).toEqual([enrolled]);
+  const unreadable = baseRule.replace('const SERVER_ROOT = "apps/server/src/zerops/";', "");
+  expect(() => newRootRows(unreadable, [server])).toThrow("SERVER_ROOT");
+  expect(() => newRootRows("const ROOTS = [];", [server])).toThrow("GUARDED_ROOTS");
 });

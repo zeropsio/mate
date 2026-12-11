@@ -89,13 +89,10 @@ const PRINCIPLES = [
   ],
 ] as const;
 
-/** A guard's ledger as its row says it: kept on purpose, and clear or still to fix. */
+/** A guard's ledger as its row says it: clear or still to fix. */
 function GuardMeta({ count }: { readonly count: KitGuardCount }) {
   return (
     <span className="flex items-center gap-2">
-      {count.kept > 0 ? (
-        <span className="text-caption text-muted-foreground tabular-nums">{count.kept} kept</span>
-      ) : null}
       {count.toFix === 0 ? (
         <Badge tone="success">Clear</Badge>
       ) : (
@@ -119,7 +116,7 @@ function GuardRow({
     <Row
       badges={<code className="truncate font-mono text-caption text-muted-foreground">{rule}</code>}
       line={line}
-      meta={<GuardMeta count={KIT_GUARD_COUNTS.get(rule) ?? { toFix: 0, kept: 0 }} />}
+      meta={<GuardMeta count={KIT_GUARD_COUNTS.get(rule) ?? { toFix: 0 }} />}
       size="sm"
       title={name}
     />

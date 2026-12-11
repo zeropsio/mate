@@ -84,7 +84,7 @@ it("GA24: A ledgered owner map finding covers one occurrence and cannot hide ano
     fingerprint: "call releaseFailureOf",
     owner: "release failure",
     reason: "The existing caller reads the release facts directly",
-    expires: "never",
+    expires: "owner-map",
   };
   const source = "releaseFailureOf(release);";
   expect(findings(webPath, source, [entry])).toEqual([]);
@@ -145,7 +145,7 @@ it("GA37: The owner map ledger admits new exceptions only for a name its base ma
     fingerprint,
     owner: "addresses and place names",
     reason: "Existing read of a raw input outside its reader.",
-    expires: "never",
+    expires: "owner-map",
   });
   const baseMap = 'inputs: { reader: "addresses.ts", fields: ["service.subdomainAccess"] }';
   expect(

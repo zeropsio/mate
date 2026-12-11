@@ -8,11 +8,6 @@ import * as NodePath from "node:path";
  */
 export const guardScopePaths = ["apps", "packages", "infra"] as const;
 
-export const failureEnrollmentSnapshots = {
-  client: "oxlint-plugin-t3code/failure-to-empty-enrollment.json",
-  server: "oxlint-plugin-t3code/failure-to-empty-server-enrollment.json",
-} as const;
-
 export const runtimeCycleSourceRoots = [
   "apps/web/src",
   "apps/server/src",

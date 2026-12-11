@@ -47,10 +47,7 @@ import {
 } from "./lib/guard-cache.ts";
 
 export { guardScopePaths as GUARD_SCOPE_PATHS } from "./gate-input-scopes.ts";
-import {
-  failureEnrollmentSnapshots,
-  guardScopePaths as GUARD_SCOPE_PATHS,
-} from "./gate-input-scopes.ts";
+import { guardScopePaths as GUARD_SCOPE_PATHS } from "./gate-input-scopes.ts";
 
 const DEFAULT_REPO_ROOT = NodePath.resolve(
   NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)),
@@ -291,25 +288,6 @@ const guardHeldAt = (cwd: string, revision: string, ruleName: string): boolean =
     { cwd, stdio: "ignore" },
   ).status === 0;
 
-export const ADMISSION_POLICY_BOOTSTRAP: ReadonlyArray<ExceptionEntry> = [
-  {
-    path: "apps/web/src/zerops/chatChrome.ts",
-    kind: "CallExpression",
-    fingerprint: "zeropsAgentSignInRequired",
-    owner: "admission slice 1",
-    reason: "Replaced hosted sign-in derivation",
-    expires: "never",
-  },
-  {
-    path: "apps/web/src/components/ChatView.tsx",
-    kind: "CallExpression",
-    fingerprint: "spentLoginStatusStale",
-    owner: "admission slice 1",
-    reason: "Replaced hosted sign-in derivation",
-    expires: "never",
-  },
-];
-
 const encodeIdentity = Schema.encodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 
 const identityOf = (entry: ExceptionEntry): string =>
@@ -379,7 +357,7 @@ export function changedSurfacesWithoutFlow(
 ): ReadonlyArray<string> {
   const paths = new Set<string>();
   for (const { path, expires } of entries) {
-    if (expires !== "never" && changedPaths.has(path)) paths.add(path);
+    if (expires.startsWith("surface:") && changedPaths.has(path)) paths.add(path);
   }
   return [...paths];
 }
@@ -503,8 +481,6 @@ export const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline 
         const ledgerPath = `oxlint-plugin-t3code/exceptions/${ruleName}.json`;
         const content = contents.get(ledgerPath);
         if (content === undefined) {
-          if (ruleName === "no-environment-as-project") return [ruleName, []];
-          if (ruleName === "no-legacy-notice-policy") return [ruleName, ADMISSION_POLICY_BOOTSTRAP];
           if (BORN_WITH_FINDINGS.has(ruleName))
             return [
               ruleName,
@@ -525,16 +501,22 @@ export const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline 
             [...entries, ...retiredTokenSeeds(firstLedger(cwd, ruleName), baseList)],
           ];
         }
-        return [
-          ruleName,
-          ruleName === "no-failure-to-empty"
-            ? failureEnrollments.reduce(
-                (baseline, enrollment) =>
-                  enrollmentBaseline(cwd, revision, baseline, git, enrollment),
-                entries,
-              )
-            : entries,
-        ];
+        if (ruleName === "no-failure-to-empty") {
+          const headLedger = NodePath.join(directory, "head", `${ruleName}.json`);
+          NodeFS.mkdirSync(NodePath.dirname(headLedger), { recursive: true });
+          NodeFS.writeFileSync(headLedger, git(["show", `${head}:${ledgerPath}`]));
+          return [
+            ruleName,
+            [
+              ...entries,
+              ...newRootRows(
+                git(["show", `${revision}:oxlint-plugin-t3code/rules/${ruleName}.ts`]),
+                loadExceptionLedger(ruleName, NodePath.dirname(headLedger)).entries,
+              ),
+            ],
+          ];
+        }
+        return [ruleName, entries];
       }),
     );
     NodeFS.writeFileSync(
@@ -548,97 +530,37 @@ export const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline 
   }
 };
 
-/** A frozen admission snapshot makes this enrollment reviewable once, including multi-commit pushes.
- * Once present in the ancestor, even an empty ledger cannot reopen admission. Later lane commits
- * compare with the first snapshot, not with an editable working copy. Reconciliation still runs.
+/**
+ * The roots a revision of the failure rule guards, read from its `GUARDED_ROOTS` list of string
+ * literals and constants. A list it cannot read is refused, never read as no roots.
  */
-const FAILURE_RULE = "oxlint-plugin-t3code/rules/no-failure-to-empty.ts";
-const FAILURE_LEDGER = "oxlint-plugin-t3code/exceptions/no-failure-to-empty.json";
-const serverFailureEntry = (entry: ExceptionEntry) =>
-  entry.path.startsWith("apps/server/src/zerops/");
-const failureEnrollments = [
-  {
-    snapshot: failureEnrollmentSnapshots.client,
-    declarations: ['"apps/web/src/"', '"packages/client-runtime/src/data/"'],
-    scope: () => true,
-    admits: (entry: ExceptionEntry) =>
-      entry.path.startsWith("packages/client-runtime/src/data/") ||
-      (entry.path.startsWith("apps/web/src/") &&
-        !entry.path.startsWith("apps/web/src/zerops/") &&
-        !entry.path.startsWith("apps/web/src/components/zerops/")),
-  },
-  {
-    snapshot: failureEnrollmentSnapshots.server,
-    declarations: ['"apps/server/src/zerops/"'],
-    scope: serverFailureEntry,
-    admits: (entry: ExceptionEntry) => serverFailureEntry(entry) && entry.class === "review",
-  },
-] as const;
-const enrollmentBaseline = (
-  cwd: string,
-  revision: string,
-  baseline: ReadonlyArray<ExceptionEntry>,
-  git: (args: ReadonlyArray<string>) => string,
-  { snapshot, declarations, scope, admits }: (typeof failureEnrollments)[number],
+const guardedRoots = (rule: string): ReadonlyArray<string> => {
+  const list = /GUARDED_ROOTS = \[([^\]]*)\]/u.exec(rule)?.[1];
+  if (list === undefined) throw new Error("The failure rule's GUARDED_ROOTS list is unreadable.");
+  return list
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0)
+    .map((item) => {
+      const root =
+        /^"([^"]+)"$/u.exec(item)?.[1] ??
+        new RegExp(`const ${item} = "([^"]+)";`, "u").exec(rule)?.[1];
+      if (root === undefined)
+        throw new Error(`The failure rule's GUARDED_ROOTS item ${item} is unreadable.`);
+      return root;
+    });
+};
+
+/**
+ * A ledger's rows under no root the base's rule guards: findings a new root brings enter with the
+ * root, once, and are counted down from there like every other row.
+ */
+export const newRootRows = (
+  baseRule: string,
+  entries: ReadonlyArray<ExceptionEntry>,
 ): ReadonlyArray<ExceptionEntry> => {
-  const existsAt = (ref: string, path: string) =>
-    NodeChildProcess.spawnSync("git", ["cat-file", "-e", `${ref}:${path}`], {
-      cwd,
-      stdio: "ignore",
-    }).status === 0;
-  if (existsAt(revision, snapshot)) return baseline;
-  const file = NodePath.join(cwd, snapshot);
-  if (!NodeFS.existsSync(file)) return baseline;
-  if (baseline.some(scope))
-    throw new Error(`Enrollment scope must have an empty baseline: ${snapshot}`);
-  const introduction = git([
-    "log",
-    "--reverse",
-    "--format=%H",
-    "--diff-filter=A",
-    `${revision}..HEAD`,
-    "--",
-    snapshot,
-  ]).split("\n")[0];
-  const before = git(["show", `${revision}:${FAILURE_RULE}`]);
-  const after = introduction
-    ? git(["show", `${introduction}:${FAILURE_RULE}`])
-    : NodeFS.readFileSync(NodePath.join(cwd, FAILURE_RULE), "utf8");
-  if (declarations.some((root) => before.includes(root) || !after.includes(root))) {
-    throw new Error(`Failure enrollment snapshot must accompany its new roots: ${snapshot}`);
-  }
-  if (introduction) {
-    const parentRule = git(["show", `${introduction}^:${FAILURE_RULE}`]);
-    if (declarations.some((root) => parentRule.includes(root))) {
-      throw new Error(
-        `Failure enrollment snapshot must be committed with root enrollment: ${snapshot}`,
-      );
-    }
-  }
-  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "failure-enrollment-"));
-  try {
-    const readAtIntroduction = (path: string) => {
-      const source = introduction
-        ? git(["show", `${introduction}:${path}`])
-        : NodeFS.readFileSync(NodePath.join(cwd, path), "utf8");
-      NodeFS.writeFileSync(NodePath.join(directory, "no-failure-to-empty.json"), source);
-      return loadExceptionLedger("no-failure-to-empty", directory).entries;
-    };
-    const entries = readAtIntroduction(snapshot);
-    if (entries.some((entry) => !admits(entry)))
-      throw new Error(
-        `Enrollment may admit only eligible findings under its new roots: ${snapshot}`,
-      );
-    const admitted = readAtIntroduction(FAILURE_LEDGER).filter(scope);
-    if (ratchetAdditions(entries, admitted).length || ratchetAdditions(admitted, entries).length) {
-      throw new Error(
-        `Enrollment snapshot must match the ledger in the enrollment commit: ${snapshot}`,
-      );
-    }
-    return [...baseline, ...entries];
-  } finally {
-    NodeFS.rmSync(directory, { recursive: true });
-  }
+  const roots = guardedRoots(baseRule);
+  return entries.filter((entry) => !roots.some((root) => entry.path.startsWith(root)));
 };
 
 const discoverRuleNames = (directory: string): ReadonlyArray<string> => {
@@ -951,19 +873,6 @@ export const checkGuardExceptions = <E, R>(options: GuardExceptionCheckOptions<E
       );
       const baseline = options.baseline?.ledgers.get(ruleName);
       if (baseline !== undefined) {
-        if (
-          ruleName === "no-legacy-notice-policy" &&
-          baseline.length > 0 &&
-          (ledger.entries.length >= baseline.length ||
-            ledger.entries.some((entry) =>
-              ADMISSION_POLICY_BOOTSTRAP.some((frozen) => identityOf(frozen) === identityOf(entry)),
-            ))
-        ) {
-          problemCount += 1;
-          reports.push(
-            `${ruleName}: the admission slice must strictly decrease its frozen baseline`,
-          );
-        }
         const additions = ratchetAdditionsAfterMoves(ledger.entries, baseline);
         problemCount += additions.length;
         for (const addition of additions)
@@ -981,6 +890,7 @@ export const checkGuardExceptions = <E, R>(options: GuardExceptionCheckOptions<E
       }
       const findings = allFindings.get(ruleName) ?? [];
       const result = reconcileExceptions({
+        ruleName,
         entries: ledger.entries,
         findings,
         completedPhases,
