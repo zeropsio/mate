@@ -218,3 +218,52 @@ it("CS-LIVEFLOOR: A live crew run that started before the conversation's loaded 
     expect(ids.indexOf(`crew-run:run-${hours.id}`)).toBe(seam + 1);
   }
 });
+
+/** A stopped run's report on run `run`, with what had landed by then. */
+const stopReport = (
+  id: string,
+  time: string,
+  run: string,
+  landed: ReadonlyArray<string>,
+): TimelineEntry => {
+  const sent = report(id, time, run);
+  if (sent.kind !== "message" || sent.message.crewCard === undefined) return sent;
+  return {
+    ...sent,
+    message: {
+      ...sent.message,
+      crewCard: {
+        ...sent.message.crewCard,
+        runEnd: {
+          run,
+          end: { kind: "not-finished", holding: [{ task: "Footer line", copy: "Bram" }] },
+          landed,
+        },
+      },
+    },
+  };
+};
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (latest !== undefined && latest !== receipt) restated.set(index, latest); →     if (latest !== undefined && latest === receipt) restated.set(index, latest);
+it("CS-RELAND: A run reported again, as a stopped run's piece accepted afterwards lands, says itself where it first reported with what its newest report says, and each later report of it is the crew's one line; breaks: the stop's card keeps saying nothing landed beside a second card for the same run", () => {
+  const timelineEntries = [
+    stopReport("stop", "10:00", "run-7", []),
+    message("answer-stop", "10:01", { turn: "turn-stop" }),
+    stopReport("landed", "10:20", "run-7", ["Footer line"]),
+  ];
+  const reports = deriveMessagesTimelineRows({
+    runCards: turnRunCards(timelineEntries),
+    isWorking: false,
+    activeTurnStartedAt: null,
+    mate: { name: "Opal", projectId: "p-opal" },
+    timelineEntries,
+  }).flatMap((row) =>
+    row.kind === "crew-card"
+      ? [{ id: row.id, told: row.toldByRunCard === true, landed: row.task.typed?.runEnd?.landed }]
+      : [],
+  );
+  expect(reports).toEqual([
+    { id: "stop", told: false, landed: ["Footer line"] },
+    { id: "landed", told: true, landed: ["Footer line"] },
+  ]);
+});

@@ -68,7 +68,11 @@ export function crewReportEnd(
   crewGone = false,
 ): CrewReportEnd {
   const { end, landed } = receipt;
-  const holding = end.kind === "draft" || end.kind === "not-finished" ? end.holding : [];
+  // A piece its report says landed is held by nobody: a crew removed since drops none of it.
+  const inCode = new Set(landed);
+  const holding = (end.kind === "draft" || end.kind === "not-finished" ? end.holding : []).filter(
+    ({ task }) => !inCode.has(task),
+  );
   const held = new Map<string, Array<CrewReportPiece>>();
   const open: Array<CrewReportPiece> = [];
   for (const { task, copy } of holding) {

@@ -41,6 +41,7 @@ import type { AgentPanelModel } from "@t3tools/client-runtime/state/subagentRunt
 import {
   mateMessageSenderName,
   type CallResultPage,
+  type CrewRunEndReceipt,
   type CrewSeam,
   type MateMessageItem,
   type MateTaskMessage,
@@ -694,7 +695,7 @@ type MessagesTimelineRowBody =
       /** The lead's hand-out of a piece of its plan: the lead's own words, a turn of its own. */
       handOut?: true;
       /**
-       * A run's end report whose run's card says how it ended (`reportsToldByRunCard`): the
+       * A run's end report whose run's card says how it ended, or a run's later report (`runReports`): the
        * crew's one line, which the Mate's next turn answers; absent, the report is a card.
        */
       toldByRunCard?: true;
@@ -3120,18 +3121,35 @@ function placeAttached(
 /**
  * The crew's end reports a run's card already says, so the run says itself once: a report naming
  * the card whose press started the run (that card draws it), and one whose run's card stands in
- * the conversation, wherever. With no card of its run here, a report is a card of its own.
+ * the conversation, wherever. With no card of its run here, a report is a card of its own. A run
+ * reported again (a stopped run's piece accepted afterwards lands, and its report is sent anew)
+ * says itself where it first reported, with what its newest report says (`restated`); each later
+ * report of it is the crew's one line.
  */
-function reportsToldByRunCard(rows: ReadonlyArray<MessagesTimelineRow>): ReadonlySet<number> {
+function runReports(rows: ReadonlyArray<MessagesTimelineRow>): {
+  readonly told: ReadonlySet<number>;
+  readonly restated: ReadonlyMap<number, CrewRunEndReceipt>;
+} {
   const runCards = new Set(rows.flatMap((row) => (row.kind === "crew-run" ? [row.run.runId] : [])));
   const told = new Set<number>();
+  const first = new Map<string, { readonly index: number; readonly receipt: CrewRunEndReceipt }>();
+  const newest = new Map<string, CrewRunEndReceipt>();
   rows.forEach((row, index) => {
     const receipt = row.kind === "crew-card" ? row.task.typed?.runEnd : undefined;
     if (receipt === undefined) return;
     if (receipt.ask !== undefined || (receipt.run !== undefined && runCards.has(receipt.run)))
       told.add(index);
+    if (receipt.run === undefined) return;
+    newest.set(receipt.run, receipt);
+    if (first.has(receipt.run)) told.add(index);
+    else first.set(receipt.run, { index, receipt });
   });
-  return told;
+  const restated = new Map<number, CrewRunEndReceipt>();
+  for (const [run, { index, receipt }] of first) {
+    const latest = newest.get(run);
+    if (latest !== undefined && latest !== receipt) restated.set(index, latest);
+  }
+  return { told, restated };
 }
 
 /**
@@ -4703,7 +4721,12 @@ export function deriveMessagesTimelineRows(input: {
     chapters.set(index, { taskId, title: source.title });
     if (index < lastHeading) older.add(index);
   });
-  const toldByRunCard = reportsToldByRunCard(rows);
+  const { told: toldByRunCard, restated } = runReports(rows);
+  for (const [index, runEnd] of restated) {
+    const row = rows[index];
+    if (row?.kind === "crew-card" && row.task.typed !== undefined)
+      rows[index] = { ...row, task: { ...row.task, typed: { ...row.task.typed, runEnd } } };
+  }
   if (cache !== undefined) forgetUnused(cache);
   return rows.map((row, index) => {
     const card = cards.get(index);

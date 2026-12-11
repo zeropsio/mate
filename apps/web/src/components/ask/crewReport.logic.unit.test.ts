@@ -80,3 +80,23 @@ it("AK-DROPPEDWITH: A stopped run's report says its crewmates' pieces are still 
     crewReportEnd(stopped, "Wren", true).heldWith,
   ]).toEqual(["crew", "dropped"]);
 });
+
+// witness: apps/web/src/components/ask/crewReport.logic.ts |     ({ task }) => !inCode.has(task), →     ({ task }) => task !== "" || !inCode.has(task),
+it("AK-LATELAND: A stopped run's report names as held, and as dropped once its crew is gone, only pieces that never landed; a piece accepted after the stop that its report lists as landed is held by nobody; breaks: a removed crew's report says it dropped a piece that is already in the Mate's code", () => {
+  const relanded: CrewRunEndReceipt = {
+    run: "run-7",
+    end: {
+      kind: "not-finished",
+      holding: [
+        { task: "Footer: a 'See you soon' line", copy: "Bram" },
+        { task: "Header: a wave by the title", copy: "Bram" },
+      ],
+    },
+    landed: ["Footer: a 'See you soon' line"],
+  };
+  expect(crewReportEnd(relanded, "Opal", true)).toMatchObject({
+    held: [{ name: "Bram", pieces: [{ name: "Header", title: "Header: a wave by the title" }] }],
+    heldCount: 1,
+    heldWith: "dropped",
+  });
+});
