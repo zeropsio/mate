@@ -13,8 +13,8 @@ const liveUndos: Array<() => Promise<void> | null> = [];
 
 /** Runs the newest Undo whose claim still holds; false when nothing is left to undo. */
 export function undoLatestThreadAction(): boolean {
-  // A superseded entry drops itself when tried, so keep going until one
-  // runs or the list is empty.
+  // A superseded entry answers null and drops itself when tried, so keep
+  // going until one runs or the list is empty.
   while (liveUndos.length > 0) {
     if (liveUndos[liveUndos.length - 1]?.() !== null) return true;
   }
