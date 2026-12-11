@@ -3,17 +3,25 @@ import { useMateImage } from "./MateImages";
 import { AssetDownloadLink } from "./AssetDownloadLink";
 import { useEffect, useState, type RefObject, type ComponentPropsWithoutRef } from "react";
 
+import { ImageOffIcon } from "lucide-react";
+
 import { Button } from "../components/ui/button";
 import { cn } from "../lib/utils";
 import { useNearViewport } from "../hooks/useNearViewport";
 import type { ImagePresentation } from "./imagePresentation";
 
+/**
+ * A picture that cannot be shown: its frame, a mark, and why to a screen reader and in the tooltip
+ * of a tile that has one, never printed in every tile — a strip of three gone screenshots read "Image no longer
+ * available" three times over (the audit). What can still be done (download, try again) stays.
+ */
 export function ImageUnavailable({
   reason,
   className,
   children,
   ...props
 }: ComponentPropsWithoutRef<"span"> & { readonly reason?: string | undefined }) {
+  const said = reason ?? "Image unavailable";
   return (
     <span
       {...props}
@@ -21,8 +29,10 @@ export function ImageUnavailable({
         "flex min-h-10 flex-col items-center justify-center gap-0.75 bg-muted p-1.5 text-center text-2xs text-muted-foreground",
         className,
       )}
+      data-image-unavailable=""
     >
-      <span>{reason ?? "Image unavailable"}</span>
+      <ImageOffIcon aria-hidden="true" className="size-4" />
+      <span className="sr-only">{said}</span>
       {children}
     </span>
   );
