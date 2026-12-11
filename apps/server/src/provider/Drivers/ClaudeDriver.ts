@@ -233,7 +233,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
       );
 
       const snapshotSettings = makeProviderSnapshotSettingsSource(effectiveConfig, serverSettings);
-      const fileChanges = yield* watchProviderFiles({
+      const files = yield* watchProviderFiles({
         binaryPath: effectiveConfig.binaryPath,
         environment: processEnv,
         credentialFiles: (path) => [path.join(configDir, ".credentials.json")],
@@ -244,7 +244,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
         resolveMaintenance,
         getSettings: snapshotSettings.getSettings,
         streamSettings: snapshotSettings.streamSettings,
-        fileChanges,
+        files,
         haveSettingsChanged: haveProviderSnapshotSettingsChanged,
         initialSnapshot: (settings) =>
           modelManifest.current.pipe(

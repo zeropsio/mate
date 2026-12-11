@@ -686,7 +686,7 @@ it.effect(
                   .map((file) => ({ _tag: "Update" as const, path: file })),
               ),
           });
-          const changes = yield* watchProviderFiles({
+          const { changes } = yield* watchProviderFiles({
             binaryPath: "/opt/bin/claude",
             environment: {},
             credentialFiles: (path) => [path.join("/home/agent/.claude", ".credentials.json")],

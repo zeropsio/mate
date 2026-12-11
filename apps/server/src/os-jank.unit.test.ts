@@ -30,17 +30,18 @@ function readers(kept: { shell: string; path: string } | undefined, shellPath: s
 }
 
 // witness: apps/server/src/os-jank.ts | if (kept !== undefined && shells.includes(kept.shell)) { → if (false) {
-it("AW-KEPTPATH: A start with a kept login-shell PATH uses it without waiting for the shell and takes a changed reading when it arrives", async () => {
+it("AW-KEPTPATH: A start with a kept login-shell PATH uses it without starting the shell, and the server's second reading takes a changed PATH when it arrives", async () => {
   const env: NodeJS.ProcessEnv = { SHELL: "/bin/zsh", PATH: "/usr/bin:/bin" };
   const shell = readers(
     { shell: "/bin/zsh", path: "/home/a/.old/bin:/usr/bin" },
     "/home/a/.grok/bin:/usr/bin",
   );
 
-  const second = hydratePosixPath(env, "linux", shell.value);
+  const reread = hydratePosixPath(env, "linux", shell.value);
 
-  expect(shell.calls).toEqual({ sync: 0, async: 1 });
+  expect(shell.calls).toEqual({ sync: 0, async: 0 });
   expect(env.PATH).toBe("/home/a/.old/bin:/usr/bin:/bin");
+  const second = reread?.();
   shell.answer();
   await second;
   expect(env.PATH).toBe("/home/a/.grok/bin:/usr/bin:/bin");
@@ -52,7 +53,7 @@ it("AW-FIRSTPATH: A start with nothing kept waits for the login shell once and k
   const env: NodeJS.ProcessEnv = { SHELL: "/bin/zsh", PATH: "/usr/bin:/bin" };
   const shell = readers(undefined, "/home/a/.grok/bin:/usr/bin");
 
-  await hydratePosixPath(env, "linux", shell.value);
+  hydratePosixPath(env, "linux", shell.value);
 
   expect(shell.calls).toEqual({ sync: 1, async: 0 });
   expect(env.PATH).toBe("/home/a/.grok/bin:/usr/bin:/bin");

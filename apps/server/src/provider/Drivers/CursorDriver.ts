@@ -157,7 +157,7 @@ export const CursorDriver: ProviderDriver<CursorSettings, CursorDriverEnv> = {
       );
 
       const snapshotSettings = makeProviderSnapshotSettingsSource(effectiveConfig, serverSettings);
-      const fileChanges = yield* watchProviderFiles({
+      const files = yield* watchProviderFiles({
         binaryPath: effectiveConfig.binaryPath,
         environment: processEnv,
         credentialFiles: (path, platform) => {
@@ -175,7 +175,7 @@ export const CursorDriver: ProviderDriver<CursorSettings, CursorDriverEnv> = {
         resolveMaintenance,
         getSettings: snapshotSettings.getSettings,
         streamSettings: snapshotSettings.streamSettings,
-        fileChanges,
+        files,
         haveSettingsChanged: haveProviderSnapshotSettingsChanged,
         initialSnapshot: (settings) =>
           buildInitialCursorProviderSnapshot(settings.provider).pipe(Effect.map(stampIdentity)),

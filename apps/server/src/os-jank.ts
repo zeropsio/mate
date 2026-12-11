@@ -9,6 +9,7 @@ import {
   readPathFromLaunchctl,
   resolveWindowsEnvironment,
 } from "@t3tools/shared/shell";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -36,15 +37,15 @@ const nodeLoginPathReaders = (env: NodeJS.ProcessEnv): LoginPathReaders => ({
 
 /**
  * PATH is the login shell's entries before the inherited ones. A start with a kept reading uses it at
- * once and reads the shell again beside the start (an interactive login shell takes from 0.3 to 2 s
- * of CPU on a one-core Mate); a changed reading replaces PATH and the kept one when it arrives. Only
- * a start with nothing kept waits for the shell. The promise settles when the second reading is in.
+ * once and hands back the shell's second reading, which the server runs once it accepts commands (an
+ * interactive login shell takes from 0.3 to 2 s of CPU on a one-core Mate); a changed reading
+ * replaces PATH and the kept one when it arrives. Only a start with nothing kept waits for the shell.
  */
 export function hydratePosixPath(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
   readers: LoginPathReaders = nodeLoginPathReaders(env),
-): Promise<void> {
+): (() => Promise<void>) | undefined {
   const inherited = env.PATH;
   const apply = (shellPath: string | undefined) => {
     const mergedPath = mergePathEntries(shellPath, inherited, platform);
@@ -54,15 +55,16 @@ export function hydratePosixPath(
   const kept = readers.cache.read();
   if (kept !== undefined && shells.includes(kept.shell)) {
     apply(kept.path);
-    return readers.readAsync(kept.shell).then(
-      (shellPath) => {
-        if (shellPath === undefined || shellPath === kept.path) return;
-        apply(shellPath);
-        readers.cache.write({ shell: kept.shell, path: shellPath });
-      },
-      (error) =>
-        logPathHydrationWarning(`Failed to read PATH from login shell ${kept.shell}.`, error),
-    );
+    return () =>
+      readers.readAsync(kept.shell).then(
+        (shellPath) => {
+          if (shellPath === undefined || shellPath === kept.path) return;
+          apply(shellPath);
+          readers.cache.write({ shell: kept.shell, path: shellPath });
+        },
+        (error) =>
+          logPathHydrationWarning(`Failed to read PATH from login shell ${kept.shell}.`, error),
+      );
   }
 
   for (const shell of shells) {
@@ -75,13 +77,21 @@ export function hydratePosixPath(
     if (shellPath) {
       apply(shellPath);
       readers.cache.write({ shell, path: shellPath });
-      return Promise.resolve();
+      return undefined;
     }
   }
 
   apply(platform === "darwin" ? readers.readLaunchctl() : undefined);
-  return Promise.resolve();
+  return undefined;
 }
+
+/** The login shell's second PATH reading, run by the server once it accepts commands. */
+export const LoginPathReread = Context.Reference<Effect.Effect<void>>(
+  "t3/os-jank/LoginPathReread",
+  {
+    defaultValue: () => Effect.void,
+  },
+);
 
 export function hydratePosixHome(
   env: NodeJS.ProcessEnv,
@@ -95,8 +105,9 @@ export function hydratePosixHome(
   }
 }
 
+/** Repairs PATH and HOME; the effect it returns reads the login shell again, off the boot. */
 export const fixPath = Effect.fn("fixPath")(function* (): Effect.fn.Return<
-  void,
+  Effect.Effect<void>,
   never,
   FileSystem.FileSystem | Path.Path
 > {
@@ -117,10 +128,10 @@ export const fixPath = Effect.fn("fixPath")(function* (): Effect.fn.Return<
         env[key] = value;
       }
     }
-    return;
+    return Effect.void;
   }
 
-  if (platform !== "darwin" && platform !== "linux") return;
+  if (platform !== "darwin" && platform !== "linux") return Effect.void;
 
   yield* Effect.sync(() => hydratePosixHome(env)).pipe(
     Effect.catchDefect((defect) =>
@@ -129,13 +140,15 @@ export const fixPath = Effect.fn("fixPath")(function* (): Effect.fn.Return<
       }),
     ),
   );
-  yield* Effect.sync(() => void hydratePosixPath(env, platform)).pipe(
+  const reread = yield* Effect.sync(() => hydratePosixPath(env, platform)).pipe(
     Effect.catchDefect((defect) =>
       Effect.sync(() => {
         logPathHydrationWarning("Failed to hydrate PATH from the user environment.", defect);
+        return undefined;
       }),
     ),
   );
+  return reread === undefined ? Effect.void : Effect.promise(reread);
 });
 
 /**

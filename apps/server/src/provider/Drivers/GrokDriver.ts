@@ -157,7 +157,7 @@ export const GrokDriver: ProviderDriver<GrokSettings, GrokDriverEnv> = {
       );
 
       const snapshotSettings = makeProviderSnapshotSettingsSource(effectiveConfig, serverSettings);
-      const fileChanges = yield* watchProviderFiles({
+      const files = yield* watchProviderFiles({
         binaryPath: effectiveConfig.binaryPath,
         environment: processEnv,
         credentialFiles: (path) => [
@@ -172,7 +172,7 @@ export const GrokDriver: ProviderDriver<GrokSettings, GrokDriverEnv> = {
         resolveMaintenance,
         getSettings: snapshotSettings.getSettings,
         streamSettings: snapshotSettings.streamSettings,
-        fileChanges,
+        files,
         haveSettingsChanged: haveProviderSnapshotSettingsChanged,
         initialSnapshot: (settings) =>
           buildInitialGrokProviderSnapshot(settings.provider).pipe(Effect.map(stampIdentity)),

@@ -1,7 +1,8 @@
 /**
  * The files whose change can move an agent's status without the app seeing it: the agent's
  * sign-in file (a `claude auth login` or `codex login` run in a terminal) and its binary (an
- * install or an update made by hand). Their directories are watched, never the files read.
+ * install or an update made by hand). Their directories are watched, never the files read. A
+ * restart asks the same files whether they changed while the server was down.
  *
  * @module provider/providerFileWatch
  */
@@ -9,6 +10,7 @@ import { HostProcessPlatform } from "@t3tools/shared/hostProcess";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 
@@ -31,22 +33,32 @@ export const binaryFiles = (
   return [...new Set(directories)].map((dir) => path.join(path.resolve(dir), command));
 };
 
-/**
- * One element whenever a watched file is created, written, replaced or removed, a burst read as
- * one. A directory that does not exist yet, or cannot be watched, is left out.
- */
+export interface ProviderFiles {
+  /**
+   * One element whenever a watched file is created, written, replaced or removed, a burst read as
+   * one. A directory that does not exist yet, or cannot be watched, is left out.
+   */
+  readonly changes: Stream.Stream<void>;
+  /**
+   * Whether a file moved after `at` (epoch ms): a sign-in file written, or gone while `signedIn`;
+   * a binary written, or a directory that can hold it changed (an install, a replaced link, a
+   * removal). A credential directory is not read: an agent's own runs write beside its sign-in.
+   * Unreadable reads as changed.
+   */
+  readonly changedSince: (at: number, signedIn: boolean) => Effect.Effect<boolean>;
+}
+
 export const watchProviderFiles = Effect.fn("watchProviderFiles")(function* (input: {
   readonly binaryPath: string;
   readonly environment: NodeJS.ProcessEnv;
   readonly credentialFiles: (path: Path.Path, platform: NodeJS.Platform) => ReadonlyArray<string>;
-}): Effect.fn.Return<Stream.Stream<void>, never, FileSystem.FileSystem | Path.Path> {
+}): Effect.fn.Return<ProviderFiles, never, FileSystem.FileSystem | Path.Path> {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const platform = yield* HostProcessPlatform;
-  const files = [
-    ...input.credentialFiles(path, platform),
-    ...binaryFiles(input.binaryPath, input.environment, path, platform),
-  ];
+  const credentials = input.credentialFiles(path, platform);
+  const binaries = binaryFiles(input.binaryPath, input.environment, path, platform);
+  const files = [...credentials, ...binaries];
   const namesByDirectory = new Map<string, Set<string>>();
   for (const file of files) {
     const directory = path.dirname(file);
@@ -60,8 +72,27 @@ export const watchProviderFiles = Effect.fn("watchProviderFiles")(function* (inp
       Stream.ignore,
     ),
   );
-  return Stream.mergeAll(watches, { concurrency: "unbounded" }).pipe(
-    Stream.debounce(SETTLE),
-    Stream.as(undefined),
-  );
+  const modifiedAfter = (at: number, missing: boolean) => (target: string) =>
+    fileSystem.stat(target).pipe(
+      Effect.map((info) => Option.exists(info.mtime, (mtime) => mtime.getTime() > at)),
+      Effect.catch((error) => Effect.succeed(error.reason._tag === "NotFound" ? missing : true)),
+    );
+  const binaryDirectories = [...new Set(binaries.map((binary) => path.dirname(binary)))];
+  return {
+    changes: Stream.mergeAll(watches, { concurrency: "unbounded" }).pipe(
+      Stream.debounce(SETTLE),
+      Stream.as(undefined),
+    ),
+    changedSince: (at, signedIn) =>
+      Effect.all(
+        [
+          Effect.forEach(credentials, modifiedAfter(at, signedIn), { concurrency: "unbounded" }),
+          // A binary that is not there says nothing: its directory says whether it came or went.
+          Effect.forEach([...binaries, ...binaryDirectories], modifiedAfter(at, false), {
+            concurrency: "unbounded",
+          }),
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(Effect.map((modified) => modified.flat().includes(true))),
+  };
 });

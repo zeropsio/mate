@@ -248,7 +248,7 @@ export const OpenCodeDriver: ProviderDriver<OpenCodeSettings, OpenCodeDriverEnv>
             );
 
       const snapshotSettings = makeProviderSnapshotSettingsSource(effectiveConfig, serverSettings);
-      const fileChanges = yield* watchProviderFiles({
+      const files = yield* watchProviderFiles({
         binaryPath: effectiveConfig.binaryPath,
         environment: processEnv,
         credentialFiles: (path) => [
@@ -269,7 +269,7 @@ export const OpenCodeDriver: ProviderDriver<OpenCodeSettings, OpenCodeDriverEnv>
           resolveMaintenance,
           getSettings: snapshotSettings.getSettings,
           streamSettings: snapshotSettings.streamSettings,
-          fileChanges,
+          files,
           haveSettingsChanged: haveProviderSnapshotSettingsChanged,
           checkProviderOnSettingsChange: () => false,
           initialSnapshot: (settings) =>

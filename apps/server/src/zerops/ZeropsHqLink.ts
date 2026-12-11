@@ -137,6 +137,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
+import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import { ServerConfig } from "../config.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
@@ -1690,7 +1691,11 @@ export const layer = (
         attention: attention.changes,
         health: attention.healthChanges,
         inventory: {
-          status: cli.mateStatus({ local: true }).pipe(Effect.orElseSucceed(() => undefined)),
+          // zcp's answers start a process each: they wait for the server to accept commands.
+          status: (yield* BackgroundPolicy.BackgroundPolicy).startupSettled.pipe(
+            Effect.andThen(cli.mateStatus({ local: true })),
+            Effect.orElseSucceed(() => undefined),
+          ),
           read: cli.inventory,
           writers: inventoryWritersOf(engine, crew.inventory?.snapshot ?? Effect.succeed([])),
           changes: Stream.mergeAll(

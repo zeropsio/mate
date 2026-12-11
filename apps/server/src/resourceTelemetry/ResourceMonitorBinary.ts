@@ -66,7 +66,7 @@ function binaryName(platform: NodeJS.Platform): string {
 
 export type ResourceMonitorLinuxLibc = "gnu" | "musl";
 
-function detectResourceMonitorLinuxLibc(): ResourceMonitorLinuxLibc {
+function readReportLinuxLibc(): ResourceMonitorLinuxLibc {
   try {
     const report = process.report?.getReport() as
       | {
@@ -81,12 +81,18 @@ function detectResourceMonitorLinuxLibc(): ResourceMonitorLinuxLibc {
   }
 }
 
-export const ResourceMonitorHostLinuxLibc = Context.Reference<ResourceMonitorLinuxLibc>(
-  "t3/resourceTelemetry/ResourceMonitorHostLinuxLibc",
-  {
-    defaultValue: detectResourceMonitorLinuxLibc,
-  },
-);
+/**
+ * A musl system carries its loader in /lib (`ld-musl-<arch>.so.1`); a glibc one does not. One
+ * directory read; Node's process report, read only when /lib cannot be, takes tens of ms of a
+ * one-core Mate's boot.
+ */
+const detectResourceMonitorLinuxLibc = (fileSystem: FileSystem.FileSystem) =>
+  fileSystem.readDirectory("/lib").pipe(
+    Effect.map((names): ResourceMonitorLinuxLibc =>
+      names.some((name) => name.startsWith("ld-musl-")) ? "musl" : "gnu",
+    ),
+    Effect.orElseSucceed(readReportLinuxLibc),
+  );
 
 function resourceMonitorPlatformKey(
   platform: NodeJS.Platform,
@@ -139,7 +145,8 @@ export const make = Effect.fn("resourceTelemetry.resourceMonitorBinary.make")(fu
   const platform = yield* HostProcessPlatform;
   const architecture = yield* HostProcessArchitecture;
   const environment = yield* HostProcessEnvironment;
-  const linuxLibc = platform === "linux" ? yield* ResourceMonitorHostLinuxLibc : undefined;
+  const linuxLibc =
+    platform === "linux" ? yield* detectResourceMonitorLinuxLibc(fileSystem) : undefined;
   const executableName = binaryName(platform);
   const platformKey = resourceMonitorPlatformKey(platform, architecture);
   const rustTarget = resourceMonitorRustTarget(platform, architecture, linuxLibc);

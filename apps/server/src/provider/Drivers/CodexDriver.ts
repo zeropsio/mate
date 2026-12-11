@@ -199,7 +199,7 @@ export const CodexDriver: ProviderDriver<CodexSettings, CodexDriverEnv> = {
         Effect.provideService(Path.Path, pathService),
       );
       const snapshotSettings = makeProviderSnapshotSettingsSource(effectiveConfig, serverSettings);
-      const fileChanges = yield* watchProviderFiles({
+      const files = yield* watchProviderFiles({
         binaryPath: effectiveConfig.binaryPath,
         environment: processEnv,
         credentialFiles: (path) => [
@@ -210,7 +210,7 @@ export const CodexDriver: ProviderDriver<CodexSettings, CodexDriverEnv> = {
         resolveMaintenance,
         getSettings: snapshotSettings.getSettings,
         streamSettings: snapshotSettings.streamSettings,
-        fileChanges,
+        files,
         haveSettingsChanged: haveProviderSnapshotSettingsChanged,
         initialSnapshot: (settings) =>
           Effect.zipWith(

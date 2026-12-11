@@ -25,6 +25,7 @@ import * as ProjectionSnapshotQuery from "./orchestration/Services/ProjectionSna
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
+import { LoginPathReread } from "./os-jank.ts";
 import { forkParked } from "./serverActivation.ts";
 import { bootStep, ServerCommandReadiness } from "./spi/serverCommandReadiness.ts";
 import {
@@ -364,6 +365,8 @@ export const make = (options?: StartupOptions) =>
           },
         }),
       );
+      // The login shell's second PATH reading takes its CPU after the boot, not from it.
+      yield* Effect.forkIn(yield* LoginPathReread, reactorScope);
       yield* Effect.logDebug("startup phase: complete");
     }).pipe(
       Effect.annotateSpans({

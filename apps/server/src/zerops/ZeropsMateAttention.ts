@@ -46,6 +46,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { writeFileStringAtomically } from "../atomicWrite.ts";
+import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import { ServerConfig } from "../config.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
 import { MateEngine } from "../engine/MateEngine.ts";
@@ -272,11 +273,18 @@ export const layer = Layer.effect(
       epoch: yield* nextMateEpoch(config.mateEpochPath),
       incarnation: yield* (yield* SecureRandom.SecureRandom).uuidV4(),
       healthDemand: PubSub.publish(healthDemand, undefined).pipe(Effect.asVoid),
-      health: resourceHealthChanges(
-        config.stateDir,
-        config.homeDir,
-        config.cgroupDirectories,
-        Stream.fromPubSub(healthDemand),
+      // Its kernel-event helper is a process: it starts once the server accepts commands.
+      health: Stream.unwrap(
+        (yield* BackgroundPolicy.BackgroundPolicy).startupSettled.pipe(
+          Effect.as(
+            resourceHealthChanges(
+              config.stateDir,
+              config.homeDir,
+              config.cgroupDirectories,
+              Stream.fromPubSub(healthDemand),
+            ),
+          ),
+        ),
       ).pipe(
         // One sample a CPU window at most, the latest, and only one that says something new.
         latestAtMostEvery(RESOURCE_HEALTH_SAMPLE_INTERVAL_MS),

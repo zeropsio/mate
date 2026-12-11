@@ -13,12 +13,22 @@ import * as Semaphore from "effect/Semaphore";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
+import type { ProviderFiles } from "./providerFileWatch.ts";
 import { applyUsageLimitsUpdate, resolveUsageLimitsAfterProbe } from "./providerUsageLimits.ts";
 import type { ServerProviderShape } from "./Services/ServerProvider.ts";
 
 interface ProviderSnapshotState {
   readonly snapshot: ServerProvider;
   readonly enrichmentGeneration: number;
+}
+
+/**
+ * A kept answer a restart may serve without asking the agent again: one whose cause lives in the
+ * agent's files (an installed, signed-in agent, or one signed out). A warning or an error can come
+ * from the probe itself (a timeout on a busy host) and is asked again.
+ */
+function keptAnswerStands(kept: ServerProvider): boolean {
+  return kept.status === "ready" || (kept.installed && kept.auth.status === "unauthenticated");
 }
 
 function withUsageLimits(
@@ -48,8 +58,8 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
     readonly publishSnapshot: (snapshot: ServerProvider) => Effect.Effect<void>;
   }) => Effect.Effect<void>;
   readonly checkProviderOnSettingsChange?: (previous: Settings, next: Settings) => boolean;
-  /** A change the app did not make that can move the status: a sign-in or an install by hand. */
-  readonly fileChanges?: Stream.Stream<void>;
+  /** The agent's own files: a change the app did not make (a sign-in, an install by hand) moves its status. */
+  readonly files?: ProviderFiles;
 }): Effect.fn.Return<
   ServerProviderShape,
   ServerSettingsError,
@@ -76,6 +86,10 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
   const settingsRef = yield* Ref.make(initialSettings);
   const enrichmentFiberRef = yield* Ref.make<Fiber.Fiber<void, unknown> | null>(null);
   const scope = yield* Effect.scope;
+  // The boot's first read: an answer kept from the last run, until the server accepts commands.
+  const startupRef = yield* Ref.make<"waiting" | "started" | { readonly kept: ServerProvider }>(
+    "waiting",
+  );
 
   const publishEnrichedSnapshot = Effect.fn("publishEnrichedSnapshot")(function* (
     generation: number,
@@ -219,14 +233,58 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
     Effect.asVoid(applySnapshot(nextSettings)),
   ).pipe(Effect.forkScoped);
 
-  // The first probe starts the agent's CLI: it waits for the server to accept commands.
+  const keep: NonNullable<ServerProviderShape["keep"]> = (kept) =>
+    Effect.gen(function* () {
+      const files = input.files;
+      if (files === undefined || !keptAnswerStands(kept)) return;
+      const taken = yield* Ref.modify(startupRef, (state) =>
+        state === "waiting" ? ([true, { kept }] as const) : ([false, state] as const),
+      );
+      if (taken) yield* Ref.update(snapshotStateRef, (state) => ({ ...state, snapshot: kept }));
+    });
+
+  /**
+   * The first read starts the agent's CLI, so it waits for the server to accept commands. A kept
+   * answer whose files did not change since it was checked stands: the agent is not asked again.
+   */
+  const startup = Effect.gen(function* () {
+    const state = yield* Ref.getAndSet(startupRef, "started");
+    const settings = yield* Ref.get(settingsRef);
+    if (
+      typeof state === "object" &&
+      input.files !== undefined &&
+      !(yield* input.files.changedSince(
+        Date.parse(state.kept.checkedAt),
+        state.kept.auth.status === "authenticated",
+      ))
+    ) {
+      const settled = yield* refreshSemaphore.withPermits(1)(
+        Effect.gen(function* () {
+          // A file change read the agent meanwhile: that answer is newer than the kept one.
+          if ((yield* SubscriptionRef.get(probe)) !== "pending") return true;
+          const { snapshot, generation } = yield* Ref.modify(snapshotStateRef, (current) => {
+            const generation = current.enrichmentGeneration + 1;
+            return [
+              { snapshot: current.snapshot, generation },
+              { ...current, enrichmentGeneration: generation },
+            ] as const;
+          });
+          yield* finishProbe("answered");
+          yield* restartSnapshotEnrichment(settings, snapshot, generation);
+          return true;
+        }),
+      );
+      if (settled) return;
+    }
+    yield* applySnapshot(settings, { forceRefresh: true });
+  });
   yield* backgroundPolicy.startupSettled.pipe(
-    Effect.andThen(applySnapshot(initialSettings, { forceRefresh: true })),
+    Effect.andThen(startup),
     Effect.ignoreCause({ log: true }),
     Effect.forkScoped,
   );
-  if (input.fileChanges !== undefined) {
-    yield* Stream.runForEach(input.fileChanges, () =>
+  if (input.files !== undefined) {
+    yield* Stream.runForEach(input.files.changes, () =>
       refreshSnapshot().pipe(Effect.ignoreCause({ log: true })),
     ).pipe(Effect.forkScoped);
   }
@@ -237,6 +295,7 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
     probe: SubscriptionRef.get(probe),
     probeChanges: SubscriptionRef.changes(probe),
     refresh: refreshSnapshot().pipe(Effect.tapError(Effect.logError), Effect.orDie),
+    keep,
     applyUsageLimits,
     get streamChanges() {
       return Stream.fromPubSub(changesPubSub);

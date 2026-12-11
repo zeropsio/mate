@@ -18,6 +18,11 @@ export interface ServerProviderShape {
   readonly probe: Effect.Effect<ReadState>;
   readonly probeChanges: Stream.Stream<ReadState>;
   readonly refresh: Effect.Effect<ServerProvider>;
+  /**
+   * Offer the answer the last run kept, before the boot's first read. Taken only by an agent that
+   * can tell whether its files changed since; it then answers without starting the agent's CLI.
+   */
+  readonly keep?: (kept: ServerProvider) => Effect.Effect<void>;
   readonly streamChanges: Stream.Stream<ServerProvider>;
   /**
    * Fold a runtime rate-limit update into the published snapshot without

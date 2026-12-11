@@ -319,6 +319,9 @@ export const ProviderRegistryLive = Layer.effect(
     // below.
     const bootInstances = yield* instanceRegistry.listInstances;
     const bootSources = bootInstances.map(buildSnapshotSource);
+    const keepByInstance = new Map(
+      bootInstances.map((instance) => [instance.instanceId, instance.snapshot.keep] as const),
+    );
     const fallbackProviders = yield* loadProviders(bootSources);
     const fallbackByInstance = new Map<ProviderInstanceId, ServerProvider>();
     for (let index = 0; index < fallbackProviders.length; index++) {
@@ -367,7 +370,12 @@ export const ProviderRegistryLive = Layer.effect(
                   cachedDriver: cachedProvider.driver ?? null,
                 }).pipe(Effect.as(undefined as ServerProvider | undefined));
               }
-              return Effect.succeed(hydrateCachedProvider(correlation));
+              const hydrated = hydrateCachedProvider(correlation);
+              // The agent serves the kept answer when its files did not change since.
+              const keep = keepByInstance.get(source.instanceId);
+              return (keep === undefined ? Effect.void : keep(hydrated)).pipe(
+                Effect.as(hydrated as ServerProvider | undefined),
+              );
             }),
           );
         }),
@@ -860,7 +868,9 @@ export const ProviderRegistryLive = Layer.effect(
     // resolves. Cached snapshots (already in `providersRef`) merge with
     // these via `upsertProviders` so on-disk state wins where present
     // and pending fallbacks fill the gaps.
-    yield* upsertProviders(fallbackProviders, { publish: false });
+    // Read again: an agent that took its kept answer serves it, not its pending fallback, so the
+    // kept answer is neither shown nor written over as pending.
+    yield* upsertProviders(yield* loadProviders(bootSources), { publish: false });
     // Subscribe to registry mutations BEFORE running the initial sync.
     // `subscribeChanges` acquires the dequeue synchronously in this
     // fibre; the subscription is active the instant this `yield*`

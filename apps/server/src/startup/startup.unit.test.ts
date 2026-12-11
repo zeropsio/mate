@@ -9,9 +9,11 @@ import {
 import { assert, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Scope from "effect/Scope";
@@ -31,6 +33,7 @@ import {
 } from "../persistence/Services/ProjectionProjects.ts";
 import { RepositoryIdentityResolver } from "../project/RepositoryIdentityResolver.ts";
 import { makeManagedServerProvider } from "../provider/makeManagedServerProvider.ts";
+import { watchProviderFiles } from "../provider/providerFileWatch.ts";
 import * as ServerRuntimeStartup from "../serverRuntimeStartup.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { ServerCommandReadiness } from "../spi/serverCommandReadiness.ts";
@@ -346,6 +349,61 @@ it.effect(
           BackgroundPolicy.layer.pipe(
             Layer.provideMerge(
               Layer.merge(ServerCommandReadiness.layer, ServerSettingsService.layerTest()),
+            ),
+          ),
+        ),
+      ),
+    ),
+);
+
+// witness: apps/server/src/provider/makeManagedServerProvider.ts |       !(yield* input.files.changedSince( →       (yield* input.files.changedSince(
+it.effect(
+  "BT-KEPT: A restart serves an agent's kept answer when none of its files changed since it was checked, and does not run the agent's CLI. Breaks: every restart of a one-core Mate runs each agent's CLI again, seconds of CPU taken from the person's first page",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const home = yield* fileSystem.makeTempDirectoryScoped();
+        yield* fileSystem.writeFileString(path.join(home, "auth.json"), "{}");
+        const files = yield* watchProviderFiles({
+          binaryPath: path.join(home, "agent"),
+          environment: {},
+          credentialFiles: () => [path.join(home, "auth.json")],
+        });
+        const readiness = yield* ServerCommandReadiness;
+        const provider = yield* makeManagedServerProvider({
+          resolveMaintenance: () => Effect.die("not read"),
+          getSettings: Effect.succeed({}),
+          streamSettings: Stream.never,
+          haveSettingsChanged: () => false,
+          initialSnapshot: () =>
+            Effect.succeed({ ...claudeAnswer, installed: false, status: "warning" }),
+          checkProvider: Effect.succeed({ ...claudeAnswer, version: "2.2.0" }),
+          files,
+        });
+        // Checked after the files were written.
+        yield* (
+          provider.keep?.({ ...claudeAnswer, checkedAt: "2100-01-01T00:00:00.000Z" }) ??
+            Effect.die("no kept answer offered")
+        );
+
+        yield* readiness.complete;
+        const answered = yield* provider.probeChanges.pipe(
+          Stream.filter((state) => state !== "pending"),
+          Stream.runHead,
+        );
+        assert.deepStrictEqual(answered, Option.some("answered"));
+        assert.equal((yield* provider.getSnapshot).version, "2.1.0");
+      }).pipe(
+        Effect.provide(
+          BackgroundPolicy.layer.pipe(
+            Layer.provideMerge(
+              Layer.mergeAll(
+                ServerCommandReadiness.layer,
+                ServerSettingsService.layerTest(),
+                NodeServices.layer,
+              ),
             ),
           ),
         ),
