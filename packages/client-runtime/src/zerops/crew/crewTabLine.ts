@@ -226,14 +226,16 @@ export interface CrewCardMember {
  * The card's faces, each in its seat: the standing crew in its order, then whoever its home seats
  * that it lacks. A face's corner is state only: the needs-you dot while something of it waits on
  * the reader (`asks`), else the failed mark where its copy could not be made or is gone, else the
- * spinner while its copy is being made or, at work, while it holds a piece.
+ * spinner while its copy is being made or while its turn runs — never for a piece that only waits
+ * in review.
  */
 export function crewCardSeats(input: {
   readonly crewmates: ReadonlyArray<
-    Pick<Crewmate, "handle" | "displayName" | "tint" | "kind" | "lane" | "openTaskId">
+    Pick<Crewmate, "handle" | "displayName" | "tint" | "kind" | "lane">
   >;
   readonly members: ReadonlyArray<CrewCardMember>;
-  readonly atWork: boolean;
+  /** The crewmates whose turn runs now: a piece held in review is no turn. */
+  readonly working: ReadonlySet<string>;
   /** The crewmates something waits on the reader for. */
   readonly asks: ReadonlySet<string>;
 }): ReadonlyArray<CrewLineUpSeat> {
@@ -242,7 +244,7 @@ export function crewCardSeats(input: {
     if (input.asks.has(row.handle)) return "asks";
     if (row.kind !== "writer") return "idle";
     if (failed(row)) return "failed";
-    return making(row) || (input.atWork && row.openTaskId !== null) ? "working" : "idle";
+    return making(row) || input.working.has(row.handle) ? "working" : "idle";
   };
   return [
     ...input.crewmates.map((row): CrewLineUpSeat => ({

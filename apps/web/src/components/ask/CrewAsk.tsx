@@ -290,7 +290,14 @@ function CrewAskCard({
   const seats = crewProposalSeats({
     standing:
       standingShown && snapshot !== null
-        ? { crewmates: snapshot.crewmates, atWork: crewRunActive(snapshot.run ?? null) }
+        ? {
+            crewmates: snapshot.crewmates,
+            working: new Set(
+              crew.view === null
+                ? []
+                : crew.view.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : [])),
+            ),
+          }
         : null,
     members: definition.members,
     mateTint: mate?.tint,

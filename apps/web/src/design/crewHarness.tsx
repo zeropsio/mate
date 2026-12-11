@@ -1735,7 +1735,12 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
   const seats = crewCardSeats({
     crewmates: snapshot.crewmates,
     members: [],
-    atWork,
+    // The fixture's crewmates holding a piece while the run works stand for those whose turn runs.
+    working: new Set(
+      atWork
+        ? snapshot.crewmates.flatMap((row) => (row.openTaskId === null ? [] : [row.handle]))
+        : [],
+    ),
     asks: crewAsking(snapshot.attention, snapshot.crewmates),
   });
   const line = crewTabLine({

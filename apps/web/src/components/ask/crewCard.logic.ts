@@ -85,7 +85,8 @@ export function crewProposalSeats(input: {
   /** The standing crew the card offers; `null` while it proposes one. */
   readonly standing: {
     readonly crewmates: ReadonlyArray<Crewmate>;
-    readonly atWork: boolean;
+    /** Whose turn runs now (`crewCardSeats`). */
+    readonly working: ReadonlySet<string>;
   } | null;
   readonly members: ReadonlyArray<CrewMemberSpec>;
   readonly mateTint: MateTintId | undefined;
@@ -96,7 +97,7 @@ export function crewProposalSeats(input: {
     return crewCardSeats({
       crewmates: standing.crewmates,
       members: [],
-      atWork: standing.atWork,
+      working: standing.working,
       asks: NOBODY_ASKS,
     });
   const tints = crewTints(input.members, input.mateTint);

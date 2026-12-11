@@ -113,7 +113,7 @@ it("CA73: A crew's card offers Remove crew only while the crew holds no task, at
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |     if (input.asks.has(row.handle)) return "asks"; →     if (input.asks.has(row.handle) && row.kind !== "writer") return "asks";
-it("CA64: A crew's card stands its standing crew in order, then whoever its home seats that it lacks; a face's corner is the needs-you dot while something waits on the reader for it, else the failed mark where its copy could not be made or is gone, else the spinner while its copy is being made or, at work, while it holds a piece; breaks: a builder whose question waits on the reader only spins, so the reader never sees it ask", () => {
+it("CA64: A crew's card stands its standing crew in order, then whoever its home seats that it lacks; a face's corner is the needs-you dot while something waits on the reader for it, else the failed mark where its copy could not be made or is gone, else the spinner while its copy is being made or its turn runs; breaks: a builder whose question waits on the reader only spins, so the reader never sees it ask", () => {
   const row = (
     handle: string,
     kind: Crewmate["kind"],
@@ -141,7 +141,7 @@ it("CA64: A crew's card stands its standing crew in order, then whoever its home
       { handle: "theo", displayName: "Theo", kind: "writer", tint: "amber" },
       { handle: "vale", displayName: "Vale", kind: "reader", tint: "olive" },
     ],
-    atWork: true,
+    working: new Set(["theo", "pax"]),
     asks: new Set(["pax", "mira"]),
   });
   expect(seats.map((seat) => [seat.handle, seat.state])).toEqual([
@@ -153,6 +153,28 @@ it("CA64: A crew's card stands its standing crew in order, then whoever its home
     ["edda", "idle"],
     ["mira", "asks"],
     ["vale", "idle"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |     return making(row) || input.working.has(row.handle) ? "working" : "idle"; →     return making(row) || input.working.size > 0 ? "working" : "idle";
+it("CA-SPINTURN: A builder's face spins only while its own turn runs; one whose piece waits in review for its reviewer, with no turn of its own, stands idle while another crewmate works; breaks: the Crew tab draws a builder Working with a spinner while it is idle and its piece waits on the reviewer", () => {
+  const writer = (handle: string) => ({
+    handle,
+    displayName: handle,
+    tint: "sky" as const,
+    kind: "writer" as const,
+    lane: copy(handle, "ready").lane,
+  });
+  expect(
+    crewCardSeats({
+      crewmates: [writer("theo"), writer("pax")],
+      members: [],
+      working: new Set(["pax"]),
+      asks: new Set(),
+    }).map((seat) => [seat.handle, seat.state]),
+  ).toEqual([
+    ["theo", "idle"],
+    ["pax", "working"],
   ]);
 });
 

@@ -284,7 +284,11 @@ export function CrewSectionHost({
       kind: member.kind,
       tint: member.tint ?? tints.get(member.handle) ?? "slate",
     })),
-    atWork,
+    // Whose turn runs, as its conversation says: a piece waiting in review spins nobody.
+    working:
+      crew === null
+        ? new Set()
+        : new Set(crew.crewmates.flatMap((row) => (row.working ? [row.crewmate.handle] : []))),
     asks:
       created && snapshot !== null
         ? crewAsking(snapshot.attention, snapshot.crewmates)
