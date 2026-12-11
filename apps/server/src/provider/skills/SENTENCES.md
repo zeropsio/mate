@@ -1,5 +1,3 @@
-next: SK10
-
 - SK1 — A `$name` mention that names no discovered skill, or is glued to the text before it, stays prose and dispatches nothing
 - SK2 — The last mention of a known skill becomes the trailing slash command with the rest of the prompt as its arguments, earlier mentions become `/name` inline in the whole prompt that leads it, and a mention that opens the prompt sends one command block alone
 - SK3 — Any currency sign opens a mention as `$` does and a skill name may begin with a digit, while an amount after any currency sign (20, 20k, 100M, 1e6) is never a mention, even where a skill bears that name

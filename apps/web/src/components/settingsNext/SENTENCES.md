@@ -1,5 +1,3 @@
-next: SNP11
-
 - SNP1 — The project address defaults to Overview, keeps detail keys on their tab and a sub-page only under its own Mate, place or repository, and routes a matching GitHub return to Code.
 - SNP3 — The project page stands the project's pill over its page, the project lit and the project's current Mate in it.
 - SNP4 — On a Mate's settings page the pill names that Mate, not the project's otherwise current one.

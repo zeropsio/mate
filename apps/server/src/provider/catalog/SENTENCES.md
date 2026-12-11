@@ -1,5 +1,3 @@
-next: MC15
-
 - MC1 — A Claude model whose minimum Claude Code version is above the installed one is not offered, and the upgrade hint names that model and its minimum version
 - MC2 — A Claude model picked by its alias reaches Claude Code under its slug, with the effort its profile maps the chosen effort to and the suffix its profile gives the chosen option
 - MC3 — A custom model named like a built-in alias takes that alias over, and a custom model with its own options resolves effort against them and passes the value to Claude Code unchanged

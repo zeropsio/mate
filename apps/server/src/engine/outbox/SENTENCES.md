@@ -1,5 +1,3 @@
-next: EO23
-
 - EO1 — Effects are claimed first-in first-out per conversation and lane, and a row in backoff holds the rows behind it while other lanes and conversations go on; breaks: a message overtakes the one before it
 - EO2 — A Stop or an answer is claimed while the send before it is still in flight; breaks: a Stop waits behind a hanging send
 - EO3 — An effect queued twice under one id runs once; breaks: a deploy or a message goes twice

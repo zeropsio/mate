@@ -1,5 +1,3 @@
-next: SNL33
-
 - SNL2 — Places offers Stage setup only to people who can change the project structure.
 - SNL12 — A place's Addresses or Vault page waits only while the places are read and says the place is not here once they are read without it; breaks: a link to a hidden or deleted place reads forever
 - SNL18 — A place's page heads its services with each one's 30 days' cost and their total; a viewer Zerops refuses billing to sees no cost and no zero, while the services and their meters stay; breaks: a viewer without billing reads $0.00 beside every service, or the page names no cost

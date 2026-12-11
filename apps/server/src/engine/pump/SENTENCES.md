@@ -1,5 +1,3 @@
-next: PU10
-
 - PU1 — A provider call the host is making (a deferred interrupt, a session close nobody asked for) holds a Mate update back until the call settles, then lets it go; breaks: an update kills the server in the middle of a provider call
 - PU2 — A send's evidence reaches it even when the driver answered before the send waited; breaks: the send waits for an answer that already came
 - PU3 — A batch the actor fails to take is told again until it takes it, so a turn's end is never lost; breaks: the run shows running for good

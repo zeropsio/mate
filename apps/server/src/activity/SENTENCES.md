@@ -1,5 +1,3 @@
-next: AC10
-
 - AC1 — A stored Write keeps the file's path and never the file's content
 - AC2 — A Zerops tool result whose text exceeds the stored cap is kept without its text and marked truncated, never cut mid-document
 - AC3 — A written file is read back only for a path a completed, successful write of that conversation named exactly: another path, the path with a space added, the path named another way, or a path only a failed, declined or unreturned call named is refused as not written, and a relative path as not absolute

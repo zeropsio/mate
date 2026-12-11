@@ -1,5 +1,3 @@
-next: AD148
-
 - AD128 — An inventory reread refreshes projects and services once on their open receiver and keeps demanded details live
 - AD129 — A project's membership pushes list a birth and let its owner's deletion end an unopened arrival, even before its first row is read
 - AD95 — The first REST project roster uses the account's verified sign-in membership before the membership detail can answer; breaks: Shop is missing while the receiver opens.

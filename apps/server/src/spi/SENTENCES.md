@@ -1,5 +1,3 @@
-next: SP12
-
 - SP1 — A tool item the bus recognizes reaches its subscribers with the tool call's name and result text added, and every other event reaches them unaltered, in the order the provider published them
 - SP2 — A tool item whose data the bus cannot read still reaches its subscribers, without a tool call, and every occurrence is reported on the enrichment-failure stream with its event id, provider and item type
 - SP3 — A provider update waits while any session is opening, running or on a turn, failed ones included; an idle session, or one that failed with no turn open, lets it go. Breaks: one failed run keeps its Mate from every release, the release that fixes it among them.

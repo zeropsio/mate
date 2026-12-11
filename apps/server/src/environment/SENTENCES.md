@@ -1,5 +1,3 @@
-next: EV7
-
 - EV1 — The server advertises no SSH open target when no sshd accepts on either loopback, and the mDNS name when one accepts on IPv4 or IPv6 only
 - EV2 — The server's environment descriptor carries the Zerops project id inside a Zerops container and no Zerops field outside one
 - EV3 — The server counts as inside a Zerops container exactly when its launch carries a non-blank project id, which it keeps trimmed; an absent or blank id leaves it outside

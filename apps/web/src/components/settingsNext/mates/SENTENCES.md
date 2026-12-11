@@ -1,5 +1,3 @@
-next: SNM40
-
 - SNM3 — The tab and Mate page show only the actions offered to the viewer at that stage of the Mate's life.
 - SNM5 — A project move waiting for Continue shows a stopped state and its reason on the Mate, while an active move shows progress.
 - SNM6 — A Mate whose work stopped shows a reason in its row, and an automated Mate keeps the reported model error on its page.

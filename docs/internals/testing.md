@@ -13,7 +13,7 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   case is retired forward: one commit, on a card naming
   its id, removes the id from `SENTENCES.md` and deletes the case; it is never skipped or retried.
 - `vp test run <file> -t <pattern>` (Vitest's `--testNamePattern`) takes a regular expression:
-  escape a case title's `+`, `(`, `[` and `.`, as in `-t 'PJ\+1:'`.
+  escape a case title's `+`, `(`, `[` and `.`, as in `-t 'GA-WORDID:'`.
 - The gate (`scripts/gate-changed.ts`) and CI's required jobs run the same stage table. T1, the
   sentence check, guard ledgers, the data-path ledger and the repository guards cover every diff.
   The gate keeps no receipt and reuses no stage's verdict; the tools keep their own incremental
@@ -23,9 +23,8 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   CI only. Each stage's verdict and minutes go to `MATE_GATE_CHECKS_LOG` when it is set. A part built to land with others as one whole runs `--item`: the sentence
   check, its touched files, the owner map, typecheck of its packages and T1's cases of the units its
   diff reaches (`t1.ts units`); the whole's landing runs the rest and T1 whole. Before a board
-  builder's gate, the runner runs `--fix` and commits what it wrote: lane-local ids for sentences a
-  branch numbered itself with the base's `next:` line, the formatter on the touched files, and the
-  owner map's raw-reads ledger and pruned baseline. Sentence text, new sentences, lint findings and
+  builder's gate, the runner runs `--fix` and commits what it wrote: the formatter on the touched
+  files, and the owner map's raw-reads ledger and pruned baseline. Sentences, lint findings and
   grown counts stay the builder's. The web build takes the switches of the `prod` setup in `zerops.yml`, including
   the service worker and the design harness, and fails if they are missing. CI runs its stages against
   a clean checkout.
@@ -50,8 +49,7 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   behaviour is held by T1 cases beside a `SENTENCES.md` (d_4e24f1a4).
 - Unit files are `*.unit.test.ts` directly beside a `SENTENCES.md`. `scripts/check-sentences.ts`,
   always in the gate, holds the list's format, the mapping of ids to cases, witness lines and
-  admission, and prints the list's delta against the base. A landing reads the delta from the branch
-  and checks its lists before numbering them.
+  admission, and prints the list's delta against the base.
   `scripts/witness-replay.ts <file>` replays a file's witnesses. The gate and CI replay
   (`t1.ts replay <base>`) only the cases new or changed against the base and the witnesses whose
   mutated owner lines changed; the sentence check holds that every witness's `<old>` still occurs
@@ -63,31 +61,12 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   (`apps/server/src/engine/testing/fixtures.ts`): the engine's migrated tables on an in-process
   SQLite, in memory, or on a temporary file when a case spans a restart (two lifetimes over one
   file). A failing write is forced by a SQLite trigger the case creates, never by a product hook.
-- A list starts `next: <PREFIX><n>`, the next free number; its sentences are `- <ID> — <sentence>`
-  and each case title is `"<ID>: <sentence>"`. A branch never writes a final id: it adds
-  `- PJ+<k> — <sentence>` with the case `"PJ+<k>: <sentence>"`
-  (k = 1, 2, … within the list), never touches `next:`, and starts a new unit's list
-  `next: <PREFIX>+`, its prefix a proposal. `check-sentences.ts --base` (the gate's run) refuses a
-  branch that changes a `next:` line, adds a numbered id or starts a list otherwise; CI applies it
-  to pull requests. The landing first writes the gate's `--fix` on its branch's rebased tree, which
-  turns such ids back into lane-local ones, and refuses `gate` only what that leaves broken.
-  `SENTENCES.md merge=union` (`.gitattributes`) keeps the lines two branches append on rebase;
-  lane-local ids identify their sentences by both id and text, so the same id with different text
-  may occur twice in one list, but the same id and text may not.
-- A pull request merged on `main` leaves its lane-local ids there. `scripts/land.ts`, the only
-  giver of final ids, numbers all lane-local ids on the branch's tree rebased onto
-  `origin/main` once that tree passes the branch rule (again after a rebase onto a `main` that
-  moved while it queued): a new list gets its proposed prefix when no other list holds
-  it, else the first free of the proposal with one letter appended (up to four letters), then with
-  its last letter replaced; each `<PREFIX>+<k>`, in list order, becomes the next number in its list
-  line and its case title, and `next:` moves above it. It amends this into the branch's last
-  commit, whose body gains each `<unit>: <old> → <new>`, never a commit of its own. Its gate judges
-  the numbered tip with `check-sentences.ts --base <base> --landing`, which applies the landing
-  rule instead of the branch rule the numbering breaks: every id is final, a list keeps its
-  prefix, the ids it adds run on from the base's `next:` without a gap (from 1 in a new list), and
-  `next:` stands right past them. The landing delta treats base placeholders that were numbered as
-  renamings, not additions by the branch. A landing that stops after numbering without
-  landing resets the branch to its rebased commit before the numbers.
+- A list's lines are `- <ID> — <sentence>` and each case title is `"<ID>: <sentence>"`. An id
+  is the unit's prefix and a word its author chooses, `GA-WORDID`; ids written before words are
+  numbers (`GA41`) and keep them. A list's ids share one prefix no other list holds, and each stands
+  once. `check-sentences.ts --base` (the gate's run, and CI's on pull requests) refuses an added id
+  that is a number, so two branches never claim one next number and a landing never renames an id.
+  `SENTENCES.md merge=union` (`.gitattributes`) keeps the lines two branches append on rebase.
 - HQ wire input a unit reads as its producer sent it comes from
   `recorded(<schema>, "<producer>/<name>")` (`packages/client-runtime/src/data/__fixtures__/recorded.ts`).
   It decodes a committed recording through the consumer's schema for the wire name in its header.

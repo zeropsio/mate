@@ -2,19 +2,18 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off globalTimers:off -- landing CLI run by a lander.
 /**
  * Lands the checked-out HEAD on `origin/main`. It verifies first, without the landing lock: fetch, rebase
- * onto `origin/main`, the sentence delta, the mate-hq pin, sentence numbering, the dependency
- * check and one gate (`gate-changed.ts --landing`), the change's one full local run. Every refusal
+ * onto `origin/main`, the dependency check, the gate's autofix, the mate-hq pin and one gate (`gate-changed.ts --landing`), the change's one full local run. Every refusal
  * from that gate is given without taking the landing lock.
  * Then it queues and takes the lock; holding it, it fetches again: when `origin/main` is still the
  * commit it rebased onto, it pushes the tree it gated; otherwise it rebases onto the new
- * `origin/main`, repeats the sentence, pin, numbering and dependency steps and gates again, then
+ * `origin/main`, repeats the dependency, autofix and pin steps and gates again, then
  * pushes. The last stdout line is `LANDED <sha>`
  * (exit 0), the pushed tip; a refusal's last stderr line is `land: refused <class>: <reason>`, it
  * exits non-zero and has pushed nothing unless its reason says the push may have landed. The line
  * before the last one is `land: waited <s> s, held the lock <s> s`. Everything else goes to
  * stderr. Only `conflict` and `gate` are fixed by changing the branch's code: a lander reads the
- * class to decide whether the builder gets the refusal back. The branch's sentence diff is the
- * source of its ids; no report line participates in the landing's verdict.
+ * class to decide whether the builder gets the refusal back. No report line participates in the
+ * landing's verdict.
  *
  * Main is as safe as a gate under the lock: the pushed tree is the one a gate in this process passed,
  * either before the lock on the same commit or under it after `main` moved. The landing starts only
@@ -30,22 +29,11 @@
  * holds it.
  *
  * A landing does the bookkeeping a tool can write instead of refusing it: on the rebased tree it
- * runs the gate's own autofix (`gate-changed.ts --fix`: ids the branch numbered itself back to
- * lane-local ones under the base's `next:` lines, the formatter on the touched files, the owner
- * map's raw-reads ledger and pruned baseline) and amends what it wrote into the branch's last
- * commit with the numbering below. Only what the fix cannot write is refused.
- *
- * This command is the only writer of `main`, so it alone gives final sentence ids: after the
- * checks, the branch rule of `check-sentences.ts` among them (refused `gate`), it numbers every
- * lane-local id (`ED+1`) and picks a free prefix for every new list (`next: ED+`) through
- * `numberSentences`, inside the branch's last commit (amended; its body gains each `<old> → <new>`),
- * never in a commit of its own, so a landing pushes only the branch's commits and the gate covers
- * the numbered tip; it runs as `--landing`, which judges the tip by the landing rule (final ids
- * running on from the base's `next:`, `next:` right past them) instead of the branch rule this
- * numbering breaks. The numbering is a function of the base,
- * so the one made before the lock on a base `main` still is, is the one the lock would make; once
- * `main` moved, it is made again on the new base. When the landing does not land, its branch is
- * reset to its own rebased commit, so a branch never carries numbers a landing made.
+ * runs the gate's own autofix (`gate-changed.ts --fix`: the formatter on the touched files, the
+ * owner map's raw-reads ledger and pruned baseline) and amends what it wrote into the branch's last
+ * commit, never into a commit of its own, so a landing pushes only the branch's commits and the
+ * gate covers that tip. Only what the fix cannot write is refused. When the landing does not land,
+ * its branch is reset to its own rebased commit, so a branch never carries what a landing wrote.
  *
  * The process runs the `land.ts` and `scripts/` modules it loaded before any rebase. When a rebase
  * (before the lock or under it) changes one of them, this attempt ends as a refusal does (the
@@ -63,8 +51,6 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeTimersPromises from "node:timers/promises";
-// check-sentences.ts imports oxc-parser, a dependency: it loads only after the landing installs them.
-import type { numberSentences } from "./check-sentences.ts";
 import { staleDependencies } from "./gate-installed-dependencies.ts";
 import { type HqMain, readHqRef, requireHqMain } from "./hq-ref.ts";
 import { landFetchScript } from "./land-fetch.ts";
@@ -80,8 +66,8 @@ const remoteReadMs = 2_000;
 
 /**
  * Why a landing refused: `conflict` (its commits conflict with `origin/main`, at a rebase or found
- * while queued), `gate` (the gate is red, before the lock or on the tree rebased under it, or its
- * sentence lists break the branch rule), `branch` (uncommitted changes or merge commits), `empty`
+ * while queued), `gate` (the gate or its autofix is red, before the lock or on the tree rebased
+ * under it), `branch` (uncommitted changes or merge commits), `empty`
  * (HEAD adds nothing to origin/main), `pin` (the mate-hq pin is unreadable or not on HQ main),
  * `env` (no mate-hq checkout, stale dependencies), `git` (a git command failed), `contention`
  * (main kept moving while it held the lock), `interrupted` (SIGINT/SIGTERM), `lock` (the landing
@@ -151,7 +137,7 @@ let rebasing = false;
 let landRoot: string | undefined;
 /** The tip being pushed, from the push's start: from then on origin decides the outcome. */
 let pushing: { readonly root: string; readonly sha: string } | undefined;
-/** The landing's own rebased commit, before its numbering: its branch's place when it does not land. */
+/** The landing's own rebased commit, before its autofix: its branch's place when it does not land. */
 let ownCommit: { readonly root: string; readonly sha: string } | undefined;
 /** When the landing queued, took the lock and released it (ms since the epoch). */
 const clock: { queued?: number; held?: number; released?: number } = {};
@@ -525,7 +511,7 @@ function abortRebaseSync(root: string): void {
   rebasing = false;
 }
 
-/** Puts the branch back on its own rebased commit: the numbers did not land. */
+/** Puts the branch back on its own rebased commit: what the landing amended did not land. */
 function resetOwnSync(): void {
   if (ownCommit === undefined) return;
   const { root, sha } = ownCommit;
@@ -652,8 +638,8 @@ function stoppedOutcome(
 
 /**
  * Writes the gate's own autofix (`gate-changed.ts --fix`) on the rebased tree against `base`, left
- * uncommitted for `numberLanding` to amend: a branch is never refused for its ids, its formatting
- * or the owner map's own rewrite, which follow from its diff.
+ * uncommitted for `amendFix` to amend: a branch is never refused for its formatting or the owner
+ * map's own rewrite, which follow from its diff.
  */
 async function fixBranch(root: string, base: string): Promise<void> {
   const script = NodePath.join(root, "scripts/gate-changed.ts");
@@ -662,30 +648,10 @@ async function fixBranch(root: string, base: string): Promise<void> {
 }
 
 /**
- * Numbers the tree's lane-local sentence ids inside `sha`, the branch's last commit, amending it
- * with the numbers, their `<old> → <new>` lines in its body and what `fixBranch` wrote, and returns
- * the amended commit: `sha` itself when neither changed the tree.
+ * Amends what `fixBranch` wrote into `sha`, the branch's last commit, and returns the amended
+ * commit: `sha` itself when the fix changed nothing.
  */
-async function numberLanding(root: string, sha: string): Promise<string> {
-  let result: ReturnType<typeof numberSentences>;
-  try {
-    result = (await import("./check-sentences.ts")).numberSentences(root);
-  } catch (error) {
-    throw new Refusal(
-      "error",
-      `numbering the sentences failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-  const lines = result.numbered.map(({ unit, from, to }) => `${unit}: ${from} → ${to}`);
-  for (const line of lines) process.stderr.write(`land: numbered ${line}\n`);
-  if (lines.length > 0) {
-    const fmt = await run("vp", ["fmt", ...result.files], { cwd: root });
-    if (fmt.status !== 0) throw new Refusal("error", "vp fmt of the numbered sentences failed");
-    const sentences = NodePath.join(root, "scripts/check-sentences.ts");
-    const check = await run(process.execPath, [sentences], { cwd: root });
-    if (check.status !== 0)
-      throw new Refusal("error", "the numbered sentences fail check-sentences");
-  }
+async function amendFix(root: string, sha: string): Promise<string> {
   const changed = await gitOk(
     ["status", "--porcelain", "--untracked-files=no"],
     "git status failed",
@@ -694,48 +660,19 @@ async function numberLanding(root: string, sha: string): Promise<string> {
   if (changed === "") return sha;
   process.stderr.write(`land: amending what the landing wrote:\n${changed}\n`);
   await gitOk(["add", "-u"], "git add of what the landing wrote failed", root);
-  const message = await gitOk(["log", "-1", "--format=%B", sha], "git log of HEAD failed", root);
   await gitOk(
-    ["commit", "-q", "--amend", "-m", lines.length ? numberedMessage(message, lines) : message],
+    ["commit", "-q", "--amend", "--no-edit"],
     "git commit of what the landing wrote failed",
     root,
   );
   return gitOk(["rev-parse", "HEAD"], "HEAD unavailable", root);
 }
 
-/**
- * A landed commit's message with its numbering paragraph: before the message's closing trailer
- * block (each line a `Key: value`), which git reads as trailers only while it is the last
- * paragraph (Ratchet-grows, Drops-test-file), else at the end.
- */
-export function numberedMessage(message: string, lines: ReadonlyArray<string>): string {
-  const numbering = `Numbered on landing:\n${lines.join("\n")}`;
-  const paragraphs = message.trim().split(/\n\s*\n/u);
-  const last = paragraphs.at(-1) ?? "";
-  const trailers =
-    paragraphs.length > 1 && last.split("\n").every((line) => /^[A-Za-z][\w-]*: \S/u.test(line));
-  return trailers
-    ? [...paragraphs.slice(0, -1), numbering, last].join("\n\n")
-    : [...paragraphs, numbering].join("\n\n");
-}
-
 const usage = "usage: node scripts/land.ts";
 
-/** A landing reads its sentence ids from the tree and takes no arguments. */
-export function landingArguments(args: ReadonlyArray<string>): void {
+/** A landing takes no arguments. */
+function landingArguments(args: ReadonlyArray<string>): void {
   if (args.length !== 0) throw new Refusal("error", usage);
-}
-
-/** Judges the branch's sentence lists before numbering them. */
-async function requireSentences(root: string, base: string): Promise<void> {
-  const change = (await import("./check-sentences.ts")).sentenceDelta(root, base);
-  if (change.problems.length > 0) {
-    for (const problem of change.problems) process.stderr.write(`${problem}\n`);
-    throw new Refusal(
-      "gate",
-      `the branch's sentence lists break the branch rule: ${change.problems.join("; ")}`,
-    );
-  }
 }
 
 /**
@@ -774,7 +711,7 @@ const reset = (root: string, sha: string) =>
 
 /**
  * A verified landing: what it saw of origin, the commit it went on, its own rebased commit and the
- * tip its gate passed (numbered onto `main`).
+ * tip its gate passed (that commit with the autofix amended).
  */
 type Verified = {
   readonly seen: Seen;
@@ -795,8 +732,8 @@ function landingGateCommand(root: string, base: string) {
 }
 
 /**
- * Verifies the checked-out commit on what it saw of origin: rebase, sentence delta, mate-hq pin,
- * numbering, dependencies, gate. `passed` is the tip this landing's gate passed before the lock,
+ * Verifies the checked-out commit on what it saw of origin: rebase, dependencies, autofix, mate-hq
+ * pin, gate. `passed` is the tip this landing's gate passed before the lock,
  * when `main` moved and the gate runs again under it.
  */
 async function verify(root: string, seen: Seen, passed: string | undefined): Promise<Verified> {
@@ -808,11 +745,8 @@ async function verify(root: string, seen: Seen, passed: string | undefined): Pro
   await requireOwnCode(root, own);
   await requireInstalledDependencies(root);
   await fixBranch(root, base);
-  await requireSentences(root, base);
   await requirePin(root, await fetchHq(), base);
-  const tip = await numberLanding(root, own);
-  // The tip carries the numbers this landing wrote after `requireSentences` judged the branch by
-  // the branch rule: `--landing`.
+  const tip = await amendFix(root, own);
   const [command, ...args] = landingGateCommand(root, base);
   const result = await run(command, args, { cwd: root, stderrTail: true }).catch((error: Error) => {
     throw new Refusal("env", error.message);

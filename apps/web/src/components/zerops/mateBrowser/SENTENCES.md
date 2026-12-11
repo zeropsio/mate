@@ -1,5 +1,3 @@
-next: MB10
-
 - MB1 — The browser refuses an explicit host outside the application's known addresses instead of showing another address.
 - MB2 — An explicit address of a known empty Preview shows why nothing runs there and opens no frame.
 - MB3 — The Mate bar offers each version once, with every address it answers at, named without its host.

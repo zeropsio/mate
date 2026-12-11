@@ -1,5 +1,3 @@
-next: ST96
-
 - ST83 — A run's open call takes its live row ahead of a streaming thought, but a closed call does not
 - ST1 — Input that a superseded attempt delivers late is ignored
 - ST2 — A baseline is committed at once, and the changes that arrived while it was read are replayed on it

@@ -1,7 +1,4 @@
-next: GA67
-
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
-- GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
 - GA3 — a diff that changes a stage's definition selects that stage
 - GA5 — a failed stage reports its first actionable error
 - GA6 — a diff touching a design harness page builds the web client with the harness beside it, as prod does
@@ -49,13 +46,11 @@ next: GA67
 - GA49 — A top-level binding's type annotation names the types it holds, never bindings it declares, so a plain type another binding's annotation names stays plain; breaks: a type turns raw the moment a raw value's annotation names it, and every surface that draws it is refused as a new raw read
 - GA50 — The retired-mechanism ledger admits new exceptions only for a token its base list does not retire yet; breaks: a new chat surface draws the retired work card and buys a ledger entry
 - GA53 — A red check shows at most ten failures and names the log that holds the rest; breaks: a red typecheck or test run pours every error into the reader's context
-- GA54 — The gate's autofix gives a list back its base's next: line and turns each id the branch numbered itself into the list's next lane-local id, leaving every sentence's text and every id the base holds; breaks: a branch that numbered its own sentence goes back to its builder for a round, or the autofix renames a landed id
 - GA55 — The owner map's autofix lowers each baseline allowance to the tree's count and drops one the tree no longer needs, never adding or raising one; breaks: an unused allowance sends a head back to its builder, or the autofix grants a new duplicate
 - GA58 — A test target's web deploy builds what zerops.yml's staging setup of that commit declares, through extends, with the service's own variables; breaks: alfa's web is built with other commands or another HQ than a Zerops build of the same setup
 - GA59 — A test target's web deploy refuses a build variable its service lacks and a backend pin; breaks: a deploy ships a web pointed at no HQ or at one backend
 - GA60 — A test target's web deploy sends the files from where the build leaves them; breaks: zcli deploys an empty or wrong directory
 - GA62 — A Ratchet-grows trailer lets grow only the ledger it names, and only with a reason; breaks: a bare trailer or a misspelt one lets any ledger grow unexplained
-- GA63 — A landing's numbering paragraph stands before the message's closing trailer block, which stays the last paragraph; breaks: a numbered commit's Ratchet-grows or Drops-test-file trailers are no longer read as trailers
-- GA64 — The gate's autofix turns a sentence the branch numbered with an id main has since given another sentence back into a lane-local id, leaving main's sentence and its case as they stand; breaks: two branches that numbered the same id are refused at landing, or the autofix renumbers main's sentence
 - GA65 — The lockfile policy's run starts with no recorded pass and keeps the registry metadata the runs before it fetched; breaks: a recorded pass skips a later run's check, or every gate downloads the registry's metadata again
 - GA66 — Every gate stage runs for any diff and typechecks every package, except the builds, release smoke, the lockfile policy and the resource monitor's checks, which run when the diff touches what they read, and the runtime cycle ratchet and kit render, which run in CI only; breaks: a landing skips a check by a hand-kept input list, or runs a check that has only ever caught in CI
+- GA-WORDID — A branch that adds a numbered sentence id is refused, while an added word id and every numbered id its base holds pass; breaks: two branches write the same next number and the later landing goes red on a duplicate id

@@ -3,7 +3,7 @@
 # Batch files need CRLF for cmd.exe to parse them reliably.
 *.cmd text eol=crlf
 *.bat text eol=crlf
-# Sentences two branches add to one list both survive a rebase; the landing numbers them.
+# Sentences two branches add to one list both survive a rebase.
 SENTENCES.md merge=union
 # Mate exception ledger merge
 oxlint-plugin-t3code/exceptions/*.json merge=mate-exceptions

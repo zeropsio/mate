@@ -1,5 +1,3 @@
-next: HL51
-
 - HL29 — A relink sends only the up values HQ's acked does not hold of this run: one it holds at the last version goes in no frame, one it holds at another goes again, and the overview changed meanwhile goes as its sections; breaks: every relink sends HQ the whole Mate, or HQ misses a value it never stored
 - HL30 — After the server restarts with a new run every up value goes whole from version 1, whatever HQ holds of another run; breaks: a restarted Mate leaves HQ on the values of the run before
 - HL31 — A sign-in this run watched goes to HQ as a signed-in delivery with its login, signer and time, one made while no link was up on the next link, again on each link until HQ acknowledges it, and none from before the run; breaks: HQ never learns who signed a login in, or hears the same sign-in on every link

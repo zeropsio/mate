@@ -1,5 +1,3 @@
-next: PL15
-
 - PL1 — An empty Claude home, `~/.claude` and its expanded path are one Claude home with one continuation group, and an empty home leaves Claude's environment as given
 - PL2 — A configured Claude home is resolved from `~`, reaches Claude as `CLAUDE_CONFIG_DIR`, and names the continuation group and the capability cache key, which also differs per working directory
 - PL3 — With no configured Claude home an inherited `CLAUDE_CONFIG_DIR` names the home and its continuation group, and a configured home outranks it

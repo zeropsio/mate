@@ -1,5 +1,3 @@
-next: US14
-
 - US1 — A usage probe that fails keeps the windows a provider last published, and one that answers unsupported replaces them
 - US2 — A streamed usage update never gives windows to an account its provider answered unsupported
 - US3 — Claude's usage read shows the session, the weekly and each model-scoped weekly window that reports a utilization, at most 100 percent, and no row for a window that reports none

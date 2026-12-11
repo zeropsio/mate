@@ -1,5 +1,3 @@
-next: AM19
-
 - AM1 — A Mate is automated only once HQ says it is, and HQ's last word on it wins
 - AM2 — An automated Mate starts automated again after a restart, before HQ speaks, and a Mate HQ last called ordinary starts ordinary
 - AM3 — An automated Mate's agents start on the organization's model once HQ hands it, again after a restart, and on the default once HQ names none

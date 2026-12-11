@@ -1,5 +1,3 @@
-next: AP27
-
 - AP1 — A provider's stderr excerpt shown on an error replaces the home directory with `~` and hides pairing links, bearer, basic and x-api-key credentials and secret keys, hyphenated project, service and Anthropic keys included
 - AP2 — Cursor starts with `--force` only under full access and with `--auto-review` only under auto; supervised and auto-accept-edits start it with neither
 - AP3 — Cursor's model selection sets the base model id, without its bracketed parameters, before any option, then each chosen option under Cursor's own option id and value

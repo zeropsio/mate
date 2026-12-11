@@ -19,7 +19,7 @@ import {
   stageSummary,
   type StageRun,
 } from "./gate-log.ts";
-import { readUnits, unnumberBranch } from "./check-sentences.ts";
+import { readUnits } from "./check-sentences.ts";
 import { unitReplaySelection } from "./t1.ts";
 import { parseSync, Visitor } from "oxc-parser";
 import { transform as parseCss } from "lightningcss";
@@ -1135,10 +1135,11 @@ const gateStageTable = {
     ),
   ],
   sentences: (c: StageContext): GateStage[] => [
-    nodeCheck("sentences", "scripts/check-sentences.ts", [
-      ...(c.comparison ? ["--base", c.comparison] : []),
-      ...(c.landing ? ["--landing"] : []),
-    ]),
+    nodeCheck(
+      "sentences",
+      "scripts/check-sentences.ts",
+      c.comparison ? ["--base", c.comparison] : [],
+    ),
   ],
   "imported-lock": (): GateStage[] => [
     nodeCheck("imported lock", "scripts/imported-lock.ts", ["--check"]),
@@ -1305,11 +1306,7 @@ export function selectGateSteps(
     readonly inputs: StageInputSets;
     /** `false` (`--no-build`) leaves the builds and kit render to the landing's gate. */
     readonly build?: boolean;
-    /**
-     * `true` (`--landing`): the tree is a landing's numbered tip; the sentences stage applies the
-     * landing rule instead of the branch rule, which the landing judged on each branch before
-     * numbering it.
-     */
+    /** `true` (`--landing`): the landing's gate, whose lockfile policy fetches registry metadata whole. */
     readonly landing?: boolean;
     /** Unit files whose witnesses the gate replays (`unitReplaySelection` in `t1.ts`). */
     readonly unitReplays?: ReadonlyArray<string>;
@@ -1475,10 +1472,9 @@ export function stageEnvironment(root: string, stage?: GateStage): NodeJS.Proces
 
 /**
  * The gate's autofix (`--fix`): writes only what follows mechanically from the diff, so a head red
- * on bookkeeping alone goes green without a builder round. The sentences stage's lists go back to
- * the branch rule (`unnumberBranch`), the formatter runs on the touched files, and the owner map
- * rewrites its raw-reads ledger and drops unused baseline allowances. A sentence's text, a new
- * sentence, a lint finding and a grown count stay the builder's: the gate reports them. It commits
+ * on bookkeeping alone goes green without a builder round. The formatter runs on the touched files,
+ * and the owner map rewrites its raw-reads ledger and drops unused baseline allowances. A sentence,
+ * a lint finding and a grown count stay the builder's: the gate reports them. It commits
  * nothing; the board's runner commits what it wrote and gates that head.
  */
 function fixTree(
@@ -1493,13 +1489,6 @@ function fixTree(
     const result = NodeChildProcess.spawnSync(command, args, { cwd: root, stdio: "inherit" });
     if (result.status !== 0) failed.push(name);
   };
-  if (selected("sentences"))
-    try {
-      for (const file of unnumberBranch(root, comparison)) console.log(`fixed sentences: ${file}`);
-    } catch (error) {
-      console.error(error instanceof Error ? error.message : String(error));
-      failed.push("sentences");
-    }
   if (selected("check touched files"))
     spawn("formatter", "vp", ["fmt", "--no-error-on-unmatched-pattern", ...existing]);
   if (selected("owner map"))
@@ -1523,12 +1512,11 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         "touched packages and T1's cases of the units the diff touches; the landing gate checks the rest.\n" +
         "Every stage runs each time, except the builds, release smoke, the lockfile policy and the resource\n" +
         "monitor's checks, which run when the diff touches what they read; the tools keep their own caches.\n" +
-        "--landing judges the tree as a landing's numbered tip: the sentences stage applies the landing rule\n" +
-        "instead of the branch rule; only scripts/land.ts passes it, after judging each branch by the branch\n" +
-        "rule before numbering it.\n" +
-        "--fix writes only what follows from the diff and commits nothing: lane-local sentence ids and\n" +
-        "the base's next: lines, the formatter on the touched files, the owner map's ledger and pruned\n" +
-        "baseline. The board's runner runs it and commits what it wrote before its gate.",
+        "--landing is the landing's gate: its lockfile policy fetches the registry's metadata whole;\n" +
+        "only scripts/land.ts passes it.\n" +
+        "--fix writes only what follows from the diff and commits nothing: the formatter on the touched\n" +
+        "files, the owner map's ledger and pruned baseline. The board's runner runs it and commits what it\n" +
+        "wrote before its gate.",
     );
     return 0;
   }

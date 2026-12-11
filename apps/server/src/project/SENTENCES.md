@@ -1,5 +1,3 @@
-next: RI9
-
 - RI1 — A folder with both an `upstream` and an `origin` remote is identified by `upstream`, and a fork's own `origin` is reported beside it
 - RI2 — A remote's identity is its host and lower-cased path, its owner the first path segment and its name the last, nested groups included
 - RI3 — A folder's repository root is Git's top level, read once and read again only when a refresh is asked

@@ -1,5 +1,3 @@
-next: PA10
-
 - PA1 — Under supervised, auto-accept-edits and auto, OpenCode reads, searches and updates tasks in the workspace without asking, asks before reading an env file but not its example, and asks before a command, a web fetch or search, an outside directory, a repeated loop or an unknown tool
 - PA2 — OpenCode pre-approves edits only under auto-accept-edits, keeps asking under supervised and auto (it has no reviewer), and allows everything, outside directories included, only under full access
 - PA3 — In every supervised mode OpenCode runs the Zerops tools (`zerops_…`) without asking, and still asks for a tool whose name only starts with `zerops`

@@ -1,5 +1,3 @@
-next: AT19
-
 - AT1 — An attachment id made for a thread carries the thread as one segment of letters, digits, `_` and `-` only, which the id reads back
 - AT2 — A thread named `pending` gets the segment `_pending`, so no thread's attachment reads as a pending upload
 - AT3 — A stored file keeps its extension in lowercase, and a missing, over-long or `.part` extension (an upload in flight) is stored as `.bin`

@@ -1,5 +1,3 @@
-next: ZS14
-
 - ZS1 — Claude's own status check counts as signed in only for a JSON object whose `loggedIn` is true and as signed out only for false; empty, unparsable, array or non-boolean output is unknown, and surrounding whitespace is ignored
 - ZS2 — A Claude login check runs `claude auth status` once as an argument list, and one that timed out is unknown with a reason even when its output says signed in
 - ZS3 — Marking an agent signed in creates its flag row when absent, leaves a readable row reading true, and replaces a row holding any other value or marked sensitive; another agent's row is never considered

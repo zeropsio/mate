@@ -1,5 +1,3 @@
-next: GT18
-
 - GT1 — A token handed to the remote shell keeps its meaning: a shell-safe token goes as it is and any other is single-quoted, a single quote included, so a commit message survives intact
 - GT2 — Git at a mount, named by `-C` after configuration flags or by its working directory, runs on that mount's host as `git -C` the same path below the remote root; git outside every mount, at a name that only begins like one or climbing out with `..`, and every command that is not git are left alone
 - GT3 — `--git-dir` and `--work-tree` values are mapped onto the remote root in both spellings, while a workspace path that is a plain argument, as in a commit message, is never rewritten

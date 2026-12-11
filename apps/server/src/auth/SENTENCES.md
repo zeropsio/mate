@@ -1,5 +1,3 @@
-next: AU23
-
 - AU1 — Inside a Zerops container the server offers only the Zerops ticket door and bearer access tokens, and counts as remote-reachable though it binds loopback
 - AU2 — Outside a Zerops container the server offers no bootstrap door, on loopback or beyond
 - AU3 — A hosted web server's session cookie is `t3_session` whatever its port, host or state directory, while a development server's carries its port and a hash of its state directory, on loopback and on a wildcard host alike

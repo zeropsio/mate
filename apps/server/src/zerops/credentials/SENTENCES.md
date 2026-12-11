@@ -1,5 +1,3 @@
-next: CR15
-
 - CR1 — The Mate's own Zerops key is the env store's `ZCP_API_KEY` when the store carries one, the boot snapshot when it carries none, and when the store cannot be read the last key read from it, else the snapshot
 - CR2 — An env store whose `ZCP_API_KEY` is blank, not a string or missing, or which is not a flat object, carries no key, and a key's surrounding whitespace is not part of it
 - CR3 — The Mate's key is read again when the env store changes, and never because time passed

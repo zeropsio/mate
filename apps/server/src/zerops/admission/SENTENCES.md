@@ -1,5 +1,3 @@
-next: TA26
-
 - TA1 — A turn on a login its person signed in here, or on an agent a project token authorizes, is admitted
 - TA2 — A turn on a login that is not signed in or that another member signed in is refused and names that login: an agent's own login by its agent id, a login beyond the defaults by its own id
 - TA3 — A login whose sign-in must be renewed or reconnected is refused as expired; any other login that is not signed in, as missing its sign-in

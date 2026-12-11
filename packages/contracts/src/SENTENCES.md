@@ -1,5 +1,3 @@
-next: CT12
-
 - CT1 — A list or union member from a newer build is dropped or read as unknown, while a known member with a broken payload still fails
 - CT2 — An engine event from a newer build decodes as Unknown in its place and run, and a known event with a damaged body is refused
 - CT3 — An older client reads a newer engine's frame: an unknown record kind keeps its place and a damaged record is dropped alone, never the frame

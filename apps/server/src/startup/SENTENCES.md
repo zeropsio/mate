@@ -1,5 +1,3 @@
-next: BT11
-
 - BT1 — A command that arrives before the server is ready waits, and runs exactly once when readiness is signalled
 - BT2 — When the server fails to start, a command waiting for readiness fails with the startup error and never runs
 - BT3 — The welcome names the project after the last segment of the server's working directory

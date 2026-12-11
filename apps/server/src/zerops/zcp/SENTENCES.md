@@ -1,5 +1,3 @@
-next: ZC28
-
 - ZC1 — `mate serve --help` advertises every flag of zcp's launch contract: `--mode`, `--host`, `--port`, `--base-path`, `--base-dir`, `--no-browser` and `--auto-bootstrap-project-from-cwd`
 - ZC2 — A Mate whose container zcp launched takes its public origin from the platform's `zeropsSubdomain`, with no variable set by hand
 - ZC3 — Fixture mode, from `--zerops-fixtures` or `T3CODE_ZEROPS_FIXTURES`, keeps the Zerops identity door off even inside a Zerops project, the flag outranking the environment

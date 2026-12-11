@@ -1,5 +1,3 @@
-next: WS8
-
 - WS1 — A workspace file path that leaves the workspace root is refused, and a write to it creates nothing outside the root
 - WS2 — A workspace file read through a symlink that resolves outside the root is refused
 - WS3 — A workspace file holding a NUL byte is refused as binary, and its contents never travel in the error

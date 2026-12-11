@@ -12,12 +12,12 @@ How mate reaches users. Each step names the file that owns its detail.
   mate-hq's `main`, read with the repository secret `MATE_HQ_DEPLOY_KEY` (an SSH deploy key of
   `zeropsio/mate-hq`).
 - **Landing.** `node scripts/land.ts` lands the commit checked out when it starts on `main`.
-  Before it takes the landing lock, it fetches, rebases onto `origin/main`, checks the sentence delta and
-  that the fetched mate-hq `main` contains `.mate-hq-ref`, numbers the branch's sentences and runs
+  Before it takes the landing lock, it fetches, rebases onto `origin/main`, writes the gate's
+  autofix, checks that the fetched mate-hq `main` contains `.mate-hq-ref` and runs
   `scripts/gate-changed.ts --landing`, the change's one full local run: every refusal those steps give (`conflict`,
-  `sentences`, `pin`, `env`, `gate`) comes without the lock. Then it queues for a lock shared by
+  `pin`, `env`, `gate`) comes without the lock. Then it queues for a lock shared by
   every worktree. Holding it, it fetches again: when `origin/main` has not moved it pushes the
-  tree it gated; otherwise it rebases, repeats the checks and the numbering, gates again,
+  tree it gated; otherwise it rebases, repeats the autofix and the checks, gates again,
   then fast-forward pushes, printing `LANDED <sha>`. Nothing carries the first gate's verdict but
   that commit id inside the landing's own process. The
   landing host needs `MATE_HQ_CHECKOUT` set to a mate-hq clone and `flock` (Homebrew `flock` or
@@ -40,13 +40,10 @@ How mate reaches users. Each step names the file that owns its detail.
   its `main` contains the pushed tip, the landing prints `LANDED <sha>` whatever stopped it. A lock
   directory that names no holder (no landing makes one) is refused `lock` with its path, to be
   removed once no landing runs. On the rebased tree the landing first writes the gate's autofix
-  (`gate-changed.ts --fix`: self-numbered ids back to lane-local ones, the formatter on the touched
-  files, the owner map's ledger and pruned baseline), so none of these is refused. It checks the
-  branch's sentence diff and numbers its lane-local ids inside the rebased branch's last commit
-  (amended with what the autofix wrote, never a commit of its own, so a landing pushes only the
-  branch's commits). The gate covers the numbered tip, and each `<unit>: <old> → <new>` is
-  printed to stderr and added to that commit's body; a landing that does not land leaves its
-  branch on its own rebased commit, before the numbering.
+  (`gate-changed.ts --fix`: the formatter on the touched files, the owner map's ledger and pruned
+  baseline), so none of these is refused, and amends it into the rebased branch's last commit,
+  never a commit of its own, so a landing pushes only the branch's commits and the gate covers
+  that tip; a landing that does not land leaves its branch on its own rebased commit.
 - **Hosted web client.** A `web-v*` tag deploys https://mate.zerops.io through `zerops.yml`'s `prod`
   setup. A successful CI run on `main` runs the release cutter for its commit automatically.
   The cutter verifies the triggering run and its jobs by run ID. For a minor release or a chosen

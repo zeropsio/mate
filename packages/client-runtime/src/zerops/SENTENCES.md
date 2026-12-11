@@ -1,5 +1,3 @@
-next: ZV603
-
 - ZV414 — Build steps use the release dialog labels, a failed one with its reason, said beside the step that names its part
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
 - ZV485 — Accept and merge and both automatic merging modes describe HQ T4, T7, T9 and T10 with the applicable Stage rollout

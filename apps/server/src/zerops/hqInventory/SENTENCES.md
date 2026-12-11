@@ -1,5 +1,3 @@
-next: HI9
-
 - HI1 — A lease's running chat writes that lease's branch; breaks: a described Draft offers Accept while the turn works on it
 - HI2 — An idle chat still holds its lease with no writer; breaks: the Draft stays working after the turn settled
 - HI4 — A crewmate's copy names its task and writes the piece while its turn runs; breaks: HQ reads its crew branch as the Draft's writer

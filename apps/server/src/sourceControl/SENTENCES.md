@@ -1,5 +1,3 @@
-next: SC8
-
 - SC1 — A Bitbucket request answered with a redirect to another host fails as untrusted and is not followed, so the account's token never reaches that host
 - SC2 — A GitLab merge request is created through `glab api` with its description read from the body file, so the body never stands in the process arguments
 - SC3 — A pull-request template committed as a symlink is never read; the committed regular template is used instead

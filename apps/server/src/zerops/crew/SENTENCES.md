@@ -1,5 +1,3 @@
-next: CM84
-
 - CM1 — A task the lead plans waits as a proposal for the person's Start unless the run lets the lead start tasks; a task from the person or from a message is queued at once, and Start queues a proposal
 - CM2 — A crewmate's turn that fails for infrastructure queues its task again once, as its next attempt; a second such ending parks the task
 - CM3 — A conversation that outgrows its context carries its task on twice in one attempt; a third time parks the task

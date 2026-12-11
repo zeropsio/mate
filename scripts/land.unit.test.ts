@@ -3,51 +3,8 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
-import { numberLocalEntries, unnumberList } from "./check-sentences.ts";
 import { requireHqMain } from "./hq-ref.ts";
 import { lockedFetch } from "./land-fetch.ts";
-import { landingArguments, numberedMessage } from "./land.ts";
-
-// witness: scripts/check-sentences.ts | return new Map(entries.map((entry, index) => [sentenceKey(entry), `${prefix}${start + index}`])); → return new Map(entries.map((entry, index) => [sentenceKey(entry), `${prefix}${start + index + 1}`]));
-it("GA2: A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta", () => {
-  expect(() => landingArguments([])).not.toThrow();
-  expect(() => landingArguments(["--unknown"])).toThrow();
-  expect([
-    ...numberLocalEntries([{ id: "AB+1", local: true, sentence: "A branch adds this" }], "AB", 7),
-  ]).toEqual([[JSON.stringify(["AB+1", "A branch adds this"]), "AB7"]]);
-});
-
-// witness: scripts/check-sentences.ts |     if (text === undefined) renamed.set(numberedKey(entry), `${prefix}+${++local}`); →     if (text !== entry.sentence) renamed.set(numberedKey(entry), `${prefix}+${++local}`);
-it("GA54: The gate's autofix gives a list back its base's next: line and turns each id the branch numbered itself into the list's next lane-local id, leaving every sentence's text and every id the base holds; breaks: a branch that numbered its own sentence goes back to its builder for a round, or the autofix renames a landed id", () => {
-  const base = "next: AB7\n\n- AB5 — A landed sentence\n- AB6 — Another landed one\n";
-  const branch =
-    "next: AB9\n\n- AB5 — A landed sentence\n- AB6 — Another landed one, reworded\n- AB+1 — A lane-local one\n- AB7 — A branch adds this\n- AB8 — And this\n";
-  const fixed = unnumberList(base, branch, "SENTENCES.md");
-  expect(fixed.text).toBe(
-    "next: AB7\n\n- AB5 — A landed sentence\n- AB6 — Another landed one, reworded\n- AB+1 — A lane-local one\n- AB+2 — A branch adds this\n- AB+3 — And this\n",
-  );
-  expect([...fixed.renamed]).toEqual([
-    [JSON.stringify(["AB7", "A branch adds this"]), "AB+2"],
-    [JSON.stringify(["AB8", "And this"]), "AB+3"],
-  ]);
-  expect(
-    unnumberList(undefined, "next: CD2\n\n- CD1 — A new list's first\n", "SENTENCES.md").text,
-  ).toBe("next: CD+\n\n- CD+1 — A new list's first\n");
-  expect(unnumberList(base, base, "SENTENCES.md").text).toBe(base);
-});
-
-// witness: scripts/check-sentences.ts |     else if (text !== entry.sentence && stands.has(entry.id)) →     else if (text !== entry.sentence && stands.has(entry.sentence))
-it("GA64: The gate's autofix turns a sentence the branch numbered with an id main has since given another sentence back into a lane-local id, leaving main's sentence and its case as they stand; breaks: two branches that numbered the same id are refused at landing, or the autofix renumbers main's sentence", () => {
-  const main = "next: AB8\n\n- AB6 — A landed sentence\n- AB7 — Main's own\n";
-  // The branch numbered its sentence AB7 on an older main; the rebase kept both lines.
-  const rebased =
-    "next: AB8\n\n- AB6 — A landed sentence\n- AB7 — Main's own\n- AB7 — The branch's own\n";
-  const fixed = unnumberList(main, rebased, "SENTENCES.md");
-  expect(fixed.text).toBe(
-    "next: AB8\n\n- AB6 — A landed sentence\n- AB7 — Main's own\n- AB+1 — The branch's own\n",
-  );
-  expect([...fixed.renamed]).toEqual([[JSON.stringify(["AB7", "The branch's own"]), "AB+1"]]);
-});
 
 // witness: scripts/land-fetch.ts | const path = NodePath.join(common, "land-fetch.lock"); → const path = NodePath.join(repo, "land-fetch.lock");
 it("GA15: Concurrent landing fetches from linked worktrees both advance the shared tracking ref in turn", async () => {
@@ -134,16 +91,4 @@ it("GA17: A landing refuses a pin that joins HQ main only after the landing's fe
   } finally {
     NodeFS.rmSync(checkout, { force: true, recursive: true });
   }
-});
-
-// witness: scripts/land.ts |   return trailers → return false
-it("GA63: A landing's numbering paragraph stands before the message's closing trailer block, which stays the last paragraph; breaks: a numbered commit's Ratchet-grows or Drops-test-file trailers are no longer read as trailers", () => {
-  expect(
-    numberedMessage(
-      "fix: a thing\n\nWhy it was so.\n\nRatchet-grows: a.json - why\nClaude-Session: s\n",
-      ["scripts: GA+1 → GA62"],
-    ),
-  ).toBe(
-    "fix: a thing\n\nWhy it was so.\n\nNumbered on landing:\nscripts: GA+1 → GA62\n\nRatchet-grows: a.json - why\nClaude-Session: s",
-  );
 });

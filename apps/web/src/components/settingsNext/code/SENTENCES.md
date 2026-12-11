@@ -1,5 +1,3 @@
-next: PCO13
-
 - PCO2 — Code distinguishes a pending repository read from a failed first read and keeps the repositories HQ already listed.
 - PCO4 — A connected Code row shows the age of its recorded push.
 - PCO5 — Every Code row leads to its repository in our Git, on Changes while the Mates' changes are open there, and its line counts them by standing.

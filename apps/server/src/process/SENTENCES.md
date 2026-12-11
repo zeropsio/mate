@@ -1,5 +1,3 @@
-next: CH10
-
 - CH1 — A child the server starts that would inherit the server's home resolves its home in the Mate's home, while a child handed a home of its own, or a full environment without one, keeps what its caller made
 - CH2 — A Mate whose home is the server's own home spawns its children exactly as the platform does
 - CH3 — Outside a Zerops project the server refuses to run a command as unavailable, and nothing is started
