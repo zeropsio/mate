@@ -329,9 +329,7 @@ it("PJ209: Needs you never lists a ready release, and lists a failed release for
               release: {
                 id: "rollout",
                 tag: "v1.0.0",
-                planned: true,
-                ended: true,
-                landed: false,
+                state: "failed",
                 endedAt: at,
                 leftOut: [],
                 requestedBy: viewer,

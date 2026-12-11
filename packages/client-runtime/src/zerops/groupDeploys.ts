@@ -436,7 +436,7 @@ export interface ReleaseDeploys {
   readonly production: ReadonlyMap<string, string>;
   /** Failed jobs HQ lists for production, each with the release that asked for it. */
   readonly failed: ReadonlyArray<ReleaseDeployFailure>;
-  /** Each production's newest release rollout, as HQ told it (`releaseInFlight`). */
+  /** Each production's newest release rollout, as HQ told it (`productionRolloutOf`). */
   readonly rollouts: ReadonlyArray<ReleaseRollout | null | undefined>;
   /** Each production service's newest job, as HQ lists it (`releaseStalled`). */
   readonly jobs: ReadonlyArray<HqJob>;

@@ -827,6 +827,7 @@ function usePlaceWork({
               releases: flow.releases,
               failures: declared.releaseFailures,
               services: declared.services,
+              stalled: flow.release.stalled,
             })
       }
       onRollBack={onRollBack}

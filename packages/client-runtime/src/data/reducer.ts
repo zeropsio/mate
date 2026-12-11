@@ -11,7 +11,7 @@
 // This reducer reads restart intent fields even in clients without the restart executor.
 import type { HqCommitCursor } from "@t3tools/shared/hqStream";
 import type {} from "./operations/mateRestart.ts";
-import { releaseInFlight } from "../zerops/release.ts";
+import { productionRolloutOf, rolloutOpen } from "../zerops/productionRollout.ts";
 import {
   FAMILIES,
   familySpec,
@@ -605,10 +605,8 @@ function releaseEnded(state: AccountState, appId: string, tag: string): boolean 
   const rollouts = environments.flatMap((environment) =>
     environment.tier === "production" && "release" in environment ? [environment.release] : [],
   );
-  return (
-    rollouts.some((rollout) => rollout?.tag === tag) &&
-    releaseInFlight({ newest: { tag, verdict: "approved" }, rollouts }) === undefined
-  );
+  const rollout = productionRolloutOf(rollouts, tag);
+  return rollout !== undefined && !rolloutOpen(rollout.state);
 }
 
 /**

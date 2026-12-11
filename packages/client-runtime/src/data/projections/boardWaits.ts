@@ -14,6 +14,7 @@ import {
 } from "../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
+import { productionRollout, rolloutFailed } from "./place/productionRollout.ts";
 import { zeropsViewerId } from "./zeropsPeople.ts";
 
 /** One Board task waiting on the reader, with its application's name. */
@@ -84,28 +85,17 @@ export function currentWorkOf(
 }
 
 /**
- * The application's last release to Production when it ended without landing: the one answer to
- * "did the last release fail", whoever reads it (`projectRelease.failed`); the Board's wait is it,
- * asked of whoever pressed it.
+ * The failed release the reader pressed in an application, as the Board and Needs you list it:
+ * HQ's word that its newest release failed or was refused (`productionRollout`).
  */
-export function lastReleaseFailed(app: HqAppValue) {
-  for (const environment of app.environments ?? []) {
-    if (environment.tier !== "production" || !("release" in environment)) continue;
-    const release = environment.release;
-    // Historical releases can stand ended without ever having a delivery plan.
-    if (release == null || !release.planned || !release.ended || release.landed !== false) continue;
-    return release;
-  }
-}
-
-/** The failed release the reader pressed in an application, as the Board and Needs you list it. */
 export function failedRelease(
+  read: ProjectionReads,
   app: HqAppValue,
   id: string,
   viewer: string,
 ): Extract<BoardAsk, { kind: "release-failed" }> | undefined {
-  const release = lastReleaseFailed(app);
-  if (release !== undefined && release.requestedBy === viewer)
+  const release = read.derived(productionRollout, id);
+  if (release !== undefined && rolloutFailed(release) && release.requestedBy === viewer)
     return {
       kind: "release-failed",
       key: `release:${release.tag}`,
@@ -167,7 +157,7 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
           });
         }
       }
-      const failed = viewer === undefined ? undefined : failedRelease(app, id, viewer);
+      const failed = viewer === undefined ? undefined : failedRelease(read, app, id, viewer);
       if (failed !== undefined) items.push(failed);
     }
     return items.length === 0 ? NO_BOARD_WAITS : { items };

@@ -30,7 +30,7 @@ const row = (
 
 // witness: packages/client-runtime/src/zerops/releaseFacts.ts | ? input.releases.slice(0, at).find((entry) => entry.verdict !== "refused") → ? input.releases.slice(0, at)[0]
 it("ZV148: A release HQ stopped following without landing reads unknown with its clock stopped, and a followed release ends when a newer, unrefused one sits above it", () => {
-  const stall = { tag: "v0.1.1", at: undefined, reasons: [] };
+  const stall = { tag: "v0.1.1", state: "failed" as const, at: undefined, reasons: [] };
   const stalledRows = [row("v0.1.1", undefined), row("v0.1.0", "live")];
   const stalled = releaseFollows({
     made: "v0.1.1",
@@ -136,8 +136,7 @@ it("ZV584: A release whose deploys failed says each failed service's reason as i
         release: {
           id: "rollout-7",
           tag: "v1.0.7",
-          planned: true,
-          ended: true,
+          state: "failed",
           endedAt: "2026-12-09T10:05:00Z",
           leftOut: [],
           failed: [

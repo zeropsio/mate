@@ -242,10 +242,8 @@ it("PJ51: An accepted release keeps production releasing until HQ publishes its 
               release: {
                 id: "rollout",
                 tag: "v1.2.4",
-                planned: true,
-                ended,
+                state: ended ? "live" : "rolling",
                 endedAt: ended ? "2026-10-25T00:00:00Z" : null,
-                landed: ended,
                 leftOut: [],
               },
             })),

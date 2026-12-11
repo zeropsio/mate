@@ -85,10 +85,8 @@ const environment = (jobs: ReadonlyArray<HqPushNavigationJob>): GitDeliveryEnvir
     target: "git",
     releaseTarget,
     tag: "v2.0.0",
-    planned: true,
-    ended: true,
+    state: "failed",
     endedAt: AT,
-    landed: false,
     leftOut: [],
   },
 });

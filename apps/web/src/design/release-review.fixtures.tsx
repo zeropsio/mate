@@ -1013,6 +1013,7 @@ const RELEASE_SHEETS = [
         jobs: [],
         stalled: {
           tag: "v0.1.57",
+          state: "failed",
           at: minutesAgo(3),
           reasons: ["api: Zerops refused the deploy token"],
         },
@@ -1027,7 +1028,7 @@ const RELEASE_SHEETS = [
       outcome: releaseOutcome57({
         tagged: tagged57(),
         jobs: [],
-        stalled: { tag: "v0.1.57", at: minutesAgo(3), reasons: [] },
+        stalled: { tag: "v0.1.57", state: "failed", at: minutesAgo(3), reasons: [] },
       }),
       press: { kind: "done" },
       over: { steps: hqSteps(["done", "done", "done", "failed"], minutesAgo(3)) },

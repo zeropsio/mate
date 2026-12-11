@@ -9,8 +9,8 @@
 import type { HqReleaseAsk } from "@t3tools/shared/hqRelease";
 import { hqAppsScope } from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
-import { lastReleaseFailed } from "../boardWaits.ts";
 import { sameValue } from "../equal.ts";
+import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
 
 export interface ProjectReleaseRead {
   /** HQ said of the application's next release (its `releaseOffer` is present). */
@@ -70,7 +70,8 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
   const app = read.fact("hqApp", appId);
   // Until HQ said of the application, or while it offers no release, nothing is offered: `known` says which.
   if (app.kind !== "known") return UNREAD;
-  const failed = lastReleaseFailed(app.value)?.tag ?? null;
+  const rollout = read.derived(productionRollout, appId);
+  const failed = rolloutFailed(rollout) ? (rollout?.tag ?? null) : null;
   const { operation } = app.value;
   // A Put it live that runs: not stopped, waiting on its maker, or ended at a review.
   const putLiveBy =

@@ -112,7 +112,7 @@ export function releaseFollows(input: {
   readonly made: string | undefined;
   readonly held: { readonly tag: string } | undefined;
   readonly press: ReviewPress;
-  /** The release tag on its way to production (`releaseInFlight`). */
+  /** The release tag on its way to production (`productionRolloutOf`). */
   readonly inFlight: string | undefined;
   /** The newest release, once HQ ended its deploy with some of it not live (`releaseStalled`). */
   readonly stalled: ReleaseStall | undefined;
@@ -215,7 +215,7 @@ function stalledAt(tagged: FlowReleaseRow | undefined, stalled: string | undefin
  * window, a reload. `undefined` where what is on its way is a release, or a roll back to another.
  */
 export function rollbackOnItsWay(input: {
-  /** The release tag on its way to production (`releaseInFlight`). */
+  /** The release tag on its way to production (`productionRolloutOf`). */
   readonly inFlight: string | undefined;
   readonly releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "rollbackOf">>;
   /** The earlier release the review rolls production back to. */

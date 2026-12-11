@@ -222,7 +222,6 @@ export {
   releaseRunBy,
   nameStopByRelease,
   releaseEntries,
-  releaseInFlight,
   releaseInFlightReason,
   releaseLanding,
   RELEASE_CHECKING,

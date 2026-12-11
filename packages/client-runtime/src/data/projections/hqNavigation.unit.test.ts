@@ -24,6 +24,7 @@ import { sameValue } from "./equal.ts";
 import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
 import { membersScope } from "../families/organizationMembers.ts";
+import { failedThenRefused } from "../../zerops/__fixtures__/failedThenRefused.ts";
 
 const ORG = "org";
 const NAV: ReadonlyArray<ScopeKey> = [
@@ -180,24 +181,26 @@ const read = apply(demanded, [
 
 const navigation = (state: AccountState) => hqNavigation.derive(readsOfState(state), ORG);
 
-// witness: packages/client-runtime/src/data/projections/boardWaits.ts | if (release == null || !release.planned || !release.ended || release.landed !== false) continue; → if (release == null || environment.jobs.length === 0 || !release.planned || !release.ended || release.landed !== false) continue;
-it("PJ198: A failed production release asks the requester even when it created no delivery jobs", () => {
+// witness: packages/client-runtime/src/data/projections/boardWaits.ts | if (release !== undefined && rolloutFailed(release) && release.requestedBy === viewer) → if (release !== undefined && release.requestedBy === viewer)
+it("PJ198: A production release HQ says failed or refused asks the requester even when it created no delivery jobs, a failed deploy followed by a refused attempt too; breaks: the Board asks about a release still on its way or live", () => {
   const withoutRequester = {
     id: "rollout",
     tag: "v1.0.0",
-    planned: true,
-    ended: true,
-    landed: false,
+    state: "failed",
     endedAt: "2026-12-03T08:00:00Z",
     leftOut: [],
   } satisfies ReleaseRollout;
   const failed = { ...withoutRequester, requestedBy: "user" };
+  const { state: _unsaid, ...older } = failed;
   const cases: ReadonlyArray<readonly [ReleaseRollout, boolean]> = [
     [failed, true],
+    [{ ...failed, failed: failedThenRefused.failed }, true],
+    [{ ...failed, state: "refused" }, true],
     [{ ...failed, requestedBy: "colleague" }, false],
-    [{ ...failed, ended: false, endedAt: null }, false],
-    [{ ...failed, landed: true }, false],
-    [{ ...failed, id: null, planned: false }, false],
+    [{ ...failed, state: "rolling", endedAt: null }, false],
+    [{ ...failed, state: "planned", endedAt: null }, false],
+    [{ ...failed, state: "live" }, false],
+    [older, false],
     [withoutRequester, false],
   ];
   for (const [release, asksReader] of cases) {
@@ -248,9 +251,7 @@ it("PJ276: A failed release reads failed to everyone who sees the project, whoev
   const release = {
     id: "rollout",
     tag: "v1.0.0",
-    planned: true,
-    ended: true,
-    landed: false,
+    state: "failed",
     endedAt: "2026-12-03T08:00:00Z",
     leftOut: [],
     requestedBy: "colleague",

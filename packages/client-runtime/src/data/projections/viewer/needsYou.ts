@@ -290,7 +290,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         });
       }
 
-      const failed = viewer === undefined ? undefined : failedRelease(app, appId, viewer);
+      const failed = viewer === undefined ? undefined : failedRelease(read, app, appId, viewer);
       if (failed !== undefined)
         items.push({ kind: "release-failed", appId, sourceKey: failed.key, tag: failed.tag });
     }

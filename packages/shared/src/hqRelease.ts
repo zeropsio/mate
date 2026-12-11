@@ -192,14 +192,25 @@ export const ReleaseStep = Schema.Struct({
 export type ReleaseStep = typeof ReleaseStep.Type;
 
 /**
+ * Where a release stands in one production, as HQ decides it (mate-hq `admission.RolloutState`):
+ * `planned` until a leading HQ plans its jobs, `rolling` while one of them runs, `live` where each
+ * went live, `refused` where HQ refused each that did not, and `failed` otherwise — also where a
+ * deploy failed and a later attempt was refused, and for a release with no rollout of its own.
+ */
+export const ReleaseRolloutState = Schema.Literals([
+  "planned",
+  "rolling",
+  "live",
+  "failed",
+  "refused",
+]);
+export type ReleaseRolloutState = typeof ReleaseRolloutState.Type;
+
+/**
  * Where HQ's deploy of an application's newest release — by version, approved — stands in one
  * production environment, as its structure streams it beside the environment: derived from the
- * release's rollout and its jobs there, never stored. Planned once a leading Core asked for its
- * jobs; ended once every job it asked for there ended, and every job of a commit it found already
- * under way there — what it left out, followed to that job — ended too; landed where each of those
- * went live and its plan left nothing undone. A release with no rollout of its own — made before
- * rollouts were, recorded from git, or a snapshot — deploys nothing more: ended as it was made, and
- * never landed by HQ's word.
+ * release's rollout and its jobs there, never stored. Its `state` is HQ's one word on it
+ * (`ReleaseRolloutState`); every surface that says how a release went reads it.
  */
 export const ReleaseRollout = Schema.Struct({
   /** Its rollout; none where the release has none of its own. */
@@ -209,10 +220,8 @@ export const ReleaseRollout = Schema.Struct({
   tag: Schema.String,
   /** The Zerops user who approved the release, even if it created no delivery jobs. */
   requestedBy: Schema.optionalKey(Schema.String),
-  planned: Schema.Boolean,
-  ended: Schema.Boolean,
-  /** Absent from a Core before it said so: not known — never read as landed nor as stalled. */
-  landed: Schema.optionalKey(Schema.Boolean),
+  /** Where it stands there; absent from an HQ before it said so: not known, never on its way. */
+  state: Schema.optionalKey(ReleaseRolloutState),
   /** When its last job there ended, or when it was planned where it asked for none; ISO 8601. */
   endedAt: Schema.NullOr(Schema.String),
   /** Each service it asked nothing for there, and why: the job of the commit under way, if any. */

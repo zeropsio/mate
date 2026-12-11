@@ -499,7 +499,8 @@ Old way, found by search (2026-12-11, origin/main 0f31bc60e7): UI files (`apps/w
 import `zerops/work/placeLine` (22 lines: productionStanding 10, environmentTitle 9), `zerops/work/releaseSteps` (4
 files), `zerops/placeAddresses` (2 direct, 31 by barrel, mostly types), and through the `zerops` barrel `release.ts`
 (18 files), `releaseCompare` (7), `releaseFacts` (4), `releaseVersion` (2), `releaseCarried` (1),
-`releaseRecorded` (1), `applicationLadder` (6). End: that search prints nothing.
+`releaseRecorded` (1), `applicationLadder` (6). End (narrowed 2026-12-11, steps 5-7 dropped): steps 4 and 9 have
+shipped; the formulas 5-7 would have moved stay where they are.
 
 Steps, each shipped whole with the product working:
 
@@ -527,7 +528,14 @@ Steps, each shipped whole with the product working:
 8. Row 17, mate-hq half (its own bench): `ReleaseRollout` (`internal/releases/admission/standing.go` `Rollout`)
    carries one closed `state` HQ decides (planned, rolling, live, failed, refused), including a failed release
    followed by a refused attempt; `planned`, `ended`, `landed` leave the wire once z3 reads `state`.
-9. Row 17, z3 half (after 8): Production's standing is one door projection keyed by application, read from `state`;
-   `lastReleaseFailed` (`boardWaits.ts`) and `releaseStalled`/`releaseDeploy` (`release.ts`) are deleted;
-   `productionStanding` and `./zerops/work/placeLine` lose their export. A failed-then-refused fixture shows one
-   state on the Board wait, menu chip, project card and release review. Row 19 ends here.
+9. Row 17, z3 half (after 8): Production's standing is HQ's `state` joined over productions by one formula
+   (`zerops/productionRollout.ts`): the door's `productionRollout`, keyed by application, answers the Board wait and
+   the project's failed pill; the flow join reads the same formula for the release on its way, the one landing and the
+   stall (`ReleaseStall.state`), which the menu chip, project card and release review read; the store's acceptance
+   retires on it. The release review's "Didn't go live" is HQ's `refused`, never a refused job beside a failed one.
+   Deletes `lastReleaseFailed`, `releaseDeploy` and `releaseInFlight`; `releaseLanding` and `releaseStalled` read the
+   standing. A failed-then-refused fixture (`zerops/__fixtures__/failedThenRefused.ts`) shows one state on the four.
+   `productionStanding` and `./zerops/work/placeLine` keep their export: moving them is step 7's, dropped.
+
+Dropped by the lead, 2026-12-11: 5, 6 and 7. Moving formulas between files changes nothing a person or a builder pays
+for; the person-visible defect was 8 and 9.

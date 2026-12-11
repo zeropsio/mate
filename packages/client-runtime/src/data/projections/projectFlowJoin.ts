@@ -13,7 +13,6 @@ import {
   releaseRunBy,
   nameStopByRelease,
   releaseDeploys,
-  releaseInFlight,
   releaseInFlightReason,
   releaseLanding,
   releaseStalled,
@@ -38,6 +37,7 @@ import {
   type FlowReleaseRow,
 } from "../../zerops/index.ts";
 import type { UnreadEnvironment } from "../../zerops/hq/index.ts";
+import { productionRolloutOf, rolloutOpen } from "../../zerops/productionRollout.ts";
 import type { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type {
   HqNavigationApp,
@@ -87,7 +87,7 @@ export interface ZeropsReleaseOffer {
   readonly comparison: ReadonlyArray<ReleaseComparison>;
   /** What the tag would list — what the verb tags, so it matches what was shown. */
   readonly entries: ReadonlyArray<ReleaseEntry>;
-  /** The release tag on its way to production (`releaseInFlight`); Release waits for it. */
+  /** The release tag on its way to production (`productionRolloutOf`); Release waits for it. */
   readonly inFlight: string | undefined;
   /** The newest release, once HQ ended its deploy with some of it not live, and HQ's words for why. */
   readonly stalled: ReleaseStall | undefined;
@@ -358,20 +358,24 @@ export function joinProjectFlows(input: {
       : releaseDeploys(stops?.environments ?? []);
     const listed = (records ?? []).map(flowReleaseOf);
     const newest = listed[0];
+    // HQ's word on the newest release in production; one HQ refused at its birth deploys nothing.
+    const rollout =
+      newest === undefined || newest.verdict === "refused"
+        ? undefined
+        : productionRolloutOf(rollouts, newest.tag);
     const deploy = {
-      // A release HQ ended landed stays on its way until production's own services run it.
+      // A release HQ says went live stays on its way until production's own services run it.
       inFlight:
-        releaseInFlight({ newest, rollouts }) ??
+        (rollout !== undefined && rolloutOpen(rollout.state) ? rollout.tag : undefined) ??
         releaseLanding({
           newest,
-          rollouts,
+          rollout,
           earlier: listed.slice(1),
           productions: git ? [] : productionsRunning(stops?.environments ?? []),
         }) ??
         acceptedRelease,
       stalled: releaseStalled({
-        newest,
-        rollouts,
+        rollout,
         jobs,
         notes: input.rolloutNotes?.get(group.groupId),
       }),
@@ -494,7 +498,7 @@ function projectFlow(
     readonly navigationOffer?: HqNavigationApp["releaseOffer"] | undefined;
     readonly acceptedRelease?: string | undefined;
   },
-  /** The newest release on its way to production, or stalled there (`releaseInFlight`, `releaseStalled`). */
+  /** The newest release on its way to production, or stalled there (`productionRolloutOf`, `releaseStalled`). */
   deploy: { readonly inFlight: string | undefined; readonly stalled: ReleaseStall | undefined },
   /** Why the grant withholds each of the group's environments it withholds alone, by environment id. */
   withheld: ReadonlyMap<string, string>,

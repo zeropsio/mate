@@ -84,8 +84,7 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
         release: {
           id: "rollout-1",
           tag,
-          planned: true,
-          ended: true,
+          state: "failed" as const,
           endedAt: api.endedAt,
           leftOut: [],
           failed: [{ service: "api", sha, job: api.id, state: "failed" as const, reason: words }],

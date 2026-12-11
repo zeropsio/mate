@@ -40,6 +40,7 @@ import {
   shortCommit,
   RELEASE_NOTHING_NEW_ON_MAIN,
   type FlowReleaseRow,
+  type ReleaseStall,
 } from "../release.ts";
 import {
   NOTHING_DEPLOYED,
@@ -863,31 +864,39 @@ export function releaseNotCreatedWords(
 export const RELEASE_DIDNT_GO_LIVE = "Didn't go live";
 
 /**
- * The releases whose deploy never ran: every part of each that failed is HQ's refusal at its one
- * try (`ReleaseDeployFailure.refused`, or the service's newest job), never a build that failed.
- * Their rows say {@link RELEASE_DIDNT_GO_LIVE}; one a build failed in keeps Deploy failed, and so
- * does one HQ no longer lists the jobs of, which cannot be told apart.
+ * The releases whose deploy never ran: HQ refused each part of it that did not go live, never a
+ * build that failed. The newest release HQ says so of (`ReleaseStall.state` `refused`); an older
+ * one by its jobs, by HQ's own rule: each failed part's every listed failure is HQ's refusal
+ * (`ReleaseDeployFailure.refused`), or, where none is listed, the service's newest job is. Their
+ * rows say {@link RELEASE_DIDNT_GO_LIVE}; one a build failed in keeps Deploy failed — a failed
+ * deploy followed by a refused attempt too — and so does one HQ no longer lists the jobs of.
  */
 export function releasesNotDeployed(input: {
   /** The group's releases, newest first. */
   readonly releases: ReadonlyArray<FlowReleaseRow>;
   readonly failures: ReadonlyArray<ReleaseDeployFailure> | undefined;
   readonly services: ReadonlyArray<EnvironmentServiceState>;
+  /** HQ's word on the newest release that failed or was refused (`ZeropsProjectFlow.release.stalled`). */
+  readonly stalled: ReleaseStall | undefined;
 }): ReadonlySet<string> {
   const tags = new Set<string>();
   for (const release of input.releases) {
+    if (input.stalled?.tag === release.tag) {
+      if (input.stalled.state === "refused") tags.add(release.tag);
+      continue;
+    }
     if (release.standing !== "deploy-failed") continue;
-    const refused = release.failedEntries.every(
-      ({ service }) =>
-        input.failures?.some(
-          (failure) =>
-            failure.tag === release.tag && failure.service === service && failure.refused === true,
-        ) === true ||
-        refusedBy(
-          input.services.find((entry) => entry.hostname === service)?.deploy?.latest,
-          release.tag,
-        ),
-    );
+    const refused = release.failedEntries.every(({ service }) => {
+      const listed = (input.failures ?? []).filter(
+        (failure) => failure.tag === release.tag && failure.service === service,
+      );
+      return listed.length > 0
+        ? listed.every((failure) => failure.refused === true)
+        : refusedBy(
+            input.services.find((entry) => entry.hostname === service)?.deploy?.latest,
+            release.tag,
+          );
+    });
     if (refused) tags.add(release.tag);
   }
   return tags;

@@ -144,7 +144,7 @@ export interface GroupFlowInput {
     readonly waitingAtLeast: boolean;
     /** Production's services whose commit cannot be told (`releaseReads`' `untold`). */
     readonly untold: ReadonlyArray<string>;
-    /** The release tag on its way to production (`releaseInFlight`). */
+    /** The release tag on its way to production (`productionRolloutOf`). */
     readonly inFlight?: string | undefined;
   };
   /**

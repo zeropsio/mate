@@ -19,9 +19,7 @@ const running: ReadonlyArray<ReleaseStep> = [
 const rollout = {
   id: "rollout-1",
   tag: "v0.4.2",
-  planned: true,
-  ended: false,
-  landed: false,
+  state: "rolling",
   endedAt: null,
   leftOut: [],
   steps: running,

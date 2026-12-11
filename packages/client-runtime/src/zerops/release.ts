@@ -38,7 +38,8 @@
 
 import type { HqRepoRemote, RepoListEntry } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
-import { compareReleaseTags, type Release, type ReleaseRollout } from "@t3tools/shared/hqRelease";
+import { compareReleaseTags, type Release } from "@t3tools/shared/hqRelease";
+import type { ProductionRollout } from "./productionRollout.ts";
 
 import type { HqEnvironmentTarget } from "@t3tools/shared/hqEnvironment";
 import type { HqGitReleasePreflight, HqReleaseTarget } from "@t3tools/shared/hqRelease";
@@ -282,55 +283,6 @@ export function releaseInFlightReason(tag: string): string {
 /** How HQ judged a release, at its birth: approved, or refused (`Release.state`). */
 export type ReleaseVerdict = Release["state"];
 
-/** The newest release, for {@link releaseInFlight}. */
-interface ReleaseAttempt {
-  readonly tag: string;
-  readonly verdict: ReleaseVerdict;
-}
-
-/**
- * Where HQ's deploy of the newest release to production stands, by what HQ streams of it in each
- * production environment (`HqEnvironment.release`, one per production): on its way until every
- * production's word on it says it ended; ended then — landed where every one says all of it went
- * live. A release HQ ended with no rollout of its own (made before rollouts were, or recorded from
- * git) is ended. Nothing where HQ says nothing of this release — a production naming another, or
- * none, an HQ that tells no release's end, no production at all — and nothing for a release HQ
- * refused, which deploys nothing: what HQ has not said is never on its way. HQ follows
- * each build to its end, so nothing here waits on a clock.
- */
-function releaseDeploy(input: {
-  readonly newest: ReleaseAttempt | undefined;
-  /** Each production environment's newest release; `undefined` where HQ tells none. */
-  readonly rollouts: ReadonlyArray<ReleaseRollout | null | undefined>;
-}):
-  | {
-      readonly tag: string;
-      readonly ended: boolean;
-      /** Whether all of it went live; `undefined` where a Core does not say. */
-      readonly landed: boolean | undefined;
-    }
-  | undefined {
-  const { newest } = input;
-  if (newest === undefined || newest.verdict === "refused") return undefined;
-  const its = input.rollouts.filter(
-    (rollout): rollout is ReleaseRollout => rollout != null && rollout.tag === newest.tag,
-  );
-  if (its.length === 0) return undefined;
-  return {
-    tag: newest.tag,
-    ended: its.every((rollout) => rollout.ended),
-    landed: its.some((rollout) => rollout.landed === undefined)
-      ? undefined
-      : its.every((rollout) => rollout.landed === true),
-  };
-}
-
-/** The release tag on its way to production (`releaseDeploy`), or `undefined`. */
-export function releaseInFlight(input: Parameters<typeof releaseDeploy>[0]): string | undefined {
-  const deploy = releaseDeploy(input);
-  return deploy === undefined || deploy.ended ? undefined : deploy.tag;
-}
-
 /**
  * The newest release HQ ended landed — all of it live, by HQ's word — while production's own
  * services do not yet say they run it, or `undefined`: still on its way to the person, so
@@ -341,8 +293,9 @@ export function releaseInFlight(input: Parameters<typeof releaseDeploy>[0]): str
  * without saying it landed, is never held, since nothing could confirm it.
  */
 export function releaseLanding(input: {
-  readonly newest: (ReleaseAttempt & Pick<FlowRelease, "entries">) | undefined;
-  readonly rollouts: ReadonlyArray<ReleaseRollout | null | undefined>;
+  readonly newest: Pick<FlowRelease, "tag" | "entries"> | undefined;
+  /** Where HQ says the newest release stands in production (`productionRolloutOf`). */
+  readonly rollout: ProductionRollout | undefined;
   /** HQ's earlier releases: what production may still run until it catches up. */
   readonly earlier: ReadonlyArray<Pick<FlowRelease, "entries">>;
   /**
@@ -352,8 +305,8 @@ export function releaseLanding(input: {
   readonly productions: ReadonlyArray<ReadonlyMap<string, string | null>>;
 }): string | undefined {
   const { newest } = input;
-  const deploy = releaseDeploy(input);
-  if (newest === undefined || deploy?.ended !== true || deploy.landed !== true) return undefined;
+  if (newest === undefined || input.rollout?.state !== "live" || input.rollout.tag !== newest.tag)
+    return undefined;
   if (newest.entries.length === 0) return undefined;
   let behind = false;
   for (const running of input.productions)
@@ -378,6 +331,8 @@ export function releaseLanding(input: {
 /** The newest release HQ ended without all of it going live, and HQ's words for why. */
 export interface ReleaseStall {
   readonly tag: string;
+  /** HQ's word: `refused` where it refused each deploy that did not go live (`productionRolloutOf`). */
+  readonly state: "failed" | "refused";
   /** When HQ ended its last job of it (`ReleaseRollout.endedAt`); `undefined` where unsaid. */
   readonly at: string | undefined;
   /**
@@ -389,33 +344,29 @@ export interface ReleaseStall {
 }
 
 /**
- * The newest release, once HQ ended its deploy to production saying some of it did not go live
- * (`releaseDeploy`), with HQ's words for why; `undefined` otherwise: one that landed waits for
- * production's own word that it runs it, and one a Core says nothing of landing of is never
- * called stalled.
+ * The newest release, once HQ says it failed or was refused in production (`productionRolloutOf`),
+ * with HQ's words for why; `undefined` otherwise.
  */
-export function releaseStalled(
-  input: Parameters<typeof releaseDeploy>[0] & {
-    /** HQ's notes on the application's recent rollouts (`HqNavigationRollout`), by rollout id. */
-    readonly notes: ReadonlyArray<HqNavigationRollout> | undefined;
-    /** Each production service's newest job (`ReleaseDeploys.jobs`). */
-    readonly jobs: ReadonlyArray<HqJob>;
-  },
-): ReleaseStall | undefined {
-  const deploy = releaseDeploy(input);
-  if (deploy?.ended !== true || deploy.landed !== false) return undefined;
-  const its = input.rollouts.filter(
-    (rollout): rollout is ReleaseRollout => rollout != null && rollout.tag === deploy.tag,
-  );
+export function releaseStalled(input: {
+  readonly rollout: ProductionRollout | undefined;
+  /** HQ's notes on the application's recent rollouts (`HqNavigationRollout`), by rollout id. */
+  readonly notes: ReadonlyArray<HqNavigationRollout> | undefined;
+  /** Each production service's newest job (`ReleaseDeploys.jobs`). */
+  readonly jobs: ReadonlyArray<HqJob>;
+}): ReleaseStall | undefined {
+  const { rollout } = input;
+  if (rollout === undefined || (rollout.state !== "failed" && rollout.state !== "refused"))
+    return undefined;
+  const its = rollout.rollouts;
   const reasons = new Set<string>();
-  for (const rollout of its) {
-    const note = input.notes?.find((entry) => entry.id === rollout.id)?.note?.trim();
+  for (const each of its) {
+    const note = input.notes?.find((entry) => entry.id === each.id)?.note?.trim();
     if (note !== undefined && note.length > 0) reasons.add(note);
   }
-  const waitedOn = new Set(its.flatMap((rollout) => rollout.leftOut.map((left) => left.job)));
+  const waitedOn = new Set(its.flatMap((each) => each.leftOut.map((left) => left.job)));
   for (const job of input.jobs) {
     const reason = job.reason?.trim();
-    const released = (job.cause === "release" && job.ref === deploy.tag) || waitedOn.has(job.id);
+    const released = (job.cause === "release" && job.ref === rollout.tag) || waitedOn.has(job.id);
     if (
       released &&
       job.service !== null &&
@@ -425,17 +376,17 @@ export function releaseStalled(
     )
       reasons.add(`${job.service}: ${reason}`);
   }
-  for (const left of its.flatMap((rollout) => rollout.leftOut))
+  for (const left of its.flatMap((each) => each.leftOut))
     if (left.stopped === undefined && left.job === null)
       reasons.add(`${left.service}: ${left.reason}`);
   const at = its
-    .map((rollout) => rollout.endedAt)
+    .map((each) => each.endedAt)
     .filter((ended): ended is string => ended !== null)
     .reduce<string | undefined>(
       (latest, ended) => (latest === undefined || ended > latest ? ended : latest),
       undefined,
     );
-  return { tag: deploy.tag, at, reasons: [...reasons] };
+  return { tag: rollout.tag, state: rollout.state, at, reasons: [...reasons] };
 }
 
 /** The one word beside a release's dot (R5). */
