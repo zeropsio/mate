@@ -6,7 +6,7 @@ import {
   type AuthClientSession,
   type AuthEnvironmentScope,
   type ClientSurface,
-  type ServerAuthSessionMethod,
+  ServerAuthSessionMethod,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -362,7 +362,7 @@ export class SessionStore extends Context.Service<
     readonly issue: (input?: {
       readonly ttl?: Duration.Duration;
       readonly subject?: string;
-      readonly method?: IssuableSessionMethod;
+      readonly method?: ServerAuthSessionMethod;
       readonly scopes?: ReadonlyArray<AuthEnvironmentScope>;
       readonly client?: AuthClientMetadata;
       /**
@@ -414,21 +414,13 @@ const SIGNING_SECRET_NAME = "server-signing-key";
 const DEFAULT_SESSION_TTL = Duration.days(30);
 const DEFAULT_WEBSOCKET_TOKEN_TTL = Duration.minutes(5);
 
-/**
- * The methods a session token may name. A DPoP-bound token (`dpop-access-token`, with a `jkt`
- * claim) was only ever honoured with its proof; that check is gone with DPoP, so such a token
- * fails this decode and is refused. Stored rows may still name the method (`ServerAuthSessionMethod`).
- */
-const IssuableSessionMethod = Schema.Literals(["browser-session-cookie", "bearer-access-token"]);
-type IssuableSessionMethod = typeof IssuableSessionMethod.Type;
-
 const SessionClaims = Schema.Struct({
   v: Schema.Literal(1),
   kind: Schema.Literal("session"),
   sid: AuthSessionId,
   sub: Schema.String,
   scopes: AuthEnvironmentScopes,
-  method: IssuableSessionMethod,
+  method: ServerAuthSessionMethod,
   iat: Schema.Number,
   exp: Schema.Number,
 });

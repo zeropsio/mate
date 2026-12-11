@@ -2,7 +2,6 @@ import {
   AuthAccessReadScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
-  AuthRelayReadScope,
   AuthReviewWriteScope,
   AuthTerminalOperateScope,
   AuthExecOperateScope,
@@ -315,7 +314,6 @@ const RPC_DOORS = {
  */
 const ZEROPS_SCOPE_DOORS = {
   [AuthOrchestrationReadScope]: "read",
-  [AuthRelayReadScope]: "read",
   [AuthReviewWriteScope]: "read",
   [AuthTerminalOperateScope]: "work",
   [AuthExecOperateScope]: "work",

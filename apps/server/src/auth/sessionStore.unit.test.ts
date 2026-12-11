@@ -4,10 +4,13 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
 import { SqlitePersistenceMemory } from "../persistence/Layers/Sqlite.ts";
+import { runMigrations } from "../persistence/Migrations.ts";
+import * as NodeSqliteClient from "../persistence/NodeSqliteClient.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
 import * as SessionStore from "./SessionStore.ts";
 
@@ -68,4 +71,45 @@ it.effect(
         "WebSocketSessionRevokedError",
       ]);
     }).pipe(Effect.provide(Layer.merge(sessionStoreLayer, TestClock.layer()))),
+);
+
+// witness: apps/server/src/persistence/Migrations/068_DropRelayAuth.ts | WHERE value NOT IN ('relay:read', 'relay:write') → WHERE value NOT IN ('relay:write')
+it.effect(
+  "AU-RELAY: A Mate's migration leaves no stored session or pairing link with a relay scope or a DPoP binding: the scopes leave each row and a DPoP-bound row is deleted; breaks: the server cannot read the sessions it lists and checks",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 67 });
+      const issued = "2026-12-01T00:00:00.000Z";
+      const expires = "2027-01-01T00:00:00.000Z";
+      yield* sql`
+        INSERT INTO auth_sessions (session_id, subject, scopes, method, issued_at, expires_at)
+        VALUES
+          ('web', 'web', '["orchestration:read","relay:read","orchestration:operate"]', 'bearer-access-token', ${issued}, ${expires}),
+          ('phone', 'phone', '["orchestration:read","relay:write"]', 'dpop-access-token', ${issued}, ${expires})
+      `;
+      yield* sql`
+        INSERT INTO auth_pairing_links (id, credential, method, scopes, subject, proof_key_thumbprint, created_at, expires_at)
+        VALUES
+          ('laptop', 'one', 'one-time-token', '["relay:read","review:write"]', 'laptop', NULL, ${issued}, ${expires}),
+          ('phone', 'two', 'one-time-token', '["orchestration:read"]', 'phone', 'thumbprint', ${issued}, ${expires})
+      `;
+      yield* runMigrations();
+
+      expect(yield* sql`SELECT session_id AS "id", scopes, method FROM auth_sessions`).toEqual([
+        {
+          id: "web",
+          scopes: '["orchestration:read","orchestration:operate"]',
+          method: "bearer-access-token",
+        },
+      ]);
+      expect(yield* sql`SELECT * FROM auth_pairing_links`).toEqual([
+        expect.objectContaining({ id: "laptop", scopes: '["review:write"]' }),
+      ]);
+      expect(
+        (yield* sql<{ readonly name: string }>`PRAGMA table_info(auth_pairing_links)`).map(
+          (column) => column.name,
+        ),
+      ).not.toContain("proof_key_thumbprint");
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
 );

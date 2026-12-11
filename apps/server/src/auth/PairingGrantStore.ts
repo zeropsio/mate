@@ -44,15 +44,6 @@ export class ExpiredBootstrapCredentialError extends Schema.TaggedError<ExpiredB
   }
 }
 
-export class BootstrapCredentialProofKeyMismatchError extends Schema.TaggedError<BootstrapCredentialProofKeyMismatchError>()(
-  "BootstrapCredentialProofKeyMismatchError",
-  {},
-) {
-  override get message(): string {
-    return "Bootstrap credential proof key mismatch.";
-  }
-}
-
 export class UnavailableBootstrapCredentialError extends Schema.TaggedError<UnavailableBootstrapCredentialError>()(
   "UnavailableBootstrapCredentialError",
   {},
@@ -65,7 +56,6 @@ export class UnavailableBootstrapCredentialError extends Schema.TaggedError<Unav
 export const BootstrapCredentialInvalidError = Schema.Union([
   UnknownBootstrapCredentialError,
   ExpiredBootstrapCredentialError,
-  BootstrapCredentialProofKeyMismatchError,
   UnavailableBootstrapCredentialError,
 ]);
 export type BootstrapCredentialInvalidError = typeof BootstrapCredentialInvalidError.Type;
@@ -322,7 +312,6 @@ export const make = Effect.gen(function* () {
         scopes: input?.scopes ?? AuthStandardClientScopes,
         subject,
         label: input?.label ?? null,
-        proofKeyThumbprint: null,
         createdAt: now,
         expiresAt: expiresAt,
       })
@@ -354,8 +343,6 @@ export const make = Effect.gen(function* () {
       const consumed = yield* pairingLinks
         .consumeAvailable({
           credential,
-          // A grant bound to a proof key (DPoP, deleted) is never consumed: no proof can be given.
-          proofKeyThumbprint: null,
           consumedAt: now,
           now,
         })
@@ -389,10 +376,6 @@ export const make = Effect.gen(function* () {
 
       if (DateTime.isGreaterThanOrEqualTo(now, matching.value.expiresAt)) {
         return yield* new ExpiredBootstrapCredentialError({});
-      }
-
-      if (matching.value.proofKeyThumbprint !== null) {
-        return yield* new BootstrapCredentialProofKeyMismatchError({});
       }
 
       return yield* new UnavailableBootstrapCredentialError({});
