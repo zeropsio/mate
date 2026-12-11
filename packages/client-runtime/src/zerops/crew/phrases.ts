@@ -726,6 +726,15 @@ export function crewAcceptWaitsWords(
     : `${waits.name} is working on it`;
 }
 
+/**
+ * A builder's ask to show its work on the shared dev site that lapsed unanswered, and what it goes
+ * on with: "Theo's ask to show on the shared dev site lapsed: it carries on with Pot size."
+ */
+export const crewClaimLapsedWords = (name: string, next: string | null): string =>
+  `${crewPossessive(name)} ask to show on the shared dev site lapsed${
+    next === null ? "." : `: it carries on with ${crewTaskName(next)}.`
+  }`;
+
 /** A crewmate's ask to show its work on the shared dev site, as every list of what waits says it. */
 export const crewShowOnDevAsk = (name: string): string => `${name} wants the shared dev site`;
 

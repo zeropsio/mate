@@ -54,6 +54,7 @@ import {
   crewRunLimitParts,
   crewStoppedWords,
   formatCrewDuration,
+  crewClaimLapsedWords,
   crewShowOnDevAsk,
 } from "./phrases.ts";
 
@@ -806,6 +807,13 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
           : { face: leadAsks.handle, need: leadAsks };
   const failures = onPlan.filter((piece) => piece.kind === "broke");
   const failure = failures[0];
+  // A builder whose ask to show its work on the shared dev site lapsed unanswered.
+  const lapsed = snapshot?.crewmates.find((crewmate) => crewmate.claimLapsed !== undefined);
+  /** What a builder goes on with: its open piece's title; `null` for none. */
+  const crewmateNextStep = (handle: string) => {
+    const open = snapshot?.crewmates.find((crewmate) => crewmate.handle === handle)?.openTaskId;
+    return tasks.find((task) => task.id === open)?.title ?? null;
+  };
   // Asked about a dev service, never about a piece: its task may be none.
   const devAsk = attention.find(
     (need) => need.kind === "show-on-dev" && need.host !== null && need.handle !== null,
@@ -890,6 +898,10 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       say = failedPieceWords(failure, snapshot, mateName);
     } else if (brokenCopy !== undefined) {
       say = `${nameOf(brokenCopy.handle)}: ${lowered(brokenCopy.words)}`;
+    } else if (lapsed !== undefined && devAsk === undefined) {
+      // An ask nobody answered lapsed: said while the Mate keeps it, until the builder asks again
+      // or reports its piece.
+      say = crewClaimLapsedWords(nameOf(lapsed.handle), crewmateNextStep(lapsed.handle));
     } else if (allIn && lead !== undefined) {
       say = crewLeadFinishesWords(nameOf(lead.handle), mateName);
     }

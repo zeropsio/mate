@@ -466,3 +466,30 @@ it("AK-BUILDERASKS: A crew run card answers a builder's question that waits on t
   );
   expect([card?.waits?.kind, card?.reply?.handle]).toEqual(["asks", "backend"]);
 });
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     } else if (lapsed !== undefined && devAsk === undefined) { →     } else if (false) {
+it("AK-LAPSED: A crew run card says once a builder's ask to show its work on the shared dev site lapsed unanswered, with what the builder goes on with, while the Mate keeps that lapse; breaks: the ask vanishes from the card with no word to the person", () => {
+  const theo = FIXTURE.crewmates.find((crewmate) => crewmate.handle === "backend")!;
+  const card = crewRunCard(
+    input(
+      crewOn({
+        attention: [],
+        crewmates: FIXTURE.crewmates.map((crewmate) =>
+          crewmate.handle === theo.handle
+            ? {
+                ...crewmate,
+                openTaskId: "task-12",
+                claimLapsed: { host: "appdev", at: "2026-09-27T09:55:00.000Z" },
+              }
+            : crewmate,
+        ),
+        board: { tasks: FIXTURE.board.tasks.filter((task) => task.id === "task-12") },
+      }),
+    ),
+  );
+  const said = card === null ? null : crewRunNotice(card);
+  expect([said?.words.includes(theo.displayName), said?.words.includes("Add pagination")]).toEqual([
+    true,
+    true,
+  ]);
+});
