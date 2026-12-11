@@ -275,6 +275,7 @@ it("CS-UNHELD-ITEM: A crew run or put whose item is a note in a stretch of a car
         since: at("10:00:35"),
         through: null,
         reading: null,
+        outcomeUnread: false,
       },
     },
     isWorking: false,

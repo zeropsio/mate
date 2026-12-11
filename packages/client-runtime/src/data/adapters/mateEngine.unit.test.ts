@@ -6,6 +6,7 @@ import type {
   ItemId,
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -347,13 +348,21 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | new Set(deferred.keys()), → new Set(),
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | spans: [{ ...span(null, 0), outcomeUnread: true as const }], → spans: [span(null, 0)],
 it.effect(
-  "AD-CARDS-LATER: A finished run whose closed cards did not fit its snapshot is read after the snapshot's synchronized, never before the conversation draws",
+  "AD-CARDS-LATER: A finished run whose closed cards did not fit its snapshot is read as the snapshot is drawn, not after its synchronized, and says its outcome unread until that read lands; breaks: its card draws a result and redraws it as the read lands, moving the conversation under the reader",
   () =>
     Effect.gen(function* () {
       const reads: Array<string> = [];
-      const r = rig(undefined, (runId) => reads.push(runId));
+      const answered = Deferred.makeUnsafe<void>();
+      const r = rig(
+        undefined,
+        (runId) => reads.push(runId),
+        Effect.andThen(
+          Deferred.await(answered),
+          Effect.fail<StreamFault>({ outcome: "transient", message: "no pages" }),
+        ),
+      );
       r.conversations.hold(ada);
       yield* settle;
       const run = engineRun("thread-ada", 1, {
@@ -366,10 +375,14 @@ it.effect(
           cards: { items: [], more: true },
         },
       });
+      const span = () => r.read().fact("mateEngineSpan", engineFactId(ENV, run.id));
       yield* r.send(snapshot({ runs: [run] }));
-      expect(reads).toEqual([]);
-      yield* r.send(synchronized(12));
       expect(reads).toEqual([run.id]);
+      expect(span()).toMatchObject({ value: { outcomeUnread: true } });
+      Deferred.doneUnsafe(answered, Effect.void);
+      yield* settle;
+      const landed = span();
+      expect(landed.kind === "known" ? landed.value.outcomeUnread : "unread").toBeUndefined();
       r.close();
     }),
 );
@@ -404,7 +417,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | }).pipe(reads.withPermits(1), Effect.ignore, Effect.forkIn(drawing), Effect.asVoid); → }).pipe(reads.withPermits(1), Effect.ignore, Effect.asVoid);
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | Effect.forkIn(drawing, { startImmediately: true }), → Effect.asVoid,
 it.effect(
   "AD-BESIDE: A run read after the snapshot holds no frame behind it, and a subscription that ends mid-read hands it to the next",
   () =>

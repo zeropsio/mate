@@ -606,9 +606,14 @@ export function makeMateEngineConversations(options: {
             const kept = read.fact("mateEngineSpan", engineFactId(key.environmentId, run.id));
             if (kept.kind === "known" && kept.value.from === null)
               return { items: [], requests: [], spans: [span(null, kept.value.to)], later: [] };
-            // Its outcome follows the snapshot's `synchronized`, drawn as it comes.
+            // Its outcome is read as the snapshot is drawn, and said unread until it lands.
             if (following?.has(run.id))
-              return { items: [], requests: [], spans: [span(null, 0)], later: [run.id] };
+              return {
+                items: [],
+                requests: [],
+                spans: [{ ...span(null, 0), outcomeUnread: true as const }],
+                later: [run.id],
+              };
             return {
               ...(yield* outcomeItems(key, run, held, sent?.get(run.id))),
               spans: [span(null, 0)],
@@ -798,8 +803,6 @@ export function makeMateEngineConversations(options: {
         }));
         /** The runs drawn after its snapshot whose draw has not ended. */
         const following = new Map<string, RunRecord>();
-        /** The runs its snapshot leaves to draw after its `synchronized`, with the cards it sent. */
-        const later = new Map<string, { readonly run: RunRecord; readonly cards?: SentOutcome }>();
         /** The outcomes' draws run here, beside the frames: a read of a run, up to its pages of
          * round trips, held every frame after it (live text, changes) while it was in line. */
         const drawing = yield* Scope.make();
@@ -828,7 +831,9 @@ export function makeMateEngineConversations(options: {
             removals: [],
           });
         /** A finished run's outcome, drawn beside the frames; the run stays `following` until
-         * it is drawn, so a subscription that ends meanwhile hands it to the next (`unserved`). */
+         * it is drawn, so a subscription that ends meanwhile hands it to the next (`unserved`).
+         * Its span stops saying it unread (`outcomeUnread`) with the items it drew. Started at
+         * once: its read leaves before the drawing of what came with it. */
         const drawOutcome = (run: RunRecord, outcome: SentOutcome | undefined) => {
           const began = era;
           return Effect.gen(function* () {
@@ -839,19 +844,35 @@ export function makeMateEngineConversations(options: {
             // A denial told while the run was read keeps nothing of it either.
             if (closed || withheld.has(key.environmentId) || at === undefined) return;
             following.delete(run.id);
+            const spanId = engineFactId(key.environmentId, run.id);
+            const held = readsOfState(store.state()).fact("mateEngineSpan", spanId);
+            const read =
+              held.kind === "known" && held.value.outcomeUnread === true
+                ? (({ environmentId: _environmentId, outcomeUnread: _unread, ...span }) => [
+                    spanRow(key, span),
+                  ])(held.value)
+                : [];
             Atom.batch(() =>
               deliver(
-                rowsOf(
-                  key,
-                  at.epoch,
-                  { runs: [], items, requests: got.requests, head: at.seq },
-                  undefined,
-                ),
+                [
+                  ...rowsOf(
+                    key,
+                    at.epoch,
+                    { runs: [], items, requests: got.requests, head: at.seq },
+                    undefined,
+                  ),
+                  ...read,
+                ],
                 false,
               ),
             );
             settleClosed(items);
-          }).pipe(reads.withPermits(1), Effect.ignore, Effect.forkIn(drawing), Effect.asVoid);
+          }).pipe(
+            reads.withPermits(1),
+            Effect.ignore,
+            Effect.forkIn(drawing, { startImmediately: true }),
+            Effect.asVoid,
+          );
         };
         const handle = (
           frame: EngineConversationFrame,
@@ -874,7 +895,6 @@ export function makeMateEngineConversations(options: {
                   unserved.delete(id);
                   following.clear();
                   era++;
-                  later.clear();
                   // The Mate sends each closed card's facts in its run's summary: drawn with the
                   // snapshot when whole, the rest after it, so the conversation draws on the
                   // snapshot alone, never a read before it.
@@ -900,12 +920,6 @@ export function makeMateEngineConversations(options: {
                     new Set(deferred.keys()),
                   );
                   const runsById = new Map(frame.runs.map((run) => [run.id as string, run]));
-                  for (const runId of lacked.later) {
-                    const run = runsById.get(runId);
-                    if (run === undefined || !deferred.has(runId)) continue;
-                    const cards = deferred.get(runId);
-                    later.set(runId, { run, ...(cards === undefined ? {} : { cards }) });
-                  }
                   const items = yield* wholeResults(key, [...frame.items, ...lacked.items]);
                   // A denial told while the runs were read keeps nothing of this frame either.
                   if (closed || withheld.has(key.environmentId)) return;
@@ -925,6 +939,14 @@ export function makeMateEngineConversations(options: {
                   );
                   settleClosed(whole.items);
                   cursors.set(id, { epoch: frame.epoch, origin: frame.origin, seq: frame.head });
+                  // What its cards did not carry whole is read now, beside the drawing of the
+                  // rest, never after the opening's catch-up and `synchronized`.
+                  for (const runId of lacked.later) {
+                    const run = runsById.get(runId);
+                    if (run === undefined || !deferred.has(runId)) continue;
+                    following.set(run.id, run);
+                    yield* drawOutcome(run, deferred.get(runId));
+                  }
                 });
               }
               case "changes": {
@@ -1004,23 +1026,16 @@ export function makeMateEngineConversations(options: {
                   for (const scope of scopes) signal(scope, { kind: "baseline-committed" });
                   signal(link, { kind: "baseline-committed" });
                 });
-                const left = unserved.get(id) ?? [];
+                // A resumed subscription draws what the last one left undrawn.
+                const left = (unserved.get(id) ?? []).filter((run) => !following.has(run.id));
                 unserved.delete(id);
-                const drawn = [
-                  ...left.map((run) => ({ run, cards: undefined })),
-                  ...[...later.values()].filter(
-                    ({ run }) => !left.some((one) => one.id === run.id),
-                  ),
-                ];
-                later.clear();
-                for (const { run } of drawn) following.set(run.id, run);
-                return Effect.forEach(drawn, ({ run, cards }) => drawOutcome(run, cards), {
+                for (const run of left) following.set(run.id, run);
+                return Effect.forEach(left, (run) => drawOutcome(run, undefined), {
                   discard: true,
                 });
               }
               case "reset":
                 following.clear();
-                later.clear();
                 era++;
                 forget(key);
                 return Effect.void;

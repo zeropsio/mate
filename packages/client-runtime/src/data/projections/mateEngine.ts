@@ -1733,6 +1733,11 @@ export interface EngineCardPaging {
   readonly since: string | null;
   readonly through: string | null;
   readonly reading: "earlier" | "later" | null;
+  /**
+   * Whether a run of it is still reading what its closed card draws, after its snapshot: its
+   * result's rows are not yet what they will be.
+   */
+  readonly outcomeUnread: boolean;
 }
 
 const sumInto = (into: Record<string, number>, counts: Readonly<Record<string, number>>) => {
@@ -1899,6 +1904,7 @@ export function engineCardPagingOf(
       hasWork,
       reading:
         members.map((member) => spanOf.get(member.id)?.reading ?? null).find(Boolean) ?? null,
+      outcomeUnread: members.some((member) => spanOf.get(member.id)?.outcomeUnread === true),
     };
   }
   return cards;
