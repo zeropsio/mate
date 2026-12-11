@@ -4,7 +4,8 @@
  * (mate-hq `spec/protocol.md`, "Mate link", Ticket redeem) and admits on that answer alone. A
  * ticket never becomes a session.
  *
- * HQ takes a ticket once, so the Mate asks once per presented ticket and never again. HQ's `200`
+ * HQ takes a ticket once, so the Mate asks once per presented ticket, and once more only under the
+ * key it holds by then when HQ refused the key it asked with. HQ's `200`
  * admits and its `409 conflict/ticket_refused` refuses; anything else (no key, no answer within
  * the wait, another status, a body this build cannot read) decides nothing, so nobody is admitted
  * on that ticket and the browser asks a new one. Only a ticket's form is asked about, and only so
@@ -30,7 +31,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import * as ServerConfig from "../config.ts";
-import { ZeropsMateKey } from "./ZeropsMateKey.ts";
+import { requestWithMateKey, ZeropsMateKey } from "./ZeropsMateKey.ts";
 
 /** Who HQ lets into the conversation, and the role on the Mate's project HQ read for them. */
 export type TicketAdmission =
@@ -103,31 +104,34 @@ export const make = Effect.gen(function* () {
       const environment = config.zerops;
       if (environment === undefined)
         return { kind: "unanswered", why: "not a Zerops project" } as const;
-      const key = yield* mateKey.read;
-      if (key === undefined) return { kind: "unanswered", why: "no Mate key" } as const;
-      const request = HttpClientRequest.post(`${environment.hqOrigin}/api/mate/ticket/redeem`).pipe(
-        HttpClientRequest.setHeaders({
-          authorization: `Project ${key}`,
-          accept: "application/json",
-        }),
-        HttpClientRequest.bodyJsonUnsafe({ ticket }),
-      );
-      return yield* httpClient.execute(request).pipe(
-        Effect.flatMap((response): Effect.Effect<Asked, unknown> =>
-          response.status !== 200 && response.status !== 409
-            ? Effect.succeed({ kind: "unanswered", why: `status ${response.status}` })
-            : response.json.pipe(
-                Effect.map((body): Asked => {
-                  if (response.status === 409)
-                    return Option.isSome(decodeRefusal(body))
-                      ? { kind: "refused" }
-                      : { kind: "unanswered", why: "another conflict" };
-                  return Option.match(decodeRedeemed(body), {
-                    onNone: (): Asked => ({ kind: "unanswered", why: "unreadable answer" }),
-                    onSome: (answer): Asked => ({ kind: "admitted", answer }),
-                  });
-                }),
-              ),
+      return yield* requestWithMateKey(mateKey, (key) =>
+        httpClient.execute(
+          HttpClientRequest.post(`${environment.hqOrigin}/api/mate/ticket/redeem`).pipe(
+            HttpClientRequest.setHeaders({
+              authorization: `Project ${key}`,
+              accept: "application/json",
+            }),
+            HttpClientRequest.bodyJsonUnsafe({ ticket }),
+          ),
+        ),
+      ).pipe(
+        Effect.flatMap(({ response }): Effect.Effect<Asked, unknown> =>
+          response === undefined
+            ? Effect.succeed({ kind: "unanswered", why: "no Mate key" })
+            : response.status !== 200 && response.status !== 409
+              ? Effect.succeed({ kind: "unanswered", why: `status ${response.status}` })
+              : response.json.pipe(
+                  Effect.map((body): Asked => {
+                    if (response.status === 409)
+                      return Option.isSome(decodeRefusal(body))
+                        ? { kind: "refused" }
+                        : { kind: "unanswered", why: "another conflict" };
+                    return Option.match(decodeRedeemed(body), {
+                      onNone: (): Asked => ({ kind: "unanswered", why: "unreadable answer" }),
+                      onSome: (answer): Asked => ({ kind: "admitted", answer }),
+                    });
+                  }),
+                ),
         ),
         Effect.match({
           onFailure: (): Asked => ({ kind: "unanswered", why: "unreachable" }),

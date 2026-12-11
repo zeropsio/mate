@@ -9,7 +9,6 @@
  * its stream and input RPC here when it lands.
  */
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
@@ -30,6 +29,7 @@ import {
   WS_METHODS,
   type WsRpcGroup,
   ZeropsGrantExtensionError,
+  ZeropsGrantExtensionUnansweredError,
   zeropsUserIdOf,
 } from "@t3tools/contracts";
 import * as ZeropsDataConsoleModule from "./ZeropsDataConsole.ts";
@@ -177,13 +177,18 @@ const runZeropsExtendGrant = (
         requiredScope: AuthOrchestrationReadScope,
       });
     }
-    const granted = yield* deps.zeropsConnections.extend(deps.connection.id, input.ticket);
-    if (Option.isNone(granted)) {
+    const extended = yield* deps.zeropsConnections.extend(deps.connection.id, input.ticket);
+    if (extended.kind === "unanswered") {
+      return yield* new ZeropsGrantExtensionUnansweredError({
+        message: "HQ left the ticket unanswered; present a fresh one while the grant lasts.",
+      });
+    }
+    if (extended.kind === "refused") {
       return yield* new ZeropsGrantExtensionError({
         message: "The ticket does not extend this connection; reconnect with a new ticket.",
       });
     }
-    return { grantSeconds: granted.value };
+    return { grantSeconds: extended.grantSeconds };
   });
 
 /** Registers the Zerops feed RPCs. Called once from `ws.ts`. */

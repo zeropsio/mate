@@ -2,7 +2,9 @@
  * A Mate connection lives as long as HQ's grant (`grantSeconds`, wire-grant) unless the browser
  * presents a fresh ticket on it (`zerops.grant.extend`). This schedule extends it at 80 % of the
  * last grant: HQ asked with `extend: true`, its ticket presented through the Mate's RPC, whose
- * answer is the next grant. One extension at a time, nothing kept beyond the connection's scope.
+ * answer is the next grant. A ticket HQ left the Mate unanswered about decided nothing, so a fresh
+ * one is asked like after HQ's own transient failure. One extension at a time, nothing kept beyond
+ * the connection's scope.
  */
 import { type EnvironmentId, WS_METHODS } from "@t3tools/contracts";
 import type { HqMateAdmission } from "@t3tools/shared/hqStream";
@@ -65,7 +67,11 @@ export const extendGrant = Effect.fnUntraced(function* (input: {
     );
     // `ZeropsGrantExtensionError` leaves only a reconnect with a new ticket, `EnvironmentAuthorizationError`
     // is a Mate with nothing to extend, and a transport failure is the connection ending.
-    if (Result.isFailure(extended)) return;
+    if (Result.isFailure(extended)) {
+      if (extended.failure._tag !== "ZeropsGrantExtensionUnansweredError") return;
+      failures += 1;
+      continue;
+    }
     if (asked.success.entry !== undefined)
       yield* input.onAdmission?.(asked.success.entry) ?? Effect.void;
     grant = { since: askedAt, seconds: extended.success.grantSeconds };

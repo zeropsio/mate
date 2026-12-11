@@ -1243,7 +1243,7 @@ export class ZeropsMateUpdateError extends Schema.TaggedError<ZeropsMateUpdateEr
 
 /**
  * How long the connection that presented a fresh HQ ticket may now stay open: the seconds left of
- * the grant, counted from when the Mate heard the ticket.
+ * the grant, counted from when the Mate asked HQ about the ticket.
  */
 export const ZeropsGrantExtension = Schema.Struct({
   grantSeconds: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
@@ -1256,6 +1256,15 @@ export type ZeropsGrantExtension = typeof ZeropsGrantExtension.Type;
  */
 export class ZeropsGrantExtensionError extends Schema.TaggedError<ZeropsGrantExtensionError>()(
   "ZeropsGrantExtensionError",
+  { message: Schema.String },
+) {}
+
+/**
+ * `zerops.grant.extend` decided nothing: HQ left the Mate's question about the ticket unanswered.
+ * The connection keeps the grant it has, and a fresh ticket may extend it while that grant lasts.
+ */
+export class ZeropsGrantExtensionUnansweredError extends Schema.TaggedError<ZeropsGrantExtensionUnansweredError>()(
+  "ZeropsGrantExtensionUnansweredError",
   { message: Schema.String },
 ) {}
 

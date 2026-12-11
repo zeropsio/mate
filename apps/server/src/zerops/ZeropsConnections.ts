@@ -85,6 +85,14 @@ export type Admitted =
   | { readonly kind: "admitted"; readonly connection: ConnectionIdentity }
   | { readonly kind: "refused" }
   | { readonly kind: "unanswered" };
+/**
+ * What a fresh ticket presented on an open connection got: the whole seconds its grant now has
+ * left, a refusal, or nothing HQ answered.
+ */
+export type Extended =
+  | { readonly kind: "extended"; readonly grantSeconds: number }
+  | { readonly kind: "refused" }
+  | { readonly kind: "unanswered" };
 export interface ConnectionCounts {
   readonly roles: ReadonlyArray<MateTicketRole>;
   readonly refused: ReadonlyArray<{
@@ -120,7 +128,7 @@ export class ZeropsConnections extends Context.Service<
      * one without leaves it as it is. A ticket HQ refuses or leaves unanswered changes nothing:
      * the connection keeps the grant it has.
      */
-    readonly extend: (connectionId: string, ticket: string) => Effect.Effect<Option.Option<number>>;
+    readonly extend: (connectionId: string, ticket: string) => Effect.Effect<Extended>;
     /** Open roles and refusals, read under the registry's lock, and when either changes. */
     readonly counts: Effect.Effect<ConnectionCounts>;
     readonly changes: Stream.Stream<void>;
@@ -336,9 +344,14 @@ export const make = Effect.gen(function* () {
             answer.kind !== "admitted" ||
             deadlineMs === undefined
           ) {
+            // HQ's silence decides nothing and is no refusal: a fresh ticket may still extend.
+            if (connection !== undefined && answer.kind === "unanswered") {
+              yield* Effect.logInfo("connection extension unanswered", { connectionId });
+              return { kind: "unanswered" } as const;
+            }
             yield* countRefusal("extension_refused", now);
             yield* Effect.logInfo("connection extension refused", { connectionId, refused });
-            return Option.none<number>();
+            return { kind: "refused" } as const;
           }
           connection.deadlineMs = deadlineMs;
           if (answer.admission !== undefined) {
@@ -354,7 +367,7 @@ export const make = Effect.gen(function* () {
             grantSeconds: answer.grantSeconds,
             ...connection.admission,
           });
-          return Option.some(secondsLeft);
+          return { kind: "extended", grantSeconds: secondsLeft } as const;
         }),
       ),
     counts: lock.withPermits(1)(

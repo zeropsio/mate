@@ -15,7 +15,11 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ServerConfig from "../config.ts";
 import * as Connections from "../zerops/ZeropsConnections.ts";
 import { resolveZeropsEnvironment } from "../zerops/ZeropsEnvironment.ts";
-import { snapshotOnlyReader, ZeropsMateKey } from "../zerops/ZeropsMateKey.ts";
+import {
+  snapshotOnlyReader,
+  ZeropsMateKey,
+  type ZeropsMateKeyReader,
+} from "../zerops/ZeropsMateKey.ts";
 import * as Tickets from "../zerops/ZeropsTicketDoor.ts";
 import { memorySignInStore } from "../zerops/zeropsSignIns.ts";
 
@@ -62,8 +66,10 @@ const decodeAsked = Schema.decodeUnknownSync(
  * what HQ was asked, in order.
  */
 const mate = (
-  answer: (ticket: string) => Effect.Effect<HqAnswer>,
-  { key }: { readonly key: string | undefined } = { key: MATE_KEY },
+  answer: (ticket: string, authorization: string | undefined) => Effect.Effect<HqAnswer>,
+  holds: { readonly key: string | undefined } | { readonly reader: ZeropsMateKeyReader } = {
+    key: MATE_KEY,
+  },
 ) =>
   Effect.gen(function* () {
     const asked: Array<{ url: string; authorization: string | undefined; ticket: string }> = [];
@@ -75,7 +81,7 @@ const mate = (
             : "",
         );
         asked.push({ url: request.url, authorization: request.headers.authorization, ticket });
-        const { status, body } = yield* answer(ticket);
+        const { status, body } = yield* answer(ticket, request.headers.authorization);
         return HttpClientResponse.fromWeb(
           request,
           new Response(JSON.stringify(body), {
@@ -99,7 +105,10 @@ const mate = (
               }),
             })),
           ).pipe(Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-door-unit-" }))),
-          Layer.succeed(ZeropsMateKey, snapshotOnlyReader(key)),
+          Layer.succeed(
+            ZeropsMateKey,
+            "reader" in holds ? holds.reader : snapshotOnlyReader(holds.key),
+          ),
           Layer.succeed(HttpClient.HttpClient, hq),
         ),
       ),
@@ -275,9 +284,65 @@ it.effect(
       expect(Option.isSome(yield* connections.current("unread"))).toBe(false);
       const opened = yield* connections.admit({ ticket: "opener" }, Effect.void);
       if (opened.kind !== "admitted") throw new Error("the opener's ticket opened no connection");
-      expect(yield* connections.extend(opened.connection.connectionId, "extension")).toEqual(
-        Option.some(900),
+      expect(yield* connections.extend(opened.connection.connectionId, "extension")).toEqual({
+        kind: "extended",
+        grantSeconds: 900,
+      });
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+// witness: apps/server/src/zerops/ZeropsConnections.ts | if (connection !== undefined && answer.kind === "unanswered") { → if (connection === undefined && answer.kind === "unanswered") {
+it.effect(
+  "AU-EXTEND-UNANSWERED: An extension ticket HQ leaves unanswered is told apart from one HQ refuses, and after either the connection keeps the grant it has, so a fresh ticket still extends it; breaks: a moment of HQ's silence at an extension ends an open connection at its grant's end",
+  () =>
+    Effect.gen(function* () {
+      const { connections } = yield* mate(
+        answers({
+          opener: OPERATES,
+          silent: { status: 503, body: { code: "unavailable" } },
+          fresh: EXTENDS,
+        }),
       );
+      const opened = yield* connections.admit({ ticket: "opener" }, Effect.void);
+      if (opened.kind !== "admitted") throw new Error("the opener's ticket opened no connection");
+      const { connectionId } = opened.connection;
+      expect(yield* connections.extend(connectionId, "silent")).toEqual({ kind: "unanswered" });
+      expect(yield* connections.extend(connectionId, "made-up")).toEqual({ kind: "refused" });
+      expect(yield* connections.extend(connectionId, "fresh")).toEqual({
+        kind: "extended",
+        grantSeconds: 900,
+      });
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+// witness: apps/server/src/zerops/ZeropsTicketDoor.ts | return yield* requestWithMateKey(mateKey, (key) => → return yield* requestWithMateKey({ ...mateKey, invalidate: Effect.void }, (key) =>
+it.effect(
+  "AU-REDEEM-KEY: A redeem HQ refuses the Mate's key is asked once more under the key the Mate holds by then, as every call a Mate makes under its key; breaks: nobody opens a Mate from its key's rotation until another call reads the new key",
+  () =>
+    Effect.gen(function* () {
+      let held = "rotated-out";
+      const { asked, connections } = yield* mate(
+        (_, authorization) =>
+          Effect.succeed(
+            authorization === `Project ${MATE_KEY}`
+              ? OPERATES
+              : { status: 401, body: { code: "unauthorized" } },
+          ),
+        {
+          reader: {
+            ...snapshotOnlyReader(undefined),
+            read: Effect.sync(() => held),
+            invalidate: Effect.sync(() => {
+              held = MATE_KEY;
+            }),
+          },
+        },
+      );
+      expect((yield* connections.admit({ ticket: "opener" }, Effect.void)).kind).toBe("admitted");
+      expect(asked.map(({ authorization }) => authorization)).toEqual([
+        "Project rotated-out",
+        `Project ${MATE_KEY}`,
+      ]);
     }).pipe(Effect.scoped, Effect.provide(platform)),
 );
 
@@ -302,7 +367,7 @@ it.effect(
         .extend(opened.connection.connectionId, "more")
         .pipe(Effect.forkChild({ startImmediately: true }));
       yield* TestClock.adjust("4 seconds");
-      expect(yield* Fiber.join(extending)).toEqual(Option.some(896));
+      expect(yield* Fiber.join(extending)).toEqual({ kind: "extended", grantSeconds: 896 });
       yield* TestClock.adjust("895 seconds");
       const before = yield* live;
       yield* TestClock.adjust("1 second");

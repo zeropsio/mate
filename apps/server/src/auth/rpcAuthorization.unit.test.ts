@@ -175,7 +175,7 @@ it.effect(
         });
       const macStream = yield* held(WS_METHODS.subscribeZeropsMacStream);
       const terminal = yield* held(WS_METHODS.subscribeTerminalEvents);
-      expect(Option.isSome(yield* connections.extend(connectionId, "watch"))).toBe(true);
+      expect((yield* connections.extend(connectionId, "watch")).kind).toBe("extended");
       expect(Option.getOrThrow(yield* connections.current(ticket)).admission).toEqual({
         entry: "watches",
         role: "ADMIN",
@@ -183,14 +183,14 @@ it.effect(
       expect(refusal(yield* Fiber.join(macStream))).toBe(REFUSED);
       expect(terminal.pollUnsafe()).toBeUndefined();
 
-      expect(Option.isSome(yield* connections.extend(connectionId, "without-standing"))).toBe(true);
+      expect((yield* connections.extend(connectionId, "without-standing")).kind).toBe("extended");
       expect(Option.getOrThrow(yield* connections.current(ticket)).admission).toEqual({
         entry: "watches",
         role: "ADMIN",
       });
-      expect(Option.isSome(yield* connections.extend(connectionId, "read-only"))).toBe(true);
+      expect((yield* connections.extend(connectionId, "read-only")).kind).toBe("extended");
       expect(refusal(yield* Fiber.join(terminal))).toBe(REFUSED);
-      expect(Option.isSome(yield* connections.extend(connectionId, "operator"))).toBe(true);
+      expect((yield* connections.extend(connectionId, "operator")).kind).toBe("extended");
       expect(Option.getOrThrow(yield* connections.current(ticket)).admission).toEqual({
         entry: "operates",
         role: "BASIC_USER",

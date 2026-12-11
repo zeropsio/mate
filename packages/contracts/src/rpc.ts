@@ -166,6 +166,7 @@ import {
   ZeropsMateUpdateError,
   ZeropsGrantExtension,
   ZeropsGrantExtensionError,
+  ZeropsGrantExtensionUnansweredError,
   ZeropsMateUpdateResult,
 } from "./zerops.ts";
 import {
@@ -926,13 +927,18 @@ const WsZeropsMateCheckUpdateRpc = Rpc.make(WS_METHODS.zeropsMateCheckUpdate, {
 /**
  * Presents a fresh HQ ticket on the open connection it arrives on: answered with how long that
  * connection may now stay open. Only a ticket for the connection's own person and HQ session,
- * under a still-live admission, extends it; anything else is {@link ZeropsGrantExtensionError}.
+ * under a still-live admission, extends it; a ticket HQ refuses or one of another person or session
+ * is {@link ZeropsGrantExtensionError}, one HQ left unanswered {@link ZeropsGrantExtensionUnansweredError}.
  * {@link EnvironmentAuthorizationError}: no connection registry here (outside a Zerops project).
  */
 const WsZeropsExtendGrantRpc = Rpc.make(WS_METHODS.zeropsExtendGrant, {
   payload: Schema.Struct({ ticket: Schema.String }),
   success: ZeropsGrantExtension,
-  error: Schema.Union([ZeropsGrantExtensionError, EnvironmentAuthorizationError]),
+  error: Schema.Union([
+    ZeropsGrantExtensionError,
+    ZeropsGrantExtensionUnansweredError,
+    EnvironmentAuthorizationError,
+  ]),
 });
 
 /**
