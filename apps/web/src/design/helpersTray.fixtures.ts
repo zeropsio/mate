@@ -120,7 +120,6 @@ function transcript(
       watcher: watching
         ? {
             environmentId: thread.environmentId,
-            mateName: "Amos",
             ownerName: helpers.waitsOn ?? undefined,
             pendingApprovals: [],
             pendingUserInputs: [],

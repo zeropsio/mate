@@ -8,7 +8,7 @@ type WatcherFooter = Pick<
   ComponentProps<typeof ZeropsReadOnlyConversationFooter>,
   "environmentId" | "pendingApprovals" | "pendingUserInputs"
 > & {
-  readonly mateName: string | undefined;
+  /** Whose Mate it is; undefined where nobody is named. */
   readonly ownerName: string | undefined;
 };
 
@@ -54,8 +54,8 @@ export function ConversationTranscript({
                 readOnly={{
                   notice:
                     watcher.ownerName === undefined
-                      ? "You can watch. Only a project operator can write."
-                      : `${watcher.ownerName} is working with ${watcher.mateName ?? "this Mate"}. You can watch; only ${watcher.ownerName} can write.`,
+                      ? "Only a project operator can write."
+                      : `${watcher.ownerName}'s Mate. Only ${watcher.ownerName} can write.`,
                   waitingLabel:
                     watcher.ownerName === undefined
                       ? "Waiting for a project operator"

@@ -5787,7 +5787,6 @@ function ConversationView(props: ChatViewProps) {
                     watching
                       ? {
                           environmentId,
-                          mateName: pageMateName,
                           ownerName: foreignOwnerName,
                           pendingApprovals,
                           pendingUserInputs,

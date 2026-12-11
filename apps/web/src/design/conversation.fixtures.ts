@@ -83,7 +83,6 @@ export const watchedConversation: ComponentProps<typeof ConversationTranscript> 
   },
   watcher: {
     environmentId,
-    mateName: "Willow",
     ownerName: "Avery",
     pendingApprovals: [],
     pendingUserInputs: [],
