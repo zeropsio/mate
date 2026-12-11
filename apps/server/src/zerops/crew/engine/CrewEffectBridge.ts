@@ -315,7 +315,12 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     "crew.lane.reset",
     handlerOf(HANDLER_KINDS.laneReset),
     {
-      payload: (asked) => Effect.succeed({ mode: "dispatch", handle: asked.handle }),
+      payload: (asked) =>
+        Effect.succeed({
+          mode: "dispatch",
+          handle: asked.handle,
+          ...(asked.base == null ? {} : { base: asked.base }),
+        }),
       verdict: (value, asked, row): Effect.Effect<Verdict<"crew.lane.reset">> => {
         const dispatched = value as DispatchOutcome;
         switch (dispatched._tag) {
@@ -486,7 +491,11 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     "crew.mergeIn",
     handlerOf(HANDLER_KINDS.mergeIn),
     {
-      payload: (asked) => Effect.succeed({ handle: asked.handle }),
+      payload: (asked) =>
+        Effect.succeed({
+          handle: asked.handle,
+          ...(asked.base == null ? {} : { base: asked.base }),
+        }),
       verdict: (value, asked, row): Effect.Effect<Verdict<"crew.mergeIn">, CrewModuleError> => {
         switch (value._tag) {
           case "merged":
@@ -569,6 +578,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           assignment: asked.assignment,
           title: asked.title,
           ...(asked.checkedTip === null ? {} : { checkedTip: asked.checkedTip }),
+          ...(asked.base == null ? {} : { base: asked.base }),
         }),
       verdict: (value, asked, row): Effect.Effect<Verdict<"crew.land">> => {
         switch (value._tag) {

@@ -380,6 +380,8 @@ export type CrewEffectPayload =
       readonly handle: string;
       readonly taskId: string;
       readonly attempt: number;
+      /** The branch the copy starts from (`baseOf`); `null`: your tree as it stands. */
+      readonly base?: string | null;
     }
   | ({
       readonly kind: "crew.lane.keep";
@@ -415,6 +417,8 @@ export type CrewEffectPayload =
       readonly handle: string;
       readonly taskId: string;
       readonly attempt: number;
+      /** The branch the copy takes in (`baseOf`); `null`: your tree as it stands. */
+      readonly base?: string | null;
     }
   | ({
       readonly kind: "crew.check";
@@ -436,6 +440,8 @@ export type CrewEffectPayload =
       readonly title: string;
       readonly checkedTip: string | null;
       readonly assignment: string;
+      /** The branch it lands into (`baseOf`); `null`: the branch your tree has checked out. */
+      readonly base?: string | null;
     }
   | {
       readonly kind: "crew.claim.read";

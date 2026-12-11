@@ -294,6 +294,11 @@ export interface TaskRecord {
   /** The crew run it was created in. */
   readonly runId: string | null;
   /**
+   * The branch its copy is cut from, merges in and lands into (`baseOf`, at its start): its run's
+   * Draft, or the branch its run lands on; `null` (or absent) for your tree as it stands.
+   */
+  readonly base?: string | null;
+  /**
    * The Mate's main conversation, for a piece the person's message opened in a builder's own
    * conversation while no run was on: once it lands, that conversation opens its Draft.
    */
@@ -774,6 +779,17 @@ export const verdictOn = (reader: TaskRecord, on: TaskRecord): TaskRecord["verdi
 /** The readers' tasks that still review `task`, their verdicts not in yet. */
 export const reviewsUnderWay = (state: CrewState, task: TaskRecord): ReadonlyArray<TaskRecord> =>
   reviewsOf(state, task).filter((other) => REVIEW_UNDER_WAY.has(other.state));
+
+/**
+ * The branch a writer's piece starts from, merges in and lands into: its run's Draft branch, else
+ * the branch its run lands on at its service; `null` outside a run and on a pool's own tree, where
+ * your tree as it stands is the base.
+ */
+export const baseOf = (state: CrewState, member: MemberRecord): string | null => {
+  const run = runOn(state);
+  if (run === undefined || member.pool !== null || member.host === null) return null;
+  return run.draft?.branch ?? run.lands?.find((land) => land.host === member.host)?.branch ?? null;
+};
 
 /** A reader still reviews `task`: the lead's verdict, and the person's Accept, wait for theirs. */
 export const reviewUnderWay = (state: CrewState, task: TaskRecord): boolean =>

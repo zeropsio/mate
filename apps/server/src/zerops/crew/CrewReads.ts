@@ -141,6 +141,8 @@ export interface CrewReadsService {
   readonly patch: (
     host: string,
     seat: CrewSeat,
+    /** The branch the piece lands into (its run's base); absent: your tree as it stands. */
+    base?: string,
   ) => Effect.Effect<{ readonly patch: string; readonly cut: boolean }, CrewReadError>;
   /** A hash of the lockfiles in a lane, so a merge-in that moves one reruns setup. */
   readonly lockfileHash: (host: string, seat: CrewSeat) => Effect.Effect<string, CrewReadError>;
@@ -316,7 +318,7 @@ export const make = Effect.gen(function* () {
         }),
       );
 
-  const patch: CrewReadsService["patch"] = (host, seat) =>
+  const patch: CrewReadsService["patch"] = (host, seat, base) =>
     shell
       .run(
         host,
@@ -328,7 +330,7 @@ export const make = Effect.gen(function* () {
             "--no-color",
             "--no-ext-diff",
             "-M",
-            `HEAD...refs/heads/${laneBranch(seat)}`,
+            `${base === undefined ? "HEAD" : `refs/heads/${base}`}...refs/heads/${laneBranch(seat)}`,
           ])} | head -c ${PIECE_DIFF_MAX_BYTES + 1}\n`,
         ),
         { timeout: READ_TIMEOUT },

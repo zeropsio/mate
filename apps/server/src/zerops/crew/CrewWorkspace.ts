@@ -308,7 +308,11 @@ export interface CrewWorkspaceService {
    * Before a task's first turn: a lane with no work of its own is reset to the
    * current head (stated in the card); records the dispatch commit.
    */
-  readonly prepareDispatch: (key: LaneKey) => Effect.Effect<DispatchOutcome, CrewWorkspaceError>;
+  /** A task's start: the copy reset to `base`'s head (its run's base), else your tree's. */
+  readonly prepareDispatch: (
+    key: LaneKey,
+    base?: string,
+  ) => Effect.Effect<DispatchOutcome, CrewWorkspaceError>;
   /**
    * After a run's start brought `host`'s tree to its Draft: each copy there follows it
    * (`decideDraft("follow")`) — one holding nothing of its own moves to the tree's head, so a task
@@ -688,7 +692,7 @@ export const make = Effect.gen(function* () {
       return { _tag: "kept", ref, tip: committed.tip } satisfies KeepOutcome;
     });
 
-  const prepareDispatch: CrewWorkspaceService["prepareDispatch"] = (key) =>
+  const prepareDispatch: CrewWorkspaceService["prepareDispatch"] = (key, base) =>
     Effect.gen(function* () {
       const row = yield* store.requireLane(key.crew, key.handle);
       if (row.frozenSince !== null) return { _tag: "frozen" } satisfies DispatchOutcome;
@@ -698,7 +702,7 @@ export const make = Effect.gen(function* () {
         row.host,
         "prepareDispatch",
         `[ -d ${lane} ] || { printf 'status\tlane-missing\n'; exit 0; }\n` +
-          `H=$(${git("integration", ["rev-parse", "HEAD"])}) || exit 1\n` +
+          `H=$(${git("integration", ["rev-parse", base === undefined ? "HEAD" : `refs/heads/${base}^{commit}`])}) || exit 1\n` +
           `tip=$(${lg(["rev-parse", "HEAD"])}) || exit 1\n` +
           `[ "$tip" = ${shellQuote(row.recordedTip ?? "")} ] || { printf 'status\tunknown-tip\ntip\t%s\n' "$tip"; exit 0; }\n` +
           `printf 'head\t%s\ntip\t%s\n' "$H" "$tip"\n` +

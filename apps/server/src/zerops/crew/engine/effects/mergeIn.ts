@@ -24,6 +24,8 @@ import { CREW_EFFECT_KINDS, done, laneKey, payloadOf, readLane, settled } from "
 
 export interface MergeInPayload {
   readonly handle: string;
+  /** The branch the copy takes in; absent: your tree as it stands. */
+  readonly base?: string;
 }
 
 export type MergeInValue = MergeOutcome;
@@ -68,7 +70,11 @@ export const makeMergeIn = Effect.gen(function* () {
     run: (row) =>
       settled(
         Effect.map(
-          integration.mergeIn(laneKey(row, payloadOf<MergeInPayload>(row).handle), row.effectId),
+          integration.mergeIn(
+            laneKey(row, payloadOf<MergeInPayload>(row).handle),
+            row.effectId,
+            payloadOf<MergeInPayload>(row).base,
+          ),
           (outcome) => done(outcome satisfies MergeInValue),
         ),
       ),

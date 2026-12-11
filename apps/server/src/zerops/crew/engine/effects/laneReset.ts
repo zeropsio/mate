@@ -33,7 +33,12 @@ import {
 import { CREW_EFFECT_KINDS, done, laneKey, payloadOf, readLane, settled } from "./shared.ts";
 
 export type LaneResetPayload =
-  | { readonly mode: "dispatch"; readonly handle: string }
+  | {
+      readonly mode: "dispatch";
+      readonly handle: string;
+      /** The branch the copy starts from; absent: your tree as it stands. */
+      readonly base?: string;
+    }
   | {
       readonly mode: "discard";
       readonly laneAssignments: ReadonlyArray<string>;
@@ -139,7 +144,7 @@ export const makeLaneReset = Effect.gen(function* () {
             });
             return done(kept satisfies LaneResetValue);
           }
-          const ready = yield* workspace.prepareDispatch(key);
+          const ready = yield* workspace.prepareDispatch(key, payload.base);
           if (ready._tag === "ready") yield* integration.snapshotRefs(key);
           return done(ready satisfies LaneResetValue);
         }),

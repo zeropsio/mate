@@ -3218,6 +3218,38 @@ it("CD-REVIEWDONE: A review piece is done once its reviewer reports, its verdict
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/state.ts | run.draft?.branch ?? run.lands?.find((land) => land.host === member.host)?.branch ?? null → null
+it("CD-OWNBASE: A piece started in a run works from the run's own base, the branch its run lands on, whatever branch the dev service stands on later: its copy is reset from it, takes it in and lands into it, after its run ends too; breaks: a piece lands another Draft's code its copy took from the dev service's tree", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS },
+      door: { refusal: null },
+      branches: { appdev: "main" },
+    },
+    OTHER,
+  );
+  w.quiet();
+  newTask(w, "backend", "Back to top");
+  const reset = w.pending("crew.lane.reset", "backend")?.payload;
+  w.start("backend");
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  w.quiet();
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  w.end("backend", { kind: "stopped", by: PERSON });
+  w.checkpoint("backend");
+  const merge = w.pending("crew.mergeIn", "backend")?.payload;
+  w.mergeAndCheck("backend");
+  w.press({ _tag: "land", taskId: w.task(1).id });
+  expect(
+    [reset, merge, w.pending("crew.land", "backend")?.payload].map((asked) =>
+      asked !== undefined && "base" in asked ? asked.base : undefined,
+    ),
+  ).toEqual(["main", "main", "main"]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | return ended ? "its run ended" : undefined; → return undefined;
 it("CD-REVIEWCLOSES: A linked review left open when its run stops closes once its reviewer's turn is over, its reason kept, and the piece it was for waits for the person's Accept; breaks: a stopped run's review holds its piece's Accept forever and rides into the next run as a piece that never finishes", () => {
   const w = new CrewWorld();
@@ -3702,7 +3734,7 @@ it("CD158: Start afresh puts a started piece's work aside and starts the same pi
     2,
     null,
     [id],
-    { kind: "crew.lane.reset", handle: "backend", taskId: id, attempt: 2 },
+    { kind: "crew.lane.reset", handle: "backend", taskId: id, attempt: 2, base: null },
   ]);
 });
 

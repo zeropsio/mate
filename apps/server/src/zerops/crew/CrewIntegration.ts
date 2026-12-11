@@ -126,6 +126,12 @@ export interface LandInput extends LaneKey {
   readonly title: string;
   /** The copy's tip its check passed on: any other tip is refused `unchecked`. */
   readonly checkedTip?: string | undefined;
+  /**
+   * The branch it lands into, its run's base: checked out, the landing moves your tree as ever;
+   * else the branch alone moves, so your tree on another branch keeps what it holds. Absent: the
+   * branch your tree has checked out.
+   */
+  readonly base?: string | undefined;
 }
 
 export type LandOutcome =
@@ -212,10 +218,14 @@ export interface CrewIntegrationService {
     host: string,
     assignment: string,
   ) => Effect.Effect<void, CrewIntegrationError>;
-  /** `operation` names the merge commit's `Crew-Operation:` trailer. */
+  /**
+   * `operation` names the merge commit's `Crew-Operation:` trailer; `base`, the branch the copy
+   * takes in (its run's base), else your tree as it stands.
+   */
   readonly mergeIn: (
     key: LaneKey,
     operation?: string,
+    base?: string,
   ) => Effect.Effect<MergeOutcome, CrewIntegrationError>;
   readonly land: (input: LandInput) => Effect.Effect<LandOutcome, CrewIntegrationError>;
   /** Dispatch: record the lane's policed refs. */
@@ -291,7 +301,7 @@ export const make = Effect.gen(function* () {
           ? { _tag: "unknown-tip", tip: field(out, "tip") ?? "" }
           : undefined;
 
-  const mergeIn: CrewIntegrationService["mergeIn"] = (key, operation) =>
+  const mergeIn: CrewIntegrationService["mergeIn"] = (key, operation, base) =>
     Effect.gen(function* () {
       const row = yield* store.requireLane(key.crew, key.handle);
       if (row.frozenSince !== null) return { _tag: "frozen" } satisfies MergeOutcome;
@@ -301,7 +311,8 @@ export const make = Effect.gen(function* () {
         row.host,
         "mergeIn",
         laneReady(row, true) +
-          `H=$(${git("integration", ["rev-parse", "--verify", "HEAD^{commit}"])}) || exit 1\n` +
+          // The run's base, whatever branch your tree stands on meanwhile.
+          `H=$(${git("integration", ["rev-parse", "--verify", `${base === undefined ? "HEAD" : `refs/heads/${base}`}^{commit}`])}) || exit 1\n` +
           `printf 'head\\t%s\\n' "$H"\n` +
           `${lg(["merge-base", H, "HEAD"])} >/dev/null || { printf 'status\\tunrelated\\n'; exit 0; }\n` +
           `if ${lg(["merge-base", "--is-ancestor", H, "HEAD"])}; then printf 'status\\tcurrent\\n'; exit 0; fi\n` +
@@ -370,11 +381,19 @@ export const make = Effect.gen(function* () {
       const row = yield* store.requireLane(input.crew, input.handle);
       if (row.frozenSince !== null) return { _tag: "frozen" } satisfies LandOutcome;
       const branch = `refs/heads/${laneBranch(seatOfLane(row))}`;
+      // Into its base: the checked-out tree when it stands on it, else the base branch alone.
+      const into =
+        input.base === undefined
+          ? `ref=HEAD\n`
+          : `on=$(${git("integration", ["symbolic-ref", "-q", "HEAD"])}) || on=\n` +
+            `ref=HEAD; [ "$on" = ${shellQuote(`refs/heads/${input.base}`)} ] || ref=${shellQuote(`refs/heads/${input.base}`)}\n`;
+      const head =
+        into + `H=$(${git("integration", ["rev-parse", "--verify"])} "$ref^{commit}") || exit 1\n`;
       // A landing carries the copy's own work alone (`foreignCommits`): read before it lands.
       const ahead = yield* run(
         row.host,
         "land",
-        `H=$(${git("integration", ["rev-parse", "--verify", "HEAD^{commit}"])}) || exit 1\n` +
+        head +
           `${git("integration", ["log", "--format=commit\t%H %ce", branch, "--not", H])} 2>/dev/null || true\n`,
       );
       const foreign = foreignCommits(fieldsOf(ahead, "commit"));
@@ -385,21 +404,21 @@ export const make = Effect.gen(function* () {
         row.host,
         "land",
         EXCLUDE_LINE +
-          `H=$(${git("integration", ["rev-parse", "--verify", "HEAD^{commit}"])}) || exit 1\n` +
+          head +
           `landed=$(${findLanding(input.assignment, H).trimEnd()}) || exit 1\n` +
           `[ -z "$landed" ] || { printf '%s\\n' "$landed"; exit 0; }\n` +
           laneReady(row, true) +
           (input.checkedTip === undefined
             ? ""
             : `[ "$tip" = ${shellQuote(input.checkedTip)} ] || { printf 'status\\tunchecked\\ntip\\t%s\\n' "$tip"; exit 0; }\n`) +
-          `ahead=$(${git("integration", ["rev-list", "--count", `HEAD..${branch}`])}) || exit 1\n` +
-          `[ "$ahead" != 0 ] && [ "$(${git("integration", ["rev-parse", `${branch}^{tree}`])})" != "$(${git("integration", ["rev-parse", "HEAD^{tree}"])})" ] || { printf 'status\\tnothing\\n'; exit 0; }\n` +
+          `ahead=$(${git("integration", ["rev-list", "--count", branch, "--not", H])}) || exit 1\n` +
+          `[ "$ahead" != 0 ] && [ "$(${git("integration", ["rev-parse", `${branch}^{tree}`])})" != "$(${git("integration", ["rev-parse"])} "$H^{tree}")" ] || { printf 'status\\tnothing\\n'; exit 0; }\n` +
           `${git("integration", ["merge-base", "--is-ancestor", H, branch])} || { printf 'status\\thead-moved\\nhead\\t%s\\n' "$H"; exit 0; }\n` +
           `errors=$(mktemp) || exit 1\n` +
           `trap 'rm -f "$errors"' EXIT\n` +
           `if S=$(${git("integration", ["commit-tree", `${branch}^{tree}`, "-p", H, "-m", message])} 2>"$errors") &&\n` +
           `  ${git("integration", ["update-ref", anchor, S])} 2>>"$errors" &&\n` +
-          `  ${git("integration", ["merge", "--ff-only", "-q", S])} >/dev/null 2>>"$errors"; then\n` +
+          `  { if [ "$ref" = HEAD ]; then ${git("integration", ["merge", "--ff-only", "-q", S])} >/dev/null 2>>"$errors"; else ${git("integration", ["update-ref"])} "$ref" "$S" "$H" 2>>"$errors"; fi; }; then\n` +
           `  ${git("integration", ["update-ref", "-d", anchor])}\n` +
           `  ${git({ lane: seatOfLane(row) }, ["reset", "-q", "--keep", S])} || exit 1\n` +
           `  printf 'status\\tlanded\\ncommit\\t%s\\n' "$S"\n` +

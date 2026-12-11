@@ -28,6 +28,8 @@ export interface LandPayload {
   readonly title: string;
   /** The copy's tip its check passed on: any other tip is refused `unchecked`. */
   readonly checkedTip?: string;
+  /** The branch it lands into; absent: the branch your tree has checked out. */
+  readonly base?: string;
 }
 
 export type LandValue = LandOutcome;
@@ -37,6 +39,7 @@ const inputOf = (row: EffectRow, payload: LandPayload): LandInput => ({
   assignment: payload.assignment,
   title: payload.title,
   checkedTip: payload.checkedTip,
+  base: payload.base,
 });
 
 export const makeLand = Effect.gen(function* () {

@@ -17,6 +17,7 @@ import { carriedCard, landedCard, landedWords, taskCard, type SentCard } from ".
 import { type DeliverCommand, taskAssignment } from "./command.ts";
 import {
   appAddressOf,
+  baseOf,
   opensApp,
   isTurnPurpose,
   membersInOrder,
@@ -341,11 +342,14 @@ export const startTask = (
 ): void => {
   const member = b.member(task.owner);
   if (rotateIfDue(b, member, "task-start", task, principal) === false) return;
+  // A writer's piece works from its run's own base, whatever your tree stands on meanwhile.
+  const base = member.kind === "writer" ? baseOf(b.state, member) : null;
   b.emit({
     _tag: "TaskUpdated",
     taskId: task.id,
     set: {
       starting: { principal, ownCall, ...(attachments.length === 0 ? {} : { attachments }) },
+      base,
     },
   });
   if (member.kind === "writer") {
@@ -355,6 +359,7 @@ export const startTask = (
         handle: member.handle,
         taskId: task.id,
         attempt: task.counters.attempt,
+        base,
       },
       member.handle,
       { handle: member.handle, taskId: task.id, attempt: task.counters.attempt },
