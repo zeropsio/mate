@@ -64,7 +64,7 @@ import { Collapsible, CollapsiblePanel } from "../ui/collapsible";
 import { MessageBubble } from "../ui/message-bubble";
 
 import { GitHubIcon } from "../Icons";
-import { PersonAvatar } from "./primitives";
+import { BoardPersonMark } from "./board/TaskLine";
 import { Button, InlineButton } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { AskCard, AskFooter, ConversationCard } from "../ask/AskCard";
@@ -159,6 +159,8 @@ interface TaskCardOrigin {
   readonly words: string;
   /** Who put it on the Board: their disc stands for the words, which are its tooltip. */
   readonly putBy?: string | undefined;
+  /** Their user id: their face is the one every surface draws for them (`BoardPersonMark`). */
+  readonly putter?: string | undefined;
   /** The reader put it: its chapter says nothing of where it came from, nor who put it. */
   readonly here?: boolean;
   /** Opens the chat it was put from. */
@@ -500,6 +502,7 @@ function usePutOrigin(task: MateTaskSource): TaskCardOrigin | undefined {
   return {
     words: origin.full,
     putBy: named(task.putBy) ?? origin.putBy ?? undefined,
+    putter: task.putBy,
     here: task.putBy === session?.user?.id,
     ...(conversation === null ? {} : { onOpen: () => openConversation(conversation) }),
   };
@@ -542,7 +545,9 @@ export function TaskChapterView({
   // on the quiet line under the title.
   const words = origin?.here === true ? null : (origin?.words ?? mateTaskCardSource(task));
   const putter =
-    words === null || origin?.putBy === undefined ? null : { name: origin.putBy, words };
+    words === null || origin?.putBy === undefined
+      ? null
+      : { name: origin.putBy, userId: origin.putter ?? null };
   return (
     <article className="grid min-w-0" data-zerops-surface="mate-task-chapter">
       <TaskHeadingEnd
@@ -556,7 +561,9 @@ export function TaskChapterView({
               words === null ? null : (
                 <Text className="flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
                   {putter === null ? null : (
-                    <PersonAvatar aria-hidden="true" name={putter.name} size={16} />
+                    <span aria-hidden="true" className="flex shrink-0">
+                      <BoardPersonMark named={putter.name} userId={putter.userId} />
+                    </span>
                   )}
                   <span className="min-w-0 truncate">{words}</span>
                 </Text>
