@@ -10,7 +10,13 @@ import {
   overviewStandingLiterals,
   standingLiterals,
 } from "../standingLiterals.ts";
-import { changeWorkStep, workNeedWord, workStep, type WorkStepRow } from "./workStep.ts";
+import {
+  changeWorkStep,
+  previewFailedRepo,
+  workNeedWord,
+  workStep,
+  type WorkStepRow,
+} from "./workStep.ts";
 
 const reader = {
   mateName: "Wren",
@@ -866,4 +872,19 @@ it('WSA210: A change touching several repositories names, while it merges, the r
     refused: "web didn’t merge. It conflicts with main. api is already in main.",
     refusedOne: "It conflicts with main.",
   });
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | const several = new Set(parts.map(({ repo }) => repo)).size > 1; → const several = parts.length > 0;
+it("WSA-FAILEDREPO: A change's failed check names the repository that did not pass where its Preview builds parts of several repositories, and none where it builds one repository's; breaks: a two-repository change says its check failed without saying where, or a one-repository Preview is named twice", () => {
+  const part = (name: string, outcome: "ok" | "failed") =>
+    ({ repo: name, part: name, setup: "dev", role: "changed", outcome }) as const;
+  const build = (parts: ReadonlyArray<ReturnType<typeof part>>) => ({
+    ...acceptingPreviewBuild,
+    state: "failed" as const,
+    parts,
+  });
+  expect([
+    previewFailedRepo(build([part("api", "ok"), part("web", "failed")])),
+    previewFailedRepo(build([part("web", "failed")])),
+  ]).toEqual(["web", undefined]);
 });

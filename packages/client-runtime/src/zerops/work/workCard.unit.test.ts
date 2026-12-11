@@ -1037,7 +1037,6 @@ it("WSA170: A Draft whose check failed reads that its Mate is fixing it, its fac
   const cases = [
     [false, true],
     [true, true],
-    [true, false],
     [false, false],
   ] as const;
   expect(
@@ -1081,13 +1080,6 @@ it("WSA170: A Draft whose check failed reads that its Mate is fixing it, its fac
       presses: [],
     },
     {
-      told: true,
-      changing: false,
-      line: { cause: "The check failed: 2 tests failed.", said: "Lark knows and is on it." },
-      word: { cause: "Check failed,", said: "Lark is on it" },
-      presses: [],
-    },
-    {
       told: false,
       changing: false,
       line: { cause: "The check failed: 2 tests failed." },
@@ -1095,6 +1087,30 @@ it("WSA170: A Draft whose check failed reads that its Mate is fixing it, its fac
       presses: ["Ask Lark to fix it"],
     },
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (hold.told === true && !asked) { → if (hold.told === true) {
+it("WSA-TOLDWAITS: A Draft whose check failed and whose Mate took the notice and stopped offers the reader HQ asks the same press Needs you does, and says its Mate is on it only to a reader HQ asks nothing; breaks: the card says the Mate is on it with no press while Needs you lists the fix", () => {
+  const presses = (who: ProcessPerson) => {
+    const process: WorkProcess = {
+      ...draft,
+      step: hq("making", "check failed", { tone: "failed", waits: true }),
+      hold: {
+        word: "Check failed",
+        failed: true,
+        who: { kind: "person", person: who },
+        reason: "2 tests failed",
+        told: true,
+        press: { act: "ask-to-fix", label: "Ask Lark to fix it", look: "primary" },
+      },
+    };
+    return changeCard(process, reader(dana), {
+      number: 11,
+      app: "web",
+      production: true,
+    }).presses.map(({ act }) => act);
+  };
+  expect([presses(dana), presses(rhea)]).toEqual([["ask-to-fix"], []]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |         ...(record.standing?.change?.kind === "rebuild-failed" ? { checkNotPassed: true } : {}), →         ...(record.standing?.change?.kind === "rebuilding" ? { checkNotPassed: true } : {}),

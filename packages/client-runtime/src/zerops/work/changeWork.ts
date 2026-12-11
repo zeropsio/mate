@@ -31,7 +31,7 @@ import {
   type WorkNextRelease,
 } from "./workCard.ts";
 import { workRevisionInProgress } from "./changeReviewOffers.ts";
-import { previewFailureReason, type WorkStep } from "./workStep.ts";
+import { previewFailedRepo, previewFailureReason, type WorkStep } from "./workStep.ts";
 
 /** HQ's record of a change, as far as its moment reads it: its navigation row or its detail. */
 export interface ChangeWorkRecord extends WorkChangeRecord {
@@ -110,6 +110,7 @@ export function changeWorkProcess(
     mateName: reader.mateName,
     who: people.holder,
     reason: previewFailureReason(change.previewBuild),
+    repo: previewFailedRepo(change.previewBuild),
     told:
       standingFacts({ standing: change.standing, may: change.may, asks: change.asks })?.notice ===
       "taken",

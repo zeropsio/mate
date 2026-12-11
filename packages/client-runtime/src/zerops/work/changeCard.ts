@@ -203,10 +203,15 @@ export const CHANGE_CARD_WORDS = {
     line: `${mate} changed it after ${by ?? "it was"} accepted.`,
     word: by === "you" ? "Changed after your Accept" : "Changed after its Accept",
   }),
-  failed: (why: string | undefined) => ({
-    line: why === undefined ? "The check failed." : `The check failed: ${why}.`,
-    word: why === undefined ? "Check failed" : `Check failed: ${why}`,
-  }),
+  /** Its check failed: in which repository, where the Preview builds several, and why, where it says. */
+  failed: (why: string | undefined, repo?: string) => {
+    const head = repo === undefined ? "The check failed" : `The check failed in ${repo}`;
+    const word = repo === undefined ? "Check failed" : `Check failed in ${repo}`;
+    return {
+      line: why === undefined ? `${head}.` : `${head}: ${why}.`,
+      word: why === undefined ? word : `${word}: ${why}`,
+    };
+  },
   /** Failed, and its Mate took the notice: the cause, then who is on it. */
   /** Failed, and its Mate pushes to it again: the cause, then its face at work. */
   fixing: (mate: string) => ({
@@ -625,8 +630,9 @@ function draftWords(
 
 /**
  * A failed check: its cause first, in the failed ink. Its Mate pushing to it again, it is fixing
- * it, its face at work and no press; told, who is on it and no press; neither, the reader's press
- * to ask it, where HQ asks it of them.
+ * it, its face at work and no press. Otherwise, where HQ asks the reader for its next step, their
+ * press, as Needs you lists it: a Mate that took the notice and ended its turn waits on them too.
+ * Told and asking nobody here, who is on it and no press.
  */
 function failedModel(
   own: (
@@ -639,7 +645,7 @@ function failedModel(
   /** Its Mate pushes to it now. */
   changing: boolean,
 ): CardState {
-  const failed = CHANGE_CARD_WORDS.failed(hold.reason ?? hold.word);
+  const failed = CHANGE_CARD_WORDS.failed(hold.reason ?? hold.word, hold.repo);
   if (hold.failed && changing) {
     const fixing = CHANGE_CARD_WORDS.fixing(mate);
     return own(
@@ -650,19 +656,18 @@ function failedModel(
       { pulse: true },
     );
   }
-  if (hold.told === true) {
+  const press = hold.press;
+  const asked = press !== undefined && whoIsReader(hold.who, reader);
+  if (hold.told === true && !asked) {
     const told = CHANGE_CARD_WORDS.told(mate);
     return own({
       line: { cause: failed.line, said: told.line },
       word: { cause: told.cause, said: told.word },
     });
   }
-  const press = hold.press;
   return own(
     { line: { cause: failed.line }, word: { cause: failed.word } },
-    press === undefined || !whoIsReader(hold.who, reader)
-      ? {}
-      : { presses: [{ act: press.act, label: press.label, look: "primary" }] },
+    !asked ? {} : { presses: [{ act: press.act, label: press.label, look: "primary" }] },
   );
 }
 

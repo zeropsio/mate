@@ -311,12 +311,15 @@ export function workHold(
     mateName,
     who,
     reason,
+    repo,
     told,
   }: {
     readonly mateName: string;
     readonly who: ProcessWho;
     /** Why its check failed, where its build says. */
     readonly reason?: string | undefined;
+    /** The repository whose check failed, where the Preview builds several (`previewFailedRepo`). */
+    readonly repo?: string | undefined;
     /** Its Mate took HQ's notice of the failure. */
     readonly told?: boolean | undefined;
   },
@@ -344,6 +347,7 @@ export function workHold(
     failed,
     who,
     ...(failed && reason !== undefined ? { reason } : {}),
+    ...(failed && repo !== undefined ? { repo } : {}),
     ...(failed && told === true ? { told: true } : {}),
     ...(act === undefined || ask == null
       ? {}

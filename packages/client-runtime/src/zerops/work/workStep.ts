@@ -116,6 +116,17 @@ export function previewFailureReason(build: HqChange["previewBuild"]): string | 
   return build?.parts?.find(({ outcome }) => outcome === "failed")?.reason ?? build?.reason;
 }
 
+/**
+ * The repository whose part's check failed, where the Preview builds parts of several: a change
+ * across repositories names which one did not pass, as HQ's notice to its Mate does. None where
+ * the Preview builds one repository's parts, which is the Preview itself.
+ */
+export function previewFailedRepo(build: HqChange["previewBuild"]): string | undefined {
+  const parts = build?.parts ?? [];
+  const several = new Set(parts.map(({ repo }) => repo)).size > 1;
+  return several ? parts.find(({ outcome }) => outcome === "failed")?.repo : undefined;
+}
+
 /** The act a Work ask needs of the person, as every row that lists it ends (`WORK_ASK_PRESSES`). */
 export function workNeedWord(kind: HqWorkAsk["kind"]): string {
   return WORK_ASK_PRESSES[kind].word;

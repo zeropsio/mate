@@ -371,6 +371,8 @@ export interface ProcessHold {
   readonly press?: ProcessPress | undefined;
   /** Why its check failed, where its build says. */
   readonly reason?: string | undefined;
+  /** The repository whose check failed, where the Preview builds several. */
+  readonly repo?: string | undefined;
   /** Its Mate took HQ's notice of the failure: it knows and is on it. */
   readonly told?: true | undefined;
 }

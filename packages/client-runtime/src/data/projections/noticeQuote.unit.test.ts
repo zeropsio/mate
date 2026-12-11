@@ -76,7 +76,7 @@ function quoted(
   });
 }
 
-// witness: packages/client-runtime/src/data/projections/work/noticeQuote.ts | build?.state === "failed" && build.id === about.buildId → build?.state === "failed"
+// witness: packages/client-runtime/src/data/projections/work/noticeQuote.ts | build?.state === "failed" && build.id === about.buildId ? build : undefined → build?.state === "failed" ? build : undefined
 it("PJ304: The words a turn quotes for HQ's notice that a Draft's check failed give the reason of the Preview build the notice names, read from navigation's row, and no reason once a later build of the Draft failed; breaks: the quote says why a later build failed as why the one the Mate was told about did", () => {
   expect(
     quoted(rowWithBuild("b-1", "The build step exited with 1."), ["preview-build"], "b-1"),
