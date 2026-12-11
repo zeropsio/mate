@@ -651,7 +651,8 @@ export function mateRowAskLine(input: {
   return view.reply === undefined && input.read ? { kind: "nothing-asked" } : undefined;
 }
 
-const YOU = "You";
+/** The reader, as a row names whoever asked: "You". */
+export const YOU = "You";
 
 /**
  * Who a row says asked its Mate (the owner, 2026-10-11, of a row reading "continue" over its

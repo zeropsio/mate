@@ -28,6 +28,7 @@ import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import type { RecordItem } from "./MessagesTimeline.logic";
 import { TimelineRowCtx } from "./timelineContext";
+import { YOU } from "../zerops/SidebarMateRow.logic";
 import { stepOf } from "~/zerops/runSteps/steps";
 import { ChatLineContext, InSlotContext, useRisesIn } from "./runCardContext";
 import type { ChatLine } from "./runChatLine";
@@ -52,7 +53,7 @@ function ReadYourMessage() {
   const { asker } = use(TimelineRowCtx);
   return (
     <Bubble kind="person-read" size={ROW} tone="tool">
-      {asker === undefined ? "Read your message" : `Read ${asker}'s message`}
+      {asker === undefined || asker === YOU ? "Read your message" : `Read ${asker}'s message`}
     </Bubble>
   );
 }
