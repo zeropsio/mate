@@ -398,10 +398,14 @@ export const pressed = (
     case "appRun":
     case "appStop": {
       const member = b.member(press.handle);
-      if (member.kind !== "writer" || member.runCommand === null) {
+      // An app its crewmate runs itself is stopped as one the crew ran: no run command needed.
+      if (
+        member.kind !== "writer" ||
+        (press._tag === "appRun" ? member.runCommand === null : member.crewPort === null)
+      ) {
         throw wrongState(`${member.displayName} has no app to run`);
       }
-      if (press._tag === "appRun") {
+      if (press._tag === "appRun" && member.runCommand !== null) {
         // A failure said of an earlier start is gone: what this start says comes with its answer.
         if (typeof member.appFailure === "string") {
           b.emit({ _tag: "CrewmateUpdated", handle: member.handle, set: { appFailure: null } });

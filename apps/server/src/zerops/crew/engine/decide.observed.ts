@@ -21,7 +21,7 @@ import {
   type MemberRecord,
   type TaskRecord,
 } from "./state.ts";
-import { wrongState, type Builder, userOf, crewAs, step } from "./decide.step.ts";
+import { wrongState, type Builder, userOf, crewAs, step, probeApp } from "./decide.step.ts";
 import {
   RUN_PAUSED,
   RESTART_CUT,
@@ -533,6 +533,8 @@ const runEnded = (
 
   // The lead's turn serves a task it was woken about, which stays its crewmate's.
   if (member.kind === "lead") return;
+  // A builder may leave its app running on its crew port for whoever reviews it: read whether it does.
+  if (member.kind === "writer") probeApp(b, b.state.members[member.handle]!);
   const task =
     (taskId === null ? undefined : b.state.tasks[taskId]) ?? openTaskOf(b.state, member.handle);
   if (task === undefined || !isOpenTask(task.state)) return;

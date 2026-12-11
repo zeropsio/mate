@@ -782,6 +782,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           "crew.land",
           "crew.app.run",
           "crew.app.stop",
+          "crew.app.probe",
         ]);
         /** What in the crew's record still holds an update back; an unreadable record holds it. */
         const updateFacts = Effect.flatMap(state, (current) =>

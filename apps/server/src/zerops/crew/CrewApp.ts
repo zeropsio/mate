@@ -151,6 +151,11 @@ export interface CrewAppService {
   readonly run: (input: AppRun) => Effect.Effect<AppStatus, CrewShellError | CrewGitError>;
   /** Stops the app and everything listening on its crew port from its copy. */
   readonly stop: (lane: AppStop) => Effect.Effect<AppStatus, CrewShellError | CrewGitError>;
+  /**
+   * Whether an app runs on the crew port from the copy, whoever started it (the supervisor's
+   * entry or its crewmate, as its rules let it): the Try it probe, nothing started.
+   */
+  readonly probe: (lane: AppStop) => Effect.Effect<AppStatus, CrewShellError | CrewGitError>;
 }
 
 export class CrewApp extends Context.Service<CrewApp, CrewAppService>()("t3/zerops/crew/CrewApp") {}
@@ -320,7 +325,25 @@ export const make = Effect.gen(function* () {
       },
     );
 
-  return CrewApp.of({ run, stop });
+  const probe: CrewAppService["probe"] = (lane) =>
+    typeof lane.port !== "number"
+      ? Effect.succeed({ state: "stopped" } as const)
+      : Effect.flatMap(
+          shell.run(lane.host, script(LANE_APP_RUNNING(laneDirectory(lane), lane.port)), {
+            timeout: APP_SCRIPT_TIMEOUT,
+          }),
+          (result): Effect.Effect<AppStatus, CrewShellError | CrewGitError> => {
+            if (result.code !== 0) return Effect.fail(failed(lane.host, "appProbe", result));
+            const [mark, pid] = result.stdout.trim().split("\t");
+            return Effect.succeed(
+              mark === LANE_APP && pid !== undefined
+                ? { state: "running", pid: Number(pid) }
+                : { state: "stopped" },
+            );
+          },
+        );
+
+  return CrewApp.of({ run, stop, probe });
 });
 
 export const layer = Layer.effect(CrewApp, make);

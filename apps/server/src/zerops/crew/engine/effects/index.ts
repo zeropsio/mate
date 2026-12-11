@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 
 import type { EffectHandler } from "../../../../engine/outbox/EffectWorker.ts";
 import { makeAppRun } from "./appRun.ts";
+import { makeAppProbe } from "./appProbe.ts";
 import { makeAppStop } from "./appStop.ts";
 import { makeCheck } from "./check.ts";
 import { makeCheckpoint } from "./checkpoint.ts";
@@ -43,6 +44,7 @@ export const makeCrewEffectHandlers = Effect.gen(function* () {
     yield* makeClaimRead,
     yield* makeAppRun,
     yield* makeAppStop,
+    yield* makeAppProbe,
     yield* makeDeployPoll,
     yield* makeDeliver,
     yield* makeTaskProgress,
@@ -51,6 +53,7 @@ export const makeCrewEffectHandlers = Effect.gen(function* () {
 });
 
 export * from "./appRun.ts";
+export * from "./appProbe.ts";
 export * from "./appStop.ts";
 export * from "./check.ts";
 export * from "./checkpoint.ts";

@@ -667,6 +667,16 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     },
   );
 
+  const appProbe = bridged<"crew.app.probe", AppStopPayload, AppRunValue>(
+    "crew.app.probe",
+    handlerOf(HANDLER_KINDS.appProbe),
+    {
+      payload: (asked) =>
+        Effect.succeed({ host: asked.host, handle: asked.handle, port: asked.port }),
+      verdict: (value) => Effect.succeed(appState(value)),
+    },
+  );
+
   const deployPoll = bridged<"crew.deploy.poll", DeployPollPayload, DeployPollValue>(
     "crew.deploy.poll",
     handlerOf(HANDLER_KINDS.deployPoll),
@@ -865,6 +875,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     claimRead,
     appRun,
     appStop,
+    appProbe,
     deployPoll,
     recover,
     sweep,

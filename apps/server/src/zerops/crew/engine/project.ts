@@ -503,7 +503,9 @@ const toCrewmate = (
     app: readOnly
       ? null
       : {
-          state: member.runCommand === null ? "none" : member.app,
+          // One its crewmate runs itself runs, a run command or not.
+          state:
+            member.app === "running" ? "running" : member.runCommand === null ? "none" : member.app,
           port: member.crewPort,
           url: null,
           ...(typeof member.appFailure === "string" ? { failure: member.appFailure } : {}),

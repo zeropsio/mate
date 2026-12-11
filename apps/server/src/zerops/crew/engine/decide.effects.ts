@@ -414,6 +414,14 @@ export const settled = (
       }
       return;
     }
+    case "crew.app.probe": {
+      // What runs on the crew port from the copy, whoever started it: the app's state is true.
+      const app = valueOf("crew.app.probe", value);
+      if (member !== undefined && member.app !== app.state) {
+        b.emit({ _tag: "CrewmateUpdated", handle: member.handle, set: { app: app.state } });
+      }
+      return;
+    }
     case "crew.deploy.poll": {
       const host = pending.host!;
       const record = b.state.hosts[host];

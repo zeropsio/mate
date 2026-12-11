@@ -3355,6 +3355,29 @@ it("CD-SHOWFAIL: A copy that did not start on dev keeps why on its crewmate, rea
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/project.ts | member.app === "running" ? "running" : member.runCommand === null ? "none" : member.app, → member.runCommand === null ? "none" : member.app,
+it("CD-APPPROBE: A builder's turn end reads whether an app runs on its crew port from its copy, and one it runs itself shows running though the crew has no run command for it; breaks: the crew reads a builder's served app as none, and Try it and the reviewer find nothing", () => {
+  const w = new CrewWorld();
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "apply" },
+    door: { refusal: null },
+    home: home(writer("backend")),
+    hosts: { appdev: { crewPorts: [3001], integration: null } },
+  });
+  w.quiet();
+  w.settleAll("crew.lane.create", () => true, { _tag: "ready" });
+  newTask(w, "backend", "Back to top");
+  w.start("backend");
+  w.end("backend");
+  const asked = w.pending("crew.app.probe", "backend")?.payload;
+  w.settle("crew.app.probe", "backend", { state: "running" });
+  expect([asked, crewSnapshotOf(w.state, VIEW).crewmates[0]?.app?.state]).toEqual([
+    { kind: "crew.app.probe", handle: "backend", host: "appdev", port: 3001 },
+    "running",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | return ended ? "its run ended" : undefined; → return undefined;
 it("CD-REVIEWCLOSES: A linked review left open when its run stops closes once its reviewer's turn is over, its reason kept, and the piece it was for waits for the person's Accept; breaks: a stopped run's review holds its piece's Accept forever and rides into the next run as a piece that never finishes", () => {
   const w = new CrewWorld();

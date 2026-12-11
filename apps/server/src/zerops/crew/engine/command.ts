@@ -228,6 +228,7 @@ export const CREW_EFFECT_KINDS = {
   "crew.claim.read": "host",
   "crew.app.run": "check",
   "crew.app.stop": "check",
+  "crew.app.probe": "check",
   "crew.deploy.poll": "host",
   "crew.recover": "host",
   "crew.sweep": "git",
@@ -463,6 +464,13 @@ export type CrewEffectPayload =
       /** Its crew port: what listens there from its copy is stopped too. */
       readonly port: number | null;
     }
+  | {
+      readonly kind: "crew.app.probe";
+      readonly handle: string;
+      readonly host: string;
+      /** Its crew port: what listens there from its copy is read. */
+      readonly port: number | null;
+    }
   | { readonly kind: "crew.deploy.poll"; readonly host: string }
   | {
       readonly kind: "crew.recover";
@@ -593,6 +601,7 @@ export interface CrewEffectValues {
   };
   readonly "crew.app.run": { readonly state: "running" | "stopped"; readonly failure?: string };
   readonly "crew.app.stop": { readonly state: "running" | "stopped" };
+  readonly "crew.app.probe": { readonly state: "running" | "stopped" };
   readonly "crew.deploy.poll": { readonly phase: "running" | "ended" | "unreadable" };
   readonly "crew.recover": {
     readonly lost: ReadonlyArray<string>;

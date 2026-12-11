@@ -56,6 +56,7 @@ export const CREW_EFFECT_KINDS = {
   claimRead: "crew.claim.read",
   appRun: "crew.app.run",
   appStop: "crew.app.stop",
+  appProbe: "crew.app.probe",
   deployPoll: "crew.deployPoll",
   deliver: "crew.deliver",
   taskProgress: "crew.taskProgress",
