@@ -888,15 +888,17 @@ export function crewNeedAct(
     | { readonly kind: "chat" }
     | { readonly kind: "ready" },
 ): { readonly phrase: string; readonly word: string } {
+  // The word is its press's, which opens where the need is answered: named for what it opens,
+  // never for the act its card then offers (a plan's Accept read Accept and only scrolled there).
   if (need.kind === "ready")
-    return { phrase: `Accept ${crewPossessive(name)} work`, word: "Accept" };
+    return { phrase: `Accept ${crewPossessive(name)} work`, word: CREW_RUN_PRESS.review };
   if (need.kind === "chat" || need.row === "question")
     return { phrase: `Answer ${name}`, word: "Answer" };
   switch (need.row) {
     case "plan":
-      return { phrase: `Accept ${crewPossessive(name)} plan`, word: "Accept" };
+      return { phrase: `Accept ${crewPossessive(name)} plan`, word: "See plan" };
     case "ready-to-land":
-      return { phrase: `Accept ${crewPossessive(name)} work`, word: "Accept" };
+      return { phrase: `Accept ${crewPossessive(name)} work`, word: CREW_RUN_PRESS.review };
     case "show-on-dev":
       return { phrase: crewShowOnDevAsk(name), word: CREW_ROW_VERBS.letIt };
     case "landing-wait":
