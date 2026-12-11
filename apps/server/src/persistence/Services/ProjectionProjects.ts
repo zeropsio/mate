@@ -13,7 +13,6 @@ import {
   ProjectScript,
   ThreadEnvMode,
 } from "@t3tools/contracts";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
@@ -34,11 +33,6 @@ export const ProjectionProject = Schema.Struct({
 });
 export type ProjectionProject = typeof ProjectionProject.Type;
 
-export const GetProjectionProjectInput = Schema.Struct({
-  projectId: ProjectId,
-});
-export type GetProjectionProjectInput = typeof GetProjectionProjectInput.Type;
-
 /**
  * ProjectionProjectRepositoryShape - Service API for projected project records.
  */
@@ -49,13 +43,6 @@ export interface ProjectionProjectRepositoryShape {
    * Upserts by `projectId` and persists scripts through JSON encoding.
    */
   readonly upsert: (row: ProjectionProject) => Effect.Effect<void, ProjectionRepositoryError>;
-
-  /**
-   * Read a projected project row by id.
-   */
-  readonly getById: (
-    input: GetProjectionProjectInput,
-  ) => Effect.Effect<Option.Option<ProjectionProject>, ProjectionRepositoryError>;
 }
 
 /**

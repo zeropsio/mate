@@ -1,9 +1,8 @@
-// @effect-diagnostics nodeBuiltinImport:off - a looked-at file resolves in its session's directory, as V1's capture does.
+// @effect-diagnostics nodeBuiltinImport:off - a looked-at file resolves in its session's directory.
 /**
  * A call's pictures, stored before its record holds them (rule 8: pictures travel as references,
  * never bytes): a Zerops result's images and a workspace picture the call looked at go to the
- * Mate's asset store, as V1's capture puts them (`assets/ConversationMedia.ts`), and the record
- * names each by its asset. Storing is idempotent per call and picture, so a batch told again
+ * Mate's asset store, and the record names each by its asset. Storing is idempotent per call and picture, so a batch told again
  * stores nothing twice.
  *
  * @module engine/pump/callPictures

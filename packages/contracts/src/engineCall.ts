@@ -20,8 +20,7 @@ export const CALL_SHOWS_STRING_MAX = 2048;
 
 /**
  * A picture a Zerops result carried, as a reference to the Mate's content-addressed asset store
- * (rule 8: pictures travel as references, never bytes): its occurrence, as V1's capture stores it
- * (`assets/ConversationMedia.ts`), and its size.
+ * (rule 8: pictures travel as references, never bytes): its occurrence in the store, and its size.
  */
 export const CallResultPicture = Schema.Struct({
   mimeType: Schema.String,

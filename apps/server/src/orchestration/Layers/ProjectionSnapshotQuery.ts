@@ -23,6 +23,7 @@ import {
   type ThreadUsagePause,
 } from "@t3tools/contracts";
 import { maskSecrets } from "@t3tools/shared/messagePreview";
+import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -112,9 +113,6 @@ const ProjectionThreadSearchRow = Schema.Struct({
   source: OrchestrationThreadSearchSource,
   matchText: Schema.String,
   messageCreatedAt: Schema.NullOr(IsoDateTime),
-});
-const WorkspaceRootLookupInput = Schema.Struct({
-  workspaceRoot: Schema.String,
 });
 const ProjectIdLookupInput = Schema.Struct({
   projectId: ProjectId,
@@ -620,10 +618,12 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
       `,
   });
 
-  const getActiveProjectRowByWorkspaceRoot = SqlSchema.findOneOption({
-    Request: WorkspaceRootLookupInput,
+  // Roots compare as the old decider compared them (normalizeProjectPathForComparison), so a root
+  // spelled another way finds its project instead of making a second one.
+  const listActiveProjectRows = SqlSchema.findAll({
+    Request: Schema.Void,
     Result: ProjectionProjectLookupRowSchema,
-    execute: ({ workspaceRoot }) =>
+    execute: () =>
       sql`
         SELECT
           project_id AS "projectId",
@@ -637,10 +637,8 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
           updated_at AS "updatedAt",
           deleted_at AS "deletedAt"
         FROM projection_projects
-        WHERE workspace_root = ${workspaceRoot}
-          AND deleted_at IS NULL
+        WHERE deleted_at IS NULL
         ORDER BY created_at ASC, project_id ASC
-        LIMIT 1
       `,
   });
 
@@ -1178,13 +1176,19 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
 
   const getActiveProjectByWorkspaceRoot: ProjectionSnapshotQueryShape["getActiveProjectByWorkspaceRoot"] =
     (workspaceRoot) =>
-      getActiveProjectRowByWorkspaceRoot({ workspaceRoot }).pipe(
+      listActiveProjectRows(undefined).pipe(
         Effect.mapError(
           toPersistenceSqlOrDecodeError(
             "ProjectionSnapshotQuery.getActiveProjectByWorkspaceRoot:query",
             "ProjectionSnapshotQuery.getActiveProjectByWorkspaceRoot:decodeRow",
           ),
         ),
+        Effect.map((rows) => {
+          const wanted = normalizeProjectPathForComparison(workspaceRoot);
+          return Option.fromUndefinedOr(
+            rows.find((row) => normalizeProjectPathForComparison(row.workspaceRoot) === wanted),
+          );
+        }),
         Effect.flatMap((option) =>
           Option.isNone(option)
             ? Effect.succeed(Option.none<OrchestrationProject>())

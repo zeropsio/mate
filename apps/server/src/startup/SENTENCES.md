@@ -8,3 +8,4 @@
 - BT8 — The announced port is the port the server actually bound, the configured one only when no bound port is known
 - BT9 — A Zerops container announces its address and the HQ it is opened through, by default `https://mate-hq.zerops.io`, and never a token, a pairing link or a QR code
 - BT10 — An agent's first probe waits until the server accepts commands, then answers. Breaks: on a one-core Mate the agents' CLIs started during a restart's boot take its CPU, and the person waits on a restarting Mate twice as long
+- BT-NORMALROOT — With auto-bootstrap on, a working directory spelled with a trailing separator finds the project already rooted there, and no second project row is written

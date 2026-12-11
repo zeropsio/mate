@@ -16,16 +16,21 @@ import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as ServerConfig from "../config.ts";
 import { inertMateEngine } from "../engine/testing/inertEngine.ts";
+import { OrchestrationProjectionSnapshotQueryLive } from "../orchestration/Layers/ProjectionSnapshotQuery.ts";
 import * as ProjectionSnapshotQuery from "../orchestration/Services/ProjectionSnapshotQuery.ts";
+import { ProjectionProjectRepositoryLive } from "../persistence/Layers/ProjectionProjects.ts";
+import { SqlitePersistenceMemory } from "../persistence/Layers/Sqlite.ts";
 import {
   type ProjectionProject,
   ProjectionProjectRepository,
 } from "../persistence/Services/ProjectionProjects.ts";
+import { RepositoryIdentityResolver } from "../project/RepositoryIdentityResolver.ts";
 import { makeManagedServerProvider } from "../provider/makeManagedServerProvider.ts";
 import * as ServerRuntimeStartup from "../serverRuntimeStartup.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
@@ -41,7 +46,6 @@ import {
 const recordingProjects = (written: Ref.Ref<ReadonlyArray<ProjectionProject>>) =>
   ({
     upsert: (row) => Ref.update(written, (rows) => [...rows, row]),
-    getById: () => Effect.succeed(Option.none()),
   }) satisfies ProjectionProjectRepository["Service"];
 
 // witness: apps/server/src/serverRuntimeStartup.ts |         if (readinessState === "ready") { →         if (readinessState === "ready" || readinessState === "pending") {
@@ -193,6 +197,42 @@ it.effect(
       assert.equal(row.defaultModelSelection, null);
       assert.equal(row.deletedAt, null);
     }),
+);
+
+// witness: apps/server/src/orchestration/Layers/ProjectionSnapshotQuery.ts |           const wanted = normalizeProjectPathForComparison(workspaceRoot); →           const wanted = workspaceRoot;
+it.effect(
+  "BT-NORMALROOT: With auto-bootstrap on, a working directory spelled with a trailing separator finds the project already rooted there, and no second project row is written",
+  () =>
+    Effect.gen(function* () {
+      const boot = (cwd: string) =>
+        ServerRuntimeStartup.resolveAutoBootstrapProject.pipe(
+          Effect.provideService(ServerConfig.ServerConfig, {
+            cwd,
+            autoBootstrapProjectFromCwd: true,
+          } as never),
+        );
+      const first = yield* boot("/tmp/startup-project");
+      const second = yield* boot("/tmp/startup-project/");
+      assert.equal(second.bootstrapProjectId, first.bootstrapProjectId);
+      const sql = yield* SqlClient.SqlClient;
+      const rows = yield* sql`SELECT project_id FROM projection_projects`;
+      assert.equal(rows.length, 1);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          OrchestrationProjectionSnapshotQueryLive,
+          ProjectionProjectRepositoryLive,
+        ).pipe(
+          Layer.provide(
+            Layer.succeed(RepositoryIdentityResolver, {
+              resolve: () => Effect.succeed(null),
+            } as never),
+          ),
+          Layer.provideMerge(SqlitePersistenceMemory),
+          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+    ),
 );
 
 // witness: apps/server/src/serverRuntimeStartup.ts |       yield* open.pipe(Scope.provide(input.reactorScope)); →       void open;
