@@ -28,7 +28,7 @@ import {
   answeredWords,
   notNowWords,
 } from "../../ask/ask.logic";
-import { namesWords } from "~/lib/namesWords";
+import { listWords } from "@t3tools/shared/listWords";
 
 export interface VaultAsk {
   readonly key: string;
@@ -282,7 +282,7 @@ export function vaultAskResult(
 
 /** The restart a result row offers, in words. */
 export function vaultAskRestartWords(restart: ReadonlyArray<VaultAskRestart>): string {
-  return `restart ${namesWords(restart.map((service) => service.hostname))} to use it`;
+  return `restart ${listWords(restart.map((service) => service.hostname))} to use it`;
 }
 
 /**
@@ -403,7 +403,7 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
   const held = vault.kind === "open" || vault.kind === "filled" ? vault.held : null;
   const hidden = held?.sensitive === true ? " · hidden" : "";
   const restart = (ask.restart ?? []).map((service) => service.hostname);
-  const restarting = restart.length === 0 ? null : namesWords(restart);
+  const restarting = restart.length === 0 ? null : listWords(restart);
 
   if (record.state === "saved") {
     const unrestarted = record.answer?.notRestarted;
@@ -498,7 +498,7 @@ function environmentAskView(
   const { ask, mateName, record, vault } = source;
   const host = ask.scope.kind === "service" ? ask.scope.hostname : null;
   const restart = (ask.restart ?? []).map((service) => service.hostname);
-  const restarting = restart.length === 0 ? null : namesWords(restart);
+  const restarting = restart.length === 0 ? null : listWords(restart);
   const frame = {
     where: { scope: environment.kind, detail: host ?? "every app" },
     title: `Add ${ask.key}`,

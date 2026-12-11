@@ -3,7 +3,7 @@ import type { PlaceAddresses, ZeropsAddress } from "@t3tools/client-runtime/data
 import { Row } from "~/components/ui/row";
 import { Switch } from "~/components/ui/switch";
 
-import { namesWords } from "~/lib/namesWords";
+import { listWords } from "@t3tools/shared/listWords";
 import { keepsWorking, zeropsSwitch } from "./addresses.logic";
 import type { WebMode } from "./AddressesDomains";
 import {
@@ -65,7 +65,7 @@ function ZeropsRow({
   const pending = ctx.busy.get(`zerops:${serviceId}`);
   const control = zeropsSwitch(address, pending, asking);
   const label = `${serviceName}'s Zerops address`;
-  const keeps = asking ? namesWords(keepsWorking(place, serviceId)) : "";
+  const keeps = asking ? listWords(keepsWorking(place, serviceId)) : "";
   return (
     <AddressesGroup data={`zerops:${serviceName}`}>
       <Row

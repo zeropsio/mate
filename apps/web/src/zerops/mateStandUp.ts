@@ -20,6 +20,7 @@ import {
   type StandUpRowKind,
   type StandUpVerdict,
 } from "@t3tools/contracts";
+import { listWords } from "@t3tools/shared/listWords";
 
 import type { ZeropsMateIdentity } from "./mateIdentities";
 
@@ -187,12 +188,6 @@ function copyOf(row: Pick<StandUpRow, "hostname" | "kind">): string {
   return `${part} ${COPY_WORD[row.kind]}`;
 }
 
-function listed(names: ReadonlyArray<string>): string {
-  return names.length < 2
-    ? (names[0] ?? "")
-    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-}
-
 export function mateSetupFailure(verdict: StandUpVerdict | null): MateSetupFailure | null {
   if (verdict === null || !standUpVerdictHandsOver(verdict)) return null;
   const failed = verdict.rows
@@ -202,7 +197,7 @@ export function mateSetupFailure(verdict: StandUpVerdict | null): MateSetupFailu
     what:
       failed.length === 0
         ? null
-        : `${listed(failed.map(({ copy }) => `the ${copy}`))} didn't come up`,
+        : `${listWords(failed.map(({ copy }) => `the ${copy}`))} didn't come up`,
     causes: failed.flatMap(({ copy, cause }) =>
       cause === "" ? [] : [`${copy.charAt(0).toUpperCase()}${copy.slice(1)}: ${cause}`],
     ),

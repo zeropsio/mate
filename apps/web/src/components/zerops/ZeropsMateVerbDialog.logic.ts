@@ -1,3 +1,5 @@
+import { listWords } from "@t3tools/shared/listWords";
+
 /** What a Mate's computer is asked to do once the person confirms it. */
 export type MateComputerVerb = "restart" | "stop";
 
@@ -27,8 +29,7 @@ export function mateVerbWords(
   const idle = verb === "stop" ? idleStopWords(name) : idleRestartWords(name);
   if (chats.length === 0) return idle;
   const titles = chats.map(({ title }) => title ?? "a conversation");
-  const list =
-    titles.length === 1 ? titles[0] : `${titles.slice(0, -1).join(", ")} and ${titles.at(-1)}`;
+  const list = listWords(titles);
   const turns = titles.length === 1 ? "that turn" : "those turns";
   return verb === "stop"
     ? `${name} is working on ${list}; stopping ends ${turns}. ${idle}`

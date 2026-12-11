@@ -6,7 +6,7 @@ import { releaseEndedWords, type ReleaseEndedEvent } from "@t3tools/client-runti
 import { PROCESS_STEP_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
 import { type AskState, notNowWords } from "../../ask/ask.logic";
-import { namesWords } from "~/lib/namesWords";
+import { listWords } from "@t3tools/shared/listWords";
 import type { ProposalDecision } from "~/zerops/proposalRecord";
 
 /** "Release v0.1.6 to production". */
@@ -41,7 +41,7 @@ export function releaseOfferSummary(input: {
       : input.live === undefined
         ? count
         : `${count} since ${input.live}`,
-    input.creates.length === 0 ? undefined : `creates ${namesWords(input.creates)} first`,
+    input.creates.length === 0 ? undefined : `creates ${listWords(input.creates)} first`,
   ].filter((part) => part !== undefined);
   return parts.length === 0 ? null : parts.join(" · ");
 }

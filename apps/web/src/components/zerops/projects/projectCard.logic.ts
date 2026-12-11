@@ -10,6 +10,7 @@ import { mergedWorkPlace } from "@t3tools/client-runtime/data";
  * Pure: no React, no clock of its own.
  */
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
+import { listWords } from "@t3tools/shared/listWords";
 import {
   addressComing,
   flowStandingLine,
@@ -237,11 +238,6 @@ export interface PlaceLine {
   readonly nothingDeployed?: true | undefined;
 }
 
-const joined = (names: ReadonlyArray<string>): string =>
-  names.length <= 1
-    ? (names[0] ?? "")
-    : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
-
 const PRODUCTION_DOT: Record<ProductionStanding["kind"], PlaceDot> = {
   none: "none",
   offered: "none",
@@ -293,7 +289,7 @@ function stagePlaceLine(
   const words = line === undefined ? [] : [line.text];
   if (dot === "running" && pending === false && stop.addresses.length === 0)
     words.push("No public address yet");
-  if (dot === "down" && down.length > 0) words.push(`${joined(down)} failed`);
+  if (dot === "down" && down.length > 0) words.push(`${listWords(down)} failed`);
   return {
     ...base,
     ...(stop.git === undefined ? {} : { git: stop.git }),
@@ -375,7 +371,7 @@ export function placeLines(input: {
   const words = [productionLine.text];
   if (productionLine.byline !== undefined) words.push(productionLine.byline);
   if (dot === "down")
-    words.push(down.length === 0 ? "its services failed" : `${joined(down)} failed`);
+    words.push(down.length === 0 ? "its services failed" : `${listWords(down)} failed`);
   return [
     ...staged,
     {

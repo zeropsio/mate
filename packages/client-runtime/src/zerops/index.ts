@@ -349,7 +349,6 @@ export {
 export {
   cannotTellWhatRuns,
   changesCountWords,
-  serviceNames,
   viewerOwnsMate,
   type MateWhose,
 } from "./projectAttention.ts";

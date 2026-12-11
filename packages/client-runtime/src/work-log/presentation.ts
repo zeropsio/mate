@@ -5,6 +5,7 @@ import {
   type ToolLifecycleItemType,
 } from "@t3tools/contracts";
 import { isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
+import { listWords } from "@t3tools/shared/listWords";
 
 import { classifyMarkdownImageSource, markdownImageSourceFragment } from "../markdownImages.js";
 
@@ -445,9 +446,7 @@ export function summarizeToolGroup(entries: ReadonlyArray<WorkLogPresentationEnt
   const sentenceLabels = labels.map((label, index) =>
     index === 0 ? label : label.charAt(0).toLowerCase() + label.slice(1),
   );
-  if (sentenceLabels.length < 2) return sentenceLabels[0] ?? "";
-  if (sentenceLabels.length === 2) return sentenceLabels.join(" and ");
-  return `${sentenceLabels.slice(0, -1).join(", ")}, and ${sentenceLabels.at(-1)}`;
+  return listWords(sentenceLabels);
 }
 
 export function omitSupersededLifecycleMarkers<T>(

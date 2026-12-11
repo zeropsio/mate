@@ -48,6 +48,7 @@ const PURE_SHARED_MODULES: ReadonlySet<string> = new Set([
   "@t3tools/shared/basePath",
   "@t3tools/shared/brand",
   "@t3tools/shared/crewSpend",
+  "@t3tools/shared/listWords",
   "@t3tools/shared/mateFaces",
   "@t3tools/shared/messagePreview",
   "@t3tools/shared/semver",

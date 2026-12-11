@@ -19,6 +19,7 @@ import {
 } from "@t3tools/contracts";
 
 import * as DateTime from "effect/DateTime";
+import { listWords } from "./listWords.ts";
 import { elapsedWords } from "./timeWords.ts";
 
 const MINUTE = 60_000;
@@ -389,13 +390,7 @@ export function limitsNoticeLine(input: {
   readonly places: readonly string[];
 }): string {
   const places = [...new Set(input.places)];
-  const last = places.at(-1);
-  const where =
-    last === undefined
-      ? ""
-      : places.length === 1
-        ? ` on ${last}`
-        : ` on ${places.slice(0, -1).join(", ")} and ${last}`;
+  const where = places.length === 0 ? "" : ` on ${listWords(places)}`;
   return input.notice === LIMITS_UNREADABLE
     ? `${input.driverLabel} limits couldn't be read${where}.`
     : `${input.driverLabel}${where}: ${input.notice}`;

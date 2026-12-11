@@ -35,6 +35,7 @@ import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
 import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
 import { nextOnItsMate, type HqAppTask, type HqTaskProgress } from "@t3tools/shared/hqIntake";
 import { formatUsd } from "@t3tools/shared/usageFormat";
+import { listWords } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { changeWorkKey } from "@t3tools/shared/hqWork";
@@ -1467,7 +1468,7 @@ function itemLook(input: Omit<Parameters<typeof rowLook>[0], "heading">): RowLoo
 
 /** Why a held task's needs broke, as its row and sheet say it. */
 export function brokenWords(broken: ReadonlyArray<BoardNeed>): string {
-  return listed(
+  return listWords(
     broken.map((need) => {
       const what = quoted(need.title);
       switch (need.ended) {
@@ -1482,12 +1483,6 @@ export function brokenWords(broken: ReadonlyArray<BoardNeed>): string {
       }
     }),
   );
-}
-
-/** “A”, “A and B”, “A, B and C”. */
-export function listed(said: ReadonlyArray<string>): string {
-  if (said.length <= 1) return said.join("");
-  return `${said.slice(0, -1).join(", ")} and ${said.at(-1) ?? ""}`;
 }
 
 /**

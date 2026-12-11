@@ -15,6 +15,7 @@ import type {
 } from "@t3tools/client-runtime/data/projections/project";
 import type { HqOperation, HqStructure } from "@t3tools/client-runtime/zerops/hq";
 import { hqOffer } from "@t3tools/shared/hqOffers";
+import { listWords } from "@t3tools/shared/listWords";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
 import { SIDEBAR_ACCOUNT_DESTINATIONS } from "./SidebarZeropsAccount.logic";
@@ -269,12 +270,6 @@ export function firstMatesStanding(
   return { kind: waiting ? "waiting" : "gone" };
 }
 
-function listed(names: ReadonlyArray<string>): string {
-  return names.length <= 1
-    ? (names[0] ?? "")
-    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]!}`;
-}
-
 /** A Mate goes alone when another Mate or birth stands, or the reader cannot delete the project. */
 export function deletionOffer(facts: DeletionFacts): DeletionOffer {
   const { project } = facts;
@@ -312,7 +307,7 @@ export function deletionOffer(facts: DeletionFacts): DeletionOffer {
       return {
         kind: "last-mate-only",
         projectId: mate.projectId,
-        stays: `${mate.name} is the last Mate of ${project.name}. ${project.name} stays, with ${listed(["its code", ...review.mateStaysParts])}: only an Owner or an Admin can delete a project.`,
+        stays: `${mate.name} is the last Mate of ${project.name}. ${project.name} stays, with ${listWords(["its code", ...review.mateStaysParts])}: only an Owner or an Admin can delete a project.`,
       };
     }
   }
@@ -888,7 +883,7 @@ export function deletionReview(input: {
     parts: keptKinds,
     line:
       place === "menu"
-        ? `It stays in the menu with its ${listed(keptKinds)}; Delete project… on its General tab deletes the rest any time.`
+        ? `It stays in the menu with its ${listWords(keptKinds)}; Delete project… on its General tab deletes the rest any time.`
         : place === "git"
           ? "It leaves the menu and waits under Git, Kept code: add a Mate to it or delete it there any time."
           : "Nothing of it stays. This can't be undone.",
@@ -1077,7 +1072,7 @@ export function deletionParts(project: DeletionProject): ReadonlyArray<DeletionP
         return [
           {
             part: "code",
-            label: step.keeps?.length ? `Its code, keeping ${listed(step.keeps)}` : "Its code",
+            label: step.keeps?.length ? `Its code, keeping ${listWords(step.keeps)}` : "Its code",
             state,
           },
         ];
@@ -1158,13 +1153,13 @@ export function deletionStandingWords(
   return {
     line: [
       `${project.name} was not deleted · ${asSentence(operationFailureWords(deletion.failure))}`,
-      ...(gone.length === 0 ? [] : [`Gone: ${listed(gone.map(goneLabel))}.`]),
+      ...(gone.length === 0 ? [] : [`Gone: ${listWords(gone.map(goneLabel))}.`]),
       ...(letGo.length === 0
         ? []
-        : [`Let go: ${listed(letGo.map((part) => lowerFirst(part.label)))}.`]),
+        : [`Let go: ${listWords(letGo.map((part) => lowerFirst(part.label)))}.`]),
       ...(standing.length === 0
         ? []
-        : [`Still here: ${listed(standing.map((part) => lowerFirst(part.label)))}.`]),
+        : [`Still here: ${listWords(standing.map((part) => lowerFirst(part.label)))}.`]),
     ].join(" "),
     failed: true,
     details: operationFailureDetails(deletion.failure),

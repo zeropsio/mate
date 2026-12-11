@@ -30,6 +30,7 @@ import type {
   Crewmate,
 } from "@t3tools/contracts";
 import { quoteWords } from "@t3tools/shared/messagePreview";
+import { listWords } from "@t3tools/shared/listWords";
 
 /* ------------------------------------------------------------ helpers */
 
@@ -1122,8 +1123,7 @@ const CREW_WORDS_UP_NEXT = "Up next";
 
 /** Names as a sentence lists them: "Ines", "Ines and Theo", "Ines, Theo and 2 others". */
 export function crewNamesWords(names: ReadonlyArray<string>): string {
-  if (names.length <= 1) return names[0] ?? "";
-  if (names.length <= 3) return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  if (names.length <= 3) return listWords(names);
   return `${names.slice(0, 2).join(", ")} and ${names.length - 2} others`;
 }
 
@@ -1317,17 +1317,11 @@ export const crewReworkMessage = (taskNumber: number, note: string | null): stri
     ? `Rework #${taskNumber} after its review.`
     : `Rework #${taskNumber} after its review: ${note}`;
 
-/** `a.ts`, `a.ts and b.ts`, `a.ts, b.ts and c.ts`. */
-function pathList(paths: ReadonlyArray<string>): string {
-  if (paths.length <= 1) return paths[0] ?? "";
-  return `${paths.slice(0, -1).join(", ")} and ${paths.at(-1)}`;
-}
-
 /** *Ask Fen to commit them*: a local commit that pushes nothing, so the crew's work can go in. */
 export function crewCommitEditAsk(paths: ReadonlyArray<string>): string {
   return paths.length > 1
-    ? `Commit my edits to ${pathList(paths)} locally, without pushing: the crew's work waits to go into your code.`
-    : `Commit my edit to ${pathList(paths)} locally, without pushing: the crew's work waits to go into your code.`;
+    ? `Commit my edits to ${listWords(paths)} locally, without pushing: the crew's work waits to go into your code.`
+    : `Commit my edit to ${listWords(paths)} locally, without pushing: the crew's work waits to go into your code.`;
 }
 
 /** *Ask Fen to ship them*, from the accepted landings and the branch the Crew engine verified. */
@@ -1344,7 +1338,7 @@ export function crewDeliverAsk(
   const edits =
     delivery.dirtyPaths.length === 0
       ? "Leave local edits alone."
-      : `Include my confirmed edits in ${pathList(delivery.dirtyPaths)}. Leave other local edits alone.`;
+      : `Include my confirmed edits in ${listWords(delivery.dirtyPaths)}. Leave other local edits alone.`;
   return {
     ask: [
       "Ship the Crew work below as a Draft for me to review.",

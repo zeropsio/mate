@@ -7,6 +7,7 @@
  */
 import type { HqReleaseAsk, ReleaseStep } from "@t3tools/shared/hqRelease";
 import type { HqWork } from "@t3tools/shared/hqWork";
+import { listWords } from "@t3tools/shared/listWords";
 
 /** HQ's release offer for the reader, as `projectRelease` reads it. */
 export interface MergedGateRelease {
@@ -262,13 +263,14 @@ const changes = (count: number): string => (count === 1 ? "1 change" : `${String
 const toProduction = (runs: string | null): string | null =>
   runs === null ? null : `to Production, which runs ${runs}`;
 
-/** “A”, “A or B”, “A, B or C”. */
-const either = (names: ReadonlyArray<string>): string =>
-  names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names.at(-1) ?? ""}`;
-
 /** Who may release, by name: “Ben or Ana”; `null` where HQ names nobody. */
 const named = (people: ReadonlyArray<GatePerson> | null): string | null =>
-  people === null || people.length === 0 ? null : either(people.map(({ name }) => name));
+  people === null || people.length === 0
+    ? null
+    : listWords(
+        people.map(({ name }) => name),
+        "or",
+      );
 
 /** What merged work waiting for someone else's release says. */
 const waiting = (count: number): string => `${changes(count)} in main wait for a release`;

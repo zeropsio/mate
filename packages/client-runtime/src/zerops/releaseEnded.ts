@@ -7,7 +7,7 @@
  * @module releaseEnded
  */
 import { type HqJob, jobFailed } from "./hq/environments.ts";
-import { serviceNames } from "./projectAttention.ts";
+import { listWords } from "@t3tools/shared/listWords";
 import type { ReleaseEndedEvent } from "./projectFlow.ts";
 import type { FlowReleaseRow } from "./release.ts";
 import type { ReleaseFailure } from "./releaseFacts.ts";
@@ -41,13 +41,13 @@ export function releaseCreationsFailed(
 function creationFailedWords(services: ReadonlyArray<string>): string {
   return services.length === 0
     ? "a service it needs could not be created"
-    : `${serviceNames(services)} could not be created`;
+    : `${listWords(services)} could not be created`;
 }
 
 /** A failure's cause in a clause, as far as the flow knows it. */
 function causeOf(failure: ReleaseFailure): string | undefined {
   if (failure.kind === "deploy-failed" && failure.services.length > 0)
-    return `${serviceNames(failure.services)} did not deploy`;
+    return `${listWords(failure.services)} did not deploy`;
   // HQ's own sentence for a refusal or a stall, its first: said once, without its full stop.
   const words = failure.error?.split(/[;\n]/u)[0]?.trim().replace(/\.$/u, "");
   return words === undefined || words.length === 0 ? undefined : words;

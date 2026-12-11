@@ -30,7 +30,8 @@ import { deployFollowText, sourceArchiveLabel } from "../hq/deployAnswer.ts";
 import { deployLogTarget, type DeployLogTarget } from "../hq/deployLog.ts";
 import type { Shown } from "../knowledge/known.ts";
 import type { TierStop } from "@t3tools/shared/hqRelease";
-import { cannotTellWhatRuns, changesNotLive, serviceNames } from "../projectAttention.ts";
+import { listWords } from "@t3tools/shared/listWords";
+import { cannotTellWhatRuns, changesNotLive } from "../projectAttention.ts";
 import { serviceDashboardUrl } from "../gui.ts";
 import type { ZeropsPublicRoute, ZeropsRouteOffer } from "../publicRoutes.ts";
 import { sameCommit } from "../versionName.ts";
@@ -268,7 +269,7 @@ export function stopVerdict(input: {
   if (first !== undefined && more.length > 0) {
     // Several parts failed: each row says its own commit, words and *Run again*.
     const labels = new Set(input.failed.map((entry) => entry.label));
-    const services = serviceNames(input.failed.map((entry) => entry.service));
+    const services = listWords(input.failed.map((entry) => entry.service));
     return {
       tone: "failed",
       text:
@@ -854,7 +855,7 @@ export function releaseNotCreatedWords(
   const lacked =
     missing.length === 0
       ? "a service it needs could not be created in production"
-      : `${serviceNames(missing)} could not be created in production`;
+      : `${listWords(missing)} could not be created in production`;
   return `${tag} didn't go live: ${lacked}`;
 }
 

@@ -14,7 +14,7 @@ import { CheckIcon, ChevronRightIcon, CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
 import { isProduction } from "../../ask/ask.logic";
-import { namesWords } from "~/lib/namesWords";
+import { listWords } from "@t3tools/shared/listWords";
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import { MateMark } from "../../MateMark";
 import { DnsRecords } from "../addresses/DnsRecords";
@@ -120,7 +120,7 @@ export interface ProposalCardProps {
 
 /** Readers that run nothing now, said before the press: nothing restarts them. */
 const notRunningWords = (hosts: ReadonlyArray<string>): string =>
-  `${namesWords(hosts)} ${hosts.length === 1 ? "runs" : "run"} nothing now, so ${hosts.length === 1 ? "it reads" : "they read"} it when ${hosts.length === 1 ? "it next starts" : "they next start"}.`;
+  `${listWords(hosts)} ${hosts.length === 1 ? "runs" : "run"} nothing now, so ${hosts.length === 1 ? "it reads" : "they read"} it when ${hosts.length === 1 ? "it next starts" : "they next start"}.`;
 
 /** A secret value is never drawn: the card says it is hidden. */
 const HIDDEN_VALUE = "••••••••";
@@ -156,7 +156,7 @@ export function ProposalCard(props: ProposalCardProps) {
       : stage === "open" && proposal.kind === "chief.message" && chiefTarget?.kind === "unknown"
         ? "Finding this Mate's Chief…"
         : stage === "open" && restartNames.length > 0
-          ? `${proposalTitle(proposal)}, then restart ${namesWords(restartNames)}`
+          ? `${proposalTitle(proposal)}, then restart ${listWords(restartNames)}`
           : proposalTitle(proposal);
   const main =
     props.onSetUpChief !== undefined

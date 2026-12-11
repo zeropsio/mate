@@ -34,6 +34,7 @@ import {
   type ProviderDriverKind,
   type ThreadId,
 } from "@t3tools/contracts";
+import { listWords } from "@t3tools/shared/listWords";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -81,12 +82,6 @@ const AGENT_NAMES: Readonly<Record<string, string>> = {
 };
 
 const agentName = (driver: string): string => AGENT_NAMES[driver] ?? driver;
-
-/** "A", "A and B", "A, B and C". */
-const listed = (names: ReadonlyArray<string>): string =>
-  names.length <= 1
-    ? (names[0] ?? "")
-    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
 const isServerName = Schema.is(McpServerName);
 
@@ -479,7 +474,7 @@ const make = Effect.fn("McpServers.make")(function* (options: McpServersOptions)
         if (refused.length > 0) {
           const lead =
             took.length > 0
-              ? `${input.name} was ${input.done} for ${listed(took.map(({ store }) => agentName(store.driver)))}, not for the rest. `
+              ? `${input.name} was ${input.done} for ${listWords(took.map(({ store }) => agentName(store.driver)))}, not for the rest. `
               : "";
           return yield* fail(input.operation, `${lead}${refused.join(" ")}`);
         }

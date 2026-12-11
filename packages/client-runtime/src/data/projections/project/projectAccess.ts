@@ -19,6 +19,7 @@ import {
   type AccessRow,
   type AccessTableView,
 } from "../../../zerops/accessTable.ts";
+import { listWords } from "@t3tools/shared/listWords";
 import { changeConcerns, type ProjectPeopleInput } from "../../../zerops/projectPeople.ts";
 import { teamActions } from "../../../zerops/teamRoles.ts";
 import type { MergersPeople } from "../../operations/hqMergers.ts";
@@ -65,12 +66,6 @@ function projectReadRequests(projectIds: ReadonlyArray<string>, read: ReadAccess
     : [];
 }
 
-/** Names in a sentence: "Ada", "Ada and Sam", "Ada, Sam and Bo". */
-function listed(names: ReadonlyArray<string>): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`;
-}
-
 /**
  * Who merges and releases, in one sentence: everyone, or the people HQ limits it to by name (a
  * person the member list does not name is counted, not named).
@@ -85,7 +80,7 @@ function mergingWords(people: MergersPeople, names: ReadonlyMap<string, string>)
   const others = people.length - named.length;
   const rest =
     others === 0 ? [] : [`${String(others)} ${others === 1 ? "other person" : "other people"}`];
-  return `Only ${listed([...named, ...rest])} merge and release`;
+  return `Only ${listWords([...named, ...rest])} merge and release`;
 }
 
 function offeredGrantCell(

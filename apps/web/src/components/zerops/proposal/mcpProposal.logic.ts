@@ -16,6 +16,7 @@ import {
   type McpServersList,
   type ProviderDriverKind,
 } from "@t3tools/contracts";
+import { listWords } from "@t3tools/shared/listWords";
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 
 import { type AskState, notNowWords } from "../../ask/ask.logic";
@@ -89,12 +90,6 @@ export interface McpProposalView {
 
 function agentName(driver: ProviderDriverKind): string {
   return PROVIDER_DISPLAY_NAMES[driver] ?? driver;
-}
-
-/** "A", "A and B", "A, B and C". */
-function names(list: ReadonlyArray<string>): string {
-  if (list.length <= 1) return list.join("");
-  return `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
 }
 
 /** The most telling state first: what a card shows when no agent is the conversation's. */
@@ -204,7 +199,7 @@ export function mcpCannot(
   const need = needs(proposal);
   if (need === null) return null;
   const unable = agents.filter((driver) => !canTake(driver, need)).map(agentName);
-  return unable.length === 0 ? null : `${names(unable)} ${CANNOT_WORDS[need]}.`;
+  return unable.length === 0 ? null : `${listWords(unable)} ${CANNOT_WORDS[need]}.`;
 }
 
 /** Why this Mate cannot add the server: none of its installed agents can use it; null where one can. */
@@ -321,10 +316,10 @@ function outcomeOf(status: McpProposalStatus, title: string): McpProposalOutcome
     case "connected":
       return {
         tone: "done",
-        words: `${title} is connected for ${names(status.agents)} · ${String(status.tools)} ${status.tools === 1 ? "tool" : "tools"}`,
+        words: `${title} is connected for ${listWords(status.agents)} · ${String(status.tools)} ${status.tools === 1 ? "tool" : "tools"}`,
       };
     case "set-up":
-      return { tone: "done", words: `${title} is added for ${names(status.agents)}` };
+      return { tone: "done", words: `${title} is added for ${listWords(status.agents)}` };
     case "failed":
       return { tone: "failed", words: `${status.agent}: ${status.words}` };
     case "off":
@@ -481,7 +476,8 @@ export function mcpTurnNote(proposal: McpProposal, list: McpServersList): string
   const toolsWords = tools > 0 ? `, ${String(tools)} ${tools === 1 ? "tool" : "tools"}` : "";
   const phrases = groups.map(
     (group) =>
-      NOTE_PHRASE[group.state](names(group.who)) + (group.error === "" ? "" : `: ${group.error}`),
+      NOTE_PHRASE[group.state](listWords(group.who)) +
+      (group.error === "" ? "" : `: ${group.error}`),
   );
   if (phrases.length === 1) {
     return `${title} is ${phrases[0]} (MCP server \`${name}\`${toolsWords}).`;

@@ -16,17 +16,12 @@ import type {
   ProductionChip,
 } from "@t3tools/client-runtime/data/projections/place";
 import type { GroupFlowStop, ReleaseFailure } from "@t3tools/client-runtime/zerops";
+import { listWords } from "@t3tools/shared/listWords";
 
 import type { FixProblem } from "~/zerops/fixRequest";
 
 /** A stop's dot on its tag and in the jump box: a colour for a state, hollow for a stop on purpose, a spinner while moving. */
 export type ChipDot = "ok" | "attention" | "failed" | "off" | "hollow" | "spinner";
-
-/** The words that join names: "app", "app and api", "app, api and web". */
-function joined(names: ReadonlyArray<string>): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
-}
 
 const MAIN_DOT: Record<ChipState, ChipDot> = {
   unverified: "off",
@@ -119,7 +114,7 @@ export function fixProblemOf(input: {
   const failure = production ? input.failure : undefined;
   const runs = production ? (input.serving ?? chip.version) : input.serving;
   if (chip.state === "down") {
-    const which = input.down.length === 0 ? "its services" : joined(input.down);
+    const which = input.down.length === 0 ? "its services" : listWords(input.down);
     const last = production && runs !== undefined ? `${runs} was the last release. ` : "";
     if (failure !== undefined) {
       return {

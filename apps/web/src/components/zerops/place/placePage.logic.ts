@@ -6,6 +6,7 @@
  * Pure: no React.
  */
 import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { listWords } from "@t3tools/shared/listWords";
 import type {
   FlowPullRequest,
   FlowReleaseRow,
@@ -113,10 +114,7 @@ export function laterChangesLine(count: number): string | undefined {
  */
 export function createsFirstLine(missing: ReadonlyArray<string>): string | undefined {
   if (missing.length === 0) return undefined;
-  const names =
-    missing.length === 1
-      ? (missing[0] ?? "")
-      : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1) ?? ""}`;
+  const names = listWords(missing);
   return `creates ${names} in production first`;
 }
 

@@ -24,7 +24,7 @@ import { Label } from "../../ui/label";
 import { Row } from "../../ui/row";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../../ui/select";
 import { Spinner } from "../../ui/spinner";
-import { namesWords } from "~/lib/namesWords";
+import { listWords } from "@t3tools/shared/listWords";
 import {
   atCloudflare,
   dnsProvider,
@@ -247,9 +247,7 @@ function DomainRow({
             <div className="ps-3">
               <AddressHostRow
                 host={domain.domainName}
-                line={namesWords([
-                  ...new Set(domain.targets.map(({ serviceName }) => serviceName)),
-                ])}
+                line={listWords([...new Set(domain.targets.map(({ serviceName }) => serviceName))])}
                 url={domain.url}
               />
             </div>
@@ -376,7 +374,7 @@ function RecordsStage({
   const first = domains[0]!;
   const own = isOwn(first);
   const beside = domains.map((domain) => domain.domainName);
-  const root = namesWords([...new Set(beside.map((name) => registeredDomain(name, beside)))]);
+  const root = listWords([...new Set(beside.map((name) => registeredDomain(name, beside)))]);
   const provider = dnsProvider(first.nameServers);
   const elsewhere = domains.filter((domain) => domain.face === "elsewhere");
   const count = records.length + certificates.length;

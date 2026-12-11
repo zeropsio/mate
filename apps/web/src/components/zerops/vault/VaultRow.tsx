@@ -15,7 +15,7 @@ import type {
   VaultWrite,
 } from "@t3tools/client-runtime/data";
 import { vaultRemovalBreaks } from "@t3tools/client-runtime/data";
-import { namesWords } from "~/lib/namesWords";
+import { listWords } from "@t3tools/shared/listWords";
 import {
   ChevronDownIcon,
   CheckIcon,
@@ -547,7 +547,7 @@ function RowBody(props: VaultRowProps) {
           </p>
           {breaks.length === 0 ? null : (
             <p className="m-0" data-vault-remove-breaks>
-              Removing it breaks {namesWords(breaks.map((service) => service.hostname))} until it's
+              Removing it breaks {listWords(breaks.map((service) => service.hostname))} until it's
               replaced, so nothing restarts {breaks.length === 1 ? "it" : "them"} now.
             </p>
           )}

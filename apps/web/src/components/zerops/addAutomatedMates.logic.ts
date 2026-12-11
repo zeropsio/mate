@@ -11,6 +11,7 @@ import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS, type MateTintId } from "@t3tools/shared/brand";
 import type { HqTaskLimitsView } from "@t3tools/shared/hqIntake";
 import type { HqNavigationIntake } from "@t3tools/shared/hqStream";
+import { listWords } from "@t3tools/shared/listWords";
 import {
   automatedModelOf,
   automatedModelOffer,
@@ -157,10 +158,7 @@ export function automatedSourcesWords(reads: AutomatedSourceReads): AutomatedSou
   if (parts.length === 0) return { kind: "none" };
   return {
     kind: "named",
-    words:
-      parts.length === 1
-        ? parts[0]!
-        : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]!}`,
+    words: listWords(parts),
   };
 }
 

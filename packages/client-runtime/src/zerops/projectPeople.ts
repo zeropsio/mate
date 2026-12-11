@@ -11,6 +11,7 @@
  * Pure: the member list, the grants and whose each Mate is arrive read.
  */
 import type { HqAccessChange } from "./hq/index.ts";
+import { listWords } from "@t3tools/shared/listWords";
 import { zeropsRoleWords, type ZeropsOrganizationMember, zeropsInitials } from "./index.ts";
 import { appAccessActions } from "./appAccess.ts";
 import {
@@ -259,10 +260,6 @@ function placesOf(projects: ProjectPeopleInput["projects"]): ReadonlyArray<Place
   });
 }
 
-/** "a", "a and b", "a, b and c". */
-const listed = (words: ReadonlyArray<string>): string =>
-  words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
-
 /** The chips' own words for each level — Full, Read, Hidden — so a line says what a badge does. */
 const EXCEPTION_WORDS: Readonly<Record<Access, string>> = {
   full: "full access on",
@@ -284,7 +281,9 @@ function accessWords(
       const differing = onPlaces.filter((one) => one.access === access && access !== base);
       return differing.length === 0
         ? []
-        : [`${EXCEPTION_WORDS[access]} ${listed(differing.map(({ place }) => place.inSentence))}`];
+        : [
+            `${EXCEPTION_WORDS[access]} ${listWords(differing.map(({ place }) => place.inSentence))}`,
+          ];
     });
     // "Admin · read only on production": an exception stands where "everything" would.
     return [
@@ -305,8 +304,8 @@ function accessWords(
   const works = by("full");
   const looks = by("read");
   const said = [
-    ...(works.length === 0 ? [] : [`${EXCEPTION_WORDS.full} ${listed(works)}`]),
-    ...(looks.length === 0 ? [] : [`${EXCEPTION_WORDS.read} ${listed(looks)}`]),
+    ...(works.length === 0 ? [] : [`${EXCEPTION_WORDS.full} ${listWords(works)}`]),
+    ...(looks.length === 0 ? [] : [`${EXCEPTION_WORDS.read} ${listWords(looks)}`]),
   ].join(" · ");
   return said.charAt(0).toUpperCase() + said.slice(1);
 }
@@ -486,8 +485,8 @@ function mateWords(
   const works = onMates.filter(({ level }) => level !== "read").map(({ label }) => label);
   const looks = onMates.filter(({ level }) => level === "read").map(({ label }) => label);
   const said = [
-    ...(works.length === 0 ? [] : [`${EXCEPTION_WORDS.full} ${listed(works)}`]),
-    ...(looks.length === 0 ? [] : [`${EXCEPTION_WORDS.read} ${listed(looks)}`]),
+    ...(works.length === 0 ? [] : [`${EXCEPTION_WORDS.full} ${listWords(works)}`]),
+    ...(looks.length === 0 ? [] : [`${EXCEPTION_WORDS.read} ${listWords(looks)}`]),
   ].join(" · ");
   return said === "" ? null : said.charAt(0).toUpperCase() + said.slice(1);
 }

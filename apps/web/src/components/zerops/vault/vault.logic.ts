@@ -14,6 +14,7 @@ import {
   type VaultWrite,
 } from "@t3tools/client-runtime/data";
 import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { listWords } from "@t3tools/shared/listWords";
 
 /** A run of words, some of them a name: a hostname is strong, a key is code. */
 export interface VaultWordPart {
@@ -26,11 +27,6 @@ const strong = (text: string): VaultWordPart => ({ kind: "strong", text });
 const code = (text: string): VaultWordPart => ({ kind: "code", text });
 
 /** "app", "app and api", "app, api and web". */
-export function joinNames(names: ReadonlyArray<string>): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
-}
-
 const ref = (name: string) => `\${${name}}`;
 
 const SHARED_NAME = "Shared vault";
@@ -243,7 +239,7 @@ export function notLiveLine(
   );
   if (restarts.length === 0) return null;
   const count = new Set(restarts.flatMap((item) => item.keys)).size;
-  const hosts = joinNames(restarts.map((item) => item.hostname));
+  const hosts = listWords(restarts.map((item) => item.hostname));
   const fact = count === 1 ? "1 value isn't live yet" : `${count} values aren't live yet`;
   const fix =
     mateName === null ? `restart ${hosts}` : `${mateName} restarts ${hosts} with your next message`;
@@ -259,7 +255,7 @@ export const RESTART_CONFIRM = (host: string) =>
 // ── what a write means ──────────────────────────────────────────────────────
 
 const reads = (hosts: ReadonlyArray<string>) =>
-  `${joinNames(hosts)} ${hosts.length > 1 ? "read" : "reads"} it`;
+  `${listWords(hosts)} ${hosts.length > 1 ? "read" : "reads"} it`;
 
 /**
  * The line under a saved row: who runs the previous value, or that nothing reads it yet. Nothing
@@ -313,7 +309,7 @@ export function reviewLine(
     key: write.key,
     consequence:
       hosts.length > 0
-        ? `${reads(hosts)} — restart ${joinNames(hosts)}`
+        ? `${reads(hosts)} — restart ${listWords(hosts)}`
         : impact.unread
           ? NOTHING_READS_YET
           : "nothing reads it",

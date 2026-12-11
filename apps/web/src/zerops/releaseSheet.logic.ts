@@ -25,7 +25,7 @@ import type { FixProblem } from "./fixRequest";
 import type { KeyRenewal } from "./renewDeployKey.logic";
 import type { useReleaseServicePlan } from "./useReleaseServicePlan";
 
-import { namesWords } from "~/lib/namesWords";
+import { listWords } from "@t3tools/shared/listWords";
 
 /** The service plan HQ answered for the release, as its reader hands it over. */
 export type ReleaseSheetServicePlan = Extract<
@@ -180,7 +180,7 @@ export function valuesHoldWords(lacking: ReadonlyArray<ReleaseValueStep>): strin
   const keys = lacking.map((step) => step.key);
   return keys.length > 2
     ? `Add ${String(keys.length)} values first`
-    : `Add ${namesWords(keys)} first`;
+    : `Add ${listWords(keys)} first`;
 }
 
 /** A value step's title and line: who reads it and where it goes, or that it is there now. */
@@ -206,7 +206,7 @@ export function valueStepWords(step: ReleaseValueStep): {
       mark: "failed",
       tone: "failed",
     };
-  const reads = `${namesWords(step.readers)} ${step.readers.length === 1 ? "reads" : "read"} it`;
+  const reads = `${listWords(step.readers)} ${step.readers.length === 1 ? "reads" : "read"} it`;
   return {
     title: ["Add ", code(step.key)],
     line: `${reads} · ${vault} has none`,

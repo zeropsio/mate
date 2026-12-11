@@ -27,6 +27,7 @@
  * @module projectAttention
  */
 
+import { listWords } from "@t3tools/shared/listWords";
 import type { FlowPullRequest } from "./projectFlow.ts";
 import { flowStandingLine } from "./mateNextStep.ts";
 
@@ -169,14 +170,7 @@ export function changesCountWords(count: number, atLeast: boolean, changeCount?:
  * waiting.
  */
 export function cannotTellWhatRuns(services: ReadonlyArray<string>): string {
-  return `Can't tell what ${serviceNames(services)} ${services.length === 1 ? "runs" : "run"}`;
-}
-
-/** `app`, `app and api`, `app, api and web`. */
-export function serviceNames(services: ReadonlyArray<string>): string {
-  return services.length < 2
-    ? services.join("")
-    : `${services.slice(0, -1).join(", ")} and ${services.at(-1) ?? ""}`;
+  return `Can't tell what ${listWords(services)} ${services.length === 1 ? "runs" : "run"}`;
 }
 
 /**

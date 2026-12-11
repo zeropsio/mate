@@ -13,6 +13,7 @@
  * Pure: no React, no clock.
  */
 import type { ReviewTarget } from "~/zerops/review";
+import { listWords } from "@t3tools/shared/listWords";
 
 export type QueuedTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 
@@ -29,7 +30,6 @@ export interface ReviewQueue {
   /** How the change shown was reached: its review comes in from that side. */
   readonly arrived?: "next" | "previous" | undefined;
 }
-
 /** One key per change, within its application. */
 export function queuedKey(target: Pick<QueuedTarget, "number">): string {
   return `#${String(target.number)}`;
@@ -175,15 +175,9 @@ function doneWords(
   const merged = numbers("merged");
   const asked = numbers("asked");
   return [
-    merged.length === 0 ? undefined : `${listed(merged)} merged`,
-    asked.length === 0 ? undefined : `Asked to merge ${listed(asked)}`,
+    merged.length === 0 ? undefined : `${listWords(merged)} merged`,
+    asked.length === 0 ? undefined : `Asked to merge ${listWords(asked)}`,
   ]
     .filter((words) => words !== undefined)
     .join(" · ");
-}
-
-function listed(words: ReadonlyArray<string>): string {
-  return words.length <= 1
-    ? (words[0] ?? "")
-    : `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
 }

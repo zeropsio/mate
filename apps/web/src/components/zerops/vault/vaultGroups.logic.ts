@@ -9,6 +9,7 @@ import {
   type VaultValue,
   type VaultView,
 } from "@t3tools/client-runtime/data";
+import { listWords } from "@t3tools/shared/listWords";
 import {
   MANAGED_WORDS,
   RUNTIME_WORDS,
@@ -16,7 +17,7 @@ import {
   type VaultServiceKind,
 } from "@t3tools/client-runtime/zerops";
 
-import { joinNames, mateOnlyWords, vaultName, vaultReaders } from "./vault.logic";
+import { mateOnlyWords, vaultName, vaultReaders } from "./vault.logic";
 
 const ACRONYMS = new Set([
   "AI",
@@ -499,7 +500,7 @@ export function usedByWords(
 ): string {
   if (scope.kind === "mate") return `${mateOnlyWords(mateName)}.`;
   if (value.readers.length === 0) return "No app uses it yet.";
-  return `Used by ${joinNames(value.readers.map((reader) => reader.hostname))}.`;
+  return `Used by ${listWords(value.readers.map((reader) => reader.hostname))}.`;
 }
 
 // ── the deploy config ───────────────────────────────────────────────────────

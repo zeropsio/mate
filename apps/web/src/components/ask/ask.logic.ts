@@ -6,7 +6,7 @@
  * words, and a reload draws what the source says: nothing here is remembered by a card.
  */
 
-import { namesWords } from "~/lib/namesWords";
+import { listWords } from "@t3tools/shared/listWords";
 
 /**
  * The only states an ask stands in, with the words its footer says. `waiting`: the main action
@@ -133,7 +133,7 @@ export function notNowWords(by: string | null, at: string | null): string {
 
 /** Someone else's ask: the rule, then who can by name — "… Petr and Jana can." */
 export function authorityWords(rule: string, names: ReadonlyArray<string>): string {
-  return names.length === 0 ? rule : `${rule} ${namesWords(names)} can.`;
+  return names.length === 0 ? rule : `${rule} ${listWords(names)} can.`;
 }
 
 /** The press that hands it on: "Ask Petr", the first who can; none when nobody is named. */

@@ -23,6 +23,7 @@ import type {
   VaultWrite,
 } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import { listWords } from "@t3tools/shared/listWords";
 import { ChevronDownIcon, EllipsisIcon, PlusIcon, SearchIcon, TextIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -35,7 +36,6 @@ import { Skeleton } from "../../ui/skeleton";
 import { Spinner } from "../../ui/spinner";
 import {
   impactLine,
-  joinNames,
   notLiveLine,
   notLiveTarget,
   OWN_VAULTS_LABEL,
@@ -564,7 +564,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
                 await restartAfter(
                   plan,
                   saved,
-                  saved.length === 0 && removed.length > 0 ? joinNames(removed) : null,
+                  saved.length === 0 && removed.length > 0 ? listWords(removed) : null,
                 );
             })();
           }}

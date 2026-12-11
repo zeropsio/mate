@@ -7,6 +7,7 @@
  * @module zerops/model/mateMessage
  */
 import { mateMessageNamesOf } from "@t3tools/contracts";
+import { listWords } from "@t3tools/shared/listWords";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -109,5 +110,5 @@ export function mateMessageAskedLine(sent: MateMessageSent): string {
 export function mateAnswerWaitLine(names: ReadonlyArray<string>): string {
   const unique = [...new Set(names)];
   if (unique.length <= 1) return `Waiting for ${unique[0] ?? "another Mate"}'s answer`;
-  return `Waiting for answers from ${unique.slice(0, -1).join(", ")} and ${unique.at(-1)!}`;
+  return `Waiting for answers from ${listWords(unique)}`;
 }

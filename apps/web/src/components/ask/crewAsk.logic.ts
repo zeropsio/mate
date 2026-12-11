@@ -35,7 +35,7 @@ import {
   crewModelOptions,
 } from "../zerops/crew/CrewEditors.logic";
 import { type AskState, askKeyOf } from "./ask.logic";
-import { namesWords } from "~/lib/namesWords";
+import { listWords } from "@t3tools/shared/listWords";
 
 /** The roles a fence names, as the crew's kinds: a builder changes files, a reviewer reads. */
 const ROLES: Readonly<Record<string, CrewMemberKind>> = {
@@ -383,7 +383,7 @@ export function crewAskMissingWords(
   missing: ReturnType<typeof crewAskMissing>[number],
   mate: string,
 ): string {
-  const who = namesWords(missing.crewmates);
+  const who = listWords(missing.crewmates);
   const start = missing.crewmates.length === 1 ? "starts" : "start";
   if (missing.instead === null) return `${mate} isn't signed in to ${missing.agent.name}.`;
   return missing.agent.agentId === undefined

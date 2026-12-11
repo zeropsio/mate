@@ -10,6 +10,7 @@
  * through `statusWord` first.
  */
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
+import { listWords } from "@t3tools/shared/listWords";
 
 import type {
   ZeropsEnvChange,
@@ -849,7 +850,7 @@ export function operationLineWords(operation: ZeropsOperation): string {
         : `${statusWord} ${subject}`;
     // What it imports: the services it named, as the head of a card that says how it ended.
     case "import": {
-      const services = namesInWords(subject.split(", "));
+      const services = listWords(subject.split(", "));
       return failed ? `Import of ${services} failed` : `${statusWord} ${services}`;
     }
     case "subdomain":
@@ -878,8 +879,8 @@ export function operationLineWords(operation: ZeropsOperation): string {
         .map((step) => step.label);
       return [
         `Stood ${subject} up`,
-        ...(building.length === 0 ? [] : [`${namesInWords(building)} still building`]),
-        ...(next.length === 0 ? [] : [`${namesInWords(next)} next`]),
+        ...(building.length === 0 ? [] : [`${listWords(building)} still building`]),
+        ...(next.length === 0 ? [] : [`${listWords(next)} next`]),
       ].join(" · ");
     }
     // "Done app" read oddly (pass 35): a process it followed to its end.
@@ -921,12 +922,6 @@ export function operationLineWords(operation: ZeropsOperation): string {
     default:
       return failed ? `${subject}: ${statusWord.toLowerCase()}` : `${statusWord} ${subject}`;
   }
-}
-
-/** "a", "a and b", "a, b and c". */
-function namesInWords(names: ReadonlyArray<string>): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 /** The address a check looked at, when its subject is one. */

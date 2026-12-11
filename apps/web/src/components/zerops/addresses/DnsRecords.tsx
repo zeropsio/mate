@@ -11,7 +11,7 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "../../ui/button";
-import { namesWords } from "~/lib/namesWords";
+import { listWords } from "@t3tools/shared/listWords";
 import { dnsZone, recordHost, recordKey } from "./addresses.logic";
 import { CopyButton } from "~/components/ui/copy-button";
 import { Text } from "~/components/ui/text";
@@ -66,7 +66,7 @@ export function DnsRecords({
       <ul className="m-0 grid list-none gap-0.5 p-0 text-muted-foreground text-caption">
         {roots.length === 0 ? null : (
           <li>
-            <span className="font-mono text-foreground">@</span> means {namesWords(roots)} itself.
+            <span className="font-mono text-foreground">@</span> means {listWords(roots)} itself.
           </li>
         )}
         {full ? (

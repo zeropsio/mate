@@ -10,6 +10,7 @@ import {
   type TaskSourceWrite,
 } from "@t3tools/client-runtime/data";
 import type { AutomatedModel } from "@t3tools/shared/openCodeKeyProviders";
+import { listWords } from "@t3tools/shared/listWords";
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import type {
   HqScheduleRule,
@@ -78,7 +79,7 @@ export function slackChannelsLine(held: HqSlackChannels): string {
   const names = held.channels.map((channel) => `#${channel.name}`);
   if (names.length === 0) return inviteWords(held.bot);
   if (names.length === 1) return `In ${names[0]}.`;
-  return `In ${names.slice(0, -1).join(", ")} and ${names.at(-1)}.`;
+  return `In ${listWords(names)}.`;
 }
 
 /** Whether a connected Slack's Replace is pressable: a key typed, and every one typed holds. */

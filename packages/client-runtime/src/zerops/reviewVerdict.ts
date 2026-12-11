@@ -1,5 +1,6 @@
 /** Reviews for releases, rollbacks and crew tasks. Change actions come from HQ standing. */
 import { tokenExpiryLabel, type HqRepoRemote } from "@t3tools/shared/hqChanges";
+import { listWords } from "@t3tools/shared/listWords";
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 import { problemsFix } from "./hq/problems.ts";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
@@ -163,11 +164,6 @@ export function reviewAge(at: string, now: number): string | undefined {
 }
 
 /** `a`, `a and b`, `a, b and c`. */
-function listed(words: ReadonlyArray<string>): string {
-  if (words.length <= 1) return words[0] ?? "";
-  return `${words.slice(0, -1).join(", ")} and ${words.at(-1) ?? ""}`;
-}
-
 function count(n: number, one: string, many: string): string {
   return `${String(n)} ${n === 1 ? one : many}`;
 }
@@ -488,7 +484,7 @@ function releaseVerdictOf(input: ReleaseReviewInput, back: string | undefined): 
           ? ""
           : services.length === 1
             ? ` in ${services[0]}'s deploy`
-            : ` in the deploys of ${listed(services)}`
+            : ` in the deploys of ${listWords(services)}`
       }`;
       const error = outcome.error ?? outcome.detail;
       // "The deploy of api failed 2 minutes ago: <the platform's words>" — HQ's, where it said any.
@@ -849,7 +845,7 @@ function rollbackVerdictOf(input: RollbackReviewInput): ReviewModel {
           : `Production runs ${input.live} now`,
       fix: undefined,
     },
-    consequence: `Tags main as ${nextTag} with ${tag}'s commits. Production redeploys ${listed(
+    consequence: `Tags main as ${nextTag} with ${tag}'s commits. Production redeploys ${listWords(
       input.services,
     )} from them.`,
     primary,
@@ -1017,7 +1013,7 @@ export function crewTaskReview(input: CrewTaskReviewInput): ReviewModel {
   if (input.conflicts.length > 0) {
     const where =
       input.conflicts.length <= 2
-        ? listed(input.conflicts.map(baseName))
+        ? listWords(input.conflicts.map(baseName))
         : `${String(input.conflicts.length)} files`;
     return blocked({
       state: "land-conflict",
@@ -1027,7 +1023,7 @@ export function crewTaskReview(input: CrewTaskReviewInput): ReviewModel {
       fix: {
         verb: "sort it out",
         problem: {
-          what: `${whose(owner)} copy clashes with what's now in ${code}, in ${listed(input.conflicts)}`,
+          what: `${whose(owner)} copy clashes with what's now in ${code}, in ${listWords(input.conflicts)}`,
           ask: "Sort out the clash in your copy and report back.",
         },
       },
@@ -1068,7 +1064,7 @@ export function crewTaskReview(input: CrewTaskReviewInput): ReviewModel {
         title:
           input.waitingOn.length === 0
             ? `Waits for ${whose(mate)} edits to be committed`
-            : `Waits for ${whose(mate)} edits to ${listed(input.waitingOn.map(baseName))} to be committed`,
+            : `Waits for ${whose(mate)} edits to ${listWords(input.waitingOn.map(baseName))} to be committed`,
         why: `Once ${mate} commits them, it can go in`,
         fix: undefined,
       },

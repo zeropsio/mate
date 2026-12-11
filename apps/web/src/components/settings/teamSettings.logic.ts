@@ -25,6 +25,7 @@ import {
   type TeamRole,
 } from "@t3tools/client-runtime/zerops/teamRoles";
 import { asOrgRole, ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRoles";
+import { listWords } from "@t3tools/shared/listWords";
 
 import { memberPicture } from "@t3tools/client-runtime/zerops/memberPicture";
 import { UNREADABLE } from "@t3tools/client-runtime/zerops/projectPeople";
@@ -145,17 +146,13 @@ export const teamGrantIds = (
   list: ReadonlyArray<ZeropsOrganizationMember>,
 ): ReadonlyArray<string> => list.flatMap((member) => (byGrants(member) ? [member.id] : []));
 
-/** "a", "a and b". */
-const listed = (words: ReadonlyArray<string>): string =>
-  words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
-
 /** What a person reaches, in words: "everything", "on Snap and Beviro", "on 3 projects". */
 export function reachWords(reach: TeamReach): string {
   if (reach.kind === "everything") return "everything";
   const total = reachedProjectCount(reach);
   if (total === 0) return "no projects yet";
   if (reach.unnamed === 0 && total <= 2)
-    return `on ${listed(reach.projects.map(({ name }) => name))}`;
+    return `on ${listWords(reach.projects.map(({ name }) => name))}`;
   return `on ${total} projects`;
 }
 

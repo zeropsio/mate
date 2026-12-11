@@ -20,6 +20,7 @@ import {
   type WorkStop,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
+import { listWords } from "@t3tools/shared/listWords";
 import type { TaskStatus } from "~/zerops/taskStatus";
 import { pullRequestName } from "~/zerops/automatedMate.logic";
 import type { BoardOrigin, BoardRow } from "../projectAutomation/taskBoard.logic";
@@ -170,12 +171,6 @@ function ordinal(place: number): string {
 }
 
 const quoted = (title: string | null) => (title === null ? "a task that ended" : `“${title}”`);
-
-/** “A”, “A and B”, “A, B and C”. */
-function listed(said: ReadonlyArray<string>): string {
-  if (said.length <= 1) return said.join("");
-  return `${said.slice(0, -1).join(", ")} and ${said.at(-1) ?? ""}`;
-}
 
 /**
  * Who holds a piece of work, as words name them: a pool Mate, or a person ("you" for the reader)
@@ -340,7 +335,7 @@ function standingOf(
           yours,
           waiting: true,
           ...(yours ? {} : { waitsOn: whom }),
-          fact: `${capital(listed(broke))} ended before it`,
+          fact: `${capital(listWords(broke))} ended before it`,
         };
       }
       const waiting = row.needs.filter((need) => need.state === "waiting");
@@ -350,7 +345,7 @@ function standingOf(
         fact:
           waiting.length === 0
             ? null
-            : `After ${listed(waiting.map((need) => quoted(need.title)))}`,
+            : `After ${listWords(waiting.map((need) => quoted(need.title)))}`,
       };
     }
     case "approval": {

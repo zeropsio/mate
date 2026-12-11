@@ -25,6 +25,7 @@ import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops";
 import { isTokenMember } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { ProjectAccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
 import { asOrgRole, projectReach, type ProjectReach } from "@t3tools/shared/zeropsRoles";
+import { listWords } from "@t3tools/shared/listWords";
 
 import { type AskState, type AskWhere, answeredWords, notNowWords } from "../../ask/ask.logic";
 import { recordsOf } from "../addresses/addresses.logic";
@@ -247,8 +248,7 @@ function domainNames(domains: ReadonlyArray<string>): string {
   const ordered = domains.toSorted(
     (left, right) => Number(left === `www.${right}`) - Number(right === `www.${left}`),
   );
-  if (ordered.length <= 1) return ordered.join("");
-  return `${ordered.slice(0, -1).join(", ")} and ${ordered.at(-1)}`;
+  return listWords(ordered);
 }
 
 /**

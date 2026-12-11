@@ -5,10 +5,11 @@
  */
 import type { AppWorkRead } from "@t3tools/client-runtime/data";
 import type { EnvironmentSlotRow, GroupFlow } from "@t3tools/client-runtime/zerops";
+import { listWords } from "@t3tools/shared/listWords";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
-import { costWords, listed } from "../projectAutomation/taskBoard.logic";
+import { costWords } from "../projectAutomation/taskBoard.logic";
 import { cardChanges, type CardChange, type PlaceLine } from "../projects/projectCard.logic";
 
 /** How many recent changes the page holds for *All changes*. */
@@ -70,7 +71,7 @@ export function liveBrought(
 export function automatedMatesLine(names: ReadonlyArray<string>): string {
   return names.length === 1
     ? `${names[0] ?? ""} takes tasks from the Board by itself`
-    : `${listed(names)} take tasks from the Board by themselves`;
+    : `${listWords(names)} take tasks from the Board by themselves`;
 }
 
 /** What one automated Mate spent this month, at its card's line end: "$2.10 this month". */

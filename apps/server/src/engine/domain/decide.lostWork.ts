@@ -5,6 +5,7 @@
  * @module engine/domain/decide.lostWork
  */
 import { wakeId as deriveWakeId, type SessionCloseReason, WORK_ENDED } from "@t3tools/contracts";
+import { listWords } from "@t3tools/shared/listWords";
 
 import { activeRun, toldOf, type ConversationState, type RunRecord } from "./state.ts";
 import {
@@ -55,8 +56,7 @@ export const HELD_FOR_SEND = Number.MAX_SAFE_INTEGER;
 /** What the Mate is told of work its session lost, by the work's own titles. */
 export const lostWorkText = (titles: ReadonlyArray<string | null>, how: string): string => {
   const named = titles.map((title) => (title === null ? "untitled work" : `“${title}”`));
-  const list =
-    named.length === 1 ? named[0]! : `${named.slice(0, -1).join(", ")} and ${named.at(-1)!}`;
+  const list = listWords(named);
   return named.length === 1
     ? `Your background work ${list} was stopped ${how} before it reported.`
     : `Your background work ${list} were stopped ${how} before they reported.`;

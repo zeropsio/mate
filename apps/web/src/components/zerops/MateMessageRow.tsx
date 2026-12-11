@@ -26,6 +26,7 @@ import {
 import { cn } from "~/lib/utils";
 import { useAtomValue } from "@effect/atom-react";
 import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
+import { mateAnswerWaitLine } from "@t3tools/client-runtime/zerops/model";
 import {
   type MateMessageFrom,
   type MateMessageItem,
@@ -465,13 +466,6 @@ function AwaitedAnswerRow({
   );
 }
 
-/** "Fia's answer", "answers from Fia and Sage". */
-function awaitedWords(awaited: ReadonlyArray<AwaitedMateAnswer>): string {
-  const names = [...new Set(awaited.map((entry) => entry.name))];
-  if (names.length <= 1) return `Waiting for ${names[0] ?? "another Mate"}'s answer`;
-  return `Waiting for answers from ${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`;
-}
-
 /**
  * The conversation's bottom while it waits for other Mates' answers: the first asked Mate's face
  * in its live state (working on it, idle, asleep), and a row per message asked.
@@ -490,7 +484,7 @@ export function MateAnswerWait({
   const [entered, setEntered] = useState(false);
   return (
     <section
-      aria-label={awaitedWords(awaited)}
+      aria-label={mateAnswerWaitLine(awaited.map(({ name }) => name))}
       className={cn(
         RUN_TRAY_WHOLE,
         "@container/panel text-card-foreground",
@@ -509,7 +503,9 @@ export function MateAnswerWait({
           {...look}
         />
         <span className={cn(RUN_NOW_WORDS, RUN_NOW_HEAD)}>
-          <span className={RUN_NOW_VERB}>{awaitedWords(awaited)}</span>
+          <span className={RUN_NOW_VERB}>
+            {mateAnswerWaitLine(awaited.map(({ name }) => name))}
+          </span>
         </span>
       </div>
       <ul className={cn(RUN_BAND, "grid")}>
