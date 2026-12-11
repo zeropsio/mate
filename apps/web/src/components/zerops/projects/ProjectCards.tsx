@@ -173,7 +173,7 @@ function scrollingParent(element: HTMLElement): HTMLElement | null {
  * as the window leaves under the page's head, so reading a card never scrolls the page; a card
  * taller than the row scrolls inside (`CardBody`).
  */
-function CardRow({
+export function CardRow({
   children,
   contentsKey,
 }: {
@@ -215,21 +215,26 @@ function CardRow({
   }, []);
   useLayoutEffect(() => {
     const element = row.current;
-    // A different set starts at its first card; scroll snap must not retain a filtered card.
     if (element === null) return;
-    element.scrollLeft = 0;
-    measure();
-    fit();
-    const scroller = scrollingParent(element);
-    const observer =
-      typeof ResizeObserver === "undefined"
-        ? null
-        : new ResizeObserver(() => {
-            measure();
-            fit();
-          });
+    // Read where the browser lays the page out anyway: an observer's first notice comes after the
+    // frame's layout and before its paint. Read here in the commit, every pass that drew cards
+    // forced a layout of its own, one per answer while a page's reads arrive.
+    let observer: ResizeObserver | null = null;
+    let first = true;
+    const settle = () => {
+      if (first) {
+        first = false;
+        // A different set starts at its first card; scroll snap must not retain a filtered card.
+        element.scrollLeft = 0;
+        const scroller = scrollingParent(element);
+        if (scroller !== null) observer?.observe(scroller);
+      }
+      measure();
+      fit();
+    };
+    if (typeof ResizeObserver === "undefined") settle();
+    else observer = new ResizeObserver(settle);
     observer?.observe(element);
-    if (scroller !== null) observer?.observe(scroller);
     if (element.parentElement !== null) observer?.observe(element.parentElement);
     window.addEventListener("resize", fit);
     element.addEventListener("scroll", measure, { passive: true });
@@ -1021,7 +1026,7 @@ function CardPlace({
  * row's height, its bottom edge fading while more lies below (`data-more`) so a cut row reads as
  * one that continues.
  */
-function CardBody({ children }: { readonly children: ReactNode }) {
+export function CardBody({ children }: { readonly children: ReactNode }) {
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = body.current;
@@ -1031,8 +1036,10 @@ function CardBody({ children }: { readonly children: ReactNode }) {
       if (more) element.dataset.more = "";
       else delete element.dataset.more;
     };
-    mark();
+    // Marked on the observer's first notice, after the frame's own layout (`CardRow`): marked
+    // here, each card mounted forced a layout, and its mark invalidated the next card's.
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(mark);
+    if (observer === null) mark();
     observer?.observe(element);
     for (const child of element.children) observer?.observe(child);
     element.addEventListener("scroll", mark, { passive: true });
