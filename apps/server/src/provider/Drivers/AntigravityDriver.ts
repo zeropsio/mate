@@ -36,6 +36,7 @@ import {
   type ProviderDriver,
   type ProviderInstance,
 } from "../ProviderDriver.ts";
+import { watchProviderFiles } from "../providerFileWatch.ts";
 import { mergeProviderInstanceEnvironment } from "../ProviderInstanceEnvironment.ts";
 import { withInstanceIdentity } from "./instanceIdentity.ts";
 import { discoverAntigravitySkills, resolveAntigravityUserHome } from "./AntigravitySkills.ts";
@@ -210,8 +211,17 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
         ),
       );
 
+      const files = yield* watchProviderFiles({
+        binaryPath: settings.binaryPath,
+        environment: processEnvironment,
+        // agy's own token file, written where no keyring answers, as on a Mate (ZeropsLogins).
+        credentialFiles: (path) => [
+          path.join(geminiHome, "antigravity-cli", "antigravity-oauth-token"),
+        ],
+      });
       const provider = yield* makeAntigravityProvider(settings, {
         stampIdentity: classifyModels,
+        files,
         // Kick the TTL-gated manifest refresh alongside the health check, as
         // Codex and Claude do. Without it an environment that only runs
         // Antigravity would keep classifying against a stale disk cache.

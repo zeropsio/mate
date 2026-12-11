@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  AntigravitySettings,
   defaultInstanceIdForAgent,
   ProjectId,
   ProviderDriverKind,
@@ -16,6 +17,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -32,6 +34,7 @@ import {
   ProjectionProjectRepository,
 } from "../persistence/Services/ProjectionProjects.ts";
 import { RepositoryIdentityResolver } from "../project/RepositoryIdentityResolver.ts";
+import { makeAntigravityProvider } from "../provider/Layers/AntigravityProvider.ts";
 import { makeManagedServerProvider } from "../provider/makeManagedServerProvider.ts";
 import { watchProviderFiles } from "../provider/providerFileWatch.ts";
 import * as ServerRuntimeStartup from "../serverRuntimeStartup.ts";
@@ -305,6 +308,20 @@ it("BT9: A Zerops container announces its address and the HQ it is opened throug
   );
 });
 
+const antigravityAnswer: ServerProvider = {
+  instanceId: defaultInstanceIdForAgent("antigravity"),
+  driver: ProviderDriverKind.make("antigravity"),
+  enabled: true,
+  installed: true,
+  version: "1.5.12",
+  status: "ready",
+  auth: { status: "authenticated" },
+  checkedAt: "2026-12-11T00:00:00Z",
+  models: [],
+  slashCommands: [],
+  skills: [],
+};
+
 const claudeAnswer: ServerProvider = {
   instanceId: defaultInstanceIdForAgent("claude-code"),
   driver: ProviderDriverKind.make("claudeAgent"),
@@ -425,6 +442,69 @@ it.effect(
         );
         assert.deepStrictEqual(answered, Option.some("answered"));
         assert.equal((yield* provider.getSnapshot).version, "2.1.0");
+      }).pipe(
+        Effect.provide(
+          BackgroundPolicy.layer.pipe(
+            Layer.provideMerge(
+              Layer.mergeAll(
+                ServerCommandReadiness.layer,
+                ServerSettingsService.layerTest(),
+                NodeServices.layer,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+);
+
+// witness: apps/server/src/provider/Layers/AntigravityProvider.ts |     ...(options.files === undefined ? {} : { files: options.files }), →     ...{},
+it.effect(
+  "BT-AGY: A restart serves Antigravity's kept answer when agy and its token file are unchanged since it was checked, and runs no agy. Breaks: every restart of a Mate runs agy --version and agy models, two seconds of a one-core Mate's CPU while the person's first page waits",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const home = yield* fileSystem.makeTempDirectoryScoped();
+        for (const name of ["antigravity-oauth-token", "agy"]) {
+          yield* fileSystem.writeFileString(path.join(home, name), "{}");
+          yield* fileSystem.utimes(path.join(home, name), 1_000, 1_000);
+        }
+        const files = yield* watchProviderFiles({
+          binaryPath: path.join(home, "agy"),
+          environment: {},
+          credentialFiles: () => [path.join(home, "antigravity-oauth-token")],
+        });
+        const probes = yield* Ref.make(0);
+        const readiness = yield* ServerCommandReadiness;
+        const antigravity = yield* makeAntigravityProvider(
+          Schema.decodeSync(AntigravitySettings)({ enabled: true }),
+          {
+            stampIdentity: (draft) => Effect.succeed({ ...antigravityAnswer, ...draft }),
+            probe: Ref.update(probes, (count) => count + 1).pipe(
+              Effect.as({ _tag: "Installed", version: "2.0.0", auth: "authenticated" } as const),
+            ),
+            fetchCatalog: Effect.void,
+            files,
+          },
+        );
+        // Checked after the files were written.
+        yield* (
+          antigravity.snapshot.keep?.({
+            ...antigravityAnswer,
+            checkedAt: "1970-01-01T00:33:20.000Z",
+          }) ?? Effect.die("no kept answer offered")
+        );
+
+        yield* readiness.complete;
+        const answered = yield* antigravity.snapshot.probeChanges.pipe(
+          Stream.filter((state) => state !== "pending"),
+          Stream.runHead,
+        );
+        assert.deepStrictEqual(answered, Option.some("answered"));
+        assert.equal(yield* Ref.get(probes), 0);
+        assert.equal((yield* antigravity.snapshot.getSnapshot).version, "1.5.12");
       }).pipe(
         Effect.provide(
           BackgroundPolicy.layer.pipe(

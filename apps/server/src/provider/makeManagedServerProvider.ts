@@ -69,6 +69,8 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
   readonly checkProviderOnSettingsChange?: (previous: Settings, next: Settings) => boolean;
   /** The agent's own files: a change the app did not make (a sign-in, an install by hand) moves its status. */
   readonly files?: ProviderFiles;
+  /** A kept answer was taken for this run: a provider that holds its own state starts from it. */
+  readonly onKept?: (kept: ServerProvider) => Effect.Effect<void>;
 }): Effect.fn.Return<
   ServerProviderShape,
   ServerSettingsError,
@@ -284,7 +286,9 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
       const taken = yield* Ref.modify(startupRef, (state) =>
         state === "waiting" ? ([true, { kept }] as const) : ([false, state] as const),
       );
-      if (taken) yield* Ref.update(snapshotStateRef, (state) => ({ ...state, snapshot: kept }));
+      if (!taken) return;
+      yield* Ref.update(snapshotStateRef, (state) => ({ ...state, snapshot: kept }));
+      if (input.onKept !== undefined) yield* input.onKept(kept);
     });
 
   /**

@@ -22,6 +22,7 @@ import type * as EffectAcpSchema from "effect-acp/compat";
 
 import type { AcpSessionRuntimeStartResult } from "../acp/AcpSessionRuntime.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
+import type { ProviderFiles } from "../providerFileWatch.ts";
 import { makeUnavailableUsageLimits } from "../providerUsageLimits.ts";
 import {
   makeManualOnlyProviderMaintenanceCapabilities,
@@ -240,6 +241,8 @@ interface AntigravityProviderOptions {
    */
   readonly fetchCatalog: Effect.Effect<void>;
   readonly maintenanceCapabilities?: ProviderMaintenanceCapabilities;
+  /** agy's binary and token file: unchanged since the kept answer, a restart does not run agy. */
+  readonly files?: ProviderFiles;
 }
 
 /** What only a running, signed-in agy has: its account's models, commands and workspaces. */
@@ -364,6 +367,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     haveSettingsChanged: () => false,
     initialSnapshot: () => getSnapshot,
     checkProvider: checkProvider(),
+    ...(options.files === undefined ? {} : { files: options.files }),
+    onKept: (kept) => SubscriptionRef.update(metadata, (state) => ({ ...state, draft: kept })),
     enrichSnapshot: ({ publishSnapshot }) =>
       SubscriptionRef.changes(metadata).pipe(
         Stream.runForEach((state) => published(state.draft).pipe(Effect.flatMap(publishSnapshot))),
