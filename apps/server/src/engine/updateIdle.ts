@@ -1,3 +1,5 @@
+import { isRefusedAttempt } from "@t3tools/contracts";
+
 import {
   isAskedAgainByMessage,
   isRecordKeptAsk,
@@ -83,11 +85,18 @@ export const engineStateBlockers = (state: IdleState): ReadonlyArray<string> => 
   return blockers;
 };
 
-/** When the conversation's latest run ended: the state keeps the last ended one. */
+/**
+ * When the conversation's latest worked run ended: the state keeps the last ended one. A run the
+ * provider refused for a usage limit, or admission refused for its login, did no work and leaves
+ * nothing to settle, so it counts none: otherwise a run refused again every few seconds would keep
+ * the quiet minute from ever passing, and hold off the very update that fixes it.
+ */
 export const lastRunEndedAt = (state: Pick<ConversationState, "runs">): number | undefined => {
   let latest: number | undefined;
-  for (const run of Object.values(state.runs))
+  for (const run of Object.values(state.runs)) {
+    if (run.end?.kind === "usage-limit" || isRefusedAttempt(run.end)) continue;
     if (run.endedAt !== null && (latest === undefined || run.endedAt > latest))
       latest = run.endedAt;
+  }
   return latest;
 };

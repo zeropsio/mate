@@ -212,6 +212,37 @@ it("ED132: An automatic update's quiet wait counts from the latest end among a c
   }
 });
 
+// witness: apps/server/src/engine/updateIdle.ts | if (run.end?.kind === "usage-limit" || isRefusedAttempt(run.end)) continue; → if (isRefusedAttempt(run.end)) continue;
+it("ED-REFUSED-QUIET: A run refused for a usage limit or for its login adds nothing to an automatic update's quiet wait, so a run refused again and again cannot hold off its Mate's update; a run that failed or completed still does. Breaks: a usage-limit refusal loop keeps its Mate from the release that ends the loop.", () => {
+  const login = { loginId: "l", reason: "not-permitted" } as const;
+  for (const [runs, ended] of [
+    [
+      {
+        a: { endedAt: 5, end: { kind: "completed" } },
+        b: { endedAt: 9, end: { kind: "usage-limit", resetsAt: null } },
+      },
+      5,
+    ],
+    [
+      {
+        a: { endedAt: 5, end: { kind: "completed" } },
+        b: { endedAt: 9, end: { kind: "failed", reason: "x", next: null, admission: login } },
+      },
+      5,
+    ],
+    [{ a: { endedAt: 9, end: { kind: "usage-limit", resetsAt: null } } }, undefined],
+    [
+      {
+        a: { endedAt: 5, end: { kind: "usage-limit", resetsAt: null } },
+        b: { endedAt: 9, end: { kind: "failed", reason: "x", next: null } },
+      },
+      9,
+    ],
+  ] as const) {
+    expect(lastRunEndedAt({ runs: runs as never })).toBe(ended);
+  }
+});
+
 // witness: apps/server/src/engine/updateAdmission.ts | case "CancelWake": → case "ArmWake":
 it.effect(
   "ED133: While an update waits a conversation takes only what settles or stops accepted work (a stop, an answer, a dismissal, a session's close, a cancelled wake, an effect's outcome, the provider's signals, a recovery, a lease bound or unbound) and refuses new work without running it (a message, a steered message, a model or agent change, archiving, restoring, a wake armed or fired); once the update is called off it takes new work again",
