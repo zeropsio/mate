@@ -14,7 +14,11 @@ import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { rollbackCommitFacts } from "../../../design/rollback.fixtures";
 import { historyReleases } from "../projects/projectHistory.logic.ts";
-import { releaseProcessOf, releaseStopReason } from "~/zerops/releaseSheet.logic";
+import {
+  releaseProcessOf,
+  releaseSheetOffers,
+  releaseStopReason,
+} from "~/zerops/releaseSheet.logic";
 import { RollbackReviewView } from "./ZeropsReleaseReview.tsx";
 
 // witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx |         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.live } →         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.where[0]?.line ?? props.live }
@@ -223,4 +227,64 @@ it("RV-DEPLOY-KEY: A release stopped in production on its deploy key is told so 
   expect(
     releaseStopReason({ creation: undefined, deploys: [failed, deploy("dead")] })?.deployKey,
   ).toBeUndefined();
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |   const pressed = input.press === "running" || input.press === "done"; →   const pressed = input.press === "running";
+it("RV-OFFERS: A release sheet offers another version only until its press, shows a roll back the reader may not make without steps, and offers Roll back… under a live release with an earlier one to go back to; breaks: a release pressed and on its way shows its version field, red", () => {
+  const version = { changing: false, invalid: false };
+  const cases = [
+    [
+      { kind: "release", outcome: "offered", press: "idle", allowed: true, version },
+      { steps: true, version: "another", rollBackOffer: false },
+    ],
+    [
+      {
+        kind: "release",
+        outcome: "offered",
+        press: "idle",
+        allowed: true,
+        version: { changing: false, invalid: true },
+      },
+      { steps: true, version: "field", rollBackOffer: false },
+    ],
+    [
+      {
+        kind: "release",
+        outcome: "offered",
+        press: "done",
+        allowed: true,
+        version: { changing: true, invalid: true },
+      },
+      { steps: true, version: null, rollBackOffer: false },
+    ],
+    [
+      { kind: "release", outcome: "offered", press: "running", allowed: true, version },
+      { steps: true, version: null, rollBackOffer: false },
+    ],
+    [
+      { kind: "release", outcome: "releasing", press: "done", allowed: true, version },
+      { steps: true, version: null, rollBackOffer: false },
+    ],
+    [
+      { kind: "release", outcome: "released", press: "done", allowed: true, rollBackTo: "v0.1.0" },
+      { steps: true, version: null, rollBackOffer: true },
+    ],
+    [
+      { kind: "release", outcome: "released", press: "idle", allowed: true },
+      { steps: true, version: null, rollBackOffer: false },
+    ],
+    [
+      { kind: "rollback", outcome: "offered", press: "idle", allowed: false },
+      { steps: false, version: null, rollBackOffer: false },
+    ],
+    [
+      { kind: "rollback", outcome: "offered", press: "idle", allowed: true },
+      { steps: true, version: null, rollBackOffer: false },
+    ],
+    [
+      { kind: "rollback", outcome: "released", press: "done", allowed: false },
+      { steps: true, version: null, rollBackOffer: false },
+    ],
+  ] as const;
+  for (const [input, offers] of cases) expect(releaseSheetOffers(input)).toEqual(offers);
 });

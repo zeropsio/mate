@@ -39,6 +39,7 @@ import {
   rollbackOnItsWay,
   rollbackReads,
   rollbackServices,
+  rollBackTarget,
   shortCommit,
   type CompareRead,
   type Moved,
@@ -110,6 +111,8 @@ export type ReleaseSheetChangeRow = {
   readonly mateProjectId: string | undefined;
   readonly mergedAt: string | undefined;
   readonly stage: ReleaseStageMark;
+  /** The production services it moves, by name, where they are known (`changeParts`). */
+  readonly parts?: ReadonlyArray<string> | undefined;
 };
 
 type ReviewReleaseRow = ReleaseSheetChangeRow & {
@@ -144,20 +147,62 @@ type ReleasePlanValues = {
 
 type ReleaseVaultGap = ReleaseSheetServicePlan["vault"]["gaps"][number];
 
-/** Rows for HQ's current offer, before the release has a recorded history. */
+/**
+ * The production services a change moves, by name: each repository it merged into, as the
+ * services built from it (`repositories`, service → repository); none where nothing is known.
+ */
+export function changeParts(
+  repos: ReadonlyArray<string>,
+  repositories: ReadonlyMap<string, string> | undefined,
+): ReadonlyArray<string> {
+  const wanted = new Set(repos);
+  return [...(repositories ?? [])].flatMap(([service, repo]) =>
+    wanted.has(repo) ? [service] : [],
+  );
+}
+
+/**
+ * Rows for HQ's current offer, before the release has a recorded history: one per change, its
+ * parts from the change's own record.
+ */
 export function releaseOfferRows(
   work: ReturnType<typeof useAppWork>,
+  changes?:
+    | ReadonlyArray<{
+        readonly number: number;
+        readonly repos: ReadonlyArray<{ readonly repo: string }>;
+      }>
+    | undefined,
+  repositories?: ReadonlyMap<string, string> | undefined,
 ): ReadonlyArray<ReleaseSheetChangeRow> | undefined {
   const carries = work.answer?.release.carries;
   if (carries == null) return undefined;
-  return appWorkRows(work, carries).map((row) => ({
-    key: row.key,
-    title: row.title,
-    change: row.change === null ? undefined : { number: row.change },
-    mateProjectId: row.mate ?? undefined,
-    mergedAt: row.updatedAt,
-    stage: workStageMark(row),
-  }));
+  const listed = new Set<string>();
+  return appWorkRows(work, carries).flatMap((row) => {
+    const entry = row.change === null ? row.key : changeTitleKey(row.change);
+    if (listed.has(entry)) return [];
+    listed.add(entry);
+    const record =
+      row.change === null ? undefined : changes?.find((change) => change.number === row.change);
+    const parts =
+      record === undefined
+        ? []
+        : changeParts(
+            record.repos.map(({ repo }) => repo),
+            repositories,
+          );
+    return [
+      {
+        key: row.key,
+        title: row.title,
+        change: row.change === null ? undefined : { number: row.change },
+        mateProjectId: row.mate ?? undefined,
+        mergedAt: row.updatedAt,
+        stage: workStageMark(row),
+        ...(parts.length === 0 ? {} : { parts }),
+      },
+    ];
+  });
 }
 
 /** The key a change's Work title is kept under: its number alone names it in its application. */
@@ -170,12 +215,16 @@ export function releaseChangeRows(input: {
   readonly titles?: ReadonlyMap<string, string> | undefined;
 }): ReadonlyArray<ReleaseSheetChangeRow> {
   const rows = new Map<string, ReleaseSheetChangeRow>();
+  const parts = new Map<string, Set<string>>();
   const seen = new Set<string>();
-  for (const { repository, commits } of input.moved) {
+  for (const { repository, services, commits } of input.moved) {
     for (const commit of commits) {
       const key = commit.sha.toLowerCase();
       const { change } = commit;
       const entry = change === null ? key : changeTitleKey(change.number);
+      const its = parts.get(entry) ?? new Set<string>();
+      for (const service of services) its.add(service);
+      parts.set(entry, its);
       if (seen.has(key) || rows.has(entry)) continue;
       seen.add(key);
       rows.set(entry, {
@@ -192,7 +241,10 @@ export function releaseChangeRows(input: {
       });
     }
   }
-  return [...rows.values()];
+  return [...rows].map(([entry, row]) => {
+    const its = [...(parts.get(entry) ?? [])];
+    return its.length === 0 ? row : { ...row, parts: its };
+  });
 }
 
 /** The Work titles on the changes' own records, by `changeTitleKey` (`releaseChangeRows`). */
@@ -475,7 +527,10 @@ export function useReleaseSheetData({
   const releaseAnswer = work.answer?.release;
   const candidate = releaseAnswer?.candidate ?? undefined;
   const suggestion = releaseAnswer?.tag ?? flow.release.suggestion;
-  const currentRows = useMemo(() => releaseOfferRows(work), [work]);
+  const currentRows = useMemo(
+    () => releaseOfferRows(work, detail.changes, flow.release.repositories),
+    [detail.changes, flow.release.repositories, work],
+  );
   const [submittedRows, setSubmittedRows] = useState<ReadonlyArray<ReleaseSheetChangeRow>>();
 
   const mateNames = useMateNames();
@@ -954,6 +1009,12 @@ export function useReleaseSheetData({
     press,
     productionMoved,
     replaces: facts.replaces,
+    // A live release may go back to the one before it: Roll back… opens that roll back's sheet.
+    rollBackTo:
+      outcome.kind === "released" &&
+      flow.releases.some((entry) => entry.tag === facts.tag && entry.standing === "live")
+        ? rollBackTarget(flow.releases)
+        : undefined,
     rows,
     untold: flow.release.untold,
     services: facts.services,
@@ -1216,14 +1277,16 @@ export function useRollbackSheetData({
   const { repositories } = flow.release;
   // What leaves and what comes back is what the releases in between recorded they carried; a
   // repository is compared only for a side no release recorded, and only once the person asks.
-  const liveTag = flow.releases.find((entry) => entry.standing === "live")?.tag;
-  const recorded = useMemo(
-    () =>
-      detail.releases === undefined
-        ? undefined
-        : rollbackFromHistories({ releases: detail.releases, live: liveTag, target: tag }),
-    [detail.releases, liveTag, tag],
-  );
+  // Between the release production ran when it was offered, held from the press, and its target:
+  // once it went back, production runs the roll back's own tag, and the lists still say what moved.
+  const recorded =
+    detail.releases === undefined
+      ? undefined
+      : rollbackFromHistories({
+          releases: detail.releases,
+          live: (keep ?? current).live,
+          target: tag,
+        });
   const [compareAsked, setCompareAsked] = useState(false);
   const lists = useRollbackLists(flow.groupId, earlier?.entries, runs, repositories, compareAsked);
   const compareUnrecorded =

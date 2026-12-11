@@ -75,6 +75,7 @@ const RELEASE_ROWS = [
     mateProjectId: "p-juno",
     mergedAt: minutesAgo(60 * 26),
     stage: "on-stage" as const,
+    parts: ["app", "api"],
     face: { tint: "sky" as const },
     mate: "Juno",
     sub: "Juno · merged 1 day ago",
@@ -86,6 +87,7 @@ const RELEASE_ROWS = [
     mateProjectId: "p-cleo",
     mergedAt: minutesAgo(90),
     stage: "on-stage" as const,
+    parts: ["app"],
     face: { tint: "sand" as const },
     mate: "Cleo",
     sub: "Cleo · merged 1 hour ago",
@@ -95,6 +97,7 @@ const RELEASE_ROWS = [
 /** What a roll back to v0.1.55 takes off production: the two changes v0.1.57 put live. */
 const LEAVING: RollbackList = { state: "known", rows: RELEASE_ROWS, count: 2, atLeast: false };
 const NOTHING_BACK: RollbackList = { state: "known", rows: [], count: 0, atLeast: false };
+const ALLOWED = { allowed: true } as const;
 
 function Rollback({
   leaving = LEAVING,
@@ -102,7 +105,11 @@ function Rollback({
   untold = NONE_OPEN,
   press = IDLE,
   outcome = OFFERED,
+  permission = ALLOWED,
+  steps,
 }: {
+  readonly permission?: Parameters<typeof RollbackReviewView>[0]["permission"];
+  readonly steps?: Parameters<typeof RollbackReviewView>[0]["steps"];
   readonly press?: ReviewPress;
   readonly outcome?: Parameters<typeof RollbackReviewView>[0]["outcome"];
   readonly leaving?: RollbackList;
@@ -114,7 +121,8 @@ function Rollback({
       {...rollbackCommitFacts}
       comingBack={comingBack}
       leaving={leaving}
-      permission={{ allowed: true }}
+      permission={permission}
+      steps={steps}
       nextTag="v0.1.58"
       project={BEVIRO}
       reader={RELEASE_READER}
@@ -248,6 +256,7 @@ const PLANT_ROWS = [
     mateProjectId: "p-lark",
     mergedAt: minutesAgo(40),
     stage: "on-stage" as const,
+    parts: ["web", "api"],
     face: { tint: "violet" as const, shape: "squircle" as const },
     mate: "Lark",
     sub: "Lark · merged 40 minutes ago",
@@ -259,6 +268,7 @@ const PLANT_ROWS = [
     mateProjectId: "p-moss",
     mergedAt: minutesAgo(90),
     stage: "on-stage" as const,
+    parts: ["web"],
     face: { tint: "rose" as const, shape: "flower" as const },
     mate: "Moss",
     sub: "Moss · merged 1 hour ago",
@@ -270,6 +280,7 @@ const PLANT_ROWS = [
     mateProjectId: undefined,
     mergedAt: minutesAgo(120),
     stage: "on-stage" as const,
+    parts: ["web"],
     sub: "Merged on GitHub by Rhea",
   },
 ];
@@ -955,6 +966,8 @@ const RELEASE_SHEETS = [
       over: {
         steps: hqSteps(["done", "done", "done", "done"], secondsAgo(188)),
         ...APP_ALONE,
+        rollBackTo: "v0.1.56",
+        onRollBack: noop,
         servicePlan: CREATION_PLAN,
         started: { at: secondsAgo(422), by: "you" },
         progress: {
@@ -1090,6 +1103,18 @@ export const releaseReviewFixtures = {
         comingBack={{ state: "failed", reason: "HQ has no such commit." }}
         leaving={{ state: "failed", reason: "HQ has no such commit." }}
         untold={["web"]}
+      />
+    ),
+  },
+  "rollback-no-access": {
+    sheet: <Rollback permission={NOT_RELEASER.permission} />,
+  },
+  "rolled-back": {
+    sheet: (
+      <Rollback
+        outcome={{ kind: "released", at: minutesAgo(2) }}
+        press={{ kind: "done" }}
+        steps={hqSteps(["done", "done", "done", "done"], secondsAgo(120))}
       />
     ),
   },

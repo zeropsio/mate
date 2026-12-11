@@ -122,6 +122,11 @@ export default {
     { id: "rollback", label: "Roll back" },
     { id: "rollback-comparing", label: "Roll back, HQ comparing" },
     { id: "rollback-uncompared", label: "Roll back, HQ could not compare" },
+    {
+      id: "rollback-no-access",
+      label: "Roll back · not this person's to press: HQ's words alone, no steps",
+    },
+    { id: "rolled-back", label: "Rolled back · what left, and the version it was saved as" },
     { id: "rollback-deploy-answer", label: "Roll back · queued deploy" },
   ],
 } as const;

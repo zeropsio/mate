@@ -59,6 +59,7 @@ import { ProcessLine, StepPress } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkSheetMenuItem } from "./WorkSheet";
 import { BoardPressWords, MateFace, RunsThen } from "../primitives";
 import { GitHubIcon } from "~/components/Icons";
+import { Badge } from "~/components/ui/badge";
 import { Chip } from "~/components/ui/chip";
 import { cn } from "~/lib/utils";
 import {
@@ -72,7 +73,7 @@ import { Loading } from "~/components/ui/loading";
 import { Skeleton } from "~/components/ui/skeleton";
 
 import { keyRenewPress, NOT_RENEWING } from "~/zerops/renewDeployKey.logic";
-import type { ReviewTarget } from "~/zerops/review";
+import { useOpenReview, type ReviewTarget } from "~/zerops/review";
 import { ZeropsReadFailure } from "../ZeropsReadFailure";
 
 import { ZeropsChangeReview } from "./ZeropsChangeReview";
@@ -89,6 +90,7 @@ import {
   releasePlanned,
   releaseProcessOf,
   RELEASE_SHEET_WORDS,
+  releaseSheetOffers,
   releaseStopReason,
   valuesHoldWords,
   valuesLacking,
@@ -239,7 +241,14 @@ function ReleaseData({
   project,
   ...props
 }: ReleaseSheetDataProps & { readonly project: ReleaseSheetProject }) {
-  return <ReleaseReviewView {...useReleaseSheetData(props)} project={project} />;
+  const openReview = useOpenReview();
+  return (
+    <ReleaseReviewView
+      {...useReleaseSheetData(props)}
+      onRollBack={(tag) => openReview({ kind: "rollback", groupId: props.flow.groupId, tag })}
+      project={project}
+    />
+  );
 }
 
 /** Where a release's sheet sits and leads on: its project's press over the title, the Board at its foot. */
@@ -427,6 +436,10 @@ export interface ReleaseReviewViewProps {
   readonly titleId?: string | undefined;
   readonly onRelease: () => void;
   readonly onFix: (problem: ReleaseSheetFix) => void;
+  /** The earlier release a live one may go back to (`rollBackTarget`), where there is one. */
+  readonly rollBackTo?: string | undefined;
+  /** Roll back… pressed: the sheet of the roll back to that release. */
+  readonly onRollBack?: ((tag: string) => void) | undefined;
   /** A change row pressed: its review, in place. */
   readonly onOpenChange?: ((row: ReviewReleaseRow) => void) | undefined;
   readonly onClose: () => void;
@@ -561,10 +574,11 @@ const STAGE_WORDS: Record<ReviewReleaseRow["stage"], string | undefined> = {
 };
 
 /**
- * What goes out, in the Board's and the pill's row: its `#N` in Merged's ink, its title, and at
- * its end who made it (its Mate's face; GitHub's mark for a change no Mate made) — or where it
- * stands on Stage, where that stands out. Who made it and when it merged is its tooltip. A change
- * opens its sheet in place; a commit no change landed opens its page in the Git browser.
+ * What goes out, in the Board's and the pill's row, each change once: its `#N` in Merged's ink,
+ * its title, and at its end the parts it moves, as tags — where those are not known, who made it
+ * (its Mate's face; GitHub's mark for a change no Mate made) — or where it stands on Stage, where
+ * that stands out. Who made it and when it merged is its tooltip. A change opens its sheet in
+ * place; a commit no change landed opens its page in the Git browser.
  */
 function ReleaseChangeRows({
   rows,
@@ -597,7 +611,13 @@ function ReleaseChangeRow({
 }) {
   const stage = STAGE_WORDS[row.stage];
   const maker =
-    row.face === undefined ? (
+    row.parts !== undefined && row.parts.length > 0 ? (
+      <span className="flex items-center gap-1">
+        {row.parts.map((part) => (
+          <Badge key={part}>{part}</Badge>
+        ))}
+      </span>
+    ) : row.face === undefined ? (
       row.change === undefined ? null : (
         <GitHubIcon aria-hidden="true" className="size-4 text-muted-foreground" />
       )
@@ -895,12 +915,12 @@ export function ReleaseVersionField({
   );
 }
 
-/** "Change" beside the press: the version it tags is named in its words; this names another. */
-function ChangeVersion({ onPress }: { readonly onPress: () => void }) {
+/** Beside the press, whose words name the version it tags: the way to name another. */
+function AnotherVersion({ onPress }: { readonly onPress: () => void }) {
   return (
     <Text render={<span />} variant="remark">
       <InlineButton onClick={onPress} tone="muted">
-        {RELEASE_SHEET_WORDS.changeVersion}
+        {RELEASE_SHEET_WORDS.anotherVersion}
       </InlineButton>
     </Text>
   );
@@ -949,8 +969,11 @@ function ReleaseSheet(props: {
   readonly before?: ReactNode;
   /** Under its steps; given where it stopped where it says that. */
   readonly foot: ReactNode | ((stopped: StoppedStep | undefined) => ReactNode);
-  /** Nothing to release: no steps, its one line alone. */
-  readonly nothing?: string | undefined;
+  /**
+   * No steps, its one line alone: nothing to release, or a roll back the reader may not make
+   * (`releaseSheetOffers`), where none of its steps would run.
+   */
+  readonly alone?: string | undefined;
   readonly menu?: ReadonlyArray<WorkSheetMenuItem> | undefined;
   readonly titleId: string | undefined;
   readonly onClose: () => void;
@@ -964,7 +987,7 @@ function ReleaseSheet(props: {
     steps: props.steps,
     host: props.host,
     released: props.released,
-    mayRelease: props.releaser === undefined && props.nothing === undefined,
+    mayRelease: props.releaser === undefined && props.alone === undefined,
     releaser: props.releaser,
     rollback: props.rollback,
     fixer: { id: props.fixer ?? "", name: props.fixer ?? "", tint: "slate" },
@@ -980,6 +1003,7 @@ function ReleaseSheet(props: {
   const title = RELEASE_SHEET_WORDS.title(
     props.rollback === true ? "rollback" : "release",
     props.tag,
+    props.outcome,
   );
   return (
     <WorkCardSheet
@@ -988,7 +1012,7 @@ function ReleaseSheet(props: {
         props.replaces.kind === "release" ? <RunsThen version={props.replaces.tag} /> : undefined
       }
       card={
-        props.nothing !== undefined ? undefined : (
+        props.alone !== undefined ? undefined : (
           <div className="grid min-w-0 gap-4 pt-2">
             {props.before}
             <ProcessLine
@@ -1015,8 +1039,8 @@ function ReleaseSheet(props: {
         )
       }
       foot={
-        props.nothing !== undefined ? (
-          <SheetLine words={props.nothing} />
+        props.alone !== undefined ? (
+          <SheetLine words={props.alone} />
         ) : typeof props.foot === "function" ? (
           props.foot(stopped)
         ) : (
@@ -1162,8 +1186,19 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     }
   };
   const log = logShown === undefined ? undefined : props.logOf?.(logShown);
-  const versionAsked = offered && props.version !== undefined && !nothing;
-  const fieldShown = versionAsked && (changing || checkedVersion?.error !== undefined);
+  const offers = releaseSheetOffers({
+    kind: "release",
+    outcome: outcome.kind,
+    press: press.kind,
+    allowed: props.permission?.allowed,
+    version:
+      props.version === undefined || nothing
+        ? undefined
+        : { changing, invalid: checkedVersion?.error !== undefined },
+    rollBackTo: props.rollBackTo,
+  });
+  const fieldShown = offers.version === "field";
+  const rollBackTo = offers.rollBackOffer ? props.rollBackTo : undefined;
   const planWait =
     offered && props.servicePlanFailure === undefined && checkedVersion?.error === undefined
       ? reading || vaultReading
@@ -1266,6 +1301,13 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           />
         )}
         {answerNote === undefined ? null : <SheetLine words={answerNote} />}
+        {rollBackTo === undefined || props.onRollBack === undefined ? null : (
+          <div className="flex">
+            <Button onClick={() => props.onRollBack?.(rollBackTo)} size="sm" variant="secondary">
+              {RELEASE_SHEET_WORDS.rollBackPress}
+            </Button>
+          </div>
+        )}
       </>
     );
   };
@@ -1286,8 +1328,8 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       beside={
         planWait !== undefined ? (
           <PlanWait onAgain={props.onRetryServicePlan} wait={planWait} />
-        ) : versionAsked && !fieldShown ? (
-          <ChangeVersion onPress={() => setChanging(true)} />
+        ) : offers.version === "another" ? (
+          <AnotherVersion onPress={() => setChanging(true)} />
         ) : null
       }
       fixer={props.fixer}
@@ -1302,7 +1344,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
             ]
           : undefined
       }
-      nothing={nothing ? model.verdict.why : undefined}
+      alone={nothing ? model.verdict.why : undefined}
       onClose={props.onClose}
       onPress={onPress}
       outcome={outcome}
@@ -1386,7 +1428,7 @@ function GitReleaseView(
 ) {
   const { rows, press, tag, outcome, reader } = props;
   const offered = outcome.kind === "offered";
-  const version = offered || outcome.kind === "releasing" ? props.version : undefined;
+  const { version } = props;
   const checkedVersion =
     version === undefined || !offered
       ? undefined
@@ -1418,8 +1460,17 @@ function GitReleaseView(
     props.started?.by === undefined || props.started.by === "you"
       ? reader.person
       : { id: props.started.by, name: props.started.by };
-  const fieldShown =
-    version !== undefined && offered && (changing || checkedVersion?.error !== undefined);
+  const offers = releaseSheetOffers({
+    kind: "release",
+    outcome: outcome.kind,
+    press: press.kind,
+    allowed: props.permission?.allowed,
+    version:
+      version === undefined
+        ? undefined
+        : { changing, invalid: checkedVersion?.error !== undefined },
+  });
+  const fieldShown = offers.version === "field";
   const release: ReadonlyArray<ProcessPress> =
     !offered || model.primary === undefined
       ? []
@@ -1428,9 +1479,7 @@ function GitReleaseView(
     <ReleaseSheet
       project={props.project}
       beside={
-        version === undefined || fieldShown ? null : (
-          <ChangeVersion onPress={() => setChanging(true)} />
-        )
+        offers.version === "another" ? <AnotherVersion onPress={() => setChanging(true)} /> : null
       }
       fixer={props.fixer}
       foot={
@@ -1453,7 +1502,7 @@ function GitReleaseView(
           )}
           {!fieldShown || version === undefined ? null : (
             <ReleaseVersionField
-              disabled={press.kind === "running" || !offered}
+              disabled={press.kind === "running"}
               error={checkedVersion?.error}
               version={version}
             />
@@ -1687,16 +1736,35 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
     model.verdict.tone === "attention" || model.verdict.tone === "failed"
       ? { words: model.verdict.why, tone: "failed" as const }
       : undefined;
+  const offers = releaseSheetOffers({
+    kind: "rollback",
+    outcome: props.outcome.kind,
+    press: press.kind,
+    allowed: props.permission?.allowed,
+  });
+  // A roll back the reader may not make: HQ's words for why, alone, in the place of its steps.
+  const refusal =
+    props.permission?.allowed === false && props.permission.reason !== ""
+      ? props.permission.reason
+      : undefined;
+  // Gone back: the version it was saved as, and that what it took off production comes again.
+  const left =
+    props.leaving.state === "known"
+      ? props.leaving.rows.flatMap((row) => (row.change === undefined ? [] : [row.change.number]))
+      : [];
+  const comesBackEmpty = props.comingBack.state === "known" && props.comingBack.rows.length === 0;
   return (
     <ReleaseSheet
+      alone={offers.steps ? undefined : refusal}
       project={props.project}
       fixer={props.fixer}
       foot={
         <>
           <HqProblems problems={problems} />
           {said === undefined || releaser !== undefined ? null : <SheetLine {...said} />}
-          {props.permission?.allowed === false && props.permission.reason !== "" ? (
-            <SheetLine words={props.permission.reason} />
+          {refusal === undefined ? null : <SheetLine words={refusal} />}
+          {outcome.kind === "released" ? (
+            <SheetLine words={RELEASE_SHEET_WORDS.savedAs(props.nextTag, left)} />
           ) : null}
         </>
       }
@@ -1734,7 +1802,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
         list={props.leaving}
         onOpen={props.onOpenChange}
         side="leaving"
-        title="Leaves production"
+        title={RELEASE_SHEET_WORDS.leaves(outcome, offers.steps)}
       >
         {untold.length === 0 ? null : (
           <Text className="mt-1.5" render={<p />} variant="description">
@@ -1742,13 +1810,15 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
           </Text>
         )}
       </RollbackListSection>
-      <RollbackListSection
-        appId={props.appId}
-        list={props.comingBack}
-        onOpen={props.onOpenChange}
-        side="coming-back"
-        title="Comes back"
-      />
+      {comesBackEmpty ? null : (
+        <RollbackListSection
+          appId={props.appId}
+          list={props.comingBack}
+          onOpen={props.onOpenChange}
+          side="coming-back"
+          title={RELEASE_SHEET_WORDS.comesBack(outcome)}
+        />
+      )}
       {props.where.length === 0 && answer === undefined ? null : (
         <WhereFold count={props.where.length}>
           <ReviewWhere

@@ -9,6 +9,7 @@ import type {
   ReleaseCreation,
   ReleaseOutcome,
   ReleaseReplaces,
+  ReviewPress,
 } from "@t3tools/client-runtime/zerops";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
@@ -287,17 +288,19 @@ const wentOut = (outcome: ReleaseOutcome) =>
 /** The release sheet's own words: its title and its folds' names. */
 export const RELEASE_SHEET_WORDS = {
   /**
-   * The sheet's title, whatever its steps say of it: a release by its version, a roll back by the
-   * version production goes back to; while that is not read, what it is.
+   * The sheet's title: a release by its version, a roll back by the version production goes back
+   * to, said done once production runs it; while that is not read, what it is.
    */
-  title: (kind: "release" | "rollback", tag?: string) =>
+  title: (kind: "release" | "rollback", tag?: string, outcome?: ReleaseOutcome) =>
     kind === "release"
       ? tag === undefined
         ? "Release"
         : `Release ${tag}`
       : tag === undefined
         ? "Roll back"
-        : `Roll back to ${tag}`,
+        : outcome?.kind === "released"
+          ? `Rolled back to ${tag}`
+          : `Roll back to ${tag}`,
   /** Its changes' list: what goes out, said past once it went out. */
   whatGoesOut: (outcome: ReleaseOutcome) => (wentOut(outcome) ? "What went out" : "What goes out"),
   /** Where its code comes from: the repositories, the commits a roll back goes back to. */
@@ -309,5 +312,67 @@ export const RELEASE_SHEET_WORDS = {
       : `${String(running)} of ${String(total)} ran on Stage`,
   openStage: "Open Stage",
   /** Beside the press, the version it tags: the field that names another. */
-  changeVersion: "Change",
+  anotherVersion: "Another number…",
+  /** On a live release: the sheet of the roll back to the release before it. */
+  rollBackPress: "Roll back…",
+  /**
+   * A roll back's list of what production runs that it takes off: said as it would be where the
+   * reader may not roll back, and past once it went back.
+   */
+  leaves: (outcome: ReleaseOutcome, may: boolean) =>
+    wentOut(outcome) ? "Left production" : may ? "Leaves production" : "Would leave production",
+  /** A roll back's list of what it brings back, past once it went back. */
+  comesBack: (outcome: ReleaseOutcome) => (wentOut(outcome) ? "Came back" : "Comes back"),
+  /**
+   * Once a roll back went out: the version it was saved as, and that the changes it took off
+   * production are still on `main`, so the next release carries them again.
+   */
+  savedAs: (tag: string, left: ReadonlyArray<number>) => {
+    const named = listWords(left.map((number) => `#${String(number)}`));
+    return left.length === 0
+      ? `Saved as ${tag}.`
+      : `Saved as ${tag}. ${named} ${left.length === 1 ? "goes" : "go"} out again with the next release.`;
+  },
 } as const;
+
+/** What a release's or a roll back's sheet offers besides its press (`releaseReview`, `rollbackReview`). */
+export interface ReleaseSheetOffers {
+  /** Its steps: none for a roll back the reader may not make, since none of them would run. */
+  readonly steps: boolean;
+  /**
+   * Beside the press, the version it tags: `another` offers another number, `field` types it.
+   * None once pressed: the version is the one on its way.
+   */
+  readonly version: "another" | "field" | null;
+  /** Under a live release: Roll back…, to the release before it. */
+  readonly rollBackOffer: boolean;
+}
+
+export function releaseSheetOffers(input: {
+  readonly kind: "release" | "rollback";
+  readonly outcome: ReleaseOutcome["kind"];
+  readonly press: ReviewPress["kind"];
+  /** HQ's rule for this reader: `false` where it refuses them, `undefined` while it has not said. */
+  readonly allowed: boolean | undefined;
+  /**
+   * The version it tags, where the sheet names one: whether the person opened its field, and
+   * whether what the field holds is refused.
+   */
+  readonly version?: { readonly changing: boolean; readonly invalid: boolean } | undefined;
+  /** The earlier release production may go back to (`rollBackTarget`), where there is one. */
+  readonly rollBackTo?: string | undefined;
+}): ReleaseSheetOffers {
+  const pressed = input.press === "running" || input.press === "done";
+  const unpressedOffer = input.outcome === "offered" && !pressed;
+  return {
+    steps: !(input.kind === "rollback" && unpressedOffer && input.allowed === false),
+    version:
+      input.kind !== "release" || !unpressedOffer || input.version === undefined
+        ? null
+        : input.version.changing || input.version.invalid
+          ? "field"
+          : "another",
+    rollBackOffer:
+      input.kind === "release" && input.outcome === "released" && input.rollBackTo !== undefined,
+  };
+}
