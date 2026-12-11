@@ -17,7 +17,7 @@ import { changeReadoutOfRecord } from "../../../zerops/changeReadout.ts";
 import { changeReviewLook } from "../../../zerops/draftLook.ts";
 import type { MainPreviewFailure } from "../../../zerops/mainPreview.ts";
 import type { ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
-import { previewBuildParts } from "../../../zerops/partLook.ts";
+import { previewBuildParts, previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import { mirrorDivergedSince } from "../../../zerops/repoState.ts";
 import { changeWorkProcess } from "../../../zerops/work/changeWork.ts";
 import {
@@ -82,6 +82,8 @@ export interface ChangeSheetSources {
   readonly atWork: boolean;
   /** Its Mate's main's previews that did not build (`mainPreviewFailed`). */
   readonly mainFailed: MainPreviewFailure | undefined;
+  /** How long its first repository's Preview check usually takes, as its card's check is paced. */
+  readonly checkUsualMs?: number | undefined;
   /** The application's repositories whose GitHub mirror is paused. */
   readonly pausedRepos: ReadonlyArray<string>;
   /** The application's changes a note of it may name, by number, with their Work titles. */
@@ -309,6 +311,8 @@ export function changeSheetSourcesOf(
     ? read.fact("hqApp", appId)
     : undefined;
   const listed = app?.kind === "known" ? (app.value.changes ?? []) : [];
+  const repo = detail.changes?.find((change) => change.number === number)?.repos[0]?.repo;
+  const checkUsualMs = repo === undefined ? undefined : previewCheckUsualMs(detail.changes, repo);
   const related = [...(detail.changes ?? []), ...listed].map((change) => ({
     number: change.number,
     authorUserId: "authorUserId" in change ? change.authorUserId : undefined,
@@ -329,6 +333,7 @@ export function changeSheetSourcesOf(
     releasesEnded: releasesEnded.derive(read, { orgId, appId, viewer }),
     atWork: draftAtWork({ number }, mateTurnsAtWork(read, { orgId, appId, mateProjectId })),
     mainFailed: mainPreviewFailed.derive(read, mateProjectId),
+    ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
     pausedRepos: (detail.repos ?? []).flatMap((repo) =>
       mirrorDivergedSince(repo) === undefined ? [] : [repo.name],
     ),

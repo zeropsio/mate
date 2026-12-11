@@ -495,6 +495,7 @@ export function ChangeReviewView({
       production: detail?.change.work?.reach?.production === true,
       stage: false,
       ...(sources.mainFailed === undefined ? {} : { mainFailed: sources.mainFailed }),
+      ...(sources.checkUsualMs === undefined ? {} : { checkUsualMs: sources.checkUsualMs }),
     }),
     [
       appName,
@@ -502,6 +503,7 @@ export function ChangeReviewView({
       detail?.change.repos,
       detail?.change.work?.reach?.production,
       sources.mainFailed,
+      sources.checkUsualMs,
     ],
   );
   const clock = useNowMs(props.now === undefined && detail !== undefined);
