@@ -15,14 +15,17 @@
  * temporary worktree of the commit, with the setup's build variables and each `${RUNTIME_<key>}`
  * read from the service's own variables (`MATE_HQ_URL`, `zeropsSubdomain`). The cache directory
  * (default `$XDG_CACHE_HOME/mate-web-deploy`, else `~/.cache/mate-web-deploy`) keeps what Zerops'
- * build cache keeps: the pnpm store the install names (`build/pnpm-store`) and the base layer's
- * home (pnpm itself). It also keeps the built files per commit and build variables, so the same
+ * build cache keeps: the pnpm store the install names (`build/pnpm-store`), the base layer's
+ * home (pnpm itself) and the setup's `cache` paths (node_modules, and in it the React Compiler's
+ * cache), moved out of one build's checkout and into the next one's, as Zerops does; the checkout
+ * has one path there, as a Zerops build's has. It also keeps the built files per commit and build variables, so the same
  * commit for the same service is deployed again without a build. The last stdout line is
  * `DEPLOYED <sha> <app version id>`; any failure exits 1 naming its step.
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
+import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
@@ -70,6 +73,7 @@ export interface StagingBuild {
   commands: string[];
   env: Record<string, string>;
   deployFiles: string[];
+  cache: string[];
   run: unknown;
 }
 // The staging setup's commands, build variables (each ${RUNTIME_<key>} read from the service's
@@ -96,7 +100,85 @@ export function stagingBuild(
   if (buildCommands.length === 0 || deployFiles.length === 0) {
     throw new Error("the staging setup declares no buildCommands or deployFiles");
   }
-  return { commands: [...asList(build.prepareCommands), ...buildCommands], env, deployFiles, run };
+  return {
+    commands: [...asList(build.prepareCommands), ...buildCommands],
+    env,
+    deployFiles,
+    cache: asList(build.cache),
+    run,
+  };
+}
+
+// The setup's cache paths present in the checkout `root`, relative to it; a symlink (the pnpm
+// store's) is kept by its target, not moved.
+export const cachedPaths = (root: string, patterns: string[]) =>
+  [...new Set(patterns.flatMap((pattern) => NodeFS.globSync(pattern, { cwd: root })))].filter(
+    (entry) =>
+      NodeFS.lstatSync(NodePath.join(root, entry), { throwIfNoEntry: false })?.isDirectory() ??
+      false,
+  );
+
+// Moves the cache paths of the checkout `root` to `kept` (after a build) or back (before one). Both
+// sit in the cache directory, so each move is a rename. A deploy beside this one may have taken
+// `kept` meanwhile; then this build's paths are dropped and the next build installs and compiles
+// what it lacks.
+export function keepCache(root: string, kept: string, patterns: string[]) {
+  const next = `${kept}.${process.pid}`;
+  NodeFS.rmSync(next, { recursive: true, force: true });
+  for (const entry of cachedPaths(root, patterns)) {
+    NodeFS.mkdirSync(NodePath.dirname(NodePath.join(next, entry)), { recursive: true });
+    NodeFS.renameSync(NodePath.join(root, entry), NodePath.join(next, entry));
+  }
+  NodeFS.rmSync(kept, { recursive: true, force: true });
+  try {
+    NodeFS.renameSync(next, kept);
+  } catch {
+    NodeFS.rmSync(next, { recursive: true, force: true });
+  }
+}
+export function restoreCache(root: string, kept: string, patterns: string[]) {
+  const taken = `${kept}.${process.pid}`;
+  try {
+    NodeFS.renameSync(kept, taken);
+  } catch {
+    return;
+  }
+  for (const entry of cachedPaths(taken, patterns)) {
+    NodeFS.mkdirSync(NodePath.dirname(NodePath.join(root, entry)), { recursive: true });
+    NodeFS.renameSync(NodePath.join(taken, entry), NodePath.join(root, entry));
+  }
+  NodeFS.rmSync(taken, { recursive: true, force: true });
+}
+
+// The build's checkout: one fixed path in the cache directory, as a Zerops build has one, since the
+// React Compiler's cache keys and pnpm's node_modules name files by their absolute path; there the
+// cache paths also move in and out by rename. Its holder is the deploy listening on the cache's own
+// local port, which the system frees when that deploy ends however it ends, so no stale holder is
+// left to judge. A deploy beside it (or anything else on that port) leaves this one a checkout of its
+// own, with nothing cached.
+export async function takeCheckout(
+  cache: string,
+): Promise<{ tree: string; owned: boolean; release: () => Promise<void> }> {
+  const digest = NodeCrypto.createHash("sha256").update(NodePath.resolve(cache)).digest();
+  const port = 49152 + (digest.readUInt16BE(0) % 16384);
+  const holder = NodeNet.createServer();
+  const owned = await new Promise<boolean>((resolve) => {
+    holder.once("error", () => resolve(false));
+    holder.listen(port, "127.0.0.1", () => resolve(true));
+  });
+  if (owned) {
+    holder.unref();
+    const tree = NodePath.join(cache, "checkout");
+    NodeFS.rmSync(tree, { recursive: true, force: true });
+    return {
+      tree,
+      owned,
+      release: () => new Promise<void>((resolve) => holder.close(() => resolve())),
+    };
+  }
+  const own = NodeFS.mkdtempSync(NodePath.join(cache, "checkout-"));
+  NodeFS.rmSync(own, { recursive: true });
+  return { tree: own, owned, release: async () => {} };
 }
 
 // A deployFiles entry's source path: `apps/web/~dist` is built at apps/web/dist.
@@ -177,13 +259,15 @@ async function main() {
     const store = NodePath.join(cache, "pnpm-store");
     NodeFS.mkdirSync(home, { recursive: true });
     NodeFS.mkdirSync(store, { recursive: true });
-    const tree = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mate-web-build-"));
-    NodeFS.rmSync(tree, { recursive: true });
+    const { tree, owned, release } = await takeCheckout(cache);
+    const keptCache = NodePath.join(cache, "kept");
+    git("worktree", "prune");
     git("worktree", "add", "-q", "--detach", tree, sha);
     try {
       // The install names build/pnpm-store, inside the checkout: there it is the cache's store.
       NodeFS.mkdirSync(NodePath.join(tree, "build"), { recursive: true });
       NodeFS.symlinkSync(store, NodePath.join(tree, "build", "pnpm-store"));
+      if (owned) restoreCache(tree, keptCache, build.cache);
       const env = {
         ...build.env,
         PATH: process.env.PATH ?? "",
@@ -214,11 +298,13 @@ async function main() {
         });
       }
       NodeFS.writeFileSync(NodePath.join(built, ".complete"), sha);
+      if (owned) keepCache(tree, keptCache, build.cache);
     } finally {
       NodeChildProcess.spawnSync("git", ["worktree", "remove", "--force", tree], {
         stdio: "ignore",
       });
       NodeFS.rmSync(tree, { recursive: true, force: true });
+      void release();
     }
     const kept = NodeFS.readdirSync(NodePath.dirname(built))
       .map((name) => NodePath.join(NodePath.dirname(built), name))
