@@ -107,6 +107,8 @@ import {
 
 const RESTS: RowPress = { kind: "idle" };
 const NO_VERSIONS: ReadonlyArray<LiveVersion> = [];
+/** What a Board still waiting on HQ says under its stand-in while HQ's read is tried again. */
+const BOARD_RECONNECTING_WORDS = "Reconnecting to HQ";
 
 /** Who holds a task, the Mate wearing the state its row says (`RowLead`), in a lead of `size`. */
 export function TaskLead({
@@ -1323,7 +1325,14 @@ export function BoardLanes({
   switch (standing.kind) {
     // While its rows are read the Board stands as rows to come, never a blank page.
     case "reading":
-      return <Loading count={6} label="Reading the Board" shape="rows" />;
+      return (
+        <div className="flex flex-col gap-3">
+          <Loading count={6} label="Reading the Board" shape="rows" />
+          {changes?.reconnecting === true ? (
+            <Loading label={BOARD_RECONNECTING_WORDS} shape="words" />
+          ) : null}
+        </div>
+      );
     // Its tasks are withheld from the reader: the page's access line says why; no rows to come.
     case "withheld":
       return null;
@@ -1430,6 +1439,11 @@ export function BoardLanes({
           </section>
         );
       })}
+      {!known && changes?.reconnecting === true ? (
+        <div className={LINE}>
+          <Loading label={BOARD_RECONNECTING_WORDS} shape="words" />
+        </div>
+      ) : null}
     </div>
   );
 }

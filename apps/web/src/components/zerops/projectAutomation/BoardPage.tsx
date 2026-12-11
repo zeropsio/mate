@@ -128,6 +128,7 @@ export function BoardPage({
     stages,
     failure:
       flow?.changesFailure ?? detail.failure?.message ?? unreadChangesWords(detail.unreadChanges),
+    reconnecting: detail.reconnecting,
     mateOf,
     onOpenChange: ({ number }, from) => openReview({ kind: "change", groupId, number }, { from }),
     onReconnectGithub: (repo) => void navigate(githubConnectLocation(groupId, repo)),

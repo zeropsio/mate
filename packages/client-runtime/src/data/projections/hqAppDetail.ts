@@ -59,7 +59,10 @@ export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
   readonly recipes: HqAppRecipes;
   /** Where the application's read stands: not asked for, its first catchup under way, or read. */
   readonly read: RosterRead;
-  /** HQ's code and words for why it cannot read the application now, while it says one. */
+  /**
+   * HQ's code and words for why it will not read the application, while it refuses it. A read
+   * that failed and retries on its own is no failure: it stands as `reconnecting`.
+   */
   readonly failure: HqAppFailure | null;
 }
 
@@ -171,7 +174,8 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
         : stream.phase === "idle" || stream.phase === "paused"
           ? "unread"
           : "reading",
-      failure: freshness.live ? null : failureOf(stream.fault),
+      // Only a refusal stays until something changes; a fault the stream retries is HQ away.
+      failure: !freshness.live && stream.phase === "refused" ? failureOf(stream.fault) : null,
       ...freshness,
     };
   },

@@ -137,8 +137,10 @@ export interface BoardChangesView {
     | { readonly state: "reading"; readonly sections?: BoardChangeOverview | undefined }
     | { readonly state: "known"; readonly sections: BoardChangeOverview };
   readonly stages?: BoardStages;
-  /** HQ's words where the changes could not be read. */
+  /** HQ's words where it refuses the changes; a read that retries on its own says none. */
   readonly failure?: string | undefined;
+  /** HQ stopped answering the changes' read and it is tried again: what waits says so, quietly. */
+  readonly reconnecting?: boolean;
   readonly mateOf: BoardChangeMateOf;
   readonly onOpenChange: OpenLineChange;
   /** Opens where GitHub is connected again for a repository (`boardHold`'s press). */

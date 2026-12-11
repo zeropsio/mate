@@ -94,3 +94,22 @@ it('PJ369: An application HQ refuses to the reader reads as denied in words, nev
   expect(failure?.kind).toBe("denied");
   expect(failure?.message).not.toBe("no-access");
 });
+
+// witness: packages/client-runtime/src/data/projections/hqAppDetail.ts | stream.phase === "refused" ? failureOf → stream.phase !== "idle" ? failureOf
+it("PJ-APPREADRETRY: An application read HQ fails for a while and is tried again is reconnecting, never a failure; breaks: a Board opened while HQ is slow shows HQ's bare code in red over an empty page", () => {
+  const read = apply(emptyAccount, [
+    stream(linkKeys.hq(ORG), { kind: "demand", demanded: true }),
+    stream(linkKeys.hq(ORG), { kind: "handshake" }),
+    stream(linkKeys.hq(ORG), { kind: "baseline-committed" }),
+    stream(SCOPE, { kind: "demand", demanded: true }),
+    stream(SCOPE, { kind: "attempt" }),
+    stream(SCOPE, {
+      kind: "fault",
+      fault: { outcome: "transient", message: "unavailable", code: "unavailable" },
+      jitter: 0,
+    }),
+  ]);
+  const detail = hqAppDetail.derive(readsOfState(read), { orgId: ORG, appId: "shop" });
+  expect(detail.failure).toBe(null);
+  expect(detail.reconnecting).toBe(true);
+});
