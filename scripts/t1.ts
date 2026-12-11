@@ -23,6 +23,7 @@ import * as NodeURL from "node:url";
 import type {} from "vite-plus/test/config";
 import { readUnits } from "./check-sentences.ts";
 import { witnessOwners } from "./gate-input-scopes.ts";
+import { packageWorkerShares, testWorkerBudget } from "./lib/test-worker-budget.ts";
 import { reportStageCpu, workerCpuMicroseconds } from "./lib/worker-cpu.ts";
 import { decodeVitestReport } from "./witness-replay.ts";
 
@@ -51,7 +52,8 @@ function runPackageProcess(packageRoot: string, args: ReadonlyArray<string>, tim
   return new Promise<{ status: number | null; error?: Error }>((resolve) => {
     const child = NodeChildProcess.spawn(process.execPath, [import.meta.filename, ...args], {
       cwd: packageRoot,
-      env: { ...process.env, MATE_T1_CPU_REPORT: timing },
+      // The package's share is passed as an argument; Vitest would let this variable override it.
+      env: { ...process.env, MATE_T1_CPU_REPORT: timing, VITEST_MAX_WORKERS: undefined },
       stdio: ["ignore", "pipe", "pipe"],
     });
     const output: Buffer[] = [];
@@ -77,25 +79,32 @@ async function runUnits(root: string, unitFiles = readUnits(root).flatMap((unit)
   const reports = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t1-"));
   let cases = 0;
   let green = true;
+  const ordered = [...packages].toSorted(([a], [b]) => a.localeCompare(b));
+  // The packages run at once, so they share this run's workers instead of each taking the host's:
+  // the gate's admitted workers, or the host's when T1 runs alone.
+  const shares = packageWorkerShares(
+    ordered.map(([, files]) => files.length),
+    process.env.VITEST_MAX_WORKERS
+      ? Number(process.env.VITEST_MAX_WORKERS)
+      : testWorkerBudget("1", NodeOS.availableParallelism())!,
+  );
   try {
     const runs = await Promise.all(
-      [...packages]
-        .toSorted(([a], [b]) => a.localeCompare(b))
-        .map(async ([pkg, files], index) => {
-          const report = NodePath.join(reports, `${index}.json`);
-          const timing = NodePath.join(reports, `${index}.cpu`);
-          const packageRoot = NodePath.join(root, pkg);
-          const packageConfig = NodePath.join(packageRoot, "vite.config.ts");
-          const config = NodeFS.existsSync(packageConfig)
-            ? packageConfig
-            : NodePath.join(root, "vite.config.ts");
-          const run = await runPackageProcess(
-            packageRoot,
-            ["run-package", config, report, ...files],
-            timing,
-          );
-          return { pkg, report, timing, run };
-        }),
+      ordered.map(async ([pkg, files], index) => {
+        const report = NodePath.join(reports, `${index}.json`);
+        const timing = NodePath.join(reports, `${index}.cpu`);
+        const packageRoot = NodePath.join(root, pkg);
+        const packageConfig = NodePath.join(packageRoot, "vite.config.ts");
+        const config = NodeFS.existsSync(packageConfig)
+          ? packageConfig
+          : NodePath.join(root, "vite.config.ts");
+        const run = await runPackageProcess(
+          packageRoot,
+          ["run-package", config, report, String(shares[index]), ...files],
+          timing,
+        );
+        return { pkg, report, timing, run };
+      }),
     );
     for (const { pkg, report, timing, run } of runs) {
       if (run.error) throw new Error(`T1 ${pkg}: ${run.error.message}`);
@@ -117,7 +126,13 @@ async function runUnits(root: string, unitFiles = readUnits(root).flatMap((unit)
   return { cases, green, timings };
 }
 
-async function runPackage(root: string, config: string, report: string, files: string[]) {
+async function runPackage(
+  root: string,
+  config: string,
+  report: string,
+  maxWorkers: number,
+  files: string[],
+) {
   // Resolve from the package under test, as vp does, so its tests share the runner's Vitest instance.
   const resolve = NodeModule.createRequire(NodePath.join(process.cwd(), "package.json")).resolve;
   const { startVitest }: typeof import("vite-plus/test/node") = await import(
@@ -135,6 +150,7 @@ async function runPackage(root: string, config: string, report: string, files: s
       // Vite overrides reach the nested projects. Each fork reports its own process CPU.
       test: {
         pool: "forks",
+        maxWorkers,
         environment: NodePath.join(root, "scripts/t1-worker-environment.ts"),
       },
     },
@@ -176,8 +192,8 @@ if (import.meta.main) {
   process.env.TZ = "UTC";
   const root = NodePath.resolve(import.meta.dirname, "..");
   const args = process.argv.slice(2);
-  if (args[0] === "run-package" && args.length > 3) {
-    await runPackage(root, args[1]!, args[2]!, args.slice(3));
+  if (args[0] === "run-package" && args.length > 4) {
+    await runPackage(root, args[1]!, args[2]!, Number(args[3]), args.slice(4));
   } else {
     if (args[0] === "replay" && args.length > 1) {
       const base = args[1]!;

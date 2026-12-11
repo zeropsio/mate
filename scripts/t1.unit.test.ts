@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
+import { packageWorkerShares } from "./lib/test-worker-budget.ts";
 import { replayWitnesses, wallClock, type StageRun, type VitestReport } from "./witness-replay.ts";
 
 // witness: scripts/witness-replay.ts | `${seen.message}; ${run.errors.join("; ")}` → seen.message
@@ -189,4 +190,10 @@ it("GA-REPLAY-BOUND: A mutated run is ended only past five times its file's unmu
       verdict: { witnessed: true, hung: true, durationMs: 20_000 },
     },
   ]);
+});
+// witness: scripts/lib/test-worker-budget.ts | Math.max(1, Math.min(count, Math.floor((workers * count) / total))), → workers,
+it("GA-WORKER-SHARES: The packages one T1 run tests at once share its workers by their file counts, each at least one and never more than its files; breaks: every package's Vitest sizes its pool to the whole host and one run starts several hosts' workers", () => {
+  expect(packageWorkerShares([270, 146, 125, 18, 5, 2], 17)).toEqual([8, 4, 3, 1, 1, 1]);
+  expect(packageWorkerShares([3], 17)).toEqual([3]);
+  expect(packageWorkerShares([40, 40], 17)).toEqual([8, 8]);
 });
