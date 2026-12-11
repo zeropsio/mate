@@ -14,7 +14,7 @@ import {
   type OrganizationBalanceValue,
 } from "../families/organizationBalance.ts";
 import { organizationCostScope, type OrganizationCostValue } from "../families/organizationCost.ts";
-import { projectStatusScope, statusOfProject } from "../families/projectStatus.ts";
+import { listedStatuses, statusOfProject } from "../families/projectStatus.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { liveOrHeld } from "../streamMachine.ts";
 import { sameValue } from "./equal.ts";
@@ -100,11 +100,10 @@ function costRead(read: ProjectionReads, orgId: string): CostRead {
 
 function soonestStop(read: ProjectionReads, orgId: string) {
   let soonest: { readonly projectId: string; readonly hoursLeft: number } | null = null;
-  for (const rowId of read.members(projectStatusScope(orgId)).ids) {
-    const status = read.fact("projectStatus", rowId);
-    if (status.kind !== "known" || status.value.hoursLeft === null) continue;
-    if (soonest === null || status.value.hoursLeft < soonest.hoursLeft) {
-      soonest = { projectId: status.value.projectId, hoursLeft: status.value.hoursLeft };
+  for (const status of listedStatuses(read, orgId)) {
+    if (status.hoursLeft === null) continue;
+    if (soonest === null || status.hoursLeft < soonest.hoursLeft) {
+      soonest = { projectId: status.projectId, hoursLeft: status.hoursLeft };
     }
   }
   return soonest;

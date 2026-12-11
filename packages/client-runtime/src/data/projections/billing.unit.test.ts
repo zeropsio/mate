@@ -4,10 +4,18 @@ import { ORG } from "../__fixtures__/account.ts";
 import { balanceMoved, clientStatusFamily, clientStatusScope } from "../families/clientStatus.ts";
 import { balanceScope } from "../families/organizationBalance.ts";
 import { readOrganizationCost } from "../families/organizationCost.ts";
+import { projectsScope } from "../families/project.ts";
+import { projectStatusFamily, projectStatusScope } from "../families/projectStatus.ts";
 import { emptyAccount, linkKeys, type LinkKey, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
-import { billingTone, lastsShort, organizationBilling, stopWords } from "./billing.ts";
+import {
+  billingTone,
+  lastsShort,
+  organizationBilling,
+  projectsCredit,
+  stopWords,
+} from "./billing.ts";
 
 const calm = { total: 500, soonestHours: null };
 
@@ -111,21 +119,33 @@ const baselined = (
   } as AccountInput,
   at(scope, { kind: "baseline-committed" }),
 ];
+/** Billing answering 403: Zerops shows this viewer no finances, whatever its search lists. */
+const refusedBalance: ReadonlyArray<AccountInput> = [
+  at(balanceScope(ORG), { kind: "demand", demanded: true }),
+  at(balanceScope(ORG), { kind: "attempt" }),
+  at(balanceScope(ORG), {
+    kind: "fault",
+    jitter: 0,
+    fault: { outcome: "authoritative-denial", message: "403" },
+  }),
+];
 /** Billing's answer of 56.39, and both client-status rows listed: the stale 315.15 and the current. */
-const billingWith = (signal: "live" | "lost" | "never") => {
+const billingWith = (signal: "live" | "lost" | "never" | "refused") => {
   const link = linkKeys.zerops(ORG);
   const inputs: AccountInput[] = [
     at(link, { kind: "demand", demanded: true }),
     at(link, { kind: "handshake" }),
     at(link, { kind: "baseline-committed" }),
-    ...baselined(balanceScope(ORG), "zerops-read", [
-      {
-        family: "organizationBalance",
-        id: ORG,
-        value: { credit: -0.32, promoCredit: 56.71, autoTopUp: null, status: "ACTIVE" },
-        revision: { kind: "zerops", version: null },
-      } as Row,
-    ]),
+    ...(signal === "refused"
+      ? refusedBalance
+      : baselined(balanceScope(ORG), "zerops-read", [
+          {
+            family: "organizationBalance",
+            id: ORG,
+            value: { credit: -0.32, promoCredit: 56.71, autoTopUp: null, status: "ACTIVE" },
+            revision: { kind: "zerops", version: null },
+          } as Row,
+        ])),
   ];
   if (signal !== "never")
     inputs.push(
@@ -158,4 +178,62 @@ it("PJ-BALANCELIVE: The balance is billing's answer, live only while Zerops' wor
   expect([billingWith("never").live, billingWith("never").total]).toEqual([false, live.total]);
   const lost = billingWith("lost");
   expect([lost.live, lost.total]).toEqual([false, live.total]);
+});
+
+// witness: packages/client-runtime/src/data/projections/billing.ts | kind: read.stream(scope).phase === "refused" ? "refused" : "reading", → kind: "reading",
+it("PJ-BALANCEREFUSED: A balance billing refuses is said as refused, though Zerops' search lists the organization's status; breaks: a member without finance access sees a balance, or a loading figure with no end", () => {
+  const refused = billingWith("refused");
+  expect([refused.kind, refused.balance, refused.total]).toEqual(["refused", null, null]);
+});
+
+/** A project Zerops lists, and the status rows it serves: that project's, and one of a project gone. */
+const stopsWith = () => {
+  const link = linkKeys.zerops(ORG);
+  const projectRow = (id: string) =>
+    ({
+      family: "project",
+      id,
+      value: { id, name: id },
+      revision: { kind: "zerops", version: null },
+    }) as Row;
+  const statusOf = (id: string, projectId: string, lifetimeScore: number) => {
+    const decoded = projectStatusFamily.zerops!.decode({
+      _version: 1,
+      id,
+      projectId,
+      lifetimeScore,
+    })!;
+    return {
+      family: "projectStatus",
+      id: decoded.id,
+      value: decoded.value,
+      revision: { kind: "zerops", version: decoded.version },
+    } as Row;
+  };
+  const inputs: AccountInput[] = [
+    at(link, { kind: "demand", demanded: true }),
+    at(link, { kind: "handshake" }),
+    at(link, { kind: "baseline-committed" }),
+    ...baselined(projectsScope(ORG), "zerops-read", [projectRow("listed")]),
+    ...baselined(projectStatusScope(ORG), "zerops-realtime", [
+      statusOf("row-listed", "listed", 40),
+      statusOf("row-gone", "gone", 1),
+    ]),
+  ];
+  return readsOfState(
+    inputs.reduce((current, input) => reduceAccount(current, input).state, emptyAccount),
+  );
+};
+
+// witness: packages/client-runtime/src/data/families/projectStatus.ts | if (status.kind === "known" && listed(read, status.value.projectId)) → if (status.kind === "known")
+it("PJ-STOPLISTED: A project's stop is said only for a project Zerops still lists; breaks: a project deleted long ago is said to stop soon for lack of credit", () => {
+  const read = stopsWith();
+  const billing = organizationBilling.derive(read, ORG);
+  expect([billing.soonest, billing.tone]).toEqual([{ projectId: "listed", hoursLeft: 40 }, "low"]);
+  expect(projectsCredit.derive(read, { orgId: ORG, projectIds: ["gone"] }).hoursLeft).toBeNull();
+  expect(projectsCredit.derive(read, { orgId: ORG, projectIds: ["listed", "gone"] })).toEqual({
+    projectId: "listed",
+    hoursLeft: 40,
+    tone: "low",
+  });
 });

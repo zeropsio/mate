@@ -7,6 +7,10 @@
  * (measured 2026-11-11: 68 rows, every `lifetimeScore` null). A member Zerops shows no finances
  * to is refused this scope alone.
  *
+ * Zerops keeps serving the rows of projects it no longer lists (measured 2026-12-11: 173 rows for
+ * 74 listed projects, one row each, 99 of projects gone), so a row counts only while its project
+ * is listed (`statusOfProject`, `listedStatuses`).
+ *
  * @module data/families/projectStatus
  */
 import * as Option from "effect/Option";
@@ -91,11 +95,27 @@ export const projectStatusScope = (orgId: string): ScopeKey => scopeOf(projectSt
 
 const UNKNOWN: PublicRead<ProjectStatusValue> = { kind: "unknown" };
 
-/** One project's status, by its row: unknown until Zerops listed it. */
+/** Whether Zerops lists the project: a row of a project it no longer lists says nothing. */
+const listed = (read: ProjectionReads, projectId: string) =>
+  read.fact("project", projectId).kind === "known";
+
+/** One project's status, by its row: unknown until Zerops listed both. */
 export function statusOfProject(
   read: ProjectionReads,
   projectId: string,
 ): PublicRead<ProjectStatusValue> {
+  if (!listed(read, projectId)) return UNKNOWN;
   for (const id of read.index(STATUS_OF, projectId)) return read.fact("projectStatus", id);
   return UNKNOWN;
+}
+
+/** The organization's status rows whose projects Zerops still lists. */
+export function listedStatuses(read: ProjectionReads, orgId: string): ProjectStatusValue[] {
+  const statuses: ProjectStatusValue[] = [];
+  for (const rowId of read.members(projectStatusScope(orgId)).ids) {
+    const status = read.fact("projectStatus", rowId);
+    if (status.kind === "known" && listed(read, status.value.projectId))
+      statuses.push(status.value);
+  }
+  return statuses;
 }
