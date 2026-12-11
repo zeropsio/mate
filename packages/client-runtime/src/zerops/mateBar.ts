@@ -114,6 +114,9 @@ export interface MateBarRelease {
   readonly progress: { readonly done: number; readonly total: number } | null;
 }
 
+/** The Release segment while it says nothing yet. */
+const RELEASE_UNSAID: MateBarRelease = { pill: null, said: null, progress: null };
+
 /** A release's own sheet: the release's, or the roll back's to the release `tag`. */
 export type ProjectSheet =
   | { readonly kind: "release" }
@@ -186,7 +189,8 @@ export interface MateBarInput {
   readonly crews: ReadonlyArray<MateBarCrewInput> | null;
   /** The version production runs; `null` where nothing runs there yet. */
   readonly live: string | null;
-  readonly release: MateBarRelease;
+  /** The Release segment; `null` until the application's Merged gate is read. */
+  readonly release: MateBarRelease | null;
   /**
    * HQ sent changes of the application this build could not read, in the words every surface says
    * it (`unreadChangesWords`): the stops' counts are not whole. None where all were read.
@@ -249,9 +253,13 @@ export interface MateBar {
   readonly inReview: ReadonlyArray<MateBarRow> | null;
   /** Taken into this Mate and not started: waiting their turn. */
   readonly queued: number;
-  /** The Mate's crews; `null` while it has none, or they are not read yet. */
+  /**
+   * The Mate's crews; `null` while it has none, or until its stops are counted too: the crews, the
+   * count and the release's mark join the pill in one step.
+   */
   readonly crew: MateBarCrews | null;
   readonly version: string | null;
+  /** Says nothing (`pill` `null`) until the stops are counted, as the crews. */
   readonly release: MateBarRelease;
   /** The stops' counts are not whole: HQ's changes this build could not read, in words; none: all read. */
   readonly unread?: string | undefined;
@@ -500,7 +508,9 @@ export function mateBar(input: MateBarInput): MateBar {
         ]
       : [],
   );
-  const whole = tasks !== null && input.openWork !== null && crews !== null;
+  // Every read the pill's late parts draw from has answered: they join it together.
+  const whole =
+    tasks !== null && input.openWork !== null && crews !== null && input.release !== null;
   // The row the crew's run works leads In progress.
   const runKey = runAlone[0]?.key ?? runCarrier;
   const atStop1 = [
@@ -521,10 +531,10 @@ export function mateBar(input: MateBarInput): MateBar {
       ? [...started.filter((row) => row.stop === 2), ...drafted.filter((row) => row.stop === 2)]
       : null,
     queued: upNext.length,
-    crew,
+    crew: whole ? crew : null,
     version: input.live,
     ...(input.unread === undefined ? {} : { unread: input.unread }),
-    release: input.release,
+    release: (whole ? input.release : null) ?? RELEASE_UNSAID,
   };
 }
 

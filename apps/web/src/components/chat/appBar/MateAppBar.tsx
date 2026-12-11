@@ -355,13 +355,17 @@ function useProjectParts(groupId: string | null) {
     marks,
     unread,
     live: answer?.live?.tag ?? null,
-    release: {
-      pill: gateView?.pill ?? null,
-      said: gateView?.head ?? null,
-      progress: releaseMeter(
-        rolloutStepsOf(production?.release, gate.g === "releasing" ? gate.version : null),
-      ),
-    },
+    // No application, nothing to release; otherwise unread until its Merged gate is.
+    release:
+      groupId !== null && gateView === null
+        ? null
+        : {
+            pill: gateView?.pill ?? null,
+            said: gateView?.head ?? null,
+            progress: releaseMeter(
+              rolloutStepsOf(production?.release, gate.g === "releasing" ? gate.version : null),
+            ),
+          },
     onBoard: () => {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/board", params: { groupId } });

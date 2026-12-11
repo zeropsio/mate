@@ -333,10 +333,10 @@ function usePillFold(
 /**
  * Holds a part out of the pill while it has nothing to say, then opens its room in place: the pill
  * widens around it in one glide and its centre moves with it, rather than stepping. A part there
- * on the pill's first frame stands at once. `tuck` takes back, while it is held out, the gap its row
- * leaves before it, at each fold the gap that fold draws. Held out, its margin follows a fold at
- * once, so measuring a fold reads the width it will draw; only standing up glides it. With reduced
- * motion it stands or goes at once.
+ * on the pill's first frame stands at once, as does one its caller draws new (`key`). `tuck` takes
+ * back, while it is held out, the gap its row leaves before it, at each fold the gap that fold
+ * draws. Held out, its margin follows a fold at once, so measuring a fold reads the width it will
+ * draw; only standing up glides it. With reduced motion it stands or goes at once.
  */
 function Reveal({
   shown,
@@ -506,6 +506,10 @@ export function AppBarView({
   const [sheetOpen, setSheetOpen] = useState(open === "panel");
   usePillFold(wrap, pill);
   const crews = bar.crew;
+  // The parts read late, the count, the crews and the release's mark, join the pill in one step on
+  // the frame the bar first counts its stops (`mateBar`): their Reveals are drawn new then, so they
+  // stand at once, as on the pill's first frame. What comes afterwards glides in.
+  const joined = bar.inProgress === null ? "unread" : "read";
   const crewsSaid = mate === null || crews === null ? "" : crewsSaidOf(mate.name, crews.crewmates);
   const parts = pillParts({
     here,
@@ -559,7 +563,7 @@ export function AppBarView({
           />
         )}
         {name === undefined ? null : <span className={folds(name)}>{name.words}</span>}
-        <Reveal shown={released} tuck={TUCK_PART_GAP}>
+        <Reveal key={joined} shown={released} tuck={TUCK_PART_GAP}>
           <ReleaseMark release={bar.release} slots={part.slots} />
         </Reveal>
       </span>
@@ -672,7 +676,7 @@ export function AppBarView({
             <span className={cn("text-typed font-semibold", folds(name))}>{name.words}</span>
           )}
           {/* Counting nothing it leaves no room; work that comes opens its figure in one glide. */}
-          <Reveal shown={count !== undefined} tuck={TUCK_PART_GAP}>
+          <Reveal key={joined} shown={count !== undefined} tuck={TUCK_PART_GAP}>
             {count === undefined ? null : <WorkCount count={Number(count.words)} waits={waits} />}
           </Reveal>
           {bar.unread === undefined ? null : (
@@ -705,7 +709,7 @@ export function AppBarView({
   // group's one change of width, gliding. Each opens the crews' card under the pointer.
   const crewParts = (
     <>
-      <Reveal className={CHIP_GLIDE} shown={own && crews !== null}>
+      <Reveal className={CHIP_GLIDE} key={`crews-${joined}`} shown={own && crews !== null}>
         {crews === null ? null : (
           <Popover defaultOpen={own && open === "crew"}>
             <PopoverTrigger
@@ -746,7 +750,7 @@ export function AppBarView({
           </Popover>
         )}
       </Reveal>
-      <Reveal className={CHIP_GLIDE} shown={!own}>
+      <Reveal className={CHIP_GLIDE} key={`crewmate-${joined}`} shown={!own}>
         {crewmate === null ? null : (
           <Popover defaultOpen={open === "crew"}>
             <PopoverTrigger

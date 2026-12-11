@@ -434,7 +434,7 @@ describe("mateBar", () => {
     });
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts | const whole = tasks !== null && input.openWork !== null && crews !== null; → const whole = true;
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | tasks !== null && input.openWork !== null && crews !== null && input.release !== null; → true;
   it("ZV541: A Mate's app bar counts its stops only once its tasks, HQ's open Work and every crew's feed are read, and its Board only once its tasks are; breaks: the pill says one number and then another while a conversation opens", () => {
     const started = task("wrap", { state: "working", taker: takenInto(LARK), startedAt: "t" });
     expect(mateBar(input({ tasks: [started], crews: null }))).toMatchObject({
@@ -447,6 +447,31 @@ describe("mateBar", () => {
     expect(mateBar(input({ tasks: [started], openWork: [held("wrap")] })).inProgress?.length).toBe(
       1,
     );
+  });
+
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | crew: whole ? crew : null, → crew,
+  it("ZV-ONESTEP: A Mate's app bar stands its crews, its count and its release's mark only once its tasks, HQ's open Work, every crew's feed and the Merged gate are all read, so they join the pill in one step; breaks: while a conversation opens the release's mark, the crews' faces and the count each widen the pill a moment apart", () => {
+    const crews = [crewOf("Docs crew", { kind: "free" }, [seat("nell", { kind: "lead" })])];
+    const release = {
+      pill: { word: "Release v0.4.2", tone: "neutral", pulse: false, press: "release" },
+      said: "You can release v0.4.2 · 1 change",
+      progress: null,
+    } as const;
+    const unread = [
+      mateBar(input({ crews, release, tasks: null })),
+      mateBar(input({ crews, release, openWork: null })),
+      mateBar(input({ crews, release: null })),
+    ];
+    expect(unread.map((bar) => [bar.crew, bar.release.pill, bar.inProgress])).toEqual([
+      [null, null, null],
+      [null, null, null],
+      [null, null, null],
+    ]);
+    const read = mateBar(input({ crews, release }));
+    expect([read.crew?.crews.map(({ id }) => id), read.release.pill?.word]).toEqual([
+      ["Docs crew"],
+      "Release v0.4.2",
+    ]);
   });
 });
 
