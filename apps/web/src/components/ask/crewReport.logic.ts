@@ -9,6 +9,8 @@ import { crewTaskName } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewRunEndReceipt } from "@t3tools/contracts";
 import { crewLandedGroups } from "@t3tools/shared/userAsk";
 
+import type { CrewRunMeter } from "./crewRunCard.logic";
+
 /** A piece by the name its title leads with (up to the first ":"), and its whole title. */
 export interface CrewReportPiece {
   readonly name: string;
@@ -44,11 +46,6 @@ export interface CrewReportEnd {
   /** By crewmate, in the order the receipt first names each. */
   readonly held: ReadonlyArray<CrewReportHolder>;
   readonly heldCount: number;
-  /**
-   * What became of the pieces its crewmates held: still with the crew, or dropped with it once the
-   * crew is gone (removing a crew drops its crewmates' work not landed).
-   */
-  readonly heldWith: "crew" | "dropped";
   /** Pieces nobody holds: not started, or with a crewmate who has no copy of its own. */
   readonly open: ReadonlyArray<CrewReportPiece>;
 }
@@ -61,18 +58,20 @@ export function crewReportPiece(title: string): CrewReportPiece {
 /** The places a run's work went to, as one list: "appdev and apidev". */
 const PLACES = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
-export function crewReportEnd(
-  receipt: CrewRunEndReceipt,
-  mateName: string,
-  /** The crew whose run it was is gone from the Mate. */
-  crewGone = false,
-): CrewReportEnd {
+/** A run's pieces as its report leaves them: those it landed, and those still held. */
+function reportPieces(receipt: CrewRunEndReceipt) {
   const { end, landed } = receipt;
-  // A piece its report says landed is held by nobody: a crew removed since drops none of it.
+  // A piece its report says landed is held by nobody.
   const inCode = new Set(landed);
   const holding = (end.kind === "draft" || end.kind === "not-finished" ? end.holding : []).filter(
     ({ task }) => !inCode.has(task),
   );
+  return { landed, holding };
+}
+
+export function crewReportEnd(receipt: CrewRunEndReceipt, mateName: string): CrewReportEnd {
+  const { end } = receipt;
+  const { holding, landed } = reportPieces(receipt);
   const held = new Map<string, Array<CrewReportPiece>>();
   const open: Array<CrewReportPiece> = [];
   for (const { task, copy } of holding) {
@@ -118,7 +117,6 @@ export function crewReportEnd(
     })),
     held: [...held].map(([name, pieces]) => ({ name, pieces })),
     heldCount: holding.length - open.length,
-    heldWith: crewGone ? "dropped" : "crew",
     open,
   };
 }
@@ -127,19 +125,61 @@ export function crewReportEnd(
 export const crewReportSaysMore = (end: CrewReportEnd): boolean =>
   end.landed.length > 0 || end.held.length > 0 || end.open.length > 0;
 
+/** How a run ended in a word, as its report says it. */
+type ReportEnded = "stopped" | "ended" | "finished";
+
+/** How a run ended, and its pieces done of its pieces planned, as its report leaves them. */
+function reportProgress(receipt: CrewRunEndReceipt): {
+  readonly ended: ReportEnded;
+  readonly done: number;
+  readonly total: number;
+} {
+  const { end } = receipt;
+  const { landed, holding } = reportPieces(receipt);
+  const ended =
+    end.kind === "not-finished" ? "stopped" : end.kind === "unknown" ? "ended" : "finished";
+  return { ended, done: landed.length, total: landed.length + holding.length };
+}
+
 /**
  * What a run's report says in its crew's one line, the line that heads the Mate's answer: how it
  * ended and how far it got, "finished · 2 of 2 done", "stopped · 1 of 2 done"; a run that named no
  * piece says only how it ended.
  */
 export function crewReportSaid(receipt: CrewRunEndReceipt): string {
-  const { end, landed } = receipt;
-  const inCode = new Set(landed);
-  const left = (end.kind === "draft" || end.kind === "not-finished" ? end.holding : []).filter(
-    (held) => !inCode.has(held.task),
-  ).length;
-  const ended =
-    end.kind === "not-finished" ? "stopped" : end.kind === "unknown" ? "ended" : "finished";
-  const total = landed.length + left;
-  return total === 0 ? ended : `${ended} · ${String(landed.length)} of ${String(total)} done`;
+  const { ended, done, total } = reportProgress(receipt);
+  return total === 0 ? ended : `${ended} · ${String(done)} of ${String(total)} done`;
+}
+
+const ENDED_WORDS: Readonly<Record<ReportEnded, string>> = {
+  stopped: "Stopped",
+  ended: "Ended",
+  finished: "Finished",
+};
+
+/** An ended run as its one row draws it from its report alone: how far it got, how it ended. */
+export interface CrewReportRow {
+  /** Pieces done of pieces planned, a segment each; `null` for a run that named no piece. */
+  readonly meter: CrewRunMeter | null;
+  /** "Stopped", "Finished", "Ended": its row says when after it. */
+  readonly ended: string;
+}
+
+/**
+ * A run whose crew is gone, as the ended-run row: its feed went with the crew, so its report is
+ * all there is to draw. Pieces its crewmates still held went with the crew too: they stand undone.
+ */
+export function crewReportRow(receipt: CrewRunEndReceipt): CrewReportRow {
+  const { ended, done, total } = reportProgress(receipt);
+  return {
+    meter:
+      total === 0
+        ? null
+        : {
+            segments: Array.from({ length: total }, (_, index) => (index < done ? "done" : "left")),
+            done,
+            total,
+          },
+    ended: ENDED_WORDS[ended],
+  };
 }

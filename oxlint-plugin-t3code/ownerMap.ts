@@ -697,7 +697,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "how a crew run's report says it ended",
     owner: [`${WEB}/components/ask/crewReport.logic.ts`],
-    answer: ["crewReportEnd", "crewReportSaid"],
+    answer: ["crewReportEnd", "crewReportSaid", "crewReportRow"],
     derive: [],
     read: "`crewReportSaid` from `components/ask/crewReport.logic.ts`: the crew's one line over the Mate's answer",
   },

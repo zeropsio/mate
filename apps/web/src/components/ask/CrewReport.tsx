@@ -4,7 +4,8 @@
  * card's to draw (`CrewRunCardView`): how the run ended, and its pieces behind its fold; in the
  * conversation it stands as the crew's one line, the turn the Mate's answer answers. Any other
  * report (its run's card gone, or turns between them) draws it all here, as a card of the
- * conversation under the crew's name, with Open crew run as its press: how the run ended, first,
+ * conversation under the crew's name, with Open crew run as its press (a run whose crew is gone
+ * is an ended run's row instead: `GoneCrewRunRow`): how the run ended, first,
  * as words with a tone; then where its pieces are now (`crewReportEnd`),
  * each group under its count — added to the Mate's code, or, for a stopped run, each place its
  * landings stand in (and what takes them on from there), still with a crewmate (a row each, its
@@ -27,6 +28,7 @@ import { cn } from "~/lib/utils";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew, useCrewFeedKey } from "~/zerops/crew/useCrew";
+import { useNowMs } from "~/zerops/useNowMs";
 import { usePanelDraws } from "../chat/conversationWatch";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import { TimelineRowCtx } from "../chat/timelineContext";
@@ -37,8 +39,10 @@ import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateFace } from "../zerops/primitives";
 import { AskGlyph, ConversationCard } from "./AskCard";
+import { EndedRunRow, endedWhen } from "./EndedRunRow";
 import {
   crewReportEnd,
+  crewReportRow,
   crewReportSaid,
   type CrewReportEnd,
   type CrewReportPiece,
@@ -117,10 +121,13 @@ export function useCrewReportFaces(
 
 export function CrewReport({
   toldByRunCard = false,
+  at,
   ...body
 }: CrewReportBody & {
   /** Its run's card says how the run ended: the report is the crew's one line. */
   readonly toldByRunCard?: boolean;
+  /** When the report came: when the run ended. */
+  readonly at?: string;
 }) {
   const { threadRef, activeThreadEnvironmentId, speaker } = use(TimelineRowCtx);
   const opensCrew = usePanelDraws({ kind: "crew" });
@@ -143,18 +150,46 @@ export function CrewReport({
         said={body.receipt === undefined ? null : crewReportSaid(body.receipt)}
       />
     );
+  // Its crew is gone, and its feed with it: the ended run's row, from the report alone, under the
+  // name the run's record keeps.
+  if (gone && body.receipt !== undefined)
+    return (
+      <GoneCrewRunRow at={at ?? null} receipt={body.receipt} title={name ?? CREW_REPORT_UNNAMED} />
+    );
   // A card of the conversation; its row spans the column, so it stands on the column's edges as
   // the crew's run card does.
   return (
     <CrewReportView
       {...body}
-      crewGone={gone}
       crewName={name}
       faces={faces}
       mateName={speaker.name}
       onOpen={opens === null ? undefined : () => openCrewTab(opens)}
       onOpenChat={onOpenChat}
     />
+  );
+}
+
+/**
+ * A run whose crew has since been removed, as an ended run's one row (`crewReportRow`): its
+ * crew's name as the run's record keeps it, how far it got, how it ended and when. Its crew's
+ * feed went with the crew, so nothing on it presses.
+ */
+export function GoneCrewRunRow({
+  receipt,
+  title,
+  at,
+}: {
+  readonly receipt: Parameters<typeof crewReportRow>[0];
+  readonly title: string;
+  readonly at: string | null;
+}) {
+  const { meter, ended } = crewReportRow(receipt);
+  const nowMs = useNowMs(false);
+  return (
+    <div data-conversation-event="crew-report">
+      <EndedRunRow ended={ended} meter={meter} title={title} when={endedWhen(at, nowMs)} />
+    </div>
   );
 }
 
@@ -188,7 +223,6 @@ const CREW_REPORT_REPORTED = "reported back";
 
 export function CrewReportView({
   crewName,
-  crewGone = false,
   mateName,
   faces,
   onOpen,
@@ -197,8 +231,6 @@ export function CrewReportView({
 }: CrewReportBody & {
   /** The crew whose run it was; `null` where the report does not name it. */
   readonly crewName: string | null;
-  /** That crew is gone from the Mate: what its crewmates held went with it. */
-  readonly crewGone?: boolean;
   readonly mateName: string;
   readonly faces: ReadonlyArray<CrewReportFace>;
   /** The Crew tab, at the run; absent where there is none to open. */
@@ -232,7 +264,7 @@ export function CrewReportView({
           <p className="min-w-0 text-prose text-pretty text-foreground">{body.text}</p>
         ) : (
           <CrewReportEndView
-            end={crewReportEnd(body.receipt, mateName, crewGone)}
+            end={crewReportEnd(body.receipt, mateName)}
             faces={faces}
             onOpenChat={onOpenChat}
           />
@@ -301,7 +333,7 @@ export function CrewReportGroups({
       {end.held.length === 0 ? null : (
         <PieceGroup
           count={end.heldCount}
-          label={end.heldWith === "dropped" ? "Dropped with the crew" : "Still with the crew"}
+          label="Still with the crew"
           lines={end.held.map((holder) => holder.pieces)}
         >
           {/* The names stand in one column, so every crewmate's pieces start on one edge. */}

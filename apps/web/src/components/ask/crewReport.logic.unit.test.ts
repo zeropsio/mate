@@ -1,7 +1,7 @@
 import type { CrewRunEndReceipt } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { crewReportEnd } from "./crewReport.logic.ts";
+import { crewReportEnd, crewReportRow } from "./crewReport.logic.ts";
 
 // witness: apps/web/src/components/ask/crewReport.logic.ts | heldCount: holding.length - open.length, → heldCount: holding.length,
 it("AK15: The crew's end report says how its run ended first, then where each piece is now — added, still with the crewmate whose copy holds it, grouped under that crewmate in the order the report first names it, or open with nobody on it — each group counted, each piece named by its title up to the first colon and its whole title kept; breaks: a crewmate's pieces are split, credited to another or counted as open, or a stopped run reads as finished", () => {
@@ -38,7 +38,6 @@ it("AK15: The crew's end report says how its run ended first, then where each pi
       { name: "Rin", pieces: [{ name: "Shop", title: "Shop: product list and basket" }] },
     ],
     heldCount: 3,
-    heldWith: "crew",
     open: [{ name: "Review Foundations", title: "Review Foundations" }],
   });
 });
@@ -69,20 +68,8 @@ it("AK36: A stopped run's report card says where each landing is, as its report 
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewReport.logic.ts |     heldWith: crewGone ? "dropped" : "crew", →     heldWith: "crew",
-it("AK-DROPPEDWITH: A stopped run's report says its crewmates' pieces are still with the crew while the crew stands, and dropped with it once the crew is gone; breaks: a removed crew's report still says its work is with the crew", () => {
-  const stopped: CrewRunEndReceipt = {
-    end: { kind: "not-finished", holding: [{ task: "Search", copy: "Bram" }] },
-    landed: [],
-  };
-  expect([
-    crewReportEnd(stopped, "Wren").heldWith,
-    crewReportEnd(stopped, "Wren", true).heldWith,
-  ]).toEqual(["crew", "dropped"]);
-});
-
 // witness: apps/web/src/components/ask/crewReport.logic.ts |     ({ task }) => !inCode.has(task), →     ({ task }) => task !== "" || !inCode.has(task),
-it("AK-LATELAND: A stopped run's report names as held, and as dropped once its crew is gone, only pieces that never landed; a piece accepted after the stop that its report lists as landed is held by nobody; breaks: a removed crew's report says it dropped a piece that is already in the Mate's code", () => {
+it("AK-LATELAND: A stopped run's report names as held only pieces that never landed; a piece accepted after the stop that its report lists as landed is held by nobody; breaks: the report says a crewmate still holds a piece that is already in the Mate's code", () => {
   const relanded: CrewRunEndReceipt = {
     run: "run-7",
     end: {
@@ -94,9 +81,27 @@ it("AK-LATELAND: A stopped run's report names as held, and as dropped once its c
     },
     landed: ["Footer: a 'See you soon' line"],
   };
-  expect(crewReportEnd(relanded, "Opal", true)).toMatchObject({
+  expect(crewReportEnd(relanded, "Opal")).toMatchObject({
     held: [{ name: "Bram", pieces: [{ name: "Header", title: "Header: a wave by the title" }] }],
     heldCount: 1,
-    heldWith: "dropped",
   });
+});
+
+// witness: apps/web/src/components/ask/crewReport.logic.ts | (index < done ? "done" : "left") → (index <= done ? "done" : "left")
+it("AK-GONEROW: A run whose crew is gone reads from its report alone as the ended run's row: a segment per piece, the landed ones done and those its crewmates held left undone, its pieces done of planned, and how it ended in a word; breaks: the row counts a piece dropped with the crew as done", () => {
+  const stopped: CrewRunEndReceipt = {
+    end: {
+      kind: "not-finished",
+      holding: [
+        { task: "Search: a box over the list", copy: "Bram" },
+        { task: "Filters", copy: null },
+      ],
+    },
+    landed: ["Header: a wave by the title"],
+  };
+  const finished: CrewRunEndReceipt = { end: { kind: "no-draft" }, landed: [] };
+  expect([crewReportRow(stopped), crewReportRow(finished)]).toEqual([
+    { meter: { segments: ["done", "left", "left"], done: 1, total: 3 }, ended: "Stopped" },
+    { meter: null, ended: "Finished" },
+  ]);
 });

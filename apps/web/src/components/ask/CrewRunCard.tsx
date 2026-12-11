@@ -19,7 +19,6 @@ import {
   ClockIcon,
   EllipsisIcon,
   GaugeIcon,
-  SquareKanbanIcon,
   XIcon,
 } from "lucide-react";
 import { type ReactNode, use, useMemo, useState } from "react";
@@ -44,7 +43,6 @@ import { useCrewAddPorts } from "~/zerops/crew/useCrewAddPorts";
 import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { crewRunEndKey } from "../chat/useCrewRunEnds";
 import { Button, InlineButton } from "../ui/button";
-import { Card } from "../ui/card";
 import { Dot } from "../ui/dot";
 import { Failure } from "../ui/failure";
 import { Input } from "../ui/input";
@@ -58,6 +56,7 @@ import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDial
 import { MateFace } from "../zerops/primitives";
 import { NumberChip } from "../zerops/process/ChangeCard";
 import { ConversationCard } from "./AskCard";
+import { EndedRunRow, endedWhen, PiecesMeter, CrewTaskGlyph } from "./EndedRunRow";
 import { CrewFold, type CrewReportFace, CrewReportGroups, useCrewReportFaces } from "./CrewReport";
 import {
   type CrewRunCard,
@@ -70,7 +69,6 @@ import {
   type CrewRunNowInput,
   type CrewRunReply,
   type CrewRunSeatFace,
-  type CrewRunSegment,
   type CrewRunTone,
   type CrewRunViewer,
   crewRunCard,
@@ -110,37 +108,6 @@ function LineUp({ card }: { readonly card: CrewRunCard }) {
           ))}
         </span>
       ))}
-    </span>
-  );
-}
-
-/** A segment's ink by what its piece is: done blue, building a lighter blue, yours amber. */
-const SEGMENT_INK: Readonly<Record<CrewRunSegment, string>> = {
-  done: "bg-status-busy",
-  building: "bg-status-busy/40",
-  waits: "bg-status-attention",
-  failed: "bg-status-failed",
-  left: "bg-muted-foreground/15",
-};
-
-/** The card's one meter: a segment per piece of work, then pieces done of pieces planned. */
-function PiecesMeter({ meter, words }: { readonly meter: CrewRunMeter; readonly words: string }) {
-  return (
-    <span className="flex shrink-0 items-center gap-2">
-      <span aria-hidden="true" className="flex h-1 w-18 gap-0.5">
-        {meter.segments.map((segment, index) => (
-          <span
-            className={cn(
-              "h-full min-w-0 flex-1 rounded-full transition-colors duration-200 ease-out",
-              SEGMENT_INK[segment],
-            )}
-            // A segment stands for its piece by place; the order says done, yours, then the rest.
-            // oxlint-disable-next-line react/no-array-index-key
-            key={index}
-          />
-        ))}
-      </span>
-      <span className="text-caption whitespace-nowrap text-foreground tabular-nums">{words}</span>
     </span>
   );
 }
@@ -439,19 +406,6 @@ function Notice({
   );
 }
 
-/** A run that ended at `at`: today its time, earlier its day. */
-function endedWhen(at: string | null, nowMs: number): string | null {
-  if (at === null) return null;
-  const date = new Date(at);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toDateString() === new Date(nowMs).toDateString()
-    ? TIME.format(date)
-    : DAY.format(date);
-}
-
-const TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
-
 /** The press's look: the card's one primary press in ink, every other quiet. */
 function Press({
   press,
@@ -576,9 +530,6 @@ const CREW_CARD_WORDS = {
   fold: "Fold the run",
 } as const;
 
-/** A task's glyph, leading the card as it leads every task's card. */
-const TaskGlyph = () => <SquareKanbanIcon />;
-
 export interface CrewRunCardActions {
   readonly onPress: (press: CrewRunPress, from: HTMLElement) => void;
   /** Sends a question's answer: one of its choices, or the reader's words. */
@@ -676,7 +627,7 @@ export function CrewRunCardView({
           <LineEnd card={card} onFold={holds ? () => setOwn(!open) : null} open={open} />
         </div>
       }
-      mark={<TaskGlyph />}
+      mark={<CrewTaskGlyph />}
       marks={{ role: "group", "aria-label": title }}
       onGround={onOpen}
       title={
@@ -719,9 +670,9 @@ export function CrewRunCardView({
 }
 
 /**
- * A run that ended with nothing left for the reader, folded to one row where it happened: the
- * task's glyph and title, how far it got, the Draft it went into (a press to its change), and
- * when it ended; its chevron opens the card.
+ * A run that ended with nothing left for the reader, folded to one row where it happened
+ * (`EndedRunRow`): how far it got, the Draft it went into (a press to its change), and when it
+ * ended; its chevron opens the card.
  */
 function EndedRow({
   card,
@@ -736,23 +687,10 @@ function EndedRow({
   readonly onOpen: () => void;
   readonly onPress: CrewRunCardActions["onPress"];
 }) {
-  const ended = card.standing ?? card.end?.verdict ?? card.phaseWords;
   return (
-    <Card data-crew-run="row" variant="default">
-      <div className="flex min-h-12 min-w-0 items-center gap-3 px-3 py-2 sm:px-4">
-        <span aria-hidden="true" className="flex shrink-0 text-muted-foreground [&_svg]:size-4">
-          <TaskGlyph />
-        </span>
-        <Text className="min-w-0 flex-1" truncate variant="heading">
-          {title}
-        </Text>
-        {card.meter === null ? null : (
-          <PiecesMeter
-            meter={card.meter}
-            words={`${String(card.meter.done)} of ${String(card.meter.total)}`}
-          />
-        )}
-        {card.draft === null ? null : (
+    <EndedRunRow
+      draft={
+        card.draft === null ? null : (
           <Button
             aria-label={`Draft #${String(card.draft)}`}
             onClick={(event) =>
@@ -772,17 +710,14 @@ function EndedRow({
           >
             <NumberChip number={card.draft} />
           </Button>
-        )}
-        {ended === null ? null : (
-          <Text className="shrink-0 whitespace-nowrap" variant="note">
-            <span className="text-foreground">{when === null ? ended : `${ended} ${when}`}</span>
-          </Text>
-        )}
-        <Button aria-label={CREW_CARD_WORDS.open} onClick={onOpen} size="icon-sm" variant="ghost">
-          <ChevronDownIcon />
-        </Button>
-      </div>
-    </Card>
+        )
+      }
+      ended={card.standing ?? card.end?.verdict ?? card.phaseWords}
+      meter={card.meter}
+      open={{ label: CREW_CARD_WORDS.open, onOpen }}
+      title={title}
+      when={when}
+    />
   );
 }
 

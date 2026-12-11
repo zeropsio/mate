@@ -12,7 +12,7 @@
  * of the crews; `&places=2` with two dev services), `crewmate-new` (a ghost seat's New crewmate…),
  * `idle` (the default) and the run's own states (`plan`, `working`, `needs`, `stuck`, `broken`,
  * `paused`, `run-stopped`, `finished`, `outoftime`); `off` is a tab kept open after crew mode went
- * off.
+ * off. `gone` is a stopped run's report after its crew was removed: the ended run's row.
  *
  * The crew is on a plan (`&meter=` `metered`, `mixed` or `unknown` for the
  * others). `&panel=811` draws the panel at another width. `&from=card` has the run
@@ -85,7 +85,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { Text } from "~/components/ui/text";
-import { CrewReportAnchor, CrewReportView } from "~/components/ask/CrewReport";
+import { CrewReportAnchor, CrewReportView, GoneCrewRunRow } from "~/components/ask/CrewReport";
 import { crewReportSaid } from "~/components/ask/crewReport.logic";
 import { CrewRunCardView } from "~/components/ask/CrewRunCard";
 import { crewRunCard, crewRunNow } from "~/components/ask/crewRunCard.logic";
@@ -1610,6 +1610,25 @@ function Harness() {
               said={TOLD.input.report === null ? null : crewReportSaid(TOLD.input.report)}
             />
           </div>
+        </main>
+      </div>
+    );
+  }
+  if (STATE === "gone") {
+    return (
+      <div className="flex min-h-screen bg-background text-foreground" data-kit-state="crew/gone">
+        <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
+        <main className="mx-auto w-full min-w-0 max-w-3xl px-6 py-10">
+          <GoneCrewRunRow
+            at={minutesAgo(14)}
+            receipt={{
+              run: "run-1",
+              crew: REPORT_CREW_ID,
+              end: { kind: "not-finished", holding: HELD.slice(3, 5) },
+              landed: ADDED,
+            }}
+            title={REPORT_CREW}
+          />
         </main>
       </div>
     );
