@@ -152,7 +152,10 @@ const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
     doneWhen: task.card.doneWhen,
     note: task.card.note,
     attempts: attemptsOf(task),
-    reason: task.state === "rework" || task.state === "parked" ? (task.wait?.reason ?? null) : null,
+    reason:
+      task.state === "rework" || task.state === "parked" || task.state === "discarded"
+        ? (task.wait?.reason ?? null)
+        : null,
     question: task.state === "blocked" ? (task.report?.question ?? null) : null,
     waitingOn: task.state === "waiting-on-you" ? (task.wait?.paths ?? []) : [],
     diffStat:
@@ -260,21 +263,17 @@ const taskAttention = (
         : row("review-wait");
     }
     case "queued": {
-      // A dependency that will not land, or a task to review that will not or already did, holds
-      // it for good: a review starts only while its piece is in review.
+      // A dependency that will not land, or a piece to review that stopped, holds it for good: a
+      // review starts only while its piece is in review.
       const reviewed = task.reviews === undefined ? undefined : state.tasks[task.reviews];
       const dependencyGone = task.dependsOn.some((id) => {
         const dependency = state.tasks[id]?.state;
         return dependency === "discarded" || dependency === "parked";
       });
       if (dependencyGone) return row("dependency-gone");
-      // The piece it reviews is done with: the row names that piece, which the board alone cannot.
-      if (
-        reviewed !== undefined &&
-        (reviewed.state === "parked" || CREW_FINISHED_TASK_STATES.has(reviewed.state))
-      ) {
-        return row("dependency-gone", { text: reviewed.title });
-      }
+      // The piece it reviews stopped: the row names that piece, which the board alone cannot. A
+      // piece that went in or will not closes its review instead (`settleReviews`).
+      if (reviewed?.state === "parked") return row("dependency-gone", { text: reviewed.title });
       const elsewhere = task.dependsOn.find(
         (id) => dependencyWait(state, id, task.owner) === "draft-run",
       );

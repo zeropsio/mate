@@ -222,8 +222,8 @@ it("CD31: A queued task whose dependency was discarded or stopped waits on you; 
   expect(waits("landed")).toEqual([]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/project.ts |         return row("dependency-gone", { text: reviewed.title }); →         return row("dependency-gone");
-it("CD-REVIEWGONE: A queued review whose piece already went in waits on you, naming that piece, which its own task does not; breaks: the review's row reads that it waits for work that won't go in while that work is in the Mate's code", () => {
+// witness: apps/server/src/zerops/crew/engine/project.ts | if (reviewed?.state === "parked") return row("dependency-gone", { text: reviewed.title }); → if (reviewed?.state === "parked") return row("dependency-gone");
+it("CD-REVIEWGONE: A queued review whose piece stopped waits on you, naming that piece, which its own task does not; breaks: the review's row names no piece, so the person cannot tell what it waits for", () => {
   const reviewOf = (pieceState: TaskRecord["state"]) =>
     crewSnapshotOf(
       withTasks(applied(), [
@@ -234,7 +234,7 @@ it("CD-REVIEWGONE: A queued review whose piece already went in waits on you, nam
     )
       .attention.filter((row) => row.taskId === "t-2")
       .map((row) => [row.kind, row.text]);
-  expect([reviewOf("landed"), reviewOf("review")]).toEqual([[["dependency-gone", "Pot size"]], []]);
+  expect([reviewOf("parked"), reviewOf("review")]).toEqual([[["dependency-gone", "Pot size"]], []]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/project.ts | row("conflict", { paths: wait.paths }) → row("conflict")

@@ -3,7 +3,7 @@
  *
  * @module crew/engine/decide.land
  */
-import type { Principal } from "@t3tools/contracts";
+import { CREW_FINISHED_TASK_STATES, type Principal } from "@t3tools/contracts";
 import { builderDraftAsk } from "../crewCards.ts";
 import { type DeliverCommand, taskAssignment } from "./command.ts";
 import type { TaskPatch } from "./events.ts";
@@ -18,6 +18,8 @@ import {
   linkedVerdictsOf,
   reviewsOf,
   reviewsUnderWay,
+  REVIEW_UNDER_WAY,
+  tasksInOrder,
   type CrewState,
   type MemberRecord,
   type TaskRecord,
@@ -244,11 +246,44 @@ export const checkPassed = (b: Builder, task: TaskRecord, set: TaskPatch = {}): 
 };
 
 /**
- * A piece in review whose reviewers are done and that no lead reviews takes their verdict
- * (`builtPieceReview`): accepted, it is ready for the person's Accept or the run's landing;
- * rejected, it goes back to its builder with the note.
+ * Why a linked review before its report has nothing left to judge: its piece went in or will not,
+ * or the run that planned it ended, so it never rides into the next run. `undefined`: it goes on.
  */
-export const reviewersDecided = (b: Builder): void => {
+const reviewLeftOver = (state: CrewState, review: TaskRecord): string | undefined => {
+  if (review.reviews === undefined || !REVIEW_UNDER_WAY.has(review.state)) return undefined;
+  const piece = state.tasks[review.reviews];
+  if (piece?.state === "landed") return `#${piece.number} went in before it was reviewed`;
+  if (piece === undefined || CREW_FINISHED_TASK_STATES.has(piece.state)) {
+    return `the piece it reviews will not go in`;
+  }
+  const run = state.run;
+  const ended =
+    review.runId !== null &&
+    (run === null ||
+      run.id !== review.runId ||
+      run.state === "stopped" ||
+      run.state === "finished");
+  return ended ? "its run ended" : undefined;
+};
+
+/**
+ * The crew's linked reviews follow their pieces. A piece in review whose reviewers are done and
+ * that no lead reviews takes their verdict (`builtPieceReview`): accepted, it is ready for the
+ * person's Accept or the run's landing; rejected, it goes back to its builder with the note. A
+ * review left with nothing to judge closes, its reason kept, once its reviewer's turn is over.
+ */
+export const settleReviews = (b: Builder): void => {
+  for (const task of tasksInOrder(b.state)) {
+    const left = reviewLeftOver(b.state, task);
+    if (left !== undefined && !isWorking(b.state, task.owner)) {
+      step(
+        b,
+        task,
+        { type: "discard" },
+        { cantStart: null, wait: { on: "triage", reason: left, paths: [] } },
+      );
+    }
+  }
   for (const task of Object.values(b.state.tasks)) {
     if (task.state !== "review") continue;
     const judge = builtReviewOf(b.state, task);

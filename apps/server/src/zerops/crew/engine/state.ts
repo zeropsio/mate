@@ -725,7 +725,7 @@ export const tasksInOrder = (state: CrewState): ReadonlyArray<TaskRecord> =>
   Object.values(state.tasks).toSorted((a, b) => a.number - b.number);
 
 /** A reader's task before its report: its verdict is not in yet. */
-const REVIEW_UNDER_WAY: ReadonlySet<CrewTaskState> = new Set([
+export const REVIEW_UNDER_WAY: ReadonlySet<CrewTaskState> = new Set([
   "proposed",
   "queued",
   "working",

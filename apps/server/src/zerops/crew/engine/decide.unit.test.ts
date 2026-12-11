@@ -75,6 +75,17 @@ import {
 
 const OVERFLOW = { kind: "failed", reason: "prompt_too_long", next: null } as const;
 
+/** A crew snapshot's view with nothing beside the crew's own record. */
+const VIEW = {
+  crews: [],
+  nowMs: 0,
+  epoch: 1,
+  logins: {},
+  devHosts: {},
+  memory: {},
+  context: {},
+};
+
 const goOn = (w: CrewWorld, handle: string) =>
   w.press({ _tag: "message", handle, text: "Go on.", attachments: [] });
 
@@ -3059,6 +3070,30 @@ it("CD138: The lead's message reaches a crewmate on its open piece, into the tur
     "review",
     true,
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.land.ts | return ended ? "its run ended" : undefined; → return undefined;
+it("CD-REVIEWCLOSES: A linked review left open when its run stops closes once its reviewer's turn is over, its reason kept, and the piece it was for waits for the person's Accept; breaks: a stopped run's review holds its piece's Accept forever and rides into the next run as a piece that never finishes", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  w.press({ _tag: "start", ...OPTIONS, landing: "person" }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "Placeholder");
+  w.start("backend");
+  reviewPlanned(w, "#1");
+  finish(w, "backend");
+  w.run("reviewer");
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  w.quiet();
+  const reviewing = w.task(2).state;
+  w.end("reviewer", { kind: "stopped", by: PERSON });
+  expect([
+    reviewing,
+    w.task(2).state,
+    crewSnapshotOf(w.state, VIEW).board.tasks[1]?.reason,
+  ]).toEqual(["working", "discarded", "its run ended"]);
+  landIt(w, 1);
+  expect(w.task(1).state).toBe("landed");
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | const reviewed = judge === "readers" || judge === "lead"; → const reviewed = judge === "lead";
