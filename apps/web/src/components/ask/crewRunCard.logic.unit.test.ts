@@ -208,8 +208,8 @@ it("AK26: A crew run card offers one press, for what waits on its reader first �
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (devAsk !== undefined) →     if (devAsk === null)
-it("AK-DEVASK: A crewmate's ask to show its work on the shared dev site, which names no piece, is what waits on the run card's reader: its line says who wants the dev site, Let it is the press and Not now stands beside it, each naming the dev service; breaks: the ask shows a face waiting and no press anywhere, and the builder waits for nothing", () => {
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (running && devAsk !== undefined) →     if (false)
+it("AK-DEVASK: A crewmate's ask to show its work on the shared dev site, which names no piece, is what waits on the run card's reader, ahead of a built piece to accept: its line says who wants the dev site, Let it is the press and Not now stands beside it, each naming the dev service; breaks: the ask shows a face waiting and no press anywhere, or a built piece's Accept holds the card and the builder waits for nothing", () => {
   const ask: CrewAttention = {
     id: "show-on-dev:appdev",
     kind: "show-on-dev",
@@ -220,7 +220,8 @@ it("AK-DEVASK: A crewmate's ask to show its work on the shared dev site, which n
     host: "appdev",
     at: "2026-09-27T09:58:00.000Z",
   };
-  const card = crewRunCard(input(crewOn({ attention: [ask], board: { tasks: [] } })));
+  const built: CrewTask = { ...taskOf("task-12"), state: "ready" };
+  const card = crewRunCard(input(crewOn({ attention: [ask], board: { tasks: [built] } })));
   const commandOf = (action: { readonly kind: string; readonly command?: unknown } | undefined) =>
     action?.kind === "command" ? action.command : null;
   expect({

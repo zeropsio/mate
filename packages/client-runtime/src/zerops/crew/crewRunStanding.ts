@@ -870,6 +870,12 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     // A question waits on the reader before a piece to review: its asker is held until answered.
     if (running && question !== undefined && question.face !== null)
       return wait({ kind: "asks", who: nameOf(question.face) }, question);
+    // So does an ask to show on the shared dev site: it lapses unanswered, a piece to review waits.
+    if (running && devAsk !== undefined)
+      return wait(
+        { kind: "dev", who: nameOf(devAsk.handle ?? "") },
+        { face: devAsk.handle, need: devAsk },
+      );
     if ((running || phase === "stopped" || phase === "ended") && review !== undefined) {
       // A run that stopped or ended counts no time on: its wait says no clock.
       return wait(
@@ -887,11 +893,6 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
         { face: failure.task.owner, task: failure.task, need: failure.need },
       );
     }
-    if (devAsk !== undefined)
-      return wait(
-        { kind: "dev", who: nameOf(devAsk.handle ?? "") },
-        { face: devAsk.handle, need: devAsk },
-      );
     if (noPort?.noCrewPort !== undefined)
       return wait(
         {
