@@ -177,7 +177,11 @@ export function CardHead({
   );
 }
 
-/** Release in the project's card: its press while the gate offers it or its log, its steps while it runs. */
+/**
+ * Release in the project's card, an act on a ground of its own beside the Board's plain row: its
+ * press while the gate offers it or its failure, and while one runs its live state with its meter,
+ * which opens that release's sheet on its progress.
+ */
 function ReleaseRow({
   release,
   onRelease,
@@ -187,38 +191,38 @@ function ReleaseRow({
 }) {
   const { pill } = release;
   if (pill === null) return null;
-  if (pill.pulse) {
-    const said = release.said ?? pill.word;
-    return (
-      <div aria-label={said} className="flex h-9 items-center gap-2 px-3 text-body" role="status">
-        <Spinner size="sm" tone="busy" />
-        <span className="min-w-0 truncate font-medium text-foreground">{pill.word}</span>
-        {release.progress === null ? null : (
-          <span className="ms-auto flex shrink-0 items-center gap-2 text-line text-muted-foreground tabular-nums">
-            <span className="flex w-10">
-              <Meter
-                size="sm"
-                tone="primary"
-                value={release.progress.done / release.progress.total}
-              />
-            </span>
-            {`${String(release.progress.done)}/${String(release.progress.total)}`}
-          </span>
-        )}
-      </div>
-    );
-  }
   const danger = pill.tone === "danger";
   return (
     <PopoverClose
       aria-description={release.said ?? undefined}
       onClick={(event) => onRelease?.(event.currentTarget)}
       render={
-        <Button className="w-full justify-start" variant={danger ? "destructive-ghost" : "ghost"} />
+        <Button
+          className="w-full justify-start"
+          variant={danger && !pill.pulse ? "destructive-ghost" : "secondary"}
+        />
       }
     >
-      {danger ? <TriangleAlertIcon aria-hidden="true" /> : <RocketIcon aria-hidden="true" />}
-      {pill.word}
+      {pill.pulse ? (
+        <Spinner size="sm" tone="busy" />
+      ) : danger ? (
+        <TriangleAlertIcon aria-hidden="true" />
+      ) : (
+        <RocketIcon aria-hidden="true" />
+      )}
+      <span className="min-w-0 truncate">{pill.word}</span>
+      {!pill.pulse || release.progress === null ? null : (
+        <span className="ms-auto flex shrink-0 items-center gap-2 text-line text-muted-foreground tabular-nums">
+          <span className="flex w-10">
+            <Meter
+              size="sm"
+              tone="primary"
+              value={release.progress.done / release.progress.total}
+            />
+          </span>
+          {`${String(release.progress.done)}/${String(release.progress.total)}`}
+        </span>
+      )}
     </PopoverClose>
   );
 }
