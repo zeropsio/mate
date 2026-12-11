@@ -2,7 +2,8 @@
  * The review as the work's sheet (D12): 640 wide at the window's right edge, or wide over the
  * conversation (Expand, P57). It stands over the page as a dialog: nothing behind it moves,
  * narrows or dims — the conversation, its side panel and the card it was opened from keep their
- * size and look — and a press outside it closes it.
+ * size and look — so a press outside it closes it and does what it presses there: a card's
+ * button behind it acts, as it looks it would, never only closing the sheet.
  *
  * It opens from the right — a short slide and a fade, its touch of scale grown from the thing
  * that was pressed, 260 ms — and closes in 150 ms (R7). Esc closes it, and so does ×.
@@ -14,14 +15,15 @@
  * back (`useReviewEscape`); the next one closes. A step set aside is `inert`: its button is never
  * the one ⌘↵ presses.
  *
- * It opens whole: a review still reading what it shows holds its entrance (`useReviewHold`) — the
- * scrim answers the press at once — and slides in once it is read, or after `REVIEW_HOLD_MS` at the
+ * It opens whole: a review still reading what it shows holds its entrance (`useReviewHold`) and
+ * slides in once it is read, or after `REVIEW_HOLD_MS` at the
  * longest, when what is still read stands in its own shape. It painted in three pieces before: an
  * empty sheet, then a Merge that waited for the files, then the counts (a run 2 follow-up).
  *
- * Base UI's dialog does the modal work over the page — the focus trap, Esc, the scroll lock, what
- * is inert behind it; the look is the review's own (`index.css`, "Pass 16 · review"). What is
- * typed in it stays in it: nothing the conversation behind listens for acts on it.
+ * Base UI's dialog traps focus and answers Esc and a press outside; it locks no scroll and leaves
+ * the page behind pressable (`modal="trap-focus"`), which nothing covers. The look is the review's
+ * own (`index.css`, "Pass 16 · review"). What is typed in it stays in it: nothing the conversation
+ * behind listens for acts on it.
  */
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { useLocation } from "@tanstack/react-router";
@@ -64,8 +66,8 @@ const ReviewPortal = gatedPortal(DialogPrimitive.Portal);
 const SHEET_MOTION =
   "absolute origin-right transition-[opacity,scale,translate] duration-260 ease-out-strong data-holding:opacity-0 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150 motion-safe:data-holding:translate-x-3 motion-safe:data-holding:scale-99 motion-safe:data-starting-style:translate-x-3 motion-safe:data-starting-style:scale-99 motion-safe:data-ending-style:translate-x-2 motion-safe:data-ending-style:scale-99";
 const SHEET = {
-  beside: `${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.beside}`,
-  wide: `${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.wide}`,
+  beside: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.beside}`,
+  wide: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.wide}`,
 } as const;
 
 /** The one button, as the surface marks it: whether it is safe, and whether it can be pressed. */
@@ -272,11 +274,12 @@ export function ZeropsReviewDialog({
       onOpenChangeComplete={(next) => {
         if (!next) onClosed();
       }}
+      // The page behind stays pressable: a press there closes the sheet and acts.
+      modal="trap-focus"
       open={open}
     >
       <ReviewPortal>
-        <DialogPrimitive.Backdrop className="fixed inset-0 z-50" />
-        <DialogPrimitive.Viewport className="fixed inset-0 z-50">
+        <DialogPrimitive.Viewport className="pointer-events-none fixed inset-0 z-50">
           <DialogPrimitive.Popup
             aria-labelledby={labelledBy}
             // It is modal, and says so: the composer behind takes letters typed outside any field
