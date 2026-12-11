@@ -52,6 +52,7 @@ import {
   acquireCopy,
   applyHome,
   createLane,
+  portsAtStart,
   removeLane,
   requireRemovable,
   saveHome,
@@ -80,6 +81,9 @@ type StartPress = Extract<CrewCommand, { readonly _tag: "start" }>;
  * as the run begins (a run that waits for its Draft's code tells it once it begins).
  */
 const startPressed = (b: Builder, press: StartPress, as: Principal): void => {
+  const input = b.envelope.input;
+  const hosts = input._tag === "Press" || input._tag === "YourTurn" ? input.hosts : undefined;
+  if (hosts !== undefined) portsAtStart(b, hosts);
   const lead = press.goal === undefined ? undefined : leadOf(b.state);
   if (press.goal !== undefined && lead === undefined) {
     throw new Rejected("invalid-definition", "a task for the crew needs a lead");

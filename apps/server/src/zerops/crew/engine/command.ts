@@ -116,8 +116,9 @@ export type CrewInput =
       /** For `taskEdit`: the task as the person's board showed it when they edited. */
       readonly seen?: TaskSeen;
       /**
-       * For `apply`: each writer's service as read now: the crew ports its `zerops.yaml` declares
-       * and your tree's branch and head there.
+       * For `apply` and `start`: each writer's service as read now: the crew ports its
+       * `zerops.yaml` declares that no other crew of the Mate holds there, and your tree's branch
+       * and head there.
        */
       readonly hosts?: Readonly<Record<string, HostRead>>;
       readonly finishRead?: FinishRead;
@@ -185,6 +186,8 @@ export type CrewInput =
       readonly _tag: "YourTurn";
       readonly changes?: MateChangesRead;
       readonly branches?: Readonly<Record<string, string | null>>;
+      /** Each writer's service as read now: the crew ports left to this crew there. */
+      readonly hosts?: Readonly<Record<string, HostRead>>;
     }
   /** HQ stopped this Board task or put it back on the Board: the crew lets go of it. */
   | { readonly _tag: "BoardTaskStopped"; readonly task: string }

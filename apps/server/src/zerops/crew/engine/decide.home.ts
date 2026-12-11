@@ -35,6 +35,7 @@ import {
   userOf,
   crewAs,
   laneEnvironmentOf,
+  stopApp,
 } from "./decide.step.ts";
 import { deliver, rotateSession } from "./decide.turns.ts";
 import { seam } from "./decide.land.ts";
@@ -319,6 +320,36 @@ export const assignAgent = (b: Builder, member: MemberRecord): void => {
 };
 
 /** The crew home as saved, applied: versions, crewmates, their conversations and copies. */
+/**
+ * A run's start takes each writer's crew port again from the ports left to its crew on its service
+ * (`portsLeftFor`, read at the start): one another crew holds now, or its service no longer
+ * declares, gives way to a free one, and its app on the old port stops. Ports doubled before
+ * crews kept apart are parted here, not only at the next Apply.
+ */
+export const portsAtStart = (b: Builder, hosts: Readonly<Record<string, HostRead>>): void => {
+  for (const [host, read] of Object.entries(hosts)) {
+    const writers = membersInOrder(b.state).filter(
+      (member) => member.kind === "writer" && member.host === host && member.pool === null,
+    );
+    if (writers.length === 0) continue;
+    const assigned = assignCrewPorts(
+      read.crewPorts,
+      writers.map((member) => ({ handle: member.handle, crewPort: member.crewPort })),
+    );
+    for (const member of writers) {
+      const port = assigned.get(member.handle) ?? null;
+      if (port === member.crewPort) continue;
+      if (member.crewPort !== null) stopApp(b, member);
+      b.emit({ _tag: "CrewmateUpdated", handle: member.handle, set: { crewPort: port } });
+    }
+    b.emit({
+      _tag: "HostUpdated",
+      host,
+      set: { crewPorts: read.crewPorts.map((port) => ({ port, routed: null })) },
+    });
+  }
+};
+
 export const applyHome = (
   b: Builder,
   home: CrewDefinition,

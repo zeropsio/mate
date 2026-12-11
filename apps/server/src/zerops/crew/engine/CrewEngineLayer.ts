@@ -1424,12 +1424,17 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           definition: CrewDefinition | undefined,
         ) =>
           Effect.gen(function* () {
+            // A start takes its writers' crew ports again from those left to this crew.
+            const hosts =
+              press._tag === "start" && current.applied !== null
+                ? { hosts: yield* hostReads(current.applied.definition) }
+                : {};
             const inNoDraft =
               (press._tag === "start" && press.draft === undefined) ||
               (press._tag === "apply" &&
                 press.start !== undefined &&
                 press.start.draft === undefined);
-            if (!inNoDraft) return {};
+            if (!inNoDraft) return hosts;
             const writers =
               press._tag === "apply"
                 ? (definition?.members ?? []).map((spec) => ({
@@ -1438,7 +1443,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                     pool: spec.pool ?? null,
                   }))
                 : membersInOrder(current);
-            return yield* readLands(writers);
+            return { ...hosts, ...(yield* readLands(writers)) };
           });
 
         /**

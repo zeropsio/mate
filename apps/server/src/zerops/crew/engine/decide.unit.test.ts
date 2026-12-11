@@ -3142,6 +3142,39 @@ it("CD-STOPAPPS: A run that stops stops its builders' apps on their crew ports, 
   });
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts | if (port === member.crewPort) continue; → continue;
+it("CD-PORTSATSTART: A run's start moves a builder off a crew port another crew of the Mate holds now to a free one, and stops its app on the old port; breaks: crews given the same port before ports were kept apart stay doubled until someone applies again", () => {
+  const w = new CrewWorld();
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "apply" },
+    door: { refusal: null },
+    home: home(lead(), writer("backend")),
+    hosts: { appdev: { crewPorts: [3001, 3002], integration: null } },
+  });
+  w.quiet();
+  w.settleAll("crew.lane.create", () => true, { _tag: "ready" });
+  const before = w.state.members.backend!.crewPort;
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS },
+      door: { refusal: null },
+      hosts: { appdev: { crewPorts: [3002], integration: null } },
+    },
+    OTHER,
+  );
+  expect([
+    before,
+    w.state.members.backend!.crewPort,
+    w.pending("crew.app.stop", "backend")?.payload,
+  ]).toEqual([
+    3001,
+    3002,
+    { kind: "crew.app.stop", handle: "backend", host: "appdev", port: 3001 },
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | return ended ? "its run ended" : undefined; → return undefined;
 it("CD-REVIEWCLOSES: A linked review left open when its run stops closes once its reviewer's turn is over, its reason kept, and the piece it was for waits for the person's Accept; breaks: a stopped run's review holds its piece's Accept forever and rides into the next run as a piece that never finishes", () => {
   const w = new CrewWorld();
