@@ -11,7 +11,7 @@ import {
   newRootRows,
   retiredTokenSeeds,
 } from "./check-guard-exceptions.ts";
-import { guardCacheKey, hashGuardGraphSources } from "./lib/guard-cache.ts";
+import { graphGuardAnswers, guardCacheKey } from "./lib/guard-cache.ts";
 
 function moduleGraph(edges: Readonly<Record<string, ReadonlyArray<string>>>): WebModuleGraph {
   return { paths: Object.keys(edges), importsOf: (path) => edges[path] ?? [] };
@@ -111,27 +111,43 @@ it("GA10: a guard whose answer reads other files is not reused when one of them 
   const flow = "apps/web/src/design/example.flow.tsx";
   const kitModule = "apps/web/src/components/ui/example.tsx";
   const section = "apps/web/src/kit/sections/example.tsx";
-  const sources = new Map([
-    [surface, "surface"],
-    [flow, "flow"],
-    [kitModule, "kit module"],
-    [section, "section"],
-  ]);
-  const flowDeleted = new Map(sources);
-  flowDeleted.delete(flow);
-  const sectionChanged = new Map(sources).set(section, "changed");
+  const playground = "apps/web/src/kit/playground/example.tsx";
+  const edges = {
+    [surface]: [],
+    [flow]: [surface],
+    [kitModule]: [],
+    [section]: [kitModule],
+    [playground]: [kitModule],
+  };
+  const { [flow]: _flow, ...flowDeleted } = edges;
+  const sectionDropsModule = { ...edges, [section]: [] };
+  const key = (
+    rule: "surface-in-flow" | "kit-module-shown",
+    path: string,
+    graph: typeof edges | typeof flowDeleted,
+  ) => guardCacheKey("context", path, "source", graphGuardAnswers(rule, moduleGraph(graph))(path));
 
-  const surfaceInputs = hashGuardGraphSources("surface-in-flow", sources);
-  const newSurfaceInputs = hashGuardGraphSources("surface-in-flow", flowDeleted);
-  expect(guardCacheKey("context", surface, "surface", surfaceInputs)).not.toBe(
-    guardCacheKey("context", surface, "surface", newSurfaceInputs),
+  expect(key("surface-in-flow", surface, flowDeleted)).not.toBe(
+    key("surface-in-flow", surface, edges),
   );
-  const kitInputs = hashGuardGraphSources("kit-module-shown", sources);
-  const newKitInputs = hashGuardGraphSources("kit-module-shown", sectionChanged);
-  expect(guardCacheKey("context", kitModule, "kit module", kitInputs)).not.toBe(
-    guardCacheKey("context", kitModule, "kit module", newKitInputs),
+  expect(key("kit-module-shown", kitModule, sectionDropsModule)).not.toBe(
+    key("kit-module-shown", kitModule, edges),
   );
-  expect(hashGuardGraphSources("kit-module-shown", flowDeleted)).toBe(kitInputs);
+});
+
+// witness: scripts/lib/guard-cache.ts | return (path) => JSON.stringify([rule, missing.has(path)]); → return () => JSON.stringify([rule, [...missing]]);
+it("GA-GRAPHANSWER: a surface keeps its cached guard answer when only another surface's flow changes; breaks: every web edit relints all 1,127 kit and surface files, 27 s of a ship", () => {
+  const shown = "apps/web/src/components/Shown.tsx";
+  const other = "apps/web/src/components/Other.tsx";
+  const flow = "apps/web/src/design/shown.flow.tsx";
+  const otherFlow = "apps/web/src/design/other.flow.tsx";
+  const edges = { [shown]: [], [other]: [], [flow]: [shown], [otherFlow]: [other] };
+  const { [otherFlow]: _otherFlow, ...otherFlowDeleted } = edges;
+  const answer = (graph: typeof edges | typeof otherFlowDeleted, path: string) =>
+    graphGuardAnswers("surface-in-flow", moduleGraph(graph))(path);
+
+  expect(answer(otherFlowDeleted, shown)).toBe(answer(edges, shown));
+  expect(answer(otherFlowDeleted, other)).not.toBe(answer(edges, other));
 });
 
 // witness: scripts/check-guard-exceptions.ts | if (expires.startsWith("surface:") && changedPaths.has(path)) paths.add(path); → if (!expires.startsWith("surface:") && changedPaths.has(path)) paths.add(path);

@@ -38,7 +38,8 @@ export const webModulePaths = (root: string): ReadonlyArray<string> =>
       NodePath.relative(root, NodePath.join(entry.parentPath, entry.name)).replaceAll("\\", "/"),
     );
 
-function readWebModuleGraph(root: string): WebSourceModules {
+/** A fresh snapshot of the web client's import graph under root. */
+export function readWebModuleGraph(root: string): WebSourceModules {
   const paths = new Set(webModulePaths(root));
   const imports = new Map<string, ReadonlyArray<string>>();
 

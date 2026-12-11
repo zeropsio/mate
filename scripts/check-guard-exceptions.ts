@@ -30,14 +30,14 @@ import * as NodeURL from "node:url";
 import {
   isKitModule,
   isSurfaceModule,
-  webModulePaths,
+  readWebModuleGraph,
 } from "@t3tools/oxlint-plugin-t3code/kitModules";
 
 import { decodeGitHubEvent, githubRatchetRevision, ratchetGrowth } from "./lib/github-ratchet.ts";
 import {
   guardCacheKey,
   hashGuardContext,
-  hashGuardGraphSources,
+  graphGuardAnswers,
   hashGuardSource,
   isGraphGuardRule,
   makeGuardSourceHasher,
@@ -720,21 +720,16 @@ const collectGuardFindings = <E, R>(
         content.set(path, digest);
         return digest;
       };
-      const graphSources = new Map(
-        graphRules.length === 0
-          ? []
-          : webModulePaths(options.cwd).map((path) => [path, sourceHash(path)]),
-      );
+      const graph = graphRules.length === 0 ? undefined : readWebModuleGraph(options.cwd);
       return scopes.map((scope) => {
-        const graphInputs = scope.graph
-          ? hashGuardGraphSources(scope.rule, graphSources)
-          : undefined;
+        const answer =
+          scope.graph && graph !== undefined ? graphGuardAnswers(scope.rule, graph) : undefined;
         return {
           rules: scope.rules,
           files: scope.paths.map((path) => ({
             path,
             content: sourceHash(path),
-            key: guardCacheKey(context, path, hashInputs(path), graphInputs),
+            key: guardCacheKey(context, path, hashInputs(path), answer?.(path)),
           })),
         };
       });

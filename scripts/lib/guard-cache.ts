@@ -4,11 +4,9 @@ import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
-import {
-  KIT_MODULES,
-  KIT_PLAYGROUNDS,
-  KIT_SECTIONS,
-} from "@t3tools/oxlint-plugin-t3code/kitModules";
+import type { WebModuleGraph } from "@t3tools/oxlint-plugin-t3code/kitModules";
+import { missingKitCoverage } from "@t3tools/oxlint-plugin-t3code/rules/kit-module-shown";
+import { surfacesWithoutFlow } from "@t3tools/oxlint-plugin-t3code/rules/surface-in-flow";
 import { isPlainStringLiteral } from "@t3tools/oxlint-plugin-t3code/zoneSource";
 import { parseSync } from "oxc-parser";
 import * as Schema from "effect/Schema";
@@ -635,20 +633,21 @@ export type GraphGuardRule = "kit-module-shown" | "surface-in-flow";
 export const isGraphGuardRule = (rule: string): rule is GraphGuardRule =>
   rule === "kit-module-shown" || rule === "surface-in-flow";
 
-/** A changed source or a changed module inventory can change who imports an unchanged file. */
-export function hashGuardGraphSources(
+/**
+ * A graph rule answers each file from the web import graph alone: which modules exist and what each
+ * imports. That answer, not the text of every web source, keys the file, so an edit that changes no
+ * import, and an import change that leaves a file's answer as it was, keeps the file's cached findings.
+ */
+export function graphGuardAnswers(
   rule: GraphGuardRule,
-  sources: ReadonlyMap<string, string>,
-): string {
-  const inputs =
-    rule === "surface-in-flow"
-      ? [...sources]
-      : [...sources].filter(([path]) =>
-          [KIT_MODULES, KIT_SECTIONS, KIT_PLAYGROUNDS].some((root) => path.startsWith(root)),
-        );
-  return NodeCrypto.createHash("sha256")
-    .update(JSON.stringify([rule, inputs.toSorted(([a], [b]) => a.localeCompare(b))]))
-    .digest("hex");
+  graph: WebModuleGraph,
+): (path: string) => string {
+  if (rule === "kit-module-shown") {
+    const missing = missingKitCoverage(graph);
+    return (path) => JSON.stringify([rule, missing.get(path) ?? null]);
+  }
+  const missing = surfacesWithoutFlow(graph);
+  return (path) => JSON.stringify([rule, missing.has(path)]);
 }
 
 export const guardCacheKey = (
