@@ -42,6 +42,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { EnvironmentId } from "@t3tools/contracts";
 import type * as React from "react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useKeptOverviewOrder } from "./projects/useKeptOverviewOrder";
 
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { PlayIcon, PlusIcon } from "lucide-react";
@@ -1504,8 +1505,9 @@ export function ZeropsProjectsContent({
     }
     return { asks, reviews, work };
   }, [mateFacts, waiting.items]);
-  // The overview's order (`overviewOrder`): what waits on the viewer first, most urgent first.
-  const keptGroups = overviewOrder(
+  // The overview's order (`overviewOrder`): what waits on the viewer first, most urgent first, as
+  // known when its cards first stand, and kept from then on (`useKeptOverviewOrder`).
+  const orderedGroups = overviewOrder(
     flowGroups.filter((entry) =>
       overviewKeeps({
         show: search.show,
@@ -1520,6 +1522,11 @@ export function ZeropsProjectsContent({
       work: waitKinds.work.has(entry.group.groupId),
     }),
     search.show,
+  );
+  const keptGroups = useKeptOverviewOrder(
+    activeOrganization === null ? null : `${activeOrganization.id}/${search.show ?? "all"}`,
+    orderedGroups,
+    (entry) => entry.group.groupId,
   );
 
   // The session is checked before this page can draw (`ZeropsHostedLanding`): nothing to say here.

@@ -19,7 +19,7 @@ import {
   projectEvidence,
   projectFixtureOrg,
 } from "~/design/project-page.fixtures";
-import { overviewOrder } from "~/components/zerops/projects/projectsView.logic";
+import { keptOrder, overviewOrder } from "~/components/zerops/projects/projectsView.logic";
 import { workAsksOf } from "~/zerops/useNeedsYou";
 import {
   crewDevAskOf,
@@ -430,4 +430,14 @@ it("MN-DEVASK: A builder's ask for the shared dev site is answered on its own Ne
     crewDevAskOf(crewNeed({ ...ask, row: "stalled", crewId: "crew5", host: "appdev" }, "env-opal")),
     crewDevAskOf(crewNeed({ ...ask, crewId: "crew5", host: "appdev" })),
   ]).toEqual([{ environmentId: "env-opal", crewId: "crew5", host: "appdev" }, null, null, null]);
+});
+
+// witness: apps/web/src/components/zerops/projects/projectsView.logic.ts |   const kept = held.filter((id) => wanted.has(id)); →   const kept = desired.filter((id) => held.includes(id));
+it("MN-KEPTORDER: The overview keeps its cards in the order they first stood while later reads would reorder them, drops a project gone and puts a new one where the order wants it among the rest; breaks: the overview reshuffles its cards for seconds after it opens as each read lands, and differs on every visit", () => {
+  expect(keptOrder(["ferns", "teas", "pots"], ["pots", "herbs", "ferns"])).toEqual([
+    "herbs",
+    "ferns",
+    "pots",
+  ]);
+  expect(keptOrder(undefined, ["pots", "ferns"])).toEqual(["pots", "ferns"]);
 });

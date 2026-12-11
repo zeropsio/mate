@@ -109,6 +109,30 @@ export function overviewOrder<G>(
     .map(({ group }) => group);
 }
 
+/**
+ * The overview's order once its cards stood (`held`, by id) kept against the order its reads give
+ * now (`desired`, `overviewOrder`'s): a card never moves for a wait that lands later, which its
+ * card marks in place, and a revisit finds the cards where it left them. A card gone drops out;
+ * one new stands where `desired` puts it, before the next card it already holds. Nothing held:
+ * `desired` as it is.
+ */
+export function keptOrder(
+  held: ReadonlyArray<string> | undefined,
+  desired: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  if (held === undefined) return desired;
+  const wanted = new Set(desired);
+  const kept = held.filter((id) => wanted.has(id));
+  const placed = new Set(kept);
+  desired.forEach((id, at) => {
+    if (placed.has(id)) return;
+    const next = desired.slice(at + 1).find((later) => placed.has(later));
+    kept.splice(next === undefined ? kept.length : kept.indexOf(next), 0, id);
+    placed.add(id);
+  });
+  return kept;
+}
+
 /** One of the overview's filters: its words, and how many projects it holds when any. */
 interface OverviewFilterTab {
   readonly show: OverviewShow | undefined;
