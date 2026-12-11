@@ -332,7 +332,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           // first line stands for it.
           <span
             className={cn(
-              "block text-foreground/85",
+              "block font-medium text-foreground",
               isCollapsed ? "truncate" : "whitespace-pre-line",
             )}
           >
@@ -354,11 +354,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             className="group inline-flex max-w-full items-center gap-1.5 rounded-mark align-bottom outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <span className="min-w-0 truncate">
-              <span data-pending-request-kind="question">{`${who} asks`}</span>
-              <span className="font-normal text-muted-foreground">
-                {" · "}
-                {activeQuestion.header}
-              </span>
+              <span data-pending-request-kind="question">{`${who} waits for your answer`}</span>
               {prompt.questions.length > 1 ? (
                 <span
                   className="font-normal text-muted-foreground tabular-nums"
@@ -399,8 +395,16 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             <div className="space-y-0.5">
               {activeQuestion.options.map((option, index) => {
                 const optionValue = option.value ?? option.label;
+                // The Mate's recommendation is its pick, said beside the words it marks.
                 const shown = recommendedOption(option.label);
-                const title = shown.recommended ? `${shown.words} (Recommended)` : shown.words;
+                const title = shown.recommended ? (
+                  <>
+                    {shown.words}
+                    <span className="ms-2 font-normal text-muted-foreground">{`${who}'s pick`}</span>
+                  </>
+                ) : (
+                  shown.words
+                );
                 const isOptimisticallySelected =
                   optimisticSingleSelect?.questionId === activeQuestion.id &&
                   optimisticSingleSelect.optionValue === optionValue;
@@ -462,32 +466,6 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 );
               })}
             </div>
-            {answer === null || activeQuestion.allowCustomAnswer === false ? null : (
-              /*
-            Free text already worked — typing in the composer answers the
-            question and overrides any selected option — but nothing on screen
-            said so, so it was reachable only by knowing. This is that
-            affordance, and it doubles as the read-back of what was typed. A
-            question that takes only its choices has no such row.
-          */
-              <div
-                className={cn(
-                  "mt-1 flex items-center gap-2 rounded-control px-2.5 py-2 text-left",
-                  customAnswerActive ? "text-foreground" : "text-secondary-label",
-                )}
-                data-pending-user-input-other={customAnswerActive ? "answered" : "empty"}
-              >
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="font-medium text-body">Other</span>
-                  <span className="text-line">
-                    {customAnswerActive ? progress.customAnswer : "Type your own answer below."}
-                  </span>
-                </div>
-                {customAnswerActive ? (
-                  <CheckIcon className="size-3.5 shrink-0 text-primary" />
-                ) : null}
-              </div>
-            )}
           </div>
         </CollapsiblePanel>
       </AskDock>
