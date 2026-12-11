@@ -191,6 +191,78 @@ export function readPathFromLoginShell(
   return readEnvironmentFromLoginShell(shell, ["PATH"], execFile).PATH;
 }
 
+/**
+ * The same probe as `readPathFromLoginShell` on a child that does not block the event loop: an
+ * interactive login shell can take seconds to start.
+ */
+export function readPathFromLoginShellAsync(shell: string): Promise<string | undefined> {
+  return new Promise((resolve, reject) => {
+    const child = NodeChildProcess.spawn(
+      shell,
+      ["-ilc", buildEnvironmentCaptureCommand(["PATH"])],
+      {
+        detached: true,
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 5000,
+        killSignal: "SIGKILL",
+      },
+    );
+    let output = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      output += chunk;
+    });
+    child.once("error", reject);
+    child.once("close", (code) => {
+      if (code === 0) resolve(extractEnvironmentValue(output, "PATH"));
+      else reject(new Error(`${shell} exited with ${code ?? "a signal"}`));
+    });
+  });
+}
+
+/** The login shell's PATH as last read, kept so a start does not wait for the shell again. */
+export interface LoginPathCache {
+  readonly read: () => { readonly shell: string; readonly path: string } | undefined;
+  readonly write: (entry: { readonly shell: string; readonly path: string }) => void;
+}
+
+function loginPathCacheFile(env: NodeJS.ProcessEnv): string | undefined {
+  const cacheHome =
+    env.XDG_CACHE_HOME?.trim() || (env.HOME ? NodePath.join(env.HOME, ".cache") : "");
+  return cacheHome ? NodePath.join(cacheHome, "zerops-mate", "login-shell-path.json") : undefined;
+}
+
+export function fileLoginPathCache(env: NodeJS.ProcessEnv): LoginPathCache {
+  const file = loginPathCacheFile(env);
+  return {
+    read: () => {
+      if (file === undefined) return undefined;
+      try {
+        const entry = JSON.parse(NodeFS.readFileSync(file, "utf8")) as {
+          shell?: unknown;
+          path?: unknown;
+        };
+        return typeof entry.shell === "string" && typeof entry.path === "string"
+          ? { shell: entry.shell, path: entry.path }
+          : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    write: (entry) => {
+      if (file === undefined) return;
+      try {
+        NodeFS.mkdirSync(NodePath.dirname(file), { recursive: true });
+        NodeFS.writeFileSync(file, JSON.stringify(entry));
+      } catch (error) {
+        process.stderr.write(
+          `[server] Failed to keep the login shell PATH in ${file}. ${error instanceof Error ? error.message : String(error)}\n`,
+        );
+      }
+    },
+  };
+}
+
 export function readPathFromLaunchctl(
   execFile: ExecFileSyncLike = NodeChildProcess.execFileSync,
 ): string | undefined {
