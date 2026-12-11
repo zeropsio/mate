@@ -70,7 +70,6 @@ import {
 import type { Conversations } from "../../../engine/Conversations.ts";
 import { EngineEffectExtensions } from "../../../engine/effects/index.ts";
 import { conversationOfThread, MateEngine } from "../../../engine/MateEngine.ts";
-import { OwnerDomains } from "../../../engine/owners.ts";
 import { WorkspaceUnavailable, type WorkspaceSetup } from "../../../engine/ports.ts";
 import { ClaudeThreadExtensionRegistry } from "../../../spi/claudeThreadProfile.ts";
 import { ProviderInstances } from "../../../spi/providerInstances.ts";
@@ -275,8 +274,8 @@ export const crewEngineHooksLayer = Layer.effectContext(
       Effect.provideService(CrewDeliveryContext, context),
       Effect.provide(services),
     );
-    return Context.make(OwnerDomains, [crewDomain]).pipe(
-      Context.add(EngineEffectExtensions, extensions),
+    // Its owner kind is registered beside the work owner's (`zeropsFeedsLayer.ts`).
+    return Context.make(EngineEffectExtensions, extensions).pipe(
       // Read without waiting: a front not up yet fails the open, which the worker tries again
       // later rather than holding its fiber.
       Context.add(CrewWorkspaceDirectory, { workspaceOf: crewWorkspaceOf(frontNow) }),

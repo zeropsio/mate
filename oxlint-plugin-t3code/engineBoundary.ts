@@ -75,11 +75,14 @@ export const ENGINE_ALLOWED_OUTSIDE: ReadonlySet<string> = new Set([
 ]);
 export const ENGINE_ALLOWED_OUTSIDE_DIRS: ReadonlyArray<string> = ["apps/server/src/spi/"];
 
-// The crew on the engine is an owner kind of the engine (CREW-DESIGN §5): `zerops/crew/engine/**`
-// reaches the engine's owner seams — the owner registry and its doors, the effect outbox and
-// worker its effects run in, the command, the turn pump's directory — besides its public surface.
-// The rest of crew never reaches the engine.
-export const ENGINE_OWNER_KIND_DIR = "apps/server/src/zerops/crew/engine/";
+// The crew on the engine is an owner kind of the engine (CREW-DESIGN §5), and so is the work HQ
+// hands the Mate (`zerops/work/**`, its messages): each reaches the engine's owner seams — the
+// owner registry and its doors, the effect outbox and worker its effects run in, the command, the
+// turn pump's directory — besides its public surface. The rest of crew never reaches the engine.
+export const ENGINE_OWNER_KIND_DIRS = [
+  "apps/server/src/zerops/crew/engine/",
+  "apps/server/src/zerops/work/",
+] as const;
 export const ENGINE_OWNER_SEAMS: ReadonlySet<string> = new Set([
   "apps/server/src/engine/Conversations.ts",
   "apps/server/src/engine/domain/command.ts",
@@ -90,7 +93,7 @@ export const ENGINE_OWNER_SEAMS: ReadonlySet<string> = new Set([
   "apps/server/src/engine/pump/TurnPump.ts",
 ]);
 export const isEngineOwnerSeam = (file: string, target: string): boolean =>
-  file.startsWith(ENGINE_OWNER_KIND_DIR) &&
+  ENGINE_OWNER_KIND_DIRS.some((dir) => file.startsWith(dir)) &&
   (ENGINE_OWNER_SEAMS.has(target) || ENGINE_PUBLIC_FILES.has(target));
 
 /** Whether a repo-relative import from `file` to `target` keeps the engine's direction rule. */
@@ -115,7 +118,7 @@ export const engineImportAllowed = (file: string, target: string): boolean => {
 export const ADMIT_RUN_CALLERS: Readonly<Record<string, string>> = {
   "apps/server/src/zerops/engineAdapters.ts":
     "the engine's RunAdmission port's adapter: every engine run is admitted through it",
-  "apps/server/src/zerops/ZeropsMateMessages.ts":
+  "apps/server/src/zerops/work/MessageWork.ts":
     "asks the run's own verdict before it opens the run, so a Mate's message waits instead of opening a run that is refused; it starts no run there, and has no RunTrigger for the port",
 };
 

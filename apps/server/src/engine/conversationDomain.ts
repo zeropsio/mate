@@ -1,6 +1,7 @@
 /**
  * The conversation as an owner kind: its rules (`decide`), its fold (`evolve`), its record's codec
- * and its projections. It owns every id no other kind claims, except the crew's (`crew/…`).
+ * and its projections. It owns every id no other kind claims, except the crew's (`crew/…`) and the
+ * work's (`work/…`).
  *
  * @module engine/conversationDomain
  */
@@ -20,12 +21,12 @@ import { STATE_VERSION, initialState, type ConversationState } from "./domain/st
 const decodeEvent = Schema.decodeUnknownEffect(EngineEvent);
 const encodeEvent = Schema.encodeUnknownEffect(KnownEngineEvent);
 
-/** The crew's ids: never a conversation's. */
-const CREW_PREFIX = "crew/";
+/** The crew's and the work's ids: never a conversation's. */
+const OTHER_KINDS_PREFIXES = ["crew/", "work/"];
 
 export const conversationDomain: Domain<ConversationState, Command, EngineEvent, EventDraft> = {
   kind: "conversation",
-  owns: (owner) => !owner.startsWith(CREW_PREFIX),
+  owns: (owner) => !OTHER_KINDS_PREFIXES.some((prefix) => owner.startsWith(prefix)),
   stateVersion: STATE_VERSION,
   initial: initialState,
   decide,

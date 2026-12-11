@@ -1325,8 +1325,18 @@ export const makeZeropsHqLink = (
               ...(usage ? [onceAnswered(usage.run)] : []),
               learnAutomated,
               reporting,
-              // Ends HQ has not acknowledged, from its welcome.
-              ...(messages === undefined ? [] : [onceAnswered(messages.run)]),
+              // Ends HQ has not acknowledged, from its welcome. Ends that cannot be read end this
+              // link: the next one tells them again.
+              ...(messages === undefined
+                ? []
+                : [
+                    onceAnswered(messages.run).pipe(
+                      Effect.catchTags({
+                        EngineStoreError: () =>
+                          Effect.andThen(Deferred.succeed(ending, {}), Effect.never),
+                      }),
+                    ),
+                  ]),
               keyRefusals,
               carrying,
               // The update drain asks this link's HQ from its welcome until it ends.

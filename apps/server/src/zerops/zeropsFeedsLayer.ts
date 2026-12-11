@@ -25,10 +25,12 @@ import { conversationOfThread, MateEngine } from "../engine/MateEngine.ts";
 import { engineLayer } from "../engine/layer.ts";
 import { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
-import { crewEngineHooks, crewLayer } from "./crew/crewLayer.ts";
+import { crewEngineHooks, crewLayer, crewModeOn } from "./crew/crewLayer.ts";
+import { crewDomain } from "./crew/engine/CrewOwner.ts";
 import { crewEngineLinkLayer } from "./crew/engine/CrewEngineLayer.ts";
 import { CrewPlatformProcesses } from "./crew/crewDeployState.ts";
 import { engineAdaptersLayer } from "./engineAdapters.ts";
+import { ownerDomainsLayer } from "./work/WorkOwner.ts";
 import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
 import * as ZeropsAgentFlagModule from "./ZeropsAgentFlag.ts";
 import * as ZeropsAgentLoginModule from "./ZeropsAgentLogin.ts";
@@ -70,7 +72,6 @@ import * as ZeropsWorkingCopyModule from "./ZeropsWorkingCopy.ts";
 import * as ZeropsTaskLedgerModule from "./ZeropsTaskLedger.ts";
 import * as ZeropsTasksModule from "./ZeropsTasks.ts";
 import * as ZeropsMateMessagesModule from "./ZeropsMateMessages.ts";
-import * as ZeropsMateMessageLedgerModule from "./ZeropsMateMessageLedger.ts";
 import * as ZeropsTurnAdmissionModule from "./ZeropsTurnAdmission.ts";
 
 /**
@@ -126,7 +127,6 @@ const ZeropsTurnAdmissionLive = ZeropsTurnAdmissionModule.layer.pipe(
   Layer.provide(ZeropsLoginsLive),
   Layer.provide(ZeropsProjectSignersModule.layer),
   Layer.provide(ZeropsSignerStandingModule.layer),
-  Layer.provide(ZeropsMateMessageLedgerModule.layer),
   Layer.provide(providerInstancesLayer),
 );
 
@@ -169,6 +169,14 @@ const CrewEngineHooksLive = crewEngineHooks.pipe(
 );
 
 /**
+ * The engine's owner kinds besides the conversation: the work HQ hands the Mate (its messages),
+ * and the crew in crew mode.
+ */
+const OwnerDomainsLive = Layer.unwrap(
+  Effect.map(ServerConfig, (config) => ownerDomainsLayer(crewModeOn(config) ? [crewDomain] : [])),
+);
+
+/**
  * The Mate engine (`engine/`, reached only from here, ws.ts and the startup). Its ports are
  * Zerops's: runs are admitted through the same gate
  * instance and the restart is read by the same own-key reader (memoized by reference). One value,
@@ -184,6 +192,7 @@ const MateEngineLive = engineLayer.pipe(
     ),
   ),
   Layer.provide(CrewEngineHooksLive),
+  Layer.provide(OwnerDomainsLive),
 );
 
 const ZeropsCrewLive = crewLayer.pipe(
@@ -251,7 +260,6 @@ const ZeropsHqLinkLive = Layer.unwrap(
   Layer.provide(
     ZeropsMateMessagesModule.layer.pipe(
       Layer.provide(providerInstancesLayer),
-      Layer.provide(ZeropsMateMessageLedgerModule.layer),
       Layer.provide(ZeropsTurnAdmissionLive),
       Layer.provide(ZeropsAgentLoginModule.layer),
       Layer.provide(ZeropsAgentAuthLive),

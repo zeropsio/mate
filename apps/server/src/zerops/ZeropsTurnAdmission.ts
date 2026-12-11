@@ -43,6 +43,7 @@ import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../config.ts";
 import { ProviderInstances } from "../spi/providerInstances.ts";
@@ -61,9 +62,9 @@ import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { ZeropsAutomation } from "./ZeropsAutomation.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { ZeropsLogins } from "./ZeropsLogins.ts";
-import { ZeropsMateMessageLedger } from "./ZeropsMateMessageLedger.ts";
 import { ZeropsProjectSigners } from "./ZeropsProjectSigners.ts";
 import { ZeropsSignerStanding } from "./ZeropsSignerStanding.ts";
+import { takenMessageOf } from "./work/WorkOwner.ts";
 
 /**
  * Whom a turn is for.
@@ -199,7 +200,7 @@ export const make = Effect.gen(function* () {
   const agentLogins = yield* ZeropsAgentLogin;
   const providerInstances = yield* ProviderInstances;
   const zeropsLogins = yield* ZeropsLogins;
-  const messages = yield* ZeropsMateMessageLedger;
+  const sql = yield* SqlClient.SqlClient;
   const automation = yield* ZeropsAutomation;
 
   /**
@@ -311,8 +312,20 @@ export const make = Effect.gen(function* () {
       ? yield* signerStanding.standing(principal.startedBy)
       : undefined;
     const organizationKeyOnly = principal.kind === "task" || (yield* automation.automated);
+    // The message a Mate's run works, as the work owner holds it; unreadable, the door cannot say now.
     const mateMessage =
-      principal.kind === "mate" ? (yield* messages.entry(principal.messageId))?.message : undefined;
+      principal.kind === "mate"
+        ? yield* takenMessageOf(principal.messageId).pipe(
+            Effect.provideService(SqlClient.SqlClient, sql),
+            Effect.mapError(
+              () =>
+                new TurnRefused({
+                  message: "The Mate's message could not be read; asked again.",
+                  undetermined: true,
+                }),
+            ),
+          )
+        : undefined;
     const verdict = admissionVerdict({
       principal,
       target,

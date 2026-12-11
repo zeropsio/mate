@@ -44,6 +44,12 @@ export const stateShapeOwners = [
     state: "CrewState",
     version: "CREW_STATE_VERSION",
   },
+  {
+    owner: "work",
+    module: "apps/server/src/zerops/work/messageLifecycle.ts",
+    state: "WorkState",
+    version: "WORK_STATE_VERSION",
+  },
 ] as const;
 
 /**

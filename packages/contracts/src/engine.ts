@@ -156,10 +156,11 @@ const toUnknownKind = (_raw: Record<string, unknown>, type: string) => ({
 // ── owners ──────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Whose events a row of the engine's log is: a conversation's, or a Mate's crew (its own
- * `decide`, one writer per crew). An owner kind from a newer build decodes as `unknown`.
+ * Whose events a row of the engine's log is: a conversation's, a Mate's crew (its own `decide`,
+ * one writer per crew), or the work HQ hands the Mate (`work/…`, its messages). An owner kind
+ * from a newer build decodes as `unknown`.
  */
-export const OWNER_KINDS = ["conversation", "crew"] as const;
+export const OWNER_KINDS = ["conversation", "crew", "work"] as const;
 export const OwnerKind = forwardCompatibleLiterals(OWNER_KINDS);
 export type OwnerKind = typeof OwnerKind.Type;
 

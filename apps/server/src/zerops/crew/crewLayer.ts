@@ -109,8 +109,9 @@ export const crewModeOn = (config: ServerConfig["Service"]): boolean =>
 const engineHooks = crewEngineHooksLayer.pipe(Layer.provide(crewServicesLayer));
 
 /**
- * What the Mate engine runs for the crew, in engine crew mode only: its owner kind, the handlers
- * of its effects over the crew's own services, and its crewmates' workspaces.
+ * What the Mate engine runs for the crew, in engine crew mode only: the handlers of its effects
+ * over the crew's own services, and its crewmates' workspaces (its owner kind is
+ * `zeropsFeedsLayer.ts`'s).
  */
 export const crewEngineHooks = Layer.unwrap(
   Effect.map(ServerConfig, (config): typeof engineHooks =>

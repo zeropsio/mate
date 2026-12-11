@@ -1,14 +1,12 @@
 import { expect, it } from "@effect/vitest";
 import { ConversationId, mateMessageItemOf, type MateMessage } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 
 import type { Command } from "../../engine/domain/command.ts";
 import { initialState } from "../../engine/domain/state.ts";
 import type { MateEngineService } from "../../engine/MateEngine.ts";
 import { makeEngineStore } from "../../engine/store/EngineStore.ts";
 import {
-  T0,
   conversation,
   drive,
   envelope,
@@ -22,8 +20,7 @@ import {
   turn,
 } from "../../engine/testing/fixtures.ts";
 import { makeRecords } from "../../engine/wire/records.ts";
-import { layerMemory, ZeropsMateMessageLedger } from "../ZeropsMateMessageLedger.ts";
-import { stopSettledConflictNotice } from "../ZeropsMateMessages.ts";
+import { stopSettledConflictNotice } from "../work/MessageWork.ts";
 import { conflictNoticeDelivery } from "./conflictNotice.ts";
 
 const notice = {
@@ -48,11 +45,7 @@ it.effect(
   "TA15: A taken conflict notice for a merged, closed or superseded change opens no run and appears once as settled after replay; only known conflict at the notice's Accepted version admits a run, and merging or sending at it waits; breaks: an obsolete conflict spends a turn and appears as open in chat, or one HQ is still merging settles as obsolete",
   () =>
     Effect.gen(function* () {
-      const ledger = yield* ZeropsMateMessageLedger;
-      const taken = yield* ledger.entry(notice.id);
-      if (taken?.message?.kind !== "notice" || !("conflict" in taken.message.about))
-        throw new Error("Expected a taken conflict notice");
-      const { id, about } = taken.message;
+      const { id, about } = notice;
       const merged = {
         appId: about.appId,
         changes: [{ repo: about.repo, number: about.number, state: "merged" }],
@@ -147,16 +140,7 @@ it.effect(
           undefined,
         ),
       ).toMatchObject({ settled: "obsolete" });
-    }).pipe(
-      Effect.provide(
-        Layer.merge(
-          sqliteWithEngineTables,
-          layerMemory(
-            new Map([[notice.id, { message: notice, takenAt: T0, ownerUserId: "author" }]]),
-          ),
-        ),
-      ),
-    ),
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
 // witness: apps/server/src/engine/domain/decide.ts | if (run?.state !== "queued") throw new Rejected("run-not-running"); → if (run === undefined) throw new Rejected("run-not-running");
