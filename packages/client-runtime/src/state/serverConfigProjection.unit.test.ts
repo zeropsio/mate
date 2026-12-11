@@ -19,7 +19,7 @@ const whole = {
   ],
 } as unknown as ServerConfig;
 
-// witness: packages/client-runtime/src/state/serverConfigProjection.ts | : { ...provider, slashCommands: catalog.slashCommands, skills: catalog.skills }; → : { ...provider, slashCommands: catalog.slashCommands };
+// witness: packages/client-runtime/src/state/serverConfigProjection.ts | skills: catalog.skills, → skills: provider.skills,
 it("CF-CATALOGS: A later snapshot and its catalogs make the whole config again, each provider's slash commands and skills by instance", () => {
   const opened = applyServerConfigProjection(Option.none(), {
     version: 1,
@@ -68,6 +68,36 @@ it("CF-KEPT: A provider change that names an entry's catalogs kept takes its new
   const [claude, codex] = whole.providers;
   expect(Option.getOrThrow(changed).config.providers).toEqual([
     { ...claude, status: "warning" },
+    codex,
+  ]);
+});
+
+// witness: packages/client-runtime/src/state/serverConfigProjection.ts | catalog.workspaceSnapshots === undefined → true
+it("CF-WORKSPACES: Catalogs that carry a provider's workspace snapshots give them back to the provider the later snapshot sent without them", () => {
+  const scanned = [{ cwd: "/var/www", state: "complete", slashCommands: [{ name: "deploy" }] }];
+  const opened = applyServerConfigProjection(Option.none(), {
+    version: 1,
+    type: "snapshot",
+    config: whole,
+  });
+  const filled = applyServerConfigProjection(opened, {
+    version: 1,
+    type: "catalogs",
+    payload: {
+      providers: [
+        {
+          instanceId: "claudeAgent",
+          slashCommands: [{ name: "review" }],
+          skills: [{ name: "verify" }],
+          workspaceSnapshots: scanned,
+        },
+      ],
+      keybindings: whole.keybindings,
+    },
+  } as unknown as ServerConfigStreamEvent);
+  const [claude, codex] = whole.providers;
+  expect(Option.getOrThrow(filled).config.providers).toEqual([
+    { ...claude, workspaceSnapshots: scanned },
     codex,
   ]);
 });

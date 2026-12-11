@@ -98,3 +98,28 @@ it("AW-KEPT: A provider whose status changed is sent without the models, slash c
     instanceIds: ["claudeAgent", "codex"],
   });
 });
+
+// witness: apps/server/src/serverConfigFeed.ts | workspacesLater && workspaceSnapshots !== undefined → false && workspaceSnapshots !== undefined
+it("AW-WORKSPACES: A client that takes the workspaces later is sent the snapshot without each provider's workspace snapshots, and the catalogs with them; any other keeps them in the snapshot", () => {
+  const scanned = [{ cwd: "/var/www", slashCommands: [{ name: "deploy" }] }];
+  const withWorkspaces = {
+    ...withCatalogs,
+    providers: withCatalogs.providers.map((provider) => ({
+      ...provider,
+      workspaceSnapshots: scanned,
+    })),
+  } as unknown as ServerConfig;
+  const later = openingConfigEvent(withWorkspaces, undefined, true, true);
+  const kept = openingConfigEvent(withWorkspaces, undefined, true);
+  if (later.type !== "snapshot" || kept.type !== "snapshot") throw new Error("no snapshot");
+  expect(later.config.providers[0]).not.toHaveProperty("workspaceSnapshots");
+  expect(kept.config.providers[0]?.workspaceSnapshots).toEqual(scanned);
+  const catalogs = catalogsOf(withWorkspaces, true);
+  expect(catalogs.type === "catalogs" && catalogs.payload.providers[0]?.workspaceSnapshots).toEqual(
+    scanned,
+  );
+  const plain = catalogsOf(withWorkspaces);
+  expect(plain.type === "catalogs" && plain.payload.providers[0]).not.toHaveProperty(
+    "workspaceSnapshots",
+  );
+});

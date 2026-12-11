@@ -700,6 +700,8 @@ export const ServerConfigStreamCatalogsEvent = Schema.Struct({
         instanceId: ProviderInstanceId,
         slashCommands: Schema.Array(ServerProviderSlashCommand),
         skills: Schema.Array(ServerProviderSkill),
+        /** Sent to a client that asks `workspacesLater`: its snapshot carried none. */
+        workspaceSnapshots: Schema.optionalKey(Schema.Array(ServerProviderWorkspaceSnapshot)),
       }),
     ),
     keybindings: ResolvedKeybindingsConfig,

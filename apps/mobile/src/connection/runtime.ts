@@ -39,6 +39,7 @@ export const MOBILE_SERVER_CONFIG_SUBSCRIPTION = {
   usageLimitSources: true,
   usageLimitsCommand: true,
   catalogsLater: true,
+  workspacesLater: true,
 } as const;
 
 const providedClientConnectionLayer = Layer.merge(

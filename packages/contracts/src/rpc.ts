@@ -710,6 +710,12 @@ export const WsSubscribeServerConfigRpc = Rpc.make(WS_METHODS.subscribeServerCon
      */
     catalogsLater: Schema.optional(Schema.Boolean),
     /**
+     * With `catalogsLater`: each provider's workspace snapshots (a scanned folder's slash commands
+     * and skills, 14 KB a folder on a Mate) come in the `catalogs` event too, not the snapshot.
+     * Only the slash menu reads them.
+     */
+    workspacesLater: Schema.optional(Schema.Boolean),
+    /**
      * Whether this client keeps a provider's models, slash commands and skills when a
      * `providersChanged` event lists it in `catalogsKept`: a refresh that changed only its status
      * then carries none of them.

@@ -66,7 +66,14 @@ export function applyServerConfigProjection(
               const catalog = byInstance.get(provider.instanceId);
               return catalog === undefined
                 ? provider
-                : { ...provider, slashCommands: catalog.slashCommands, skills: catalog.skills };
+                : {
+                    ...provider,
+                    slashCommands: catalog.slashCommands,
+                    skills: catalog.skills,
+                    ...(catalog.workspaceSnapshots === undefined
+                      ? {}
+                      : { workspaceSnapshots: catalog.workspaceSnapshots }),
+                  };
             }),
             keybindings: event.payload.keybindings,
           },

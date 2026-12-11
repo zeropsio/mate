@@ -108,6 +108,7 @@ export function openingConfigEvent(
   config: ServerConfigSnapshot,
   heldRevision: string | undefined,
   catalogsLater = false,
+  workspacesLater = false,
 ): ServerConfigWireEvent {
   const revision = NodeCrypto.createHash("sha256")
     .update(JSON.stringify(config))
@@ -123,10 +124,11 @@ export function openingConfigEvent(
     config: {
       ...config,
       keybindings: [],
-      providers: config.providers.map((provider) => ({
+      providers: config.providers.map(({ workspaceSnapshots, ...provider }) => ({
         ...provider,
         slashCommands: [],
         skills: [],
+        ...(workspacesLater || workspaceSnapshots === undefined ? {} : { workspaceSnapshots }),
       })),
     },
     revision,
@@ -135,16 +137,22 @@ export function openingConfigEvent(
 }
 
 /** What a `later` snapshot of `config` left out. */
-export function catalogsOf(config: ServerConfigSnapshot): ServerConfigWireEvent {
+export function catalogsOf(
+  config: ServerConfigSnapshot,
+  workspacesLater = false,
+): ServerConfigWireEvent {
   return {
     version: 1,
     type: "catalogs",
     payload: {
-      providers: config.providers.map(({ instanceId, slashCommands, skills }) => ({
-        instanceId,
-        slashCommands,
-        skills,
-      })),
+      providers: config.providers.map(
+        ({ instanceId, slashCommands, skills, workspaceSnapshots }) => ({
+          instanceId,
+          slashCommands,
+          skills,
+          ...(workspacesLater && workspaceSnapshots !== undefined ? { workspaceSnapshots } : {}),
+        }),
+      ),
       keybindings: config.keybindings,
     },
   };
@@ -162,12 +170,10 @@ const snapshotParts = (config: ServerConfigSnapshot) => ({
   fields: Object.fromEntries(
     Object.entries(config).map(([field, value]) => [field, jsonLength(value)] as const),
   ),
-  providers: config.providers.map((provider) => ({
-    instanceId: provider.instanceId,
-    bytes: jsonLength(provider),
-    models: provider.models.length,
-    modelBytes: jsonLength(provider.models),
-  })),
+  providers: config.providers.map(
+    (provider) =>
+      `${provider.instanceId} ${jsonLength(provider)} B: ${provider.models.length} models ${jsonLength(provider.models)} B, workspaces ${jsonLength(provider.workspaceSnapshots ?? [])} B`,
+  ),
 });
 
 /** How long after a subscription opens its events are logged by type and size. */
@@ -461,12 +467,18 @@ export const makeServerConfigFeed = ({
           config,
           input.heldRevision,
           input.catalogsLater === true,
+          input.workspacesLater === true,
         );
         // From the same read as the snapshot: with it, the client holds exactly the config its
         // revision names, and the live changes after it are measured against that config.
         const catalogs: Stream.Stream<ServerConfigWireEvent> =
           opening.type === "snapshot" && opening.later === true
-            ? Stream.fromEffect(Effect.as(Effect.sleep(CATALOGS_AFTER), catalogsOf(config)))
+            ? Stream.fromEffect(
+                Effect.as(
+                  Effect.sleep(CATALOGS_AFTER),
+                  catalogsOf(config, input.workspacesLater === true),
+                ),
+              )
             : Stream.empty;
 
         // The live changes go after the catalogs, so the client holds the snapshot's config whole

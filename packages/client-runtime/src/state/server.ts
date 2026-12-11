@@ -55,6 +55,7 @@ interface ServerConfigSubscriptionOptions {
   readonly usageLimitsCommand?: boolean;
   /** The snapshot without the slash-command and skill catalogs, which follow in a `catalogs` event. */
   readonly catalogsLater?: boolean;
+  readonly workspacesLater?: boolean;
 }
 
 /**
@@ -127,6 +128,7 @@ const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConfigState
     ...(subscription.usageLimitSources === true ? { usageLimitSources: true } : {}),
     ...(subscription.usageLimitsCommand === true ? { usageLimitsCommand: true } : {}),
     ...(subscription.catalogsLater === true ? { catalogsLater: true } : {}),
+    ...(subscription.workspacesLater === true ? { workspacesLater: true } : {}),
   }).pipe(
     Stream.runForEach((event) =>
       Effect.gen(function* () {
@@ -221,6 +223,7 @@ export function createServerEnvironmentAtoms<R, E>(
     readonly usageLimitsCommand?: boolean;
     /** Ask the snapshot without its catalogs, which follow it; the connection's session must ask the same. */
     readonly catalogsLater?: boolean;
+    readonly workspacesLater?: boolean;
   },
 ) {
   const configScheduler = createAtomCommandScheduler();
@@ -235,6 +238,7 @@ export function createServerEnvironmentAtoms<R, E>(
           ...(options.usageLimitSources === true ? { usageLimitSources: true } : {}),
           ...(options.usageLimitsCommand === true ? { usageLimitsCommand: true } : {}),
           ...(options.catalogsLater === true ? { catalogsLater: true } : {}),
+          ...(options.workspacesLater === true ? { workspacesLater: true } : {}),
         }),
       )
       .pipe(
