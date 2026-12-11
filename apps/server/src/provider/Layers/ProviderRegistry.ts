@@ -972,6 +972,16 @@ export const ProviderRegistryLive = Layer.effect(
             if (claim._tag === "Owner" || input.fresh) break;
             if ((yield* claim.scanEnded) === "ended") return yield* Ref.get(providersRef);
           }
+          // Read again under the claim: a request that took over an abandoned scan starts from
+          // what that scan wrote, which may already be complete.
+          const scanBase = workspaceSnapshotOf(
+            (yield* Ref.get(providersRef)).find(
+              (candidate) => candidate.instanceId === input.instanceId,
+            ),
+          );
+          if (!input.fresh && scanBase && !scanBase.slashCommandsPending) {
+            return yield* Ref.get(providersRef);
+          }
           // Fresh scans also re-read the machine snapshot after invalidating caches.
           const refreshMachineSnapshot = input.fresh
             ? (instance.invalidateCaches ?? Effect.void).pipe(
@@ -1022,7 +1032,7 @@ export const ProviderRegistryLive = Layer.effect(
                   return updateProviders((currentProviders) =>
                     currentProviders.map((candidate) =>
                       candidate.instanceId === input.instanceId &&
-                      Equal.equals(workspaceSnapshotOf(candidate), scannedFrom)
+                      Equal.equals(workspaceSnapshotOf(candidate), scanBase)
                         ? upsertProviderWorkspaceSnapshot(
                             candidate,
                             input.cwd,

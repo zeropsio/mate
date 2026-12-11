@@ -1,6 +1,10 @@
-import { hasCompleteProviderWorkspaceSnapshot } from "@t3tools/client-runtime/providerSkills";
+import {
+  providerWorkspaceSnapshotState,
+  type ProviderWorkspaceSnapshotState,
+} from "@t3tools/client-runtime/providerSkills";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
-import { useEffect, useRef, useState } from "react";
+import { AsyncResult } from "effect/reactivity";
+import { useEffect, useRef } from "react";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -9,8 +13,9 @@ import { workspaceSnapshotAsk } from "./workspaceSnapshotRefresh.logic";
 /** Asks the Mate's server once per workspace for its commands and skills, as
  * `workspaceSnapshotAsk` decides: once the conversation is in, or when the menu opens first. The
  * answer arrives as the provider's own event; a scan that comes back pending is completed by the
- * server itself, on the agent's next change or a session in that folder. Returns whether the
- * workspace's snapshot is complete and whether its scan is out. */
+ * server itself, on the agent's next change or a session in that folder. An ask that fails (no
+ * socket, a refused session) is asked again when the menu next opens or the conversation is in
+ * again. Returns the folder's snapshot as the Mate states it. */
 export function useWorkspaceSnapshotRefresh({
   environmentId,
   gitCwd,
@@ -26,37 +31,32 @@ export function useWorkspaceSnapshotRefresh({
   conversationIn: boolean;
   selectedProviderEntry: ProviderInstanceEntry | undefined;
   selectedProviderStatus: ServerProvider | null;
-}): { readonly snapshotComplete: boolean; readonly scanOut: boolean } {
+}): { readonly snapshot: ProviderWorkspaceSnapshotState } {
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
   const askedKeysRef = useRef(new Set<string>());
-  // Folders whose ask went out and has not been answered, and those answered: an ask decided on
-  // but not yet sent (the frame before its effect runs) counts as out.
-  const [scans, setScans] = useState<ReadonlyMap<string, "out" | "answered">>(() => new Map());
   const instanceId = selectedProviderEntry?.instanceId;
-  const snapshotComplete = hasCompleteProviderWorkspaceSnapshot(selectedProviderStatus, gitCwd);
+  const snapshot = providerWorkspaceSnapshotState(selectedProviderStatus, gitCwd);
   const ask = workspaceSnapshotAsk({
     menuOpen,
     conversationIn,
     instanceId,
     cwd: gitCwd,
-    snapshotComplete,
+    snapshotComplete: snapshot === "complete",
   });
   const askKey = ask === null ? null : `${environmentId}:${ask.instanceId}:${ask.cwd}`;
   useEffect(() => {
+    // Each opening of the menu and each coming in of the conversation runs this again, so an ask
+    // that failed and was forgotten is asked again then.
+    if (!menuOpen && !conversationIn) return;
     if (askKey === null || instanceId === undefined || gitCwd === null) return;
     if (askedKeysRef.current.has(askKey)) return;
     askedKeysRef.current.add(askKey);
-    setScans((current) => new Map(current).set(askKey, "out"));
-    void refreshProviders({ environmentId, input: { instanceId, cwd: gitCwd } }).finally(() =>
-      setScans((current) => new Map(current).set(askKey, "answered")),
-    );
-  }, [askKey, environmentId, gitCwd, instanceId, refreshProviders]);
-  const scan =
-    instanceId !== undefined && gitCwd !== null
-      ? scans.get(`${environmentId}:${instanceId}:${gitCwd}`)
-      : undefined;
-  const scanOut = scan === "out" || (scan === undefined && ask !== null);
-  return { snapshotComplete, scanOut };
+    const forget = () => askedKeysRef.current.delete(askKey);
+    void refreshProviders({ environmentId, input: { instanceId, cwd: gitCwd } }).then((result) => {
+      if (!AsyncResult.isSuccess(result)) forget();
+    }, forget);
+  }, [askKey, conversationIn, environmentId, gitCwd, instanceId, menuOpen, refreshProviders]);
+  return { snapshot };
 }

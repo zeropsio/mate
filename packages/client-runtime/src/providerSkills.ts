@@ -111,6 +111,19 @@ function resolveProviderWorkspaceSnapshot(
   return provider.workspaceSnapshots?.find((snapshot) => snapshot.cwd === cwd);
 }
 
+/** What the Mate says of a folder's commands and skills: none scanned yet, scanned but still
+ * pending (the machine's own stand in), or complete. */
+export type ProviderWorkspaceSnapshotState = "absent" | "pending" | "complete";
+
+export function providerWorkspaceSnapshotState(
+  provider: ServerProvider | null | undefined,
+  cwd: string | null | undefined,
+): ProviderWorkspaceSnapshotState {
+  const snapshot = provider && resolveProviderWorkspaceSnapshot(provider, cwd);
+  if (!snapshot) return "absent";
+  return snapshot.slashCommandsPending ? "pending" : "complete";
+}
+
 export function hasCompleteProviderWorkspaceSnapshot(
   provider: ServerProvider | null | undefined,
   cwd: string | null | undefined,

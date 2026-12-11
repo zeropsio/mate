@@ -243,18 +243,13 @@ export function makeMateFeedWire(
                         Effect.gen(function* () {
                           // A Mate's socket takes requests while it synchronizes, before its
                           // admission makes the ticket an HTTP handle: the read waits for that.
-                          const prepared = Option.flatten(
-                            yield* SubscriptionRef.changes(supervisor.prepared).pipe(
-                              Stream.filter(Option.isSome),
-                              Stream.runHead,
-                            ),
+                          const prepared = yield* SubscriptionRef.changes(supervisor.prepared).pipe(
+                            Stream.filter(Option.isSome),
+                            Stream.map((value) => value.value),
+                            Stream.runHead,
+                            Effect.map(Option.getOrThrow),
                           );
-                          if (Option.isNone(prepared))
-                            return yield* Effect.fail<StreamFault>({
-                              outcome: "access-unverified",
-                              message: "The Mate session is not verified.",
-                            });
-                          return yield* fetchEnvironmentSessionState({ prepared: prepared.value });
+                          return yield* fetchEnvironmentSessionState({ prepared });
                         }).pipe(Effect.provideService(HttpClient.HttpClient, httpClient)),
                       );
                       break;

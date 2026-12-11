@@ -107,6 +107,14 @@ export const FREE_NAMES: ReadonlyArray<FreeName> = [
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // A folder's commands and skills as the Mate states them: absent, marked pending, or complete.
+    // The composer asks and draws from this answer; it never guesses the scan's state.
+    concept: "workspace snapshot state",
+    owner: ["packages/client-runtime/src/providerSkills.ts"],
+    answer: ["providerWorkspaceSnapshotState", "hasCompleteProviderWorkspaceSnapshot"],
+    derive: [],
+  },
+  {
     // A conversation open's timing for HQ's open line: the page, the connection and the timeline
     // mark it; the timer alone decides an open's kind and legs.
     concept: "conversation open timing",

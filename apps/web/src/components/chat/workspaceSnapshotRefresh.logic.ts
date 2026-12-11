@@ -1,3 +1,4 @@
+import type { ProviderWorkspaceSnapshotState } from "@t3tools/client-runtime/providerSkills";
 import type { EnvironmentThreadStatus } from "@t3tools/client-runtime/state/threads";
 
 /**
@@ -30,21 +31,31 @@ export function conversationIsIn(input: {
   return !input.serverThread || input.status === "live" || input.status === "deleted";
 }
 
+/** What a command or skill menu says of its folder's commands and skills, as the Mate states it. */
+export type WorkspaceMenuScan = Exclude<ProviderWorkspaceSnapshotState, "complete">;
+
 /**
- * The line a command or skill menu shows while its workspace's commands and skills are not in, or
- * undefined: loading while the scan is out, and once it came back still pending, that the menu
- * shows the machine's own until the workspace's next session.
+ * Whether a command or skill menu speaks of its folder's commands and skills, and what it says:
+ * nothing once the Mate holds them complete, or for a menu of files or crewmates.
  */
-export function workspaceMenuPendingNote(input: {
+export function workspaceMenuScan(input: {
   readonly triggerKind: string | null;
   readonly instanceId: string | undefined;
   readonly cwd: string | null;
-  readonly snapshotComplete: boolean;
-  readonly scanOut: boolean;
-}): string | undefined {
+  readonly snapshot: ProviderWorkspaceSnapshotState;
+}): WorkspaceMenuScan | undefined {
   if (input.triggerKind !== "slash-command" && input.triggerKind !== "skill") return undefined;
-  if (!input.instanceId || !input.cwd || input.snapshotComplete) return undefined;
-  return input.scanOut
-    ? "Loading this workspace's commands and skills…"
-    : "Showing this machine's commands; this workspace's appear after its next session.";
+  if (!input.instanceId || !input.cwd || input.snapshot === "complete") return undefined;
+  return input.snapshot;
+}
+
+/**
+ * The menu's line for it: no snapshot of the folder yet reads as loading (the composer asks until
+ * its Mate answers), and a snapshot the Mate marked pending reads as the machine's own commands
+ * until Mate next works in that folder.
+ */
+export function workspaceMenuNote(scan: WorkspaceMenuScan): string {
+  return scan === "absent"
+    ? "Loading the commands and skills in this folder…"
+    : "Showing this machine's commands for now. This folder's own commands appear once Mate next works in it.";
 }

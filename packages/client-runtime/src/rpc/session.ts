@@ -188,6 +188,9 @@ function mapSessionRpcError(
   }
 }
 
+/** Mates whose config a client keeps between dials (each 50-135 KB). */
+const HELD_CONFIGS_KEPT = 16;
+
 /** @public Service construction is part of the canonical Effect module API. */
 export const make = Effect.fn("RpcSessionFactory.make")(function* (
   options: RpcSessionOptions = {},
@@ -196,9 +199,18 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
   const { pingTimeoutPaused: _pingTimeoutPaused, ...serverConfigInput } = options;
   /**
    * Each Mate's config as its last socket received it: the next socket names it and is sent the
-   * snapshot only when it changed (50-135 KB a dial otherwise).
+   * snapshot only when it changed (50-135 KB a dial otherwise). The Mates dialled last are kept,
+   * at most HELD_CONFIGS_KEPT: one let go is sent its snapshot whole on its next dial.
    */
   const heldConfigs = new Map<EnvironmentId, HeldServerConfig>();
+  const holdConfig = (environmentId: EnvironmentId, held: HeldServerConfig) => {
+    heldConfigs.delete(environmentId);
+    heldConfigs.set(environmentId, held);
+    for (const oldest of heldConfigs.keys()) {
+      if (heldConfigs.size <= HELD_CONFIGS_KEPT) break;
+      heldConfigs.delete(oldest);
+    }
+  };
 
   const connect = Effect.fnUntraced(function* (connection: PreparedConnection) {
     yield* Effect.annotateCurrentSpan({
@@ -345,7 +357,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
           if (event.type === "snapshot") {
             if (event.revision === undefined) heldConfigs.delete(connection.environmentId);
             else
-              heldConfigs.set(connection.environmentId, {
+              holdConfig(connection.environmentId, {
                 revision: event.revision,
                 config: event.config,
               });

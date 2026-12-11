@@ -31,6 +31,7 @@ import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateFace } from "../zerops/primitives";
 import { PierreEntryIcon } from "./PierreEntryIcon";
+import { workspaceMenuNote, type WorkspaceMenuScan } from "./workspaceSnapshotRefresh.logic";
 
 export type ComposerCommandItem =
   | {
@@ -100,8 +101,8 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   items: ComposerCommandItem[];
   resolvedTheme: "light" | "dark";
   isLoading: boolean;
-  /** Said while the workspace's commands and skills are still loading. */
-  pendingNote?: string | undefined;
+  /** What the Mate states of the folder's commands and skills while they are not complete. */
+  workspaceScan?: WorkspaceMenuScan | undefined;
   triggerKind: ComposerTriggerKind | null;
   emptyStateText?: string;
   activeItemId: string | null;
@@ -109,6 +110,8 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   onSelect: (item: ComposerCommandItem) => void;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
+  const pendingNote =
+    props.workspaceScan === undefined ? undefined : workspaceMenuNote(props.workspaceScan);
 
   useLayoutEffect(() => {
     if (!props.activeItemId || !listRef.current) return;
@@ -161,8 +164,8 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
         ) : (
           <div className="px-5 pt-3.5 pb-7">
             <p className="text-secondary-label text-caption">
-              {props.pendingNote !== undefined
-                ? props.pendingNote
+              {pendingNote !== undefined
+                ? pendingNote
                 : props.isLoading
                   ? props.triggerKind === "skill"
                     ? "Searching workspace skills..."
@@ -178,13 +181,13 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
             </p>
           </div>
         )}
-        {props.pendingNote !== undefined && props.items.length > 0 ? (
+        {pendingNote !== undefined && props.items.length > 0 ? (
           <p
             className="text-secondary-label text-caption border-t border-border px-5 pt-2.5 pb-3"
             data-composer-menu-pending="true"
             aria-live="polite"
           >
-            {props.pendingNote}
+            {pendingNote}
           </p>
         ) : null}
       </div>

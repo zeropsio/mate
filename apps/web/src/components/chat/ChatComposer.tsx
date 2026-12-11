@@ -211,7 +211,7 @@ import { ComposerQuestionAttachments } from "./ComposerQuestionAttachments";
 import { isInsideComposerFloatingLayer } from "./composerFloatingLayer";
 import { syncTerminalContextsByIds, terminalContextIdListsEqual } from "./composerTerminalContexts";
 import { useWorkspaceSnapshotRefresh } from "./useWorkspaceSnapshotRefresh";
-import { workspaceMenuPendingNote } from "./workspaceSnapshotRefresh.logic";
+import { workspaceMenuNote, workspaceMenuScan } from "./workspaceSnapshotRefresh.logic";
 import { ComposerFoldedPromptRow } from "./ComposerFoldedPromptRow";
 import { useComposerPersona, type ComposerPersonaInput } from "../persona/useComposerPersona";
 import { Failure } from "../ui/failure";
@@ -1445,12 +1445,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const isComposerMenuLoading =
     composerTriggerKind === "path" && pathTriggerQuery.length > 0 && workspaceEntries.isPending;
-  const composerMenuPendingNote = workspaceMenuPendingNote({
+  const composerMenuWorkspaceScan = workspaceMenuScan({
     triggerKind: composerTriggerKind,
     instanceId: selectedProviderEntry?.instanceId,
     cwd: gitCwd,
-    snapshotComplete: workspaceScan.snapshotComplete,
-    scanOut: workspaceScan.scanOut,
+    snapshot: workspaceScan.snapshot,
   });
   const composerMenuEmptyState = useMemo(() => {
     if (composerTriggerKind === "skill") {
@@ -3324,9 +3323,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
                 <div role="status" aria-atomic="true" className="sr-only">
                   {composerSuggestionsVisible && composerMenuItems.length === 0
-                    ? isComposerMenuLoading
-                      ? "Searching workspace files..."
-                      : composerMenuEmptyState
+                    ? composerMenuWorkspaceScan !== undefined
+                      ? workspaceMenuNote(composerMenuWorkspaceScan)
+                      : isComposerMenuLoading
+                        ? "Searching workspace files..."
+                        : composerMenuEmptyState
                     : ""}
                 </div>
                 {composerSuggestionsVisible && (
@@ -3336,7 +3337,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       items={composerMenuItems}
                       resolvedTheme={resolvedTheme}
                       isLoading={isComposerMenuLoading}
-                      pendingNote={composerMenuPendingNote}
+                      workspaceScan={composerMenuWorkspaceScan}
                       triggerKind={composerTriggerKind}
                       emptyStateText={composerMenuEmptyState}
                       activeItemId={activeComposerMenuItem?.id ?? null}
