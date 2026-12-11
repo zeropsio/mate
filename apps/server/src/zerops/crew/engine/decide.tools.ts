@@ -206,6 +206,10 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
       "You have no open piece. The person gives you one with a message or in the crew's plan.",
     );
   }
+  // Its piece moved on: an ask of it that lapsed is behind it.
+  if ((member.claimLapsed ?? null) !== null) {
+    b.emit({ _tag: "CrewmateUpdated", handle: member.handle, set: { claimLapsed: null } });
+  }
   if (input.lessons !== undefined && input.lessons.length > 0) {
     b.emit({
       _tag: "MemoryChanged",

@@ -271,6 +271,11 @@ export const Crewmate = Schema.Struct({
   lane: Schema.NullOr(CrewLaneSummary),
   /** `null` exactly when `readOnly`. */
   app: Schema.NullOr(CrewApp),
+  /**
+   * Its last ask to show its work on a dev service lapsed unanswered: which service, and when.
+   * Gone at its next ask, or once it reports its piece. Absent otherwise, and from an older server.
+   */
+  claimLapsed: Schema.optionalKey(Schema.Struct({ host: TrimmedNonEmptyString, at: IsoDateTime })),
 });
 export type Crewmate = typeof Crewmate.Type;
 

@@ -169,6 +169,8 @@ export interface MemberRecord {
   readonly app: "running" | "stopped";
   /** Why its app's last start failed, in plain words (`port 3001 is busy`); none while it runs. */
   readonly appFailure?: string | null;
+  /** Its last ask to show its copy on dev lapsed unanswered: where and when; none since. */
+  readonly claimLapsed?: { readonly host: string; readonly at: number } | null;
   /**
    * Others' pieces that landed in the code its open piece goes into while it was not in a turn:
    * that piece's next turn tells it, as its copy takes them in once it reports done.

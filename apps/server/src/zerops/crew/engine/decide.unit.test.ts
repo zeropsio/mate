@@ -3264,6 +3264,23 @@ it("CD-OWNBASE: A piece started in a run works from the run's own base, the bran
   ).toEqual(["main", "main", "main"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.claims.ts | if (event === "timeout" && b.state.members[claim.handle] !== undefined) { → if (false) {
+it("CD-CLAIMLAPSED: A builder's ask to show its work on dev that nobody answers lapses on its crewmate, with the service and when, until it asks again; breaks: the person's other devices see the ask vanish as if someone had answered it", () => {
+  const w = new CrewWorld();
+  workingOnHud(w);
+  asksToShow(w);
+  w.advance(10 * 60_000);
+  w.fire("claim-timeout", "appdev");
+  const lapsed = () =>
+    crewSnapshotOf(w.state, VIEW).crewmates.find((mate) => mate.handle === "backend")?.claimLapsed;
+  const after = lapsed();
+  asksToShow(w);
+  expect([after, lapsed()]).toEqual([
+    { host: "appdev", at: DateTime.formatIso(DateTime.makeUnsafe(w.now)) },
+    undefined,
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | return ended ? "its run ended" : undefined; → return undefined;
 it("CD-REVIEWCLOSES: A linked review left open when its run stops closes once its reviewer's turn is over, its reason kept, and the piece it was for waits for the person's Accept; breaks: a stopped run's review holds its piece's Accept forever and rides into the next run as a piece that never finishes", () => {
   const w = new CrewWorld();

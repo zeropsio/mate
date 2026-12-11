@@ -50,7 +50,17 @@ export const endRequest = (
   as?: Principal,
 ): void => {
   const claim = b.state.claims[host];
-  if (claim === undefined || !moveClaim(b, host, event) || claim.reason === null) return;
+  if (claim === undefined || !moveClaim(b, host, event)) return;
+  // Nobody answered it: the crewmate's record says so, as the person's devices cannot tell it
+  // from an answer given elsewhere.
+  if (event === "timeout" && b.state.members[claim.handle] !== undefined) {
+    b.emit({
+      _tag: "CrewmateUpdated",
+      handle: claim.handle,
+      set: { claimLapsed: { host, at: b.now } },
+    });
+  }
+  if (claim.reason === null) return;
   const member = b.state.members[claim.handle];
   if (member === undefined) return;
   const open = openTaskOf(b.state, member.handle);
@@ -65,6 +75,9 @@ export const requestClaim = (b: Builder, member: MemberRecord, reason: string | 
   if (claim !== undefined && claim.state !== "none") {
     if (claim.handle === member.handle && claim.state === "requested") return;
     throw wrongState(`${host} already shows @${claim.handle}'s work or is asked for`);
+  }
+  if ((member.claimLapsed ?? null) !== null) {
+    b.emit({ _tag: "CrewmateUpdated", handle: member.handle, set: { claimLapsed: null } });
   }
   b.emit({
     _tag: "ClaimUpdated",

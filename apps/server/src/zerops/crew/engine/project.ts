@@ -483,6 +483,9 @@ const toCrewmate = (
               : { startedAt: iso(member.lane.startedAt) }),
             ...(member.lane.stoodAt === undefined ? {} : { stoodAt: iso(member.lane.stoodAt) }),
           },
+    ...(member.claimLapsed == null
+      ? {}
+      : { claimLapsed: { host: member.claimLapsed.host, at: iso(member.claimLapsed.at) } }),
     app: readOnly
       ? null
       : {
