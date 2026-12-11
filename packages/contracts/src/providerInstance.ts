@@ -5,7 +5,7 @@
  *
  *   - `ProviderDriverKind` is the implementation kind selector (e.g. codex,
  *     claudeAgent, a fork's `ollama`, …). It picks which driver package
- *     handles the protocol, the probe, the adapter, and text generation.
+ *     handles the protocol, the probe, and the adapter.
  *
  *   - `ProviderInstanceId` is the routing key (a user-defined slug).
  *     Threads, sessions, runtime events, and persisted bindings reference

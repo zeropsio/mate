@@ -94,8 +94,8 @@ function decodeGrokInspectSkills(stdout: string): ReadonlyArray<ServerProviderSk
 /**
  * Grok checks for a newer CLI when it launches. Health probes (`grok --version`, `grok models`,
  * `grok inspect --json`, ACP `initialize`) run in the background, so an update they start is
- * invisible. `GROK_DISABLE_AUTOUPDATER=1` suppresses it per process; sessions, text generation
- * and `grok update` keep the caller's environment and update as the user configured.
+ * invisible. `GROK_DISABLE_AUTOUPDATER=1` suppresses it per process; sessions and
+ * `grok update` keep the caller's environment and update as the user configured.
  */
 export function grokProbeEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...environment, GROK_DISABLE_AUTOUPDATER: "1" };

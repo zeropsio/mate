@@ -35,10 +35,8 @@ const QueuedThreadCreationSchema = Schema.Struct({
   // presentable in the thread list even when the project shell is not loaded.
   projectTitle: Schema.optional(Schema.String),
   projectCwd: Schema.optional(Schema.String),
-  workspaceMode: Schema.Literals(["local", "worktree"]),
   branch: Schema.NullOr(Schema.String),
   worktreePath: Schema.NullOr(Schema.String),
-  startFromOrigin: Schema.optional(Schema.Boolean),
 });
 
 export const QueuedThreadMessageSchema = Schema.Struct({
@@ -65,10 +63,8 @@ export interface QueuedThreadCreation {
   readonly projectId: ProjectIdType;
   readonly projectTitle?: string;
   readonly projectCwd?: string;
-  readonly workspaceMode: "local" | "worktree";
   readonly branch: string | null;
   readonly worktreePath: string | null;
-  readonly startFromOrigin?: boolean;
 }
 
 export interface QueuedThreadMessage {
@@ -221,10 +217,7 @@ export function isQueuedThreadCreationSendable(message: QueuedThreadMessage): bo
   if (!message.creation) {
     return false;
   }
-  if (message.text.trim().length === 0 || message.modelSelection === undefined) {
-    return false;
-  }
-  return message.creation.workspaceMode !== "worktree" || Boolean(message.creation.branch);
+  return message.text.trim().length > 0 && message.modelSelection !== undefined;
 }
 
 function errorMessage(error: unknown): string | null {

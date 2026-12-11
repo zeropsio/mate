@@ -159,7 +159,6 @@ export const resolveAutoBootstrapProject = Effect.gen(function* () {
     title: path.basename(serverConfig.cwd) || "project",
     workspaceRoot: serverConfig.cwd,
     defaultModelSelection: null,
-    defaultThreadEnvMode: null,
     faviconPath: null,
     scripts: [],
     createdAt: now,

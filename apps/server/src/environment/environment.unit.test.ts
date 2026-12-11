@@ -179,7 +179,7 @@ it("EV3: The server counts as inside a Zerops container exactly when its launch 
 
 // witness: apps/server/src/zerops/ZeropsPolicy.ts | upstreamRefreshAllowed: false, → upstreamRefreshAllowed: true,
 it.effect(
-  "EV4: No server lets a thread run in its own worktree; only outside a Zerops container, or with no server config, may a status read refresh its upstream automatically",
+  "EV4: Only outside a Zerops container, or with no server config, may a status read refresh its upstream automatically",
   () =>
     Effect.gen(function* () {
       const configLayer = (zerops: ServerConfig.ServerConfig["Service"]["zerops"]) =>
@@ -194,10 +194,7 @@ it.effect(
             ServerConfig.layerTest(process.cwd(), { prefix: "t3-zerops-policy-test-" }),
           ),
         );
-      const allowed = {
-        worktreesAllowed: false,
-        upstreamRefreshAllowed: true,
-      };
+      const allowed = { upstreamRefreshAllowed: true };
 
       expect(yield* zeropsPolicy).toEqual(allowed);
       expect(yield* zeropsPolicy.pipe(Effect.provide(configLayer(undefined)))).toEqual(allowed);
@@ -209,10 +206,7 @@ it.effect(
             ),
           ),
         ),
-      ).toEqual({
-        worktreesAllowed: false,
-        upstreamRefreshAllowed: false,
-      });
+      ).toEqual({ upstreamRefreshAllowed: false });
     }).pipe(Effect.provide(NodeServices.layer)),
 );
 

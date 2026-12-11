@@ -44,11 +44,9 @@ import {
 import { FilePreviewModal, type FilePreviewSource } from "../../components/FilePreviewModal";
 import { VideoPreviewModal, type VideoPreviewSource } from "../../components/VideoPreviewModal";
 import { ProviderIcon } from "../../components/ProviderIcon";
-import { SymbolView } from "../../components/AppSymbol";
 import { AppText as Text } from "../../components/AppText";
 import { hasProviderUsageLimits, isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import { COMPOSER_LAYOUT_TRANSITION, ComposerSurface } from "./ThreadComposer";
-import { ShimmeringWorkContent } from "./thread-work-log";
 import { ComposerCommandPopover } from "./ComposerCommandPopover";
 import { useComposerCommandMenu } from "./use-composer-command-menu";
 import {
@@ -94,59 +92,12 @@ import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import { removeThreadOutboxMessage } from "../../state/thread-outbox-removal";
 import { useRemoteConnectionStatus } from "../../state/use-remote-environment-registry";
 import { useNewTaskFlow } from "./new-task-flow-provider";
-import { resolveDraftWorkspaceMode } from "./workspaceMode";
 import { resolveProjectThreadCreationBranch } from "./projectThreadCreationValidation";
 import { useCreateProjectThread } from "./use-project-actions";
 import { resolveDraftProjectSelection } from "./new-task-project-selection";
-import { resolveNewTaskWorkspaceLabel } from "./new-task-context-presentation";
 import { useIncomingShare } from "../sharing/IncomingShareProvider";
 import { selectIncomingShareAttachments } from "../sharing/incoming-share-model";
 import { appAtomRegistry } from "../../state/atom-registry";
-
-function NewTaskWorkspaceIcon(props: {
-  readonly workspaceMode: "local" | "worktree";
-  readonly worktreePath: string | null;
-  readonly size: number;
-}) {
-  if (props.workspaceMode === "local" && props.worktreePath === null) {
-    return (
-      <SymbolView
-        name="folder"
-        size={props.size}
-        tintColorClassName="accent-icon-muted"
-        type="monochrome"
-      />
-    );
-  }
-
-  const boxSize = (14 * props.size) / 16;
-  return (
-    <View
-      className="size-4"
-      style={Platform.OS === "android" ? { width: boxSize, height: boxSize } : undefined}
-    >
-      <SymbolView
-        name="folder"
-        size={props.size}
-        tintColorClassName="accent-icon-muted"
-        type="monochrome"
-      />
-      <View
-        className="absolute -right-1 -bottom-1"
-        style={
-          Platform.OS === "android" ? { right: -boxSize / 4, bottom: -boxSize / 4 } : undefined
-        }
-      >
-        <SymbolView
-          name="arrow.triangle.branch"
-          size={Math.round((9 * props.size) / 16)}
-          tintColorClassName="accent-icon-muted"
-          type="monochrome"
-        />
-      </View>
-    </View>
-  );
-}
 
 export function NewTaskDraftScreen(props: {
   readonly initialProjectRef?: {
@@ -346,10 +297,7 @@ export function NewTaskDraftScreen(props: {
     draftMessage: flow.prompt,
     ownerKey: flow.draftKey,
     environmentId: selectedProject?.environmentId ?? null,
-    projectCwd:
-      (flow.workspaceMode === "worktree"
-        ? selectedProject?.workspaceRoot
-        : (flow.selectedWorktreePath ?? selectedProject?.workspaceRoot)) || null,
+    projectCwd: (flow.selectedWorktreePath ?? selectedProject?.workspaceRoot) || null,
     selectedProviderStatus: flow.selectedProviderStatus,
     hasThread: false,
     hasCompactableConversation: false,
@@ -556,14 +504,11 @@ export function NewTaskDraftScreen(props: {
             return;
           }
           if (!flow.draftKey) return;
-          // The route completes checkout before mounting this composer. Local
-          // mode reuses an existing worktree; worktree mode would create another.
+          // The route completes checkout before mounting this composer.
           updateComposerDraftSettings(flow.draftKey, {
             workspaceSelection: {
-              mode: "local",
               branch: props.initialProjectRef.branch,
               worktreePath: props.initialProjectRef.worktreePath ?? null,
-              startFromOrigin: false,
             },
           });
         }
@@ -850,10 +795,6 @@ export function NewTaskDraftScreen(props: {
     flow.environments.find(
       (environment) => environment.environmentId === flow.selectedEnvironmentId,
     )?.environmentLabel ?? "Environment";
-  const workspaceLabel = resolveNewTaskWorkspaceLabel({
-    workspaceMode: flow.workspaceMode,
-    worktreePath: flow.selectedWorktreePath,
-  });
 
   async function handlePickMedia(): Promise<void> {
     if (isComposerInteractionLocked || voiceInput.isBusy) {
@@ -928,15 +869,9 @@ export function NewTaskDraftScreen(props: {
         selectedEnvironmentServerConfig,
         draft.modelSelection ?? null,
       ) ?? flow.selectedModel;
-    const workspaceMode = resolveDraftWorkspaceMode({
-      draftMode: draft.workspaceSelection?.mode,
-      defaultMode: flow.workspaceMode,
-      worktreesAllowed: flow.worktreesAllowed,
-    });
     const selectedBranchName = draft.workspaceSelection?.branch ?? flow.selectedBranchName;
     const selectedWorktreePath =
       draft.workspaceSelection?.worktreePath ?? flow.selectedWorktreePath;
-    const startFromOrigin = draft.workspaceSelection?.startFromOrigin ?? flow.startFromOrigin;
     const runtimeMode = draft.runtimeMode ?? flow.runtimeMode;
     const interactionMode = resolveProviderInteractionMode(
       selectedEnvironmentServerConfig?.providers.find(
@@ -950,8 +885,7 @@ export function NewTaskDraftScreen(props: {
       attachmentBlockReason !== null ||
       !modelSelection ||
       initialMessageText.length === 0 ||
-      flow.submitting ||
-      (workspaceMode === "worktree" && !selectedBranchName)
+      flow.submitting
     ) {
       return;
     }
@@ -1037,17 +971,14 @@ export function NewTaskDraftScreen(props: {
 
     flow.setSubmitting(true);
     const creationBranch = resolveProjectThreadCreationBranch({
-      workspaceMode,
       selectedBranch: selectedBranchName,
       currentCheckoutBranch: flow.currentCheckoutBranchName,
     });
     const result = await createProjectThread({
       project: selectedProject,
       modelSelection,
-      envMode: workspaceMode,
       branch: creationBranch,
-      worktreePath: workspaceMode === "worktree" ? null : selectedWorktreePath,
-      startFromOrigin,
+      worktreePath: selectedWorktreePath,
       runtimeMode,
       interactionMode,
       initialMessageText,
@@ -1126,8 +1057,7 @@ export function NewTaskDraftScreen(props: {
     isIncomingShareReady &&
     !isImportingShare &&
     !flow.submitting &&
-    !voiceInput.blocksSubmission &&
-    !(flow.workspaceMode === "worktree" && !flow.selectedBranchName);
+    !voiceInput.blocksSubmission;
   const promptEditor = (
     <ComposerEditor
       ref={promptInputRef}
@@ -1247,48 +1177,6 @@ export function NewTaskDraftScreen(props: {
     </View>
   );
 
-  const workspaceControls = (
-    <View className="flex-row items-center gap-1 px-2">
-      {flow.submitting && !queuesInsteadOfStarting && flow.workspaceMode === "worktree" ? (
-        <View
-          accessible
-          accessibilityLabel="Setting up worktree…"
-          className="h-11 w-full max-w-[260px] flex-row items-center px-2"
-        >
-          <ShimmeringWorkContent
-            icon="arrow.triangle.branch"
-            iconSubtleColor={theme["--color-icon-subtle"]}
-            label="Setting up worktree…"
-            showIcon
-          />
-        </View>
-      ) : (
-        <>
-          {flow.worktreesAllowed ? (
-            <ComposerInlineControl
-              accessibilityHint={`Switches to ${flow.workspaceMode === "local" ? "a new worktree" : "the current checkout"}`}
-              accessibilityLabel={workspaceLabel}
-              disabled={isComposerInteractionLocked || voiceInput.isBusy}
-              renderIcon={(size) => (
-                <NewTaskWorkspaceIcon
-                  workspaceMode={flow.workspaceMode}
-                  worktreePath={flow.selectedWorktreePath}
-                  size={size}
-                />
-              )}
-              label={workspaceLabel}
-              maxWidth={flow.workspaceMode === "local" ? 220 : 148}
-              onPress={() =>
-                flow.setWorkspaceMode(flow.workspaceMode === "local" ? "worktree" : "local")
-              }
-              showChevron={false}
-            />
-          ) : null}
-        </>
-      )}
-    </View>
-  );
-
   const composerDock = (
     <View className="bg-sheet px-[12px] pt-1" style={{ paddingBottom: controlsBottomPadding }}>
       {!voiceInput.isBusy && composerMenu.trigger && composerMenu.items.length > 0 ? (
@@ -1301,7 +1189,6 @@ export function NewTaskDraftScreen(props: {
           />
         </View>
       ) : null}
-      <View className="pb-1">{workspaceControls}</View>
 
       {modelUnavailable ? (
         <Pressable

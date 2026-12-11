@@ -299,7 +299,6 @@ import { buildThreadRouteParams } from "../threadRoutes";
 import {
   composerDraftHasUserContent,
   type ComposerImageAttachment,
-  type DraftThreadEnvMode,
   useComposerDraftStore,
 } from "../composerDraftStore";
 import type { DraftId } from "../composerDraftId";
@@ -321,7 +320,6 @@ import { useEnvironmentQuery } from "../state/query";
 import {
   primaryServerAvailableEditorsAtom,
   primaryServerKeybindingsAtom,
-  primaryServerSettingsAtom,
   serverEnvironment,
 } from "../state/server";
 import { terminalEnvironment } from "../state/terminal";
@@ -376,7 +374,6 @@ import { useOptimisticMessages } from "./chat/useOptimisticMessages";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 import { RightPanelPage, RightPanelPageEdgeScope } from "./RightPanelPage";
-import { resolveEffectiveEnvMode } from "./threadEnvMode.logic";
 import {
   dismissThreadError,
   threadErrorDismissalKey,
@@ -438,7 +435,6 @@ import {
   resolveThreadSwitchTimeline,
   timelineHasEphemeralPreviewUrls,
   resolveThreadMetadataUpdateForNextTurn,
-  resolveSendEnvMode,
   revokeUserMessagePreviewUrls,
   shouldWriteThreadErrorToCurrentServerThread,
   startNewThreadForProject,
@@ -784,7 +780,6 @@ function ConversationView(props: ChatViewProps) {
   }, [routeKind, routeThreadRef, routeThreadState]);
   const markThreadVisited = useUiStateStore((store) => store.markThreadVisited);
   const settings = useEnvironmentSettings(environmentId);
-  const primaryServerSettings = useAtomValue(primaryServerSettingsAtom);
   const setStickyComposerModelSelection = useComposerDraftStore(
     (store) => store.setStickyModelSelection,
   );
@@ -1699,7 +1694,6 @@ function ConversationView(props: ChatViewProps) {
     resetLocalDispatch,
     localDispatchStartedAt,
     latestUserMessageAt,
-    isPreparingWorktree,
     isSendBusy,
     backgroundSubmissionPending,
   } = useLocalDispatchState({
@@ -2261,12 +2255,6 @@ function ConversationView(props: ChatViewProps) {
     useDiffPanelStore.getState().askChanges(activeThreadRef);
     useRightPanelStore.getState().open(activeThreadRef, "git");
   }, [activeThreadRef, chiefConversation, codeOpen, isServerThread]);
-
-  const envLocked = Boolean(
-    activeThread &&
-    (activeThread.messages.length > 0 ||
-      (activeThread.session !== null && activeThread.session.status !== "stopped")),
-  );
 
   const activeTerminalGroup =
     terminalUiState.terminalGroups.find(
@@ -3713,33 +3701,7 @@ function ConversationView(props: ChatViewProps) {
     updateConversationOverlays((current) => ({ ...current, expandedImage: null }));
   }, [updateConversationOverlays]);
 
-  const activeWorktreePath = activeThread?.worktreePath ?? null;
-  const derivedEnvMode: DraftThreadEnvMode = resolveEffectiveEnvMode({
-    activeWorktreePath,
-    hasServerThread: isServerThread,
-    draftThreadEnvMode: isLocalDraftThread ? draftThread?.envMode : undefined,
-    preparingWorktree: isPreparingWorktree,
-  });
-  const canOverrideServerThreadEnvMode = Boolean(
-    isServerThread &&
-    activeThread &&
-    activeThread.messages.length === 0 &&
-    activeThread.worktreePath === null &&
-    !envLocked,
-  );
-  const envMode: DraftThreadEnvMode = canOverrideServerThreadEnvMode
-    ? (draftThread?.envMode ?? derivedEnvMode)
-    : derivedEnvMode;
   const activeThreadBranch = activeThread?.branch ?? null;
-  const startFromOrigin = isLocalDraftThread
-    ? (draftThread?.startFromOrigin ?? false)
-    : canOverrideServerThreadEnvMode
-      ? primaryServerSettings.newWorktreesStartFromOrigin
-      : false;
-  const sendEnvMode = resolveSendEnvMode({
-    requestedEnvMode: envMode,
-    isGitRepo,
-  });
   const activeComposerTasksProgress =
     activeLatestTurn !== null && !latestTurnSettled
       ? (activeThreadShell?.planProgress ?? null)
@@ -3835,7 +3797,6 @@ function ConversationView(props: ChatViewProps) {
     !manualCompactionProviderAvailable ||
     isWorking ||
     threadDetailLoading ||
-    isPreparingWorktree ||
     activeEnvironmentUnavailable ||
     feedbackUploading ||
     pendingApprovals.length > 0 ||
@@ -4597,9 +4558,7 @@ function ConversationView(props: ChatViewProps) {
       phase,
       followUpBehavior: settings.followUpBehavior,
       runtimeMode,
-      sendEnvMode,
       activeThreadBranch,
-      startFromOrigin,
       admission,
       readOnlyNotice: colleagueReadOnly?.notice ?? null,
       pageMateName,
@@ -5995,7 +5954,6 @@ function ConversationView(props: ChatViewProps) {
                               }
                               zeropsSendBlockReason={zeropsSendBlockReason ?? null}
                               onSendableChange={setComposerSendable}
-                              isPreparingWorktree={isPreparingWorktree}
                               // With attachments or contexts aboard the pick just inserts the
                               // text, so it sends as a prompt like the typed path would.
                               onUsageLimitsCommand={

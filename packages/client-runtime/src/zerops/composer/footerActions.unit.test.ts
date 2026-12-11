@@ -17,7 +17,6 @@ const OPEN = { busy: false, blocked: false, connecting: false, unavailable: fals
 const PLAIN = {
   away: null,
   connecting: false,
-  preparing: false,
   busy: false,
   running: false,
 };

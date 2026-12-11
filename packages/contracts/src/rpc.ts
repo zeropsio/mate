@@ -53,7 +53,7 @@ import {
   GitCommandError,
   VcsListRefsInput,
   VcsListRefsResult,
-  GitManagerServiceError,
+  GitStatusError,
   VcsPullInput,
   VcsPullResult,
   VcsStatusInput,
@@ -580,7 +580,7 @@ const WsProviderUploadFeedbackRpc = Rpc.make(WS_METHODS.providerUploadFeedback, 
 const WsSubscribeVcsStatusRpc = Rpc.make(WS_METHODS.subscribeVcsStatus, {
   payload: VcsStatusSubscriptionInput,
   success: VcsStatusStreamEvent,
-  error: Schema.Union([GitManagerServiceError, EnvironmentAuthorizationError]),
+  error: Schema.Union([GitStatusError, EnvironmentAuthorizationError]),
   stream: true,
 });
 
@@ -593,7 +593,7 @@ const WsVcsPullRpc = Rpc.make(WS_METHODS.vcsPull, {
 const WsVcsRefreshStatusRpc = Rpc.make(WS_METHODS.vcsRefreshStatus, {
   payload: VcsStatusInput,
   success: VcsStatusResult,
-  error: Schema.Union([GitManagerServiceError, EnvironmentAuthorizationError]),
+  error: Schema.Union([GitStatusError, EnvironmentAuthorizationError]),
 });
 
 const WsVcsListRefsRpc = Rpc.make(WS_METHODS.vcsListRefs, {

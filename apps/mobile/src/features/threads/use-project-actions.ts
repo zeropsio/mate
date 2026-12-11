@@ -9,7 +9,6 @@ import {
   type ProviderInteractionMode,
   type RuntimeMode,
 } from "@t3tools/contracts";
-import { buildTemporaryWorktreeBranchName } from "@t3tools/shared/git";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 
@@ -18,7 +17,6 @@ import type { DraftComposerAttachment } from "../../lib/composerImages";
 import { prepareTurnAttachments, validateDraftFileAttachments } from "../../lib/attachmentUpload";
 import { makeTurnCommandMetadata, type TurnCommandMetadata } from "../../lib/commandMetadata";
 import { buildProjectThreadStartTurnInput } from "../../lib/projectThreadStartTurn";
-import { randomHex } from "../../lib/uuid";
 import { isModelSelectionUnavailable } from "../../lib/modelOptions";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { scheduleUnusedComposerAttachmentCleanup } from "../../state/use-composer-drafts";
@@ -35,10 +33,8 @@ export function useCreateProjectThread() {
     async (input: {
       readonly project: EnvironmentProject;
       readonly modelSelection: ModelSelection;
-      readonly envMode: "local" | "worktree";
       readonly branch: string | null;
       readonly worktreePath: string | null;
-      readonly startFromOrigin?: boolean;
       readonly runtimeMode: RuntimeMode;
       readonly interactionMode: ProviderInteractionMode;
       readonly initialMessageText: string;
@@ -56,8 +52,6 @@ export function useCreateProjectThread() {
       const validationError = validateProjectThreadCreation({
         environmentId: input.project.environmentId,
         projectId: input.project.id,
-        environmentMode: input.envMode,
-        branch: input.branch,
         initialMessageText,
       });
       if (validationError !== null) {
@@ -114,7 +108,6 @@ export function useCreateProjectThread() {
         environmentId: input.project.environmentId,
         input: buildProjectThreadStartTurnInput({
           projectId: input.project.id,
-          projectCwd: input.project.workspaceRoot,
           threadId: metadata.threadId,
           commandId: metadata.commandId,
           messageId: metadata.messageId,
@@ -124,11 +117,8 @@ export function useCreateProjectThread() {
           modelSelection: input.modelSelection,
           runtimeMode: input.runtimeMode,
           interactionMode: resolveProviderInteractionMode(provider, input.interactionMode),
-          workspaceMode: input.envMode,
           branch: input.branch,
           worktreePath: input.worktreePath,
-          startFromOrigin: input.startFromOrigin ?? false,
-          worktreeBranchName: buildTemporaryWorktreeBranchName(randomHex),
         }),
       });
       if (AsyncResult.isFailure(result)) {

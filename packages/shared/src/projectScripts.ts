@@ -43,7 +43,3 @@ export function projectScriptRuntimeEnv(
   }
   return env;
 }
-
-export function setupProjectScript(scripts: readonly ProjectScript[]): ProjectScript | null {
-  return scripts.find((script) => script.runOnWorktreeCreate) ?? null;
-}

@@ -66,19 +66,14 @@ export function useLocalDispatchState(input: {
   );
   const activeLocalDispatch = serverAcknowledgedLocalDispatch ? null : localDispatch;
   const beginLocalDispatch = useCallback(
-    (options?: { preparingWorktree?: boolean; submissionIntent?: ComposerSubmissionIntent }) => {
-      const preparingWorktree = Boolean(options?.preparingWorktree);
+    (options?: { submissionIntent?: ComposerSubmissionIntent }) => {
       setByThread((current) => {
         const active = serverAcknowledgedLocalDispatch ? null : current.get(threadKey);
         let next: LocalDispatchSnapshot;
         if (active) {
           const submissionIntent = options?.submissionIntent ?? active.submissionIntent;
-          if (
-            active.preparingWorktree === preparingWorktree &&
-            active.submissionIntent === submissionIntent
-          )
-            return current;
-          next = { ...active, preparingWorktree, submissionIntent };
+          if (active.submissionIntent === submissionIntent) return current;
+          next = { ...active, submissionIntent };
         } else {
           next = createLocalDispatchSnapshot(input.activeThread, options);
         }
@@ -93,7 +88,6 @@ export function useLocalDispatchState(input: {
     resetLocalDispatch,
     localDispatchStartedAt: activeLocalDispatch?.startedAt ?? null,
     latestUserMessageAt: latestUserMessage?.createdAt ?? null,
-    isPreparingWorktree: activeLocalDispatch?.preparingWorktree ?? false,
     isSendBusy: activeLocalDispatch !== null,
     backgroundSubmissionPending: localDispatch?.submissionIntent === "background",
   };

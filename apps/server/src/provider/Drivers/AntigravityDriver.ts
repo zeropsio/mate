@@ -17,7 +17,6 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import { ServerConfig } from "../../config.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
-import { makeAntigravityTextGeneration } from "../../textGeneration/AntigravityTextGeneration.ts";
 import {
   buildAntigravityAcpSpawnInput,
   isAntigravitySignInRequiredError,
@@ -252,11 +251,6 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
         onAuthRequired: provider.onAuthRequired,
         ...(loggers.native ? { nativeEventLogger: loggers.native } : {}),
       });
-      const textGeneration = yield* makeAntigravityTextGeneration({
-        defaultModel,
-        makeRuntime: (cwd) => makeIsolatedRuntime(cwd, "t3-code-text"),
-      });
-
       return {
         instanceId,
         driverKind: DRIVER,
@@ -283,7 +277,6 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
                 ),
               ),
         adapter,
-        textGeneration,
         refreshModels,
       } satisfies ProviderInstance;
     }),

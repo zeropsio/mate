@@ -2,12 +2,12 @@
  * OpenCodeDriver — `ProviderDriver` for the OpenCode runtime.
  *
  * Mirrors the Codex / Claude drivers: a plain value whose `create()`
- * bundles `snapshot` / `adapter` / `textGeneration` closures over the
+ * bundles `snapshot` / `adapter` closures over the
  * per-instance `OpenCodeSettings`.
  *
  * Two instances with different `serverUrl`s therefore talk to independent
- * OpenCode servers; when no `serverUrl` is set, the adapter + text-generation
- * shares spin up their own scoped child processes, and those child
+ * OpenCode servers; when no `serverUrl` is set, the adapter spins up its own
+ * scoped child processes, and those child
  * processes are released when the registry scope closes.
  *
  * @module provider/Drivers/OpenCodeDriver
@@ -23,7 +23,6 @@ import * as Schema from "effect/Schema";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 
-import { makeOpenCodeTextGeneration } from "../../textGeneration/OpenCodeTextGeneration.ts";
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import { ServerConfig } from "../../config.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
@@ -172,9 +171,6 @@ export const OpenCodeDriver: ProviderDriver<OpenCodeSettings, OpenCodeDriverEnv>
           : {}),
         environment: withZeropsMcpServerOff(processEnv),
       });
-      const textGeneration = yield* makeOpenCodeTextGeneration(effectiveConfig).pipe(
-        Effect.provideService(OpenCodeServerOwner.OpenCodeServerOwner, serverOwner),
-      );
 
       const checkProvider = Effect.all(
         {
@@ -315,7 +311,6 @@ export const OpenCodeDriver: ProviderDriver<OpenCodeSettings, OpenCodeDriverEnv>
                 ),
               ),
         adapter,
-        textGeneration,
       } satisfies ProviderInstance;
     }),
 };

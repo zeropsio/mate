@@ -4,7 +4,6 @@ import { applyClaudePromptEffortPrefix, resolvePromptInjectedEffort } from "@t3t
 import { IMAGE_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/userAsk";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import { boardCommandWords, isStandaloneMcpCommand } from "../../composer-logic";
-import type { DraftThreadEnvMode } from "../../composerDraftStore";
 import { materializePicturePrompt } from "../../lib/composerPictures";
 import { appendTerminalContextsToPrompt } from "../../lib/terminalContext";
 import { getProviderModelCapabilities } from "../../providerModels";
@@ -40,8 +39,6 @@ interface SendRouteInput {
   isServerThread: boolean;
   phase: SessionPhase;
   followUpBehavior: "queue" | "steer";
-  envMode: DraftThreadEnvMode;
-  branch: string | null;
 }
 
 type RefusalEffect =
@@ -68,7 +65,6 @@ interface PreparedSend {
   selectedModel: SendComposer["selectedModel"];
   modelSelection: SendComposer["selectedModelSelection"];
   firstMessage: boolean;
-  baseBranchForWorktree: string | null;
 }
 
 export type SendRoute =
@@ -170,13 +166,6 @@ export function sendRoute(input: SendRouteInput): SendRoute {
     });
   }
   const firstMessage = !input.isServerThread || thread.messages.length === 0;
-  const shouldCreateWorktree = firstMessage && input.envMode === "worktree" && !thread.worktreePath;
-  if (shouldCreateWorktree && !input.branch) {
-    return refused("Select a base branch before sending in New worktree mode.", {
-      kind: "thread-error",
-      threadId: thread.id,
-    });
-  }
 
   // A send may outlive edits to the composer. It keeps the content read at this press.
   const messageImages = [...images];
@@ -216,7 +205,6 @@ export function sendRoute(input: SendRouteInput): SendRoute {
     selectedModel: composer.selectedModel,
     modelSelection: composer.selectedModelSelection,
     firstMessage,
-    baseBranchForWorktree: shouldCreateWorktree ? input.branch : null,
   };
   // The crew engine holds a crewmate's messages itself, even during a running turn.
   const command = crewMessageCommand({ crew: input.crew }, { text, attachments: [] });

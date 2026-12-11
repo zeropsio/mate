@@ -221,7 +221,6 @@ const RPC_DOORS = {
   [WS_METHODS.serverSignalProcess]: "operate",
   // The person's own client keeps the Mate's background work awake: the operator's call.
   [WS_METHODS.serverReportClientActivity]: "operate",
-  // Looks a repository up with the operator's source control sign-in.
   [WS_METHODS.projectsListEntries]: "work",
   [WS_METHODS.projectsReadFile]: "work",
   [WS_METHODS.projectsSearchContents]: "work",

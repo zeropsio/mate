@@ -32,7 +32,6 @@ interface ComposerPrimaryActionsProps {
   away: ReturnType<typeof sendAway>;
   /** The away agent's name, when the conversation asked for one this Mate knows. */
   unavailableAgentName: string | null;
-  isPreparingWorktree: boolean;
   hasSendableContent: boolean;
   preserveComposerFocusOnPointerDown?: boolean;
   /** Work the turn started that runs on after it: its Stop stands here, the only one. */
@@ -54,7 +53,6 @@ const sendLabels = {
     label: agentName ? `${agentName} is unavailable` : "No provider available",
   }),
   connecting: () => ({ label: "Connecting" }),
-  preparing: () => ({ label: "Preparing worktree" }),
   sending: () => ({ label: "Sending" }),
   queue: () => ({ label: "Queue message" }),
   send: () => ({ label: "Send message" }),
@@ -91,7 +89,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   sendHint = null,
   away,
   unavailableAgentName,
-  isPreparingWorktree,
   hasSendableContent,
   preserveComposerFocusOnPointerDown = false,
   backgroundWork = null,
@@ -212,7 +209,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
               sendSays({
                 away,
                 connecting: false,
-                preparing: isPreparingWorktree,
                 busy: isSendBusy,
                 running: isRunning,
               })

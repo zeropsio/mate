@@ -6,7 +6,6 @@ export class ProjectThreadTaskRequiredError extends Schema.TaggedError<ProjectTh
   {
     environmentId: EnvironmentId,
     projectId: ProjectId,
-    environmentMode: Schema.Literals(["local", "worktree"]),
   },
 ) {
   override get message(): string {
@@ -14,23 +13,7 @@ export class ProjectThreadTaskRequiredError extends Schema.TaggedError<ProjectTh
   }
 }
 
-export class ProjectThreadBaseBranchRequiredError extends Schema.TaggedError<ProjectThreadBaseBranchRequiredError>()(
-  "ProjectThreadBaseBranchRequiredError",
-  {
-    environmentId: EnvironmentId,
-    projectId: ProjectId,
-  },
-) {
-  override get message(): string {
-    return "Select a base branch before creating a worktree.";
-  }
-}
-
-export const ProjectThreadCreationValidationError = Schema.Union([
-  ProjectThreadTaskRequiredError,
-  ProjectThreadBaseBranchRequiredError,
-]);
-export type ProjectThreadCreationValidationError = typeof ProjectThreadCreationValidationError.Type;
+export type ProjectThreadCreationValidationError = ProjectThreadTaskRequiredError;
 
 /**
  * Branch recorded on a thread created from the new-task composer. An explicit
@@ -42,32 +25,19 @@ export type ProjectThreadCreationValidationError = typeof ProjectThreadCreationV
  * checkout; a queued task cannot know the checkout it will drain against.
  */
 export function resolveProjectThreadCreationBranch(input: {
-  readonly workspaceMode: "local" | "worktree";
   readonly selectedBranch: string | null;
   readonly currentCheckoutBranch: string | null;
 }): string | null {
-  if (input.selectedBranch !== null) {
-    return input.selectedBranch;
-  }
-  return input.workspaceMode === "local" ? input.currentCheckoutBranch : null;
+  return input.selectedBranch ?? input.currentCheckoutBranch;
 }
 
 export function validateProjectThreadCreation(input: {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
-  readonly environmentMode: "local" | "worktree";
-  readonly branch: string | null;
   readonly initialMessageText: string;
 }): ProjectThreadCreationValidationError | null {
   if (input.initialMessageText.trim().length === 0) {
     return new ProjectThreadTaskRequiredError({
-      environmentId: input.environmentId,
-      projectId: input.projectId,
-      environmentMode: input.environmentMode,
-    });
-  }
-  if (input.environmentMode === "worktree" && !input.branch) {
-    return new ProjectThreadBaseBranchRequiredError({
       environmentId: input.environmentId,
       projectId: input.projectId,
     });

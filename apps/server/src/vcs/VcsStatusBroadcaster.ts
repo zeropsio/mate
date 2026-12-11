@@ -14,7 +14,7 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 import type {
-  GitManagerServiceError,
+  GitStatusError,
   VcsStatusInput,
   VcsStatusLocalResult,
   VcsStatusRemoteResult,
@@ -161,13 +161,11 @@ export function remoteRefreshFailureDelay(
 export class VcsStatusBroadcaster extends Context.Service<
   VcsStatusBroadcaster,
   {
-    readonly getStatus: (
-      input: VcsStatusInput,
-    ) => Effect.Effect<VcsStatusResult, GitManagerServiceError>;
+    readonly getStatus: (input: VcsStatusInput) => Effect.Effect<VcsStatusResult, GitStatusError>;
     readonly refreshLocalStatus: (
       cwd: string,
-    ) => Effect.Effect<VcsStatusLocalResult, GitManagerServiceError>;
-    readonly refreshStatus: (cwd: string) => Effect.Effect<VcsStatusResult, GitManagerServiceError>;
+    ) => Effect.Effect<VcsStatusLocalResult, GitStatusError>;
+    readonly refreshStatus: (cwd: string) => Effect.Effect<VcsStatusResult, GitStatusError>;
     /**
      * Another repository may sit at `cwd` now (a lease's checkout bound or released): nothing kept
      * of the one before is served again, and whoever watches `cwd` hears it read afresh. Returns at
@@ -177,7 +175,7 @@ export class VcsStatusBroadcaster extends Context.Service<
     readonly streamStatus: (
       input: VcsStatusSubscriptionInput,
       options?: StreamStatusOptions,
-    ) => Stream.Stream<VcsStatusStreamEvent, GitManagerServiceError>;
+    ) => Stream.Stream<VcsStatusStreamEvent, GitStatusError>;
   }
 >()("t3/vcs/VcsStatusBroadcaster") {}
 
@@ -429,7 +427,7 @@ export const make = Effect.gen(function* () {
   // A request made while a refresh runs needs a read that starts after it, so the requests made
   // meanwhile share one follow-up: every client watching a Mate asks at once when a turn ends.
   // Missing means idle; null means running with no follow-up queued.
-  type SharedRefresh = Deferred.Deferred<VcsStatusResult, GitManagerServiceError>;
+  type SharedRefresh = Deferred.Deferred<VcsStatusResult, GitStatusError>;
   const queuedRefreshesRef = yield* Ref.make(new Map<string, SharedRefresh | null>());
 
   const runQueuedRefreshes = Effect.fn("VcsStatusBroadcaster.runQueuedRefreshes")(function* (
@@ -452,7 +450,7 @@ export const make = Effect.gen(function* () {
   const shareQueuedRefreshStatus: VcsStatusBroadcaster["Service"]["refreshStatus"] = Effect.fn(
     "VcsStatusBroadcaster.shareQueuedRefreshStatus",
   )(function* (rawCwd) {
-    const requested = yield* Deferred.make<VcsStatusResult, GitManagerServiceError>();
+    const requested = yield* Deferred.make<VcsStatusResult, GitStatusError>();
     // Registering and forking together keeps an interrupt from leaving an entry with no worker.
     const shared = yield* Effect.uninterruptible(
       Effect.gen(function* () {

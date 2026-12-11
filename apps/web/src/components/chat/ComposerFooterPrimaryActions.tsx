@@ -10,7 +10,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   autoCompactSetting: string | null;
   reserveContextWindowMeter: boolean;
   activeThreadModelDisplayName: string | null;
-  isPreparingWorktree: boolean;
   pendingAction: {
     questionIndex: number;
     isLastQuestion: boolean;
@@ -52,9 +51,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
       ) : props.reserveContextWindowMeter ? (
         <ContextWindowMeterPlaceholder />
       ) : null}
-      {props.isPreparingWorktree ? (
-        <span className="text-secondary-label text-caption">Preparing worktree...</span>
-      ) : null}
       <ComposerPrimaryActions
         compact={props.compact}
         pendingAction={props.pendingAction}
@@ -64,7 +60,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         sendHint={props.sendHint}
         away={props.away}
         unavailableAgentName={props.unavailableAgentName}
-        isPreparingWorktree={props.isPreparingWorktree}
         hasSendableContent={props.hasSendableContent}
         preserveComposerFocusOnPointerDown={props.preserveComposerFocusOnPointerDown ?? false}
         backgroundWork={props.backgroundWork ?? null}

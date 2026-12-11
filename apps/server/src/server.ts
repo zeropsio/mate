@@ -351,8 +351,8 @@ const makeRuntimeCoreDependencies = (options: ServerLayerOptions) =>
       // to clients; neither depends on the other.
       Layer.provideMerge(Layer.mergeAll(Keybindings.layer, UsageLimitSources.layer)),
       Layer.provideMerge(ProviderRegistryLive),
-      // The instance registry is the new routing keystone — text generation,
-      // adapter lookup, and runtime ingestion all resolve `ProviderInstanceId`
+      // The instance registry is the new routing keystone — adapter lookup
+      // and runtime ingestion both resolve `ProviderInstanceId`
       // through this layer. Its drivers come from `options.drivers`;
       // `providerInstances` hydration merges `settings.providers.<kind>`
       // with explicit `providerInstances` entries on boot.

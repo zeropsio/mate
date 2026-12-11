@@ -231,7 +231,6 @@ export const ServerProvider = Schema.Struct({
   threadProfile: Schema.optional(
     Schema.Struct({ tools: Schema.Boolean, reportsSpend: Schema.Boolean }),
   ),
-  supportsTextGeneration: Schema.optional(Schema.Boolean),
   enabled: Schema.Boolean,
   installed: Schema.Boolean,
   version: Schema.NullOr(TrimmedNonEmptyString),

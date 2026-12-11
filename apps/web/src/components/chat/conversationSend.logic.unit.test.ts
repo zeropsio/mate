@@ -77,8 +77,6 @@ const running: Input = {
   isServerThread: true,
   phase: "running",
   followUpBehavior: "queue",
-  envMode: "local",
-  branch: "main",
 };
 
 // witness: apps/web/src/components/chat/conversationSend.logic.ts | if (input.usageLimitsOffered && isUsageLimitsCommand(input.prompt)) → if (input.usageLimitsOffered && !input.conversationBusy && isUsageLimitsCommand(input.prompt))

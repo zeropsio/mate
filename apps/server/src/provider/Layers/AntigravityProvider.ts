@@ -227,7 +227,6 @@ const NO_ACCOUNT_METADATA = {
   slashCommands: [],
   skills: [],
   workspaceSnapshots: [],
-  supportsTextGeneration: false,
 } satisfies Partial<ServerProviderDraft>;
 
 /**
@@ -256,7 +255,6 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       },
     }),
     supportsConversationRollback: false,
-    supportsTextGeneration: false,
     workspaceSnapshots: [],
   } satisfies ServerProviderDraft;
   const metadata = yield* SubscriptionRef.make<AntigravityProviderState>({
@@ -313,7 +311,6 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           version: cli.version,
           status: signedIn ? "ready" : "warning",
           checkedAt: updatedAt,
-          supportsTextGeneration: signedIn,
           ...(signedIn
             ? {}
             : {
@@ -377,7 +374,6 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           auth: GOOGLE_ACCOUNT,
           checkedAt: updatedAt,
           models: buildAntigravityModelsFromSession(started.sessionSetupResult),
-          supportsTextGeneration: true,
           ...(cwd
             ? {
                 workspaceSnapshots: [

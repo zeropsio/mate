@@ -7,8 +7,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import {
   GitCommandError,
-  GitManagerError,
-  type GitManagerServiceError,
+  GitCheckoutError,
+  type GitStatusError,
   type VcsListRefsInput,
   type VcsListRefsResult,
   type VcsPullResult,
@@ -29,13 +29,11 @@ import { zeropsPolicy } from "../zerops/ZeropsPolicy.ts";
 export class GitCheckout extends Context.Service<
   GitCheckout,
   {
-    readonly localStatus: (
-      cwd: string,
-    ) => Effect.Effect<VcsStatusLocalResult, GitManagerServiceError>;
+    readonly localStatus: (cwd: string) => Effect.Effect<VcsStatusLocalResult, GitStatusError>;
     readonly remoteStatus: (
       cwd: string,
       options?: GitVcsDriver.GitRemoteStatusOptions,
-    ) => Effect.Effect<VcsStatusRemoteResult | null, GitManagerServiceError>;
+    ) => Effect.Effect<VcsStatusRemoteResult | null, GitStatusError>;
     readonly invalidateLocalStatus: (cwd: string) => Effect.Effect<void>;
     readonly invalidateRemoteStatus: (cwd: string) => Effect.Effect<void>;
     readonly invalidateStatus: (cwd: string) => Effect.Effect<void>;
@@ -85,7 +83,7 @@ export const make = Effect.gen(function* () {
     const handle = yield* registry.detect({ cwd }).pipe(
       Effect.mapError(
         (cause) =>
-          new GitManagerError({
+          new GitCheckoutError({
             operation: "GitCheckout.isGitRepository",
             cwd,
             detail: "Failed to detect a VCS repository for this checkout.",

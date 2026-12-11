@@ -26,7 +26,6 @@ import {
   type CodexFeedbackSubmission,
 } from "@t3tools/client-runtime/state/threads";
 import { agentNotesFor } from "@t3tools/client-runtime/zerops";
-import { buildTemporaryWorktreeBranchName } from "@t3tools/shared/git";
 import { createModelSelection } from "@t3tools/shared/model";
 import { truncate } from "@t3tools/shared/String";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
@@ -46,7 +45,6 @@ import {
   type ComposerImageAttachment,
   type ComposerSendIds,
   type ComposerThreadTarget,
-  type DraftThreadEnvMode,
 } from "../../composerDraftStore";
 import type { DraftId } from "../../composerDraftId";
 import {
@@ -67,7 +65,7 @@ import { optimisticPictureAttachments } from "../../lib/composerPictures";
 import type { createConversationSendFlights } from "../../lib/conversationSendFlights";
 import { formatTerminalContextLabel, type TerminalContextDraft } from "../../lib/terminalContext";
 import { stackedThreadToast, toastManager } from "../../lib/toasts";
-import { newCommandId, newMessageId, newThreadId, randomHex } from "../../lib/utils";
+import { newCommandId, newMessageId, newThreadId } from "../../lib/utils";
 import {
   beginQueuedSend,
   drainGenerationOf,
@@ -98,7 +96,6 @@ import {
   cloneComposerImageForRetry,
   createLocalDispatchSnapshot,
   queuedSendOutcome,
-  resolveBackgroundDraftWorkspaceOptions,
   restoreQueuedToComposer,
   revokeUserMessagePreviewUrls,
   sendStepAfterUploads,
@@ -139,9 +136,7 @@ interface ConversationSendInput {
   phase: SessionPhase;
   followUpBehavior: "queue" | "steer";
   runtimeMode: RuntimeMode;
-  sendEnvMode: DraftThreadEnvMode;
   activeThreadBranch: string | null;
-  startFromOrigin: boolean;
   admission: Parameters<typeof composerAdmits>[0];
   readOnlyNotice: string | null;
   pageMateName: string | undefined;
@@ -216,9 +211,7 @@ export function useConversationSend(input: ConversationSendInput) {
     isLocalDraftThread,
     draftId,
     runtimeMode,
-    sendEnvMode,
     activeThreadBranch,
-    startFromOrigin,
     sendFlights,
     composerRef,
     composerDraftTarget,
@@ -271,7 +264,7 @@ export function useConversationSend(input: ConversationSendInput) {
     const releaseSend = sendFlights.begin(routeThreadKey);
     if (releaseSend === null) return;
     try {
-      beginLocalDispatch({ preparingWorktree: false });
+      beginLocalDispatch();
       setThreadError(threadId, null);
       setOptimisticUserMessages((messages) => [
         ...messages,
@@ -543,8 +536,6 @@ export function useConversationSend(input: ConversationSendInput) {
       isServerThread,
       phase: input.phase,
       followUpBehavior: input.followUpBehavior,
-      envMode: sendEnvMode,
-      branch: activeThreadBranch,
     });
     switch (route.kind) {
       case "local-command":
@@ -594,7 +585,6 @@ export function useConversationSend(input: ConversationSendInput) {
       selectedModel: ctxSelectedModel,
       modelSelection: ctxSelectedModelSelection,
       firstMessage: isFirstMessage,
-      baseBranchForWorktree,
     } = route.message;
     const threadIdForSend = activeThread.id;
     // The person's words go about the Draft their composer is aimed at (`aimComposer`).
@@ -817,10 +807,7 @@ export function useConversationSend(input: ConversationSendInput) {
         clearVisibleComposerAfterSend();
       }
 
-      beginLocalDispatch({
-        preparingWorktree: Boolean(baseBranchForWorktree),
-        submissionIntent: resolvedSubmissionIntent,
-      });
+      beginLocalDispatch({ submissionIntent: resolvedSubmissionIntent });
 
       const turnAttachmentsPromise = Promise.resolve().then(() => {
         const uploaded = getUploadedAttachments({
@@ -984,37 +971,21 @@ export function useConversationSend(input: ConversationSendInput) {
       if (turnAttachmentsResult._tag === "Failure")
         return failTurn(turnAttachmentsResult, "prepare");
 
-      const bootstrap =
-        isLocalDraftThread || baseBranchForWorktree
-          ? {
-              ...(isLocalDraftThread
-                ? {
-                    createThread: {
-                      projectId: activeProject.id,
-                      title,
-                      modelSelection: threadCreateModelSelection,
-                      runtimeMode,
-                      interactionMode: DEFAULT_INTERACTION_MODE,
-                      branch: activeThreadBranch,
-                      worktreePath: activeThread.worktreePath,
-                      createdAt: activeThread.createdAt,
-                    },
-                  }
-                : {}),
-              ...(baseBranchForWorktree
-                ? {
-                    prepareWorktree: {
-                      projectCwd: activeProject.workspaceRoot,
-                      baseBranch: baseBranchForWorktree,
-                      branch: buildTemporaryWorktreeBranchName(randomHex),
-                      ...(startFromOrigin ? { startFromOrigin: true } : {}),
-                    },
-                    runSetupScript: true,
-                  }
-                : {}),
-            }
-          : undefined;
-      beginLocalDispatch({ preparingWorktree: false });
+      const bootstrap = isLocalDraftThread
+        ? {
+            createThread: {
+              projectId: activeProject.id,
+              title,
+              modelSelection: threadCreateModelSelection,
+              runtimeMode,
+              interactionMode: DEFAULT_INTERACTION_MODE,
+              branch: activeThreadBranch,
+              worktreePath: activeThread.worktreePath,
+              createdAt: activeThread.createdAt,
+            },
+          }
+        : undefined;
+      beginLocalDispatch();
       const backgroundThreadRef =
         resolvedSubmissionIntent === "background"
           ? scopeThreadRef(activeThread.environmentId, threadIdForSend)
@@ -1112,11 +1083,7 @@ export function useConversationSend(input: ConversationSendInput) {
         try {
           const nextDraft = await handleNewThread(
             scopeProjectRef(activeProject.environmentId, activeProject.id),
-            resolveBackgroundDraftWorkspaceOptions({
-              envMode: sendEnvMode,
-              branch: activeThreadBranch,
-              startFromOrigin,
-            }),
+            { branch: activeThreadBranch, worktreePath: null },
           );
           if (nextDraft) {
             finalizePromotedDraftThreadByRef(backgroundThreadRef);

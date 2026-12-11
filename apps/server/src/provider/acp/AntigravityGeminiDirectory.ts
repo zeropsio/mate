@@ -19,7 +19,7 @@ const NO_MCP_SERVERS = '{"mcpServers":{}}\n';
 
 /**
  * A Gemini folder of a helper's own (`agy acp --gemini-dir`), for a run that must touch nothing
- * and leave nothing behind: the model catalog's check and text generation. agy's sign-in and
+ * and leave nothing behind: the model catalog's check. agy's sign-in and
  * settings are linked from the user's; its conversations start empty and go with the scope, so
  * none lands in the person's history; its configuration is a fresh one with no MCP servers and
  * no hooks. Gone with its scope: the links go, never what they point at.

@@ -1,14 +1,13 @@
 /**
  * driverHomes — the owned, typed "where is this provider's config home"
- * capability. `textGeneration/**` (Claude's launch environment),
- * `usage/**` (transcript scanning) and `zerops/**` (a sign-in's scratch home)
- * need to know where the Claude / Codex CLIs keep their config, but that
+ * capability. `usage/**` (transcript scanning) and `zerops/**` (a sign-in's
+ * scratch home) need to know where the Claude / Codex CLIs keep their config, but that
  * resolution is filesystem/home-dir knowledge that belongs to the ported
  * drivers (`provider/Drivers/ClaudeHome.ts`, `provider/Drivers/CodexHomeLayout.ts`).
  *
  * This module is the ONE place that imports those driver files. A port that
  * renames/removes a field this module reads fails type-checking here, not at
- * a random call site in `textGeneration/` or `usage/`.
+ * a random call site in `usage/` or `zerops/`.
  *
  * `CodexHomeLayout` below is an OWNED structural mirror of the identically-named
  * interface in `provider/Drivers/CodexHomeLayout.ts` — not a re-export. If the

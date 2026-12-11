@@ -172,29 +172,16 @@ export class GitCommandError extends Schema.TaggedError<GitCommandError>()("GitC
   }
 }
 
-export class TextGenerationError extends Schema.TaggedError<TextGenerationError>()(
-  "TextGenerationError",
-  {
-    operation: Schema.String,
-    detail: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {
-  override get message(): string {
-    return `Text generation failed in ${this.operation}: ${this.detail}`;
-  }
-}
-
-export class GitManagerError extends Schema.TaggedError<GitManagerError>()("GitManagerError", {
+export class GitCheckoutError extends Schema.TaggedError<GitCheckoutError>()("GitCheckoutError", {
   operation: Schema.String,
   cwd: Schema.String,
   detail: Schema.String,
   cause: Schema.optional(Schema.Defect()),
 }) {
   override get message(): string {
-    return `Git manager failed in ${this.operation}: ${this.detail}`;
+    return `Git checkout failed in ${this.operation}: ${this.detail}`;
   }
 }
 
-export const GitManagerServiceError = Schema.Union([GitManagerError, GitCommandError]);
-export type GitManagerServiceError = typeof GitManagerServiceError.Type;
+export const GitStatusError = Schema.Union([GitCheckoutError, GitCommandError]);
+export type GitStatusError = typeof GitStatusError.Type;

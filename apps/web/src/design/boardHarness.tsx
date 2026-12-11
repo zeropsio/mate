@@ -798,7 +798,6 @@ function Composer({ mode }: { readonly mode: ComposerMode | null }) {
         away={null}
         compact={false}
         hasSendableContent
-        isPreparingWorktree={false}
         isRunning={false}
         isSendBusy={false}
         onInterrupt={nothing}

@@ -402,7 +402,6 @@ interface ChatComposerProps {
    * refused it either.
    */
   zeropsSendBlockReason: string | null;
-  isPreparingWorktree: boolean;
   externalDrawerAttached: boolean;
   /** Picking /usage-limits from the menu is the action itself; the draft keeps nothing of it. */
   onUsageLimitsCommand?: (() => void) | undefined;
@@ -558,7 +557,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     sendHint = null,
     zeropsSendBlockReason,
     onSendableChange,
-    isPreparingWorktree,
     environmentUnavailable,
     activePendingApproval,
     pendingApprovals,
@@ -1437,15 +1435,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (phase === "running") {
       return "running";
     }
-    return `idle:${hasSendableContent}:${isSendBusy}:${isPreparingWorktree}`;
-  }, [
-    activePendingIsResponding,
-    activePendingProgress,
-    hasSendableContent,
-    isPreparingWorktree,
-    isSendBusy,
-    phase,
-  ]);
+    return `idle:${hasSendableContent}:${isSendBusy}`;
+  }, [activePendingIsResponding, activePendingProgress, hasSendableContent, isSendBusy, phase]);
 
   const isComposerMenuLoading =
     composerTriggerKind === "path" && pathTriggerQuery.length > 0 && workspaceEntries.isPending;
@@ -3146,7 +3137,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       sendDisabledReason={sendDisabledReason}
       away={away}
       unavailableAgentName={unavailableAgentName}
-      isPreparingWorktree={false}
       hasSendableContent={false}
       preserveComposerFocusOnPointerDown
       onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
@@ -3723,7 +3713,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         sendHint={sendHint}
                         away={away}
                         unavailableAgentName={unavailableAgentName}
-                        isPreparingWorktree={isPreparingWorktree}
                         hasSendableContent={hasSendableContent}
                         preserveComposerFocusOnPointerDown={isMobileViewport}
                         onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}

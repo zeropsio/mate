@@ -218,24 +218,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
-    id: "new-threads",
-    title: "New threads",
-    to: "/settings/general",
-  },
-  {
-    id: "start-from-origin",
-    title: "Start from origin",
-    to: "/settings/general",
-    targetId: "new-threads",
-  },
-  {
-    id: "worktree-submodules",
-    title: "Submodules",
-    to: "/settings/general",
-    targetId: "new-threads",
-    searchTerms: ["git submodule init recursive top-level none checkout t3.json"],
-  },
-  {
     id: "add-project-starts-in",
     title: "Add project starts in",
     to: "/settings/general",
@@ -250,11 +232,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: "Hold to quit",
     to: "/settings/general",
     desktopOnly: true,
-  },
-  {
-    id: "text-generation-model",
-    title: "Text generation model",
-    to: "/settings/general",
   },
   {
     id: "diagnostics",

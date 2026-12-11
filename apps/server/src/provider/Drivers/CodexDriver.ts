@@ -4,8 +4,7 @@
  * A driver is a plain value (not a Context.Service) whose `create()` returns
  * one `ProviderInstance` bundling:
  *   - `snapshot`   — the live `ServerProviderShape` for this instance;
- *   - `adapter`    — the Codex session/turn/approval runtime;
- *   - `textGeneration` — commit/PR/branch/title generation via `codex exec`.
+ *   - `adapter`    — the Codex session/turn/approval runtime.
  *
  * Each call to `create()` captures the `codexConfig` argument in closures
  * owned by the returned instance. Two instances created with different
@@ -14,9 +13,8 @@
  * environments — no shared mutable state.
  *
  * Resource lifecycle: `create()` runs in a scope handed in by the registry.
- * Closing that scope releases the adapter's child processes, the managed
- * snapshot's refresh fibre, and the text-generation binaries' transient
- * scratch files. The registry uses this to tear down an instance when its
+ * Closing that scope releases the adapter's child processes and the managed
+ * snapshot's refresh fibre. The registry uses this to tear down an instance when its
  * `providerInstances` entry disappears or its config changes.
  *
  * @module provider/Drivers/CodexDriver
@@ -30,7 +28,6 @@ import * as Schema from "effect/Schema";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 
-import { makeCodexTextGeneration } from "../../textGeneration/CodexTextGeneration.ts";
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import { ServerConfig } from "../../config.ts";
 import { expandHomePath } from "../../pathExpansion.ts";
@@ -236,9 +233,9 @@ export const CodexDriver: ProviderDriver<CodexSettings, CodexDriverEnv> = {
         ),
       );
       const models = snapshot.getSnapshot.pipe(Effect.map((value) => value.models));
-      // `makeCodexAdapter` and `makeCodexTextGeneration` have `never` error
-      // channels at construction time — their failure modes are all on the
-      // per-operation closures they return. No `mapError` wrapper is needed
+      // `makeCodexAdapter` has a `never` error channel at construction
+      // time — its failure modes are all on the per-operation closures it
+      // returns. No `mapError` wrapper is needed
       // here; the registry only has to worry about snapshot-build and
       // spawner-availability failures surfaced from `checkCodexProviderStatus`
       // above.
@@ -248,7 +245,6 @@ export const CodexDriver: ProviderDriver<CodexSettings, CodexDriverEnv> = {
         models,
         ...(eventLoggers.native ? { nativeEventLogger: eventLoggers.native } : {}),
       });
-      const textGeneration = yield* makeCodexTextGeneration(effectiveConfig, processEnv, models);
       const probeSkills = yield* makeCodexSkillsProbe({
         binaryPath: effectiveConfig.binaryPath,
         homePath: effectiveConfig.homePath,
@@ -350,7 +346,6 @@ export const CodexDriver: ProviderDriver<CodexSettings, CodexDriverEnv> = {
         snapshotForCwd,
         consumeResetCredit,
         adapter,
-        textGeneration,
       } satisfies ProviderInstance;
     }),
 };

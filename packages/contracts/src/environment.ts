@@ -18,20 +18,6 @@ export const ExecutionEnvironmentPlatform = Schema.Struct({
   arch: ExecutionEnvironmentPlatformArch,
 });
 
-/**
- * Where a new thread runs: the project's current checkout ("local") or a
- * fresh git worktree ("worktree"). Lives here (not settings.ts) so
- * orchestration contracts can reference it without an import cycle.
- */
-export const ThreadEnvMode = Schema.Literals(["local", "worktree"]);
-export type ThreadEnvMode = typeof ThreadEnvMode.Type;
-
-/**
- * How a new worktree populates git submodules: every nested level, only the
- * ones this repository declares, or not at all.
- */
-export const WorktreeSubmodules = Schema.Literals(["recursive", "top-level", "none"]);
-export type WorktreeSubmodules = typeof WorktreeSubmodules.Type;
 export type ExecutionEnvironmentPlatform = typeof ExecutionEnvironmentPlatform.Type;
 
 /** Legacy server-update methods remain decodable for older wire peers. */
@@ -45,10 +31,6 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** The conversation runs on the Mate engine, speaking this protocol.
       Absent: the orchestration (V1) wire owns the conversation. */
   mateEngine: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
-  /** Server accepts worktree-backed threads. Absent on older servers, which
-      allow worktrees, so only an explicit false from a Zerops server hides
-      the client option; the server-side policy remains the enforcement. */
-  worktreesAllowed: Schema.optionalKey(Schema.Boolean),
   /** `zerops.mate.update` is offered (spec-mate.md §2.9 MU-2): inside a
       Zerops project with `zcp` on PATH. Absent everywhere else, so a client
       renders the Update verb only where the RPC would actually work. */

@@ -4,14 +4,12 @@ import {
   type ModelSelection,
   type ProviderDriverKind,
   ServerSettings,
-  type ServerSettingsPatch,
   type ServerSettingsUpdate,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { deepMerge } from "./Struct.ts";
 import { fromLenientJson } from "./schemaJson.ts";
-import { createModelSelection } from "./model.ts";
 import {
   getBackgroundActivityBaseProfile,
   normalizeBackgroundActivitySettings,
@@ -82,30 +80,6 @@ export function parsePersistedServerObservabilitySettings(
   return { otlpTracesUrl: undefined, otlpMetricsUrl: undefined, otlpLogsUrl: undefined };
 }
 
-function shouldReplaceTextGenerationModelSelection(
-  patch: ServerSettingsPatch["textGenerationModelSelection"] | undefined,
-): boolean {
-  return Boolean(patch && (patch.instanceId !== undefined || patch.model !== undefined));
-}
-
-function mergeModelSelectionOptionsById(input: {
-  current: ReadonlyArray<{ readonly id: string; readonly value: string | boolean }> | undefined;
-  patch: ReadonlyArray<{ readonly id: string; readonly value: string | boolean }> | undefined;
-}): Array<{ id: string; value: string | boolean }> | undefined {
-  if (input.patch === undefined) {
-    return input.current ? [...input.current] : undefined;
-  }
-  if (input.patch.length === 0) {
-    return undefined;
-  }
-
-  const merged = new Map((input.current ?? []).map((selection) => [selection.id, selection.value]));
-  for (const selection of input.patch) {
-    merged.set(selection.id, selection.value);
-  }
-  return [...merged.entries()].map(([id, value]) => ({ id, value }));
-}
-
 /** Upsert each patched entry; `null` removes it. Entries the patch omits are untouched. */
 function mergeSettingsEntries<Value>(
   current: Readonly<Record<string, Value>>,
@@ -126,7 +100,6 @@ export function applyServerSettingsPatch(
   current: ServerSettings,
   patch: ServerSettingsUpdate,
 ): ServerSettings {
-  const selectionPatch = patch.textGenerationModelSelection;
   const {
     automaticGitFetchInterval,
     providerHealthRefreshInterval,
@@ -242,28 +215,11 @@ export function applyServerSettingsPatch(
   const resolvedBackgroundActivity = resolveBackgroundActivitySettings(
     normalizedBackgroundActivity,
   );
-  const nextWithReplacements = {
+  return {
     ...nextWithReplacementsBase,
     backgroundActivity: normalizedBackgroundActivity,
     automaticGitFetchInterval: resolvedBackgroundActivity.automaticGitFetchInterval,
     providerHealthRefreshInterval: resolvedBackgroundActivity.providerHealthRefreshInterval,
     backgroundActivityProfile: resolvedBackgroundActivity.profile,
-  };
-  if (!selectionPatch) {
-    return nextWithReplacements;
-  }
-
-  const instanceId = selectionPatch.instanceId ?? current.textGenerationModelSelection.instanceId;
-  const model = selectionPatch.model ?? current.textGenerationModelSelection.model;
-  const options = shouldReplaceTextGenerationModelSelection(selectionPatch)
-    ? selectionPatch.options
-    : mergeModelSelectionOptionsById({
-        current: current.textGenerationModelSelection.options,
-        patch: selectionPatch.options,
-      });
-
-  return {
-    ...nextWithReplacements,
-    textGenerationModelSelection: createModelSelection(instanceId, model, options),
   };
 }

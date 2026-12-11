@@ -64,7 +64,6 @@ const COPY_MODULES = [
   "apps/mobile/src/features/agent-awareness/remoteRegistration.ts",
   "apps/mobile/src/features/connection/pairing.ts",
   "apps/mobile/src/features/threads/projectThreadCreationValidation.ts",
-  "apps/mobile/src/features/threads/new-task-context-presentation.ts",
   "apps/mobile/src/features/review/reviewModel.ts",
   "apps/mobile/src/lib/mobileTheme.ts",
   "apps/mobile/src/lib/authClientMetadata.ts",

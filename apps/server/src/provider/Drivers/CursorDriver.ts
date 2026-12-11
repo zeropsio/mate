@@ -5,10 +5,6 @@
  * happen during the managed provider status check via Cursor's
  * `list_available_models` extension method.
  *
- * Text generation is supported via the ACP runtime — `makeCursorTextGeneration`
- * drives `runtime.prompt` with a structured-output schema and collects the
- * agent's `agent_message_chunk` stream into a single JSON blob.
- *
  * @module provider/Drivers/CursorDriver
  */
 import { CursorSettings, ProviderDriverKind } from "@t3tools/contracts";
@@ -23,7 +19,6 @@ import { ChildProcessSpawner } from "effect/process";
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import { ServerConfig } from "../../config.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
-import { makeCursorTextGeneration } from "../../textGeneration/CursorTextGeneration.ts";
 import { ProviderDriverError } from "../Errors.ts";
 import { makeCursorAdapter } from "../Layers/CursorAdapter.ts";
 import { readCursorUsageLimits } from "../Layers/cursorUsageLimits.ts";
@@ -132,8 +127,6 @@ export const CursorDriver: ProviderDriver<CursorSettings, CursorDriverEnv> = {
           Effect.provideService(Path.Path, path),
         ),
       );
-
-      const textGeneration = yield* makeCursorTextGeneration(effectiveConfig, processEnv);
 
       const modelDiscovery = yield* makeCursorModelDiscovery(effectiveConfig, processEnv);
       const checkProvider = checkCursorProviderStatus(
@@ -244,7 +237,6 @@ export const CursorDriver: ProviderDriver<CursorSettings, CursorDriverEnv> = {
                 Effect.flatMap((skills) => snapshotForCwd(cwd, skills)),
               ),
         adapter,
-        textGeneration,
       } satisfies ProviderInstance;
     }),
 };

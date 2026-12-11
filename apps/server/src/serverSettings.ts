@@ -2,8 +2,7 @@
  * ServerSettings - Server-authoritative settings service.
  *
  * Owns persistence, validation, and change notification of settings that affect
- * server-side behavior (binary paths, streaming mode, env mode, custom models,
- * text generation model selection).
+ * server-side behavior (binary paths, streaming mode, custom models).
  *
  * Follows the same pattern as `keybindings.ts`: JSON file + Cache + PubSub +
  * Semaphore + scoped native watchers for concurrency and external edit detection.
@@ -13,18 +12,11 @@
 // @effect-diagnostics nodeBuiltinImport:off -- native watch acquisition exposes attachment readiness.
 import * as NodeFS from "node:fs";
 import {
-  DEFAULT_TEXT_GENERATION_MODEL,
-  DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
-  isProviderDriverKind,
-  DEFAULT_MODEL_BY_PROVIDER,
   DEFAULT_SERVER_SETTINGS,
-  type ModelSelection,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
   type UsageLimitSourceConfig,
-  ProviderDriverKind,
   ProviderInstanceId,
-  resolveProviderInstanceEnabled,
   ServerSettings,
   ServerSettingsError,
   type ServerSettingsUpdate,
@@ -53,10 +45,7 @@ import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
 import * as ServerConfig from "./config.ts";
 import { type DeepPartial, deepMerge } from "@t3tools/shared/Struct";
 import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
-import {
-  applyServerSettingsPatch,
-  isModelSelectionProviderEnabled,
-} from "@t3tools/shared/serverSettings";
+import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import {
   maskSecretSettings,
@@ -233,13 +222,12 @@ const makeTest = (overrides: DeepPartial<ServerSettings> = {}) =>
     return {
       start: Effect.void,
       ready: Effect.void,
-      getSettings: Ref.get(currentSettingsRef).pipe(Effect.map(resolveTextGenerationProvider)),
+      getSettings: Ref.get(currentSettingsRef),
       updateSettings: (patch) =>
         Ref.get(currentSettingsRef).pipe(
           Effect.map((currentSettings) => applyServerSettingsPatch(currentSettings, patch)),
           Effect.flatMap(normalizeServerSettings),
           Effect.tap((nextSettings) => Ref.set(currentSettingsRef, nextSettings)),
-          Effect.map(resolveTextGenerationProvider),
         ),
       streamChanges: Stream.empty,
       subscribeChanges: Effect.succeed(Stream.empty),
@@ -251,75 +239,11 @@ export const layerTest = (overrides: DeepPartial<ServerSettings> = {}) =>
 
 const ServerSettingsJson = fromLenientJson(ServerSettings);
 const decodeServerSettingsJsonExit = Schema.decodeUnknownExit(ServerSettingsJson);
-/**
- * Which provider titles a thread: the thread's own, when it is enabled. The
- * server-wide text-generation setting falls back to any enabled provider,
- * signed in or not, so a Mate where only Claude Code was signed in asked
- * Codex for every title and got `401 Unauthorized` each turn (Juno's log,
- * 2026-09-17). The model is the provider's text-generation default, never
- * the thread's own: a title is not worth the thread's model.
- */
-export function textGenerationSelectionForThread(
-  settings: ServerSettings,
-  thread: ModelSelection,
-): ModelSelection {
-  const configured = settings.textGenerationModelSelection;
-  if (
-    configured.instanceId === thread.instanceId ||
-    !isModelSelectionProviderEnabled(settings, thread)
-  ) {
-    return configured;
-  }
-  const driver =
-    settings.providerInstances[thread.instanceId]?.driver ??
-    (isProviderDriverKind(thread.instanceId) ? thread.instanceId : undefined);
-  return {
-    instanceId: thread.instanceId,
-    model:
-      (driver === undefined
-        ? undefined
-        : (DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[driver] ??
-          DEFAULT_MODEL_BY_PROVIDER[driver])) ?? thread.model,
-  };
-}
-
-function resolveTextGenerationProvider(settings: ServerSettings): ServerSettings {
-  return isModelSelectionProviderEnabled(settings, settings.textGenerationModelSelection)
-    ? settings
-    : fallbackTextGenerationProvider(settings);
-}
-
-function fallbackTextGenerationProvider(settings: ServerSettings): ServerSettings {
-  // Same precedence as isModelSelectionProviderEnabled: an explicit provider
-  // instance wins over the legacy providers map, which decodes to defaults
-  // (codex enabled) when the Providers UI has only written providerInstances.
-  const fallbackEntry = Object.entries(settings.providers).find(([driver, provider]) => {
-    const instance = settings.providerInstances[ProviderInstanceId.make(driver)];
-    return instance === undefined ? provider.enabled : resolveProviderInstanceEnabled(instance);
-  });
-  const fallback = fallbackEntry ? ProviderDriverKind.make(fallbackEntry[0]) : undefined;
-  if (!fallback) {
-    return settings;
-  }
-
-  return {
-    ...settings,
-    textGenerationModelSelection: {
-      instanceId: ProviderInstanceId.make(fallback),
-      model:
-        DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[fallback] ??
-        DEFAULT_MODEL_BY_PROVIDER[fallback] ??
-        DEFAULT_TEXT_GENERATION_MODEL,
-    } satisfies ModelSelection,
-  };
-}
-
 // Values under these keys are compared as a whole — never stripped field-by-field.
 const ATOMIC_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   "backgroundActivity",
   "automaticGitFetchInterval",
   "providerHealthRefreshInterval",
-  "textGenerationModelSelection",
 ]);
 
 function stripDefaultServerSettings(current: unknown, defaults: unknown): unknown | undefined {
@@ -510,7 +434,6 @@ const make = Effect.gen(function* () {
           ),
         ),
       ),
-      Stream.map(resolveTextGenerationProvider),
     );
 
   type SecretChange = {
@@ -785,7 +708,7 @@ const make = Effect.gen(function* () {
         );
         yield* Cache.set(settingsCache, cacheKey, { settings: next, parseFailure: Option.none() });
         yield* emitChange(next);
-        return resolveTextGenerationProvider(materialized);
+        return materialized;
       }),
     );
 
@@ -916,10 +839,7 @@ const make = Effect.gen(function* () {
   return {
     start,
     ready: Deferred.await(startedDeferred),
-    getSettings: getSettingsFromCache.pipe(
-      Effect.flatMap(materializeProviderEnvironmentSecrets),
-      Effect.map(resolveTextGenerationProvider),
-    ),
+    getSettings: getSettingsFromCache.pipe(Effect.flatMap(materializeProviderEnvironmentSecrets)),
     updateSettings,
     get streamChanges() {
       return materializeChanges(Stream.fromPubSub(changesPubSub));

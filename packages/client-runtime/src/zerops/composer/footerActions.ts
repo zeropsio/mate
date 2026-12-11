@@ -50,19 +50,11 @@ export function sendAway(input: {
 export function sendSays(input: {
   away: ReturnType<typeof sendAway>;
   connecting: boolean;
-  preparing: boolean;
   busy: boolean;
   running: boolean;
-}):
-  | NonNullable<ReturnType<typeof sendAway>>
-  | "connecting"
-  | "preparing"
-  | "sending"
-  | "queue"
-  | "send" {
+}): NonNullable<ReturnType<typeof sendAway>> | "connecting" | "sending" | "queue" | "send" {
   if (input.away !== null) return input.away;
   if (input.connecting) return "connecting";
-  if (input.preparing) return "preparing";
   if (input.busy) return "sending";
   return input.running ? "queue" : "send";
 }

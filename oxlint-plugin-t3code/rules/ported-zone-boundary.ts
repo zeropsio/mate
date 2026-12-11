@@ -20,7 +20,7 @@ const SPI_INBOUND_FILES: ReadonlySet<string> = new Set([
   `${SPI_DIR}/responseUsage.ts`,
 ]);
 
-// TextGeneration resolves its ProviderInstanceId to a live instance through this service tag.
+// Usage reads the live provider instances through this service tag.
 const ALLOWED_PROVIDER_IMPORT_FILES: ReadonlySet<string> = new Set([
   "apps/server/src/provider/Services/ProviderInstanceRegistry.ts",
 ]);
@@ -45,9 +45,7 @@ export default defineRule({
       /^packages\/contracts\/src\/provider[^/]*\.ts$/u.test(file);
     const inbound = SPI_INBOUND_FILES.has(file);
     const owned = file.startsWith("apps/server/src/zerops/");
-    const consumer =
-      file.startsWith("apps/server/src/textGeneration/") ||
-      file.startsWith("apps/server/src/usage/");
+    const consumer = file.startsWith("apps/server/src/usage/");
     if (!ported && !inbound && !owned && !consumer) return {};
 
     const directory = NodePath.dirname(context.filename);
@@ -78,9 +76,7 @@ export default defineRule({
         report("Zerops product code must reach provider internals through SPI");
       }
       if (consumer && providerPath && !ALLOWED_PROVIDER_IMPORT_FILES.has(target)) {
-        report(
-          "Text generation and usage may reach provider internals only through SPI or the listed service tag",
-        );
+        report("Usage may reach provider internals only through SPI or the listed service tag");
       }
     }
 
