@@ -576,7 +576,7 @@ export interface CrewEffectValues {
     /** Where the claimant's copy runs the dev server, in the repository. */
     readonly workDir: string;
   };
-  readonly "crew.app.run": { readonly state: "running" | "stopped" };
+  readonly "crew.app.run": { readonly state: "running" | "stopped"; readonly failure?: string };
   readonly "crew.app.stop": { readonly state: "running" | "stopped" };
   readonly "crew.deploy.poll": { readonly phase: "running" | "ended" | "unreadable" };
   readonly "crew.recover": {

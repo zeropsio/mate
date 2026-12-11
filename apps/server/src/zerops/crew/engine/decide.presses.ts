@@ -396,7 +396,13 @@ export const pressed = (
       if (member.kind !== "writer" || member.runCommand === null) {
         throw wrongState(`${member.displayName} has no app to run`);
       }
-      if (press._tag === "appRun") return runApp(b, member, member.runCommand);
+      if (press._tag === "appRun") {
+        // A failure said of an earlier start is gone: what this start says comes with its answer.
+        if (typeof member.appFailure === "string") {
+          b.emit({ _tag: "CrewmateUpdated", handle: member.handle, set: { appFailure: null } });
+        }
+        return runApp(b, member, member.runCommand);
+      }
       b.effect(
         { kind: "crew.app.stop", handle: member.handle, host: member.host! },
         member.handle,

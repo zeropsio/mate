@@ -56,6 +56,8 @@ export interface AppRun extends AppLane {
 export type AppStatus =
   | { readonly state: Extract<CrewAppState, "running">; readonly pid: number }
   | { readonly state: Extract<CrewAppState, "stopped"> }
+  /** The supervisor tried it and it is not running: `reason` says why, in plain words. */
+  | { readonly state: "failed"; readonly reason: string }
   | { readonly state: "lane-missing" };
 
 /** The supervisor's name for a seat's app; a seat's name fits its name rule behind the prefix. */
@@ -75,8 +77,17 @@ const APP_SCRIPT_TIMEOUT = Duration.seconds(30);
 /** Seconds between TERM and KILL, in tenths polled by the stop script. */
 const STOP_GRACE_TENTHS = 50;
 
-/** One server of the supervisor's answer; only what the app's status needs. */
-const SupervisedServer = Schema.Struct({ status: Schema.String, pid: Schema.Number });
+/**
+ * One server of the supervisor's answer; only what the app's status needs. `exit` is its last end
+ * nobody asked for: a start that failed signals `port_busy` or `start_failed` (spec-mate §2.8a.2).
+ */
+const SupervisedServer = Schema.Struct({
+  status: Schema.String,
+  pid: Schema.Number,
+  exit: Schema.optional(
+    Schema.NullOr(Schema.Struct({ code: Schema.Number, signal: Schema.String })),
+  ),
+});
 const SupervisorAnswer = Schema.Struct({
   servers: Schema.Record(Schema.String, SupervisedServer),
 });
@@ -112,14 +123,34 @@ const ctl = (args: ReadonlyArray<string>): string =>
   `command -v zcp-devsup >/dev/null 2>&1 || exit ${CTL_NO_SUPERVISOR}\n` +
   `exec zcp-devsup ctl --json ${args.map(shellQuote).join(" ")}\n`;
 
-/** The app as the supervisor's answer shows it: a live group runs, `starting` included. */
-const statusOf = (stdout: string, seat: CrewSeat): AppStatus | undefined => {
+/** Why a crashed app is not running, as the person reads it after *Try it*. */
+const crashWords = (exit: { readonly code: number; readonly signal: string }, port: number) => {
+  switch (exit.signal) {
+    case "port_busy":
+      return `port ${port} is busy`;
+    case "start_failed":
+      return "it failed to start; its log says why";
+    case "":
+      return `it exited with code ${exit.code}`;
+    default:
+      return `it was stopped by ${exit.signal}`;
+  }
+};
+
+/**
+ * The app as the supervisor's answer shows it: a live group runs, `starting` included; a crashed
+ * one (a `run` whose start failed answers so, exit 0) failed, with why.
+ */
+const statusOf = (stdout: string, seat: CrewSeat, port: number): AppStatus | undefined => {
   const answer = decodeAnswer(stdout);
   if (Option.isNone(answer)) return undefined;
   const server = answer.value.servers[appEntryName(seat)];
   if (server === undefined) return { state: "stopped" };
-  return server.status === "running" || server.status === "starting"
-    ? { state: "running", pid: server.pid }
+  if (server.status === "running" || server.status === "starting") {
+    return { state: "running", pid: server.pid };
+  }
+  return server.status === "crashed" && server.exit != null
+    ? { state: "failed", reason: crashWords(server.exit, port) }
     : { state: "stopped" };
 };
 
@@ -193,7 +224,7 @@ export const make = Effect.gen(function* () {
         if (result.code === 0 && result.stdout.trim() === LANE_MISSING) {
           return Effect.succeed({ state: "lane-missing" });
         }
-        const status = result.code === 0 ? statusOf(result.stdout, input) : undefined;
+        const status = result.code === 0 ? statusOf(result.stdout, input, input.port) : undefined;
         return status === undefined
           ? Effect.fail(failed(input.host, "appRun", result))
           : Effect.succeed(status);

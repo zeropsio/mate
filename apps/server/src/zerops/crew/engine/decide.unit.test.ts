@@ -3061,6 +3061,37 @@ it("CD138: The lead's message reaches a crewmate on its open piece, into the tur
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | set: { app: app.state, appFailure: app.failure ?? null }, → set: { app: app.state, appFailure: null },
+it("CD-TRYFAIL: Try it on a built piece whose app can't start says why on its builder's app, and the piece still waits for its Accept; a new Try it drops the old reason; breaks: Try it is silent when the app can't start, or the failure takes the piece's Accept away", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend", { run: "npm run dev" })));
+  newTask(w, "backend", "Placeholder");
+  w.start("backend");
+  finish(w, "backend");
+  const failure = () =>
+    crewSnapshotOf(w.state, {
+      crews: [],
+      nowMs: w.now,
+      epoch: 1,
+      logins: {},
+      devHosts: {},
+      memory: {},
+      context: {},
+    }).crewmates[0]?.app?.failure;
+  w.press({ _tag: "appRun", handle: "backend" });
+  w.settle("crew.app.run", "backend", { state: "stopped", failure: "port 3001 is busy" });
+  const said = [failure(), w.task(1).state];
+  w.press({ _tag: "appRun", handle: "backend" });
+  const again = failure();
+  landIt(w, 1);
+  expect([...said, again, w.task(1).state]).toEqual([
+    "port 3001 is busy",
+    "ready",
+    undefined,
+    "landed",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/crewMachines.ts | return from === "working" || BUILT_STATES.has(from) ? to("merging") : illegal; → return from === "working" ? to("merging") : illegal;
 it("CD-BUILTSTAYS: A person's message to a builder whose piece waits for Accept reaches it as a turn and leaves the piece waiting, its Accept held while that turn runs; only the builder's report done again merges and checks it anew; breaks: a note reopens a built piece to building with no turn running and no Accept", () => {
   const w = new CrewWorld();

@@ -616,9 +616,10 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     },
   );
 
-  const appState = (status: AppRunValue): Verdict<"crew.app.run"> => ({
-    state: status.state === "running" ? "running" : "stopped",
-  });
+  const appState = (status: AppRunValue): Verdict<"crew.app.run"> =>
+    status.state === "failed"
+      ? { state: "stopped", failure: status.reason }
+      : { state: status.state === "running" ? "running" : "stopped" };
 
   const appRun = bridged<"crew.app.run", AppRunPayload, AppRunValue>(
     "crew.app.run",

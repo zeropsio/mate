@@ -167,6 +167,8 @@ export interface MemberRecord {
   readonly lastNote: { readonly runId: RunId; readonly text: string } | null;
   readonly lane: LaneRecord | null;
   readonly app: "running" | "stopped";
+  /** Why its app's last start failed, in plain words (`port 3001 is busy`); none while it runs. */
+  readonly appFailure?: string | null;
   /**
    * Others' pieces that landed in the code its open piece goes into while it was not in a turn:
    * that piece's next turn tells it, as its copy takes them in once it reports done.

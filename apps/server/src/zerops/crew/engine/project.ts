@@ -464,6 +464,7 @@ const toCrewmate = (
           state: member.runCommand === null ? "none" : member.app,
           port: member.crewPort,
           url: null,
+          ...(typeof member.appFailure === "string" ? { failure: member.appFailure } : {}),
         },
   };
 };

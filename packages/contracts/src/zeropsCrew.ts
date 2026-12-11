@@ -198,12 +198,15 @@ export const CREW_PORTS_MAX = 10;
 /**
  * The crewmate's own app on its crew port (PRD §5.7). `port` is `null` when its
  * service has more crewmates than crew ports; `url` is the port's public
- * subdomain URL, `null` until the port is routed.
+ * subdomain URL, `null` until the port is routed. `failure` says, in plain
+ * words, why its last start failed (`port 3001 is busy`); absent while it
+ * runs, once it is run again, and before it was ever run.
  */
 export const CrewApp = Schema.Struct({
   state: CrewAppState,
   port: Schema.NullOr(PortSchema),
   url: Schema.NullOr(Schema.String),
+  failure: Schema.optional(Schema.String),
 });
 export type CrewApp = typeof CrewApp.Type;
 

@@ -402,15 +402,18 @@ export const settled = (
     case "crew.claim.read":
       return claimRead(b, pending, valueOf("crew.claim.read", value));
     case "crew.app.run":
-    case "crew.app.stop":
+    case "crew.app.stop": {
+      // Its app only: what it says of a start that failed is the app's, never its piece's.
+      const app = valueOf("crew.app.run", value);
       if (member !== undefined) {
         b.emit({
           _tag: "CrewmateUpdated",
           handle: member.handle,
-          set: { app: valueOf("crew.app.run", value).state },
+          set: { app: app.state, appFailure: app.failure ?? null },
         });
       }
       return;
+    }
     case "crew.deploy.poll": {
       const host = pending.host!;
       const record = b.state.hosts[host];
