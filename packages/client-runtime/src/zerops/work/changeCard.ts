@@ -345,7 +345,7 @@ function phaseTips(
       head: "Your users have it.",
       places,
       place: 3,
-      happens: `Putting a version live builds main on Production, at ${facts.app}'s public address.`,
+      happens: `Putting a version live builds main on Production, at ${facts.app}'s own address.`,
       // Whether it has a Production is not known before its Draft: the tip says only what holds.
       means:
         facts.production === false

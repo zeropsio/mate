@@ -125,7 +125,7 @@ const PLACE_ROW_WORDS = {
   notDeployed: "Not deployed yet",
   notReleased: "Not released yet",
   notLive: "Not live yet",
-  notLiveWhy: "Putting it live gives it a public address",
+  notLiveWhy: "Putting it live gives it its own address",
   noStage: "No Stage",
   noStageWhy: "A copy of Production to try changes on before they go live",
   outside: "Outside Mate",

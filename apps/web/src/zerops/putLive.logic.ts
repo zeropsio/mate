@@ -156,7 +156,7 @@ const NO_CHANGES = "No reviewed changes in this release.";
 
 const PUT_LIVE_WHERE = {
   name: "Production",
-  line: "Its own public address, ready in a few minutes.",
+  line: "Its own address, ready in a few minutes.",
 };
 
 /**

@@ -51,7 +51,7 @@ const NOT_LIVE = row({
   kind: "production",
   name: "Production",
   state: { word: "Not live yet", tone: "neutral", moving: false },
-  why: "Putting it live gives it a public address",
+  why: "Putting it live gives it its own address",
   action: { kind: "putLive", label: "Put it live…", offered: true },
 });
 
