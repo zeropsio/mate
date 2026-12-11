@@ -1,6 +1,7 @@
 /**
- * Zerops app versions, observed as what each service runs: the organization's `ACTIVE` membership
- * paired with the status-unfiltered updates (`registration-formats.jsonl`). Replacing a service's
+ * Zerops app versions, observed as what each service runs: one project's `ACTIVE` membership
+ * paired with its status-unfiltered updates (`registration-formats.jsonl`), registered while a
+ * surface draws that project's stop; the organization's whole list is never read at once. Replacing a service's
  * active version arrives as one membership frame (`add:[new], delete:[old]`) and one update frame
  * (old `BACKUP`, new `ACTIVE`), in either order. Leaving the active scope is a
  * version no longer active, nothing about its existence.
@@ -8,7 +9,7 @@
  * @module data/families/version
  */
 import type { ScopeKey } from "../model.ts";
-import { scopeOf, type FamilySpec } from "./spec.ts";
+import type { FamilySpec, ScopeOwner } from "./spec.ts";
 import type { VersionValue } from "../../zerops/serviceVersion.ts";
 
 declare module "../model.ts" {
@@ -36,6 +37,15 @@ function readVersion(raw: unknown): VersionValue | null {
 }
 
 const organization = (orgId: string) => ({ name: "clientId", operator: "eq", value: orgId });
+/** One project's active versions: its list and its update stream both. */
+const activeOf = ({ orgId, ownerId }: ScopeOwner) => [
+  organization(orgId),
+  { name: "projectId", operator: "eq", value: ownerId ?? "" },
+  { name: "status", operator: "eq", value: "ACTIVE" },
+];
+
+/** One project's active versions, read live while a stop of it is drawn. */
+export const PROJECT_VERSIONS = "project-versions";
 
 /** The listing of one version read by id (`GET /app-version/{id}`), held while a stop needs it. */
 const BY_ID = "version";
@@ -43,7 +53,8 @@ const BY_ID = "version";
 export const versionFamily: FamilySpec<"version"> = {
   family: "version",
   authority: "zerops",
-  scope: { source: "zerops", suffix: "active", leaving: "removed", demand: "navigation" },
+  // Never demanded itself: a project's active versions are its own listing (`PROJECT_VERSIONS`).
+  scope: { source: "zerops", suffix: "active", leaving: "removed", demand: "detail" },
   indexes: [
     /**
      * The version each service runs, by service: a row that says `ACTIVE` while the active scope
@@ -58,11 +69,8 @@ export const versionFamily: FamilySpec<"version"> = {
   ],
   zerops: {
     entity: "app-version",
-    membership: ({ orgId }) => [
-      organization(orgId),
-      { name: "status", operator: "eq", value: "ACTIVE" },
-    ],
-    updates: ({ orgId }) => [organization(orgId)],
+    membership: activeOf,
+    updates: activeOf,
     decode: (raw) => {
       const value = readVersion(raw);
       return value === null
@@ -71,6 +79,14 @@ export const versionFamily: FamilySpec<"version"> = {
     },
   },
   details: [
+    {
+      // The project's active versions through a project-filtered list/update pair; Zerops has no
+      // GET of them, so a refused pair refuses the listing. A version leaving it is no longer
+      // active: its replacement's `BACKUP` is the list's delete, never an update the filter hides.
+      suffix: PROJECT_VERSIONS,
+      leaving: "removed",
+      zerops: { subscription: activeOf },
+    },
     {
       /**
        * One version the active versions do not hold — not listed yet, past their page limit, or
@@ -88,7 +104,9 @@ export const versionFamily: FamilySpec<"version"> = {
   ],
 };
 
-export const activeScope = (orgId: string) => scopeOf(versionFamily, orgId);
+/** One project's active versions, observed while a surface draws its stop. */
+export const activeScope = (orgId: string, projectId: string): ScopeKey =>
+  `zerops:${orgId}:${PROJECT_VERSIONS}:${projectId}`;
 
 /** One version read by id, observed while a stop needs it. */
 export const versionScope = (orgId: string, versionId: string): ScopeKey =>

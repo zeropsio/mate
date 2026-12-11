@@ -187,19 +187,24 @@ export function liveZerops(input: {
     },
     ...(input.active === undefined
       ? []
-      : [
-          {
-            scope: activeScope(ORG),
-            via: "zerops-realtime" as const,
-            members: input.active.map((version) => version.id),
-            rows: input.active.map((version) => ({
-              family: "version" as const,
-              id: version.id,
-              value: versionValue(version),
-              revision: zeropsVersion(1),
-            })),
+      : [...new Set(input.active.map((version) => versionValue(version).projectId))].map(
+          (projectId) => {
+            const listed = (input.active ?? [])
+              .map(versionValue)
+              .filter((v) => v.projectId === projectId);
+            return {
+              scope: activeScope(ORG, projectId),
+              via: "zerops-realtime" as const,
+              members: listed.map((version) => version.id),
+              rows: listed.map((version) => ({
+                family: "version" as const,
+                id: version.id,
+                value: version,
+                revision: zeropsVersion(1),
+              })),
+            };
           },
-        ]),
+        )),
     ...(input.services === undefined
       ? []
       : serviceListings(

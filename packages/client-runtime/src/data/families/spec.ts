@@ -137,9 +137,12 @@ export interface DetailListing {
   readonly ahead?: true;
   /** Zerops: the `GET` whose answer is the listing's baseline, and the rows in that answer. */
   readonly zerops: {
-    readonly path: (owner: ScopeOwner) => string;
-    readonly items: (answer: unknown, owner?: ScopeOwner) => ReadonlyArray<unknown> | undefined;
-    /** Try a project-filtered list/update pair before falling back to the GET. */
+    readonly path?: (owner: ScopeOwner) => string;
+    readonly items?: (answer: unknown, owner?: ScopeOwner) => ReadonlyArray<unknown> | undefined;
+    /**
+     * Try a project-filtered list/update pair before falling back to the GET. A listing with no
+     * GET is the pair alone: the pair refused refuses it.
+     */
     readonly subscription?: (owner: ScopeOwner) => SearchTerms;
     /** Owner evidence that refreshes a GET fallback after its subscription was refused. */
     readonly refreshOn?: (owner: ScopeOwner, row: Row, previous: ProjectionReads) => boolean;

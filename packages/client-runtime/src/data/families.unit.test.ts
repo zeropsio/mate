@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import { liveProjects, liveZerops, ORG, zeropsVersion } from "./__fixtures__/account.ts";
 import { gitRemote } from "./__fixtures__/hqWire.ts";
 import { recordedValue } from "./__fixtures__/recorded.ts";
-import { detailScopeOf } from "./demand.ts";
+import { detailScopeOf, zeropsNavigation } from "./demand.ts";
 import { hqAppDetailFamily } from "./families/hqAppDetail.ts";
 import { hqAppFamily } from "./families/hqNavigation.ts";
 import { hqMateFamily, mateSummaryKeyOf } from "./families/hqMate.ts";
@@ -325,7 +325,7 @@ it("ST17: A version the active list never admitted is never counted while its ro
   );
   const building = reduceAccount(live, {
     kind: "rows",
-    scope: activeScope(ORG),
+    scope: activeScope(ORG, "p1"),
     generation: 1,
     method: "push",
     via: "zerops-realtime",
@@ -615,4 +615,9 @@ it("ST92: A Mate's summary reads into its menu state, its attention and its heal
     expect(read.attention, state).toEqual(attention);
     expect(read.health, state).toEqual(health);
   }
+});
+
+// witness: packages/client-runtime/src/data/families/version.ts | demand: "detail" → demand: "navigation"
+it("ST-VERSIONS: The organization's navigation registers no app versions: a project's active versions are read while its stop is drawn; breaks: every page opens by reading every active version of the organization", () => {
+  expect(zeropsNavigation(ORG).filter(({ path }) => path === "/app-version/search")).toEqual([]);
 });

@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { liveZerops, ORG } from "../__fixtures__/account.ts";
 import { detailScopeOf } from "../demand.ts";
+import { activeScope } from "../families/version.ts";
 import { emptyAccount, type AccountState } from "../model.ts";
 import { reduceAccount, type AccountInput } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
@@ -18,7 +19,7 @@ const project = {
 } as unknown as ProjectRef;
 
 // witness: packages/client-runtime/src/data/projections/stopRuns.ts | source.kind === "awaited" || source.kind === "not-listed"; → source.kind === "not-listed";
-it("PJ286: A drawn stop holds the read by id of each version its services run that the active versions answered without, and, opened, its process history; breaks: a stop running a version the active versions do not list reads as waiting for as long as it is drawn", () => {
+it("PJ286: A drawn stop holds its project's active versions, the read by id of each version its services run that they answered without, and, opened, its process history; breaks: a stop running a version the active versions do not list reads as waiting for as long as it is drawn", () => {
   const state = apply(
     emptyAccount,
     liveZerops({
@@ -36,8 +37,12 @@ it("PJ286: A drawn stop holds the read by id of each version its services run th
       detailScopeOf(ORG, demand),
     );
   expect({ summary: scopes(false), detail: scopes(true) }).toEqual({
-    summary: [detailScopeOf(ORG, { family: "version", listing: "version", ownerId: "v7" })],
+    summary: [
+      activeScope(ORG, "p1"),
+      detailScopeOf(ORG, { family: "version", listing: "version", ownerId: "v7" }),
+    ],
     detail: [
+      activeScope(ORG, "p1"),
       detailScopeOf(ORG, { family: "version", listing: "version", ownerId: "v7" }),
       detailScopeOf(ORG, { family: "process", listing: "history", ownerId: "p1" }),
     ],

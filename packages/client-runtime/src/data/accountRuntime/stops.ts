@@ -10,6 +10,7 @@ import { readById, shownRuns, stopRuns } from "../projections/stopRuns.ts";
 import { versionSource } from "../projections/versionSource.ts";
 import type { VersionSource, ZeropsServiceDeployedVersion } from "../../zerops/serviceVersion.ts";
 import type { DetailDemand } from "../demand.ts";
+import { PROJECT_VERSIONS } from "../families/version.ts";
 import { demandOf } from "../store.ts";
 import { accountReadsAtom, type AccountReads } from "../reads.ts";
 import {
@@ -79,11 +80,18 @@ export function makeStops(atomRegistry: AtomRegistry.AtomRegistry): Stops {
   const sourceOf = (
     get: Atom.AtomContext,
     account: AccountReads | null,
+    service: ServiceRef,
     versionId: string,
   ): VersionSource =>
     account === null || account.orgId === null
       ? { kind: "unknown" }
-      : get(account.data.project(versionSource, { orgId: account.orgId, versionId }));
+      : get(
+          account.data.project(versionSource, {
+            orgId: account.orgId,
+            projectId: service.project.projectId,
+            versionId,
+          }),
+        );
 
   /** What the service's own row says it runs, through the mounted account. */
   const runsOf = (
@@ -132,7 +140,7 @@ export function makeStops(atomRegistry: AtomRegistry.AtomRegistry): Stops {
       const started = runsOf(get, account, service);
       const versionId = unstatedOf(get, service);
       if (started.state !== "known" || versionId === null) return started;
-      const source = sourceOf(get, account, versionId);
+      const source = sourceOf(get, account, service, versionId);
       switch (source.kind) {
         case "known":
           return { ...started, value: { ...started.value, source: source.source } };
@@ -175,7 +183,14 @@ export function makeStops(atomRegistry: AtomRegistry.AtomRegistry): Stops {
     }
     for (const { service } of get(heldServices).services.values()) {
       const versionId = unstatedOf(get, service);
-      if (versionId !== null && readById(sourceOf(get, account, versionId)))
+      if (versionId === null) continue;
+      // Its project's active versions state its source; a version they lack is read by id.
+      reads.push({
+        family: "version",
+        listing: PROJECT_VERSIONS,
+        ownerId: service.project.projectId,
+      });
+      if (readById(sourceOf(get, account, service, versionId)))
         reads.push({ family: "version", listing: "version", ownerId: versionId });
     }
     return { account, reads };

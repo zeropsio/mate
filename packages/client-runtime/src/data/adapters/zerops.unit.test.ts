@@ -13,7 +13,7 @@ import type { DoorRequest } from "../accountRuntime/environments.ts";
 import { detailScopeOf } from "../demand.ts";
 import { projectsScope, ROUTE_PROJECT } from "../families/project.ts";
 import { ROUTE_SERVICE, ROUTE_SERVICES, servicesScope } from "../families/service.ts";
-import { activeScope } from "../families/version.ts";
+import { activeScope, PROJECT_VERSIONS } from "../families/version.ts";
 import { linkKeys } from "../model.ts";
 import { mateArrival } from "../projections/mateArrival.ts";
 import { mateRecovery } from "../projections/mateRecovery.ts";
@@ -554,8 +554,10 @@ it.effect(
       const fixture = fixtureWire(
         platform((path) => (path === VERSION_SEARCH ? versions : { items: [] })),
       );
-      const { fiber } = yield* running(store, fixture);
-      const active = () => readsOfState(store.state()).members(activeScope(ORG));
+      const { fiber, link } = yield* running(store, fixture);
+      link.demandDetail({ family: "version", listing: PROJECT_VERSIONS, ownerId: "v2" });
+      yield* settle;
+      const active = () => readsOfState(store.state()).members(activeScope(ORG, "v2"));
       expect(active().ids.toSorted()).toEqual(["v4", "v5"]);
 
       // The next baseline reaches its page limit before v5.

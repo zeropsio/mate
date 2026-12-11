@@ -27,7 +27,9 @@ it("PJ23: A version whose read by id the platform refuses is said not listed, ne
       }),
     ],
   );
-  expect(versionSource.derive(readsOfState(gone), { orgId: ORG, versionId: "v2" })).toEqual({
+  expect(
+    versionSource.derive(readsOfState(gone), { orgId: ORG, projectId: "p1", versionId: "v2" }),
+  ).toEqual({
     kind: "not-listed",
   });
 });

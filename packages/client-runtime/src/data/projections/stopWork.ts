@@ -41,9 +41,9 @@ function refusalReason(stream: StreamState): "expired-session" | "forbidden" | "
   }
 }
 
-function sourceOf(read: ProjectionReads, orgId: string): WorkSource {
+function sourceOf(read: ProjectionReads, orgId: string, projectId: string): WorkSource {
   const link = read.stream(linkKeys.zerops(orgId));
-  const scopes = [read.stream(runningScope(orgId)), read.stream(activeScope(orgId))];
+  const scopes = [read.stream(runningScope(orgId)), read.stream(activeScope(orgId, projectId))];
   const refusal = [link, ...scopes].find((stream) => stream.phase === "refused");
   if (refusal !== undefined) return { kind: "refused", reason: refusalReason(refusal) };
   if (link.phase === "live" && scopes.every((scope) => scope.phase === "live"))
@@ -112,7 +112,7 @@ export const stopWork: Projection<StopWorkKey, StopWork> = {
       }
     }
     return {
-      source: sourceOf(read, orgId),
+      source: sourceOf(read, orgId, projectId),
       complete: read.coverage(running) === "complete",
       builds,
       names,

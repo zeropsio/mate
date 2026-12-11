@@ -322,7 +322,10 @@ export function zeropsNavigationLink(options: {
   const readAhead = (scope: ScopeKey, token: object): Effect.Effect<void> | null => {
     const read = options.wire.read;
     const { spec, detail } = scopeListing(scope);
-    if (read === undefined || detail?.ahead !== true) return null;
+    const get = detail?.zerops.path;
+    const items = detail?.zerops.items;
+    if (read === undefined || detail?.ahead !== true || get === undefined || items === undefined)
+      return null;
     const owner = { orgId, ownerId: scope.split(":").slice(3).join(":") };
     // Read whole, the family's own scope says what this read would only if it was read with the
     // owner in it: a project just made, which the search still trails, is new here.
@@ -339,7 +342,7 @@ export function zeropsNavigationLink(options: {
     };
     return Effect.gen(function* () {
       const generation = streamOf(store.state(), scope).generation;
-      const path = detail.zerops.path(owner);
+      const path = get(owner);
       const answer = yield* detail.member === true
         ? getMember(read, scope, owner.ownerId, path)
         : read(path);
@@ -361,9 +364,9 @@ export function zeropsNavigationLink(options: {
         return;
       }
       if (answer.status !== 200 || coveredWhole()) return;
-      const items = detail.zerops.items(answer.body, owner);
-      if (items === undefined) return;
-      const rows = rowsOf(spec.family, items).map(
+      const listed = items(answer.body, owner);
+      if (listed === undefined) return;
+      const rows = rowsOf(spec.family, listed).map(
         (row): Row => ({ ...row, revision: { kind: "zerops", version: null } }) as Row,
       );
       store.dispatch({ kind: "baseline-begin", scope, generation });
@@ -372,9 +375,9 @@ export function zeropsNavigationLink(options: {
         scope,
         generation,
         via: "zerops-read",
-        members: membersOf(items),
+        members: membersOf(listed),
         rows,
-        partial: partialAnswer(items, rows, undefined),
+        partial: partialAnswer(listed, rows, undefined),
       });
     }).pipe(
       Effect.catch(() => Effect.void),
@@ -1260,9 +1263,10 @@ export function zeropsNavigationLink(options: {
                 const fault = answer as StreamFault;
                 yield* forgetQueries(scope);
                 if (
-                  fault.outcome === "recoverable-session" ||
-                  fault.outcome === "authoritative-denial" ||
-                  fault.outcome === "definitive-refusal"
+                  detail?.zerops.path !== undefined &&
+                  (fault.outcome === "recoverable-session" ||
+                    fault.outcome === "authoritative-denial" ||
+                    fault.outcome === "definitive-refusal")
                 ) {
                   refusedPairs.set(scope, navigationGeneration);
                   break;
@@ -1294,7 +1298,7 @@ export function zeropsNavigationLink(options: {
           }
           const owner = { orgId, ownerId };
           const path =
-            sampled !== undefined ? sampled.path(owner) : (detail?.zerops.path(owner) ?? "");
+            sampled !== undefined ? sampled.path(owner) : (detail?.zerops.path?.(owner) ?? "");
           const sampledSearch = sampled?.search?.(owner);
           // A search is a POST of it: its answer is the rows asked for, never a whole set.
           // A read begun before the memberships' registration can predate a frame that never comes.
@@ -1362,7 +1366,7 @@ export function zeropsNavigationLink(options: {
               freshUntil: freshUntil(sampled, answeredAt),
             });
           }
-          const items = detail?.zerops.items(answer.body, owner);
+          const items = detail?.zerops.items?.(answer.body, owner);
           if (items === undefined) return yield* malformed;
           const rows = rowsOf(spec.family, items);
           yield* carryOut(

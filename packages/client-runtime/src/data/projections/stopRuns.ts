@@ -3,7 +3,8 @@
  * running work, the active versions' sources and the services' own rows. It names its demand from
  * what it reads: each version a service runs that the active versions, though answered, do not
  * hold (and one the platform does not have, so its refusal stays to be said), and, read in detail,
- * the project's process history, which names the versions a roll back runs again.
+ * the project's process history, which names the versions a roll back runs again; and always its
+ * project's active versions, which the organization's navigation does not read.
  *
  * @module data/projections/stopRuns
  */
@@ -14,6 +15,7 @@ import { projectServices } from "./services.ts";
 import { serviceRuns, type ServiceRuns } from "./serviceRuns.ts";
 import { stopWork } from "./stopWork.ts";
 import { versionSource } from "./versionSource.ts";
+import { PROJECT_VERSIONS } from "../families/version.ts";
 import { projectKeyOf, type ProjectRef } from "../../zerops/data/types.ts";
 import {
   listedVersions,
@@ -96,7 +98,12 @@ export const stopRuns: Projection<StopKey, Shown<ReadonlyArray<StopService>>> = 
           listed.flatMap(({ versionId }) =>
             versionId === null
               ? []
-              : [[versionId, versionSource.derive(read, { orgId, versionId })] as const],
+              : [
+                  [
+                    versionId,
+                    versionSource.derive(read, { orgId, projectId: project.projectId, versionId }),
+                  ] as const,
+                ],
           ),
         ),
         stated: new Map(
@@ -114,16 +121,23 @@ export const stopRuns: Projection<StopKey, Shown<ReadonlyArray<StopService>>> = 
   demand: (read, key) => {
     const ids = new Set(
       listedVersions(listingOf(read, key)).flatMap(({ versionId }) =>
-        versionId !== null && readById(versionSource.derive(read, { orgId: key.orgId, versionId }))
+        versionId !== null &&
+        readById(
+          versionSource.derive(read, {
+            orgId: key.orgId,
+            projectId: key.project.projectId,
+            versionId,
+          }),
+        )
           ? [versionId]
           : [],
       ),
     );
-    const reads: Array<DetailDemand> = [...ids].map((ownerId) => ({
-      family: "version",
-      listing: "version",
-      ownerId,
-    }));
+    const reads: Array<DetailDemand> = [
+      // Its project's active versions: what each of its services runs, and their sources.
+      { family: "version", listing: PROJECT_VERSIONS, ownerId: key.project.projectId },
+      ...[...ids].map((ownerId) => ({ family: "version" as const, listing: "version", ownerId })),
+    ];
     if (key.detail)
       reads.push({ family: "process", listing: "history", ownerId: key.project.projectId });
     return reads;
