@@ -203,6 +203,18 @@ export const makeGuardSourceHasher = (cwd: string, paths: ReadonlyArray<string>)
     }
   >();
   const globalInputs = new Set<string>();
+  // One run reads a fixed tree: each manifest is parsed once and each import is resolved once per
+  // directory, instead of once per importing file (a package.json with a large exports map was
+  // re-read and re-scanned for every import of that package).
+  const manifests = new Map<string, Record<string, unknown>>();
+  const readManifest = (file: string) => {
+    const hit = manifests.get(file);
+    if (hit !== undefined) return hit;
+    const value = readJsonc(file);
+    manifests.set(file, value);
+    return value;
+  };
+  const resolutions = new Map<string, ReadonlyArray<string>>();
 
   // The first existing file is the resolution. Guard rules disagree on TypeScript sibling order
   // (shadcn reads `.tsx` first, protected-roots-render-only `.ts` first), so when an extensionless
@@ -251,7 +263,7 @@ export const makeGuardSourceHasher = (cwd: string, paths: ReadonlyArray<string>)
       if (!NodeFS.existsSync(filename) || configs.has(filename)) return;
       configs.add(filename);
       globalInputs.add(filename);
-      const config = readJsonc(filename);
+      const config = readManifest(filename);
       if (typeof config.extends === "string") {
         let parent: string | undefined;
         if (config.extends.startsWith("."))
@@ -291,11 +303,24 @@ export const makeGuardSourceHasher = (cwd: string, paths: ReadonlyArray<string>)
     for (let directory = from; ; directory = NodePath.dirname(directory)) {
       const manifest = NodePath.join(directory, "package.json");
       if (NodeFS.existsSync(manifest))
-        return readJsonc(manifest).name === name ? manifest : undefined;
+        return readManifest(manifest).name === name ? manifest : undefined;
       if (directory === NodePath.dirname(directory)) return undefined;
     }
   };
+  // Resolution reads only the importing file's directory, so that directory keys the answer.
   const resolve = (specifier: string, file: string, directory = false): ReadonlyArray<string> => {
+    const key = `${NodePath.dirname(file)}\0${specifier}\0${directory}`;
+    const hit = resolutions.get(key);
+    if (hit !== undefined) return hit;
+    const resolved = resolveUncached(specifier, file, directory);
+    resolutions.set(key, resolved);
+    return resolved;
+  };
+  const resolveUncached = (
+    specifier: string,
+    file: string,
+    directory: boolean,
+  ): ReadonlyArray<string> => {
     if (NodeModule.isBuiltin(specifier)) return [];
     const project = projectOf(file);
     const candidates: Array<string> = [];
@@ -328,7 +353,7 @@ export const makeGuardSourceHasher = (cwd: string, paths: ReadonlyArray<string>)
             packageAt(NodePath.dirname(file), name));
         if (manifest !== undefined && NodeFS.existsSync(manifest)) {
           globalInputs.add(manifest);
-          const metadata = readJsonc(manifest);
+          const metadata = readManifest(manifest);
           const subpath = specifier.slice(name.length);
           const mappings = packageImport
             ? decodeObject(metadata.imports ?? {})
@@ -375,6 +400,14 @@ export const makeGuardSourceHasher = (cwd: string, paths: ReadonlyArray<string>)
   };
   const read = (file: string) => {
     if (nodes.has(file)) return;
+    // No guard rule reads an installed package's files: the rules that follow imports follow only
+    // the repository's own modules, and the rules' own dependencies are hashed into the context.
+    // So a file in node_modules is keyed by its bytes and its imports are not walked (they were
+    // two thirds of the graph, each one parsed on every run).
+    if (file.includes(`${NodePath.sep}node_modules${NodePath.sep}`)) {
+      nodes.set(file, { hash: hashGuardSource(file), dependencies: [] });
+      return;
+    }
     const source = NodeFS.readFileSync(file, "utf8");
     // The imported implementation may resolve a previously absent import. Keep the raw
     // specifier in the hash, and rebuild the graph on every run instead of caching resolution.
@@ -429,7 +462,7 @@ export const makeGuardSourceHasher = (cwd: string, paths: ReadonlyArray<string>)
   if (NodeFS.existsSync(webRoot)) {
     walkProject(webRoot);
     for (const input of [...globalInputs].filter((file) => file.endsWith("/components.json"))) {
-      const config = readJsonc(input);
+      const config = readManifest(input);
       const aliases = decodeObject(config.aliases ?? {});
       const specifier =
         typeof aliases.ui === "string"
