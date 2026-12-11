@@ -24,7 +24,7 @@ import {
 } from "./http.ts";
 import {
   guardHttpResponseWriteErrors,
-  rejectRequestsUntilServing,
+  holdRequestsUntilServing,
 } from "./httpResponseErrorGuard.ts";
 import { websocketRpcRouteLayer } from "./ws.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
@@ -194,7 +194,7 @@ const HttpServerLive = Layer.unwrap(
         Effect.promise(() => import("node:http")),
       ]);
       return NodeHttpServer.layer(
-        () => rejectRequestsUntilServing(guardHttpResponseWriteErrors(NodeHttp.createServer())),
+        () => holdRequestsUntilServing(guardHttpResponseWriteErrors(NodeHttp.createServer())),
         {
           ...listenOptions(config),
           gracefulShutdownTimeout: HTTP_PREEMPTIVE_SHUTDOWN_GRACE_MS,

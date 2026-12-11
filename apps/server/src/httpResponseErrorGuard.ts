@@ -41,28 +41,48 @@ export function guardHttpResponseWriteErrors<T extends NodeHttp.Server>(
 }
 
 /**
- * NodeHttpServer listens before serve() attaches its handlers, so requests in
- * between would hang. Install this after the write-error guards so only the
- * serving handlers trigger the handoff.
+ * NodeHttpServer listens before serve() attaches its handlers. A request or upgrade in between
+ * is held and handed to the serving handler once it attaches, so a server started on a socket
+ * that already queues connections (zcp's handover, where every request made while the new server
+ * opens its state is waiting) answers each one late rather than failing it. The serving handlers
+ * are the ones that attach once the server listens: Effect's own placeholder, which attaches
+ * before, is not one. Install this after the write-error guards.
  */
-export function rejectRequestsUntilServing<T extends NodeHttp.Server>(server: T): T {
-  const rejectRequest = (_request: NodeHttp.IncomingMessage, response: NodeHttp.ServerResponse) => {
-    response.writeHead(503, { "retry-after": "1", connection: "close" }).end();
+export function holdRequestsUntilServing<T extends NodeHttp.Server>(server: T): T {
+  const heldRequests: Array<readonly [NodeHttp.IncomingMessage, NodeHttp.ServerResponse]> = [];
+  const heldUpgrades: Array<readonly [NodeHttp.IncomingMessage, NodeStream.Duplex, Buffer]> = [];
+  const holdRequest = (request: NodeHttp.IncomingMessage, response: NodeHttp.ServerResponse) => {
+    heldRequests.push([request, response]);
   };
-  const rejectUpgrade = (_request: NodeHttp.IncomingMessage, socket: NodeStream.Duplex) => {
-    socket.end(
-      "HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
-    );
+  const holdUpgrade = (
+    request: NodeHttp.IncomingMessage,
+    socket: NodeStream.Duplex,
+    head: Buffer,
+  ) => {
+    heldUpgrades.push([request, socket, head]);
   };
-  server.on("request", rejectRequest);
-  server.on("upgrade", rejectUpgrade);
-  // Node emits newListener before adding the handler, making the handoff synchronous.
+  server.on("request", holdRequest);
+  server.on("upgrade", holdUpgrade);
+  // Node emits newListener before adding the handler: what was held is handed on once it is added.
   server.on("newListener", function onNewListener(event) {
-    if (event === "request") server.off("request", rejectRequest);
-    if (event === "upgrade") server.off("upgrade", rejectUpgrade);
+    if (!server.listening) return;
+    if (event === "request" && server.listeners("request").includes(holdRequest)) {
+      server.off("request", holdRequest);
+      setImmediate(() => {
+        for (const [request, response] of heldRequests.splice(0))
+          server.emit("request", request, response);
+      });
+    }
+    if (event === "upgrade" && server.listeners("upgrade").includes(holdUpgrade)) {
+      server.off("upgrade", holdUpgrade);
+      setImmediate(() => {
+        for (const [request, socket, head] of heldUpgrades.splice(0))
+          server.emit("upgrade", request, socket, head);
+      });
+    }
     if (
-      !server.listeners("request").includes(rejectRequest) &&
-      !server.listeners("upgrade").includes(rejectUpgrade)
+      !server.listeners("request").includes(holdRequest) &&
+      !server.listeners("upgrade").includes(holdUpgrade)
     ) {
       server.off("newListener", onNewListener);
     }
