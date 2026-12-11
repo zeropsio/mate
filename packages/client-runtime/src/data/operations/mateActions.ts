@@ -33,6 +33,22 @@ export type MateActionInput<A extends MateAction> = EnvironmentRpcInput<(typeof 
 export type MateActionResult<A extends MateAction> = EnvironmentRpcSuccess<
   (typeof MATE_ACTIONS)[A]
 >;
+/**
+ * The crew whose files an answered action changed, to read again: a write, and a press (an apply
+ * writes the home, a removal prunes the crewmates). `null` for any other action.
+ */
+export function crewFilesChangedBy(
+  action: string,
+  input: unknown,
+): { readonly crewId: string } | null {
+  if (action !== "crewFilesPut" && action !== "crewCommand") return null;
+  return typeof input === "object" &&
+    input !== null &&
+    "crewId" in input &&
+    typeof input.crewId === "string"
+    ? { crewId: input.crewId }
+    : null;
+}
 /** Authorization codes, API keys and file bodies never become retained operation intents. */
 export interface MateActionIntent {
   readonly environmentId: string;

@@ -5,6 +5,7 @@ import {
   sharedMateSetupDemand,
   mateFeedServices,
   makeMateActions,
+  crewFilesChangedBy,
   mateActionsAtom,
   makeMateFeedWire,
   mateFeedReadsAtom,
@@ -33,11 +34,12 @@ export function useMateFeeds(store: AccountStore) {
       registry,
       setup: sharedMateSetupDemand(store, whenShown),
       makeId: randomUUID,
-      revalidate: (action, environmentId) => {
+      revalidate: (action, environmentId, input) => {
         if (action === "agentAuthCheck")
           host.retry({ family: "mateAgentAuth", environmentId, input: {} });
-        if (action === "crewFilesPut")
-          host.revalidate({ family: "mateCrewFiles", environmentId, input: {} });
+        // A crew's files feed is keyed by its crew: the one a write or a press changed reads again.
+        const crew = crewFilesChangedBy(action, input);
+        if (crew !== null) host.revalidate({ family: "mateCrewFiles", environmentId, input: crew });
       },
     });
     // The account's engine conversations: one host per store, gone with its account.

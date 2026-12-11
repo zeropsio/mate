@@ -59,7 +59,12 @@ export function makeMateActions(options: {
   readonly store: AccountStore;
   readonly registry: EnvironmentRegistry["Service"];
   readonly setup?: ReturnType<typeof import("../../adapters/mateSetup.ts").makeMateSetupDemand>;
-  readonly revalidate: (action: MateAction | "agentAuthCheck", environmentId: string) => void;
+  /** After an action answered: what it changed is read again, by the action's input. */
+  readonly revalidate: <A extends MateAction>(
+    action: A | "agentAuthCheck",
+    environmentId: string,
+    input?: MateActionInput<A>,
+  ) => void;
 }) {
   let closed = false;
   const observing = new Map<string, () => void>();
@@ -251,7 +256,7 @@ export function makeMateActions(options: {
         observing.set(requestId, release);
         options.setup.refresh(setupContext.origin);
       }
-      options.revalidate(action, environmentId);
+      options.revalidate(action, environmentId, input);
       return value;
     });
   return {

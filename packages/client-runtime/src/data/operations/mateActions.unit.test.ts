@@ -12,6 +12,7 @@ import type { EnvironmentRegistry } from "../../connection/registry.ts";
 import { mateActions } from "../projections/mateActions.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import { makeMateActions } from "./executors/mateActions.ts";
+import { crewFilesChangedBy } from "./mateActions.ts";
 
 const environmentId = EnvironmentId.make("mate");
 function rig<E>(answer: Effect.Effect<unknown, E>) {
@@ -84,3 +85,13 @@ it.effect("OP53: Closing the account fences an agent command answer already in f
     r.close();
   }),
 );
+
+// witness: packages/client-runtime/src/data/operations/mateActions.ts |   if (action !== "crewFilesPut" && action !== "crewCommand") return null; →   if (action !== "crewFilesPut") return null;
+it("OP-CREWFILES: A crew's files are read again, by its own crew, after a write to them and after any press at that crew, and after no other action; breaks: the editing card keeps drawing a crewmate the Mate already removed, until a reload", () => {
+  expect([
+    crewFilesChangedBy("crewFilesPut", { crewId: "crew2", files: [] }),
+    crewFilesChangedBy("crewCommand", { _tag: "removeCrewmate", crewId: "crew2", handle: "kip" }),
+    crewFilesChangedBy("crewTaskPage", { crewId: "crew2", handle: "kip", before: null }),
+    crewFilesChangedBy("terminalOpen", {}),
+  ]).toEqual([{ crewId: "crew2" }, { crewId: "crew2" }, null, null]);
+});
