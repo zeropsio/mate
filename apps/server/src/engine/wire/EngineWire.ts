@@ -78,6 +78,7 @@ import { LiveBus, type LiveFrame } from "../LiveBus.ts";
 import { conversationRowOf } from "../read/conversationRow.ts";
 import { runStatusOf } from "../read/runState.ts";
 import { readConversationView, type ConversationView } from "../read/conversationView.ts";
+import { makeHeldViews } from "../read/heldViews.ts";
 import {
   bytesOf,
   changesFrames,
@@ -962,29 +963,28 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       }).pipe(Effect.catch(wireError(UNREADABLE)));
     };
 
-    const rowOf = (conversation: ConversationId, caller: WireCaller) =>
-      readConversationView(conversation).pipe(
-        Effect.provideService(Conversations, conversations),
-        Effect.provideService(SqlClient.SqlClient, sql),
-        Effect.map((view) =>
-          view === undefined
-            ? undefined
-            : conversationRowOf(view, { environmentId: caller.environmentId, epoch: caller.epoch }),
+    // The list every socket opens with: read once and followed by commit for all of them.
+    const listed = yield* makeHeldViews({
+      ids: sql<{ readonly conversation_id: string }>`
+        SELECT conversation_id FROM engine_conversation WHERE owner_kind = 'conversation' ORDER BY rowid
+      `.pipe(Effect.map((rows) => rows.map((row) => row.conversation_id as ConversationId))),
+      view: (conversation) =>
+        readConversationView(conversation).pipe(
+          Effect.provideService(Conversations, conversations),
+          Effect.provideService(SqlClient.SqlClient, sql),
         ),
-      );
+      commits: signals.commits,
+    });
 
     const subscribeRows: EngineWireShape["subscribeRows"] = (input, caller) => {
       const refused = protocolRefusal(input.protocol);
       if (refused !== undefined) return Stream.make(refused);
       return Stream.unwrap(
         Effect.gen(function* () {
-          const commits = yield* PubSub.subscribe(signals.commits);
-          const ids = yield* sql<{ readonly conversation_id: string }>`
-            SELECT conversation_id FROM engine_conversation WHERE owner_kind = 'conversation' ORDER BY rowid
-          `;
-          const rows = (yield* Effect.forEach(ids, (row) =>
-            rowOf(row.conversation_id as ConversationId, caller),
-          )).flatMap((row) => (row === undefined ? [] : [row]));
+          const { views, changes } = yield* listed.open;
+          const rowOf = (view: ConversationView) =>
+            conversationRowOf(view, { environmentId: caller.environmentId, epoch: caller.epoch });
+          const rows = views.map(rowOf);
           const opening: ReadonlyArray<EngineRowsFrame> = [
             {
               type: "snapshot",
@@ -994,15 +994,12 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
             },
             { type: "synchronized", epoch: caller.epoch },
           ];
-          const changed = Effect.gen(function* () {
-            const batch = new Set(yield* PubSub.takeAll(commits));
-            const frames: Array<EngineRowsFrame> = [];
-            for (const id of batch) {
-              const row = yield* rowOf(id, caller);
-              if (row !== undefined) frames.push({ type: "row", row });
-            }
-            return frames;
-          });
+          // A batch carries each conversation once, as last read.
+          const changed = Effect.map(PubSub.takeAll(changes), (batch) =>
+            [...new Map(batch.map((change) => [change.id, change.view])).values()].map(
+              (view): EngineRowsFrame => ({ type: "row", row: rowOf(view) }),
+            ),
+          );
           return Stream.concat(
             Stream.fromIterable(opening),
             Stream.fromEffectRepeat(changed).pipe(Stream.flattenIterable),
