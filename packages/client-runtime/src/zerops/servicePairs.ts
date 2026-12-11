@@ -89,30 +89,16 @@ export interface PoolPair {
 }
 
 /**
- * The pairs an envelope keys by a dev pool: each pool's snapshot that carries stages — `stages[]`,
- * or the one `stageHostname` zcp sends until it sends `stages[]` (spec-mate §2.8a.3, field order).
+ * The pairs an envelope keys by a dev pool: each pool's snapshot that carries `stages[]`
+ * (spec-mate §2.8a.3).
  * Only a pool's: a dev service's stages pair nothing here, since Mate pairs a dev from the tier.
  */
 export function poolPairsIn(
-  services: ReadonlyArray<
-    Pick<
-      ZeropsServiceSnapshot,
-      "hostname" | "runtimeClass" | "stages" | "stageHostname" | "stageSetupName"
-    >
-  >,
+  services: ReadonlyArray<Pick<ZeropsServiceSnapshot, "hostname" | "runtimeClass" | "stages">>,
 ): ReadonlyArray<PoolPair> {
   return services.flatMap((snapshot) => {
     if (snapshot.runtimeClass !== "pool") return [];
-    const stages =
-      snapshot.stages ??
-      (snapshot.stageHostname === undefined
-        ? []
-        : [
-            {
-              hostname: snapshot.stageHostname,
-              ...(snapshot.stageSetupName === undefined ? {} : { setup: snapshot.stageSetupName }),
-            },
-          ]);
+    const stages = snapshot.stages ?? [];
     return stages.length === 0 ? [] : [{ pool: snapshot.hostname, stages }];
   });
 }

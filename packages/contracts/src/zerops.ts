@@ -134,13 +134,10 @@ export const ZeropsServiceSnapshot = Schema.Struct({
   buildIntegration: Schema.optional(Schema.String),
   remoteUrl: Schema.optional(Schema.String),
   feedsProduction: Schema.optional(Schema.Array(Schema.String)),
-  stageHostname: Schema.optional(Schema.String),
   setupName: Schema.optional(Schema.String),
-  stageSetupName: Schema.optional(Schema.String),
   /**
-   * The pair's stages, which replace `stageHostname`/`stageSetupName` once zcp
-   * emits them. Mate pairs from them only on a pool's snapshot, a part migrated
-   * to a dev pool; a dev service's pair comes from the tier (§2.8a.3).
+   * The pair's stages. Mate pairs from them only on a pool's snapshot, a part
+   * migrated to a dev pool; a dev service's pair comes from the tier (§2.8a.3).
    */
   stages: Schema.optional(Schema.Array(ZeropsStageRef)),
   /**
