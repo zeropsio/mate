@@ -57,7 +57,6 @@ import { useChangeDiscussion, type ChangeDiscussion } from "~/zerops/useChangeDi
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useProjectName } from "~/zerops/projectDoor";
-import { useHqPictureSource, type HqPictureSource } from "~/zerops/useProjectedHqPicture";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
 import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
@@ -309,7 +308,6 @@ function AdmittedChangeReview({
       : { kind: "read" as const, value: readout.commits };
   const at: GitRepoAt = { appId: change.appId, repo: shown.repo };
   const code = ref === undefined ? undefined : { ...at, sha: ref };
-  const pictures = useHqPictureSource();
   const run = useZeropsChangeRun(look.draft ? change : null);
   const runRef = run.threadRef;
   const reviewQueue = useReviewQueue();
@@ -404,7 +402,6 @@ function AdmittedChangeReview({
       diffs={diffs}
       files={files}
       frame={frame}
-      hqAddress={hqAddress}
       repoChoice={change.repos.length < 2 ? undefined : { value: shown.repo, onChange: onRepo }}
       modeHintLink={
         showHint ? (
@@ -474,7 +471,6 @@ function AdmittedChangeReview({
       onRetryCommits={commits.retry}
       onSelect={onSelect}
       operation={operation}
-      pictures={pictures}
       previewVersions={previewVersions}
       queue={queueLine}
       selectedVersion={version}
@@ -626,7 +622,6 @@ export interface ChangeReviewViewProps {
   readonly onAskChange?: ((press: ProcessPress, reason: string | undefined) => void) | undefined;
   /** "Ask ‹Mate› to fix it" under its Mate's main's previews that did not build. */
   readonly onFixMain?: (() => void) | undefined;
-  readonly hqAddress?: string | undefined;
   readonly now?: number | undefined;
   readonly code?: (GitRepoAt & { readonly sha: string }) | undefined;
   readonly confirmsDrop?: boolean | undefined;
@@ -656,7 +651,6 @@ export interface ChangeReviewViewProps {
   readonly repoChoice?:
     | { readonly value: string; readonly onChange: (repo: string) => void }
     | undefined;
-  readonly pictures?: HqPictureSource | undefined;
   readonly previewVersions?: ReadonlyArray<number> | undefined;
   readonly versionsPager?: ReactNode;
   readonly openFold?: "conversation" | "versions" | "what-changed" | undefined;
@@ -1201,9 +1195,7 @@ export function ChangeReviewView({
         code={repoAt}
         description={look.body}
         fold={description}
-        hqAddress={props.hqAddress}
         onOpenRun={props.onOpenRun}
-        pictures={props.pictures}
         reading={false}
       />
       {brief === undefined ? null : (

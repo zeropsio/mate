@@ -34,7 +34,11 @@ import {
   DialogMediaStep,
 } from "~/components/ui/dialog";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { useProjectedHqPicture, type HqPictureSource } from "~/zerops/useProjectedHqPicture";
+import {
+  useHqPictureSource,
+  useProjectedHqPicture,
+  type HqPictureSource,
+} from "~/zerops/useProjectedHqPicture";
 import { checkoutPathFor } from "@t3tools/client-runtime/zerops";
 
 import { gitFileLink, useGitLinkProps, type GitRepoAt } from "../gitBrowser/GitBrowserLink";
@@ -67,8 +71,6 @@ export function ReviewDescription({
   description,
   code,
   reading,
-  hqAddress,
-  pictures,
   onOpenRun,
   fold,
 }: {
@@ -78,10 +80,6 @@ export function ReviewDescription({
   readonly description: string | undefined;
   /** The change's record, which may hold its description, is still read. */
   readonly reading: boolean;
-  /** The organization's official HQ, which keeps the change's pictures. */
-  readonly hqAddress: string | undefined;
-  /** Where its pictures are read from, as the person. */
-  readonly pictures: HqPictureSource | undefined;
   /** Opens the run that made it, where one is known. */
   readonly onOpenRun: (() => void) | undefined;
   readonly fold?: ReviewFoldState | undefined;
@@ -129,7 +127,7 @@ export function ReviewDescription({
     >
       {/* The Mate's words as plain text under the section's name: no box around them. */}
       {shown.kind === "body" ? (
-        <DescriptionBody code={code} hqAddress={hqAddress} pictures={pictures} text={shown.text} />
+        <DescriptionBody code={code} text={shown.text} />
       ) : (
         <ReviewSkeleton lines={2} />
       )}
@@ -162,14 +160,13 @@ function DescriptionFile({
 function DescriptionBody({
   text,
   code,
-  hqAddress,
-  pictures,
 }: {
   readonly text: string;
   readonly code: ChangeCodeAt | undefined;
-  readonly hqAddress: string | undefined;
-  readonly pictures: HqPictureSource | undefined;
 }) {
+  // Its pictures are read as the person from the official HQ, which its hostless links name.
+  const pictures = useHqPictureSource();
+  const hqAddress = pictures?.address;
   const [view, setView] = useState<PictureView | null>(null);
   const written = useMemo(() => absoluteDescription(text, hqAddress), [hqAddress, text]);
   const draw = useCallback(

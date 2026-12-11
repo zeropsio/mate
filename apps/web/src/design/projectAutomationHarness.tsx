@@ -13,7 +13,7 @@ const PLACES = { draft: "Draft", preview: "Preview", stage: "Stage", production:
  * at its 435 px — `?width=871` at the page's main column instead of 700;
  * `?dialog=github|slack|discord|webhook|schedule` opens that source's form; `?merging=all`, or
  * one state's name, draws who can merge instead: `projectMergingFixtures.tsx`). Open it at the
- * owner's 1786 × 1000. The change's page with its pull request is `/design-change.html?review=page-pr`.
+ * owner's 1786 × 1000. The change's page with its pull request is `/design-change-review.html?state=page-pr`.
  *
  * Fixtures only. Nothing here ships — `design-project-automation.html` is not `index.html`, and no
  * route imports this module.

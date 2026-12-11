@@ -24,6 +24,8 @@ export type ChangePictureState =
 
 /** The projection and demand port a surface uses; fixtures supply the same store contract. */
 export interface HqPictureSource {
+  /** The official HQ that keeps the pictures: a description's hostless links are its. */
+  readonly address: string;
   readonly data: AccountStore["data"];
   /** A description's picture by its link to the official HQ; `null` for any other link. */
   readonly key: (url: string) => HqPictureKey | null;
@@ -47,6 +49,7 @@ export function useHqPictureSource(): HqPictureSource | undefined {
       account === null || orgId === null
         ? undefined
         : {
+            address,
             data: account.data,
             key: (url: string) => {
               const link = parseAttachmentUrl(url, address);

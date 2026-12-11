@@ -1,0 +1,127 @@
+/** The release's and the roll back's sheets in every state they reach, reading to done. */
+export default {
+  title: "Release review",
+  area: "Review",
+  states: [
+    { id: "release-reading-project", label: "Release · the project is not read yet" },
+    { id: "p65-ready", label: "P65 · Plant shop's v0.4.2, ready: the offer" },
+    { id: "p66-releasing", label: "P66 · Releasing v0.4.2: web deployed, api deploying" },
+    { id: "p98-failed", label: "P98 · v0.4.2 failed at api: Release again, or ask Lark" },
+    { id: "release-reading", label: "Release · reading what goes out and what production needs" },
+    { id: "release", label: "A release" },
+    { id: "release-one", label: "Release · one change, one service" },
+    { id: "release-create", label: "Release · ready, with a service to create first" },
+    {
+      id: "release-create-reading",
+      label: "Release · the plan is still read, the changes are listed",
+    },
+    {
+      id: "release-reading-working",
+      label: "Release · the plan read for 4 s: what HQ's review reads",
+    },
+    {
+      id: "release-reading-late",
+      label: "Release · the plan read for 20 s: later than usual, with Try again",
+    },
+    {
+      id: "release-reading-unanswered",
+      label: "Release · no plan after 45 s: the wait is over, with Try again",
+    },
+    {
+      id: "release-plan-unreadable",
+      label: "Release · the plan could not be read, with Review again",
+    },
+    {
+      id: "release-blocked-gate",
+      label: "Release · HQ holds it, in HQ's words, its name for production said as Production",
+    },
+    {
+      id: "release-findings",
+      label:
+        "Release · HQ found what stops it: each finding a tinted callout, its identifiers folded",
+    },
+    {
+      id: "release-blocked-permission",
+      label: "Release · not this person's to press: they may ask those who may",
+    },
+    {
+      id: "release-limited-zerops",
+      label:
+        "Release · held where the project limits who merges and releases: who releases, by name",
+    },
+    {
+      id: "release-ask-asked",
+      label: "Release · not this person's to press, and a colleague asked to release it",
+    },
+    {
+      id: "release-ask-nobody",
+      label: "Release · the project's limit names nobody who may release now: nobody to ask",
+    },
+    {
+      id: "release-ask-refused",
+      label: "Release · HQ refused the ask: nobody can release this now",
+    },
+    { id: "release-nothing", label: "Release · nothing merged to release" },
+    {
+      id: "release-value-lacking",
+      label: "Release · the code reads a value production's vault lacks: added first",
+    },
+    { id: "release-value-saving", label: "Release · the lacking value being saved" },
+    {
+      id: "release-value-failed",
+      label: "Release · Zerops did not take the value, with Try again",
+    },
+    {
+      id: "release-value-saved",
+      label: "Release · the value added: the release goes on as before",
+    },
+    { id: "release-value-reading", label: "Release · what production's vault lacks is still read" },
+    {
+      id: "release-unreviewed",
+      label: "A release carrying a commit nobody reviewed, opening in the Git browser",
+    },
+    { id: "release-many", label: "Release · more than six changes" },
+    { id: "release-first", label: "The first release" },
+    { id: "release-version", label: "The person's version, with the code's declaration" },
+    { id: "release-version-invalid", label: "A version that already exists" },
+    { id: "release-pressed", label: "Release · pressed, HQ has not answered" },
+    { id: "release-create-running", label: "Release · HQ creating the service" },
+    { id: "release-running-steps", label: "Release · created, the app building" },
+    {
+      id: "release-create-failed",
+      label: "Release · stopped, Zerops could not create the service",
+    },
+    { id: "release-create-refused", label: "Release · stopped, HQ refused the creation" },
+    { id: "release-key-reading", label: "Release · reading, a step per service the release lists" },
+    {
+      id: "release-key-early-jobs",
+      label: "Release · the deploys' rows came before the creation's: it is still creating",
+    },
+    {
+      id: "release-reopened-key",
+      label:
+        "See why · opened on the release that stopped on production's key, nothing pressed here",
+    },
+    {
+      id: "release-reopened",
+      label: "See why · opened on a release whose deploy failed, the next one a press away",
+    },
+    {
+      id: "release-key-deploy",
+      label: "Release · stopped at a deploy, the key HQ keeps no longer answers",
+    },
+    { id: "releasing", label: "Releasing · two services" },
+    { id: "release-late", label: "Releasing · taking longer than usual" },
+    { id: "released", label: "Released" },
+    { id: "release-failed", label: "Release failed · no job says why" },
+    { id: "release-failed-words", label: "Release failed · the platform's words" },
+    { id: "release-deploy-refused", label: "Release · HQ's deploy refused at its one try" },
+    { id: "release-stalled-reason", label: "Release stalled · HQ's reason" },
+    { id: "release-stalled-unknown", label: "Release stalled · HQ couldn't tell" },
+    { id: "release-superseded", label: "Release · a newer one was tagged after it" },
+    { id: "rollback", label: "Roll back" },
+    { id: "rollback-comparing", label: "Roll back, HQ comparing" },
+    { id: "rollback-uncompared", label: "Roll back, HQ could not compare" },
+    { id: "rollback-deploy-answer", label: "Roll back · queued deploy" },
+  ],
+} as const;

@@ -1,0 +1,1081 @@
+/**
+ * The release's and the roll back's sheets for `release-review.flow.tsx`: the views the app runs,
+ * over HQ's rows and jobs of a made-up release, its outcome derived as the app derives it
+ * (`@t3tools/client-runtime/zerops/__fixtures__/changeReview`).
+ */
+import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { FlowReleaseRow, ReviewPress } from "@t3tools/client-runtime/zerops";
+import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
+import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
+import type { ReleaseStep } from "@t3tools/shared/hqRelease";
+import {
+  releaseOutcome57,
+  releasersOnly,
+  RELEASE_REFUSALS,
+  releaseTagOf,
+  secondsAgo,
+} from "@t3tools/client-runtime/zerops/__fixtures__/changeReview";
+
+import {
+  ReleaseReadingView,
+  ReleaseReviewView,
+  RollbackReviewView,
+  type ReleaseAskView,
+  type RollbackList,
+} from "~/components/zerops/review/ZeropsReleaseReview";
+import type {
+  ReleaseProgress,
+  ReleaseValueWrite,
+} from "~/components/zerops/review/releaseSheet.logic";
+import { ChangeReviewStage, type ChangeReviewStageProps } from "./change-review.fixtures";
+import type states from "./release-review.states";
+import { rollbackCommitFacts } from "./rollback.fixtures";
+import { minutesAgo, NOW } from "./time.fixtures";
+
+const noop = () => {};
+const IDLE: ReviewPress = { kind: "idle" };
+const OFFERED = { kind: "offered" } as const;
+const NONE_OPEN: ReadonlyArray<string> = [];
+
+/** The ask to release where HQ does not let the reader release (`releaseAskOf`). */
+const releaseAsk = (
+  ask: ReleaseAskView["ask"],
+  over: Partial<ReleaseAskView> = {},
+): ReleaseAskView => ({
+  ask,
+  askedBy: null,
+  asking: false,
+  refused: undefined,
+  onAsk: () => {},
+  ...over,
+});
+const NOT_RELEASER = {
+  gate: { allowed: false, reason: "You need more than Read access to production to release." },
+  permission: {
+    allowed: false,
+    reason: "You need more than Read access to production to release.",
+  },
+} as const;
+const LIMITED = {
+  gate: { allowed: false, reason: releasersOnly(2), refusedBy: "hq" },
+  permission: { allowed: false, reason: releasersOnly(2), refusedBy: "hq" },
+} as const;
+
+const RELEASE_ROWS = [
+  {
+    key: "a1",
+    title: "Performance tuning across the storefront and backend",
+    change: { repository: "appdev", number: 54 },
+    mateProjectId: "p-juno",
+    mergedAt: minutesAgo(60 * 26),
+    stage: "on-stage" as const,
+    face: { tint: "sky" as const },
+    mate: "Juno",
+    sub: "Juno · merged 1 day ago",
+  },
+  {
+    key: "b2",
+    title: "Clearer copy on the admin sign-in",
+    change: { repository: "appdev", number: 55 },
+    mateProjectId: "p-cleo",
+    mergedAt: minutesAgo(90),
+    stage: "on-stage" as const,
+    face: { tint: "sand" as const },
+    mate: "Cleo",
+    sub: "Cleo · merged 1 hour ago",
+  },
+];
+
+/** What a roll back to v0.1.55 takes off production: the two changes v0.1.57 put live. */
+const LEAVING: RollbackList = { state: "known", rows: RELEASE_ROWS, count: 2, atLeast: false };
+const NOTHING_BACK: RollbackList = { state: "known", rows: [], count: 0, atLeast: false };
+
+function Rollback({
+  leaving = LEAVING,
+  comingBack = NOTHING_BACK,
+  untold = NONE_OPEN,
+  press = IDLE,
+  outcome = OFFERED,
+}: {
+  readonly press?: ReviewPress;
+  readonly outcome?: Parameters<typeof RollbackReviewView>[0]["outcome"];
+  readonly leaving?: RollbackList;
+  readonly comingBack?: RollbackList;
+  readonly untold?: ReadonlyArray<string>;
+}) {
+  return (
+    <RollbackReviewView
+      {...rollbackCommitFacts}
+      comingBack={comingBack}
+      leaving={leaving}
+      permission={{ allowed: true }}
+      nextTag="v0.1.58"
+      reader={RELEASE_READER}
+      now={NOW}
+      onClose={noop}
+      onOpenChange={noop}
+      onRollBack={noop}
+      outcome={outcome}
+      press={press}
+      untold={untold}
+      appId="beviro"
+    />
+  );
+}
+
+const SEVEN_E = "7e1c0d2".padEnd(40, "0");
+
+/** A commit someone pushed to `main` themselves: no change, no review; it opens in the Git browser. */
+const UNREVIEWED_ROW = {
+  key: "c3",
+  title: "Bump the VAT table",
+  change: undefined,
+  commit: { repository: "appdev", sha: "c3".padEnd(40, "0") },
+  mateProjectId: undefined,
+  mergedAt: undefined,
+  stage: "on-stage" as const,
+  sub: "",
+};
+
+type ReleaseProps = Parameters<typeof ReleaseReviewView>[0];
+type ReleasePlan = NonNullable<ReleaseProps["servicePlan"]>;
+
+/** HQ's plan of a release that needs a database production lacks before it deploys the app. */
+const CREATE_DB: Extract<ReleasePlan["operations"][number], { kind: "create" }> = {
+  kind: "create",
+  service: "db",
+  settings: {
+    hostname: "db",
+    type: "postgresql@18",
+    mode: "HA",
+    verticalAutoscaling: { minRam: 1, maxRam: 4 },
+  },
+  cost: "Adds one billed service; resource usage is charged by Zerops according to the reviewed settings.",
+};
+const CREATION_PLAN: ReleasePlan = {
+  hash: "a".repeat(64),
+  vault: { state: "known", gaps: [] },
+  operations: [CREATE_DB, { kind: "deploy", service: "app", sha: SEVEN_E }],
+};
+/** The same plan read again once the database stands: it only deploys. */
+const DEPLOY_PLAN: ReleasePlan = {
+  hash: "b".repeat(64),
+  vault: { state: "known", gaps: [] },
+  operations: [{ kind: "deploy", service: "app", sha: SEVEN_E }],
+};
+/** A release that moves the app alone: the api stays as it is. */
+const APP_ALONE = {
+  services: ["app"],
+} satisfies Partial<ReleaseProps>;
+/** A value the release's code reads that production's vault lacks, as its step stands. */
+const lackingValue = (write: ReleaseValueWrite) =>
+  ({
+    state: "known",
+    steps: [
+      { id: "shared\u0000AUTH_SECRET", key: "AUTH_SECRET", holder: null, readers: ["app"], write },
+    ],
+    onSave: noop,
+  }) as const;
+/**
+ * A release whose production's setup gained a cache: HQ creates it, then deploys both parts. HQ
+ * names the production "acme-production", and stops the release at the creation because the
+ * deploy key it keeps for it reaches more than its project.
+ */
+const KEY_ENVIRONMENT = "acme-production";
+const KEY_WIDENED = `${KEY_ENVIRONMENT}'s deploy token reaches more than its project; renew it in Zerops Mate`;
+const KEY_PLAN: ReleasePlan = {
+  hash: "c".repeat(64),
+  vault: { state: "known", gaps: [] },
+  operations: [
+    {
+      kind: "create",
+      service: "cache",
+      settings: { hostname: "cache", type: "valkey@7.2", mode: "NON_HA" },
+      cost: "Adds one billed service; resource usage is charged by Zerops according to the reviewed settings.",
+    },
+    { kind: "deploy", service: "api", sha: SEVEN_E },
+    { kind: "deploy", service: "shop", sha: SEVEN_E },
+  ],
+};
+
+/** What stands the same in every state of that release. */
+const KEY_RELEASE = {
+  servicePlan: KEY_PLAN,
+  services: ["api", "shop"],
+  production: {
+    at: undefined,
+    addresses: [{ service: "shop", url: "https://shop.acme.example", host: "shop.acme.example" }],
+    parts: [
+      { hostname: "api", version: "v0.1.56" },
+      { hostname: "shop", version: "v0.1.56" },
+    ],
+  },
+  environmentName: KEY_ENVIRONMENT,
+  listed: ["api", "shop"],
+  onReviewNew: noop,
+} satisfies Partial<ReleaseProps>;
+const STARTED = { at: secondsAgo(178), by: "you" } as const;
+
+/** The person reading the release's sheet: the one who pressed it. */
+const RELEASE_READER: ProcessReader = {
+  person: { id: "you", name: "Ana" },
+  now: NOW,
+  clock: (iso) => iso.slice(11, 16),
+};
+
+/**
+ * Plant shop's v0.4.2, the design's release: three changes (Lark's, Moss's, one merged on GitHub)
+ * on web and api, production at plantshop.example, Dana reading it.
+ */
+const PLANT_READER: ProcessReader = { ...RELEASE_READER, person: { id: "you", name: "Dana" } };
+const PLANT_ROWS = [
+  {
+    key: "w1",
+    title: "Offer gift wrapping at checkout",
+    change: { repository: "web", number: 12 },
+    mateProjectId: "p-lark",
+    mergedAt: minutesAgo(40),
+    stage: "on-stage" as const,
+    face: { tint: "violet" as const, shape: "squircle" as const },
+    mate: "Lark",
+    sub: "Lark · merged 40 minutes ago",
+  },
+  {
+    key: "n2",
+    title: "Move the newsletter sign-up to the footer",
+    change: { repository: "web", number: 13 },
+    mateProjectId: "p-moss",
+    mergedAt: minutesAgo(90),
+    stage: "on-stage" as const,
+    face: { tint: "rose" as const, shape: "flower" as const },
+    mate: "Moss",
+    sub: "Moss · merged 1 hour ago",
+  },
+  {
+    key: "g3",
+    title: "Serve plant photos in smaller sizes",
+    change: { repository: "web", number: 14 },
+    mateProjectId: undefined,
+    mergedAt: minutesAgo(120),
+    stage: "on-stage" as const,
+    sub: "Merged on GitHub by Rhea",
+  },
+];
+const PLANT = {
+  tag: "v0.4.2",
+  fixer: "Lark",
+  reader: PLANT_READER,
+  stageSite: { url: "https://stage.plantshop.example" },
+  rows: PLANT_ROWS,
+  services: ["web", "api"],
+  replaces: { kind: "release", tag: "v0.4.1" },
+  production: {
+    at: minutesAgo(60 * 24 * 3),
+    addresses: [{ service: "web", url: "https://plantshop.example", host: "plantshop.example" }],
+    parts: [
+      { hostname: "web", version: "v0.4.1" },
+      { hostname: "api", version: "v0.4.1" },
+    ],
+  },
+  appId: "plant-shop",
+} satisfies Partial<ReleaseProps>;
+
+/** One production deploy of v0.1.57, as the sheet's steps read HQ's job of it. */
+const deployOf = (
+  service: string,
+  state: ReleaseProgress["deploys"][number]["state"],
+  over: Partial<ReleaseProgress["deploys"][number]> = {},
+): ReleaseProgress["deploys"][number] => ({
+  service,
+  state,
+  reason: undefined,
+  at: secondsAgo(48),
+  endedAt: null,
+  ...over,
+});
+const creationOf = (
+  state: NonNullable<ReleaseProgress["creation"]>["state"],
+  over: Partial<NonNullable<ReleaseProgress["creation"]>> = {},
+): NonNullable<ReleaseProgress["creation"]> => ({
+  tag: "v0.1.57",
+  state,
+  reason: undefined,
+  services: ["db"],
+  at: secondsAgo(178),
+  endedAt: null,
+  ...over,
+});
+/** The steps' reads from the jobs the outcome is derived from. */
+const progressOfJobs = (jobs: ReadonlyArray<HqJob>): ReleaseProgress => ({
+  creation: undefined,
+  deploys: jobs.map((job) => ({
+    service: job.service ?? "",
+    state: job.state,
+    reason: job.reason ?? undefined,
+    at: job.at,
+    endedAt: job.endedAt,
+  })),
+});
+
+/** v0.1.57 as HQ lists it, deploying app and api from one commit. */
+const tagged57 = (over: Partial<FlowReleaseRow> = {}): FlowReleaseRow => ({
+  tag: "v0.1.57",
+  verdict: "approved",
+  detail: undefined,
+  line: "app 7e1c0d2 · api 7e1c0d2",
+  entries: [
+    { service: "app", commit: SEVEN_E },
+    { service: "api", commit: SEVEN_E },
+  ],
+  taggedAt: minutesAgo(1.2),
+  standing: undefined,
+  word: "Approved",
+  rollBack: false,
+  failedEntries: [],
+  ...over,
+});
+
+/** A production service's newest job of v0.1.57, as HQ's navigation streams it. */
+const job57 = (service: string, state: HqJob["state"], over: Partial<HqJob> = {}): HqJob => ({
+  id: `job-${service}`,
+  kind: "deploy",
+  service,
+  sha: SEVEN_E,
+  state,
+  cause: "release",
+  ref: "v0.1.57",
+  reason: null,
+  appVersionId: null,
+  processId: null,
+  requestedBy: null,
+  at: minutesAgo(1.2),
+  endedAt: null,
+  supersededBy: null,
+  ...over,
+});
+
+function Release({
+  outcome = OFFERED,
+  press = IDLE,
+  onOpenChange,
+  over,
+  initialVersion = "0.1.57",
+}: ReleaseSheet["props"]) {
+  return (
+    <ReleaseReviewView
+      onOpenChange={onOpenChange}
+      fixer="Juno"
+      reader={RELEASE_READER}
+      gate={{ allowed: true }}
+      permission={{ allowed: true }}
+      hasStage
+      production={{
+        at: minutesAgo(60 * 24 * 4),
+        addresses: [{ service: "app", url: "https://beviro.app", host: "beviro.app" }],
+        parts: [
+          { hostname: "app", version: "v0.1.56" },
+          { hostname: "api", version: "v0.1.56" },
+        ],
+      }}
+      replaces={{ kind: "release", tag: "v0.1.56" }}
+      started={outcome.kind === "offered" ? undefined : STARTED}
+      now={NOW}
+      onClose={noop}
+      onFix={noop}
+      onRelease={noop}
+      outcome={outcome}
+      press={press}
+      rows={RELEASE_ROWS}
+      services={["app", "api"]}
+      tag={releaseTagOf(initialVersion)}
+      version={{
+        value: initialVersion,
+        onChange: noop,
+        nextPatch: "v0.1.57",
+        tags: ["v0.1.56"],
+        suggestions: [{ tag: "v1.0.0", source: "appdev/package.json" }],
+      }}
+      untold={[]}
+      appId="beviro"
+      {...over}
+    />
+  );
+}
+
+/** Immediate deploy answers, before the same jobs arrive in HQ's stream. */
+const DEPLOY_ANSWER: HqDeployAnswer = {
+  jobs: [
+    {
+      environment: "xyz-production",
+      kind: "deploy",
+      service: "app",
+      sha: "96e2309".padEnd(40, "0"),
+      job: "1",
+      state: "building",
+      processId: "process-1",
+      behind: null,
+      reason: null,
+    },
+  ],
+  note: null,
+};
+const QUEUED_ANSWER: HqDeployAnswer = {
+  jobs: [
+    ...DEPLOY_ANSWER.jobs,
+    {
+      ...DEPLOY_ANSWER.jobs[0]!,
+      service: "api",
+      job: "2",
+      state: "queued",
+      processId: null,
+      behind: "1",
+    },
+    {
+      ...DEPLOY_ANSWER.jobs[0]!,
+      environment: "xyz-stage",
+      job: "3",
+      state: "skipped",
+      processId: null,
+      reason: "This tier has no deploy key.",
+    },
+  ],
+  note: "The preview tier could not be read.",
+};
+
+/** A release's sheet in one of its states: what `Release` is handed. */
+interface ReleaseSheet {
+  readonly id: string;
+  readonly props: {
+    readonly outcome?: ReleaseProps["outcome"];
+    readonly press?: ReviewPress;
+    readonly over?: Partial<ReleaseProps>;
+    readonly initialVersion?: string;
+    readonly onOpenChange?: ReleaseProps["onOpenChange"];
+  };
+}
+
+/** HQ's steps of the release in production (`ReleaseRollout.steps`): build, deploy, check, live. */
+const hqSteps = (
+  states: readonly [
+    ReleaseStep["state"],
+    ReleaseStep["state"],
+    ReleaseStep["state"],
+    ReleaseStep["state"],
+  ],
+  at: string | null = null,
+): ReadonlyArray<ReleaseStep> =>
+  (["build", "deploy", "check", "live"] as const).map((name, index) => {
+    const state = states[index] ?? "next";
+    const dated = state === "failed" || (states[3] === "done" && index >= 2);
+    return { name, state, at: dated ? at : null };
+  });
+
+const RUNNING_JOBS = [job57("app", "building"), job57("api", "queued")];
+const FAILED_JOBS = [
+  job57("app", "failed", {
+    at: minutesAgo(3.4),
+    endedAt: minutesAgo(2),
+    reason: "Build failed: npm ERR! missing script: build",
+  }),
+];
+
+/** HQ's deploy jobs of that release: one it left because the part already runs the commit, one it ended for the creation. */
+const KEY_DEPLOYS = [
+  deployOf("api", "live", { reason: "api already runs it", endedAt: secondsAgo(25) }),
+  deployOf("shop", "refused", {
+    reason: "The release creation prerequisite did not resolve successfully; review a new release.",
+    endedAt: secondsAgo(25),
+  }),
+];
+
+const RELEASE_SHEETS = [
+  { id: "release-reading-project", props: {} },
+  { id: "p65-ready", props: { over: PLANT } },
+  {
+    id: "p66-releasing",
+    props: {
+      outcome: { kind: "releasing" },
+      press: { kind: "done" },
+      over: {
+        ...PLANT,
+        started: { at: secondsAgo(152), by: "you" },
+        progress: {
+          creation: undefined,
+          deploys: [
+            deployOf("web", "live", { at: secondsAgo(152), endedAt: secondsAgo(48) }),
+            deployOf("api", "building", { at: secondsAgo(48) }),
+          ],
+        },
+      },
+    },
+  },
+  {
+    id: "p98-failed",
+    props: {
+      outcome: { kind: "failed", error: "Health check: no answer after 60 s" },
+      press: { kind: "done" },
+      over: {
+        ...PLANT,
+        started: { at: secondsAgo(240), by: "you" },
+        progress: {
+          creation: undefined,
+          deploys: [
+            deployOf("web", "live", { at: secondsAgo(240), endedAt: secondsAgo(136) }),
+            deployOf("api", "failed", {
+              at: secondsAgo(136),
+              endedAt: secondsAgo(60),
+              reason: "Health check: no answer after 60 s",
+            }),
+          ],
+        },
+        onReviewNew: noop,
+      },
+    },
+  },
+  {
+    id: "release-reading",
+    props: { over: { changesPending: true, expected: 2, servicePlanPending: true } },
+  },
+  { id: "release", props: {} },
+  {
+    id: "release-one",
+    props: {
+      over: { ...APP_ALONE, servicePlan: DEPLOY_PLAN, rows: [RELEASE_ROWS[1]!] },
+    },
+  },
+  {
+    id: "release-create",
+    props: { over: { ...APP_ALONE, servicePlan: CREATION_PLAN } },
+  },
+  {
+    id: "release-create-reading",
+    props: { over: { servicePlanPending: true } },
+  },
+  {
+    id: "release-reading-working",
+    props: { over: { servicePlanPending: true, servicePlanWait: "working" } },
+  },
+  {
+    id: "release-reading-late",
+    props: {
+      over: { servicePlanPending: true, servicePlanWait: "late", onRetryServicePlan: noop },
+    },
+  },
+  {
+    id: "release-reading-unanswered",
+    props: {
+      over: {
+        gate: { allowed: false, reason: RELEASE_REFUSALS.noAnswer },
+        servicePlanFailure: RELEASE_REFUSALS.noAnswer,
+        onRetryServicePlan: noop,
+      },
+    },
+  },
+  {
+    id: "release-plan-unreadable",
+    props: {
+      over: {
+        gate: { allowed: false, reason: "The production plan changed. Review it again." },
+        servicePlanFailure: "The production plan changed. Review it again.",
+        onRetryServicePlan: noop,
+      },
+    },
+  },
+  {
+    id: "release-blocked-gate",
+    props: {
+      over: {
+        environmentName: KEY_ENVIRONMENT,
+        gate: {
+          allowed: false,
+          reason: `${KEY_ENVIRONMENT} is still taking its last release. Release once it is live.`,
+        },
+      },
+    },
+  },
+  {
+    id: "release-findings",
+    props: {
+      over: {
+        gate: { allowed: false, reason: "HQ found two things to fix before this release." },
+        problems: [
+          {
+            code: "zerops-yaml-invalid",
+            what: "zerops.yaml names a build base that does not exist: nodejs@19.",
+            where: { appId: "app-tea", service: "api", file: "zerops.yaml" },
+            rule: { source: "zerops-schema", instancePath: "/zerops/0/build/base" },
+            next: { actor: "mate", action: "Ask Nova to pick nodejs@22 and push again." },
+          },
+          {
+            code: "env-missing",
+            what: "STRIPE_KEY is read by the api but production has no value for it.",
+            where: { appId: "app-tea", environment: "production", service: "api" },
+            rule: { source: "hq", code: "env-missing" },
+            next: { actor: "person", action: "Add the value in production's vault." },
+            evidence: { processId: "proc-8f2a" },
+          },
+        ],
+      },
+    },
+  },
+  {
+    id: "release-blocked-permission",
+    props: { over: { ...NOT_RELEASER, ask: releaseAsk({ kind: "ask" }) } },
+  },
+  {
+    id: "release-limited-zerops",
+    props: { over: { ...LIMITED, ask: releaseAsk({ kind: "ask" }) } },
+  },
+  {
+    id: "release-ask-asked",
+    props: {
+      over: {
+        ...LIMITED,
+        ask: releaseAsk(
+          { kind: "asked", by: "u-sam", at: "2026-12-09T18:00:00.000Z" },
+          { askedBy: "Sam R." },
+        ),
+      },
+    },
+  },
+  {
+    id: "release-ask-nobody",
+    props: { over: { ...LIMITED, ask: releaseAsk({ kind: "nobody" }) } },
+  },
+  {
+    id: "release-ask-refused",
+    props: {
+      over: {
+        ...LIMITED,
+        ask: releaseAsk({ kind: "ask" }, { refused: RELEASE_REFUSALS.nobody }),
+      },
+    },
+  },
+  {
+    id: "release-nothing",
+    props: { over: { gate: { allowed: false, reason: RELEASE_REFUSALS.nothingMerged }, rows: [] } },
+  },
+  {
+    id: "release-value-lacking",
+    props: {
+      over: { ...APP_ALONE, servicePlan: DEPLOY_PLAN, values: lackingValue({ kind: "none" }) },
+    },
+  },
+  {
+    id: "release-value-saving",
+    props: {
+      over: { ...APP_ALONE, servicePlan: DEPLOY_PLAN, values: lackingValue({ kind: "saving" }) },
+    },
+  },
+  {
+    id: "release-value-failed",
+    props: {
+      over: {
+        ...APP_ALONE,
+        servicePlan: DEPLOY_PLAN,
+        values: lackingValue({
+          kind: "failed",
+          words: "You have no access to change this project's variables.",
+        }),
+      },
+    },
+  },
+  {
+    id: "release-value-saved",
+    props: {
+      over: { ...APP_ALONE, servicePlan: DEPLOY_PLAN, values: lackingValue({ kind: "saved" }) },
+    },
+  },
+  {
+    id: "release-value-reading",
+    props: {
+      over: { ...APP_ALONE, servicePlan: DEPLOY_PLAN, values: { state: "reading", room: true } },
+    },
+  },
+  {
+    id: "release-unreviewed",
+    props: { onOpenChange: noop, over: { rows: [...RELEASE_ROWS, UNREVIEWED_ROW] } },
+  },
+  {
+    id: "release-many",
+    props: {
+      onOpenChange: noop,
+      over: {
+        rows: Array.from({ length: 9 }, (_, index) => ({
+          ...RELEASE_ROWS[index % 2]!,
+          key: `m${String(index)}`,
+          change: { repository: "appdev", number: 60 + index },
+        })),
+      },
+    },
+  },
+  {
+    id: "release-first",
+    props: { over: { replaces: { kind: "first" } } },
+  },
+  {
+    id: "release-version",
+    props: { initialVersion: "1.0.0" },
+  },
+  {
+    id: "release-version-invalid",
+    props: { initialVersion: "0.1.56" },
+  },
+  {
+    id: "release-pressed",
+    props: {
+      outcome: { kind: "releasing", progress: "Preparing v0.1.57" },
+      press: { kind: "running" },
+      over: { started: { at: secondsAgo(1), by: "you" } },
+    },
+  },
+  {
+    id: "release-create-running",
+    props: {
+      outcome: { kind: "releasing" },
+      press: { kind: "done" },
+      over: {
+        steps: hqSteps(["now", "next", "next", "next"]),
+        ...APP_ALONE,
+        servicePlan: CREATION_PLAN,
+        started: { at: secondsAgo(100), by: "you" },
+        progress: { creation: creationOf("creating", { at: secondsAgo(100) }), deploys: [] },
+      },
+    },
+  },
+  {
+    id: "release-running-steps",
+    props: {
+      outcome: { kind: "releasing" },
+      press: { kind: "done" },
+      over: {
+        steps: hqSteps(["now", "next", "next", "next"]),
+        ...APP_ALONE,
+        servicePlan: CREATION_PLAN,
+        progress: {
+          creation: creationOf("created", { endedAt: secondsAgo(48) }),
+          deploys: [deployOf("app", "building")],
+        },
+        logOf: () => ({
+          projectId: "p-production",
+          target: { jobId: "job-app", processId: "process-app", appVersionId: null },
+        }),
+      },
+    },
+  },
+  {
+    id: "release-create-failed",
+    props: {
+      outcome: { kind: "failed", detail: "Its production deploy failed", services: [] },
+      press: { kind: "done" },
+      over: {
+        steps: hqSteps(["failed", "next", "next", "next"], secondsAgo(65)),
+        ...APP_ALONE,
+        servicePlan: CREATION_PLAN,
+        progress: {
+          creation: creationOf("failed", {
+            reason: "Internal Server Error",
+            at: secondsAgo(250),
+            endedAt: secondsAgo(65),
+          }),
+          deploys: [],
+        },
+      },
+    },
+  },
+  {
+    id: "release-create-refused",
+    props: {
+      outcome: { kind: "failed", detail: "Its production deploy failed", services: [] },
+      press: { kind: "done" },
+      over: {
+        steps: hqSteps(["failed", "next", "next", "next"], secondsAgo(65)),
+        ...APP_ALONE,
+        servicePlan: CREATION_PLAN,
+        progress: {
+          creation: creationOf("failed", {
+            refused: true,
+            reason: "web's zerops.yaml at 914369c has no setup app-preview",
+            at: secondsAgo(250),
+            endedAt: secondsAgo(65),
+          }),
+          deploys: [],
+        },
+      },
+    },
+  },
+  {
+    id: "release-key-reading",
+    props: {
+      over: {
+        ...KEY_RELEASE,
+        servicePlan: undefined,
+        changesPending: true,
+        expected: 2,
+        servicePlanPending: true,
+      },
+    },
+  },
+  {
+    id: "release-key-early-jobs",
+    props: {
+      outcome: { kind: "releasing" },
+      press: { kind: "done" },
+      over: {
+        steps: hqSteps(["now", "next", "next", "next"]),
+        ...KEY_RELEASE,
+        started: { at: secondsAgo(15), by: "you" },
+        progress: { creation: undefined, deploys: KEY_DEPLOYS },
+      },
+    },
+  },
+  {
+    id: "release-reopened-key",
+    props: {
+      outcome: { kind: "failed", detail: "Its production deploy failed", services: ["shop"] },
+      over: {
+        steps: hqSteps(["failed", "next", "next", "next"], minutesAgo(41.7)),
+        ...KEY_RELEASE,
+        started: { at: minutesAgo(42), by: "Dana" },
+        progress: {
+          creation: creationOf("failed", {
+            reason: KEY_WIDENED,
+            services: ["cache"],
+            at: minutesAgo(42),
+            endedAt: minutesAgo(41.7),
+          }),
+          deploys: KEY_DEPLOYS,
+        },
+        keyRenewal: { run: { kind: "none" }, onRenew: noop },
+      },
+    },
+  },
+  {
+    id: "release-reopened",
+    props: {
+      outcome: releaseOutcome57({
+        tagged: tagged57({
+          standing: "deploy-failed",
+          failedEntries: [{ service: "app", commit: SEVEN_E }],
+        }),
+        jobs: FAILED_JOBS,
+      }),
+      over: {
+        steps: hqSteps(["failed", "next", "next", "next"], minutesAgo(2)),
+        progress: progressOfJobs(FAILED_JOBS),
+        onReviewNew: noop,
+      },
+    },
+  },
+  {
+    id: "release-key-deploy",
+    props: {
+      outcome: { kind: "failed", detail: "The deploy of app failed", services: ["app"] },
+      press: { kind: "done" },
+      over: {
+        steps: hqSteps(["failed", "next", "next", "next"], secondsAgo(40)),
+        environmentName: KEY_ENVIRONMENT,
+        keyRenewal: { run: { kind: "none" }, onRenew: noop },
+        progress: {
+          creation: undefined,
+          deploys: [
+            deployOf("app", "refused", {
+              reason: `${KEY_ENVIRONMENT}'s deploy token no longer answers; renew it in Zerops Mate`,
+              endedAt: secondsAgo(40),
+            }),
+            deployOf("api", "failed", {
+              reason: "Build failed: the lockfile is out of date",
+              at: secondsAgo(120),
+              endedAt: secondsAgo(40),
+            }),
+          ],
+        },
+      },
+    },
+  },
+  {
+    id: "releasing",
+    props: {
+      outcome: releaseOutcome57({ tagged: tagged57(), jobs: RUNNING_JOBS }),
+      press: { kind: "done" },
+      over: {
+        steps: hqSteps(["now", "next", "next", "next"]),
+        progress: progressOfJobs(RUNNING_JOBS),
+        started: { at: minutesAgo(1.2), by: "Dana" },
+      },
+    },
+  },
+  {
+    id: "release-late",
+    props: {
+      outcome: {
+        kind: "releasing",
+        progress: "Putting v0.1.57 live · 4m 10s · taking longer than usual",
+        clock: "4m 10s · taking longer than usual",
+      },
+      press: { kind: "done" },
+      over: {
+        steps: hqSteps(["now", "next", "next", "next"]),
+        started: { at: secondsAgo(250), by: "you" },
+        progress: {
+          creation: undefined,
+          deploys: [
+            deployOf("app", "live", { at: secondsAgo(250), endedAt: secondsAgo(140) }),
+            deployOf("api", "building", { at: secondsAgo(250) }),
+          ],
+        },
+      },
+    },
+  },
+  {
+    id: "released",
+    props: {
+      outcome: { kind: "released", at: minutesAgo(3) },
+      press: { kind: "done" },
+      over: {
+        steps: hqSteps(["done", "done", "done", "done"], secondsAgo(188)),
+        ...APP_ALONE,
+        servicePlan: CREATION_PLAN,
+        started: { at: secondsAgo(422), by: "you" },
+        progress: {
+          creation: creationOf("created", { at: secondsAgo(422), endedAt: secondsAgo(292) }),
+          deploys: [deployOf("app", "live", { at: secondsAgo(292), endedAt: secondsAgo(188) })],
+        },
+      },
+    },
+  },
+  {
+    id: "release-failed",
+    props: {
+      outcome: {
+        kind: "failed",
+        detail: "The deploy of app failed",
+        services: ["app"],
+        at: minutesAgo(2),
+      },
+      press: { kind: "done" },
+      over: { steps: hqSteps(["done", "failed", "next", "next"], minutesAgo(2)) },
+    },
+  },
+  {
+    id: "release-failed-words",
+    props: {
+      outcome: releaseOutcome57({
+        tagged: tagged57({
+          standing: "deploy-failed",
+          failedEntries: [{ service: "app", commit: SEVEN_E }],
+        }),
+        jobs: FAILED_JOBS,
+      }),
+      press: { kind: "done" },
+      over: {
+        steps: hqSteps(["failed", "next", "next", "next"], minutesAgo(2)),
+        progress: progressOfJobs(FAILED_JOBS),
+        onReviewNew: noop,
+      },
+    },
+  },
+  {
+    id: "release-deploy-refused",
+    props: {
+      outcome: {
+        kind: "failed",
+        detail: "The deploy of app failed",
+        services: ["app"],
+        at: minutesAgo(1),
+      },
+      press: { kind: "done" },
+      over: {
+        steps: hqSteps(["failed", "next", "next", "next"], secondsAgo(40)),
+        fixer: undefined,
+        onReviewNew: noop,
+        progress: {
+          creation: undefined,
+          deploys: [
+            deployOf("app", "refused", {
+              reason: "Zerops did not answer: timeout.",
+              endedAt: secondsAgo(40),
+            }),
+          ],
+        },
+      },
+    },
+  },
+  {
+    id: "release-stalled-reason",
+    props: {
+      outcome: releaseOutcome57({
+        tagged: tagged57(),
+        jobs: [],
+        stalled: {
+          tag: "v0.1.57",
+          at: minutesAgo(3),
+          reasons: ["api: Zerops refused the deploy token"],
+        },
+      }),
+      press: { kind: "done" },
+      over: { steps: hqSteps(["done", "done", "done", "failed"], minutesAgo(3)) },
+    },
+  },
+  {
+    id: "release-stalled-unknown",
+    props: {
+      outcome: releaseOutcome57({
+        tagged: tagged57(),
+        jobs: [],
+        stalled: { tag: "v0.1.57", at: minutesAgo(3), reasons: [] },
+      }),
+      press: { kind: "done" },
+      over: { steps: hqSteps(["done", "done", "done", "failed"], minutesAgo(3)) },
+    },
+  },
+  {
+    id: "release-superseded",
+    props: {
+      outcome: { kind: "superseded", by: "v0.1.58", live: "v0.1.58" },
+      press: { kind: "done" },
+    },
+  },
+] as const satisfies ReadonlyArray<ReleaseSheet>;
+
+type ReleaseId = (typeof states.states)[number]["id"];
+
+export const releaseReviewFixtures = {
+  ...(Object.fromEntries(
+    RELEASE_SHEETS.map((sheet) => [
+      sheet.id,
+      {
+        sheet:
+          sheet.id === "release-reading-project" ? (
+            <ReleaseReadingView kind="release" onClose={noop} titleId="release-reading-project" />
+          ) : (
+            <Release {...sheet.props} />
+          ),
+      },
+    ]),
+  ) as Record<(typeof RELEASE_SHEETS)[number]["id"], ChangeReviewStageProps>),
+  rollback: { sheet: <Rollback /> },
+  "rollback-comparing": {
+    sheet: <Rollback comingBack={{ state: "reading" }} leaving={{ state: "reading" }} />,
+  },
+  "rollback-uncompared": {
+    sheet: (
+      <Rollback
+        comingBack={{ state: "failed", reason: "HQ has no such commit." }}
+        leaving={{ state: "failed", reason: "HQ has no such commit." }}
+        untold={["web"]}
+      />
+    ),
+  },
+  "rollback-deploy-answer": {
+    sheet: (
+      <Rollback
+        press={{ kind: "done", deploys: QUEUED_ANSWER }}
+        outcome={{ kind: "releasing" }}
+        untold={["app"]}
+      />
+    ),
+  },
+} satisfies Record<ReleaseId, ChangeReviewStageProps>;
+
+export { ChangeReviewStage as ReleaseReviewStage };

@@ -146,7 +146,6 @@ import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import type { AppRouter } from "~/router";
 
 import "../index.css";
-import { HARNESS_HQ } from "./reviewHarnessPictures";
 import { COMING_PHASES, comingMenu, type ComingMenu, type ComingPhase } from "./comingMenuFixtures";
 import {
   PLAN_ACTIVE,
@@ -160,6 +159,9 @@ import {
   type FlowFixture,
   PLAN_OWNERS,
 } from "./sidebarPlanFixtures";
+
+/** The harness's HQ: an address no browser resolves. */
+const HARNESS_HQ = "https://hq.example.test";
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 

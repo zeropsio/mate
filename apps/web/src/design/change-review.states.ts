@@ -1,0 +1,28 @@
+/** A change's review in every state it reaches, as its dialog and its page draw it (pass 16, R1–R8). */
+export default {
+  title: "Change review",
+  area: "Review",
+  states: [
+    { id: "page", label: "The change's page" },
+    { id: "page-pr", label: "The change's page, mirrored to GitHub" },
+    { id: "page-pr-merged", label: "The change's page, merged on GitHub" },
+    { id: "page-reading", label: "The change's page, everything HQ answers still being read" },
+    { id: "page-wide", label: "The change's page, a diff with lines wider than its column open" },
+    { id: "ready", label: "A change, ready" },
+    { id: "description", label: "Its description, two pictures in it" },
+    { id: "description-slow", label: "Its description, its pictures arriving after 2.5 s" },
+    { id: "description-missing", label: "Its description, a picture that cannot be read" },
+    { id: "description-unread", label: "Its description, none of its pictures readable" },
+    { id: "no-words", label: "No description" },
+    { id: "reading", label: "Everything HQ answers, still being read" },
+    { id: "unread", label: "Nothing HQ answers could be read" },
+    { id: "not-recorded", label: "Files and commits HQ has not recorded" },
+    { id: "many-commits", label: "Nineteen commits, the newest five shown" },
+    { id: "long", label: "A diff too long for here" },
+    { id: "wide", label: "A diff with lines wider than the review" },
+    { id: "recipe", label: "Setup change" },
+    { id: "comment-read-only", label: "Conversation, read only" },
+    { id: "crew-ready", label: "Crew task, ready to land" },
+    { id: "crew-conflict", label: "Crew task, conflicts" },
+  ],
+} as const;
