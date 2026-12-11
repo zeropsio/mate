@@ -65,6 +65,13 @@ type OpenInOption = {
   kind: "brand" | "generic";
 };
 
+/** The editors the picker offers; null while the Mate has not said which editors it has. */
+export const editorOptionsOf = (
+  platform: string,
+  availableEditors: Parameters<typeof resolveOptions>[1] | undefined,
+): ReadonlyArray<OpenInOption> | null =>
+  availableEditors === undefined ? null : resolveOptions(platform, availableEditors);
+
 const resolveOptions = (platform: string, availableEditors: ReadonlyArray<EditorId>) => {
   const baseOptions: ReadonlyArray<Omit<OpenInOption, "label">> = [
     {
@@ -194,7 +201,8 @@ export const OpenInPicker = memo(function OpenInPicker({
 }: {
   environmentId: EnvironmentId;
   keybindings: ResolvedKeybindingsConfig;
-  availableEditors: ReadonlyArray<EditorId>;
+  /** undefined while the Mate's config is not read. */
+  availableEditors: ReadonlyArray<EditorId> | undefined;
   openInCwd: string | null;
   presentation?: "toolbar" | "menu";
   compact?: boolean;
@@ -210,10 +218,10 @@ export const OpenInPicker = memo(function OpenInPicker({
   const effectiveEditors = remote.mode === "local-exec" ? availableEditors : remoteCapableEditors;
   const [preferredEditor, setPreferredEditor] = usePreferredEditor(effectiveEditors);
   const options = useMemo(
-    () => resolveOptions(navigator.platform, effectiveEditors),
+    () => editorOptionsOf(navigator.platform, effectiveEditors),
     [effectiveEditors],
   );
-  const primaryOption = options.find(({ value }) => value === preferredEditor) ?? null;
+  const primaryOption = options?.find(({ value }) => value === preferredEditor) ?? null;
 
   const openInEditor = useCallback(
     (editorId: EditorId | null) => {
@@ -285,12 +293,17 @@ export const OpenInPicker = memo(function OpenInPicker({
         </MenuItem>
       ) : (
         <>
-          {options.length === 0 && (
+          {options === null && (
+            <MenuItem density={presentation === "menu" ? "touch" : "default"} disabled>
+              Reading which editors {environmentLabel} has…
+            </MenuItem>
+          )}
+          {options?.length === 0 && (
             <MenuItem density={presentation === "menu" ? "touch" : "default"} disabled>
               No installed editors found
             </MenuItem>
           )}
-          {options.map(({ label, Icon, value, kind }) => (
+          {options?.map(({ label, Icon, value, kind }) => (
             <MenuItem
               density={presentation === "menu" ? "touch" : "default"}
               key={value}

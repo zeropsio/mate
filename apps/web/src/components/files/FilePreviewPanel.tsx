@@ -84,7 +84,7 @@ interface FilePreviewPanelProps {
   threadRef: ScopedThreadRef;
   composerDraftTarget: ScopedThreadRef | DraftId;
   keybindings: ResolvedKeybindingsConfig;
-  availableEditors: ReadonlyArray<EditorId>;
+  availableEditors: ReadonlyArray<EditorId> | undefined;
   revealLine: number | null;
   revealRequestId: number;
   onOpenFile: (relativePath: string) => void;

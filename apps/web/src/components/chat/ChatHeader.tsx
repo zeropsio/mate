@@ -91,7 +91,7 @@ interface ChatHeaderProps {
   activeProjectScripts: ReadonlyArray<ProjectScript> | undefined;
   preferredScriptId: string | null;
   keybindings: ResolvedKeybindingsConfig;
-  availableEditors: ReadonlyArray<EditorId>;
+  availableEditors: ReadonlyArray<EditorId> | undefined;
   rightPanelOpen: boolean;
   watching?: boolean;
   /**
