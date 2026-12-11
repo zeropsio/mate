@@ -119,6 +119,41 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
   });
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeSheetWords.ts |       status.build?.kind === "waiting" && status.build.reason.kind !== "queued", →       status.build?.kind === "waiting",
+it("MN-QUEUED-ONCE: A check queued for its build is said once, by the moment's running check, while one waiting on its offline Mate also says why under it; breaks: the sheet repeats Checking and Putting it on the Preview beneath the check already running", () => {
+  const {
+    acceptedVersion: _accepted,
+    versions: _versions,
+    ...record
+  } = changeNoticeLiterals.accepted;
+  const read = Schema.decodeUnknownSync(HqChange);
+  const { reason: _reason, ...queuedBuild } = { ...cutoverPreviewBuild, origin: "accept" };
+  const speaks = (
+    answer: typeof S.acceptingBuilding | typeof S.acceptingOffline,
+    state: string,
+  ) => {
+    const change = read({
+      ...record,
+      revision: { heads: { web: "a".repeat(40) }, text: "draft-text", state: "ready" },
+      ...answer,
+      previewBuild: { ...queuedBuild, state },
+    });
+    return changeSheetVerdict(change, changeReviewLook(change, undefined, true), {
+      canViewBase: true,
+      conflictCount: 0,
+      mateName: "Wren",
+      nameOf: (id: string) => id,
+      now: Date.parse("2026-01-15T08:30:00Z"),
+      parts: [],
+      viewerId: "dana",
+    }).speaks;
+  };
+  expect([speaks(S.acceptingBuilding, "queued"), speaks(S.acceptingOffline, "queued")]).toEqual([
+    false,
+    true,
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/mateNextStep.ts | changePastActor(version?.acceptedBy, reader) → changePastActor(authorId ?? undefined, reader)
 it("MN338: The sheet credits the selected version's recorded acceptor after a hand-over and uses You only for that person; breaks: a version is credited to the current author or an unrecorded acceptor", () => {
   const { accepted } = changeNoticeLiterals;

@@ -308,7 +308,10 @@ export function changeSheetVerdict(
     ...words,
     title,
     cell,
-    speaks: standingSpeaks(cell, status.build?.kind === "waiting"),
+    speaks: standingSpeaks(
+      cell,
+      status.build?.kind === "waiting" && status.build.reason.kind !== "queued",
+    ),
     ...(notice === undefined
       ? {}
       : {
@@ -670,8 +673,10 @@ const MOMENT_SAYS: ReadonlySet<WorkCellId> = new Set<WorkCellId>([
 
 /**
  * Whether a change's sheet says its standing in its own words under the work's moment: every cell
- * the moment does not say whole (a conflict, a refusal, a wait, a stop), and a check that waits
- * (the moment says it checks, not why it waits), so Now never hides why the work stands still.
+ * the moment does not say whole (a conflict, a refusal, a wait, a stop), and a check that waits on
+ * something (an offline Mate, a retry: the moment says it checks, not why it waits), so Now never
+ * hides why the work stands still. A check merely queued for its build has no why: the moment says
+ * it whole.
  */
 function standingSpeaks(cell: WorkCellId, checkWaits: boolean): boolean {
   if ((cell === "C1" || cell === "C2") && checkWaits) return true;
