@@ -159,6 +159,7 @@ export function agentAdmission(input: {
           loginKey: spent?.key ?? agentIdForProviderInstance(input.instanceId) ?? input.instanceId,
           agentId: spent?.agent.agentId ?? agentIdForDriverKind(provider?.driver),
           cause,
+          firstSignIn: firstSignIn(input),
           mateName: input.mateName,
           agentName:
             login === undefined
@@ -294,11 +295,13 @@ function admissionAttention(input: {
   readonly loginKey: string;
   readonly agentId: ZeropsAgentId | undefined;
   readonly cause: AgentAdmissionAttention["cause"];
+  /** Its Mate has never been signed in (`firstSignIn`): the only case told as a new Mate's. */
+  readonly firstSignIn: boolean;
   readonly mateName: string;
   readonly agentName: string;
   readonly action: AgentAdmissionAttention["action"];
 }): AgentAdmissionAttention {
-  const { cause, action } = input;
+  const { cause, action, firstSignIn: first } = input;
   const agentName = isZeropsAgentId(input.loginKey)
     ? ZEROPS_AGENT_NAMES[input.loginKey]
     : input.agentName;
@@ -311,9 +314,12 @@ function admissionAttention(input: {
           ? `${input.mateName}'s ${agentName} sign-in is not finished. Continue authorization to use it.`
           : cause === "expired-login"
             ? `${input.mateName}'s ${agentName} login no longer works. Sign in again to continue.`
-            : "Your new Mate needs an AI subscription to get started.";
+            : first
+              ? "Your new Mate needs an AI subscription to get started."
+              : `${input.mateName} is signed out of ${agentName}.`;
+  const { firstSignIn: _first, ...attention } = input;
   return {
-    ...input,
+    ...attention,
     key: JSON.stringify([input.environmentId, input.loginKey, cause]),
     severity: "attention",
     dismissible: false,
@@ -335,8 +341,22 @@ function admissionAttention(input: {
               ? "Check again"
               : action === "register-again"
                 ? "Register again"
-                : "Connect AI subscription",
+                : cause === "missing-sign-in" && first
+                  ? "Connect AI subscription"
+                  : "Sign in",
   };
+}
+
+/**
+ * Whether the Mate has never had its agent signed in, as its sign-in standing says
+ * (`mateSignInStanding`'s `need`, or signed in once); unsaid, a conversation with nothing in it yet. A Mate with work
+ * behind it that lost its sign-in is signed out, never new.
+ */
+function firstSignIn(input: Parameters<typeof agentAdmission>[0]): boolean {
+  const standing = input.mateSignIn;
+  if (standing !== undefined && mateSignInNeeded(standing))
+    return standing.need === "first-sign-in";
+  return standing?.kind !== "signed-in" && input.empty === true;
 }
 
 /** A credential's own action as the admission offers it: a check or registration that ended, else a sign-in. */

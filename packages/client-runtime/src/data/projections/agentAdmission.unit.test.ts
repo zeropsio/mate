@@ -294,3 +294,48 @@ it("PJ103: An automated Mate never asks a person to sign in: it runs on an agent
     { attention: null, holdsComposer: false, canSend: false },
   ]);
 });
+
+// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | return standing.need === "first-sign-in"; → return standing.need !== "first-sign-in";
+it("PJ-SIGNEDOUT: A Mate whose agent lost its sign-in is told it is signed out of that agent, and only a Mate never signed in is told it is new", () => {
+  const needs = (need: "first-sign-in" | "sign-in-again") =>
+    ({
+      kind: "needs-sign-in",
+      canSignIn: true,
+      waitsOnViewer: true,
+      line: "Waiting for your sign-in",
+      need,
+    }) as const;
+  const cases = [
+    { mateSignIn: needs("first-sign-in"), empty: true, signedOut: false },
+    { mateSignIn: needs("sign-in-again"), empty: false, signedOut: true },
+    { mateSignIn: needs("sign-in-again"), empty: true, signedOut: true },
+    { mateSignIn: undefined, empty: true, signedOut: false },
+    { mateSignIn: undefined, empty: false, signedOut: true },
+    {
+      mateSignIn: { kind: "signed-in", viewerCanRun: true, signedInAgents: [], keyAgents: [] },
+      empty: true,
+      signedOut: true,
+    },
+  ] as const;
+  for (const { mateSignIn, empty, signedOut } of cases) {
+    const attention = agentAdmission({
+      owner: null,
+      environmentId: "env-Ada",
+      instanceId: provider.instanceId,
+      viewerSubject: ZeropsUserId.make("viewer"),
+      read: known({ available: true, agents: [] }),
+      providers: [provider],
+      mateName: "Ada",
+      empty,
+      ...(mateSignIn === undefined ? {} : { mateSignIn }),
+    }).attention;
+    expect({ text: attention?.text, press: attention?.actionLabel }).toEqual(
+      signedOut
+        ? { text: "Ada is signed out of Claude Code.", press: "Sign in" }
+        : {
+            text: "Your new Mate needs an AI subscription to get started.",
+            press: "Connect AI subscription",
+          },
+    );
+  }
+});
