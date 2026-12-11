@@ -1,12 +1,17 @@
 /**
- * One line where Zerops will soon stop a project of a card or a project page for insufficient
- * funds: which project, when — in Zerops's own hours — and the way out: a top-up in HQ, or
- * asking an owner. Amber while days away, red within the Zerops GUI's own eight hours. Nothing
- * while all is well, and nothing to anyone but the organization's owners and admins
- * (`mayReadBilling`).
+ * One line where Zerops stopped, or will soon stop, a project of a card or a project page for its
+ * credit or its daily cost limit (`projectStop`): which project, when — in Zerops's own hours —
+ * and the way out: for credit a top-up in HQ, or asking an owner; for a limit, raising it in
+ * Zerops. Amber while away, red once stopped or within the Zerops GUI's own hours. Nothing while
+ * all is well, and nothing to anyone but the organization's owners and admins (`mayReadBilling`).
  */
 import { useAtomValue } from "@effect/atom-react";
-import { listedProjectAtom, projectsCreditAtom, stopWords } from "@t3tools/client-runtime/data";
+import {
+  forCredit,
+  listedProjectAtom,
+  projectsCreditAtom,
+  stopSentence,
+} from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import type { JSX } from "react";
 
@@ -31,12 +36,13 @@ export function ProjectCreditLine({
 }): JSX.Element | null {
   const credit = useAtomValue(projectsCreditAtom([...projectIds].sort().join(",")));
   const project = useAtomValue(
-    credit.projectId === null ? NO_PROJECT : listedProjectAtom(credit.projectId),
+    credit.stop === null ? NO_PROJECT : listedProjectAtom(credit.stop.projectId),
   );
   const { addCredit } = useCreditOffers();
   const orgId = useAccountDataOptional()?.orgId ?? null;
   const readsBilling = mayReadBilling(useZeropsSessionOptional()?.activeOrganization?.roleCode);
-  if (!readsBilling || credit.projectId === null || credit.hoursLeft === null) return null;
+  const stop = credit.stop;
+  if (!readsBilling || stop === null) return null;
   return (
     <p
       className={cn(
@@ -47,8 +53,8 @@ export function ProjectCreditLine({
       data-tone={credit.tone}
       data-zerops-surface="project-credit"
     >
-      {project?.name ?? "A project"} stops {stopWords(credit.hoursLeft)}: not enough credit.{" "}
-      {addCredit && orgId !== null ? (
+      {project?.name ?? "A project"} {stopSentence(stop)}{" "}
+      {!forCredit(stop) ? null : addCredit && orgId !== null ? (
         <InlineButton render={<a href={hqCreditUrl(orgId)} rel="noreferrer" target="_blank" />}>
           Top up in HQ
         </InlineButton>

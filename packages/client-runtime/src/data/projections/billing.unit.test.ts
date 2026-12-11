@@ -14,14 +14,18 @@ import {
   lastsShort,
   organizationBilling,
   projectsCredit,
+  projectStop,
+  refillDue,
+  stopSentence,
   stopWords,
 } from "./billing.ts";
 
 const calm = { total: 500, soonestHours: null };
 
-// witness: packages/client-runtime/src/data/projections/billing.ts | if (input.total !== null && input.total < 0) return "out"; → if (input.total !== null && input.total < -1) return "out";
-it("PJ1: An organization whose balance is below zero is out of credit", () => {
+// witness: packages/client-runtime/src/data/projections/billing.ts | if (input.total !== null && input.total <= 0) return "out"; → if (input.total !== null && input.total < 0) return "out";
+it("PJ1: An organization with no credit left, at zero or below, is out of credit; breaks: an empty balance reads quiet in the menu", () => {
   expect(billingTone({ ...calm, total: -0.5 })).toBe("out");
+  expect(billingTone({ ...calm, total: 0 })).toBe("out");
   expect(billingTone(calm)).toBe("quiet");
 });
 
@@ -234,11 +238,70 @@ const stopsWith = () => {
 it("PJ-STOPLISTED: A project's stop is said only for a project Zerops still lists; breaks: a project deleted long ago is said to stop soon for lack of credit", () => {
   const read = stopsWith();
   const billing = organizationBilling.derive(read, ORG);
-  expect([billing.soonest, billing.tone]).toEqual([{ projectId: "listed", hoursLeft: 40 }, "low"]);
-  expect(projectsCredit.derive(read, { orgId: ORG, projectIds: ["gone"] }).hoursLeft).toBeNull();
+  const listed = { kind: "credit", projectId: "listed", hoursLeft: 40 };
+  expect([billing.soonest, billing.tone]).toEqual([listed, "low"]);
+  expect(projectsCredit.derive(read, { orgId: ORG, projectIds: ["gone"] }).stop).toBeNull();
   expect(projectsCredit.derive(read, { orgId: ORG, projectIds: ["listed", "gone"] })).toEqual({
-    projectId: "listed",
-    hoursLeft: 40,
+    stop: listed,
     tone: "low",
   });
+});
+
+const running = {
+  projectId: "p",
+  hoursLeft: 5,
+  remainingCredit: null,
+  creditLimit: null,
+  total: 100,
+  stopped: false,
+};
+
+// witness: packages/client-runtime/src/data/projections/billing.ts | const byLimit = left !== null && left !== 0 && total !== null && total > left; → const byLimit = false;
+// witness: packages/client-runtime/src/data/projections/billing.ts | if (input.stopped || (hoursLeft !== null && hoursLeft <= 0)) { → if (input.stopped) {
+it("PJ-STOPRULE: A project's stop is read by the Zerops GUI's rule: its daily cost limit where that binds first, else its credit, stopped at zero hours or by its status, never a stop by hand; breaks: a project near its daily limit is told to top up, or a stopped one is said to stop in under 2 hours", () => {
+  const limited = { ...running, remainingCredit: 3, creditLimit: 20 };
+  expect(projectStop(running)).toEqual({ kind: "credit", projectId: "p", hoursLeft: 5 });
+  expect(projectStop(limited)).toEqual({ kind: "limit", projectId: "p", hoursLeft: 5, limit: 20 });
+  expect(projectStop({ ...limited, total: 2 })?.kind).toBe("credit");
+  expect(projectStop({ ...limited, hoursLeft: 20 })).toBeNull();
+  expect(projectStop({ ...running, hoursLeft: 100 })).toBeNull();
+  expect(projectStop({ ...running, hoursLeft: 0 })).toEqual({
+    kind: "stopped",
+    projectId: "p",
+    why: "credit",
+    limit: null,
+  });
+  expect(projectStop({ ...limited, hoursLeft: -1, remainingCredit: 0 })).toEqual({
+    kind: "stopped",
+    projectId: "p",
+    why: "limit",
+    limit: 20,
+  });
+  expect(projectStop({ ...running, hoursLeft: null, stopped: true })).toBeNull();
+  expect(projectStop({ ...running, hoursLeft: null, stopped: true, total: 0 })?.kind).toBe(
+    "stopped",
+  );
+});
+
+it("PJ-STOPWORDS: A stop says its own way out: a top-up for credit, a higher limit in Zerops for a daily cost limit; breaks: a project at its limit is told it lacks credit", () => {
+  expect(stopSentence({ kind: "credit", projectId: "p", hoursLeft: 30 })).toBe(
+    "stops in about a day: not enough credit.",
+  );
+  expect(stopSentence({ kind: "limit", projectId: "p", hoursLeft: 1, limit: 20 })).toBe(
+    "may reach its daily cost limit of $20.00 within 2 hours. Raise the limit in Zerops.",
+  );
+  expect(stopSentence({ kind: "stopped", projectId: "p", why: "credit", limit: null })).toBe(
+    "was stopped: not enough credit.",
+  );
+});
+
+// witness: packages/client-runtime/src/data/projections/billing.ts | return refill !== null && (total <= 0 || total < refill.threshold); → return refill !== null && total <= 0;
+it("PJ-REFILLDUE: An automatic top-up whose threshold the balance is below has not come, and is said; breaks: the page recites the top-up's terms while the balance sits under them", () => {
+  const refill = { threshold: 10 };
+  expect([
+    refillDue(4, refill),
+    refillDue(0, refill),
+    refillDue(12, refill),
+    refillDue(0, null),
+  ]).toEqual([true, true, false, false]);
 });

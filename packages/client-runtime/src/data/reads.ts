@@ -305,6 +305,7 @@ const BILLING_READING: OrganizationBilling = {
   spending: { kind: "reading" },
   daysLeft: null,
   soonest: null,
+  refillDue: false,
   verification: "unread",
   lastsShort: false,
   tone: "quiet",
@@ -320,10 +321,10 @@ export const organizationBillingAtom = Atom.family((orgId: string) =>
   }).pipe(Atom.withLabel(`data:organization-billing:${orgId}`)),
 );
 
-const NO_PROJECT_CREDIT: ProjectCredit = { projectId: null, hoursLeft: null, tone: "quiet" };
+const NO_PROJECT_CREDIT: ProjectCredit = { stop: null, tone: "quiet" };
 
 /**
- * Whether Zerops will stop any of some projects soon for insufficient funds (`projectsCredit`),
+ * Whether Zerops stopped, or will soon stop, any of some projects (`projectsCredit`),
  * keyed by their ids joined with commas, in any order.
  */
 export const projectsCreditAtom = Atom.family((projectIds: string) =>

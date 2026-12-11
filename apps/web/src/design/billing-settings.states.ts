@@ -4,6 +4,7 @@ export default {
   states: [
     { id: "known", label: "Balance, spending and projects", shows: "known" },
     { id: "lasts-short", label: "A balance that runs out soon", shows: "known" },
+    { id: "refill-due", label: "An automatic top-up that has not come", shows: "known" },
     { id: "not-live", label: "A balance that is not live", shows: "known" },
     { id: "spending-unknown", label: "Spending Zerops didn't give", shows: "known" },
     { id: "reading", label: "Billing arriving", shows: "reading" },

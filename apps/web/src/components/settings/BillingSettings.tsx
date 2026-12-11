@@ -14,8 +14,9 @@ import {
   joinSpend,
   listedProjectAtom,
   organizationBillingAtom,
-  stopWords,
+  stopSentence,
   type OrganizationBilling,
+  type ProjectStop,
 } from "@t3tools/client-runtime/data";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { ExternalLinkIcon } from "lucide-react";
@@ -222,7 +223,7 @@ function BalanceCard({
 }): JSX.Element {
   const balance = billing.balance;
   const total = billing.total;
-  const stops = billing.soonest !== null && billing.tone !== "quiet";
+  const stops = billing.soonest !== null;
   // The split shows nothing of an empty balance: the strip opens only for what it holds.
   const strip =
     balance !== null &&
@@ -280,12 +281,7 @@ function BalanceCard({
                 </AlertDescription>
               </Alert>
             ) : null}
-            {!stops || billing.soonest === null ? null : (
-              <SoonestStop
-                hoursLeft={billing.soonest.hoursLeft}
-                projectId={billing.soonest.projectId}
-              />
-            )}
+            {billing.soonest === null ? null : <SoonestStop stop={billing.soonest} />}
           </div>
         </>
       )}
@@ -298,6 +294,15 @@ function Keeps({ billing }: { readonly billing: OrganizationBilling }) {
   const balance = billing.balance;
   if (balance === null || billing.total === null) return <Skeleton className="h-4 w-72" />;
   const refill = balance.autoTopUp;
+  if (refill !== null && billing.refillDue) {
+    return (
+      <span className="text-status-attention-text">
+        {billing.total <= 0 ? "Nothing is left" : `Below ${formatUsd(refill.threshold)}`}, and the
+        automatic top-up of {formatUsd(refill.amount)} has not come: it adds at most{" "}
+        {formatUsd(refill.monthlyLimit)} a month.
+      </span>
+    );
+  }
   if (refill !== null) {
     return (
       <>
@@ -343,19 +348,13 @@ function Split({ credit, promo }: { readonly credit: number; readonly promo: num
 /** Promo credit is the same money as topped-up credit, a step lighter. */
 const PROMO_COLOR = "color-mix(in oklab, var(--color-spend-compute) 55%, transparent)";
 
-/** The project Zerops will stop soonest: its own name, and when, in Zerops's hours. */
-function SoonestStop({
-  projectId,
-  hoursLeft,
-}: {
-  readonly projectId: string;
-  readonly hoursLeft: number;
-}): JSX.Element {
-  const project = useAtomValue(listedProjectAtom(projectId));
+/** The project Zerops stopped, or stops soonest, for lack of credit: its own name, in Zerops's hours. */
+function SoonestStop({ stop }: { readonly stop: ProjectStop }): JSX.Element {
+  const project = useAtomValue(listedProjectAtom(stop.projectId));
   return (
     <Alert variant="warning">
       <AlertDescription>
-        {project?.name ?? "A project"} stops {stopWords(hoursLeft)}: not enough credit.
+        {project?.name ?? "A project"} {stopSentence(stop)}
       </AlertDescription>
     </Alert>
   );

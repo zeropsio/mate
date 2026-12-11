@@ -608,7 +608,11 @@ function useAccountCredit(orgId: string | null): AccountCreditFigure | null {
     billing.tone === "out"
       ? billing.total < 0
         ? "credit below zero"
-        : "a project stops soon for lack of credit"
+        : billing.total === 0
+          ? "no credit left"
+          : billing.soonest?.kind === "stopped"
+            ? "a project was stopped for lack of credit"
+            : "a project stops soon for lack of credit"
       : billing.tone === "low"
         ? "credit running low"
         : null;

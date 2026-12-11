@@ -210,7 +210,13 @@ export type {
   ZeropsAddress,
 } from "../zerops/placeAddresses.ts";
 export { type PeriodCost } from "./families/organizationCost.ts";
-export { stopWords, type BillingTone, type OrganizationBilling } from "./projections/billing.ts";
+export {
+  forCredit,
+  stopSentence,
+  type BillingTone,
+  type OrganizationBilling,
+  type ProjectStop,
+} from "./projections/billing.ts";
 export { type PipelineValue } from "./families/pipeline.ts";
 export { type PipelineRead } from "./projections/pipeline.ts";
 export { dayIn, spendMonthStart, type SpendDay } from "./families/projectSpend.ts";

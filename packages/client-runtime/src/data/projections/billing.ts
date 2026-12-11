@@ -14,14 +14,18 @@ import {
   type OrganizationBalanceValue,
 } from "../families/organizationBalance.ts";
 import { organizationCostScope, type OrganizationCostValue } from "../families/organizationCost.ts";
-import { listedStatuses, statusOfProject } from "../families/projectStatus.ts";
+import {
+  listedStatuses,
+  statusOfProject,
+  type ProjectStatusValue,
+} from "../families/projectStatus.ts";
 import { organizationSpendingOf, type OrganizationSpending } from "./projectSpend.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { liveOrHeld } from "../streamMachine.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
 
-/** A project stopping within this many hours is said, quietly. */
+/** A project stopping for its credit within this many hours is said, quietly. */
 const STOP_SOON_HOURS = 72;
 /** Within this many it is said as a problem: the Zerops GUI's own warning. */
 const STOP_IMMINENT_HOURS = 8;
@@ -34,6 +38,30 @@ export type CostRead =
   | { readonly kind: "known"; readonly value: OrganizationCostValue }
   | { readonly kind: "reading" }
   | { readonly kind: "refused" };
+
+/**
+ * Why Zerops stops, or stopped, one project, by the Zerops GUI's own rule (its project strip): the
+ * hours Zerops states (`lifetimeScore`) run out either the organization's credit or the
+ * project's daily cost limit, whichever binds first. The limit binds while some of today's limit
+ * is left and the balance holds more than that; the credit binds where no limit is set or the
+ * balance holds no more than what is left of it. A top-up helps only the first, so each is said
+ * with its own words and action. The GUI also drops a limit warning when the day ends first; this
+ * holds no clock, so a limit is said as what may come. A project stopped by hand is not billing's.
+ */
+export type ProjectStop =
+  | { readonly kind: "credit"; readonly projectId: string; readonly hoursLeft: number }
+  | {
+      readonly kind: "limit";
+      readonly projectId: string;
+      readonly hoursLeft: number;
+      readonly limit: number | null;
+    }
+  | {
+      readonly kind: "stopped";
+      readonly projectId: string;
+      readonly why: "credit" | "limit";
+      readonly limit: number | null;
+    };
 
 export interface OrganizationBilling {
   /** `known`: Zerops shows this account the balance; `refused`: it does not; else still reading. */
@@ -52,8 +80,13 @@ export interface OrganizationBilling {
   readonly spending: OrganizationSpending;
   /** How many days the total lasts at the last 30 days' rate; `null` with nothing to divide. */
   readonly daysLeft: number | null;
-  /** The project Zerops will stop soonest for insufficient funds, where it says one. */
-  readonly soonest: { readonly projectId: string; readonly hoursLeft: number } | null;
+  /**
+   * The project Zerops stopped, or stops soonest, for insufficient funds, where it says one: a
+   * daily cost limit is the project's, not the balance's.
+   */
+  readonly soonest: ProjectStop | null;
+  /** An automatic top-up is set and the total is below its threshold: the refill has not come. */
+  readonly refillDue: boolean;
   /**
    * Whether a top-up (or Zerops itself) verified the organization, once its record is read:
    * an unverified one is offered the first top-up that verifies it.
@@ -101,25 +134,95 @@ function costRead(read: ProjectionReads, orgId: string): CostRead {
     : { kind: "reading" };
 }
 
-function soonestStop(read: ProjectionReads, orgId: string) {
-  let soonest: { readonly projectId: string; readonly hoursLeft: number } | null = null;
-  for (const status of listedStatuses(read, orgId)) {
-    if (status.hoursLeft === null) continue;
-    if (soonest === null || status.hoursLeft < soonest.hoursLeft) {
-      soonest = { projectId: status.projectId, hoursLeft: status.hoursLeft };
-    }
+/** One project's stop by the GUI's rule (`ProjectStop`); `null` while none is near. */
+export function projectStop(input: {
+  readonly projectId: string;
+  readonly hoursLeft: number | null;
+  readonly remainingCredit: number | null;
+  readonly creditLimit: number | null;
+  /** The organization's credit and promo credit; `null` unread. */
+  readonly total: number | null;
+  /** The project's own status says stopped. */
+  readonly stopped: boolean;
+}): ProjectStop | null {
+  const { projectId, hoursLeft, remainingCredit: left, creditLimit: limit, total } = input;
+  const byLimit = left !== null && left !== 0 && total !== null && total > left;
+  const byCredit = left === null || (left !== 0 && total !== null && total <= left);
+  if (input.stopped || (hoursLeft !== null && hoursLeft <= 0)) {
+    if (left !== null && left <= 0) return { kind: "stopped", projectId, why: "limit", limit };
+    const outOfCredit = (hoursLeft !== null && hoursLeft <= 0) || (total !== null && total <= 0);
+    return byCredit && outOfCredit ? { kind: "stopped", projectId, why: "credit", limit } : null;
   }
+  if (hoursLeft === null) return null;
+  if (byLimit)
+    return hoursLeft <= STOP_IMMINENT_HOURS ? { kind: "limit", projectId, hoursLeft, limit } : null;
+  if (byCredit)
+    return hoursLeft <= STOP_SOON_HOURS ? { kind: "credit", projectId, hoursLeft } : null;
+  return null;
+}
+
+/** A stop's hours for ranking: a stopped project comes before any still running. */
+const stopRank = (stop: ProjectStop) => (stop.kind === "stopped" ? -1 : stop.hoursLeft);
+
+/** Whether the organization's credit is what stops it: a top-up is the way out. */
+export const forCredit = (stop: ProjectStop) =>
+  stop.kind === "credit" || (stop.kind === "stopped" && stop.why === "credit");
+
+/** The organization's credit and promo credit, `null` until billing answered it. */
+function totalOf(read: ProjectionReads, orgId: string): number | null {
+  const fact = balanceOf(read, orgId);
+  return fact.kind === "known" ? fact.value.credit + fact.value.promoCredit : null;
+}
+
+/** One listed project's stop, from its status row and its own status. */
+function stopOf(
+  read: ProjectionReads,
+  status: ProjectStatusValue,
+  total: number | null,
+): ProjectStop | null {
+  const project = read.fact("project", status.projectId);
+  const stopped = project.kind === "known" && project.value.status === "STOPPED";
+  return projectStop({ ...status, total, stopped });
+}
+
+/** The first of some stops by `stopRank`. */
+function soonestOf(stops: ReadonlyArray<ProjectStop | null>): ProjectStop | null {
+  let soonest: ProjectStop | null = null;
+  for (const stop of stops)
+    if (stop !== null && (soonest === null || stopRank(stop) < stopRank(soonest))) soonest = stop;
   return soonest;
 }
 
+function soonestStop(read: ProjectionReads, orgId: string, total: number | null) {
+  return soonestOf(
+    listedStatuses(read, orgId).map((status) => {
+      const stop = stopOf(read, status, total);
+      return stop !== null && forCredit(stop) ? stop : null;
+    }),
+  );
+}
+
+/** A stop's tone: stopped, or within the GUI's eight hours (two for a limit), is out. */
+function stopTone(stop: ProjectStop): BillingTone {
+  if (stop.kind === "stopped") return "out";
+  const imminent = stop.kind === "limit" ? 2 : STOP_IMMINENT_HOURS;
+  return stop.hoursLeft <= imminent ? "out" : "low";
+}
+
+/** The organization's tone: no credit left, or a project its credit stops, by the stop's own. */
 export function billingTone(input: {
   readonly total: number | null;
   readonly soonestHours: number | null;
 }): BillingTone {
-  if (input.total !== null && input.total < 0) return "out";
+  if (input.total !== null && input.total <= 0) return "out";
   if (input.soonestHours !== null && input.soonestHours <= STOP_IMMINENT_HOURS) return "out";
   if (input.soonestHours !== null && input.soonestHours <= STOP_SOON_HOURS) return "low";
   return "quiet";
+}
+
+/** An automatic top-up is set and the total is below its threshold, or nothing is left at all. */
+export function refillDue(total: number, refill: { readonly threshold: number } | null): boolean {
+  return refill !== null && (total <= 0 || total < refill.threshold);
 }
 
 /** A balance lasting under three days with nothing to refill it. */
@@ -138,8 +241,8 @@ export const organizationBilling: Projection<string, OrganizationBilling> = {
     const fact = balanceOf(read, orgId);
     const cost = costRead(read, orgId);
     const verification = verificationOf(read, orgId);
-    const soonest = soonestStop(read, orgId);
     if (fact.kind !== "known") {
+      const soonest = soonestStop(read, orgId, null);
       return {
         kind: read.stream(scope).phase === "refused" ? "refused" : "reading",
         balance: null,
@@ -149,14 +252,16 @@ export const organizationBilling: Projection<string, OrganizationBilling> = {
         spending: organizationSpendingOf(read, orgId),
         daysLeft: null,
         soonest,
+        refillDue: false,
         verification,
         lastsShort: false,
-        tone: billingTone({ total: null, soonestHours: soonest?.hoursLeft ?? null }),
+        tone: billingTone({ total: null, soonestHours: hoursOf(soonest) }),
       };
     }
     const balance = fact.value;
     const live = balanceIsLive(read, orgId);
     const total = balance.credit + balance.promoCredit;
+    const soonest = soonestStop(read, orgId, total);
     const spending = organizationSpendingOf(read, orgId);
     const perDay = spending.kind === "read" ? spending.runwayPerDay : 0;
     const daysLeft = perDay > 0 ? Math.max(0, total) / perDay : null;
@@ -169,27 +274,31 @@ export const organizationBilling: Projection<string, OrganizationBilling> = {
       spending,
       daysLeft,
       soonest,
+      refillDue: refillDue(total, balance.autoTopUp),
       verification,
       lastsShort: lastsShort({ daysLeft, refills: balance.autoTopUp !== null }),
-      tone: billingTone({ total, soonestHours: soonest?.hoursLeft ?? null }),
+      tone: billingTone({ total, soonestHours: hoursOf(soonest) }),
     };
   },
   equals: sameValue,
 };
 
+/** A credit stop's hours for the tone: a stopped project has none left. */
+const hoursOf = (stop: ProjectStop | null) =>
+  stop === null ? null : stop.kind === "stopped" ? 0 : stop.hoursLeft;
+
 export interface ProjectCredit {
-  /** The project Zerops will stop soonest for insufficient funds, where it says one soon. */
-  readonly projectId: string | null;
-  readonly hoursLeft: number | null;
+  /** The project Zerops stopped, or stops soonest, for its credit or its daily cost limit. */
+  readonly stop: ProjectStop | null;
   readonly tone: BillingTone;
 }
 
-const NO_STOP: ProjectCredit = { projectId: null, hoursLeft: null, tone: "quiet" };
+const NO_STOP: ProjectCredit = { stop: null, tone: "quiet" };
 
 /**
- * Whether Zerops will stop any of some projects soon for insufficient funds — a card's or a
- * project page's stage, production and Mates — and which, soonest. Only Zerops says a project
- * stops: unread, refused or unstated, nothing is said.
+ * Whether Zerops stopped, or will soon stop, any of some projects for their credit or daily cost
+ * limit — a card's or a project page's stage, production and Mates — and which, soonest
+ * (`projectStop`). Only Zerops says a project stops: unread, refused or unstated, nothing is said.
  */
 export const projectsCredit: Projection<
   { readonly orgId: string; readonly projectIds: ReadonlyArray<string> },
@@ -197,25 +306,33 @@ export const projectsCredit: Projection<
 > = {
   name: "projectsCredit",
   keyOf: ({ orgId, projectIds }) => `${orgId}/${projectIds.join(",")}`,
-  derive: (read, { projectIds }) => {
-    let soonest: ProjectCredit = NO_STOP;
-    for (const projectId of projectIds) {
-      const status = statusOfProject(read, projectId);
-      if (status.kind !== "known") continue;
-      const hours = status.value.hoursLeft;
-      if (hours === null || hours > STOP_SOON_HOURS) continue;
-      if (soonest.hoursLeft === null || hours < soonest.hoursLeft) {
-        soonest = {
-          projectId,
-          hoursLeft: hours,
-          tone: hours <= STOP_IMMINENT_HOURS ? "out" : "low",
-        };
-      }
-    }
-    return soonest;
+  derive: (read, { orgId, projectIds }) => {
+    const total = totalOf(read, orgId);
+    const stop = soonestOf(
+      projectIds.map((projectId) => {
+        const status = statusOfProject(read, projectId);
+        return status.kind === "known" ? stopOf(read, status.value, total) : null;
+      }),
+    );
+    return stop === null ? NO_STOP : { stop, tone: stopTone(stop) };
   },
   equals: sameValue,
 };
+
+/**
+ * What a project's stop says after its name, and the way out: a top-up for its credit, a higher
+ * daily cost limit in Zerops for its limit.
+ */
+export function stopSentence(stop: ProjectStop): string {
+  const limit = (limit: number | null) =>
+    limit === null ? "its daily cost limit" : `its daily cost limit of $${limit.toFixed(2)}`;
+  if (stop.kind === "credit") return `stops ${stopWords(stop.hoursLeft)}: not enough credit.`;
+  if (stop.kind === "stopped" && stop.why === "credit") return "was stopped: not enough credit.";
+  if (stop.kind === "stopped")
+    return `reached ${limit(stop.limit)} today and was stopped. Raise the limit in Zerops.`;
+  const within = stop.hoursLeft <= 2 ? "2 hours" : "8 hours";
+  return `may reach ${limit(stop.limit)} within ${within}. Raise the limit in Zerops.`;
+}
 
 /** When a project stops, in words: "in under 8 hours", "in about 2 days". */
 export function stopWords(hoursLeft: number): string {
