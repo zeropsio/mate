@@ -36,6 +36,10 @@ zerops:
         # the web build peaks near 4.5 GB, and both passes in one process near 7 GB, which got
         # builds killed (exit 137): no worker pool and no harness pass beside the app's build.
         MATE_BUILD_WORKERS: "0"
+        # Each pass compiles only the files the React Compiler's per-file cache lacks
+        # (`apps/web/scripts/reactCompilerCache.ts`): about 95 s of each pass otherwise. It lives in
+        # the cached node_modules, which the build can write into.
+        MATE_REACT_COMPILER_CACHE: node_modules/.cache/react-compiler
     run:
       base: alpine/static@1.0
       routing:
