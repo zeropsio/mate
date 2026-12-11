@@ -1,3 +1,4 @@
+import type { MateTintId } from "@t3tools/shared/brand";
 import type { MateTaskSource } from "@t3tools/contracts";
 import type { PieceProcess, WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { WorkCardInput } from "@t3tools/client-runtime/zerops/work/workCard";
@@ -44,12 +45,21 @@ function card(key: string, input: WorkCardInput) {
 }
 
 /** A piece the builder was handed, in the builder's conversation. */
-function handed(key: string, title: string, process: PieceProcess, acts: boolean) {
+function handed(
+  key: string,
+  title: string,
+  process: PieceProcess,
+  acts: boolean,
+  reviewer: { readonly name: string; readonly tint: MateTintId } | null = null,
+) {
   return {
     key,
     element: (
       <HandedPieceCard
         acts={acts}
+        doneAt="10:12 AM"
+        ordinal={{ at: 1, of: 2 }}
+        reviewer={reviewer}
         onAccept={nothing}
         onChange={nothing}
         onOpen={nothing}
@@ -281,6 +291,14 @@ export const workCardStates = {
   // A piece the lead handed Pax: one card of the run, Accept where it waits on the reader.
   "handed-building": { rows: [handed("slip", wrapSlip, handedPiece("building", 95_000), true)] },
   "handed-review": { rows: [handed("slip", wrapSlip, handedPiece("review", 410_000), true)] },
+  "handed-reviewing": {
+    rows: [
+      handed("slip", wrapSlip, handedPiece("review", 410_000), true, {
+        name: "Ines",
+        tint: "coral",
+      }),
+    ],
+  },
   "handed-watcher": { rows: [handed("slip", wrapSlip, handedPiece("review", 410_000), false)] },
   "handed-added": { rows: [handed("slip", wrapSlip, handedPiece("done", 410_000), true)] },
 } satisfies Record<string, WorkCardColumn>;

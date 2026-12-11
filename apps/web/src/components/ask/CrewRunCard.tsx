@@ -53,8 +53,8 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { CrewFace } from "../zerops/crew/CrewFace";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
-import { MateDot } from "../zerops/MateDot";
 import { MateFace } from "../zerops/primitives";
 import { NumberChip } from "../zerops/process/ChangeCard";
 import { ConversationCard } from "./AskCard";
@@ -79,34 +79,14 @@ import {
   crewRunNow,
 } from "./crewRunCard.logic";
 
-/**
- * One crewmate on the card's line-up: its face, a ring around it while it works, the one amber dot
- * where its work waits on the reader, red where it broke. Its name and what it is at on hover.
- */
+/** One crewmate on the card's line-up (`CrewFace`): its name and what it is at on hover. */
 function SeatFace({ face }: { readonly face: CrewRunSeatFace }) {
   return (
     <Tooltip>
       <TooltipTrigger
         render={<span aria-label={face.words} className="relative flex shrink-0" role="img" />}
       >
-        <MateFace
-          size={20}
-          state={face.corner === "working" ? "working" : face.corner === null ? "idle" : "needs"}
-          tint={face.tint}
-        />
-        {face.corner === "working" ? (
-          // A ring a step out from the face: it works. Still: the face's own eyes move.
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-1 rounded-full border-2 border-status-busy border-e-status-busy/20 border-b-status-busy/20"
-          />
-        ) : face.corner === null ? null : (
-          <MateDot
-            ground="row"
-            place="corner"
-            tone={face.corner === "failed" ? "failed" : "attention"}
-          />
-        )}
+        <CrewFace corner={face.corner} tint={face.tint} />
       </TooltipTrigger>
       <TooltipPopup className="max-w-xs">{face.words}</TooltipPopup>
     </Tooltip>

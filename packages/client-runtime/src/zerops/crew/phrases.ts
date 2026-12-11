@@ -580,7 +580,10 @@ export const CREW_PROCESS_WORDS = {
   /** Built: it waits for its owner's Accept, the reader's ("you") or another's by name. */
   pieceBuilt: (owner: string) =>
     `Built, waits for ${owner === "you" ? "your" : `${owner}'s`} Accept`,
-  pieceAdded: "Added to the task's work",
+  /** A reviewer of the crew has a built piece: its Accept waits on them. */
+  pieceReviewing: (reviewer: string) => `${reviewer} is reviewing it`,
+  /** A piece in the task's work, said on its row before when it went in. */
+  pieceDone: "Done",
   /** Ends a run whose pieces are all in: its lead's own act, the person's where it has none. */
   finishRun: "Finish",
   finishRunTip: (mate: string) => `Ends the crew's run with every piece in. ${mate} opens a Draft.`,

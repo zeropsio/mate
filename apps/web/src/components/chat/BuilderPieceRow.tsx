@@ -31,8 +31,9 @@ import type {
   ProcessReader,
   WorkProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { crewPieceOrdinal } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { workReading, type WorkReading } from "@t3tools/client-runtime/data/projections/work";
-import { elapsedWords } from "@t3tools/shared/timeWords";
+import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { Atom } from "effect/reactivity";
 import { use, useMemo, useState } from "react";
 
@@ -57,10 +58,12 @@ import { useHeldHqAppDetail } from "../../zerops/useHqAppDetail";
 import { useSecondsNowMs } from "../../zerops/useNowMs";
 import { ConversationCard } from "../ask/AskCard";
 import { Button, InlineButton } from "../ui/button";
+import { Card } from "../ui/card";
+import { Chip } from "../ui/chip";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { CrewFace } from "../zerops/crew/CrewFace";
 import { CrewTimelineContext } from "../zerops/crew/CrewTaskCard";
-import { MateFace } from "../zerops/primitives";
 import { ChangeCard } from "../zerops/process/ChangeCard";
 import { crewLandCommand } from "../zerops/review/ZeropsReview.logic";
 import { ChangeWorkCard } from "./ChangeWorkCard";
@@ -197,6 +200,18 @@ export function BuilderPieceRow({
             if (threadRef !== null) writePieceChangeAsk(threadRef, task.title);
           }}
           onOpen={openSheet}
+          ordinal={
+            snapshot === null ? null : crewPieceOrdinal(snapshot.board.tasks, snapshot.run, task.id)
+          }
+          reviewer={(() => {
+            const reviewing = snapshot?.crewmates.find((crewmate) =>
+              task.reviewing?.includes(crewmate.handle),
+            );
+            return reviewing === undefined
+              ? null
+              : { name: reviewing.displayName, tint: reviewing.tint };
+          })()}
+          doneAt={task.landedAt === null ? null : reader.clock(task.landedAt)}
           process={handedPieceProcess({
             task,
             builder: { id: builder.handle, name: builder.displayName, tint: builder.tint },
@@ -264,8 +279,11 @@ export function OwnPieceCard({
 }
 
 /**
- * A piece the builder was handed, as one card of its crew's run: its builder's face (at work while
- * it builds), its title, where it stands in one line, and Accept where it waits on this reader.
+ * A piece the builder was handed, as one card of its crew's run (the card audit's "one piece, one
+ * card"): its place in the plan leading its title, as a change's number does; while it builds or a
+ * reviewer has it, who is at it, a ring on their face; built and the reader's, its presses alone,
+ * Accept and Ask its builder to change it; read along, whose Accept it waits for. Done, it is one
+ * row with when it went in.
  */
 export function HandedPieceCard({
   process,
@@ -276,10 +294,13 @@ export function HandedPieceCard({
   onAccept,
   onChange,
   acceptWaits = null,
+  ordinal = null,
+  reviewer = null,
+  doneAt = null,
 }: {
   readonly process: PieceProcess;
   readonly title: string;
-  /** Why its Accept waits (`crewAcceptWaits`), said in the Accept's place; none where it may be pressed. */
+  /** Why its Accept waits (`crewAcceptWaits`) where no reviewer has it; none where it may be pressed. */
   readonly acceptWaits?: string | null;
   /** This reader may run the crew: the piece's Accept is theirs. */
   readonly acts: boolean;
@@ -289,36 +310,74 @@ export function HandedPieceCard({
   readonly onAccept: () => void;
   /** Asks its builder to change it, written into the builder's composer for the reader to finish. */
   readonly onChange: () => void;
+  /** Its place among its run's pieces (`crewPieceOrdinal`); `null` off the plan. */
+  readonly ordinal?: { readonly at: number; readonly of: number } | null;
+  /** The crewmate who reviews it now, its Accept waiting on them; `null` for none. */
+  readonly reviewer?: { readonly name: string; readonly tint: MateTintId } | null;
+  /** When it went into the task's work, said on its row; `null` while unknown. */
+  readonly doneAt?: string | null;
 }) {
   const { at, builder } = process;
-  const waits = acts && at === "review";
-  const took =
-    process.tookMs === undefined ? null : elapsedWords(process.tookMs, { style: "compact" });
-  const words =
-    at === "building"
-      ? CREW_PROCESS_WORDS.pieceBuilding(builder.name)
-      : at === "review"
-        ? CREW_PROCESS_WORDS.pieceBuilt(acts ? "you" : (owner ?? "its owner"))
-        : CREW_PROCESS_WORDS.pieceAdded;
+  const lead =
+    ordinal === null ? null : (
+      <Chip form="change" muted>{`${String(ordinal.at)} of ${String(ordinal.of)}`}</Chip>
+    );
+  const name = (
+    <InlineButton onClick={onOpen} tone="plain">
+      {title}
+    </InlineButton>
+  );
+  if (at === "done")
+    return (
+      <Card data-handed-piece="done" variant="default">
+        <div className="flex min-h-12 min-w-0 items-center gap-3 px-3 py-2 sm:px-4">
+          {lead}
+          <Text className="min-w-0 flex-1" truncate variant="heading">
+            {name}
+          </Text>
+          <Text className="shrink-0 whitespace-nowrap" variant="note">
+            <span className="text-foreground">
+              {doneAt === null
+                ? CREW_PROCESS_WORDS.pieceDone
+                : `${CREW_PROCESS_WORDS.pieceDone} ${doneAt}`}
+            </span>
+          </Text>
+        </div>
+      </Card>
+    );
+  const yours = acts && at === "review" && acceptWaits === null && reviewer === null;
+  const line =
+    at === "building" ? (
+      <WhoIsAt
+        face={{ tint: builder.tint, shape: builder.shape }}
+        words={CREW_PROCESS_WORDS.pieceBuilding(builder.name)}
+      />
+    ) : reviewer !== null ? (
+      <WhoIsAt face={reviewer} words={CREW_PROCESS_WORDS.pieceReviewing(reviewer.name)} />
+    ) : acceptWaits !== null ? (
+      <Text render={<p />} variant="remark">
+        {acceptWaits}
+      </Text>
+    ) : yours ? null : (
+      <Text render={<p />} variant="remark">
+        {CREW_PROCESS_WORDS.pieceBuilt(acts ? "you" : (owner ?? "its owner"))}
+      </Text>
+    );
   return (
     <ConversationCard
       end={
-        waits ? (
+        yours ? (
           <>
-            {acceptWaits === null ? (
-              <Tooltip>
-                <TooltipTrigger
-                  render={<Button className="@max-md:flex-1" onClick={onAccept} size="md" />}
-                >
-                  {WORK_PRESS_WORDS.accept}
-                </TooltipTrigger>
-                <TooltipPopup className="max-w-xs">
-                  {CREW_PROCESS_WORDS.acceptPieceTip(builder.name)}
-                </TooltipPopup>
-              </Tooltip>
-            ) : (
-              <Text variant="description">{acceptWaits}</Text>
-            )}
+            <Tooltip>
+              <TooltipTrigger
+                render={<Button className="@max-md:flex-1" onClick={onAccept} size="md" />}
+              >
+                {WORK_PRESS_WORDS.accept}
+              </TooltipTrigger>
+              <TooltipPopup className="max-w-xs">
+                {CREW_PROCESS_WORDS.acceptPieceTip(builder.name)}
+              </TooltipPopup>
+            </Tooltip>
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -339,28 +398,31 @@ export function HandedPieceCard({
           </>
         ) : null
       }
-      mark={
-        <MateFace
-          shape={builder.shape}
-          size={20}
-          state={at === "building" ? "working" : "idle"}
-          tint={builder.tint}
-        />
-      }
+      mark={lead}
       marks={{ role: "group", "aria-label": title }}
       onGround={onOpen}
-      title={
-        <InlineButton onClick={onOpen} tone="plain">
-          {title}
-        </InlineButton>
-      }
+      title={name}
       told={false}
-      waits={waits}
     >
-      <Text render={<p />} variant="remark">
-        {words}
-        {took === null ? null : <span className="tabular-nums">{` · ${took}`}</span>}
-      </Text>
+      {line}
     </ConversationCard>
+  );
+}
+
+/** Who is at a piece now: their face, ringed, and the words. */
+function WhoIsAt({
+  face,
+  words,
+}: {
+  readonly face: { readonly tint: MateTintId; readonly shape?: MateShapeId | undefined };
+  readonly words: string;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <CrewFace corner="working" shape={face.shape} tint={face.tint} />
+      <Text className="min-w-0" render={<p />} truncate variant="remark">
+        {words}
+      </Text>
+    </div>
   );
 }
