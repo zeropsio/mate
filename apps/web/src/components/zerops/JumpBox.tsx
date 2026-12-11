@@ -360,10 +360,12 @@ function JumpFindView({
         ) : null
       }
       inputProps={{
-        // A phone's field holds the first half; the footer says the other.
+        // A phone's field holds the first half; the footer says the other. It names only what the
+        // box finds whatever its state: of the changes, it holds just those that wait on the
+        // reader, as the menu does, so it promises none.
         placeholder: phone
           ? "Jump to a Mate, project or setting"
-          : "Jump to a Mate, project, place, change or setting. Type @ to write to a Mate",
+          : "Jump to a Mate, project, place or setting. Type @ to write to a Mate",
         "aria-label": "Jump to, or write to a Mate",
         onKeyDown: (event) => {
           const action = jumpKey({
