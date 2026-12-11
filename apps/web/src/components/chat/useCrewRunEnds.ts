@@ -2,7 +2,11 @@ import type { CrewRunEndReceipt } from "@t3tools/contracts";
 import { useMemo, useRef } from "react";
 
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
-import type { CrewRunEnded } from "./timelineContext";
+/** A run's end report, and when it came: when the run ended. */
+interface CrewRunEnded {
+  readonly receipt: CrewRunEndReceipt;
+  readonly at: string;
+}
 
 const NONE: ReadonlyMap<string, CrewRunEnded> = new Map();
 

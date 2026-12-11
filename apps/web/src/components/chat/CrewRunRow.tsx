@@ -15,8 +15,7 @@ import { usePanelDraws } from "./conversationWatch";
 import { crewRunCardId } from "./conversationCards.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { TEXT_EDGE_OUT } from "./runTray";
-import { TimelineCrewEndsCtx, TimelineRowCtx } from "./timelineContext";
-import { crewRunEndKey } from "./useCrewRunEnds";
+import { TimelineRowCtx } from "./timelineContext";
 
 export function CrewRunRow({
   row,
@@ -38,14 +37,14 @@ function CrewRunHere({
   const { environmentId } = threadRef;
   // Named as the pill and the Crew tab name the run: its Board task, else the crew's brief.
   const title = useCrewTask(environmentId, run.taskId)?.title ?? run.title;
-  const { card, dialog, ...actions } = useCrewRunNow({
+  const { card, dialog, endedAt, ...actions } = useCrewRunNow({
     environmentId,
     crewId: run.crewId,
     threadRef,
     opensTab: usePanelDraws({ kind: "crew" }),
+    runId: run.runId,
   });
   const { faces, onOpenChat } = useCrewReportFaces(environmentId, threadRef, run.crewId);
-  const ended = use(TimelineCrewEndsCtx).get(crewRunEndKey(run.runId)) ?? null;
   if (card === null) return null;
   return (
     <div className={TEXT_EDGE_OUT}>
@@ -53,7 +52,7 @@ function CrewRunHere({
         <CrewRunCardView
           {...actions}
           card={card}
-          endedAt={ended?.at ?? null}
+          endedAt={endedAt}
           faces={faces}
           onOpenChat={onOpenChat}
           title={title}

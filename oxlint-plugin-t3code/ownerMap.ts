@@ -668,7 +668,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "crew run standing",
     owner: [`${RUNTIME}/crew/crewRunStanding.ts`],
-    answer: ["crewRunStanding", "crewRunActive"],
+    answer: ["crewRunStanding", "crewRunActive", "crewPieceOrdinal"],
     derive: [],
     inputs: { reader: `${RUNTIME}/crew/crewRunStanding.ts`, fields: ["CrewDigest.needsYou"] },
     wireTypes: ["CrewDigest"],
@@ -686,6 +686,20 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["useCrewOnTask", "CrewOnTask"],
     derive: [],
     read: "`useCrewOnTask` from `zerops/crew/useBoardCrewGive.ts`: the crew that holds a task, for its Board row, its sheet and its folded Up next row",
+  },
+  {
+    concept: "a Board task's one card in its conversation",
+    owner: [`${RUNTIME}/crew/crews.ts`, `${WEB}/zerops/crew/useCrew.ts`],
+    answer: ["crewHoldsTaskHere", "useCrewHoldsTaskHere"],
+    derive: [],
+    read: "`useCrewHoldsTaskHere` from `zerops/crew/useCrew.ts`: a Board card draws nothing while a crew's run card stands for its task",
+  },
+  {
+    concept: "how a crew run's report says it ended",
+    owner: [`${WEB}/components/ask/crewReport.logic.ts`],
+    answer: ["crewReportEnd", "crewReportSaid"],
+    derive: [],
+    read: "`crewReportSaid` from `components/ask/crewReport.logic.ts`: the crew's one line over the Mate's answer",
   },
   {
     concept: "a built piece's Accept that waits",

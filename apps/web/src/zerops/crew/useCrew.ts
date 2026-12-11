@@ -40,7 +40,11 @@ import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { useThreadShells } from "../../state/entities";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { crewOfDraft } from "@t3tools/client-runtime/zerops/crew/crewWork";
-import { crewRunsIn, type CrewRunHere } from "@t3tools/client-runtime/zerops/crew/crews";
+import {
+  crewHoldsTaskHere,
+  crewRunsIn,
+  type CrewRunHere,
+} from "@t3tools/client-runtime/zerops/crew/crews";
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { zeropsFeeds } from "../../state/zerops";
 import { useAccountEnvironments, useMateHeld } from "../accountEnvironments";
@@ -188,6 +192,18 @@ export function useCrewRunsIn(
       ? NO_CREW_RUNS
       : crewRunsInAtom(environmentId)(conversationId),
   );
+}
+
+/**
+ * A crew holds the Board task by a run whose card stands in the conversation (`crewHoldsTaskHere`):
+ * that card is the task's one card there.
+ */
+export function useCrewHoldsTaskHere(
+  environmentId: EnvironmentId | null,
+  conversationId: string | null,
+  taskId: string | null,
+): boolean {
+  return crewHoldsTaskHere(useCrewRunsIn(environmentId, conversationId), taskId);
 }
 
 /**

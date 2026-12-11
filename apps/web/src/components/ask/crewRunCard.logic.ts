@@ -191,7 +191,7 @@ export interface CrewRunSeatFace {
 
 /** One seat of the crew as the card's line-up draws it, its caption written once before its faces. */
 export interface CrewRunSeat {
-  readonly kind: Crewmate["kind"];
+  readonly kind: (typeof KIND_ORDER)[number];
   /** "Leads", "Builds", "Reviews". */
   readonly caption: string;
   readonly faces: ReadonlyArray<CrewRunSeatFace>;
@@ -317,7 +317,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
 /** What the card draws over its standing: its seats, its meter, and whether it is a row. */
 function crewRunLook(
   card: StandingCard,
-  crew: CrewSnapshot | null,
+  crew: CrewRunCardInput["crew"],
 ): Pick<CrewRunCard, "seats" | "meter" | "row" | "near" | "draft"> {
   const kindOf = (handle: string) =>
     crew?.crewmates.find((crewmate) => crewmate.handle === handle)?.kind ?? "writer";

@@ -173,17 +173,13 @@ export interface TimelineRowActivityState {
 export const TimelineRowCtx = createContext<TimelineRowSharedState>(null!);
 /** What happened that still holds, by id: a notice row draws the one it names (`NoticeLine`). */
 export const TimelineNoticesCtx = createContext<ReadonlyMap<string, ConversationNotice>>(new Map());
-/** A run's end report as the conversation holds it, and when it came: when the run ended. */
-export interface CrewRunEnded {
-  readonly receipt: CrewRunEndReceipt;
-  readonly at: string;
-}
-
 /**
- * The crew's end reports in the conversation, by the crew-run card each names and by its run: a
- * card reads how and when its run ended from here (`useCrewRunEnds`).
+ * The crew's end reports in the conversation, by the crew-run card each names and by its run, with
+ * when each came: a card reads how and when its run ended from here (`useCrewRunEnds`).
  */
-export const TimelineCrewEndsCtx = createContext<ReadonlyMap<string, CrewRunEnded>>(new Map());
+export const TimelineCrewEndsCtx = createContext<
+  ReadonlyMap<string, { readonly receipt: CrewRunEndReceipt; readonly at: string }>
+>(new Map());
 /**
  * The changes the conversation's runs left, by number in the order they were first left
  * (`changesLeftIn`): a crew-run card that names no Draft builds in the conversation's own

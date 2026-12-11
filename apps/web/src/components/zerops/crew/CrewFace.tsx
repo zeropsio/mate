@@ -8,8 +8,6 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { MateDot } from "../MateDot";
 import { MateFace } from "../primitives";
 
-export type CrewFaceCorner = "working" | "waits" | "failed" | null;
-
 export function CrewFace({
   tint,
   shape,
@@ -18,7 +16,8 @@ export function CrewFace({
 }: {
   readonly tint: MateTintId;
   readonly shape?: MateShapeId | undefined;
-  readonly corner: CrewFaceCorner;
+  /** `working` the ring · `waits` the amber dot · `failed` the red one · `null` at rest. */
+  readonly corner: "working" | "waits" | "failed" | null;
   readonly size?: 16 | 20;
 }) {
   return (

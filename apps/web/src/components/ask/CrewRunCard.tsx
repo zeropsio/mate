@@ -25,7 +25,6 @@ import {
 import { type ReactNode, use, useMemo, useState } from "react";
 
 import { cn } from "~/lib/utils";
-import { formatShortTimestamp } from "~/timestampFormat";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
@@ -43,6 +42,7 @@ import { crewModePressLock } from "../zerops/crew/CrewHead.logic";
 import { crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
 import { useCrewAddPorts } from "~/zerops/crew/useCrewAddPorts";
 import { TimelineCrewEndsCtx } from "../chat/timelineContext";
+import { crewRunEndKey } from "../chat/useCrewRunEnds";
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
 import { Dot } from "../ui/dot";
@@ -445,10 +445,11 @@ function endedWhen(at: string | null, nowMs: number): string | null {
   const date = new Date(at);
   if (Number.isNaN(date.getTime())) return null;
   return date.toDateString() === new Date(nowMs).toDateString()
-    ? formatShortTimestamp(at, "locale")
+    ? TIME.format(date)
     : DAY.format(date);
 }
 
+const TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
 /** The press's look: the card's one primary press in ink, every other quiet. */
@@ -633,12 +634,12 @@ export function CrewRunCardView({
   const when = endedWhen(endedAt, nowMs);
   // Ask … to change it opens that crewmate's conversation, where it has one here.
   const chatOf = (handle: string) => faces.find((face) => face.handle === handle)?.chat ?? null;
-  const pressed = (press: CrewRunPress, from: HTMLElement) => {
+  const pressed: CrewRunCardActions["onPress"] = (press, from) => {
     if (press.kind !== "chat") return onPress(press, from);
     const chat = chatOf(press.handle);
     if (chat !== null) onOpenChat?.(chat);
   };
-  const shown = (press: CrewRunPress | null) =>
+  const shown = (press: typeof card.press) =>
     press === null ||
     (press.kind === "chat" && (onOpenChat === undefined || chatOf(press.handle) === null))
       ? null
@@ -733,7 +734,7 @@ function EndedRow({
   readonly title: string;
   readonly when: string | null;
   readonly onOpen: () => void;
-  readonly onPress: (press: CrewRunPress, from: HTMLElement) => void;
+  readonly onPress: CrewRunCardActions["onPress"];
 }) {
   const ended = card.standing ?? card.end?.verdict ?? card.phaseWords;
   return (
@@ -1035,7 +1036,7 @@ export function useCrewRunCard({
   readonly endedAt: string | null;
   readonly dialog: ReactNode;
 } {
-  const ended = use(TimelineCrewEndsCtx).get(ask) ?? null;
+  const ended = useRunEnded(ask);
   const report = ended?.receipt ?? null;
   const { faces, onOpenChat } = useCrewReportFaces(threadRef.environmentId, threadRef);
   const { after, ...card } = start;
@@ -1059,6 +1060,7 @@ export function useCrewRunNow({
   crewId,
   threadRef,
   opensTab,
+  runId = null,
 }: {
   readonly environmentId: EnvironmentId;
   /** The crew, as its feed is read; by default the Mate's crew at work. */
@@ -1066,8 +1068,14 @@ export function useCrewRunNow({
   /** The conversation on screen, whose Crew tab a press opens; `null` for one being started. */
   readonly threadRef: ScopedThreadRef | null;
   readonly opensTab: boolean;
-}): CrewRunSurface {
-  return useCrewRunSurface({
+  /** The run its card stands for in a conversation, whose report says when it ended. */
+  readonly runId?: string | null;
+}): CrewRunSurface & {
+  /** When that run ended, as its report came; `null` before one. */
+  readonly endedAt: string | null;
+} {
+  const ended = useRunEnded(runId === null ? null : crewRunEndKey(runId));
+  const surface = useCrewRunSurface({
     environmentId,
     ...(crewId === undefined ? {} : { crewId }),
     threadRef,
@@ -1076,4 +1084,11 @@ export function useCrewRunNow({
     opensTab,
     derive: crewRunNow,
   });
+  return { ...surface, endedAt: ended?.at ?? null };
+}
+
+/** A run's end report in the conversation, by its card's key or its run's (`useCrewRunEnds`). */
+function useRunEnded(key: string | null) {
+  const ends = use(TimelineCrewEndsCtx);
+  return key === null ? null : (ends.get(key) ?? null);
 }

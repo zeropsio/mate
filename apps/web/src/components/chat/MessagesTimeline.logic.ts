@@ -41,7 +41,6 @@ import type { AgentPanelModel } from "@t3tools/client-runtime/state/subagentRunt
 import {
   mateMessageSenderName,
   type CallResultPage,
-  type CrewRunEndReceipt,
   type CrewSeam,
   type MateMessageItem,
   type MateTaskMessage,
@@ -3126,14 +3125,19 @@ function placeAttached(
  * says itself where it first reported, with what its newest report says (`restated`); each later
  * report of it is the crew's one line.
  */
+/** A run's end report, as a crew card carries it. */
+type RunEnd = NonNullable<
+  NonNullable<Extract<MessagesTimelineRow, { kind: "crew-card" }>["task"]["typed"]>["runEnd"]
+>;
+
 function runReports(rows: ReadonlyArray<MessagesTimelineRow>): {
   readonly told: ReadonlySet<number>;
-  readonly restated: ReadonlyMap<number, CrewRunEndReceipt>;
+  readonly restated: ReadonlyMap<number, RunEnd>;
 } {
   const runCards = new Set(rows.flatMap((row) => (row.kind === "crew-run" ? [row.run.runId] : [])));
   const told = new Set<number>();
-  const first = new Map<string, { readonly index: number; readonly receipt: CrewRunEndReceipt }>();
-  const newest = new Map<string, CrewRunEndReceipt>();
+  const first = new Map<string, { readonly index: number; readonly receipt: RunEnd }>();
+  const newest = new Map<string, RunEnd>();
   rows.forEach((row, index) => {
     const receipt = row.kind === "crew-card" ? row.task.typed?.runEnd : undefined;
     if (receipt === undefined) return;
@@ -3144,7 +3148,7 @@ function runReports(rows: ReadonlyArray<MessagesTimelineRow>): {
     if (first.has(receipt.run)) told.add(index);
     else first.set(receipt.run, { index, receipt });
   });
-  const restated = new Map<number, CrewRunEndReceipt>();
+  const restated = new Map<number, RunEnd>();
   for (const [run, { index, receipt }] of first) {
     const latest = newest.get(run);
     if (latest !== undefined && latest !== receipt) restated.set(index, latest);
