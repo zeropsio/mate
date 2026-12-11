@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- reads hq/refusals.ts, whose tables ZV+2 holds to the recording.
+// @effect-diagnostics nodeBuiltinImport:off -- reads hq/refusals.ts, whose tables ZV-REFUSALS-SENT holds to the recording.
 import * as NodeFS from "node:fs";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
@@ -11,14 +11,21 @@ const Refusals = Schema.Struct({
 });
 
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | mate_not_found: "HQ has no such Mate.", → mate_missing: "HQ has no such Mate.",
-it("ZV+1: Every code and reason the pinned HQ refuses with (mate-hq's recorded refusals) has words, save the pairs refusalWords.unworded.json still holds, and that list holds no pair that has words or that HQ no longer sends; breaks: a reason HQ added reaches a person as a bare code", () => {
+it("ZV-REFUSALS-WORDED: Every code and reason the pinned HQ refuses with (mate-hq's recorded refusals) has words, a reason that echoes its code as the code alone, save the pairs refusalWords.unworded.json still holds, and that list holds no pair that has words or that HQ no longer sends; breaks: a reason HQ added reaches a person as a bare code", () => {
   const pinned = Schema.decodeUnknownSync(Refusals)(recordedValue("refusals", "mate-hq/refusals"));
   const unsaid: Record<string, Array<string>> = {};
   for (const [code, reasons] of Object.entries(pinned.refusals)) {
-    const none = reasons.filter(
-      (reason) =>
-        knownRefusalWords({ code, reason: reason === "" ? undefined : reason }) === undefined,
-    );
+    // A reason that echoes its code says the code alone, as knownRefusalWords words it: listed as "".
+    const none = [
+      ...new Set(
+        reasons
+          .filter(
+            (reason) =>
+              knownRefusalWords({ code, reason: reason === "" ? undefined : reason }) === undefined,
+          )
+          .map((reason) => (reason === code ? "" : reason)),
+      ),
+    ];
     if (none.length > 0) unsaid[code] = none;
   }
   expect(unsaid).toEqual(unworded);
@@ -40,6 +47,17 @@ const HQ_KEYED = [
   "BIRTH_WORDS",
 ] as const;
 
+/**
+ * The codes HQ sends in `reasonCode` beside a release `409` whose `reason` is its sentence (mate-hq
+ * spec/conventions.md). The recording holds refusals' codes and reasons, not this field.
+ */
+const REASON_CODES = [
+  "release_review_blocked",
+  "release_plan_changed",
+  "release_setup_missing",
+  "release_creation_review_required",
+];
+
 /** A table's keys as the formatted source spells them: its entries at the first indent, to its closing line. */
 function tableKeys(source: string, name: string): ReadonlyArray<string> {
   const start = source.search(new RegExp(`^const ${name}\\b`, "mu"));
@@ -53,11 +71,12 @@ function tableKeys(source: string, name: string): ReadonlyArray<string> {
 }
 
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | face_length: "A face has at most 64 characters.", → face_size: "A face has at most 64 characters.",
-it("ZV+2: Every reason hq/refusals.ts has words for, save the verb rule's, is a code or reason the pinned HQ refuses with (mate-hq's recorded refusals); breaks: words stay for a refusal HQ no longer sends, and a reader keeps them as if it could happen", () => {
+it("ZV-REFUSALS-SENT: Every reason hq/refusals.ts has words for, save the verb rule's, is a code or reason the pinned HQ refuses with (mate-hq's recorded refusals) or a code it sends beside a sentence; breaks: words stay for a refusal HQ no longer sends, and a reader keeps them as if it could happen", () => {
   const pinned = Schema.decodeUnknownSync(Refusals)(recordedValue("refusals", "mate-hq/refusals"));
-  const sent = new Set(
-    Object.entries(pinned.refusals).flatMap(([code, reasons]) => [code, ...reasons]),
-  );
+  const sent = new Set([
+    ...Object.entries(pinned.refusals).flatMap(([code, reasons]) => [code, ...reasons]),
+    ...REASON_CODES,
+  ]);
   const source = NodeFS.readFileSync(new URL("hq/refusals.ts", import.meta.url), "utf8");
   const unsent: Record<string, ReadonlyArray<string>> = {};
   for (const name of HQ_KEYED) {
@@ -70,7 +89,7 @@ it("ZV+2: Every reason hq/refusals.ts has words for, save the verb rule's, is a 
 });
 
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | creating ${it} in Production → creating it in Production
-it("ZV+4: A deploy HQ will not run again because its release could not create services reads, in the web's words, the release's tag and those services HQ names in fields, as HQ once said them in a sentence; breaks: Run again says only that HQ refused it (release_creation_unresolved)", () => {
+it("ZV-CREATION-UNRESOLVED: A deploy HQ will not run again because its release could not create services reads, in the web's words, the release's tag and those services HQ names in fields, as HQ once said them in a sentence; breaks: Run again says only that HQ refused it (release_creation_unresolved)", () => {
   const said = (tag?: string, services?: ReadonlyArray<string>) =>
     knownRefusalWords({ code: "release_creation_unresolved", reason: undefined, tag, services });
   const after =

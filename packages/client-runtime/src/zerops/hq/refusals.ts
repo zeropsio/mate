@@ -329,6 +329,12 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
     "The recipe declares a service that HQ cannot build from this repository. Check the tier's service setups and builds.",
   repo_unavailable: REPO_UNREAD,
   mate_service_unknown: "HQ could not identify the Mate's service in this project.",
+  // A scope HQ no longer shows the reader: they lost access to it, or it is gone.
+  "no-access": "This is no longer open to you: your access to it ended, or it is gone.",
+  base_one_repo: "A change built on another change stays in its base's repository.",
+  ticket_refused:
+    "This Mate's sign-in ticket was used already or has expired. Connect the Mate again.",
+  parts: "HQ could not read which parts this Mate asked for.",
   // An application's environments and their deploy keys (`mate-hq spec/protocol.md` § Git remotes,
   // environments and delivery).
   environment_name_missing: "An environment needs a name.",
@@ -554,7 +560,15 @@ export const couldntRead = (what: string, reason?: string | null): string => {
  * The words this build has for HQ's refusal; undefined where the refusal is new to it. Every code and
  * reason of the HQ this build pins has words here, save those its unit's list of unworded pairs still holds.
  */
-export function knownRefusalWords(refusal: {
+export function knownRefusalWords(refusal: Said): string | undefined {
+  const words = refusalWords(refusal);
+  // A reason HQ filled with its own code says no more than the code: worded as the code alone.
+  if (words !== undefined || refusal.reason !== refusal.code) return words;
+  return refusalWords({ ...refusal, reason: undefined });
+}
+
+/** What HQ said in a refusal, as knownRefusalWords reads it. */
+type Said = {
   readonly code: string;
   readonly reason: string | undefined;
   readonly remote?: HqRemoteRefusal;
@@ -564,7 +578,9 @@ export function knownRefusalWords(refusal: {
   /** The release and the services HQ names beside `release_creation_unresolved`. */
   readonly tag?: string | undefined;
   readonly services?: ReadonlyArray<string> | undefined;
-}): string | undefined {
+};
+
+function refusalWords(refusal: Said): string | undefined {
   const { reason } = refusal;
   if (refusal.code === CREATION_UNRESOLVED)
     return creationUnresolvedWords(refusal.tag, refusal.services);
@@ -586,6 +602,9 @@ export function knownRefusalWords(refusal: {
     if (isPermissionReason(reason)) return PERMISSION_WORDS[reason];
     if (isMergeRefusal(reason)) return MERGE_WORDS[reason];
     if (isReleaseRefusal(reason)) return RELEASE_WORDS[reason];
+    // A release refusal HQ says as its code and what to do ("release_plan_changed; review the release again").
+    const lead = reason.split(";", 1)[0] ?? reason;
+    if (lead !== reason && isReleaseRefusal(lead)) return RELEASE_WORDS[lead];
     if (isGateReason(reason)) return RELEASE_GATE_WORDS[reason];
     const words = STRUCTURE_WORDS[reason];
     if (words !== undefined) return words;

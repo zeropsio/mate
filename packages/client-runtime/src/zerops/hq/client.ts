@@ -1509,7 +1509,8 @@ async function errorOf(response: Response, { gitSetup, merge }: CallAsk): Promis
                 : "HQ is not answering right now."),
     });
   }
-  const reason = refusal?.reason;
+  // A release 409's code beside HQ's sentence is what the web words; the sentence stays for a later code.
+  const reason = refusal?.reasonCode ?? refusal?.reason;
   // GitHub refused what HQ asked it for the person (resuming an installation its account
   // suspended): its own words say why.
   const githubSaid =

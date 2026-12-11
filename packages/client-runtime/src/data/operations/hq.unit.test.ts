@@ -1002,3 +1002,24 @@ it.effect(
       }
     }),
 );
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | const reason = refusal?.reasonCode ?? refusal?.reason; → const reason = refusal?.reason;
+it("ZV-REASON-CODE: A refusal HQ says as a sentence with its code beside it (a release 409's reasonCode) reaches the web as that code, and one with no code beside keeps its reason; breaks: a release whose plan changed reads HQ's sentence where the web has words for its code", async () => {
+  const refusedWith = async (body: object) => {
+    const api = hqDoor(async () => Response.json(body, { status: 409 }));
+    return api.startEnvironment(shop.id, { id: "stage-1", tier: "stage" }).then(
+      () => undefined,
+      (error: unknown) => (error instanceof HqError ? error.reason : error),
+    );
+  };
+  expect(
+    await refusedWith({
+      code: "conflict",
+      reason: "The release plan changed since it was reviewed; review the release again.",
+      reasonCode: "release_plan_changed",
+    }),
+  ).toBe("release_plan_changed");
+  expect(await refusedWith({ code: "conflict", reason: "recipe_tier_absent" })).toBe(
+    "recipe_tier_absent",
+  );
+});

@@ -69,8 +69,13 @@ it("ZV-GATE-CODE: A release HQ refuses reads in the web's words from the code HQ
   );
   expect(
     releaserOf({ releaseOffer: { releaser: closed("not_app_merger").gate } }, mergers),
-  ).toMatchObject({ allowed: false, reason: "Only Ada and the organization's Owner and Admins release here." });
-  expect(releaseAskOf(closed("not_releaser", "Your role does not allow releasing to Production."))).toEqual({
+  ).toMatchObject({
+    allowed: false,
+    reason: "Only Ada and the organization's Owner and Admins release here.",
+  });
+  expect(
+    releaseAskOf(closed("not_releaser", "Your role does not allow releasing to Production.")),
+  ).toEqual({
     kind: "ask",
   });
   expect(releaseOfferWords(closed("a-later-code", "A later HQ's sentence."))).toBe(
@@ -78,6 +83,8 @@ it("ZV-GATE-CODE: A release HQ refuses reads in the web's words from the code HQ
   );
   // An HQ before the code sends its sentence alone, which is read as it is.
   expect(
-    releaseOfferWords({ gate: { allow: false, reason: "Production already runs what is merged." } }),
+    releaseOfferWords({
+      gate: { allow: false, reason: "Production already runs what is merged." },
+    }),
   ).toBe("Production already runs what is merged.");
 });
