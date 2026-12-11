@@ -13,7 +13,7 @@ import {
   toOpenCodePermissionReply,
   verifyOpenCodeServerVersion,
 } from "../opencodeRuntime.ts";
-import { pendingWorkspaceRescans } from "../workspaceSnapshots.ts";
+import { pendingWorkspaceRescans, workspaceScanWanted } from "../workspaceSnapshots.ts";
 
 function actionFor(
   runtimeMode: Parameters<typeof buildOpenCodePermissionRules>[0],
@@ -261,4 +261,17 @@ it("PA9: A folder whose commands did not come is scanned again once its agent's 
   for (const [change, next] of quietChanges) {
     expect(pendingWorkspaceRescans(previous, next), change).toEqual([]);
   }
+});
+
+// witness: apps/server/src/provider/workspaceSnapshots.ts | return ask === "rescan" && kept.slashCommandsPending === true; → return kept.slashCommandsPending === true;
+it("PA-KEPT: A client's ask for a folder's commands takes the kept answer, pending included, and scans only a folder never scanned; the server's rescan scans a pending folder again and a fresh ask scans any", () => {
+  const pending = { slashCommandsPending: true };
+  const complete = {};
+  expect(workspaceScanWanted(undefined, "read")).toBe(true);
+  expect(workspaceScanWanted(pending, "read")).toBe(false);
+  expect(workspaceScanWanted(complete, "read")).toBe(false);
+  expect(workspaceScanWanted(pending, "rescan")).toBe(true);
+  expect(workspaceScanWanted(complete, "rescan")).toBe(false);
+  expect(workspaceScanWanted(pending, "fresh")).toBe(true);
+  expect(workspaceScanWanted(complete, "fresh")).toBe(true);
 });

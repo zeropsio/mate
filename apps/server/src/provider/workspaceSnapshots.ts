@@ -125,6 +125,23 @@ export const makeWorkspaceCommandCatalog = Effect.fn("makeWorkspaceCommandCatalo
   };
 });
 
+/** Who asks for a folder's scan: a client reading it, the server scanning a pending folder again, or a fresh scan. */
+export type WorkspaceScanAsk = "read" | "rescan" | "fresh";
+
+/**
+ * Whether an ask scans the folder, which starts the agent's process: a fresh ask, a folder with
+ * no kept answer, or the server's own rescan of a pending one. A client's read takes the kept
+ * answer, pending included, so a page load starts no process; a pending folder is scanned again
+ * when its agent changes (`pendingWorkspaceRescans`) and completed by a session there.
+ */
+export function workspaceScanWanted(
+  kept: { readonly slashCommandsPending?: boolean | undefined } | undefined,
+  ask: WorkspaceScanAsk,
+): boolean {
+  if (ask === "fresh" || kept === undefined) return true;
+  return ask === "rescan" && kept.slashCommandsPending === true;
+}
+
 const slashCommandNames = (provider: ServerProvider) =>
   provider.slashCommands.map((command) => command.name).join("\n");
 

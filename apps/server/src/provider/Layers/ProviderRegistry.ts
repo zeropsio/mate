@@ -59,7 +59,7 @@ import {
   writeProviderStatusCache,
 } from "../providerStatusCache.ts";
 import type { ProviderInstance, ProviderWorkspaceSnapshot } from "../ProviderDriver.ts";
-import { pendingWorkspaceRescans } from "../workspaceSnapshots.ts";
+import { pendingWorkspaceRescans, workspaceScanWanted } from "../workspaceSnapshots.ts";
 import { makeManualOnlyProviderMaintenanceCapabilities } from "../providerMaintenance.ts";
 import type { ProviderSnapshotSource } from "../builtInProviderCatalog.ts";
 
@@ -934,7 +934,10 @@ export const ProviderRegistryLive = Layer.effect(
       readonly instanceId: ProviderInstanceId;
       readonly cwd: string;
       readonly fresh?: boolean;
+      /** The server's own rescan of a pending folder after its agent changed. */
+      readonly rescan?: boolean;
     }) {
+      const ask = input.fresh ? "fresh" : input.rescan ? "rescan" : "read";
       // Fresh scans drop other instances' snapshots for this cwd first, so a
       // composer on one of them scans again on next use, even when this
       // instance is gone or cannot be scanned.
@@ -952,11 +955,7 @@ export const ProviderRegistryLive = Layer.effect(
       const workspaceSnapshotOf = (candidate: ServerProvider | undefined) =>
         candidate?.workspaceSnapshots?.find((s) => s.cwd === input.cwd);
       const scannedFrom = workspaceSnapshotOf(provider);
-      if (
-        !provider ||
-        !provider.enabled ||
-        (!input.fresh && scannedFrom && !scannedFrom.slashCommandsPending)
-      ) {
+      if (!provider || !provider.enabled || !workspaceScanWanted(scannedFrom, ask)) {
         return providers;
       }
       const instance = yield* instanceRegistry.getInstance(input.instanceId);
@@ -979,7 +978,7 @@ export const ProviderRegistryLive = Layer.effect(
               (candidate) => candidate.instanceId === input.instanceId,
             ),
           );
-          if (!input.fresh && scanBase && !scanBase.slashCommandsPending) {
+          if (!workspaceScanWanted(scanBase, ask)) {
             return yield* Ref.get(providersRef);
           }
           // Fresh scans also re-read the machine snapshot after invalidating caches.
@@ -1049,7 +1048,9 @@ export const ProviderRegistryLive = Layer.effect(
       );
     });
     yield* Deferred.succeed(workspaceRescan, (input) =>
-      refreshWorkspaceSnapshot(input).pipe(Effect.catchCause(recoverRefreshFailure)),
+      refreshWorkspaceSnapshot({ ...input, rescan: true }).pipe(
+        Effect.catchCause(recoverRefreshFailure),
+      ),
     );
 
     return {
