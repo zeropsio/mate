@@ -503,7 +503,9 @@ export function changeCard(
       }
       case "draft": {
         if (process.hold !== undefined)
-          return failedModel(own, process.hold, reader, mate, process.changing === true);
+          return process.hold.failed
+            ? failedModel(own, process.hold, reader, mate, process.changing === true)
+            : holdModel(base, process.hold, reader);
         // Its Mate at it again outranks every Accept: nobody accepts what is still being changed.
         if (process.changing === true) {
           const words = CHANGE_CARD_WORDS.changing(mate);
@@ -696,7 +698,7 @@ function draftWords(
  * A failed check: its cause first, in the failed ink. Its Mate pushing to it again, it is fixing
  * it, its face at work and no press. Otherwise, where HQ asks the reader for its next step, their
  * press, as Needs you lists it: a Mate that took the notice and ended its turn waits on them too.
- * Told and asking nobody here, who is on it and no press.
+ * Told while HQ asks nobody, who is on it and no press; while HQ asks someone else, the cause alone.
  */
 function failedModel(
   own: (
@@ -722,7 +724,8 @@ function failedModel(
   }
   const press = hold.press;
   const asked = press !== undefined && whoIsReader(hold.who, reader);
-  if (hold.told === true && !asked) {
+  // On it only while HQ asks nobody: a Mate that took the notice and waits to be asked is not.
+  if (hold.told === true && press === undefined) {
     const told = CHANGE_CARD_WORDS.told(mate);
     return own({
       line: { cause: failed.line, said: told.line },

@@ -627,7 +627,9 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
         ),
       );
     }
-    if (draft?.kind === "failed" || failed.includes("preview")) {
+    // A Draft's standing owns whether it failed: HQ's list of failed builds keeps the Preview's
+    // failure after a fixed version stands ready. The list speaks only where no Draft stands.
+    if (draft?.kind === "failed" || (draft == null && failed.includes("preview"))) {
       return cell("D6", { reason }, writesWith(recovery("preview")));
     }
     if (change?.kind === "newer-work" && revising) return cell("D10", {}, writesWith());

@@ -725,7 +725,7 @@ it("WSA74: HQ ask-mate reads clashes with main and your turn before detail arriv
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | draft?.kind === "failed" || failed.includes("preview") → draft?.kind === "failed" || (ask !== "review" && failed.includes("preview"))
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | (draft == null && failed.includes("preview")) → (draft == null && ask !== "review" && failed.includes("preview"))
 it("WSA75: HQ review keeps a failed Draft actionable with its reader’s ask", () => {
   check(
     { ...change, state: "making", ask: ask("review"), failed: ["preview"] },
