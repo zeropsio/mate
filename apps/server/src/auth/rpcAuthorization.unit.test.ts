@@ -270,7 +270,7 @@ it.effect(
       expect(unscoped(strangers)).toEqual(strangers);
 
       const reads = [WS_METHODS.serverProbe, WS_METHODS.subscribeEngineConversation];
-      const operates = [WS_METHODS.engineSend, WS_METHODS.terminalWrite, WS_METHODS.execRun];
+      const operates = [WS_METHODS.engineSend, WS_METHODS.terminalWrite, WS_METHODS.vcsPull];
       expect(
         yield* verdicts([...reads, ...operates], { scopes: [AuthOrchestrationReadScope] }, "acts"),
       ).toEqual({ ...each(reads, "ran"), ...each(operates, REFUSED) });

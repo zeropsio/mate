@@ -46,7 +46,6 @@ import type * as ZeropsSignOutModule from "./ZeropsSignOut.ts";
 
 type ZeropsRpcTag =
   | typeof WS_METHODS.zeropsStandUpRetry
-  | typeof WS_METHODS.zeropsLifecycleGet
   | typeof WS_METHODS.zeropsAgentAuthCheck
   | typeof WS_METHODS.zeropsAgentLoginStart
   | typeof WS_METHODS.zeropsAgentLoginCancel
@@ -57,9 +56,7 @@ type ZeropsRpcTag =
   | typeof WS_METHODS.subscribeZeropsLifecycle
   | typeof WS_METHODS.subscribeZeropsMateCopies
   | typeof WS_METHODS.subscribeZeropsAgentAuth
-  | typeof WS_METHODS.subscribeZeropsHealth
   | typeof WS_METHODS.subscribeZeropsStandUpVerdict
-  | typeof WS_METHODS.subscribeZeropsAttention
   | typeof WS_METHODS.subscribeZeropsBrowserStream
   | typeof WS_METHODS.subscribeZeropsMacStream
   | typeof WS_METHODS.zeropsMacInput
@@ -431,7 +428,6 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
           : deps.zeropsSetup.retry(person),
       );
     },
-    [WS_METHODS.zeropsLifecycleGet]: (input) => zeropsLifecycle.get(input.threadId),
     [WS_METHODS.zeropsAgentAuthCheck]: (input) =>
       admit(WS_METHODS.zeropsAgentAuthCheck, runAgentAuthCheck(deps, input)),
     [WS_METHODS.zeropsAgentLoginStart]: (input) =>
@@ -502,8 +498,6 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
           return Stream.concat(Stream.make(initial), changes);
         }),
       ),
-    [WS_METHODS.subscribeZeropsHealth]: (_input) => zeropsMateAttention.healthChanges,
-    [WS_METHODS.subscribeZeropsAttention]: (_input) => zeropsMateAttention.changes,
     // A server with no setup of its own (outside Zerops) has no verdict to say.
     [WS_METHODS.subscribeZeropsStandUpVerdict]: (_input) =>
       deps.zeropsSetup === undefined

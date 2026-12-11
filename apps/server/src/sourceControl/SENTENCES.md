@@ -4,4 +4,3 @@
 - SC4 — Two Forgejo logins on one SSH host with different server ports give a remote no default login unless the requested host names the port
 - SC5 — A value carried in a source-control error loses a URL's credentials, query and fragment
 - SC6 — A provider resolved for a remote the caller selected keeps that remote and only refines its provider kind, never switching to another configured remote
-- SC7 — The remote URL a prepared clone reports carries no embedded credentials, while Git still receives the URL that has them

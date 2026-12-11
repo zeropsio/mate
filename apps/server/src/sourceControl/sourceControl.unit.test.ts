@@ -1,13 +1,10 @@
 import { expect, it } from "@effect/vitest";
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 
@@ -22,10 +19,8 @@ import * as ForgejoCli from "./ForgejoCli.ts";
 import * as GitHubCli from "./GitHubCli.ts";
 import * as GitLabCli from "./GitLabCli.ts";
 import { detectPrTemplate } from "./PrTemplateDetection.ts";
-import type * as SourceControlProvider from "./SourceControlProvider.ts";
 import { transportSafeSourceControlErrorValue } from "./SourceControlProvider.ts";
 import * as SourceControlProviderRegistry from "./SourceControlProviderRegistry.ts";
-import * as SourceControlRepositoryService from "./SourceControlRepositoryService.ts";
 
 const TEST_EPOCH = DateTime.makeUnsafe("1970-01-01T00:00:00.000Z");
 
@@ -298,71 +293,4 @@ it.effect(
       expect(handle.context?.provider.kind).toBe("gitlab");
       expect(handle.context?.remoteName).toBe("upstream");
     }),
-);
-
-const CLONE_URLS = {
-  nameWithOwner: "octocat/t3code",
-  url: "https://github.com/octocat/t3code",
-  sshUrl: "git@github.com:octocat/t3code.git",
-};
-
-// witness: apps/server/src/sourceControl/SourceControlRepositoryService.ts | remoteUrl: redactRemoteUrl(remoteUrl), → remoteUrl,
-it.effect(
-  "SC7: The remote URL a prepared clone reports carries no embedded credentials, while Git still receives the URL that has them",
-  () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const parent = yield* fs.makeTempDirectoryScoped({ prefix: "t3-source-control-redact-" });
-      const unsupported = () => Effect.die("unexpected provider operation");
-      const provider: SourceControlProvider.SourceControlProvider["Service"] = {
-        kind: "github",
-        listChangeRequests: unsupported,
-        getChangeRequest: unsupported,
-        createChangeRequest: unsupported,
-        getRepositoryCloneUrls: () => Effect.succeed(CLONE_URLS),
-        getDefaultBranch: () => Effect.succeed(null),
-        checkoutChangeRequest: unsupported,
-      };
-
-      const gitArgs: Array<ReadonlyArray<string>> = [];
-      const destinationPath = path.join(parent, "t3code");
-
-      const result = yield* Effect.gen(function* () {
-        const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
-        return yield* service.cloneRepository({
-          remoteUrl: "https://user:s3cret@github.com/octocat/t3code.git",
-          destinationPath,
-        });
-      }).pipe(
-        Effect.provide(
-          SourceControlRepositoryService.layer.pipe(
-            Layer.provide(
-              Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
-                resolveLink: () => undefined,
-                get: () => Effect.succeed(provider),
-              }),
-            ),
-            Layer.provide(
-              Layer.mock(GitVcsDriver.GitVcsDriver)({
-                execute: (input) =>
-                  Effect.sync(() => {
-                    gitArgs.push(input.args);
-                    return processOutput("");
-                  }),
-                ensureRemote: () => Effect.succeed("origin"),
-              }),
-            ),
-            Layer.provide(
-              ServerConfig.layerTest(process.cwd(), { prefix: "t3-source-control-repos-" }),
-            ),
-            Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-          ),
-        ),
-      );
-
-      expect(result.remoteUrl).toBe("https://github.com/octocat/t3code.git");
-      const cloneArgs = gitArgs.find((args) => args[0] === "clone");
-      expect(cloneArgs).toContain("https://user:s3cret@github.com/octocat/t3code.git");
-    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );

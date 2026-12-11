@@ -35,7 +35,6 @@ const workspaceFileSystemLayer = (root: string, base: string, refreshed: Array<s
     Layer.provide(WorkspacePaths.layer),
     Layer.provide(
       Layer.succeed(WorkspaceEntries.WorkspaceEntries, {
-        browse: () => Effect.die("unused"),
         list: () => Effect.die("unused"),
         search: () => Effect.die("unused"),
         searchContents: () => Effect.die("unused"),

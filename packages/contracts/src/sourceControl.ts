@@ -44,40 +44,6 @@ export const SourceControlRepositoryCloneUrls = Schema.Struct({
 });
 export type SourceControlRepositoryCloneUrls = typeof SourceControlRepositoryCloneUrls.Type;
 
-export const SourceControlCloneProtocol = Schema.Literals(["auto", "ssh", "https"]);
-export type SourceControlCloneProtocol = typeof SourceControlCloneProtocol.Type;
-
-export const SourceControlRepositoryInfo = Schema.Struct({
-  provider: SourceControlProviderKind,
-  nameWithOwner: TrimmedNonEmptyString,
-  url: TrimmedNonEmptyString,
-  sshUrl: TrimmedNonEmptyString,
-});
-export type SourceControlRepositoryInfo = typeof SourceControlRepositoryInfo.Type;
-
-export const SourceControlRepositoryLookupInput = Schema.Struct({
-  provider: SourceControlProviderKind,
-  repository: TrimmedNonEmptyString,
-  cwd: Schema.optional(TrimmedNonEmptyString),
-});
-export type SourceControlRepositoryLookupInput = typeof SourceControlRepositoryLookupInput.Type;
-
-export const SourceControlCloneRepositoryInput = Schema.Struct({
-  provider: Schema.optional(SourceControlProviderKind),
-  repository: Schema.optional(TrimmedNonEmptyString),
-  remoteUrl: Schema.optional(TrimmedNonEmptyString),
-  destinationPath: TrimmedNonEmptyString,
-  protocol: Schema.optional(SourceControlCloneProtocol),
-});
-export type SourceControlCloneRepositoryInput = typeof SourceControlCloneRepositoryInput.Type;
-
-export const SourceControlCloneRepositoryResult = Schema.Struct({
-  cwd: TrimmedNonEmptyString,
-  remoteUrl: TrimmedNonEmptyString,
-  repository: Schema.NullOr(SourceControlRepositoryInfo),
-});
-export type SourceControlCloneRepositoryResult = typeof SourceControlCloneRepositoryResult.Type;
-
 export const SourceControlDiscoveryStatus = Schema.Literals(["available", "missing"]);
 export type SourceControlDiscoveryStatus = typeof SourceControlDiscoveryStatus.Type;
 
@@ -140,19 +106,5 @@ export class SourceControlProviderError extends Schema.TaggedError<SourceControl
 ) {
   override get message(): string {
     return `Source control provider ${this.provider} failed in ${this.operation}: ${this.detail}`;
-  }
-}
-
-export class SourceControlRepositoryError extends Schema.TaggedError<SourceControlRepositoryError>()(
-  "SourceControlRepositoryError",
-  {
-    provider: SourceControlProviderKind,
-    operation: Schema.String,
-    detail: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {
-  override get message(): string {
-    return `Source control repository operation ${this.operation} failed for ${this.provider}: ${this.detail}`;
   }
 }

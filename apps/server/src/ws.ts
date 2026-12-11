@@ -92,7 +92,6 @@ import { registerZeropsRpc } from "./zerops/registerZeropsRpc.ts";
 import { ZeropsMateAttention } from "./zerops/ZeropsMateAttention.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import * as SourceControlDiscovery from "./sourceControl/SourceControlDiscovery.ts";
-import * as SourceControlRepositoryService from "./sourceControl/SourceControlRepositoryService.ts";
 import * as AzureDevOpsCli from "./sourceControl/AzureDevOpsCli.ts";
 import * as BitbucketApi from "./sourceControl/BitbucketApi.ts";
 import * as GitHubCli from "./sourceControl/GitHubCli.ts";
@@ -183,8 +182,6 @@ const makeWsRpcLayer = (
       );
       const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
       const sourceControlDiscovery = yield* SourceControlDiscovery.SourceControlDiscovery;
-      const sourceControlRepositories =
-        yield* SourceControlRepositoryService.SourceControlRepositoryService;
       const bootstrapCredentials = yield* Effect.serviceOption(PairingGrantStore.PairingGrantStore);
       const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
       const processDiagnostics = yield* ProcessDiagnostics.ProcessDiagnostics;
@@ -326,7 +323,6 @@ const makeWsRpcLayer = (
           admit,
         }),
         ...registerVcsRpc({
-          sourceControlRepositories,
           vcsStatusBroadcaster,
           gitWorkflow,
           review,

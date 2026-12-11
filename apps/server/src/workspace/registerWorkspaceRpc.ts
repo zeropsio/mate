@@ -1,6 +1,4 @@
 import {
-  FilesystemBrowseError,
-  type FilesystemBrowseFailure,
   type ProjectEntriesFailure,
   type ProjectFileFailure,
   type ProjectFileOperation,
@@ -42,7 +40,6 @@ type WorkspaceRpcTag =
   | typeof WS_METHODS.threadsFileWrites
   | typeof WS_METHODS.threadsWrittenFile
   | typeof WS_METHODS.projectsWriteFile
-  | typeof WS_METHODS.filesystemBrowse
   | typeof WS_METHODS.attachmentsCreateUploadUrl
   | typeof WS_METHODS.attachmentsDelete
   | typeof WS_METHODS.assetsCreateUrl;
@@ -129,23 +126,6 @@ function projectEntriesFailureContext(error: WorkspaceEntries.WorkspaceEntriesEr
         normalizedCwd: error.cwd,
         detail: error.reason,
       };
-    default:
-      return unexpectedCompatibilityError(error);
-  }
-}
-
-function filesystemBrowseFailureContext(error: WorkspaceEntries.WorkspaceEntriesBrowseError): {
-  readonly failure: FilesystemBrowseFailure;
-  readonly parentPath?: string;
-  readonly platform?: string;
-} {
-  switch (error._tag) {
-    case "WorkspaceEntriesWindowsPathUnsupportedError":
-      return { failure: "windows_path_unsupported", platform: error.platform };
-    case "WorkspaceEntriesCurrentProjectRequiredError":
-      return { failure: "current_project_required" };
-    case "WorkspaceEntriesReadDirectoryError":
-      return { failure: "read_directory_failed", parentPath: error.parentPath };
     default:
       return unexpectedCompatibilityError(error);
   }
@@ -270,17 +250,6 @@ export const registerWorkspaceRpc = ({
                 cause,
               }),
           ),
-        ),
-      ),
-    [WS_METHODS.filesystemBrowse]: (input) =>
-      workspaceEntries.browse(input).pipe(
-        Effect.mapError(
-          (cause) =>
-            new FilesystemBrowseError({
-              ...input,
-              ...filesystemBrowseFailureContext(cause),
-              cause,
-            }),
         ),
       ),
     [WS_METHODS.attachmentsCreateUploadUrl]: (input) =>

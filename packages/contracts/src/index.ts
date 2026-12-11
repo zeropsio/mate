@@ -28,7 +28,6 @@ export * from "./t3ProjectFile.ts";
 export * from "./editor.ts";
 export * from "./exec.ts";
 export * from "./project.ts";
-export * from "./filesystem.ts";
 export * from "./assets.ts";
 export * from "./assetReference.ts";
 export * from "./review.ts";

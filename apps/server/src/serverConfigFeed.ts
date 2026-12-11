@@ -316,5 +316,5 @@ export const makeServerConfigFeed = ({
       }),
     );
 
-  return { load: loadServerConfig, subscribe };
+  return { subscribe };
 };

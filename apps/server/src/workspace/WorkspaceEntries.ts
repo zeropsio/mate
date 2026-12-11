@@ -9,8 +9,6 @@ import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
 
 import type {
-  FilesystemBrowseInput,
-  FilesystemBrowseResult,
   ProjectEntry,
   ProjectListEntriesInput,
   ProjectListEntriesResult,
@@ -19,40 +17,11 @@ import type {
   ProjectSearchEntriesInput,
   ProjectSearchEntriesResult,
 } from "@t3tools/contracts";
-import { HostProcessPlatform } from "@t3tools/shared/hostProcess";
-import { isExplicitRelativePath, isWindowsAbsolutePath } from "@t3tools/shared/path";
 import { normalizeSearchQuery } from "@t3tools/shared/searchRanking";
 
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as WorkspacePaths from "./WorkspacePaths.ts";
 import * as WorkspaceSearchIndex from "./WorkspaceSearchIndex.ts";
-import { ServerConfig } from "../config.ts";
-import { expandHomePath } from "../pathExpansion.ts";
-
-export class WorkspaceEntriesWindowsPathUnsupportedError extends Schema.TaggedError<WorkspaceEntriesWindowsPathUnsupportedError>()(
-  "WorkspaceEntriesWindowsPathUnsupportedError",
-  {
-    cwd: Schema.optional(Schema.String),
-    partialPath: Schema.String,
-    platform: Schema.String,
-  },
-) {
-  override get message(): string {
-    const cwd = this.cwd ? ` from '${this.cwd}'` : "";
-    return `Windows-style workspace path '${this.partialPath}' is not supported on '${this.platform}'${cwd}.`;
-  }
-}
-
-export class WorkspaceEntriesCurrentProjectRequiredError extends Schema.TaggedError<WorkspaceEntriesCurrentProjectRequiredError>()(
-  "WorkspaceEntriesCurrentProjectRequiredError",
-  {
-    partialPath: Schema.String,
-  },
-) {
-  override get message(): string {
-    return `A current project is required to browse relative workspace path '${this.partialPath}'.`;
-  }
-}
 
 export class WorkspaceEntriesReadDirectoryError extends Schema.TaggedError<WorkspaceEntriesReadDirectoryError>()(
   "WorkspaceEntriesReadDirectoryError",
@@ -69,13 +38,6 @@ export class WorkspaceEntriesReadDirectoryError extends Schema.TaggedError<Works
   }
 }
 
-export const WorkspaceEntriesBrowseError = Schema.Union([
-  WorkspaceEntriesWindowsPathUnsupportedError,
-  WorkspaceEntriesCurrentProjectRequiredError,
-  WorkspaceEntriesReadDirectoryError,
-]);
-export type WorkspaceEntriesBrowseError = typeof WorkspaceEntriesBrowseError.Type;
-
 export const WorkspaceEntriesError = Schema.Union([
   WorkspaceEntriesReadDirectoryError,
   WorkspacePaths.WorkspaceRootNotExistsError,
@@ -91,9 +53,6 @@ export type WorkspaceEntriesError = typeof WorkspaceEntriesError.Type;
 export class WorkspaceEntries extends Context.Service<
   WorkspaceEntries,
   {
-    readonly browse: (
-      input: FilesystemBrowseInput,
-    ) => Effect.Effect<FilesystemBrowseResult, WorkspaceEntriesBrowseError>;
     readonly list: (
       input: ProjectListEntriesInput,
     ) => Effect.Effect<ProjectListEntriesResult, WorkspaceEntriesError>;
@@ -107,36 +66,9 @@ export class WorkspaceEntries extends Context.Service<
   }
 >()("t3/workspace/WorkspaceEntries") {}
 
-const resolveBrowseTarget = Effect.fn("WorkspaceEntries.resolveBrowseTarget")(function* (
-  input: FilesystemBrowseInput,
-  path: Path.Path,
-  homeDir: string,
-): Effect.fn.Return<string, WorkspaceEntriesBrowseError> {
-  const platform = yield* HostProcessPlatform;
-  if (platform !== "win32" && isWindowsAbsolutePath(input.partialPath)) {
-    return yield* new WorkspaceEntriesWindowsPathUnsupportedError({
-      cwd: input.cwd,
-      partialPath: input.partialPath,
-      platform,
-    });
-  }
-
-  if (!isExplicitRelativePath(input.partialPath)) {
-    return path.resolve(expandHomePath(input.partialPath, homeDir));
-  }
-
-  if (!input.cwd) {
-    return yield* new WorkspaceEntriesCurrentProjectRequiredError({
-      partialPath: input.partialPath,
-    });
-  }
-  return path.resolve(expandHomePath(input.cwd, homeDir), input.partialPath);
-});
-
 /** @public Service construction is part of the canonical Effect module API. */
 export const make = Effect.gen(function* () {
   const path = yield* Path.Path;
-  const { homeDir } = yield* ServerConfig;
   const workspacePaths = yield* WorkspacePaths.WorkspacePaths;
   const workspaceSearchIndexes = yield* WorkspaceSearchIndex.WorkspaceSearchIndexMap;
   const vcsProcess = yield* VcsProcess.VcsProcess;
@@ -181,47 +113,6 @@ export const make = Effect.gen(function* () {
           }),
         );
       }
-    },
-  );
-
-  const browse: WorkspaceEntries["Service"]["browse"] = Effect.fn("WorkspaceEntries.browse")(
-    function* (input) {
-      const resolvedInputPath = yield* resolveBrowseTarget(input, path, homeDir);
-      const endsWithSeparator = /[\\/]$/.test(input.partialPath) || input.partialPath === "~";
-      const parentPath = endsWithSeparator ? resolvedInputPath : path.dirname(resolvedInputPath);
-      const prefix = endsWithSeparator ? "" : path.basename(resolvedInputPath);
-
-      const dirents = yield* Effect.tryPromise({
-        try: () => NodeFSP.readdir(parentPath, { withFileTypes: true }),
-        catch: (cause) =>
-          new WorkspaceEntriesReadDirectoryError({
-            cwd: input.cwd,
-            partialPath: input.partialPath,
-            parentPath,
-            cause,
-          }),
-      });
-
-      const showHidden = endsWithSeparator || prefix.startsWith(".");
-      const lowerPrefix = prefix.toLowerCase();
-      const entries: Array<{ readonly name: string; readonly fullPath: string }> = [];
-      for (const dirent of dirents) {
-        if (
-          dirent.isDirectory() &&
-          dirent.name.toLowerCase().startsWith(lowerPrefix) &&
-          (showHidden || !dirent.name.startsWith("."))
-        ) {
-          entries.push({
-            name: dirent.name,
-            fullPath: path.join(parentPath, dirent.name),
-          });
-        }
-      }
-
-      return {
-        parentPath,
-        entries: entries.toSorted((left, right) => left.name.localeCompare(right.name)),
-      };
     },
   );
 
@@ -348,7 +239,7 @@ export const make = Effect.gen(function* () {
     },
   );
 
-  return WorkspaceEntries.of({ browse, list, refresh, search, searchContents });
+  return WorkspaceEntries.of({ list, refresh, search, searchContents });
 });
 
 export const layer = Layer.effect(WorkspaceEntries, make).pipe(

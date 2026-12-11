@@ -23,24 +23,18 @@ import type { ProcessResourceMonitor } from "./diagnostics/ProcessResourceMonito
 import * as TraceDiagnostics from "./diagnostics/TraceDiagnostics.ts";
 import type { Keybindings } from "./keybindings.ts";
 import type { ExternalLauncher } from "./process/externalLauncher.ts";
-import type { ProcessRunner } from "./processRunner.ts";
 import type { ResourceTelemetry } from "./resourceTelemetry/ResourceTelemetry.ts";
 import type { RpcAdmit } from "./RpcUpdateAdmission.ts";
 import type { makeServerConfigFeed } from "./serverConfigFeed.ts";
 import type { ServerLifecycleEvents } from "./serverLifecycleEvents.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import type { SourceControlDiscovery } from "./sourceControl/SourceControlDiscovery.ts";
-import { runExecCommand } from "./zerops/ExecService.ts";
 
 type ServerRpcTag =
-  | typeof WS_METHODS.execRun
   | typeof WS_METHODS.serverProbe
-  | typeof WS_METHODS.serverGetConfig
-  | typeof WS_METHODS.serverUpdateServer
   | typeof WS_METHODS.serverUpdateServerWithProgress
   | typeof WS_METHODS.serverUpsertKeybinding
   | typeof WS_METHODS.serverRemoveKeybinding
-  | typeof WS_METHODS.serverGetSettings
   | typeof WS_METHODS.serverUpdateSettings
   | typeof WS_METHODS.serverDiscoverSourceControl
   | typeof WS_METHODS.serverGetTraceDiagnostics
@@ -50,15 +44,11 @@ type ServerRpcTag =
   | typeof WS_METHODS.serverRetryResourceTelemetry
   | typeof WS_METHODS.serverSignalProcess
   | typeof WS_METHODS.serverReportClientActivity
-  | typeof WS_METHODS.serverReportHostPowerState
-  | typeof WS_METHODS.serverGetBackgroundPolicy
-  | typeof WS_METHODS.cloudGetRelayClientStatus
   | typeof WS_METHODS.cloudInstallRelayClient
   | typeof WS_METHODS.shellOpenInEditor
   | typeof WS_METHODS.subscribeServerConfig
   | typeof WS_METHODS.subscribeServerLifecycle
   | typeof WS_METHODS.subscribeAuthAccess
-  | typeof WS_METHODS.subscribeBackgroundPolicy
   | typeof WS_METHODS.subscribeResourceTelemetry;
 
 type ServerRpc = Extract<RpcGroup.Rpcs<typeof WsRpcGroup>, { readonly _tag: ServerRpcTag }>;
@@ -66,11 +56,9 @@ type ServerRpc = Extract<RpcGroup.Rpcs<typeof WsRpcGroup>, { readonly _tag: Serv
 type ServerRpcHandlers = {
   readonly [Current in ServerRpc as Rpc.Tag<Current>]: Rpc.ToHandlerFn<
     Current,
-    Rpc.Tag<Current> extends typeof WS_METHODS.execRun
-      ? ServerConfig | ProcessRunner
-      : Rpc.Tag<Current> extends typeof WS_METHODS.serverGetTraceDiagnostics
-        ? TraceDiagnostics.TraceDiagnostics
-        : never
+    Rpc.Tag<Current> extends typeof WS_METHODS.serverGetTraceDiagnostics
+      ? TraceDiagnostics.TraceDiagnostics
+      : never
   >;
 };
 
@@ -112,25 +100,10 @@ export const registerServerRpc = ({
   admit,
 }: RegisterServerRpcDeps) =>
   ({
-    [WS_METHODS.execRun]: (input) =>
-      admit(
-        WS_METHODS.execRun,
-        Effect.map(runExecCommand(input), (run) => run.result),
-      ),
     [WS_METHODS.serverProbe]: (_input) => Effect.succeed({}),
-    [WS_METHODS.serverGetConfig]: (_input) => configFeed.load({ usageLimitsCommand: false }),
     // Retained only for clients shipped at v0.1.0, before self-update was removed. No
-    // capability advertises these methods and no current client path calls them. Remove
+    // capability advertises this method and no current client path calls it. Remove
     // after one release cycle, once no released client offers the update action.
-    [WS_METHODS.serverUpdateServer]: (input) =>
-      admit(
-        WS_METHODS.serverUpdateServer,
-        Effect.fail(
-          new ServerSelfUpdateError({
-            reason: `Zerops Mate ${input.targetVersion} must be installed outside the running server.`,
-          }),
-        ),
-      ),
     [WS_METHODS.serverUpdateServerWithProgress]: () =>
       Stream.fail(
         new ServerSelfUpdateError({
@@ -141,8 +114,6 @@ export const registerServerRpc = ({
       admit(WS_METHODS.serverUpsertKeybinding, keybindings.upsertKeybindingRule(rule)),
     [WS_METHODS.serverRemoveKeybinding]: (rule) =>
       admit(WS_METHODS.serverRemoveKeybinding, keybindings.removeKeybindingRule(rule)),
-    [WS_METHODS.serverGetSettings]: (_input) =>
-      serverSettings.getSettings.pipe(Effect.map(ServerSettings.redactServerSettingsForClient)),
     [WS_METHODS.serverUpdateSettings]: ({ patch, personaPatch }) =>
       admit(
         WS_METHODS.serverUpdateSettings,
@@ -178,10 +149,6 @@ export const registerServerRpc = ({
           ),
         ),
       ),
-    [WS_METHODS.serverReportHostPowerState]: (input) =>
-      admit(WS_METHODS.serverReportHostPowerState, backgroundPolicy.reportHostPowerState(input)),
-    [WS_METHODS.serverGetBackgroundPolicy]: (_input) => backgroundPolicy.snapshot,
-    [WS_METHODS.cloudGetRelayClientStatus]: (_input) => relayClient.resolve,
     [WS_METHODS.cloudInstallRelayClient]: (_input) =>
       Stream.callback<RelayClientInstallProgressEvent, RelayClientInstallFailedError>((queue) =>
         relayClient
@@ -224,12 +191,6 @@ export const registerServerRpc = ({
         }),
       ),
     [WS_METHODS.subscribeAuthAccess]: () => accessStream,
-    [WS_METHODS.subscribeBackgroundPolicy]: (_input) =>
-      Stream.unwrap(
-        Effect.map(backgroundPolicy.subscribe, ({ latest, changes }) =>
-          Stream.concat(Stream.make(latest), changes),
-        ),
-      ),
     [WS_METHODS.subscribeResourceTelemetry]: (_input) =>
       Stream.unwrap(
         Effect.map(resourceTelemetry.subscribe, ({ latest, changes }) =>

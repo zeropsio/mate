@@ -10,17 +10,6 @@ export function isWindowsAbsolutePath(value: string): boolean {
   return isUncPath(value) || isWindowsDrivePath(value);
 }
 
-export function isExplicitRelativePath(value: string): boolean {
-  return (
-    value === "." ||
-    value === ".." ||
-    value.startsWith("./") ||
-    value.startsWith("../") ||
-    value.startsWith(".\\") ||
-    value.startsWith("..\\")
-  );
-}
-
 function isRootPath(value: string): boolean {
   // The drive separator is required: a bare `C:` is not the drive root (it
   // means "current directory on C:"), and treating it as already-canonical

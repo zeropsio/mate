@@ -102,7 +102,6 @@ const FORBIDDEN_PROTECTED_BINDING_NAMES = new Map<string, string>([
 // Mirrors apps/server/src/auth/RpcAuthorization.ts:94–107. Mutability is
 // authored there and is never inferred from a `subscribe` prefix or verb.
 const PROTECTED_WS_READ_METHODS = new Set([
-  "zeropsLifecycleGet",
   "subscribeZeropsLifecycle",
   "subscribeZeropsAgentAuth",
   "subscribeZeropsBrowserStream",
@@ -122,10 +121,10 @@ const SHARED_RUNTIME_READ_SCOPE_METHODS = new Map<string, ReadonlySet<string>>([
 ]);
 
 const LATENCY_CLASSIFICATION_ONLY_OPERATE_METHODS = new Map<string, ReadonlySet<string>>([
-  // These operate-scope tokens appear only as latency-classification Set members at requestLatencyState.ts:33–35, never as calls.
+  // These operate-scope tokens appear only as latency-classification Set members at requestLatencyState.ts:33–34, never as calls.
   [
     "apps/web/src/rpc/requestLatencyState.ts",
-    new Set(["serverUpdateProvider", "serverRefreshProviders", "serverUpdateServer"]),
+    new Set(["serverUpdateProvider", "serverRefreshProviders"]),
   ],
 ]);
 

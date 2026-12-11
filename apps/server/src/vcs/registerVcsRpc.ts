@@ -16,12 +16,9 @@ import type { GitWorkflowService } from "../git/GitWorkflowService.ts";
 import type { ReviewService } from "../review/ReviewService.ts";
 import type { RpcAdmit } from "../RpcUpdateAdmission.ts";
 import type { ServerSettingsService } from "../serverSettings.ts";
-import type { SourceControlRepositoryService } from "../sourceControl/SourceControlRepositoryService.ts";
 import type { VcsStatusBroadcaster } from "./VcsStatusBroadcaster.ts";
 
 type VcsRpcTag =
-  | typeof WS_METHODS.sourceControlLookupRepository
-  | typeof WS_METHODS.sourceControlCloneRepository
   | typeof WS_METHODS.subscribeVcsStatus
   | typeof WS_METHODS.vcsRefreshStatus
   | typeof WS_METHODS.vcsPull
@@ -43,7 +40,6 @@ type VcsRpcHandlers = {
 };
 
 interface RegisterVcsRpcDeps {
-  readonly sourceControlRepositories: SourceControlRepositoryService["Service"];
   readonly vcsStatusBroadcaster: VcsStatusBroadcaster["Service"];
   readonly gitWorkflow: GitWorkflowService["Service"];
   readonly review: ReviewService["Service"];
@@ -52,7 +48,6 @@ interface RegisterVcsRpcDeps {
 }
 
 export const registerVcsRpc = ({
-  sourceControlRepositories,
   vcsStatusBroadcaster,
   gitWorkflow,
   review,
@@ -76,13 +71,6 @@ export const registerVcsRpc = ({
       .pipe(Effect.ignoreCause({ log: true }), Effect.forkDetach, Effect.asVoid);
 
   return {
-    [WS_METHODS.sourceControlLookupRepository]: (input) =>
-      sourceControlRepositories.lookupRepository(input),
-    [WS_METHODS.sourceControlCloneRepository]: (input) =>
-      admit(
-        WS_METHODS.sourceControlCloneRepository,
-        sourceControlRepositories.cloneRepository(input),
-      ),
     [WS_METHODS.subscribeVcsStatus]: (input) =>
       vcsStatusBroadcaster.streamStatus(input, {
         automaticRemoteRefreshInterval: automaticGitFetchInterval,
