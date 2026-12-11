@@ -14,6 +14,7 @@ import {
   crewRunCard,
   crewRunCardSharer,
   crewRunNotice,
+  crewRunNow,
 } from "./crewRunCard.logic.ts";
 import { crewRunTell } from "./crewRunAsk.logic.ts";
 import {
@@ -644,4 +645,28 @@ it("AK-NEARLIMIT: A crew run under way comes up on its card with a limit only on
     plan: near({ ...RUN, usagePercent: 70 }),
     over: near({ ...RUN, state: "stopped", elapsedMs: 460 * 60_000 }),
   }).toEqual({ far: false, time: true, plan: true, over: false });
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     : { ...card, meter: crewReportRow(report).meter }; →     : card;
+it("AK-ROWMETER: A run's own card in the conversation whose feed no longer counts its pieces counts what its end report says, as the row of a run whose crew is gone does; breaks: the same stopped run reads as a row with no meter where its card stands and 0 of 1 where its crew is gone", () => {
+  const {
+    key: _key,
+    proposal: _proposal,
+    report: _report,
+    draftClosed: _closed,
+    ...now
+  } = input(
+    crewSnapshotFixture({
+      run: { ...FIXTURE.run!, state: "stopped" },
+      board: { ...FIXTURE.board, tasks: [] },
+    }),
+  );
+  const stopped: CrewRunEndReceipt = {
+    end: { kind: "not-finished", holding: [{ task: "Footer line", copy: "Bram" }] },
+    landed: [],
+  };
+  expect([crewRunNow(now)?.meter ?? null, crewRunNow(now, stopped)?.meter ?? null]).toEqual([
+    null,
+    { segments: ["left"], done: 0, total: 1 },
+  ]);
 });

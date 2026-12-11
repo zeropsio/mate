@@ -37,6 +37,7 @@ import {
   type CrewReportEnd,
   crewReportEnd,
   crewReportPiece,
+  crewReportRow,
   crewReportSaysMore,
 } from "./crewReport.logic";
 
@@ -293,11 +294,26 @@ export type CrewRunNowInput = Omit<CrewRunCardInput, "key" | "proposal" | "repor
 
 /**
  * The crew's current run as a card would draw it, whichever card named it, for a surface that
- * stands for no card (the conversation's header): its start, its count, its sentence, what waits
- * on the reader and its press; `null` while the crew has no run and none is starting.
+ * stands for no card (the conversation's header, a run's own card in the conversation): its start,
+ * its count, its sentence, what waits on the reader and its press; `null` while the crew has no run
+ * and none is starting. `report`: the run's end report, where one came: a run its feed no longer
+ * counts (its plan gone with its stop) counts what its report says, as its ended row does from its
+ * report alone (`crewReportRow`).
  */
-export function crewRunNow(input: CrewRunNowInput): CrewRunCard | null {
-  return crewRunCard({ ...input, key: null, proposal: null, report: null, draftClosed: false });
+export function crewRunNow(
+  input: CrewRunNowInput,
+  report: CrewRunCardInput["report"] = null,
+): CrewRunCard | null {
+  const card = crewRunCard({
+    ...input,
+    key: null,
+    proposal: null,
+    report: null,
+    draftClosed: false,
+  });
+  return card === null || card.meter !== null || report === null
+    ? card
+    : { ...card, meter: crewReportRow(report).meter };
 }
 
 /**

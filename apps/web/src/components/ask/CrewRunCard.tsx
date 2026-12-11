@@ -1017,7 +1017,7 @@ export function useCrewRunNow({
     ask: null,
     start: null,
     opensTab,
-    derive: crewRunNow,
+    derive: (input) => crewRunNow(input, ended?.receipt ?? null),
   });
   return { ...surface, endedAt: ended?.at ?? null };
 }
