@@ -225,8 +225,9 @@ export type ReleaseStep = typeof ReleaseStep.Type;
 /**
  * Where a release stands in one production, as HQ decides it (mate-hq `admission.RolloutState`):
  * `planned` until a leading HQ plans its jobs, `rolling` while one of them runs, `live` where each
- * went live, `refused` where HQ refused each that did not, and `failed` otherwise — also where a
- * deploy failed and a later attempt was refused, and for a release with no rollout of its own.
+ * went live or production runs each commit it lists all the same (a later rollout deployed them),
+ * `refused` where HQ refused each that did not, and `failed` otherwise — also where a deploy failed
+ * and a later attempt was refused.
  */
 export const ReleaseRolloutState = Schema.Literals([
   "planned",
@@ -244,7 +245,7 @@ export type ReleaseRolloutState = typeof ReleaseRolloutState.Type;
  * (`ReleaseRolloutState`); every surface that says how a release went reads it.
  */
 export const ReleaseRollout = Schema.Struct({
-  /** Its rollout; none where the release has none of its own. */
+  /** Its rollout; none for a Git production, which delivers by pushes. */
   id: Schema.NullOr(Schema.String),
   ...targetFields,
   /** The release it deploys. */
@@ -288,8 +289,7 @@ export const ReleaseRollout = Schema.Struct({
   ),
   /**
    * Its steps there (`ReleaseStep`), every one `next` before it is planned; none for a Git
-   * production or a release without a rollout. Absent from a recording made before HQ said so:
-   * not known.
+   * production. Absent from a recording made before HQ said so: not known.
    */
   steps: Schema.optionalKey(Schema.Array(ReleaseStep)),
 }).check(Schema.makeFilter((value) => releaseTargetMatches({ ...value, entries: [] })));
