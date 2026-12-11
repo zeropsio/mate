@@ -99,6 +99,7 @@ import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { subscribeUpdateChanges } from "../../../update/subscribeChanges.ts";
 import { CrewEngine, type CrewEngineService } from "../CrewEngine.ts";
 import { CrewHome, nextCrewId, refusalOf } from "../CrewHome.ts";
+import { recordedCrewIds, takenCrewIds } from "./crewIds.ts";
 import { parsePieceDiff } from "../crewPieceDiff.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
@@ -389,23 +390,16 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const startGate = yield* Semaphore.make(1);
     /** A new crew's id is picked and written one at a time. */
     const naming = yield* Semaphore.make(1);
-    /** The crew has a record in the engine: it was applied once, removed or not. */
+    /** The crew has a record in the engine (`recordedCrewIds`): applied once, removed or not. */
     const recorded = (crewId: string) =>
-      Effect.map(
-        sql`SELECT 1 FROM engine_event WHERE conversation_id = ${crewOwnerId(crewId)} LIMIT 1`,
-        (rows) => rows.length > 0,
-      ).pipe(Effect.orDie);
-    /** Every crew id the Mate has used: a home on disk, or a record in the engine. */
-    const usedCrewIds = Effect.gen(function* () {
-      const born = yield* sql<{ readonly conversation_id: string }>`
-        SELECT conversation_id FROM engine_event
-        WHERE conversation_id LIKE ${"crew/%"} AND seq = 1
-      `.pipe(Effect.orDie);
-      return new Set([
-        ...(yield* home.list),
-        ...born.map((row) => crewIdOfOwner(row.conversation_id)),
-      ]);
-    });
+      Effect.map(recordedCrewIds, (ids) => ids.has(crewId)).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.orDie,
+      );
+    /** Every crew id the Mate has used, by the same rule (`takenCrewIds`). */
+    const usedCrewIds = Effect.flatMap(home.list, (homes) =>
+      takenCrewIds(homes).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie),
+    );
     /** The Mate's crews in their order, each feed naming them all. */
     const crewList = yield* SubscriptionRef.make<ReadonlyArray<string>>([]);
     const fronts = new Map<string, FrontOfOne>();
