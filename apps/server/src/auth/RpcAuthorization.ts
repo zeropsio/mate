@@ -387,7 +387,7 @@ export const rpcScopeAuthorizationLayer = (
           ? effect
           : Effect.fail(rpcAuthorizationError(requiredScope));
       const { connection } = current;
-      // A Zerops connection never carries a scope beyond a Mate client's (access, relay writes).
+      // A Zerops connection never carries a scope beyond a Mate client's (access).
       if (connection === undefined || !Object.hasOwn(ZEROPS_SCOPE_DOORS, requiredScope))
         return Effect.fail(rpcAuthorizationError(requiredScope));
       const { admission } = connection;
