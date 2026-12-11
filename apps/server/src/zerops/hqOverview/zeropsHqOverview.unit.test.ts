@@ -713,6 +713,57 @@ it("HO-CREWS: A Mate with several crews names in its crew digest, after the crew
   ]);
 });
 
+// witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts |   const waiting = [crew, ...crews.filter((other) => other.crewId !== crew.crewId)] →   const waiting = [crew]
+it("HO-CREWNEEDS: A Mate's crew digest carries what waits on the person in every crew, the crew it sends first, another crew's rows and ready pieces under ids that name that crew; breaks: a crew whose run stopped with a piece left keeps its amber Help on the Crew tab while Needs you lists nothing, since the Mate sends its first crew", () => {
+  const stopped = decodeCrew({
+    ...CREW_OFF_SNAPSHOT,
+    crewId: "crew2",
+    status: "applied",
+    crew: CREW.crew,
+    crewmates: [crewmate("theo", "writer", null, { id: "claudeAgent", agent: "claude-code" })],
+    board: { tasks: [task("task-1", "theo", "ready"), task("task-2", "theo", "working")] },
+    attention: [
+      {
+        id: "stalled:task-2",
+        kind: "stalled",
+        handle: "theo",
+        taskId: "task-2",
+        text: null,
+        paths: [],
+        host: null,
+        at: "2026-10-02T09:30:00Z",
+      },
+    ],
+  });
+  const digest = decodeOverview(
+    mateOverviewOf({
+      identity: IDENTITY,
+      threads: [],
+      conversations: [],
+      auth: NO_LOGINS,
+      crew: CREW,
+      crews: [CREW, stopped],
+    }),
+  ).crew;
+  expect(
+    digest.status === "applied"
+      ? {
+          attention: digest.attention.map((row) => [row.id, row.handle]),
+          ready: digest.readyTasks.map((piece) => [piece.id, piece.owner]),
+        }
+      : null,
+  ).toEqual({
+    attention: [
+      ["question:task-2", "backend"],
+      ["crew2/stalled:task-2", "theo"],
+    ],
+    ready: [
+      ["task-1", "backend"],
+      ["crew2/task-1", "theo"],
+    ],
+  });
+});
+
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | step.calls.slice(-MATE_LIVE_STEP_BOUNDS.calls) → step.calls.slice(0, MATE_LIVE_STEP_BOUNDS.calls)
 it("HO6: A running turn's live step keeps its four newest calls, each of their words cut to what a row shows", () => {
   const call = (index: number) => ({

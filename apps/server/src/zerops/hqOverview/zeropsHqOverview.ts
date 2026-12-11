@@ -399,7 +399,9 @@ const inSeatOrder = (crewmates: ReadonlyArray<Crewmate>): ReadonlyArray<Crewmate
 /**
  * The crew as the Mate's menu and its line read it: its status — crew mode off until the engine is
  * heard from — and, once a crew is applied, its digest as the sidebar draws it, with the Mate's
- * other crews' crewmates after it (`others`), so the menu draws every crew as the app bar does.
+ * other crews' crewmates after it (`others`), so the menu draws every crew as the app bar does, and
+ * what waits on the person in every crew (`attention`, `readyTasks`), so Needs you lists what each
+ * crew's card says waits.
  */
 function crewOf(
   crew: CrewSnapshot | undefined,
@@ -417,6 +419,13 @@ function crewOf(
       if (!seated.has(mate.handle) && !others.has(mate.handle)) others.set(mate.handle, mate);
     }
   }
+  // Each crew's rows and pieces; ids repeat across crews, so another crew's carry its crew's id.
+  const waiting = [crew, ...crews.filter((other) => other.crewId !== crew.crewId)]
+    .filter((of) => of.status === "applied")
+    .map((of) => ({
+      of,
+      key: (id: string) => (of.crewId === crew.crewId ? id : `${of.crewId}/${id}`),
+    }));
   return {
     status: "applied",
     crewmates: inSeatOrder(crew.crewmates)
@@ -435,30 +444,39 @@ function crewOf(
           ...(turnId === undefined ? {} : { turnId }),
         };
       }),
-    attention: crew.attention.slice(0, MATE_CREW_BOUNDS.attention).map((row) => {
-      // The work it waits on: its piece, or for the lead's plan the crew's task.
-      const title = textOf(
-        row.taskId !== null
-          ? crew.board.tasks.find((task) => task.id === row.taskId)?.title
-          : row.kind === "plan"
-            ? crew.crew?.briefTitle
-            : undefined,
-        MATE_TITLE_MAX,
-      );
-      return {
-        id: row.id,
-        kind: row.kind,
-        handle: row.handle,
-        ...(title === null ? {} : { title }),
-      };
-    }),
-    readyTasks: crew.board.tasks
-      .filter((task) => task.state === "ready")
-      .slice(0, MATE_CREW_BOUNDS.readyTasks)
-      .map((task) => {
-        const title = textOf(task.title, MATE_TITLE_MAX);
-        return { id: task.id, owner: task.owner, ...(title === null ? {} : { title }) };
-      }),
+    // What waits on the person in every crew, the crew it sends first: a crew not at work still
+    // asks (a stopped run's piece left with its builder), as its card on the Crew tab says.
+    attention: waiting
+      .flatMap(({ of, key }) =>
+        of.attention.map((row) => {
+          // The work it waits on: its piece, or for the lead's plan the crew's task.
+          const title = textOf(
+            row.taskId !== null
+              ? of.board.tasks.find((task) => task.id === row.taskId)?.title
+              : row.kind === "plan"
+                ? of.crew?.briefTitle
+                : undefined,
+            MATE_TITLE_MAX,
+          );
+          return {
+            id: key(row.id),
+            kind: row.kind,
+            handle: row.handle,
+            ...(title === null ? {} : { title }),
+          };
+        }),
+      )
+      .slice(0, MATE_CREW_BOUNDS.attention),
+    readyTasks: waiting
+      .flatMap(({ of, key }) =>
+        of.board.tasks
+          .filter((task) => task.state === "ready")
+          .map((task) => {
+            const title = textOf(task.title, MATE_TITLE_MAX);
+            return { id: key(task.id), owner: task.owner, ...(title === null ? {} : { title }) };
+          }),
+      )
+      .slice(0, MATE_CREW_BOUNDS.readyTasks),
     personLands: personLands(crew.run),
     ...(others.size === 0
       ? {}
