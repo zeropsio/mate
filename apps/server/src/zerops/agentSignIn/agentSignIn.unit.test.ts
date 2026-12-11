@@ -12,6 +12,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -296,7 +297,7 @@ const agentSignOutHarness = (input: {
   readonly cancelFails?: boolean;
   readonly stopSessionsFails?: boolean;
   readonly logoutSucceeds?: boolean;
-  readonly credentialStillExists?: boolean;
+  readonly credentialStillExists?: boolean | "unreadable";
   readonly clearSignedInFails?: boolean;
 }) =>
   Effect.gen(function* () {
@@ -347,7 +348,17 @@ const agentSignOutHarness = (input: {
       // An agent's own credential is named by its agent here, so a call names whose it was.
       agentCredentialPath: (agentId) => agentId,
       credentialExists: (path) =>
-        record("credentialExists", path).pipe(Effect.as(input.credentialStillExists ?? false)),
+        record("credentialExists", path).pipe(
+          Effect.andThen(
+            input.credentialStillExists === "unreadable"
+              ? PlatformError.systemError({
+                  _tag: "PermissionDenied",
+                  module: "FileSystem",
+                  method: "exists",
+                })
+              : Effect.succeed(input.credentialStillExists ?? false),
+          ),
+        ),
       removeCredential: (path) => record("removeCredential", path),
     };
     const service = yield* make(options);
@@ -403,7 +414,21 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsSignOut.ts | const credentialLeft = logout.success ? yield* credentialExists(credential) : true; → const credentialLeft = logout.success ? yield* credentialExists(credential) : false;
+// witness: apps/server/src/zerops/ZeropsSignOut.ts | const credentialLeft = left === undefined || left._tag === "Failure" || left.success; → const credentialLeft = left === undefined || left._tag === "Success" && left.success;
+it.effect(
+  "ZS-CREDUNREAD: A sign-out whose check for the credential file cannot be read removes the file all the same; breaks: an unreadable check leaves the agent's login on disk after the person signed out",
+  () =>
+    Effect.gen(function* () {
+      const unread = yield* agentSignOutHarness({
+        logoutSucceeds: true,
+        credentialStillExists: "unreadable",
+      });
+      yield* unread.service.signOut({ agentId: "claude-code" }, BY_SERVER);
+      assert.deepStrictEqual(yield* unread.called("removeCredential"), ["claude-code"]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsSignOut.ts | const credentialLeft = left === undefined || left._tag === "Failure" || left.success; → const credentialLeft = left !== undefined && (left._tag === "Failure" || left.success);
 it.effect(
   "ZS7: An agent's sign-out cancels its login, stops its sessions, runs its CLI logout, removes the credential file when the logout failed or left it, then invalidates the pending mark, clears the flag and rechecks, in that order, and a failing step never stops the next",
   () =>

@@ -159,7 +159,7 @@ export interface ZeropsSignOutOptions {
   readonly runLogout: (login: LoginHome) => Effect.Effect<{ readonly success: boolean }>;
   /** Where an agent's own login keeps its credential. */
   readonly agentCredentialPath: (agentId: ZeropsAgentId) => string;
-  readonly credentialExists: (path: string) => Effect.Effect<boolean>;
+  readonly credentialExists: (path: string) => Effect.Effect<boolean, PlatformError.PlatformError>;
   readonly removeCredential: (path: string) => Effect.Effect<void, PlatformError.PlatformError>;
 }
 
@@ -200,7 +200,9 @@ export const make = (options: ZeropsSignOutOptions) => {
         Effect.catchCause(logAndContinue("could not stop live provider sessions", target)),
       );
       const logout = yield* runLogout(login);
-      const credentialLeft = logout.success ? yield* credentialExists(credential) : true;
+      // A file whose presence cannot be read may still hold the login: it is removed too.
+      const left = logout.success ? yield* Effect.result(credentialExists(credential)) : undefined;
+      const credentialLeft = left === undefined || left._tag === "Failure" || left.success;
       if (credentialLeft) {
         yield* removeCredential(credential).pipe(
           Effect.catch(logAndContinue("could not remove the credential file", target)),
@@ -371,7 +373,7 @@ export const layer = Layer.effect(
           );
       },
       agentCredentialPath: (agentId) => path.join(homeDir, ...agentCredentialSegments(agentId)),
-      credentialExists: (file) => fs.exists(file).pipe(Effect.orElseSucceed(() => false)),
+      credentialExists: (file) => fs.exists(file),
       removeCredential: (file) => fs.remove(file, { force: true }),
     });
   }),
