@@ -24,7 +24,6 @@ import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { presentThreadPr, type ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { useSwipeRowDormant } from "../home/swipe-row-activation";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
-import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
 import { threadListV2FailureDetail, threadListV2StatusPresentation } from "./threadListV2";
 import { QueuedMessageIcon } from "./queued-message-icon";
 
@@ -68,9 +67,12 @@ export function ThreadListV2PullRequestLink(props: {
   );
 }
 
-// Menus keep lifecycle and title regeneration together. Archive keeps its
+// Menus keep lifecycle and rename together. Archive keeps its
 // own surface (thread screen / settings) rather than crowding v2 rows.
-const ROW_MENU_ACTIONS: MenuAction[] = [{ id: "archive", title: "Archive", image: "archivebox" }];
+const ROW_MENU_ACTIONS: MenuAction[] = [
+  { id: "archive", title: "Archive", image: "archivebox" },
+  { id: "rename", title: "Rename", image: "square.and.pencil" },
+];
 
 /** Rounded-row radius shared with the v1 sidebar rows. */
 const SIDEBAR_V2_ROW_RADIUS = 12;
@@ -265,7 +267,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly onSelectThread: (thread: EnvironmentThreadShell) => void;
   readonly onNewThreadOnBranch: (thread: EnvironmentThreadShell) => void;
   readonly onRenameThread: (thread: EnvironmentThreadShell) => void;
-  readonly onRegenerateThreadTitle: (thread: EnvironmentThreadShell) => void;
   readonly onArchiveThread: (thread: EnvironmentThreadShell) => void;
   readonly onSwipeableWillOpen: (methods: SwipeableMethods) => void;
   readonly onSwipeableClose: (methods: SwipeableMethods) => void;
@@ -276,14 +277,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   >["simultaneousWithExternalGesture"];
 }) {
   const { width: windowWidth } = useWindowDimensions();
-  const {
-    thread,
-    onSelectThread,
-    onRenameThread,
-    onRegenerateThreadTitle,
-    onNewThreadOnBranch,
-    onArchiveThread,
-  } = props;
+  const { thread, onSelectThread, onRenameThread, onNewThreadOnBranch, onArchiveThread } = props;
   const dormant = useSwipeRowDormant(props.activationKey);
 
   const pr = thread.linkedPullRequest != null ? presentThreadPr(thread.linkedPullRequest) : null;
@@ -314,36 +308,19 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const timeLabel = props.timeLabel;
 
   const handleRename = useCallback(() => onRenameThread(thread), [onRenameThread, thread]);
-  const handleRegenerateTitle = useCallback(
-    () => onRegenerateThreadTitle(thread),
-    [onRegenerateThreadTitle, thread],
-  );
   const handleArchive = useCallback(() => onArchiveThread(thread), [onArchiveThread, thread]);
 
-  const titleMenuItems = useMemo<MenuAction[]>(
-    () => [
-      { id: "rename", title: "Rename", image: "square.and.pencil" },
-      ...buildThreadTitleRegenerationMenuItems({
-        isRegenerating: thread.titleRegeneration != null,
-      }),
-    ],
-    [thread.titleRegeneration],
-  );
-  const menuActions = useMemo<MenuAction[]>(
-    () => [ROW_MENU_ACTIONS[0]!, ...titleMenuItems],
-    [titleMenuItems],
-  );
+  const menuActions = useMemo<MenuAction[]>(() => [...ROW_MENU_ACTIONS], []);
   const handleMenuAction = useCallback(
     ({ nativeEvent }: { readonly nativeEvent: { readonly event: string } }) => {
       if (nativeEvent.event === "new-thread-on-branch") onNewThreadOnBranch(thread);
       if (nativeEvent.event === "archive") handleArchive();
       if (nativeEvent.event === "rename") handleRename();
-      if (nativeEvent.event === "regenerate-title") handleRegenerateTitle();
       if (nativeEvent.event === "copy-thread-id") {
         copyTextWithHaptic(thread.id, { target: "thread-id" });
       }
     },
-    [onNewThreadOnBranch, thread, handleArchive, handleRegenerateTitle, handleRename],
+    [onNewThreadOnBranch, thread, handleArchive, handleRename],
   );
   const primaryAction = useMemo(
     () => ({

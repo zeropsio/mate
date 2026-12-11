@@ -35,12 +35,6 @@ export const T3ProjectFileScript = Schema.Struct({
       description: 'Icon shown next to the script in the scripts menu. Defaults to "play".',
     }),
   ),
-  runOnWorktreeCreate: Schema.optionalKey(
-    Schema.Boolean.annotate({
-      description:
-        "When true, the script runs automatically after a worktree is created for a new thread.",
-    }),
-  ),
 }).annotate({
   description: "A project script that team members can import into Zerops Mate.",
 });

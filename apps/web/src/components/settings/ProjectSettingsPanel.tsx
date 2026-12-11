@@ -66,7 +66,6 @@ import {
   type NewProjectScriptInput,
   type ProjectScriptEditorRequest,
 } from "../projectScriptEditor";
-import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
 import {
   Menu,
@@ -454,24 +453,13 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
           scripts.map((script) => script.id),
         );
         const nextScript = buildProjectScript(nextId, input);
-        const nextScripts = input.runOnWorktreeCreate
-          ? [
-              ...scripts.map((script) =>
-                script.runOnWorktreeCreate ? { ...script, runOnWorktreeCreate: false } : script,
-              ),
-              nextScript,
-            ]
-          : [...scripts, nextScript];
+        const nextScripts = [...scripts, nextScript];
         return persistScripts(nextScripts, input.keybinding, commandForProjectScript(nextId));
       }
 
       const updatedScript = buildProjectScript(scriptId, input);
       const nextScripts = scripts.map((script) =>
-        script.id === scriptId
-          ? updatedScript
-          : input.runOnWorktreeCreate
-            ? { ...script, runOnWorktreeCreate: false }
-            : script,
+        script.id === scriptId ? updatedScript : script,
       );
       return persistScripts(nextScripts, input.keybinding, commandForProjectScript(scriptId));
     },
@@ -492,7 +480,6 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
         name: fileScript.name,
         command: fileScript.command,
         icon: fileScript.icon ?? "play",
-        runOnWorktreeCreate: fileScript.runOnWorktreeCreate ?? false,
         keybinding: null,
       };
       const result = await submitScript(null, payload);
@@ -694,7 +681,6 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
                       <code className="min-w-0 flex-1 truncate font-mono font-normal text-muted-foreground">
                         {script.command}
                       </code>
-                      {script.runOnWorktreeCreate ? <Badge>setup</Badge> : null}
                     </span>
                   }
                   control={

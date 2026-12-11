@@ -123,7 +123,6 @@ export default function ProjectScriptsControl({
       name: fileScript.name,
       command: fileScript.command,
       icon: fileScript.icon ?? "play",
-      runOnWorktreeCreate: fileScript.runOnWorktreeCreate ?? false,
       keybinding: null,
     };
     const result = await onAddScript(payload);
@@ -176,9 +175,7 @@ export default function ProjectScriptsControl({
             onClick={() => onRunScript(script)}
           >
             <ScriptIcon icon={script.icon} className="size-4" />
-            <MenuItemLabel>
-              {script.runOnWorktreeCreate ? `${script.name} (setup)` : script.name}
-            </MenuItemLabel>
+            <MenuItemLabel>{script.name}</MenuItemLabel>
             <span className="relative ms-auto flex h-6 min-w-6 items-center justify-end">
               {shortcutLabel &&
                 (presentation === "menu" ? (

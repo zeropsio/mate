@@ -301,7 +301,6 @@ const LOCAL_WORKSPACE_SHORTCUTS: ReadonlySet<KeybindingCommand> = new Set([
   "composer.host",
   "composer.workspace",
   "composer.branch",
-  "composer.previousWorktree",
   "editor.openFavorite",
 ]);
 

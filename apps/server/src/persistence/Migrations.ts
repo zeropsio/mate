@@ -82,6 +82,7 @@ import Migration0065 from "./Migrations/065_DropV1Crew.ts";
 import Migration0066 from "./Migrations/066_ZeropsMateCopies.ts";
 import Migration0067 from "./Migrations/067_DropProjectDefaultThreadEnvMode.ts";
 import Migration0068 from "./Migrations/068_DropRelayAuth.ts";
+import Migration0069 from "./Migrations/069_DropScriptWorktreeSetup.ts";
 import Migration0059 from "./Migrations/059_ActivityBudgetColumnsWhereSkipped.ts";
 
 /**
@@ -165,6 +166,7 @@ export const migrationEntries = [
   [66, "ZeropsMateCopies", Migration0066],
   [67, "DropProjectDefaultThreadEnvMode", Migration0067],
   [68, "DropRelayAuth", Migration0068],
+  [69, "DropScriptWorktreeSetup", Migration0069],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

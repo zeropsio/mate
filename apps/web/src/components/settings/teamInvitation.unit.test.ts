@@ -105,7 +105,6 @@ const keybindings: ResolvedKeybindingsConfig = [
   { command: "view.reopenClosed", shortcut: { ...shiftMod, key: "t" } },
   { command: "commandPalette.toggle", shortcut: { ...mod, key: "k" }, whenAst: outsideTerminal },
   { command: "composer.stash", shortcut: { ...mod, key: "s" }, whenAst: outsideTerminal },
-  { command: "composer.previousWorktree", shortcut: { ...shiftMod, key: "l" } },
   { command: "editor.openFavorite", shortcut: { ...mod, key: "o" } },
   { command: "thread.jump.1", shortcut: { ...mod, key: "1" }, whenAst: isDesktop },
   {

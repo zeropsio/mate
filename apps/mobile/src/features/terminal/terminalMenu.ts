@@ -155,7 +155,7 @@ export function resolveProjectScriptTerminalId(input: {
 }
 
 export function projectScriptMenuLabel(script: ProjectScript): string {
-  return script.runOnWorktreeCreate ? `${script.name} (setup)` : script.name;
+  return script.name;
 }
 
 export function projectScriptMenuIcon(icon: ProjectScript["icon"]) {

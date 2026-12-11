@@ -40,7 +40,7 @@ export function HomeRouteScreen() {
     startAppUpdateForegroundRecheck();
   }, []);
 
-  const { archiveThread, renameThread, regenerateThreadTitle } = useThreadListActions();
+  const { archiveThread, renameThread } = useThreadListActions();
   const pendingTasks = usePendingNewTasks();
   const { openPendingTask, confirmDeletePendingTask } = usePendingTaskListActions();
   const environments = useMemo(() => {
@@ -173,7 +173,6 @@ export function HomeRouteScreen() {
           }
           onArchiveThread={archiveThread}
           onRenameThread={renameThread}
-          onRegenerateThreadTitle={regenerateThreadTitle}
           onEnvironmentChange={setSelectedEnvironmentId}
           onProjectChange={setSelectedProjectKey}
           onOpenSettings={() =>

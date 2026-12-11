@@ -46,10 +46,8 @@ import {
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Popover, PopoverPopup, PopoverTrigger } from "./ui/popover";
-import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
 import { Text } from "~/components/ui/text";
-import { Card } from "~/components/ui/card";
 
 const SCRIPT_ICONS: Array<{ id: ProjectScriptIcon; label: string }> = [
   { id: "play", label: "Play" },
@@ -79,7 +77,6 @@ export interface NewProjectScriptInput {
   name: string;
   command: string;
   icon: ProjectScriptIcon;
-  runOnWorktreeCreate: boolean;
   keybinding: string | null;
 }
 
@@ -89,7 +86,6 @@ export const EMPTY_PROJECT_SCRIPT_INPUT: NewProjectScriptInput = {
   name: "",
   command: "",
   icon: "play",
-  runOnWorktreeCreate: false,
   keybinding: null,
 };
 
@@ -111,7 +107,6 @@ export function editorRequestForScript(
       name: script.name,
       command: script.command,
       icon: script.icon,
-      runOnWorktreeCreate: script.runOnWorktreeCreate,
       keybinding: keybindingValueForCommand(keybindings, commandForProjectScript(script.id)),
     },
   };
@@ -144,7 +139,6 @@ export function ProjectScriptEditorDialog({
   const [command, setCommand] = useState("");
   const [icon, setIcon] = useState<ProjectScriptIcon>("play");
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
-  const [runOnWorktreeCreate, setRunOnWorktreeCreate] = useState(false);
   const [keybinding, setKeybinding] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -159,7 +153,6 @@ export function ProjectScriptEditorDialog({
     setCommand(request.initial.command);
     setIcon(request.initial.icon);
     setIconPickerOpen(false);
-    setRunOnWorktreeCreate(request.initial.runOnWorktreeCreate);
     setKeybinding(request.initial.keybinding ?? "");
     setValidationError(request.error ?? null);
   }, [request]);
@@ -203,7 +196,6 @@ export function ProjectScriptEditorDialog({
         name: trimmedName,
         command: trimmedCommand,
         icon,
-        runOnWorktreeCreate,
         keybinding: keybindingRule?.key ?? null,
       } satisfies NewProjectScriptInput;
     } catch (error) {
@@ -314,15 +306,6 @@ export function ProjectScriptEditorDialog({
                   onChange={(event) => setCommand(event.target.value)}
                 />
               </div>
-              <Card render={<label />} variant="inset">
-                <span className="flex items-center justify-between gap-3 px-3 py-2 text-body">
-                  <span>Run automatically on worktree creation</span>
-                  <Switch
-                    checked={runOnWorktreeCreate}
-                    onCheckedChange={(checked) => setRunOnWorktreeCreate(Boolean(checked))}
-                  />
-                </span>
-              </Card>
               {validationError && (
                 <Text render={<p />} role="alert" variant="error">
                   {validationError}

@@ -2663,7 +2663,6 @@ function ConversationView(props: ChatViewProps) {
         name: "Chat code block",
         command,
         icon: "play",
-        runOnWorktreeCreate: false,
       },
       { rememberAsLastInvoked: false },
     );

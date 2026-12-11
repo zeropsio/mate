@@ -95,52 +95,17 @@ export function useThreadListActions(): {
   readonly archiveThread: (thread: EnvironmentThreadShell) => void;
 
   readonly renameThread: (thread: EnvironmentThreadShell) => void;
-  readonly regenerateThreadTitle: (thread: EnvironmentThreadShell) => Promise<boolean>;
 } {
   const executeAction = useThreadActionExecutor();
   const updateThreadMetadata = useAtomCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
-  const titleRegenerationInFlightThreadKeys = useRef(new Set<string>());
 
   const archiveThread = useCallback(
     (thread: EnvironmentThreadShell) => {
       void executeAction("archive", thread);
     },
     [executeAction],
-  );
-  const regenerateThreadTitle = useCallback(
-    async (thread: EnvironmentThreadShell) => {
-      const key = scopedThreadKey(thread.environmentId, thread.id);
-      if (
-        thread.titleRegeneration != null ||
-        titleRegenerationInFlightThreadKeys.current.has(key)
-      ) {
-        return false;
-      }
-      titleRegenerationInFlightThreadKeys.current.add(key);
-      selectionHaptic();
-      try {
-        const result = await updateThreadMetadata({
-          environmentId: thread.environmentId,
-          input: { threadId: thread.id, regenerateTitle: true },
-        });
-        if (result._tag === "Failure") {
-          const error = Cause.squash(result.cause);
-          Alert.alert(
-            "Could not regenerate title",
-            error instanceof Error && error.message.trim().length > 0
-              ? error.message
-              : "The thread title could not be regenerated.",
-          );
-          return false;
-        }
-        return true;
-      } finally {
-        titleRegenerationInFlightThreadKeys.current.delete(key);
-      }
-    },
-    [updateThreadMetadata],
   );
   const renameThread = useCallback(
     (thread: EnvironmentThreadShell) => {
@@ -187,7 +152,7 @@ export function useThreadListActions(): {
     [updateThreadMetadata],
   );
 
-  return { archiveThread, renameThread, regenerateThreadTitle };
+  return { archiveThread, renameThread };
 }
 
 export function useArchivedThreadListActions(

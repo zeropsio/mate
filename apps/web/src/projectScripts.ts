@@ -11,7 +11,6 @@ interface ProjectScriptInput {
   readonly name: ProjectScript["name"];
   readonly command: ProjectScript["command"];
   readonly icon: ProjectScript["icon"];
-  readonly runOnWorktreeCreate: ProjectScript["runOnWorktreeCreate"];
 }
 
 export function buildProjectScript(id: string, input: ProjectScriptInput): ProjectScript {
@@ -20,7 +19,6 @@ export function buildProjectScript(id: string, input: ProjectScriptInput): Proje
     name: input.name,
     command: input.command,
     icon: input.icon,
-    runOnWorktreeCreate: input.runOnWorktreeCreate,
   };
 }
 
@@ -77,6 +75,5 @@ export function nextProjectScriptId(name: string, existingIds: Iterable<string>)
 }
 
 export function primaryProjectScript(scripts: ReadonlyArray<ProjectScript>): ProjectScript | null {
-  const regular = scripts.find((script) => !script.runOnWorktreeCreate);
-  return regular ?? scripts[0] ?? null;
+  return scripts[0] ?? null;
 }

@@ -5,7 +5,6 @@ export type ThreadActionMenuId =
   | "new-thread-on-branch"
   | "filter-by-project"
   | "rename"
-  | "regenerate-title"
   | "mark-unread"
   | "copy"
   | "copy-path"
@@ -24,7 +23,6 @@ export interface ThreadActionMenuState {
     /** True when the list is already scoped to this thread's project. */
     readonly isActive: boolean;
   } | null;
-  readonly isRegeneratingTitle: boolean;
   /** The thread is an automated Mate's: tasks start its turns, so no new thread is offered. */
   readonly automatedMate?: boolean | undefined;
   /** Archive rejects a thread with an active turn, so disable it here rather than let the action fail. */
@@ -50,12 +48,6 @@ export function buildThreadActionMenuItems(
         ]
       : []),
     { id: "rename", label: "Rename thread", icon: "pencil", separatorBefore: true },
-    {
-      id: "regenerate-title",
-      label: state.isRegeneratingTitle ? "Regenerating…" : "Regenerate title",
-      icon: "refresh-cw",
-      disabled: state.isRegeneratingTitle,
-    },
     { id: "mark-unread", label: "Mark unread", icon: "mail-open" },
     ...(state.projectFilter
       ? [

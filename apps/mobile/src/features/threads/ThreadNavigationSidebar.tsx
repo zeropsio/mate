@@ -118,7 +118,7 @@ function ThreadNavigationSidebarPane(
   const searchBarRef = useRef<SearchBarCommands>(null);
   const openSwipeableRef = useRef<SwipeableMethods | null>(null);
   const sidebarScrollGesture = useMemo(() => Gesture.Native(), []);
-  const { archiveThread, renameThread, regenerateThreadTitle } = useThreadListActions();
+  const { archiveThread, renameThread } = useThreadListActions();
   const pendingTasks = usePendingNewTasks();
   const queuedThreadKeys = useQueuedThreadKeys();
   const { openPendingTask, confirmDeletePendingTask } = usePendingTaskListActions();
@@ -458,7 +458,6 @@ function ThreadNavigationSidebarPane(
               onSelectThread={handleSelectThread}
               onArchiveThread={archiveThread}
               onRenameThread={renameThread}
-              onRegenerateThreadTitle={regenerateThreadTitle}
               onSwipeableClose={handleSwipeableClose}
               onSwipeableWillOpen={handleSwipeableWillOpen}
               simultaneousSwipeGesture={sidebarScrollGesture}
@@ -477,7 +476,6 @@ function ThreadNavigationSidebarPane(
       openPendingTask,
       projectByKey,
       projectTitleByProjectKey,
-      regenerateThreadTitle,
       renameThread,
       props.onNewThreadOnBranch,
       props.selectedThreadKey,
