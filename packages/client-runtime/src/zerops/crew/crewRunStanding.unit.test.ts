@@ -7,6 +7,7 @@ import {
   crewPiecesCounted,
   crewRunStanding,
   type CrewRunDetail,
+  crewPieceOrdinal,
 } from "./crewRunStanding.ts";
 import { crewInCodeWord, formatCrewDuration } from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
@@ -369,4 +370,28 @@ it("CA57: A run's pieces are counted only where it has more than one: a run of o
     crewPiecesCounted(0, 2),
     crewPiecesCounted(3, 3),
   ]).toEqual([null, null, null, { done: 0, total: 2 }, { done: 3, total: 3 }]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   const pieces = runTasks(tasks, run).filter((task) => !offPlan(task)); →   const pieces = tasks.filter((task) => !offPlan(task));
+it("CA-ORDINAL: A piece's sheet numbers it among its run's pieces, as the run's card counts them: none in the code before the run began, none dropped; breaks: the sheet says Piece 3/4 while the run's card counts 2", () => {
+  const fixture = crewSnapshotFixture();
+  const run = { ...fixture.run!, startedAt: "2026-09-27T09:00:00.000Z" };
+  const piece = (id: string, number: number, state: CrewTask["state"], createdAt: string) => ({
+    ...fixture.board.tasks[0]!,
+    id,
+    number,
+    state,
+    createdAt,
+    landedAt: state === "landed" ? "2026-09-27T08:30:00.000Z" : null,
+  });
+  const tasks = [
+    piece("old", 1, "landed", "2026-09-27T08:00:00.000Z"),
+    piece("dropped", 2, "discarded", "2026-09-27T09:05:00.000Z"),
+    piece("a", 3, "working", "2026-09-27T09:10:00.000Z"),
+    piece("b", 4, "ready", "2026-09-27T09:20:00.000Z"),
+  ];
+  expect([crewPieceOrdinal(tasks, run, "b"), crewPieceOrdinal(tasks, run, "dropped")]).toEqual([
+    { at: 2, of: 2 },
+    null,
+  ]);
 });

@@ -153,8 +153,8 @@ interface CrewTaskReviewViewProps {
   readonly titleId?: string | undefined;
   /** The crew's lead, who handed the piece out. */
   readonly lead?: CrewTaskReviewViewProps["face"] | undefined;
-  /** Where it stands among its crew's pieces: "Piece 2/4". */
-  readonly piece: { readonly at: number; readonly of: number };
+  /** Where it stands among its run's pieces: "Piece 2/4"; `null` for a piece off the plan. */
+  readonly piece: { readonly at: number; readonly of: number } | null;
   /** Who reads it: their own step is the one they act on. */
   readonly reader: ProcessReader;
   /** How long its builder took to build it (`crewPieceStory`). */
@@ -221,7 +221,9 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
       holders={
         <>
           {face.tint === null ? null : <MateFace size={20} state={face.face} tint={face.tint} />}
-          <Badge>{`Piece ${String(props.piece.at)}/${String(props.piece.of)}`}</Badge>
+          {props.piece === null ? null : (
+            <Badge>{`Piece ${String(props.piece.at)}/${String(props.piece.of)}`}</Badge>
+          )}
           {props.lead?.tint == null ? null : (
             <MateFace size={16} state={props.lead.face} tint={props.lead.tint} />
           )}

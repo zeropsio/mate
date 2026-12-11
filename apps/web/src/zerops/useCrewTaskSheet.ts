@@ -4,7 +4,10 @@
  */
 import { crewTaskReview, type ReviewPress } from "@t3tools/client-runtime/zerops";
 import type { CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
-import { crewPieceStory } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import {
+  crewPieceOrdinal,
+  crewPieceStory,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { pieceAt } from "@t3tools/client-runtime/zerops/work/pieceProcess";
 import {
   crewAcceptWaits,
@@ -60,8 +63,8 @@ export interface CrewTaskSheet {
   readonly mateName: string;
   /** The task's crewmate is not this viewer's to run (D6). */
   readonly lock: CrewLock | null;
-  /** Where it stands among its crew's pieces: "Piece 2/4". */
-  readonly piece: { readonly at: number; readonly of: number };
+  /** Where it stands among its run's pieces, as the run's card counts them (`crewPieceOrdinal`). */
+  readonly piece: { readonly at: number; readonly of: number } | null;
   /** Who reads it: their own step is the one they act on. */
   readonly reader: ProcessReader;
   /** How long its builder took to build it. */
@@ -90,7 +93,6 @@ export function useCrewTaskSheet(
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   if (snapshot === null || view === null || row === undefined) return null;
   const { task, owner } = row;
-  const pieces = [...view.tasks].sort((a, b) => a.task.number - b.task.number);
   const viewerId = session?.user?.id ?? "";
   const paths = snapshot.attention
     .filter((entry) => entry.kind === "conflict" && entry.taskId === task.id)
@@ -137,10 +139,7 @@ export function useCrewTaskSheet(
     lock: access.reach({ kind: "tasks", taskIds: [task.id] }),
     mateName,
     lead,
-    piece: {
-      at: pieces.findIndex((candidate) => candidate.task.id === task.id) + 1,
-      of: pieces.length,
-    },
+    piece: crewPieceOrdinal(snapshot.board.tasks, snapshot.run, task.id),
     reader: {
       person: { id: viewerId, name: nameOf(viewerId) ?? "You" },
       now,
