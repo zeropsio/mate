@@ -119,7 +119,7 @@ export const MateMessage = Schema.Union([
 export type MateMessage = typeof MateMessage.Type;
 
 /**
- * What a message's conversation item carries (`ItemBody.person.mateMessage`): shown as
+ * What a message's conversation item carries (`ItemBody.person.from.message`): shown as
  * the sending Mate's row or HQ's notice, never as the person's words.
  */
 export const MateMessageItem = Schema.Union([

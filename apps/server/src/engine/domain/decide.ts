@@ -77,7 +77,7 @@ const settledConflictBody = (
     text: mateMessageNoticeHeading(item.about, undefined, item.settled),
     attachments: [],
     sendId,
-    mateMessage: item,
+    from: { kind: "mate", message: item },
     delivery: { state: "delivered", at: b.now },
   }) as const;
 
@@ -94,7 +94,8 @@ const handle = (b: StepBuilder, command: Command): void => {
         if (run?.state !== "queued") throw new Rejected("run-not-running");
         if (
           run.trigger.kind !== "person" ||
-          run.personBody?.mateMessage?.id !== command.settledConflict.id
+          run.personBody?.from.kind !== "mate" ||
+          run.personBody.from.message.id !== command.settledConflict.id
         )
           throw new Rejected("unknown-run");
         b.emit({

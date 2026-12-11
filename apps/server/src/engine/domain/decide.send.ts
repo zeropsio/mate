@@ -22,6 +22,7 @@ import { refuseOverWork } from "./decide.settings.ts";
 import { steerInto } from "./decide.steer.ts";
 import { takenBrief } from "./decide.taskChange.ts";
 import { cancelUsageWakes } from "./decide.usage.ts";
+import { steeredFrom, TYPED } from "./itemFrom.ts";
 
 export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>): void => {
   actsForSomeone(b);
@@ -35,17 +36,12 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
     (command.maintenance === true || command.card !== undefined
       ? command.text
       : toldWith(command.text, command.context));
-  // A task's brief or follow-up names its task wherever it goes: queued, or into a sleeping turn.
-  const tasked = {
-    ...(command.task === undefined ? {} : { task: command.task }),
-    ...(command.taskAsk === undefined ? {} : { taskAsk: command.taskAsk }),
-    ...(command.taskId === undefined ? {} : { taskId: command.taskId }),
-  };
+  // Where it came from goes with it wherever it goes: queued, or into a sleeping turn.
+  const from = command.from ?? TYPED;
   // A Mate's message waits for the turn asleep on the person's answer: it is never that answer; nor
   // is a taken task's brief, which starts a run of its own.
-  const taskId = takenBrief(b, command);
-  const sleeping =
-    command.mateMessage === undefined && taskId === undefined ? sleepingTurn(b) : undefined;
+  const taskId = takenBrief(b, from);
+  const sleeping = from.kind !== "mate" && taskId === undefined ? sleepingTurn(b) : undefined;
   if (sleeping !== undefined) {
     // Queued behind it, the message would never come: the turn waits for it.
     steerInto(
@@ -55,8 +51,7 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
       command.text,
       attachments,
       told,
-      command.about,
-      tasked,
+      steeredFrom(from),
     );
     return;
   }
@@ -90,12 +85,7 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
             text: command.text,
             attachments: [...attachments],
             sendId: b.envelope.commandId,
-            ...(command.fromPanel === true ? { fromPanel: true as const } : {}),
-            ...(command.forBoard === true ? { forBoard: true as const } : {}),
-            ...(command.about === undefined ? {} : { about: command.about }),
-            ...tasked,
-            ...(command.taskMessage === undefined ? {} : { taskMessage: command.taskMessage }),
-            ...(command.mateMessage === undefined ? {} : { mateMessage: command.mateMessage }),
+            from,
             delivery: { state: "queued", at: null },
           }
         : { kind: "note", text: command.text, streaming: false, answer: false, card: command.card },
@@ -116,7 +106,7 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
     });
   }
   b.result = { ...b.result, itemId: item };
-  if (b.state.pausedUntil === "unknown" && command.mateMessage === undefined) {
+  if (b.state.pausedUntil === "unknown" && from.kind !== "mate") {
     // A limit whose reset nobody knows holds the queue until its probe or the person: they wrote.
     cancelUsageWakes(b, "the person wrote again");
     b.emit({ _tag: "UsagePauseLifted", reason: "the person wrote again" });

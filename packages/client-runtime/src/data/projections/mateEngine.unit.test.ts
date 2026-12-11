@@ -214,7 +214,7 @@ it("PJ168: A message whose own run started waits no more though its delivery sti
     runs: [engineRun("thread-ada", 1, { state: "running", end: null, endedAt: null })],
     items: [
       personItem(run1, 1, "Count the guestbook entries", {
-        taskId: "task-1",
+        from: { kind: "task", taskId: "task-1" },
         delivery: { state: "queued", at: null },
       }),
     ],
@@ -447,15 +447,16 @@ it("PJ162: A crewmate's conversation names the person who cleared it on that lin
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | return taken === null || taken < item.at ? item.at : taken; → return item.at;
 it("PJ167: A task's brief stands in the story where its run took it, under the turn before's end, and nowhere while it waits; a person's own message stands where it was sent, steered or queued; breaks: a second task's brief is drawn inside the first task's run, or a message sent while the Mate works leaves the work it joined", () => {
   const sent = 1_000;
-  const brief = { taskId: "task-1" };
+  const brief = { from: { kind: "task", taskId: "task-1" } } as const;
+  const typed = { from: { kind: "person" } } as const;
   const cases = [
     { item: { ...brief, delivery: { state: "delivered", at: 9_000 } }, storyAt: 9_000 },
     { item: { ...brief, delivery: { state: "delivered", at: sent + 4 } }, storyAt: sent + 4 },
     { item: { ...brief, delivery: { state: "queued", at: null } }, storyAt: null },
     { item: { ...brief, delivery: { state: "unknown", at: null } }, storyAt: sent },
-    { item: { delivery: { state: "delivered", at: 9_000 } }, storyAt: sent },
-    { item: { delivery: { state: "queued", at: null } }, storyAt: sent },
-    { item: { delivery: { state: "steered", at: sent } }, storyAt: sent },
+    { item: { ...typed, delivery: { state: "delivered", at: 9_000 } }, storyAt: sent },
+    { item: { ...typed, delivery: { state: "queued", at: null } }, storyAt: sent },
+    { item: { ...typed, delivery: { state: "steered", at: sent } }, storyAt: sent },
   ] as const;
   for (const { item, storyAt } of cases) {
     expect(personStoryAt({ at: sent, ...item })).toBe(storyAt);

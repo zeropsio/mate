@@ -27,10 +27,8 @@ import type {
   ItemId,
   KnownEngineEvent,
   MateMessageFrom,
-  MateMessageItem,
   MateSettledConflictNoticeItem,
-  MateTaskMessage,
-  MateTaskSource,
+  ItemFrom,
   MessageAbout,
   Principal,
   RecordedCrewSeam,
@@ -276,30 +274,16 @@ export type Command =
       readonly interactionMode?: ProviderInteractionMode;
       /** What the agent hears with `text` that the person did not type (`toldWith`). */
       readonly context?: ReadonlyArray<string>;
-      /** A press on a page sent it for the person: never the conversation's subject. */
-      readonly fromPanel?: true;
-      /** Sent to be put on the Board: its bubble says so (the person item's `forBoard`). */
-      readonly forBoard?: true;
-      /** The Draft the person aimed it at (the person item's `about`): its turn names it. */
-      readonly about?: MessageAbout;
       /** The language of the person's app (`PersonLocale`): the run's `<zerops-where>` names it. */
       readonly locale?: string;
-      /** A task's brief: the issue it brings, drawn as its card (the person item's `task`). */
-      readonly task?: MateTaskSource;
-      /** With `task`: the asker's own words (the person item's `taskAsk`); never the brief. */
-      readonly taskAsk?: string;
-      /** A follow-up told to a task's Mate: drawn as its author's (the person item's `taskMessage`). */
-      readonly taskMessage?: MateTaskMessage;
-      /** HQ's id of the task its brief or follow-up is for (the person item's `taskId`). */
-      readonly taskId?: string;
+      /**
+       * Where the message came from (the person item's `from`): absent, typed by the person. A
+       * Mate's message (`mate`) opens a run of its own behind whatever is on, never steered into
+       * one, and lifts no usage pause: the person did not write.
+       */
+      readonly from?: ItemFrom;
       /** HQ confirmed a take on this Mate, so it can also open a new take after a release. */
       readonly takenFromHq?: true;
-      /**
-       * A message another Mate of the same person sent (the person item's `mateMessage`): it opens
-       * a run of its own behind whatever is on, never steered into one, and lifts no usage pause:
-       * the person did not write.
-       */
-      readonly mateMessage?: MateMessageItem;
       /**
        * What the agent hears in place of `text` and its context: a Mate's message framed for its
        * agent. The person item keeps `text`, the sending Mate's own words.

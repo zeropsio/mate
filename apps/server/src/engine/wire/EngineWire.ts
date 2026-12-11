@@ -51,6 +51,7 @@ import {
   type EngineReceiptResult,
   type EngineRowsFrame,
   type EngineSendInput,
+  type ItemFrom,
   type EngineSteerInput,
   type EngineSwitchModelInput,
   type EngineSetArchivedInput,
@@ -273,6 +274,33 @@ const unfitContext = (input: {
     : Effect.void;
 
 const decodeResult = Schema.decodeUnknownEffect(Schema.fromJsonString(CommandResult));
+
+/**
+ * Where a person's send came from, as the person item keeps it (`ItemFrom`): a task they took from
+ * the Board is its brief, drawn as its card with the brief as what its asker wrote (the putter saw
+ * and put it), and the conversation the task's from then on; a press on a page, a Board toggle or a
+ * Draft's card aims it; else they typed it. A client names only these: a Mate's message or a word on
+ * a task never comes over the wire.
+ */
+export const sendFrom = (
+  input: Pick<EngineSendInput, "text" | "fromPanel" | "forBoard" | "about" | "taken">,
+): ItemFrom => {
+  if (input.taken !== undefined)
+    return {
+      kind: "task",
+      taskId: input.taken.taskId,
+      source: input.taken.source,
+      ask: input.text,
+    };
+  if (input.fromPanel !== true && input.forBoard !== true && input.about === undefined)
+    return { kind: "person" };
+  return {
+    kind: "aimed",
+    ...(input.fromPanel === true ? { panel: true as const } : {}),
+    ...(input.forBoard === true ? { board: true as const } : {}),
+    ...(input.about === undefined ? {} : { about: input.about }),
+  };
+};
 /** A header as text: a subscriber is sent it again only when this changes. */
 const headerJson = Schema.encodeSync(Schema.fromJsonString(ConversationHeader));
 
@@ -1236,20 +1264,8 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                       ...(input.interactionMode === undefined || input.interactionMode === "unknown"
                         ? {}
                         : { interactionMode: input.interactionMode }),
-                      ...(input.fromPanel === true ? { fromPanel: true as const } : {}),
-                      ...(input.forBoard === true ? { forBoard: true as const } : {}),
-                      ...(input.about === undefined ? {} : { about: input.about }),
                       ...(input.locale === undefined ? {} : { locale: input.locale }),
-                      // A task the person took from the Board: its brief, drawn as its card with
-                      // the brief as what its asker wrote (the putter saw and put it), and the
-                      // conversation the task's from then on.
-                      ...(input.taken === undefined
-                        ? {}
-                        : {
-                            task: input.taken.source,
-                            taskId: input.taken.taskId,
-                            taskAsk: input.text,
-                          }),
+                      from: sendFrom(input),
                     }),
                   ),
             ),

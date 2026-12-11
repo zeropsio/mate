@@ -369,7 +369,7 @@ it.effect(
 
         yield* sql`
           UPDATE engine_event
-          SET payload_json = json_set(payload_json, '$.body.mateMessage.about.failed[0]', 'preview-build')
+          SET payload_json = json_set(payload_json, '$.body.from.message.about.failed[0]', 'preview-build')
           WHERE conversation_id = ${conversation} AND seq = 1
         `;
         expect(yield* drain.facts).toMatchObject({ idle: true, blockers: [] });

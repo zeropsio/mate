@@ -34,7 +34,7 @@ export const briefLine = (body: ItemBody): string | null => {
       if (body.delivery.state === "queued" || body.delivery.state === "refused") return null;
       const text = body.text.trim();
       if (text === "") return null;
-      return `${body.mateMessage === undefined ? "Person" : "Another Mate"}: ${cut(text, MESSAGE_MAX)}`;
+      return `${body.from.kind === "mate" ? "Another Mate" : "Person"}: ${cut(text, MESSAGE_MAX)}`;
     }
     case "note": {
       const text = body.text.trim();

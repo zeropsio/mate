@@ -9,7 +9,7 @@
  *
  * @module engine/domain/mateAsks
  */
-import { type ItemBody, mateMessageNamesOf } from "@t3tools/contracts";
+import { type ItemBody, type ItemFrom, mateMessageNamesOf } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -106,9 +106,10 @@ export const asksAfter = (
   sent: { readonly ordinal: number; readonly at: number },
 ): MateAsks => {
   if (body.kind === "person") {
-    if (body.mateMessage === undefined) return asks;
+    if (body.from.kind !== "mate") return asks;
     const heard = { ...asks, lastMateItem: itemId };
-    const reply = body.mateMessage.kind === "answer" ? body.mateMessage.inReplyTo : undefined;
+    const message = body.from.message;
+    const reply = message.kind === "answer" ? message.inReplyTo : undefined;
     return reply === undefined ? heard : answerHeard(heard, reply);
   }
   const message = sentMessageOf(body);
@@ -135,14 +136,14 @@ export const outlivedBy = (
         readonly ordinal: number;
         readonly trigger: { readonly kind: string };
         readonly startedAt: number | null;
-        readonly personBody: { readonly mateMessage?: { readonly kind: string } } | null;
+        readonly personBody: { readonly from: ItemFrom } | null;
       }
     | undefined,
 ): ReadonlyArray<AwaitedAnswer> =>
   ended === undefined ||
   ended.trigger.kind !== "person" ||
   ended.startedAt === null ||
-  ended.personBody?.mateMessage?.kind === "answer" ||
+  (ended.personBody?.from.kind === "mate" && ended.personBody.from.message.kind === "answer") ||
   !awaits.some((awaited) => awaited.ordinal < ended.ordinal)
     ? awaits
     : awaits.filter((awaited) => awaited.ordinal >= ended.ordinal);

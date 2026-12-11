@@ -53,7 +53,7 @@ export const waitingMessage = (b: StepBuilder): RunRecord | undefined => {
   if (first?.state !== "admitted") return;
   if (first.trigger.kind !== "person" || first.principal.kind !== "person") return;
   if (first.maintenance || first.interactionMode !== "default") return;
-  if (takenBrief(b, first.personBody) !== undefined) return;
+  if (takenBrief(b, first.personBody?.from) !== undefined) return;
   return first.personBody?.delivery.state === "queued" ? first : undefined;
 };
 

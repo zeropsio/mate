@@ -5,7 +5,14 @@ import { BRIEF_MAX, briefLine, briefOf } from "./brief.ts";
 
 const decodeBody = Schema.decodeUnknownSync(ItemBody);
 const person = (text: string, state = "delivered") =>
-  decodeBody({ kind: "person", text, attachments: [], sendId: "c1", delivery: { state, at: 1 } });
+  decodeBody({
+    kind: "person",
+    text,
+    attachments: [],
+    sendId: "c1",
+    from: { kind: "person" },
+    delivery: { state, at: 1 },
+  });
 const note = (text: string) => decodeBody({ kind: "note", text, streaming: false, answer: false });
 const call = (input: string) =>
   decodeBody({

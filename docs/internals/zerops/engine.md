@@ -49,6 +49,13 @@ settle an outcome. Store the context given to the agent without storing vault se
   moved only along its table (`takeTable.ts`): taken by its brief, in its chapter once a run of it reaches
   the agent, stepped back when another task's run does, released when HQ stops it or puts it back. The
   take in its chapter is the task each turn names to the agent; the row's `takenTasks` lists the takes.
+- A person item says where it came from in one tagged `from` (`ItemFrom`): typed, aimed (a page, a
+  Board press, a Draft it is about), a task's brief, a word said on a task, or another Mate's message.
+  The engine reads its source only there; the web's send still says it in its own keys, which the
+  wire maps to `from` (`sendFrom`). The store's migration 17 moved every stored event and item to
+  `from` (a snapshot refolds once, as at every shape change), and `ItemBody` and the clients'
+  `Item` read a Mate older than `from` through the same mapping (`personBodyWithFrom`) until no
+  Mate is.
 
 The inventory sent to HQ takes its live writers from the engine's runs and the crew's copy and task observations.
 

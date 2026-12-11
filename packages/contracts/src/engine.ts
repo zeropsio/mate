@@ -645,54 +645,137 @@ export const ItemTaskSource = forwardCompatibleUnion({
 });
 export type ItemTaskSource = typeof ItemTaskSource.Type;
 
+/**
+ * Where a person item came from, one member per source, each with what that source brings. A kind
+ * a later engine adds reads as `unknown` (its kind kept as `type`), never a refusal, so a new
+ * source never makes the message unreadable to an older client, which draws it as the person's.
+ */
+export const ItemFrom = forwardCompatibleUnion({
+  key: "kind",
+  known: ["person", "aimed", "task", "task-message", "mate"],
+  members: [
+    /** Typed by the person, nothing else with it: the only message a queue folds into another. */
+    Schema.Struct({ kind: Schema.Literal("person") }),
+    /** The person's, aimed by a page or a press; at least one of its fields is there. */
+    Schema.Struct({
+      kind: Schema.Literal("aimed"),
+      /**
+       * Sent by a press on a page for the person (an ask a side panel wrote), not typed by them:
+       * it is never the conversation's subject.
+       */
+      panel: Schema.optionalKey(Schema.Literal(true)),
+      /**
+       * Sent to be put on the Board (Put on board, `/board`): its Mate proposes it as a task and
+       * does not start it. Its bubble says so.
+       */
+      board: Schema.optionalKey(Schema.Literal(true)),
+      /**
+       * The Draft the person aimed it at from its card, or a fix asked of it: the turn it starts
+       * names that Draft from its first second.
+       */
+      about: Schema.optionalKey(ItemAbout),
+    }),
+    /** A task's brief, or a word on a task, for the Mate that works it. */
+    Schema.Struct({
+      kind: Schema.Literal("task"),
+      /**
+       * HQ's id of the task (`MateTask.id`). The Mate works every automated task in one
+       * conversation (`MATE_TASKS_CONVERSATION_ID`), so the message names its task; absent: one
+       * from before, whose conversation names it.
+       */
+      taskId: Schema.optionalKey(TrimmedNonEmptyString),
+      /**
+       * The issue it brings, drawn as a card. Its words are the brief the agent got, never the
+       * person's; absent: a word on the task, not its brief.
+       */
+      source: Schema.optionalKey(ItemTaskSource),
+      /**
+       * With `source`: the asker's own words, as they wrote them where they asked, drawn as theirs
+       * above the conversation's first run. Absent: the ask had no text, or its Mate predates it.
+       */
+      ask: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(MATE_TASK_BODY_MAX))),
+    }),
+    /**
+     * Something said about a task its Mate took (`MateTaskMessage`: a comment on its issue, a
+     * reply in its thread, a review comment, an edit): drawn as its author's, from where they said
+     * it. Its words are what the agent got.
+     */
+    Schema.Struct({
+      kind: Schema.Literal("task-message"),
+      taskId: Schema.optionalKey(TrimmedNonEmptyString),
+      message: MateTaskMessage,
+    }),
+    /**
+     * Sent by another Mate of the same person (`MateMessageItem`): drawn as that Mate's row, never
+     * as the person's. Its words are the sending Mate's.
+     */
+    Schema.Struct({ kind: Schema.Literal("mate"), message: MateMessageItem }),
+  ],
+  fallback: unknownKind,
+  toFallback: toUnknownKind,
+});
+export type ItemFrom = typeof ItemFrom.Type;
+
+/** HQ's id of the task a person item is for: a task's brief or a word on it; none for any other. */
+export const taskIdFrom = (from: ItemFrom | undefined): string | undefined =>
+  from?.kind === "task" || from?.kind === "task-message" ? from.taskId : undefined;
+
+/** The keys a person item said its source in before `from` held it. */
+const OLD_FROM_KEYS = [
+  "fromPanel",
+  "forBoard",
+  "about",
+  "task",
+  "taskAsk",
+  "taskId",
+  "taskMessage",
+  "mateMessage",
+] as const;
+
+/**
+ * A person body said in the eight keys it had before `from`, with its source in one tagged `from`
+ * and the eight keys gone: another Mate's message, a word on a task, a task's brief, a message a page
+ * or a press aimed, else one the person typed. A body that has `from` already is left as it is.
+ * The store's migration 17 moves stored bodies with it, and the web reads a Mate older than `from`
+ * with it (`ItemBody`) until no Mate is.
+ */
+export const personBodyWithFrom = (body: Record<string, unknown>): Record<string, unknown> => {
+  if ("from" in body) return body;
+  const kept = Object.fromEntries(
+    Object.entries(body).filter(([key]) => !(OLD_FROM_KEYS as ReadonlyArray<string>).includes(key)),
+  );
+  const taskId = body.taskId === undefined ? {} : { taskId: body.taskId };
+  const from =
+    body.mateMessage !== undefined
+      ? { kind: "mate", message: body.mateMessage }
+      : body.taskMessage !== undefined
+        ? { kind: "task-message", ...taskId, message: body.taskMessage }
+        : body.task !== undefined || body.taskAsk !== undefined || body.taskId !== undefined
+          ? {
+              kind: "task",
+              ...taskId,
+              ...(body.task === undefined ? {} : { source: body.task }),
+              ...(body.taskAsk === undefined ? {} : { ask: body.taskAsk }),
+            }
+          : body.fromPanel === true || body.forBoard === true || body.about !== undefined
+            ? {
+                kind: "aimed",
+                ...(body.fromPanel === true ? { panel: true } : {}),
+                ...(body.forBoard === true ? { board: true } : {}),
+                ...(body.about === undefined ? {} : { about: body.about }),
+              }
+            : { kind: "person" };
+  return { ...kept, from };
+};
+
 const itemBodyFields = {
   person: {
     text: Schema.String,
     /** Pictures by reference (their asset occurrence) and files by id, never bytes. */
     attachments: Schema.Array(PersonAttachment),
     sendId: CommandId,
-    /**
-     * Sent by a press on a page for the person (an ask a side panel wrote), not typed by them: it
-     * is never the conversation's subject. Absent: typed.
-     */
-    fromPanel: Schema.optionalKey(Schema.Literal(true)),
-    /**
-     * Sent to be put on the Board (Put on board, `/board`): its Mate proposes it as a task and
-     * does not start it. Its bubble says so. Absent: an ordinary message.
-     */
-    forBoard: Schema.optionalKey(Schema.Literal(true)),
-    /**
-     * The Draft the person aimed it at from its card, or a fix asked of it: the turn it starts
-     * names that Draft from its first second. Absent: about nothing a page named.
-     */
-    about: Schema.optionalKey(ItemAbout),
-    /**
-     * Sent for a task from outside (`MateTask`) on an automated Mate: the issue it brings, drawn as
-     * a card. Its words are the brief the agent got, never the person's; absent: not a task's.
-     */
-    task: Schema.optionalKey(ItemTaskSource),
-    /**
-     * With `task`: the asker's own words, as they wrote them where they asked, drawn as theirs
-     * above the conversation's first run. Absent: the ask had no text, or its Mate predates it.
-     */
-    taskAsk: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(MATE_TASK_BODY_MAX))),
-    /**
-     * HQ's id of the task this message is for (`MateTask.id`): its brief or a follow-up on it. The
-     * Mate works every task in one conversation (`MATE_TASKS_CONVERSATION_ID`), so the message names
-     * its task; absent: not a task's, or one from before, whose conversation names it.
-     */
-    taskId: Schema.optionalKey(TrimmedNonEmptyString),
-    /**
-     * Sent for something said about a task its Mate took (`MateTaskMessage`: a comment on its
-     * issue, a reply in its thread, a review comment, an edit): drawn as its author's, from where
-     * they said it. Its words are what the agent got; absent: not a task's follow-up.
-     */
-    taskMessage: Schema.optionalKey(MateTaskMessage),
-    /**
-     * Sent by another Mate of the same person (`MateMessageItem`): drawn as that Mate's row, never
-     * as the person's. Its words are the sending Mate's; absent: not a Mate's message.
-     */
-    mateMessage: Schema.optionalKey(MateMessageItem),
+    /** Who or what the message came from, and what came with it (`ItemFrom`). */
+    from: ItemFrom,
     delivery: Schema.Struct({
       /** `unknown`: a restart cut its send mid-flight; it may or may not have arrived. */
       state: forwardCompatibleLiterals(["queued", "delivered", "steered", "refused", "unknown"]),
@@ -761,8 +844,7 @@ const itemBodyFields = {
 const unknownItemFields = { type: Schema.String, summary: Schema.NullOr(Schema.String) };
 const itemKinds = [...Object.keys(itemBodyFields), "unknown"];
 
-/** What an item is, without where it sits: the part a driver's signal carries. */
-export const ItemBody = forwardCompatibleUnion({
+const ItemBodyNow = forwardCompatibleUnion({
   key: "kind",
   known: itemKinds,
   members: [
@@ -782,6 +864,17 @@ export const ItemBody = forwardCompatibleUnion({
     summary: typeof raw.summary === "string" ? raw.summary : null,
   }),
 });
+/**
+ * A person body or item from a Mate older than `from` says its source in the eight keys it had: it
+ * reads as the `from` they say (`personBodyWithFrom`), never as typed or unreadable. Read by both
+ * `ItemBody` and the clients' `Item`. Goes once no Mate is older.
+ */
+const olderMateFrom = SchemaTransformation.transform<unknown, unknown>({
+  decode: (raw) => (isRecord(raw) && raw.kind === "person" ? personBodyWithFrom(raw) : raw),
+  encode: (value) => value,
+});
+/** What an item is, without where it sits: the part a driver's signal carries. */
+export const ItemBody = Schema.Unknown.pipe(Schema.decodeTo(ItemBodyNow, olderMateFrom));
 export type ItemBody = typeof ItemBody.Type;
 
 const itemBaseFields = {
@@ -801,8 +894,7 @@ const itemBaseFields = {
   cut: Schema.optionalKey(Schema.Struct({ part: Schema.String, total: Schema.Int })),
 };
 
-/** An item of the conversation's record, flattened as the clients read it. */
-export const Item = forwardCompatibleUnion({
+const ItemNow = forwardCompatibleUnion({
   key: "kind",
   known: itemKinds,
   members: [
@@ -846,6 +938,8 @@ export const Item = forwardCompatibleUnion({
     summary: typeof raw.summary === "string" ? raw.summary : null,
   }),
 });
+/** An item of the conversation's record, flattened as the clients read it (`olderMateFrom`). */
+export const Item = Schema.Unknown.pipe(Schema.decodeTo(ItemNow, olderMateFrom));
 export type Item = typeof Item.Type;
 
 // ── requests ────────────────────────────────────────────────────────────────────────────────

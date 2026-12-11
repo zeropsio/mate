@@ -56,6 +56,7 @@ export interface ItemDataDraft {
   readonly data: unknown;
 }
 import { ITEM_TEXT_LIMIT, THOUGHT_PREVIEW } from "../pump/toCore.ts";
+import { TYPED } from "../domain/itemFrom.ts";
 
 // ── bounds ──────────────────────────────────────────────────────────────────────────────────
 
@@ -801,6 +802,7 @@ export const recordsOf = (
               text,
               attachments: (body?.attachments ?? []).map(attachmentOf),
               sendId: CommandId.make(entry.id),
+              from: TYPED,
               delivery: { state: "delivered", at: entry.at },
             },
             entry.at,

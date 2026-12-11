@@ -31,6 +31,7 @@ import {
   type CrewSeam,
   type ConversationHeader,
   type Item,
+  type ItemFrom,
   type OrchestrationLatestTurn,
   type OrchestrationMessage,
   type OrchestrationSession,
@@ -205,6 +206,46 @@ const namedAsMenu = <
   return known === undefined ? mate : { ...mate, ...known };
 };
 
+/** A task's brief: the message that brings a task HQ names, never a word said on it. */
+const isBrief = (from: ItemFrom): boolean => from.kind === "task" && from.taskId !== undefined;
+
+/**
+ * A person item's source (`ItemFrom`) as the keys the timeline draws its message by. A task source
+ * of a kind this build does not know draws as the person's plain message, never none.
+ */
+const fromKeys = (from: ItemFrom, mateNamesOf: MateNamesOf): Partial<EngineMessage> => {
+  switch (from.kind) {
+    case "task":
+      return {
+        ...(from.source === undefined || from.source.kind === "unknown"
+          ? {}
+          : { task: from.source }),
+        ...(from.ask === undefined ? {} : { taskAsk: from.ask }),
+        ...(from.taskId === undefined ? {} : { taskId: from.taskId }),
+      };
+    case "task-message":
+      return {
+        taskMessage: from.message,
+        ...(from.taskId === undefined ? {} : { taskId: from.taskId }),
+      };
+    case "mate":
+      return {
+        mateMessage:
+          from.message.kind === "notice"
+            ? from.message
+            : { ...from.message, from: namedAsMenu(from.message.from, mateNamesOf) },
+      };
+    case "aimed":
+      return {
+        ...(from.panel === true ? { fromPanel: true as const } : {}),
+        ...(from.about?.kind === "change" ? { about: from.about } : {}),
+        ...(from.board === true ? { forBoard: true as const } : {}),
+      };
+    default:
+      return {};
+  }
+};
+
 /** Whether a run ended without ever starting: its message never reached the agent. */
 type NeverStarted = (runId: string | null) => boolean;
 
@@ -217,10 +258,9 @@ type NeverStarted = (runId: string | null) => boolean;
  * (null), and the conversation draws it under the working turn as the task next.
  */
 export function personStoryAt(
-  item: Pick<Extract<Item, { kind: "person" }>, "at" | "delivery" | "taskId" | "taskMessage">,
+  item: Pick<Extract<Item, { kind: "person" }>, "at" | "delivery" | "from">,
 ): number | null {
-  const brief = item.taskId !== undefined && item.taskMessage === undefined;
-  if (!brief) return item.at;
+  if (!isBrief(item.from)) return item.at;
   if (item.delivery.state === "queued") return null;
   const taken = item.delivery.at;
   return taken === null || taken < item.at ? item.at : taken;
@@ -265,25 +305,7 @@ function messageOf(
         id: MessageId.make(personMessageId(item)),
         role: "user",
         text: item.text,
-        // A source kind this build does not know draws as the person's plain message, never none.
-        ...(item.task === undefined || item.task.kind === "unknown" ? {} : { task: item.task }),
-        ...(item.taskAsk === undefined ? {} : { taskAsk: item.taskAsk }),
-        ...(item.taskMessage === undefined ? {} : { taskMessage: item.taskMessage }),
-        ...(item.mateMessage === undefined
-          ? {}
-          : {
-              mateMessage:
-                item.mateMessage.kind === "notice"
-                  ? item.mateMessage
-                  : {
-                      ...item.mateMessage,
-                      from: namedAsMenu(item.mateMessage.from, mateNamesOf),
-                    },
-            }),
-        ...(item.taskId === undefined ? {} : { taskId: item.taskId }),
-        ...(item.fromPanel === undefined ? {} : { fromPanel: true as const }),
-        ...(item.about?.kind === "change" ? { about: item.about } : {}),
-        ...(item.forBoard === undefined ? {} : { forBoard: true as const }),
+        ...fromKeys(item.from, mateNamesOf),
         attachments: item.attachments.filter(
           (attachment): attachment is Extract<ChatAttachment, { type: "image" | "file" }> =>
             attachment.type === "image" || attachment.type === "file",
@@ -1208,10 +1230,7 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   // its own where its run took it (`personStoryAt`).
   const briefRuns = new Set(
     valuesOf(read, "mateEngineItem", "engineItemsIn", conversationKey).flatMap((item) =>
-      item.kind === "person" &&
-      item.runId !== null &&
-      item.taskId !== undefined &&
-      item.taskMessage === undefined
+      item.kind === "person" && item.runId !== null && isBrief(item.from)
         ? [item.runId as string]
         : [],
     ),
@@ -2200,8 +2219,14 @@ function runDraftsNamed(
   const activities: OrchestrationThreadActivity[] = [];
   for (const item of items) {
     if (item.kind === "person") {
-      const about = item.about?.kind === "change" ? item.about : undefined;
-      const notice = item.mateMessage?.kind === "notice" ? item.mateMessage.about : undefined;
+      const about =
+        item.from.kind === "aimed" && item.from.about?.kind === "change"
+          ? item.from.about
+          : undefined;
+      const notice =
+        item.from.kind === "mate" && item.from.message.kind === "notice"
+          ? item.from.message.about
+          : undefined;
       const named = about ?? notice;
       if (named !== undefined) opener.push({ number: named.number });
     } else if (item.kind === "call" && item.tool.name.startsWith("zerops_")) {

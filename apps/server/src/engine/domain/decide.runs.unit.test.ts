@@ -117,7 +117,7 @@ it("ED184: The person's messages queued behind a running turn go, once it ends, 
   const brief = [
     ...running,
     send("one"),
-    send("the brief", { taskId: "task-7" }),
+    send("the brief", { from: { kind: "task", taskId: "task-7" } }),
     send("two"),
     send("three"),
     turnEnded,

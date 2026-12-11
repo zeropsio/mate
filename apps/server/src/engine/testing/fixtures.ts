@@ -52,10 +52,13 @@ export const legacyCheckNoticePayload = `{
     "attachments": [],
     "sendId": "notice-send",
     "delivery": { "state": "delivered", "at": ${T0} },
-    "mateMessage": {
-      "id": "notice",
-      "kind": "notice",
-      "about": { "appId": "app", "repo": "repo", "number": 1, "branch": "change", "head": "head", "failed": ["review-build"] }
+    "from": {
+      "kind": "mate",
+      "message": {
+        "id": "notice",
+        "kind": "notice",
+        "about": { "appId": "app", "repo": "repo", "number": 1, "branch": "change", "head": "head", "failed": ["review-build"] }
+      }
     }
   }
 }`;

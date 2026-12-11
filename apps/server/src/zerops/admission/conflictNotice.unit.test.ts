@@ -70,14 +70,18 @@ it.effect(
       const records = yield* makeRecords;
       const window = yield* records.windowsOf(conversation, []);
       expect(window([], { oldestOrdinal: null, earlier: false }).items).toMatchObject([
-        { kind: "person", runId: null, mateMessage: { id, kind: "notice", settled: "merged" } },
+        {
+          kind: "person",
+          runId: null,
+          from: { kind: "mate", message: { id, kind: "notice", settled: "merged" } },
+        },
       ]);
       yield* drive(store, replay.state, [send()]);
       const withRun = yield* records.windowsOf(conversation, [r(1)]);
       expect(withRun([r(1)], { oldestOrdinal: 1, earlier: false }).items[0]).toMatchObject({
         kind: "person",
         runId: null,
-        mateMessage: { id, settled: "merged" },
+        from: { kind: "mate", message: { id, settled: "merged" } },
       });
 
       const open = {
@@ -199,7 +203,11 @@ it.effect(
             envelope(command, { conversation: place }),
           ),
           envelope(
-            { _tag: "Send", text: notice.words, mateMessage: mateMessageItemOf(notice) },
+            {
+              _tag: "Send",
+              text: notice.words,
+              from: { kind: "mate", message: mateMessageItemOf(notice) },
+            },
             { id: sendId, by, conversation: place },
           ),
         ]);
@@ -260,9 +268,10 @@ it.effect(
         const { items } = read([first, repair], { oldestOrdinal: 1, earlier: false });
         const notices = items.flatMap((item) =>
           item.kind === "person" &&
-          item.mateMessage?.kind === "notice" &&
-          item.mateMessage.id === notice.id
-            ? [{ sendId: item.sendId, settled: item.mateMessage.settled }]
+          item.from.kind === "mate" &&
+          item.from.message.kind === "notice" &&
+          item.from.message.id === notice.id
+            ? [{ sendId: item.sendId, settled: item.from.message.settled }]
             : [],
         );
         expect(notices, name).toEqual([{ sendId, settled }]);

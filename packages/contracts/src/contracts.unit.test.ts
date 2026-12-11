@@ -9,7 +9,14 @@ import {
   UnknownUnionMember,
 } from "./baseSchemas.ts";
 import { UsageIdentity } from "./agentUsage.ts";
-import { ConversationId, EngineEvent, ENGINE_EVENT_VERSION, itemId, runId } from "./engine.ts";
+import {
+  ConversationId,
+  EngineEvent,
+  ENGINE_EVENT_VERSION,
+  ItemBody,
+  itemId,
+  runId,
+} from "./engine.ts";
 import { EngineAnswer, EngineConversationFrame } from "./engineWire.ts";
 import { ReviewDiffFileContentsInput, ReviewDiffPreviewInput } from "./review.ts";
 import { MateMessage, mateMessageItemOf } from "./mateMessage.ts";
@@ -257,7 +264,7 @@ it("CT6: A usage identity with an unpaired surrogate is refused, so HQ is never 
   expect(decoded(decode("turn-\uD800".toWellFormed()))).toBe("turn-�");
 });
 
-// witness: packages/contracts/src/engine.ts | task: Schema.optionalKey(ItemTaskSource), → task: Schema.optionalKey(MateTaskSource),
+// witness: packages/contracts/src/engine.ts | source: Schema.optionalKey(ItemTaskSource), → source: Schema.optionalKey(MateTaskSource),
 it("CT8: A person's message carrying a task whose source kind a newer build added is read with that task as unknown, while a known source with a broken payload drops the message alone; breaks: an older tab drops a task's whole message, the person's words with it", () => {
   const decode = Schema.decodeUnknownExit(EngineConversationFrame);
   const person = (n: number, task: unknown) => ({
@@ -273,7 +280,7 @@ it("CT8: A person's message carrying a task whose source kind a newer build adde
     attachments: [],
     sendId: `send-${String(n)}`,
     delivery: { state: "delivered", at: 1 },
-    task,
+    from: { kind: "task", taskId: `task-${String(n)}`, source: task },
   });
   const frame = decoded(
     decode({
@@ -291,7 +298,13 @@ it("CT8: A person's message carrying a task whose source kind a newer build adde
   );
   expect(frame).toMatchObject({
     type: "changes",
-    items: [{ seq: 1, kind: "person", task: { kind: "unknown", type: "jira-issue" } }],
+    items: [
+      {
+        seq: 1,
+        kind: "person",
+        from: { kind: "task", source: { kind: "unknown", type: "jira-issue" } },
+      },
+    ],
   });
   expect((frame as { items: ReadonlyArray<unknown> }).items).toHaveLength(1);
 });
@@ -331,4 +344,72 @@ it("CT-CREWNAMED: A crew press, a crew's files and a page of its finished work a
     [true, false],
     [true, false],
   ]);
+});
+
+// witness: packages/contracts/src/engine.ts | export const ItemBody = Schema.Unknown.pipe(Schema.decodeTo(ItemBodyNow, olderMateFrom)); → export const ItemBody = ItemBodyNow;
+it("CT-FROM-OLD-MATE: A person item from a Mate older than from, which says its source in the eight keys it had, reads as the from they say, and one that says from reads as said; breaks: every message of a Mate not yet updated is unreadable on the new web, or its task cards and other Mates' messages draw as the person's own words", () => {
+  const body = {
+    kind: "person",
+    text: "Hi",
+    attachments: [],
+    sendId: "s1",
+    delivery: { state: "delivered", at: 1 },
+  };
+  const decodeExit = Schema.decodeUnknownExit(ItemBody);
+  const decode = (input: unknown) => decoded(decodeExit(input));
+  const source = { kind: "board", putBy: "ben", title: "Cache the menu" };
+  expect(decode(body)).toMatchObject({ from: { kind: "person" } });
+  expect(decode({ ...body, task: source, taskAsk: "Cache it.", taskId: "t1" })).toMatchObject({
+    from: { kind: "task", taskId: "t1", source, ask: "Cache it." },
+  });
+  expect(decode({ ...body, forBoard: true })).toMatchObject({
+    from: { kind: "aimed", board: true },
+  });
+  expect(decode({ ...body, from: { kind: "aimed", panel: true } })).toMatchObject({
+    from: { kind: "aimed", panel: true },
+  });
+});
+
+// witness: packages/contracts/src/engine.ts | export const Item = Schema.Unknown.pipe(Schema.decodeTo(ItemNow, olderMateFrom)); → export const Item = ItemNow;
+it("CT-FROM-OLD-FRAME: A conversation frame from a Mate older than from carries its person items in the eight keys they had, and the client reads each as the from they say; breaks: every person message of a Mate not yet updated drops out of the new web's conversation", () => {
+  const decode = Schema.decodeUnknownExit(EngineConversationFrame);
+  const person = (n: number, keys: Record<string, unknown>) => ({
+    id: itemId(run, n),
+    conversationId: "mate",
+    runId: run,
+    seq: n,
+    rev: n,
+    at: 1,
+    by: { kind: "person", principal: { kind: "person", subject: "u-mara" } },
+    kind: "person",
+    text: "Hi",
+    attachments: [],
+    sendId: `s${n}`,
+    delivery: { state: "delivered", at: 1 },
+    ...keys,
+  });
+  const source = { kind: "board", putBy: "ben", title: "Cache the menu" };
+  expect(
+    decoded(
+      decode({
+        type: "changes",
+        epoch: 3,
+        from: 0,
+        to: 9,
+        runs: [],
+        items: [
+          person(1, {}),
+          person(2, { task: source, taskAsk: "Cache it.", taskId: "t1" }),
+          person(3, { fromPanel: true }),
+        ],
+        requests: [],
+      }),
+    ),
+  ).toMatchObject({
+    items: [
+      { seq: 1, from: { kind: "person" } },
+      { seq: 2, from: { kind: "task", taskId: "t1", source, ask: "Cache it." } },
+      { seq: 3, from: { kind: "aimed", panel: true } },
+    ],
+  });
 });

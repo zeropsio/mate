@@ -109,7 +109,7 @@ export interface ConversationView {
    * it carried (a picture's label is in its text): one steered into a running run is a word on
    * that run, never the conversation's subject (Milo's second stress run read the steer as its
    * title), and a slash command or the server's resume prompt is no ask of theirs. Another Mate's
-   * message (`mateMessage`) is never the person speaking.
+   * message (`from` a `mate`) is never the person speaking.
    */
   readonly lastPerson: {
     readonly text: string;
@@ -122,8 +122,8 @@ export interface ConversationView {
     readonly task?: ItemTaskSource;
   } | null;
   /**
-   * The same, among the messages the person typed: a request a page sent for them (`fromPanel`)
-   * or a follow-up on a task (`taskMessage`) is a word on the conversation, never its subject —
+   * The same, among the messages the person typed: a request a page sent for them (`from.panel`)
+   * or a follow-up on a task (`task-message`) is a word on the conversation, never its subject —
    * what the person last asked; decisions read it.
    */
   readonly lastAsked: ConversationView["lastPerson"];
@@ -330,8 +330,8 @@ export const readConversationView = (conversationId: ConversationId) =>
           ${where.open === undefined ? sql`` : sql`AND state = ${where.open ? "open" : "closed"}`}
           ${where.by === undefined ? sql`` : sql`AND json_extract(by_json, '$.kind') = ${where.by}`}
           ${where.opening === undefined ? sql`` : sql`AND json_extract(body_json, '$.delivery.state') IS NOT 'steered'`}
-          ${where.typed === undefined ? sql`` : sql`AND json_extract(body_json, '$.fromPanel') IS NULL AND json_extract(body_json, '$.taskMessage') IS NULL`}
-          ${where.fromPerson === undefined ? sql`` : sql`AND json_extract(body_json, '$.mateMessage') IS NULL`}
+          ${where.typed === undefined ? sql`` : sql`AND json_extract(body_json, '$.from.panel') IS NULL AND json_extract(body_json, '$.from.kind') IS NOT 'task-message'`}
+          ${where.fromPerson === undefined ? sql`` : sql`AND json_extract(body_json, '$.from.kind') IS NOT 'mate'`}
         ORDER BY opened_seq DESC LIMIT ${limit}
       `;
     const item = (where: Parameters<typeof items>[0]) =>
@@ -341,14 +341,13 @@ export const readConversationView = (conversationId: ConversationId) =>
         ? Effect.succeed(null)
         : Effect.map(decodeBody(row.body_json), (body) => {
             if (!("text" in body) || typeof body.text !== "string") return null;
-            const task = body.kind === "person" ? body.task : undefined;
+            const from = body.kind === "person" ? body.from : undefined;
+            const task = from?.kind === "task" ? from.source : undefined;
             return {
               text: body.text,
               at: row.at,
               ...(body.kind === "person" ? { attachments: body.attachments } : {}),
-              ...(body.kind === "person" && body.mateMessage !== undefined
-                ? { mateMessage: body.mateMessage }
-                : {}),
+              ...(from?.kind === "mate" ? { mateMessage: from.message } : {}),
               ...(task === undefined ? {} : { task }),
             };
           });
@@ -521,13 +520,16 @@ const takenTaskTitle = (conversationId: ConversationId, taskId: string) =>
     const [row] = yield* sql<{ readonly body_json: string }>`
       SELECT body_json FROM engine_item
       WHERE conversation_id = ${conversationId} AND kind = 'person'
-        AND json_extract(body_json, '$.taskId') = ${taskId}
-        AND json_extract(body_json, '$.task') IS NOT NULL
+        AND json_extract(body_json, '$.from.kind') = 'task'
+        AND json_extract(body_json, '$.from.taskId') = ${taskId}
+        AND json_extract(body_json, '$.from.source') IS NOT NULL
       ORDER BY opened_seq DESC LIMIT 1
     `;
     if (row === undefined) return null;
     const body = yield* decodeBody(row.body_json);
-    return body.kind === "person" ? taskTitleOf(body.task) : null;
+    return body.kind === "person" && body.from.kind === "task"
+      ? taskTitleOf(body.from.source)
+      : null;
   }).pipe(
     Effect.catchCause((cause) =>
       Effect.logWarning("Mate engine: a taken task's title could not be read", {

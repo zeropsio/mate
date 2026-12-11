@@ -122,15 +122,12 @@ const play = (
   return { state, effects, refused };
 };
 
-const TAKEN = {
-  taskId: "task-7",
-  task: {
-    kind: "conversation",
-    putBy: "ben",
-    mateProjectId: "mate-ben",
-    conversationId: "ben-chat",
-    title: "Cache the menu",
-  },
+const SOURCE = {
+  kind: "conversation",
+  putBy: "ben",
+  mateProjectId: "mate-ben",
+  conversationId: "ben-chat",
+  title: "Cache the menu",
 } as const;
 
 /** A lease the agent acquired. */
@@ -143,8 +140,7 @@ const leased = (alias: string, branch: string): Extract<Command, { _tag: "BindLe
 const take = (taskId: string): Extract<Command, { _tag: "Send" }> => ({
   _tag: "Send",
   text: "Also the footer.",
-  ...TAKEN,
-  taskId,
+  from: { kind: "task", taskId, source: SOURCE },
 });
 
 /** A conversation with its first run at work, then `rest`. */
@@ -431,10 +427,14 @@ it("ED165: A final zcp lease task refusal keeps its receipt and says why on the 
 const starts = (effects: ReadonlyArray<EffectDraft>) =>
   effects.filter((effect) => effect.kind === "task.started").map((effect) => effect.payload);
 
-// witness: apps/server/src/engine/domain/decide.taskChange.ts | body?.taskId === undefined || isMateTaskConversation(b.state.conversationId) → body?.taskId === undefined
+// witness: apps/server/src/engine/domain/decide.taskChange.ts | isMateTaskConversation(b.state.conversationId) ? undefined : taskIdFrom(from); → taskIdFrom(from);
 it("ED153: HQ is told a taken task's start, in its conversation, when its brief reaches the agent, never while it waits behind the turn under way; a message no task was taken with, and a task's brief in the Mate's tasks conversation, tell none; breaks: the Board says a task waiting in line is in progress, or a pool task is told started by a person's Take", () => {
   const chat = ConversationId.make("ana-chat");
-  const brief = { _tag: "Send", text: "The menu reads every visit; cache it.", ...TAKEN } as const;
+  const brief = {
+    _tag: "Send",
+    text: "The menu reads every visit; cache it.",
+    from: { kind: "task", taskId: "task-7", source: SOURCE },
+  } as const;
   const waiting = atWork(chat, brief, [take("task-8")]);
   const reached = atWork(chat, brief, [take("task-8"), turnEnded(chat, 1), ...started(chat, 2)]);
   const plain = atWork(ConversationId.make("ben-chat"), { _tag: "Send", text: "Cache it." }, []);

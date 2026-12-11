@@ -5,11 +5,12 @@
  *
  * @module engine/domain/decide.taskChange
  */
-import { isMateTaskConversation } from "@t3tools/contracts";
+import { isMateTaskConversation, taskIdFrom } from "@t3tools/contracts";
 
 import type { ConversationState, RunRecord } from "./state.ts";
 import { chapterOf, takeSent, type Take } from "./takeTable.ts";
 import type { StepBuilder } from "./decide.step.ts";
+import type { ItemFrom } from "@t3tools/contracts";
 
 /** What a `task.started` effect tells HQ: `taskId`'s brief reached the agent in `conversationId`. */
 export interface TaskStartedPayload {
@@ -22,13 +23,8 @@ export interface TaskStartedPayload {
  * (where an automated Mate's tasks and their follow-ups are worked, one at a time); none for any
  * other message.
  */
-export const takenBrief = (
-  b: StepBuilder,
-  body: { readonly taskId?: string | undefined } | null | undefined,
-): string | undefined =>
-  body?.taskId === undefined || isMateTaskConversation(b.state.conversationId)
-    ? undefined
-    : body.taskId;
+export const takenBrief = (b: StepBuilder, from: ItemFrom | undefined): string | undefined =>
+  isMateTaskConversation(b.state.conversationId) ? undefined : taskIdFrom(from);
 
 /**
  * A run carrying a taken task's brief started: the brief reached the agent, and HQ is told the
@@ -36,7 +32,7 @@ export const takenBrief = (
  */
 export const tellTaskStarted = (b: StepBuilder, run: RunRecord): void => {
   if (run.trigger.kind !== "person") return;
-  const taskId = takenBrief(b, run.personBody);
+  const taskId = takenBrief(b, run.personBody?.from);
   if (taskId === undefined) return;
   b.effect("task.started", run.id, 1, null, {
     taskId,
@@ -52,7 +48,8 @@ export const tellTaskStarted = (b: StepBuilder, run: RunRecord): void => {
  */
 export const takesOnSend = (state: ConversationState, run: RunRecord): ReadonlyArray<Take> => {
   if (run.taskId === null) return state.takes;
-  const brief = run.personBody?.task;
+  const from = run.personBody?.from;
+  const brief = from?.kind === "task" ? from.source : undefined;
   return takeSent(
     state.takes,
     run.taskId,

@@ -168,7 +168,6 @@ const foldQueued = (b: StepBuilder, head: RunId): RunId => {
 
 /** A person's own words waiting for a turn of their own, untouched by any send or answer. */
 const foldable = (state: ConversationState, run: RunRecord): boolean => {
-  const body = run.personBody;
   return (
     run.trigger.kind === "person" &&
     run.principal.kind === "person" &&
@@ -179,15 +178,7 @@ const foldable = (state: ConversationState, run: RunRecord): boolean => {
     run.folded.length === 0 &&
     state.answering[run.id] === undefined &&
     !isSlashCommand(run.text) &&
-    body !== null &&
-    body.mateMessage === undefined &&
-    body.task === undefined &&
-    body.taskAsk === undefined &&
-    body.taskId === undefined &&
-    body.taskMessage === undefined &&
-    body.about === undefined &&
-    body.fromPanel === undefined &&
-    body.forBoard === undefined
+    run.personBody?.from.kind === "person"
   );
 };
 

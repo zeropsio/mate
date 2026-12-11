@@ -132,13 +132,16 @@ const receipt = (scene: Scene) =>
 const brief = (taskId: string): Command => ({
   _tag: "Send",
   text: "Cache the menu.",
-  taskId,
-  task: {
-    kind: "conversation",
-    putBy: "ben",
-    mateProjectId: "mate-ben",
-    conversationId: "ben-chat",
-    title: "Cache the menu",
+  from: {
+    kind: "task",
+    taskId,
+    source: {
+      kind: "conversation",
+      putBy: "ben",
+      mateProjectId: "mate-ben",
+      conversationId: "ben-chat",
+      title: "Cache the menu",
+    },
   },
 });
 /** The agent started a turn of its own after `run` ended, reporting on its work. */

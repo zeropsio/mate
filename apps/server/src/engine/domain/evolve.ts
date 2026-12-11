@@ -14,6 +14,7 @@ import {
   type RunEnd,
   type RunId,
   type TurnHandle,
+  taskIdFrom,
 } from "@t3tools/contracts";
 
 import type { Envelope, EventDraft } from "./command.ts";
@@ -90,7 +91,7 @@ const takenInto = (
   state: ConversationState,
   body: Extract<ItemBody, { kind: "person" }>,
 ): ConversationState => {
-  const taskId = body.taskId;
+  const taskId = taskIdFrom(body.from);
   if (taskId === undefined || isMateTaskConversation(state.conversationId)) return state;
   return { ...state, takes: takeBriefed(state.takes, taskId) };
 };
@@ -346,7 +347,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           lastActivityAt: body.kind === "person" ? run.lastActivityAt : event.at,
           sinceSeq: own ? event.seq : run.sinceSeq,
           personBody: own ? body : run.personBody,
-          taskId: own ? (body.taskId ?? null) : run.taskId,
+          taskId: own ? (taskIdFrom(body.from) ?? null) : run.taskId,
           // A person's message reached the sleeping turn: it no longer waits for one.
           awaitsMessage: body.kind === "person" ? false : run.awaitsMessage,
         };
@@ -363,7 +364,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         // Only a message waiting for its own run is newer work; another Mate's is never the
         // person writing, so it holds back no resume or continuation of theirs.
         const taken = takenInto(answered, body);
-        return body.delivery.state === "queued" && body.mateMessage === undefined
+        return body.delivery.state === "queued" && body.from.kind !== "mate"
           ? { ...taken, lastPersonSeq: event.seq }
           : taken;
       }

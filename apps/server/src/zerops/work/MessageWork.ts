@@ -13,7 +13,7 @@
  *   conversation is kept before the engine is touched (one it opens under `opens`, chosen once),
  *   and the message sent under its id (`mate-message:<id>`, and a count where an earlier send was
  *   taken back), so a restart sends it once, to the same place. The agent hears
- *   the message's words (`toldOf`); the person item carries `mateMessage`, so every client draws
+ *   the message's words (`toldOf`); the person item comes `from` that Mate, so every client draws
  *   it as the sender's row or a notice, never as the person's. A run on takes nothing of it:
  *   the engine queues the message behind it, so it starts the next run and every driver gets it as
  *   a turn of its own, whether or not it queues words behind a turn itself.
@@ -686,7 +686,7 @@ export const makeMessageWork = Effect.gen(function* () {
               _tag: "Send",
               text: wordsOf(message),
               told: toldOf(message),
-              mateMessage: mateMessageItemOf(message),
+              from: { kind: "mate", message: mateMessageItemOf(message) },
             }
           : { _tag: "RecordSettledConflictNotice", item: settledConflict },
         CommandId.make(

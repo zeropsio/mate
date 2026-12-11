@@ -75,6 +75,7 @@ export const personItem = (
     text,
     attachments: [],
     sendId: `send-${runId}-${ordinal}`,
+    from: { kind: "person" },
     delivery: { state: "delivered", at: at + ordinal },
     ...patch,
   }) as Item;

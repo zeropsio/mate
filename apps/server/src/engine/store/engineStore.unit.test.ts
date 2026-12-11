@@ -491,7 +491,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/domain/decide.send.ts | command.mateMessage === undefined ? {} : { mateMessage: command.mateMessage } → command.mateMessage?.kind === "notice" || command.mateMessage === undefined ? {} : { mateMessage: command.mateMessage }
+// witness: apps/server/src/engine/domain/decide.send.ts | const from = command.from ?? TYPED; → const from = command.from?.kind === "mate" && command.from.message.kind === "notice" ? TYPED : (command.from ?? TYPED);
 it.effect(
   "ES11: A conflict notice opens one visible notice item and one repair turn after the active turn ends, even when HQ repeats it; breaks: the author waits on a Mate that was never told",
   () =>
@@ -519,7 +519,7 @@ it.effect(
           _tag: "Send",
           text: notice.words,
           told: notice.words,
-          mateMessage: mateMessageItemOf(notice),
+          from: { kind: "mate", message: mateMessageItemOf(notice) },
         },
         {
           id: `mate-message:${notice.id}`,
@@ -543,7 +543,10 @@ it.effect(
       expect(repairItems).toHaveLength(1);
       expect(repairItems[0]).toMatchObject({
         kind: "person",
-        mateMessage: { id: notice.id, kind: "notice", about: { number: 11, conflict } },
+        from: {
+          kind: "mate",
+          message: { id: notice.id, kind: "notice", about: { number: 11, conflict } },
+        },
       });
 
       const duplicate = yield* drive(store, queued.state, [repair]);

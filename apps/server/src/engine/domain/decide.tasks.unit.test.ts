@@ -31,12 +31,18 @@ const openedItem = (events: ReadonlyArray<KnownEngineEvent>) => {
 const openedBodies = (events: ReadonlyArray<KnownEngineEvent>) =>
   events.flatMap((event) => (event._tag === "ItemOpened" ? [event.body] : []));
 
-// witness: apps/server/src/engine/domain/decide.send.ts | ...(command.taskId === undefined ? {} : { taskId: command.taskId }), → ...(command.taskId === undefined ? {} : {}),
+// witness: apps/server/src/engine/domain/decide.send.ts | const from = command.from ?? TYPED; → const from = TYPED;
 it("ED109: A task's messages name their task, so one conversation holds many tasks, and a person's message carries no task", () => {
   const tasked = play([
-    { command: send("Work issue #42", { task: source, taskId: "task-1" }), by: task },
+    {
+      command: send("Work issue #42", { from: { kind: "task", taskId: "task-1", source } }),
+      by: task,
+    },
   ]);
-  expect(openedItem(tasked.events)).toMatchObject({ kind: "person", taskId: "task-1" });
+  expect(openedItem(tasked.events)).toMatchObject({
+    kind: "person",
+    from: { kind: "task", taskId: "task-1" },
+  });
 
   const person = play([send("hello")]);
   expect(openedItem(person.events)).not.toHaveProperty("task");

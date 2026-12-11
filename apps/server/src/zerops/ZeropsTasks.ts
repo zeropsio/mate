@@ -856,7 +856,7 @@ export const make = Effect.gen(function* () {
       const told = yield* engine
         .deliver(
           view.conversationId,
-          { _tag: "Send", text: deliverWords(where), taskId },
+          { _tag: "Send", text: deliverWords(where), from: { kind: "task", taskId } },
           CommandId.make(`task-deliver:${taskId}`),
           principalOf(taskId),
         )
@@ -1187,9 +1187,12 @@ export const make = Effect.gen(function* () {
         {
           _tag: "Send",
           text: brief,
-          task: task.source,
-          taskId: task.id,
-          ...(ask === "" ? {} : { taskAsk: ask }),
+          from: {
+            kind: "task",
+            taskId: task.id,
+            source: task.source,
+            ...(ask === "" ? {} : { ask }),
+          },
           ...(claimed.attachments.length === 0 ? {} : { attachments: claimed.attachments }),
         },
         CommandId.make(`task:${take}`),
@@ -1325,8 +1328,7 @@ export const make = Effect.gen(function* () {
               _tag: "Send",
               text: words.text,
               context,
-              taskMessage: message,
-              taskId,
+              from: { kind: "task-message", taskId, message },
             },
             CommandId.make(`task-message:${message.id}`),
             principalOf(taskId),

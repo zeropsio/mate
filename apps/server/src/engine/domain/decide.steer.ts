@@ -6,17 +6,18 @@
 import {
   itemId as deriveItemId,
   type EffectId,
-  type MessageAbout,
   type PersonAttachment,
   type SessionId,
   mateMessageSenderName,
 } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
-import type { ConversationState, PersonBody, RunRecord } from "./state.ts";
+import type { ConversationState, RunRecord } from "./state.ts";
 import { steeredWith, toldWith } from "./told.ts";
 import { Rejected, type StepBuilder } from "./decide.step.ts";
 import { actsForSomeone } from "./decide.runs.ts";
+import type { ItemFrom } from "@t3tools/contracts";
+import { TYPED, typedAbout } from "./itemFrom.ts";
 
 export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" }>): void => {
   actsForSomeone(b);
@@ -37,7 +38,7 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
   // The agent hears the note after the words: it answers where the person reads (`steeredWith`);
   // in a run another Mate's message started, that the turn's end still goes back to that Mate.
   const told = steeredWith(toldWith(command.text, command.context), mateSenderOf(b.state, run));
-  steerInto(b, run, session.id, command.text, attachments, told, command.about);
+  steerInto(b, run, session.id, command.text, attachments, told, typedAbout(command.about));
 };
 
 /**
@@ -50,9 +51,9 @@ const mateSenderOf = (state: ConversationState, run: RunRecord): string | undefi
   const seen = new Set<string>();
   for (let at: RunRecord | undefined = run; at !== undefined && !seen.has(at.id);) {
     seen.add(at.id);
-    const message = at.personBody?.mateMessage;
-    if (message !== undefined)
-      return message.kind === "ask" ? mateMessageSenderName(message.from) : undefined;
+    const from = at.personBody?.from;
+    if (from?.kind === "mate")
+      return from.message.kind === "ask" ? mateMessageSenderName(from.message.from) : undefined;
     at = at.joins === null ? undefined : state.runs[at.joins];
   }
   return "another Mate";
@@ -61,8 +62,8 @@ const mateSenderOf = (state: ConversationState, run: RunRecord): string | undefi
 /**
  * The person's message into the run's turn: its item, steered, and the effect that sends it. The
  * item keeps `text`, what the person typed; the agent is sent `told`, the context in front of it.
- * A taken task's brief keeps its task (`taken`): its card, and the task it takes into the
- * conversation.
+ * A taken task's brief keeps where it came from (`from`): its card, and the task it takes into
+ * the conversation.
  */
 export const steerInto = (
   b: StepBuilder,
@@ -71,8 +72,7 @@ export const steerInto = (
   text: string,
   attachments: ReadonlyArray<PersonAttachment>,
   told: string = text,
-  about?: MessageAbout,
-  taken?: Pick<PersonBody, "task" | "taskAsk" | "taskId">,
+  from: ItemFrom = TYPED,
 ): EffectId => {
   const item = deriveItemId(run.id, run.nextItemOrdinal);
   b.emit({
@@ -86,8 +86,7 @@ export const steerInto = (
       text,
       attachments: [...attachments],
       sendId: b.envelope.commandId,
-      ...(about === undefined ? {} : { about }),
-      ...taken,
+      from,
       delivery: { state: "steered", at: b.now },
     },
   });
