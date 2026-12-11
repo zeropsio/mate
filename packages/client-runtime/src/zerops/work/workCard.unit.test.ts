@@ -31,6 +31,7 @@ import {
 import { changeCard } from "./changeCard.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
 import { changeWorkStep } from "./workStep.ts";
+import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
 import { acceptingPreviewBuild } from "../__fixtures__/acceptingPreviewBuild.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
@@ -1394,5 +1395,35 @@ it("WSA-STOPPED: A Draft whose check a press stopped draws its check stopped by 
   expect([stoppedOf("stopped"), stoppedOf(undefined)]).toEqual([
     ["person", true],
     [undefined, false],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |         ...(change.mergeOrder === undefined ? {} : { mergeOrder: change.mergeOrder }), →         ...(change.mergeOrder === undefined ? {} : { mergeOrder: [...change.mergeOrder].reverse() }),
+it("WSA-MERGE-ORDER: A checked change that merges into several repositories says on its Merge step the order HQ merges them in, called parts first, whoever merges; breaks: a person merges api and web with nothing saying api goes first", () => {
+  const remarkOf = (merger: ProcessPerson, mergeOrder?: ReadonlyArray<string>) => {
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 24,
+        step: hq("checked", "", { waits: true }),
+        record: { acceptedVersion: { acceptedBy: dana.id, acceptedAt: "2026-12-11T10:00:00Z" } },
+        check: [
+          { name: "api", state: "done" },
+          { name: "web", state: "done" },
+        ],
+        merger: { kind: "person", person: merger },
+        mayMerge: merger === dana,
+        ...(mergeOrder === undefined ? {} : { mergeOrder }),
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    const step = processSteps(process, reader(dana)).steps.find((item) => item.key === "merge");
+    return step?.kind === "step" || step?.kind === "person" ? step.remark : undefined;
+  };
+  const order = PROCESS_STEP_WORDS.mergeOrder(["api", "web"]);
+  expect([remarkOf(dana, ["api", "web"]), remarkOf(rhea, ["api", "web"]), remarkOf(dana)]).toEqual([
+    order,
+    order,
+    undefined,
   ]);
 });

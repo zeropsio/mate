@@ -240,6 +240,11 @@ export const PROCESS_STEP_WORDS = {
   github: "GitHub",
   check: "Check",
   checked: "Checked",
+  /** The repositories a merge goes into one after another: "api, then web". */
+  mergeOrder: (repos: ReadonlyArray<string>) =>
+    repos.length < 2
+      ? (repos[0] ?? "")
+      : `${repos.slice(0, -1).join(", ")}, then ${repos.at(-1) ?? ""}`,
   githubChecks: "GitHub's checks",
   intoMain: "Into main",
   inMain: WORK_GROUP_WORDS.inMain,

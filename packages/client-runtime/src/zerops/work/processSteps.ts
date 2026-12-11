@@ -186,6 +186,8 @@ type WorkMoment =
       readonly mayMerge?: true | undefined;
       /** What Merge does here, where HQ's delivery says more than the plain words (Stage follows). */
       readonly mergeSays?: string | undefined;
+      /** The repositories its merge goes into one after another, in HQ's order, where it has several. */
+      readonly mergeOrder?: ReadonlyArray<string> | undefined;
       readonly hold?: ProcessHold | undefined;
       /** Its check failed and its Mate pushes to it again. */
       readonly changing?: true | undefined;
@@ -428,6 +430,8 @@ export type ProcessStepView =
       readonly word?: string | undefined;
       /** What went wrong at a failed step, after who does it. */
       readonly cause?: string | undefined;
+      /** A quiet fact of the step, after who does it: the order a merge goes in. */
+      readonly remark?: string | undefined;
       readonly presses: ReadonlyArray<ProcessPress>;
     }
   | {
@@ -441,6 +445,8 @@ export type ProcessStepView =
       readonly person: ProcessPerson;
       readonly tone: "attention" | "failed";
       readonly cause?: string | undefined;
+      /** A quiet fact of the step, after its presses: the order a merge goes in. */
+      readonly remark?: string | undefined;
       readonly presses: ReadonlyArray<ProcessPress>;
       /** Its quiet presses, in order, at the line's end after `presses`. */
       readonly quiet?: ReadonlyArray<ProcessPress> | undefined;
@@ -582,6 +588,7 @@ function personsStep(
   if (owner.id !== reader.person.id)
     return step(key, block.tone === "failed" ? "failed" : "waiting", block.title ?? act, {
       actor: personActor(owner, reader),
+      remark: block.remark,
     });
   const { title = PROCESS_STEP.you, tone = "attention", ...rest } = block;
   return { kind: "person", key, title, person: reader.person, tone, ...rest };
@@ -599,6 +606,7 @@ function whoseStep(
   if (who.kind === "person") return personsStep(key, title, who.person, reader, block);
   return step(key, block.tone === "failed" ? "failed" : "waiting", title, {
     actor: whoActor(who, mate, reader),
+    remark: block.remark,
   });
 }
 
@@ -872,20 +880,25 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           step("merge", "waiting", merge.label, { actor: personActor(work.owner, reader) }),
         ];
       }
+      // Several repositories merge one after another, called parts first: the step says the order.
+      const order =
+        work.mergeOrder === undefined ? {} : { remark: PROCESS_STEP.mergeOrder(work.mergeOrder) };
       if (work.merging === true)
         return [
           ...head,
           checked(work.checkParts, work.checkTookMs),
           step("merge", "running", merge.label, {
             actor: mergerActor(work.merger, work.mate, reader),
+            ...order,
           }),
         ];
       return [
         ...head,
         checked(work.checkParts, work.checkTookMs),
         work.merger.kind === "role"
-          ? step("merge", "waiting", merge.label)
+          ? step("merge", "waiting", merge.label, order)
           : whoseStep("merge", merge.label, work.merger, work.mate, reader, {
+              ...order,
               presses:
                 work.mayMerge === true
                   ? [

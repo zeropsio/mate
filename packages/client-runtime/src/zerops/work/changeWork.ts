@@ -38,7 +38,7 @@ export interface ChangeWorkRecord extends WorkChangeRecord {
   readonly number: number;
   /** HQ's Work verdict: its detail record's, which navigation never carries. */
   readonly work?: HqChange["work"] | undefined;
-  /** Each repository it touches, with its route and pull request there. */
+  /** Each repository it touches, in its merge order, with its route and pull request there. */
   readonly repos?:
     | ReadonlyArray<{
         readonly repo: string;
@@ -173,6 +173,10 @@ export function changeWorkProcess(
     ...(pullRequest === undefined ? {} : { pullRequest }),
     check: previewCheck(change.previewBuild),
     merger: people.merger,
+    // Several repositories merge one after another, in HQ's order: the Merge step says it.
+    ...(change.repos !== undefined && change.repos.length > 1
+      ? { mergeOrder: change.repos.map(({ repo }) => repo) }
+      : {}),
     mergeSays: local.mergeSays,
     merging: local.merging,
     mergedAt: change.mergedAt,

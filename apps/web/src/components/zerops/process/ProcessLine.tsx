@@ -217,6 +217,15 @@ function LineWho({ actor, marked }: { readonly actor: ProcessActor; readonly mar
   );
 }
 
+/** A step's quiet fact after who does it or its presses: the order a merge goes in. */
+function StepRemark({ remark }: { readonly remark: string | undefined }) {
+  return remark === undefined ? null : (
+    <Text render={<span />} variant="remark">
+      {remark}
+    </Text>
+  );
+}
+
 /** What a step's line shows of its presses: none that opens a site, which the sheet never offers. */
 const linePresses = (list: ReadonlyArray<ProcessPress>) =>
   list.filter(({ look }) => look !== "site" && look !== "more");
@@ -281,12 +290,16 @@ function LineStep({
                 )}
               </span>
               {list === undefined ? null : (
-                <span className={cn(LINE_UNDER, "flex flex-wrap items-center gap-2")}>{list}</span>
+                <span className={cn(LINE_UNDER, "flex flex-wrap items-center gap-2")}>
+                  {list}
+                  <StepRemark remark={item.remark} />
+                </span>
               )}
             </>
           ) : (
             <span className="col-span-2 col-start-2 row-start-1 flex min-w-0 flex-wrap items-center gap-2">
               {list}
+              <StepRemark remark={item.remark} />
             </span>
           )}
         </li>
@@ -375,6 +388,7 @@ function LineStep({
                 {item.cause}
               </Text>
             )}
+            <StepRemark remark={item.remark} />
           </span>
           {item.meter === undefined &&
           item.figure === undefined &&
