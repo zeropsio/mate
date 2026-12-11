@@ -14,7 +14,6 @@ import {
   CommandList,
   CommandShortcut,
 } from "./ui/command";
-import { ThreadSearchMatchExcerpt } from "./ThreadSearchMatch";
 import { Text } from "~/components/ui/text";
 
 interface CommandPaletteResultsProps {
@@ -83,15 +82,12 @@ function DisabledCommandPaletteResultRow(props: {
   return (
     <div className="flex min-h-8 select-none items-center gap-2 rounded-control px-2 py-1.5 text-body opacity-64 sm:min-h-7">
       {props.item.icon}
-      {props.item.description || props.item.threadContentMatch ? (
+      {props.item.description ? (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-1.5 text-body text-foreground">
             {props.item.titleLeadingContent}
             <span className="truncate">{props.item.title}</span>
           </span>
-          {props.item.threadContentMatch ? (
-            <ThreadSearchMatchExcerpt match={props.item.threadContentMatch} />
-          ) : null}
           {props.item.description ? (
             <span className="min-w-0 text-muted-foreground/70 text-caption">
               {props.item.description}
@@ -131,15 +127,12 @@ function CommandPaletteResultRow(props: {
       }}
     >
       {props.item.icon}
-      {props.item.description || props.item.threadContentMatch ? (
+      {props.item.description ? (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-1.5 text-body text-foreground">
             {props.item.titleLeadingContent}
             <span className="truncate">{props.item.title}</span>
           </span>
-          {props.item.threadContentMatch ? (
-            <ThreadSearchMatchExcerpt match={props.item.threadContentMatch} />
-          ) : null}
           {props.item.description ? (
             <span className="min-w-0 text-muted-foreground/70 text-caption">
               {props.item.description}

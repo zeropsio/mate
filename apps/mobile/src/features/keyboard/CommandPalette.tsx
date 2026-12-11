@@ -1,5 +1,4 @@
 import { useNavigation } from "@react-navigation/native";
-import type { EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state/thread-search";
 import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -22,11 +21,8 @@ import { SymbolView, type AppSymbolName } from "../../components/AppSymbol";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { T3KeyboardCommands } from "../../native/T3KeyboardCommands";
 import { useProjects, useThreadShell, useThreadShells } from "../../state/entities";
-import { useThreadSearch } from "../../state/queries";
-import { useWorkspaceState } from "../../state/workspace";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { useAdaptiveWorkspaceLayout } from "../layout/AdaptiveWorkspaceLayout";
-import { ThreadSearchMatchExcerpt } from "../threads/thread-search-match";
 import {
   filterCommandPaletteItems,
   nextPaletteIndex,
@@ -68,8 +64,6 @@ function PaletteRow(props: {
   readonly item: CommandPaletteItem;
   readonly index: number;
   readonly selected: boolean;
-  readonly searchMatch?: EnvironmentThreadSearchMatch;
-  readonly searchQuery: string;
   readonly onSelect: () => void;
 }) {
   return (
@@ -91,9 +85,7 @@ function PaletteRow(props: {
         <Text numberOfLines={1} className="text-base">
           {props.item.title}
         </Text>
-        {props.searchMatch ? (
-          <ThreadSearchMatchExcerpt match={props.searchMatch} query={props.searchQuery} compact />
-        ) : props.item.detail ? (
+        {props.item.detail ? (
           <Text numberOfLines={1} className="text-sm text-foreground-muted">
             {props.item.detail}
           </Text>
@@ -121,7 +113,6 @@ export function CommandPalette(props: {
   const threads = useThreadShells();
   const activeThreadRef = useMemo(() => parseActiveThreadPath(props.pathname), [props.pathname]);
   const activeThread = useThreadShell(activeThreadRef);
-  const { environments } = useWorkspaceState();
   const { savedConnectionsById } = useSavedRemoteConnections();
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState<string | null>(null);
@@ -131,28 +122,6 @@ export function CommandPalette(props: {
   const inputRef = useRef<TextInput>(null);
   const listRef = useRef<FlatList<CommandPaletteItem>>(null);
   const { width, height } = useWindowDimensions();
-  const searchEnvironmentIds = useMemo(
-    () =>
-      environments
-        .filter((environment) => environment.connectionState === "connected")
-        .map((environment) => environment.environmentId),
-    [environments],
-  );
-  const search = useThreadSearch(searchEnvironmentIds, query.startsWith(">") ? "" : query);
-  const matchedThreadKeys = useMemo(
-    () =>
-      new Set(search.matches.map((match) => scopedThreadKey(match.environmentId, match.threadId))),
-    [search.matches],
-  );
-  const contentMatchByKey = useMemo(
-    () =>
-      new Map(
-        search.matches
-          .filter((match) => match.source === "user" || match.source === "assistant")
-          .map((match) => [scopedThreadKey(match.environmentId, match.threadId), match]),
-      ),
-    [search.matches],
-  );
   const items = useMemo(() => {
     const actions: CommandPaletteItem[] = [
       {
@@ -305,10 +274,7 @@ export function CommandPalette(props: {
     selectThread,
     threads,
   ]);
-  const results = useMemo(
-    () => filterCommandPaletteItems(items, query, matchedThreadKeys),
-    [items, matchedThreadKeys, query],
-  );
+  const results = useMemo(() => filterCommandPaletteItems(items, query), [items, query]);
   const selectedIndex = Math.max(
     0,
     results.findIndex((item) => item.key === selection),
@@ -437,19 +403,13 @@ export function CommandPalette(props: {
                 })}
                 contentContainerClassName="pb-2"
                 ListEmptyComponent={
-                  <Text className="p-5 text-center text-foreground-muted">
-                    {search.isPending ? "Searching…" : "No results"}
-                  </Text>
+                  <Text className="p-5 text-center text-foreground-muted">No results</Text>
                 }
                 renderItem={({ item, index }) => (
                   <PaletteRow
                     item={item}
                     index={index}
                     selected={item.key === selectedKey}
-                    searchMatch={
-                      item.kind === "thread" ? contentMatchByKey.get(item.key) : undefined
-                    }
-                    searchQuery={query}
                     onSelect={() => close(item.run)}
                   />
                 )}

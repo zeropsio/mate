@@ -9,8 +9,6 @@
 import type {
   OrchestrationProject,
   OrchestrationProjectShell,
-  OrchestrationSearchThreadsInput,
-  OrchestrationSearchThreadsResult,
   OrchestrationShellSnapshot,
   OrchestrationThreadShell,
   ProjectId,
@@ -36,25 +34,6 @@ export interface ProjectionSnapshotQueryShape {
     OrchestrationShellSnapshot,
     ProjectionRepositoryError
   >;
-
-  /**
-   * Read archived thread shell summaries for the archive page.
-   *
-   * This query is separate from the main shell snapshot so archived threads
-   * are never bootstrapped into normal navigation state.
-   */
-  readonly getArchivedShellSnapshot: () => Effect.Effect<
-    OrchestrationShellSnapshot,
-    ProjectionRepositoryError
-  >;
-
-  /**
-   * Search active thread navigation metadata, user messages, and canonical
-   * assistant outputs without hydrating thread detail snapshots.
-   */
-  readonly searchThreads: (
-    input: OrchestrationSearchThreadsInput,
-  ) => Effect.Effect<OrchestrationSearchThreadsResult, ProjectionRepositoryError>;
 
   /**
    * Read the active project for an exact workspace root match.

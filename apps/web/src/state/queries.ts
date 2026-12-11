@@ -1,9 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
-import {
-  makeThreadSearchKey,
-  type EnvironmentThreadSearchMatch,
-} from "@t3tools/client-runtime/state/thread-search";
 import type { VcsRefTarget } from "@t3tools/client-runtime/state/vcs";
 import type { EnvironmentPresentation } from "@t3tools/client-runtime/connection";
 import type {
@@ -19,9 +15,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { orchestrationEnvironment } from "./orchestration";
 import { isPaginatedBranchesNextPagePending } from "./paginatedBranches";
-import { environmentPresentations } from "./presentation";
 import { projectContentSearch, projectEnvironment } from "./projects";
 import { useEnvironmentQuery } from "./query";
 import { vcsEnvironment } from "./vcs";
@@ -30,37 +24,10 @@ const PROJECT_PATH_SEARCH_DEBOUNCE_MS = 120;
 const COMPOSER_PATH_SEARCH_LIMIT = 80;
 const PROJECT_CONTENT_SEARCH_DEBOUNCE_MS = 120;
 const PROJECT_CONTENT_SEARCH_LIMIT = 500;
-const THREAD_SEARCH_DEBOUNCE_MS = 200;
 const VCS_REF_LIST_LIMIT = 100;
 const EMPTY_REFS: ReadonlyArray<VcsRef> = [];
 const EMPTY_CONTENT_MATCHES: ReadonlyArray<ProjectContentMatch> = [];
 const INITIAL_BRANCH_CURSORS = [undefined] as const;
-const EMPTY_THREAD_SEARCH_MATCHES: ReadonlyArray<EnvironmentThreadSearchMatch> = Object.freeze([]);
-const EMPTY_THREAD_SEARCH_ATOM = Atom.make({
-  matches: EMPTY_THREAD_SEARCH_MATCHES,
-  isLoading: false,
-  incomplete: false,
-}).pipe(Atom.withLabel("web:thread-search:empty"));
-
-const threadSearchResultsAtom = Atom.family((key: string) =>
-  Atom.make((get) => {
-    const [environmentIds, query] = JSON.parse(key) as [ReadonlyArray<EnvironmentId>, string];
-    const matches: EnvironmentThreadSearchMatch[] = [];
-    let isLoading = false;
-    let incomplete = false;
-    for (const environmentId of environmentIds) {
-      const result = get(
-        orchestrationEnvironment.threadSearch({ environmentId, input: { query } }),
-      );
-      isLoading ||= result.waiting;
-      incomplete ||= result._tag !== "Success";
-      const value = Option.getOrUndefined(AsyncResult.value(result));
-      if (value !== undefined)
-        matches.push(...value.matches.map((match) => ({ ...match, environmentId })));
-    }
-    return { matches, isLoading, incomplete };
-  }),
-);
 
 /** Shared with the pull requests page, which debounces its search the same way. */
 export function useDebouncedValue<A>(value: A, delayMs: number): A {
@@ -92,39 +59,6 @@ export function connectedEnvironmentIds(
   return environmentIds.filter(
     (environmentId) => presentations.get(environmentId)?.connection.phase === "connected",
   );
-}
-
-/** Searches the conversations of the connected environments of `requestedEnvironmentIds`. */
-export function useThreadSearch(
-  requestedEnvironmentIds: ReadonlyArray<EnvironmentId>,
-  query: string,
-): {
-  readonly matches: ReadonlyArray<EnvironmentThreadSearchMatch>;
-  readonly isPending: boolean;
-  readonly incomplete: boolean;
-} {
-  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
-  const environmentIds = useMemo(
-    () => connectedEnvironmentIds(requestedEnvironmentIds, presentations),
-    [presentations, requestedEnvironmentIds],
-  );
-  const normalizedQuery = query.trim();
-  const debouncedQuery = useDebouncedValue(normalizedQuery, THREAD_SEARCH_DEBOUNCE_MS);
-  const canSearch = environmentIds.length > 0 && normalizedQuery.length >= 2;
-  const settledQuery = canSearch && normalizedQuery === debouncedQuery ? debouncedQuery : null;
-  const searchKey = useMemo(
-    () => (settledQuery === null ? null : makeThreadSearchKey(environmentIds, settledQuery)),
-    [environmentIds, settledQuery],
-  );
-  const result = useAtomValue(
-    searchKey === null ? EMPTY_THREAD_SEARCH_ATOM : threadSearchResultsAtom(searchKey),
-  );
-  const isDebouncing = canSearch && normalizedQuery !== debouncedQuery;
-  return {
-    matches: isDebouncing ? EMPTY_THREAD_SEARCH_MATCHES : result.matches,
-    isPending: canSearch && (isDebouncing || result.isLoading),
-    incomplete: canSearch && !isDebouncing && result.incomplete,
-  };
 }
 
 export function usePaginatedBranches(target: VcsRefTarget) {

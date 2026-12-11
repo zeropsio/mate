@@ -20,9 +20,7 @@ type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
  */
 const RPC_AGGREGATES = {
   [ORCHESTRATION_WS_METHODS.getWorkflowScript]: "orchestration",
-  [ORCHESTRATION_WS_METHODS.searchThreads]: "orchestration",
   [ORCHESTRATION_WS_METHODS.subscribeShell]: "orchestration",
-  [ORCHESTRATION_WS_METHODS.getArchivedShellSnapshot]: "orchestration",
   [WS_METHODS.serverProbe]: "server",
   [WS_METHODS.serverRefreshProviders]: "server",
   [WS_METHODS.serverUpdateProvider]: "server",

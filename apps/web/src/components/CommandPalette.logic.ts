@@ -65,19 +65,12 @@ export function reduceCommandPaletteUiState(
   }
 }
 
-interface CommandPaletteThreadContentMatch {
-  readonly source: "user" | "assistant";
-  readonly snippet: string;
-  readonly query: string;
-}
-
 interface CommandPaletteItem {
   readonly kind: "action" | "submenu";
   readonly value: string;
   readonly searchTerms: ReadonlyArray<string>;
   readonly title: ReactNode;
   readonly description?: ReactNode;
-  readonly threadContentMatch?: CommandPaletteThreadContentMatch;
   readonly timestamp?: string;
   readonly searchRecency?: number;
   readonly icon: ReactNode;
@@ -346,7 +339,6 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
   renderTrailingContent?: (thread: TThread) => ReactNode;
   /** Optional rich description (e.g. favicon + workspace icons). Falls back to text. */
   renderDescription?: (thread: TThread, meta: { projectTitle: string | undefined }) => ReactNode;
-  getContentMatch?: (thread: TThread) => CommandPaletteThreadContentMatch | undefined;
   runThread: (thread: Pick<SidebarThreadSummary, "environmentId" | "id">) => Promise<void>;
   limit?: number;
 }): CommandPaletteActionItem[] {
@@ -378,10 +370,14 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
 
     const leadingContent = input.renderLeadingContent?.(thread);
     const trailingContent = input.renderTrailingContent?.(thread);
-    const contentMatch = input.getContentMatch?.(thread);
     const description = input.renderDescription
       ? input.renderDescription(thread, { projectTitle })
       : descriptionParts.join(` · `);
+    const timestamp = agoWords(
+      thread.latestUserMessageAt ?? thread.updatedAt ?? thread.createdAt,
+      Date.now(),
+      { style: "compact" },
+    );
 
     return Object.assign(
       {
@@ -391,23 +387,17 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
           thread.title,
           projectTitle ?? ``,
           thread.branch ?? ``,
-          contentMatch?.snippet ?? ``,
           // Last so pasted IDs never outrank title matches for shared substrings.
           thread.id,
         ],
         title: thread.title,
         description,
-        timestamp: agoWords(
-          thread.latestUserMessageAt ?? thread.updatedAt ?? thread.createdAt,
-          Date.now(),
-          { style: "compact" },
-        ),
         searchRecency: getThreadSortTimestamp(thread, "updated_at"),
         icon: input.icon,
       },
       leadingContent ? { titleLeadingContent: leadingContent } : {},
       trailingContent ? { titleTrailingContent: trailingContent } : {},
-      contentMatch ? { threadContentMatch: contentMatch } : {},
+      timestamp === undefined ? {} : { timestamp },
       {
         run: async () => {
           await input.runThread(thread);
@@ -464,7 +454,7 @@ export function filterCommandPaletteGroups(input: {
   query: string;
   isInSubmenu: boolean;
   projectSearchItems: ReadonlyArray<CommandPaletteActionItem>;
-  threadSearchItems: ReadonlyArray<CommandPaletteActionItem>;
+  threadItems: ReadonlyArray<CommandPaletteActionItem>;
 }): CommandPaletteGroup[] {
   const isActionsFilter = input.query.startsWith(">");
   const searchQuery = isActionsFilter ? input.query.slice(1) : input.query;
@@ -493,11 +483,11 @@ export function filterCommandPaletteGroups(input: {
         items: input.projectSearchItems,
       });
     }
-    if (input.threadSearchItems.length > 0) {
+    if (input.threadItems.length > 0) {
       searchableGroups.push({
         value: "threads-search",
         label: "Threads",
-        items: input.threadSearchItems,
+        items: input.threadItems,
       });
     }
   }

@@ -5,9 +5,7 @@
  * The menu publishes what it holds (`sidebarJump.ts`) — its Mates, projects,
  * changes and stops, in its own order and its own scope — so the box finds
  * what the menu shows and nothing the menu hides. Words inside conversations
- * are what the menu already says of each Mate (the task it is on, its last
- * words) and then the server's search of every conversation's history
- * (`useThreadSearch`), each hit put under the Mate whose conversation it is.
+ * are what the menu already says of each Mate (the task it is on and its last words).
  *
  * Beyond the menu, the box finds the app's own pages by name (`JumpPage`): the overview, Git,
  * Usage, each settings section and each setting in one, from the settings' own search
@@ -218,14 +216,6 @@ export function withLiveMates(
   };
 }
 
-/** Words the server found inside a conversation. */
-export interface JumpHit {
-  readonly environmentId: string;
-  readonly threadId: string;
-  readonly source: "user" | "assistant";
-  readonly snippet: string;
-}
-
 type JumpQuery =
   | { readonly mode: "find"; readonly text: string }
   | { readonly mode: "write"; readonly name: string };
@@ -339,7 +329,6 @@ const NEW_PROJECT_ITEM: JumpItem = { kind: "new-project", value: "new-project" }
 export function jumpGroups(
   index: SidebarJumpIndex,
   value: string,
-  hits: ReadonlyArray<JumpHit>,
   readOnly: ReadonlySet<string> = NOBODY,
   newProject = true,
   findPages: (text: string) => ReadonlyArray<JumpPage> = NO_PAGES,
@@ -419,21 +408,15 @@ export function jumpGroups(
       text,
       pages.map((page) => ({ kind: "page" as const, value: `page:${page.key}`, page })),
     ),
-    ...group("conversations", "In conversations", text, saidIn(index, text, hits)),
+    ...group("conversations", "In conversations", text, saidIn(index, text)),
   ];
 }
 
 /**
- * The Mates whose conversations hold the words, once each: first what the
- * menu already says of them — the task, the last words — in its own order, so
- * they are there as the words are typed; then what the server found further
- * back, as it answers. The group only ever grows at its end.
+ * The Mates whose conversations hold the words, once each, from what the menu already says of
+ * them — the task and last words — in its own order.
  */
-function saidIn(
-  index: SidebarJumpIndex,
-  text: string,
-  hits: ReadonlyArray<JumpHit>,
-): ReadonlyArray<JumpItem> {
+function saidIn(index: SidebarJumpIndex, text: string): ReadonlyArray<JumpItem> {
   const said = new Map<string, JumpItem>();
   const add = (mate: JumpMate, words: string, where: string) => {
     if (said.has(mate.projectId)) return;
@@ -449,15 +432,6 @@ function saidIn(
       (candidate) => candidate !== undefined && contains(candidate, text),
     );
     if (words !== undefined) add(mate, words, "row");
-  }
-  const byEnvironment = new Map(
-    index.mates.flatMap((mate) =>
-      mate.environmentId === undefined ? [] : [[mate.environmentId, mate] as const],
-    ),
-  );
-  for (const hit of hits) {
-    const mate = byEnvironment.get(hit.environmentId);
-    if (mate !== undefined) add(mate, hit.snippet, hit.threadId);
   }
   return [...said.values()].slice(0, JUMP_LIMITS.conversations);
 }

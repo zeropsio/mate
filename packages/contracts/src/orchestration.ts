@@ -22,7 +22,6 @@ import {
   ProviderItemId,
   ThreadId,
   TrimmedNonEmptyString,
-  TrimmedString,
   TurnId,
 } from "./baseSchemas.ts";
 import { TakenTask } from "./mateTask.ts";
@@ -32,8 +31,6 @@ import { CrewHandle } from "./zeropsCrewStates.ts";
 
 export const ORCHESTRATION_WS_METHODS = {
   getWorkflowScript: "orchestration.getWorkflowScript",
-  searchThreads: "orchestration.searchThreads",
-  getArchivedShellSnapshot: "orchestration.getArchivedShellSnapshot",
   subscribeShell: "orchestration.subscribeShell",
 } as const;
 
@@ -1893,31 +1890,6 @@ export const DispatchResult = Schema.Struct({
 });
 export type DispatchResult = typeof DispatchResult.Type;
 
-export const OrchestrationThreadSearchSource = Schema.Literals(["user", "assistant"]);
-export type OrchestrationThreadSearchSource = typeof OrchestrationThreadSearchSource.Type;
-
-// The server's SQLite client is synchronous and single-connection. Bound both
-// scan input and response size so a search cannot monopolize that connection.
-export const OrchestrationSearchThreadsInput = Schema.Struct({
-  query: TrimmedString.check(Schema.isMinLength(2), Schema.isMaxLength(200)),
-  limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 }))),
-});
-export type OrchestrationSearchThreadsInput = typeof OrchestrationSearchThreadsInput.Type;
-
-export const OrchestrationThreadSearchMatch = Schema.Struct({
-  threadId: ThreadId,
-  projectId: ProjectId,
-  source: OrchestrationThreadSearchSource,
-  snippet: Schema.String.check(Schema.isMaxLength(240)),
-  messageCreatedAt: Schema.NullOr(IsoDateTime),
-});
-export type OrchestrationThreadSearchMatch = typeof OrchestrationThreadSearchMatch.Type;
-
-export const OrchestrationSearchThreadsResult = Schema.Struct({
-  matches: Schema.Array(OrchestrationThreadSearchMatch),
-});
-export type OrchestrationSearchThreadsResult = typeof OrchestrationSearchThreadsResult.Type;
-
 export const OrchestrationGetWorkflowScriptInput = Schema.Struct({
   threadId: ThreadId,
   /** Absolute path from the workflow's runHandles.scriptPath. The server
@@ -1971,14 +1943,6 @@ export const OrchestrationRpcSchemas = {
     input: OrchestrationGetWorkflowScriptInput,
     output: OrchestrationGetWorkflowScriptResult,
   },
-  searchThreads: {
-    input: OrchestrationSearchThreadsInput,
-    output: OrchestrationSearchThreadsResult,
-  },
-  getArchivedShellSnapshot: {
-    input: Schema.Struct({}),
-    output: OrchestrationShellSnapshot,
-  },
   subscribeShell: {
     input: OrchestrationSubscribeShellInput,
     output: OrchestrationShellStreamItem,
@@ -2011,13 +1975,5 @@ export class OrchestrationDispatchCommandError extends Schema.TaggedError<Orches
     cause: Schema.optional(Schema.Defect()),
     bootstrapThreadDisposition: Schema.optional(Schema.Literal("deleted")),
     agentAdmission: Schema.optional(AgentAdmissionRefusal),
-  },
-) {}
-
-export class OrchestrationSearchThreadsError extends Schema.TaggedError<OrchestrationSearchThreadsError>()(
-  "OrchestrationSearchThreadsError",
-  {
-    message: TrimmedNonEmptyString,
-    cause: Schema.optional(Schema.Defect()),
   },
 ) {}

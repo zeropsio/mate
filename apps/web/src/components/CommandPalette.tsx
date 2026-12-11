@@ -7,7 +7,6 @@ import {
   scopeProjectRef,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
-import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import { type ClientSettings, EnvironmentId, type ProjectId } from "@t3tools/contracts";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import {
@@ -55,7 +54,6 @@ import { useConversationToolsStore } from "../conversationToolsStore";
 import { zeropsMateAt } from "../zerops/mateIdentities";
 import { useMateReach } from "../zerops/useMateReadOnly";
 import { zeropsMatesAtom } from "../zerops/useZeropsMates";
-import { useThreadSearch } from "../state/queries";
 import {
   shownHqListedMatesAtom,
   shownHqListNavigationAtom,
@@ -136,7 +134,6 @@ import {
   sortProjectGroupsByActivity,
 } from "../sidebarProjectGrouping";
 import type { Project } from "../types";
-import { Text } from "~/components/ui/text";
 
 const selectCommandPaletteSortOrders = (settings: ClientSettings) => ({
   sidebarProjectSortOrder: settings.sidebarProjectSortOrder,
@@ -507,23 +504,6 @@ export function OpenCommandPaletteDialog(props: {
   }, [environments, primaryEnvironmentId, providers]);
   const [viewStack, setViewStack] = useState<CommandPaletteView[]>([]);
   const currentView = viewStack.at(-1) ?? null;
-  const environmentIds = useMemo(
-    () => environments.map((environment) => environment.environmentId),
-    [environments],
-  );
-  const threadSearchQuery = currentView === null && !isActionsOnly ? deferredQuery : "";
-  const threadSearch = useThreadSearch(environmentIds, threadSearchQuery);
-  const threadContentMatchByKey = useMemo(
-    () =>
-      new Map(
-        threadSearch.matches.flatMap((match) =>
-          match.source === "user" || match.source === "assistant"
-            ? [[threadSearchMatchKey(match), match] as const]
-            : [],
-        ),
-      ),
-    [threadSearch.matches],
-  );
   const environmentLabelById = useMemo(
     () =>
       new Map(
@@ -817,21 +797,6 @@ export function OpenCommandPaletteDialog(props: {
             />
           );
         },
-        getContentMatch: (thread) => {
-          const match = threadContentMatchByKey.get(
-            threadSearchMatchKey({
-              environmentId: thread.environmentId,
-              threadId: thread.id,
-            }),
-          );
-          return match && (match.source === "user" || match.source === "assistant")
-            ? {
-                source: match.source,
-                snippet: match.snippet,
-                query: threadSearchQuery,
-              }
-            : undefined;
-        },
         runThread: async (thread) => {
           await navigate({
             to: "/$environmentId/$threadId",
@@ -848,8 +813,6 @@ export function OpenCommandPaletteDialog(props: {
       projectFaviconPathById,
       projectTitleById,
       providerEntryByEnvironmentAndInstanceId,
-      threadContentMatchByKey,
-      threadSearchQuery,
       threads,
     ],
   );
@@ -1153,7 +1116,7 @@ export function OpenCommandPaletteDialog(props: {
     query: deferredQuery,
     isInSubmenu: currentView !== null,
     projectSearchItems: projectSearchItems,
-    threadSearchItems: allThreadItems,
+    threadItems: allThreadItems,
   });
 
   const paletteMode = getCommandPaletteMode(currentView);
@@ -1240,24 +1203,13 @@ export function OpenCommandPaletteDialog(props: {
       showBackHint={isSubmenu}
       value={query}
     >
-      {threadSearch.incomplete && !threadSearch.isPending ? (
-        <Text className="px-3 pb-2" render={<p />} variant="note" role="status">
-          Some conversations could not be searched.
-        </Text>
-      ) : null}
       <CommandPaletteResults
         groups={filteredGroups}
         highlightedItemValue={highlightedItemValue}
         isActionsOnly={isActionsOnly}
         keybindings={keybindings}
         onExecuteItem={executeItem}
-        emptyStateMessage={
-          threadSearch.incomplete && !threadSearch.isPending
-            ? "Some conversations could not be searched."
-            : threadSearch.isPending
-              ? "Searching thread messages…"
-              : paletteNoMatchMessage({ isActionsOnly, listsRead })
-        }
+        emptyStateMessage={paletteNoMatchMessage({ isActionsOnly, listsRead })}
       />
     </CommandPaletteContent>
   );

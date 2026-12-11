@@ -33,9 +33,7 @@ type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
  */
 const RPC_REQUIRED_SCOPES = {
   [ORCHESTRATION_WS_METHODS.getWorkflowScript]: AuthOrchestrationReadScope,
-  [ORCHESTRATION_WS_METHODS.searchThreads]: AuthOrchestrationReadScope,
   [ORCHESTRATION_WS_METHODS.subscribeShell]: AuthOrchestrationReadScope,
-  [ORCHESTRATION_WS_METHODS.getArchivedShellSnapshot]: AuthOrchestrationReadScope,
   [WS_METHODS.serverProbe]: AuthOrchestrationReadScope,
   [WS_METHODS.serverRefreshProviders]: AuthOrchestrationOperateScope,
   [WS_METHODS.serverUpdateProvider]: AuthOrchestrationOperateScope,
@@ -206,9 +204,7 @@ export const rpcAuthorizationError = (requiredScope: AuthEnvironmentScope) =>
  */
 const RPC_DOORS = {
   [ORCHESTRATION_WS_METHODS.getWorkflowScript]: "read",
-  [ORCHESTRATION_WS_METHODS.searchThreads]: "read",
   [ORCHESTRATION_WS_METHODS.subscribeShell]: "read",
-  [ORCHESTRATION_WS_METHODS.getArchivedShellSnapshot]: "read",
   [WS_METHODS.serverProbe]: "read",
   [WS_METHODS.serverRefreshProviders]: "operate",
   [WS_METHODS.serverUpdateProvider]: "operate",

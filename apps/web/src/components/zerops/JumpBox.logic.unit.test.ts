@@ -43,8 +43,8 @@ const itemsOf = (groups: ReturnType<typeof jumpGroups>) =>
 
 // witness: apps/web/src/components/zerops/JumpBox.logic.ts | (mate) => !readOnly.has(mate.projectId) && contains(mate.name, query.name), → (mate) => contains(mate.name, query.name),
 it("MN5: The jump box finds but never offers writing to a Mate somebody else signed in, and offers a new project only where the viewer's role offers one", () => {
-  expect(itemsOf(jumpGroups(index, "No", [], othersSignedIn))).toContain("mate:p-noel");
-  const writable = itemsOf(jumpGroups(index, "@No", [], othersSignedIn));
+  expect(itemsOf(jumpGroups(index, "No", othersSignedIn))).toContain("mate:p-noel");
+  const writable = itemsOf(jumpGroups(index, "@No", othersSignedIn));
   expect(writable).toContain("write:p-nova");
   expect(writable).not.toContain("write:p-noel");
   expect(
@@ -59,9 +59,9 @@ it("MN5: The jump box finds but never offers writing to a Mate somebody else sig
     }).action,
   ).toBe("none");
 
-  expect(itemsOf(jumpGroups(index, "", [], othersSignedIn, true))).toContain("new-project");
-  expect(itemsOf(jumpGroups(index, "", [], othersSignedIn, false))).not.toContain("new-project");
-  expect(itemsOf(jumpGroups(index, "new", [], othersSignedIn, false))).not.toContain("new-project");
+  expect(itemsOf(jumpGroups(index, "", othersSignedIn, true))).toContain("new-project");
+  expect(itemsOf(jumpGroups(index, "", othersSignedIn, false))).not.toContain("new-project");
+  expect(itemsOf(jumpGroups(index, "new", othersSignedIn, false))).not.toContain("new-project");
 });
 
 // witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | view: mateLifeRowView(read, life, facts.coming), → view: read,

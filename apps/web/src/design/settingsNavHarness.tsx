@@ -117,7 +117,7 @@ function HarnessJump({ text }: { readonly text: string }) {
   useEffect(() => {
     setRawValue(text);
   }, [setRawValue, text]);
-  const model = useJumpBoxModel(state, INDEX, [], new Set());
+  const model = useJumpBoxModel(state, INDEX, new Set());
   const log = (what: string) => {
     console.info(`jump: ${what}`);
   };
@@ -143,7 +143,6 @@ function HarnessJump({ text }: { readonly text: string }) {
           }}
           onCommands={undefined}
           onSend={() => {}}
-          searching={false}
           write={undefined}
         />
       </CommandDialogPopup>

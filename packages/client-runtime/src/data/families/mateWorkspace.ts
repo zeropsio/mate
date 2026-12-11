@@ -8,11 +8,6 @@ export const WORKSPACE_READS = {
     tag: WS_METHODS.zeropsGitProbeRemote,
     suffix: "workspace-gitRemote",
   },
-  threadSearch: {
-    family: "mateThreadSearch",
-    tag: ORCHESTRATION_WS_METHODS.searchThreads,
-    suffix: "workspace-threadSearch",
-  },
   workflowScript: {
     family: "mateWorkflowScript",
     tag: ORCHESTRATION_WS_METHODS.getWorkflowScript,

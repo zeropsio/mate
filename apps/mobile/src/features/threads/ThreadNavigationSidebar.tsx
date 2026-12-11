@@ -3,10 +3,6 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
-import {
-  threadSearchMatchKey,
-  type EnvironmentThreadSearchMatch,
-} from "@t3tools/client-runtime/state/thread-search";
 import { LegendList } from "@legendapp/list/react-native";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useAtomValue } from "@effect/atom-react";
@@ -26,7 +22,6 @@ import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { useProjects, useThreadShells } from "../../state/entities";
-import { useThreadSearch } from "../../state/queries";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { usePendingNewTasks } from "../../state/use-pending-new-tasks";
 import { useQueuedThreadKeys } from "../../state/use-thread-outbox";
@@ -117,7 +112,7 @@ function ThreadNavigationSidebarPane(
   const insets = useSafeAreaInsets();
   const projects = useProjects();
   const threads = useThreadShells();
-  const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
+  const { state: catalogState } = useWorkspaceState();
   const { savedConnectionsById } = useSavedRemoteConnections();
   const searchInputRef = useRef<TextInput>(null);
   const searchBarRef = useRef<SearchBarCommands>(null);
@@ -142,35 +137,6 @@ function ThreadNavigationSidebarPane(
     [environments],
   );
   const { options, setSelectedEnvironmentId } = useHomeListOptions(availableEnvironmentIds);
-  const searchEnvironmentIds = useMemo(
-    () =>
-      options.selectedEnvironmentId === null
-        ? workspaceEnvironments
-            .filter((environment) => environment.connectionState === "connected")
-            .map((environment) => environment.environmentId)
-        : workspaceEnvironments.some(
-              (environment) =>
-                environment.environmentId === options.selectedEnvironmentId &&
-                environment.connectionState === "connected",
-            )
-          ? [options.selectedEnvironmentId]
-          : [],
-    [options.selectedEnvironmentId, workspaceEnvironments],
-  );
-  const threadSearch = useThreadSearch(searchEnvironmentIds, props.searchQuery);
-  const threadSearchMatchByKey = useMemo(() => {
-    const matches = new Map<string, EnvironmentThreadSearchMatch>();
-    for (const match of threadSearch.matches) {
-      if (match.source === "user" || match.source === "assistant") {
-        matches.set(threadSearchMatchKey(match), match);
-      }
-    }
-    return matches;
-  }, [threadSearch.matches]);
-  const matchedThreadKeys = useMemo(
-    () => new Set(threadSearch.matches.map(threadSearchMatchKey)),
-    [threadSearch.matches],
-  );
   const [selectedProjectKey, setSelectedProjectKey] = useState<string | null>(null);
   const projectScopes = useMemo(
     () =>
@@ -247,15 +213,8 @@ function ThreadNavigationSidebarPane(
         environmentId: options.selectedEnvironmentId,
         projectRefs: selectedProjectScope === null ? null : selectedProjectScope.projectRefs,
         searchQuery: props.searchQuery,
-        matchedThreadKeys,
       }),
-    [
-      options.selectedEnvironmentId,
-      props.searchQuery,
-      matchedThreadKeys,
-      threads,
-      selectedProjectScope,
-    ],
+    [options.selectedEnvironmentId, props.searchQuery, threads, selectedProjectScope],
   );
   const listItems = useMemo<readonly SidebarListItem[]>(() => {
     // Queued offline tasks are not thread shells, so the item builder
@@ -413,7 +372,6 @@ function ThreadNavigationSidebarPane(
       projectTitleByProjectKey,
       savedConnectionsById,
       serverConfigs,
-      threadSearchMatchByKey,
     }),
     [
       props.selectedThreadKey,
@@ -421,7 +379,6 @@ function ThreadNavigationSidebarPane(
       projectTitleByProjectKey,
       savedConnectionsById,
       serverConfigs,
-      threadSearchMatchByKey,
     ],
   );
   useThreadJumpShortcuts(listItems, handleSelectThread);
@@ -493,13 +450,6 @@ function ThreadNavigationSidebarPane(
                   ? (savedConnectionsById[thread.environmentId]?.environmentLabel ?? null)
                   : null
               }
-              searchMatch={threadSearchMatchByKey.get(
-                threadSearchMatchKey({
-                  environmentId: thread.environmentId,
-                  threadId: thread.id,
-                }),
-              )}
-              searchQuery={props.searchQuery}
               pane={materialYouStyleLayoutActive ? "screen" : "sidebar"}
               selected={
                 scopedThreadKey(thread.environmentId, thread.id) === props.selectedThreadKey
@@ -530,12 +480,10 @@ function ThreadNavigationSidebarPane(
       regenerateThreadTitle,
       renameThread,
       props.onNewThreadOnBranch,
-      props.searchQuery,
       props.selectedThreadKey,
       props.width,
       savedConnectionsById,
       resolveProviderInstance,
-      threadSearchMatchByKey,
       sidebarScrollGesture,
     ],
   );
@@ -575,9 +523,7 @@ function ThreadNavigationSidebarPane(
       {catalogState.isLoadingConnections
         ? "Loading threads…"
         : props.searchQuery.trim().length > 0
-          ? threadSearch.isPending
-            ? "Searching thread messages…"
-            : "No matching threads"
+          ? "No matching threads"
           : selectedProjectScope !== null
             ? `No threads in ${selectedProjectScope.title}`
             : "No threads yet"}

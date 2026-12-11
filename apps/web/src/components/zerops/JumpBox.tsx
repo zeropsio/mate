@@ -59,7 +59,6 @@ import {
   readJumpQuery,
   type JumpChange,
   type JumpGroup,
-  type JumpHit,
   type JumpItem,
   type JumpMate,
   type JumpPage,
@@ -105,16 +104,9 @@ export function useJumpBoxState(): JumpBoxState {
   return { value, setRawValue, targetId, setTargetId, highlightedValue, setHighlighted };
 }
 
-/** The words the conversations are searched for: only while finding. */
-export function jumpSearchText(state: Pick<JumpBoxState, "value" | "targetId">): string {
-  const query = readJumpQuery(state.value);
-  return state.targetId === null && query.mode === "find" ? query.text : "";
-}
-
 export function useJumpBoxModel(
   state: JumpBoxState,
   index: SidebarJumpIndex,
-  hits: ReadonlyArray<JumpHit>,
   /** The Mates the viewer may not write to (D6): `@` never offers them. */
   readOnly: ReadonlySet<string>,
 ): JumpBoxModel {
@@ -130,11 +122,11 @@ export function useJumpBoxModel(
   const groups = useMemo(
     () =>
       target === undefined
-        ? jumpGroups(index, value, hits, readOnly, newProject, (text) =>
+        ? jumpGroups(index, value, readOnly, newProject, (text) =>
             findJumpPages(text, { withOrganization, administers }),
           )
         : [],
-    [hits, index, newProject, readOnly, administers, target, value, withOrganization],
+    [index, newProject, readOnly, administers, target, value, withOrganization],
   );
   const items = groups.flatMap((group) => group.items);
   const highlighted = items.find((item) => item.value === highlightedValue) ?? items[0];
@@ -255,7 +247,6 @@ export interface JumpWriteLine {
 export function JumpBoxView({
   model,
   write,
-  searching,
   onChoose,
   onSend,
   onCommands,
@@ -263,8 +254,6 @@ export function JumpBoxView({
   readonly model: JumpBoxModel;
   /** The picked Mate's line; unread while nobody is picked. */
   readonly write: JumpWriteLine | undefined;
-  /** Conversations are still being searched for what was typed. */
-  readonly searching: boolean;
   readonly onChoose: (item: JumpItem) => void;
   readonly onSend: (text: string) => void;
   /** `>` typed first: the palette's commands, from that `>`. */
@@ -289,7 +278,7 @@ export function JumpBoxView({
   }, [backToFind, target]);
 
   return target === undefined ? (
-    <JumpFindView model={model} onChoose={onChoose} onCommands={onCommands} searching={searching} />
+    <JumpFindView model={model} onChoose={onChoose} onCommands={onCommands} />
   ) : (
     <JumpWriteView
       key={target.projectId}
@@ -303,12 +292,10 @@ export function JumpBoxView({
 
 function JumpFindView({
   model,
-  searching,
   onChoose,
   onCommands,
 }: {
   readonly model: JumpBoxModel;
-  readonly searching: boolean;
   readonly onChoose: (item: JumpItem) => void;
   readonly onCommands: ((value: string) => void) | undefined;
 }) {
@@ -412,7 +399,7 @@ function JumpFindView({
           variant="description"
           data-zerops-surface="jump-empty"
         >
-          {searching ? "Searching conversations…" : emptyLine(value)}
+          {emptyLine(value)}
         </Text>
       ) : (
         <CommandList>

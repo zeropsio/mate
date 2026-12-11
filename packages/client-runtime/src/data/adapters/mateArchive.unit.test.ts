@@ -4,12 +4,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AtomRegistry } from "effect/reactivity";
-import {
-  EnvironmentId,
-  ORCHESTRATION_WS_METHODS,
-  WS_METHODS,
-  OrchestrationShellSnapshot,
-} from "@t3tools/contracts";
+import { EnvironmentId, WS_METHODS, OrchestrationShellSnapshot } from "@t3tools/contracts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
 import { EnvironmentSupervisor } from "../../connection/supervisor.ts";
@@ -104,7 +99,6 @@ function archiveRegistry(archived: OrchestrationShellSnapshot): EnvironmentRegis
         const session = yield* SubscriptionRef.make(
           Option.some({
             client: {
-              [ORCHESTRATION_WS_METHODS.getArchivedShellSnapshot]: () => Effect.succeed(empty),
               [WS_METHODS.engineGetArchivedShellSnapshot]: () => Effect.succeed(archived),
             },
           }),

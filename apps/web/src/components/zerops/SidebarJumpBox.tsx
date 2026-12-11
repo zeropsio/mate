@@ -1,6 +1,5 @@
 /**
- * The jump box in the app (`JumpBox.tsx`): the menu's index, the server's
- * search of the conversations, and what finding and writing do.
+ * The jump box in the app (`JumpBox.tsx`): the menu's index and what finding and writing do.
  *
  * Finding goes to the thing found. A Mate, or words in its conversation, open
  * that conversation, as its row does (`useOpenMate`). A project, a place or a
@@ -34,8 +33,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useClientSettings } from "~/hooks/useSettings";
-import { useThreadShells } from "~/state/entities";
-import { useThreadSearch } from "~/state/queries";
 import { spokenUpcomingTimestamp } from "~/timestampFormat";
 import { useSidebarJump } from "./sidebarJump";
 import { useMateReadOnly } from "~/zerops/useMateReadOnly";
@@ -47,7 +44,6 @@ import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import {
   chooseJumpItem,
   JumpBoxView,
-  jumpSearchText,
   useJumpBoxModel,
   useJumpBoxState,
   type JumpPages,
@@ -59,7 +55,6 @@ const NO_READ_ONLY: ReadonlySet<string> = new Set();
 import {
   jumpWritePlan,
   withLiveMates,
-  type JumpHit,
   type JumpMate,
   type JumpWriteAction,
   type SidebarJumpIndex,
@@ -104,44 +99,7 @@ export function SidebarJumpBox({
       ),
     [activity, drawn, faceOf],
   );
-  // Whose Mates the viewer may not write to (D6), read as the box opens.
-  const shells = useThreadShells();
-  const conversations = useMemo(
-    () =>
-      index.mates.flatMap((mate) => {
-        const conversation = mate.conversation;
-        if (mate.environmentId === undefined || conversation === undefined) return [];
-        const shell = shells.find(
-          (entry) =>
-            entry.environmentId === mate.environmentId && entry.id === conversation.threadId,
-        );
-        return [
-          {
-            projectId: mate.projectId,
-            environmentId: mate.environmentId,
-            instanceId: shell?.modelSelection.instanceId,
-          },
-        ];
-      }),
-    [index.mates, shells],
-  );
-  // The conversations of the Mates the menu shows, searched by the server.
-  const environmentIds = useMemo(
-    () => conversations.map((entry) => EnvironmentId.make(entry.environmentId)),
-    [conversations],
-  );
-  const search = useThreadSearch(environmentIds, jumpSearchText(state));
-  const hits = useMemo(
-    (): ReadonlyArray<JumpHit> =>
-      search.matches.map((match) => ({
-        environmentId: match.environmentId,
-        threadId: match.threadId,
-        source: match.source,
-        snippet: match.snippet,
-      })),
-    [search.matches],
-  );
-  const model = useJumpBoxModel(state, index, hits, NO_READ_ONLY);
+  const model = useJumpBoxModel(state, index, NO_READ_ONLY);
   const showable = useSidebarJump((store) => store.showable);
   const pages = useJumpPages();
   const close = () => {
@@ -157,7 +115,6 @@ export function SidebarJumpBox({
       }}
       onCommands={onCommands}
       onSend={write.send}
-      searching={search.isPending}
       write={write.line}
     />
   );

@@ -8,11 +8,7 @@ export interface CommandPaletteItem {
 }
 
 /** `>` narrows to actions, matching the desktop palette. Stable ties retain recent-thread order. */
-export function filterCommandPaletteItems(
-  items: ReadonlyArray<CommandPaletteItem>,
-  query: string,
-  matchedThreadKeys: ReadonlySet<string>,
-) {
+export function filterCommandPaletteItems(items: ReadonlyArray<CommandPaletteItem>, query: string) {
   const actionsOnly = query.startsWith(">");
   const normalized = (actionsOnly ? query.slice(1) : query).trim().toLocaleLowerCase();
   const tokens = normalized.split(/\s+/);
@@ -22,11 +18,7 @@ export function filterCommandPaletteItems(
       if (!normalized) return item.kind === "project" ? [] : [{ item, rank: 0, index }];
       const title = item.title.toLocaleLowerCase();
       const haystack = [title, ...item.searchTerms].join(" ").toLocaleLowerCase();
-      if (
-        !tokens.every((token) => haystack.includes(token)) &&
-        !(item.kind === "thread" && matchedThreadKeys.has(item.key))
-      )
-        return [];
+      if (!tokens.every((token) => haystack.includes(token))) return [];
       const rank =
         title === normalized
           ? 3

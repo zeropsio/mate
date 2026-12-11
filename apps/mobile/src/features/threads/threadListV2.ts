@@ -1,6 +1,5 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { statusLabel } from "@t3tools/client-runtime/zerops/statusPresentation";
-import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import { activeThreadAnchorTimestampMs } from "@t3tools/client-runtime/state/thread-sort";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import {
@@ -192,7 +191,6 @@ export function buildThreadListV2Items(input: {
     readonly projectId: ProjectId;
   }> | null;
   readonly searchQuery: string;
-  readonly matchedThreadKeys?: ReadonlySet<string>;
 }): ThreadListV2Layout {
   const query = input.searchQuery.trim().toLocaleLowerCase();
   const projectKeys = input.projectRefs
@@ -205,13 +203,7 @@ export function buildThreadListV2Items(input: {
     if (projectKeys !== null && !projectKeys.has(`${thread.environmentId}:${thread.projectId}`)) {
       return false;
     }
-    return (
-      query.length === 0 ||
-      thread.title.toLocaleLowerCase().includes(query) ||
-      input.matchedThreadKeys?.has(
-        threadSearchMatchKey({ environmentId: thread.environmentId, threadId: thread.id }),
-      ) === true
-    );
+    return query.length === 0 || thread.title.toLocaleLowerCase().includes(query);
   });
   const items: ThreadListV2Item[] = sortThreadsForListV2(active).map((thread) => ({
     thread,

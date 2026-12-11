@@ -2,10 +2,6 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
-import {
-  threadSearchMatchKey,
-  type EnvironmentThreadSearchMatch,
-} from "@t3tools/client-runtime/state/thread-search";
 import type { EnvironmentId, SidebarProjectGroupingMode } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useCallback, useEffect, useMemo, useRef } from "react";
@@ -20,7 +16,6 @@ import type { WorkspaceEnvironment, WorkspaceState } from "../../state/workspace
 import type { SavedRemoteConnection } from "../../lib/connection";
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
-import { useThreadSearch } from "../../state/queries";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
 import { environmentServerConfigsAtom } from "../../state/server";
@@ -171,35 +166,6 @@ export function HomeScreen(props: HomeScreenProps) {
     Platform.OS === "ios" && !NATIVE_LIQUID_GLASS_SUPPORTED
       ? PRE_LIQUID_GLASS_BOTTOM_TOOLBAR_HEIGHT
       : 0;
-  const searchEnvironmentIds = useMemo(
-    () =>
-      props.selectedEnvironmentId === null
-        ? props.environments
-            .filter((environment) => environment.connectionState === "connected")
-            .map((environment) => environment.environmentId)
-        : props.environments.some(
-              (environment) =>
-                environment.environmentId === props.selectedEnvironmentId &&
-                environment.connectionState === "connected",
-            )
-          ? [props.selectedEnvironmentId]
-          : [],
-    [props.environments, props.selectedEnvironmentId],
-  );
-  const threadSearch = useThreadSearch(searchEnvironmentIds, props.searchQuery);
-  const threadSearchMatchByKey = useMemo(() => {
-    const matches = new Map<string, EnvironmentThreadSearchMatch>();
-    for (const match of threadSearch.matches) {
-      if (match.source === "user" || match.source === "assistant") {
-        matches.set(threadSearchMatchKey(match), match);
-      }
-    }
-    return matches;
-  }, [threadSearch.matches]);
-  const matchedThreadKeys = useMemo(
-    () => new Set(threadSearch.matches.map(threadSearchMatchKey)),
-    [threadSearch.matches],
-  );
   const handleSwipeableWillOpen = useCallback((methods: SwipeableMethods) => {
     if (openSwipeableRef.current !== methods) {
       openSwipeableRef.current?.close();
@@ -350,15 +316,8 @@ export function HomeScreen(props: HomeScreenProps) {
         environmentId: props.selectedEnvironmentId,
         projectRefs: v2ScopedProjectGroup === null ? null : v2ScopedProjectGroup.projectRefs,
         searchQuery: props.searchQuery,
-        matchedThreadKeys,
       }),
-    [
-      props.searchQuery,
-      props.selectedEnvironmentId,
-      props.threads,
-      matchedThreadKeys,
-      v2ScopedProjectGroup,
-    ],
+    [props.searchQuery, props.selectedEnvironmentId, props.threads, v2ScopedProjectGroup],
   );
   // Queued tasks are not thread shells, so the v2 partition never sees them;
   // they are spliced in below the active block and stay visible and deletable
@@ -443,13 +402,6 @@ export function HomeScreen(props: HomeScreenProps) {
               ? (props.savedConnectionsById[thread.environmentId]?.environmentLabel ?? null)
               : null
           }
-          searchMatch={threadSearchMatchByKey.get(
-            threadSearchMatchKey({
-              environmentId: thread.environmentId,
-              threadId: thread.id,
-            }),
-          )}
-          searchQuery={props.searchQuery}
           onSelectThread={props.onSelectThread}
           onArchiveThread={props.onArchiveThread}
           onRenameThread={handleRenameThread}
@@ -473,9 +425,7 @@ export function HomeScreen(props: HomeScreenProps) {
       props.onNewThreadOnBranch,
       props.savedConnectionsById,
       resolveProviderInstance,
-      threadSearchMatchByKey,
       v2ProjectTitleByProjectKey,
-      props.searchQuery,
     ],
   );
   const v2KeyExtractor = useCallback((item: ThreadListV2ListItem) => item.key, []);
@@ -490,17 +440,8 @@ export function HomeScreen(props: HomeScreenProps) {
       projectTitleByProjectKey: v2ProjectTitleByProjectKey,
       serverConfigs,
       savedConnectionsById: props.savedConnectionsById,
-      searchQuery: props.searchQuery,
-      threadSearchMatchByKey,
     }),
-    [
-      projectByKey,
-      props.searchQuery,
-      props.savedConnectionsById,
-      serverConfigs,
-      threadSearchMatchByKey,
-      v2ProjectTitleByProjectKey,
-    ],
+    [projectByKey, props.savedConnectionsById, serverConfigs, v2ProjectTitleByProjectKey],
   );
 
   /* Empty states */
@@ -559,22 +500,21 @@ export function HomeScreen(props: HomeScreenProps) {
   // Project scoping lives in the header filter menu (no inline chip row on
   // mobile — the menu is the one filter surface).
   const hasSearchQuery = props.searchQuery.trim().length > 0;
-  const listEmpty =
-    hasSearchQuery && threadSearch.isPending ? null : hasSearchQuery ? (
-      <EmptyState title="No results" detail={`No threads matching "${props.searchQuery}".`} />
-    ) : v2ScopedProjectGroup !== null ? (
-      <EmptyState
-        title={`No threads in ${v2ScopedProjectGroup.title}`}
-        detail="Choose another project or create a new task."
-      />
-    ) : selectedEnvironmentLabel ? (
-      <EmptyState
-        title={`No threads in ${selectedEnvironmentLabel}`}
-        detail="Choose another environment or create a new task."
-      />
-    ) : (
-      <EmptyState title="No threads yet" detail="Create a task to start a new coding session." />
-    );
+  const listEmpty = hasSearchQuery ? (
+    <EmptyState title="No results" detail={`No threads matching "${props.searchQuery}".`} />
+  ) : v2ScopedProjectGroup !== null ? (
+    <EmptyState
+      title={`No threads in ${v2ScopedProjectGroup.title}`}
+      detail="Choose another project or create a new task."
+    />
+  ) : selectedEnvironmentLabel ? (
+    <EmptyState
+      title={`No threads in ${selectedEnvironmentLabel}`}
+      detail="Choose another environment or create a new task."
+    />
+  ) : (
+    <EmptyState title="No threads yet" detail="Create a task to start a new coding session." />
+  );
 
   return (
     <View className={materialYouStyleLayoutActive ? "flex-1 bg-header" : "flex-1 bg-screen"}>

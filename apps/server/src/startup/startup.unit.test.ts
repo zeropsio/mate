@@ -140,7 +140,6 @@ it.effect(
         } as never),
         Effect.provideService(ProjectionSnapshotQuery.ProjectionSnapshotQuery, {
           getShellSnapshot: () => Effect.die("unused"),
-          getArchivedShellSnapshot: () => Effect.die("unused"),
           getActiveProjectByWorkspaceRoot: () =>
             Effect.succeed(
               Option.some({
@@ -156,7 +155,6 @@ it.effect(
             ),
           getProjectShellById: () => Effect.die("unused"),
           getThreadShellById: () => Effect.die("unused"),
-          searchThreads: () => Effect.succeed({ matches: [] }),
         }),
         Effect.provideService(ProjectionProjectRepository, recordingProjects(written)),
         Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),

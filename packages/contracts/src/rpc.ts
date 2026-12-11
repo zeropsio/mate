@@ -73,10 +73,9 @@ import {
   ORCHESTRATION_WS_METHODS,
   OrchestrationDispatchCommandError,
   OrchestrationGetSnapshotError,
-  OrchestrationSearchThreadsError,
-  OrchestrationSearchThreadsInput,
   OrchestrationRpcSchemas,
   OrchestrationGetWorkflowScriptError,
+  OrchestrationShellSnapshot,
 } from "./orchestration.ts";
 import {
   ProviderUploadFeedbackError,
@@ -665,26 +664,11 @@ const WsOrchestrationGetWorkflowScriptRpc = Rpc.make(ORCHESTRATION_WS_METHODS.ge
   error: Schema.Union([OrchestrationGetWorkflowScriptError, EnvironmentAuthorizationError]),
 });
 
-const WsOrchestrationSearchThreadsRpc = Rpc.make(ORCHESTRATION_WS_METHODS.searchThreads, {
-  payload: OrchestrationSearchThreadsInput,
-  success: OrchestrationRpcSchemas.searchThreads.output,
-  error: Schema.Union([OrchestrationSearchThreadsError, EnvironmentAuthorizationError]),
-});
-
 const WsEngineGetArchivedShellSnapshotRpc = Rpc.make(WS_METHODS.engineGetArchivedShellSnapshot, {
   payload: Schema.Struct({ protocol: Schema.Int }),
-  success: OrchestrationRpcSchemas.getArchivedShellSnapshot.output,
+  success: OrchestrationShellSnapshot,
   error: Schema.Union([OrchestrationGetSnapshotError, EnvironmentAuthorizationError]),
 });
-
-const WsOrchestrationGetArchivedShellSnapshotRpc = Rpc.make(
-  ORCHESTRATION_WS_METHODS.getArchivedShellSnapshot,
-  {
-    payload: OrchestrationRpcSchemas.getArchivedShellSnapshot.input,
-    success: OrchestrationRpcSchemas.getArchivedShellSnapshot.output,
-    error: Schema.Union([OrchestrationGetSnapshotError, EnvironmentAuthorizationError]),
-  },
-);
 
 const WsOrchestrationSubscribeShellRpc = Rpc.make(ORCHESTRATION_WS_METHODS.subscribeShell, {
   payload: OrchestrationRpcSchemas.subscribeShell.input,
@@ -1261,9 +1245,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsEngineSetRuntimeModeRpc,
   WsEngineAssignAgentRpc,
   WsOrchestrationGetWorkflowScriptRpc,
-  WsOrchestrationSearchThreadsRpc,
   WsEngineGetArchivedShellSnapshotRpc,
-  WsOrchestrationGetArchivedShellSnapshotRpc,
   WsOrchestrationSubscribeShellRpc,
 )
   .middleware(RpcScopeAuthorization)

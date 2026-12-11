@@ -1,10 +1,4 @@
-import {
-  ORCHESTRATION_WS_METHODS,
-  OrchestrationGetSnapshotError,
-  OrchestrationSearchThreadsError,
-  type WsRpcGroup,
-} from "@t3tools/contracts";
-import * as Effect from "effect/Effect";
+import { ORCHESTRATION_WS_METHODS, type WsRpcGroup } from "@t3tools/contracts";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type * as Scope from "effect/Scope";
@@ -16,9 +10,7 @@ import { readWorkflowScript } from "./workflowScriptQuery.ts";
 
 type OrchestrationRpcTag =
   | typeof ORCHESTRATION_WS_METHODS.getWorkflowScript
-  | typeof ORCHESTRATION_WS_METHODS.searchThreads
-  | typeof ORCHESTRATION_WS_METHODS.subscribeShell
-  | typeof ORCHESTRATION_WS_METHODS.getArchivedShellSnapshot;
+  | typeof ORCHESTRATION_WS_METHODS.subscribeShell;
 
 type OrchestrationRpc = Extract<
   RpcGroup.Rpcs<typeof WsRpcGroup>,
@@ -47,29 +39,6 @@ export const registerOrchestrationRpc = ({
   return {
     [ORCHESTRATION_WS_METHODS.getWorkflowScript]: (input) =>
       readWorkflowScript({ scriptPath: input.scriptPath }),
-    [ORCHESTRATION_WS_METHODS.searchThreads]: (input) =>
-      projectionSnapshotQuery.searchThreads(input).pipe(
-        Effect.mapError(
-          (cause) =>
-            new OrchestrationSearchThreadsError({
-              message: "Failed to search threads",
-              cause,
-            }),
-        ),
-      ),
     [ORCHESTRATION_WS_METHODS.subscribeShell]: (input) => shellStream(input),
-    [ORCHESTRATION_WS_METHODS.getArchivedShellSnapshot]: (_input) =>
-      projectionSnapshotQuery.getArchivedShellSnapshot().pipe(
-        Effect.tapError((cause) =>
-          Effect.logError("orchestration archived shell snapshot load failed", { cause }),
-        ),
-        Effect.mapError(
-          (cause) =>
-            new OrchestrationGetSnapshotError({
-              message: "Failed to load archived orchestration shell snapshot",
-              cause,
-            }),
-        ),
-      ),
   } satisfies OrchestrationRpcHandlers;
 };

@@ -111,15 +111,10 @@ import { CommandDialog, CommandDialogPopup } from "~/components/ui/command";
 import {
   chooseJumpItem,
   JumpBoxView,
-  jumpSearchText,
   useJumpBoxModel,
   useJumpBoxState,
 } from "~/components/zerops/JumpBox";
-import {
-  jumpWritePlan,
-  type JumpHit,
-  type SidebarJumpIndex,
-} from "~/components/zerops/JumpBox.logic";
+import { jumpWritePlan, type SidebarJumpIndex } from "~/components/zerops/JumpBox.logic";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
 import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
 import { useWaitingNext } from "~/components/zerops/useSidebarWaiting";
@@ -2216,39 +2211,11 @@ const JUMP_KEY = isMacPlatform(navigator.platform) ? "⌘K" : "Ctrl+K";
  */
 const READ_ONLY_MATES: ReadonlySet<string> = new Set(["todo-vera"]);
 
-/**
- * The server's search of the conversations, as the harness has them: the
- * last words and the task of each Mate, and one message further back.
- */
-function harnessHits(text: string): ReadonlyArray<JumpHit> {
-  if (text.length < 2) return [];
-  const needle = text.toLocaleLowerCase();
-  const history = [
-    ["shop-mira", "Keep the saved basket across a reload, even when signed out"],
-    ["links-theo", "Is the previews table still read by the export job?"],
-  ] as const;
-  return [
-    ...[...FIXTURES.activity.entries()].flatMap(([projectId, entry]) =>
-      [entry.snippet, entry.task]
-        .filter((said): said is string => said !== undefined)
-        .map((said) => [projectId, said] as const),
-    ),
-    ...history,
-  ]
-    .filter(([, said]) => said.toLocaleLowerCase().includes(needle))
-    .map(([projectId, said]) => ({
-      environmentId: `env-${projectId}`,
-      threadId: String(FIXTURES.activity.get(projectId)?.threadId ?? `thread-${projectId}`),
-      source: "user" as const,
-      snippet: said,
-    }));
-}
-
 /** What the harness's jump box did, for the audit browser to read. */
 const jumpActions: string[] = [];
 (window as unknown as { __jumpActions?: string[] }).__jumpActions = jumpActions;
 
-/** The jump box over the harness's menu: its index, fixture hits, and a send that is recorded. */
+/** The jump box over the harness's menu: its index and a send that is recorded. */
 function HarnessJumpBox({
   index,
   onClose,
@@ -2258,9 +2225,7 @@ function HarnessJumpBox({
 }) {
   const showable = useSidebarJump((store) => store.showable);
   const state = useJumpBoxState();
-  const searchText = jumpSearchText(state);
-  const hits = useMemo(() => harnessHits(searchText), [searchText]);
-  const model = useJumpBoxModel(state, index, hits, READ_ONLY_MATES);
+  const model = useJumpBoxModel(state, index, READ_ONLY_MATES);
   const { target } = model;
   const plan =
     target?.conversation === undefined
@@ -2321,7 +2286,6 @@ function HarnessJumpBox({
         jumpActions.push(`${plan.action} ${target.name}: ${text.trim()}`);
         onClose();
       }}
-      searching={false}
       write={
         plan === undefined
           ? undefined
