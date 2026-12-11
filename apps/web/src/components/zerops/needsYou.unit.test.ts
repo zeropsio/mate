@@ -23,6 +23,7 @@ import { overviewOrder } from "~/components/zerops/projects/projectsView.logic";
 import { workAsksOf } from "~/zerops/useNeedsYou";
 import {
   crewDevAskOf,
+  heldOpenList,
   needsYouList,
   reviewWork,
   waitingPhrase,
@@ -161,6 +162,33 @@ describe("Navigation Work asks", () => {
       items: [],
     });
   });
+
+  // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const title = ask.title ?? rowTitle; → const title = rowTitle;
+  it("MN-ASKTITLE: Needs you names an asked change or task by the title HQ's ask carries, with no Work row of its application read; breaks: an asked change reads only its number, beside its number", () => {
+    const registry = AtomRegistry.make();
+    const store = makeAccountStore(registry);
+    try {
+      const titled = {
+        "t:restore": { kind: "answer", since: change.updatedAt, title: "Restore saved carts" },
+        [key]: { kind: "accept", since: change.updatedAt, title: "Save a search for later" },
+      } as const;
+      const evidence = projectEvidence({
+        apps: [projectApp(appId, "Shop", { changes: [change], asks: titled })],
+        placements: [placement],
+      });
+      for (const input of evidence.account!.commits) store.dispatch(input);
+      const waits = registry.get(store.data.project(needsYou, projectFixtureOrg));
+      expect(
+        waits.items.map((item) => [item.sourceKey, item.kind === "work" ? item.title : null]),
+      ).toEqual([
+        ["t:restore", "Restore saved carts"],
+        [key, "Save a search for later"],
+      ]);
+    } finally {
+      store.close();
+      registry.dispose();
+    }
+  });
 });
 
 /** A Mate's change waiting on the reader, in a project and repository, for one Work ask. */
@@ -237,6 +265,63 @@ it("MN485: Needs you stands the changes of one project that one press frees toge
     shown: [],
     folded: [],
     count: 5,
+  });
+});
+
+// witness: apps/web/src/zerops/waiting.logic.ts |       (group) => group.change.groupId === change.groupId && sameHold(group.hold, hold), →       (group) => group.change.groupId === change.groupId && sameHold(group.hold, hold) && group.items.every((held) => held.stand?.state === item.stand?.state),
+it("MN-HOLDSTOP: The changes of one project that one press frees stand as one Needs you row whatever stop each stands at, and whether or not that stop is read; breaks: GitHub's lost connection reads as a row per stop, and a change leaves and rejoins the row as its Work is read", () => {
+  const stand = ["stand", "herbs"] as const;
+  const at = (item: WaitingItem, state?: "making" | "checked"): WaitingItem =>
+    state === undefined ? item : { ...item, stand: { state } };
+  expect(
+    listed([
+      at(waitingChange("box", stand, "reconnect"), "making"),
+      at(waitingChange("pick", stand, "reconnect"), "checked"),
+      waitingChange("pay", stand, "reconnect"),
+    ]).work,
+  ).toEqual([
+    [
+      ["box", null],
+      ["pick", null],
+      ["pay", null],
+    ],
+  ]);
+});
+
+// witness: apps/web/src/zerops/waiting.logic.ts |     if (was.kind === "one") return is ?? { ...was, resolved: true }; →     if (was.kind === "one") return is ?? { ...was };
+it("MN-HOLDOPEN: While Needs you stands open, a thing that no longer waits keeps its row in its place, resolved, what starts to wait comes after the rows that stood, and the count is the live one; breaks: a merge elsewhere moves every row up one under the pointer and a press opens the next change", () => {
+  const stand = ["stand", "herbs"] as const;
+  const shop = ["shop", "herbs"] as const;
+  const before = needsYouList([
+    waitingChange("fix", stand, "fix"),
+    waitingChange("box", stand, "reconnect"),
+    waitingChange("pick", stand, "reconnect"),
+    waitingChange("shop", shop, "accept"),
+  ]);
+  const now = needsYouList([
+    waitingChange("new", shop, "merge"),
+    waitingChange("box", stand, "reconnect"),
+    waitingChange("shop", shop, "accept"),
+  ]);
+  const held = heldOpenList(before, now);
+  expect({
+    work: held.work.map((entry) =>
+      entry.kind === "one"
+        ? [entry.key, entry.resolved === true]
+        : entry.items.map(({ item, resolved }) => [item.key, resolved === true]),
+    ),
+    count: held.count,
+  }).toEqual({
+    work: [
+      ["fix", true],
+      [
+        ["box", false],
+        ["pick", true],
+      ],
+      ["shop", false],
+      ["new", false],
+    ],
+    count: now.count,
   });
 });
 

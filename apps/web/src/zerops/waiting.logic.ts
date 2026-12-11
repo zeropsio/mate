@@ -319,7 +319,8 @@ export type NeedsYouEntry =
       readonly kind: "hold";
       readonly key: string;
       readonly hold: SharedHold;
-      /** The project whose changes it holds. */
+      /** The project whose changes it holds, and its name. */
+      readonly groupId: string;
       readonly appName: string;
       /** What it holds, counted, and where: "4 changes wait · Plant shop". */
       readonly title: string;
@@ -329,12 +330,16 @@ export type NeedsYouEntry =
       readonly phrase: string;
       /** The changes it holds, in the list's order, none saying its word again. */
       readonly items: ReadonlyArray<NeedsYouListRow>;
+      /** Nothing it held waits any more (`heldOpenList`). */
+      readonly resolved?: true;
     };
 
 /** A thing that waits, and its row as the list draws it where it stands. */
 export interface NeedsYouListRow {
   readonly item: WaitingItem;
   readonly row: NeedsYouRow;
+  /** It no longer waits, and stands where it stood until the open list closes (`heldOpenList`). */
+  readonly resolved?: true;
 }
 
 /**
@@ -361,11 +366,11 @@ export const isSignInAgain = (item: WaitingItem): item is WaitingMateItem =>
 
 /** `NeedsYouList`, from what waits in its order. */
 export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
-  // The changes of one project held alike (`sameHold`): one press frees them all.
+  // The changes of one project held alike (`sameHold`): one press frees them all, whatever stop
+  // each stands at, so the project's one hold is one row however much of its Work is read.
   const groups: Array<{
     readonly change: WaitingChange;
     readonly hold: SharedHold;
-    readonly phase: WorkStop | null;
     readonly items: Array<WaitingItem>;
   }> = [];
   const groupOf = new Map<WaitingItem, (typeof groups)[number]>();
@@ -376,14 +381,10 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
         ? undefined
         : sharedHold(change.need, change.repository);
     if (change === undefined || hold === undefined) continue;
-    const phase = markOf(item.stand)?.phase ?? null;
     const found = groups.find(
-      (group) =>
-        group.change.groupId === change.groupId &&
-        group.phase === phase &&
-        sameHold(group.hold, hold),
+      (group) => group.change.groupId === change.groupId && sameHold(group.hold, hold),
     );
-    const group = found ?? { change, hold, phase, items: [] };
+    const group = found ?? { change, hold, items: [] };
     if (found === undefined) groups.push(group);
     group.items.push(item);
     groupOf.set(item, group);
@@ -408,8 +409,9 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
     const counted = `${String(group.items.length)} changes`;
     work.push({
       kind: "hold",
-      key: JSON.stringify([change.groupId, hold.need, hold.repo, group.phase]),
+      key: JSON.stringify([change.groupId, hold.need, hold.repo]),
       hold,
+      groupId: change.groupId,
       appName: change.appName,
       title: `${counted} wait · ${change.appName}`,
       word: workNeedWord(hold.need),
@@ -424,6 +426,60 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
         ? { shown: [], folded: signIns }
         : { shown: signIns, folded: [] },
     count: work.length + signIns.length,
+  };
+}
+
+/** Rows by key: the earlier ones where they stood, a gone one resolved, new ones after them. */
+function heldListRows(
+  before: ReadonlyArray<NeedsYouListRow>,
+  now: ReadonlyArray<NeedsYouListRow>,
+): ReadonlyArray<NeedsYouListRow> {
+  const nowByKey = new Map(now.map((row) => [row.item.key, row]));
+  const kept = new Set(before.map(({ item }) => item.key));
+  return [
+    ...before.map((was) => nowByKey.get(was.item.key) ?? { ...was, resolved: true as const }),
+    ...now.filter(({ item }) => !kept.has(item.key)),
+  ];
+}
+
+/**
+ * Needs you while its list stands open: what it showed stays where it stood, so a press never
+ * lands on a row that moved under the pointer. A thing that no longer waits stays in its place,
+ * resolved, until the list closes; what starts to wait comes after what stood; a row whose thing
+ * still waits reads as it does now, a change of a held row in it even where it now waits alone.
+ * The count is the live one.
+ */
+export function heldOpenList(before: NeedsYouList, now: NeedsYouList): NeedsYouList {
+  const nowByKey = new Map(now.work.map((entry) => [entry.key, entry]));
+  const alone = new Map(
+    now.work.flatMap((entry) => (entry.kind === "one" ? [[entry.item.key, entry] as const] : [])),
+  );
+  const placed = new Set<string>();
+  const work = before.work.map((was): NeedsYouEntry => {
+    placed.add(was.key);
+    const is = nowByKey.get(was.key);
+    if (was.kind === "one") return is ?? { ...was, resolved: true };
+    if (is?.kind === "hold") {
+      for (const { item } of is.items) placed.add(item.key);
+      return { ...is, items: heldListRows(was.items, is.items) };
+    }
+    // Its changes that still wait, now each alone, stay in it.
+    const still = was.items.flatMap(({ item }) => {
+      const one = alone.get(item.key);
+      if (one === undefined) return [];
+      placed.add(one.key);
+      return [{ item: one.item, row: { ...one.row, word: null } }];
+    });
+    const items = heldListRows(was.items, still);
+    return still.length === 0 ? { ...was, resolved: true, items } : { ...was, items };
+  });
+  return {
+    work: [...work, ...now.work.filter((entry) => !placed.has(entry.key))],
+    signIns: {
+      shown: heldListRows(before.signIns.shown, now.signIns.shown),
+      folded: heldListRows(before.signIns.folded, now.signIns.folded),
+    },
+    count: now.count,
   };
 }
 

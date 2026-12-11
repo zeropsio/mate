@@ -157,7 +157,7 @@ it("PJ204: Needs you follows navigation Work asks even when another Work has rev
       sourceKey: "c:1",
       ask,
       stand: { state: "making", number: 1 },
-      card: { title: pulled.title, conversations: [] },
+      title: pulled.title,
     },
   ];
   expect(read()).toEqual({
@@ -433,7 +433,7 @@ it("PJ231: Needs you takes a waiting Work's phase from its Mate's current Work i
     {
       ...fromNavigation,
       stand: { state: "merged", number: 3 },
-      card: { title: current.title, conversations: [main] },
+      title: current.title,
     },
   ]);
 
@@ -497,6 +497,8 @@ it("PJ233: Needs you lists a waiting change that is not its Mate's current Work 
     projectId,
     sourceKey: "c:1",
     ask,
+    repo: "api",
+    draft: true,
   };
   expect(read().items).toEqual([item]);
   expect(read().byMate[projectId]).toEqual({ items: [item], count: 1, changes: [1] });

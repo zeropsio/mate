@@ -11,7 +11,7 @@ import { crewTaskReviewable } from "../../../zerops/crew/crewAccess.ts";
 import { crewRunStanding } from "../../../zerops/crew/crewRunStanding.ts";
 import { mateSignInNeeded, type MateSignInStanding } from "../../../zerops/mateSignIn.ts";
 import { knownWorkState } from "../../../zerops/phaseWords.ts";
-import { workStep, type WorkStepRow } from "../../../zerops/work/workStep.ts";
+import { changeHoldRepo, workStep, type WorkStepRow } from "../../../zerops/work/workStep.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../../families/hqAppWork.ts";
 import { hqMatesScope } from "../../families/hqMate.ts";
 import { hqAppsScope, placementsScope } from "../../families/hqNavigation.ts";
@@ -55,12 +55,6 @@ export interface NeedsYouStand {
   readonly failed?: boolean | undefined;
 }
 
-/** The waiting work's card, as its Work row says it: its title, and the conversations it stands in. */
-export interface NeedsYouCard {
-  readonly title: string;
-  readonly conversations: ReadonlyArray<string>;
-}
-
 /**
  * An owner's key and the evidence needed to open that wait. Only asks wait: an offer (a ready
  * release, a merge another merger may make) is never one. A failed release asks whoever pressed
@@ -73,8 +67,15 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly projectId: string | null;
       readonly ask: HqWorkAsk;
       readonly stand?: NeedsYouStand;
-      /** The work's title and the conversations that hold its card, as its Work row says them. */
-      readonly card?: NeedsYouCard;
+      /** The work's title, as HQ's ask names it (`HqNavigationAsk`), else its Work row. */
+      readonly title?: string;
+      /**
+       * The repository a change's shared hold is about (`changeHoldRepo`), as navigation's record of
+       * the change names it: the changes one press frees together share it.
+       */
+      readonly repo?: string;
+      /** What waits on it is a Draft, as navigation's record of the change says. */
+      readonly draft?: true;
     }
   | {
       readonly kind: "release-failed";
@@ -248,7 +249,11 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       key: string,
       mark: DraftMark | undefined,
       told: HqNavigationChange | undefined,
-    ) => {
+    ): {
+      readonly projectId: string | null;
+      readonly stand?: NeedsYouStand;
+      readonly title?: string;
+    } => {
       const rowId = appWorkRecordId(appId, `work:${key}`);
       const fact = read.demanded(hqAppWorkScope(orgId, appId))
         ? read.fact("hqAppWork", rowId)
@@ -266,7 +271,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
             number: row.change ?? undefined,
             ...(failedOf(mark, row, told) ? { failed: true } : {}),
           },
-          card: { title: row.title, conversations: row.conversations },
+          title: row.title,
         };
       const state = knownWorkState(current?.work.state);
       if (state === undefined || current === undefined) return { projectId };
@@ -292,12 +297,18 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         if (mark?.atWork === true) continue;
         const told =
           change === null ? undefined : app.changes?.find((each) => each.number === change);
+        const { title: rowTitle, ...work } = workOf(appId, sourceKey, mark, told);
+        const title = ask.title ?? rowTitle;
+        const repo = told === undefined ? undefined : changeHoldRepo(told);
         items.push({
           kind: "work",
           appId,
           sourceKey,
-          ask,
-          ...workOf(appId, sourceKey, mark, told),
+          ask: { kind: ask.kind, since: ask.since },
+          ...work,
+          ...(title === undefined ? {} : { title }),
+          ...(repo === undefined ? {} : { repo }),
+          ...(told?.standing.draft != null ? { draft: true as const } : {}),
         });
       }
 

@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  shownHqAppChangesAtom,
   shownHqNavigationAtom,
   workReference,
   type NeedsYouItem,
@@ -13,7 +12,6 @@ import {
   crewRunStanding,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
-import { changeHoldRepo } from "@t3tools/client-runtime/zerops/work/workStep";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import type { BoardWait } from "@t3tools/client-runtime/data";
@@ -57,7 +55,6 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
   const order = useSidebarReveal((state) => state.mateOrder);
   const crews = useMateCrews(mateIds);
   const apps = useAtomValue(shownHqNavigationAtom, (read) => read.structure?.apps);
-  const changes = useAtomValue(shownHqAppChangesAtom);
   const { items: boardDetails } = useBoardWaits();
   const mateRows = useMateRows();
   const crewViews = useMemo(
@@ -225,12 +222,11 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
       const ref = workReference(item.sourceKey);
       if (item.kind === "work" && ref.change !== null) {
         const number = ref.change;
-        const named = changes[item.appId]?.find((change) => change.number === number);
-        const title = workTitleOf(number, item.card);
+        const title = item.title ?? workTitleOf(number);
         const change = {
           groupId: item.appId,
           appName,
-          repository: named === undefined ? undefined : changeHoldRepo(named),
+          repository: item.repo,
           number,
           title,
           need: item.ask.kind,
@@ -244,7 +240,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
             change,
             text: title,
             threadId: view?.activity?.threadId,
-            ...(named?.standing?.draft != null ? { reviewCounts: { drafts: 1, changes: 0 } } : {}),
+            ...(item.draft === true ? { reviewCounts: { drafts: 1, changes: 0 } } : {}),
           },
         };
       }
@@ -277,7 +273,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         const row = rowOf(item);
         return "stand" in item && item.stand !== undefined ? { ...row, stand: item.stand } : row;
       });
-  }, [apps, boardDetails, changes, crewViews, needs.items, order, viewMates]);
+  }, [apps, boardDetails, crewViews, needs.items, order, viewMates]);
   const count = useMemo(() => needsYouList(items).count, [items]);
   return { items, count: needs.whole ? count : 0 };
 }

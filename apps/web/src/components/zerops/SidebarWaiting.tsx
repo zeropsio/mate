@@ -12,6 +12,7 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { CREW_ROW_VERBS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import { useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
 import { useMemo, useState, type ReactElement, type ReactNode } from "react";
 
@@ -21,6 +22,7 @@ import { useOpenReview } from "~/zerops/review";
 import { useCrewDevAsk } from "~/zerops/crew/useCrewDevAsk";
 import { NEEDS_YOU_WORD, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
+  heldOpenList,
   NEEDS_YOU_OPENS_WORDS,
   needsYouList,
   SIGN_IN_AGAIN_LINE,
@@ -45,6 +47,7 @@ import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { changeCardId, showAskInConversation } from "../ask/askReveal";
 import { changeAnchor, rowCardAnchors } from "../chat/conversationCards.logic";
+import { githubConnectLocation } from "./gitMirror.logic";
 import { BOARD_ROW } from "./projectAutomation/BoardList";
 import { RailTip } from "./SidebarRailTip";
 import { useNeedsYouRowSaid } from "./useNeedsYouRowSaid";
@@ -134,16 +137,24 @@ export function SidebarWaitingCount({
   /** Its folds stand open from the first draw: a design state shows them open. */
   readonly defaultFoldsOpen?: boolean;
 }) {
-  const list = useMemo(() => needsYouList(items), [items]);
-  const words = waitingCountWords(list, count);
+  const live = useMemo(() => needsYouList(items), [items]);
+  const words = waitingCountWords(live, count);
   const [open, setOpen] = useState(defaultOpen);
+  // While the list stands open its rows hold their places (`heldOpenList`): what it shows is
+  // carried from the last draw, never redrawn from the live list alone.
+  const [list, setList] = useState(live);
+  const [read, setRead] = useState(live);
+  if (read !== live) {
+    setRead(live);
+    setList(open ? heldOpenList(list, live) : live);
+  }
   const [placement, setPlacement] = useState<Placement>(() =>
     seat === "rail"
       ? { side: "right", align: "start", sideOffset: 16, alignOffset: 0 }
       : { side: "bottom", align: "start", sideOffset: UNDER_HEAD_PX, alignOffset: UNDER_COUNT_PX },
   );
-  // Nothing waits any more: the list has nothing to hold.
-  const shown = open && count > 0;
+  // Nothing waits, and nothing stands in the open list: it has nothing to hold.
+  const shown = open && (count > 0 || list.work.length > 0);
   const trigger: ReactElement<Record<string, unknown>> = (
     <Button
       aria-label={words.label}
@@ -174,6 +185,8 @@ export function SidebarWaitingCount({
           const from =
             pressed instanceof Element ? pressed.closest("[data-waiting-trigger]") : null;
           if (next && from instanceof HTMLElement) setPlacement(placementOf(from));
+          // It opens on what waits now, and drops what it held as it closes.
+          setList(live);
           setOpen(next);
         }}
         open={shown}
@@ -236,6 +249,7 @@ function WaitingList({
   readonly onClose: () => void;
 }) {
   const openReview = useOpenReview();
+  const navigate = useNavigate();
   const open = (item: WaitingItem) => {
     // The list closes first, and what it opens comes over the page.
     onClose();
@@ -311,7 +325,16 @@ function WaitingList({
             entry.kind === "one" ? (
               <WaitingRow entry={entry} key={entry.key} onOpen={open} />
             ) : (
-              <HoldRow defaultOpen={defaultFoldsOpen} entry={entry} key={entry.key} onOpen={open} />
+              <HoldRow
+                defaultOpen={defaultFoldsOpen}
+                entry={entry}
+                key={entry.key}
+                onFree={() => {
+                  onClose();
+                  void navigate(githubConnectLocation(entry.groupId, entry.hold.repo));
+                }}
+                onOpen={open}
+              />
             ),
           )}
         </ul>
@@ -320,6 +343,9 @@ function WaitingList({
     </div>
   );
 }
+
+/** A row whose thing no longer waits, held in its place while the list stands open: dimmed, inert. */
+const RESOLVED = "transition-opacity duration-200 ease-out-strong data-resolved:opacity-40";
 
 /** Its rows' grid: who asks, the ask over where it is, and its press at the end. */
 const ROWS = "grid-cols-[auto_minmax(0,1fr)_auto] max-sm:grid-cols-[auto_minmax(0,1fr)_auto]";
@@ -372,14 +398,23 @@ function leadOf(item: WaitingItem): ReactNode {
 function HoldRow({
   entry,
   onOpen,
+  onFree,
   defaultOpen,
 }: {
   readonly entry: Extract<NeedsYouEntry, { readonly kind: "hold" }>;
   readonly onOpen: (item: WaitingItem) => void;
+  /** The one press that frees every change it holds: where GitHub is connected again. */
+  readonly onFree: () => void;
   readonly defaultOpen: boolean;
 }) {
   return (
-    <li className={BOARD_ROW.row} data-waiting-key={entry.key} data-waiting-kind="hold">
+    <li
+      className={cn(BOARD_ROW.row, RESOLVED)}
+      data-resolved={entry.resolved === true ? "" : undefined}
+      data-waiting-key={entry.key}
+      data-waiting-kind="hold"
+      inert={entry.resolved === true}
+    >
       <Collapsible className="col-span-full grid grid-cols-subgrid" defaultOpen={defaultOpen}>
         <CollapsibleTrigger
           render={
@@ -402,14 +437,7 @@ function HoldRow({
           }
         />
         <span className={BOARD_ROW.seat}>
-          <Button
-            onClick={() => {
-              const first = entry.items[0];
-              if (first !== undefined) onOpen(first.item);
-            }}
-            size="sm"
-            variant="secondary"
-          >
+          <Button onClick={onFree} size="sm" variant="secondary">
             {entry.word}
           </Button>
         </span>
@@ -469,7 +497,7 @@ function SignInsAgain({
  * need word, as the list says it (`NeedsYouListRow`).
  */
 function WaitingRow({
-  entry: { item, row },
+  entry: { item, row, resolved },
   onOpen,
 }: {
   readonly entry: NeedsYouListRow;
@@ -479,7 +507,13 @@ function WaitingRow({
   const presses = useCrewDevAsk(item);
   const said = useNeedsYouRowSaid(item, row);
   return (
-    <li className={BOARD_ROW.row} data-waiting-key={item.key} data-waiting-kind={item.kind}>
+    <li
+      className={cn(BOARD_ROW.row, RESOLVED)}
+      data-resolved={resolved === true ? "" : undefined}
+      data-waiting-key={item.key}
+      data-waiting-kind={item.kind}
+      inert={resolved === true}
+    >
       <Tooltip>
         <TooltipTrigger
           render={

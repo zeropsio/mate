@@ -664,6 +664,16 @@ export const HqNavigationChange = NavigationChangeRecord.pipe(
 );
 export type HqNavigationChange = typeof HqNavigationChange.Type;
 export const HqNavigationChanges = Schema.Array(HqNavigationChange);
+/**
+ * A reader's ask as navigation lists it: the Work ask, and the title of the Work it asks about, so
+ * every list of asks names its work without reading that Work's row. Absent from an HQ before it
+ * said so.
+ */
+export const HqNavigationAsk = Schema.Struct({
+  ...HqWorkAsk.fields,
+  title: Schema.optionalKey(Schema.String),
+});
+export type HqNavigationAsk = typeof HqNavigationAsk.Type;
 /** Compact navigation offer; review contents and service entries remain in detail. */
 export const HqNavigationReleaseOffer = Schema.Struct({
   problems: Schema.optionalKey(Schema.Array(HqProblem)),
@@ -823,7 +833,8 @@ export const HqNavigationApp = Schema.Struct({
    * task rows read again when it moves, never on a timer. Absent before the first task move.
    */
   boardRevision: Schema.optionalKey(Schema.Int),
-  asks: Schema.optionalKey(Schema.Record(Schema.String, HqWorkAsk)),
+  /** The reader's asks by Work key, each naming its work (`HqNavigationAsk`). */
+  asks: Schema.optionalKey(Schema.Record(Schema.String, HqNavigationAsk)),
   /**
    * Who merges its changes, present only where it limits that (`HqMergers`): the organization's
    * Owner and Admins, and the people it names. Absent, or null: whoever may push merges.
