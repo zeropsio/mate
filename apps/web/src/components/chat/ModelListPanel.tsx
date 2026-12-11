@@ -4,11 +4,44 @@
  * also reads them again on its own). Rendered through `ModelPickerContent`'s `renderInstancePanel`,
  * which makes the agent's rail icon selectable.
  */
-import { type ReactNode, useState } from "react";
+import type { EnvironmentId } from "@t3tools/contracts";
+import { type ReactNode, useCallback, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { LogoTile } from "~/components/ui/logo-tile";
-import type { ModelListState } from "./modelListState";
+import type { ProviderInstanceEntry } from "../../providerInstances";
+import { type ModelListState, modelListState, useRetryModelList } from "./modelListState";
+import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+
+/**
+ * A picker's `renderInstancePanel` for the agents of one Mate: the panel for an agent whose models
+ * cannot be shown, with its Try again; `null` for one whose models are listed or marked.
+ */
+export function useModelListPanel(
+  environmentId: EnvironmentId,
+): (entry: ProviderInstanceEntry) => ReactNode | null {
+  const retry = useRetryModelList(environmentId);
+  return useCallback(
+    (entry: ProviderInstanceEntry) => {
+      const state = modelListState(entry.snapshot);
+      return state === null ? null : (
+        <ModelListPanel
+          name={entry.displayName}
+          icon={
+            <ProviderInstanceIcon
+              driverKind={entry.driverKind}
+              displayName={entry.displayName}
+              accentColor={entry.accentColor}
+            />
+          }
+          state={state}
+          onRetry={() => retry(entry.instanceId)}
+        />
+      );
+    },
+    [retry],
+  );
+}
 
 export function ModelListPanel({
   name,

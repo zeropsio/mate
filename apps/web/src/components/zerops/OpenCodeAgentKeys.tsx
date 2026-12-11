@@ -6,7 +6,7 @@ import {
 } from "@t3tools/shared/openCodeKeyProviders";
 import { useState, type ReactNode } from "react";
 
-import { modelListState, useRetryModelList } from "~/components/chat/modelListState";
+import { type AgentModels, agentModels, useRetryModelList } from "~/components/chat/modelListState";
 import { OpenCodeProviderKeys } from "~/components/settings/OpenCodeProviderKeys";
 import { Button } from "~/components/ui/button";
 import {
@@ -22,23 +22,37 @@ import { useEnvironment } from "~/state/environments";
 import { AgentSettingsRow } from "./AgentSettingsRow";
 
 /**
- * OpenCode's agent row: the providers whose keys are set, and the verb that adds one; while the Mate
- * cannot read OpenCode's models, that it could not reach it, and the verb that tries again.
+ * OpenCode's agent row: what its models are as the pickers read them (`agentModels`) and the verb
+ * that moves it. Usable: the providers whose keys are set, else how many models it offers without
+ * one; unusable: that it has none, beside Add a key; unreachable: that the Mate could not reach it,
+ * beside Try again.
  */
 export function OpenCodeAgentRow({
   keyNames,
+  models,
+  modelCount,
   manage,
-  unreachable = false,
 }: {
   readonly keyNames: ReadonlyArray<string>;
+  readonly models: AgentModels | null;
+  readonly modelCount: number;
   readonly manage?: ReactNode;
-  readonly unreachable?: boolean;
 }) {
+  const line =
+    models === "unreachable"
+      ? "Couldn't reach OpenCode"
+      : models === "unusable"
+        ? "No models"
+        : keyNames.length > 0
+          ? keyNames.join(", ")
+          : models === "usable"
+            ? `${modelCount} ${modelCount === 1 ? "model" : "models"}`
+            : undefined;
   return (
     <AgentSettingsRow
       agentId="opencode"
-      line={unreachable ? "Couldn't reach OpenCode" : keyNames.join(", ") || undefined}
-      tone={unreachable ? "danger" : undefined}
+      line={line}
+      tone={models === "unreachable" ? "danger" : models === "unusable" ? "warning" : undefined}
       control={manage}
     />
   );
@@ -84,16 +98,15 @@ export function OpenCodeAgentKeys({
   const snapshot = environment?.serverConfig?.providers.find(
     (provider) => provider.driver === "opencode",
   );
+  const models = snapshot === undefined ? null : agentModels(snapshot);
   // The instance whose models could not be read, which Try again probes.
-  const unreached =
-    snapshot !== undefined && modelListState(snapshot) === "unreachable"
-      ? snapshot.instanceId
-      : null;
+  const unreached = snapshot !== undefined && models === "unreachable" ? snapshot.instanceId : null;
   return (
     <>
       <OpenCodeAgentRow
         keyNames={keys.map(({ name }) => name)}
-        unreachable={unreached !== null}
+        models={models}
+        modelCount={snapshot?.models.length ?? 0}
         manage={
           writable &&
           (unreached !== null ? (

@@ -28,6 +28,7 @@ import {
   resolveProviderInstanceDisplayName,
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
+import { agentModels } from "./components/chat/modelListState";
 
 export { normalizeProviderAccentColor, shouldShowInstanceBadge };
 
@@ -69,13 +70,14 @@ export interface ProviderInstanceEntry {
 }
 
 /**
- * Whether an instance can currently contribute models to an interactive picker.
+ * Whether an instance can currently contribute models to an interactive picker: its models are
+ * usable (`agentModels`, the answer its settings row reads too).
  *
  * Disabling an instance updates `enabled` independently, while its previous
  * `ready` probe status can remain in the streamed snapshot until reconciliation.
  */
 export function isProviderInstancePickerReady(entry: ProviderInstanceEntry): boolean {
-  return entry.enabled && entry.isAvailable && entry.status === "ready";
+  return entry.enabled && agentModels(entry.snapshot) === "usable";
 }
 
 /** Picker rails contain configured, enabled instances only. */

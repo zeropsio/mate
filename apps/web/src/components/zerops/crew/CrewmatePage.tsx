@@ -40,6 +40,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { MateFacePicker } from "../MateFacePicker";
 import { MateFace } from "../primitives";
 import type { CrewmatePageModel } from "./CrewEditors.logic";
+import type { useModelListPanel } from "../../chat/ModelListPanel";
 import { CrewmateRunsOn, type CrewmateRunsOnValue } from "./CrewmateRunsOn";
 
 /** The seat control's order, as the line-up draws its groups. */
@@ -57,6 +58,8 @@ export interface CrewmatePageProps {
   readonly runsOn: CrewmateRunsOnValue;
   /** The Mate's coding agents. */
   readonly catalog: ReadonlyArray<ServerProvider>;
+  /** The composer picker's panel for an agent whose models cannot be shown. */
+  readonly modelListPanel?: ReturnType<typeof useModelListPanel>;
   readonly seat: CrewMemberKind;
   readonly persona: MatePersona | null;
   /** The organization's persona templates. */
@@ -157,6 +160,7 @@ export function CrewmatePage(props: CrewmatePageProps) {
           <div className="-ms-1.5 flex min-w-0 items-center gap-1">
             <CrewmateRunsOn
               catalog={props.catalog}
+              {...(props.modelListPanel ? { modelListPanel: props.modelListPanel } : {})}
               lead={props.seat === "lead"}
               onChange={props.onRunsOn}
               value={props.runsOn}

@@ -122,11 +122,22 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
-    // Whether an agent's models can be shown, and the press that has the Mate read them again: the
-    // picker, the composer's availability note and the agent's settings row read this one answer.
+    // Whether an agent's models can be used or shown, and the press that has the Mate read them
+    // again: both model pickers, the composer's availability note and the agent's settings row read
+    // this one answer.
     concept: "agent model list",
-    owner: [`${WEB}/components/chat/modelListState.ts`],
-    answer: ["modelListState", "useRetryModelList", "ModelListState"],
+    owner: [
+      `${WEB}/components/chat/modelListState.ts`,
+      `${WEB}/components/chat/ModelListPanel.tsx`,
+    ],
+    answer: [
+      "modelListState",
+      "ModelListState",
+      "agentModels",
+      "AgentModels",
+      "useRetryModelList",
+      "useModelListPanel",
+    ],
     derive: [],
   },
   {

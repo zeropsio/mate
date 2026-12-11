@@ -233,9 +233,7 @@ import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { toastManager } from "~/lib/toasts";
 import { CircleAlertIcon } from "lucide-react";
 import { providerAvailability, providerNameOf } from "./providerAvailability.logic";
-import { ModelListPanel } from "./ModelListPanel";
-import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
-import { modelListState, useRetryModelList } from "./modelListState";
+import { useModelListPanel } from "./ModelListPanel";
 import { UnavailableAgentControl } from "./AgentAvailability";
 import {
   applyProviderInstanceSettings,
@@ -761,7 +759,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const threadAgentId = agentIdForDriverKind(threadDriver);
     return threadAgentId === undefined ? undefined : ZEROPS_AGENT_NAMES[threadAgentId];
   }, [threadDriver]);
-  const retryModelList = useRetryModelList(environmentId);
+  const modelListPanel = useModelListPanel(environmentId);
   // An agent's own panel in the picker: its sign-in while it cannot run, else its model list's
   // state while its models cannot be shown.
   const renderInstancePanel = useCallback(
@@ -784,26 +782,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           />
         );
       }
-      const listState = modelListState(entry.snapshot);
-      if (listState === null) return null;
-      return (
-        <ModelListPanel
-          name={entry.displayName}
-          icon={
-            <ProviderInstanceIcon
-              driverKind={entry.driverKind}
-              displayName={entry.displayName}
-              accentColor={entry.accentColor}
-            />
-          }
-          state={listState}
-          onRetry={() => retryModelList(entry.instanceId)}
-        />
-      );
+      return modelListPanel(entry);
     },
     [
       cancelZeropsAgentLogin,
-      retryModelList,
+      modelListPanel,
       threadDriver,
       threadZeropsAgentName,
       openZeropsAgentSignIn,

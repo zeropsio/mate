@@ -51,6 +51,7 @@ import {
   crewmateSaveCommand,
   crewPersonaKept,
 } from "./CrewEditors.logic";
+import { useModelListPanel } from "../../chat/ModelListPanel";
 import { CrewmatePage } from "./CrewmatePage";
 import { CREW_ORIGIN } from "./CrewRows.logic";
 
@@ -142,6 +143,7 @@ export function CrewmateJob({
   const [refused, setRefused] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const catalog = providers ?? [];
+  const modelListPanel = useModelListPanel(environmentId);
   const places = [...devHosts.map((host) => host.host), ...(pools ?? [])];
   const tint =
     draft.tint ??
@@ -220,6 +222,7 @@ export function CrewmateJob({
       need={need}
       busy={adding || commands.pending}
       catalog={catalog}
+      modelListPanel={modelListPanel}
       crewName={crewName}
       job={job}
       model={page}
