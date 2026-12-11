@@ -9,6 +9,8 @@
  */
 import type { DetailDemand } from "../demand.ts";
 import { PROJECT_ROUTINGS_LISTING } from "../families/publicRouting.ts";
+import { PROJECT_VERSIONS, PROJECTS_VERSIONS, projectsVersionsScope } from "../families/version.ts";
+import { linkKeys } from "../model.ts";
 import { hqAppsScope } from "../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
@@ -17,7 +19,7 @@ import { placedInApplication, placementName } from "./hqNavigation.ts";
 import { applicationPlaces } from "./place/applicationPlaces.ts";
 import { platformAccess } from "./platformAccess.ts";
 import { projectFlow } from "./projectFlow.ts";
-import { projectServices } from "./services.ts";
+import { projectServices, projectsServices } from "./services.ts";
 import { stopRuns, type StopKey } from "./stopRuns.ts";
 import type { ZeropsOrganization } from "../../zerops/api/account.ts";
 import type { OrganizationRef } from "../../zerops/data/types.ts";
@@ -113,17 +115,6 @@ function stopKeysOf(read: ProjectionReads, key: ApplicationFlowKey): Array<StopK
     return stop === null ? [] : [stop];
   });
 }
-
-/**
- * The projects of the application's stops whose runs the reader may read: a surface drawing many
- * applications' places asks their services as one listing over these.
- */
-export const applicationStops: Projection<ApplicationFlowKey, ReadonlyArray<string>> = {
-  name: "applicationStops",
-  keyOf: (key) => JSON.stringify(key),
-  derive: (read, key) => stopKeysOf(read, key).map(({ project }) => project.projectId),
-  equals: sameValue,
-};
 
 /** What the platform says the stop's project runs; `undefined` for a project it does not list. */
 function deploymentOf(
@@ -287,4 +278,57 @@ export const applicationFlow: Projection<ApplicationFlowKey, ApplicationFlow> = 
         });
     return reads;
   },
+};
+
+/**
+ * The reads many applications' stops name, each project's active versions among them asked as one
+ * listing of the set (`PROJECTS_VERSIONS`, the ids sorted); every other read once.
+ */
+export function versionsAsSet(reads: ReadonlyArray<DetailDemand>): ReadonlyArray<DetailDemand> {
+  const projects = new Set<string>();
+  const rest = new Map<string, DetailDemand>();
+  for (const demand of reads) {
+    if (demand.family === "version" && demand.listing === PROJECT_VERSIONS)
+      projects.add(demand.ownerId);
+    else rest.set(`${demand.family}:${demand.listing ?? ""}:${demand.ownerId}`, demand);
+  }
+  const ownerId = [...projects].sort().join(",");
+  return [
+    ...(ownerId === ""
+      ? []
+      : [{ family: "version" as const, listing: PROJECTS_VERSIONS, ownerId }]),
+    ...rest.values(),
+  ];
+}
+
+/**
+ * What a surface drawing many applications' places holds (the menu): what each one's stops name,
+ * their projects' active versions and services each as one listing of the set. A set the viewer
+ * alone is refused is asked project by project.
+ */
+export const applicationsReads: Projection<
+  ReadonlyArray<ApplicationFlowKey>,
+  ReadonlyArray<DetailDemand>
+> = {
+  name: "applicationsReads",
+  keyOf: (keys) => JSON.stringify(keys),
+  derive: (read, keys) => {
+    const orgId = keys[0]?.organization.organizationId;
+    if (orgId === undefined) return [];
+    const projectIds = [
+      ...new Set(
+        keys.flatMap((key) => stopKeysOf(read, key).map(({ project }) => project.projectId)),
+      ),
+    ].sort();
+    const services = projectsServices.demand?.(read, { orgId, projectIds }) ?? [];
+    const reads = keys.flatMap((key) => applicationFlow.demand?.(read, key) ?? []);
+    const asSet = versionsAsSet(reads);
+    const set = asSet.find(({ listing }) => listing === PROJECTS_VERSIONS);
+    const refused =
+      set !== undefined &&
+      read.phase(projectsVersionsScope(orgId, set.ownerId.split(","))) === "refused" &&
+      read.phase(linkKeys.zerops(orgId)) !== "refused";
+    return [...services, ...(refused ? reads : asSet)];
+  },
+  equals: sameValue,
 };

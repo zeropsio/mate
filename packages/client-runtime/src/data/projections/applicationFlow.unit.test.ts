@@ -6,7 +6,9 @@ import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import type { OrganizationRef } from "../../zerops/data/types.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { readsOfState } from "../store.ts";
-import { applicationFlow, applicationStops } from "./applicationFlow.ts";
+import { PROJECTS_SERVICES } from "../families/service.ts";
+import { PROJECT_VERSIONS, PROJECTS_VERSIONS } from "../families/version.ts";
+import { applicationFlow, applicationsReads, versionsAsSet } from "./applicationFlow.ts";
 
 const key = {
   organization: { kind: "organization", organizationId: "org" } as unknown as OrganizationRef,
@@ -67,8 +69,26 @@ it("PJ292: An application's flow draws each Stage and Production HQ records as o
 });
 
 // witness: packages/client-runtime/src/data/projections/applicationFlow.ts | return stop === null ? [] : [stop]; → return [];
-it("PJ-STOPS: The projects of an application's stops are each project a Stage or Production HQ records targets and each it places, the services of which the menu asks as one listing; breaks: the menu's tag never reads a place's services and never says it is down", () => {
+it("PJ-STOPS: The applications a menu draws have their stops' services and active versions each read as one listing of the set, each project a Stage or Production HQ records targets or HQ places; breaks: the open asks one listing per project, or the menu's tag never reads a place's services and never says it is down", () => {
   const { registry, store } = mountShop();
-  expect(applicationStops.derive(readsOfState(store.state()), key)).toEqual(["prod", "stage"]);
+  expect(applicationsReads.derive(readsOfState(store.state()), [key])).toEqual([
+    { family: "service", listing: PROJECTS_SERVICES, ownerId: "prod,stage" },
+    { family: "version", listing: PROJECTS_VERSIONS, ownerId: "prod,stage" },
+  ]);
   registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationFlow.ts | if (demand.family === "version" && demand.listing === PROJECT_VERSIONS) → if (false)
+it("PJ-VSET: Many stops' active versions are asked as one listing of their projects, sorted, and every other read once; breaks: the menu's open asks 135 version searches, one per project", () => {
+  expect(
+    versionsAsSet([
+      { family: "version", listing: PROJECT_VERSIONS, ownerId: "p2" },
+      { family: "version", listing: "version", ownerId: "v1" },
+      { family: "version", listing: PROJECT_VERSIONS, ownerId: "p1" },
+      { family: "version", listing: "version", ownerId: "v1" },
+    ]),
+  ).toEqual([
+    { family: "version", listing: PROJECTS_VERSIONS, ownerId: "p1,p2" },
+    { family: "version", listing: "version", ownerId: "v1" },
+  ]);
 });

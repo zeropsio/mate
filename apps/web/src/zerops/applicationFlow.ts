@@ -7,9 +7,8 @@
 import {
   accountReadsAtom,
   applicationFlow,
-  applicationStops,
+  applicationsReads,
   demandOf,
-  projectsServicesAtom,
   shownHqNavigationAtom,
   UNREAD_APPLICATION_FLOW,
   type AccountReads,
@@ -42,13 +41,30 @@ const keyOf = (account: AccountReads | null, appId: string): ApplicationFlowKey 
       };
 
 /**
+ * What the menu's applications' stops name to read, held while it draws them: their services and
+ * active versions each as one listing of the set (`applicationsReads`), never one per project.
+ */
+const shownApplicationsReadsAtom = Atom.make((get) => {
+  const account = get(accountReadsAtom);
+  if (account === null) return;
+  const keys = (get(shownHqNavigationAtom).structure?.apps ?? []).flatMap((app) => {
+    const key = keyOf(account, app.id);
+    return key === null ? [] : [key];
+  });
+  for (const read of get(account.data.project(applicationsReads, keys)))
+    get.onObserved(() => account.demandDetail(read));
+}).pipe(Atom.withLabel("data:shown-applications-reads"));
+
+/**
  * An application's answer of `projection` in the organization the mounted account shows, `unread`
- * with no account: what the projection names to read is held while a surface draws it.
+ * with no account: what the projection names to read is held while a surface draws it, unless
+ * `held` is false, where a surface drawing many applications holds their reads together.
  */
 function applicationAtom<A>(
   projection: Projection<ApplicationFlowKey, A>,
   unread: A,
   label: string,
+  held = true,
 ): (appId: string) => Atom.Atom<A> {
   return Atom.family((appId: string) => {
     const demand = Atom.make((get) => {
@@ -59,7 +75,7 @@ function applicationAtom<A>(
         get.onObserved(() => account.demandDetail(read));
     });
     return Atom.make((get): A => {
-      get(demand);
+      if (held) get(demand);
       const account = get(accountReadsAtom);
       const key = keyOf(account, appId);
       return account === null || key === null ? unread : get(account.data.project(projection, key));
@@ -77,16 +93,24 @@ export const applicationFlowAtom = applicationAtom(
   "application-flow",
 );
 
+/** One application's flow as the menu draws it: its reads held by the menu's (`shownApplicationsReadsAtom`). */
+const menuApplicationFlowAtom = applicationAtom(
+  applicationFlow,
+  UNREAD_APPLICATION_FLOW,
+  "menu-application-flow",
+  false,
+);
+
 /** Every application's flow in the organization shown, by application id (`applicationFlowAtom`). */
-export const shownApplicationFlowsAtom = Atom.make(
-  (get): ReadonlyMap<string, ApplicationFlow> =>
-    new Map(
-      (get(shownHqNavigationAtom).structure?.apps ?? []).map((app) => [
-        app.id,
-        get(applicationFlowAtom(app.id)),
-      ]),
-    ),
-).pipe(Atom.withLabel("data:shown-application-flows"));
+export const shownApplicationFlowsAtom = Atom.make((get): ReadonlyMap<string, ApplicationFlow> => {
+  get(shownApplicationsReadsAtom);
+  return new Map(
+    (get(shownHqNavigationAtom).structure?.apps ?? []).map((app) => [
+      app.id,
+      get(menuApplicationFlowAtom(app.id)),
+    ]),
+  );
+}).pipe(Atom.withLabel("data:shown-application-flows"));
 
 /** The lines of an application nobody has read: no place, no chip, HQ's releases not answered. */
 export const UNREAD_PLACE_LINE: PlaceLineRead = {
@@ -112,16 +136,19 @@ const UNREAD_PLACE_ROWS: PlaceRowsRead = { read: "reading", rows: [], failed: fa
  */
 export const placeRowsAtom = applicationAtom(placeRows, UNREAD_PLACE_ROWS, "place-rows");
 
+/** One application's place lines as the menu draws them, its reads held by the menu's. */
+const menuPlaceLineAtom = applicationAtom(placeLine, UNREAD_PLACE_LINE, "menu-place-line", false);
+
 /** Every application's place lines in the organization shown, by application id (`placeLineAtom`). */
-export const shownPlaceLinesAtom = Atom.make(
-  (get): ReadonlyMap<string, PlaceLineRead> =>
-    new Map(
-      (get(shownHqNavigationAtom).structure?.apps ?? []).map((app) => [
-        app.id,
-        get(placeLineAtom(app.id)),
-      ]),
-    ),
-).pipe(Atom.withLabel("data:shown-place-lines"));
+export const shownPlaceLinesAtom = Atom.make((get): ReadonlyMap<string, PlaceLineRead> => {
+  get(shownApplicationsReadsAtom);
+  return new Map(
+    (get(shownHqNavigationAtom).structure?.apps ?? []).map((app) => [
+      app.id,
+      get(menuPlaceLineAtom(app.id)),
+    ]),
+  );
+}).pipe(Atom.withLabel("data:shown-place-lines"));
 
 /** The places tag of an application nobody has read: calm, with no place. */
 const UNREAD_SITES: ProjectSitesRead = {
@@ -131,27 +158,16 @@ const UNREAD_SITES: ProjectSitesRead = {
   line: { production: undefined, stages: [] },
 };
 
-/** One application's places tag (`projectSites`), in the organization the mounted account shows. */
-const projectSitesAtom = applicationAtom(projectSites, UNREAD_SITES, "project-sites");
+/**
+ * One application's places tag (`projectSites`), in the organization the mounted account shows:
+ * only the menu draws it, and holds its reads.
+ */
+const projectSitesAtom = applicationAtom(projectSites, UNREAD_SITES, "project-sites", false);
 
 /**
- * The services of every shown application's stops, read as one listing while the menu draws their
- * tags: a tag says a place is down or did not come up from what its services run.
- */
-const shownStopServicesAtom = Atom.make((get) => {
-  const account = get(accountReadsAtom);
-  const ids = new Set<string>();
-  for (const app of get(shownHqNavigationAtom).structure?.apps ?? []) {
-    const key = keyOf(account, app.id);
-    if (account !== null && key !== null)
-      for (const projectId of get(account.data.project(applicationStops, key))) ids.add(projectId);
-  }
-  return get(projectsServicesAtom([...ids].sort().join(",")));
-}).pipe(Atom.withLabel("data:shown-stop-services"));
-
-/** Every application's places tag in the organization shown, by application id (`projectSitesAtom`). */
+ * The services of  places tag in the organization shown, by application id (`projectSitesAtom`). */
 export const shownProjectSitesAtom = Atom.make((get): ReadonlyMap<string, ProjectSitesRead> => {
-  get(shownStopServicesAtom);
+  get(shownApplicationsReadsAtom);
   return new Map(
     (get(shownHqNavigationAtom).structure?.apps ?? []).map((app) => [
       app.id,

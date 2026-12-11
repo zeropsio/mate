@@ -1,8 +1,8 @@
 import { expect, it } from "vite-plus/test";
 
-import { liveZerops, ORG } from "../__fixtures__/account.ts";
-import { versionScope } from "../families/version.ts";
-import { emptyAccount, type AccountState } from "../model.ts";
+import { liveScopes, liveZerops, ORG } from "../__fixtures__/account.ts";
+import { projectsVersionsScope, versionScope } from "../families/version.ts";
+import { emptyAccount, linkKeys, type AccountState } from "../model.ts";
 import { reduceAccount, type AccountInput } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import { versionSource } from "./versionSource.ts";
@@ -32,4 +32,22 @@ it("PJ23: A version whose read by id the platform refuses is said not listed, ne
   ).toEqual({
     kind: "not-listed",
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/versionSource.ts | return read.covering(projectsVersionsPrefix(orgId), projectId) ?? own; → return own;
+it("PJ-SETWAIT: A version a set's listing of active versions answered without is awaited by its project's reader, whose own listing nobody asks; breaks: the menu's chips wait on an unknown source forever, or read every version by id", () => {
+  const state = apply(emptyAccount, [
+    ...liveZerops({ running: [] }),
+    ...liveScopes(linkKeys.zerops(ORG), [
+      {
+        scope: projectsVersionsScope(ORG, ["p1", "p2"]),
+        via: "zerops-realtime",
+        members: [],
+        rows: [],
+      },
+    ]),
+  ]);
+  expect(
+    versionSource.derive(readsOfState(state), { orgId: ORG, projectId: "p2", versionId: "v9" }),
+  ).toEqual({ kind: "awaited" });
 });

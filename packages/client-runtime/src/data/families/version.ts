@@ -47,6 +47,18 @@ const activeOf = ({ orgId, ownerId }: ScopeOwner) => [
 /** One project's active versions, read live while a stop of it is drawn. */
 export const PROJECT_VERSIONS = "project-versions";
 
+/**
+ * Several projects' active versions read together while one surface draws them all: its owner is
+ * the projects' ids, sorted and joined with `,`.
+ */
+export const PROJECTS_VERSIONS = "projects-versions";
+/** Several projects' active versions: one list/update pair filtered by the set. */
+const activeOfSet = ({ orgId, ownerId }: ScopeOwner) => [
+  organization(orgId),
+  { name: "projectId", operator: "in", value: (ownerId ?? "").split(",") },
+  { name: "status", operator: "eq", value: "ACTIVE" },
+];
+
 /** The listing of one version read by id (`GET /app-version/{id}`), held while a stop needs it. */
 const BY_ID = "version";
 
@@ -88,6 +100,13 @@ export const versionFamily: FamilySpec<"version"> = {
       zerops: { subscription: activeOf },
     },
     {
+      // Several projects' active versions (the menu's applications): one pair, never one per
+      // project. Refused, its readers ask each project's own listing (`applicationsReads`).
+      suffix: PROJECTS_VERSIONS,
+      leaving: "removed",
+      zerops: { subscription: activeOfSet },
+    },
+    {
       /**
        * One version the active versions do not hold — not listed yet, past their page limit, or
        * no longer active — read by id: its source, whatever its status. The platform answers one
@@ -107,6 +126,14 @@ export const versionFamily: FamilySpec<"version"> = {
 /** One project's active versions, observed while a surface draws its stop. */
 export const activeScope = (orgId: string, projectId: string): ScopeKey =>
   `zerops:${orgId}:${PROJECT_VERSIONS}:${projectId}`;
+
+/** Every set of projects' active versions, by the prefix their scopes share. */
+export const projectsVersionsPrefix = (orgId: string) =>
+  `zerops:${orgId}:${PROJECTS_VERSIONS}` as const;
+
+/** Several projects' active versions, their ids sorted, observed while one surface draws them. */
+export const projectsVersionsScope = (orgId: string, projectIds: ReadonlyArray<string>): ScopeKey =>
+  `${projectsVersionsPrefix(orgId)}:${projectIds.join(",")}`;
 
 /** One version read by id, observed while a stop needs it. */
 export const versionScope = (orgId: string, versionId: string): ScopeKey =>

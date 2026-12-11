@@ -688,7 +688,7 @@ export {
 export { releasesEnded, type ReleasesEndedKey } from "./projections/releasesEnded.ts";
 export {
   applicationFlow,
-  applicationStops,
+  applicationsReads,
   UNREAD_APPLICATION_FLOW,
   type ApplicationFlow,
   type ApplicationFlowKey,

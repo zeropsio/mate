@@ -103,8 +103,6 @@ import { MateOwnerMark } from "./MateOwnerMark";
 import { mateBirthFace, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { MateComing, MenuTree } from "@t3tools/client-runtime/data";
 import { useNeedsYou, useNeedsYouByMate } from "~/zerops/useNeedsYou";
-import { useStopDeploymentDemand } from "~/zerops/accountForge";
-import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryContext";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { comingMember, memberKeyOf, menuComingAtom, menuTreeAtom } from "~/zerops/menuRows";
 import { ListingNotice } from "./SidebarListingNotice";
@@ -1303,13 +1301,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       foldProject(id, opening);
       setFolds((moving) => new Map(moving).set(id, opening ? "opening" : "closing"));
     };
-    const demand =
-      group === undefined
-        ? null
-        : [
-            ...stages.map(({ stop }) => stop.id),
-            ...(productionStop === undefined ? [] : [productionStop.id]),
-          ].map((projectId) => <StopDemand key={projectId} projectId={projectId} />);
     const shownMates = new Map(ordered.map(({ item, projectId }) => [projectId, item]));
     const allMateIds = new Set(everyMate.map(({ item }) => item.project.id));
     const appWaits = needsByApp.get(id) ?? [];
@@ -1536,7 +1527,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         folds: false,
         render: () => (
           <RowMarksScope review={review}>
-            {demand}
             {only === undefined ? null : drawMateRow(only.item, "solo")}
           </RowMarksScope>
         ),
@@ -1552,7 +1542,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         folds: false,
         render: () => (
           <RowMarksScope review={review}>
-            {demand}
             <ProjectBareRow
               current={projectSelected}
               groupId={id}
@@ -1736,13 +1725,9 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       folds: true,
       render: () =>
         !kidsDrawn ? (
-          <RowMarksScope review={review}>
-            {demand}
-            {row}
-          </RowMarksScope>
+          <RowMarksScope review={review}>{row}</RowMarksScope>
         ) : (
           <RowMarksScope review={review}>
-            {demand}
             {row}
             <SidebarProjectFold
               motion={fold}
@@ -2092,15 +2077,6 @@ function rememberMenuRows(orgId: string, count: number): void {
   if (menuRowsRemembered.get(orgId) === count) return;
   menuRowsRemembered.set(orgId, count);
   writeMenuRowsMemory(orgId, count);
-}
-
-/** A stop's deployment demand, held for as long as its project's row is drawn. */
-function StopDemand({ projectId }: { readonly projectId: string }) {
-  const inventory = useInventoryRead();
-  useStopDeploymentDemand(
-    inventory === null ? null : findInventoryProjectRef(inventory, projectId),
-  );
-  return null;
 }
 
 /** Who leads a group, as its row reads them: whose time, whose line. */

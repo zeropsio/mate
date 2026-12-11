@@ -7,11 +7,25 @@
  *
  * @module data/projections/versionSource
  */
-import { activeScope, versionScope } from "../families/version.ts";
-import { linkKeys } from "../model.ts";
-import type { Projection } from "../store.ts";
+import { activeScope, projectsVersionsPrefix, versionScope } from "../families/version.ts";
+import { linkKeys, type ScopeKey } from "../model.ts";
+import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import type { VersionSource } from "../../zerops/serviceVersion.ts";
+
+/**
+ * Where a project's active versions are read: its own listing once it answered, else a set's
+ * listing that answered for it, else its own.
+ */
+export function activeVersionsOf(
+  read: ProjectionReads,
+  orgId: string,
+  projectId: string,
+): ScopeKey {
+  const own = activeScope(orgId, projectId);
+  if (read.coverage(own) === "complete") return own;
+  return read.covering(projectsVersionsPrefix(orgId), projectId) ?? own;
+}
 
 export const versionSource: Projection<
   { readonly orgId: string; readonly projectId: string; readonly versionId: string },
@@ -26,14 +40,12 @@ export const versionSource: Projection<
     if (read.stream(byId).phase === "refused") return { kind: "not-listed" };
     // Its one row answered, and the family could not read it: the answer's own word.
     if (read.coverage(byId) === "partial") return { kind: "unreadable" };
-    const refused = [
-      read.stream(linkKeys.zerops(orgId)),
-      read.stream(activeScope(orgId, projectId)),
-    ].some((stream) => stream.phase === "refused");
+    const active = activeVersionsOf(read, orgId, projectId);
+    const refused = [read.stream(linkKeys.zerops(orgId)), read.stream(active)].some(
+      (stream) => stream.phase === "refused",
+    );
     if (refused) return { kind: "refused" };
-    return read.coverage(activeScope(orgId, projectId)) === "unknown"
-      ? { kind: "unknown" }
-      : { kind: "awaited" };
+    return read.coverage(active) === "unknown" ? { kind: "unknown" } : { kind: "awaited" };
   },
   equals: sameValue,
 };

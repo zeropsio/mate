@@ -12,7 +12,7 @@
  */
 import { runningScope, runsStill } from "../families/process.ts";
 import type { ProcessValue } from "../../zerops/projectProcesses.ts";
-import { activeScope } from "../families/version.ts";
+import { activeVersionsOf } from "./versionSource.ts";
 import type { EndedBuild, StopBuild, StopWork, WorkSource } from "../../zerops/flow/stopWork.ts";
 import type { VersionValue } from "../../zerops/serviceVersion.ts";
 import { linkKeys } from "../model.ts";
@@ -43,7 +43,10 @@ function refusalReason(stream: StreamState): "expired-session" | "forbidden" | "
 
 function sourceOf(read: ProjectionReads, orgId: string, projectId: string): WorkSource {
   const link = read.stream(linkKeys.zerops(orgId));
-  const scopes = [read.stream(runningScope(orgId)), read.stream(activeScope(orgId, projectId))];
+  const scopes = [
+    read.stream(runningScope(orgId)),
+    read.stream(activeVersionsOf(read, orgId, projectId)),
+  ];
   const refusal = [link, ...scopes].find((stream) => stream.phase === "refused");
   if (refusal !== undefined) return { kind: "refused", reason: refusalReason(refusal) };
   if (link.phase === "live" && scopes.every((scope) => scope.phase === "live"))
