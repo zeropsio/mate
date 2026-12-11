@@ -190,21 +190,31 @@ it("CS11: A crew run's end report standing right under its own run's card, with 
   ).toEqual(["run", "gap", false]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     const floor = run.live ? rows.findIndex((row) => row.id === EARLIER_SEAM_ID) + 1 : 0; →     const floor = 0;
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     const floor = live === true ? rows.findIndex((other) => other.id === EARLIER_SEAM_ID) + 1 : 0; →     const floor = 0;
 it("CS-LIVEFLOOR: A live crew run that started before the conversation's loaded turns stands under their Load earlier line, never above it among what was kept from earlier; breaks: the running crew's card and its Stop hide behind Load earlier turns", () => {
-  const rows = deriveMessagesTimelineRows({
-    isWorking: false,
-    activeTurnStartedAt: null,
-    mate: { name: "Lark", projectId: "p-lark" },
-    // An answer kept from an earlier turn, then the loaded turns from 10:30.
-    earlierFrom: at("10:30"),
-    timelineEntries: [
-      message("kept", "09:00", { turn: "turn-kept" }),
-      message("brief-tips", "10:30", { task: tips }),
-      message("answer-tips", "10:35", { turn: "turn-tips" }),
-    ],
-    crewRuns: crewRunsIn([{ crewId: "", snapshot: crew("main", hours.id) }], "main"),
-  });
-  const ids = rows.map((row) => row.id);
-  expect(ids.indexOf(`crew-run:run-${hours.id}`)).toBeGreaterThan(ids.indexOf("seam:earlier"));
+  // An answer kept from an earlier turn, then the loaded turns from 10:30.
+  const timelineEntries = [
+    message("kept", "09:00", { turn: "turn-kept" }),
+    message("brief-tips", "10:30", { task: tips }),
+    message("answer-tips", "10:35", { turn: "turn-tips" }),
+  ];
+  // Started at the kept answer, or at an item of the turns not loaded yet.
+  for (const itemId of ["kept", "not-loaded"]) {
+    const rows = deriveMessagesTimelineRows({
+      isWorking: false,
+      activeTurnStartedAt: null,
+      mate: { name: "Lark", projectId: "p-lark" },
+      earlierFrom: at("10:30"),
+      timelineEntries,
+      runCards: turnRunCards(timelineEntries),
+      crewRuns: crewRunsIn(
+        [{ crewId: "", snapshot: crew("main", hours.id, undefined, itemId) }],
+        "main",
+      ),
+    });
+    const ids = rows.map((row) => row.id);
+    const seam = ids.indexOf("seam:earlier");
+    expect(seam).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf(`crew-run:run-${hours.id}`)).toBe(seam + 1);
+  }
 });
