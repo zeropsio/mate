@@ -17,7 +17,7 @@ import { projectContainers, projectServices } from "./services.ts";
 const apply = (inputs: ReadonlyArray<AccountInput>): AccountState =>
   inputs.reduce((current, input) => reduceAccount(current, input).state, emptyAccount);
 
-// witness: packages/client-runtime/src/data/projections/services.ts | if (!(complete && servicesListingCovers(read, orgId, projectId)) && !readAhead) → if (!complete && !readAhead)
+// witness: packages/client-runtime/src/data/projections/services.ts | return roster.ids.includes(projectId) || roster.unverified.includes(projectId); → return true;
 it("PJ371: A project known only by its own row, which the organization's services were read whole without, has its services unknown, never none; breaks: a birth's new project reads as having no services, so its Mate's screen waits for the platform's socket to list it", () => {
   const scope = detailScopeOf(ORG, { family: "project", listing: ROUTE_PROJECT, ownerId: "p2" });
   const state = apply([
@@ -47,9 +47,10 @@ it("PJ371: A project known only by its own row, which the organization's service
   const read = readsOfState(state);
   expect(read.fact("project", "p2").kind).toBe("known");
   expect(projectServices.derive(read, { orgId: ORG, projectId: "p2" }).services).toBeUndefined();
+  expect(projectContainers.derive(read, { orgId: ORG, projectId: "p2" }).services).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/data/projections/services.ts | (complete && servicesListingCovers(read, key.orgId, key.projectId)) || projectListingCovers(read, key.orgId, key.projectId) → projectListingCovers(read, key.orgId, key.projectId)
+// witness: packages/client-runtime/src/data/projections/services.ts | (complete && servicesListingCovers(read, key.orgId, key.projectId)) || → false ||
 it("PJ-CONTAINERS: A project's Mate container is read from the organization's listing, which names containers alone, while the project's own listing is unread; its other services stay unknown, never none; breaks: the sidebar lists no Mate until every project's services are read, or a project reads as running only its Mate", () => {
   const state = apply([
     ...liveZerops({ running: [], projects: [{ id: "p1" }] }),
