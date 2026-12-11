@@ -161,7 +161,7 @@ import {
   ZeropsGitRemoteProbeResult,
   ZeropsLifecycle,
   ZeropsMateCopies,
-  ZeropsLifecycleGetInput,
+  ZeropsLifecycleSubscribeInput,
   StandUpVerdictReading,
   ZeropsMateUpdateError,
   ZeropsGrantExtension,
@@ -744,7 +744,7 @@ const WsZeropsStandUpRetryRpc = Rpc.make(WS_METHODS.zeropsStandUpRetry, {
 });
 
 const WsSubscribeZeropsLifecycleRpc = Rpc.make(WS_METHODS.subscribeZeropsLifecycle, {
-  payload: ZeropsLifecycleGetInput,
+  payload: ZeropsLifecycleSubscribeInput,
   success: ZeropsLifecycle,
   error: EnvironmentAuthorizationError,
   stream: true,

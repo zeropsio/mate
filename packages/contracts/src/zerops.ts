@@ -567,10 +567,10 @@ export type StandUpVerdictReading = typeof StandUpVerdictReading.Type;
 // RPC payloads
 // ---------------------------------------------------------------------------
 
-export const ZeropsLifecycleGetInput = Schema.Struct({
+export const ZeropsLifecycleSubscribeInput = Schema.Struct({
   threadId: ThreadId,
 });
-export type ZeropsLifecycleGetInput = typeof ZeropsLifecycleGetInput.Type;
+export type ZeropsLifecycleSubscribeInput = typeof ZeropsLifecycleSubscribeInput.Type;
 
 // ---------------------------------------------------------------------------
 // Agent authorization
