@@ -16,6 +16,8 @@ import { bootStep, withMigrationProgress } from "../spi/serverCommandReadiness.t
 import { refuseNewerState } from "./NewerState.ts";
 
 // Import all migrations statically
+// orchestration_events (0001) is the source of every V1 turn (engine/history/v1Recover): no migration
+// drops or trims it until every Mate is proven to hold its V1 history whole.
 import Migration0001 from "./Migrations/001_OrchestrationEvents.ts";
 import Migration0002 from "./Migrations/002_OrchestrationCommandReceipts.ts";
 import Migration0003 from "./Migrations/003_CheckpointDiffBlobs.ts";
