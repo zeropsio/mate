@@ -51,7 +51,6 @@ import {
 } from "./MateEngine.ts";
 import {
   readConversationLeases,
-  readConversationView,
   readMateTurn,
   type ConversationList,
 } from "./read/conversationView.ts";
@@ -600,16 +599,17 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
           };
         }).pipe(Effect.mapError(() => new ViewUnreadable({ conversationId: id })));
       },
+      // The held view: a reader following commits reads nothing the held list has not read.
       conversation: (id) =>
-        readConversationView(id).pipe(
-          Effect.provideService(Conversations, conversations),
-          Effect.provideService(SqlClient.SqlClient, sql),
-          Effect.catchCause((cause) =>
-            Effect.logWarning("Mate engine: a view could not be read", cause).pipe(
-              Effect.andThen(Effect.fail(new ViewUnreadable({ conversationId: id }))),
+        listed
+          .view(id)
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Mate engine: a view could not be read", cause).pipe(
+                Effect.andThen(Effect.fail(new ViewUnreadable({ conversationId: id }))),
+              ),
             ),
           ),
-        ),
       changes: Stream.fromPubSub(signals.commits),
       inventoryChanges: conversations.inventoryChanges,
       turn: readMateTurn.pipe(

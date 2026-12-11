@@ -82,3 +82,36 @@ it.effect(
       expect(yield* held.current).toEqual({ views: [{ id: a, title: "a2" }], unread: [] });
     }),
 );
+
+// witness: apps/server/src/engine/read/heldViews.ts | ? Effect.succeed(found.value.value) → ? reads.view(id)
+it.effect(
+  "RS-HELD-VIEW: A reader that follows commits gets a conversation's view from the held list as its last commit left it, read once for the list and that reader together; one the list does not hold is read alone; breaks: each in-process reader (tasks, messages, crew) reads every committed conversation's view again, or reads it as it was before the commit",
+  () =>
+    Effect.gen(function* () {
+      const commits = yield* PubSub.sliding<ConversationId>(256);
+      const source = store();
+      const counted = source.reads(commits);
+      let read = 0;
+      const held = yield* makeHeldViews({
+        ...counted,
+        view: (id: ConversationId) =>
+          Effect.andThen(
+            Effect.sync(() => {
+              read += 1;
+            }),
+            counted.view(id),
+          ),
+      });
+      yield* held.current;
+
+      source.titles.set(a, "a2");
+      yield* PubSub.publish(commits, a);
+      const before = read;
+      expect(yield* held.view(a)).toEqual({ id: a, title: "a2" });
+      expect(yield* held.view(a)).toEqual({ id: a, title: "a2" });
+      expect(read - before).toBe(1);
+
+      source.titles.set(c, "c1");
+      expect(yield* held.view(c)).toEqual({ id: c, title: "c1" });
+    }),
+);

@@ -12,6 +12,7 @@ import type { ConversationId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
@@ -54,6 +55,12 @@ export interface HeldViews<V, E> {
   readonly open: Effect.Effect<HeldOpening<V>, E, Scope.Scope>;
   /** The list after every commit made before it was asked, so a caller reads its own writes. */
   readonly current: Effect.Effect<HeldList<V>, E>;
+  /**
+   * One conversation's view after every commit made before it was asked: the held one, so a reader
+   * that follows commits reads nothing the list has not read already. Read alone when the list does
+   * not hold it, could not read it, or is busy reading.
+   */
+  readonly view: (id: ConversationId) => Effect.Effect<V | undefined, E>;
 }
 
 export const makeHeldViews = <V, E>(
@@ -168,5 +175,30 @@ export const makeHeldViews = <V, E>(
       );
     });
 
-    return { open, current } satisfies HeldViews<V, E>;
+    // Never waits for the lock: a caller inside a write's transaction must not wait on a read that
+    // needs the connection it holds.
+    const view = (id: ConversationId) =>
+      lock
+        .withPermitsIfAvailable(1)(
+          Effect.suspend(() =>
+            pending === undefined
+              ? Effect.succeed(Option.none<V>())
+              : caughtUp.pipe(
+                  Effect.map(() =>
+                    held.has(id) && !unread.has(id)
+                      ? Option.some(held.get(id) as V)
+                      : Option.none<V>(),
+                  ),
+                ),
+          ),
+        )
+        .pipe(
+          Effect.flatMap((found) =>
+            Option.isSome(found) && Option.isSome(found.value)
+              ? Effect.succeed(found.value.value)
+              : reads.view(id),
+          ),
+        );
+
+    return { open, current, view } satisfies HeldViews<V, E>;
   });
