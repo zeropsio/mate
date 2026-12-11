@@ -48,9 +48,8 @@ import {
 } from "@t3tools/client-runtime/data";
 import { isChief } from "@t3tools/client-runtime/zerops/chief";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
-import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
 import { readThreadShells } from "../state/entities";
-import { environmentThreadDetails } from "../state/threads";
+import { environmentThreadHeldAtom } from "../state/threads";
 import { hqMainChatsAtom, hqPlacementsAtom } from "../state/zerops";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { creationsHeld } from "./creations";
@@ -69,8 +68,8 @@ import { useZeropsSession } from "./ZeropsSessionProvider";
 
 /**
  * What the door holds for the page's machine, read at the press and demanding nothing: a
- * conversation's words only where this tab holds them now (a node of its detail is up, as for the
- * one on screen and those kept beside it), never a read started to find out. What the door cannot
+ * conversation's words only where this tab holds them now (the one on screen, or one left within
+ * its grace, as the page's own first read of it would paint them), never a read started to find out. What the door cannot
  * read is left unproven: anything that may take the page (a deletion, a refusal HQ or Zerops holds,
  * a Chief to register, a birth or a creation of this tab) reads `blocked`, and its link is never
  * claimed, so only the page's held return opens from here.
@@ -90,8 +89,6 @@ function doorEvidence(
     registry.get(hqMainChatsAtom)[projectId]?.chat,
   );
   if (environmentId === null || thread === null) return null;
-  const node = registry.getNodes().get(environmentThreadDetails.detailAtom(thread));
-  const detail = node === undefined ? null : (node.value() as EnvironmentThread | null);
   const births = personId === undefined ? null : registry.get(sharedBirthsAtom(personId));
   const fromBirth =
     births === null || mateBirthReadOf(births, projectId).kind === "open" || creationsHeld();
@@ -106,7 +103,8 @@ function doorEvidence(
     shellLive: false,
     thread,
     detailReady: false,
-    held: !fromBirth && detail !== null && detail.messages.length > 0,
+    held:
+      !fromBirth && registry.get(environmentThreadHeldAtom(thread.environmentId, thread.threadId)),
     emptyConversation: false,
     named: zeropsMateAt(registry.get(zeropsMatesAtom), environmentId).kind === "mate",
     authSettled: false,

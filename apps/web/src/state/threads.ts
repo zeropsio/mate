@@ -21,9 +21,12 @@ export const threadEnvironment = createThreadEnvironmentAtoms(
   environmentSnapshotAtom,
   { providersAtom: serverEnvironment.providersValueAtom },
 );
+const accountConversations = createAccountConversationAtoms(connectionAtomRuntime);
 const environmentThreads = {
-  stateAtom: createAccountConversationAtoms(connectionAtomRuntime).threadStateAtom,
+  stateAtom: accountConversations.threadStateAtom,
 };
+/** Whether this tab holds a conversation's words now, read without holding it (a door's evidence). */
+export const environmentThreadHeldAtom = accountConversations.threadHeldAtom;
 /** A conversation's state as the account holds it: what the design mount seeds a fixture into. */
 export const environmentThreadStateAtom = environmentThreads.stateAtom;
 export const environmentThreadDetails = createEnvironmentThreadDetailAtoms(

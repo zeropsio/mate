@@ -340,6 +340,29 @@ export function createAccountConversationAtoms<R, E>(
     }),
   );
   /**
+   * Whether this tab holds a conversation's words now — the one drawn, or one left within its
+   * grace (`ENGINE_FORGET_AFTER_MS`) — read without holding it: what a door may open at once,
+   * never a read it starts. What its thread reads at once, so the two never disagree.
+   */
+  const threadHeld = Atom.family((encoded: string) =>
+    Atom.make((get): boolean => {
+      const key = JSON.parse(encoded) as Required<ConversationKey>;
+      if (routeOf(get, key.environmentId).kind === "update") return false;
+      const host = get(mateEngineHostAtom);
+      if (host === null) return false;
+      const state = get(
+        host.store.data.project(engineThread, {
+          environmentId: key.environmentId,
+          conversationId: key.threadId,
+        }),
+      );
+      return Option.match(state.data, {
+        onNone: () => false,
+        onSome: (held) => held.messages.length > 0,
+      });
+    }).pipe(Atom.withLabel(`mate-conversation-held:${encoded}`)),
+  );
+  /**
    * Whether the list naming an environment's conversations has answered whole — what lets a route
    * read a conversation's absence off it: the shell, for a Mate this build cannot talk to; its engine
    * conversation rows' first baseline, for one that does (the shell lacks its conversations until
@@ -361,5 +384,7 @@ export function createAccountConversationAtoms<R, E>(
     shellStateAtom: shell,
     threadStateAtom: (environmentId: EnvironmentId, threadId: ThreadId) =>
       thread(JSON.stringify({ environmentId, threadId })),
+    threadHeldAtom: (environmentId: EnvironmentId, threadId: ThreadId) =>
+      threadHeld(JSON.stringify({ environmentId, threadId })),
   };
 }
