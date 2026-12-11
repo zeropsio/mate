@@ -603,6 +603,12 @@ export const ServerConfigWireSnapshotEvent = Schema.Struct({
   ...ServerConfigStreamSnapshotEvent.fields,
   /** Names this config: a later socket that holds it sends it as `heldRevision`. */
   revision: Schema.String,
+  /**
+   * The catalogs follow as a `catalogs` event: the providers' slash commands and skills and the
+   * keybindings are empty here (only to a client that asked, `catalogsLater`). The revision
+   * names the config with them.
+   */
+  later: Schema.optionalKey(Schema.Literal(true)),
 });
 
 export const ServerConfigStreamKeybindingsUpdatedEvent = Schema.Struct({
@@ -664,8 +670,20 @@ export const ServerConfigStreamHqKeyEvent = Schema.Struct({
   payload: Schema.Struct({ hqKey: Schema.NullOr(MateHqKey) }),
 });
 
+/** The catalogs a `later` snapshot left out: the providers whole, and the keybindings. */
+export const ServerConfigStreamCatalogsEvent = Schema.Struct({
+  version: Schema.Literal(1),
+  type: Schema.Literal("catalogs"),
+  payload: Schema.Struct({
+    providers: ServerProviders,
+    ...ServerConfigKeybindingsUpdatedPayload.fields,
+  }),
+});
+export type ServerConfigStreamCatalogsEvent = typeof ServerConfigStreamCatalogsEvent.Type;
+
 /** What a config stream sends after its snapshot. */
 const ServerConfigStreamChanges = [
+  ServerConfigStreamCatalogsEvent,
   ServerConfigStreamHqKeyEvent,
   ServerConfigStreamMateUpdateEvent,
   ServerConfigStreamKeybindingsUpdatedEvent,

@@ -19,3 +19,33 @@ it("AW-HELD: A config subscription that names the revision of the current config
   expect(next).toMatchObject({ type: "snapshot", config: changed });
   expect(next.type === "snapshot" && next.revision).not.toBe(first.revision);
 });
+
+const withCatalogs = {
+  cwd: "/var/www",
+  keybindings: [{ command: "chat.new", shortcut: { key: "n" } }],
+  providers: [
+    {
+      instanceId: "claudeAgent",
+      models: [{ slug: "sonnet" }],
+      slashCommands: [{ name: "review" }],
+      skills: [{ name: "verify" }],
+    },
+  ],
+} as unknown as ServerConfig;
+
+// witness: apps/server/src/serverConfigFeed.ts | slashCommands: [], → slashCommands: provider.slashCommands,
+it("AW-LATER: A client that takes the catalogs later is sent the snapshot without slash commands, skills or keybindings, under the revision of the whole config", () => {
+  const whole = openingConfigEvent(withCatalogs, undefined);
+  const later = openingConfigEvent(withCatalogs, undefined, true);
+  if (whole.type !== "snapshot" || later.type !== "snapshot") throw new Error("no snapshot");
+  expect(later.later).toBe(true);
+  expect(later.revision).toBe(whole.revision);
+  expect(later.config.keybindings).toEqual([]);
+  expect(later.config.providers).toEqual([
+    { instanceId: "claudeAgent", models: [{ slug: "sonnet" }], slashCommands: [], skills: [] },
+  ]);
+  expect(openingConfigEvent(withCatalogs, whole.revision, true)).toEqual({
+    version: 1,
+    type: "snapshotHeld",
+  });
+});

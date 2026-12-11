@@ -54,6 +54,13 @@ export function applyServerConfigProjection(
         latestEvent: event,
         source: "live",
       }));
+    case "catalogs":
+      return Option.map(current, (projection) => ({
+        // The providers whole, the keybindings and their issues.
+        config: { ...projection.config, ...event.payload },
+        latestEvent: event,
+        source: "live",
+      }));
     case "providersChanged":
       return Option.map(current, (projection) => {
         const byId = new Map(

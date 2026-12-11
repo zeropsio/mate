@@ -4,6 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import type {
   EditorId,
   FileManagerRevealKind,
+  KeybindingsConfigError,
   MateHqKey,
   ServerConfig as ServerConfigSnapshot,
   ServerConfigProvidersChangedPayload,
@@ -78,14 +79,36 @@ export function providersChangedSince(
 export function openingConfigEvent(
   config: ServerConfigSnapshot,
   heldRevision: string | undefined,
+  catalogsLater = false,
 ): ServerConfigWireEvent {
   const revision = NodeCrypto.createHash("sha256")
     .update(JSON.stringify(config))
     .digest("base64url");
-  return heldRevision === revision
-    ? { version: 1, type: "snapshotHeld" }
-    : { version: 1, type: "snapshot", config, revision };
+  if (heldRevision === revision) return { version: 1, type: "snapshotHeld" };
+  if (!catalogsLater) return { version: 1, type: "snapshot", config, revision };
+  return {
+    version: 1,
+    type: "snapshot",
+    config: {
+      ...config,
+      keybindings: [],
+      providers: config.providers.map((provider) => ({
+        ...provider,
+        slashCommands: [],
+        skills: [],
+      })),
+    },
+    revision,
+    later: true,
+  };
 }
+
+/**
+ * How long a `later` snapshot's catalogs wait: the conversation a page opens is asked on the same
+ * socket at once and is drawn within a few hundred milliseconds (web-trace: first chunk median
+ * 155 ms, complete 281), so they go out behind it.
+ */
+const CATALOGS_AFTER = Duration.seconds(1);
 
 const PROVIDER_STATUS_DEBOUNCE_MS = 200;
 
@@ -126,15 +149,19 @@ export const makeServerConfigFeed = ({
 }: ServerConfigFeedDeps) => {
   // Only clients that answer /usage-limits themselves see it in the catalogs;
   // an older client would send the injected command to the provider.
-  const loadServerConfig = (options: { readonly usageLimitsCommand: boolean }) =>
+  const loadProviders = (options: { readonly usageLimitsCommand: boolean }) =>
     Effect.gen(function* () {
-      const keybindingsConfig = yield* keybindings.loadConfigState;
       const currentProviders = yield* providerRegistry.getProviders.pipe(
         Effect.flatMap(withZeropsAgentAuth),
       );
-      const providers = options.usageLimitsCommand
+      return options.usageLimitsCommand
         ? withUsageLimitsCommands(currentProviders, yield* usageLimitSources.current)
         : currentProviders;
+    });
+  const loadServerConfig = (options: { readonly usageLimitsCommand: boolean }) =>
+    Effect.gen(function* () {
+      const keybindingsConfig = yield* keybindings.loadConfigState;
+      const providers = yield* loadProviders(options);
       const settings = ServerSettings.redactServerSettingsForClient(
         yield* serverSettings.getSettings,
       );
@@ -329,10 +356,32 @@ export const makeServerConfigFeed = ({
           ),
         );
 
-        return Stream.concat(
-          Stream.make(openingConfigEvent(config, input.heldRevision)),
-          liveUpdates,
+        const opening = openingConfigEvent(
+          config,
+          input.heldRevision,
+          input.catalogsLater === true,
         );
+        // Read when they go, so they are the current ones, not the snapshot's.
+        const catalogs: Stream.Stream<ServerConfigWireEvent, KeybindingsConfigError> =
+          opening.type === "snapshot" && opening.later === true
+            ? Stream.fromEffect(
+                Effect.gen(function* () {
+                  yield* Effect.sleep(CATALOGS_AFTER);
+                  const keybindingsConfig = yield* keybindings.loadConfigState;
+                  return {
+                    version: 1 as const,
+                    type: "catalogs" as const,
+                    payload: {
+                      providers: yield* loadProviders({ usageLimitsCommand }),
+                      keybindings: keybindingsConfig.keybindings,
+                      issues: keybindingsConfig.issues,
+                    },
+                  };
+                }),
+              )
+            : Stream.empty;
+
+        return Stream.concat(Stream.make(opening), Stream.merge(catalogs, liveUpdates));
       }),
     );
 

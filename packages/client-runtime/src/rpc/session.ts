@@ -348,6 +348,8 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       detail: `${connection.label} config subscription ended.`,
     });
     const held = heldConfigs.get(connection.environmentId);
+    /** A `later` snapshot's revision: its config is held once its catalogs came. */
+    let holdOnCatalogs: string | undefined;
     const serverConfigSource = protocolClient[WS_METHODS.subscribeServerConfig](
       held === undefined
         ? serverConfigInput
@@ -356,10 +358,12 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
       Stream.runForEach((wireEvent) =>
         Effect.gen(function* () {
           if (wireEvent.type === "snapshot") {
-            holdConfig(connection.environmentId, {
-              revision: wireEvent.revision,
-              config: wireEvent.config,
-            });
+            holdOnCatalogs = wireEvent.later === true ? wireEvent.revision : undefined;
+            if (holdOnCatalogs === undefined)
+              holdConfig(connection.environmentId, {
+                revision: wireEvent.revision,
+                config: wireEvent.config,
+              });
           } else if (wireEvent.type === "snapshotHeld" && held !== undefined) {
             // A replayed config was dialled now too: it moves to the kept end of the bound.
             holdConfig(connection.environmentId, held);
@@ -390,6 +394,13 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
             ] as const;
           });
           if (Option.isSome(buffered)) {
+            if (event.type === "catalogs" && holdOnCatalogs !== undefined) {
+              holdConfig(connection.environmentId, {
+                revision: holdOnCatalogs,
+                config: withoutUsageLimitSources(buffered.value.replay.projection.config),
+              });
+              holdOnCatalogs = undefined;
+            }
             yield* PubSub.publish(serverConfigUpdates, buffered.value);
           }
           if (event.type === "snapshot") {
