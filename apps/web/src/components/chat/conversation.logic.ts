@@ -1023,9 +1023,15 @@ export function deriveConversationStructure(given: {
     }
     let span: TurnSpan | undefined;
     if (isUserMessageEntry(entry)) {
+      // A message the engine names a card for stands in that card, by the record and never by the
+      // clock: one sent while the run's answer was already being written comes after that answer
+      // began, outside the card's range, yet it is a line of the card all the same.
+      const card = entry.message.turnId;
       span = openerIndexes.has(index)
         ? spans.find((candidate) => candidate.openerIndex === index)
-        : ownerOf(index);
+        : ((input.runCards !== undefined && card != null && input.runCards[card] !== undefined
+            ? spanByTurnId.get(card)
+            : undefined) ?? ownerOf(index));
     } else {
       const turnId = turnIdOf(entry);
       span = turnId === null ? ownerOf(index) : spanByTurnId.get(turnId);
