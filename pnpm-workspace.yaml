@@ -152,6 +152,9 @@ patchedDependencies:
   react-native-screens@4.26.2: patches/react-native-screens@4.26.2.patch
   # The server module runner read a module's code as bytes, so printing an error thrown by a
   # reporter or a global setup crashed on its source map ("code.charCodeAt is not a function").
+  # A lockfile change cleared the module cache directory that the other Vitest processes of the
+  # worktree (T1's packages, parallel gates) were writing into, and the run died on ENOTEMPTY: each
+  # lockfile now has its own generation directory, and no run removes one.
   vitest@5.0.5: patches/vitest@5.0.5.patch
 
 peerDependencyRules:

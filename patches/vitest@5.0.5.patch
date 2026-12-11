@@ -1,3 +1,111 @@
+diff --git a/dist/chunks/cli-api.De07GUeT.js b/dist/chunks/cli-api.De07GUeT.js
+--- a/dist/chunks/cli-api.De07GUeT.js
++++ b/dist/chunks/cli-api.De07GUeT.js
+@@ -5567,7 +5567,6 @@ const debugFs = createDebugger("vitest:cache:fs");
+ const debugMemory = createDebugger("vitest:cache:memory");
+ const cacheComment = "\n//# vitestCache=";
+ const cacheCommentLength = 17;
+-const METADATA_FILE = "_metadata.json";
+ // Default location of the module cache. It lives inside `node_modules` at the
+ // workspace root so it's shared by every project and is naturally invalidated
+ // whenever dependencies are reinstalled.
+@@ -5578,14 +5577,11 @@ class FileSystemModuleCache {
+ 	/**
+ 	* Each project can point its module cache at a different directory with
+ 	* `fsModuleCachePath`; projects that don't override it fall back to the root
+-	* cache. We still keep a single metadata file (in the root cache) for the whole
+-	* workspace because
+-	* - projects can reference files between each other
+-	* - lockfile changes are reflected for the whole workspace, not just for a single project
++	* cache. Every cache root holds one generation directory per installed lockfile.
+ 	*/
+ 	rootCache;
+-	metadataFilePath;
+ 	version = "1.0.0-beta.8";
++	_generation;
+ 	fsCacheRoots = /* @__PURE__ */ new WeakMap();
+ 	fsEnvironmentHashMap = /* @__PURE__ */ new WeakMap();
+ 	fsCacheKeyGenerators = /* @__PURE__ */ new WeakMap();
+@@ -5596,7 +5592,6 @@ class FileSystemModuleCache {
+ 	constructor(vitest) {
+ 		this.vitest = vitest;
+ 		this.rootCache = vitest.config.fsModuleCachePath || join(searchForWorkspaceRoot(vitest.viteConfig.root), "node_modules", DEFAULT_CACHE_DIRNAME);
+-		this.metadataFilePath = join(this.rootCache, METADATA_FILE);
+ 	}
+ 	defineCacheKeyGenerator(config, callback) {
+ 		let generators = this.fsCacheKeyGenerators.get(config);
+@@ -5766,7 +5761,7 @@ class FileSystemModuleCache {
+ 		const cacheKey = hash("sha1", hashString, "hex");
+ 		let cacheRoot = this.fsCacheRoots.get(vitestConfig);
+ 		if (cacheRoot == null) {
+-			cacheRoot = vitestConfig.fsModuleCachePath || this.rootCache;
++			cacheRoot = join(vitestConfig.fsModuleCachePath || this.rootCache, this.generation);
+ 			this.fsCacheRoots.set(vitestConfig, cacheRoot);
+ 			if (!existsSync(cacheRoot)) mkdirSync(cacheRoot, { recursive: true });
+ 			tagCacheDir(cacheRoot);
+@@ -5784,49 +5779,10 @@ class FileSystemModuleCache {
+ 		}
+ 		environmentKeys.set(id, cache);
+ 	}
+-	async readMetadata() {
+-		// metadata is shared between every project in the workspace, so we always read it from the root cache
+-		if (!existsSync(this.metadataFilePath)) return;
+-		try {
+-			const content = await readFile(this.metadataFilePath, "utf-8");
+-			return JSON.parse(content);
+-		} catch {}
+-	}
+-	async writeMetadata(lockfileHash) {
+-		try {
+-			if (!existsSync(this.rootCache)) mkdirSync(this.rootCache, { recursive: true });
+-			tagCacheDir(this.rootCache);
+-			await writeFile(this.metadataFilePath, JSON.stringify({ lockfileHash }, null, 2), "utf-8");
+-		} catch (error) {
+-			// Recording the metadata is best-effort and losing the file shouldn't
+-			// abort the entire execution
+-			debugFs?.(`failed to write fs cache metadata: ${error}`);
+-		}
+-	}
+-	// before vitest starts running tests, we check that the lockfile wasn't updated
+-	// if it was, we nuke the previous cache in case a custom plugin was updated
+-	// or a new version of vite/vitest is installed
+-	// for the same reason we also cache config file content, but that won't catch changes made in external plugins
+-	async ensureCacheIntegrity() {
+-		if (![this.vitest.getRootProject(), ...this.vitest.projects].some((p) => p.config.fsModuleCache)) return;
+-		const metadata = await this.readMetadata();
+-		const currentLockfileHash = getLockfileHash(this.vitest.vite.config.root);
+-		// no metadata found, just store a new one, don't reset the cache
+-		if (!metadata) {
+-			debugFs?.(`fs metadata file was created with hash ${currentLockfileHash}`);
+-			await this.writeMetadata(currentLockfileHash);
+-			return;
+-		}
+-		// if lockfile didn't change, don't do anything
+-		if (metadata.lockfileHash === currentLockfileHash) return;
+-		// lockfile changed, let's clear all caches
+-		await this.clearCache(false);
+-		await this.writeMetadata(currentLockfileHash);
+-		this.vitest.vite.config.logger.info(`fs cache was cleared because lockfile has changed`, {
+-			timestamp: true,
+-			environment: $.yellow("[vitest]")
+-		});
+-		debugFs?.(`fs cache was cleared because lockfile has changed`);
++	// The installed lockfile names the generation of the cached modules: a lockfile change starts a
++	// new directory, and no run removes one that another run may still read or write.
++	get generation() {
++		return this._generation ??= getLockfileHash(this.vitest.vite.config.root);
+ 	}
+ }
+ /**
+@@ -6306,7 +6262,7 @@ class VitestCache {
+ 	}
+ 	/** @internal */
+ 	async _load() {
+-		await Promise.all([this._results.read(), this._modules.ensureCacheIntegrity()]);
++		await this._results.read();
+ 	}
+ 	/** @internal */
+ 	async _update(specifications, startTime) {
 diff --git a/dist/chunks/index.1TqnEahn.js b/dist/chunks/index.1TqnEahn.js
 --- a/dist/chunks/index.1TqnEahn.js
 +++ b/dist/chunks/index.1TqnEahn.js
