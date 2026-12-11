@@ -489,6 +489,16 @@ function useQuietDraft(card: WorkCardInput, change: ChangeOfRow, reader: Process
   );
 }
 
+/** The nearest ancestor that scrolls: the conversation's list. */
+function scrollerOf(element: HTMLElement): HTMLElement | null {
+  for (let at = element.parentElement; at !== null; at = at.parentElement) {
+    const { overflowY } = getComputedStyle(at);
+    if ((overflowY === "auto" || overflowY === "scroll") && at.scrollHeight > at.clientHeight)
+      return at;
+  }
+  return null;
+}
+
 /** The quiet note; Open, or any press, unfolds today's card, where the press plays on. */
 function QuietChatChangeCard(props: ChatCardProps) {
   const [unfolded, setUnfolded] = useState(false);
@@ -498,11 +508,21 @@ function QuietChatChangeCard(props: ChatCardProps) {
   // Unfolded at the conversation's end, the card would stand under the composer on a phone: it
   // scrolls up to the top of the view.
   useEffect(() => {
-    if (unfolded) opened.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (!unfolded) return;
+    const lift = () => {
+      const card = opened.current;
+      const scroller = card === null ? null : scrollerOf(card);
+      if (card === null || scroller === null) return;
+      const top = card.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      scroller.scrollBy({ top: top - 64 });
+    };
+    // Once now, and again after the list has measured the grown row.
+    const timers = [60, 450].map((ms) => window.setTimeout(lift, ms));
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [unfolded]);
   if (unfolded)
     return (
-      <div ref={opened} className="scroll-mt-16">
+      <div ref={opened}>
         <PressingChatChangeCard {...props} minimised={false} />
       </div>
     );
