@@ -12,6 +12,7 @@ import { changePressWords } from "../applicationLadder.ts";
 import type { ChangeSites } from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
 import {
+  CHECK_NOT_PASSED_WORD,
   CHECKING_WORD,
   PLACE_WORDS,
   PROCESS_PRESS_WORDS,
@@ -711,7 +712,9 @@ function failedModel(
   /** Its Mate pushes to it now. */
   changing: boolean,
 ): CardState {
-  const failed = CHANGE_CARD_WORDS.failed(hold.reason ?? hold.word, hold.repo);
+  // HQ's word for the hold says why only where it says more than that the check did not pass.
+  const why = hold.reason ?? (hold.word === CHECK_NOT_PASSED_WORD ? undefined : hold.word);
+  const failed = CHANGE_CARD_WORDS.failed(why, hold.repo);
   if (hold.failed && changing) {
     const fixing = CHANGE_CARD_WORDS.fixing(mate);
     return own(

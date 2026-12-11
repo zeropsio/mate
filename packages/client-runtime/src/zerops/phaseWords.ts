@@ -27,6 +27,8 @@ export const showsWorkNumber = (phase: WorkStop | null): boolean => phase !== nu
 /** The one name of what blocks the person: asks, and a release they pressed that failed. */
 export const NEEDS_YOU_WORD = "Needs you";
 export const READY_TO_ACCEPT_WORD = "ready to accept";
+/** A check that did not pass, with no reason: the failure itself, nothing more to say of it. */
+export const CHECK_NOT_PASSED_WORD = "check didn’t pass";
 
 /**
  * The stop a place's work stands at, the one place-to-stop rule every surface reads: a Draft at In
@@ -455,7 +457,7 @@ export const WORK_CELLS = {
       "Look at it first. Accept and merge checks this version and merges it when it passes.",
     ),
   D6: ({ reason }) =>
-    failed("check didn’t pass", because("The check didn’t pass", reason) + " Main is untouched."),
+    failed(CHECK_NOT_PASSED_WORD, because("The check didn’t pass", reason) + " Main is untouched."),
   D7: ({ reason }) =>
     failed(
       "automatic accept stopped",
