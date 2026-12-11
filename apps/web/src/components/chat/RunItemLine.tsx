@@ -43,27 +43,30 @@ export const THOUGHT_MARK = (
  * what the Mate does now (the board, 2026-11-10).
  */
 function ThoughtMark() {
-  const ctx = use(TimelineRowCtx);
   if (!use(InSlotContext)) return THOUGHT_MARK;
-  if (ctx.speaker.helper) return <HelperFace />;
-  return <MateFace shape={ctx.speaker.shape} size={20} state="working" tint={ctx.speaker.tint} />;
+  return <OwnFace state="working" />;
 }
 
 /** Where a message the person sent into the run reached the Mate: "Read your message". */
 function ReadYourMessage() {
-  const ctx = use(TimelineRowCtx);
+  const { asker } = use(TimelineRowCtx);
   return (
     <Bubble kind="person-read" size={ROW} tone="tool">
-      {ctx.asker === undefined ? "Read your message" : `Read ${ctx.asker}'s message`}
+      {asker === undefined ? "Read your message" : `Read ${asker}'s message`}
     </Bubble>
   );
 }
 
 /** Its words' mark: its own face, at rest — who is speaking, beside what it said. */
 function SpeakerMark() {
-  const ctx = use(TimelineRowCtx);
-  if (ctx.speaker.helper) return <HelperFace />;
-  return <MateFace shape={ctx.speaker.shape} size={20} state="idle" tint={ctx.speaker.tint} />;
+  return <OwnFace state="idle" />;
+}
+
+/** The Mate's own face in its 20 px mark, or a helper's. */
+function OwnFace({ state }: { readonly state: "idle" | "working" }) {
+  const { speaker } = use(TimelineRowCtx);
+  if (speaker.helper) return <HelperFace />;
+  return <MateFace shape={speaker.shape} size={20} state={state} tint={speaker.tint} />;
 }
 
 /**

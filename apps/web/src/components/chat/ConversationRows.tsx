@@ -910,9 +910,12 @@ export function PauseBlock({
     onContinue,
     triesBeforeReset,
   });
+  // When it resets, as said: once, for the headline and the line under it.
+  const resetWords =
+    resetsAt === null ? null : formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs);
   const detail =
     !history && waits && resetsAt !== null
-      ? `${speaker.name} can't continue with ${provider ?? "the coding agent"} before ${formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs)}: the provider's limit still holds this work.`
+      ? `${speaker.name} can't continue with ${provider ?? "the coding agent"} before ${resetWords}: the provider's limit still holds this work.`
       : resumed
         ? `${speaker.name} picked up again ${spokenMoment(row.resumedAt!, timestampFormat)}.`
         : passed
@@ -922,10 +925,10 @@ export function PauseBlock({
             : resetsAt === null
               ? "The coding agent hasn't given a reset time yet."
               : serverPause === null
-                ? `It resets ${formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs)}.`
+                ? `It resets ${resetWords}.`
                 : autoResume
-                  ? `${speaker.name} will try again automatically at ${formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs)}.`
-                  : `It resets ${formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs)}. Automatic continuation is off.`;
+                  ? `${speaker.name} will try again automatically at ${resetWords}.`
+                  : `It resets ${resetWords}. Automatic continuation is off.`;
   // The way on before the reset: the Mate's agents, where another agent or account signs in.
   const switchAccount =
     history || onSwitchAccount === null ? null : (
@@ -1005,12 +1008,10 @@ export function PauseBlock({
                     provider: provider ?? "coding agent",
                     beforeStart: row.beforeStart === true,
                   })}
-                  {resetsAt === null ? null : (
+                  {resetWords === null ? null : (
                     <>
                       {" until "}
-                      <span className="font-semibold">
-                        {formatUpcomingTimestamp(resetsAt, timestampFormat, nowMs)}
-                      </span>
+                      <span className="font-semibold">{resetWords}</span>
                     </>
                   )}
                   .

@@ -255,6 +255,7 @@ export const RunEnd = forwardCompatibleUnion({
     Schema.Struct({ kind: Schema.Literal("stopped"), by: Principal }),
     Schema.Struct({
       kind: Schema.Literal("failed"),
+      /** Why, in words a person reads; empty where nothing said why (a V1 turn imported as error). */
       reason: Schema.String,
       next: Schema.NullOr(Schema.String),
       /** The login admission refused the run for, by id: that login's sign-in explains it. */
@@ -301,12 +302,6 @@ export type RunEnd = typeof RunEnd.Type;
 export const isRefusedAttempt = (end: RunEnd | null | undefined): boolean =>
   end?.kind === "failed" &&
   (end.admission?.reason === "not-permitted" || end.admission?.reason === "unrecorded");
-
-/**
- * The reason a run's failed end carries when nothing said why: a V1 turn imported as `error`. It
- * names no cause, so a reader tells the run broke off and nothing more.
- */
-export const UNSAID_FAILURE = "The turn failed.";
 
 /**
  * Who says a turn ended, as the bridge reports it:

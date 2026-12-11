@@ -388,7 +388,7 @@ it("RS11: Work its turn started keeps the row working after the turn, naming the
   }
 });
 
-// witness: apps/server/src/engine/read/conversationRow.ts | return isRefusedAttempt(end) ? null : end.reason; → return isRefusedAttempt(end) ? end.reason : null;
+// witness: apps/server/src/engine/read/conversationRow.ts | return isRefusedAttempt(end) || end.reason === "" ? null : end.reason; → return isRefusedAttempt(end) || end.reason === "" ? end.reason : null;
 it("RS12: A last run that failed or crashed reads failed with its reason, and a completed or stopped one reads idle, as does a conversation where nothing ever ran", () => {
   const rows: ReadonlyArray<[string, Partial<ConversationView>, unknown]> = [
     ["nothing ever ran", {}, { kind: "idle" }],

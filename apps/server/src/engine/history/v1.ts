@@ -41,7 +41,6 @@ import {
   type RunEnd,
   type RunEndSource,
   type RunId,
-  UNSAID_FAILURE,
 } from "@t3tools/contracts";
 import { projectActivityPayload } from "../../activity/ActivityPayloadProjection.ts";
 import { importedCallFields } from "./importedCall.ts";
@@ -644,7 +643,8 @@ const endOfRun = (run: PlannedRun): { readonly end: RunEnd; readonly source: Run
       return { end: { kind: "stopped", by: IMPORTER }, source: "stop-asked" };
     case "error":
       return {
-        end: { kind: "failed", reason: UNSAID_FAILURE, next: null },
+        // A V1 turn that ended in error names no cause: no words stand for one.
+        end: { kind: "failed", reason: "", next: null },
         source: "agent",
       };
     case "pending":

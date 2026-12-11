@@ -22,7 +22,6 @@ import {
 import {
   isEngineItemId,
   isRefusedAttempt,
-  UNSAID_FAILURE,
   TurnId,
   type CrewCard as ContractCrewCard,
   type RunRecord,
@@ -643,7 +642,7 @@ function wordsUnderCard(
 export interface BrokeOff {
   /** The runtime failure represented here, rather than repeated in the work log. */
   readonly entryId: string | null;
-  /** Why, in the server's words; null where they name no cause (`UNSAID_FAILURE`). */
+  /** Why, in the server's words; null where they name no cause (an empty reason). */
   readonly reason: string | null;
   readonly next: string | null;
   /** A refused attempt (`isRefusedAttempt`): a quiet record of it, never an alarm. */
@@ -906,7 +905,7 @@ export function deriveConversationStructure(given: {
           : run?.end?.kind === "failed" || run?.end?.kind === "crashed"
             ? {
                 entryId: null,
-                reason: run.end.reason === UNSAID_FAILURE ? null : run.end.reason,
+                reason: run.end.reason.trim() === "" ? null : run.end.reason,
                 next: run.end.kind === "failed" && isLatestTurn ? run.end.next : null,
                 ...(run.summary.items === 0 ? { beforeStart: true as const } : {}),
               }

@@ -5086,17 +5086,11 @@ function ConversationView(props: ChatViewProps) {
     [updateConversationOverlays],
   );
 
-  const restartContinue = (interruption: MateInterruption) => {
-    const pending = activeServerThread?.session?.interruption;
-    if (
-      activeThreadKey === null ||
-      pending == null ||
-      pending.turnId !== interruption.turnId ||
-      pending.messageId !== interruption.messageId
-    )
-      return;
-    const message = useQueuedMessageStore.getState().enqueue(activeThreadKey, {
-      prompt: "Continue the work that was interrupted by the restart.",
+  // A press that sends the person's message for them (Continue, Try again): queued as theirs, held
+  // until it goes, and sent now.
+  const sendAsPerson = (threadKey: string, prompt: string) => {
+    const message = useQueuedMessageStore.getState().enqueue(threadKey, {
+      prompt,
       images: [],
       terminalContexts: [],
       reviewComments: [],
@@ -5106,6 +5100,17 @@ function ConversationView(props: ChatViewProps) {
       holdUntilUserAction: true,
     });
     void onSend(undefined, "foreground", message);
+  };
+  const restartContinue = (interruption: MateInterruption) => {
+    const pending = activeServerThread?.session?.interruption;
+    if (
+      activeThreadKey === null ||
+      pending == null ||
+      pending.turnId !== interruption.turnId ||
+      pending.messageId !== interruption.messageId
+    )
+      return;
+    sendAsPerson(activeThreadKey, "Continue the work that was interrupted by the restart.");
   };
   const usageContinue = () => {
     if (activeThreadKey === null || activeThread === undefined) return;
@@ -5118,32 +5123,12 @@ function ConversationView(props: ChatViewProps) {
       });
       return;
     }
-    const message = useQueuedMessageStore.getState().enqueue(activeThreadKey, {
-      prompt: "Continue the work that was paused.",
-      images: [],
-      terminalContexts: [],
-      reviewComments: [],
-      submissionIntent: "foreground",
-      queuedAfterToolActivityId: null,
-      createdAt: new Date().toISOString(),
-      holdUntilUserAction: true,
-    });
-    void onSend(undefined, "foreground", message);
+    sendAsPerson(activeThreadKey, "Continue the work that was paused.");
   };
   // A run that broke off, tried again: the person's message asking for it, sent as a press.
   const tryAgain = () => {
     if (activeThreadKey === null) return;
-    const message = useQueuedMessageStore.getState().enqueue(activeThreadKey, {
-      prompt: RUN_END_PRESSES.tryAgain.message,
-      images: [],
-      terminalContexts: [],
-      reviewComments: [],
-      submissionIntent: "foreground",
-      queuedAfterToolActivityId: null,
-      createdAt: new Date().toISOString(),
-      holdUntilUserAction: true,
-    });
-    void onSend(undefined, "foreground", message);
+    sendAsPerson(activeThreadKey, RUN_END_PRESSES.tryAgain.message);
   };
   // A press that aims the person's next message: its words in the composer, focused, theirs to send.
   const aimMessage = (words: string) => {

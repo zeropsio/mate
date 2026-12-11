@@ -68,7 +68,7 @@ export const restartLine = (end: Extract<RunEnd, { readonly kind: "cut-by-restar
 export const brokeOffLine = (end: RunEnd | null): string | null => {
   switch (end?.kind) {
     case "failed":
-      return isRefusedAttempt(end) ? null : end.reason;
+      return isRefusedAttempt(end) || end.reason === "" ? null : end.reason;
     case "crashed":
       return end.reason;
     case "cut-by-restart":
