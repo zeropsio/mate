@@ -191,7 +191,7 @@ const ran = (id: string, time: string, turn: string): TimelineEntry => ({
   },
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     row.kind === "record" && →     false &&
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     row.items.some((item) => "message" in item && item.message?.id === itemId) →     false
 it("CS-ITEM-IN-CARD: A crew run started while the conversation's last item was a note the Mate wrote mid-run stands after the card that holds that note, before what came after; breaks: the run, its item found in no row of its own, stands at the conversation's end under turns written after its start", () => {
   // Lark wrote a note, then ran the build, then answered; the crew was started at the note.
   const entries = [
@@ -204,6 +204,54 @@ it("CS-ITEM-IN-CARD: A crew run started while the conversation's last item was a
   ];
   const order = deriveMessagesTimelineRows({
     runCards: turnRunCards(entries),
+    isWorking: false,
+    activeTurnStartedAt: null,
+    timelineEntries: entries,
+    crewRuns: crewRunsIn([{ crewId: "", snapshot: crew("10:00:30", "note-1") }], "main"),
+  }).flatMap((row) =>
+    row.kind === "crew-run" ? ["run"] : row.kind === "message" ? [row.message.id] : [],
+  );
+  expect(order).toEqual(["ask-1", "answer-1", "run", "ask-2", "answer-2"]);
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (above && !live) continue; →     if (above) continue;
+it("CS-LIVE-UNLOADED: A live crew run started at an item of turns not loaded yet, with nothing kept above the loaded turns, stands at their top, under the Load earlier line; breaks: the running crew's card and its Stop are drawn nowhere until earlier turns load", () => {
+  const order = deriveMessagesTimelineRows({
+    runCards: turnRunCards(main.slice(2)),
+    isWorking: false,
+    activeTurnStartedAt: null,
+    earlierFrom: at("10:20:00"),
+    timelineEntries: main.slice(2),
+    crewRuns: crewRunsIn([{ crewId: "", snapshot: crew("10:01:30", "answer-1") }], "main"),
+  }).flatMap((row) =>
+    row.kind === "crew-run" ? ["run"] : row.kind === "message" ? [row.message.id] : [],
+  );
+  expect(order).toEqual(["run", "ask-2", "answer-2"]);
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       head < 0 && itemId !== null && item < 0 && rows.some(partlyHeld) →       false
+it("CS-UNHELD-ITEM: A crew run or put whose item is a note in a card's stretch not held yet stands where its clock says among the loaded turns, as before items placed rows; breaks: the run, its note held by no row, drops to the conversation's end under turns written after its start", () => {
+  // Lark's long turn: the page holds its end only, so the note the crew was started at is unheld.
+  const entries = [
+    said("ask-1", "10:00:00"),
+    ran("build-1", "10:00:40", "turn-1"),
+    said("answer-1", "10:01:00", "turn-1"),
+    said("ask-2", "10:20:00"),
+    said("answer-2", "10:21:00", "turn-2"),
+  ];
+  const order = deriveMessagesTimelineRows({
+    runCards: turnRunCards(entries),
+    cardPaging: {
+      "turn-1": {
+        pageRuns: { earlier: "turn-1", later: null },
+        counts: { calls: { command: 2 }, tools: {}, edited: 0 },
+        hasWork: true,
+        holdsLines: true,
+        since: at("10:00:35"),
+        through: null,
+        reading: null,
+      },
+    },
     isWorking: false,
     activeTurnStartedAt: null,
     timelineEntries: entries,

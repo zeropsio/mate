@@ -15,5 +15,7 @@ export default {
     { id: "N-setup-resting", label: "Setup failure offered for repair" },
     { id: "N-woke-working", label: "A run the checks notice woke, still working" },
     { id: "N-woke-ended", label: "A run the checks notice woke, ended" },
+    { id: "N-woke-task-working", label: "A run its own background command woke, still working" },
+    { id: "N-woke-task-ended", label: "A run its own background command woke, ended" },
   ],
 } as const;

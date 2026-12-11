@@ -54,7 +54,7 @@ import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
 import { StatusPage } from "~/components/ui/status-page";
 import { ToastProvider } from "~/components/ui/toast";
 import { cn } from "~/lib/utils";
-import { deriveTimelineEntries } from "~/session-logic";
+import { deriveTimelineEntries, deriveWorkLogEntries } from "~/session-logic";
 import { harnessRunCards, type HarnessTimeline } from "~/components/chat/__fixtures__/runCards";
 import { GivenRunCards } from "~/components/chat/useEngineCardPaging";
 import { environmentThreadStateAtom } from "~/state/threads";
@@ -188,6 +188,17 @@ export function fixtureTimeline(
     threadKey: scopedThreadKey(thread),
     entries: deriveTimelineEntries(messages, [], [], [], entries),
   };
+}
+
+/**
+ * The entries an engine conversation's thread draws (`engineThreadOfRecords`): its messages and
+ * its work, background commands with their ends, as the app reads an engine Mate's.
+ */
+export function engineFixtureTimeline(thread: {
+  readonly messages: ReadonlyArray<ChatMessage>;
+  readonly activities: ReadonlyArray<OrchestrationThreadActivity>;
+}) {
+  return deriveTimelineEntries(thread.messages, [], deriveWorkLogEntries(thread.activities));
 }
 
 /** Seed a remembered Mate environment in the design mount's account store. */
@@ -728,10 +739,17 @@ export function pageElement(flow: DesignFlow, id: string): ReactElement {
 export function withRunCards<Props extends object>(
   View: ComponentType<Props>,
   timelineOf: (props: Props) => HarnessTimeline,
-): ComponentType<Props> {
-  return function WithRunCards(props: Props) {
+): ComponentType<
+  Props & { readonly givenRunCards?: ComponentProps<typeof GivenRunCards>["value"] }
+> {
+  // A fixture may give its runs outright (`givenRunCards`), as the engine records them.
+  return function WithRunCards({
+    givenRunCards,
+    ...rest
+  }: Props & { readonly givenRunCards?: ComponentProps<typeof GivenRunCards>["value"] }) {
+    const props = rest as Props;
     return (
-      <GivenRunCards value={harnessRunCards(timelineOf(props))}>
+      <GivenRunCards value={givenRunCards ?? harnessRunCards(timelineOf(props))}>
         <View {...props} />
       </GivenRunCards>
     );

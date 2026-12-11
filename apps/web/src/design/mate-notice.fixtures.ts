@@ -8,7 +8,17 @@ import type { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import { setupFailedNotice } from "~/components/chat/conversationNotices";
 import type { MateMessageRow } from "~/components/zerops/MateMessageRow";
 import type { TimelineEntry } from "~/session-logic";
-import type { EvidenceFixture, FlowEvidence } from "./mount";
+import {
+  engineRun,
+  engineRunCardsOfRecords,
+  engineThreadOfRecords,
+  noteItem,
+  personItem,
+  workItem,
+  type EngineRecords,
+} from "@t3tools/client-runtime/data/fixtures";
+import { engineFixtureTimeline, type EvidenceFixture, type FlowEvidence } from "./mount";
+import { minutesAgo } from "./time.fixtures";
 
 type NoticeProps = ComponentProps<typeof MateMessageRow>;
 type TimelineProps = ComponentProps<typeof MessagesTimeline>;
@@ -434,6 +444,97 @@ export function wokenByNotice(live: boolean): EvidenceFixture<TimelineProps> {
           },
         },
       ],
+    },
+  };
+}
+
+/**
+ * A run the agent opened itself, woken by a background command it started: its record names the
+ * command (`trigger.wokenBy`), and its card quotes that command under its head, never the other
+ * one that ended between the runs.
+ */
+export function wokenByTask(live: boolean) {
+  const key = { environmentId, conversationId: "design-mate-notice" } as never;
+  const r = (n: number) => `design-mate-notice/r/${n}`;
+  const s = (sec: number) => Date.parse(minutesAgo(3)) + sec * 1000;
+  const records: EngineRecords = {
+    runs: [
+      engineRun("design-mate-notice", 1, {
+        queuedAt: s(0),
+        admittedAt: s(0),
+        startedAt: s(0),
+        endedAt: s(20),
+        summary: { items: 4, calls: {}, answerItemId: `${r(1)}/i/4`, lastItemSeq: 4 },
+      } as never),
+      engineRun("design-mate-notice", 2, {
+        queuedAt: s(120),
+        admittedAt: s(120),
+        startedAt: s(120),
+        joins: r(1),
+        trigger: { kind: "wake", cause: "self", wakeId: null, wokenBy: ["work-2"] },
+        ...(live
+          ? { state: "running", end: null, endedAt: null, turnState: "running" }
+          : { endedAt: s(150) }),
+        summary: {
+          items: 1,
+          calls: {},
+          answerItemId: live ? null : `${r(2)}/i/1`,
+          lastItemSeq: 1,
+        },
+      } as never),
+    ],
+    items: [
+      {
+        ...personItem(r(1), 1, "Run the unit and browser suites, then tell me."),
+        seq: 1,
+        at: s(0),
+      },
+      {
+        ...workItem(r(1), 2, {
+          workKind: "command",
+          status: "completed",
+          title: "Unit suite",
+          endedAt: s(110),
+        } as never),
+        seq: 2,
+        at: s(2),
+      },
+      {
+        ...workItem(r(1), 3, {
+          workKind: "command",
+          status: "completed",
+          title: "Browser suite",
+          endedAt: s(60),
+        } as never),
+        seq: 3,
+        at: s(3),
+      },
+      {
+        ...noteItem(r(1), 4, "Both suites are running; I'll read them as they end."),
+        seq: 4,
+        at: s(18),
+      },
+      {
+        ...noteItem(
+          r(2),
+          1,
+          live ? "Reading the unit suite's output." : "The unit suite passed: 412 tests.",
+        ),
+        seq: 5,
+        at: s(140),
+      },
+    ],
+  };
+  const thread = engineThreadOfRecords(key, records);
+  const entries = thread === null ? [] : engineFixtureTimeline(thread as never);
+  const fixture = timelineFixture(entries, names);
+  return {
+    ...fixture,
+    props: {
+      ...fixture.props,
+      isWorking: live,
+      activeTurnStartedAt: live ? new Date(s(120)).toISOString() : null,
+      givenRunCards: engineRunCardsOfRecords(key, records),
     },
   };
 }

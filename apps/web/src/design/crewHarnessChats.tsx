@@ -237,6 +237,7 @@ export function CrewChat({
   fence,
   pill,
   entries: given,
+  earlierFrom,
 }: {
   readonly environmentId: EnvironmentId;
   readonly mate: { readonly name: string; readonly tint: MateTintId };
@@ -249,6 +250,8 @@ export function CrewChat({
   readonly pill?: Pick<AppBarViewProps, "bar" | "project"> | undefined;
   /** The Mate's own chat as the state has it, in place of the crew's ask. */
   readonly entries?: ReadonlyArray<TimelineEntry> | undefined;
+  /** Where the loaded turns begin, older ones not loaded yet: the load-earlier line stands there. */
+  readonly earlierFrom?: string | undefined;
 }) {
   // The crew card reads the crew feed and the Mate's directory: the flow answers both.
   const registry = useMemo(
@@ -405,6 +408,10 @@ export function CrewChat({
                   loading: false,
                   syncing: false,
                   topFadeEnabled: true,
+                  loadEarlier:
+                    earlierFrom === undefined
+                      ? null
+                      : { loading: false, onLoadEarlier: noop, from: earlierFrom },
                 }}
               />
             </GivenRunCards>

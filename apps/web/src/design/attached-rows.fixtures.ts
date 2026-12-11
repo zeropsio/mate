@@ -80,7 +80,7 @@ const crewStarted = (itemId: string | undefined): CrewSnapshot => {
   };
 };
 
-const state = (itemId: string | undefined): Props => ({
+const state = (itemId: string | undefined, loadedFrom?: number): Props => ({
   environmentId,
   mate: { name: "Fen", tint: "violet" },
   seats: [],
@@ -88,7 +88,11 @@ const state = (itemId: string | undefined): Props => ({
   threads: {},
   chat: "fen",
   fence: "",
-  entries,
+  entries:
+    loadedFrom === undefined
+      ? entries
+      : entries.filter((entry) => Date.parse(entry.createdAt) >= Date.parse(at(loadedFrom))),
+  ...(loadedFrom === undefined ? {} : { earlierFrom: at(loadedFrom) }),
 });
 
 // The chat reads its address (a card to show): it is drawn on a route, as the app draws it.
@@ -102,4 +106,6 @@ export const attachedRowsFixtures = {
   "run-at-answer": routed(state("answer-seasons")),
   "run-at-note": routed(state("note-split")),
   "run-older-mate": routed(state(undefined)),
+  // The seasons turns not loaded yet: the live run stands right under the load-earlier line.
+  "run-live-unloaded": routed(state("answer-seasons", 50)),
 } as const;

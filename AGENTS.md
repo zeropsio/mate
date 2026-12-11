@@ -95,7 +95,8 @@ Get consent before using the person's desktop.
   `docs/internals/zerops/product.md`, read whole for a UI design. Conversation engine terms and
   rules → `docs/internals/zerops/engine.md`. How a conversation reads, the chat's behaviour
   contract → `docs/internals/zerops/conversation.md`. Usage terms →
-  `docs/internals/zerops/usage-ledger.md`. Workspace history rules → `docs/internals/zerops/workspace-history.md`. Platform editing rules →
+  `docs/internals/zerops/usage-ledger.md`. Workspace history rules →
+  `docs/internals/zerops/workspace-history.md`. Platform editing rules →
   `docs/internals/zerops/platform-data-architecture.md`. Upstream intake →
   `docs/internals/zerops/intake.md`. Provider SPI boundary → `docs/internals/zerops/spi.md`.
   Platform assumptions our code relies on → `docs/internals/zerops/verified.md` or a comment

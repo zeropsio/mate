@@ -8,6 +8,7 @@ import {
   noticeChanges,
   noticeWithChange,
   wokenByNotice,
+  wokenByTask,
 } from "./mate-notice.fixtures";
 import states from "./mate-notice.states";
 import { defineFlow, withRunCards } from "./mount";
@@ -30,5 +31,7 @@ export default defineFlow(states, {
     "N-setup-resting": failedSetup(false),
     "N-woke-working": wokenByNotice(true),
     "N-woke-ended": wokenByNotice(false),
+    "N-woke-task-working": wokenByTask(true),
+    "N-woke-task-ended": wokenByTask(false),
   },
 });

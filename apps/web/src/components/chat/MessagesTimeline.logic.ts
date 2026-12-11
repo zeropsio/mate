@@ -3054,10 +3054,30 @@ function holdsItem(row: MessagesTimelineRow, itemId: string): boolean {
   if (row.id === itemId || (row.kind === "message" && row.message.id === itemId)) return true;
   return (
     row.kind === "record" &&
-    row.items.some(
-      (item) => item.key === itemId || ("message" in item && item.message?.id === itemId),
-    )
+    row.items.some((item) => "message" in item && item.message?.id === itemId)
   );
+}
+
+/** A card whose lines are not all held yet: an item in it is in no row's items. */
+function partlyHeld(row: MessagesTimelineRow): boolean {
+  return (
+    row.kind === "record" &&
+    row.paging !== null &&
+    (!row.paging.holdsLines ||
+      row.paging.pageRuns.earlier !== null ||
+      row.paging.pageRuns.later !== null)
+  );
+}
+
+/**
+ * Where the clock stands a row: before the first thing that opened after it; null when that is the
+ * first row of all, so it may belong to the turns not loaded yet.
+ */
+function byClock(rows: ReadonlyArray<MessagesTimelineRow>, createdAt: string): number | null {
+  const ms = Date.parse(createdAt);
+  const next = rows.findIndex((other) => opens(other) && Date.parse(other.createdAt) > ms);
+  if (next < 0) return rows.length;
+  return rows.slice(0, next).some(opens) ? next : null;
 }
 
 /**
@@ -3082,8 +3102,26 @@ function placeAttached(
     const item =
       head >= 0 || itemId === null ? -1 : rows.findIndex((other) => holdsItem(other, itemId));
     const floor = live === true ? rows.findIndex((other) => other.id === EARLIER_SEAM_ID) + 1 : 0;
+    // Its item in a card's stretch not held yet: by the clock, as before items placed rows, when
+    // the clock stands it among the loaded turns.
+    const clocked =
+      head < 0 && itemId !== null && item < 0 && rows.some(partlyHeld)
+        ? byClock(rows, row.createdAt)
+        : null;
+    if (clocked !== null) {
+      let at = Math.max(clocked, floor);
+      while (at > floor && rows[at - 1]?.kind === "seam") at -= 1;
+      for (const [start, end] of cardRanges) if (start < at && at < end) at = end;
+      rows.splice(at, 0, row);
+      cardRanges.forEach(([start, end], index) => {
+        if (start >= at) cardRanges[index] = [start + 1, end + 1];
+      });
+      continue;
+    }
     const above = head < 0 && itemId !== null && item < 0 && !allLoaded;
-    if (above && floor === 0) continue;
+    // Not live, it stands among the turns not loaded yet; live, under the load-earlier line, at the
+    // top of the loaded turns where that line is drawn over the rows.
+    if (above && !live) continue;
     const anchor = above ? floor - 1 : Math.max(head, item);
     const next =
       head >= 0
