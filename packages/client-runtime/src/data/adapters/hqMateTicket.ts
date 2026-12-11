@@ -134,8 +134,8 @@ interface MateTicketPrimer extends MateTicketIssuerService {
    * descriptor read that precedes the attempt, never after it. Only that HQ's next attempt for
    * the project within `PRIMED_TICKET_MS` presents it, once; nothing is asked while an attempt is
    * already asking, nor again within a ticket's life. A ticket never presented ends unused: one use, its life 60 s, held by nobody.
-   * Answers which Mate the ticket's answer names — the one asked now, or the one asked ahead
-   * within its life and not yet presented — and null where it was refused, never reached HQ, or
+   * Answers which Mate the ticket's answer names — the one asked now, the one an attempt is
+   * asking for now, or the one asked ahead within its life and not yet presented — and null where it was refused, never reached HQ, or
    * nothing was asked; it never rejects.
    */
   readonly prime: (mate: {
@@ -169,6 +169,8 @@ export function mateTicketIssuer(
   const lastPrimed = new Map<string, { readonly hq: Ask; readonly at: number }>();
   /** The attempts asking for a ticket now, by project. */
   const asking = new Map<string, number>();
+  /** The answer the latest of those attempts awaits, by project. */
+  const askingAnswer = new Map<string, Promise<HqMateTicket>>();
   const keyOf = (orgId: string, projectId: string) => JSON.stringify([orgId, projectId]);
   /** A ticket minted ahead by this HQ, fresh: taken once; else none. */
   const take = (key: string, hq: Ask): { at: number; answer: Promise<HqMateTicket> } | null => {
@@ -197,12 +199,16 @@ export function mateTicketIssuer(
           if (hq === null) throw NO_HQ;
           const key = keyOf(orgId, projectId);
           asking.set(key, (asking.get(key) ?? 0) + 1);
+          const answer = ask(hq, key, projectId, signal);
+          askingAnswer.set(key, answer);
           try {
-            return await ask(hq, key, projectId, signal);
+            return await answer;
           } finally {
             const left = (asking.get(key) ?? 1) - 1;
-            if (left === 0) asking.delete(key);
-            else asking.set(key, left);
+            if (left === 0) {
+              asking.delete(key);
+              askingAnswer.delete(key);
+            } else asking.set(key, left);
           }
         },
         catch: attemptErrorOf,
@@ -221,7 +227,9 @@ export function mateTicketIssuer(
       const key = keyOf(orgId, projectId);
       const named = (answer: Promise<HqMateTicket> | undefined) =>
         answer === undefined ? Promise.resolve(null) : answer.then(namedOf, () => null);
-      if (hq === null || asking.has(key)) return Promise.resolve(null);
+      if (hq === null) return Promise.resolve(null);
+      // An attempt asking now: its answer names the Mate, and nothing more is asked.
+      if (asking.has(key)) return named(askingAnswer.get(key));
       // Once per ticket's life: an exchange tried again — its retries, a repair — asks nothing
       // ahead again; its attempts ask for their own.
       const last = lastPrimed.get(key);

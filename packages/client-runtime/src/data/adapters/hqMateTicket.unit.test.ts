@@ -1,7 +1,8 @@
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 
-import { HqError } from "../../zerops/hq/client.ts";
+import { HqError, type HqMateTicket } from "../../zerops/hq/client.ts";
 import { ZEROPS_READ_ONLY_DOOR_REASON } from "../../zerops/mateAccess.ts";
 import { mateTicketIssuer } from "./hqMateTicket.ts";
 
@@ -41,5 +42,46 @@ it.effect(
           new HqError({ kind: "refused", code: "mate_not_found", message: "v3" }),
         ),
       ).toEqual(blocked("not-found"));
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hqMateTicket.ts | if (asking.has(key)) return named(askingAnswer.get(key)); → if (asking.has(key)) return Promise.resolve(null);
+it.effect(
+  "AD-PRIME-ASKING: While a connection attempt is asking HQ for the Mate's ticket, asking ahead answers the Mate that attempt's ticket names and asks HQ nothing more; breaks: the door hears no Mate and reads the descriptor before the socket, though the ticket names the Mate's environment and version",
+  () =>
+    Effect.gen(function* () {
+      let asks = 0;
+      let answer: (ticket: HqMateTicket) => void = () => {};
+      const issuer = mateTicketIssuer(() => ({
+        mateTicket: () => {
+          asks += 1;
+          return new Promise<HqMateTicket>((resolve) => {
+            answer = resolve;
+          });
+        },
+      }));
+      const mate = { orgId: "v1", projectId: "v2" };
+      const attempt = yield* Effect.forkChild(issuer.issue(mate));
+      yield* Effect.yieldNow;
+      const named = issuer.prime(mate);
+      answer({
+        ticket: "v3",
+        expiresIn: 60,
+        origin: "https://v4.example",
+        grantSeconds: 3600,
+        serviceId: "v5",
+        environmentId: "v6",
+        serverVersion: "1.2.3",
+        face: "v7",
+      });
+      yield* Fiber.join(attempt);
+      expect(yield* Effect.promise(() => named)).toEqual({
+        origin: "https://v4.example",
+        serviceId: "v5",
+        environmentId: "v6",
+        serverVersion: "1.2.3",
+        label: "v7",
+      });
+      expect(asks).toBe(1);
     }),
 );
