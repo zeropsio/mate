@@ -402,6 +402,140 @@ export const refusedChangeConversation = draftConversation(
   true,
 );
 export const unresolvedChangeConversation = draftConversation(refusals, false);
+
+// ── One draft: the held Draft's quiet note follows its commits; Merge keeps its card ─────────
+
+const footerTurn = TurnId.make("one-draft-footer");
+const footerAsk: ChatMessage = {
+  id: MessageId.make("one-draft-ask"),
+  role: "user",
+  text: "Add a small footer that reads Sold out today.",
+  turnId: footerTurn,
+  createdAt: "2026-11-20T09:20:00.000Z",
+  updatedAt: "2026-11-20T09:20:00.000Z",
+  streaming: false,
+};
+const footerAnswer: ChatMessage = {
+  id: MessageId.make("one-draft-answer"),
+  role: "assistant",
+  text: "The footer is on the same Draft, under the product list.",
+  turnId: footerTurn,
+  createdAt: "2026-11-20T09:21:10.000Z",
+  updatedAt: "2026-11-20T09:21:10.000Z",
+  streaming: false,
+};
+const oneDraftMode = {
+  value: "one-draft",
+  choices: [{ mode: "one-draft", may: true }],
+  waiting: 0,
+  hint: false,
+} as const;
+const heldDraft = {
+  ...change,
+  may: ["accept", "accept-merge", "drop"],
+  movedAt: "2026-11-20T09:20:50.000Z",
+} satisfies HqNavigationChange;
+const detailOf = { body: "", comments: 0 };
+const making = { key: `c:${change.number}`, title: change.title, state: "making", stands: null };
+
+/** Where the held Draft stands: its note, Merge's check running, merged, and merged before its detail says so. */
+type OneDraftStage = "held" | "checking" | "merged" | "merged-unread";
+
+function oneDraftConversation(stage: OneDraftStage): ReturnType<typeof draftConversation> {
+  const base = draftConversation([opened], true);
+  const { threadKey, entries } = fixtureTimeline(
+    thread,
+    [ask, answer, footerAsk, footerAnswer],
+    [opened],
+  );
+  const accepting = {
+    ...heldDraft,
+    standing: { draft: { kind: "accepting", reason: "building" }, change: null },
+    may: ["stop"],
+    asks: false,
+  } satisfies HqNavigationChange;
+  const mergedAt = "2026-11-20T09:23:00.000Z";
+  const merged = {
+    ...heldDraft,
+    state: "merged",
+    mergedAt,
+    closedAt: mergedAt,
+    updatedAt: mergedAt,
+    standing: { draft: null, change: { kind: "merged" } },
+    may: [],
+    asks: false,
+    work: { ...making, state: "merged" },
+  };
+  const listed = stage === "held" ? [heldDraft] : stage === "checking" ? [accepting] : [];
+  const detail = {
+    ...detailOf,
+    ...(stage === "merged"
+      ? merged
+      : { ...(stage === "checking" ? accepting : heldDraft), work: making }),
+  };
+  const commits = base.evidence.account!.commits.map((commit) =>
+    commit.kind === "baseline-commit" && commit.scope === `hq:${orgId}:hq-apps`
+      ? baseline(commit.scope, [
+          {
+            family: "hqApp",
+            id: appId,
+            revision: hqRevision,
+            value: {
+              id: appId,
+              name: activeOrganization.name,
+              projectIds: [projectId],
+              changes: listed,
+              draftMode: oneDraftMode,
+            },
+          },
+        ])
+      : commit,
+  );
+  return {
+    ...base,
+    props: {
+      timeline: {
+        ...base.props.timeline,
+        open: threadKey,
+        timeline: {
+          ...base.props.timeline.timeline,
+          routeThreadKey: threadKey,
+          timelineEntries: entries,
+          latestTurn: {
+            turnId: footerTurn,
+            state: "completed",
+            startedAt: footerAsk.createdAt,
+            completedAt: footerAnswer.createdAt,
+          },
+        },
+      },
+    },
+    evidence: {
+      ...base.evidence,
+      account: {
+        ...base.evidence.account!,
+        commits: [
+          ...commits,
+          baseline(`hq:${orgId}:hq-app-detail:${appId}`, [
+            {
+              family: "hqAppDetail",
+              id: `${appId}/changes`,
+              revision: hqRevision,
+              // A prototype's record: the fields the card reads, not a whole HqChange.
+              value: { kind: "changes", value: [detail], unread: 0 } as never,
+            },
+          ]),
+        ],
+      },
+    },
+  };
+}
+
+export const oneDraftHeldConversation = oneDraftConversation("held");
+export const oneDraftCheckingConversation = oneDraftConversation("checking");
+export const oneDraftMergedConversation = oneDraftConversation("merged");
+export const oneDraftMergedUnreadConversation = oneDraftConversation("merged-unread");
+
 export const limitedChangeConversation = draftConversation([overLimit], false);
 
 // ── The asks a turn made: each its own card under the answer, open or answered ────────────────

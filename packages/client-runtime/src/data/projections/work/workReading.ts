@@ -45,7 +45,9 @@ function workChangeOf(own: number, sources: WorkSources): WorkChange | undefined
             detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined,
         }
       : // A merged task's change keeps its card in the task's chapter: it goes out with the release.
-        detail?.state === "merged" || (detail?.task == null && detail?.state === "closed")
+        // One navigation dropped while the detail still reads it open has just left the open
+        // list (merged or closed, HQ's detail not yet told): it keeps its card until it is.
+        detail?.state === "merged" || (detail?.task == null && detail?.state !== undefined)
         ? detail
         : undefined;
   // Its Work is the detail record's, the one the pill and the sheet read: navigation carries none.

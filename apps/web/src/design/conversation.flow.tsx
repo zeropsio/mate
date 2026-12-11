@@ -1,6 +1,10 @@
 import { ConversationTranscript } from "~/components/chat/ConversationTranscript";
 import {
   limitedChangeConversation,
+  oneDraftCheckingConversation,
+  oneDraftHeldConversation,
+  oneDraftMergedConversation,
+  oneDraftMergedUnreadConversation,
   openAskConversation,
   pictureAnswerConversation,
   settledAsksConversation,
@@ -33,6 +37,10 @@ export default defineFlow(states, {
     "change-limit": limitedChangeConversation,
     "change-refused": refusedChangeConversation,
     "change-unresolved": unresolvedChangeConversation,
+    "one-draft-held": oneDraftHeldConversation,
+    "one-draft-checking": oneDraftCheckingConversation,
+    "one-draft-merged": oneDraftMergedConversation,
+    "one-draft-merged-unread": oneDraftMergedUnreadConversation,
     "watcher-shared-name": {
       kind: "route",
       props: {

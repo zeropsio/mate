@@ -34,6 +34,13 @@ export default {
     { id: "change-refused", label: "A draft opened after failed attempts in its work log" },
     { id: "change-unresolved", label: "A draft the Mate couldn't prepare for review" },
     { id: "change-limit", label: "A draft refused by the open limit" },
+    {
+      id: "one-draft-held",
+      label: "One draft: the held Draft's note under the turn that moved it",
+    },
+    { id: "one-draft-checking", label: "One draft: Merge pressed, its check running" },
+    { id: "one-draft-merged", label: "One draft: the Draft merged" },
+    { id: "one-draft-merged-unread", label: "One draft: merged, before its detail says so" },
     { id: "asks-settled", label: "The turn's asks answered, each its card under the answer" },
     { id: "asks-open", label: "An ask still open under the answer beside answered ones" },
     { id: "asks-watched", label: "A watcher reading what became of the turn's asks" },

@@ -320,7 +320,7 @@ function ChatChangeCard({
   const waits = useProjection(changeWaitsOnYou, { appId, number }, NOT_WAITING);
   const props = { card, change, mateProjectId, reader, minimised, onMinimised, waits, picked };
   const quiet = useQuietDraft(card, change, reader);
-  if (session && quiet) return <QuietChatChangeCard {...props} />;
+  if (quiet) return <QuietChatChangeCard {...props} session={session} />;
   // Folded, it reads no review of the change unless its row carries the reader's press.
   return !session || (minimised && !waits) ? (
     <SettledChatChangeCard {...props} />
@@ -499,21 +499,23 @@ function scrollerOf(element: HTMLElement): HTMLElement | null {
   return null;
 }
 
-/** The quiet note; Open, or any press, unfolds today's card, where the press plays on. */
-function QuietChatChangeCard(props: ChatCardProps) {
+/**
+ * The quiet note; Open, or any press, unfolds today's card, where the press plays on. Outside a
+ * Zerops session (a harness) it unfolds the settled card and its presses only unfold.
+ */
+function QuietChatChangeCard(props: ChatCardProps & { readonly session: boolean }) {
+  const { session, ...card } = props;
   const [unfolded, setUnfolded] = useState(false);
-  const { card, change, mateProjectId } = props;
-  const { onAct, release } = useChangePresses({ card, change, mateProjectId });
   const opened = useRef<HTMLDivElement>(null);
   // Unfolded at the conversation's end, the card would stand under the composer on a phone: it
   // scrolls up to the top of the view.
   useEffect(() => {
     if (!unfolded) return;
     const lift = () => {
-      const card = opened.current;
-      const scroller = card === null ? null : scrollerOf(card);
-      if (card === null || scroller === null) return;
-      const top = card.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      const element = opened.current;
+      const scroller = element === null ? null : scrollerOf(element);
+      if (element === null || scroller === null) return;
+      const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
       scroller.scrollBy({ top: top - 64 });
     };
     // Once now, and again after the list has measured the grown row.
@@ -523,23 +525,56 @@ function QuietChatChangeCard(props: ChatCardProps) {
   if (unfolded)
     return (
       <div ref={opened}>
-        <PressingChatChangeCard {...props} minimised={false} />
+        {session ? (
+          <PressingChatChangeCard {...card} minimised={false} />
+        ) : (
+          <SettledChatChangeCard {...card} minimised={false} />
+        )}
       </div>
     );
+  const unfold = () => setUnfolded(true);
+  return session ? (
+    <PressingQuietNote {...card} onUnfold={unfold} />
+  ) : (
+    <QuietNoteOf {...card} onUnfold={unfold} presses={undefined} />
+  );
+}
+
+/** The note in a Zerops session: its presses act, then unfold the card. */
+function PressingQuietNote(props: ChatCardProps & { readonly onUnfold: () => void }) {
+  const { card, change, mateProjectId } = props;
+  const { onAct, release } = useChangePresses({ card, change, mateProjectId });
+  return <QuietNoteOf {...props} presses={{ onAct, release }} />;
+}
+
+function QuietNoteOf({
+  card,
+  change,
+  onUnfold,
+  presses,
+}: ChatCardProps & {
+  readonly onUnfold: () => void;
+  readonly presses:
+    | {
+        readonly onAct: (act: "accept-draft" | "accept-merge") => void;
+        readonly release: () => void;
+      }
+    | undefined;
+}) {
   const accepts = card.process.at === "draft" ? (card.process.accepts ?? []) : [];
   const mayMerge = accepts.some((accept) => accept.act === "accept-merge");
-  const unfold = (then: () => void) => () => {
-    setUnfolded(true);
-    then();
+  const unfold = (then: (() => void) | undefined) => () => {
+    onUnfold();
+    then?.();
   };
   return (
     <QuietDraftNote
       mayMerge={mayMerge}
       number={change.link.number}
-      onAccept={unfold(() => onAct("accept-draft"))}
-      onMerge={unfold(() => onAct("accept-merge"))}
-      onOpen={() => setUnfolded(true)}
-      onRelease={unfold(release)}
+      onAccept={unfold(presses && (() => presses.onAct("accept-draft")))}
+      onMerge={unfold(presses && (() => presses.onAct("accept-merge")))}
+      onOpen={onUnfold}
+      onRelease={unfold(presses?.release)}
       title={card.title}
     />
   );
