@@ -487,7 +487,7 @@ export interface ConversationList {
   readonly complete: boolean;
 }
 
-const conversationIds = Effect.gen(function* () {
+export const conversationIds = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<{ readonly conversation_id: string }>`
     SELECT conversation_id FROM engine_conversation WHERE owner_kind = 'conversation' ORDER BY rowid
@@ -567,29 +567,4 @@ export const readConversationLeases = Effect.gen(function* () {
     }
   }
   return { leases, complete } satisfies ConversationLeases;
-});
-
-/**
- * Every conversation the engine holds a record of, the oldest first. One that cannot be read is
- * named as unread (and logged), never dropped silently, and never keeps the others from the list;
- * the next read tries it again.
- */
-export const readConversationViews = Effect.gen(function* () {
-  const ids = yield* conversationIds;
-  const views: Array<ConversationView> = [];
-  const unread: Array<ConversationId> = [];
-  for (const id of ids) {
-    const view = yield* readConversationView(id).pipe(
-      Effect.map((found) => ({ found })),
-      Effect.catchCause((cause) =>
-        Effect.logWarning("Mate engine: a conversation's view could not be read", {
-          conversationId: id,
-          cause,
-        }).pipe(Effect.as(undefined)),
-      ),
-    );
-    if (view === undefined) unread.push(id);
-    else if (view.found !== undefined) views.push(view.found);
-  }
-  return { views, unread, complete: unread.length === 0 } satisfies ConversationList;
 });

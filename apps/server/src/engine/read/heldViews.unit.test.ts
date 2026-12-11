@@ -29,7 +29,7 @@ const store = () => {
   };
 };
 
-// witness: apps/server/src/engine/read/heldViews.ts | : Effect.forEach(new Set(batch), refresh, { discard: true }), → : whole,
+// witness: apps/server/src/engine/read/heldViews.ts | for (const id of new Set(batch)) yield* refresh(id); → yield* whole;
 it.effect(
   "RS-HELD-LIST: The conversation list is read whole once and then reads again only each conversation a commit names, so every reader opens with the same held list; breaks: each socket reads every conversation the Mate ever held again, or a commit's row goes stale for the readers",
   () =>
@@ -60,5 +60,25 @@ it.effect(
         { id: b, title: "b1" },
         { id: c, title: "c1" },
       ]);
+    }),
+);
+
+// witness: apps/server/src/engine/read/heldViews.ts | yield* catchUp; → yield* Effect.void;
+it.effect(
+  "RS-HELD-CURRENT: A reader of the held list gets every conversation as its last commit left it, also a commit made just before it asked; breaks: a task or message reads its conversation as it was before its own write",
+  () =>
+    Effect.gen(function* () {
+      const commits = yield* PubSub.sliding<ConversationId>(256);
+      const source = store();
+      const held = yield* makeHeldViews(source.reads(commits));
+      expect((yield* held.current).views).toEqual([
+        { id: a, title: "a1" },
+        { id: b, title: "b1" },
+      ]);
+
+      source.titles.set(a, "a2");
+      source.titles.delete(b);
+      yield* PubSub.publishAll(commits, [a, b]);
+      expect(yield* held.current).toEqual({ views: [{ id: a, title: "a2" }], unread: [] });
     }),
 );

@@ -52,8 +52,8 @@ import {
 import {
   readConversationLeases,
   readConversationView,
-  readConversationViews,
   readMateTurn,
+  type ConversationList,
 } from "./read/conversationView.ts";
 import { closedByKey } from "./domain/state.ts";
 import { goesOnIn } from "./read/goesOn.ts";
@@ -64,6 +64,7 @@ import { runEngineMigrations } from "./store/migrations.ts";
 import { recoverV1HistoryAtStart } from "./history/v1Recover.ts";
 import { watchProviderUsage } from "./usageWatch.ts";
 import { makeEngineWire, type EngineWireOptions } from "./wire/EngineWire.ts";
+import { makeHeldConversations } from "./read/heldConversations.ts";
 
 const ENGINE = { kind: "engine" } as const;
 
@@ -548,9 +549,12 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         .events(conversationId, afterSeq, limit)
         .pipe(Effect.mapError(() => new EventsUnreadable({ conversationId })));
 
+    // One held list for the wire and every in-process reader: a commit reads its conversation once.
+    const listed = yield* makeHeldConversations;
     const wire = yield* makeEngineWire({
       ...options.wire,
       pictures: yield* MessagePictures,
+      listed,
     });
     const updateDrain = yield* makeEngineUpdateDrain;
 
@@ -558,9 +562,12 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       ...(updateDrain === undefined ? {} : { updateDrain }),
       wire,
       boot,
-      conversations: readConversationViews.pipe(
-        Effect.provideService(Conversations, conversations),
-        Effect.provideService(SqlClient.SqlClient, sql),
+      conversations: listed.current.pipe(
+        Effect.map(({ views, unread }): ConversationList => ({
+          views,
+          unread,
+          complete: unread.length === 0,
+        })),
         // The listing itself failed: nothing is known, nothing is "none".
         Effect.catchCause((cause) =>
           Effect.logWarning("Mate engine: the conversations could not be listed", cause).pipe(

@@ -41,9 +41,19 @@ export interface HeldOpening<V> {
   readonly changes: PubSub.Subscription<HeldChange<V>>;
 }
 
+/** The list as it stands after every commit made before it was asked. */
+export interface HeldList<V> {
+  /** The views read, the oldest conversation first. */
+  readonly views: ReadonlyArray<V>;
+  /** Conversations whose view could not be read now. */
+  readonly unread: ReadonlyArray<ConversationId>;
+}
+
 export interface HeldViews<V, E> {
   /** The views as held now and every change from then on; the first opening reads them whole. */
   readonly open: Effect.Effect<HeldOpening<V>, E, Scope.Scope>;
+  /** The list after every commit made before it was asked, so a caller reads its own writes. */
+  readonly current: Effect.Effect<HeldList<V>, E>;
 }
 
 export const makeHeldViews = <V, E>(
@@ -84,22 +94,24 @@ export const makeHeldViews = <V, E>(
       for (const id of ids) yield* refresh(id);
     });
 
+    // The commits not yet read, taken only under the lock without waiting: a reader that takes the
+    // lock reads every commit published before it, even one the loop was woken for and has not read.
+    let pending: PubSub.Subscription<ConversationId> | undefined;
+    const catchUp = Effect.gen(function* () {
+      if (pending === undefined) return;
+      const batch = yield* PubSub.takeUpTo(pending, HELD_VIEWS_BATCH_MAX);
+      if (batch.length >= HELD_VIEWS_BATCH_MAX) return yield* whole;
+      for (const id of new Set(batch)) yield* refresh(id);
+    });
+
     // Subscribed before the baseline is read, so no commit between the two is lost; one the
     // baseline already holds only reads its view again.
     const start = Effect.gen(function* () {
-      const commits = yield* PubSub.subscribe(reads.commits);
+      const wake = yield* PubSub.subscribe(reads.commits);
+      pending = yield* PubSub.subscribe(reads.commits);
       yield* lock.withPermits(1)(whole);
       yield* Effect.forkScoped(
-        Effect.forever(
-          Effect.gen(function* () {
-            const batch = yield* PubSub.takeAll(commits);
-            yield* lock.withPermits(1)(
-              batch.length >= HELD_VIEWS_BATCH_MAX
-                ? whole
-                : Effect.forEach(new Set(batch), refresh, { discard: true }),
-            );
-          }),
-        ),
+        Effect.forever(PubSub.takeAll(wake).pipe(Effect.andThen(lock.withPermits(1)(catchUp)))),
       );
     }).pipe(Scope.provide(scope));
 
@@ -126,16 +138,35 @@ export const makeHeldViews = <V, E>(
       return yield* Effect.failCause(exit.cause);
     });
 
+    const caughtUp = Effect.gen(function* () {
+      yield* catchUp;
+      for (const id of [...unread]) yield* refresh(id);
+    });
+
     const open = Effect.gen(function* () {
       yield* started;
       return yield* lock.withPermits(1)(
         Effect.gen(function* () {
-          for (const id of [...unread]) yield* refresh(id);
+          yield* caughtUp;
           const changes = yield* PubSub.subscribe(changed);
           return { views: [...held.values()], changes } satisfies HeldOpening<V>;
         }),
       );
     });
 
-    return { open } satisfies HeldViews<V, E>;
+    const current = Effect.gen(function* () {
+      yield* started;
+      return yield* lock.withPermits(1)(
+        caughtUp.pipe(
+          Effect.andThen(
+            Effect.sync((): HeldList<V> => ({
+              views: [...held].flatMap(([id, view]) => (unread.has(id) ? [] : [view])),
+              unread: [...unread],
+            })),
+          ),
+        ),
+      );
+    });
+
+    return { open, current } satisfies HeldViews<V, E>;
   });

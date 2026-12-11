@@ -73,12 +73,11 @@ import { ProviderService } from "../../provider/Services/ProviderService.ts";
 import { Conversations } from "../Conversations.ts";
 import type { Command } from "../domain/command.ts";
 import type { ConversationState } from "../domain/state.ts";
-import { EngineSignals } from "../EngineSignals.ts";
 import { LiveBus, type LiveFrame } from "../LiveBus.ts";
 import { conversationRowOf } from "../read/conversationRow.ts";
 import { runStatusOf } from "../read/runState.ts";
 import { readConversationView, type ConversationView } from "../read/conversationView.ts";
-import { makeHeldViews } from "../read/heldViews.ts";
+import { makeHeldConversations, type HeldConversations } from "../read/heldConversations.ts";
 import {
   bytesOf,
   changesFrames,
@@ -242,6 +241,8 @@ export interface EngineWireOptions {
   readonly resumeRecords?: number;
   readonly snapshotBytes?: number;
   readonly changesBytes?: number;
+  /** The engine's held conversation list; none holds one of the wire's own. */
+  readonly listed?: HeldConversations;
 }
 
 const UNREADABLE = "The Mate engine could not read this conversation now. Try again.";
@@ -329,7 +330,6 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
   Effect.gen(function* () {
     const conversations = yield* Conversations;
     const live = yield* LiveBus;
-    const signals = yield* EngineSignals;
     const sql = yield* SqlClient.SqlClient;
     const records = yield* makeRecords;
     const coalesce = Duration.fromInputUnsafe(options.coalesce ?? "50 millis");
@@ -964,17 +964,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
     };
 
     // The list every socket opens with: read once and followed by commit for all of them.
-    const listed = yield* makeHeldViews({
-      ids: sql<{ readonly conversation_id: string }>`
-        SELECT conversation_id FROM engine_conversation WHERE owner_kind = 'conversation' ORDER BY rowid
-      `.pipe(Effect.map((rows) => rows.map((row) => row.conversation_id as ConversationId))),
-      view: (conversation) =>
-        readConversationView(conversation).pipe(
-          Effect.provideService(Conversations, conversations),
-          Effect.provideService(SqlClient.SqlClient, sql),
-        ),
-      commits: signals.commits,
-    });
+    const listed = options.listed ?? (yield* makeHeldConversations);
 
     const subscribeRows: EngineWireShape["subscribeRows"] = (input, caller) => {
       const refused = protocolRefusal(input.protocol);
