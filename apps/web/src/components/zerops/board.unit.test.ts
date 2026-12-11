@@ -5,7 +5,7 @@ import {
   WORK_PHASE_WORDS,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { chapterStanding, type ChapterRecord } from "@t3tools/client-runtime/zerops/work/workCard";
-import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
+import { MATE_BAR_WORDS, upNextOnMate } from "@t3tools/client-runtime/zerops/mateBar";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
 import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
@@ -586,7 +586,7 @@ it("MN158: Open its conversation for a task a person took opens at the task's ca
   }).toEqual({ held: "/env-fern/c-main?task=t-9", notHeld: "/mate/p-fern?task=t-9" });
 });
 
-// witness: packages/shared/src/hqIntake.ts | task.state === "taken" && task.startedAt === null; → task.state === "taken";
+// witness: packages/shared/src/hqIntake.ts | task.state === "taken" && task.startedAt === null && task.progress == null; → task.state === "taken" && task.progress == null;
 it("MN160: A task a person took while their Mate was on another says Up next, quietly, until HQ says its brief reached that Mate. It then says In progress on both the Board and its card. A reviewed or ended task says its own phase or outcome whatever its brief", () => {
   // Ivo took task 1 into his Fern's main conversation; its brief waits behind Fern's turn.
   const started = (startedAt: string | null) => ({ ...taken, startedAt });
@@ -622,6 +622,34 @@ it("MN160: A task a person took while their Mate was on another says Up next, qu
     cardReached: { word: LANES.find((lane) => lane.id === "progress")?.name, tone: "busy" },
     review: said({ status: "review", linkedStanding: "checked" }),
     merged: { word: "Merged", tone: "ok" },
+  });
+});
+
+// witness: packages/shared/src/hqIntake.ts | task.state === "taken" && task.startedAt === null && task.progress == null; → task.state === "taken" && task.startedAt === null;
+it("MN-CREWSTART: A task a person took that a crew of their Mate reports on is under way, never Up next, on the Board, its card and its Mate's bar alike, though no brief reached the Mate's own conversation; breaks: the Board's In progress row says Up next while the crew builds it, and the bar leaves it out as waiting its turn", () => {
+  const crewed = {
+    ...taken,
+    startedAt: null,
+    progress: { state: "working", done: 0, total: 2, at: "2026-11-27T10:02:00Z" },
+  } satisfies HqAppTask;
+  const session = taskSession({
+    source: put,
+    taskId: crewed.id,
+    current: null,
+    working: true,
+    record: crewed,
+    released: undefined,
+    canStop: false,
+    canMarkDone: false,
+  });
+  expect({
+    board: boardOf([crewed], NOW, {}).lanes.progress.map((row) => row.briefQueued),
+    card: said(session)?.word,
+    bar: upNextOnMate([crewed], crewed.taker?.mateProjectId ?? "").length,
+  }).toEqual({
+    board: [false],
+    card: LANES.find((lane) => lane.id === "progress")?.name,
+    bar: 0,
   });
 });
 
