@@ -4,6 +4,7 @@ import type {
   MateBarRelease,
   MateBarRow,
   MateBarSeat,
+  ProjectPartOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import type { AppBarViewProps, BarFace } from "~/components/chat/appBar/AppBar";
 import {
@@ -40,6 +41,10 @@ const failedRelease = (version: string): MateBarRelease => ({
   said: `${version} didn't go live`,
   progress: null,
 });
+
+/** What the project's part opens while a release is on its way, and after one failed. */
+const OPENS_RELEASING: ProjectPartOpens = { press: { kind: "release" }, card: false };
+const OPENS_FAILED: ProjectPartOpens = { press: { kind: "release" }, card: true };
 
 /** Lark, the Mate of a made-up plant shop, and its Feature crew building gift wrapping. */
 const nothing = () => undefined;
@@ -823,29 +828,51 @@ export const appBarFixtures = {
   "p100-1280": stage(AT_1280, BAR),
   "p101-tab": stage(WITH_TAB, BAR, { panelOpen: true }),
   "p102-360": stage(PHONE, BAR, { panelOpen: true }),
-  "p103-360-releasing": stage(PHONE, {
-    ...BAR,
-    release: releasingRelease("v0.4.2", { done: 2, total: 3 }),
-  }),
+  "p103-360-releasing": stage(
+    PHONE,
+    { ...BAR, release: releasingRelease("v0.4.2", { done: 2, total: 3 }) },
+    { opens: OPENS_RELEASING },
+  ),
   "p84-panel-sheet": stage(onPhone(390), BAR, {
     open: "panel",
     panelSheet: (close) => <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} />,
   }),
-  "p104-360-failed": stage(PHONE, { ...BAR, release: failedRelease("v0.4.2") }),
-  "p66-releasing": stage(WIDE, {
-    ...BAR,
-    release: releasingRelease("v0.4.2", { done: 2, total: 3 }),
-  }),
-  "p98-failed": stage(WIDE, { ...BAR, release: failedRelease("v0.4.2") }),
-  "p133-project": stage(WIDE, BAR, { open: "project" }),
-  "p134-project-releasing": stage(
+  "p104-360-failed": stage(
+    PHONE,
+    { ...BAR, release: failedRelease("v0.4.2") },
+    { opens: OPENS_FAILED },
+  ),
+  "p66-releasing": stage(
     WIDE,
     { ...BAR, release: releasingRelease("v0.4.2", { done: 2, total: 3 }) },
-    { open: "project" },
+    { opens: OPENS_RELEASING },
   ),
+  "p98-failed": stage(WIDE, { ...BAR, release: failedRelease("v0.4.2") }, { opens: OPENS_FAILED }),
+  "p133-project": stage(WIDE, BAR, { open: "project" }),
   "p135-project-failed": stage(
     WIDE,
     { ...BAR, release: failedRelease("v0.4.2") },
+    { open: "project", opens: OPENS_FAILED },
+  ),
+  "p138-project-nothing": stage(WIDE, { ...BAR, release: NO_RELEASE }, { open: "project" }),
+  "p139-project-just-released": stage(
+    WIDE,
+    { ...BAR, version: "v0.4.2", release: NO_RELEASE },
+    { open: "project" },
+  ),
+  "p140-project-no-production": stage(
+    WIDE,
+    { ...BAR, version: null, release: NO_RELEASE },
+    { open: "project" },
+  ),
+  "p141-project-first-release": stage(
+    WIDE,
+    { ...BAR, version: null, release: readyRelease(3, "v0.1.0") },
+    { open: "project" },
+  ),
+  "p142-project-not-read": stage(
+    WIDE,
+    { ...BAR, version: null, board: null, release: NO_RELEASE },
     { open: "project" },
   ),
   "p136-board-here": stage(WIDE, BAR, { here: "board", open: "project" }),

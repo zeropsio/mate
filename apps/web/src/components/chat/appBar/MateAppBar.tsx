@@ -5,6 +5,7 @@
  * current Mate it is `MateAppBar`; without one, `ProjectAppBar`. It decides nothing itself.
  */
 import { useNowMs } from "~/zerops/useNowMs";
+import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -24,9 +25,11 @@ import {
   MATE_BAR_WORDS,
   mateBar,
   mateBarSeats,
+  projectPartOpens,
   type MateBarCrew,
   type MateBarCrewInput,
   type MateBarRow,
+  type ProjectSheet,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import { releaseMeter, rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import {
@@ -56,7 +59,6 @@ import { useProjectMarkFaces } from "~/components/zerops/useProjectMarkFaces";
 import type { MateFaceProps } from "~/components/zerops/primitives";
 import { panelDraws, panelLaunches } from "~/components/zerops/panelDoors.logic";
 import { mergedGateView } from "@t3tools/client-runtime/zerops/work/mergedGate";
-import { useReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import {
   SurfaceMenuItems,
   SurfaceSheetRows,
@@ -74,6 +76,7 @@ import { useCrewRunTask } from "~/zerops/crew/useCrewRunTask";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { mateProjectPage, type ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { useAppWork } from "~/zerops/useAppWork";
+import { placeLineAtom } from "~/zerops/applicationFlow";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
@@ -301,8 +304,9 @@ function MateCrewPopover({
 
 /**
  * What the project's own parts read and where they go, with or without a Mate: the Board's tasks,
- * the live version and the release offer, and the presses to the Board, the project's page (its
- * Overview, where its places stand) and the release's review.
+ * the live version and the release offer, what the project's part opens (`projectPartOpens`), and
+ * the presses to the Board, the project's page (its Overview, where its places stand) and a
+ * release's sheet.
  */
 function useProjectParts(groupId: string | null) {
   const navigate = useNavigate();
@@ -322,7 +326,9 @@ function useProjectParts(groupId: string | null) {
   const gate = useMergedGate(groupId ?? "");
   const nowMs = useNowMs(false);
   const gateView = mergedGateView(gate, nowMs);
-  const { onReview } = useReleaseOffer(groupId ?? "");
+  const openReview = useOpenReview();
+  // A roll back on its way opens its own sheet: the place door names where it goes back to.
+  const { rollsBackTo } = useAtomValue(placeLineAtom(groupId ?? ""));
   const orgId = useAccountOrgId();
   const production = useProjection(
     productionPlace,
@@ -364,7 +370,16 @@ function useProjectParts(groupId: string | null) {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/settings", params: { groupId } });
     },
-    onRelease: onReview,
+    opens: projectPartOpens(gate.g, rollsBackTo),
+    onRelease: (sheet: ProjectSheet, from: HTMLElement) => {
+      if (groupId === null) return;
+      openReview(
+        sheet.kind === "release"
+          ? { kind: "release", groupId }
+          : { kind: "rollback", groupId, tag: sheet.tag },
+        { from },
+      );
+    },
   };
 }
 
@@ -406,6 +421,7 @@ export function ProjectAppBar({
       onBoard={parts.onBoard}
       onProject={parts.onProject}
       onRelease={parts.onRelease}
+      opens={parts.opens}
       panelMenu={null}
       panelOpen={false}
       project={projectName === null ? null : { name: projectName, ...mark }}
@@ -698,6 +714,7 @@ export function MateAppBar({
         onBoard={projectParts.onBoard}
         onProject={projectParts.onProject}
         onRelease={projectParts.onRelease}
+        opens={projectParts.opens}
         panelMenu={
           sidePanel !== null && panelLaunches(reach) ? (
             <SurfaceMenuItems actions={sidePanel.actions} open={sidePanel.open} />

@@ -2,8 +2,9 @@
  * What the app bar's parts open.
  *
  * - A card's head: what its part names, a press to its page where it has one (›).
- * - The project's card: under its head, Release while the Merged gate offers or runs one, and the
- *   Board with the tasks nobody has taken.
+ * - The project's card: its head in two lines, the project's name with its › and under it
+ *   Production's line (the version it runs → Release, or the release that failed); under the rule,
+ *   the Board with the tasks nobody has taken.
  * - The Mate's work list, under its card's head: its work by stop, each stop a muted label (its
  *   glyph, its name, its count). A row is the work's #N in its phase's ink, wearing the reader's
  *   mark where its step is theirs, its title, and at its end what its card says of where it stands,
@@ -37,7 +38,6 @@ import {
 } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Chip } from "~/components/ui/chip";
 import { Meter } from "~/components/ui/meter";
@@ -46,7 +46,7 @@ import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { StopGlyph, WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
-import { CrewLineUp } from "~/components/zerops/primitives";
+import { BoardPressWords, CrewLineUp, RunsThen, VersionChip } from "~/components/zerops/primitives";
 import { cn } from "~/lib/utils";
 
 /** One work in the Mate's work list: `mateBar`'s row, its card's words and where it goes. */
@@ -132,23 +132,31 @@ function WorkRow({ row }: { readonly row: MatePopoverRow }) {
 /**
  * A card's head: the Mate's face (a project has no picture of its own: its mark is its Mates' faces), the name,
  * what follows the name and one press to its page where it has one, as its › says; `onOpen` `null`: it only names.
+ * `line`: a second line under the name, the project's Production.
  */
 export function CardHead({
   lead,
   name,
   trailing,
+  line,
   said,
   onOpen,
 }: {
   readonly lead?: ReactNode;
   readonly name: string;
   readonly trailing?: ReactNode;
+  readonly line?: ReactNode;
   /** Where its press goes, as a reader who cannot see the › hears it. */
   readonly said: string;
   readonly onOpen: (() => void) | null;
 }) {
   const look = (
-    <span className="flex min-h-12 min-w-0 items-center gap-2.5 rounded-control px-2.5 transition-colors duration-150 ease-out-strong pointer-fine:group-hover/head:bg-item-hover">
+    <span
+      className={cn(
+        "flex min-w-0 items-center gap-2.5 rounded-control px-2.5 transition-colors duration-150 ease-out-strong pointer-fine:group-hover/head:bg-item-hover",
+        line === undefined ? "min-h-12" : "min-h-10",
+      )}
+    >
       {lead}
       <span className="min-w-0 truncate text-body font-semibold text-foreground">{name}</span>
       {trailing}
@@ -161,7 +169,7 @@ export function CardHead({
     </span>
   );
   return (
-    <div className="grid p-1.5">
+    <div className={cn("grid p-1.5", line !== undefined && "pb-2")}>
       {onOpen === null ? (
         look
       ) : (
@@ -173,86 +181,72 @@ export function CardHead({
           {look}
         </PopoverClose>
       )}
+      {line}
     </div>
   );
 }
 
 /**
- * Release in the project's card, an act on a ground of its own beside the Board's plain row: its
- * press while the gate offers it or its failure, and while one runs its live state with its meter,
- * which opens that release's sheet on its progress.
+ * Production's line under the project's name: the version it runs, then what goes out next — the
+ * Release press, hugging its words, while the Merged gate offers one, or the release that failed,
+ * a quiet red press; each opens that release's sheet. With nothing to release the version stands
+ * alone; with nothing running, what goes out stands alone.
  */
-function ReleaseRow({
+export function ProductionLine({
+  version,
   release,
   onRelease,
 }: {
+  readonly version: string | null;
   readonly release: MateBarRelease;
   readonly onRelease: ((from: HTMLElement) => void) | undefined;
 }) {
   const { pill } = release;
-  if (pill === null) return null;
-  const danger = pill.tone === "danger";
+  const failed = pill?.tone === "danger";
   return (
-    <PopoverClose
-      aria-description={release.said ?? undefined}
-      onClick={(event) => onRelease?.(event.currentTarget)}
-      render={
-        <Button
-          className="w-full justify-start"
-          variant={danger && !pill.pulse ? "destructive-ghost" : "secondary"}
-        />
-      }
-    >
-      {pill.pulse ? (
-        <Spinner size="sm" tone="busy" />
-      ) : danger ? (
-        <TriangleAlertIcon aria-hidden="true" />
+    <div className="flex min-h-8 min-w-0 items-center gap-1.5 ps-2.5">
+      {version === null ? null : pill === null ? (
+        <VersionChip version={version} />
       ) : (
-        <RocketIcon aria-hidden="true" />
+        <RunsThen version={version} />
       )}
-      <span className="min-w-0 truncate">{pill.word}</span>
-      {!pill.pulse || release.progress === null ? null : (
-        <span className="ms-auto flex shrink-0 items-center gap-2 text-line text-muted-foreground tabular-nums">
-          <span className="flex w-10">
-            <Meter
-              size="sm"
-              tone="primary"
-              value={release.progress.done / release.progress.total}
+      {pill === null ? null : (
+        <PopoverClose
+          aria-description={release.said ?? undefined}
+          onClick={(event) => onRelease?.(event.currentTarget)}
+          render={
+            <Button
+              className={cn("min-w-0", failed && "-ms-1")}
+              variant={failed ? "destructive-ghost" : "secondary"}
             />
-          </span>
-          {`${String(release.progress.done)}/${String(release.progress.total)}`}
-        </span>
+          }
+        >
+          {failed ? <TriangleAlertIcon aria-hidden="true" /> : <RocketIcon aria-hidden="true" />}
+          <span className="min-w-0 truncate">{pill.word}</span>
+        </PopoverClose>
       )}
-    </PopoverClose>
+    </div>
   );
 }
 
-/**
- * The project's card under its head: Release while the Merged gate offers or runs one, then the
- * Board with the tasks nobody has taken, marked where the person stands on it.
- */
+/** The project's card: its head (its name, Production's line), and under the rule the Board. */
 export function ProjectCard({
   head,
-  release,
   board,
   boardHere,
   onBoard,
-  onRelease,
 }: {
   readonly head: ReactNode;
-  readonly release: MateBarRelease;
   /** The tasks nobody has taken; `null` until they are read. */
   readonly board: number | null;
   readonly boardHere: boolean;
   readonly onBoard: () => void;
-  readonly onRelease: ((from: HTMLElement) => void) | undefined;
 }) {
   return (
     <div className="grid w-72 max-w-full">
       {head}
       <Separator />
-      <div className="grid gap-0.5 p-1.5">
-        <ReleaseRow onRelease={onRelease} release={release} />
+      <div className="grid p-1.5">
         <PopoverClose
           aria-current={boardHere ? "page" : undefined}
           // The kit draws a pressed press from `data-pressed`: the Board the person stands on.
@@ -260,13 +254,7 @@ export function ProjectCard({
           onClick={onBoard}
           render={<Button className="w-full justify-start" variant="ghost" />}
         >
-          <SquareKanbanIcon aria-hidden="true" />
-          {MATE_BAR_WORDS.board}
-          {board === null || board === 0 ? null : (
-            <Badge className="ms-auto" count>
-              {String(board)}
-            </Badge>
-          )}
+          <BoardPressWords board={board} />
         </PopoverClose>
       </div>
     </div>

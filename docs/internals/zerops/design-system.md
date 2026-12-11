@@ -509,7 +509,9 @@ shows the change the moment it lands.
     a bottom menu on touch, and never navigates.
   - A place the app bar names (the project, the Mate) is a card under the pointer: its head goes to
     the place's page and its rows to what the place holds (Release, the Board, its work). The
-    part's press goes to the same page; where nothing hovers, a tap opens the card.
+    part's press goes to the same page; where nothing hovers, a tap opens the card. While a
+    release is on its way, the project's press opens that release's sheet and no card; after one
+    failed, its press opens that sheet and its card still opens under the pointer.
   - An act that cannot be undone, or a short creation with one confirmation, is a modal dialog.
   - Configuration opened from a conversation (a tool's sign-in, a vault ask, personas, `/mcp`) is a
     sheet over the chat, holding the same component its sub-page draws.

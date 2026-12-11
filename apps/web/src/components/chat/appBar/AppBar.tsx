@@ -4,10 +4,12 @@
  * work In progress and In review), its crews' cluster, and in the Mate's group's end the side panel
  * press, as the side panel is the Mate's (`pillParts`).
  *
- * The project and the Mate each open a card under the pointer: the project's holds its page, its
- * version, Release and the Board; the Mate's holds its page and its work. Their press goes to
- * their page (the Mate's own conversation from a crewmate's or off its conversation); where nothing
- * hovers, a tap opens the card and its head goes there. The crews' cluster opens the crews' card
+ * The project and the Mate each open a card under the pointer: the project's holds its page,
+ * Production's version, Release and the Board; the Mate's holds its page and its work. Their press
+ * goes to their page (the Mate's own conversation from a crewmate's or off its conversation); where
+ * nothing hovers, a tap opens the card and its head goes there. While a release is on its way the
+ * project's press opens its sheet instead, with no card; after one failed, its press opens that
+ * release's sheet and its card still opens under the pointer (`projectPartOpens`). The crews' cluster opens the crews' card
  * the same way, and its press holds it open. As its column narrows the pill gives up room in one
  * order (`pillFold`).
  *
@@ -18,8 +20,11 @@ import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/bra
 import { crewsSaid as crewsSaidOf } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   MATE_BAR_WORDS,
+  PROJECT_PART_AT_REST,
   type MateBar,
   type MateBarRelease,
+  type ProjectPartOpens,
+  type ProjectSheet,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import {
   PILL_FOLDS,
@@ -51,7 +56,6 @@ import {
   useState,
 } from "react";
 
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Menu, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
@@ -67,7 +71,7 @@ import type { MateFaceCue } from "~/zerops/mateMoments.logic";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 
-import { CardHead, ProjectCard } from "./AppBarPopovers";
+import { CardHead, ProductionLine, ProjectCard } from "./AppBarPopovers";
 
 /** A face as the bar wears it. */
 export interface BarFace {
@@ -129,7 +133,10 @@ export interface AppBarViewProps {
   readonly onBoard: () => void;
   /** Goes to the project's page. */
   readonly onProject?: (() => void) | undefined;
-  readonly onRelease?: ((from: HTMLElement) => void) | undefined;
+  /** Opens a release's sheet, from the press that opens it. */
+  readonly onRelease?: ((sheet: ProjectSheet, from: HTMLElement) => void) | undefined;
+  /** What the project's part opens (`projectPartOpens`); its card and its page at rest. */
+  readonly opens?: ProjectPartOpens | undefined;
   /** Goes to the Mate's own conversation. */
   readonly onMate?: (() => void) | undefined;
   readonly open?: AppBarOpen | undefined;
@@ -199,6 +206,9 @@ const folds = (slot: PillSlot) =>
 /** A part's slot of the kind it was made for, where it stands. */
 const slotOf = (slots: ReadonlyArray<PillSlot>, id: PillSlotId) =>
   slots.find((slot) => slot.id === id);
+
+/** The release's own sheet, as the project card's Release opens it. */
+const RELEASE_SHEET: ProjectSheet = { kind: "release" };
 
 /** The part the person stands on: on the item's hover ground at rest. */
 const HERE = "bg-item-hover";
@@ -361,13 +371,14 @@ function Reveal({
 
 /**
  * A part that opens its card under the pointer: its press goes to its page (`onPress`; `null`: it
- * has none, and a press holds its card open); where nothing hovers a tap opens the card. ↓ opens it
- * from the keyboard, focus inside.
+ * has none, and a press holds its card open); where nothing hovers a tap opens the card, unless
+ * `tapPresses`: then a tap goes where the press goes. ↓ opens it from the keyboard, focus inside.
  */
 function CardPart({
   label,
   here = false,
   onPress,
+  tapPresses = false,
   defaultOpen,
   align,
   card,
@@ -376,7 +387,8 @@ function CardPart({
 }: {
   readonly label: string;
   readonly here?: boolean;
-  readonly onPress: (() => void) | null;
+  readonly onPress: ((from: HTMLElement) => void) | null;
+  readonly tapPresses?: boolean;
   readonly defaultOpen: boolean;
   readonly align: "start" | "center";
   readonly card: ReactNode;
@@ -400,10 +412,10 @@ function CardPart({
         closeDelay={CARD_CLOSES_MS}
         delay={CARD_OPENS_MS}
         onClick={(event) => {
-          if (onPress === null || !pointerHovers()) return;
+          if (onPress === null || (!tapPresses && !pointerHovers())) return;
           event.preventBaseUIHandler();
           setOpen(false);
-          onPress();
+          onPress(event.currentTarget);
         }}
         onKeyDown={(event) => {
           if (event.key !== "ArrowDown") return;
@@ -427,17 +439,6 @@ function CardPart({
         {card}
       </PopoverPopup>
     </Popover>
-  );
-}
-
-/**
- * A version: one monospace chip, wherever a version stands.
- */
-export function VersionChip({ version }: { readonly version: string }) {
-  return (
-    <Badge className="font-mono" render={<span translate="no" />}>
-      {version}
-    </Badge>
   );
 }
 
@@ -494,6 +495,7 @@ export function AppBarView({
   onBoard,
   onProject,
   onRelease,
+  opens = PROJECT_PART_AT_REST,
   onMate,
   open,
   mateFaceSlot,
@@ -527,18 +529,61 @@ export function AppBarView({
   );
 
   const projectPart = (current: NonNullable<AppBarViewProps["project"]>, part: PillPart) => {
-    const said = MATE_BAR_WORDS.projectSaid(current.name, bar.version);
     const mark = slotOf(part.slots, "project-mark");
     const name = slotOf(part.slots, "project-name");
     const released = slotOf(part.slots, "release") !== undefined;
-    const head = (
-      <CardHead
-        name={current.name}
-        onOpen={onProject ?? null}
-        said={said}
-        trailing={bar.version === null ? null : <VersionChip version={bar.version} />}
-      />
+    const press = opens.press;
+    const said =
+      press.kind === "page" || bar.release.pill === null
+        ? MATE_BAR_WORDS.projectSaid(current.name, bar.version)
+        : MATE_BAR_WORDS.projectReleaseSaid(current.name, bar.release.pill.word);
+    const look = (
+      <span
+        className={cn(
+          PART,
+          // While its name stands, a short one still draws a capsule; its mark alone stands in a
+          // circle as tall as the part, round with the pill's own end.
+          "min-w-12 justify-center group-data-fold-project-name/pill:min-w-10 group-data-tight/pill:group-data-fold-project-name/pill:px-2",
+          released && "pe-2 group-data-tight/pill:pe-1.5",
+          part.here && HERE,
+        )}
+      >
+        {/* The project's mark in its name's place: it stands for the name. */}
+        {mark === undefined ? null : (
+          <ProjectMark
+            className={folds(mark)}
+            faces={current.faces}
+            more={current.more}
+            name={mark.words}
+            size={16}
+          />
+        )}
+        {name === undefined ? null : <span className={folds(name)}>{name.words}</span>}
+        <Reveal shown={released} tuck={TUCK_PART_GAP}>
+          <ReleaseMark release={bar.release} slots={part.slots} />
+        </Reveal>
+      </span>
     );
+    const onPress =
+      press.kind === "page"
+        ? onProject === undefined
+          ? null
+          : () => onProject()
+        : (from: HTMLElement) => onRelease?.(press, from);
+    // A release on its way: one press to its sheet, no card in between.
+    if (!opens.card)
+      return (
+        <Button
+          aria-current={part.here ? "page" : undefined}
+          aria-label={said}
+          className={PRESS}
+          onClick={(event) => onPress?.(event.currentTarget)}
+          shape="round"
+          variant="bare"
+        >
+          {look}
+        </Button>
+      );
     return (
       <CardPart
         align="start"
@@ -546,43 +591,33 @@ export function AppBarView({
           <ProjectCard
             board={bar.board}
             boardHere={here === "board"}
-            head={head}
+            head={
+              <CardHead
+                line={
+                  bar.version === null && bar.release.pill === null ? undefined : (
+                    <ProductionLine
+                      onRelease={(from) => onRelease?.(RELEASE_SHEET, from)}
+                      release={bar.release}
+                      version={bar.version}
+                    />
+                  )
+                }
+                name={current.name}
+                onOpen={onProject ?? null}
+                said={MATE_BAR_WORDS.projectSaid(current.name, bar.version)}
+              />
+            }
             onBoard={onBoard}
-            onRelease={onRelease}
-            release={bar.release}
           />
         }
         defaultOpen={open === "project"}
         here={part.here}
         label={said}
-        onPress={onProject ?? null}
+        onPress={onPress}
         surface="app-bar-project"
+        tapPresses={press.kind !== "page"}
       >
-        <span
-          className={cn(
-            PART,
-            // While its name stands, a short one still draws a capsule; its mark alone stands in a
-            // circle as tall as the part, round with the pill's own end.
-            "min-w-12 justify-center group-data-fold-project-name/pill:min-w-10 group-data-tight/pill:group-data-fold-project-name/pill:px-2",
-            released && "pe-2 group-data-tight/pill:pe-1.5",
-            part.here && HERE,
-          )}
-        >
-          {/* The project's mark in its name's place: it stands for the name. */}
-          {mark === undefined ? null : (
-            <ProjectMark
-              className={folds(mark)}
-              faces={current.faces}
-              more={current.more}
-              name={mark.words}
-              size={16}
-            />
-          )}
-          {name === undefined ? null : <span className={folds(name)}>{name.words}</span>}
-          <Reveal shown={released} tuck={TUCK_PART_GAP}>
-            <ReleaseMark release={bar.release} slots={part.slots} />
-          </Reveal>
-        </span>
+        {look}
       </CardPart>
     );
   };
