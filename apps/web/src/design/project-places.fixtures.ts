@@ -136,6 +136,14 @@ export const placeRowsFixtures = {
       name: "Production",
       state: LIVE,
       version: "v0.1.4",
+      change: {
+        titles: [
+          "List the plant care tips under each product, with a picture of the grown plant",
+          "Let shoppers save a basket for later and find it again from the menu",
+          "Show opening hours on the shop page",
+        ],
+        more: 7,
+      },
       when: "2025-10-19T16:00:00Z",
       addresses: [site("nbsmate.xyz")],
       addressCount: 2,

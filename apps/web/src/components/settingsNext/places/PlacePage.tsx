@@ -207,15 +207,17 @@ export function PlacePageView({
         This place is not here: it was deleted, or your Zerops role does not read it.
       </Text>
     );
+  // What runs and since when: short parts, each kept whole, so a wrapped line opens on a part.
   const line = [
     row.version === undefined ? undefined : <Version key="version">{row.version}</Version>,
     work?.commit === undefined ? undefined : <RealName key="commit">{work.commit}</RealName>,
-    row.change === undefined
-      ? undefined
-      : `${row.change.titles.map((title) => `“${title}”`).join(", ")}${row.change.more === 0 ? "" : ` +${row.change.more} more`}`,
     when(row.when),
-    row.why ?? row.git?.line,
   ].filter((part) => part !== undefined);
+  // What it brought, or why it stands where it does: sentences, on their own line.
+  const about =
+    row.change === undefined
+      ? (row.why ?? row.git?.line)
+      : `${row.change.titles.map((title) => `“${title}”`).join(", ")}${row.change.more === 0 ? "" : ` +${row.change.more} more`}`;
   return (
     <div className="@container/places grid min-w-0 gap-8" data-place-page={row.kind}>
       <header className="grid min-w-0 gap-1" data-place-head="">
@@ -236,7 +238,7 @@ export function PlacePageView({
           <Text className="min-w-0 overflow-hidden" variant="meta">
             <span className="-ms-4 flex min-w-0 flex-wrap">
               {line.map((part, at) => (
-                <span className="min-w-0" key={at}>
+                <span className="whitespace-nowrap" key={at}>
                   <span aria-hidden="true" className="inline-block w-4 text-center">
                     ·
                   </span>
@@ -244,6 +246,11 @@ export function PlacePageView({
                 </span>
               ))}
             </span>
+          </Text>
+        )}
+        {about === undefined ? null : (
+          <Text className="min-w-0" variant="meta">
+            {about}
           </Text>
         )}
       </header>

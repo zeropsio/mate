@@ -13,6 +13,8 @@
  */
 import type { GroupFlowAddress, GroupFlowStop } from "../../../zerops/groupFlow.ts";
 import type { ReleaseFailure } from "../../../zerops/releaseFacts.ts";
+import { rolledBackTo } from "../../../zerops/release.ts";
+import { rolledBackDescription } from "../../../zerops/releaseCarried.ts";
 import { PRODUCTION_FAILED, environmentTitle } from "../../../zerops/work/placeLine.ts";
 import type { ProjectionReads } from "../../store.ts";
 import type { ApplicationFlowKey } from "../applicationFlow.ts";
@@ -171,6 +173,11 @@ export interface PlaceRowFacts {
   readonly served: string | undefined;
   /** A Stage: its merged change's title (`placeVersion`); Production: what its release brought. */
   readonly change: PlaceRowChange | undefined;
+  /**
+   * Production: the release a roll back went back to, where what it serves is one (`rolledBackTo`),
+   * and when that release was made — its history's row says both the same way.
+   */
+  readonly release?: { readonly rolledBackTo: string | undefined; readonly at: string } | undefined;
   /** Production's release that did not land (`projectFlow.releaseFailure`). */
   readonly failure: ReleaseFailure | undefined;
   /** Its open addresses, own domains first; `undefined` while they are read. */
@@ -263,7 +270,10 @@ function placeRow(facts: PlaceRowFacts, kind: "stage" | "production"): PlaceRowR
   const calm = state?.tone === "success";
   // A Stage's commit is never a word: it names its merged change, else that it runs what is merged.
   const version = production ? facts.served : undefined;
-  const change = calm || state?.tone === "danger" ? facts.change : undefined;
+  // A roll back brought nothing: it says what it went back to, as its row in the history does.
+  const back = production ? facts.release?.rolledBackTo : undefined;
+  const change =
+    back === undefined && (calm || state?.tone === "danger") ? facts.change : undefined;
   const open = facts.open;
   const runs = state !== undefined && (calm || state.tone === "danger");
   return {
@@ -273,11 +283,14 @@ function placeRow(facts: PlaceRowFacts, kind: "stage" | "production"): PlaceRowR
     state,
     version,
     change,
-    when: facts.served === undefined ? undefined : facts.since,
+    // Production's release is timed as its history times it: when it was made.
+    when: facts.served === undefined ? undefined : (facts.release?.at ?? facts.since),
     why:
-      !production && calm && change === undefined && facts.chip?.git === undefined
-        ? PLACE_ROW_WORDS.runsMerged
-        : undefined,
+      back !== undefined
+        ? rolledBackDescription(back, "").primary
+        : !production && calm && change === undefined && facts.chip?.git === undefined
+          ? PLACE_ROW_WORDS.runsMerged
+          : undefined,
     cause,
     raw,
     addresses: (open ?? []).slice(0, PLACE_ROW_ADDRESSES),
@@ -480,6 +493,13 @@ export function placeRowsOfApplication(
       more: Math.max(0, titles.length - BROUGHT_SHOWN),
     };
   };
+  const servedRelease = (tag: string | undefined) => {
+    const every = releases?.releases ?? [];
+    const release = every.find((each) => each.tag === tag);
+    return release === undefined
+      ? undefined
+      : { rolledBackTo: rolledBackTo(release, every), at: release.taggedAt };
+  };
   const factsOf = (stop: GroupFlowStop, production: boolean): PlaceRowFacts => {
     const facts = line.places[stop.id];
     const served = stop.served?.label;
@@ -503,6 +523,7 @@ export function placeRowsOfApplication(
             : { titles: [version.title], more: 0 }
           : undefined,
       failure: production ? releases?.releaseFailure : undefined,
+      release: production ? servedRelease(served) : undefined,
       open: openOf(stop),
       shut: shutOf(stop),
     };
