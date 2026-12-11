@@ -80,15 +80,15 @@ function quoted(
 it("PJ304: The words a turn quotes for HQ's notice that a Draft's check failed give the reason of the Preview build the notice names, read from navigation's row, and no reason once a later build of the Draft failed; breaks: the quote says why a later build failed as why the one the Mate was told about did", () => {
   expect(
     quoted(rowWithBuild("b-1", "The build step exited with 1."), ["preview-build"], "b-1"),
-  ).toBe("The check failed: The build step exited with 1.");
+  ).toBe("failed its check: The build step exited with 1.");
   expect(
     quoted(
       rowWithBuild("b-1", "The build step exited with 1."),
       ["preview-build", "github"],
       "b-1",
     ),
-  ).toBe("The check failed: The build step exited with 1, and GitHub's checks failed.");
+  ).toBe("failed its check: The build step exited with 1, and its GitHub checks failed.");
   expect(quoted(rowWithBuild("b-2", "Health check timed out."), ["preview-build"], "b-1")).toBe(
-    "The check failed.",
+    "failed its check.",
   );
 });

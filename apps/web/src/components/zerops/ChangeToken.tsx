@@ -1,6 +1,6 @@
 /**
  * A change's one face in its conversation (`changeTokenFace`): the glyph of its stop, `#N` in that
- * stop's ink, its title. A reply's `#N` and a link to its Draft's address, its card's head and the
+ * stop's ink, and where it is no reply's word its title. A reply's `#N` and a link to its Draft's address, its card's head and the
  * side panel's tab and header all draw it from the one read of HQ's Work (`useChangeTokenFace`), so
  * they recolour together as the work moves. The Draft's host never names it: the card carries that.
  */
@@ -11,6 +11,7 @@ import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { cn } from "~/lib/utils";
 import { InlineButton } from "../ui/button";
 import { StopGlyph, stopInk, type StopGlyphTone } from "../ui/stops";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 const INK: Record<ChangeTokenFace["state"], StopGlyphTone> = {
   reading: "muted",
@@ -65,13 +66,20 @@ export function ChangeName({ face }: { readonly face: ChangeTokenFace }) {
   );
 }
 
-/** The whole token in a line of text: a press that opens what it names, its title in the text's ink. */
+/**
+ * The whole token in a line of text: a press that opens what it names. `titled` adds its title in
+ * the text's ink; untitled, the title is the press's tooltip and what a reader hears.
+ */
 export function ChangeTokenView({
   face,
   className,
+  titled = true,
   ...props
-}: { readonly face: ChangeTokenFace } & Omit<ComponentProps<typeof InlineButton>, "children">) {
-  return (
+}: {
+  readonly face: ChangeTokenFace;
+  readonly titled?: boolean;
+} & Omit<ComponentProps<typeof InlineButton>, "children">) {
+  const press = (
     <InlineButton
       {...props}
       aria-label={`${changeTokenWords(face)}, ${face.said}`}
@@ -85,12 +93,23 @@ export function ChangeTokenView({
         {"\u2060"}
         <ChangeStopGlyph face={face} /> <ChangeNumberInk face={face} />
       </span>
-      {face.title === undefined ? null : <> {face.title}</>}
+      {!titled || face.title === undefined ? null : <> {face.title}</>}
     </InlineButton>
+  );
+  if (titled || face.title === undefined) return press;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={press} />
+      <TooltipPopup>{face.title}</TooltipPopup>
+    </Tooltip>
   );
 }
 
-/** A change of the conversation's application, named by its token. */
+/**
+ * A change of the conversation's application, named in the Mate's words by its number alone: its
+ * card carries its title, so a reply names it once (the audit: a Draft's full title stood in one
+ * answer four times, and again on its card).
+ */
 export function ChangeToken({
   appId,
   number,
@@ -100,5 +119,5 @@ export function ChangeToken({
   readonly number: number;
 } & Omit<ComponentProps<typeof InlineButton>, "children">) {
   const face = useChangeTokenFace(appId, { number });
-  return <ChangeTokenView {...props} face={face} />;
+  return <ChangeTokenView {...props} face={face} titled={false} />;
 }

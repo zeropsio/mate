@@ -1,7 +1,8 @@
 /**
- * What happened to a Draft, in the words the turn its HQ notice woke quotes under the Draft's
- * number: it conflicts with main, its check failed (with why, where the Preview build the notice
- * names says), or GitHub's checks failed.
+ * What happened to a Draft, in the words the turn its HQ notice woke quotes after the Draft's
+ * number, as one sentence with it ("#7 failed its check in web: …"): it conflicts with main, its
+ * check failed (with why, where the Preview build the notice names says), or its GitHub checks
+ * failed.
  */
 import type { MateMessageAbout } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
@@ -13,16 +14,16 @@ export function noticeQuoteOf(
   about: typeof MateMessageAbout.Type,
   build: HqChange["previewBuild"] | undefined,
 ): string {
-  if ("conflict" in about) return "It conflicts with main.";
+  if ("conflict" in about) return "conflicts with main.";
   const github = about.failed.includes("github");
-  if (!about.failed.includes("preview-build")) return "GitHub's checks failed.";
+  if (!about.failed.includes("preview-build")) return "failed its GitHub checks.";
   // Only the build the notice names says why: a later build of the Draft is another story.
   const told = build?.state === "failed" && build.id === about.buildId ? build : undefined;
   const reason =
     told === undefined ? undefined : previewBuildFailure(told).state.reason?.replace(/\.$/u, "");
   // A change across repositories names the one whose check did not pass (`previewFailedRepo`).
   const repo = previewFailedRepo(told);
-  const head = repo === undefined ? "The check failed" : `The check failed in ${repo}`;
+  const head = repo === undefined ? "failed its check" : `failed its check in ${repo}`;
   const failed = reason === undefined || reason === "" ? head : `${head}: ${reason}`;
-  return github ? `${failed}, and GitHub's checks failed.` : `${failed}.`;
+  return github ? `${failed}, and its GitHub checks failed.` : `${failed}.`;
 }
