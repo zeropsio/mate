@@ -49,7 +49,7 @@ before the first edit: they bind every change. Claude Code loads them through `C
 - A check with an exception ledger is allowed only as a dated migration with its end named in each
   row's `expires`. Only a revert a maintainer decided may grow its ledger: its commit carries
   `Ratchet-grows: <ledger path> - <reason>` per ledger, or the check's path for a check that counts
-  the tree itself (`scripts/check-owner-map.ts`).
+  the tree itself (`scripts/check-owner-map.ts`, `scripts/check-runtime-cycles.ts`).
 - Prefer inferred types and avoid `any`. Keep comments about use with the code they describe.
   Apply security rules to dev and maintainer features as well.
 - Carry a change to every surface it has: Settings, the command palette and keybindings for chat

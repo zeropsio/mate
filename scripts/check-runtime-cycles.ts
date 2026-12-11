@@ -3,12 +3,13 @@
 import madge from "madge";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
-import { ratchetBase } from "./lib/github-ratchet.ts";
+import { ratchetBase, ratchetGrownAt } from "./lib/github-ratchet.ts";
 
 const ROOT = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "..");
-const BASELINE = "scripts/runtime-cycles.json";
+const CHECK = "scripts/check-runtime-cycles.ts";
 import {
   runtimeCycleExcludes as EXCLUDES,
   runtimeCycleSourceRoots as SOURCE_ROOTS,
@@ -90,41 +91,64 @@ export async function scanRuntimeCycles(root: string, roots = SOURCE_ROOTS) {
   };
 }
 
-export function assertCycleBudget(actual: number, baseline: number, previous: number): void {
-  if (baseline > previous)
-    throw new Error(`Runtime cycle baseline grew: ${previous} → ${baseline}`);
-  if (actual > baseline) throw new Error(`Runtime cyclic components grew: ${baseline} → ${actual}`);
-  if (actual < baseline)
-    throw new Error(`Lower runtime cycle baseline to ${actual} (currently ${baseline}).`);
+/**
+ * The refusal when the tree has more cyclic components than its comparison: each component the
+ * comparison does not hold is named. A count that stays or falls passes, so nothing is stored.
+ */
+export function cycleGrowth(
+  now: ReadonlyArray<ReadonlyArray<string>>,
+  then: ReadonlyArray<ReadonlyArray<string>>,
+): string | undefined {
+  if (now.length <= then.length) return undefined;
+  const known = new Set(then.map((component) => component.join("\n")));
+  const added = now.filter((component) => !known.has(component.join("\n")));
+  return [
+    `Runtime cyclic components grew: ${then.length} → ${now.length}. New or changed:`,
+    ...added.map((component) => component.join(" ↔ ")),
+  ].join("\n");
 }
 
-function decodeBaseline(raw: string): number {
-  const value: unknown = JSON.parse(raw);
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
-    throw new Error("Invalid runtime cycle baseline");
-  return value;
-}
-
-export function previousBudget(root: string, base: string): number {
-  const git = (...args: string[]): string =>
-    NodeChildProcess.execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-  const revision = ratchetBase(root, base);
-  if (
-    NodeChildProcess.spawnSync("git", ["cat-file", "-e", `${revision}:${BASELINE}`], { cwd: root })
-      .status !== 0
-  ) {
-    // First installation: the audited graph had 14 cyclic components. A later deletion is an error.
-    if (
-      NodeChildProcess.spawnSync(
-        "git",
-        ["cat-file", "-e", `${revision}:scripts/check-runtime-cycles.ts`],
-        { cwd: root },
-      ).status === 0
-    )
-      throw new Error("Base revision has no runtime cycle baseline");
-    return 14;
+/** A commit's source roots and package manifests, written into a temporary directory and scanned. */
+async function scanCommit(root: string, commit: string) {
+  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "runtime-cycles-"));
+  try {
+    const archive = NodeChildProcess.spawnSync(
+      "git",
+      [
+        "archive",
+        commit,
+        "--",
+        ":(glob)apps/*/src/**",
+        ":(glob)packages/*/src/**",
+        ":(glob)apps/*/package.json",
+        ":(glob)packages/*/package.json",
+      ],
+      { cwd: root, maxBuffer: 1 << 30 },
+    );
+    if (archive.status !== 0) throw new Error(`git archive of ${commit} failed`);
+    const extract = NodeChildProcess.spawnSync("tar", ["-x", "-C", directory], {
+      input: archive.stdout,
+    });
+    if (extract.status !== 0) throw new Error(`Extracting ${commit} failed`);
+    // The installed packages resolve imports outside the source roots, as they do for HEAD.
+    for (const group of ["", "apps", "packages"])
+      for (const entry of group === ""
+        ? [""]
+        : NodeFS.readdirSync(NodePath.join(directory, group))) {
+        const modules = NodePath.join(group, entry, "node_modules");
+        if (
+          NodeFS.existsSync(NodePath.join(root, modules)) &&
+          NodeFS.existsSync(NodePath.join(directory, group, entry))
+        )
+          NodeFS.symlinkSync(NodePath.join(root, modules), NodePath.join(directory, modules));
+      }
+    return await scanRuntimeCycles(
+      directory,
+      SOURCE_ROOTS.filter((source) => NodeFS.existsSync(NodePath.join(directory, source))),
+    );
+  } finally {
+    NodeFS.rmSync(directory, { recursive: true, force: true });
   }
-  return decodeBaseline(git("show", `${revision}:${BASELINE}`));
 }
 
 if (
@@ -134,12 +158,28 @@ if (
   const args = process.argv.slice(2);
   if (args.length !== 0 && !(args.length === 2 && args[0] === "--base"))
     throw new Error("Usage: node scripts/check-runtime-cycles.ts [--base <ref>]");
-  const baseline = decodeBaseline(NodeFS.readFileSync(NodePath.join(ROOT, BASELINE), "utf8"));
-  const previous = previousBudget(ROOT, args[1] ?? "origin/main");
   const scan = await scanRuntimeCycles(ROOT);
   console.log(
     `Runtime cycles: ${scan.components.length} components, ${scan.nodes} nodes; ${scan.skipped.length} external/bundler targets skipped.`,
   );
   for (const component of scan.components) console.log(component.join(" ↔ "));
-  assertCycleBudget(scan.components.length, baseline, previous);
+  // The comparison is the same scan of the merge base's tree: nothing is stored. A Ratchet-grows
+  // commit's tree is the comparison instead, and the tree before it may not grow on the base, so
+  // the trailer lets only its own commit's growth through.
+  const base = ratchetBase(ROOT, args[1] ?? "origin/main");
+  const grownAt = ratchetGrownAt(ROOT, base, "HEAD", CHECK);
+  const baseScan = await scanCommit(ROOT, base);
+  const problems = [
+    cycleGrowth(
+      scan.components,
+      (grownAt === undefined ? baseScan : await scanCommit(ROOT, grownAt)).components,
+    ),
+    grownAt === undefined
+      ? undefined
+      : cycleGrowth((await scanCommit(ROOT, `${grownAt}^`)).components, baseScan.components),
+  ].filter((problem) => problem !== undefined);
+  if (problems.length) {
+    console.error(problems.join("\n"));
+    process.exitCode = 1;
+  }
 }
