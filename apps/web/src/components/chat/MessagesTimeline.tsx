@@ -1152,16 +1152,12 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     }
   }, [filled, keptShown, rows]);
   const paintedThread = useRef<string | null>(null);
+  // An empty conversation's open is drawn by its empty state once its history synchronized.
+  const drawn = showsList ? standing : !hideEmptyPlaceholder && !syncing;
   useEffect(() => {
-    if (
-      !standing ||
-      !showsList ||
-      kept?.shown === false ||
-      paintedThread.current === routeThreadKey
-    )
-      return;
-    // A frame after placed, visible history gives the browser a paint opportunity. Mount
-    // alone is not visibility: the list hides while restoring its reading position.
+    if (!drawn || kept?.shown === false || paintedThread.current === routeThreadKey) return;
+    // A frame after placed, visible history (or the empty state) gives the browser a paint
+    // opportunity. Mount alone is not visibility: the list hides while restoring its reading position.
     const frame = requestAnimationFrame(() => {
       paintedThread.current = routeThreadKey;
       const threadId = routeThreadKey.startsWith(`${activeThreadEnvironmentId}:`)
@@ -1176,7 +1172,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       openTiming.mark({ kind: "paint", environmentId: activeThreadEnvironmentId, threadId });
     });
     return () => cancelAnimationFrame(frame);
-  }, [standing, showsList, kept?.shown, routeThreadKey, activeThreadEnvironmentId]);
+  }, [drawn, kept?.shown, routeThreadKey, activeThreadEnvironmentId]);
   // The list's own scrolls are the page's moves: its initial scroll to the end re-applied after
   // the conversation was placed was read as a jump far up, and the conversation stopped following
   // its end mid-way.
