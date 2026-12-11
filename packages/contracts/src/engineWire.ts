@@ -208,6 +208,7 @@ const FRAME_TYPES = [
   "live.settle",
   "progress",
   "context",
+  "context.cleared",
   "unserved",
   "unknown",
 ] as const;
@@ -298,6 +299,11 @@ export const EngineConversationFrame = forwardCompatibleUnion({
     Schema.Struct({ type: Schema.Literal("progress"), itemId: ItemId, value: Schema.Unknown }),
     /** How full the agent's context is. */
     Schema.Struct({ type: Schema.Literal("context"), usage: ThreadTokenUsageSnapshot }),
+    /**
+     * The conversation holds no context reading (another agent took it over on a new thread):
+     * drop the one held. A client before it decodes it as `unknown` and keeps its reading.
+     */
+    Schema.Struct({ type: Schema.Literal("context.cleared") }),
     Unserved,
   ],
   fallback: unknownFrame,

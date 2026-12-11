@@ -380,9 +380,6 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
           ),
       });
 
-    const header = (conversation: ConversationId) =>
-      Effect.map(conversations.state(conversation), headerOf);
-
     /**
      * The window snapshot, within its budget: fewer older groups, then a shorter live tail. Read
      * once, narrowed in memory (`windowsOf`), each record cut and counted once (`frameSizer`).
@@ -737,9 +734,18 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
               opening.push({ ...frame, outcomes: following.map((run) => run.id) });
             }
           }
-          if (state.context !== null && (changed === null || state.activeRunId === null)) {
-            opening.push({ type: "context", usage: state.context });
+          // The held reading, or none: a reading the subscriber kept from before (another agent's,
+          // from an earlier subscription) is dropped. A resume into a running turn leaves the
+          // subscriber's reading to the live plane.
+          if (changed === null || state.activeRunId === null) {
+            opening.push(
+              state.context === null
+                ? { type: "context.cleared" }
+                : { type: "context", usage: state.context },
+            );
           }
+          /** The conversation's held reading as last read: its drop is told once, as it happens. */
+          let heldContext = state.context;
           opening.push({ type: "synchronized", epoch, head: cursor });
           yield* traceOpen(conversation, subscribedAt, {
             "engine.open.from": changed === null ? "snapshot" : "resume",
@@ -791,7 +797,8 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
               }
               if (events.length > 0) {
                 const changed = yield* records.changedSince(conversation, cursor);
-                const top = yield* header(conversation);
+                const now = yield* conversations.state(conversation);
+                const top = headerOf(now);
                 const topJson = headerJson(top);
                 const to = Math.max(cursor, changed.to, ...events.map((event) => event.seq));
                 const any =
@@ -812,6 +819,11 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                   lastHeader = topJson;
                   cursor = to;
                 }
+                // Another agent took the conversation over on a new thread: its reading goes.
+                if (heldContext !== null && now.context === null) {
+                  frames.push({ type: "context.cleared" });
+                }
+                heldContext = now.context;
               }
               // The boundary records are sent: their streamed text goes.
               for (const itemId of closed) {

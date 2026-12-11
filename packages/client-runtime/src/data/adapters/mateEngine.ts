@@ -1006,6 +1006,7 @@ export function makeMateEngineConversations(options: {
               case "unserved":
                 return Effect.fail(unservedFault(frame));
               case "context":
+              case "context.cleared":
               case "progress": {
                 const held = readsOfState(store.state()).fact("mateEngineGauge", id);
                 const gauge: FamilyValues["mateEngineGauge"] =
@@ -1013,6 +1014,8 @@ export function makeMateEngineConversations(options: {
                     ? held.value
                     : { environmentId: key.environmentId, usage: null, progress: {} };
                 const progress = { ...gauge.progress };
+                // The conversation holds no reading any more: the meter shows none.
+                const cleared = frame.type === "context.cleared";
                 if (frame.type === "progress") {
                   if (frame.value === null) delete progress[frame.itemId];
                   else progress[frame.itemId] = frame.value;
@@ -1024,7 +1027,8 @@ export function makeMateEngineConversations(options: {
                       id,
                       value: {
                         ...gauge,
-                        usage: frame.type === "context" ? frame.usage : gauge.usage,
+                        usage:
+                          frame.type === "context" ? frame.usage : cleared ? null : gauge.usage,
                         progress,
                       },
                       revision: { kind: "mate-link", sequence: ++heard },

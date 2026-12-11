@@ -21,6 +21,7 @@ import {
 import { settle } from "../__fixtures__/zeropsWire.ts";
 import { ENGINE_LIVE_POLICY, makeEngineLiveText } from "../engineLive.ts";
 import {
+  engineConversationId,
   engineConversationLink,
   engineFactId,
   type EngineConversationKey,
@@ -371,6 +372,24 @@ it.effect(
       yield* settle;
       yield* r.send(changes(12, 12), synchronized(12));
       expect(reads).toEqual([run.id, run.id]);
+      r.close();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | const cleared = frame.type === "context.cleared"; → const cleared = false;
+it.effect(
+  "AD-GAUGECLEARED: A conversation told its context reading is cleared holds none, so its meter shows no figure; breaks: an open tab keeps the previous agent's window after another agent took the conversation over",
+  () =>
+    Effect.gen(function* () {
+      const r = rig();
+      r.conversations.hold(ada);
+      yield* settle;
+      const usage = { usedTokens: 66_000, maxTokens: 200_000 };
+      yield* r.send(snapshot(), synchronized(12), { type: "context", usage });
+      const gauge = () => r.read().fact("mateEngineGauge", engineConversationId(ada));
+      expect(gauge()).toMatchObject({ value: { usage } });
+      yield* r.send({ type: "context.cleared" });
+      expect(gauge()).toMatchObject({ value: { usage: null } });
       r.close();
     }),
 );
