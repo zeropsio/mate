@@ -206,6 +206,11 @@ it("CS-PUT-AT-ITEM: A task put as written stands after the item it was put at, w
   expect(
     order(at("10:00"), [{ taskId: "t-earlier", createdAt: at("09:00"), itemId: "before" }]),
   ).toEqual(["ask", "answer", "next"]);
+  // HQ's clock ahead of the Mate's: a put at a note of a run not loaded yet, stamped after the
+  // loaded turns began, still stands with its run.
+  expect(
+    order(at("10:00"), [{ taskId: "t-ahead", createdAt: at("10:30"), itemId: "c1/r/9/i/2" }]),
+  ).toEqual(["ask", "answer", "next"]);
 });
 
 // witness: apps/web/src/zerops/composerTask.ts |   return last === undefined ? {} : { itemId: last }; →   return {};

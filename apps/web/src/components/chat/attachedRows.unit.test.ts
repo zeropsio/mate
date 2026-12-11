@@ -229,9 +229,10 @@ it("CS-LIVE-UNLOADED: A live crew run started at an item of turns not loaded yet
   expect(order).toEqual(["run", "ask-2", "answer-2"]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       head < 0 && itemId !== null && item < 0 && rows.some(partlyHeld) →       false
-it("CS-UNHELD-ITEM: A crew run or put whose item is a note in a card's stretch not held yet stands where its clock says among the loaded turns, as before items placed rows; breaks: the run, its note held by no row, drops to the conversation's end under turns written after its start", () => {
-  // Lark's long turn: the page holds its end only, so the note the crew was started at is unheld.
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         : rows.findLastIndex((other) => other.kind === "record" && other.turnId === card); →         : -1;
+it("CS-UNHELD-ITEM: A crew run or put whose item is a note in a stretch of a card the page holds but not that note yet stands after that card, found by the item's run, whatever its clock says; breaks: the run, its note held by no row, drops to the conversation's end under turns written after its start", () => {
+  // Lark's long turn: the page holds its end only, so the note the crew was started at is unheld;
+  // the crew's clock stamps the run after the next ask.
   const entries = [
     said("ask-1", "10:00:00"),
     ran("build-1", "10:00:40", "turn-1"),
@@ -255,7 +256,7 @@ it("CS-UNHELD-ITEM: A crew run or put whose item is a note in a card's stretch n
     isWorking: false,
     activeTurnStartedAt: null,
     timelineEntries: entries,
-    crewRuns: crewRunsIn([{ crewId: "", snapshot: crew("10:00:30", "note-1") }], "main"),
+    crewRuns: crewRunsIn([{ crewId: "", snapshot: crew("10:20:30", "c1/r/1/i/2") }], "main"),
   }).flatMap((row) =>
     row.kind === "crew-run" ? ["run"] : row.kind === "message" ? [row.message.id] : [],
   );

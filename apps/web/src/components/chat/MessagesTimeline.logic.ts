@@ -3058,66 +3058,36 @@ function holdsItem(row: MessagesTimelineRow, itemId: string): boolean {
   );
 }
 
-/** A card whose lines are not all held yet: an item in it is in no row's items. */
-function partlyHeld(row: MessagesTimelineRow): boolean {
-  return (
-    row.kind === "record" &&
-    row.paging !== null &&
-    (!row.paging.holdsLines ||
-      row.paging.pageRuns.earlier !== null ||
-      row.paging.pageRuns.later !== null)
-  );
-}
-
-/**
- * Where the clock stands a row: before the first thing that opened after it; null when that is the
- * first row of all, so it may belong to the turns not loaded yet.
- */
-function byClock(rows: ReadonlyArray<MessagesTimelineRow>, createdAt: string): number | null {
-  const ms = Date.parse(createdAt);
-  const next = rows.findIndex((other) => opens(other) && Date.parse(other.createdAt) > ms);
-  if (next < 0) return rows.length;
-  return rows.slice(0, next).some(opens) ? next : null;
-}
-
 /**
  * The rows other parts made in the conversation, each where its keys say: at the foot of its
  * task's chapter (before the next task's heading, and the date over it), whatever else the chapter
- * holds; else after the item it was made at, before the first thing that opened after that; one
+ * holds; else after the item it was made at, or after the card holding the item's run when the
+ * page holds the card but not that item yet, before the first thing that opened after that; one
  * that names neither at the conversation's end, in the order given. One whose item is in the turns
  * not loaded yet stands there, not here, unless it is live: a live one stands no higher than the
- * loaded turns' line (`seam:earlier`), right under it when its item is above. Never inside another card: a card's rows (`cardRanges`)
- * move down under it. No clock places one: HQ's, the crew's, the Mate's and the browser's
- * disagree.
+ * loaded turns' line (`seam:earlier`), right under it when its item is above. Never inside another
+ * card: a card's rows (`cardRanges`) move down under it. No clock places one: HQ's, the crew's,
+ * the Mate's and the browser's disagree.
  */
 function placeAttached(
   rows: MessagesTimelineRow[],
   cardRanges: Array<readonly [start: number, end: number]>,
   attached: ReadonlyArray<AttachedRow>,
   allLoaded: boolean,
+  cardOfItem: (itemId: string) => string | null,
 ): void {
   for (const { row, itemId, taskId, live } of attached) {
     const head =
       taskId === null ? -1 : rows.findLastIndex((other) => headedTask(other)?.taskId === taskId);
-    const item =
+    const own =
       head >= 0 || itemId === null ? -1 : rows.findIndex((other) => holdsItem(other, itemId));
+    // Its item in a stretch of a card the page holds but not that item yet: that card's last row.
+    const card = own < 0 && itemId !== null ? cardOfItem(itemId) : null;
+    const item =
+      head >= 0 || own >= 0 || card === null
+        ? own
+        : rows.findLastIndex((other) => other.kind === "record" && other.turnId === card);
     const floor = live === true ? rows.findIndex((other) => other.id === EARLIER_SEAM_ID) + 1 : 0;
-    // Its item in a card's stretch not held yet: by the clock, as before items placed rows, when
-    // the clock stands it among the loaded turns.
-    const clocked =
-      head < 0 && itemId !== null && item < 0 && rows.some(partlyHeld)
-        ? byClock(rows, row.createdAt)
-        : null;
-    if (clocked !== null) {
-      let at = Math.max(clocked, floor);
-      while (at > floor && rows[at - 1]?.kind === "seam") at -= 1;
-      for (const [start, end] of cardRanges) if (start < at && at < end) at = end;
-      rows.splice(at, 0, row);
-      cardRanges.forEach(([start, end], index) => {
-        if (start >= at) cardRanges[index] = [start + 1, end + 1];
-      });
-      continue;
-    }
     const above = head < 0 && itemId !== null && item < 0 && !allLoaded;
     // Not live, it stands among the turns not loaded yet; live, under the load-earlier line, at the
     // top of the loaded turns where that line is drawn over the rows.
@@ -4559,6 +4529,11 @@ export function deriveMessagesTimelineRows(input: {
       })),
     ],
     (input.earlierFrom ?? null) === null,
+    // An engine item's id is its run's and its ordinal (`${run}/i/${n}`): the card holding that run.
+    (itemId) =>
+      Object.entries(input.runCards).find(([, card]) =>
+        card.runs.some((each) => itemId.startsWith(`${String(each.id)}/i/`)),
+      )?.[0] ?? null,
   );
 
   // The after-turn tray stands under the last answer while helpers work on.
