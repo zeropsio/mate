@@ -1,12 +1,14 @@
 /**
  * A Draft's mark, joined from its Mate's work reading by the same derivations its card draws from:
  * its standing line and moment (`changeStandingLine`, `changeWorkProcess`), where the card stands
- * (`cardStanding`) and, while it is open, the card's word (`changeCard`). The work door's
+ * (`cardStanding`) and, while it is open, the card's word (`changeCard`), else the step's own where
+ * the card says it with a press alone. The work door's
  * `draftMark` reads it.
  *
  * @module data/projections/work/draftMark
  */
 import { changeStandingLine } from "../../../zerops/mateNextStep.ts";
+import { workPhaseLine } from "../../../zerops/phaseWords.ts";
 import { changeCard } from "../../../zerops/work/changeCard.ts";
 import { changeWorkProcess } from "../../../zerops/work/changeWork.ts";
 import { cardStanding } from "../../../zerops/work/workCard.ts";
@@ -53,7 +55,10 @@ export function draftMarkOf(reading: WorkReading, own: number): DraftMark | unde
         production: change.work?.reach?.production === true,
       }).word
     : undefined;
-  const word = [words?.cause, words?.said].filter((part) => part !== undefined).join(" ");
+  const said = [words?.cause, words?.said].filter((part) => part !== undefined).join(" ");
+  // Where the step is the reader's, an open card says it with its press alone: the mark, which has
+  // no press, says where it stands in the step's shortest words (Ready to accept, Ready to merge).
+  const word = said === "" && open ? workPhaseLine(line.step) : said;
   return {
     title: line.title,
     stop,

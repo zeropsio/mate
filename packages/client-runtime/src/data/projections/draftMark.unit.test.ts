@@ -10,7 +10,7 @@ import { handedReading } from "./work/__fixtures__/handedWork.ts";
 import { draftMarkOf } from "./work/draftMark.ts";
 
 // witness: packages/client-runtime/src/data/projections/work/draftMark.ts |   const open = stop === 1 || stop === 2; →   const open = true;
-it("PJ303: A Draft's mark stands where its card stands for the reader, its stop, its ink with failed its own and whether its step is the reader's, and carries its card's short word only while it is open, none where the step is the reader's; breaks: a merged Draft's mark carries a word told without the reader's clock, or an open Draft its Mate works on has none", () => {
+it("PJ303: A Draft's mark stands where its card stands for the reader, its stop, its ink with failed its own and whether its step is the reader's, and carries a short word only while it is open, its step's where its card says it with a press alone; breaks: a merged Draft's mark carries a word told without the reader's clock, or an open Draft its Mate works on, or one ready for the reader's press, has none", () => {
   const draft = (number: number, answer: "working" | "mergeableAuthor" | "failed") =>
     navigationStandingLiteral(number, `Draft ${String(number)}`, standingLiterals[answer]);
   const rows = [draft(1, "working"), draft(2, "mergeableAuthor"), draft(3, "failed")];
@@ -30,7 +30,7 @@ it("PJ303: A Draft's mark stands where its card stands for the reader, its stop,
   };
   expect([mark(1), mark(2), mark(3), mark(9), mark(40)]).toEqual([
     { stop: 1, tone: "busy", waits: false, word: true },
-    { stop: 2, tone: "attention", waits: true, word: false },
+    { stop: 2, tone: "attention", waits: true, word: true },
     { stop: 1, tone: "failed", waits: true, word: true },
     { stop: 3, tone: "ok", waits: false, word: false },
     undefined,
