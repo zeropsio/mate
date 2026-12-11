@@ -2,7 +2,7 @@ import { HqRun } from "@t3tools/shared/hqChanges";
 import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 
-import { changeSites, type ChangePart } from "./changeSites.ts";
+import { changeSites, turnParts, type ChangePart } from "./changeSites.ts";
 import status from "./fixtures/zcp/status.runs.json" with { type: "json" };
 
 const recorded = Schema.decodeUnknownSync(Schema.Array(HqRun))(status.runs);
@@ -42,4 +42,40 @@ it("ZV-TRYPARTS: A change lists the parts it runs on from its Mate's runs report
   expect(shown("dev")).toEqual([[["web", "asleep", "webpool-1df2-4003.prg1.zerops.app"]], []]);
   expect(shown()).toEqual(shown("preview"));
   expect(shown(null)).toBeUndefined();
+});
+
+/** A dev copy reset to main: it runs for no change, and has since gone to sleep. */
+const resetCopy = Schema.decodeUnknownSync(HqRun)({
+  slot: "dev",
+  repo: "app",
+  part: "webstage",
+  host: "webpool-4",
+  commit: null,
+  address: "https://webpool-1df2-4004.prg1.zerops.app",
+  state: "asleep",
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | run?.change !== undefined → false
+it("ZV-TURNPARTS: A turn's report draws the services it left running as parts, each in its run's state where the Mate's runs report names one and as the turn saw it where none does, and leaves out a part a change runs on; breaks: a Draft's dev copy shows twice, on its card and in the report, or a dev server since asleep reads as running", () => {
+  const seen = (hostname: string, url: string | null, words: string) => ({
+    hostname,
+    url,
+    words,
+    busy: false,
+  });
+  const parts = turnParts(
+    [
+      seen("apic15", "https://apic15-1df2-3000.prg1.zerops.app", "Deployed · 227b804"),
+      seen("webpool-3", "https://webpool-1df2-4003.prg1.zerops.app", "Dev server running"),
+      seen("webpool-4", "https://webpool-1df2-4004.prg1.zerops.app", "Dev server running"),
+      seen("appdev", null, "Deployed · 4b7e21a"),
+    ],
+    [...recorded, resetCopy],
+    { groupId: "shop", mateProjectId: "mate" },
+  );
+  expect(parts.map((part) => [part.name, part.mark, part.words, part.address?.host])).toEqual([
+    ["web", "running", "Dev server running", "webpool-1df2-4003.prg1.zerops.app"],
+    ["web", "asleep", "Asleep", "webpool-1df2-4004.prg1.zerops.app"],
+    ["appdev", "running", "Deployed · 4b7e21a", undefined],
+  ]);
 });

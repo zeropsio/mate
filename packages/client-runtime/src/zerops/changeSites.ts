@@ -100,3 +100,49 @@ export function changeSites(
   if (changed.length + unchanged.length === 0) return undefined;
   return { changed, unchanged };
 }
+
+/** A service a turn left running, as its report hands it over. */
+export interface TurnService {
+  readonly hostname: string;
+  /** Where the turn left it serving; none where it serves no address. */
+  readonly url: string | null;
+  /** What the turn saw of it: "Dev server running", "Deployed · 227b804". */
+  readonly words: string;
+  /** Still starting when the turn ended. */
+  readonly busy: boolean;
+}
+
+/**
+ * The parts a turn left running outside any change, as its report draws them: a service whose run
+ * the Mate's runs report ties to a change is that change card's to draw, and is left out; the rest
+ * stand with their run's state where the report names one (a dev server since asleep says so),
+ * else with what the turn saw, whose words a running part keeps.
+ */
+export function turnParts(
+  services: ReadonlyArray<TurnService>,
+  runs: ReadonlyArray<HqRun> | undefined,
+  /** The Mate and application it ran for; unknown, its parts offer nothing to open. */
+  place: { readonly groupId: string; readonly mateProjectId: string } | undefined,
+): ReadonlyArray<ChangePart> {
+  return services.flatMap((service): ReadonlyArray<ChangePart> => {
+    const run = runs?.find((candidate) => candidate.host === service.hostname);
+    if (run?.change !== undefined) return [];
+    const now =
+      run === undefined
+        ? { mark: service.busy ? ("busy" as const) : ("running" as const) }
+        : MARK[run.state];
+    const url = service.url ?? run?.address;
+    const host = url === undefined ? undefined : hostOf(url);
+    return [
+      {
+        key: service.hostname,
+        name: run === undefined ? service.hostname : partName(run.part),
+        mark: now.mark,
+        words: now.mark === "running" ? service.words : (now.words ?? service.words),
+        ...(url === undefined || host === undefined || place === undefined
+          ? {}
+          : { address: { url, host, ...place } }),
+      },
+    ];
+  });
+}

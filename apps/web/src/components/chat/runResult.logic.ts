@@ -177,6 +177,8 @@ export interface ResultRow {
   readonly tone: ResultTone;
   /** What the row is about, in weight: "appdev", "#2 Add a /status page". */
   readonly title: string;
+  /** The service it is about, by hostname, on a row about one: its report draws it as a part. */
+  readonly service?: string;
   /** Its state now, quieter: "Dev server running", "Build failing". */
   readonly words: string | null;
   /** The version it runs, short. */
@@ -417,6 +419,7 @@ function serviceRow(
   const base = {
     key: `service:${service.hostname}`,
     title: service.hostname,
+    service: service.hostname,
     version: service.version,
     url: service.url ?? pages[0]?.url ?? null,
   };

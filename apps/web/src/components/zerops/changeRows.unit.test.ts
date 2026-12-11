@@ -6,8 +6,8 @@ import {
   acceptedBySettingReport,
   acceptedBySettingWork,
   brokenReport,
-  draftAddressReport,
   mergedAutomaticallyReport,
+  partsRunningReport,
   previewBuildingReport,
   previewFailedReport,
   standupStoppedReport,
@@ -167,12 +167,12 @@ it("MN532: A turn draws the work cards placed at it, never every change it left:
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | if (opensNothing && service.word === DEV_SERVER_RUNS) continue; → if (opensNothing && service.word === "") continue;
 it('MN292: A dev server that only runs, with no address to open, is not told as what a turn left; breaks: every answer ends on a "Dev server running" line the reader can do nothing with', () => {
-  const [service] = draftAddressReport.outcome.live;
+  const [service] = partsRunningReport.props.outcome.live;
   assert(service !== undefined);
-  const outcome = { ...draftAddressReport.outcome, changes: [] };
+  const { outcome } = partsRunningReport.props;
   expect(resultRows({ ...outcome, live: [{ ...service, url: null }] })).toEqual([]);
   expect(resultRows({ ...outcome, live: [service] }).map((row) => row.key)).toEqual([
-    "service:apppool-1",
+    "service:docsdev",
   ]);
 });
 

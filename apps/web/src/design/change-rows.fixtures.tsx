@@ -226,25 +226,6 @@ export const resolveReportAddress = (url: string) =>
     ? { kind: "live" as const, href: url, address: contactDraftAddress, open: nothing }
     : null;
 
-export const draftAddressReport = {
-  ...twoDraftReport,
-  outcome: {
-    ...twoDraftReport.outcome,
-    changes: twoDraftReport.outcome.changes.slice(0, 1),
-    live: [
-      {
-        hostname: "apppool-1",
-        tone: "ok",
-        word: "Dev server running",
-        version: null,
-        url: draftAddressUrl,
-        at: minutesAgo(8),
-        failure: null,
-      },
-    ],
-  },
-} satisfies ComponentProps<typeof TurnReport>;
-
 /**
  * Wren, a Mate of the Acme Docs project, the viewer's own and connected: what a result row's fix
  * is offered to, so its press stands as it does in the person's own conversation.
@@ -347,6 +328,51 @@ export const standupWaitsOnSetupReport: EvidenceFixture<ComponentProps<typeof Tu
         rows: [SETUP_CHANGE],
         mate: { id: "wren", name: "Wren", tint: "slate", shape: "squircle" },
       }),
+    },
+  },
+};
+
+/** A turn of Wren's that touched no change: two dev servers it left running and a stage it deployed. */
+export const partsRunningReport: EvidenceFixture<ComponentProps<typeof TurnReport>> = {
+  kind: "evidence",
+  // Its Mate's runs report unread: each part stands as the turn saw it.
+  evidence: { ...wrenEvidence, account: { orgId: "design-acme", commits: [] } },
+  props: {
+    onOpenImage: nothing,
+    facts: { mate: { projectId: wrenProjectId, groupId: "design-docs" } },
+    outcome: {
+      ...quietOutcome,
+      key: "outcome:parts-running",
+      turnKey: "parts-running",
+      live: [
+        {
+          hostname: "docsdev",
+          tone: "ok",
+          word: "Dev server running",
+          version: null,
+          url: "https://docsdev-1df2-3000.prg1.zerops.app",
+          at: minutesAgo(3),
+          failure: null,
+        },
+        {
+          hostname: "searchdev",
+          tone: "ok",
+          word: "Dev server running",
+          version: null,
+          url: "https://searchdev-1df2-7700.prg1.zerops.app",
+          at: minutesAgo(3),
+          failure: null,
+        },
+        {
+          hostname: "docsstage",
+          tone: "ok",
+          word: "Deployed",
+          version: "4b7e21a",
+          url: "https://docsstage-1df2.prg1.zerops.app",
+          at: minutesAgo(2),
+          failure: null,
+        },
+      ],
     },
   },
 };

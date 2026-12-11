@@ -1,14 +1,19 @@
 /**
  * What a finished run left, under its words: the work card of each change it was the first to leave
  * (`ChangeWorkCard`), a box for what else is the reader's to open or decide (a crew task ready to
- * land; apps to restart for a new value), a grey line with one mark for anything still wrong, a plain
- * grey line for what runs where no card carries its way in, and the pictures the run took. Not
+ * land; apps to restart for a new value), a grey line with one mark for anything still wrong, a
+ * part tile for each service it left running outside any change (`turnParts`: a part a change runs
+ * on is its card's), a plain grey line for a page it checked that no card carries, and the pictures
+ * the run took. Not
  * pills, not rows and not a log: a failure the run came back from, a retry and what its calls came
  * to are the work's, one press away. Each part follows the real thing: the change merged, the
  * service redeployed by a later run or stopped since (`runResult.logic.ts`, `runResultFacts.ts`).
  * Arriving while the person watched, it rises in once (T5).
  */
 import { useImageIntent } from "~/assets/MateImages";
+import { turnPartsOf } from "@t3tools/client-runtime/data/projections/mate";
+import type { ChangePart, TurnService } from "@t3tools/client-runtime/zerops/changeSites";
+import { Atom } from "effect/reactivity";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { ArrowUpRightIcon } from "lucide-react";
@@ -31,6 +36,7 @@ import { useOpenReview } from "../../zerops/review";
 import { ServiceBrowserLink, useLinkDestination } from "../ServiceBrowserLink";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewTryIt } from "../zerops/crew/CrewTryIt";
+import { PartTiles } from "../zerops/addresses/ChangeSiteTiles";
 import type { OutcomeModel } from "./conversation.logic";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import {
@@ -45,6 +51,7 @@ import {
   STRIP_TILES,
 } from "./runResult.logic";
 import { useRunResultFacts } from "./runResultFacts";
+import { useProjection } from "../../zerops/accountData";
 import { publishStripFiles } from "./resultStripFiles";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 import { Button, InlineButton } from "~/components/ui/button";
@@ -61,6 +68,8 @@ import { ANSWER_CARD, ANSWER_CARD_EDGE, TEXT_EDGE_OUT } from "./runTray";
 import { PressWithSentence } from "../zerops/PressWithSentence";
 
 type MateOfRun = ResultFacts["mate"];
+
+const NO_PARTS = Atom.make<ReadonlyArray<ChangePart>>([]);
 
 /** A row's state after its title: "Dev server running · 227b804 · both checks passed". */
 function rowSaid(row: ResultRow): string {
@@ -158,7 +167,7 @@ function WrongLine({ row, mate }: { readonly row: ResultRow; readonly mate: Mate
   );
 }
 
-/** What runs because of the run, where no box carries its way in: a plain grey line. */
+/** A page the run checked that no box, card or part carries: a plain grey line. */
 function RunsLine({ row }: { readonly row: ResultRow }) {
   const busy = row.tone === "busy";
   const said =
@@ -580,6 +589,32 @@ function Report({
   const read = useRunResultFacts(outcome);
   const now = facts ?? read;
   const rows = useMemo(() => resultRows(outcome, now), [now, outcome]);
+  // What it left running outside any change, as parts: a part a change runs on is its card's.
+  const services = useMemo(
+    () =>
+      part === "work"
+        ? []
+        : rows.flatMap((row): ReadonlyArray<TurnService> =>
+            row.service === undefined || row.change !== undefined || isBox(row) || isWrong(row)
+              ? []
+              : [
+                  {
+                    hostname: row.service,
+                    url: row.url,
+                    words: rowSaid(row),
+                    busy: row.tone === "busy",
+                  },
+                ],
+          ),
+    [part, rows],
+  );
+  const parts = useProjection(
+    turnPartsOf,
+    services.length === 0
+      ? null
+      : { projectId: now.mate?.projectId, groupId: now.mate?.groupId, services },
+    NO_PARTS,
+  );
   // The pictures the run took, once: none where its words show the ones the Mate chose, and only
   // the files the Mate looked at where the run left a change, whose card draws its site (`replyPictures`).
   const hasWorkspace = files !== null;
@@ -604,9 +639,11 @@ function Report({
   const boxes = said.filter(isBox);
   const wrong = said.filter((row) => !isBox(row) && isWrong(row));
   const runs = said.filter((row) => !isBox(row) && !isWrong(row));
-  // A run that left one change: the service it runs on is that card's Draft site, no line of its own.
+  // A run that left one change: a page it checked there is that card's, no line of its own.
   const oneChange = rows.filter((row) => row.change !== undefined).length === 1;
-  const lines = oneChange ? runs.filter((row) => row.url === null) : runs;
+  const lines = (oneChange ? runs.filter((row) => row.url === null) : runs).filter(
+    (row) => row.service === undefined,
+  );
   if (works.length === 0 && said.length === 0 && pictures.length === 0) return null;
   const strip = (tiles?: number) => (
     <PictureStrip
@@ -653,6 +690,11 @@ function Report({
             {wrong.map((row) => (
               <WrongLine key={row.key} mate={now.mate} row={row} />
             ))}
+            {parts.length === 0 ? null : (
+              <div className="flex min-w-0 flex-wrap items-center gap-2" data-turn-parts="">
+                <PartTiles parts={parts} />
+              </div>
+            )}
             {lines.map((row) => (
               <RunsLine key={row.key} row={row} />
             ))}
@@ -663,7 +705,10 @@ function Report({
           </>
         );
         const hasSaid =
-          wrong.length > 0 || lines.length > 0 || (pictures.length > 0 && boxes.length === 0);
+          wrong.length > 0 ||
+          parts.length > 0 ||
+          lines.length > 0 ||
+          (pictures.length > 0 && boxes.length === 0);
         // In the answer's card its lines stand on the card's inner edge, under the words.
         if (!inCard) return words;
         return hasSaid ? (
@@ -689,7 +734,10 @@ function Report({
         // edge. It stands 24 px under the words, or 16 under a line said before it.
         return (
           <div
-            className={cn(TEXT_EDGE_OUT, wrong.length > 0 || lines.length > 0 ? "pt-2" : "pt-1")}
+            className={cn(
+              TEXT_EDGE_OUT,
+              wrong.length > 0 || parts.length > 0 || lines.length > 0 ? "pt-2" : "pt-1",
+            )}
           >
             <div className={ANSWER_CARD}>{slices}</div>
           </div>

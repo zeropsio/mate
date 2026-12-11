@@ -13,6 +13,7 @@ import { mateConversationOffers, mateDoors } from "../../../zerops/mateAccess.ts
 import { recordedMateFace } from "../../../zerops/mateTints.ts";
 import { MATE_WORD } from "../../../zerops/mateWord.ts";
 import { mainPreviewFailure, type MainPreviewFailure } from "../../../zerops/mainPreview.ts";
+import { turnParts, type ChangePart, type TurnService } from "../../../zerops/changeSites.ts";
 import { placementsScope, type MatePartsValue } from "../../families/hqNavigation.ts";
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
 import { projectsScope } from "../../families/project.ts";
@@ -610,6 +611,34 @@ export const mainPreviewFailed: Projection<string, MainPreviewFailure | undefine
     const parts = read.fact("mateParts", projectId);
     if (parts.kind !== "known") return undefined;
     return mainPreviewFailure(parts.value.runs?.runs);
+  },
+  equals: sameValue,
+};
+
+/** The services a turn left running, and the Mate and application it ran for, where known. */
+export interface TurnPartsKey {
+  readonly projectId: string | undefined;
+  readonly groupId: string | undefined;
+  readonly services: ReadonlyArray<TurnService>;
+}
+
+/**
+ * The parts a turn's report draws (`turnParts`): the services it left running, those a change runs
+ * on left to that change's card, each in its run's state as the Mate's runs report says. While
+ * that report is unread, every service stands as the turn saw it.
+ */
+export const turnPartsOf: Projection<TurnPartsKey, ReadonlyArray<ChangePart>> = {
+  name: "turnPartsOf",
+  keyOf: ({ projectId, groupId, services }) =>
+    JSON.stringify([projectId ?? null, groupId ?? null, services]),
+  derive: (read, { projectId, groupId, services }) => {
+    // Whose run it is unknown, each service stands as the turn saw it, with nothing to open.
+    if (projectId === undefined) return turnParts(services, undefined, undefined);
+    const place = groupId === undefined ? undefined : { groupId, mateProjectId: projectId };
+    const parts = read.fact("mateParts", projectId);
+    // Unread, its runs say nothing yet: each service stands as the turn saw it.
+    if (parts.kind !== "known") return turnParts(services, undefined, place);
+    return turnParts(services, parts.value.runs?.runs, place);
   },
   equals: sameValue,
 };

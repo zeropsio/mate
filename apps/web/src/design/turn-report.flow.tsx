@@ -5,9 +5,9 @@ import { TurnReport } from "~/components/chat/TurnReport";
 
 import {
   brokenReport,
-  draftAddressReport,
   mergedAutomaticallyReport,
   mergedLiveReport,
+  partsRunningReport,
   previewBuildingReport,
   previewFailedReport,
   resolveReportAddress,
@@ -42,9 +42,9 @@ export default defineFlow(states, {
     "preview-building": outside(previewBuildingReport),
     "preview-failed": outside(previewFailedReport),
     "two-drafts": outside(twoDraftReport),
-    "draft-address": outside(draftAddressReport),
     "standup-stopped": standupStoppedReport,
     "standup-setup-change": standupWaitsOnSetupReport,
+    "parts-running": partsRunningReport,
     broken: brokenReport,
   },
 });
