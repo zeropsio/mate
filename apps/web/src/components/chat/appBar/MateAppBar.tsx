@@ -484,7 +484,10 @@ export function MateAppBar({
   const openReview = useOpenReview();
   const page = mateProjectPage(mate);
   const groupId = page.kind === "page" ? page.groupId : null;
-  const projectName = useProjectName(groupId) ?? null;
+  // HQ's project list names it once read; until then the Mate's own identity holds HQ's name for
+  // its project, so the project stands from the pill's first frame.
+  const listedName = useProjectName(groupId);
+  const projectName = groupId === null ? null : (listedName ?? mate.project ?? null);
   const faceFacts = useMateFaceFacts(environmentId, mate);
   const projectParts = useProjectParts(groupId);
   const tasks = projectParts.tasks;
