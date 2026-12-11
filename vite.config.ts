@@ -19,6 +19,12 @@ const RESTRICTED_IMPORT_PATHS = [
     importNames: ["CodeView"],
     message: "Use StyledDiffCodeView so web diff surfaces share styling and virtualized geometry.",
   },
+  {
+    name: "@anthropic-ai/claude-agent-sdk",
+    allowTypeImports: true,
+    message:
+      "Load the SDK with import() where it runs: evaluating it costs a one-core Mate about 0.25 s of CPU, which a server start does not need.",
+  },
 ];
 
 /**

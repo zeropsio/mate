@@ -1,55 +1,14 @@
-import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
-import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { Command } from "effect/cli";
-import * as CliError from "effect/cli/CliError";
+// @effect-diagnostics nodeBuiltinImport:off
+// The code cache is turned on before any Effect module loads, so this stays on Node built-ins.
+/**
+ * The `mate` executable. V8's code cache is on before the CLI's modules compile: every
+ * static import compiles before a module body runs, so the CLI comes in through import().
+ * The cache sits beside the bundle, so zcp's install check (`mate --version`) writes a
+ * version's cache before that version first starts, and removing the version removes it.
+ */
+import * as NodeModule from "node:module";
+import * as NodePath from "node:path";
 
-import * as NetService from "@t3tools/shared/Net";
-import packageJson from "../package.json" with { type: "json" };
-import { sharedServerCommandFlags } from "./cli/config.ts";
-import { isEntrypoint } from "./entrypoint.ts";
-import { macCommand } from "./cli/mac.ts";
-import { runDefaultServerCommand, serveCommand, startCommand } from "./cli/server.ts";
-import { serviceCommand } from "./cli/service.ts";
-import { traceCommand } from "./cli/trace.ts";
-import { triageCommand } from "./cli/triage.ts";
-
-const CliRuntimeLayer = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer);
-
-const makeCli = () =>
-  Command.make("mate", { ...sharedServerCommandFlags }).pipe(
-    Command.withDescription("Run the Zerops Mate server."),
-    Command.withHandler(runDefaultServerCommand),
-    Command.withSubcommands([
-      Command.make("help").pipe(
-        Command.withDescription("Show command help."),
-        Command.withHandler(() =>
-          Effect.fail(new CliError.ShowHelp({ commandPath: ["mate"], errors: [] })),
-        ),
-      ),
-      startCommand,
-      serveCommand,
-      serviceCommand,
-      traceCommand,
-      triageCommand,
-      macCommand,
-    ]),
-  );
-
-export const cli = makeCli();
-
-if (
-  isEntrypoint({
-    moduleUrl: import.meta.url,
-    entryPath: process.argv[1],
-    runtimeMain: import.meta.main,
-  })
-) {
-  Command.run(cli, { version: packageJson.version }).pipe(
-    Effect.scoped,
-    Effect.provide(CliRuntimeLayer),
-    NodeRuntime.runMain,
-  );
-}
+NodeModule.enableCompileCache(NodePath.join(import.meta.dirname, ".compile-cache"));
+const { runCli } = await import("./cli.ts");
+runCli();

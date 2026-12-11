@@ -1,7 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeUtil from "node:util";
 import * as Schema from "effect/Schema";
-import { getSessionMessages, forkSession } from "@anthropic-ai/claude-agent-sdk";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -209,6 +208,8 @@ export const makeClaudeRollback = Effect.fn("makeClaudeRollback")(function* (
             if (options?.getSessionMessages)
               return options.getSessionMessages(historySessionId, readOptions);
             if (claudeEnvironment.CLAUDE_CONFIG_DIR === process.env.CLAUDE_CONFIG_DIR) {
+              // oxlint-disable-next-line eslint/no-restricted-imports -- import() keeps the SDK off the server start
+              const { getSessionMessages } = await import("@anthropic-ai/claude-agent-sdk");
               return getSessionMessages(historySessionId, readOptions);
             }
             return decodeSessionMessages(
@@ -268,6 +269,8 @@ export const makeClaudeRollback = Effect.fn("makeClaudeRollback")(function* (
               };
               if (options?.forkSession) return options.forkSession(sessionId, forkOptions);
               if (claudeEnvironment.CLAUDE_CONFIG_DIR === process.env.CLAUDE_CONFIG_DIR) {
+                // oxlint-disable-next-line eslint/no-restricted-imports -- import() keeps the SDK off the server start
+                const { forkSession } = await import("@anthropic-ai/claude-agent-sdk");
                 return forkSession(sessionId, forkOptions);
               }
               return decodeHistoryFork(await runScopedHistoryCommand("forkSession", forkOptions));

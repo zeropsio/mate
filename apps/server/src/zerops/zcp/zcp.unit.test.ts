@@ -16,7 +16,7 @@ import { Command } from "effect/cli";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestConsole from "effect/testing/TestConsole";
 
-import { cli } from "../../bin.ts";
+import { cli } from "../../cli.ts";
 import { type CliServerFlags, resolveServerConfig } from "../../cli/config.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import { PersistedServerRuntimeState } from "../../serverRuntimeState.ts";

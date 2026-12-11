@@ -1,3 +1,4 @@
+// oxlint-disable-next-line eslint/no-restricted-imports -- this entry runs only to call the SDK
 import { forkSession, getSessionMessages } from "@anthropic-ai/claude-agent-sdk";
 import * as Schema from "effect/Schema";
 

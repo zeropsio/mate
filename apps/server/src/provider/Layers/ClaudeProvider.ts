@@ -17,7 +17,6 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import {
-  query as claudeQuery,
   type Options as ClaudeQueryOptions,
   type AccountInfo,
   type SlashCommand as ClaudeSlashCommand,
@@ -380,6 +379,8 @@ const probeClaudeCapabilities = (
     );
     const managedMcpConfig = yield* hasClaudeManagedMcpConfig();
     return yield* Effect.tryPromise(async () => {
+      // oxlint-disable-next-line eslint/no-restricted-imports -- import() keeps the SDK off the server start
+      const { query: claudeQuery } = await import("@anthropic-ai/claude-agent-sdk");
       const q = claudeQuery({
         // Never yield — we only need initialization data, not a conversation.
         // This prevents any prompt from reaching the Anthropic API.

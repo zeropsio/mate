@@ -8,9 +8,8 @@
  */
 
 import {
-  query,
-  getSessionMessages,
-  forkSession,
+  type getSessionMessages,
+  type forkSession,
   type Options as ClaudeQueryOptions,
   type PermissionMode,
   type SettingSource,
@@ -221,16 +220,19 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   const managedNativeEventLogger =
     options?.nativeEventLogger === undefined ? nativeEventLogger : undefined;
 
-  const createQuery =
-    options?.createQuery ??
-    ((input: {
-      readonly prompt: AsyncIterable<SDKUserMessage>;
-      readonly options: ClaudeQueryOptions;
-    }) =>
-      query({
-        prompt: input.prompt,
-        options: input.options,
-      }) as ClaudeQueryRuntime);
+  // The SDK loads with the first session: evaluating it costs a one-core Mate about 0.25 s
+  // of CPU, which a server start does not need.
+  const loadCreateQuery: Effect.Effect<NonNullable<ClaudeAdapterLiveOptions["createQuery"]>> =
+    options?.createQuery !== undefined
+      ? Effect.succeed(options.createQuery)
+      : // oxlint-disable-next-line eslint/no-restricted-imports -- import() keeps the SDK off the server start
+        Effect.promise(() => import("@anthropic-ai/claude-agent-sdk")).pipe(
+          Effect.map(
+            ({ query }) =>
+              (input) =>
+                query({ prompt: input.prompt, options: input.options }) as ClaudeQueryRuntime,
+          ),
+        );
 
   const sessions = new Map<ThreadId, ClaudeSessionContext>();
   const runtimeEventQueue = yield* Queue.unbounded<ProviderRuntimeEvent>();
@@ -559,6 +561,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       let spawned: ClaudeQueryRuntime | undefined;
       let registered: ClaudeSessionContext | undefined;
       return yield* Effect.gen(function* () {
+        const createQuery = yield* loadCreateQuery;
         const queryRuntime = yield* Effect.try({
           // Kept in the same step as the spawn: an interrupt is seen before the next one.
           try: () =>

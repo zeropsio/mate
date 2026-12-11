@@ -5,6 +5,8 @@ node_modules
 *.log
 *.tsbuildinfo
 apps/*/dist
+# V8 code cache the server writes beside its entry (apps/server/src/bin.ts)
+.compile-cache/
 infra/*/dist
 .astro
 packages/*/dist

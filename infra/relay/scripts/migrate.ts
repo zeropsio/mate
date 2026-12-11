@@ -1,6 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off — a one-shot boot-time CLI script
 // reading local migration files before any Effect runtime/service exists;
-// mirrors the precedent in apps/server/src/entrypoint.ts.
+// mirrors the precedent in apps/server/src/bin.ts.
 /**
  * Applies `migrations/postgres/**` against `DATABASE_URL`, in directory
  * order, tracking what already ran in a `relay_migrations` table keyed by
