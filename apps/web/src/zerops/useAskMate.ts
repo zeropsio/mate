@@ -40,7 +40,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { findCandidate, type CandidateLookup } from "@t3tools/client-runtime/zerops/projections";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { conversationOfBranch } from "@t3tools/shared/primaryConversation";
+import { conversationOfBranch, type ConversationLease } from "@t3tools/shared/primaryConversation";
 import { useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
 
@@ -114,10 +114,7 @@ export function askedDraft(draft: string | undefined, ask: string): string {
  */
 export function askMateThread<
   T extends ZeropsConversationCandidate & {
-    readonly lease?:
-      | { readonly branch: string | null; readonly repo?: string | undefined }
-      | null
-      | undefined;
+    readonly leases?: ReadonlyArray<ConversationLease> | undefined;
   },
 >(
   threads: ReadonlyArray<T>,

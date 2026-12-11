@@ -72,7 +72,7 @@ import {
   mateMessageSenderName,
 } from "@t3tools/contracts";
 import type { KeyLinkUp } from "@t3tools/shared/mateLink";
-import { leaseMayBeOf } from "@t3tools/shared/hqChanges";
+import { leaseMayBeOfApp } from "@t3tools/shared/hqChanges";
 import {
   conversationOfBranch,
   resolvePrimaryConversation,
@@ -527,7 +527,7 @@ export const make = Effect.gen(function* () {
         const chats = list.views.map(engineShellOf);
         const chosen =
           conversationOfBranch(chats, message.about.branch, (repo) =>
-            leaseMayBeOf(repo, message.about),
+            leaseMayBeOfApp(repo, message.about),
           )?.id ?? resolvePrimaryConversation(chats).primary?.id;
         if (chosen !== undefined) {
           if (!(yield* keep(id, (kept) => ({ ...kept, target: chosen })))) return undefined;

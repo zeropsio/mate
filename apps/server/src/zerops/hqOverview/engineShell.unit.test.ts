@@ -6,6 +6,7 @@ import * as Stream from "effect/Stream";
 import {
   ConversationId,
   EnvironmentId,
+  LeaseAlias,
   ItemId,
   RequestId,
   runId,
@@ -15,6 +16,8 @@ import {
   type ZeropsAgentAuthSnapshot,
 } from "@t3tools/contracts";
 import { rowKind } from "@t3tools/shared/conversationKind";
+import { leaseMayBeOfApp } from "@t3tools/shared/hqChanges";
+import { conversationOfBranch } from "@t3tools/shared/primaryConversation";
 import { resolveThreadStatus } from "@t3tools/shared/threadStatus";
 
 import {
@@ -525,3 +528,29 @@ it.effect(
       assert.deepStrictEqual([...events], [{ aggregateKind: "thread", aggregateId: c }]);
     }),
 );
+
+// witness: packages/shared/src/primaryConversation.ts | (leases ?? []).some((lease) => lease.branch === branch && mayBeOf(lease.repo)), → (leases ?? []).every((lease) => lease.branch === branch && mayBeOf(lease.repo)),
+it("HO-NOTICE: A change's notice goes to the conversation the engine's shells show holding a lease of its branch in any repository of its application, one lease among several; a lease of another application's repository at the same HQ is not it; breaks: a notice about a Draft lands in the main chat instead of the Draft's", () => {
+  const leased = (path: string, branch: string) => ({
+    alias: LeaseAlias.make(`devpool-${path.length}`),
+    pool: "devpool",
+    branch,
+    repo: `https://hq.example/git/org/${path}.git`,
+  });
+  const shell = (id: string, leases: ConversationView["leases"]) =>
+    engineChatOf(view({ conversationId: ConversationId.make(id), leases })).shell;
+  const main = shell("thread-main", []);
+  const draft = shell("thread-draft", [
+    leased("app-a/web", "mate/p/2"),
+    leased("app-a/api", "mate/p/3"),
+  ]);
+  const elsewhere = shell("thread-elsewhere", [leased("app-b/web", "mate/p/3")]);
+  // The notice names the repository the change was opened in, `web`; the Draft's conversation leases its `api`.
+  const about = { appId: "app-a", repo: "web" };
+  const notice = (repo: string | undefined) => leaseMayBeOfApp(repo, about);
+  assert.strictEqual(
+    conversationOfBranch([main, draft, elsewhere], "mate/p/3", notice)?.id,
+    "thread-draft",
+  );
+  assert.isUndefined(conversationOfBranch([main, elsewhere], "mate/p/3", notice));
+});

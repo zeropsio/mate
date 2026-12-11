@@ -72,41 +72,46 @@ import { mayCreateProjects, projectReach } from "./zeropsRoles.ts";
 
 const AT = "2026-10-03T10:00:00.000Z";
 
-// witness: packages/shared/src/primaryConversation.ts | lease.branch === branch → true
+// witness: packages/shared/src/primaryConversation.ts | (leases ?? []).some((lease) => lease.branch === branch && mayBeOf(lease.repo)), → (leases ?? []).some((lease) => mayBeOf(lease.repo)),
 it("SH10: Among a Mate's conversations a change's own is the chat bound to a lease of its branch in its repository, the more primary of two; a lease of another repository at the same HQ, another branch or no branch is not it", () => {
   const chat = { id: "chat", archivedAt: null, createdAt: AT, updatedAt: AT };
   const own = { appId: "app-a", repo: "repo" };
   const lease = { branch: "b", repo: "https://hq.example/git/org/app-a/repo.git" };
-  const primary = { ...chat, id: "primary", pinnedAt: AT, lease };
+  const primary = { ...chat, id: "primary", pinnedAt: AT, leases: [lease] };
   const table: ReadonlyArray<
     readonly [
       ReadonlyArray<
         ZeropsConversationCandidate & {
-          readonly lease?: { readonly branch: string | null; readonly repo?: string } | null;
+          readonly leases?: ReadonlyArray<{
+            readonly branch: string | null;
+            readonly repo?: string;
+          }>;
         }
       >,
       string | undefined,
     ]
   > = [
-    [[{ ...chat, lease }], "chat"],
-    [[{ ...chat, lease }, primary], "primary"],
-    [[{ ...chat, lease: { branch: "b" } }], "chat"],
-    [[{ ...chat, lease: { branch: "b", repo: "https://other.example/project.git" } }], "chat"],
+    [[{ ...chat, leases: [lease] }], "chat"],
+    [[{ ...chat, leases: [lease] }, primary], "primary"],
+    [[{ ...chat, leases: [{ branch: "b" }] }], "chat"],
+    [[{ ...chat, leases: [{ branch: "b", repo: "https://other.example/project.git" }] }], "chat"],
+    [[{ ...chat, leases: [{ ...lease, branch: "other" }, lease] }], "chat"],
     [
-      [{ ...chat, lease: { branch: "b", repo: "https://hq.example/git/org/app-b/repo.git" } }],
+      [{ ...chat, leases: [{ branch: "b", repo: "https://hq.example/git/org/app-b/repo.git" }] }],
       undefined,
     ],
     [
       [
-        { ...chat, lease: { ...lease, branch: "other" } },
-        { ...chat, id: "no-branch", lease: { ...lease, branch: null } },
+        { ...chat, leases: [{ ...lease, branch: "other" }] },
+        { ...chat, id: "no-branch", leases: [{ ...lease, branch: null }] },
+        { ...chat, id: "none", leases: [] },
       ],
       undefined,
     ],
     [
       [
-        { ...chat, lease, crew: { crew: "crew", crewmate: "worker", stint: 1 } },
-        { ...chat, id: "archived", archivedAt: AT, lease },
+        { ...chat, leases: [lease], crew: { crew: "crew", crewmate: "worker", stint: 1 } },
+        { ...chat, id: "archived", archivedAt: AT, leases: [lease] },
       ],
       undefined,
     ],

@@ -134,13 +134,16 @@ export function resolvePrimaryConversation<T extends ZeropsConversationCandidate
   return { primary, hidden, reason };
 }
 
-/** The most primary chat whose lease binds the branch and may belong to the repository. */
+/** A lease a conversation holds, as its shell carries it (`leases`): the branch and repository bound. */
+export interface ConversationLease {
+  readonly branch: string | null;
+  readonly repo?: string | undefined;
+}
+
+/** The most primary chat holding a lease that binds the branch and may belong to the repository. */
 export function conversationOfBranch<
   T extends ZeropsConversationCandidate & {
-    readonly lease?:
-      | { readonly branch: string | null; readonly repo?: string | undefined }
-      | null
-      | undefined;
+    readonly leases?: ReadonlyArray<ConversationLease> | undefined;
   },
 >(
   threads: ReadonlyArray<T>,
@@ -149,7 +152,9 @@ export function conversationOfBranch<
 ): T | undefined {
   const { primary, hidden } = resolvePrimaryConversation(threads);
   const chats = primary === undefined ? hidden : [primary, ...hidden];
-  return chats.find(({ lease }) => lease != null && lease.branch === branch && mayBeOf(lease.repo));
+  return chats.find(({ leases }) =>
+    (leases ?? []).some((lease) => lease.branch === branch && mayBeOf(lease.repo)),
+  );
 }
 
 /** An automated Mate's tasks' conversation: its one, else its newest task's own (an older server's). */

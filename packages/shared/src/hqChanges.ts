@@ -1528,6 +1528,18 @@ export function repoOfUrl(address: string): HqRepoAddress | null {
   }
 }
 
+const sameText = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
+
+/** The repository a lease of `repo` names at the HQ `own` is at; null where it may name any. */
+function leasedAt(
+  repo: string | undefined,
+  own: Partial<Pick<HqRepoAddress, "hq">>,
+): HqRepoAddress | null {
+  if (repo === undefined) return null;
+  const leased = repoOfUrl(repo);
+  return leased === null || (own.hq !== undefined && !sameText(leased.hq, own.hq)) ? null : leased;
+}
+
 /** Whether a lease may name this repository, excluding a different repository at the same HQ. */
 export function leaseMayBeOf(
   repo: string | undefined,
@@ -1536,11 +1548,23 @@ export function leaseMayBeOf(
     | null
     | undefined,
 ): boolean {
-  if (repo === undefined || own == null) return true;
-  const leased = repoOfUrl(repo);
-  const sameText = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
-  if (leased === null || (own.hq !== undefined && !sameText(leased.hq, own.hq))) return true;
-  return sameText(leased.appId, own.appId) && sameText(leased.repo, own.repo);
+  if (own == null) return true;
+  const leased = leasedAt(repo, own);
+  return leased === null || (sameText(leased.appId, own.appId) && sameText(leased.repo, own.repo));
+}
+
+/**
+ * Whether a lease may name a repository of this application, excluding another application at the
+ * same HQ: a branch names one change across its application's repositories (HQ joins a repository to
+ * the Mate's change on that branch, never opens a second), so the change's conversation may lease any.
+ */
+export function leaseMayBeOfApp(
+  repo: string | undefined,
+  own: (Pick<HqRepoAddress, "appId"> & Partial<Pick<HqRepoAddress, "hq">>) | null | undefined,
+): boolean {
+  if (own == null) return true;
+  const leased = leasedAt(repo, own);
+  return leased === null || sameText(leased.appId, own.appId);
 }
 
 /** The client's route of a change, where HQ's change address leads. */
