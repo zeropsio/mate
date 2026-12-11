@@ -1,13 +1,21 @@
-import { EnvironmentScopeRequiredError, WS_METHODS } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  EnvironmentScopeRequiredError,
+  WS_METHODS,
+  type AuthSessionState,
+} from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as HttpClient from "effect/http/HttpClient";
 import { AtomRegistry } from "effect/reactivity";
+import { type PreparedConnection, ZeropsMateConnectionTarget } from "../../connection/model.ts";
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
 import { EnvironmentSupervisor } from "../../connection/supervisor.ts";
+import { remoteHttpClientLayer } from "../../rpc/http.ts";
 import type { RpcSession } from "../../rpc/session.ts";
 import { settle } from "../__fixtures__/zeropsWire.ts";
 import type { MateFeedKey } from "../families/mateFeeds.ts";
@@ -155,6 +163,95 @@ it.effect(
         yield* settle;
         expect(read()).toMatchObject({ state: "failed", failure: { kind: "refused" } });
         expect(read()).not.toHaveProperty("value");
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            release();
+            feeds.close();
+            store.close();
+            registry.dispose();
+          }),
+        ),
+      );
+    }),
+);
+
+const clientSession: AuthSessionState = {
+  authenticated: true,
+  auth: {
+    policy: "remote-reachable",
+    bootstrapMethods: [],
+    sessionMethods: ["bearer-access-token"],
+    sessionCookieName: "t3_session",
+  },
+  scopes: ["access:read"],
+  sessionMethod: "bearer-access-token",
+};
+
+// witness: packages/client-runtime/src/data/adapters/mateFeeds.ts | Stream.filter(Option.isSome), → Stream.take(1),
+it.effect(
+  "AD-ADMITTED: A Mate's session read waits while its socket synchronizes and asks once the socket is admitted, never refused as unverified; breaks: every dial shows the Mate's access as unverified.",
+  () =>
+    Effect.gen(function* () {
+      const registry = AtomRegistry.make();
+      const store = makeAccountStore(registry);
+      const sessionKey: MateFeedKey<"mateClientSession"> = {
+        family: "mateClientSession",
+        environmentId: "mate",
+        input: {},
+      };
+      const read = () =>
+        mateFeed("mateClientSession").derive(readsOfState(store.state()), sessionKey);
+      const requests: string[] = [];
+      const httpClient = yield* Effect.gen(function* () {
+        return yield* HttpClient.HttpClient;
+      }).pipe(
+        Effect.provide(
+          remoteHttpClientLayer((input, init) => {
+            requests.push(new Request(input, init).url);
+            return Promise.resolve(Response.json(clientSession));
+          }),
+        ),
+      );
+      const target = new ZeropsMateConnectionTarget({
+        environmentId: EnvironmentId.make("mate"),
+        label: "Mate",
+        orgId: "org-1",
+        projectId: "project-1",
+        httpBaseUrl: "https://mate.example.test/mate",
+      });
+      const prepared = yield* SubscriptionRef.make(Option.none<PreparedConnection>());
+      const supervisor = {
+        session: yield* SubscriptionRef.make(Option.some({ client: {} } as unknown as RpcSession)),
+        prepared,
+      } as unknown as EnvironmentSupervisor["Service"];
+      const connections = {
+        followStream: <A, E, R>(_environmentId: string, stream: Stream.Stream<A, E, R>) =>
+          Stream.provideService(stream, EnvironmentSupervisor, supervisor),
+      } as unknown as EnvironmentRegistry["Service"];
+      const feeds = makeMateFeeds({
+        store,
+        wire: { open: makeMateFeedWire(connections, httpClient).open },
+      });
+      const release = feeds.hold(sessionKey);
+      yield* Effect.gen(function* () {
+        yield* settle;
+        expect(read().state).not.toBe("failed");
+        expect(requests).toEqual([]);
+        yield* SubscriptionRef.set(
+          prepared,
+          Option.some({
+            environmentId: target.environmentId,
+            label: target.label,
+            httpBaseUrl: target.httpBaseUrl,
+            socketUrl: "wss://mate.example.test/mate/ws",
+            httpAuthorization: { _tag: "Bearer", token: "admitted-ticket" },
+            target,
+          }),
+        );
+        yield* settle;
+        expect(requests).toEqual(["https://mate.example.test/mate/api/auth/session"]);
+        expect(read()).toMatchObject({ state: "known", value: { authenticated: true } });
       }).pipe(
         Effect.ensuring(
           Effect.sync(() => {

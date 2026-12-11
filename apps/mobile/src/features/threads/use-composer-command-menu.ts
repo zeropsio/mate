@@ -27,6 +27,9 @@ import { useComposerPathSearch } from "../../state/queries";
 import type { ComposerCommandItem } from "./ComposerCommandPopover";
 import { matchesSlashSkillQuery } from "./composerSlashSkillSearch";
 
+/** How long after a conversation opens its composer waits before asking for a workspace scan. */
+const WORKSPACE_SCAN_AFTER_OPEN_MS = 4_000;
+
 function composerSelectionAtEnd(draftMessage: string): ComposerEditorSelection {
   return { start: draftMessage.length, end: draftMessage.length };
 }
@@ -218,14 +221,21 @@ export function useComposerCommandMenu({
     query: trigger?.kind === "path" ? trigger.query : null,
   });
 
-  // One ask per workspace while its snapshot is not complete, when the menu first
-  // opens: opening a conversation asks nothing. Never repeated; the server
-  // completes a scan that came back pending.
+  // One ask per workspace while its snapshot is not complete, once the opening has
+  // settled or when the menu opens first: the scan never rides a conversation's
+  // opening. Never repeated; the server completes a scan that came back pending.
   const menuOpen = trigger !== null;
+  const openKey = `${environmentId ?? ""}:${projectCwd ?? ""}`;
+  const [settledKey, setSettledKey] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledKey(openKey), WORKSPACE_SCAN_AFTER_OPEN_MS);
+    return () => clearTimeout(timer);
+  }, [openKey]);
+  const openSettled = settledKey === openKey;
   const askedWorkspaceKeysRef = useRef(new Set<string>());
   useEffect(() => {
     if (
-      !menuOpen ||
+      (!menuOpen && !openSettled) ||
       !environmentId ||
       !projectCwd ||
       !selectedProviderInstanceId ||
@@ -247,6 +257,7 @@ export function useComposerCommandMenu({
     refreshProviders,
     selectedProviderInstanceId,
     menuOpen,
+    openSettled,
   ]);
 
   const items = useMemo<ComposerCommandItem[]>(() => {

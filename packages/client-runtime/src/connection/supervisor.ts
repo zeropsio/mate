@@ -281,6 +281,12 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   // failed before answering, so the follow-up reconnect skips the first backoff
   // rung instead of sleeping.
   const probeUnanswered = yield* Ref.make(false);
+  /**
+   * The session a durable stream reported defective while its attempt still synchronized. The
+   * session is out before the attempt is watched as connected, so the defect is held and acted on
+   * once it is.
+   */
+  const heldDefect = yield* Ref.make(Option.none<RpcSession.RpcSession>());
   const state = yield* SubscriptionRef.make<SupervisorConnectionState>(
     !initialIntent.desired
       ? availableState(initialIntent, 0)
@@ -420,7 +426,9 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
           }
           break;
         case "ConnectRequested":
+          break;
         case "StreamDefect":
+          yield* Ref.set(heldDefect, Option.some(next.session));
           break;
         case "Wakeup":
           if (next.reason === "application-active-reconnect") {
@@ -693,6 +701,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   ) {
     const initialGeneration = previousGeneration + 1;
     yield* SubscriptionRef.set(prepared, Option.none());
+    yield* Ref.set(heldDefect, Option.none());
     yield* SubscriptionRef.set(setup, { stage: 0, queued: false });
     const initial = yield* forkScopedConnection(attempt, initialGeneration, lastFailure, true);
     const establishment = yield* Effect.raceAllFirst([
@@ -773,6 +782,10 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       lastFailure: null,
       retryAt: null,
     });
+    const defect = yield* Ref.getAndSet(heldDefect, Option.none());
+    if (Option.isSome(defect) && defect.value === active.lease.session) {
+      yield* signal({ _tag: "StreamDefect", session: defect.value });
+    }
 
     const connectedExit = yield* waitForActiveCompletion(active);
     const stable = (yield* Clock.currentTimeMillis) - connectedAt >= BACKOFF_RESET_AFTER_MS;
