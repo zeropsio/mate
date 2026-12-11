@@ -94,8 +94,8 @@ import { useCrewHome } from "../../../zerops/crew/useCrewHome";
 import type { CrewMeterRead } from "../../../zerops/crew/useCrewMeter";
 import { useCrewPools } from "../../../zerops/crew/useCrewPools";
 import { useCrewRunTask } from "../../../zerops/crew/useCrewRunTask";
-import { useTaskPutBack } from "../../../zerops/crew/useTaskPutBack";
 import { useOpenAskedTask } from "../../../zerops/useBoardTasks";
+import { useTaskPutBack } from "../../../zerops/crew/useTaskPutBack";
 import { useMateAppId } from "../../../zerops/useTaskSession";
 import { Button } from "../../ui/button";
 import { MenuItem, MenuPopup, MenuSeparator } from "../../ui/menu";
@@ -199,7 +199,7 @@ export function CrewSectionHost({
   const give = useCrewGive(environmentId, crewId, commands);
   const appId = useMateAppId(environmentId);
   const openTask = useOpenAskedTask();
-  const putBack = useTaskPutBack(environmentId, appId);
+  const putBack = useTaskPutBack(appId);
   // Put back on the task up next is on its way: the line's presses wait.
   const [puttingBack, setPuttingBack] = useState(false);
   // Give it a task is on its way, through the crew's files, its start and HQ's take: its press says so.
@@ -434,16 +434,19 @@ export function CrewSectionHost({
     if (!given.given) setFailure(crewGiveRefusalWords(given.why, mateName));
   };
 
-  // Put back on the task up next: the Board task goes back at HQ, then this crew drops it. It
-  // waits while the Mate's Board cannot be written yet.
+  // Put back on the task up next: the Board task goes back at HQ, whose word has the Mate's crew
+  // let go of it; HQ's refusal is said on the line. It waits while the Board cannot be written yet.
   const upNextTask = snapshot?.upNext?.from?.task;
   const putUpNextBack = async (taskId: string) => {
     if (putBack === null) return;
     setFailure(null);
     setPuttingBack(true);
-    const failed = await putBack(taskId, crewId);
-    setPuttingBack(false);
-    if (failed !== null) setFailure(failed.words);
+    try {
+      const refused = await putBack(taskId);
+      if (refused !== null) setFailure(refused);
+    } finally {
+      setPuttingBack(false);
+    }
   };
 
   /** Ask <Mate> to fix it: the builder whose copy failed, and why, go to the Mate. */
