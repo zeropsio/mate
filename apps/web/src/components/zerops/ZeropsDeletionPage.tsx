@@ -23,7 +23,7 @@ import { randomUUID } from "~/lib/utils";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { useProjection } from "~/zerops/accountData";
-import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { useHqStructure } from "~/zerops/useHqOffers";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useCandidateHolding, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
@@ -38,6 +38,7 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Fact, Facts } from "~/components/ui/facts";
 import { Failure } from "~/components/ui/failure";
+import { ZeropsReadFailure } from "./ZeropsReadFailure";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
 import { LogoTile } from "~/components/ui/logo-tile";
@@ -57,6 +58,7 @@ import {
   deletionChoiceAgain,
   deletionPageMate,
   deletionPageState,
+  deletionCodeRead,
   deletionProjectOf,
   deletionReview,
   deletionStart,
@@ -104,6 +106,7 @@ export function ZeropsDeletionPage({
   mateNames,
   tintOf,
   holdings,
+  holdingsFailure,
   pending,
   error,
   waiting,
@@ -128,6 +131,8 @@ export function ZeropsDeletionPage({
   /** Each Mate's tint by its row id, as every surface draws it. */
   readonly tintOf: (id: string) => MateTintId;
   readonly holdings: ApplicationHoldings | undefined;
+  /** Why HQ cannot read the application's holdings, with *Read again*; `undefined` where it can. */
+  readonly holdingsFailure?: { readonly reason: string; readonly again: () => void } | undefined;
   readonly pending: boolean;
   /** Why the last press did not start; `null` where it did not fail. */
   readonly error: string | null;
@@ -252,6 +257,7 @@ export function ZeropsDeletionPage({
       ? deletionStandingWords(project, state.failedDeletion)
       : undefined;
   const review = deletionReview({ project, mate, mateNames, holdings, choice });
+  const codeRead = deletionCodeRead(holdings, holdingsFailure?.reason);
   const renderRow = (row: DeletionRow) => (
     <div key={`${row.kind}:${row.id}`} data-zerops-surface="delete-page-part">
       <Row
@@ -359,8 +365,14 @@ export function ZeropsDeletionPage({
         )}
       </Section>
       <Section title="Code">
-        {holdings === undefined ? (
+        {codeRead.kind === "reading" ? (
           <Loading label={page.holdingsReading} shape="words" />
+        ) : codeRead.kind === "failed" ? (
+          <ZeropsReadFailure
+            action="Read again"
+            again={holdingsFailure?.again}
+            reason={codeRead.reason}
+          />
         ) : (
           <Card variant="flat">
             <List>{code.map(renderRow)}</List>
@@ -478,6 +490,7 @@ export function ZeropsDeletionPageContainer({
     past,
   });
   const { openChanges } = useHqAppDetail(appId);
+  const holdingsFailure = useHqAppFailure(appId);
   const { all } = useProjection(
     projectRepositories,
     orgId === undefined ? null : { orgId, appId },
@@ -715,6 +728,7 @@ export function ZeropsDeletionPageContainer({
         mateNames={mateRows}
         tintOf={tintOf}
         holdings={holdings}
+        holdingsFailure={holdingsFailure}
         pending={pressing || chain !== undefined || (state.kind === "form" && formAccepted)}
         error={error}
         waiting={waiting}

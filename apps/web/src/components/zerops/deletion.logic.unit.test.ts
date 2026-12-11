@@ -8,6 +8,7 @@ import { landingAfterProjectDelete } from "./ZeropsDeleteMateDialog.logic.ts";
 import {
   applicationHoldings,
   chooseDeletionFate,
+  deletionCodeRead,
   deletionOffer,
   deletionPageMate,
   deletionPageState,
@@ -2186,4 +2187,15 @@ it("MN537: Delete names every repository it removes, with its role; breaks: Dele
     ["mailpit", "Utility copy"],
     [RECIPE_REPO, "Setup files"],
   ]);
+});
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | if (failure !== undefined) return { kind: "failed", reason: failure }; → if (false) return { kind: "failed", reason: failure };
+it("MN-REFUSEDCODE: The delete page's Code part shows a refused or failed application read as HQ's reason, never Reading forever; breaks: an application HQ refuses (its projects deleted by hand) leaves the page reading what HQ holds with Delete disabled and no answer", () => {
+  const holdings = applicationHoldings([], []);
+  expect(deletionCodeRead(undefined, undefined)).toEqual({ kind: "reading" });
+  expect(deletionCodeRead(undefined, "This application is not there.")).toEqual({
+    kind: "failed",
+    reason: "This application is not there.",
+  });
+  expect(deletionCodeRead(holdings, "stale reason")).toEqual({ kind: "read", holdings });
 });

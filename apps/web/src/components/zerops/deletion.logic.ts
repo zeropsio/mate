@@ -516,6 +516,23 @@ export function applicationHoldings(
   };
 }
 
+/**
+ * What the page's *Code* part shows: the holdings once both reads answered, HQ's reason where its
+ * application read failed or was refused, and *Reading* only while neither has answered. A refused
+ * read is an answer: the page never waits on it.
+ */
+export function deletionCodeRead(
+  holdings: ApplicationHoldings | undefined,
+  failure: string | undefined,
+):
+  | { readonly kind: "read"; readonly holdings: ApplicationHoldings }
+  | { readonly kind: "failed"; readonly reason: string }
+  | { readonly kind: "reading" } {
+  if (holdings !== undefined) return { kind: "read", holdings };
+  if (failure !== undefined) return { kind: "failed", reason: failure };
+  return { kind: "reading" };
+}
+
 export interface DeletionChoice {
   readonly fates: Readonly<Record<string, "goes" | "stays">>;
   readonly repoFates: Readonly<Record<string, "goes" | "stays">>;
