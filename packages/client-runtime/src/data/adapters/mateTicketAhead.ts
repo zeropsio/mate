@@ -1,4 +1,4 @@
-// @effect-diagnostics globalFetch:off globalTimers:off -- The page's boot entry runs before Effect is loaded: the browser's own fetch, clock and timer.
+// @effect-diagnostics globalFetch:off globalDate:off globalTimers:off -- The page's boot entry runs before Effect is loaded: the browser's own fetch, clock and timer.
 /**
  * The Mate's ticket of the conversation a signed-in reload opens, asked for while the app's code
  * still loads: the first step of the Mate's connection (`MateTicketIssuer`), begun early, as HQ's
@@ -14,8 +14,15 @@
  * ends in the client asking for its own ticket, when it would have without this. A ticket nobody
  * takes ends unused, as one asked ahead in the app does (one use, 60 s).
  *
+ * HQ's answer names the Mate's origin, and the socket there is opened at once, the ticket not yet
+ * on it: the connection's attempt takes it in place of its own when it dials the same address
+ * (`mateSocketAhead`, the browser's socket constructor in `mateTransport.ts`) and sends its
+ * ticket on it as on any socket. An open socket the Mate heard no ticket on is refused after 5 s
+ * (`apps/server/src/ws.ts`), so one open longer is not handed over: the attempt opens its own.
+ *
  * Imports nothing: HQ's stream ahead (`hqStreamAhead.ts`), which the boot entry runs, asks it with
- * the session it found kept.
+ * the session it found kept and the Mate's socket address as the attempt makes it
+ * (`connection/mateSocketAddress.ts`).
  *
  * @module data/adapters/mateTicketAhead
  */
@@ -34,6 +41,15 @@ export interface MateTicketAhead {
 
 /** How long an answer nobody took is held: a ticket lives 60 s from its minting. */
 const UNTAKEN_MS = 20_000;
+/**
+ * How long after its making a socket is handed over: the Mate refuses one that sent no ticket in
+ * 5 s from its upgrade (`apps/server/src/ws.ts`), which comes after the making, and the attempt
+ * that takes it needs a round trip to send its own.
+ */
+const SOCKET_HELD_MS = 4_000;
+/** `WebSocket.CONNECTING` and `WebSocket.OPEN`. */
+const CONNECTING = 0;
+const OPEN = 1;
 
 const MATE_PATH = /^\/mate\/([^/]+)\/?$/u;
 const CONVERSATION_PATH = /^\/([^/]+)\/[^/]+\/?$/u;
@@ -73,6 +89,10 @@ export interface TicketAheadHost {
   readonly pathname: string;
   readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
   readonly setTimeout: (run: () => void, ms: number) => unknown;
+  /** The Mate's socket address for the origin HQ names, as the connection's attempt makes it. */
+  readonly socketUrl: (origin: string) => string;
+  readonly openSocket: (url: string) => WebSocket;
+  readonly nowMs: () => number;
 }
 
 /** A ticket asked ahead, and whose HQ and organization it is. */
@@ -80,6 +100,11 @@ interface AskedAhead {
   readonly address: string;
   readonly orgId: string;
   readonly ticket: MateTicketAhead;
+  /**
+   * The socket opened at the Mate's address, once, to the attempt that dials `url`: `null` for
+   * another address, once taken, given up, closed, or open too long for the Mate to wait on it.
+   */
+  readonly socket: (url: string) => WebSocket | null;
 }
 
 /**
@@ -95,6 +120,21 @@ export function makeMateTicketAhead(
   const projectId = aheadMateProject(host.storage, host.pathname);
   if (projectId === null) return null;
   const asking = new AbortController();
+  let opened: { readonly url: string; readonly made: WebSocket; readonly madeAtMs: number } | null =
+    null;
+  let socketTaken = false;
+  /** Opens the socket at the origin HQ's answer names; an unreadable answer opens none. */
+  const dial = async (answered: Response) => {
+    let origin: unknown;
+    try {
+      ({ origin } = (await answered.json()) as { readonly origin?: unknown });
+    } catch {
+      return;
+    }
+    if (socketTaken || typeof origin !== "string" || origin === "") return;
+    const url = host.socketUrl(origin);
+    opened = { url, madeAtMs: host.nowMs(), made: host.openSocket(url) };
+  };
   const answer = host
     .fetch(`${address}/api/mates/${encodeURIComponent(projectId)}/ticket`, {
       method: "POST",
@@ -103,13 +143,19 @@ export function makeMateTicketAhead(
     })
     // A refusal or a failure is the client's own request's to hear: it asks again.
     .then(
-      (response) => (response.ok ? response : ("refused" as const)),
+      (response) => {
+        if (!response.ok) return "refused" as const;
+        void dial(response.clone());
+        return response;
+      },
       () => "failed" as const,
     );
   let taken = false;
   const release = () => {
     if (taken) return;
     taken = true;
+    // A socket opened is left to the Mate, which refuses it unticketed within 5 s.
+    socketTaken = true;
     asking.abort();
   };
   host.setTimeout(release, UNTAKEN_MS);
@@ -124,6 +170,16 @@ export function makeMateTicketAhead(
         const answered = await answer;
         return typeof answered === "string" ? null : answered;
       },
+    },
+    socket: (url) => {
+      const held = opened;
+      if (socketTaken || held === null || held.url !== url) return null;
+      socketTaken = true;
+      const { readyState } = held.made;
+      const fresh =
+        (readyState === CONNECTING || readyState === OPEN) &&
+        host.nowMs() - held.madeAtMs < SOCKET_HELD_MS;
+      return fresh ? held.made : null;
     },
   };
 }
@@ -140,18 +196,27 @@ export function openMateTicketAhead(
   kept: { readonly orgId: string; readonly session: string },
   storage: Pick<Storage, "getItem">,
   pathname: string,
+  socketUrl: (origin: string) => string,
 ): void {
   page.__mateTicketAhead ??= makeMateTicketAhead(address, kept, {
     storage,
     pathname,
     fetch: (url, init) => fetch(url, init),
     setTimeout: (run, ms) => setTimeout(run, ms),
+    socketUrl,
+    openSocket: (url) => new WebSocket(url),
+    nowMs: () => Date.now(),
   });
 }
 
 /** Gives the ticket the boot entry asked for up, untaken: its login is not the one open now. */
 export function releaseMateTicketAhead(): void {
   page.__mateTicketAhead?.ticket.release();
+}
+
+/** The socket the boot entry opened at `url`, once, if it opened one there in time. */
+export function mateSocketAhead(url: string): WebSocket | null {
+  return page.__mateTicketAhead?.socket(url) ?? null;
 }
 
 /** The ticket asked ahead of `orgId`'s HQ at `address`, if the boot entry asked one. */

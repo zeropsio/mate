@@ -6,6 +6,7 @@ export {
 } from "./admission.ts";
 export { connectedArrivals } from "./arrivals.ts";
 export * from "./catalog.ts";
+export { clientPresentationMetadata } from "./clientPresentation.ts";
 export * as Connectivity from "./connectivity.ts";
 export * as CredentialExpiry from "./credentialExpiry.ts";
 export * as CredentialStore from "./credentialStore.ts";

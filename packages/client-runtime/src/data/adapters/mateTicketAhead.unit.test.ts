@@ -43,6 +43,11 @@ it("AD-AHEADTICKET: the Mate's ticket asked while the app loads goes to HQ with 
         return Response.json({ ticket: "v11", expiresIn: 60 });
       },
       setTimeout: () => undefined,
+      socketUrl: (origin) => `${origin}/v14`,
+      openSocket: () => {
+        throw new Error("no origin answered: no socket");
+      },
+      nowMs: () => NOW,
     };
     return makeMateTicketAhead(ADDRESS, { orgId: "v4", session: SESSION }, host)!.ticket;
   };
@@ -54,4 +59,59 @@ it("AD-AHEADTICKET: the Mate's ticket asked while the app loads goes to HQ with 
   expect(await (await mine.take("v5", SESSION))?.json()).toEqual({ ticket: "v11", expiresIn: 60 });
   expect(await mine.take("v5", SESSION)).toBeNull();
   expect(asked).toEqual(Array(3).fill(`POST ${ADDRESS}/api/mates/v5/ticket Bearer ${SESSION}`));
+});
+
+/** The boot entry's host for HQ's answer naming `https://v15.test`, and the socket it makes there. */
+function socketAhead(clock: { now: number }) {
+  const socket = { readyState: 0 };
+  const opened: Array<string> = [];
+  let dial = () => {};
+  const dialled = new Promise<void>((resolve) => {
+    dial = resolve;
+  });
+  const host: TicketAheadHost = {
+    storage: signedIn,
+    pathname: "/v6/v9",
+    fetch: async () => Response.json({ ticket: "v11", expiresIn: 60, origin: "https://v15.test" }),
+    setTimeout: () => undefined,
+    socketUrl: (origin) => `${origin.replace(/^http/u, "ws")}/v14`,
+    openSocket: (url) => {
+      opened.push(url);
+      dial();
+      return socket as unknown as WebSocket;
+    },
+    nowMs: () => clock.now,
+  };
+  const asked = makeMateTicketAhead(ADDRESS, { orgId: "v4", session: SESSION }, host)!;
+  /** The ticket taken, and its answer's socket made. */
+  const answered = async () => {
+    await asked.ticket.take("v5", SESSION);
+    await dialled;
+  };
+  return { socket, asked, opened, answered };
+}
+
+// witness: packages/client-runtime/src/data/adapters/mateTicketAhead.ts | if (socketTaken || held === null || held.url !== url) return null; → if (held === null) return null;
+it("AD-AHEADSOCKET: HQ's answer opens the Mate's socket at the origin it names, and only the attempt dialling that address takes it, once", async () => {
+  const ahead = socketAhead({ now: NOW });
+  await ahead.answered();
+  expect(ahead.opened).toEqual(["wss://v15.test/v14"]);
+  expect(ahead.asked.socket("wss://v16.test/v14")).toBeNull();
+  expect(ahead.asked.socket("wss://v15.test/v14")).toBe(ahead.socket);
+  expect(ahead.asked.socket("wss://v15.test/v14")).toBeNull();
+});
+
+// witness: packages/client-runtime/src/data/adapters/mateTicketAhead.ts | host.nowMs() - held.madeAtMs < SOCKET_HELD_MS; → true;
+it("AD-AHEADSOCKETAGE: the socket is handed over under 4 s from its making, open or not, since the Mate's 5 s for a ticket runs from its upgrade after it", async () => {
+  const clock = { now: NOW };
+  const young = socketAhead(clock);
+  await young.answered();
+  young.socket.readyState = 1;
+  clock.now += 3_999;
+  expect(young.asked.socket("wss://v15.test/v14")).toBe(young.socket);
+  clock.now = NOW;
+  const old = socketAhead(clock);
+  await old.answered();
+  clock.now += 4_000;
+  expect(old.asked.socket("wss://v15.test/v14")).toBeNull();
 });

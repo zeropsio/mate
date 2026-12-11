@@ -14,17 +14,21 @@
  * refusing or not answering, the socket closing, nobody taking it — ends in the client opening its
  * own stream, when it would have without this, and saying what went wrong there.
  *
- * The same opening asks the ticket of the Mate a reload of a conversation opens
- * (`mateTicketAhead.ts`), with the same kept session.
+ * The same opening asks the ticket of the Mate a reload of a conversation opens, with the same
+ * kept session, and opens that Mate's socket at the address the app's attempt will dial
+ * (`mateTicketAhead.ts`).
  *
- * Imports only `mateTicketAhead.ts`, which imports nothing: the boot entry is these few lines, run
- * ahead of the app's bundle. The keys and
+ * Imports only `mateTicketAhead.ts` and the Mate's socket address (`mateSocketAddress.ts`), which
+ * load nothing: the boot entry is these few lines, run ahead of the app's bundle. The keys and
  * shapes it reads are their owners' (`zerops/session.ts`, `zerops/account/session.ts`,
  * `zerops/keptSessions.ts`, and the web's `accountLifetime.ts` and `accountHq.ts`); the web's test
  * writes through those owners and reads through this.
  *
  * @module data/adapters/hqStreamAhead
  */
+
+import { clientPresentationMetadata } from "../../connection/clientPresentation.ts";
+import { zeropsMateSocketAddress } from "../../connection/mateSocketAddress.ts";
 import { openMateTicketAhead, releaseMateTicketAhead } from "./mateTicketAhead.ts";
 
 /** A socket as HQ's client holds one. */
@@ -241,17 +245,39 @@ const page = globalThis as { __mateHqStreamAhead?: OpenedAhead | null };
 
 /**
  * Opens the page's one stream ahead ({@link makeHqStreamAhead}) over the browser's own transport,
- * with the sign-in `storage` keeps, and the ticket of the Mate the page at `pathname` opens. Called
- * once, by the page's boot entry.
+ * with the sign-in `storage` keeps, and the ticket and socket of the Mate the page at `pathname`
+ * opens, the socket's address naming this browser as the app names it (`clientPresentationMetadata`,
+ * from the app's version and whether it is the hosted app). Called once, by the page's boot entry,
+ * which runs in no desktop window.
  */
 export function openHqStreamAhead(
   hqOrigin: string,
   storage: Pick<Storage, "getItem">,
-  pathname = "",
+  pathname: string,
+  app: { readonly appVersion: string; readonly hosted: boolean },
 ): void {
   const address = hqOrigin.trim().replace(/\/+$/u, "");
   const kept = address === "" ? null : keptHqStream(storage, address, Date.now());
-  if (kept !== null) openMateTicketAhead(address, kept, storage, pathname);
+  if (kept !== null)
+    openMateTicketAhead(
+      address,
+      kept,
+      storage,
+      pathname,
+      (origin) =>
+        zeropsMateSocketAddress(
+          origin,
+          clientPresentationMetadata({
+            ...app,
+            identity: {
+              userAgent: navigator.userAgent,
+              platform: navigator.platform,
+              maxTouchPoints: navigator.maxTouchPoints,
+            },
+            desktopBridge: undefined,
+          }),
+        ).socketUrl,
+    );
   page.__mateHqStreamAhead ??= makeHqStreamAhead(hqOrigin, {
     storage,
     fetch: (url, init) => fetch(url, init),

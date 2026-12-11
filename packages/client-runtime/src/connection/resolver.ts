@@ -8,10 +8,9 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 
-import { appendClientConnectionParams } from "../authorization/remote.ts";
+import { appendClientConnectionParams } from "../authorization/connectionParams.ts";
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import * as ClientCapabilities from "../platform/capabilities.ts";
-import { zeropsMateBaseUrl } from "../zerops/candidates.ts";
 import {
   BearerConnectionCredential,
   BearerConnectionProfile,
@@ -19,6 +18,7 @@ import {
   SshConnectionProfile,
 } from "./catalog.ts";
 import { credentialExpired } from "./credentialExpiry.ts";
+import { zeropsMateSocketAddress } from "./mateSocketAddress.ts";
 import * as ConnectionCredentialStore from "./credentialStore.ts";
 import {
   credentialMissingError,
@@ -233,20 +233,6 @@ const makeSshBroker = Effect.fn("clientRuntime.connection.broker.makeSsh")(funct
 const encodeTicketFrame = Schema.encodeSync(
   Schema.fromJsonString(Schema.Struct({ ticket: Schema.String })),
 );
-
-/**
- * Where a Mate's socket is, for the origin HQ's ticket names: the one address an attempt connects
- * to.
- */
-function zeropsMateSocketAddress(
-  origin: string,
-  clientMetadata: AuthClientPresentationMetadata | undefined,
-): { readonly httpBaseUrl: string; readonly socketUrl: string } {
-  const httpBaseUrl = zeropsMateBaseUrl(origin);
-  const url = socketUrlFromWsBaseUrl(httpBaseUrl.replace(/^http/u, "ws"));
-  appendClientConnectionParams(url, clientMetadata, "direct");
-  return { httpBaseUrl, socketUrl: url.toString() };
-}
 
 /**
  * A Mate through HQ

@@ -460,10 +460,13 @@ function appShellFilesPlugin(): Plugin {
  */
 function bootEntryPlugin(): Plugin {
   let serving = false;
+  /** The app's build values (`define`): the boot entry names the client as the app does. */
+  let define: Record<string, unknown> | undefined;
   return {
     name: "mate:boot-entry",
     configResolved(config) {
       serving = config.command === "serve";
+      ({ define } = config);
     },
     async transformIndexHtml(html, { path }) {
       if (path === `/${DESIGN_HARNESS_PAGE}`) return html;
@@ -479,6 +482,7 @@ function bootEntryPlugin(): Plugin {
         configFile: false,
         logLevel: "warn",
         root: import.meta.dirname,
+        ...(define === undefined ? {} : { define }),
         resolve: { tsconfigPaths: true },
         build: {
           write: false,

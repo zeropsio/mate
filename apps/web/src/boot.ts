@@ -6,14 +6,18 @@
  * here — a ticket and the socket (`data/adapters/hqStreamAhead.ts`), with the sign-in this browser
  * keeps; the app's HQ client takes the socket over when it starts. A reload of a conversation or a
  * Mate's page asks that Mate's ticket the same way (`data/adapters/mateTicketAhead.ts`), and the
- * app's first ticket request takes HQ's answer. Where there is nothing to open —
+ * app's first ticket request takes HQ's answer; the socket at the Mate's address HQ names opens on
+ * the answer, named as the app names itself (`connection/clientPresentation.ts`), and the app's first
+ * attempt takes it. Where there is nothing to open —
  * no sign-in kept, a desktop window, storage refused — it does nothing, and the app opens its own
  * stream as it always did.
  *
- * It imports only those two modules, and the stream's module only the Mate's ticket's, which imports
- * nothing: whatever it imported would have to load before it could run.
+ * It imports only those modules, and they only modules of a few pure lines: whatever it imported
+ * would have to load before it could run.
  */
 import { openHqStreamAhead } from "@t3tools/client-runtime/data/hqStreamAhead";
+import { APP_VERSION } from "./branding";
+import { isHostedStaticApp } from "./hostedPairing";
 import { watchBootFiles } from "./lib/staleChunk";
 
 watchBootFiles();
@@ -25,6 +29,7 @@ try {
       import.meta.env.VITE_HQ_ORIGIN ?? "",
       window.localStorage,
       window.location.pathname,
+      { appVersion: APP_VERSION, hosted: isHostedStaticApp() },
     );
   }
 } catch {

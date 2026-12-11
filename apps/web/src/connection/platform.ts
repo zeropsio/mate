@@ -7,6 +7,7 @@ import {
   SshEnvironmentGateway,
 } from "@t3tools/client-runtime/platform";
 import {
+  clientPresentationMetadata,
   ConnectionBlockedError,
   Connectivity,
   MatePresence,
@@ -34,7 +35,6 @@ import { appBasePath } from "../basePath";
 import { environmentIdFromAddress } from "../routes/-environmentRoute";
 import { acknowledgeRpcRequest, trackRpcRequestSent } from "../rpc/requestLatencyState";
 import { connectionStorageLayer } from "./storage";
-import { clientPresentationMetadata } from "./clientMetadata";
 
 let nextObservedRpcRequestId = 0;
 
