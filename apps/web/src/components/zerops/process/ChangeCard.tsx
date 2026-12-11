@@ -760,12 +760,16 @@ const MOVE = "transition duration-120 ease-out motion-reduce:transition-none";
 const BAND =
   "data-band:bg-primary/10 data-band:duration-200 data-[band=start]:rounded-e-none data-[band=end]:rounded-s-none data-[band=mid]:rounded-none";
 
+/** A passed stop's glyph: the full circle, done. */
+const DONE_STOP = 3;
+
 /** Where a stop stands in the band of a press's move. */
 type BandPart = "start" | "mid" | "end" | "both";
 
 /**
- * One stop on the path: its glyph and its name, its phase in a tooltip on hover or tap. A stop
- * ahead holds its lit glyph under the hollow one, so lighting it only cross-fades the two.
+ * One stop on the path: its glyph and its name, its phase in a tooltip on hover or tap. A stop it
+ * passed is done, its circle full; the one it stands at wears its own glyph. A stop ahead holds its
+ * lit glyph under the hollow one, so lighting it only cross-fades the two.
  */
 function PathStopMark({
   tip,
@@ -821,7 +825,7 @@ function PathStopMark({
               <StopGlyph
                 label={tip.name}
                 size={glyph}
-                stop={(ahead ? 0 : i + 1) as StopIndex}
+                stop={(ahead ? 0 : i === at ? i + 1 : DONE_STOP) as StopIndex}
                 tone={i === at ? glyphTone(tone) : "muted"}
                 waits={i === at && waits}
               />
