@@ -86,6 +86,8 @@ export interface ResultServiceNow {
   readonly since: string | null;
   /** When the version it runs was made: one made after the run is someone else's. */
   readonly versionAt: string | null;
+  /** A dev pool: stopped, it is asleep (zcp `docs/spec-mate.md` §2.8f), never broken. */
+  readonly pool: boolean;
 }
 
 /** A crew task now. */
@@ -147,7 +149,7 @@ export type ResultGroup = "broken" | "waiting" | "running";
 const GROUP_ORDER: Readonly<Record<ResultGroup, number>> = { broken: 0, waiting: 1, running: 2 };
 
 /** What stands in the mark column: a state's dot, or a glyph for what the thing is. */
-export type ResultMark = "dot" | "alert" | "change" | "task";
+export type ResultMark = "dot" | "alert" | "change" | "task" | "asleep";
 
 /** The mark's ink: green runs, a spinner works, blue asks, amber needs attention, red is broken. */
 export type ResultTone = "ok" | "busy" | "asks" | "attention" | "failed" | "muted";
@@ -181,13 +183,11 @@ export interface ResultRow {
   readonly service?: string;
   /** Its state now, quieter: "Dev server running", "Build failing". */
   readonly words: string | null;
-  /** The version it runs, short. */
-  readonly version: string | null;
   /** The line under it: why it is broken, since when, what changed. */
   readonly sub: ResultSub | null;
   /**
-   * What its checks found, on its one line after its state and version:
-   * "Deployed 227b804 · both checks passed" — never a line of its own that
+   * What its checks found, on its one line after its state:
+   * "Deployed · both checks passed" — never a line of its own that
    * starts with a "/" (the owner, 2026-09-30).
    */
   readonly checked?: string;
@@ -345,6 +345,8 @@ function textSub(text: string | null): ResultSub | null {
 
 const NOT_RUNNING_STATUSES: ReadonlySet<string> = new Set(["STOPPED", "READY_TO_DEPLOY"]);
 const GONE_STATUSES: ReadonlySet<string> = new Set(["DELETED", "DELETING"]);
+/** A pool stopped or on its way there: asleep until a press or a turn wakes it (§2.8f). */
+const ASLEEP_STATUSES: ReadonlySet<string> = new Set(["STOPPED", "STOPPING"]);
 
 function platformStatus(now: ResultServiceNow): string {
   return now.status.startsWith("SERVICE_") ? now.status.slice("SERVICE_".length) : now.status;
@@ -422,9 +424,21 @@ function serviceRow(
     key: `service:${service.hostname}`,
     title: service.hostname,
     service: service.hostname,
-    version: service.version,
     url: service.url ?? pages[0]?.url ?? null,
   };
+  // A dev pool asleep was put to sleep, unused for an hour: asleep, with nothing to fix or open.
+  if (now?.pool === true && status !== null && ASLEEP_STATUSES.has(status)) {
+    return {
+      ...base,
+      group: "running",
+      mark: "asleep",
+      tone: "muted",
+      url: null,
+      words: "Asleep",
+      sub: null,
+      action: null,
+    };
+  }
   // The platform's word follows only what the run left running. One the run
   // left broken stays its own failure — a first deploy that failed leaves the
   // service ready to deploy, and the run's words say why.
@@ -500,7 +514,6 @@ function failedPageRow(page: CheckedPage, owner: string | null): ResultRow {
     tone: "failed",
     title: owner ?? "Browser check",
     words: owner === null ? `Failed${on}` : `Check of ${page.caption} failed`,
-    version: null,
     // A failure with no word of why is said once, by the row's own words.
     sub: textSub(page.failure === "failed" ? null : page.failure),
     url: page.url,
@@ -530,7 +543,6 @@ function pagesRow(host: string, pages: ReadonlyArray<CheckedPage>, failedHere: b
     tone: passedOne && !failedHere ? "ok" : "muted",
     title: "Browser check",
     words: null,
-    version: null,
     sub: null,
     ...checkedOf(checkedLine(pages)),
     url: pages.length === 1 ? pages[0]!.url : null,
@@ -624,7 +636,6 @@ export function chatStandingRow(
       ...(step.state === "ended" ? { dropped: true as const } : {}),
     },
     words: line.words ?? null,
-    version: null,
     sub: null,
     url: null,
     action:
@@ -700,7 +711,6 @@ function standupStopRow(
     // The half it set up, never a repository, a file or a branch.
     title: `${item.subject.charAt(0).toUpperCase()}${item.subject.slice(1)} setup`,
     words: "Didn't start",
-    version: null,
     url: null,
   } as const;
   const missing = stop.code === PREREQUISITE_MISSING;
@@ -756,7 +766,6 @@ function notDoneRow(item: OutcomeNotDone, facts: ResultFacts): ResultRow {
     tone: "attention",
     title: item.subject,
     words: item.word,
-    version: null,
     sub: textSub(item.reason),
     url: null,
     action: {
@@ -794,7 +803,6 @@ function taskRow(outcome: OutcomeModel, facts: ResultFacts): ResultRow | null {
     tone: "muted",
     title: `#${task.number} ${task.title}`,
     words,
-    version: null,
     sub: null,
     url: null,
     action: {
@@ -834,7 +842,6 @@ export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS)
         tone: "attention",
         title: step,
         words: "Not done",
-        version: null,
         sub: null,
         url: null,
         action: null,
@@ -906,7 +913,6 @@ export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS)
         tone: "attention",
         title: result.title,
         words: vaultAskRestartWords(result.restart),
-        version: null,
         sub: null,
         url: null,
         action: { kind: "restart", services: result.restart },
@@ -926,7 +932,6 @@ export function resultRows(outcome: OutcomeModel, facts: ResultFacts = NO_FACTS)
       tone: "ok",
       title: name,
       words: "Created",
-      version: null,
       sub: null,
       url: null,
       action: null,

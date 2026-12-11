@@ -290,7 +290,6 @@ const APPDEV_RUNNING: OutcomeService = {
   hostname: "appdev",
   tone: "ok",
   word: "Dev server running",
-  version: null,
   url: APPDEV,
   at: ago(6),
   failure: null,

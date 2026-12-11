@@ -75,9 +75,9 @@ const NO_PARTS = Atom.make<ReadonlyArray<ChangePart>>([]);
 /** Outside an account (a harness handing its facts) no runs report comes: nothing to wait for. */
 const NO_RUNS_REPORT = Atom.make(true);
 
-/** A row's state after its title: "Dev server running · 227b804 · both checks passed". */
+/** A row's state after its title: "Dev server running · both checks passed". */
 function rowSaid(row: ResultRow): string {
-  return [row.words, row.version, row.checked].filter((part) => part != null).join(" · ");
+  return [row.words, row.checked].filter((part) => part != null).join(" · ");
 }
 
 /** Why a row is broken, or since when: the quieter line under its name and state. */
@@ -607,6 +607,7 @@ function Report({
                     url: row.url,
                     words: rowSaid(row),
                     busy: row.tone === "busy",
+                    asleep: row.mark === "asleep",
                   },
                 ],
           ),

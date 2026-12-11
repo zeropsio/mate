@@ -157,7 +157,6 @@ function service(hostname: string, overrides: Partial<OutcomeService> = {}): Out
     hostname,
     tone: "ok",
     word: "Deployed",
-    version: null,
     url: null,
     at: ago(2),
     failure: null,
@@ -221,7 +220,12 @@ function checked(
   };
 }
 
-const running: ResultServiceNow = { status: "ACTIVE", since: ago(60), versionAt: ago(60) };
+const running: ResultServiceNow = {
+  status: "ACTIVE",
+  since: ago(60),
+  versionAt: ago(60),
+  pool: false,
+};
 
 function forge(rows: ReadonlyArray<HqNavigationChange>, mateName = "Mate"): ResultFacts["changes"] {
   return handedChanges({
@@ -261,7 +265,7 @@ const WORLD_STATE = {
 const FEN = outcome({
   live: [
     service("worlddev", { word: "Dev server running" }),
-    service("worldstage", { version: "9e2c4b1", url: WORLDSTAGE }),
+    service("worldstage", { url: WORLDSTAGE }),
   ],
   checks: {
     count: 5,
@@ -306,7 +310,6 @@ const JUNO = outcome({
     service("storedev", { word: "Dev server running" }),
     service("storestage", {
       word: "Healthy",
-      version: "5a8d3f0",
       url: "https://storestage-7c1e.prg1.example.app",
     }),
   ],
@@ -363,7 +366,7 @@ const MAP_LANDSCAPE = `${SHOTS}/map-landscape.png`;
 // own app on a phone, upright and on its side, and looked at each.
 const LOOKED = outcome({
   live: [
-    service("worldstage", { version: "4b7e21a", url: WORLDSTAGE }),
+    service("worldstage", { url: WORLDSTAGE }),
     service("worlddev", { word: "Dev server running" }),
   ],
   checks: {
@@ -391,7 +394,7 @@ const LOOKED_FILES: ResultFiles = new Map([
 // The same page checked on a phone and on a desktop: each picture whole, in
 // its own shape, at the strip's one height.
 const PHONE_AND_DESKTOP = outcome({
-  live: [service("worldstage", { version: "4b7e21a", url: WORLDSTAGE })],
+  live: [service("worldstage", { url: WORLDSTAGE })],
   checks: {
     count: 2,
     views: 2,
@@ -424,7 +427,7 @@ const PHONE_AND_DESKTOP = outcome({
 // holds, each shows its top.
 const PANORAMA_SHOT = `${SHOTS}/timeline-wide.png`;
 const PAST_THE_TILE = outcome({
-  live: [service("worldstage", { version: "4b7e21a", url: WORLDSTAGE })],
+  live: [service("worldstage", { url: WORLDSTAGE })],
   checks: {
     count: 2,
     views: 2,
@@ -456,7 +459,6 @@ const NINE = outcome({
   live: [
     service("storestage", {
       word: "Healthy",
-      version: "8c1d9e2",
       url: "https://storestage-7c1e.prg1.example.app",
     }),
   ],
@@ -573,7 +575,21 @@ const STATES: ReadonlyArray<ResultState> = [
     outcome: NOVA,
     facts: {
       changes: forge([]),
-      services: new Map([["appdev", { status: "STOPPED", since: ago(95), versionAt: ago(60) }]]),
+      services: new Map([
+        ["appdev", { status: "STOPPED", since: ago(95), versionAt: ago(60), pool: false }],
+      ]),
+    },
+    minutes: 1.34,
+  },
+  {
+    label: "If it was a dev pool that went to sleep",
+    note: "Unused for an hour, the pool sleeps: asleep, nothing to fix, and it wakes on use.",
+    outcome: NOVA,
+    facts: {
+      changes: forge([]),
+      services: new Map([
+        ["appdev", { status: "STOPPED", since: ago(95), versionAt: ago(60), pool: true }],
+      ]),
     },
     minutes: 1.34,
   },

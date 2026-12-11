@@ -19,6 +19,7 @@ import {
   type VaultAskActivityPayload,
 } from "@t3tools/client-runtime/data";
 import { workReading, type WorkReading } from "@t3tools/client-runtime/data/projections/work";
+import { isPoolServiceType } from "@t3tools/client-runtime/zerops/topology";
 import type {
   ProcessPerson,
   ProcessReader,
@@ -77,6 +78,7 @@ export function readRunResultFacts(input: {
                 status: service.status,
                 since: service.lastUpdate ?? null,
                 versionAt: service.activeAppVersion?.created ?? null,
+                pool: isPoolServiceType(service.base ?? ""),
               },
             ]),
           ),

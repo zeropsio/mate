@@ -284,7 +284,6 @@ it("CS-REPORTREADS: A run's report reads until the facts it draws are read — t
     hostname: "appdev",
     tone: "ok",
     word: "Dev server running",
-    version: null,
     url: null,
     at: "2026-12-01T10:00:00Z",
     failure: null,
@@ -344,4 +343,41 @@ it("CS-CREWPIECE: A builder's finished piece in its own conversation offers Revi
       : null,
     row?.tryIt?.crewId,
   ]).toEqual(["docs", "docs"]);
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts |   if (now?.pool === true && status !== null && ASLEEP_STATUSES.has(status)) { →   if (false) {
+it("CS-POOLASLEEP: A dev pool a run left running that has since gone to sleep stands asleep in its report, with nothing to fix or open; any other service stopped since is still broken with its fix; breaks: every pool that sleeps reads Stopped in red with Ask its Mate to fix it", () => {
+  const left: OutcomeModel["live"][number] = {
+    hostname: "webpool",
+    tone: "ok",
+    word: "Deployed",
+    url: "https://webpool-1.example.app",
+    at: "2026-12-10T19:00:00Z",
+    failure: null,
+  };
+  const outcome: OutcomeModel = {
+    key: "outcome:t1",
+    turnKey: "t1",
+    live: [left],
+    landed: [],
+    checks: null,
+    pictures: [],
+    created: [],
+    notDone: [],
+    planLeft: [],
+    changes: [],
+    crewTask: null,
+    activity: [],
+    later: { services: [], tasks: [], pages: [], views: [], files: [], answered: false },
+    cards: [],
+  };
+  const stopped = (pool: boolean): ResultFacts => ({
+    services: new Map([
+      ["webpool", { status: "STOPPED", since: "2026-12-10T20:45:00Z", versionAt: null, pool }],
+    ]),
+  });
+  const [asleep] = resultRows(outcome, stopped(true)).filter((row) => row.service === "webpool");
+  expect(asleep).toMatchObject({ mark: "asleep", words: "Asleep", action: null, url: null });
+  const [broken] = resultRows(outcome, stopped(false)).filter((row) => row.service === "webpool");
+  expect(broken).toMatchObject({ group: "broken", action: { kind: "fix" } });
 });

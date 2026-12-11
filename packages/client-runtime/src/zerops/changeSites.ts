@@ -110,6 +110,8 @@ export interface TurnService {
   readonly words: string;
   /** Still starting when the turn ended. */
   readonly busy: boolean;
+  /** A dev pool asleep now: it wakes on use. */
+  readonly asleep: boolean;
 }
 
 /**
@@ -128,9 +130,11 @@ export function turnParts(
     const run = runs?.find((candidate) => candidate.host === service.hostname);
     if (run?.change !== undefined) return [];
     const now =
-      run === undefined
-        ? { mark: service.busy ? ("busy" as const) : ("running" as const) }
-        : MARK[run.state];
+      run !== undefined
+        ? MARK[run.state]
+        : service.asleep
+          ? MARK.asleep
+          : { mark: service.busy ? ("busy" as const) : ("running" as const) };
     const url = service.url ?? run?.address;
     const host = url === undefined ? undefined : hostOf(url);
     return [

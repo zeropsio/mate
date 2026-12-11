@@ -57,7 +57,6 @@ import {
   isSlashCommand,
   isUsageLimitResumePrompt,
 } from "@t3tools/shared/userAsk";
-import { versionNameLabel } from "@t3tools/client-runtime/zerops/versionName";
 import { lookedAt } from "~/zerops/runSteps/toolCalls";
 
 export type MessageEntry = Extract<TimelineEntry, { kind: "message" }>;
@@ -1929,7 +1928,6 @@ export interface OutcomeService {
   readonly tone: "ok" | "attention" | "failed";
   /** "Dev server running", "Deployed", "Healthy", "Build failing". */
   readonly word: string;
-  readonly version: string | null;
   readonly url: string | null;
   /** When the run last deployed, started or checked it: a version made after is someone else's. */
   readonly at: string;
@@ -2056,10 +2054,6 @@ export interface OutcomeModel {
   readonly cards?: ReadonlyArray<ZeropsOperationPullRequest>;
   /** The values it asked the person for (`zerops_env action=request`): each answer is a row. */
   readonly asks?: ReadonlyArray<VaultAsk>;
-}
-
-function shortVersion(operation: ZeropsOperation): string | null {
-  return versionNameLabel(operation.version?.name) ?? null;
 }
 
 function failureWords(operation: ZeropsOperation): string {
@@ -2606,7 +2600,6 @@ export function deriveOutcome(input: {
         hostname: host,
         tone: "failed",
         word: brokenWord(operation),
-        version: known?.version ?? null,
         url: known?.url ?? null,
         at: operation.settledAt ?? operation.anchorAt,
         failure: failureOf(operation),
@@ -2618,7 +2611,6 @@ export function deriveOutcome(input: {
         hostname: host,
         tone: "attention",
         word: DEPLOY_UNCONFIRMED,
-        version: known?.version ?? null,
         url: null,
         at: operation.settledAt ?? operation.anchorAt,
         failure: null,
@@ -2656,7 +2648,6 @@ export function deriveOutcome(input: {
       hostname: host,
       tone: "ok",
       word: operation.kind === "verify" ? "Healthy" : "Deployed",
-      version: operation.kind === "deploy" ? shortVersion(operation) : (known?.version ?? null),
       url,
       at: operation.settledAt ?? operation.anchorAt,
       failure: null,

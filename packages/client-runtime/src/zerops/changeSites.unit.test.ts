@@ -62,6 +62,7 @@ it("ZV-TURNPARTS: A turn's report draws the services it left running as parts, e
     url,
     words,
     busy: false,
+    asleep: false,
   });
   const parts = turnParts(
     [
