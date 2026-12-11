@@ -31,7 +31,9 @@ export function useWorkspaceSnapshotRefresh({
     reportFailure: false,
   });
   const askedKeysRef = useRef(new Set<string>());
-  const [scansOut, setScansOut] = useState<ReadonlySet<string>>(() => new Set());
+  // Folders whose ask went out and has not been answered, and those answered: an ask decided on
+  // but not yet sent (the frame before its effect runs) counts as out.
+  const [scans, setScans] = useState<ReadonlyMap<string, "out" | "answered">>(() => new Map());
   const instanceId = selectedProviderEntry?.instanceId;
   const snapshotComplete = hasCompleteProviderWorkspaceSnapshot(selectedProviderStatus, gitCwd);
   useEffect(() => {
@@ -46,13 +48,9 @@ export function useWorkspaceSnapshotRefresh({
     const key = `${environmentId}:${ask.instanceId}:${ask.cwd}`;
     if (askedKeysRef.current.has(key)) return;
     askedKeysRef.current.add(key);
-    setScansOut((out) => new Set(out).add(key));
+    setScans((current) => new Map(current).set(key, "out"));
     void refreshProviders({ environmentId, input: ask }).finally(() =>
-      setScansOut((out) => {
-        const next = new Set(out);
-        next.delete(key);
-        return next;
-      }),
+      setScans((current) => new Map(current).set(key, "answered")),
     );
   }, [
     conversationIn,
@@ -63,9 +61,18 @@ export function useWorkspaceSnapshotRefresh({
     refreshProviders,
     snapshotComplete,
   ]);
-  const scanOut =
-    instanceId !== undefined &&
-    gitCwd !== null &&
-    scansOut.has(`${environmentId}:${instanceId}:${gitCwd}`);
+  const scan =
+    instanceId !== undefined && gitCwd !== null
+      ? scans.get(`${environmentId}:${instanceId}:${gitCwd}`)
+      : undefined;
+  const askDue =
+    workspaceSnapshotAsk({
+      menuOpen,
+      conversationIn,
+      instanceId,
+      cwd: gitCwd,
+      snapshotComplete,
+    }) !== null;
+  const scanOut = scan === "out" || (scan === undefined && askDue);
   return { snapshotComplete, scanOut };
 }

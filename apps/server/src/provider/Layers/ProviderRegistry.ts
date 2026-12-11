@@ -23,6 +23,7 @@
  * @module ProviderRegistryLive
  */
 import { subscribeBeforeSnapshotWithoutMutex } from "../../utils/subscribeBeforeSnapshot.ts";
+import { makeWorkspaceScanClaims } from "../workspaceScanClaims.ts";
 import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
@@ -391,9 +392,7 @@ export const ProviderRegistryLive = Layer.effect(
     const providersRef = yield* Ref.make<ReadonlyArray<ServerProvider>>(
       cachedProviders.map((provider) => classifyCompatibility(provider, initialManifest)),
     );
-    const workspaceRefreshesRef = yield* Ref.make<
-      ReadonlyMap<ProviderInstance, ReadonlySet<string>>
-    >(new Map());
+    const workspaceScans = yield* makeWorkspaceScanClaims<ProviderInstance>();
     const maintenanceActionStatesRef = yield* Ref.make<
       ReadonlyMap<ProviderInstanceId, { readonly update?: ServerProviderUpdateState | undefined }>
     >(new Map());
@@ -962,15 +961,13 @@ export const ProviderRegistryLive = Layer.effect(
       }
       const instance = yield* instanceRegistry.getInstance(input.instanceId);
       if (!instance?.snapshotForCwd) return providers;
-      const claimed = yield* Ref.modify(workspaceRefreshesRef, (refreshes) => {
-        const current = refreshes.get(instance);
-        if (current?.has(input.cwd)) return [false, refreshes] as const;
-        const next = new Map(refreshes);
-        next.set(instance, new Set(current).add(input.cwd));
-        return [true, next] as const;
-      });
-      // A fresh scan never joins a running one, which may predate the change.
-      if (!claimed && !input.fresh) return yield* Ref.get(providersRef);
+      const claim = yield* workspaceScans.claim(instance, input.cwd);
+      // A joined request answers once the running scan ended, with what it wrote. A fresh scan
+      // never joins a running one, which may predate the change.
+      if (claim._tag === "Joined" && !input.fresh) {
+        yield* claim.scanEnded;
+        return yield* Ref.get(providersRef);
+      }
       // Fresh scans also re-read the machine snapshot after invalidating caches.
       const refreshMachineSnapshot = input.fresh
         ? (instance.invalidateCaches ?? Effect.void).pipe(
@@ -1032,18 +1029,7 @@ export const ProviderRegistryLive = Layer.effect(
             }),
           ),
         ),
-        Effect.ensuring(
-          claimed
-            ? Ref.update(workspaceRefreshesRef, (refreshes) => {
-                const next = new Map(refreshes);
-                const current = new Set(next.get(instance));
-                current.delete(input.cwd);
-                if (current.size) next.set(instance, current);
-                else next.delete(instance);
-                return next;
-              })
-            : Effect.void,
-        ),
+        Effect.ensuring(claim._tag === "Owner" ? claim.release : Effect.void),
       );
     });
     yield* Deferred.succeed(workspaceRescan, (input) =>

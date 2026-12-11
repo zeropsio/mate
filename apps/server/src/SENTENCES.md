@@ -5,3 +5,4 @@
 - AW-KEPTPATH — A start with a kept login-shell PATH uses it without waiting for the shell and takes a changed reading when it arrives
 - AW-FIRSTPATH — A start with nothing kept waits for the login shell once and keeps its PATH for the next start
 - AW-HELD — A config subscription that names the revision of the current config is told it holds it instead of being sent the snapshot again, and a changed config is sent whole under a new revision
+- AW-JOIN — A request for a folder's workspace scan that finds a scan already running there waits for that scan's end, so its answer is the scan's outcome, while another folder gets a scan of its own and a scan asked after the end starts anew; breaks: a menu told the scan is over a second before its commands arrive.

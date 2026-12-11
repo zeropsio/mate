@@ -1,3 +1,5 @@
+import type { EnvironmentThreadStatus } from "@t3tools/client-runtime/state/threads";
+
 /**
  * The workspace scan a composer asks its Mate for, or null. The scan (1.4 s on the Mate) never
  * rides a conversation's opening: it is asked once the conversation is in, so timeline skill chips
@@ -23,7 +25,7 @@ export function workspaceSnapshotAsk<InstanceId extends string>(input: {
  */
 export function conversationIsIn(input: {
   readonly serverThread: boolean;
-  readonly status: "empty" | "cached" | "synchronizing" | "live" | "deleted";
+  readonly status: EnvironmentThreadStatus;
 }): boolean {
   return !input.serverThread || input.status === "live" || input.status === "deleted";
 }
