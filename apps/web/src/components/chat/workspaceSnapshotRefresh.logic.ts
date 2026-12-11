@@ -16,14 +16,33 @@ export function workspaceSnapshotAsk<InstanceId extends string>(input: {
   return { instanceId: input.instanceId, cwd: input.cwd };
 }
 
-/** The line a command or skill menu shows while its workspace's scan is out, or undefined. */
+/**
+ * Whether a composer's conversation is in: a draft has nothing to wait for, and a Mate's
+ * conversation is in once its thread is live (a reopened thread's cached messages are still
+ * resyncing).
+ */
+export function conversationIsIn(input: {
+  readonly serverThread: boolean;
+  readonly status: "empty" | "cached" | "synchronizing" | "live" | "deleted";
+}): boolean {
+  return !input.serverThread || input.status === "live" || input.status === "deleted";
+}
+
+/**
+ * The line a command or skill menu shows while its workspace's commands and skills are not in, or
+ * undefined: loading while the scan is out, and once it came back still pending, that the menu
+ * shows the machine's own until the workspace's next session.
+ */
 export function workspaceMenuPendingNote(input: {
   readonly triggerKind: string | null;
   readonly instanceId: string | undefined;
   readonly cwd: string | null;
   readonly snapshotComplete: boolean;
+  readonly scanOut: boolean;
 }): string | undefined {
   if (input.triggerKind !== "slash-command" && input.triggerKind !== "skill") return undefined;
   if (!input.instanceId || !input.cwd || input.snapshotComplete) return undefined;
-  return "Loading this workspace's commands and skills…";
+  return input.scanOut
+    ? "Loading this workspace's commands and skills…"
+    : "Showing this machine's commands; this workspace's appear after its next session.";
 }

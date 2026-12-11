@@ -352,6 +352,8 @@ interface ChatComposerProps {
   activeThreadShell: ThreadShell | null;
   /** True while the routed thread's detail is still loading. */
   threadDetailLoading: boolean;
+  /** The conversation's thread is live, or there is none to wait for (a draft). */
+  conversationIn: boolean;
   /** Timeline messages including optimistic sends, for ArrowUp prompt recall. */
   promptHistoryMessages: ReadonlyArray<ChatMessage>;
   isServerThread: boolean;
@@ -1330,11 +1332,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
 
   const composerMenuOpen = Boolean(composerTrigger);
-  const workspaceSnapshotComplete = useWorkspaceSnapshotRefresh({
+  const workspaceScan = useWorkspaceSnapshotRefresh({
     environmentId,
     gitCwd,
     menuOpen: composerMenuOpen,
-    conversationIn: !props.threadDetailLoading,
+    conversationIn: props.conversationIn,
     selectedProviderEntry,
     selectedProviderStatus,
   });
@@ -1447,7 +1449,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     triggerKind: composerTriggerKind,
     instanceId: selectedProviderEntry?.instanceId,
     cwd: gitCwd,
-    snapshotComplete: workspaceSnapshotComplete,
+    snapshotComplete: workspaceScan.snapshotComplete,
+    scanOut: workspaceScan.scanOut,
   });
   const composerMenuEmptyState = useMemo(() => {
     if (composerTriggerKind === "skill") {

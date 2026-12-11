@@ -441,6 +441,7 @@ import {
   shouldRefocusComposerOnWindowFocus,
 } from "./ChatView.logic";
 import { useConversationSend } from "./chat/useConversationSend";
+import { conversationIsIn } from "./chat/workspaceSnapshotRefresh.logic";
 import { useLocalDispatchState } from "./useLocalDispatchState";
 import { useUsageLimitsPanel } from "./useUsageLimitsPanel";
 import {
@@ -5909,6 +5910,10 @@ function ConversationView(props: ChatViewProps) {
                               activeThread={activeThread}
                               activeThreadShell={routeServerThreadShell}
                               threadDetailLoading={threadDetailLoading}
+                              conversationIn={conversationIsIn({
+                                serverThread: routeKind === "server",
+                                status: routeThreadState.status,
+                              })}
                               promptHistoryMessages={timelineMessages}
                               isServerThread={isServerThread}
                               isLocalDraftThread={isLocalDraftThread}
