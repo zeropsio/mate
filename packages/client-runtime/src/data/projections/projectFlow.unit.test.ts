@@ -290,6 +290,7 @@ it("PJ173: A flow read without planning a release carries HQ's answer to whether
   const offered = fixture("v1.2.3", {
     shop: {
       gate: { allow: true },
+      releaser: { allow: true },
       head: SHA,
       suggestion: "v1.2.4",
       summary: { subjects: [], total: 0, changeCount: 0, more: 0, atLeast: false },
@@ -297,7 +298,7 @@ it("PJ173: A flow read without planning a release carries HQ's answer to whether
     },
   });
   expect(offered.read()?.release.permission).toEqual({ allowed: true });
-  expect(fixture().read()?.release.permission).toMatchObject({ allowed: false });
+  expect(fixture().read()?.release.permission).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/data/families/hqNavigation.ts | row.releaseOffer === undefined → row.releaseOffer === null
@@ -328,6 +329,7 @@ it("PJ374: An application read that leaves its release offer unsaid keeps the re
   };
   const offer = {
     gate: { allow: true },
+    releaser: { allow: true },
     head: change.repos[0]!.mergedSha,
     suggestion: "v0.1.1",
     summary: { subjects: [change.title], total: 1, changeCount: 1, more: 0, atLeast: false },

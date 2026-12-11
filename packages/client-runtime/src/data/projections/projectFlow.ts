@@ -13,7 +13,7 @@ import {
 } from "../../zerops/work/placeLine.ts";
 import { knownPresentation } from "../../zerops/knowledge/presentation.ts";
 import { hqRefusalWords } from "../../zerops/hq/index.ts";
-import { releaseGateOf } from "../../zerops/appOffers.ts";
+import { releaserOf } from "../../zerops/appOffers.ts";
 import type { GroupStopProject } from "../../zerops/groupDeploys.ts";
 import type { ZeropsOrganization } from "../../zerops/api/account.ts";
 import { hqAppsScope } from "../families/hqNavigation.ts";
@@ -233,7 +233,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     // HQ's rule for this person releasing the application, in its words, with who merges by name
     // where its merge limit holds a release: on every flow, as each door to a release asks it.
     const people = zeropsPeople(read, orgId);
-    const permission = releaseGateOf(app, {
+    const permission = releaserOf(app, {
       mergers: app.mergers ?? undefined,
       nameOf: (userId) => people.get(userId)?.called,
     });

@@ -1127,9 +1127,13 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         : undefined
       : undefined;
   // Said under the steps where the press is held or refused: the steps draw no reason of their own.
-  const held =
-    !offered || releaser !== undefined
-      ? undefined
+  // Who may not act is told HQ's sentence for why (`releaserOf`).
+  const held = !offered
+    ? undefined
+    : props.permission?.allowed === false
+      ? props.permission.reason === ""
+        ? undefined
+        : { words: props.permission.reason }
       : refused !== undefined
         ? { words: inProductionWords(refused, props.environmentName), tone: "failed" as const }
         : props.servicePlanFailure !== undefined
@@ -1623,6 +1627,9 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
         <>
           <HqProblems problems={problems} />
           {said === undefined || releaser !== undefined ? null : <SheetLine {...said} />}
+          {props.permission?.allowed === false && props.permission.reason !== "" ? (
+            <SheetLine words={props.permission.reason} />
+          ) : null}
         </>
       }
       onClose={props.onClose}

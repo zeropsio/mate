@@ -677,6 +677,11 @@ export const HqNavigationReleaseOffer = Schema.Struct({
   summaryRead: Schema.optionalKey(Schema.Literal("pending")),
   gate: HqDecision,
   /**
+   * Whether this reader may release or roll back Production at all, whatever the offer holds; a
+   * closed one's `reason` is the sentence a person reads. Absent from an HQ before it said so.
+   */
+  releaser: Schema.optionalKey(HqDecision),
+  /**
    * Who of the application's merge limit may release now, by Zerops user id, sorted; present only
    * where the application limits who merges and releases, `[]` while nobody named may.
    */

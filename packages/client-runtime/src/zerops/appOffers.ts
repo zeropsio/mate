@@ -1,11 +1,10 @@
 /**
- * Whether the reader of an application is offered releasing its production: HQ's own answer, its
- * navigation `releaseOffer.gate`. Drawn, never decided here; HQ decides the write again at the
- * press. Before HQ said of it, none is offered.
+ * Whether the reader of an application may release its production: HQ's own answers, its
+ * navigation `releaseOffer`. Drawn, never decided here; HQ decides the write again at the press.
  */
 import type { ReleaseGate } from "./release.ts";
 import { hqMergeOfferWords } from "./hq/refusals.ts";
-import { hqDecisionState, type HqDecision } from "@t3tools/shared/hqOffers";
+import type { HqDecision } from "@t3tools/shared/hqOffers";
 
 /** Who merges an application's changes where it limits that, and what each of them is called. */
 interface ReleaseMergers {
@@ -16,23 +15,26 @@ interface ReleaseMergers {
 const NOBODY_NAMED: ReleaseMergers = { mergers: undefined, nameOf: () => undefined };
 
 /**
- * Whether HQ offers releasing the application's production, its refusal — or that it has not
- * said — in words; `undefined` for an application HQ has not named. A release the application's
- * limit on who merges holds — to either kind of production — says who releases there, by name.
+ * Whether this reader may release or roll back the application's Production at all, whatever the
+ * offer holds (HQ's `releaseOffer.releaser`): who may act on a release or a roll back, and a
+ * refusal in HQ's words, naming who releases where the application's limit on who merges holds
+ * it. `undefined` while HQ has not said: nothing is claimed, and HQ decides at the press.
  */
-export function releaseGateOf(
-  app: { readonly releaseOffer?: { readonly gate: HqDecision } | null | undefined } | undefined,
+export function releaserOf(
+  app:
+    | { readonly releaseOffer?: { readonly releaser?: HqDecision } | null | undefined }
+    | undefined,
   { mergers, nameOf }: ReleaseMergers = NOBODY_NAMED,
 ): ReleaseGate | undefined {
-  if (app === undefined) return undefined;
-  const offer = hqDecisionState(app.releaseOffer?.gate);
-  return offer.kind === "allowed"
-    ? { allowed: true }
-    : {
-        allowed: false,
-        reason: hqMergeOfferWords(offer, mergers, nameOf, "release") ?? "",
-        ...(offer.kind === "refused" ? { refusedBy: "hq" as const } : {}),
-      };
+  const releaser = app?.releaseOffer?.releaser;
+  if (releaser === undefined) return undefined;
+  if (releaser.allow) return { allowed: true };
+  // HQ's sentence, which a person reads; a merge limit's refusal names who releases.
+  const reason =
+    releaser.reason === "not_app_merger"
+      ? hqMergeOfferWords({ kind: "refused", reason: releaser.reason }, mergers, nameOf, "release")
+      : releaser.reason;
+  return { allowed: false, reason: reason ?? releaser.reason, refusedBy: "hq" };
 }
 
 /**

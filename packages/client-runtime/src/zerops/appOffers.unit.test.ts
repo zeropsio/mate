@@ -1,25 +1,32 @@
 import { expect, it } from "vite-plus/test";
 
-import { releaseAskOf, releaseGateOf } from "./appOffers.ts";
+import { releaseAskOf, releaserOf } from "./appOffers.ts";
 
-// witness: packages/client-runtime/src/zerops/appOffers.ts | return offer.kind === "allowed" → return offer.kind !== "refused"
-it("ZV16: Releasing an application's production is offered only where HQ allows it: an application HQ has not said of is not offered it, and one HQ never named has no answer at all", () => {
-  expect(releaseGateOf({ releaseOffer: { gate: { allow: true } } })).toEqual({ allowed: true });
-  expect(releaseGateOf({})?.allowed).toBe(false);
-  expect(releaseGateOf({ releaseOffer: null })?.allowed).toBe(false);
-  expect(releaseGateOf(undefined)).toBeUndefined();
-});
-
-// witness: packages/client-runtime/src/zerops/appOffers.ts | ...(offer.kind === "refused" ? { refusedBy: "hq" as const } : {}), → ...({ refusedBy: "hq" as const }),
-it("ZV17: A release is told as refused by HQ only where HQ refused it; HQ not having said yet is never told as HQ's refusal", () => {
-  const refused = { gate: { allow: false, reason: "not_releaser" } } as const;
-  expect(releaseGateOf({ releaseOffer: refused })).toMatchObject({
-    allowed: false,
-    refusedBy: "hq",
+// witness: packages/client-runtime/src/zerops/appOffers.ts | const releaser = app?.releaseOffer?.releaser; → const releaser = app?.releaseOffer?.gate;
+it("ZV-RELEASER: Who may release or roll back Production is HQ's releaser for the reader, whatever the offer holds, its refusal in HQ's words; while HQ says nothing of it nothing is claimed; breaks: a reader who may roll back is told someone else must, because nothing new waits to release", () => {
+  const nothingNew = { allow: false, reason: "Production already runs what is merged." } as const;
+  // The offer as HQ sends it: its gate closed for the release itself, which says nothing of the reader.
+  const read = (releaser?: { allow: true } | { allow: false; reason: string }) => {
+    const app = {
+      releaseOffer: { gate: nothingNew, ...(releaser === undefined ? {} : { releaser }) },
+    };
+    return releaserOf(app);
+  };
+  const may = read({ allow: true });
+  const mayNot = read({
+    allow: false,
+    reason: "Your role does not allow releasing to Production.",
   });
-  const gate = releaseGateOf({});
-  expect(gate?.allowed).toBe(false);
-  expect("refusedBy" in gate!).toBe(false);
+  const unsaid = read();
+  expect([may, mayNot, unsaid]).toEqual([
+    { allowed: true },
+    {
+      allowed: false,
+      reason: "Your role does not allow releasing to Production.",
+      refusedBy: "hq",
+    },
+    undefined,
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/appOffers.ts | return offer.releasers?.length === 0 ? { kind: "nobody" } : { kind: "ask" }; → return { kind: "ask" };
