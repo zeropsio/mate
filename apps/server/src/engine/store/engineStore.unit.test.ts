@@ -318,7 +318,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/store/EngineStore.ts | jsonText({ v: key, state: next }) → jsonText({ v: key, state: { ...next, leases: undefined } })
+// witness: apps/server/src/engine/store/EngineStore.ts | VALUES (${owner}, ${key}, ${state.headSeq}, ${jsonText(state)}) → VALUES (${owner}, ${key}, ${state.headSeq}, ${jsonText({ ...state, leases: undefined })})
 it.effect(
   "ES6: A conversation loads from its snapshot and the events after it to the same state as a fold of its whole record, its lease included; breaks: after a restart the conversation is not the one its record holds",
   () =>
