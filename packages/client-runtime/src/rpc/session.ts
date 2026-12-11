@@ -141,9 +141,40 @@ function serverConfigReplayEvents(
 }
 
 /** A Mate's config as an earlier socket received it, named by the revision its snapshot carried. */
-interface HeldServerConfig {
+export interface HeldServerConfig {
   readonly revision: string;
   readonly config: ServerConfig;
+}
+
+/**
+ * What a config subscription holds for the Mate's next dial as each answer comes, after the
+ * projection took it (`taken`: its event and the config then; none when it took nothing). A whole
+ * snapshot is held as it came, and a replayed one (`snapshotHeld`) again. A `later` snapshot
+ * lacks the catalogs: it is not held, its revision is `awaiting`, and the config once its
+ * catalogs came is held under it, since the server sends nothing between them. Any other answer
+ * taken ends the wait.
+ */
+export function serverConfigHoldOf(
+  awaiting: string | undefined,
+  wire: ServerConfigWireEvent,
+  held: HeldServerConfig | undefined,
+  taken:
+    | { readonly type: ServerConfigStreamEvent["type"]; readonly config: ServerConfig }
+    | undefined,
+): { readonly awaiting: string | undefined; readonly hold: HeldServerConfig | undefined } {
+  if (wire.type === "snapshot")
+    return wire.later === true
+      ? { awaiting: wire.revision, hold: undefined }
+      : { awaiting: undefined, hold: { revision: wire.revision, config: wire.config } };
+  const replayed = wire.type === "snapshotHeld" ? held : undefined;
+  if (taken === undefined) return { awaiting, hold: replayed };
+  return {
+    awaiting: taken.type === "snapshot" ? awaiting : undefined,
+    hold:
+      taken.type === "catalogs" && awaiting !== undefined
+        ? { revision: awaiting, config: withoutUsageLimitSources(taken.config) }
+        : replayed,
+  };
 }
 
 /**
@@ -357,18 +388,6 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
     ).pipe(
       Stream.runForEach((wireEvent) =>
         Effect.gen(function* () {
-          if (wireEvent.type === "snapshot") holdOnCatalogs = undefined;
-          if (wireEvent.type === "snapshot" && wireEvent.later === true) {
-            holdOnCatalogs = wireEvent.revision;
-          } else if (wireEvent.type === "snapshot") {
-            holdConfig(connection.environmentId, {
-              revision: wireEvent.revision,
-              config: wireEvent.config,
-            });
-          } else if (wireEvent.type === "snapshotHeld" && held !== undefined) {
-            // A replayed config was dialled now too: it moves to the kept end of the bound.
-            holdConfig(connection.environmentId, held);
-          }
           const event = yield* receivedServerConfigEvent(wireEvent, held);
           const buffered = yield* Ref.modify(serverConfigState, (current) => {
             const projection = applyServerConfigProjection(
@@ -394,16 +413,18 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
               Option.some(next),
             ] as const;
           });
+          const holding = serverConfigHoldOf(
+            holdOnCatalogs,
+            wireEvent,
+            held,
+            Option.isSome(buffered)
+              ? { type: event.type, config: buffered.value.replay.projection.config }
+              : undefined,
+          );
+          holdOnCatalogs = holding.awaiting;
+          // A replayed config was dialled now too: it moves to the kept end of the bound.
+          if (holding.hold !== undefined) holdConfig(connection.environmentId, holding.hold);
           if (Option.isSome(buffered)) {
-            // The server sends nothing between a `later` snapshot and its catalogs, so the config
-            // now is the one the snapshot's revision names.
-            if (event.type === "catalogs" && holdOnCatalogs !== undefined) {
-              holdConfig(connection.environmentId, {
-                revision: holdOnCatalogs,
-                config: withoutUsageLimitSources(buffered.value.replay.projection.config),
-              });
-            }
-            if (event.type !== "snapshot") holdOnCatalogs = undefined;
             yield* PubSub.publish(serverConfigUpdates, buffered.value);
           }
           if (event.type === "snapshot") {

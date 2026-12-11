@@ -46,6 +46,7 @@ import * as DefectReporter from "./observability/DefectReporter.ts";
 import { ProviderInstanceRegistry } from "./provider/Services/ProviderInstanceRegistry.ts";
 import { authAccessStream } from "./auth/accessStream.ts";
 import { registerServerRpc } from "./registerServerRpc.ts";
+import { makeConversationOpenings } from "./conversationOpenings.ts";
 import { makeServerConfigFeed } from "./serverConfigFeed.ts";
 import { registerProviderRpc } from "./registerProviderRpc.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
@@ -206,6 +207,7 @@ const makeWsRpcLayer = (
           Effect.map((snapshot) => providersForClients(providers, snapshot)),
         );
 
+      const openings = yield* makeConversationOpenings;
       const configFeed = makeServerConfigFeed({
         keybindings,
         providerRegistry,
@@ -221,6 +223,7 @@ const makeWsRpcLayer = (
         hqKeyLink,
         currentHqKey,
         withZeropsAgentAuth,
+        openings,
       });
       const accessStream = authAccessStream({
         serverAuth,
@@ -302,6 +305,7 @@ const makeWsRpcLayer = (
           source: Effect.map(zeropsMateAttention.current, (attention) => attention.source),
           subject: currentSession.subject,
           admit,
+          openings,
         }),
         ...registerVcsRpc({
           vcsStatusBroadcaster,

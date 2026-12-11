@@ -24,6 +24,7 @@ import * as Stream from "effect/Stream";
 
 import type { EnvironmentAuth } from "./auth/EnvironmentAuth.ts";
 import type { ServerConfig } from "./config.ts";
+import type { ConversationOpenings } from "./conversationOpenings.ts";
 import type { RemoteOpenTargets } from "./environment/RemoteOpenTargets.ts";
 import type { ServerEnvironment } from "./environment/ServerEnvironment.ts";
 import type { Keybindings } from "./keybindings.ts";
@@ -156,11 +157,12 @@ export function catalogsOf(
 }
 
 /**
- * How long the catalogs after a `later` snapshot wait: the conversation a page opens is asked on the same
- * socket at once and is drawn within a few hundred milliseconds (web-trace: first chunk median
- * 155 ms, complete 281), so they go out behind it.
+ * The catalogs after a `later` snapshot go behind the conversation the page opens on the same
+ * socket (`ConversationOpenings.settled`): it is asked at once and drawn within a few hundred
+ * milliseconds (web-trace: first chunk median 155 ms, complete 281). A socket that opens none
+ * within this long gets them then.
  */
-const CATALOGS_AFTER = Duration.seconds(1);
+const CATALOGS_WITHOUT_CONVERSATION = Duration.seconds(1);
 
 const PROVIDER_STATUS_DEBOUNCE_MS = 200;
 
@@ -181,6 +183,8 @@ interface ServerConfigFeedDeps {
   readonly withZeropsAgentAuth: (
     providers: ReadonlyArray<ServerProvider>,
   ) => Effect.Effect<ReadonlyArray<ServerProvider>>;
+  /** The conversations this socket is opening: the catalogs wait for them. */
+  readonly openings: ConversationOpenings;
 }
 
 export const makeServerConfigFeed = ({
@@ -198,6 +202,7 @@ export const makeServerConfigFeed = ({
   hqKeyLink,
   currentHqKey,
   withZeropsAgentAuth,
+  openings,
 }: ServerConfigFeedDeps) => {
   // Only clients that answer /usage-limits themselves see it in the catalogs;
   // an older client would send the injected command to the provider.
@@ -420,7 +425,7 @@ export const makeServerConfigFeed = ({
           opening.type === "snapshot" && opening.later === true
             ? Stream.fromEffect(
                 Effect.as(
-                  Effect.sleep(CATALOGS_AFTER),
+                  openings.settled(CATALOGS_WITHOUT_CONVERSATION),
                   catalogsOf(config, input.workspacesLater === true),
                 ),
               )

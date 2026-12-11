@@ -67,7 +67,22 @@ export interface RegisterEngineRpcDeps {
   readonly engine: Pick<MateEngineService, "wire">;
   /** The Mate's environment and this start's epoch: the revision every record carries. */
   readonly source: Effect.Effect<{ readonly environmentId: string; readonly epoch: number }>;
+  /**
+   * The conversations this socket is opening, which what it sends besides waits for
+   * (`ConversationOpenings` in `apps/server/src/conversationOpenings.ts`). Typed by shape: the
+   * engine may not import it.
+   */
+  readonly openings: {
+    readonly track: <A, E, R>(
+      subscription: Stream.Stream<A, E, R>,
+      synchronizes: (value: A) => boolean,
+    ) => Stream.Stream<A, E, R>;
+  };
 }
+
+/** A conversation's frame that ends its opening. */
+const synchronizes = (frame: unknown) =>
+  typeof frame === "object" && frame !== null && "type" in frame && frame.type === "synchronized";
 
 /**
  * A conversation's opening (the reset, each run's `outcome` frames, the window and `synchronized`)
@@ -89,18 +104,17 @@ export const engineStreamWindows: StreamWindows = {
   [WS_METHODS.subscribeEngineConversation]: {
     chunks: 64,
     bytes: ENGINE_WIRE_BUDGETS.runPageBytes,
-    endsWith: (values) =>
-      values.some(
-        (frame) =>
-          typeof frame === "object" &&
-          frame !== null &&
-          "type" in frame &&
-          frame.type === "synchronized",
-      ),
+    endsWith: (values) => values.some(synchronizes),
   },
 };
 
-export const registerEngineRpc = ({ engine, source, subject, admit }: RegisterEngineRpcDeps) => {
+export const registerEngineRpc = ({
+  engine,
+  source,
+  subject,
+  admit,
+  openings,
+}: RegisterEngineRpcDeps) => {
   const wire = engine.wire;
   const caller: Effect.Effect<WireCaller> = Effect.map(source, (known) => ({
     subject,
@@ -111,7 +125,10 @@ export const registerEngineRpc = ({ engine, source, subject, admit }: RegisterEn
     Effect.flatMap(caller, use);
   return {
     [WS_METHODS.subscribeEngineConversation]: (input) =>
-      Stream.unwrap(Effect.map(caller, (who) => wire.subscribe(input, who))),
+      openings.track(
+        Stream.unwrap(Effect.map(caller, (who) => wire.subscribe(input, who))),
+        synchronizes,
+      ),
     [WS_METHODS.subscribeEngineRows]: (input) =>
       Stream.unwrap(Effect.map(caller, (who) => wire.subscribeRows(input, who))),
     [WS_METHODS.engineReadEarlier]: (input) => wire.readEarlier(input),
