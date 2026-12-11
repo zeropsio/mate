@@ -828,7 +828,7 @@ export interface BoardChangeItem {
   readonly work: WorkState;
   readonly age?: string;
   readonly stage?: ChangeStatus | undefined;
-  /** Its lane's heading says what it waits for (`laneHold`): its row does not say it again. */
+  /** The Board says what it waits for (`boardHold`): its row keeps its mark, not the words. */
   readonly heldByLane?: true;
 }
 
@@ -855,21 +855,23 @@ const waitsOnSomeone = (item: BoardItem): boolean =>
     ? item.change.button !== undefined && item.change.need !== undefined
     : item.row.question !== null || item.row.broken.length > 0 || item.row.answered;
 
+/** The hold a change's row waits for, where its ask's one press frees every change it holds. */
+const holdOf = (item: BoardItem): SharedHold | undefined => {
+  if (item.kind !== "change" || !waitsOnSomeone(item) || item.change.need === undefined)
+    return undefined;
+  const repo = changeHoldRepo(item.change.pull);
+  return repo === undefined ? undefined : sharedHold(item.change.need, repo);
+};
+
 /**
- * The hold a lane's heading says once (`SharedHold`): where two or more of its rows wait and every
- * one of them is a change held by the same hold, freed by one press. Waits that differ, or a row
- * that waits alone, say their own words on their rows.
+ * The hold the Board says once (`SharedHold`): where two or more of its changes wait for the one
+ * press that frees them all, in one repository, whatever lane each stands in and whatever else
+ * waits beside them. Its first lane's heading says the cause and the press; its rows keep their
+ * mark and drop the words. A change that waits alone for it, or for anything else, says its own.
  */
-export function laneHold(items: ReadonlyArray<BoardItem>): SharedHold | undefined {
-  const holds = items.filter(waitsOnSomeone).map((item) => {
-    const repo = item.kind === "change" ? changeHoldRepo(item.change.pull) : undefined;
-    return item.kind === "change" && item.change.need !== undefined && repo !== undefined
-      ? sharedHold(item.change.need, repo)
-      : undefined;
-  });
-  const [first] = holds;
-  if (holds.length < 2 || first === undefined) return undefined;
-  return holds.every((hold) => hold !== undefined && sameHold(hold, first)) ? first : undefined;
+export function boardHold(items: ReadonlyArray<BoardItem>): SharedHold | undefined {
+  const holds = items.flatMap((item) => holdOf(item) ?? []);
+  return holds.find((hold, index) => holds.findIndex((other) => sameHold(other, hold)) !== index);
 }
 
 export type BoardStages = ReadonlyMap<string, ChangeStatus>;
@@ -1022,6 +1024,12 @@ export function boardLanes(
     ];
   });
   const brought = new Map<string, number>();
+  const hold = boardHold([...progress, ...review]);
+  const heldByIt = (item: BoardItem) => {
+    const its = holdOf(item);
+    return hold !== undefined && its !== undefined && sameHold(its, hold);
+  };
+  let holdSaid = false;
   const listed = LANES.flatMap((lane) => {
     const tasks = taskItems.filter((row) => row.lane === lane.id);
     const landed = ended.filter((change) => change.lane === lane.id);
@@ -1061,15 +1069,12 @@ export function boardLanes(
         },
       ];
     }
-    const hold = laneHold(items);
-    const rows =
-      hold === undefined
-        ? items
-        : items.map((item) =>
-            item.kind === "change" && waitsOnSomeone(item)
-              ? { ...item, heldByLane: true as const }
-              : item,
-          );
+    const rows = items.map((item) =>
+      item.kind === "change" && heldByIt(item) ? { ...item, heldByLane: true as const } : item,
+    );
+    // The first lane that holds a change it holds says it, once for the Board.
+    const saysHold = !holdSaid && rows.some((item) => item.kind === "change" && item.heldByLane);
+    if (saysHold) holdSaid = true;
     if (items.length === 0 && picked === undefined) return [];
     const weekly = picked === undefined && (lane.id === "merged" || lane.id === "live");
     const endedRows = [...tasks, ...landed.map(({ at }) => ({ endedAt: at }))];
@@ -1109,7 +1114,7 @@ export function boardLanes(
         earlier: more && fold !== null ? items.length - fold : 0,
         placeholders: 0,
         more,
-        ...(hold === undefined ? {} : { hold }),
+        ...(saysHold && hold !== undefined ? { hold } : {}),
         ...(picked !== undefined && items.length === 0
           ? { note: WORK_EMPTY_WORDS.offBoard(picked.tag) }
           : {}),

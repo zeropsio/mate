@@ -141,6 +141,6 @@ export interface BoardChangesView {
   readonly failure?: string | undefined;
   readonly mateOf: BoardChangeMateOf;
   readonly onOpenChange: OpenLineChange;
-  /** Opens where GitHub is connected again for a repository (`laneHold`'s press). */
+  /** Opens where GitHub is connected again for a repository (`boardHold`'s press). */
   readonly onReconnectGithub: (repo: string) => void;
 }

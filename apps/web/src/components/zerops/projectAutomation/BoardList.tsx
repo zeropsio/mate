@@ -1021,7 +1021,7 @@ function ReleaseGateWords({ words }: { readonly words: string }) {
 }
 
 /**
- * What holds every waiting row of a lane, said once beside its count (`laneHold`): the cause in its
+ * What holds two or more of the Board's changes, said once beside its first lane's count (`boardHold`): the cause in its
  * few words and the one press that frees them all.
  */
 function LaneHoldPress({

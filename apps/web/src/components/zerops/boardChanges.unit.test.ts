@@ -1015,8 +1015,8 @@ it("MN571: A change on the Board marks its phase glyph where HQ asks the reader 
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   return holds.every((hold) => hold !== undefined && sameHold(hold, first)) ? first : undefined; →   return holds.some((hold) => hold !== undefined && sameHold(hold, first)) ? first : undefined;
-it("MN570: Where every row of a lane that waits on the reader waits for the one press that frees them all, in one repository, the lane's heading says the cause and that press once and its rows drop the word; waits that differ, or a row that waits alone, keep their own words; breaks: changes GitHub's lost connection holds each end in the same word while the cause is said nowhere, or a different wait loses its word to the heading", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |       item.kind === "change" && heldByIt(item) ? { ...item, heldByLane: true as const } : item, →       item.kind === "change" && waitsOnSomeone(item) && hold !== undefined ? { ...item, heldByLane: true as const } : item,
+it("MN570: Where two or more of the Board's changes wait for the one press that frees them all, in one repository, the Board's first lane holding them says the cause and that press once and those rows drop the words, whatever else waits beside them; a different wait, or a change that waits alone, keeps its own words; breaks: changes GitHub's lost connection holds each end in the same words, or a different wait loses its word to the heading", () => {
   const [, accepted] = literals.author;
   const held = { ...accepted, ...standingLiterals.blockedGitHubDisconnected };
   const lane = (asks: ReadonlyArray<readonly [number, HqWorkAsk["kind"]]>) => {
@@ -1066,7 +1066,7 @@ it("MN570: Where every row of a lane that waits on the reader waits for the one 
     alone: worded(lane([[41, "reconnect"]])),
   }).toEqual({
     same: { hold: accepted.repos[0]?.repo, words: [false, false, false] },
-    mixed: { hold: null, words: [true, true, true] },
+    mixed: { hold: accepted.repos[0]?.repo, words: [false, false, true] },
     alone: { hold: null, words: [true] },
   });
 });
