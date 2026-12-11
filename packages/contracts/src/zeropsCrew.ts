@@ -971,6 +971,8 @@ const crewCommandVariants = {
   },
   appRun: handleRef,
   appStop: handleRef,
+  /** *Review*: the piece's diff, read from its builder's copy against your tree. */
+  pieceDiff: taskRef,
 } as const;
 export const CrewCommand = Schema.TaggedUnion(crewCommandVariants);
 export type CrewCommand = typeof CrewCommand.Type;
@@ -1032,6 +1034,7 @@ export function crewCommandReach(command: CrewCommand): CrewCommandReach {
     case "orphanScan":
     case "deliverDraft":
     case "addCrewPorts":
+    case "pieceDiff":
       return { kind: "reads" };
     case "pause":
     case "stop":
@@ -1183,6 +1186,38 @@ export type CrewFilesPut = typeof CrewFilesPut.Type;
 export const CrewFilesSaved = Schema.Struct({ crewId: CrewId });
 export type CrewFilesSaved = typeof CrewFilesSaved.Type;
 
+/** One hunk of a file's change: git's `@@` header and its lines, each led by " ", "+", "-" or "\\". */
+export const CrewDiffHunk = Schema.Struct({
+  header: Schema.String,
+  oldStart: NonNegativeInt,
+  newStart: NonNegativeInt,
+  lines: Schema.Array(Schema.String),
+});
+export type CrewDiffHunk = typeof CrewDiffHunk.Type;
+
+/** One file a piece changes. `oldPath` names a renamed file's old path, else `null`. */
+export const CrewDiffFile = Schema.Struct({
+  path: Schema.String,
+  oldPath: Schema.NullOr(Schema.String),
+  status: Schema.Literals(["added", "modified", "deleted", "renamed"]),
+  /** A binary file: no hunks. */
+  binary: Schema.Boolean,
+  insertions: NonNegativeInt,
+  deletions: NonNegativeInt,
+  hunks: Schema.Array(CrewDiffHunk),
+});
+export type CrewDiffFile = typeof CrewDiffFile.Type;
+
+/**
+ * A builder's piece as it changes your tree: its copy's branch against the tree it goes into.
+ * Bounded: `truncated` says files past the read's limit were left out.
+ */
+export const CrewPieceDiff = Schema.Struct({
+  files: Schema.Array(CrewDiffFile),
+  truncated: Schema.Boolean,
+});
+export type CrewPieceDiff = typeof CrewPieceDiff.Type;
+
 /** A `crew/*` branch on a dev service that no crewmate owns (CONCEPT §3.1 *Adopt*). */
 export const CrewOrphan = Schema.Struct({
   host: TrimmedNonEmptyString,
@@ -1216,6 +1251,8 @@ export const CrewCommandResult = Schema.TaggedUnion({
   /** `addCrewPorts`: the ports reserved for the draft to declare. */
   crewPorts: { ...hostRef, ports: Schema.NonEmptyArray(PortSchema) },
   orphans: { orphans: Schema.Array(CrewOrphan) },
+  /** `pieceDiff`: the piece's change, file by file. */
+  pieceDiff: { taskId: CrewTaskId, diff: CrewPieceDiff },
 });
 export type CrewCommandResult = typeof CrewCommandResult.Type;
 

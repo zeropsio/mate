@@ -28,6 +28,7 @@ import * as Layer from "effect/Layer";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { laneBranch, laneDirectory, type CrewSeat } from "./crewLanes.ts";
+import { PIECE_DIFF_MAX_BYTES } from "./crewPieceDiff.ts";
 import {
   CrewGitError,
   CrewShell,
@@ -133,6 +134,14 @@ export interface CrewReadsService {
     seat: CrewSeat,
     path: string | undefined,
   ) => Effect.Effect<string, CrewReadError>;
+  /**
+   * A crewmate's branch against your tree as git's patch, cut at {@link PIECE_DIFF_MAX_BYTES}
+   * (`cut`), for *Review* (`parsePieceDiff`).
+   */
+  readonly patch: (
+    host: string,
+    seat: CrewSeat,
+  ) => Effect.Effect<{ readonly patch: string; readonly cut: boolean }, CrewReadError>;
   /** A hash of the lockfiles in a lane, so a merge-in that moves one reruns setup. */
   readonly lockfileHash: (host: string, seat: CrewSeat) => Effect.Effect<string, CrewReadError>;
   /**
@@ -307,6 +316,40 @@ export const make = Effect.gen(function* () {
         }),
       );
 
+  const patch: CrewReadsService["patch"] = (host, seat) =>
+    shell
+      .run(
+        host,
+        script(
+          `${git("integration", [
+            "-c",
+            "core.quotePath=false",
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "-M",
+            `HEAD...refs/heads/${laneBranch(seat)}`,
+          ])} | head -c ${PIECE_DIFF_MAX_BYTES + 1}\n`,
+        ),
+        { timeout: READ_TIMEOUT },
+      )
+      .pipe(
+        Effect.flatMap((result) =>
+          result.code === 0
+            ? Effect.succeed({
+                patch: result.stdout.slice(0, PIECE_DIFF_MAX_BYTES),
+                cut: result.stdout.length > PIECE_DIFF_MAX_BYTES,
+              })
+            : Effect.fail(
+                new CrewGitError({
+                  host,
+                  operation: "patch",
+                  detail: result.stderr.trim() || `exit ${result.code}`,
+                }),
+              ),
+        ),
+      );
+
   const lockfileHash: CrewReadsService["lockfileHash"] = (host, seat) =>
     read(
       host,
@@ -367,6 +410,7 @@ export const make = Effect.gen(function* () {
     dirtyPaths,
     shipped,
     diff,
+    patch,
     lockfileHash,
   });
 });

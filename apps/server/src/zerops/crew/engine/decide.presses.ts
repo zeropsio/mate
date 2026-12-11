@@ -456,6 +456,7 @@ export const pressed = (
     case "adopt":
     case "deliverDraft":
     case "addCrewPorts":
+    case "pieceDiff":
       throw new Rejected("unavailable", `${press._tag} is served beside the crew, not by it`);
   }
 };

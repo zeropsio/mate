@@ -99,6 +99,7 @@ import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { subscribeUpdateChanges } from "../../../update/subscribeChanges.ts";
 import { CrewEngine, type CrewEngineService } from "../CrewEngine.ts";
 import { CrewHome, nextCrewId, refusalOf } from "../CrewHome.ts";
+import { parsePieceDiff } from "../crewPieceDiff.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
 import { CrewReads } from "../CrewReads.ts";
@@ -141,6 +142,7 @@ import {
   isAtWork,
   membersInOrder,
   seatOf,
+  diffSourceOf,
   type CrewState,
 } from "./state.ts";
 
@@ -1310,6 +1312,22 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   _tag: "deliverDraft",
                   dirtyPaths,
                   targets: [first, ...rest],
+                } satisfies CrewCommandResult;
+              }
+              case "pieceDiff": {
+                const task = current.tasks[press.taskId];
+                if (task === undefined) return yield* refuse("unknown-task", press.taskId);
+                const source = diffSourceOf(current, task.owner);
+                if (source.kind === "refusal") return yield* refuse("wrong-state", source.refusal);
+                if (source.kind === "changes-nothing")
+                  return yield* refuse("wrong-state", `@${task.owner} changes no files`);
+                const read = yield* reads
+                  .patch(source.host, seatOf(current, task.owner))
+                  .pipe(Effect.mapError(io));
+                return {
+                  _tag: "pieceDiff",
+                  taskId: task.id,
+                  diff: parsePieceDiff(read.patch, read.cut),
                 } satisfies CrewCommandResult;
               }
               case "orphanScan": {
