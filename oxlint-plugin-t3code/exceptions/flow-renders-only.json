@@ -41,7 +41,6 @@
   {"path":"apps/web/src/design/putLiveHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:put-live"},
   {"path":"apps/web/src/design/queuedHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:queued"},
   {"path":"apps/web/src/design/resultFixtures.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This support module belongs to the hand-written working flow.","expires":"surface:working"},
-  {"path":"apps/web/src/design/reviewHarnessStates.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This support module belongs to the hand-written change flow.","expires":"surface:change"},
   {"path":"apps/web/src/design/settingsNavHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:settings-nav"},
   {"path":"apps/web/src/design/sidebarHarness.tsx","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This design page was written by hand before flows were data.","expires":"surface:design"},
   {"path":"apps/web/src/design/sidebarPlanFixtures.ts","kind":"module","fingerprint":"legacy-module","owner":"kit","reason":"This support module belongs to the hand-written design flow.","expires":"surface:design"},

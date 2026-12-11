@@ -66,7 +66,7 @@ export interface SheetWork {
 }
 
 /** A change's Accept build of its previews, passed: built, then deployed (P4). */
-export function sheetBuild(number: number, parts: ReadonlyArray<string>): HqChange["previewBuild"] {
+function sheetBuild(number: number, parts: ReadonlyArray<string>): HqChange["previewBuild"] {
   return {
     id: `accept-${String(number)}`,
     number,
@@ -81,7 +81,7 @@ export function sheetBuild(number: number, parts: ReadonlyArray<string>): HqChan
   };
 }
 
-export const FOOTER_DIFF = [
+const FOOTER_DIFF = [
   "diff --git a/web/src/layout/Footer.tsx b/web/src/layout/Footer.tsx",
   "--- a/web/src/layout/Footer.tsx",
   "+++ b/web/src/layout/Footer.tsx",
@@ -129,7 +129,7 @@ export const FOOTER_TASK_WORK: SheetWork = {
   },
 };
 
-export const WRAP_DIFF = [
+const WRAP_DIFF = [
   "diff --git a/web/src/cart/GiftWrap.tsx b/web/src/cart/GiftWrap.tsx",
   "new file mode 100644",
   "--- /dev/null",
@@ -203,7 +203,7 @@ export const SHEET_ON_STAGE = kitState("B-merged-on-stage");
 export const SHEET_LIVE = kitState("B-merged-live");
 export const SHEET_SOL = { tint: "sky", shape: "squircle", state: "idle" } as const;
 
-export const REVIEWS_DIFF = [
+const REVIEWS_DIFF = [
   "diff --git a/web/src/plant/Reviews.tsx b/web/src/plant/Reviews.tsx",
   "--- a/web/src/plant/Reviews.tsx",
   "+++ b/web/src/plant/Reviews.tsx",

@@ -5,8 +5,24 @@ import type { ReactElement } from "react";
 
 import { CrewTaskReviewView } from "~/components/zerops/review/ZeropsCrewTaskReview";
 
-import { WorkSheetState, type HeldStep } from "./reviewHarnessStates";
-import { NOW } from "./time.fixtures";
+import type { EvidenceFixture } from "./mount";
+import type { ProjectBoardProps } from "./project-board.fixtures";
+import { minutesAgo, NOW } from "./time.fixtures";
+import {
+  ANSWERED_TASK,
+  BACKLOG_TASK,
+  CREW_TASK,
+  LANES_TASKS,
+  MERGED_BY_LARK,
+  MERGED_TASK,
+  READY_TASK,
+  REPLIED_TASK,
+  SKETCH_TASK,
+  workBeside,
+  workBoard,
+  WORKING_TASK,
+  type TaskBesideProps,
+} from "./work-board.fixtures";
 import {
   SHEET_LARK,
   SHEET_SOL,
@@ -29,19 +45,17 @@ import type states from "./work-sheet.states";
 const noop = () => {};
 const NONE_OPEN: ReadonlyArray<string> = [];
 
-/**
- * One step's sheet as it stands over the page: in its card, named `label` (beside, or opened
- * wide), or drawn whole by what holds it (`held`: the Board's page, a conversation's side panel).
- */
-export type WorkSheetStateProps =
-  | {
-      readonly sheet: ReactElement;
-      readonly label: string;
-      readonly opensWide?: true;
-      /** The change state it shows, for `data-kit-state`. */
-      readonly kit?: string;
-    }
-  | { readonly sheet: ReactElement; readonly held: true };
+/** One step's change sheet as it stands over the page, in its card named `label`: beside, or opened wide. */
+export type WorkSheetStateProps = {
+  readonly sheet: ReactElement;
+  readonly label: string;
+  readonly opensWide?: true;
+  /** The change state it shows, for `data-kit-state`. */
+  readonly kit?: string;
+};
+
+/** A step as the app draws it: the Board's page, or a task beside its conversation. */
+export type WorkSheetStageProps = WorkSheetStateProps | ProjectBoardProps | TaskBesideProps;
 
 function change(
   state: ChangeSheetKitState,
@@ -54,11 +68,6 @@ function change(
     kit: `change/${state.id}`,
     ...(opensWide === undefined ? {} : { opensWide }),
   };
-}
-
-/** A step the Board's own reads draw, still made by the old harness. */
-function held(step: HeldStep): WorkSheetStateProps {
-  return { sheet: <WorkSheetState step={step} />, held: true };
 }
 
 const LARK_DRAFT = { face: SHEET_LARK, builtMs: SHEET_BUILT_MS, work: FOOTER_WORK };
@@ -74,14 +83,19 @@ export const workSheetFixtures = {
   "p4-draft-ready-no-drop": change(SHEET_READY_NO_DROP, LARK_DRAFT),
   "p4-draft-at-work": change({ ...SHEET_READY, atWork: true }, LARK_DRAFT),
   "task-change-with-brief": change(SHEET_READY, { ...LARK_DRAFT, work: FOOTER_TASK_WORK }),
-  "p6-backlog-task": held("p6-backlog-task"),
-  "p9-backlog-task-sketch": held("p9-backlog-task-sketch"),
-  "p36-taken-on-the-board": held("p36-taken-on-the-board"),
-  "p37-taken-with-crew": held("p37-taken-with-crew"),
-  "taken-with-draft": held("taken-with-draft"),
-  "merged-with-pull-request": held("merged-with-pull-request"),
-  "live-with-pull-request": held("live-with-pull-request"),
-  "ended-without-change": held("ended-without-change"),
+  "p6-backlog-task": workBoard([BACKLOG_TASK], BACKLOG_TASK),
+  "p9-backlog-task-sketch": workBoard([SKETCH_TASK], SKETCH_TASK),
+  "p36-taken-on-the-board": workBoard([WORKING_TASK], WORKING_TASK),
+  "p37-taken-with-crew": workBoard([CREW_TASK], CREW_TASK),
+  "taken-with-draft": workBeside({
+    ...READY_TASK,
+    startedAt: minutesAgo(12),
+    takenAt: minutesAgo(12),
+    workedMs: null,
+  }),
+  "merged-with-pull-request": workBeside(MERGED_TASK),
+  "live-with-pull-request": workBeside(MERGED_TASK, true),
+  "ended-without-change": workBoard([ANSWERED_TASK], ANSWERED_TASK),
   "p41-piece-review": {
     label: "Wrapped mark on the packing slip",
     sheet: (
@@ -133,10 +147,13 @@ export const workSheetFixtures = {
     work: REVIEWS_WORK,
     pullRequest: SHEET_MERGED.pullRequest,
   }),
-  "merged-on-the-board": held("merged-on-the-board"),
-  "board-lanes": held("board-lanes"),
-  "board-ready-picked": held("board-ready-picked"),
-  "board-draftless-picked": held("board-draftless-picked"),
-  "taken-replied": held("taken-replied"),
-  "board-replied-picked": held("board-replied-picked"),
-} satisfies Record<(typeof states.states)[number]["id"], WorkSheetStateProps>;
+  "merged-on-the-board": workBoard([MERGED_BY_LARK], MERGED_BY_LARK),
+  "board-lanes": workBoard(LANES_TASKS),
+  "board-ready-picked": workBoard(LANES_TASKS, READY_TASK),
+  "board-draftless-picked": workBoard(LANES_TASKS, WORKING_TASK),
+  "taken-replied": workBoard([REPLIED_TASK], REPLIED_TASK),
+  "board-replied-picked": workBoard([...LANES_TASKS, REPLIED_TASK], REPLIED_TASK),
+} satisfies Record<
+  (typeof states.states)[number]["id"],
+  WorkSheetStateProps | EvidenceFixture<ProjectBoardProps> | EvidenceFixture<TaskBesideProps>
+>;

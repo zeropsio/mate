@@ -3,6 +3,7 @@ import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import { sitesDraftLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
+import type { HqWork } from "@t3tools/shared/hqWork";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 
@@ -134,6 +135,34 @@ export function zeropsProject(
   tagList: ReadonlyArray<string> = [],
 ): Project {
   return { id, name, clientId: projectFixtureOrg, status: "ACTIVE", tagList };
+}
+
+/** HQ's Work of an application with nothing open and nothing to release. */
+const NO_OPEN_WORK: HqWork = {
+  phases: { making: [], checked: [], live: null },
+  notStarted: [],
+  release: {
+    candidate: null,
+    carries: null,
+    gate: "closed",
+    reason: "nothing-new",
+    tag: null,
+    inFlight: null,
+    outside: null,
+  },
+  live: null,
+};
+
+/** HQ's Work of `appId` (its Board's lanes read it), nothing open unless `work` says. */
+export function projectWork(appId: string, work: HqWork = NO_OPEN_WORK): Baseline {
+  return projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-app-work:${appId}`, [
+    {
+      family: "hqAppWork",
+      id: `${appId}/work`,
+      revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+      value: { kind: "summary", value: work },
+    },
+  ]);
 }
 
 /** The account's listed records as HQ and Zerops supply them. An omitted list is still unread. */

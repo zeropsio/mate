@@ -25,6 +25,7 @@ import {
   matePlacement,
   projectApp,
   projectDetail,
+  projectWork,
   projectEvidence,
   projectFixtureOrg,
   zeropsProject,
@@ -100,7 +101,10 @@ function board(
       commits: [
         ...(changes === undefined
           ? []
-          : [projectDetail(appId, [{ kind: "changes", value: changes, unread: 0 }])]),
+          : [
+              projectDetail(appId, [{ kind: "changes", value: changes, unread: 0 }]),
+              projectWork(appId),
+            ]),
         ...commits,
       ],
     }),
