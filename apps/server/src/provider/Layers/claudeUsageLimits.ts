@@ -243,7 +243,7 @@ export function describeClaudeUsageLimit(
 /**
  * The closed window as `account.rate-limits.updated` reports it, whether or
  * not a turn runs, so orchestration can hold the thread in one pause until it
- * reopens (`orchestration/usagePause.ts`). Undefined without a credible reset:
+ * reopens. Undefined without a credible reset:
  * a pause with no end is nothing to hold.
  */
 export function claudeUsageLimitBlock(

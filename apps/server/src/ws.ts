@@ -35,7 +35,6 @@ import * as ServerConfig from "./config.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import { registerOrchestrationRpc } from "./orchestration/registerOrchestrationRpc.ts";
-import * as OrchestrationEngine from "./orchestration/Services/OrchestrationEngine.ts";
 import * as ProjectionSnapshotQuery from "./orchestration/Services/ProjectionSnapshotQuery.ts";
 import { rpcInstrumentationLayer } from "./observability/RpcInstrumentation.ts";
 import * as ProviderRegistry from "./provider/Services/ProviderRegistry.ts";
@@ -145,7 +144,6 @@ const makeWsRpcLayer = (
     Effect.gen(function* () {
       const currentSessionId = currentSession.sessionId;
       const projectionSnapshotQuery = yield* ProjectionSnapshotQuery.ProjectionSnapshotQuery;
-      const orchestrationEngine = yield* OrchestrationEngine.OrchestrationEngineService;
       const keybindings = yield* Keybindings.Keybindings;
       const usageLimitSources = yield* UsageLimitSources.UsageLimitSources;
       const externalLauncher = yield* ExternalLauncher.ExternalLauncher;
@@ -251,10 +249,7 @@ const makeWsRpcLayer = (
       });
 
       return WsRpcGroup.of({
-        ...registerOrchestrationRpc({
-          projectionSnapshotQuery,
-          orchestrationEngine,
-        }),
+        ...registerOrchestrationRpc({ projectionSnapshotQuery }),
         [WS_METHODS.engineGetArchivedShellSnapshot]: (input) =>
           mateEngine.wire.readArchived(input.protocol).pipe(
             Effect.map((archived) => engineArchiveSnapshotOf(archived, config.cwd)),

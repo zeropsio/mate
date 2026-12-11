@@ -1,4 +1,4 @@
-import { CommandId, ProjectId } from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
@@ -15,14 +15,12 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 
-import { ProjectionTurnRepositoryLive } from "./persistence/Layers/ProjectionTurns.ts";
-import { ProjectionThreadActivityRepositoryLive } from "./persistence/Layers/ProjectionThreadActivities.ts";
-import { ProjectionPendingApprovalRepositoryLive } from "./persistence/Layers/ProjectionPendingApprovals.ts";
+import { ProjectionProjectRepositoryLive } from "./persistence/Layers/ProjectionProjects.ts";
+import { ProjectionProjectRepository } from "./persistence/Services/ProjectionProjects.ts";
 import * as ServerConfig from "./config.ts";
 import { MateEngine, type EngineStoreError, type MateEngineService } from "./engine/MateEngine.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
-import * as OrchestrationEngine from "./orchestration/Services/OrchestrationEngine.ts";
 import * as ProjectionSnapshotQuery from "./orchestration/Services/ProjectionSnapshotQuery.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
 import * as ServerSettings from "./serverSettings.ts";
@@ -139,13 +137,14 @@ export const resolveWelcomeBase = Effect.gen(function* () {
 /**
  * The project at the server's working directory, made when it has none: the shell every client
  * lays the engine's conversations over. Its conversations are the engine's, made by their first
- * send or the stand-up, never here.
+ * send or the stand-up, never here. The row is written directly and the shell publishes no event:
+ * startup writes it in its sequence, right after the engine boots, before the welcome names it.
  */
 export const resolveAutoBootstrapProject = Effect.gen(function* () {
   const crypto = yield* SecureRandom.SecureRandom;
   const serverConfig = yield* ServerConfig.ServerConfig;
   const projectionReadModelQuery = yield* ProjectionSnapshotQuery.ProjectionSnapshotQuery;
-  const orchestrationEngine = yield* OrchestrationEngine.OrchestrationEngineService;
+  const projects = yield* ProjectionProjectRepository;
   const path = yield* Path.Path;
 
   if (!serverConfig.autoBootstrapProjectFromCwd) return {} as const;
@@ -154,13 +153,18 @@ export const resolveAutoBootstrapProject = Effect.gen(function* () {
   );
   if (Option.isSome(existingProject)) return { bootstrapProjectId: existingProject.value.id };
   const bootstrapProjectId = ProjectId.make(yield* crypto.uuidV4());
-  yield* orchestrationEngine.dispatch({
-    type: "project.create",
-    commandId: CommandId.make(yield* crypto.uuidV4()),
+  const now = DateTime.formatIso(yield* DateTime.now);
+  yield* projects.upsert({
     projectId: bootstrapProjectId,
     title: path.basename(serverConfig.cwd) || "project",
     workspaceRoot: serverConfig.cwd,
-    createdAt: DateTime.formatIso(yield* DateTime.now),
+    defaultModelSelection: null,
+    defaultThreadEnvMode: null,
+    faviconPath: null,
+    scripts: [],
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
   });
   return { bootstrapProjectId };
 });
@@ -232,6 +236,7 @@ export const make = (options?: StartupOptions) =>
     const serverSettings = yield* ServerSettings.ServerSettingsService;
     const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
     const crypto = yield* SecureRandom.SecureRandom;
+    const projects = yield* ProjectionProjectRepository;
     // Optional: the full server layer provides it (server.ts); a startup
     // built on its own, as the startup integration test does, has no one
     // waiting on it.
@@ -300,41 +305,16 @@ export const make = (options?: StartupOptions) =>
       const environment = yield* serverEnvironment.getDescriptor;
       yield* Effect.logDebug("startup phase: preparing welcome payload");
 
-      if (serverConfig.autoBootstrapProjectFromCwd) {
-        yield* forkParked(
-          runStartupPhase(
-            "welcome.autobootstrap",
-            Effect.gen(function* () {
-              const bootstrapTargets = yield* resolveAutoBootstrapProject.pipe(
-                Effect.provideService(SecureRandom.SecureRandom, crypto),
-              );
-              if (!bootstrapTargets.bootstrapProjectId) return;
-
-              yield* Effect.logDebug("startup phase: publishing bootstrapped welcome event", {
-                environmentId: environment.environmentId,
-                cwd: welcomeBase.cwd,
-                projectName: welcomeBase.projectName,
-                bootstrapProjectId: bootstrapTargets.bootstrapProjectId,
-              });
-              yield* lifecycleEvents.publish({
-                version: 1,
-                type: "welcome",
-                payload: {
-                  environment,
-                  ...welcomeBase,
-                  ...bootstrapTargets,
-                },
-              });
-            }).pipe(
-              Effect.catch((cause) =>
-                Effect.logWarning("startup auto-bootstrap welcome failed", {
-                  cause,
-                }),
-              ),
-            ),
+      const bootstrapTargets = yield* runStartupPhase(
+        "welcome.autobootstrap",
+        resolveAutoBootstrapProject.pipe(
+          Effect.provideService(SecureRandom.SecureRandom, crypto),
+          Effect.provideService(ProjectionProjectRepository, projects),
+          Effect.catch((cause) =>
+            Effect.logWarning("startup auto-bootstrap failed", { cause }).pipe(Effect.as({})),
           ),
-        );
-      }
+        ),
+      );
 
       yield* forkParked(
         Effect.gen(function* () {
@@ -364,7 +344,7 @@ export const make = (options?: StartupOptions) =>
         lifecycleEvents.publish({
           version: 1,
           type: "welcome",
-          payload: { environment, ...welcomeBase },
+          payload: { environment, ...welcomeBase, ...bootstrapTargets },
         }),
       );
       yield* options?.activate ?? Effect.void;
@@ -414,13 +394,7 @@ export const make = (options?: StartupOptions) =>
 
 export const layerWithOptions = (options?: StartupOptions) =>
   Layer.effect(ServerRuntimeStartup, make(options)).pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        ProjectionTurnRepositoryLive,
-        ProjectionThreadActivityRepositoryLive,
-        ProjectionPendingApprovalRepositoryLive,
-      ),
-    ),
+    Layer.provide(ProjectionProjectRepositoryLive),
   );
 
 export const layer = layerWithOptions();

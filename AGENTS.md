@@ -98,7 +98,7 @@ Get consent before using the person's desktop.
   `docs/internals/zerops/intake.md`. Provider SPI boundary → `docs/internals/zerops/spi.md`.
   Platform assumptions our code relies on → `docs/internals/zerops/verified.md` or a comment
   beside the code.
-- Runtime terms (thread, turn, decider, projector) → `docs/internals/glossary.md`. Server services
+- Runtime terms (thread, turn, decider) → `docs/internals/glossary.md`. Server services
   and thin transports → `docs/internals/effect-services.md`; read before adding server code. For
   Effect read `.repos/effect-smol/LLMS.md`: `.repos/` holds read-only Effect and Alchemy
   references, fetched at the pinned versions with `vp run sync:repos` (again after bumping their dependencies).

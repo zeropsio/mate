@@ -10,7 +10,6 @@ import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type * as Scope from "effect/Scope";
 
 import type { ServerConfig } from "../config.ts";
-import type { OrchestrationEngineShape } from "./Services/OrchestrationEngine.ts";
 import type { ProjectionSnapshotQueryShape } from "./Services/ProjectionSnapshotQuery.ts";
 import { makeShellStream } from "./shellStream.ts";
 import { readWorkflowScript } from "./workflowScriptQuery.ts";
@@ -39,14 +38,12 @@ type OrchestrationRpcHandlers = {
 
 interface RegisterOrchestrationRpcDeps {
   readonly projectionSnapshotQuery: ProjectionSnapshotQueryShape;
-  readonly orchestrationEngine: OrchestrationEngineShape;
 }
 
 export const registerOrchestrationRpc = ({
   projectionSnapshotQuery,
-  orchestrationEngine,
 }: RegisterOrchestrationRpcDeps) => {
-  const shellStream = makeShellStream({ projectionSnapshotQuery, orchestrationEngine });
+  const shellStream = makeShellStream({ projectionSnapshotQuery });
   return {
     [ORCHESTRATION_WS_METHODS.getWorkflowScript]: (input) =>
       readWorkflowScript({ scriptPath: input.scriptPath }),

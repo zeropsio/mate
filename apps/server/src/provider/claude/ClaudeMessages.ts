@@ -291,7 +291,7 @@ export const makeClaudeMessages = Effect.fn("makeClaudeMessages")(function* (
       // Claude Code wakes itself to hand the model a background result; against
       // a closed usage window the wake fails at once with this synthetic reply.
       // The result stays in Claude's conversation, so no turn opens: the thread
-      // is held in one pause until the reset (orchestration/usagePause.ts).
+      // is held in one pause until the reset.
       if (
         message.error === "rate_limit" &&
         (context.usageLimitBlockedUntilMs ?? 0) > DateTime.toEpochMillis(yield* DateTime.now)

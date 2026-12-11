@@ -274,8 +274,6 @@ export default defineConfig({
         files: [
           "apps/mobile/src/features/connection/ConnectionEnvironmentRow.tsx",
           "apps/server/src/engine/store/EngineStore.ts",
-          "apps/server/src/orchestration/Layers/ProjectionPipeline.ts",
-          "apps/server/src/orchestration/decider.ts",
           "apps/server/src/provider/Layers/CodexAdapter.ts",
           "apps/server/src/spi/openCodeThreadProfile.ts",
           "apps/server/src/testUtils/waitForFileContent.ts",

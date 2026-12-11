@@ -1,6 +1,5 @@
 import type {
   EnvironmentId,
-  OrchestrationEvent,
   OrchestrationProjectShell,
   OrchestrationThreadShell,
   ThreadId,
@@ -28,7 +27,6 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import type * as Scope from "effect/Scope";
-import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -44,7 +42,6 @@ import {
 } from "../cloud/config.ts";
 import { getOrCreateEnvironmentKeyPairFromSecretStore } from "../cloud/environmentKeys.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import * as OrchestrationEngine from "../orchestration/Services/OrchestrationEngine.ts";
 import * as ProjectionSnapshotQuery from "../orchestration/Services/ProjectionSnapshotQuery.ts";
 import { forkParked } from "../serverActivation.ts";
 
@@ -57,45 +54,6 @@ export class AgentAwarenessRelay extends Context.Service<
     readonly start: () => Effect.Effect<void, never, Scope.Scope>;
   }
 >()("t3/relay/AgentAwarenessRelay") {}
-
-export function eventThreadId(event: OrchestrationEvent): ThreadId | null {
-  const payload = event.payload as { readonly threadId?: unknown };
-  if (typeof payload.threadId === "string") {
-    return payload.threadId as ThreadId;
-  }
-  if (event.aggregateKind === "thread" && typeof event.aggregateId === "string") {
-    return event.aggregateId as ThreadId;
-  }
-  return null;
-}
-
-export function shouldPublishAgentAwarenessEvent(event: OrchestrationEvent): boolean {
-  switch (event.type) {
-    case "thread.message-sent":
-    case "thread.turn-start-requested":
-      // These events express intent to start work, but the shell still contains
-      // the previous turn's terminal state until the provider acknowledges the
-      // new turn. Publishing that snapshot can queue a fresh "Done" alert just
-      // before the real running state arrives. Provider lifecycle events publish
-      // the authoritative starting/running state instead.
-      return false;
-    case "thread.proposed-plan-upserted":
-    case "thread.runtime-mode-set":
-    case "thread.interaction-mode-set":
-      return false;
-    case "thread.activity-appended":
-      return (
-        event.payload.activity.kind === "approval.requested" ||
-        event.payload.activity.kind === "approval.resolved" ||
-        event.payload.activity.kind === "provider.approval.respond.failed" ||
-        event.payload.activity.kind === "user-input.requested" ||
-        event.payload.activity.kind === "user-input.resolved" ||
-        event.payload.activity.kind === "runtime.error"
-      );
-    default:
-      return true;
-  }
-}
 
 export function agentAwarenessPublishIdentity(state: RelayAgentActivityState | null): string {
   if (state === null) {
@@ -304,7 +262,6 @@ export const make = Effect.gen(function* () {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
   const snapshotQuery = yield* ProjectionSnapshotQuery.ProjectionSnapshotQuery;
-  const orchestrationEngine = yield* OrchestrationEngine.OrchestrationEngineService;
   const crypto = yield* SecureRandom.SecureRandom;
   const cloudLinkKeyPair = yield* getOrCreateEnvironmentKeyPairFromSecretStore(secrets);
   const startedAt = (yield* DateTime.now).epochMilliseconds;
@@ -659,29 +616,6 @@ export const make = Effect.gen(function* () {
         Effect.sleep("1 second").pipe(
           Effect.andThen(publishActiveThreadsOnceWhenConfigured(startupState !== "enabled")),
         ),
-      );
-      yield* forkParked(
-        Stream.runForEach(orchestrationEngine.streamDomainEvents, (event) => {
-          const threadId = eventThreadId(event);
-          if (threadId === null) {
-            return Effect.logDebug("agent activity publishing ignored event without thread id", {
-              eventType: event.type,
-            });
-          }
-          if (!shouldPublishAgentAwarenessEvent(event)) {
-            return Effect.logDebug(
-              "agent activity publishing ignored event without activity changes",
-              {
-                eventType: event.type,
-                threadId,
-              },
-            );
-          }
-          return Effect.logDebug("agent activity publishing queued thread publish", {
-            eventType: event.type,
-            threadId,
-          }).pipe(Effect.andThen(worker.enqueue(threadId)));
-        }),
       );
     },
   );

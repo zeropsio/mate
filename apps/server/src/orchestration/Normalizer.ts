@@ -4,7 +4,7 @@ import * as Path from "effect/Path";
 import {
   type ChatAttachment,
   ThreadId,
-  type ClientOrchestrationCommand,
+  type UploadChatAttachment,
   type UserInputAttachments,
   getProviderAttachmentLimitError,
   OrchestrationDispatchCommandError,
@@ -72,10 +72,8 @@ const fitPicture = Effect.fn("Normalizer.fitPicture")(function* (
 });
 
 type ClientMessageAttachment =
-  | Extract<
-      ClientOrchestrationCommand,
-      { readonly type: "thread.turn.start" }
-    >["message"]["attachments"][number]
+  | UploadChatAttachment
+  | ChatAttachment
   | UserInputAttachments[string][number];
 
 /**

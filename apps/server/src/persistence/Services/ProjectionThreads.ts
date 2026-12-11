@@ -1,10 +1,7 @@
 /**
- * ProjectionThreadRepository - Projection repository interface for threads.
+ * ProjectionThread - The row of the retired V1 projection table the shell snapshot still reads.
  *
- * Owns persistence operations for projected thread records in the
- * orchestration read model.
- *
- * @module ProjectionThreadRepository
+ * @module ProjectionThreads
  */
 import {
   CommandId,
@@ -22,12 +19,7 @@ import {
   ThreadUsagePauseState,
   TurnId,
 } from "@t3tools/contracts";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Context from "effect/Context";
-import type * as Effect from "effect/Effect";
-
-import type { ProjectionRepositoryError } from "../Errors.ts";
 
 export const ProjectionThread = Schema.Struct({
   threadId: ThreadId,
@@ -67,35 +59,3 @@ export const ProjectionThread = Schema.Struct({
   deletedAt: Schema.NullOr(IsoDateTime),
 });
 export type ProjectionThread = typeof ProjectionThread.Type;
-
-export const GetProjectionThreadInput = Schema.Struct({
-  threadId: ThreadId,
-});
-export type GetProjectionThreadInput = typeof GetProjectionThreadInput.Type;
-
-/**
- * ProjectionThreadRepositoryShape - Service API for projected thread records.
- */
-export interface ProjectionThreadRepositoryShape {
-  /**
-   * Insert or replace a projected thread row.
-   *
-   * Upserts by `threadId`.
-   */
-  readonly upsert: (thread: ProjectionThread) => Effect.Effect<void, ProjectionRepositoryError>;
-
-  /**
-   * Read a projected thread row by id.
-   */
-  readonly getById: (
-    input: GetProjectionThreadInput,
-  ) => Effect.Effect<Option.Option<ProjectionThread>, ProjectionRepositoryError>;
-}
-
-/**
- * ProjectionThreadRepository - Service tag for thread projection persistence.
- */
-export class ProjectionThreadRepository extends Context.Service<
-  ProjectionThreadRepository,
-  ProjectionThreadRepositoryShape
->()("t3/persistence/Services/ProjectionThreads/ProjectionThreadRepository") {}

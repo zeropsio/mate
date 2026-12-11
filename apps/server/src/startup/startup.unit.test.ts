@@ -21,8 +21,11 @@ import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as ServerConfig from "../config.ts";
 import { inertMateEngine } from "../engine/testing/inertEngine.ts";
-import * as OrchestrationEngine from "../orchestration/Services/OrchestrationEngine.ts";
 import * as ProjectionSnapshotQuery from "../orchestration/Services/ProjectionSnapshotQuery.ts";
+import {
+  type ProjectionProject,
+  ProjectionProjectRepository,
+} from "../persistence/Services/ProjectionProjects.ts";
 import { makeManagedServerProvider } from "../provider/makeManagedServerProvider.ts";
 import * as ServerRuntimeStartup from "../serverRuntimeStartup.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
@@ -33,6 +36,13 @@ import {
   resolveHeadlessConnectionString,
   resolveListeningPort,
 } from "../startupAccess.ts";
+
+/** A project repository that records every row written and holds none. */
+const recordingProjects = (written: Ref.Ref<ReadonlyArray<ProjectionProject>>) =>
+  ({
+    upsert: (row) => Ref.update(written, (rows) => [...rows, row]),
+    getById: () => Effect.succeed(Option.none()),
+  }) satisfies ProjectionProjectRepository["Service"];
 
 // witness: apps/server/src/serverRuntimeStartup.ts |         if (readinessState === "ready") { →         if (readinessState === "ready" || readinessState === "pending") {
 it.effect(
@@ -113,23 +123,20 @@ it.effect(
 
 // witness: apps/server/src/serverRuntimeStartup.ts |   if (Option.isSome(existingProject)) return { bootstrapProjectId: existingProject.value.id }; →   if (Option.isSome(existingProject) && existingProject.value.deletedAt !== null) return { bootstrapProjectId: existingProject.value.id };
 it.effect(
-  "BT4: With auto-bootstrap on, the project already at the working directory is kept and nothing is dispatched",
+  "BT4: With auto-bootstrap on, the project already at the working directory is kept and no project row is written",
   () => {
     const bootstrapProjectId = ProjectId.make("project-startup-bootstrap");
 
     return Effect.gen(function* () {
-      const dispatchCalls = yield* Ref.make<ReadonlyArray<string>>([]);
+      const written = yield* Ref.make<ReadonlyArray<ProjectionProject>>([]);
       const targets = yield* ServerRuntimeStartup.resolveAutoBootstrapProject.pipe(
         Effect.provideService(ServerConfig.ServerConfig, {
           cwd: "/tmp/startup-project",
           autoBootstrapProjectFromCwd: true,
         } as never),
         Effect.provideService(ProjectionSnapshotQuery.ProjectionSnapshotQuery, {
-          getUserInputActivity: () => Effect.die("unused"),
-          getCommandReadModel: () => Effect.die("unused"),
           getShellSnapshot: () => Effect.die("unused"),
           getArchivedShellSnapshot: () => Effect.die("unused"),
-          getEventReplayStats: () => Effect.die("unused"),
           getActiveProjectByWorkspaceRoot: () =>
             Effect.succeed(
               Option.some({
@@ -147,35 +154,22 @@ it.effect(
           getThreadShellById: () => Effect.die("unused"),
           searchThreads: () => Effect.succeed({ matches: [] }),
         }),
-        Effect.provideService(OrchestrationEngine.OrchestrationEngineService, {
-          readEvents: () => Stream.empty,
-          readThreadEvents: () => Stream.empty,
-          getThreadReplayStats: () => Effect.die("unused thread replay stats"),
-          dispatch: (command) =>
-            Ref.update(dispatchCalls, (calls) => [...calls, command.type]).pipe(
-              Effect.as({ sequence: 1 }),
-            ),
-          streamDomainEvents: Stream.empty,
-          subscribeDomainEvents: Effect.succeed(Stream.empty),
-          latestSequence: Effect.succeed(0),
-        } satisfies OrchestrationEngine.OrchestrationEngineService["Service"]),
+        Effect.provideService(ProjectionProjectRepository, recordingProjects(written)),
         Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
       );
 
       assert.deepStrictEqual(targets, { bootstrapProjectId });
-      assert.deepStrictEqual(yield* Ref.get(dispatchCalls), []);
+      assert.deepStrictEqual(yield* Ref.get(written), []);
     });
   },
 );
 
 // witness: apps/server/src/serverRuntimeStartup.ts |   if (!serverConfig.autoBootstrapProjectFromCwd) return {} as const; →   if (serverConfig.autoBootstrapProjectFromCwd) return {} as const;
 it.effect(
-  "BT5: With auto-bootstrap on, a working directory without a project gets exactly one project create, carrying no model selection, and no thread",
+  "BT5: With auto-bootstrap on, a working directory without a project gets exactly one project row, named after the directory and rooted there, with no model selection, and no thread",
   () =>
     Effect.gen(function* () {
-      const dispatched = yield* Ref.make<
-        ReadonlyArray<{ readonly type: string; readonly defaultModelSelection?: unknown }>
-      >([]);
+      const written = yield* Ref.make<ReadonlyArray<ProjectionProject>>([]);
       const targets = yield* ServerRuntimeStartup.resolveAutoBootstrapProject.pipe(
         Effect.provideService(ServerConfig.ServerConfig, {
           cwd: "/tmp/startup-project",
@@ -184,21 +178,20 @@ it.effect(
         Effect.provideService(ProjectionSnapshotQuery.ProjectionSnapshotQuery, {
           getActiveProjectByWorkspaceRoot: () => Effect.succeed(Option.none()),
         } as never),
-        Effect.provideService(OrchestrationEngine.OrchestrationEngineService, {
-          dispatch: (command: { readonly type: string }) =>
-            Ref.update(dispatched, (all) => [...all, command]).pipe(Effect.as({ sequence: 1 })),
-        } as never),
+        Effect.provideService(ProjectionProjectRepository, recordingProjects(written)),
         Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
       );
 
       assert.equal(typeof targets.bootstrapProjectId, "string");
       assert.notProperty(targets, "bootstrapThreadId");
-      const commands = yield* Ref.get(dispatched);
-      assert.deepStrictEqual(
-        commands.map((command) => command.type),
-        ["project.create"],
-      );
-      assert.equal("defaultModelSelection" in commands[0]!, false);
+      const rows = yield* Ref.get(written);
+      assert.equal(rows.length, 1);
+      const row = rows[0]!;
+      assert.equal(row.projectId, targets.bootstrapProjectId);
+      assert.equal(row.title, "startup-project");
+      assert.equal(row.workspaceRoot, "/tmp/startup-project");
+      assert.equal(row.defaultModelSelection, null);
+      assert.equal(row.deletedAt, null);
     }),
 );
 

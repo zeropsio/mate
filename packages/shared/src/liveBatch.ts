@@ -15,9 +15,7 @@
  * helper's call — nothing is judged stale by timing, as before the rule.
  *
  * The rule needs no event to arrive: staleness follows from the calls alone.
- * The run card's live slot (web) reads it, and the menu row's live step
- * (server, `ThreadLiveStep.ts`) applies the same rule to the events as they
- * arrive.
+ * The run card's live slot (web) reads it.
  */
 
 /** A call as the rule reads it: when it started and when it returned (null while open). */

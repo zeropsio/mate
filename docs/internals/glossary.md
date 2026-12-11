@@ -1,9 +1,9 @@
 # Shared runtime terms
 
-Clients send typed WebSocket requests. The server turns them into commands, a pure decider turns
-commands into persisted events, and a projector derives the read model. The
-[conversation engine](zerops/engine.md) names how provider evidence enters (its bridge) and how work
-outside the decider runs (effects). What an agent changed in a workspace is read from git itself:
+Clients send typed WebSocket requests. The [conversation engine](zerops/engine.md) turns them into
+commands, its pure decider decides what each one changes, provider evidence enters through its
+bridge, and work outside the decider runs as effects. The project rows and the retired V1 thread
+tables are read by the shell snapshot only; a project row is written directly, at startup. What an agent changed in a workspace is read from git itself:
 the working tree and the branch's commits not yet on main. Nothing per turn is stored.
 
 - **Server environment**: One running mate server and the machine, filesystem, provider credentials
@@ -19,12 +19,10 @@ the working tree and the branch's commits not yet on main. Nothing per turn is s
 - **Turn**: One user-to-agent work cycle within a thread.
 - **Activity**: A non-message item in a thread’s history.
 - **Orchestration**: The domain that turns commands and runtime evidence into durable state.
-- **Aggregate**: The domain object to which a command or event belongs.
 - **Command**: A typed request to change domain state.
 - **Domain event**: A persisted fact that something happened.
 - **Decider**: Pure logic that derives events from a command and current state.
 - **Projection**: A read view derived from authoritative facts.
-- **Projector**: Logic that applies events to a read view.
 - **Read model**: A materialized view of domain state.
 - **Receipt**: A typed record of an operation’s outcome or an async milestone.
 - **Quiesced**: All relevant follow-up work has settled.

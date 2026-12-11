@@ -7,14 +7,11 @@
  * @module ProjectionSnapshotQuery
  */
 import type {
-  ApprovalRequestId,
   OrchestrationProject,
   OrchestrationProjectShell,
-  OrchestrationReadModel,
   OrchestrationSearchThreadsInput,
   OrchestrationSearchThreadsResult,
   OrchestrationShellSnapshot,
-  OrchestrationThreadActivity,
   OrchestrationThreadShell,
   ProjectId,
   ThreadId,
@@ -25,30 +22,10 @@ import type * as Effect from "effect/Effect";
 
 import type { ProjectionRepositoryError } from "../../persistence/Errors.ts";
 
-export interface ProjectionEventReplayStats {
-  readonly eventCount: number;
-  readonly payloadBytes: number;
-}
-
 /**
  * ProjectionSnapshotQueryShape - Service API for read-model snapshots.
  */
 export interface ProjectionSnapshotQueryShape {
-  /** Read the latest request or resolution without loading the thread history. */
-  readonly getUserInputActivity: (input: {
-    readonly threadId: ThreadId;
-    readonly requestId: ApprovalRequestId;
-  }) => Effect.Effect<Option.Option<OrchestrationThreadActivity>, ProjectionRepositoryError>;
-
-  /**
-   * Read the lightweight command snapshot used to bootstrap the in-memory
-   * orchestration engine without hydrating message/activity bodies.
-   */
-  readonly getCommandReadModel: () => Effect.Effect<
-    OrchestrationReadModel,
-    ProjectionRepositoryError
-  >;
-
   /**
    * Read the latest orchestration shell snapshot.
    *
@@ -78,14 +55,6 @@ export interface ProjectionSnapshotQueryShape {
   readonly searchThreads: (
     input: OrchestrationSearchThreadsInput,
   ) => Effect.Effect<OrchestrationSearchThreadsResult, ProjectionRepositoryError>;
-
-  /**
-   * Measure a persisted event range without decoding its payload bodies.
-   */
-  readonly getEventReplayStats: (input: {
-    readonly fromSequenceExclusive: number;
-    readonly toSequenceInclusive: number;
-  }) => Effect.Effect<ProjectionEventReplayStats, ProjectionRepositoryError>;
 
   /**
    * Read the active project for an exact workspace root match.

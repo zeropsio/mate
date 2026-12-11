@@ -113,7 +113,7 @@ function describeSqlCause(cause: unknown): string | undefined {
   return sqliteCondition(cause);
 }
 
-// Kept for orchestration/projection call sites, which are being revamped separately.
+// The projection repositories' error mappers (the V1 shell read side and its project rows).
 export function toPersistenceSqlError(operation: string) {
   return (cause: unknown): PersistenceSqlError => {
     const detail = describeSqlCause(cause);
@@ -125,7 +125,7 @@ export function toPersistenceSqlError(operation: string) {
   };
 }
 
-// Kept for orchestration/projection call sites, which are being revamped separately.
+// The projection repositories' error mappers (the V1 shell read side and its project rows).
 export function toPersistenceDecodeError(operation: string) {
   return (cause: Schema.SchemaError): PersistenceDecodeError =>
     PersistenceDecodeError.fromSchemaError(operation, cause);
@@ -133,12 +133,6 @@ export function toPersistenceDecodeError(operation: string) {
 
 export const isPersistenceError = (u: unknown) =>
   isPersistenceSqlError(u) || isPersistenceDecodeError(u);
-
-export type OrchestrationEventStoreError = PersistenceSqlError | PersistenceDecodeError;
-
-export type OrchestrationCommandReceiptRepositoryError =
-  | PersistenceSqlError
-  | PersistenceDecodeError;
 
 export type ProviderSessionRuntimeRepositoryError = PersistenceSqlError | PersistenceDecodeError;
 export type AuthPairingLinkRepositoryError = PersistenceSqlError | PersistenceDecodeError;
