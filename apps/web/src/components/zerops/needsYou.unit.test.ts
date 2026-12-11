@@ -290,8 +290,8 @@ it("MN487: The overview's Needs you tab leads with the projects where work waits
   });
 });
 
-// witness: apps/web/src/zerops/waiting.logic.ts |         title: waitingPhrase(item), →         title: item.crew.crewmate.name,
-it("MN-CREWPLAN: A crewmate's need in Needs you says what waits as every line of it says it, then the work it waits on and the Mate it is in, as its neighbours say their titles and places; breaks: a lead's plan reads only the lead's name and Accept, with no task and no Mate", () => {
+// witness: apps/web/src/zerops/waiting.logic.ts |         title: crewAskWords(item.crew.crewmate.name, item.crew.need, item.crew.title), →         title: crewAskWords(item.crew.crewmate.name, item.crew.need, undefined),
+it("MN-CREWPLAN: A crewmate's need in Needs you names the crewmate and the piece it waits on, the Mate it is in on the line under, and leaves its act to its press; breaks: a lead's plan reads only the lead's name, with no piece, or says Accept twice", () => {
   const crewNeed = (title: string | undefined, need: WaitingCrewNeed): WaitingItem => ({
     kind: "crew",
     key: `crew:${need.kind}`,
@@ -305,18 +305,23 @@ it("MN-CREWPLAN: A crewmate's need in Needs you says what waits as every line of
   });
   const rowOf = (item: WaitingItem) => {
     const [entry] = needsYouList([item]).work;
-    return entry?.kind === "one"
-      ? [entry.row.title === waitingPhrase(item), entry.row.place]
-      : null;
+    if (entry?.kind !== "one") return null;
+    const { title, place, word } = entry.row;
+    return {
+      lena: title.includes("Lena"),
+      piece: ["Gift wrapping", "Pot size"].some((piece) => title.includes(piece)),
+      act: word !== null && title.includes(word),
+      place,
+    };
   };
   expect([
     rowOf(crewNeed("Gift wrapping", { kind: "row", rowId: "plan:run-1", row: "plan" })),
     rowOf(crewNeed("Pot size", { kind: "ready", taskId: "t-2" })),
     rowOf(crewNeed(undefined, { kind: "chat" })),
   ]).toEqual([
-    [true, "Gift wrapping · Opal"],
-    [true, "Pot size · Opal"],
-    [true, "Opal"],
+    { lena: true, piece: true, act: false, place: "Opal" },
+    { lena: true, piece: true, act: false, place: "Opal" },
+    { lena: true, piece: false, act: false, place: "Opal" },
   ]);
 });
 

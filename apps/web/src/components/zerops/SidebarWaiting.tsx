@@ -1,9 +1,10 @@
 /**
  * Needs you: the list the menu's red count opens while anything needs the person, across their
- * Mates, as one decision lists them (`needsYou`). Each thing is one row: the Mate that asks (or
- * its project, where no Mate does), the work's title, phase mark, change number, and the
- * one act it needs. A row goes where the thing is answered: its Mate's conversation, the Board,
- * the crew, its sheet. ⌥↓ steps through the Mates that wait, in the menu.
+ * Mates, as one decision lists them (`needsYou`). Each thing is one row of four: who asks (the
+ * Mate's or crewmate's face with the amber dot, the change's number, or the project where neither
+ * asks), the ask in its own words, where it is under it, and a press named for the one act it
+ * needs. A row goes where the thing is answered: its Mate's conversation, the Board, the crew, its
+ * sheet. ⌥↓ steps through the Mates that wait, in the menu.
  *
  * The rail's count opens the same list, beside the rail.
  */
@@ -18,19 +19,13 @@ import { cn } from "~/lib/utils";
 import { fadeFillIn } from "~/lib/loadFills";
 import { useOpenReview } from "~/zerops/review";
 import { useCrewDevAsk } from "~/zerops/crew/useCrewDevAsk";
-import {
-  NEEDS_YOU_WORD,
-  WORK_CARD_WORDS,
-  WORK_PHASE_WORDS,
-} from "@t3tools/client-runtime/zerops/phaseWords";
+import { NEEDS_YOU_WORD, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   NEEDS_YOU_OPENS_WORDS,
-  needsYouGroups,
   needsYouList,
   SIGN_IN_AGAIN_LINE,
   waitingCountWords,
   type NeedsYouEntry,
-  type NeedsYouMark,
   type NeedsYouList,
   type NeedsYouListRow,
   type WaitingItem,
@@ -38,13 +33,14 @@ import {
 
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Chip } from "../ui/chip";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Kbd } from "../ui/kbd";
 import { LogoTile } from "../ui/logo-tile";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Row } from "../ui/row";
 import { SectionHeader } from "../ui/section";
-import { StopGlyph, stopInk } from "../ui/stops";
+import { WaitsOnYou } from "../ui/stops";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { changeCardId, showAskInConversation } from "../ask/askReveal";
@@ -305,52 +301,41 @@ function WaitingList({
           title={NEEDS_YOU_WORD}
         />
       </div>
-      {needsYouGroups(list.work).map(({ phase, rows }) => (
-        <div className="grid min-w-0 gap-0.5" key={phase ?? "other"}>
-          {phase === null ? null : (
-            <SectionHeader
-              count={<Badge count>{rows.length}</Badge>}
-              level={3}
-              size="panel"
-              title={WORK_PHASE_WORDS[phase]}
-            />
+      {list.work.length === 0 ? null : (
+        <ul className={cn(BOARD_ROW.rows, ROWS)}>
+          {list.work.map((entry) =>
+            entry.kind === "one" ? (
+              <WaitingRow entry={entry} key={entry.key} onOpen={open} />
+            ) : (
+              <HoldRow defaultOpen={defaultFoldsOpen} entry={entry} key={entry.key} onOpen={open} />
+            ),
           )}
-          <ul className={cn(BOARD_ROW.rows, ROWS)}>
-            {rows.map((entry) =>
-              entry.kind === "one" ? (
-                <WaitingRow entry={entry} key={entry.key} onOpen={open} />
-              ) : (
-                <HoldRow
-                  defaultOpen={defaultFoldsOpen}
-                  entry={entry}
-                  key={entry.key}
-                  onOpen={open}
-                />
-              ),
-            )}
-          </ul>
-        </div>
-      ))}
+        </ul>
+      )}
       <SignInsAgain defaultOpen={defaultFoldsOpen} onOpen={open} signIns={list.signIns} />
     </div>
   );
 }
 
-/** Its rows' grid: the lead, the title with its line, and no press column — the row is the press. */
-const ROWS = "grid-cols-[auto_minmax(0,1fr)_0] max-sm:grid-cols-[auto_minmax(0,1fr)_0]";
-/** Keep the title and its phase details readable as the popup narrows. */
-const ONE_LINE = "col-start-2 row-start-1 flex min-w-0 items-center gap-3";
-const LINE_SLOT = "flex h-5 w-32 min-w-0 items-center sm:w-40";
+/** Its rows' grid: who asks, the ask over where it is, and its press at the end. */
+const ROWS = "grid-cols-[auto_minmax(0,1fr)_auto] max-sm:grid-cols-[auto_minmax(0,1fr)_auto]";
+/** Who asks: as wide as a change's number, every face centred in it, so every title starts on one edge. */
+const LEAD = "col-start-1 row-start-1 me-3 grid h-6 min-w-6 place-items-center";
 
 /** A project as a row's lead: its initial on its tile. */
 function ProjectTile({ name }: { readonly name: string }) {
   return <LogoTile size="sm">{name.trim().charAt(0).toLocaleUpperCase()}</LogoTile>;
 }
 
-/** Who a row is about: the Mate or crewmate that asks, else its project's tile. */
+/**
+ * Who asks where no change's number leads: the Mate or crewmate, its face with the amber dot;
+ * else the project's tile.
+ */
 function leadOf(item: WaitingItem): ReactNode {
   const face = (tint: MateTintId, shape: MateShapeId) => (
-    <MateFace shape={shape} size={24} state="needs" tint={tint} />
+    <WaitsOnYou>
+      <MateFace shape={shape} size={20} state="needs" tint={tint} />
+    </WaitsOnYou>
   );
   const tile = (name: string) => <ProjectTile name={name} />;
   switch (item.kind) {
@@ -394,23 +379,30 @@ function HoldRow({
               pressable
               render={<button type="button" />}
             >
-              <span aria-hidden="true" className={BOARD_ROW.lead}>
+              <span aria-hidden="true" className={LEAD}>
                 <ProjectTile name={entry.appName} />
               </span>
-              <span className={ONE_LINE}>
-                <RowTitle title={entry.title}>
-                  <ChevronRightIcon
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/row:rotate-90 motion-reduce:transition-none"
-                  />
-                </RowTitle>
-                <span className={LINE_SLOT}>
-                  <WaitState mark={entry.items[0]?.row.mark ?? null} word={entry.word} group />
-                </span>
-              </span>
+              <RowTitle title={entry.title}>
+                <ChevronRightIcon
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/row:rotate-90 motion-reduce:transition-none"
+                />
+              </RowTitle>
             </Row>
           }
         />
+        <span className={BOARD_ROW.seat}>
+          <Button
+            onClick={() => {
+              const first = entry.items[0];
+              if (first !== undefined) onOpen(first.item);
+            }}
+            size="sm"
+            variant="secondary"
+          >
+            {entry.word}
+          </Button>
+        </span>
         <CollapsiblePanel className="col-span-full">
           <ul className={cn(BOARD_ROW.rows, ROWS, "mx-0 ps-9")}>
             {entry.items.map((held) => (
@@ -489,35 +481,52 @@ function WaitingRow({
               pressable
               render={<button type="button" />}
             >
-              <span aria-hidden="true" className={BOARD_ROW.lead}>
-                {leadOf(item)}
+              <span aria-hidden="true" className={LEAD}>
+                {/* Who asks: a change, its number in its phase's ink. */}
+                {row.mark?.number === undefined ? (
+                  leadOf(item)
+                ) : (
+                  <Chip form="change" ink={{ stop: row.mark.phase, tone: row.mark.tone }}>
+                    {WORK_CARD_WORDS.number(row.mark.number)}
+                  </Chip>
+                )}
               </span>
-              <span className={ONE_LINE}>
-                <RowTitle place={row.place} title={row.title} />
-                <span className={LINE_SLOT}>
-                  <WaitState mark={row.mark} word={presses === null ? row.word : null} />
-                </span>
-              </span>
+              <RowTitle place={row.place} title={row.title} />
             </Row>
           }
         />
         <TooltipPopup side="top">{NEEDS_YOU_OPENS_WORDS[row.opens]}</TooltipPopup>
       </Tooltip>
-      {presses === null ? null : (
-        <span className={cn(BOARD_ROW.seat, "flex items-center gap-1")}>
-          <Button onClick={presses.letIt} size="sm">
-            {CREW_ROW_VERBS.letIt}
-          </Button>
-          <Button onClick={presses.notNow} size="sm" variant="ghost">
-            {CREW_ROW_VERBS.notNow}
-          </Button>
-        </span>
-      )}
+      {/* A dark press acts at once; a bordered one opens where the ask is answered. */}
+      <span className={cn(BOARD_ROW.seat, "flex items-center gap-1")}>
+        {presses === null ? (
+          row.word === null ? null : (
+            <Button
+              onClick={() => {
+                onOpen(item);
+              }}
+              size="sm"
+              variant="secondary"
+            >
+              {row.word}
+            </Button>
+          )
+        ) : (
+          <>
+            <Button onClick={presses.letIt} size="sm">
+              {CREW_ROW_VERBS.letIt}
+            </Button>
+            <Button onClick={presses.notNow} size="sm" variant="ghost">
+              {CREW_ROW_VERBS.notNow}
+            </Button>
+          </>
+        )}
+      </span>
     </li>
   );
 }
 
-/** A row's title, and where it is after it in the quiet ink, the title cut first. */
+/** A row's ask, and where it is on the line under it in the quiet ink, each cut at its end. */
 function RowTitle({
   title,
   place,
@@ -527,40 +536,13 @@ function RowTitle({
   readonly place?: string | undefined;
   readonly children?: ReactNode;
 }) {
-  if (place === undefined && children === undefined)
-    return <span className={BOARD_ROW.title}>{title}</span>;
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-2">
-      <span className={cn(BOARD_ROW.title, "flex-initial")}>{title}</span>
+    <span className={BOARD_ROW.text}>
+      <span className="flex min-w-0 items-center gap-2">
+        <span className={cn(BOARD_ROW.title, "flex-initial")}>{title}</span>
+        {children}
+      </span>
       {place === undefined ? null : <span className={BOARD_ROW.meta}>{place}</span>}
-      {children}
-    </span>
-  );
-}
-
-/** Where the work stands, with the change number and the one act it needs. */
-function WaitState({
-  mark,
-  word,
-  group = false,
-}: {
-  readonly mark: NeedsYouMark | null;
-  readonly word: string | null;
-  readonly group?: boolean;
-}) {
-  return (
-    <span className="flex min-w-0 items-center gap-2.5">
-      {mark === null ? null : (
-        <StopGlyph label={WORK_PHASE_WORDS[mark.phase]} stop={mark.phase} tone={mark.tone} />
-      )}
-      {group || mark?.number === undefined ? null : (
-        <span className={cn("shrink-0 text-line tabular-nums", stopInk(mark.phase, mark.tone))}>
-          {WORK_CARD_WORDS.number(mark.number)}
-        </span>
-      )}
-      {word === null ? null : (
-        <span className={cn(BOARD_ROW.meta, "font-medium text-status-attention-text")}>{word}</span>
-      )}
     </span>
   );
 }

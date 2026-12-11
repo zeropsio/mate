@@ -1,6 +1,10 @@
 /** Words and action targets for the web's Needs you rows. */
 import { mateStartQuestion } from "@t3tools/client-runtime/zerops";
-import { crewNeedAct, crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  crewNeedAct,
+  crewPossessive,
+  crewShowOnDevAsk,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { BoardWait, NeedsYouItem, NeedsYouStand } from "@t3tools/client-runtime/data";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
@@ -336,23 +340,6 @@ export interface NeedsYouList {
   readonly count: number;
 }
 
-/** Group recorded work by phase, keeping the order of the asks within each phase. */
-export function needsYouGroups(work: NeedsYouList["work"]) {
-  const grouped = new Map<WorkStop | null, NeedsYouEntry[]>();
-  for (const entry of work) {
-    const mark = entry.kind === "one" ? entry.row.mark : entry.items[0]?.row.mark;
-    const phase = mark?.phase ?? null;
-    const rows = grouped.get(phase) ?? [];
-    rows.push(entry);
-    grouped.set(phase, rows);
-  }
-  const phases = [0, 1, 2, 3, 4, null] as const;
-  return phases.flatMap((phase) => {
-    const rows = grouped.get(phase);
-    return rows === undefined ? [] : [{ phase, rows }];
-  });
-}
-
 /** A Mate whose coding agent needs the viewer to sign it in again: a chore, never work in hand. */
 export const isSignInAgain = (item: WaitingItem): item is WaitingMateItem =>
   item.kind === "sign-in" && item.mate.signInNeed === "sign-in-again";
@@ -464,7 +451,7 @@ export const NEEDS_YOU_OPENS_WORDS = {
 } as const satisfies Record<NeedsYouOpens, string>;
 
 /**
- * A Needs-you row's phase mark and change number, in its phase's own ink or the failure ink; the
+ * A Needs-you row's change, as its lead: its number in its phase's own ink or the failure ink; the
  * row's word says what it needs of the reader.
  */
 export interface NeedsYouMark {
@@ -474,12 +461,14 @@ export interface NeedsYouMark {
 }
 
 /**
- * One row of Needs you, as the list draws it after its lead: the work's title, its line where
- * there is work, the one act it needs (`NEED_WORDS`), and where its press goes.
+ * One row of Needs you, as the list draws it after its lead (who asks: a face, or the change's
+ * number): the ask in its own words, where it is under it, the one act it needs (`NEED_WORDS`) as
+ * its press, and where that press goes.
  */
 export interface NeedsYouRow {
+  /** The ask in its own words, never its act: the press says that. */
   readonly title: string;
-  /** Where it is, quietly after its title: a Mate's project, where its title is the Mate. */
+  /** Where it is, on the line under its title: its project, and the Mate it is with. */
   readonly place?: string | undefined;
   readonly mark: NeedsYouMark | null;
   /** None where the row that holds it says it for all it holds. */
@@ -514,14 +503,50 @@ export function crewDevAskOf(
     : { environmentId, crewId: need.crewId, host: need.host };
 }
 
+/** Where a row's ask is, on its second line: the parts known, in order, once each. */
+const placeOf = (...parts: ReadonlyArray<string | undefined>): string | undefined => {
+  const known = [
+    ...new Set(parts.filter((part): part is string => part !== undefined && part !== "")),
+  ];
+  return known.length === 0 ? undefined : known.join(" · ");
+};
+
+/**
+ * What a crewmate asks, in its own words and without the act its press says: whose plan or work,
+ * on which piece, or that it asks or needs help.
+ */
+export function crewAskWords(
+  name: string,
+  need: WaitingCrewNeed,
+  title: string | undefined,
+): string {
+  const on = (words: string, joiner: string) =>
+    title === undefined ? words : `${words} ${joiner} “${title}”`;
+  if (need.kind === "ready") return on(`${crewPossessive(name)} work`, "on");
+  if (need.kind === "chat") return on(`${name} asks you`, "about");
+  switch (need.row) {
+    case "plan":
+      return on(`${crewPossessive(name)} plan`, "for");
+    case "ready-to-land":
+      return on(`${crewPossessive(name)} work`, "on");
+    case "question":
+      return on(`${name} asks you`, "about");
+    case "show-on-dev":
+      return crewShowOnDevAsk(name);
+    default:
+      return on(`${name} needs help`, "with");
+  }
+}
+
 /** A Needs-you item as its row says it (`NeedsYouRow`). */
 export function needsYouRow(item: WaitingItem): NeedsYouRow & { readonly word: string } {
   const mark = markOf(item.stand, changeOf(item)?.number);
   switch (item.kind) {
     case "release": {
       return {
-        title: `${item.release.name} ${item.release.tag}`,
-        mark: { phase: WORK_PHASE.merged, tone: "failed" },
+        title: `Release ${item.release.tag} failed`,
+        place: item.release.name,
+        mark: null,
         word: NEED_WORDS.releaseAgain,
         opens: "release",
       };
@@ -529,24 +554,40 @@ export function needsYouRow(item: WaitingItem): NeedsYouRow & { readonly word: s
     case "work":
       return {
         title: item.change.title,
+        place: item.change.appName,
         mark,
         word: workNeedWord(item.change.need ?? "accept"),
         opens: "change",
       };
     case "task":
-      return { title: item.task.title, mark, word: NEED_WORDS.answer, opens: "conversation" };
-    case "asked":
-      return { title: item.board.title, mark, word: NEED_WORDS.answer, opens: "board" };
-    case "held":
-      return { title: item.board.title, mark, word: workNeedWord(item.need), opens: "board" };
-    case "crew":
-      // What waits, as every line of it says it, then on what and in which Mate, as a change's
-      // row says its title and a sign-in its place: the crewmate's face leads the row.
       return {
-        title: waitingPhrase(item),
-        place: [item.crew.title, item.crew.mateName]
-          .filter((part) => part !== undefined)
-          .join(" · "),
+        title: item.task.title,
+        place: item.task.name,
+        mark,
+        word: NEED_WORDS.answer,
+        opens: "conversation",
+      };
+    case "asked":
+      return {
+        title: item.board.title,
+        place: item.board.appName,
+        mark,
+        word: NEED_WORDS.answer,
+        opens: "board",
+      };
+    case "held":
+      return {
+        title: item.board.title,
+        place: item.board.appName,
+        mark,
+        word: workNeedWord(item.need),
+        opens: "board",
+      };
+    case "crew":
+      // Whose ask it is and on which piece, the crewmate's face leading it; the Mate under it.
+      return {
+        title: crewAskWords(item.crew.crewmate.name, item.crew.need, item.crew.title),
+        place: item.crew.mateName,
         mark,
         word: crewNeedAct(item.crew.crewmate.name, item.crew.need).word,
         opens: "crew",
@@ -554,27 +595,31 @@ export function needsYouRow(item: WaitingItem): NeedsYouRow & { readonly word: s
     case "change":
       return {
         title: item.mate.change?.title ?? item.mate.text ?? item.mate.name,
+        place: placeOf(item.mate.change?.appName ?? item.mate.appName, item.mate.name),
         mark,
         word: workNeedWord(item.mate.change?.need ?? "accept"),
         opens: "conversation",
       };
     case "plan":
       return {
-        title: item.mate.text ?? item.mate.name,
+        title: item.mate.text ?? `${crewPossessive(item.mate.name)} plan`,
+        place: placeOf(item.mate.appName, item.mate.name),
         mark,
         word: NEED_WORDS.accept,
         opens: "conversation",
       };
     case "question":
       return {
-        title: item.mate.text ?? item.mate.name,
+        title: item.mate.text ?? `${item.mate.name} asks you`,
+        place: placeOf(item.mate.appName, item.mate.name),
         mark,
         word: NEED_WORDS.answer,
         opens: "conversation",
       };
     case "failed":
       return {
-        title: item.mate.text ?? item.mate.name,
+        title: item.mate.text ?? `${item.mate.name} stopped`,
+        place: placeOf(item.mate.appName, item.mate.name),
         mark: mark === null ? null : { ...mark, tone: "failed" },
         word: NEED_WORDS.fix,
         opens: "conversation",
@@ -582,6 +627,7 @@ export function needsYouRow(item: WaitingItem): NeedsYouRow & { readonly word: s
     case "sign-in":
       return {
         title: item.mate.text ?? item.mate.name,
+        place: placeOf(item.mate.appName, item.mate.name),
         mark: null,
         word: NEED_WORDS.signIn,
         opens: "conversation",
