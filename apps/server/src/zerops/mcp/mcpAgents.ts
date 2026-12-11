@@ -207,8 +207,6 @@ export interface McpAgentPaths {
   readonly claudeConfigs: ReadonlyArray<string>;
   /** Every Codex home's `config.toml` (a login's shadow home links to its shared one). */
   readonly codexConfigs: ReadonlyArray<string>;
-  /** `~/.cursor`. */
-  readonly cursorHome: string;
   readonly grokConfig: string;
   /** `~/.gemini/config/mcp_config.json`, the one agy reads. */
   readonly antigravityConfig: string;
@@ -285,8 +283,6 @@ function setJson(text: string, path: JSONPath, value: unknown): string {
 
 const serverMap = (doc: JsonRecord, key: string): JsonRecord =>
   isRecord(doc[key]) ? doc[key] : {};
-
-const encodeList = (list: ReadonlyArray<string>): string => `${JSON.stringify(list, null, 2)}\n`;
 
 /** Servers of a JSON map, each with its transport; entries of an unknown shape are skipped. */
 function readJsonServers(
@@ -876,132 +872,6 @@ const openCodeAuthView = (entry: JsonRecord): McpServerAuthView | undefined => {
   return scopes.length > 0 ? { kind: "oauth", scopes } : undefined;
 };
 
-// ── Cursor ───────────────────────────────────────────────────────────────
-
-/** The folder Cursor keeps a workspace's state in: its path, slashes as dashes. */
-const cursorProjectDir = (cwd: string): string =>
-  cwd.replace(/^\/+/, "").replace(/\/+$/, "").replaceAll("/", "-");
-
-/** Cursor's `auth`: only an app's, with its stored secret kept when none is given. */
-const cursorAuth = (auth: McpServerAuth | undefined, stored?: unknown): JsonRecord | undefined => {
-  if (auth?.kind !== "oauth-app") return undefined;
-  const secret =
-    auth.clientSecret ?? (isRecord(stored) ? nonEmpty(stored["CLIENT_SECRET"]) : undefined);
-  return {
-    CLIENT_ID: auth.clientId,
-    ...(secret !== undefined ? { CLIENT_SECRET: secret } : {}),
-    ...(auth.scopes !== undefined && auth.scopes.length > 0 ? { scopes: [...auth.scopes] } : {}),
-  };
-};
-
-const cursorAuthView = (entry: JsonRecord): McpServerAuthView | undefined => {
-  const auth = entry["auth"];
-  const clientId = isRecord(auth) ? nonEmpty(auth["CLIENT_ID"]) : undefined;
-  if (!isRecord(auth) || clientId === undefined) return undefined;
-  return {
-    kind: "oauth-app",
-    clientId,
-    scopes: scopesOf(auth["scopes"]),
-    secret: nonEmpty(auth["CLIENT_SECRET"]) !== undefined,
-  };
-};
-
-const cursorEntry = (input: McpServerAddInput): JsonRecord => {
-  if (input.transport.type === "stdio") {
-    return {
-      type: "stdio",
-      command: input.transport.command,
-      args: [...input.transport.args],
-      ...withRecord("env", input.env),
-    };
-  }
-  const auth = cursorAuth(input.auth);
-  return {
-    ...(input.transport.type === "sse" ? { type: "sse" } : {}),
-    url: input.transport.url,
-    ...withRecord("headers", input.headers),
-    ...(auth !== undefined ? { auth } : {}),
-  };
-};
-
-function cursorStore(paths: McpAgentPaths): AgentWriter {
-  const config = `${paths.cursorHome}/mcp.json`;
-  const disabledFile = `${paths.cursorHome}/projects/${cursorProjectDir(paths.cwd)}/mcp-disabled.json`;
-  const readDisabled = (files: McpFiles): ReadonlyArray<string> => {
-    const text = files.get(disabledFile);
-    if (text === undefined || text.trim().length === 0) return [];
-    const errors: ParseError[] = [];
-    const parsed: unknown = parseJsonc(text, errors, { allowTrailingComma: true });
-    if (errors.length > 0 || !Array.isArray(parsed)) {
-      throw new McpConfigParseError(disabledFile, "not a JSON list of names");
-    }
-    return strings(parsed);
-  };
-  const markDisabled = (files: McpFiles, name: string, disabled: boolean): McpFileEdit[] => {
-    const list = readDisabled(files);
-    return list.includes(name) === disabled
-      ? []
-      : [{ path: disabledFile, text: encodeList(toggled(list, name, disabled)) }];
-  };
-  return {
-    driver: ProviderDriverKind.make("cursor"),
-    paths: [config, disabledFile],
-    read: (files) => {
-      const disabled = readDisabled(files);
-      return readJsonServers(
-        serverMap(parseJson(config, files.get(config)), "mcpServers"),
-        (name) => !disabled.includes(name),
-        "user",
-        STANDARD_FIELDS,
-        cursorAuthView,
-      );
-    },
-    problems: () => [],
-    add: (files, input) => [
-      ...editEach(files, [config], (text) => {
-        parseJson(config, text);
-        return setJson(text, ["mcpServers", input.name], cursorEntry(input));
-      }),
-      ...markDisabled(files, input.name, false),
-    ],
-    remove: (files, name) => {
-      const doc = parseJson(config, files.get(config));
-      if (!(name in serverMap(doc, "mcpServers"))) return [];
-      return [
-        ...editEach(files, [config], (text) => setJson(text, ["mcpServers", name], undefined)),
-        ...markDisabled(files, name, false),
-      ];
-    },
-    setEnabled: (files, name, enabled) =>
-      name in serverMap(parseJson(config, files.get(config)), "mcpServers")
-        ? markDisabled(files, name, !enabled)
-        : [],
-    entry: cursorEntry,
-    setAuth: (files, name, auth) =>
-      editEach(files, [config], (text) => {
-        const entry = serverMap(parseJson(config, text), "mcpServers")[name];
-        if (!isRecord(entry)) return undefined;
-        return setJson(text, ["mcpServers", name, "auth"], cursorAuth(auth, entry["auth"]));
-      }),
-    stored: (files, name) => {
-      const entry = serverMap(parseJson(config, files.get(config)), "mcpServers")[name];
-      return isRecord(entry) ? entry : undefined;
-    },
-    readSecrets: (files, name) =>
-      secretsOf(
-        STANDARD_FIELDS,
-        serverMap(parseJson(config, files.get(config)), "mcpServers")[name],
-      ),
-    setSecrets: (files, name, values) =>
-      editEach(files, [config], (text) => {
-        const entry = serverMap(parseJson(config, text), "mcpServers")[name];
-        return entry === undefined
-          ? undefined
-          : setJsonSecrets(text, ["mcpServers", name], entry, STANDARD_FIELDS, values);
-      }),
-  };
-}
-
 // ── Read-back ────────────────────────────────────────────────────────────
 
 const sameTransport = (a: McpServerTransport, b: McpServerTransport): boolean =>
@@ -1126,7 +996,6 @@ export function makeMcpAgentStores(
       { stdio: "env", http: "http_headers" },
       codexAuth,
     ),
-    cursorStore(paths),
     tomlStore("grok", [paths.grokConfig], grokEntry, STANDARD_FIELDS, grokAuth),
     jsonStore({
       driver: "antigravity",

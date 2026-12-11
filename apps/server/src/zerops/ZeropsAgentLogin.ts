@@ -200,7 +200,6 @@ const EMPTY_LOGIN_BY_AGENT: ZeropsAgentLoginByAgent = {
   codex: undefined,
   antigravity: undefined,
   grok: undefined,
-  cursor: undefined,
 };
 
 /**

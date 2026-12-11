@@ -450,7 +450,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-agent-codex: var(--zerops-agent-codex);
   --color-agent-claude: var(--zerops-agent-claude);
   --color-agent-grok: var(--zerops-agent-grok);
-  --color-agent-cursor: var(--zerops-agent-cursor);
   --color-agent-opencode: var(--zerops-agent-opencode);
   --color-agent-antigravity: var(--zerops-agent-antigravity);
   --color-warning-foreground: var(--warning-foreground);

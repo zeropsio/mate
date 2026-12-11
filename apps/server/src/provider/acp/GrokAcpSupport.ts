@@ -11,11 +11,14 @@ import { normalizeModelSlug } from "@t3tools/shared/model";
 import * as AcpSessionRuntime from "./AcpSessionRuntime.ts";
 import { makeXAiPromptCompletionRuntime } from "./XAiAcpExtension.ts";
 
-const GROK_API_KEY_ENV = "XAI_API_KEY";
 const GROK_OAUTH2_REFERRER_ENV = "GROK_OAUTH2_REFERRER";
 const T3_CODE_OAUTH_REFERRER = "t3code";
-const GROK_AUTH_METHOD_API_KEY = "xai.api_key";
-const GROK_AUTH_METHOD_CACHED_TOKEN = "cached_token";
+/**
+ * Grok Build's one sign-in method (`initialize`'s `authMethods`, measured on 2.0.15: "Sign in
+ * with Cursor"). Signed out, `authenticate` with it starts a browser sign-in nobody can finish
+ * from a container, so it is sent only when the agent refuses a session for want of a sign-in.
+ */
+const GROK_BUILD_AUTH_METHOD = "grok.com";
 const GROK_DRIVER_KIND = ProviderDriverKind.make("grok");
 
 type GrokAcpRuntimeGrokSettings = Pick<GrokSettings, "binaryPath">;
@@ -28,9 +31,11 @@ interface GrokAcpRuntimeInput extends Omit<
   readonly grokSettings: GrokAcpRuntimeGrokSettings | null | undefined;
   readonly environment?: NodeJS.ProcessEnv;
   readonly runtimeMode?: RuntimeMode;
+  /** A crewmate's refusals ({@link grokBuildConfinement}), on the argv before the agent's mode. */
+  readonly confinement?: ReadonlyArray<string>;
 }
 
-export function grokAcpSpawnArgs(runtimeMode?: RuntimeMode): ReadonlyArray<string> {
+function grokAcpModeArgs(runtimeMode?: RuntimeMode): ReadonlyArray<string> {
   switch (runtimeMode) {
     case "approval-required":
       return ["--permission-mode", "default", "agent", "stdio"];
@@ -45,27 +50,76 @@ export function grokAcpSpawnArgs(runtimeMode?: RuntimeMode): ReadonlyArray<strin
   }
 }
 
+/** The argv: a crewmate's refusals, then the mode, so no config file can override either. */
+export function grokAcpSpawnArgs(
+  runtimeMode?: RuntimeMode,
+  confinement: ReadonlyArray<string> = [],
+): ReadonlyArray<string> {
+  return [...confinement, ...grokAcpModeArgs(runtimeMode)];
+}
+
+/** Every entry beside the way down from `/` to `root`, as absolute paths. */
+const besideTheWayDown = <E>(
+  root: string,
+  entriesOf: (directory: string) => Effect.Effect<ReadonlyArray<string>, E>,
+) => {
+  const segments = root.split("/").filter((segment) => segment !== "");
+  return Effect.map(
+    Effect.forEach(segments, (kept, depth) => {
+      const directory = `/${segments.slice(0, depth).join("/")}`;
+      return Effect.map(entriesOf(directory), (entries) =>
+        entries
+          .filter((entry) => entry !== kept)
+          .map((entry) => `${directory === "/" ? "" : directory}/${entry}`),
+      );
+    }),
+    (paths) => paths.flat(),
+  );
+};
+
+const refusals = (tool: "Read" | "Edit", paths: ReadonlyArray<string>) =>
+  paths.flatMap((path) => ["--deny", `${tool}(${path})`, "--deny", `${tool}(${path}/**)`]);
+
+/**
+ * A crewmate's Grok Build refusals, as `--deny` flags: every read beside the way down to `reads`
+ * and in its dot-folders, and every write beside the way down to `writes` and into its git
+ * internals. Grok Build reads without asking, and a refusal always wins over an allowance, a
+ * config file's included, so the rules name every entry beside the way down. A `Read` refusal
+ * also holds for its searches and for the files a shell command reads, an `Edit` one for its
+ * writes (Grok Build 2.0.15's permission rules). The gate judges everything else it asks about.
+ */
+export const grokBuildConfinement = <E>(
+  confine: { readonly reads?: string | undefined; readonly writes?: string | undefined },
+  entriesOf: (directory: string) => Effect.Effect<ReadonlyArray<string>, E>,
+) =>
+  Effect.gen(function* () {
+    const reads =
+      confine.reads === undefined
+        ? []
+        : [...(yield* besideTheWayDown(confine.reads, entriesOf)), `${confine.reads}/.*`];
+    const writes =
+      confine.writes === undefined
+        ? []
+        : [...(yield* besideTheWayDown(confine.writes, entriesOf)), `${confine.writes}/.git`];
+    return [...refusals("Read", reads), ...refusals("Edit", writes)];
+  });
+
 function buildGrokAcpSpawnInput(
   grokSettings: GrokAcpRuntimeGrokSettings | null | undefined,
   cwd: string,
   environment?: NodeJS.ProcessEnv,
   runtimeMode?: RuntimeMode,
+  confinement?: ReadonlyArray<string>,
 ): AcpSessionRuntime.AcpSpawnInput {
   return {
     command: grokSettings?.binaryPath || "grok",
-    args: [...grokAcpSpawnArgs(runtimeMode)],
+    args: [...grokAcpSpawnArgs(runtimeMode, confinement)],
     cwd,
     env: {
       ...environment,
       [GROK_OAUTH2_REFERRER_ENV]: T3_CODE_OAUTH_REFERRER,
     },
   };
-}
-
-function resolveGrokAuthMethodId(environment: NodeJS.ProcessEnv | undefined): string {
-  return environment?.[GROK_API_KEY_ENV]?.trim()
-    ? GROK_AUTH_METHOD_API_KEY
-    : GROK_AUTH_METHOD_CACHED_TOKEN;
 }
 
 export const makeGrokAcpRuntime = (
@@ -84,8 +138,10 @@ export const makeGrokAcpRuntime = (
           input.cwd,
           input.environment,
           input.runtimeMode,
+          input.confinement,
         ),
-        authMethodId: resolveGrokAuthMethodId(input.environment),
+        authMethodId: GROK_BUILD_AUTH_METHOD,
+        authenticateWhen: "required",
       }).pipe(
         Layer.provide(
           Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, input.childProcessSpawner),
@@ -99,8 +155,8 @@ export const makeGrokAcpRuntime = (
   });
 
 /**
- * T3's built-in Grok slug. It is the CLI's product name, not a model id the ACP accepts,
- * so selecting it means "use whatever model the Grok session currently runs on".
+ * T3's built-in Grok Build slug. It is the CLI's product name, not a model id the ACP accepts,
+ * so selecting it means "use whatever model the Grok Build session currently runs on".
  */
 export const GROK_DEFAULT_MODEL_SLUG = "grok-build";
 

@@ -63,7 +63,6 @@ const AGENT_OAUTH_SUFFIX: Readonly<Record<ZeropsAgentId, string>> = {
   codex: "CODEX",
   antigravity: "ANTIGRAVITY",
   grok: "GROK",
-  cursor: "CURSOR",
 };
 
 const oauthFlagKey = (agentId: ZeropsAgentId): string =>

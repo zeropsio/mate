@@ -42,7 +42,7 @@
  * normal, silent, expected outcome.
  * - OpenCode puts `{tool, state}` there for every tool; an MCP tool is named
  *   `<server>_<tool>` (`zerops_zerops_deploy`).
- * - The ACP agents (Cursor, Grok, Antigravity) put `{toolCallId, kind,
+ * - The ACP agents (Grok Build, Antigravity) put `{toolCallId, kind,
  *   rawInput, rawOutput, content, ...}` there and name no tool: an MCP call
  *   is known by the name its input or its title carries, a native one by its
  *   kind.
@@ -551,7 +551,7 @@ const readAcpResult = (
 };
 
 /**
- * The ACP agents (Cursor, Grok, Antigravity): `data = {toolCallId, kind?,
+ * The ACP agents (Grok Build, Antigravity): `data = {toolCallId, kind?,
  * command?, rawInput?, rawOutput?, content?, locations?}`
  * (`AcpRuntimeModel.ts` `makeToolCallState`). ACP names no tool: an MCP call
  * is known by the name its title carries, a native one by its kind (`read`,

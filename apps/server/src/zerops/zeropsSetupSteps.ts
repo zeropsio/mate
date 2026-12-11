@@ -46,13 +46,7 @@ export const standUpCommandIds = (threadId: string, attempt = 1) => {
 };
 
 /** The order an agent is chosen in when a person signed in more than one. */
-const AGENT_ORDER: ReadonlyArray<ZeropsAgentId> = [
-  "claude-code",
-  "codex",
-  "antigravity",
-  "grok",
-  "cursor",
-];
+const AGENT_ORDER: ReadonlyArray<ZeropsAgentId> = ["claude-code", "codex", "antigravity", "grok"];
 
 /**
  * The agents a turn of `userId`'s may start on, by D6's own gate (`turnRefusal`), the one the

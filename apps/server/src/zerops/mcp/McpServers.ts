@@ -75,9 +75,8 @@ import { McpFileConflict, nodeFileStore, type McpFileStore } from "./mcpFileStor
 const AGENT_NAMES: Readonly<Record<string, string>> = {
   claudeAgent: "Claude Code",
   codex: "Codex",
-  cursor: "Cursor",
   opencode: "OpenCode",
-  grok: "Grok",
+  grok: "Grok Build",
   antigravity: "Antigravity",
 };
 

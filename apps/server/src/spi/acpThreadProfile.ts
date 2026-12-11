@@ -1,7 +1,7 @@
 /**
  * acpThreadProfile — the ACP agents' extension of the thread tool policy SPI.
  *
- * One translation for the three ACP drivers (Cursor, Grok, Antigravity): from
+ * One translation for the two ACP drivers (Grok Build, Antigravity): from
  * a thread's profile it builds what the driver runs that thread with. Like
  * Codex, ACP has no hook before a tool runs, so the gate is the agent's own
  * `session/request_permission`: every call the agent asks about is answered
@@ -175,7 +175,7 @@ const mcpToolName = (title: string | null | undefined): string | undefined => {
 /**
  * An MCP call its input names whole: its server, tool and arguments. Antigravity asks for a
  * configured server's tool as `call_mcp_tool`, of kind `execute`, `{ServerName, ToolName,
- * Arguments}` (measured, agy 1.5.18); Grok through its `use_tool`, `{tool_name, tool_input}`
+ * Arguments}` (measured, agy 1.5.18); Grok Build through its `use_tool`, `{tool_name, tool_input}`
  * with the tool by its catalog key `server__tool` (as `toolCall.ts` reads it), so the gate judges
  * the tool's own arguments, never the wrapper.
  */

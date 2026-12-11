@@ -119,9 +119,8 @@ it("ZV522: A Mate's sign-in summary names the agents HQ names a current signer f
   const logins = {
     codex: authorized,
     "claude-code": authorized,
-    cursor: { ...authorized, token: true },
     antigravity: { ...authorized, state: "needs-reauth" },
-    grok: authorized,
+    grok: { ...authorized, token: true },
   } as const;
   const signers = { codex: "colleague", "claude-code": "owner" };
   for (const runsWithoutSignIn of [false, true]) {
@@ -140,9 +139,7 @@ it("ZV522: A Mate's sign-in summary names the agents HQ names a current signer f
 it("ZV573: No agent is signed in to a Mate while it waits for a sign-in, or while it has not given its verdict and HQ's logins record none; a Mate on an API key or an automated Mate has one, and an unread digest says neither; breaks: a Mate on an API key reads No agent signed in on its Mates row", () => {
   const key = { ...authorized, token: true } as const;
   const unread = { ...input, identity: {} };
-  expect(mateNoAgentSignedIn(mateSignInStanding({ ...unread, logins: { cursor: key } }))).toBe(
-    false,
-  );
+  expect(mateNoAgentSignedIn(mateSignInStanding({ ...unread, logins: { grok: key } }))).toBe(false);
   expect(mateNoAgentSignedIn(mateSignInStanding({ ...unread, logins: { codex: signedOut } }))).toBe(
     true,
   );

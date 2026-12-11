@@ -17,7 +17,7 @@ const claudeCursor = Schema.Struct({
   turnStartMessageIds: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.String))),
 });
 const codexCursor = Schema.Struct({ threadId: Schema.NonEmptyString });
-/** OpenCode, Cursor, Grok and Antigravity re-adopt the session their own store keeps under this id. */
+/** OpenCode, Grok Build and Antigravity re-adopt the session their own store keeps under this id. */
 const sessionIdCursor = Schema.Struct({
   schemaVersion: Schema.Literal(1),
   sessionId: Schema.NonEmptyString,
@@ -26,7 +26,6 @@ const cursorSchemas: Record<string, Schema.Codec<unknown>> = {
   claudeAgent: claudeCursor,
   codex: codexCursor,
   opencode: sessionIdCursor,
-  cursor: sessionIdCursor,
   grok: sessionIdCursor,
   antigravity: sessionIdCursor,
 };

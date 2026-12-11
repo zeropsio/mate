@@ -46,7 +46,6 @@ export const mateAgents: ZeropsAgentAuthSnapshot = {
     },
     { ...signedOut, agentId: "antigravity" },
     { ...signedOut, agentId: "grok" },
-    { ...signedOut, agentId: "cursor" },
   ],
 };
 
@@ -71,7 +70,6 @@ export const agentRowStates: ZeropsAgentAuthSnapshot = {
       agentId: "grok",
       login: { phase: "awaiting-code", startedAt: fixtureNow },
     },
-    { ...signedOut, agentId: "cursor" },
   ],
 };
 

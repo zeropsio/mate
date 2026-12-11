@@ -331,24 +331,19 @@ const OWN_LOGIN_HOME: Readonly<Record<ZeropsAgentId, ReadonlyArray<string>>> = {
   codex: [".codex"],
   antigravity: [],
   grok: [],
-  cursor: [],
 };
 
 /**
  * The file each agent's CLI writes its login into, inside its login's home — what a sign-in moves
  * and the feeds watch. Presence only: nothing here is ever read for content.
  * - Antigravity: `agy`'s own token file, read where no keyring answers (traced, `agy` 1.5.12).
- * - Grok: `~/.grok/auth.json` (the CLI's own documentation).
- * - Cursor: `$XDG_CONFIG_HOME/cursor/auth.json`, `~/.config` without it (the CLI's source). A
- *   Mate's server runs without `XDG_CONFIG_HOME` (measured), and a sign-in's environment puts it
- *   inside its home ({@link mateLoginEnvironment}), so it is always `.config` under the home.
+ * - Grok Build: `~/.grok/auth.json` (the CLI's own documentation).
  */
 const CREDENTIAL_IN_HOME: Readonly<Record<ZeropsAgentId, ReadonlyArray<string>>> = {
   "claude-code": [".credentials.json"],
   codex: ["auth.json"],
   antigravity: [".gemini", "antigravity-cli", "antigravity-oauth-token"],
   grok: [".grok", "auth.json"],
-  cursor: [".config", "cursor", "auth.json"],
 };
 
 /**
@@ -360,7 +355,6 @@ const COMPANIONS_IN_HOME: Readonly<Record<ZeropsAgentId, ReadonlyArray<ReadonlyA
   codex: [],
   antigravity: [[".config", "antigravity", "credential-user-scope"]],
   grok: [],
-  cursor: [],
 };
 
 /** The home an agent's own login works with. */
@@ -391,8 +385,8 @@ export const mateLoginCompanions = (
 /**
  * The environment a login's CLI runs with — its sign-in, its status check, its logout. Claude and
  * Codex take their home from a variable of their own; the others keep their login under the home
- * directory, so that is what their home is — `XDG_CONFIG_HOME` inside it, or Cursor and
- * Antigravity would write beside it.
+ * directory, so that is what their home is — `XDG_CONFIG_HOME` inside it, or Antigravity would
+ * write beside it.
  */
 export const mateLoginEnvironment = (login: AgentHome): Readonly<Record<string, string>> => {
   switch (login.agent) {
@@ -402,7 +396,6 @@ export const mateLoginEnvironment = (login: AgentHome): Readonly<Record<string, 
       return { CODEX_HOME: login.home };
     case "antigravity":
     case "grok":
-    case "cursor":
       return { HOME: login.home, XDG_CONFIG_HOME: `${login.home}/.config` };
   }
 };

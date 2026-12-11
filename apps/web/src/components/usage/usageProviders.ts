@@ -1,14 +1,6 @@
 import type { UsageProviderKind } from "@t3tools/contracts";
 
-import {
-  AntigravityIcon,
-  ClaudeAI,
-  CursorIcon,
-  GrokIcon,
-  type Icon,
-  OpenAI,
-  OpenCodeIcon,
-} from "../Icons";
+import { AntigravityIcon, ClaudeAI, GrokIcon, type Icon, OpenAI, OpenCodeIcon } from "../Icons";
 
 type UsageProviderPresentation = {
   readonly label: string;
@@ -37,7 +29,6 @@ export const PROVIDER_PRESENTATION = {
     color: "var(--color-agent-grok)",
     mark: GrokIcon,
   },
-  cursor: { label: "Cursor", color: "var(--color-agent-cursor)", mark: CursorIcon },
   opencode: { label: "OpenCode", color: "var(--color-agent-opencode)", mark: OpenCodeIcon },
   antigravity: {
     label: "Antigravity",

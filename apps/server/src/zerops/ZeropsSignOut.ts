@@ -20,7 +20,7 @@
  *     its token in memory). The Mate engine stops every session on the
  *     login's instances (`stopSessionsOnEngine`);
  *  d. run the CLI's own logout in the login's home (`claude auth logout`,
- *     `codex logout`, `grok logout`, `cursor-agent logout`; `agy` has none);
+ *     `codex logout`, `grok logout`; `agy` has none);
  *     if there is none, it fails, or the credential is still there
  *     afterwards, remove the file;
  *  e. an agent's own login: `ZeropsAgentAuth.invalidatePendingMark`, so a probe
@@ -85,7 +85,6 @@ const LOGOUT_COMMAND: Readonly<
   codex: { command: "codex", args: ["logout"] },
   antigravity: undefined,
   grok: { command: "grok", args: ["logout"] },
-  cursor: { command: "cursor-agent", args: ["logout"] },
 };
 
 /** Generous for a CLI logout, and each exits fast when signed out. */

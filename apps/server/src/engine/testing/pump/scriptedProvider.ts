@@ -30,9 +30,8 @@ import type { BridgeDriver } from "../../bridge/spi3.ts";
 
 const NOW = "2026-10-07T00:00:00.000Z";
 
-/** Cursor, Grok and Antigravity hold the whole turn in their send: it returns at the turn's end. */
-export const holdsTurn = (driver: BridgeDriver) =>
-  driver === "cursor" || driver === "grok" || driver === "antigravity";
+/** Grok Build and Antigravity hold the whole turn in their send: it returns at the turn's end. */
+export const holdsTurn = (driver: BridgeDriver) => driver === "grok" || driver === "antigravity";
 
 /** Claude and OpenCode take a message into the running turn. */
 export const steers = (driver: BridgeDriver) => driver === "claudeAgent" || driver === "opencode";
@@ -41,8 +40,7 @@ export const NAMES: Record<BridgeDriver, string> = {
   claudeAgent: "Claude",
   codex: "Codex",
   opencode: "OpenCode",
-  cursor: "Cursor",
-  grok: "Grok",
+  grok: "Grok Build",
   antigravity: "Antigravity",
 };
 
@@ -694,7 +692,6 @@ export const makeScriptedProvider = (options: ScriptedProviderOptions) =>
               yield* die(session, words);
               yield* emit("session.exited", thread, { payload: { exitKind: "error" } });
               return;
-            case "cursor":
             case "grok": {
               session.open = null;
               yield* emit("turn.completed", thread, {
@@ -801,9 +798,7 @@ export const makeScriptedProvider = (options: ScriptedProviderOptions) =>
           yield* endTurn(session, {
             state: "failed",
             errorMessage: words,
-            ...(driver === "cursor" || driver === "antigravity"
-              ? {}
-              : { terminalReason: "usage_limit" }),
+            ...(driver === "antigravity" ? {} : { terminalReason: "usage_limit" }),
           });
         }),
       /** Background work the agent starts in its turn (a shell). Returns its id. */

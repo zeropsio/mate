@@ -18,12 +18,9 @@
  * - Codex: its app-server's account (`spi/codexAccount.ts`) — not
  *   `codex login status`, which reads only the login file and says
  *   "Logged in" over a login Codex itself no longer accepts.
- * - Cursor: `cursor-agent status --format json`, one line of JSON whose
- *   `isAuthenticated` is a boolean (live-verified signed out:
- *   `{"status":"unauthenticated","isAuthenticated":false,…}`).
- * - Grok: `grok models`, which exits 0 either way and says so in words:
- *   "You are logged in with grok.com." or "You are not authenticated."
- *   (the signed-out line live-verified), read as the Grok driver reads it.
+ * - Grok Build: `grok models`, which exits 0 either way and says so in words:
+ *   "You are logged in with …" or "You are not authenticated." (the
+ *   signed-out line live-verified on 2.0.15), read as the driver reads it.
  * - Antigravity: `agy models`, read as the Antigravity driver reads it
  *   (signed out it exits 1 with "Please sign in", live-verified on agy
  *   1.5.13), and run without the Gemini and Google Cloud variables the
@@ -79,24 +76,6 @@ export const parseClaudeAuthStatus = (stdout: string): ServerProviderAuthStatus 
     return "unknown";
   }
   return loggedIn ? "authenticated" : "unauthenticated";
-};
-
-/** `cursor-agent status --format json`: only a boolean `isAuthenticated` is an answer. */
-const parseCursorAuthStatus = (stdout: string): ServerProviderAuthStatus => {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stdout.trim());
-  } catch {
-    return "unknown";
-  }
-  if (typeof parsed !== "object" || parsed === null) {
-    return "unknown";
-  }
-  const isAuthenticated = (parsed as { isAuthenticated?: unknown }).isAuthenticated;
-  if (typeof isAuthenticated !== "boolean") {
-    return "unknown";
-  }
-  return isAuthenticated ? "authenticated" : "unauthenticated";
 };
 
 export interface AgentAuthProbeOutcome {
@@ -210,12 +189,6 @@ const AGENT_AUTH_PROBES: Readonly<Record<Exclude<ZeropsAgentId, "codex">, AgentA
           ? "authenticated"
           : "unauthenticated";
     },
-  },
-  cursor: {
-    command: "cursor-agent",
-    args: ["status", "--format", "json"],
-    timeout: Duration.seconds(15),
-    parse: (outcome) => parseCursorAuthStatus(outcome.stdout),
   },
 };
 

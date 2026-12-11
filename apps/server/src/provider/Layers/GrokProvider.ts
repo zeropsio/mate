@@ -46,7 +46,7 @@ import { sessionModelStateFromInitialize } from "../acp/AcpRuntimeModel.ts";
 import { discoverGrokSkills, grokProbeEnvironment } from "../Drivers/GrokSkills.ts";
 
 const GROK_PRESENTATION = {
-  displayName: "Grok",
+  displayName: "Grok Build",
   supportsConversationRollback: false,
   badgeLabel: "Early Access",
   showInteractionModeToggle: false,
@@ -58,7 +58,6 @@ const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
 const VERSION_PROBE_TIMEOUT_MS = 4_000;
 // `initialize` is a single local round trip, so this is generous even on slow machines.
 const GROK_ACP_INITIALIZE_TIMEOUT_MS = 8_000;
-const GROK_API_KEY_ENV = "XAI_API_KEY";
 
 const GROK_BUILT_IN_MODELS: ReadonlyArray<ServerProviderModel> = [
   {
@@ -87,7 +86,7 @@ export function buildInitialGrokProviderSnapshot(
           version: null,
           status: "warning",
           auth: { status: "unknown" },
-          message: "Grok is disabled in settings.",
+          message: "Grok Build is disabled in settings.",
         },
       });
     }
@@ -102,7 +101,7 @@ export function buildInitialGrokProviderSnapshot(
         version: null,
         status: "warning",
         auth: { status: "unknown" },
-        message: "Checking Grok CLI availability...",
+        message: "Checking Grok Build availability...",
       },
     });
   });
@@ -387,7 +386,7 @@ export const checkGrokProviderStatus = Effect.fn("checkGrokProviderStatus")(func
         version: null,
         status: "warning",
         auth: { status: "unknown" },
-        message: "Grok is disabled in settings.",
+        message: "Grok Build is disabled in settings.",
       },
     });
   }
@@ -416,8 +415,8 @@ export const checkGrokProviderStatus = Effect.fn("checkGrokProviderStatus")(func
         status: "error",
         auth: { status: "unknown" },
         message: isCommandMissingCause(error)
-          ? "Grok CLI (`grok`) is not installed or not on PATH."
-          : "Failed to execute Grok CLI health check.",
+          ? "Grok Build (`grok`) is not installed or not on PATH."
+          : "Failed to run the Grok Build health check.",
       },
     });
   }
@@ -433,7 +432,7 @@ export const checkGrokProviderStatus = Effect.fn("checkGrokProviderStatus")(func
         version: null,
         status: "error",
         auth: { status: "unknown" },
-        message: "Grok CLI is installed but timed out while running `grok --version`.",
+        message: "Grok Build is installed but timed out while running `grok --version`.",
       },
     });
   }
@@ -456,7 +455,7 @@ export const checkGrokProviderStatus = Effect.fn("checkGrokProviderStatus")(func
         version,
         status: "error",
         auth: { status: "unknown" },
-        message: "Grok CLI is installed but failed to run.",
+        message: "Grok Build is installed but failed to run.",
       },
     });
   }
@@ -487,10 +486,11 @@ export const checkGrokProviderStatus = Effect.fn("checkGrokProviderStatus")(func
     });
   }
 
-  const auth: ServerProviderAuth = environment[GROK_API_KEY_ENV]?.trim()
-    ? { status: "authenticated", type: "api_key", label: "xAI API key" }
-    : cliModels.authenticated === true
-      ? { status: "authenticated", type: "cached_token", label: "Grok account" }
+  // An `XAI_API_KEY` signs no ACP session in (Grok Build 2.0.15 still answers "Authentication
+  // required"), so only the CLI's own sign-in line counts.
+  const auth: ServerProviderAuth =
+    cliModels.authenticated === true
+      ? { status: "authenticated", type: "cached_token", label: "Grok Build account" }
       : cliModels.authenticated === false
         ? { status: "unauthenticated" }
         : { status: "unknown" };
@@ -532,7 +532,7 @@ export const checkGrokProviderStatus = Effect.fn("checkGrokProviderStatus")(func
         version,
         status: "error",
         auth,
-        message: "Grok CLI is installed but not logged in. Run `grok login`.",
+        message: "Grok Build is installed but not signed in.",
       },
     });
   }
@@ -555,7 +555,7 @@ export const checkGrokProviderStatus = Effect.fn("checkGrokProviderStatus")(func
       ...(acpFailed
         ? {
             message:
-              "Grok CLI is installed but ACP initialize failed. Model options may be incomplete.",
+              "Grok Build is installed but ACP initialize failed. Model options may be incomplete.",
           }
         : {}),
     },

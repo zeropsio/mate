@@ -91,7 +91,7 @@ export const CrewLogin = Schema.Struct({
   id: TrimmedNonEmptyString,
   /** What *Runs on* names it: a Mate login's label, e.g. "work", else its agent's name. */
   label: Schema.String,
-  /** Absent for an agent Mate signs nobody in to (Cursor, OpenCode, Grok, Antigravity). */
+  /** Absent for an agent Mate signs nobody in to. */
   agent: Schema.optional(ZeropsAgentId),
 });
 export type CrewLogin = typeof CrewLogin.Type;

@@ -25,7 +25,7 @@ it("MN6: A sign-in dialog shows only its own attempt's outcome, never an earlier
 
 // witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | opensByItself: flow !== "type" → opensByItself: flow !== "confirm"
 it("MN-TYPED: The provider's page opens by itself for every agent but one whose code the person types into it; breaks: OpenAI's page covers the card before its code is copied", () => {
-  const agents = ["claude-code", "codex", "antigravity", "grok", "cursor"] as const;
+  const agents = ["claude-code", "codex", "antigravity", "grok"] as const;
   const ready = {
     ...login("awaiting-browser", "2026-11-20T10:00:05Z"),
     url: "https://example.com/sign-in",
@@ -49,6 +49,5 @@ it("MN-TYPED: The provider's page opens by itself for every agent but one whose 
     ["codex", false],
     ["antigravity", true],
     ["grok", true],
-    ["cursor", true],
   ]);
 });

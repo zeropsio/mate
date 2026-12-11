@@ -11,7 +11,7 @@
  *   `config/mcpServer/reload`, which re-reads `config.toml`.
  * - OpenCode: its server's `/mcp` status, `connect`, `disconnect`, and `add`
  *   for a server added while it runs.
- * - The ACP agents (Cursor, Grok, Antigravity) carry no hook: `configured`.
+ * - The ACP agents (Grok Build, Antigravity) carry no hook: `configured`.
  *
  * Signing in to a remote server is each agent's own OAuth flow, started here
  * and finished with the address the person's browser landed on: Claude Code's

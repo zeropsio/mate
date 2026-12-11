@@ -48,8 +48,8 @@ export type { FailureClass, TurnOutcome };
 
 export const DRIVER_SPI_VERSION = "3.0";
 
-/** The six drivers the bridge knows; a seventh needs its row in `capabilities.ts` first. */
-export type BridgeDriver = "claudeAgent" | "codex" | "cursor" | "grok" | "antigravity" | "opencode";
+/** The five drivers the bridge knows; a sixth needs its row in `capabilities.ts` first. */
+export type BridgeDriver = "claudeAgent" | "codex" | "grok" | "antigravity" | "opencode";
 
 /** `${turn}.i${n}`: n is the order the bridge first saw the item in that turn. */
 export type ItemKey = Brand.Branded<string, "ItemKey">;

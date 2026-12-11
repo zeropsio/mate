@@ -2,7 +2,7 @@
  * How a login is named (crew mode's *Runs on*, PRD §2.3) — pure.
  *
  * A login is a provider instance. Each agent's default is its driver's default
- * instance (`claudeAgent`, `codex`, `antigravity`, `grok`, `cursor`), and its
+ * instance (`claudeAgent`, `codex`, `antigravity`, `grok`), and its
  * signer is kept under the agent id (`claude-code`, …). Only Claude Code and
  * Codex take more: every other login is `<driver>-<slug>`, never a default's
  * id, never an agent id, and its own signer key — so a second Claude login can

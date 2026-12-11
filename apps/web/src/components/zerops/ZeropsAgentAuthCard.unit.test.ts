@@ -38,26 +38,24 @@ it("MN501: Agent settings show a colleague's signer while giving only a writer t
     id: agent.agentId,
     view: agentRowView(agent, { ...options, writable: true }),
   }));
-  expect(rows.map(({ id }) => id)).toEqual([
-    "claude-code",
-    "codex",
-    "antigravity",
-    "grok",
-    "cursor",
-  ]);
-  expect(primaryAgentSignIn(rows, "cursor")).toBe("cursor");
+  expect(rows.map(({ id }) => id)).toEqual(["claude-code", "codex", "antigravity", "grok"]);
+  expect(primaryAgentSignIn(rows, "grok")).toBe("grok");
   expect(primaryAgentSignIn(rows, "codex")).toBe("claude-code");
 
   expect(
     agentRowStates.agents.map(
       (agent) => agentRowView(agent, { ...options, writable: true }).action,
     ),
-  ).toEqual(["use-my-account", "sign-in-again", undefined, "continue", "sign-in"]);
+  ).toEqual(["use-my-account", "sign-in-again", undefined, "continue"]);
 });
 
 // witness: apps/web/src/components/zerops/ZeropsAgentAuthCard.logic.ts | ({ view }) => view.action === "sign-in" || view.action === "sign-in-again", → ({ view }) => view.action === "sign-in",
 it("MN-RUNS-ON: The agent a Mate runs on gets the primary Sign in when its sign-in lapsed, not another agent nobody signed in", () => {
-  const rows = agentRowStates.agents.map((agent) => ({
+  const nobodySignedIn = mateAgents.agents.find(({ agentId }) => agentId === "antigravity")!;
+  const agents = agentRowStates.agents.map((agent) =>
+    agent.agentId === nobodySignedIn.agentId ? nobodySignedIn : agent,
+  );
+  const rows = agents.map((agent) => ({
     id: agent.agentId,
     view: agentRowView(agent, {
       viewer: agentViewer,

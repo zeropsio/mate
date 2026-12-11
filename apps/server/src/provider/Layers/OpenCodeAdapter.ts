@@ -94,7 +94,7 @@ const PROVIDER = ProviderDriverKind.make("opencode");
 /**
  * Version tag stamped into the OpenCode resume cursor. Bump if the cursor
  * shape changes so stale-shaped cursors written by older builds are ignored
- * rather than misread (mirrors GROK_RESUME_VERSION / CURSOR_RESUME_VERSION).
+ * rather than misread (mirrors GROK_RESUME_VERSION).
  */
 const OPENCODE_RESUME_VERSION = 1 as const;
 

@@ -67,16 +67,6 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
     modelOptions: "adapter",
     startContext: "message",
   },
-  cursor: {
-    ...ACP_HOLDS_THE_TURN,
-    // A local cancel: the prompt resolves as a synthetic `cancelled`.
-    interrupt: { confirmedByAgent: false, closesSession: false },
-    crashTerminal: "driver",
-    usageLimit: { typed: false, parksTurn: false, resetTime: false },
-    backgroundWork: "none",
-    questions: "structured",
-    resume: "acp-load",
-  },
   grok: {
     ...ACP_HOLDS_THE_TURN,
     // The adapter ends the turn itself; later events of that turn are dropped.

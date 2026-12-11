@@ -824,7 +824,7 @@ it.effect(
   },
 );
 
-// witness: apps/server/src/provider/providerCompatibility.ts | const unprefixed = version?.replace(/^v/, ""); → const unprefixed = version;
+// witness: apps/server/src/provider/providerCompatibility.ts | const stable = version?.replace(/^v/, ""); → const stable = version;
 it("MC11: A provider CLI version, with or without a leading v, takes the status of the first range that holds it in the policy for its driver and this Mate release, a prerelease, an unlisted version, an unknown tag or no version is unknown, and no policy applies outside its Mate range", () => {
   for (const [version, expected] of [
     ["0.9.9", "broken"],
@@ -840,15 +840,7 @@ it("MC11: A provider CLI version, with or without a leading v, takes the status 
     assert.strictEqual(resolveProviderCompatibility([policy], CODEX, version)?.status, expected);
   }
   assert.isUndefined(resolveProviderCompatibility([policy], CODEX, "0.9.0", "1.0.0"));
-  for (const kind of [
-    "codex",
-    "claudeAgent",
-    "cursor",
-    "grok",
-    "opencode",
-    "antigravity",
-    "customDriver",
-  ]) {
+  for (const kind of ["codex", "claudeAgent", "grok", "opencode", "antigravity", "customDriver"]) {
     const adapter = ProviderDriverKind.make(kind);
     assert.strictEqual(
       resolveProviderCompatibility([{ ...policy, driver: adapter }], adapter, "2.0.0")?.status,

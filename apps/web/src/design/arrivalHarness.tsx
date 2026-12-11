@@ -144,17 +144,14 @@ const CLAUDE_URL = "https://claude.example/oauth/authorize?code=true";
 const OPENAI_URL = "https://openai.example/codex/device";
 const DEVICE_CODE = "K7QF-2M9D";
 const GOOGLE_URL = "https://google.example/o/oauth2/auth?response_type=code";
-const XAI_URL = "https://xai.example/oauth2/device?user_code=6E8V-R7S4";
-const XAI_CODE = "6E8V-R7S4";
-const CURSOR_URL = "https://cursor.example/loginDeepControl?mode=login";
+const GROK_BUILD_URL = "https://cursor.example/api/auth/login?redirect_uri=%2FloginDeepControl";
 
 /** What each agent's login has printed once its page is ready. */
 const PRINTED: Record<ZeropsAgentId, Partial<ZeropsAgentLoginState>> = {
   "claude-code": { url: CLAUDE_URL },
   codex: { url: OPENAI_URL, code: DEVICE_CODE },
   antigravity: { url: GOOGLE_URL },
-  grok: { url: XAI_URL, code: XAI_CODE },
-  cursor: { url: CURSOR_URL },
+  grok: { url: GROK_BUILD_URL },
 };
 
 type Logins = Partial<Record<ZeropsAgentId, ZeropsAgentLoginState>>;
@@ -716,17 +713,10 @@ const STATES: ReadonlyArray<HarnessState> = [
   },
   {
     id: "signin-grok",
-    label: "2 Sign-in · Grok, its code to confirm",
+    label: "2 Sign-in · Grok Build, approved on its page",
     mate: WREN,
     phase: "sign-in",
     logins: { grok: login("grok", "awaiting-browser") },
-  },
-  {
-    id: "signin-cursor",
-    label: "2 Sign-in · Cursor, approved on its page",
-    mate: WREN,
-    phase: "sign-in",
-    logins: { cursor: login("cursor", "awaiting-browser") },
   },
   {
     id: "checking-code",
@@ -932,8 +922,7 @@ const TERMINAL: Record<ZeropsAgentId, string> = {
   "claude-code": `$ claude /login\nBrowser didn't open? Use the url below to sign in\n${CLAUDE_URL}&state=…\nPaste code here if prompted >`,
   codex: `$ codex login --device-auth\nOpen this link in your browser and sign in to your account\n${OPENAI_URL}\nThen enter this one-time code: ${DEVICE_CODE}\nWaiting for you to finish…`,
   antigravity: `$ agy acp --login\nOpen this link in a browser to log in with Google:\n  ${GOOGLE_URL}\nThen paste the authorization code, or the full URL of the page you land on, and press Enter:`,
-  grok: `$ grok login --device-auth\nTo sign in, open this URL in your browser:\n  ${XAI_URL}\nConfirm this code in your browser:\n  ${XAI_CODE}\nWaiting for authorization...`,
-  cursor: `$ NO_OPEN_BROWSER=1 cursor-agent login\nStarting login process...\nWaiting for browser authentication...\nOpen a browser and navigate to this link: ${CURSOR_URL}`,
+  grok: `$ grok login --device-auth\nOpen this URL in a browser to sign in:\n\n  ${GROK_BUILD_URL}\n\nWaiting for the sign-in to finish...`,
 };
 
 /** An attempt's own start, carried to its next phase. */

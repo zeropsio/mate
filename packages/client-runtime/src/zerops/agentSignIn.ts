@@ -67,18 +67,17 @@ export const ZEROPS_AGENT_NAMES = {
   "claude-code": "Claude Code",
   codex: "Codex",
   antigravity: "Antigravity",
-  grok: "Grok",
-  cursor: "Cursor",
+  grok: "Grok Build",
 } as const satisfies Record<ZeropsAgentId, string>;
 
 /**
  * How an agent's sign-in finishes once its page is open (`ZEROPS_AGENT_LOGIN_COMMANDS`):
  * - `paste` — the page shows a code the person pastes back (Claude Code, Antigravity);
  * - `type` — the person types the code the sign-in shows into the page (Codex);
- * - `confirm` — the page arrives with that code filled in, and the person confirms it (Grok);
- * - `approve` — the person approves on the page and the agent sees it by itself (Cursor).
+ * - `approve` — the person signs in on the page and the agent sees it by itself (Grok Build,
+ *   through its Cursor sign-in).
  */
-export type AgentSignInFlow = "paste" | "type" | "confirm" | "approve";
+export type AgentSignInFlow = "paste" | "type" | "approve";
 
 /** Each agent as the sign-in introduces it: its name, whose account it needs, its provider's page. */
 export const AGENT_SIGN_IN_CARDS = {
@@ -104,14 +103,7 @@ export const AGENT_SIGN_IN_CARDS = {
     flow: "paste",
   },
   grok: {
-    name: "Grok",
-    account: "Connect with your Grok account",
-    site: "xAI",
-    brand: "Grok",
-    flow: "confirm",
-  },
-  cursor: {
-    name: "Cursor",
+    name: "Grok Build",
     account: "Connect with your Cursor account",
     site: "Cursor",
     brand: "Cursor",
@@ -137,8 +129,7 @@ export const AGENT_SIGN_IN_LABELS = {
   "claude-code": "Sign in to Claude",
   codex: "Sign in to Codex",
   antigravity: "Sign in to Antigravity",
-  grok: "Sign in to Grok",
-  cursor: "Sign in to Cursor",
+  grok: "Sign in to Grok Build",
 } as const satisfies Record<ZeropsAgentId, string>;
 
 /** A piece of the words that tell a person they will sign a Mate in: plain, or an agent's brand. */
@@ -165,13 +156,7 @@ export function signInPhrase(mateName: string): ReadonlyArray<SignInPhrasePart> 
 export const signInPhraseWords = (parts: ReadonlyArray<SignInPhrasePart>): string =>
   parts.map((part) => part.text).join("");
 
-const AGENT_ORDER: ReadonlyArray<ZeropsAgentId> = [
-  "claude-code",
-  "codex",
-  "antigravity",
-  "grok",
-  "cursor",
-];
+const AGENT_ORDER: ReadonlyArray<ZeropsAgentId> = ["claude-code", "codex", "antigravity", "grok"];
 
 const isAgentId = (value: string): value is ZeropsAgentId =>
   (AGENT_ORDER as ReadonlyArray<string>).includes(value);

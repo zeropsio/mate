@@ -129,8 +129,7 @@ const AGENT_NAMES: Readonly<Record<ZeropsAgentId, string>> = {
   "claude-code": "Claude Code",
   codex: "Codex",
   antigravity: "Antigravity",
-  grok: "Grok",
-  cursor: "Cursor",
+  grok: "Grok Build",
 };
 
 /**

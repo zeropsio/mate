@@ -641,7 +641,7 @@ function buildCodexTurnInstructions(input: {
   };
 }
 
-// Match the skill grammar used by Claude/Cursor, leaving currency amounts as prose.
+// Match the skill grammar used by Claude, leaving currency amounts as prose.
 const SKILL_MENTION_PATTERN =
   /(^|\s)\p{Sc}(?![0-9][0-9_]*(?:[kKmMbBtT]|[eE][0-9]+)?(?:\s|$))(?=[a-zA-Z0-9:_-]*[a-zA-Z])([a-zA-Z0-9][a-zA-Z0-9:_-]*)(?=\s|$)/gu;
 

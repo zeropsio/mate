@@ -145,7 +145,6 @@
   --zerops-agent-codex: var(--contrast-foreground);
   --zerops-agent-claude: #d97757;
   --zerops-agent-grok: color-mix(in oklab, var(--contrast-foreground) 72%, var(--background));
-  --zerops-agent-cursor: #8b8b8b;
   --zerops-agent-opencode: #5b9bbd;
   --zerops-agent-antigravity: #8c7bd1;
   /* The run's card: a quiet tray one small step above the canvas, with a hairline edge

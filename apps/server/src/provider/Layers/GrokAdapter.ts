@@ -74,6 +74,7 @@ import {
   applyGrokAcpModelSelection,
   currentGrokModelIdFromSessionSetup,
   currentGrokReasoningEffortFromSessionSetup,
+  grokBuildConfinement,
   grokSessionSelectsModelByConfigOption,
   makeGrokAcpRuntime,
   normalizeGrokReasoningEffort,
@@ -315,35 +316,17 @@ function selectGrokPermissionOptionId(
   request: EffectAcpSchema.RequestPermissionRequest,
   decision: Exclude<ProviderApprovalDecision, "cancel">,
 ): string | undefined {
-  const preferredKind =
-    decision === "acceptForSession"
-      ? "allow_always"
-      : decision === "accept"
-        ? "allow_once"
-        : "reject_once";
-  const preferred = request.options.find((entry) => entry.kind === preferredKind);
-  const preferredId = preferred?.optionId.trim();
-  if (preferredId) {
-    return preferredId;
-  }
-  // Grok 4.6 often omits allow_always. T3 still offers "Always allow this session".
-  if (decision === "acceptForSession") {
-    const once = request.options.find((entry) => entry.kind === "allow_once");
-    const onceId = once?.optionId.trim();
-    if (onceId) {
-      return onceId;
-    }
-  }
-  return undefined;
+  // "For this session" is Mate's to remember (`sessionApprovedOperations`): Grok Build keeps an
+  // "always" answer per project, where a crewmate's thread in that project would inherit it past
+  // its gate. So every accept is a one-time allow.
+  const kind = decision === "decline" ? "reject_once" : "allow_once";
+  return request.options.find((entry) => entry.kind === kind)?.optionId.trim() || undefined;
 }
 
 function selectAutoApprovedPermissionOption(
   request: EffectAcpSchema.RequestPermissionRequest,
 ): string | undefined {
-  return (
-    selectGrokPermissionOptionId(request, "acceptForSession") ??
-    selectGrokPermissionOptionId(request, "accept")
-  );
+  return selectGrokPermissionOptionId(request, "accept");
 }
 
 function completedStopReasonFromPromptResponse(
@@ -1066,6 +1049,29 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
           ).pipe(Effect.provideService(Scope.Scope, sessionScope));
           // A crewmate asks before every call, whatever mode its thread names.
           const runtimeMode = profiledRuntimeMode(profileSetup !== undefined, input.runtimeMode);
+          // A crewmate's Grok Build is kept out of what lies beside the way down: a reader reads
+          // only below its working folder; a writer changes files only in its lane, its working
+          // folder, and reads only in the code.
+          const confinement =
+            profileSetup === undefined
+              ? []
+              : yield* grokBuildConfinement(
+                  profileSetup.readOnly
+                    ? { reads: cwd }
+                    : { reads: profileSetup.projectRoot, writes: cwd },
+                  (entry) => fileSystem.readDirectory(entry),
+                ).pipe(
+                  Effect.mapError(
+                    (cause) =>
+                      new ProviderAdapterProcessError({
+                        provider: PROVIDER,
+                        threadId: input.threadId,
+                        detail:
+                          "Could not read the folders a crewmate's Grok Build is kept out of.",
+                        cause,
+                      }),
+                  ),
+                );
           const resumeSessionId = parseGrokResume(input.resumeCursor)?.sessionId;
           const acpNativeLoggers = makeAcpNativeLoggers({
             nativeEventLogger,
@@ -1079,6 +1085,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
             childProcessSpawner,
             cwd,
             runtimeMode,
+            confinement,
             ...(resumeSessionId ? { resumeSessionId } : {}),
             mcpServers,
             clientInfo: { name: "t3-code", version: "0.0.0" },

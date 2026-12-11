@@ -4,7 +4,7 @@ import { ShareBar } from "~/components/ui/share-bar";
 import { definePlayground, jsxCode, jsxElement } from "../kitPlayground";
 
 const COUNTS = ["2", "3", "4", "6", "8"] as const;
-const NAMES = ["Codex", "Claude", "Grok", "Cursor", "OpenCode", "Antigravity", "Gemini", "Other"];
+const NAMES = ["Codex", "Claude", "Grok Build", "OpenCode", "Antigravity", "Gemini", "Other"];
 const AMOUNTS = [4.2, 2.8, 1.6, 0.9, 0.5, 0.3, 0.2, 0.05];
 
 export default definePlayground({

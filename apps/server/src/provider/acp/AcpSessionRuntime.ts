@@ -12,6 +12,7 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -91,6 +92,15 @@ const defaultCancelTimeout = Duration.seconds(15);
  * (measured: Grok Build 2.0.15's `authenticate`), so the start fails instead of waiting forever.
  */
 const authenticateTimeout = Duration.seconds(20);
+
+const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
+
+/**
+ * The agent refused a session for want of a sign-in: ACP's auth-required answer (-32000), as Grok
+ * Build 2.0.15 answers `session/new` signed out ("Authentication required").
+ */
+export const needsSignIn = (error: EffectAcpErrors.AcpError): boolean =>
+  isAcpRequestError(error) && error.code === -32000;
 const maxStartupMetadataUpdates = 32;
 // Antigravity can emit an accepted 16 KiB Google authorization URL on stderr.
 const maxStderrChunkLength = 32_768;
@@ -119,6 +129,12 @@ export interface AcpSessionRuntimeOptions {
     readonly version: string;
   };
   readonly authMethodId: string;
+  /**
+   * When `authenticate` is sent: before the session starts (the default), or only once the agent
+   * refused to start one for want of a sign-in ({@link needsSignIn}), and then the start is asked
+   * again. An agent whose `authenticate` starts a sign-in nobody can finish takes the second.
+   */
+  readonly authenticateWhen?: "first" | "required";
   readonly mcpServers?: ReadonlyArray<EffectAcpSchema.McpServer>;
   /** Extra workspace roots the agent may read and write besides `cwd`. */
   readonly additionalDirectories?: ReadonlyArray<string>;
@@ -792,159 +808,169 @@ export const make = (
       acp.agent.initialize(initializePayload),
     );
 
-    const startOnce = Effect.gen(function* () {
-      const initializeResult = yield* sendInitialize;
-
-      const authenticatePayload = {
-        methodId: options.authMethodId,
-      } satisfies EffectAcpSchema.AuthenticateRequest;
-
-      yield* runLoggedRequest(
-        "authenticate",
-        authenticatePayload,
-        acp.agent.authenticate(authenticatePayload).pipe(
-          Effect.timeoutOption(authenticateTimeout),
-          Effect.flatMap(
-            Effect.fromOption(
-              () =>
-                new EffectAcpErrors.AcpTransportError({
-                  operation: "call-rpc",
-                  method: "authenticate",
-                  detail: "authenticate timed out waiting for the agent response.",
-                  cause: undefined,
-                }),
-            ),
+    const authenticatePayload = {
+      methodId: options.authMethodId,
+    } satisfies EffectAcpSchema.AuthenticateRequest;
+    const authenticate = runLoggedRequest(
+      "authenticate",
+      authenticatePayload,
+      acp.agent.authenticate(authenticatePayload).pipe(
+        Effect.timeoutOption(authenticateTimeout),
+        Effect.flatMap(
+          Effect.fromOption(
+            () =>
+              new EffectAcpErrors.AcpTransportError({
+                operation: "call-rpc",
+                method: "authenticate",
+                detail: "authenticate timed out waiting for the agent response.",
+                cause: undefined,
+              }),
           ),
         ),
-      );
+      ),
+    );
 
-      let sessionId: string;
-      let sessionSetupResult:
-        | EffectAcpSchema.LoadSessionResponse
-        | EffectAcpSchema.NewSessionResponse
-        | EffectAcpSchema.ResumeSessionResponse;
-      if (options.resumeSessionId && options.resumeMethod === "resume") {
-        if (!initializeResult.agentCapabilities?.sessionCapabilities?.resume) {
-          return yield* new EffectAcpErrors.AcpTransportError({
-            method: "session/resume",
-            detail: "The ACP agent does not support session/resume.",
-            cause: undefined,
-          });
-        }
-        const resumePayload = {
-          sessionId: options.resumeSessionId,
-          cwd: options.cwd,
-          mcpServers: options.mcpServers ?? [],
-          ...(options.additionalDirectories && options.additionalDirectories.length > 0
-            ? { additionalDirectories: options.additionalDirectories }
-            : {}),
-        } satisfies EffectAcpSchema.ResumeSessionRequest;
-        sessionId = options.resumeSessionId;
-        sessionSetupResult = yield* runLoggedRequest(
-          "session/resume",
-          resumePayload,
-          acp.agent.resumeSession(resumePayload).pipe(
-            Effect.timeoutOption(options.sessionLoadTimeout ?? defaultSessionLoadTimeout),
-            Effect.flatMap(
-              Effect.fromOption(
-                () =>
-                  new EffectAcpErrors.AcpTransportError({
-                    operation: "call-rpc",
-                    method: "session/resume",
-                    detail: "session/resume timed out waiting for the agent response.",
-                    cause: undefined,
-                  }),
+    const setupSession = (initializeResult: EffectAcpSchema.InitializeResponse) =>
+      Effect.gen(function* () {
+        let sessionId: string;
+        let sessionSetupResult:
+          | EffectAcpSchema.LoadSessionResponse
+          | EffectAcpSchema.NewSessionResponse
+          | EffectAcpSchema.ResumeSessionResponse;
+        if (options.resumeSessionId && options.resumeMethod === "resume") {
+          if (!initializeResult.agentCapabilities?.sessionCapabilities?.resume) {
+            return yield* new EffectAcpErrors.AcpTransportError({
+              method: "session/resume",
+              detail: "The ACP agent does not support session/resume.",
+              cause: undefined,
+            });
+          }
+          const resumePayload = {
+            sessionId: options.resumeSessionId,
+            cwd: options.cwd,
+            mcpServers: options.mcpServers ?? [],
+            ...(options.additionalDirectories && options.additionalDirectories.length > 0
+              ? { additionalDirectories: options.additionalDirectories }
+              : {}),
+          } satisfies EffectAcpSchema.ResumeSessionRequest;
+          sessionId = options.resumeSessionId;
+          sessionSetupResult = yield* runLoggedRequest(
+            "session/resume",
+            resumePayload,
+            acp.agent.resumeSession(resumePayload).pipe(
+              Effect.timeoutOption(options.sessionLoadTimeout ?? defaultSessionLoadTimeout),
+              Effect.flatMap(
+                Effect.fromOption(
+                  () =>
+                    new EffectAcpErrors.AcpTransportError({
+                      operation: "call-rpc",
+                      method: "session/resume",
+                      detail: "session/resume timed out waiting for the agent response.",
+                      cause: undefined,
+                    }),
+                ),
               ),
-            ),
-          ),
-        );
-      } else if (options.resumeSessionId) {
-        const loadPayload = {
-          sessionId: options.resumeSessionId,
-          cwd: options.cwd,
-          mcpServers: options.mcpServers ?? [],
-        } satisfies EffectAcpSchema.LoadSessionRequest;
-        const sessionLoadTimeout = Duration.fromInputUnsafe(
-          options.sessionLoadTimeout ?? defaultSessionLoadTimeout,
-        );
-        const sessionLoadReplayIdleGap = Duration.fromInputUnsafe(
-          options.sessionLoadReplayIdleGap ?? defaultSessionLoadReplayIdleGap,
-        );
-
-        yield* SubscriptionRef.set(
-          sessionLoadGateRef,
-          Option.some({
-            active: true,
-            lastActivityAtMillis: undefined,
-            idleGap: sessionLoadReplayIdleGap,
-            initializeResult,
-          }),
-        );
-
-        sessionId = options.resumeSessionId;
-        sessionSetupResult = yield* Effect.gen(function* () {
-          yield* logRequest({
-            method: "session/load",
-            payload: loadPayload,
-            status: "started",
-          });
-
-          const idleFiber = yield* waitForSessionLoadReplayIdle({
-            gateRef: sessionLoadGateRef,
-          }).pipe(Effect.forkIn(runtimeScope));
-          const loaded = yield* Effect.raceFirst(
-            acp.agent.loadSession(loadPayload),
-            Fiber.join(idleFiber),
-          ).pipe(
-            Effect.ensuring(Fiber.interrupt(idleFiber).pipe(Effect.ignore)),
-            Effect.timeoutOption(sessionLoadTimeout),
-            Effect.flatMap(
-              Effect.fromOption(
-                () =>
-                  new EffectAcpErrors.AcpTransportError({
-                    operation: "call-rpc",
-                    method: "session/load",
-                    detail: "session/load timed out waiting for RPC response or replay idle gap",
-                    cause: undefined,
-                  }),
-              ),
-            ),
-            Effect.tap((result) =>
-              logRequest({
-                method: "session/load",
-                payload: loadPayload,
-                status: "succeeded",
-                result,
-              }),
-            ),
-            Effect.onError((cause) =>
-              logRequest({
-                method: "session/load",
-                payload: loadPayload,
-                status: "failed",
-                cause,
-              }),
             ),
           );
+        } else if (options.resumeSessionId) {
+          const loadPayload = {
+            sessionId: options.resumeSessionId,
+            cwd: options.cwd,
+            mcpServers: options.mcpServers ?? [],
+          } satisfies EffectAcpSchema.LoadSessionRequest;
+          const sessionLoadTimeout = Duration.fromInputUnsafe(
+            options.sessionLoadTimeout ?? defaultSessionLoadTimeout,
+          );
+          const sessionLoadReplayIdleGap = Duration.fromInputUnsafe(
+            options.sessionLoadReplayIdleGap ?? defaultSessionLoadReplayIdleGap,
+          );
 
-          return loaded;
-        }).pipe(Effect.ensuring(SubscriptionRef.set(sessionLoadGateRef, Option.none())));
-      } else {
-        const createPayload = {
-          cwd: options.cwd,
-          mcpServers: options.mcpServers ?? [],
-          ...(options.additionalDirectories && options.additionalDirectories.length > 0
-            ? { additionalDirectories: options.additionalDirectories }
-            : {}),
-        } satisfies EffectAcpSchema.NewSessionRequest;
-        const created = yield* runLoggedRequest(
-          "session/new",
-          createPayload,
-          acp.agent.createSession(createPayload),
-        );
-        sessionId = created.sessionId;
-        sessionSetupResult = created;
-      }
+          yield* SubscriptionRef.set(
+            sessionLoadGateRef,
+            Option.some({
+              active: true,
+              lastActivityAtMillis: undefined,
+              idleGap: sessionLoadReplayIdleGap,
+              initializeResult,
+            }),
+          );
+
+          sessionId = options.resumeSessionId;
+          sessionSetupResult = yield* Effect.gen(function* () {
+            yield* logRequest({
+              method: "session/load",
+              payload: loadPayload,
+              status: "started",
+            });
+
+            const idleFiber = yield* waitForSessionLoadReplayIdle({
+              gateRef: sessionLoadGateRef,
+            }).pipe(Effect.forkIn(runtimeScope));
+            const loaded = yield* Effect.raceFirst(
+              acp.agent.loadSession(loadPayload),
+              Fiber.join(idleFiber),
+            ).pipe(
+              Effect.ensuring(Fiber.interrupt(idleFiber).pipe(Effect.ignore)),
+              Effect.timeoutOption(sessionLoadTimeout),
+              Effect.flatMap(
+                Effect.fromOption(
+                  () =>
+                    new EffectAcpErrors.AcpTransportError({
+                      operation: "call-rpc",
+                      method: "session/load",
+                      detail: "session/load timed out waiting for RPC response or replay idle gap",
+                      cause: undefined,
+                    }),
+                ),
+              ),
+              Effect.tap((result) =>
+                logRequest({
+                  method: "session/load",
+                  payload: loadPayload,
+                  status: "succeeded",
+                  result,
+                }),
+              ),
+              Effect.onError((cause) =>
+                logRequest({
+                  method: "session/load",
+                  payload: loadPayload,
+                  status: "failed",
+                  cause,
+                }),
+              ),
+            );
+
+            return loaded;
+          }).pipe(Effect.ensuring(SubscriptionRef.set(sessionLoadGateRef, Option.none())));
+        } else {
+          const createPayload = {
+            cwd: options.cwd,
+            mcpServers: options.mcpServers ?? [],
+            ...(options.additionalDirectories && options.additionalDirectories.length > 0
+              ? { additionalDirectories: options.additionalDirectories }
+              : {}),
+          } satisfies EffectAcpSchema.NewSessionRequest;
+          const created = yield* runLoggedRequest(
+            "session/new",
+            createPayload,
+            acp.agent.createSession(createPayload),
+          );
+          sessionId = created.sessionId;
+          sessionSetupResult = created;
+        }
+        return { sessionId, sessionSetupResult } as const;
+      });
+
+    const startOnce = Effect.gen(function* () {
+      const initializeResult = yield* sendInitialize;
+      if (options.authenticateWhen !== "required") yield* authenticate;
+      const { sessionId, sessionSetupResult } = yield* setupSession(initializeResult).pipe(
+        Effect.catchIf(
+          (error) => options.authenticateWhen === "required" && needsSignIn(error),
+          () => authenticate.pipe(Effect.andThen(setupSession(initializeResult))),
+        ),
+      );
 
       yield* Ref.set(modeStateRef, parseSessionModeState(sessionSetupResult));
       yield* Ref.set(configOptionsRef, sessionConfigOptionsFromSetup(sessionSetupResult));

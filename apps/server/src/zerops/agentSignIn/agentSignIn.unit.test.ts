@@ -44,6 +44,9 @@ import {
 } from "../ZeropsSignOut.ts";
 import { overlayZeropsAgentAuth } from "../zeropsAgentProviderOverlay.ts";
 import { turnAuthFailureAgent } from "../zeropsTurnAuthFailure.ts";
+import { ZEROPS_AGENT_LOGIN_HANDLERS } from "../zeropsAgentLoginHandlers.ts";
+import { matchAuthUrl, parseTerminalOutput } from "../zeropsAgentLoginOutputParser.ts";
+import grokBuildLogin from "./grokBuildLogin.fixture.json" with { type: "json" };
 
 /** A refusal's `reason`, or `undefined` when the call succeeded. */
 const refusalReason = <A, E extends { readonly reason: string }>(result: Result.Result<A, E>) =>
@@ -810,3 +813,15 @@ it.effect(
       );
     }),
 );
+
+// witness: apps/server/src/zerops/zeropsAgentLoginHandlers.ts | authUrlPattern: /https:\/\/cursor\.com\/api\/auth\/login/, → authUrlPattern: /https:\/\/cursor\.com\/loginDeepControl/,
+it("ZS-GROK-LINK: Grok Build's sign-in link is read whole from its recorded `grok login --device-auth` output (2.0.15), with no code to confirm beside it; breaks: the person waits for a link that never comes", () => {
+  const handler = ZEROPS_AGENT_LOGIN_HANDLERS.grok;
+  const output = parseTerminalOutput(grokBuildLogin.loginDeviceAuthOutput);
+  expect(matchAuthUrl(output, handler.authUrlPattern)).toEqual({
+    status: "complete",
+    value:
+      "https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fchallenge%3DAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA%26uuid%3D00000000-0000-4000-8000-000000000000%26mode%3Dlogin%26redirectTarget%3Dcli%26surface%3Dgrok-build%26signInStarted%3D1&force_authkit=1",
+  });
+  expect(handler.deviceCodePattern).toBeUndefined();
+});

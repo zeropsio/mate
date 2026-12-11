@@ -18,7 +18,7 @@ const PROVIDERS = [
     instanceId: ProviderInstanceId.make("codex"),
     auth: { status: "authenticated" as const, type: "chatgpt" },
   },
-  { instanceId: ProviderInstanceId.make("cursor"), auth: { status: "authenticated" as const } },
+  { instanceId: ProviderInstanceId.make("grok"), auth: { status: "authenticated" as const } },
 ];
 
 // witness: packages/client-runtime/src/zerops/crew/crewMeter.ts | if (meters.has("plan") && meters.has("metered")) return "mixed"; → if (meters.has("plan") && meters.has("metered")) return "plan";
@@ -27,7 +27,7 @@ it("CA9: A crew's run costs money only where a crewmate's login is metered: all 
     crewMetered(["claudeAgent", "codex"], PROVIDERS),
     crewMetered(["claude-api-key"], PROVIDERS),
     crewMetered(["claudeAgent", "claude-api-key"], PROVIDERS),
-    crewMetered(["claudeAgent", "cursor"], PROVIDERS),
+    crewMetered(["claudeAgent", "grok"], PROVIDERS),
     crewMetered(["claudeAgent"], undefined),
   ]).toEqual(["plan", "metered", "mixed", "unknown", "unknown"]);
 });

@@ -44,7 +44,7 @@ it.effect(
         login("outside-expired", "needs-reauth"),
         login("absent", "not-authorized"),
         login("mine", "authorized", { signedInBy: JAN }),
-        login("project-token", "authorized", { default: true, agent: "cursor", token: true }),
+        login("project-token", "authorized", { default: true, agent: "grok", token: true }),
         login("project-key", "authorized", { kind: "apiKey" }),
       ];
       const service = yield* make({

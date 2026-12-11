@@ -14,7 +14,7 @@
  *   every write, and the closest it has to a reconnect.
  * - OpenCode: its server's `/mcp` status, `connect`, `disconnect`, and `add`
  *   for a server added while it runs.
- * - The ACP agents (Cursor, Grok, Antigravity) carry no hook: `configured`.
+ * - The ACP agents (Grok Build, Antigravity) carry no hook: `configured`.
  *
  * @module spi/mcpLive
  */

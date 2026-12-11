@@ -585,13 +585,7 @@ export type ZeropsLifecycleSubscribeInput = typeof ZeropsLifecycleSubscribeInput
  * {@link ZeropsAdoptionState}: a new agent changes this, the server and the
  * client together.
  */
-export const ZeropsAgentId = Schema.Literals([
-  "claude-code",
-  "codex",
-  "antigravity",
-  "grok",
-  "cursor",
-]);
+export const ZeropsAgentId = Schema.Literals(["claude-code", "codex", "antigravity", "grok"]);
 export type ZeropsAgentId = typeof ZeropsAgentId.Type;
 
 export const isZeropsAgentId = Schema.is(ZeropsAgentId);
@@ -636,7 +630,6 @@ export const agentIdForProviderInstance = (
     case "codex":
     case "antigravity":
     case "grok":
-    case "cursor":
       return instanceId;
     default:
       return undefined;
@@ -657,7 +650,6 @@ export const agentIdForDriverKind = (driver: string | undefined): ZeropsAgentId 
     case "codex":
     case "antigravity":
     case "grok":
-    case "cursor":
       return driver;
     default:
       return undefined;
@@ -719,7 +711,7 @@ export const ZeropsAgentLoginState = Schema.Struct({
   phase: ZeropsAgentLoginPhase,
   /** The auth URL, once the terminal has printed a complete one. */
   url: Schema.optional(Schema.String),
-  /** The device code the person confirms on the provider's page (Codex's and Grok's device-auth flows). */
+  /** The device code the person confirms on the provider's page (Codex's device-auth flow). */
   code: Schema.optional(Schema.String),
   /** A human-readable detail for `failed` — never a credential value. */
   message: Schema.optional(Schema.String),
@@ -923,10 +915,9 @@ export const ZEROPS_AGENT_LOGIN_COMMANDS: Readonly<Record<ZeropsAgentId, string>
   // `agy acp --login` is the ACP server's own terminal sign-in, the one Mate's
   // Antigravity driver (`agy acp`) reads; plain `agy` would start its TUI.
   antigravity: "agy acp --login",
-  // Device code: the loopback login (`--oauth`) waits on a port the person's browser cannot reach.
+  // Device auth: the loopback login (`--oauth`) waits on a port the person's browser cannot reach.
+  // Grok Build prints its Cursor sign-in link and waits for the approval by itself.
   grok: "grok login --device-auth",
-  // Without a browser to open, Cursor prints its link and waits for the approval by itself.
-  cursor: "NO_OPEN_BROWSER=1 cursor-agent login",
 };
 
 /**

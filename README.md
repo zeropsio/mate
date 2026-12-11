@@ -12,7 +12,7 @@ untouched, as MIT requires.
 
 A **Mate** is a coding environment in a Zerops project: its code, its coding agents and their
 durable work. The Mate server runs **inside the project's `zcp` container**, next to the code, and
-drives the agent CLIs installed there (Claude, Codex, Cursor, Grok, OpenCode, Antigravity) with
+drives the agent CLIs installed there (Claude, Codex, Grok Build, OpenCode, Antigravity) with
 zcp's `zerops_*` MCP tools attached: deploy, logs, import, scale, env, subdomain… That toolset is
 what makes this different from a generic agent GUI. File operations are local, and work goes on
 after you close your laptop. People sign in to the hosted web client with their Zerops account.

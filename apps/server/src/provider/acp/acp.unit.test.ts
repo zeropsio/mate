@@ -11,9 +11,11 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as EffectAcpSchema from "effect-acp/compat";
+import * as EffectAcpErrors from "effect-acp/errors";
 import * as AcpWireSchema from "effect-acp/schema-v1";
 
 import askWire from "../testFixtures/antigravityAskQuestionWire.json" with { type: "json" };
+import grokBuildWire from "../testFixtures/grokBuildSignedOutWire.json" with { type: "json" };
 
 import {
   makeAcpContextUsageEvent,
@@ -27,6 +29,7 @@ import {
   parseSessionUpdateEvent,
   permissionAnswerDeclines,
 } from "./AcpRuntimeModel.ts";
+import { needsSignIn } from "./AcpSessionRuntime.ts";
 import { sanitizeAcpStderrExcerpt } from "./AcpStderr.ts";
 import {
   antigravityApprovalOptions,
@@ -43,12 +46,10 @@ import {
   selectAntigravityPermissionOptionId,
 } from "./AntigravityProtocol.ts";
 import {
-  applyCursorAcpModelSelection,
-  buildCursorAcpSpawnInput,
-  cursorOwnSettings,
-  resolveCursorModeId,
-} from "./CursorAcpSupport.ts";
-import { applyGrokAcpModelSelection, grokAcpSpawnArgs } from "./GrokAcpSupport.ts";
+  applyGrokAcpModelSelection,
+  grokAcpSpawnArgs,
+  grokBuildConfinement,
+} from "./GrokAcpSupport.ts";
 
 const makeGrokRecordingRuntime = () => {
   const modelCalls: Array<{
@@ -202,78 +203,50 @@ it("AP1: A provider's stderr excerpt shown on an error replaces the home directo
   expect(hyphenated).not.toContain("ant-api-key-value");
 });
 
-// witness: apps/server/src/provider/acp/CursorAcpSupport.ts | return ["--auto-review"]; → return ["--force"];
-it("AP2: Cursor starts with `--force` only under full access and with `--auto-review` only under auto; supervised and auto-accept-edits start it with neither", () => {
-  expect(buildCursorAcpSpawnInput(undefined, "/tmp/project", undefined, "full-access")).toEqual({
-    command: "cursor-agent",
-    args: ["--force", "acp"],
-    cwd: "/tmp/project",
-  });
-  expect(buildCursorAcpSpawnInput(undefined, "/tmp/project", undefined, "auto")).toEqual({
-    command: "cursor-agent",
-    args: ["--auto-review", "acp"],
-    cwd: "/tmp/project",
-  });
-  for (const runtimeMode of ["approval-required", "auto-accept-edits"] as const) {
-    expect(buildCursorAcpSpawnInput(undefined, "/tmp/project", undefined, runtimeMode)).toEqual({
-      command: "cursor-agent",
-      args: ["acp"],
-      cwd: "/tmp/project",
-    });
-  }
-});
-
-// witness: apps/server/src/provider/acp/CursorAcpSupport.ts | : [...(yield* besideTheWayDown(confine.reads, entriesOf)), `${confine.reads}/.*`]; → : [...(yield* besideTheWayDown(confine.reads, entriesOf))];
+// witness: apps/server/src/provider/acp/GrokAcpSupport.ts | : [...(yield* besideTheWayDown(confine.reads, entriesOf)), `${confine.reads}/.*`]; → : [...(yield* besideTheWayDown(confine.reads, entriesOf))];
 it.effect(
-  "AP20: A read-only thread's Cursor starts with settings of its own that refuse every read beside the way down to its working folder and in that folder's dot-folders, and with project settings off",
+  "AP20: A read-only thread's Grok Build starts refusing every read beside the way down to its working folder and in that folder's dot-folders, the refusals on the argv before its mode so no config file can lift them",
   () =>
     Effect.gen(function* () {
       const entries: Readonly<Record<string, ReadonlyArray<string>>> = {
         "/": ["etc", "home", "tmp", "var"],
         "/var": ["lib", "www"],
       };
-      expect(
-        yield* cursorOwnSettings({ reads: "/var/www" }, (directory) =>
-          Effect.succeed(entries[directory] ?? []),
-        ),
-      ).toEqual({
-        version: 1,
-        permissions: {
-          allow: [],
-          deny: [
-            "Read(/etc)",
-            "Read(/etc/**)",
-            "Read(/home)",
-            "Read(/home/**)",
-            "Read(/tmp)",
-            "Read(/tmp/**)",
-            "Read(/var/lib)",
-            "Read(/var/lib/**)",
-            "Read(/var/www/.*)",
-            "Read(/var/www/.*/**)",
-          ],
-        },
-      });
-      expect(
-        buildCursorAcpSpawnInput(
-          undefined,
-          "/var/www",
-          { HOME: "/home/mate" },
-          "approval-required",
-          "/state/read-only-threads/cursor/thread-1",
-        ),
-      ).toEqual({
-        command: "cursor-agent",
-        args: ["--disable-project-configs", "acp"],
-        cwd: "/var/www",
-        env: { HOME: "/home/mate", CURSOR_CONFIG_DIR: "/state/read-only-threads/cursor/thread-1" },
-      });
+      const confinement = yield* grokBuildConfinement({ reads: "/var/www" }, (directory) =>
+        Effect.succeed(entries[directory] ?? []),
+      );
+      expect(grokAcpSpawnArgs("approval-required", confinement)).toEqual([
+        "--deny",
+        "Read(/etc)",
+        "--deny",
+        "Read(/etc/**)",
+        "--deny",
+        "Read(/home)",
+        "--deny",
+        "Read(/home/**)",
+        "--deny",
+        "Read(/tmp)",
+        "--deny",
+        "Read(/tmp/**)",
+        "--deny",
+        "Read(/var/lib)",
+        "--deny",
+        "Read(/var/lib/**)",
+        "--deny",
+        "Read(/var/www/.*)",
+        "--deny",
+        "Read(/var/www/.*/**)",
+        "--permission-mode",
+        "default",
+        "agent",
+        "stdio",
+      ]);
     }),
 );
 
-// witness: apps/server/src/provider/acp/CursorAcpSupport.ts | : [...(yield* besideTheWayDown(confine.writes, entriesOf)), `${confine.writes}/.git`]; → : [...(yield* besideTheWayDown(confine.writes, entriesOf))];
+// witness: apps/server/src/provider/acp/GrokAcpSupport.ts | : [...(yield* besideTheWayDown(confine.writes, entriesOf)), `${confine.writes}/.git`]; → : [...(yield* besideTheWayDown(confine.writes, entriesOf))];
 it.effect(
-  "AP22: A crew writer's Cursor starts with settings of its own that refuse every write beside the way down to its copy and into the copy's git internals, and every read outside the code",
+  "AP22: A crew writer's Grok Build refuses every edit beside the way down to its copy and into the copy's git internals, and every read outside the code",
   () =>
     Effect.gen(function* () {
       const entries: Readonly<Record<string, ReadonlyArray<string>>> = {
@@ -283,146 +256,48 @@ it.effect(
         "/var/www/app": [".crew", "README.md"],
         "/var/www/app/.crew": ["sol", "vera"],
       };
-      expect(
-        yield* cursorOwnSettings(
-          { reads: "/var/www", writes: "/var/www/app/.crew/sol" },
-          (directory) => Effect.succeed(entries[directory] ?? []),
-        ),
-      ).toEqual({
-        version: 1,
-        permissions: {
-          allow: [],
-          deny: [
-            "Read(/tmp)",
-            "Read(/tmp/**)",
-            "Read(/var/www/.*)",
-            "Read(/var/www/.*/**)",
-            "Write(/tmp)",
-            "Write(/tmp/**)",
-            "Write(/var/www/.mate)",
-            "Write(/var/www/.mate/**)",
-            "Write(/var/www/api)",
-            "Write(/var/www/api/**)",
-            "Write(/var/www/app/README.md)",
-            "Write(/var/www/app/README.md/**)",
-            "Write(/var/www/app/.crew/vera)",
-            "Write(/var/www/app/.crew/vera/**)",
-            "Write(/var/www/app/.crew/sol/.git)",
-            "Write(/var/www/app/.crew/sol/.git/**)",
-          ],
-        },
-      });
-    }),
-);
-
-// witness: apps/server/src/provider/acp/CursorAcpSupport.ts | if (input.runtimeMode === "approval-required" && !input.writes) { → if (input.runtimeMode === "approval-required") {
-it("AP23: Cursor runs a supervised thread in its ask mode, which neither edits nor runs commands, except a profiled thread that changes files, which runs in agent mode, and plan stays plan", () => {
-  const modeState = {
-    currentModeId: "agent",
-    availableModes: [
-      { id: "agent", name: "Agent", description: "Full agent capabilities with tool access" },
-      { id: "plan", name: "Plan", description: "Read-only mode for planning" },
-      { id: "ask", name: "Ask", description: "Q&A mode - no edits or command execution" },
-    ],
-  };
-  const mode = (writes: boolean, interactionMode?: "plan") =>
-    resolveCursorModeId({
-      interactionMode,
-      runtimeMode: "approval-required",
-      writes,
-      modeState,
-    });
-  expect([mode(false), mode(true), mode(true, "plan")]).toEqual(["ask", "agent", "plan"]);
-});
-
-// witness: apps/server/src/provider/acp/CursorAcpSupport.ts | yield* input.runtime.setModel(resolveCursorAcpBaseModelId(input.model)).pipe( → yield* input.runtime.setModel(input.model ?? "").pipe(
-it.effect(
-  "AP3: Cursor's model selection sets the base model id, without its bracketed parameters, before any option, then each chosen option under Cursor's own option id and value",
-  () =>
-    Effect.gen(function* () {
-      const configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption> = [
-        {
-          id: "model",
-          name: "Model",
-          category: "model",
-          type: "select",
-          currentValue: "gpt-5.4-medium-fast",
-          options: [{ value: "gpt-5.4-medium-fast", name: "GPT-5.4" }],
-        },
-        {
-          id: "reasoning",
-          name: "Reasoning",
-          category: "thought_level",
-          type: "select",
-          currentValue: "medium",
-          options: [
-            { value: "low", name: "Low" },
-            { value: "medium", name: "Medium" },
-            { value: "high", name: "High" },
-            { value: "extra-high", name: "Extra High" },
-          ],
-        },
-        {
-          id: "context",
-          name: "Context",
-          category: "model_config",
-          type: "select",
-          currentValue: "272k",
-          options: [
-            { value: "272k", name: "272K" },
-            { value: "1m", name: "1M" },
-          ],
-        },
-        {
-          id: "fast",
-          name: "Fast",
-          category: "model_config",
-          type: "select",
-          currentValue: "false",
-          options: [
-            { value: "false", name: "Off" },
-            { value: "true", name: "Fast" },
-          ],
-        },
-      ];
-      const calls: Array<
-        | { readonly type: "model"; readonly value: string }
-        | { readonly type: "config"; readonly configId: string; readonly value: string | boolean }
-      > = [];
-      const runtime = {
-        getConfigOptions: Effect.succeed(configOptions),
-        setModel: (value: string) =>
-          Effect.sync(() => {
-            calls.push({ type: "model", value });
-          }),
-        setConfigOption: (configId: string, value: string | boolean) =>
-          Effect.sync(() => {
-            calls.push({ type: "config", configId, value });
-          }),
-      };
-
-      yield* applyCursorAcpModelSelection({
-        runtime,
-        model: "gpt-5.4-medium-fast[reasoning=medium,context=272k]",
-        selections: [
-          { id: "reasoning", value: "xhigh" },
-          { id: "contextWindow", value: "1m" },
-          { id: "fastMode", value: true },
-        ],
-        mapError: ({ step, configId, cause }) =>
-          step === "set-config-option"
-            ? `failed to set config option ${configId}: ${cause.message}`
-            : `failed to set model: ${cause.message}`,
-      });
-
-      expect(calls).toEqual([
-        { type: "model", value: "gpt-5.4-medium-fast" },
-        { type: "config", configId: "reasoning", value: "extra-high" },
-        { type: "config", configId: "context", value: "1m" },
-        { type: "config", configId: "fast", value: "true" },
+      const confinement = yield* grokBuildConfinement(
+        { reads: "/var/www", writes: "/var/www/app/.crew/sol" },
+        (directory) => Effect.succeed(entries[directory] ?? []),
+      );
+      expect(confinement.filter((_, index) => index % 2 === 1)).toEqual([
+        "Read(/tmp)",
+        "Read(/tmp/**)",
+        "Read(/var/www/.*)",
+        "Read(/var/www/.*/**)",
+        "Edit(/tmp)",
+        "Edit(/tmp/**)",
+        "Edit(/var/www/.mate)",
+        "Edit(/var/www/.mate/**)",
+        "Edit(/var/www/api)",
+        "Edit(/var/www/api/**)",
+        "Edit(/var/www/app/README.md)",
+        "Edit(/var/www/app/README.md/**)",
+        "Edit(/var/www/app/.crew/vera)",
+        "Edit(/var/www/app/.crew/vera/**)",
+        "Edit(/var/www/app/.crew/sol/.git)",
+        "Edit(/var/www/app/.crew/sol/.git/**)",
       ]);
+      expect(confinement.filter((_, index) => index % 2 === 0)).toEqual(
+        Array.from({ length: 16 }, () => "--deny"),
+      );
     }),
 );
+
+const decodeWireError = Schema.decodeUnknownSync(AcpWireSchema.Error);
+
+// witness: apps/server/src/provider/acp/AcpSessionRuntime.ts | isAcpRequestError(error) && error.code === -32000; → isAcpRequestError(error);
+it("AP-SIGNED-OUT: Grok Build's refusal of a session signed out (recorded, 2.0.15) is the answer its driver signs in for before asking again, and an unknown method or another refusal is not; breaks: a signed-out Grok Build fails its start in ACP's words, or any refusal starts a sign-in", () => {
+  const refusal = (error: unknown, method: string) =>
+    EffectAcpErrors.AcpRequestError.fromProtocolError(decodeWireError(error), { method });
+  expect(needsSignIn(refusal(grokBuildWire.sessionNewSignedOut.error, "session/new"))).toBe(true);
+  expect(needsSignIn(refusal({ code: -32601, message: "Method not found" }, "session/new"))).toBe(
+    false,
+  );
+  expect(needsSignIn(refusal({ code: -32602, message: "Invalid params" }, "session/new"))).toBe(
+    false,
+  );
+});
 
 // witness: apps/server/src/provider/acp/GrokAcpSupport.ts | return ["--permission-mode", "default", "agent", "stdio"]; → return ["agent", "stdio"];
 it("AP4: Grok starts in its ask mode under supervised, accept-edits under auto-accept-edits, auto under auto and always-approve only under full access, the mode on the argv so a config file cannot override it, and with no mode it inherits its own config", () => {

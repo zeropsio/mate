@@ -200,8 +200,7 @@ export function agentSignInSteps(input: {
       : opened
         ? { state: "opened", url }
         : { state: "ready", url, opensByItself: flow !== "type" };
-  if (flow === "type" || flow === "confirm")
-    return { kind: "steps", page, second: { kind: "type", code: login?.code } };
+  if (flow === "type") return { kind: "steps", page, second: { kind: "type", code: login?.code } };
   if (flow === "approve") return { kind: "steps", page, second: { kind: "approve" } };
   const second: SignInSecondStep =
     login?.phase === "verifying-code" || sent !== undefined
@@ -225,7 +224,7 @@ export function abbreviatedCode(code: string): string {
 
 /** The words of an open card's steps, the Mate's name in them where it has one. */
 export function agentSignInWords(agentId: ZeropsAgentId, mateName: string | null) {
-  const { site, brand, name, flow } = AGENT_SIGN_IN_CARDS[agentId];
+  const { site, brand, name } = AGENT_SIGN_IN_CARDS[agentId];
   const it = mateName ?? "It";
   const them = mateName ?? "the sign-in";
   return {
@@ -255,11 +254,7 @@ export function agentSignInWords(agentId: ZeropsAgentId, mateName: string | null
     pasteHint: `${it} signs in as soon as you paste it.`,
     checking: "Checking",
     terminal: "Paste the code into the terminal below.",
-    // A page that arrives with the code filled in asks only to check it matches and confirm.
-    type:
-      flow === "confirm"
-        ? `Confirm this code on ${site}'s page.`
-        : `Type this code on ${site}'s page.`,
+    type: `Type this code on ${site}'s page.`,
     typeHint: `${it} signs in by itself once you do.`,
     approve: `Approve ${them} on ${site}'s page.`,
     approveHint: `${it} signs in by itself once you do.`,

@@ -30,10 +30,10 @@ export interface ZeropsAgentLoginHandler {
    *   the browser shows a code, the user pastes it into the dialog's field
    *   (`ZeropsAgentLogin.submitCode` types it into the terminal) or straight
    *   into the terminal pane.
-   * - `device-code` (Codex, Grok): terminal → browser. The terminal prints
+   * - `device-code` (Codex): terminal → browser. The terminal prints
    *   a device code; the user opens the URL and confirms the code there.
    *   The CLI polls until success.
-   * - `browser` (Cursor): the user opens the URL and signs in; the CLI
+   * - `browser` (Grok Build): the user opens the URL and signs in; the CLI
    *   polls until success. Nothing is typed anywhere.
    */
   readonly flowMode: "paste-code" | "device-code" | "browser";
@@ -113,33 +113,17 @@ export const ZEROPS_AGENT_LOGIN_HANDLERS: Readonly<Record<ZeropsAgentId, ZeropsA
       pasteCodePattern: /paste\s+the\s+authorization\s+code/i,
     },
 
-    // `grok login --device-auth`: the link carries the code
-    // (`?user_code=XXXX-XXXX`) and the code is printed again on its own
-    // line; "Signed in as …", "Device code expired. …" and "Authorization
-    // denied. …" are the binary's own lines.
+    // Grok Build's `grok login --device-auth` (2.0.15) prints "Open this URL in a browser to sign
+    // in:", a `https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl…` link with no
+    // code, and "Waiting for the sign-in to finish...", then polls. "Signed in as …", "Sign-in
+    // failed: …" and "Sign-in timed out waiting for the browser. …" are the binary's own lines.
     grok: {
-      flowMode: "device-code",
-      pressEnterWhenStalled: false,
-      confirmPromptPattern: /(?!)/,
-      authUrlPattern: /https:\/\/accounts\.x\.ai\/oauth2\/device/,
-      deviceCodePattern: /\b([A-Z0-9]{4}-[A-Z0-9]{4})\b/,
-      authSuccessPattern: /signed\s+in\s+as/i,
-      authErrorPattern: /device\s+code\s+expired|authorization\s+denied|token\s+exchange\s+failed/i,
-      pasteCodePattern: /(?!)/,
-    },
-
-    // `NO_OPEN_BROWSER=1 cursor-agent login` prints "Open a browser and
-    // navigate to this link: https://cursor.com/loginDeepControl?…" and polls.
-    // Success is "✓ Logged in as <email>" or "✓ Login successful!"; its
-    // failures are "Login failed or timed out. …", "Login error: …" and
-    // "Failed to store authentication tokens. …".
-    cursor: {
       flowMode: "browser",
       pressEnterWhenStalled: false,
       confirmPromptPattern: /(?!)/,
-      authUrlPattern: /https:\/\/cursor\.com\/loginDeepControl/,
-      authSuccessPattern: /logged\s+in\s+as|login\s+successful/i,
-      authErrorPattern: /login\s+failed|login\s+error|failed\s+to\s+store\s+authentication/i,
+      authUrlPattern: /https:\/\/cursor\.com\/api\/auth\/login/,
+      authSuccessPattern: /signed\s+in\s+as/i,
+      authErrorPattern: /sign-in\s+failed|sign-in\s+timed\s+out/i,
       pasteCodePattern: /(?!)/,
     },
   };

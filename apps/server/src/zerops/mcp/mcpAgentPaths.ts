@@ -3,7 +3,7 @@
  * the way its driver resolves its home (`spi/driverHomes.ts`): every Claude
  * home (`homePath`, else `CLAUDE_CONFIG_DIR`, else `~`), every Codex home
  * (`homePath`, else `CODEX_HOME`, else `~/.codex`; a login's shadow home links
- * to its shared one); Grok, Cursor, Antigravity and OpenCode each keep one.
+ * to its shared one); Grok Build, Antigravity and OpenCode each keep one.
  *
  * @module mcpAgentPaths
  */
@@ -45,7 +45,6 @@ function mcpAgentPaths(input: {
     cwd: trimSlash(input.cwd),
     claudeConfigs: unique(input.claudeConfigs),
     codexConfigs: unique(input.codexConfigs),
-    cursorHome: `${homeDir}/.cursor`,
     grokConfig: `${trimSlash(grokHome)}/config.toml`,
     antigravityConfig: `${homeDir}/.gemini/config/mcp_config.json`,
     openCodeConfig: `${trimSlash(configHome)}/opencode/opencode.json`,

@@ -87,9 +87,8 @@ export interface McpServerNeeds {
 const MCP_AGENT_NAMES: Readonly<Record<string, string>> = {
   claudeAgent: "Claude Code",
   codex: "Codex",
-  cursor: "Cursor",
   opencode: "OpenCode",
-  grok: "Grok",
+  grok: "Grok Build",
   antigravity: "Antigravity",
 };
 
@@ -106,7 +105,6 @@ export const MCP_AGENT_LIMITS: Readonly<
 > = {
   claudeAgent: { sse: true, ownApp: true, ownAppSecret: false },
   codex: { sse: false, ownApp: false, ownAppSecret: false },
-  cursor: { sse: true, ownApp: true, ownAppSecret: true },
   grok: { sse: false, ownApp: false, ownAppSecret: false },
   antigravity: { sse: false, ownApp: false, ownAppSecret: false },
   opencode: { sse: false, ownApp: true, ownAppSecret: true },

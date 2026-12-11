@@ -11,7 +11,7 @@
  *   `update`'s added lines, change by change; a `delete` shows nothing).
  * - OpenCode: `write`, `edit`, `multiedit` in camelCase, `patch`/`apply_patch`
  *   as patch text — `data.input` or `data.state.input`.
- * - An ACP agent (Cursor, Grok, Antigravity): its `diff` content blocks — a
+ * - An ACP agent (Grok Build, Antigravity): its `diff` content blocks — a
  *   new file's text, or the lines the new text adds over `oldText`, worked
  *   out here; `oldText` itself never leaves.
  *

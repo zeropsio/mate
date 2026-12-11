@@ -9,7 +9,6 @@ const MARK_NAME: Readonly<Record<UsageProviderKind, string>> = {
   codex: "OpenAI",
   claude: "ClaudeAI",
   grok: "GrokIcon",
-  cursor: "CursorIcon",
   opencode: "OpenCodeIcon",
   antigravity: "AntigravityIcon",
 };
