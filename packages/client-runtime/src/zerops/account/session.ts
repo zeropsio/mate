@@ -144,6 +144,12 @@ type ZeropsSessionEffect =
   | { readonly kind: "open-account"; readonly user: ZeropsUser }
   | { readonly kind: "close-account" }
   /** Under the refresh lock: take the record for `userId`, or create it when missing. */
+  /**
+   * A load's first answer named `principal` (`null`: nobody signed in, or a login the platform
+   * refused): an owner record naming anyone else is a login that ended or changed while no tab was
+   * open, and that login's kept HQ sessions end, at HQ and here.
+   */
+  | { readonly kind: "end-stale-owner"; readonly principal: string | null }
   | { readonly kind: "claim-owner"; readonly userId: string }
   | { readonly kind: "write-owner"; readonly owner: ZeropsSessionOwner }
   | { readonly kind: "schedule"; readonly at: number }
@@ -390,7 +396,10 @@ function transitionZeropsSession(
     case "LOADED":
       if (state.status !== "booting") return stay(state);
       return event.session === null
-        ? { state: { status: "signed-out" }, effects: [] }
+        ? {
+            state: { status: "signed-out" },
+            effects: [{ kind: "end-stale-owner", principal: null }],
+          }
         : verify(state, event.session);
     case "VERIFIED": {
       if (state.status !== "verifying" || state.session.accessToken !== event.session.accessToken)
@@ -400,12 +409,16 @@ function transitionZeropsSession(
         return {
           state: signedIn(verdict.user, null),
           effects: [
+            { kind: "end-stale-owner", principal: verdict.user.id },
             { kind: "open-account", user: verdict.user },
             { kind: "claim-owner", userId: verdict.user.id },
           ],
         };
       if (verdict.kind === "unauthorized")
-        return { state: { status: "signed-out" }, effects: [{ kind: "reauth" }] };
+        return {
+          state: { status: "signed-out" },
+          effects: [{ kind: "end-stale-owner", principal: null }, { kind: "reauth" }],
+        };
       const { retryAtMs, backoff } = scheduleRetry(state.backoff, ctx.nowMs, ctx.random);
       // A Retry-After is a floor the ladder never undercuts.
       const retryAt = Math.max(retryAtMs, ctx.nowMs + (verdict.retryAfterMs ?? 0));
@@ -474,6 +487,8 @@ interface ZeropsSessionPorts {
   readonly forgetSession: () => void;
   readonly openAccount: (user: ZeropsUser) => void;
   readonly closeAccount: () => void;
+  /** The `end-stale-owner` effect: `userId`'s kept HQ sessions end, at HQ and here. */
+  readonly endKeptSessionsOf: (userId: string) => void;
   readonly owner: {
     readonly read: () => ZeropsSessionOwner | null;
     readonly write: (owner: ZeropsSessionOwner) => void;
@@ -586,6 +601,12 @@ export function makeZeropsSessionDriver(ports: ZeropsSessionPorts): ZeropsSessio
       case "write-owner":
         ports.owner.write(effect.owner);
         return;
+      case "end-stale-owner": {
+        const owner = ports.owner.read();
+        if (owner !== null && owner.userId !== effect.principal)
+          ports.endKeptSessionsOf(owner.userId);
+        return;
+      }
       case "schedule":
         clearTimer();
         cancelTimer = ports.setTimer(Math.max(0, effect.at - ports.nowMs()), () => {

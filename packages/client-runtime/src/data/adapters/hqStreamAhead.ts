@@ -248,6 +248,14 @@ export function openHqStreamAhead(hqOrigin: string, storage: Pick<Storage, "getI
   });
 }
 
+/**
+ * Closes the stream the boot entry opened, untaken: the login whose kept session opened it is not
+ * the one the platform names now.
+ */
+export function releaseHqStreamAhead(): void {
+  page.__mateHqStreamAhead?.stream.release();
+}
+
 /** The stream opened ahead for `orgId`'s HQ at `address`, if the boot entry opened one. */
 export function hqStreamAhead(address: string, orgId: string): HqStreamAhead | null {
   const opened = page.__mateHqStreamAhead ?? null;

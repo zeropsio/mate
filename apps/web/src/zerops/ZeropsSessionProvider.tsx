@@ -218,11 +218,9 @@ function makeSession(storage: ZeropsStorageAdapter) {
       try {
         return { kind: "user", user: await calls.readUser() };
       } catch (cause) {
-        // The client has already cleared a session the API refused.
+        // The client has already cleared a session the API refused; that login's kept sessions end
+        // through the machine's `end-stale-owner`.
         if (client.session !== null) return unavailableVerdict(cause);
-        // That login never opened its account here: the account's own kept sessions end with it.
-        const refused = owner.read();
-        if (refused !== null) endKeptSessionsOf(refused.userId);
         return { kind: "unauthorized" };
       }
     },
@@ -231,6 +229,7 @@ function makeSession(storage: ZeropsStorageAdapter) {
     forgetSession: () => client.forgetSession(),
     openAccount: (user) => openAccountLifetime(user.id),
     closeAccount: closeAccountLifetime,
+    endKeptSessionsOf: (userId) => void endKeptSessionsOf(userId),
     owner,
     withRefreshLock: (work) =>
       locks === undefined ? Promise.resolve().then(work) : locks.request(ZEROPS_REFRESH_LOCK, work),

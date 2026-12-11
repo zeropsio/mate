@@ -8,6 +8,7 @@
  */
 import { writeBrowserStorage } from "../lib/storage";
 import { endIssuedSession } from "@t3tools/client-runtime/data";
+import { releaseHqStreamAhead } from "@t3tools/client-runtime/data/hqStreamAhead";
 import {
   HQ_SESSIONS,
   makeKeptSessions,
@@ -152,10 +153,13 @@ function endKeptUnder(hqKey: string): void {
 }
 
 /**
- * A stored login the platform refused never opened its account here: that account's own kept
- * sessions end, once no tab of this origin holds the account open. No other account's are touched.
+ * A stored login the platform no longer names here (refused, signed out, or another person signed
+ * in) never opened its account here: that account's own kept sessions end, once no tab of this
+ * origin holds the account open. No other account's are touched.
  */
 export function endKeptSessionsOf(accountId: string): Promise<void> {
+  // The stream the boot entry opened with one of them closes untaken, at once.
+  releaseHqStreamAhead();
   const hqKey = accountStorageKeyOf(accountId, HQ_SESSIONS.storageKey);
   return endWhenLeft(accountId, () => endKeptUnder(hqKey));
 }
