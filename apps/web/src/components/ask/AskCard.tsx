@@ -318,11 +318,13 @@ export function NotNowMenu({
 
 /** The controls of a card, whose presses are their own: never the card's. */
 const CARD_CONTROLS =
-  "a, button, input, textarea, select, label, [role=button], [role=menuitem], [contenteditable=true]";
+  "a, button, input, textarea, select, label, [role=button], [role=menuitem], [contenteditable=true], [data-slot=presses]";
 
 /**
  * A press that lands on the card's ground itself: not on a control in it, not in a popup it opened
- * (whose events bubble through it), and not the end of a selection of its words.
+ * (whose events bubble through it), and not the end of a selection of its words. Its presses' row
+ * is never ground: a disabled press takes no pointer, so a press on it lands on the row, and must
+ * not open the card's place instead.
  */
 function pressOnGround(event: MouseEvent<HTMLElement>): boolean {
   const card = event.currentTarget;
