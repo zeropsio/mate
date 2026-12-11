@@ -15,8 +15,6 @@ import {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
-import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { workMoment } from "@t3tools/client-runtime/zerops/work/workCard";
 import {
   changeNoticeLiterals,
   failedDraftTold,
@@ -29,7 +27,6 @@ import {
   reviewGithubRecovery,
   sheetFilesOpen,
   sheetFoldsOpen,
-  stepAheadOfRead,
   stepPressWrite,
   sheetFootPresses,
 } from "./ZeropsChangeReview.logic.ts";
@@ -727,30 +724,15 @@ it("RV43: A wide change sheet opens the first two files that change lines of the
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts |   merge: "merge", →   merge: "rebuild",
-it("RV44: A press of a change's steps runs HQ's pinned offer for its act, Merge its Merge, and a step of the reader's that HQ's Work gave before the sheet's read holds its offer waits while the change is read again; breaks: Merge pressed in the sheet does nothing", () => {
-  const dana = { id: "u-dana", name: "Dana" };
-  const checked = workMoment(
-    { mate: { id: "m", name: "Wren", tint: "violet" }, owner: dana },
-    {
-      number: 7,
-      step: { state: "checked", word: "", tone: "quiet", waits: false },
-      record: { acceptedVersion: { acceptedBy: dana.id, acceptedAt: "2026-11-29T08:15:00Z" } },
-      check: [{ name: "Preview", state: "done" }],
-      merger: { kind: "person", person: dana },
-    },
-  );
-  if (checked === null) throw new Error("no moment");
-  const steps = processSteps(checked, { person: dana, now: 0, clock: (iso) => iso }).steps;
+it("RV50: A press of a change's steps runs HQ's pinned offer for its act, Merge its Merge, a plain Accept HQ's first Accept, and an act that writes nothing none; breaks: Merge pressed in the sheet does nothing", () => {
   const merge = { press: "merge", label: "Merge" } as const;
   const stop = { press: "stop", label: "Stop" } as const;
-  expect(stepPressWrite("merge", [stop, merge], undefined)).toBe(merge);
-  expect(stepPressWrite("open-site", [stop, merge], undefined)).toBeUndefined();
-  // Read before the Accept: no Merge to run yet, so the step waits for the change read again.
-  expect(stepPressWrite("merge", [stop], undefined)).toBeUndefined();
+  const acceptMerge = { press: "accept-merge", label: "Accept and merge" } as const;
   expect([
-    stepAheadOfRead(steps, [stop], undefined),
-    stepAheadOfRead(steps, [merge], undefined),
-  ]).toEqual([true, false]);
+    stepPressWrite("merge", [stop, merge], undefined),
+    stepPressWrite("accept-draft", [stop, acceptMerge], "accept-merge"),
+    stepPressWrite("open-site", [stop, merge], undefined),
+  ]).toEqual([merge, acceptMerge, undefined]);
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | : (input.titles?.get(entry) ?? change.title), → : (input.titles?.get(entry) ?? `#${String(change.number)}`),

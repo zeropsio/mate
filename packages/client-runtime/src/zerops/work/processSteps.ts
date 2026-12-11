@@ -178,6 +178,11 @@ type WorkMoment =
        */
       readonly checkNotPassed?: true | undefined;
       readonly merger: ProcessWho;
+      /**
+       * HQ offers the reader Merge on the version read: the merger's step draws Merge only then,
+       * so no step offers a press its sheet cannot run.
+       */
+      readonly mayMerge?: true | undefined;
       /** What Merge does here, where HQ's delivery says more than the plain words (Stage follows). */
       readonly mergeSays?: string | undefined;
       readonly hold?: ProcessHold | undefined;
@@ -879,14 +884,17 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
         work.merger.kind === "role"
           ? step("merge", "waiting", merge.label)
           : whoseStep("merge", merge.label, work.merger, work.mate, reader, {
-              presses: [
-                {
-                  act: "merge",
-                  label: merge.label,
-                  tip: work.mergeSays ?? merge.sentence,
-                  look: "primary",
-                },
-              ],
+              presses:
+                work.mayMerge === true
+                  ? [
+                      {
+                        act: "merge",
+                        label: merge.label,
+                        tip: work.mergeSays ?? merge.sentence,
+                        look: "primary",
+                      },
+                    ]
+                  : [],
             }),
       ];
     }

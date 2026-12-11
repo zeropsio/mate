@@ -101,6 +101,7 @@ const checked: WorkProcess = {
   checkTookMs: 160_000,
   checkParts: 1,
   merger: you,
+  mayMerge: true,
 };
 
 /** Checked, then held by GitHub's lost connection (HQ's C13). */

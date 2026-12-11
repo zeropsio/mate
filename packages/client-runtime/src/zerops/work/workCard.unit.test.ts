@@ -347,6 +347,28 @@ it("WSA209: A running check offers Stop only to a reader HQ offers it to; breaks
   expect([stops(true), stops(false)]).toEqual([true, false]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |                 work.mayMerge === true →                 work.mayMerge !== false
+it("WSA211: A checked change's merger step offers Merge only to a reader HQ offers it to on the version read; breaks: a reader whose read of the change holds no Merge is drawn one, and pressing it does nothing", () => {
+  const merges = (mayMerge: boolean) => {
+    const process = workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 23,
+        step: hq("checked", "", { waits: true }),
+        record: { acceptedVersion: { acceptedBy: dana.id, acceptedAt: "2026-12-06T12:38:00Z" } },
+        check: [{ name: "Preview", state: "done" }],
+        merger: { kind: "person", person: dana },
+        mayMerge,
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    return processSteps(process, reader(dana)).steps.some(
+      (item) => item.kind === "person" && item.presses.some((press) => press.act === "merge"),
+    );
+  };
+  expect([merges(true), merges(false)]).toEqual([true, false]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts |   if (reader.asks === false) return presses; →   if (false) return presses;
 it("WSA207: A reader who cannot ask the work's Mate is drawn no Ask press, on its card or on its steps; breaks: a merger reviewing an automated Mate's Draft reads Ask Lark to change it, and pressing it does nothing", () => {
   const process = workMoment(

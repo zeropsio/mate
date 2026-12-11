@@ -251,6 +251,7 @@ export const workCardStates = {
           checkTookMs: 160_000,
           checkParts: 3,
           merger: { kind: "person", person: dana },
+          mayMerge: true,
         },
       }),
     ],

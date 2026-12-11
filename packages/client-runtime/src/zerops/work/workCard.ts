@@ -586,6 +586,8 @@ export interface WorkChangeFacts {
   readonly mayTryAgain?: boolean | undefined;
   /** HQ offers the reader Stop on its open build (`may`). */
   readonly mayStop?: boolean | undefined;
+  /** HQ offers the reader Merge on it, pinned to the version read (`may`). */
+  readonly mayMerge?: boolean | undefined;
   /** Its Mate is pushing to its Draft now, as HQ's step says (D1, D10). */
   readonly changing?: boolean | undefined;
   /** The Drafts HQ combined into it. */
@@ -685,6 +687,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         ...(record.standing?.change?.kind === "rebuild-failed" ? { checkNotPassed: true } : {}),
         merger: change.merger,
         mergeSays: change.mergeSays,
+        ...(change.mayMerge === true ? { mayMerge: true } : {}),
         // A merge under way is what holds it now; a hold returns if the merge does not go through.
         ...(merging ? { merging: true } : change.hold === undefined ? {} : { hold: change.hold }),
         ...(!merging && change.hold?.failed === true && change.changing === true

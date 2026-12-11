@@ -697,8 +697,8 @@ const WRITE_ACTS: Partial<Record<ProcessAct, string>> = {
 
 /**
  * The write a press of the work's steps runs: HQ's offer for its act, pinned to what the sheet
- * read (a plain Accept falls back to HQ's first Accept). None for an act that writes nothing, and
- * none where the sheet's read of the change holds no such offer yet.
+ * read (a plain Accept falls back to HQ's first Accept). None for an act that writes nothing: a
+ * step draws a write's act only where the same read offers it (`changeWorkProcess`).
  */
 export function stepPressWrite<Write extends { readonly press: string }>(
   act: ProcessAct,
@@ -754,26 +754,6 @@ export function sheetFootPresses<Write extends { readonly press: string }>(
       press !== "drop" &&
       !(asks && press === "send-back") &&
       (facts.unmapped || (!PERSON_STEP_PRESSES.has(press) && !drawn.has(press))),
-  );
-}
-
-/**
- * Whether the reader's step draws a press its sheet cannot run yet: HQ's Work already gives the
- * reader the step (Merge, after an Accept), while the sheet's read of the change was made before
- * and holds no pinned offer for it. The sheet then reads the change again, its presses waiting.
- */
-export function stepAheadOfRead<Write extends { readonly press: string }>(
-  steps: ReadonlyArray<ProcessStepView>,
-  writes: ReadonlyArray<Write>,
-  firstAccept: string | undefined,
-): boolean {
-  return steps.some(
-    (step) =>
-      step.kind === "person" &&
-      step.presses.some(
-        ({ act }) =>
-          WRITE_ACTS[act] !== undefined && stepPressWrite(act, writes, firstAccept) === undefined,
-      ),
   );
 }
 

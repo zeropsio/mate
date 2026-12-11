@@ -1,4 +1,4 @@
-next: RV50
+next: RV51
 
 - RV49 — Under a change sheet's steps stands each of HQ's offers no step draws: no second Let it try again, and no Send back where a step asks the Draft's Mate, while a sheet that draws no steps keeps them all; breaks: the sheet offers one thing twice, Let it try again on its step and under it, or Ask Lark to fix it beside Send back
 - RV26 — Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets
@@ -24,6 +24,6 @@ next: RV50
 - RV37 — A merged change's sheet names the person HQ recorded merging it, as you for that person; breaks: a colleague's merge reads as anonymous once the conversation no longer has a line for it
 - RV42 — A lone Draft's sheet opens its Description and its Files, and while the sheet walks several Drafts both start closed; breaks: walking two Drafts buries each one's Now under its files
 - RV43 — A wide change sheet opens the first two files that change lines of their own on their diff, and beside the conversation only the first file, only when opened from its Description; breaks: wide, the sheet opens a long new file's all-green diff instead of the edits to existing code
-- RV44 — A press of a change's steps runs HQ's pinned offer for its act, Merge its Merge, and a step of the reader's that HQ's Work gave before the sheet's read holds its offer waits while the change is read again; breaks: Merge pressed in the sheet does nothing
+- RV50 — A press of a change's steps runs HQ's pinned offer for its act, Merge its Merge, a plain Accept HQ's first Accept, and an act that writes nothing none; breaks: Merge pressed in the sheet does nothing
 - RV45 — One release stopped at a service's deploy names that service and HQ's words for it alike in its review, on the step its sheet stands failed at, and in History; breaks: the review blames every service the release deploys while its steps and History name the one that failed
 - RV46 — A roll back lists every change of the release Production goes back to by the Work title that release recorded, though no list of Work still holds it; breaks: an earlier release's changes come back as bare numbers

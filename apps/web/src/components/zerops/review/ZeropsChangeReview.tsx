@@ -114,7 +114,6 @@ import {
   sheetFilesOpen,
   sheetFoldsOpen,
   sheetFootPresses,
-  stepAheadOfRead,
   stepPressWrite,
   versionTime,
   type ChangeReviewDelivery,
@@ -218,7 +217,6 @@ function LinkedChangeReview({
               readAgain();
             }
       }
-      onBehind={readAgain}
       onSelect={select}
       openChanges={openChanges}
       operation={operation}
@@ -262,7 +260,6 @@ function AdmittedChangeReview({
   readonly onCursor: (cursor: string | undefined) => void;
   readonly onSelect: (action: Extract<ReviewAction, { press: "review" }>) => void;
   readonly onReadAgain: (() => void) | undefined;
-  readonly onBehind: () => void;
   readonly operation: ReturnType<typeof useChangeReviewPress>;
   /** The change's repository whose GitHub mirror is paused, where one is. */
   readonly pausedRepo: string | undefined;
@@ -771,8 +768,6 @@ export interface ChangeReviewViewProps {
   readonly onPress?: ((action: WriteAction) => void) | undefined;
   readonly onSelect?: ((action: Extract<ReviewAction, { press: "review" }>) => void) | undefined;
   readonly onReadAgain?: (() => void) | undefined;
-  /** Reads the change again: its Work gave the reader a step its read cannot press yet. */
-  readonly onBehind?: (() => void) | undefined;
   readonly onRetry?: (() => void) | undefined;
   readonly onRetryCommits?: (() => void) | undefined;
   /** Its head's Close, and what leaves it as a press opens elsewhere; absent where its holder closes it. */
@@ -1006,15 +1001,10 @@ export function ChangeReviewView({
   const hqStep = changeWorkStep(change, standingReader);
   const workState = hqStep.state;
   // Who it names, as the work's card in the conversation names them (`changeWorkPeople`).
-  // Merge is the reader's where this read offers it, or where HQ's Work, read live, already gives
-  // the checked change's turn to the reader while this read of the change was made before.
+  // Merge is the reader's only where this read offers it: its Work and its offers are one record.
   const people = changeWorkPeople(
     change,
-    {
-      accept: firstAccept !== undefined,
-      merge: mergeOffered || (workState === "checked" && hqStep.waits),
-      waits: hqStep.waits,
-    },
+    { accept: firstAccept !== undefined, merge: mergeOffered, waits: hqStep.waits },
     standingReader,
   );
   const reader: ProcessReader = {
@@ -1088,9 +1078,6 @@ export function ChangeReviewView({
       ? { stops: [], at: -1 }
       : workLine(workState, change.work?.reach);
   const steps = process === undefined ? [] : processSteps(process, reader).steps;
-  // HQ's Work gave the reader a step this read of the change cannot press yet: read it again,
-  // the step's presses waiting until it is here.
-  const behind = !moved && stepAheadOfRead(steps, writes, firstAccept);
   // Its stop is the one HQ's Work state lights, as the work's card stands it: one moment, one line.
   const at = stopAt.at;
   const tone: StopsTone = copy.tone === "failed" || hold?.failed === true ? "danger" : "neutral";
@@ -1487,22 +1474,19 @@ export function ChangeReviewView({
             number={change.number}
             onFixMain={props.onFixMain}
             onPress={onProcessPress}
-            pressing={writeDisabled || behind}
+            pressing={writeDisabled}
             process={process}
             reader={reader}
             steps={(run, yours) => (
-              <>
-                <ReadWhenBehind behind={behind} read={props.onBehind} />
-                <ProcessLine
-                  nowMs={now}
-                  onPress={onProcessPress}
-                  process={process}
-                  reader={reader}
-                  run={run}
-                  writing={writeDisabled || behind}
-                  yours={yours}
-                />
-              </>
+              <ProcessLine
+                nowMs={now}
+                onPress={onProcessPress}
+                process={process}
+                reader={reader}
+                run={run}
+                writing={writeDisabled}
+                yours={yours}
+              />
             )}
             waits={hqStep.waits}
           />
@@ -1534,20 +1518,6 @@ function ReviewPreviewProgress({
       </Text>
     </div>
   );
-}
-
-/** Reads the change again once each time its Work gets ahead of what the sheet read. */
-function ReadWhenBehind({
-  behind,
-  read,
-}: {
-  readonly behind: boolean;
-  readonly read: (() => void) | undefined;
-}) {
-  useEffect(() => {
-    if (behind) read?.();
-  }, [behind, read]);
-  return null;
 }
 
 function VersionList({
