@@ -37,6 +37,7 @@ const linked: Evidence = {
   shellLive: true,
   thread: null,
   detailReady: false,
+  held: false,
   emptyConversation: false,
   named: true,
   authSettled: true,
@@ -154,4 +155,20 @@ it("MN289: Every menu door for a Mate not being deleted enters its page, where a
     [{ write: false, thread, detailReady: true }, "ready"],
   ] as const;
   for (const [facts, kind] of rows) expect(read(initialMatePageOpening, facts).kind).toBe(kind);
+});
+
+// witness: apps/web/src/zerops/matePageOpening.ts | input.held && → input.held && input.route === "linked" &&
+it("MN-HELD-RETURN: A return to a Mate whose conversation the page holds opens it at once, before its link is up and before its sign-in is read, while a blocked Mate or a conversation the page does not hold still waits for the link; breaks: returning to a parked Mate's conversation shows its opening stage until the Mate's socket is ready", () => {
+  const rows = [
+    [{ route: "link", held: true }, "ready"],
+    [{ route: "loading", held: true, authSettled: false, signIn: needsSignIn }, "ready"],
+    [{ route: "blocked", held: true }, "blocked"],
+    [{ route: "link", held: false, detailReady: true }, "link"],
+    [{ route: "link", held: true, named: false }, "link"],
+  ] as const;
+  for (const [facts, kind] of rows)
+    expect(read(initialMatePageOpening, { thread, ...facts }).kind).toBe(kind);
+  expect(read(initialMatePageOpening, { route: "link", held: true, thread })).toMatchObject({
+    conversation: { kind: "existing", thread },
+  });
 });

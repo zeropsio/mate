@@ -24,6 +24,8 @@ export interface MatePageConversationStageProps {
   readonly timestampFormat?: TimestampFormat | undefined;
   readonly refusal?: string | undefined;
   readonly arrivalView?: MateEmptyComing | null;
+  /** The page holds the conversation already: its opening skips the waiting pose. */
+  readonly held?: boolean;
 }
 
 /** The Mate page's stage stays visible through every step of opening its conversation. */
@@ -39,6 +41,7 @@ export function MatePageConversationStage({
   timestampFormat,
   refusal,
   arrivalView,
+  held = false,
 }: MatePageConversationStageProps) {
   const projects = (
     <Button render={<Link to="/zerops" />} size="md" variant="ghost">
@@ -83,6 +86,7 @@ export function MatePageConversationStage({
       name={name}
       mate={mate}
       ready={false}
+      readPending={!held}
       activity={activity}
       timestampFormat={timestampFormat}
       refusal={refusal}

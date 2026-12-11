@@ -228,6 +228,8 @@ opening's end: why (its Mate not answering, the conversation not found yet, or g
 it may still come and the way back to the projects. `packages/client-runtime/src/zerops/environments/gate.ts`
 owns the end (`OpeningEnd`, `openingEndPhrase`) and when the route gate's deadline runs; the thread route
 (`apps/web/src/threadRoutes.ts`) ends its own wait for a thread nothing names through the same end.
+The route gate waits only for a conversation the page does not hold: one it holds shows at once, its
+Mate's verdict as a banner and the composer disabled until the Mate is ready.
 
 Changed access is heard in one place, `packages/client-runtime/src/data/accountRuntime/accessChanges.ts`:
 the person's membership and their effective role on each project, as the client's own Zerops socket

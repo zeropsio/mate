@@ -2,7 +2,6 @@ import { RecoveryOutcomeStatus } from "../components/zerops/RecoveryOutcomes";
 import { BirthDeletionOutcomes } from "../components/zerops/BirthDeletionOutcomes";
 import { AgentAdmissionComposition } from "../zerops/AgentAdmissionComposition";
 import { ConversationOpeningProvider } from "~/components/chat/ConversationOpeningStage";
-import { useThreadDetail } from "~/state/entities";
 import { useMateHandOverDestination } from "~/zerops/useMateHandOverDestination";
 import { useMateOfflineSince, useLastKnownMateWords } from "../zerops/useMenuMateReadings";
 import { useMateHeld } from "../zerops/accountEnvironments";
@@ -286,7 +285,6 @@ function SignedInRootRouteView() {
       : SILENT_VOICE;
   // The conversation the route names, for the stand-in its stage draws.
   const routeThreadRef = openMate.draftId === null ? openMate.threadRef : null;
-  const routeDetailHeld = useThreadDetail(routeThreadRef, (detail) => detail !== null);
   const handOverId = useLocation({ select: (location) => location.state.mateHandOver });
   useMateHandOverDestination(routeThreadRef, handOverId);
   useEffect(() => {
@@ -354,7 +352,7 @@ function SignedInRootRouteView() {
                   gate.kind === "wait" ||
                   (gate.kind === "unavailable" && gate.reachability !== null) ? (
                     <MateLinkStage
-                      readPending={!routeDetailHeld}
+                      readPending={!gateInputs.conversationHeld}
                       threadKey={
                         routeThreadRef === null ? undefined : scopedThreadKey(routeThreadRef)
                       }

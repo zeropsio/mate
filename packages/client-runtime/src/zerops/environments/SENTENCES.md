@@ -25,3 +25,4 @@
 - EN25 — When HQ reports a Mate online after its probe went unanswered, the route reports the unreachable address
 - EN26 — When HQ reports a Mate offline, its unanswered address no longer says the Mate is online
 - EN27 — An online Mate whose address answers again can open in the browser
+- EN-HELD-SHOWS — A route whose conversation the page already holds shows it while its Mate is not ready, under the Mate's verdict with the composer disabled, and its opening never ends on the deadline; breaks: returning to a parked Mate's conversation, or staying on one while its Mate restarts, shows a blank stage until the Mate's socket is ready

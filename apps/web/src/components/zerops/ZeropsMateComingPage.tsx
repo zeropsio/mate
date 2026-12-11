@@ -1112,6 +1112,8 @@ function ExistingMateComingPage({
         : page === undefined
           ? "loading"
           : "link";
+  // A return to a conversation the page holds: it opens at once, its stage never waits.
+  const conversationHeld = !fromBirth && detail !== null && detail.messages.length > 0;
   const observed = {
     kind: "read",
     evidence: {
@@ -1123,6 +1125,7 @@ function ExistingMateComingPage({
       shellLive: shellStatus === "live",
       thread: threadRef,
       detailReady: status === "live" || (!fromBirth && detail !== null),
+      held: conversationHeld,
       emptyConversation: detail !== null && detail.messages.length === 0,
       named: namedThere,
       authSettled: empty.signInKnown,
@@ -1261,6 +1264,7 @@ function ExistingMateComingPage({
               changeOpening({ kind: "retry" });
             }}
             arrivalView={opening.kind === "link" && !linkOnlyOpening ? view : null}
+            held={conversationHeld}
           />
         )}
       </MateComingFrame>

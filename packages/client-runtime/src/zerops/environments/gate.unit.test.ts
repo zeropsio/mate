@@ -31,7 +31,7 @@ it("EN16: The route gate never says not in your projects while discovery is pend
 // witness: packages/client-runtime/src/zerops/environments/gate.ts | !mateStopped && → true &&
 it("EN21: A route's Mate the owner's reads say is stopped is never said not to answer however long its route waits, and a running one that stays quiet is once the deadline passes; breaks: its Owner is never offered Start and a Read only viewer is offered Try again", () => {
   const reachability = { kind: "connecting", waitingOn: "exchange" } as const;
-  const target: RouteTarget = { kind: "resolved", reachability, content: "empty" };
+  const target: RouteTarget = { kind: "resolved", reachability, conversationHeld: false };
   const waits: RouteGate = { kind: "wait", reachability };
   const ends: RouteGate = { kind: "ended", end: "not-answering" };
   // The Mate's state × elapsed: whether the deadline runs, the gate before it and past it.
@@ -66,6 +66,33 @@ it("EN22: An opening over a verdict with words of its own, a Mate not answering 
       reachability,
       stopped,
       mayEnd,
+    });
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/environments/gate.ts | return conversationHeld → return !conversationHeld
+it("EN-HELD-SHOWS: A route whose conversation the page already holds shows it while its Mate is not ready, under the Mate's verdict with the composer disabled, and its opening never ends on the deadline; breaks: returning to a parked Mate's conversation, or staying on one while its Mate restarts, shows a blank stage until the Mate's socket is ready", () => {
+  // A Mate not ready, as a return to a parked Mate or a restart meets it, × the conversation held.
+  const verdicts: ReadonlyArray<Reachability> = [
+    { kind: "connecting", waitingOn: "exchange" },
+    { kind: "reconnecting" },
+    { kind: "container", container: { level: "booting", overdue: false } },
+  ];
+  for (const reachability of verdicts) {
+    const held: RouteTarget = { kind: "resolved", reachability, conversationHeld: true };
+    const notHeld: RouteTarget = { kind: "resolved", reachability, conversationHeld: false };
+    expect({
+      reachability,
+      held: selectRouteGate(held),
+      notHeld: selectRouteGate(notHeld),
+    }).toEqual({
+      reachability,
+      held: { kind: "outlet", banner: reachability, composer: "disabled" },
+      notHeld: { kind: "wait", reachability },
+    });
+    expect({ reachability, runs: routeDeadlineRuns(held, false) }).toEqual({
+      reachability,
+      runs: false,
     });
   }
 });

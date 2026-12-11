@@ -2,13 +2,13 @@ import { conversationAccess } from "./conversationAccess.ts";
 import { HQ_SLOW } from "../hqSlow.ts";
 /**
  * The route gate for `/$environmentId/$threadId` (DESIGN §4.8): what the route renders, from the
- * route target's reachability and whether its shell has content. A pure projection.
+ * route target's reachability and whether the page holds the route's own conversation. A pure
+ * projection.
  *
- * Mounting never follows data liveness: once the route's environment has content, only a
+ * Mounting never follows data liveness: once the route's conversation is held, only a
  * terminal verdict (RG3–RG6) replaces the outlet. A restart, a reconnect or any other verdict on
  * its way somewhere renders as a banner over the mounted route.
  */
-import type { EnvironmentShellStatus } from "../../state/shell.ts";
 import type { Instant } from "./exchange.ts";
 import type { ScopeAuthority } from "../data/types.ts";
 import type { WithheldReason } from "../knowledge/known.ts";
@@ -22,9 +22,6 @@ import {
   type Reachability,
   type ReachabilityAction,
 } from "./reachability.ts";
-
-/** What the route environment's shell holds; `empty` has nothing to show. */
-export type RouteContent = EnvironmentShellStatus;
 
 /** How far finding the route's environment has got while no Mate target is known for it. */
 export type RouteDiscovery =
@@ -70,7 +67,8 @@ export type RouteTarget =
   | {
       readonly kind: "resolved";
       readonly reachability: Reachability;
-      readonly content: RouteContent;
+      /** The page holds the route's conversation's records, so it can show them at once. */
+      readonly conversationHeld: boolean;
     }
   /**
    * The route's deadline passed on a wait with no words of its own (`routeTargetPastDeadline`);
@@ -104,7 +102,7 @@ export function routeDeadlineRuns(target: RouteTarget | null, mateStopped: boole
     return target.discovery === "pending" || target.discovery === "hq";
   // A ready Mate opens the route's own view, whose own deadline bounds its search.
   return (
-    target.content === "empty" &&
+    !target.conversationHeld &&
     target.reachability.kind !== "ready" &&
     openingMayEnd(target.reachability, mateStopped)
   );
@@ -168,16 +166,16 @@ export function selectRouteGate(target: RouteTarget | null): RouteGate {
         return { kind: "wait", reachability: null, hq: target.hq };
     }
   }
-  const { reachability, content } = target;
+  const { reachability, conversationHeld } = target;
   if (isTerminalReachability(reachability)) return { kind: "unavailable", reachability };
   if (reachability.kind === "ready") {
     return reachability.notice === null
       ? OUTLET
       : { kind: "outlet", banner: reachability, composer: "enabled" };
   }
-  return content === "empty"
-    ? { kind: "wait", reachability }
-    : { kind: "outlet", banner: reachability, composer: "disabled" };
+  return conversationHeld
+    ? { kind: "outlet", banner: reachability, composer: "disabled" }
+    : { kind: "wait", reachability };
 }
 
 // ── Copy ──────────────────────────────────────────────────────────────────────────────────────

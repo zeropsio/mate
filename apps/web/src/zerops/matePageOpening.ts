@@ -37,6 +37,8 @@ interface OpeningEvidence {
   readonly shellLive: boolean;
   readonly thread: ScopedThreadRef | null;
   readonly detailReady: boolean;
+  /** The page holds the conversation's words from before: a return, never a birth's first read. */
+  readonly held: boolean;
   readonly emptyConversation: boolean;
   readonly named: boolean;
   readonly authSettled: boolean;
@@ -67,6 +69,20 @@ function sameConversation(a: Conversation | null, b: Conversation | null): boole
 
 function followEvidence(state: MatePageOpening, input: OpeningEvidence): MatePageOpening {
   const { draft } = state;
+  // A conversation the page already holds opens at once, whatever its link says: its route shows
+  // it under the Mate's verdict, the composer disabled until the Mate is ready (`selectRouteGate`).
+  if (
+    input.held &&
+    input.thread !== null &&
+    input.named &&
+    input.route !== "blocked" &&
+    state.kind !== "failed"
+  ) {
+    const conversation: ExistingConversation = { kind: "existing", thread: input.thread };
+    return state.kind === "ready" && sameConversation(state.conversation, conversation)
+      ? state
+      : { kind: "ready", conversation, draft };
+  }
   if (input.route !== "linked") {
     return state.kind === input.route ? state : { kind: input.route, draft };
   }

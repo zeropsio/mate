@@ -23,7 +23,6 @@ import {
   type EnvironmentMachine,
   type MateLink,
   type Reachability,
-  type RouteContent,
   type RouteHqWait,
   type RouteTarget,
   type TargetKey,
@@ -39,10 +38,8 @@ import {
   type ProjectValue,
   type RoutePreview,
 } from "@t3tools/client-runtime/data";
-import type { EnvironmentShellState } from "@t3tools/client-runtime/state/shell";
 import { EnvironmentId } from "@t3tools/contracts";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -50,7 +47,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useEnvironments } from "../state/environments";
 import { reportMateNotOpened } from "../connection/platform";
-import { environmentShell } from "../state/shell";
+import { useThreadDetail } from "../state/entities";
 import { hqProjectAtom } from "../state/zerops";
 import {
   matchOpenMateRoute,
@@ -73,11 +70,6 @@ import { useAccountOrgId, useProjection } from "../zerops/accountData";
 import { conversationAccess, useInventoryRead } from "../zerops/inventoryContext";
 import { useZeropsSession, type ZeropsOrganizationStatus } from "../zerops/ZeropsSessionProvider";
 
-const NO_SHELL = Atom.make<EnvironmentShellState>({
-  snapshot: Option.none(),
-  status: "empty",
-  error: Option.none(),
-}).pipe(Atom.withLabel("route-gate:no-environment"));
 const NO_PROJECT = Atom.make<string | null>(null).pipe(Atom.withLabel("route-gate:no-project"));
 const ANSWERED = Atom.make(true).pipe(Atom.withLabel("route-gate:no-listing-read"));
 const HQ_DUE = Atom.make<HqIndexWord>("due").pipe(Atom.withLabel("route-gate:no-hq"));
@@ -178,11 +170,15 @@ export function routeTarget(input: {
   /** The inventory is read under verified access, not loading or failing. */
   readonly inventoryKnown: boolean;
   readonly organization: RouteOrganization;
-  readonly content: RouteContent;
+  readonly conversationHeld: boolean;
 }): RouteTarget {
   const found = resolveEnvironment(input.machines, input.index, input.environmentId);
   if (found !== undefined) {
-    return { kind: "resolved", reachability: found.reachability, content: input.content };
+    return {
+      kind: "resolved",
+      reachability: found.reachability,
+      conversationHeld: input.conversationHeld,
+    };
   }
   if (input.hqNamed !== undefined) {
     // As the descriptor index's own find: a machine holding another environment's credential
@@ -194,7 +190,7 @@ export function routeTarget(input: {
         machine.credential.kind === "held"
           ? { kind: "connecting", waitingOn: "descriptor" }
           : selectReachability(machine, input.environmentId),
-      content: input.content,
+      conversationHeld: input.conversationHeld,
     };
   }
   // A project HQ names is read through before its Mate is said to be absent: a Mate read there
@@ -245,6 +241,8 @@ export interface RouteGateInputs {
   readonly serviceId?: string | undefined;
   /** The owner's verdict on the route's Mate (`mateRecovery`). */
   readonly recovery: MateRecovery;
+  /** The page holds the route's conversation (`RouteTarget`'s `conversationHeld`). */
+  readonly conversationHeld: boolean;
 }
 
 /**
@@ -337,7 +335,7 @@ export function useConversationView(
  */
 export function useRouteGateInputs(
   environmentId: EnvironmentId | null,
-  openMate: Pick<OpenMateRoute, "projectId" | "serviceId">,
+  openMate: Pick<OpenMateRoute, "projectId" | "serviceId" | "threadRef">,
 ): RouteGateInputs {
   const account = useAccountEnvironments();
   const machines = useEnvironmentMachines();
@@ -345,9 +343,11 @@ export function useRouteGateInputs(
   const mate = useZeropsMate(environmentId ?? EnvironmentId.make("route-gate:no-environment"));
   const inventory = useInventoryRead();
   const { organizationStatus } = useZeropsSession();
-  const content = useAtomValue(
-    environmentId === null ? NO_SHELL : environmentShell.stateValueAtom(environmentId),
-  ).status;
+  // What the route can show while its Mate is not ready: its conversation, held from before.
+  const conversationHeld = useThreadDetail(
+    environmentId === null ? null : openMate.threadRef,
+    (detail) => detail !== null,
+  );
   const hqProject = useAtomValue(
     environmentId === null ? NO_PROJECT : hqProjectAtom(environmentId),
   );
@@ -398,7 +398,7 @@ export function useRouteGateInputs(
           }),
           inventoryKnown: inventory !== null && !inventory.isLoading && inventory.error === null,
           organization: ORGANIZATION[organizationStatus],
-          content,
+          conversationHeld,
         });
   const projectId = environmentId === null ? null : openMate.projectId;
   const serviceId = environmentId === null ? undefined : openMate.serviceId;
@@ -434,13 +434,14 @@ export function useRouteGateInputs(
     return () => account.setRoute(null);
   }, [account, environmentId]);
   if (environmentId === null)
-    return { target: null, projectId: null, mateName: "This Mate", recovery };
+    return { target: null, projectId: null, mateName: "This Mate", recovery, conversationHeld };
   return {
     target,
     serviceId,
     projectId,
     mateName: mate.kind === "mate" ? mate.mate.name : "This Mate",
     recovery,
+    conversationHeld,
   };
 }
 
