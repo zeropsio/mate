@@ -1,7 +1,9 @@
 import { expect, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { TestClock } from "effect/testing";
 
@@ -9,10 +11,12 @@ import * as ProcessRunner from "../processRunner.ts";
 import * as RepositoryIdentityResolver from "./RepositoryIdentityResolver.ts";
 
 // What Git answers: `root` for `rev-parse --show-toplevel`, `remotes` for `remote -v`; null fails
-// the call with exit code 1. A case changes the answers between resolves.
+// the call with exit code 1. The one `.git` on disk is in `dotGit`, else in `root`. A case changes
+// the answers between resolves.
 interface GitAnswers {
   root: string | null;
   remotes: string | null;
+  dotGit?: string | undefined;
 }
 
 const fakeGit = (answers: GitAnswers) => {
@@ -38,7 +42,10 @@ const fakeGit = (answers: GitAnswers) => {
         };
       }),
   });
-  return { calls, layer };
+  const disk = FileSystem.layerNoop({
+    exists: (path) => Effect.succeed(path === `${answers.dotGit ?? answers.root}/.git`),
+  });
+  return { calls, layer: Layer.mergeAll(layer, disk, Path.layer) };
 };
 
 const resolverOver = (
@@ -138,7 +145,7 @@ it.effect(
 it.effect(
   "RI4: A folder found outside a repository, or whose root lookup failed, is asked again on the next resolve, so a fresh `git init` shows at once",
   () => {
-    const answers: GitAnswers = { root: null, remotes: T3CODE };
+    const answers: GitAnswers = { root: null, remotes: T3CODE, dotGit: "/repo" };
     const git = fakeGit(answers);
     return Effect.gen(function* () {
       const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
@@ -230,5 +237,28 @@ it.effect(
         }),
       ),
     );
+  },
+);
+
+// witness: apps/server/src/project/RepositoryIdentityResolver.ts | if (parent === dir) return false; → if (parent === dir) return true;
+it.effect(
+  "RI-NOGIT: A folder with no `.git` in it or above it has no repository without asking Git, and one made there later shows at once",
+  () => {
+    const answers: GitAnswers = { root: null, remotes: T3CODE, dotGit: "/elsewhere" };
+    const git = fakeGit(answers);
+    return Effect.gen(function* () {
+      const resolver = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
+      expect(yield* resolver.resolve("/var/www")).toBeNull();
+      expect(yield* resolver.resolve("/var/www")).toBeNull();
+      expect(git.calls).toEqual([]);
+
+      answers.root = "/var/www";
+      answers.dotGit = undefined;
+      expect((yield* resolver.resolve("/var/www"))?.canonicalKey).toBe("github.com/t3tools/t3code");
+      expect(git.calls).toEqual([
+        ["-C", "/var/www", "rev-parse", "--show-toplevel"],
+        ["-C", "/var/www", "remote", "-v"],
+      ]);
+    }).pipe(Effect.provide(resolverOver(git)));
   },
 );

@@ -9,7 +9,9 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 
 import * as ProcessRunner from "../processRunner.ts";
 
@@ -17,7 +19,10 @@ const DEFAULT_REPOSITORY_IDENTITY_CACHE_CAPACITY = 512;
 // A Mate's agent runs `git init` and adds or changes remotes in its services
 // all the time, and only clone and publish resolve with `refresh: true`. So a
 // found identity and a repository without a remote are kept for a minute, a
-// folder with no repository is never kept, and neither is a git failure.
+// folder with no repository is never kept, and neither is a git failure. A folder
+// with no `.git` in it or above it has no repository without asking Git: a spawn
+// holds the server's event loop (60-450 ms on a Mate, whose shell snapshot asked
+// for its workspace, outside any repository, on every open).
 const DEFAULT_POSITIVE_CACHE_TTL = Duration.minutes(1);
 const DEFAULT_NEGATIVE_CACHE_TTL = Duration.minutes(1);
 
@@ -166,7 +171,23 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
   options: RepositoryIdentityResolverOptions = {},
 ) {
   const processRunner = yield* ProcessRunner.ProcessRunner;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const cacheCapacity = options.cacheCapacity ?? DEFAULT_REPOSITORY_IDENTITY_CACHE_CAPACITY;
+  // Whether `cwd` or a folder above it holds a `.git` (a worktree's is a file). A relative
+  // folder, or a `.git` that cannot be checked, counts as one: Git decides.
+  const underGit = Effect.fnUntraced(function* (cwd: string) {
+    if (!path.isAbsolute(cwd)) return true;
+    for (let dir = cwd; ;) {
+      const found = yield* fileSystem
+        .exists(path.join(dir, ".git"))
+        .pipe(Effect.orElseSucceed(() => true));
+      if (found) return true;
+      const parent = path.dirname(dir);
+      if (parent === dir) return false;
+      dir = parent;
+    }
+  });
   // `missTtl` is how long a null answer is kept; failures are never kept.
   const timeToLive = (missTtl: Duration.Input) => (exit: Exit.Exit<unknown, unknown>) =>
     Exit.match(exit, {
@@ -177,8 +198,12 @@ export const make = Effect.fn("RepositoryIdentityResolver.make")(function* (
 
   const repositoryRootCache = yield* Cache.makeWith<string, string | null>(
     (cwd) =>
-      resolveRepositoryIdentityCacheKey(cwd).pipe(
-        Effect.provideService(ProcessRunner.ProcessRunner, processRunner),
+      Effect.flatMap(underGit(cwd), (found) =>
+        found
+          ? resolveRepositoryIdentityCacheKey(cwd).pipe(
+              Effect.provideService(ProcessRunner.ProcessRunner, processRunner),
+            )
+          : Effect.succeed(null),
       ),
     // No repository: not kept, so `git init` shows on the next resolve.
     { capacity: cacheCapacity, timeToLive: timeToLive(Duration.zero) },
