@@ -16,7 +16,6 @@ import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import type { RpcAdmit } from "../RpcUpdateAdmission.ts";
 import type { ZeropsSetup } from "./ZeropsSetup.ts";
-import type { ZeropsCli } from "./ZeropsCli.ts";
 import type { ZeropsMateUpdate } from "./ZeropsMateUpdate.ts";
 import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
 import * as ZeropsAgentLoginModule from "./ZeropsAgentLogin.ts";
@@ -30,11 +29,7 @@ import {
   type SessionSubject,
   WS_METHODS,
   type WsRpcGroup,
-  type ZeropsAgentId,
-  ZeropsAgentLoginError,
   ZeropsGrantExtensionError,
-  ZeropsMateUpdateError,
-  type ZeropsUserId,
   zeropsUserIdOf,
 } from "@t3tools/contracts";
 import * as ZeropsDataConsoleModule from "./ZeropsDataConsole.ts";
@@ -92,7 +87,6 @@ export interface RegisterZeropsRpcDeps {
   readonly zeropsMateAttention: ZeropsMateAttentionModule.ZeropsMateAttention["Service"];
   readonly zeropsBrowserStream: ZeropsBrowserStreamModule.ZeropsBrowserStream["Service"];
   readonly zeropsMacStream: ZeropsMacStreamModule.ZeropsMacStream["Service"];
-  readonly zeropsCli: ZeropsCli["Service"];
   readonly zeropsMateUpdate: ZeropsMateUpdate["Service"];
   /** Whether this server is running inside a Zerops project (spec-mate.md §2.9 MU-2). */
   readonly isZeropsEnvironment: boolean;
@@ -119,24 +113,18 @@ export interface RegisterZeropsRpcDeps {
   readonly admit: RpcAdmit;
 }
 
-/** `ProcessTimeoutError`'s message (processRunner.ts) always contains this phrase. */
-const TIMEOUT_MESSAGE_MARKER = "timed out";
-
 /**
  * `zerops.mate.update`'s handler (spec-mate.md §2.9 MU-2): offered only
  * inside a Zerops project with `zcp` on PATH — the RPC not being offered at
  * all, or the caller lacking `exec:operate`, surfaces as
- * {@link EnvironmentAuthorizationError}. `zcp` itself failing to run or
- * answer — a missing binary, a spawn failure, a timeout — is a different
- * cause and surfaces as {@link ZeropsMateUpdateError} instead, never
- * reported as an authorization problem. A failed `zcp mate update` (a
- * non-zero exit with parseable JSON) is neither of these: it reaches the
- * caller as a normal success carrying that JSON.
+ * {@link EnvironmentAuthorizationError}. The verb itself is
+ * {@link ZeropsMateUpdate}'s `update`; every answer names this server's version
+ * and boot, so the client judges a reboot against them.
  */
 const runZeropsMateUpdate = (
   deps: Pick<
     RegisterZeropsRpcDeps,
-    "zeropsCli" | "zeropsMateUpdate" | "isZeropsEnvironment" | "serverVersion" | "bootId"
+    "zeropsMateUpdate" | "isZeropsEnvironment" | "serverVersion" | "bootId"
   >,
 ) =>
   Effect.gen(function* () {
@@ -146,33 +134,9 @@ const runZeropsMateUpdate = (
         requiredScope: AuthExecOperateScope,
       });
     }
-    const serverVersion = deps.serverVersion;
-    // Every answer names the boot that gave it, so the client judges a reboot against it.
+    const result = yield* deps.zeropsMateUpdate.update;
     const boot = deps.bootId === undefined ? {} : { bootId: deps.bootId };
-    // Update and restart are one verb: zcp decides what it means for this container.
-    const result = yield* deps.zeropsCli.mateUpdate().pipe(
-      Effect.catchTags({
-        ZeropsCliNotFound: () =>
-          new ZeropsMateUpdateError({
-            reason: "zcp-not-found",
-            message: "zcp is not available in this environment.",
-          }),
-        ZeropsCliFailed: (error) =>
-          new ZeropsMateUpdateError({
-            reason: error.message.includes(TIMEOUT_MESSAGE_MARKER) ? "timed-out" : "zcp-failed",
-            message: error.message,
-          }),
-      }),
-    );
-    if (result.action === "updated") {
-      yield* deps.zeropsMateUpdate.check.pipe(
-        Effect.catchTags({
-          ZeropsMateUpdateError: () =>
-            Effect.logWarning("zerops mate update: status refresh failed after update"),
-        }),
-      );
-    }
-    return { ...result, ...boot, serverVersion };
+    return { ...result, ...boot, serverVersion: deps.serverVersion };
   });
 
 /**
@@ -222,189 +186,13 @@ const runZeropsExtendGrant = (
     return { grantSeconds: granted.value };
   });
 
-/**
- * What a login-targeted `zerops.agentLogin.start` signs in: the login beyond
- * the defaults under `loginId`, an account of `agentId` — never an API key,
- * which has nothing to sign in, and never another agent's login.
- */
-export const resolveLoginTarget = (
-  zeropsLogins: Pick<ZeropsLoginsModule.ZeropsLogins["Service"], "resolve">,
-  agentId: ZeropsAgentId,
-  loginId: string,
-) =>
-  Effect.gen(function* () {
-    const login = yield* zeropsLogins.resolve(loginId);
-    if (login === undefined || login.agent !== agentId) {
-      return yield* new ZeropsAgentLoginError({
-        reason: "unknown-login",
-        detail: "No such login of this agent on this project.",
-      });
-    }
-    if (login.kind === "apiKey") {
-      return yield* new ZeropsAgentLoginError({
-        reason: "invalid-login",
-        detail: "An API key login has nothing to sign in.",
-      });
-    }
-    return { id: login.id, env: ZeropsLoginsModule.mateLoginEnvironment(login) };
-  });
-
-/**
- * A personal login acts for its person alone (D6, `ZeropsProjectSigners`): the member this server
- * saw sign it in alone checks it, registers it again, signs it out or removes it, and the member
- * who started a sign-in still running on it alone cancels it or enters its code. A login nobody
- * signed in through Mate — a project token, no record — names nobody, and stays every member's.
- */
-const refuseOthers = (subject: SessionSubject, person: ZeropsUserId | undefined, detail: string) =>
-  person !== undefined && person !== zeropsUserIdOf(subject)
-    ? Effect.fail(new ZeropsAgentLoginError({ reason: "invalid-login", detail }))
-    : Effect.void;
-
-/** An operator asks once; the feed carries the resulting verification/registration receipt. */
-const runAgentAuthCheck = (
-  deps: {
-    readonly zeropsAgentAuth: Pick<
-      ZeropsAgentAuth.ZeropsAgentAuth["Service"],
-      "latest" | "recheckNow"
-    >;
-    readonly zeropsLogins: Pick<
-      ZeropsLoginsModule.ZeropsLogins["Service"],
-      "latest" | "resolve" | "recheckNow"
-    >;
-    readonly subject: SessionSubject;
-  },
-  input: { readonly agentId: ZeropsAgentId; readonly loginId?: string | undefined },
-) =>
-  Effect.gen(function* () {
-    let signer: ZeropsUserId | undefined;
-    if (input.loginId === undefined) {
-      const snapshot = yield* deps.zeropsAgentAuth.latest;
-      const agent = snapshot.agents.find((row) => row.agentId === input.agentId);
-      if (!snapshot.available || agent === undefined) {
-        return yield* new ZeropsAgentLoginError({
-          reason: "unavailable",
-          detail: "This environment cannot check this login.",
-        });
-      }
-      signer = agent.authorizedBy?.subject;
-    } else {
-      yield* resolveLoginTarget(deps.zeropsLogins, input.agentId, input.loginId);
-      signer = (yield* deps.zeropsLogins.latest).find(
-        (row) => row.id === input.loginId,
-      )?.signedInBy;
-    }
-    yield* refuseOthers(
-      deps.subject,
-      signer,
-      "Only the member who signed this login in can check or register it again.",
-    );
-    yield* input.loginId === undefined
-      ? deps.zeropsAgentAuth.recheckNow(input.agentId)
-      : deps.zeropsLogins.recheckNow(input.loginId);
-  });
-
-type LoginActionDeps = {
-  readonly subject: SessionSubject;
-  readonly zeropsAgentAuth: Pick<ZeropsAgentAuth.ZeropsAgentAuth["Service"], "latest">;
-  readonly zeropsLogins: Pick<ZeropsLoginsModule.ZeropsLogins["Service"], "latest">;
-  readonly zeropsAgentLogin: Pick<
-    ZeropsAgentLoginModule.ZeropsAgentLogin["Service"],
-    "latest" | "cancel" | "submitCode"
-  >;
-  readonly zeropsSignOut: ZeropsSignOutModule.ZeropsSignOut["Service"];
-};
-
-/** Who this server saw sign the login in: an agent's own from its row, another from its own. */
-const signerOf = (deps: LoginActionDeps, agentId: ZeropsAgentId | undefined, loginId?: string) =>
-  loginId === undefined
-    ? deps.zeropsAgentAuth.latest.pipe(
-        Effect.map(
-          (snapshot) =>
-            snapshot.agents.find((row) => row.agentId === agentId)?.authorizedBy?.subject,
-        ),
-      )
-    : deps.zeropsLogins.latest.pipe(
-        Effect.map((rows) => rows.find((row) => row.id === loginId)?.signedInBy),
-      );
-
-const FINISHED_SIGN_IN: ReadonlySet<string> = new Set(["succeeded", "failed", "cancelled"]);
-
-/** Who started the sign-in still running on the login; none once it finished. */
-const starterOf = (deps: LoginActionDeps, agentId: ZeropsAgentId, loginId?: string) =>
-  deps.zeropsAgentLogin.latest.pipe(
-    Effect.map((logins) => {
-      const login = logins[loginId ?? agentId];
-      return login === undefined || FINISHED_SIGN_IN.has(login.phase) ? undefined : login.startedBy;
-    }),
-  );
-
-const runAgentLoginCancel = (
-  deps: LoginActionDeps,
-  input: { readonly agentId: ZeropsAgentId; readonly loginId?: string | undefined },
-) =>
-  starterOf(deps, input.agentId, input.loginId).pipe(
-    Effect.flatMap((starter) =>
-      refuseOthers(
-        deps.subject,
-        starter,
-        "Only the member who started this sign-in can cancel it.",
-      ),
-    ),
-    Effect.andThen(deps.zeropsAgentLogin.cancel(input.agentId, input.loginId)),
-  );
-
-const runAgentLoginSubmitCode = (
-  deps: LoginActionDeps,
-  input: {
-    readonly agentId: ZeropsAgentId;
-    readonly code: string;
-    readonly loginId?: string | undefined;
-  },
-) =>
-  starterOf(deps, input.agentId, input.loginId).pipe(
-    Effect.flatMap((starter) =>
-      refuseOthers(
-        deps.subject,
-        starter,
-        "Only the member who started this sign-in can enter its code.",
-      ),
-    ),
-    Effect.andThen(deps.zeropsAgentLogin.submitCode(input.agentId, input.code, input.loginId)),
-  );
-
-const runAgentLoginSignOut = (
-  deps: LoginActionDeps,
-  input: { readonly agentId: ZeropsAgentId; readonly loginId?: string | undefined },
-) =>
-  signerOf(deps, input.agentId, input.loginId).pipe(
-    Effect.flatMap((signer) =>
-      refuseOthers(
-        deps.subject,
-        signer,
-        "Only the member who signed this login in can sign it out.",
-      ),
-    ),
-    Effect.andThen(
-      deps.zeropsSignOut.signOut(
-        input.loginId === undefined ? { agentId: input.agentId } : { loginId: input.loginId },
-      ),
-    ),
-  );
-
-const runLoginRemove = (deps: LoginActionDeps, input: { readonly id: string }) =>
-  signerOf(deps, undefined, input.id).pipe(
-    Effect.flatMap((signer) =>
-      refuseOthers(deps.subject, signer, "Only the member who signed this login in can remove it."),
-    ),
-    Effect.andThen(deps.zeropsSignOut.remove(input.id)),
-  );
-
 /** Registers the Zerops feed RPCs. Called once from `ws.ts`. */
 export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandlers => {
   const {
     zeropsLifecycle,
     zeropsAgentAuth,
     zeropsAgentLogin,
+    zeropsSignOut,
     zeropsLogins,
     zeropsBrowserStream,
     zeropsMacStream,
@@ -429,32 +217,49 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
       );
     },
     [WS_METHODS.zeropsAgentAuthCheck]: (input) =>
-      admit(WS_METHODS.zeropsAgentAuthCheck, runAgentAuthCheck(deps, input)),
+      admit(
+        WS_METHODS.zeropsAgentAuthCheck,
+        input.loginId === undefined
+          ? zeropsAgentAuth.check(input.agentId, subject)
+          : zeropsLogins.check(input.agentId, input.loginId, subject),
+      ),
     [WS_METHODS.zeropsAgentLoginStart]: (input) =>
       admit(
         WS_METHODS.zeropsAgentLoginStart,
         input.loginId === undefined
           ? zeropsAgentLogin.start(input.agentId, subject, connection)
-          : resolveLoginTarget(zeropsLogins, input.agentId, input.loginId).pipe(
+          : ZeropsLoginsModule.resolveLoginTarget(zeropsLogins, input.agentId, input.loginId).pipe(
               Effect.flatMap((login) =>
                 zeropsAgentLogin.start(input.agentId, subject, connection, login),
               ),
             ),
       ),
     [WS_METHODS.zeropsAgentLoginCancel]: (input) =>
-      admit(WS_METHODS.zeropsAgentLoginCancel, runAgentLoginCancel(deps, input)),
+      admit(
+        WS_METHODS.zeropsAgentLoginCancel,
+        zeropsAgentLogin.cancel(input.agentId, subject, input.loginId),
+      ),
     // The code rides only into the login terminal: no span attribute or log
     // line here names it.
     [WS_METHODS.zeropsAgentLoginSubmitCode]: (input) =>
-      admit(WS_METHODS.zeropsAgentLoginSubmitCode, runAgentLoginSubmitCode(deps, input)),
+      admit(
+        WS_METHODS.zeropsAgentLoginSubmitCode,
+        zeropsAgentLogin.submitCode(input.agentId, input.code, subject, input.loginId),
+      ),
     [WS_METHODS.zeropsAgentLoginSignOut]: (input) =>
-      admit(WS_METHODS.zeropsAgentLoginSignOut, runAgentLoginSignOut(deps, input)),
+      admit(
+        WS_METHODS.zeropsAgentLoginSignOut,
+        zeropsSignOut.signOut(
+          input.loginId === undefined ? { agentId: input.agentId } : { loginId: input.loginId },
+          subject,
+        ),
+      ),
     // The API key rides only into the settings' secret store: no span
     // attribute or log line here names it.
     [WS_METHODS.zeropsLoginAdd]: (input) =>
       admit(WS_METHODS.zeropsLoginAdd, zeropsLogins.add(input, subject)),
     [WS_METHODS.zeropsLoginRemove]: (input) =>
-      admit(WS_METHODS.zeropsLoginRemove, runLoginRemove(deps, input)),
+      admit(WS_METHODS.zeropsLoginRemove, zeropsSignOut.remove(input.id, subject)),
     [WS_METHODS.subscribeZeropsLifecycle]: (input) =>
       Stream.unwrap(
         Effect.map(zeropsLifecycle.subscribe(input.threadId), ({ latest, changes }) =>

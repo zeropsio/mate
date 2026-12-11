@@ -41,6 +41,7 @@
  */
 import {
   defaultInstanceIdForAgent,
+  type SessionSubject,
   ZeropsAgentId,
   ZeropsAgentLoginError,
 } from "@t3tools/contracts";
@@ -55,12 +56,14 @@ import type * as PlatformError from "effect/PlatformError";
 import { ServerConfig } from "../config.ts";
 import { MateEngine, type MateEngineService } from "../engine/MateEngine.ts";
 import * as ProcessRunner from "../processRunner.ts";
-import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
+import { agentSigner, ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { ZeropsAgentFlag } from "./ZeropsAgentFlag.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
+import { BY_SERVER, loginActRefusal, type LoginAct, type LoginAsker } from "./loginActs.ts";
 import {
   agentCredentialSegments,
+  loginSigner,
   mateLoginCredentialPath,
   mateLoginEnvironment,
   type MateLogin,
@@ -119,10 +122,22 @@ export const stopSessionsOnEngine =
 export class ZeropsSignOut extends Context.Service<
   ZeropsSignOut,
   {
-    /** Signs `target` out everywhere it reaches; fails only with step (a)'s refusal. */
-    readonly signOut: (target: SignOutTarget) => Effect.Effect<void, ZeropsAgentLoginError>;
-    /** Signs a login beyond the defaults out (an account), then forgets it: its instance, its key, its home. */
-    readonly remove: (loginId: string) => Effect.Effect<void, ZeropsAgentLoginError>;
+    /**
+     * Signs `target` out everywhere it reaches; fails only with step (a)'s refusal, or where
+     * `asker` is a person other than its signer (`loginActs.ts`).
+     */
+    readonly signOut: (
+      target: SignOutTarget,
+      asker: LoginAsker,
+    ) => Effect.Effect<void, ZeropsAgentLoginError>;
+    /**
+     * Signs a login beyond the defaults out (an account), then forgets it: its instance, its key,
+     * its home. Refused to a person other than its signer (`loginActs.ts`).
+     */
+    readonly remove: (
+      loginId: string,
+      asker: SessionSubject,
+    ) => Effect.Effect<void, ZeropsAgentLoginError>;
   }
 >()("t3/zerops/ZeropsSignOut") {}
 
@@ -134,7 +149,10 @@ export interface ZeropsSignOutOptions {
   >;
   readonly zeropsAgentLogin: Pick<ZeropsAgentLogin["Service"], "cancel">;
   readonly zeropsAgentFlag: Pick<ZeropsAgentFlag["Service"], "clearSignedIn">;
-  readonly zeropsLogins: Pick<ZeropsLogins["Service"], "resolve" | "recheckNow" | "forget">;
+  readonly zeropsLogins: Pick<
+    ZeropsLogins["Service"],
+    "latest" | "resolve" | "recheckNow" | "forget"
+  >;
   /** Step (c): every live session on the target stopped (`stopSessionsOnEngine`). */
   readonly stopSessions: (target: SignOutTarget) => Effect.Effect<void>;
   /** The CLI's own logout once, in the login's home. `success: false` covers every failure. */
@@ -202,7 +220,7 @@ export const make = (options: ZeropsSignOutOptions) => {
         });
       }
       yield* zeropsAgentLogin
-        .cancel(agentId)
+        .cancel(agentId, BY_SERVER)
         .pipe(Effect.catch(logAndContinue("could not cancel the login session", target)));
       yield* endSessionsAndLogOut(
         target,
@@ -243,7 +261,7 @@ export const make = (options: ZeropsSignOutOptions) => {
       const target = { loginId: login.id };
       if (login.kind === "subscription") {
         yield* zeropsAgentLogin
-          .cancel(login.agent, login.id)
+          .cancel(login.agent, BY_SERVER, login.id)
           .pipe(Effect.catch(logAndContinue("could not cancel the login session", target)));
       }
       if (login.kind === "apiKey") {
@@ -259,23 +277,40 @@ export const make = (options: ZeropsSignOutOptions) => {
       );
     });
 
-  const signOut: ZeropsSignOut["Service"]["signOut"] = (target) =>
+  /** Who this server saw sign the login in: an agent's own from its row, another from its own. */
+  const signedInBy = (target: SignOutTarget) =>
     "agentId" in target
-      ? signOutAgent(target.agentId)
-      : Effect.gen(function* () {
-          const login = yield* known(target.loginId);
-          if (login.kind === "apiKey") {
-            return yield* new ZeropsAgentLoginError({
-              reason: "invalid-login",
-              detail: "An API key has no sign-in to end: remove the login instead.",
-            });
-          }
-          yield* endLogin(login);
-          yield* zeropsLogins.recheckNow(login.id);
-        });
+      ? Effect.map(zeropsAgentAuth.latest, (snapshot) => agentSigner(snapshot, target.agentId))
+      : Effect.map(zeropsLogins.latest, (rows) => loginSigner(rows, target.loginId));
 
-  const remove: ZeropsSignOut["Service"]["remove"] = (loginId) =>
+  const refusedTo = (act: LoginAct, target: SignOutTarget, asker: LoginAsker) =>
     Effect.gen(function* () {
+      const refusal = loginActRefusal(act, { signer: yield* signedInBy(target) }, asker);
+      if (refusal !== undefined) return yield* refusal;
+    });
+
+  const signOut: ZeropsSignOut["Service"]["signOut"] = (target, asker) =>
+    refusedTo("sign-out", target, asker).pipe(
+      Effect.andThen(
+        "agentId" in target
+          ? signOutAgent(target.agentId)
+          : Effect.gen(function* () {
+              const login = yield* known(target.loginId);
+              if (login.kind === "apiKey") {
+                return yield* new ZeropsAgentLoginError({
+                  reason: "invalid-login",
+                  detail: "An API key has no sign-in to end: remove the login instead.",
+                });
+              }
+              yield* endLogin(login);
+              yield* zeropsLogins.recheckNow(login.id);
+            }),
+      ),
+    );
+
+  const remove: ZeropsSignOut["Service"]["remove"] = (loginId, asker) =>
+    Effect.gen(function* () {
+      yield* refusedTo("remove", { loginId }, asker);
       const login = yield* known(loginId);
       yield* endLogin(login);
       yield* zeropsLogins.forget(login.id);

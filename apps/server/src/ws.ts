@@ -78,7 +78,6 @@ import { McpServers } from "./zerops/mcp/McpServers.ts";
 import * as ZeropsSignOutModule from "./zerops/ZeropsSignOut.ts";
 import * as ZeropsBrowserStreamModule from "./zerops/ZeropsBrowserStream.ts";
 import * as ZeropsMacStreamModule from "./zerops/ZeropsMacStream.ts";
-import { ZeropsCli } from "./zerops/ZeropsCli.ts";
 import { isZeropsEnvironment } from "./zerops/ZeropsEnvironment.ts";
 import * as ZeropsDataConsoleModule from "./zerops/ZeropsDataConsole.ts";
 import * as ZeropsGitRemoteProbeModule from "./zerops/ZeropsGitRemoteProbe.ts";
@@ -190,7 +189,6 @@ const makeWsRpcLayer = (
       const updateAdmission = Option.getOrUndefined(
         yield* Effect.serviceOption(RpcUpdateAdmission),
       );
-      const zeropsCli = yield* ZeropsCli;
       const zeropsMateUpdate = yield* ZeropsMateUpdate;
       // HQ's word on the Mate's key, as every connected person is told it; none outside Zerops.
       const hqKeyLink = Option.getOrUndefined(yield* Effect.serviceOption(ZeropsHqLink));
@@ -283,7 +281,6 @@ const makeWsRpcLayer = (
           zeropsBrowserStream,
           zeropsMacStream,
           zeropsMateAttention,
-          zeropsCli,
           zeropsMateUpdate,
           isZeropsEnvironment: isZeropsEnvironment(config),
           serverVersion,

@@ -37,6 +37,7 @@ import * as Stream from "effect/Stream";
 import * as ServerConfig from "../config.ts";
 import { KNOWN_AGENT_IDS, ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { withLogins, ZeropsLogins } from "./ZeropsLogins.ts";
+import { BY_SERVER } from "./loginActs.ts";
 import { type MateOwner, ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 import { type ProjectSigners, ZeropsProjectSigners } from "./ZeropsProjectSigners.ts";
 import { type SignerStandings, ZeropsSignerStanding } from "./ZeropsSignerStanding.ts";
@@ -129,7 +130,7 @@ export const make = (options: {
         }
         let signedOut = 0;
         for (const target of targets.values()) {
-          const done = yield* options.signOut(target).pipe(
+          const done = yield* options.signOut(target, BY_SERVER).pipe(
             Effect.as(true),
             Effect.catch((error) =>
               Effect.as(

@@ -28,6 +28,7 @@ import {
   zcpChangesProtocol,
   zcpPreviewsProtocol,
   type MateStatusResult,
+  type MateUpdateResult,
 } from "./zeropsMateUpdateParse.ts";
 
 type MateUpdateObservation =
@@ -68,6 +69,13 @@ export class ZeropsMateUpdate extends Context.Service<
      * read is logged and keeps the held value; outside a Zerops project zcp is never asked (MU-3).
      */
     readonly readLocal: Effect.Effect<void>;
+    /**
+     * `zerops.mate.update`'s verb (§2.9 MU-2): runs `zcp mate update`, which decides what
+     * updating and restarting mean for this container, then re-reads {@link check} once it
+     * updated. A failed update (a non-zero exit with zcp's answer) is a normal answer; zcp
+     * absent, not answering or past its time fails with {@link ZeropsMateUpdateError}.
+     */
+    readonly update: Effect.Effect<MateUpdateResult, ZeropsMateUpdateError>;
   }
 >()("t3/zerops/ZeropsMateUpdate") {}
 
@@ -96,7 +104,7 @@ const sameAnswer = (held: MateStatusResult, next: MateStatusResult): boolean => 
 };
 
 export interface ZeropsMateUpdateOptions {
-  readonly cli: Pick<ZeropsCli["Service"], "mateStatus">;
+  readonly cli: Pick<ZeropsCli["Service"], "mateStatus" | "mateUpdate">;
   readonly isZeropsEnvironment: boolean;
 }
 
@@ -172,6 +180,30 @@ export const make = (options: ZeropsMateUpdateOptions) =>
       ),
     );
 
+    const update = options.cli.mateUpdate().pipe(
+      Effect.catchTags({
+        ZeropsCliNotFound: () =>
+          new ZeropsMateUpdateError({
+            reason: "zcp-not-found",
+            message: "zcp is not available in this environment.",
+          }),
+        ZeropsCliTimedOut: (error) =>
+          new ZeropsMateUpdateError({ reason: "timed-out", message: error.message }),
+        ZeropsCliFailed: (error) =>
+          new ZeropsMateUpdateError({ reason: "zcp-failed", message: error.message }),
+      }),
+      Effect.tap((result) =>
+        result.action === "updated"
+          ? check.pipe(
+              Effect.catchTags({
+                ZeropsMateUpdateError: () =>
+                  Effect.logWarning("zerops mate update: status refresh failed after update"),
+              }),
+            )
+          : Effect.void,
+      ),
+    );
+
     return {
       observation,
       current: Effect.map(observation, ({ update }) => update),
@@ -181,6 +213,7 @@ export const make = (options: ZeropsMateUpdateOptions) =>
       ),
       check,
       readLocal: localStatus.pipe(Effect.flatMap(hold), Effect.asVoid),
+      update,
     } satisfies ZeropsMateUpdate["Service"];
   });
 

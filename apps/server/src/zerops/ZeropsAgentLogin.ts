@@ -104,6 +104,7 @@ import { subscribeBeforeSnapshot } from "../utils/subscribeBeforeSnapshot.ts";
 import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { verifyAgentIn, withLogins, ZeropsLogins } from "./ZeropsLogins.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
+import { loginActRefusal, type LoginAsker } from "./loginActs.ts";
 import {
   type SessionSubject,
   ZEROPS_AGENT_LOGIN_COMMANDS,
@@ -135,6 +136,13 @@ const BUFFER_TRIM_KEEP = 4000;
  * prompt treats one chunk as a paste.
  */
 const CODE_ENTER_DELAY = Duration.millis(100);
+
+/** A sign-in in one of these has ended: it names no starter who alone may act on it. */
+const FINISHED_SIGN_IN: ReadonlySet<ZeropsAgentLoginState["phase"]> = new Set([
+  "succeeded",
+  "failed",
+  "cancelled",
+]);
 
 /** Phases in which a paste-code login's CLI is waiting at its code prompt — it prints the prompt right under the URL. */
 const AWAITING_CODE_PHASES: ReadonlySet<ZeropsAgentLoginState["phase"]> = new Set([
@@ -291,18 +299,24 @@ export class ZeropsAgentLogin extends Context.Service<
       /** Absent: the agent's default login. */
       login?: LoginTarget,
     ) => Effect.Effect<ZeropsAgentLoginStartResult, TerminalError | ZeropsAgentLoginError>;
+    /**
+     * Ends the sign-in running on the login. A person may end only one they started
+     * (`loginActs.ts`); the server ends any.
+     */
     readonly cancel: (
       agentId: ZeropsAgentId,
+      asker: LoginAsker,
       loginId?: string,
     ) => Effect.Effect<void, TerminalError | ZeropsAgentLoginError>;
     /**
      * Types `code` into the login's terminal, then Enter. Fails with
      * `not-awaiting-code` unless a paste-code login (Claude Code, Antigravity)
-     * is at its prompt.
+     * is at its prompt, and refuses `asker` unless they started the sign-in (`loginActs.ts`).
      */
     readonly submitCode: (
       agentId: ZeropsAgentId,
       code: string,
+      asker: SessionSubject,
       loginId?: string,
     ) => Effect.Effect<void, TerminalError | ZeropsAgentLoginError>;
   }
@@ -816,12 +830,26 @@ export const make = (options: ZeropsAgentLoginOptions) =>
         Effect.flatMap(Fiber.join),
       );
 
+    /** Who started the sign-in still running on the login; none once it finished. */
+    const runningStarter = (key: string) =>
+      Ref.get(state).pipe(
+        Effect.map(({ logins }) => {
+          const login = logins[key];
+          return login === undefined || FINISHED_SIGN_IN.has(login.phase)
+            ? undefined
+            : login.startedBy;
+        }),
+      );
+
     const cancel = (
       agentId: ZeropsAgentId,
+      asker: LoginAsker,
       loginId?: string,
     ): Effect.Effect<void, TerminalError | ZeropsAgentLoginError> =>
       Effect.gen(function* () {
         const key = loginId ?? agentId;
+        const refusal = loginActRefusal("cancel", { starter: yield* runningStarter(key) }, asker);
+        if (refusal !== undefined) return yield* refusal;
         const session = sessions.get(key);
         // A start still opening its terminal is its own to finish or undo.
         if (session?.status !== "live") {
@@ -843,10 +871,17 @@ export const make = (options: ZeropsAgentLoginOptions) =>
     const submitCode = (
       agentId: ZeropsAgentId,
       code: string,
+      asker: SessionSubject,
       loginId?: string,
     ): Effect.Effect<void, TerminalError | ZeropsAgentLoginError> =>
       Effect.gen(function* () {
         const key = loginId ?? agentId;
+        const refusal = loginActRefusal(
+          "enter-code",
+          { starter: yield* runningStarter(key) },
+          asker,
+        );
+        if (refusal !== undefined) return yield* refusal;
         const session = sessions.get(key);
         const login = (yield* Ref.get(state)).logins[key];
         if (

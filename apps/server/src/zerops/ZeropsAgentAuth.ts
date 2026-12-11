@@ -58,6 +58,8 @@ import {
   type ZeropsAgentAuthSnapshot,
   type ZeropsAgentAuthState,
   ZeropsAgentId,
+  ZeropsAgentLoginError,
+  type SessionSubject,
 } from "@t3tools/contracts";
 import { completionReceipt } from "@t3tools/shared/completionReceipt";
 import * as Clock from "effect/Clock";
@@ -84,6 +86,7 @@ import { ProviderInstances } from "../spi/providerInstances.ts";
 import { afterBoot } from "../spi/serverCommandReadiness.ts";
 import { subscribeBeforeSnapshot } from "../utils/subscribeBeforeSnapshot.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
+import { loginActRefusal } from "./loginActs.ts";
 import * as ZeropsAgentFlagModule from "./ZeropsAgentFlag.ts";
 import { ZeropsAgentFlag } from "./ZeropsAgentFlag.ts";
 import { watchWithFallback, type WatcherHandle } from "./ZeropsAgentAuthWatcher.ts";
@@ -215,6 +218,31 @@ const STATE_PUSH_DEBOUNCE_MS = 400;
  */
 const PROVIDER_CHECK_DEBOUNCE_MS = 1000;
 
+/** Who this server saw sign the agent's own login in, as its row says; none for a row naming nobody. */
+export const agentSigner = (snapshot: ZeropsAgentAuthSnapshot, agentId: ZeropsAgentId) =>
+  snapshot.agents.find((row) => row.agentId === agentId)?.authorizedBy?.subject;
+
+/** {@link ZeropsAgentAuth}'s `check`, over its own snapshot and recheck. */
+const checkAgent =
+  (
+    latest: Effect.Effect<ZeropsAgentAuthSnapshot>,
+    recheckNow: (agentId: ZeropsAgentId) => Effect.Effect<void>,
+  ) =>
+  (agentId: ZeropsAgentId, asker: SessionSubject) =>
+    Effect.gen(function* () {
+      const snapshot = yield* latest;
+      const agent = snapshot.agents.find((row) => row.agentId === agentId);
+      if (!snapshot.available || agent === undefined) {
+        return yield* new ZeropsAgentLoginError({
+          reason: "unavailable",
+          detail: "This environment cannot check this login.",
+        });
+      }
+      const refusal = loginActRefusal("check", { signer: agentSigner(snapshot, agentId) }, asker);
+      if (refusal !== undefined) return yield* refusal;
+      yield* recheckNow(agentId);
+    });
+
 export class ZeropsAgentAuth extends Context.Service<
   ZeropsAgentAuth,
   {
@@ -237,6 +265,14 @@ export class ZeropsAgentAuth extends Context.Service<
      * when the feed is off (`isZeropsEnvironment: false`).
      */
     readonly recheckNow: (agentId: ZeropsAgentId) => Effect.Effect<void>;
+    /**
+     * An operator's check of the agent's own login: {@link recheckNow}, refused where this
+     * environment has no row for the agent, and to a person other than its signer (`loginActs.ts`).
+     */
+    readonly check: (
+      agentId: ZeropsAgentId,
+      asker: SessionSubject,
+    ) => Effect.Effect<void, ZeropsAgentLoginError>;
     /** Completes once this verification generation's model-picker reconciliation has finished. */
     readonly awaitCheck: (agentId: ZeropsAgentId, generation: number) => Effect.Effect<void>;
     /**
@@ -425,6 +461,7 @@ export const make = (options: ZeropsAgentAuthOptions) =>
         changes: Stream.fromPubSub(changes),
         subscribe: subscribeBeforeSnapshot(changes, latest, subscribeMutex),
         recheckNow: () => Effect.void,
+        check: checkAgent(latest, () => Effect.void),
         awaitCheck: () => Effect.void,
         invalidatePendingMark: () => Effect.void,
       } satisfies ZeropsAgentAuth["Service"];
@@ -834,24 +871,27 @@ export const make = (options: ZeropsAgentAuthOptions) =>
       ),
     );
 
+    // Flag-write-eligible, exactly like a credential-file event — see the
+    // Service interface doc comment. What was verified before the login is
+    // no longer an answer: until the check says otherwise the agent is
+    // being checked, never "signed out" (the row would offer Sign in again
+    // over a login that just succeeded).
+    const recheckNow = (agentId: ZeropsAgentId) =>
+      Ref.update(state, (current) => ({
+        ...current,
+        providerAuth: { ...current.providerAuth, [agentId]: "unknown" },
+      })).pipe(
+        Effect.andThen(requestProviderCheck(agentId, { fromCredential: true })),
+        Effect.andThen(publish),
+      );
+
     return {
       latest,
       changes: Stream.fromPubSub(changes),
       subscribe: subscribeBeforeSnapshot(changes, latest, subscribeMutex),
-      // Flag-write-eligible, exactly like a credential-file event — see the
-      // Service interface doc comment. What was verified before the login is
-      // no longer an answer: until the check says otherwise the agent is
-      // being checked, never "signed out" (the row would offer Sign in again
-      // over a login that just succeeded).
       awaitCheck,
-      recheckNow: (agentId: ZeropsAgentId) =>
-        Ref.update(state, (current) => ({
-          ...current,
-          providerAuth: { ...current.providerAuth, [agentId]: "unknown" },
-        })).pipe(
-          Effect.andThen(requestProviderCheck(agentId, { fromCredential: true })),
-          Effect.andThen(publish),
-        ),
+      recheckNow,
+      check: checkAgent(latest, recheckNow),
       invalidatePendingMark: (agentId) =>
         Ref.update(state, (current) => ({
           ...current,

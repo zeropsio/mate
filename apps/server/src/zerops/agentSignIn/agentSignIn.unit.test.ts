@@ -3,9 +3,12 @@ import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
   type ServerProvider,
+  SessionSubject,
   type SpiEvent,
   type ZeropsAgentAuth,
   type ZeropsAgentAuthSnapshot,
+  ZeropsUserId,
+  zeropsSubjectOf,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -30,6 +33,7 @@ import {
 } from "../ZeropsAgentFlag.ts";
 import { resolveZeropsEnvironment } from "../ZeropsEnvironment.ts";
 import type { MateLogin } from "../ZeropsLogins.ts";
+import { BY_SERVER } from "../loginActs.ts";
 import * as ZeropsMateKeyModule from "../ZeropsMateKey.ts";
 import {
   make,
@@ -327,6 +331,7 @@ const agentSignOutHarness = (input: {
           ),
       },
       zeropsLogins: {
+        latest: Effect.succeed([]),
         resolve: () => Effect.succeed(undefined as MateLogin | undefined),
         recheckNow: () => Effect.void,
         forget: () => Effect.void,
@@ -362,9 +367,39 @@ it.effect(
       const { service, steps } = yield* agentSignOutHarness({
         snapshot: TOKEN_AUTHORIZED_SNAPSHOT,
       });
-      const refused = yield* Effect.result(service.signOut({ agentId: "claude-code" }));
+      const refused = yield* Effect.result(service.signOut({ agentId: "claude-code" }, BY_SERVER));
       assert.strictEqual(refusalReason(refused), "token-authorized");
       assert.deepStrictEqual(yield* steps, []);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsSignOut.ts | refusedTo("sign-out", target, asker).pipe( → refusedTo("sign-out", target, BY_SERVER).pipe(
+it.effect(
+  "ZS-SIGN-OUT-ASKER: an agent's login signed in by one member is signed out for that member or the server, while another member's sign-out is refused before it cancels, stops, logs out or clears anything; breaks: any member signs out the login another member signed in",
+  () =>
+    Effect.gen(function* () {
+      const ada = ZeropsUserId.make("u-ada");
+      const signedByAda: ZeropsAgentAuthSnapshot = {
+        ...OAUTH_SNAPSHOT,
+        agents: OAUTH_SNAPSHOT.agents.map((row) =>
+          row.agentId === "claude-code" ? { ...row, authorizedBy: { subject: ada } } : row,
+        ),
+      };
+      const other = yield* agentSignOutHarness({ snapshot: signedByAda });
+      const refused = yield* Effect.result(
+        other.service.signOut(
+          { agentId: "claude-code" },
+          zeropsSubjectOf(ZeropsUserId.make("u-bob")),
+        ),
+      );
+      assert.strictEqual(refusalReason(refused), "invalid-login");
+      assert.deepStrictEqual(yield* other.steps, []);
+
+      for (const asker of [zeropsSubjectOf(ada), BY_SERVER] as const) {
+        const own = yield* agentSignOutHarness({ snapshot: signedByAda });
+        yield* own.service.signOut({ agentId: "claude-code" }, asker);
+        assert.deepStrictEqual(yield* own.called("recheckNow"), ["claude-code"]);
+      }
     }),
 );
 
@@ -377,7 +412,7 @@ it.effect(
         logoutSucceeds: true,
         credentialStillExists: true,
       });
-      yield* ordered.service.signOut({ agentId: "claude-code" });
+      yield* ordered.service.signOut({ agentId: "claude-code" }, BY_SERVER);
       assert.deepStrictEqual(yield* ordered.steps, [
         "cancel",
         "stopSessions",
@@ -394,12 +429,12 @@ it.effect(
         logoutSucceeds: true,
         credentialStillExists: false,
       });
-      yield* gone.service.signOut({ agentId: "claude-code" });
+      yield* gone.service.signOut({ agentId: "claude-code" }, BY_SERVER);
       assert.deepStrictEqual(yield* gone.called("credentialExists"), ["claude-code"]);
       assert.deepStrictEqual(yield* gone.called("removeCredential"), []);
 
       const failedLogout = yield* agentSignOutHarness({ logoutSucceeds: false });
-      yield* failedLogout.service.signOut({ agentId: "claude-code" });
+      yield* failedLogout.service.signOut({ agentId: "claude-code" }, BY_SERVER);
       assert.deepStrictEqual(yield* failedLogout.called("credentialExists"), []);
       assert.deepStrictEqual(yield* failedLogout.called("removeCredential"), ["claude-code"]);
 
@@ -409,7 +444,7 @@ it.effect(
         [{ clearSignedInFails: true }, ["clearSignedIn", "recheckNow"]],
       ] as const) {
         const harness = yield* agentSignOutHarness(failing);
-        yield* harness.service.signOut({ agentId: "claude-code" });
+        yield* harness.service.signOut({ agentId: "claude-code" }, BY_SERVER);
         for (const step of reached) {
           assert.deepStrictEqual(yield* harness.called(step), ["claude-code"]);
         }
@@ -451,28 +486,31 @@ it.effect(
         agentCredentialPath: (agentId) => agentId,
         stopSessions: () => step("stop"),
         zeropsLogins: {
+          latest: Effect.succeed([]),
           resolve: (id) => Effect.succeed([WORK, KEY].find((login) => login.id === id)),
           recheckNow: (id) => step(`recheck:${id}`),
           forget: (id) => step(`forget:${id}`),
         },
         zeropsAgentLogin: {
-          cancel: (agentId, loginId) => step(`cancel:${agentId}:${loginId}`),
+          cancel: (agentId, _asker, loginId) => step(`cancel:${agentId}:${loginId}`),
         },
         runLogout: (login) => step(`logout:${login.home}`).pipe(Effect.as({ success: true })),
         credentialExists: (path) => step(`exists:${path}`).pipe(Effect.as(false)),
         removeCredential: (path) => step(`remove:${path}`),
       });
 
-      const keySignOut = yield* Effect.result(service.signOut({ loginId: KEY.id }));
+      const keySignOut = yield* Effect.result(service.signOut({ loginId: KEY.id }, BY_SERVER));
       assert.strictEqual(refusalReason(keySignOut), "invalid-login");
       assert.deepStrictEqual(yield* Ref.get(order), []);
 
-      yield* service.remove(KEY.id);
+      yield* service.remove(KEY.id, SessionSubject.make("test-person"));
       assert.deepStrictEqual(yield* Ref.get(order), ["stop", `forget:${KEY.id}`]);
 
-      const unknown = yield* Effect.result(service.signOut({ loginId: "codex-gone" }));
+      const unknown = yield* Effect.result(service.signOut({ loginId: "codex-gone" }, BY_SERVER));
       assert.strictEqual(refusalReason(unknown), "unknown-login");
-      const own = yield* Effect.result(service.remove("claudeAgent"));
+      const own = yield* Effect.result(
+        service.remove("claudeAgent", SessionSubject.make("test-person")),
+      );
       assert.strictEqual(refusalReason(own), "default-login");
     }),
 );

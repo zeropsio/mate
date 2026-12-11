@@ -58,6 +58,7 @@ import {
 } from "./ZeropsAgentAuthVerify.ts";
 import { watchWithFallback, type WatcherHandle } from "./ZeropsAgentAuthWatcher.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
+import { loginActRefusal } from "./loginActs.ts";
 import {
   defaultInstanceIdForAgent,
   driverKindForAgent,
@@ -466,6 +467,15 @@ export class ZeropsLogins extends Context.Service<
      */
     readonly recheckNow: (id: string) => Effect.Effect<void>;
     /**
+     * An operator's check of `loginId`, a login of `agentId` beyond the defaults: asks its CLI
+     * again ({@link recheckNow}), refused to a person other than its signer (`loginActs.ts`).
+     */
+    readonly check: (
+      agentId: ZeropsAgentId,
+      loginId: string,
+      asker: SessionSubject,
+    ) => Effect.Effect<void, ZeropsAgentLoginError>;
+    /**
      * *Add another login*: the instance, its home, and for an API key the key
      * — stored for that instance alone, never published. An API key has no
      * sign-in to walk: the session that stores it (`subject`) signs it in.
@@ -524,6 +534,52 @@ const rowsEqual = (a: ReadonlyArray<ZeropsLogin>, b: ReadonlyArray<ZeropsLogin>)
   });
 
 /**
+ * What a login-targeted sign-in or check acts on: the login beyond the defaults under `loginId`,
+ * an account of `agentId`; never an API key, which has nothing to sign in, and never another
+ * agent's login.
+ */
+export const resolveLoginTarget = (
+  zeropsLogins: Pick<ZeropsLogins["Service"], "resolve">,
+  agentId: ZeropsAgentId,
+  loginId: string,
+) =>
+  Effect.gen(function* () {
+    const login = yield* zeropsLogins.resolve(loginId);
+    if (login === undefined || login.agent !== agentId) {
+      return yield* new ZeropsAgentLoginError({
+        reason: "unknown-login",
+        detail: "No such login of this agent on this project.",
+      });
+    }
+    if (login.kind === "apiKey") {
+      return yield* new ZeropsAgentLoginError({
+        reason: "invalid-login",
+        detail: "An API key login has nothing to sign in.",
+      });
+    }
+    return { id: login.id, env: mateLoginEnvironment(login) };
+  });
+
+/** Who this server saw sign the login `loginId` in, as its row says; none for a row naming nobody. */
+export const loginSigner = (rows: ReadonlyArray<ZeropsLogin>, loginId: string) =>
+  rows.find((row) => row.id === loginId)?.signedInBy;
+
+/** {@link ZeropsLogins}' `check`, over its own reads. */
+const checkLogin =
+  (logins: Pick<ZeropsLogins["Service"], "resolve" | "latest" | "recheckNow">) =>
+  (agentId: ZeropsAgentId, loginId: string, asker: SessionSubject) =>
+    Effect.gen(function* () {
+      yield* resolveLoginTarget(logins, agentId, loginId);
+      const refusal = loginActRefusal(
+        "check",
+        { signer: loginSigner(yield* logins.latest, loginId) },
+        asker,
+      );
+      if (refusal !== undefined) return yield* refusal;
+      yield* logins.recheckNow(loginId);
+    });
+
+/**
  * The service where there is no Zerops project (a fixture scene, a plain T3
  * server): no logins beyond the defaults, and none to add.
  */
@@ -541,6 +597,11 @@ export const unavailable = Effect.gen(function* () {
     credentials: Stream.empty,
     resolve: () => Effect.succeed(undefined),
     recheckNow: () => Effect.void,
+    check: checkLogin({
+      resolve: () => Effect.succeed(undefined),
+      latest,
+      recheckNow: () => Effect.void,
+    }),
     add: () => Effect.fail(refused),
     forget: () => Effect.fail(refused),
   });
@@ -894,6 +955,7 @@ export const make = (options: ZeropsLoginsOptions) =>
       credentials: Stream.fromPubSub(credentialAnswers),
       resolve,
       recheckNow,
+      check: checkLogin({ resolve, latest, recheckNow }),
       add,
       forget,
     });

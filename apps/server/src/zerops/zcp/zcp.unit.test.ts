@@ -142,7 +142,7 @@ const stubCli = (
   mateStatus: (options?: {
     readonly local?: boolean;
   }) => Effect.Effect<MateStatusResult, ZeropsCli.ZeropsCliNotFound | ZeropsCli.ZeropsCliFailed>,
-) => ({ mateStatus });
+) => ({ mateStatus, mateUpdate: () => Effect.die("zcp mate update was not asked") });
 
 // witness: apps/server/src/cli/config.ts | export const basePathFlag = Flag.String("base-path").pipe( → export const basePathFlag = Flag.String("basepath").pipe(
 it.effect(
@@ -434,6 +434,34 @@ it.effect(
 
       const unreadable = yield* zcpAnswering({ stdout: "not json", code: 1 }).cli;
       expect(yield* answerOf(unreadable)).toBe("ZeropsCliFailed");
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsCli.ts | ? new ZeropsCliTimedOut({ command, reason: cause.message }) → ? new ZeropsCliFailed({ command, reason: cause.message })
+it.effect(
+  "ZC-UPDATE-TIMEOUT: a person's Update that zcp does not finish in time fails as timed out, naming the timeout, while zcp printing no answer fails as zcp failed and an absent zcp as not found; breaks: an update still under way is reported as a failed one",
+  () =>
+    Effect.gen(function* () {
+      const reasonOf = (answer: ZcpAnswer) =>
+        Effect.gen(function* () {
+          const cli = yield* zcpAnswering(answer).cli;
+          const service = yield* makeMateUpdate({ cli, isZeropsEnvironment: true });
+          return yield* Effect.match(service.update, {
+            onFailure: (error) => ({ reason: error.reason, message: error.message }),
+            onSuccess: () => ({ reason: "answered", message: "" }),
+          });
+        });
+      const late = yield* reasonOf(
+        new ProcessRunner.ProcessTimeoutError({
+          command: "zcp",
+          argumentCount: 3,
+          timeoutMs: 300000,
+        }),
+      );
+      expect(late.reason).toBe("timed-out");
+      expect(late.message).toContain("timed out after 300000ms");
+      expect((yield* reasonOf({ stdout: "not json", code: 1 })).reason).toBe("zcp-failed");
+      expect((yield* reasonOf(missingZcp())).reason).toBe("zcp-not-found");
     }),
 );
 

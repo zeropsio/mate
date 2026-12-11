@@ -141,7 +141,10 @@ it.effect(
       for (const { initial, next, before, after } of cases) {
         const status = yield* makeMateUpdate({
           isZeropsEnvironment: true,
-          cli: { mateStatus: (options) => (options?.local ? initial : next) },
+          cli: {
+            mateStatus: (options) => (options?.local ? initial : next),
+            mateUpdate: () => Effect.die("zcp mate update was not asked"),
+          },
         });
         const observed = descriptor.pipe(Effect.provideService(ZeropsMateUpdate, status));
         const first = yield* encode(yield* observed);

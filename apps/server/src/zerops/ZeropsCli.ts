@@ -257,6 +257,16 @@ export class ZeropsCliFailed extends Schema.TaggedError<ZeropsCliFailed>()("Zero
   }
 }
 
+/** `zcp mate update` ran past its time: the update may still be under way, unlike a failure. */
+export class ZeropsCliTimedOut extends Schema.TaggedError<ZeropsCliTimedOut>()(
+  "ZeropsCliTimedOut",
+  { command: Schema.String, reason: Schema.String },
+) {
+  override get message(): string {
+    return `${this.command} failed: ${this.reason}`;
+  }
+}
+
 export type ZeropsCliError = ZeropsCliNotFound | ZeropsCliFailed;
 
 export type GitFetchResult =
@@ -300,7 +310,7 @@ export class ZeropsCli extends Context.Service<
      * returned even on a non-zero exit — a failed update is a successful
      * call to this method, never a {@link ZeropsCliFailed}.
      */
-    readonly mateUpdate: () => Effect.Effect<MateUpdateResult, ZeropsCliError>;
+    readonly mateUpdate: () => Effect.Effect<MateUpdateResult, ZeropsCliError | ZeropsCliTimedOut>;
     /**
      * Runs `zcp mate configure`: zcp's steps that need the Mate's key, safe to run again. Fails
      * with zcp's first diagnostic line on a non-zero exit, an older zcp's usage line included.
@@ -447,7 +457,7 @@ export const make = (options: ZeropsCliOptions) =>
     // A failed `mate update` is a successful call to this method (spec-mate.md
     // §2.9 MU-2): the exit code is read only to help pick the diagnostic when
     // there is no parseable JSON at all, never to fail the Effect on its own.
-    const mateUpdate = (): Effect.Effect<MateUpdateResult, ZeropsCliError> =>
+    const mateUpdate = (): Effect.Effect<MateUpdateResult, ZeropsCliError | ZeropsCliTimedOut> =>
       processRunner
         .run({
           command,
@@ -458,10 +468,12 @@ export const make = (options: ZeropsCliOptions) =>
           outputMode: "truncate",
         })
         .pipe(
-          Effect.mapError((cause): ZeropsCliError =>
+          Effect.mapError((cause): ZeropsCliError | ZeropsCliTimedOut =>
             cause._tag === "ProcessSpawnError"
               ? spawnErrorToCliError(command, cause.cause)
-              : new ZeropsCliFailed({ command, reason: cause.message }),
+              : cause._tag === "ProcessTimeoutError"
+                ? new ZeropsCliTimedOut({ command, reason: cause.message })
+                : new ZeropsCliFailed({ command, reason: cause.message }),
           ),
           Effect.flatMap((result) => {
             const parsed = parseMateUpdateOutput(result.stdout);
