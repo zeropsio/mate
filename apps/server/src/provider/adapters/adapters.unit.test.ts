@@ -6,15 +6,22 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it } from "@effect/vitest";
+import { assert, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Ref from "effect/Ref";
 import * as RegExpUtils from "effect/RegExp";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
+import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
+import { ServerSettingsService } from "../../serverSettings.ts";
 import { probeClaudeWorkspaceSnapshot } from "../Layers/ClaudeProvider.ts";
 
 import { routeCodexChildNotification } from "../Layers/CodexSessionRuntime.ts";
+import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
 import {
   buildOpenCodePermissionRules,
   OpenCodeRuntimeError,
@@ -313,4 +320,62 @@ it.effect(
       expect(answer.slashCommandsPending).toBe(false);
       expect(answer.slashCommands).toEqual(machine.slashCommands);
     }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+const openCodeAnswer: ServerProvider = {
+  instanceId: ProviderInstanceId.make("opencode"),
+  driver: ProviderDriverKind.make("opencode"),
+  enabled: true,
+  installed: true,
+  version: "1.14.19",
+  status: "ready",
+  auth: { status: "authenticated" },
+  checkedAt: "2026-12-11T09:00:00Z",
+  models: [{ slug: "opencode/free", name: "Free", isCustom: false, capabilities: null }],
+  slashCommands: [],
+  skills: [],
+};
+const openCodeUnreachable: ServerProvider = {
+  ...openCodeAnswer,
+  status: "error",
+  auth: { status: "unknown" },
+  models: [],
+  inventory: "unreachable",
+};
+
+// witness: apps/server/src/provider/makeManagedServerProvider.ts |     yield* scheduleInventoryRetry(nextSnapshot); →     yield* Effect.void;
+it.effect(
+  "PA-REREAD: An agent whose model list could not be read is probed again on its own after a delay, and no more once a probe reads the list. Breaks: a timed-out read leaves the agent unpickable until the Mate restarts",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const probes = yield* Ref.make(0);
+        const provider = yield* makeManagedServerProvider({
+          resolveMaintenance: () => Effect.die("not read"),
+          getSettings: Effect.succeed({}),
+          streamSettings: Stream.never,
+          haveSettingsChanged: () => false,
+          initialSnapshot: () => Effect.succeed(openCodeUnreachable),
+          checkProvider: Ref.updateAndGet(probes, (count) => count + 1).pipe(
+            Effect.map((count) => (count === 1 ? openCodeUnreachable : openCodeAnswer)),
+          ),
+        });
+        yield* provider.probeChanges.pipe(
+          Stream.filter((state) => state !== "pending"),
+          Stream.runHead,
+        );
+        assert.equal(yield* Ref.get(probes), 1);
+
+        yield* TestClock.adjust("15 seconds");
+        assert.equal(yield* Ref.get(probes), 2);
+        assert.deepStrictEqual((yield* provider.getSnapshot).models, openCodeAnswer.models);
+
+        yield* TestClock.adjust("1 hour");
+        assert.equal(yield* Ref.get(probes), 2);
+      }).pipe(
+        Effect.provide(
+          BackgroundPolicy.layer.pipe(Layer.provide(ServerSettingsService.layerTest())),
+        ),
+      ),
+    ),
 );

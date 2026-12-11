@@ -433,6 +433,7 @@ export const checkOpenCodeProviderStatus = Effect.fn("checkOpenCodeProviderStatu
         status: "error",
         auth: { status: "unknown" },
         message: failure.message,
+        ...(phase === "inventory" ? { inventory: "unreachable" as const } : {}),
       },
     });
   };

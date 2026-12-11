@@ -1,6 +1,7 @@
 import { type ServerProvider, ServerSettingsError } from "@t3tools/contracts";
 import { nextReadState, type ReadState } from "@t3tools/shared/readState";
 import * as Cause from "effect/Cause";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Fiber from "effect/Fiber";
@@ -41,6 +42,14 @@ function withUsageLimits(
   const { usageLimits: _previous, ...rest } = snapshot;
   return usageLimits ? { ...rest, usageLimits } : rest;
 }
+
+/**
+ * A probe that could not read the driver's model list (`inventory: "unreachable"`) is followed by
+ * another after 15 s, then 1, 4 and 15 minutes, then every 15 minutes until one reads it: a
+ * timed-out read is usually a slow start, and nothing else would probe the agent again.
+ */
+const inventoryRetryDelay = (failures: number): Duration.Duration =>
+  Duration.seconds(Math.min(15 * 4 ** failures, 15 * 60));
 
 export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(function* <
   Settings,
@@ -85,11 +94,35 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
     });
   const settingsRef = yield* Ref.make(initialSettings);
   const enrichmentFiberRef = yield* Ref.make<Fiber.Fiber<void, unknown> | null>(null);
+  const inventoryRetryRef = yield* Ref.make<{
+    readonly fiber: Fiber.Fiber<void, unknown> | null;
+    readonly failures: number;
+  }>({ fiber: null, failures: 0 });
   const scope = yield* Effect.scope;
   // The boot's first read: an answer kept from the last run, until the server accepts commands.
   const startupRef = yield* Ref.make<"waiting" | "started" | { readonly kept: ServerProvider }>(
     "waiting",
   );
+
+  // Runs under the refresh permit after every probe: the probe just made replaces a pending retry.
+  const scheduleInventoryRetry = Effect.fn("scheduleInventoryRetry")(function* (
+    snapshot: ServerProvider,
+  ) {
+    const previous = yield* Ref.get(inventoryRetryRef);
+    if (previous.fiber !== null) yield* Fiber.interrupt(previous.fiber);
+    if (snapshot.inventory !== "unreachable") {
+      yield* Ref.set(inventoryRetryRef, { fiber: null, failures: 0 });
+      return;
+    }
+    const fiber = yield* Effect.sleep(inventoryRetryDelay(previous.failures)).pipe(
+      // Once due, the retry is no longer pending: the probe it starts must not interrupt it.
+      Effect.andThen(Ref.update(inventoryRetryRef, (state) => ({ ...state, fiber: null }))),
+      Effect.andThen(() => refreshSnapshot()),
+      Effect.ignoreCause({ log: true }),
+      Effect.forkIn(scope),
+    );
+    yield* Ref.set(inventoryRetryRef, { fiber, failures: previous.failures + 1 });
+  });
 
   const publishEnrichedSnapshot = Effect.fn("publishEnrichedSnapshot")(function* (
     generation: number,
@@ -193,6 +226,7 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
     yield* Ref.set(settingsRef, nextSettings);
     yield* PubSub.publish(changesPubSub, nextSnapshot);
     yield* restartSnapshotEnrichment(nextSettings, nextSnapshot, nextGeneration);
+    yield* scheduleInventoryRetry(nextSnapshot);
     return nextSnapshot;
   });
   const applySnapshot = (nextSettings: Settings, options?: { readonly forceRefresh?: boolean }) =>
@@ -224,7 +258,10 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
       }
     });
 
-  const refreshSnapshot = Effect.fn("refreshSnapshot")(function* () {
+  // Typed: a due inventory retry calls it from inside the probe it schedules.
+  const refreshSnapshot: () => Effect.Effect<ServerProvider, ServerSettingsError> = Effect.fn(
+    "refreshSnapshot",
+  )(function* () {
     const nextSettings = yield* input.getSettings;
     return yield* applySnapshot(nextSettings, { forceRefresh: true });
   });

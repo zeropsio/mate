@@ -1,5 +1,6 @@
 import type { ProviderInstanceId, ServerProvider } from "@t3tools/contracts";
 import { formatProviderDriverKindLabel } from "../../providerModels";
+import { modelListState } from "./modelListState";
 
 /**
  * Why the conversation's agent may not answer as it should: the dot on the composer's model
@@ -45,6 +46,15 @@ export function getProviderStatusMessage(status: ServerProvider): string {
 /** What the agent's status says of its availability, or null when it says nothing is wrong. */
 export function providerAvailability(status: ServerProvider | null): ProviderAvailability | null {
   if (!status || status.status === "disabled") return null;
+  // Its own words, as the picker says them: what went wrong is the Mate's to retry, not the person's.
+  if (modelListState(status) === "unreachable") {
+    return {
+      instanceId: status.instanceId,
+      tone: status.status === "error" ? "error" : "warning",
+      title: `Couldn't reach ${providerNameOf(status)}`,
+      message: null,
+    };
+  }
   const incompatible = getIncompatibleVersion(status);
   if (incompatible === null && status.status === "ready") return null;
   const providerName = providerNameOf(status);

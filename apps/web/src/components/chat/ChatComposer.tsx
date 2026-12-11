@@ -233,6 +233,9 @@ import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { toastManager } from "~/lib/toasts";
 import { CircleAlertIcon } from "lucide-react";
 import { providerAvailability, providerNameOf } from "./providerAvailability.logic";
+import { ModelListPanel } from "./ModelListPanel";
+import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { modelListState, useRetryModelList } from "./modelListState";
 import { UnavailableAgentControl } from "./AgentAvailability";
 import {
   applyProviderInstanceSettings,
@@ -758,29 +761,49 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const threadAgentId = agentIdForDriverKind(threadDriver);
     return threadAgentId === undefined ? undefined : ZEROPS_AGENT_NAMES[threadAgentId];
   }, [threadDriver]);
-  const renderZeropsInstancePanel = useCallback(
+  const retryModelList = useRetryModelList(environmentId);
+  // An agent's own panel in the picker: its sign-in while it cannot run, else its model list's
+  // state while its models cannot be shown.
+  const renderInstancePanel = useCallback(
     (entry: ProviderInstanceEntry, requestClosePicker: () => void): ReactNode | null => {
       const availability = zeropsAgentAvailabilityByInstanceId?.get(entry.instanceId);
-      if (availability === undefined || availability.kind === "ready") return null;
       const agentId = agentIdForDriverKind(entry.driverKind);
-      if (agentId === undefined) return null;
-      const runsOnAgentName =
-        threadZeropsAgentName !== undefined && entry.driverKind !== threadDriver
-          ? threadZeropsAgentName
-          : undefined;
+      if (availability !== undefined && availability.kind !== "ready" && agentId !== undefined) {
+        const runsOnAgentName =
+          threadZeropsAgentName !== undefined && entry.driverKind !== threadDriver
+            ? threadZeropsAgentName
+            : undefined;
+        return (
+          <ZeropsAgentPickerPanel
+            agentId={agentId}
+            availability={availability}
+            runsOnAgentName={runsOnAgentName}
+            onCancel={cancelZeropsAgentLogin}
+            onOpenDialog={openZeropsAgentSignIn}
+            requestClosePicker={requestClosePicker}
+          />
+        );
+      }
+      const listState = modelListState(entry.snapshot);
+      if (listState === null) return null;
       return (
-        <ZeropsAgentPickerPanel
-          agentId={agentId}
-          availability={availability}
-          runsOnAgentName={runsOnAgentName}
-          onCancel={cancelZeropsAgentLogin}
-          onOpenDialog={openZeropsAgentSignIn}
-          requestClosePicker={requestClosePicker}
+        <ModelListPanel
+          name={entry.displayName}
+          icon={
+            <ProviderInstanceIcon
+              driverKind={entry.driverKind}
+              displayName={entry.displayName}
+              accentColor={entry.accentColor}
+            />
+          }
+          state={listState}
+          onRetry={() => retryModelList(entry.instanceId)}
         />
       );
     },
     [
       cancelZeropsAgentLogin,
+      retryModelList,
       threadDriver,
       threadZeropsAgentName,
       openZeropsAgentSignIn,
@@ -3612,7 +3635,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         {...(zeropsSignInRequired
                           ? { triggerLabelOverride: "Sign this Mate in" }
                           : {})}
-                        renderInstancePanel={renderZeropsInstancePanel}
+                        renderInstancePanel={renderInstancePanel}
                         terminalOpen={terminalOpen}
                         open={isComposerModelPickerOpen}
                         {...(composerProviderState.modelPickerIconClassName

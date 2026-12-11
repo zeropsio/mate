@@ -4,6 +4,7 @@ import type {
   ModelCapabilities,
   ServerProvider,
   ServerProviderAuth,
+  ServerProviderInventory,
   ServerProviderSkill,
   ServerProviderSlashCommand,
   ServerProviderModel,
@@ -58,6 +59,8 @@ export interface ProviderProbeResult {
   readonly auth: ServerProviderAuth;
   readonly message?: string;
   readonly usageLimits?: ServerProviderUsageLimits;
+  /** The driver's model list could not be read: `makeManagedServerProvider` reads it again. */
+  readonly inventory?: ServerProviderInventory;
 }
 
 export interface ServerProviderPresentation {
@@ -237,6 +240,7 @@ export function buildServerProvider(input: {
     checkedAt: input.checkedAt,
     ...(input.probe.message ? { message: input.probe.message } : {}),
     models: input.models,
+    ...(input.probe.inventory ? { inventory: input.probe.inventory } : {}),
     slashCommands: [...(input.slashCommands ?? [])],
     skills: [...(input.skills ?? [])],
     ...(input.probe.usageLimits ? { usageLimits: input.probe.usageLimits } : {}),

@@ -72,9 +72,10 @@ type ModelPickerItem = {
 };
 
 /**
- * Zerops sign-in gating (`ChatComposer`'s `renderZeropsInstancePanel`): a
- * non-null result makes `entry`'s rail icon selectable and swaps the list
- * area for the returned panel. `requestClose` lets that panel's own action
+ * An agent's own panel (`ChatComposer`'s `renderInstancePanel`: its Zerops
+ * sign-in, or a model list it could not read): a non-null result makes
+ * `entry`'s rail icon selectable and swaps the list area for the returned
+ * panel. `requestClose` lets that panel's own action
  * close this popover before it opens anything on top of it (the sign-in
  * dialog).
  */

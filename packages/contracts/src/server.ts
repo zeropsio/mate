@@ -143,6 +143,14 @@ export type ServerProviderWorkspaceSnapshot = typeof ServerProviderWorkspaceSnap
 export const ServerProviderAvailability = Schema.Literals(["available", "unavailable"]);
 export type ServerProviderAvailability = typeof ServerProviderAvailability.Type;
 
+/**
+ * Why `models` holds none of the driver's own list: `unreachable` when its
+ * last read failed or timed out. The server reads it again on its own
+ * schedule, and a client may ask now (`server.refreshProviders`).
+ */
+export const ServerProviderInventory = Schema.Literals(["unreachable"]);
+export type ServerProviderInventory = typeof ServerProviderInventory.Type;
+
 export const ServerProviderContinuation = Schema.Struct({
   groupKey: TrimmedNonEmptyString,
 });
@@ -244,6 +252,8 @@ export const ServerProvider = Schema.Struct({
   // Surfaces in the UI alongside the missing-driver affordance.
   unavailableReason: Schema.optional(TrimmedNonEmptyString),
   models: Schema.Array(ServerProviderModel),
+  // Absent when `models` is the driver's answer.
+  inventory: Schema.optionalKey(ServerProviderInventory),
   slashCommands: Schema.Array(ServerProviderSlashCommand).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
   ),
