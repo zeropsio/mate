@@ -392,7 +392,7 @@ export const pressed = (
       b.emit({ _tag: "MemoryChanged", handle: press.handle, op: press });
       return;
     case "removeCrew":
-      return removeCrew(b);
+      return removeCrew(b, press.discardUnlanded === true);
     case "removeCrewmate":
       return removeCrewmate(b, b.member(press.handle), press.discardUnlanded);
     case "appRun":
@@ -798,7 +798,7 @@ const takeOffCrew = (b: Builder, member: MemberRecord, discardUnlanded: boolean)
   );
 };
 
-const removeCrew = (b: Builder): void => {
+const removeCrew = (b: Builder, discardUnlanded: boolean): void => {
   if (runFrom(b.state.run) !== "none") {
     throw wrongState("the crew is working on its own: stop it first");
   }
@@ -806,7 +806,7 @@ const removeCrew = (b: Builder): void => {
   const unlanded: string[] = [];
   for (const member of members) {
     try {
-      requireRemovable(b, member, false);
+      requireRemovable(b, member, discardUnlanded);
     } catch (error) {
       if (!(error instanceof Rejected) || error.reason !== "unlanded-commits") throw error;
       unlanded.push(
@@ -815,7 +815,7 @@ const removeCrew = (b: Builder): void => {
     }
   }
   if (unlanded.length > 0) throw new Rejected("unlanded-commits", unlanded.join(". "));
-  for (const member of members) takeOffCrew(b, member, false);
+  for (const member of members) takeOffCrew(b, member, discardUnlanded);
   for (const id of Object.keys(b.state.wakes)) {
     b.emit({ _tag: "WakeCancelled", wakeId: WakeId.make(id), reason: "the crew was removed" });
   }

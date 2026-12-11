@@ -1063,7 +1063,7 @@ it("CD25: Remove the crew takes every crewmate off as Remove from crew does, a p
   ).toEqual(conversations);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | requireRemovable(b, member, false); → requireRemovable(b, member, true);
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (unlanded.length > 0) throw new Rejected("unlanded-commits", unlanded.join(". ")); → if (false) throw new Rejected("unlanded-commits", unlanded.join(". "));
 it("CD26: Remove the crew is refused while a run is on or a crewmate's copy holds work not landed, and nothing changes", () => {
   const w = new CrewWorld().apply(home(bobOnPool));
   w.press({ _tag: "start", ...OPTIONS });
@@ -1083,6 +1083,20 @@ it("CD26: Remove the crew is refused while a run is on or a crewmate's copy hold
   w.press({ _tag: "removeCrew" });
   expect(w.rejection()).toBe("unlanded-commits");
   expect(w.state).toBe(before);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | return removeCrew(b, press.discardUnlanded === true); → return removeCrew(b, false);
+it("CD-REMOVEALL: Remove the crew with its unlanded work let go removes it in one press, a builder's work not landed going with it; breaks: the person must remove each builder first before the crew can go", () => {
+  const w = new CrewWorld().apply(home(bobOnPool));
+  newTask(w, "bob", "Edit the board");
+  w.start("bob");
+  w.end("bob");
+  w.settle("crew.checkpoint", "bob", {
+    _tag: "committed",
+    stats: { ahead: 1, insertions: 1, deletions: 0, dirty: false },
+  });
+  w.press({ _tag: "removeCrew", discardUnlanded: true });
+  expect([w.rejection(), w.state.applied]).toEqual([undefined, null]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   if (press._tag !== "apply" && press._tag !== "removeCrew") requireApplied(b); →   if (press._tag !== "apply") requireApplied(b);

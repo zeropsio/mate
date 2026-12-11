@@ -984,8 +984,12 @@ const crewCommandVariants = {
    * refused (`unlanded-commits`) unless `discardUnlanded` — the *Discard* press.
    */
   removeCrewmate: { ...handleRef, discardUnlanded: Schema.Boolean },
-  /** *Remove crew*: every crewmate leaves it as *Remove from the crew* does, and the crew is gone. */
-  removeCrew: {},
+  /**
+   * *Remove crew*: every crewmate leaves it as *Remove from the crew* does, and the crew is gone.
+   * `discardUnlanded`: a builder's work not landed goes with it, as *Remove from the crew*'s does;
+   * absent or false, such work refuses the removal.
+   */
+  removeCrew: { discardUnlanded: Schema.optionalKey(Schema.Boolean) },
   /** *Look for lost crew work*: finds `crew/*` branches no crewmate owns. */
   orphanScan: {},
   adopt: { ...hostRef, branch: TrimmedNonEmptyString },

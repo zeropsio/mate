@@ -1547,7 +1547,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
               (member) =>
                 member.pool != null &&
                 (member.lane?.stats?.ahead ?? 0) > 0 &&
-                (press._tag === "removeCrew" ||
+                ((press._tag === "removeCrew" && press.discardUnlanded !== true) ||
                   (press._tag === "removeCrewmate"
                     ? press.handle === member.handle && !press.discardUnlanded
                     : definition !== undefined &&
