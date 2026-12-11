@@ -88,6 +88,8 @@ export class ServerConfig extends Context.Service<
     readonly mode: RuntimeMode;
     readonly port: number;
     readonly host: string | undefined;
+    /** The listening socket zcp's supervisor holds and passed (`MATE_LISTEN_FD`); absent binds host and port. */
+    readonly listenFd?: number | undefined;
     /**
      * The public path prefix this server is published under, in normal form
      * (`""` at an origin root, otherwise `/mate`). Routes stay mounted at the

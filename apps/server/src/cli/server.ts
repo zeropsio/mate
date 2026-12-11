@@ -9,6 +9,7 @@ import * as CliError from "effect/cli/CliError";
 import { ServerConfig, type StartupPresentation } from "../config.ts";
 import { fixPath, LoginPathReread } from "../os-jank.ts";
 import { runServer } from "../server.ts";
+import { passHandoverGate } from "../handover.ts";
 import { type CliServerFlags, resolveServerConfig, sharedServerCommandFlags } from "./config.ts";
 
 const encodeCommand = Schema.encodeEffect(Schema.fromJsonString(Schema.String));
@@ -25,9 +26,12 @@ const runServerCommand = (
     const logLevel = yield* GlobalFlag.LogLevel;
     // The CLI owns its process: PATH and HOME are repaired before configuration reads them.
     const rereadLoginPath = yield* fixPath();
+    // Nothing above touches state: a server zcp starts beside another waits here for its go.
+    const gate = yield* passHandoverGate;
+    if (Option.isNone(gate)) return;
     const config = yield* resolveServerConfig(flags, logLevel, options);
     return yield* runServer.pipe(
-      Effect.provideService(ServerConfig, config),
+      Effect.provideService(ServerConfig, { ...config, listenFd: gate.value.listenFd }),
       Effect.provideService(LoginPathReread, rereadLoginPath),
     );
   });

@@ -108,6 +108,7 @@ import { orchestrationHttpApiLayer } from "./orchestration/http.ts";
 import { makeRedactedHttpLogger } from "@t3tools/shared/httpObservability";
 import * as NetService from "@t3tools/shared/Net";
 import { ServerActivation } from "./serverActivation.ts";
+import { listenOptions } from "./handover.ts";
 
 // MCP handoff thread IDs include escaped provenance and can exceed find-my-way's
 // 100-character default for one path segment.
@@ -195,8 +196,7 @@ const HttpServerLive = Layer.unwrap(
       return NodeHttpServer.layer(
         () => rejectRequestsUntilServing(guardHttpResponseWriteErrors(NodeHttp.createServer())),
         {
-          host: config.host ?? "127.0.0.1",
-          port: config.port,
+          ...listenOptions(config),
           gracefulShutdownTimeout: HTTP_PREEMPTIVE_SHUTDOWN_GRACE_MS,
           // Negotiate permessage-deflate with clients that offer it; clients
           // that don't still get uncompressed frames on their connection.
