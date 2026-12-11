@@ -79,6 +79,10 @@ type Detailer = () => Effect.Effect<EngineDetail, StreamFault>;
 function rig(
   readDetail: Detailer = () => Effect.fail({ outcome: "transient", message: "no details" }),
   onReadRun: (runId: string) => void = () => undefined,
+  runPage: Effect.Effect<never, StreamFault> = Effect.fail({
+    outcome: "transient",
+    message: "no pages",
+  }),
 ) {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
@@ -118,7 +122,7 @@ function rig(
       readRun: (_key, runId) =>
         Effect.suspend(() => {
           onReadRun(runId);
-          return Effect.fail({ outcome: "transient", message: "no pages" });
+          return runPage;
         }),
       readDetail,
       watch: (_environmentId, receive) =>
@@ -336,6 +340,37 @@ it.effect(
       } as EngineConversationFrame);
       expect(r.item(`${run1}/i/3`).kind).toBe("known");
       expect(reads).toEqual([]);
+      r.close();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | }).pipe(reads.withPermits(1), Effect.ignore, Effect.forkIn(drawing), Effect.asVoid); → }).pipe(reads.withPermits(1), Effect.ignore, Effect.asVoid);
+it.effect(
+  "AD-BESIDE: A run read after the snapshot holds no frame behind it, and a subscription that ends mid-read hands it to the next",
+  () =>
+    Effect.gen(function* () {
+      const reads: Array<string> = [];
+      const r = rig(undefined, (runId) => reads.push(runId), Effect.never);
+      r.conversations.hold(ada);
+      yield* settle;
+      const run = engineRun("thread-ada", 1, {
+        rev: 9,
+        summary: { items: 3, calls: { Bash: 1 }, answerItemId: null, lastItemSeq: 3 },
+      });
+      yield* r.send(
+        snapshot({ runs: [run], outcomes: [run.id] }),
+        synchronized(12),
+        { type: "outcome", runId: run.id, items: [], requests: [], more: true },
+        { type: "live.open", itemId: `${run2}/i/1` as ItemId, stream: "text", text: "Typing" },
+      );
+      expect(reads).toEqual([run.id]);
+      expect(r.live.read(ENV, `${run2}/i/1`, "text")).not.toBeNull();
+      yield* Queue.fail(r.opens[0]!.frames, { outcome: "transient", message: "socket closed" });
+      yield* settle;
+      r.conversations.retry(ada);
+      yield* settle;
+      yield* r.send(changes(12, 12), synchronized(12));
+      expect(reads).toEqual([run.id, run.id]);
       r.close();
     }),
 );

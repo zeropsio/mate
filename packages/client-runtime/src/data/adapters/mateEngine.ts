@@ -34,6 +34,8 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Atom } from "effect/reactivity";
@@ -785,6 +787,12 @@ export function makeMateEngineConversations(options: {
         const sent = new Map<string, SentOutcome>();
         /** The runs its snapshot named in `outcomes` whose frame has not come yet. */
         const following = new Map<string, RunRecord>();
+        /** The outcomes' draws run here, beside the frames: a read of a run, up to its pages of
+         * round trips, held every frame after it (live text, changes) while it was in line. */
+        const drawing = yield* Scope.make();
+        const reads = yield* Semaphore.make(RUN_READS_AT_ONCE);
+        /** A snapshot or a reset begins another era: a draw begun before it keeps nothing. */
+        let era = 0;
         /** The header of a split commit's first part, until the part that moves the cursor. */
         let splitHeader: { readonly from: number; readonly header: ConversationHeader } | undefined;
         /** An item whose record arrives whole drops its streamed text, settle frame or not. */
@@ -807,13 +815,18 @@ export function makeMateEngineConversations(options: {
             removals: [],
           });
         /** A finished run's outcome, drawn into what the conversation holds. */
-        const drawOutcome = (run: RunRecord, outcome: SentOutcome | undefined) =>
-          Effect.gen(function* () {
+        /** A finished run's outcome, drawn beside the frames; the run stays `following` until
+         * it is drawn, so a subscription that ends meanwhile hands it to the next (`unserved`). */
+        const drawOutcome = (run: RunRecord, outcome: SentOutcome | undefined) => {
+          const began = era;
+          return Effect.gen(function* () {
             const got = yield* outcomeItems(key, run, heldOf(key, run, []), outcome);
             const items = yield* wholeResults(key, got.items);
             const at = cursors.get(id);
+            if (began !== era) return;
             // A denial told while the run was read keeps nothing of it either.
             if (closed || withheld.has(key.environmentId) || at === undefined) return;
+            following.delete(run.id);
             Atom.batch(() =>
               deliver(
                 rowsOf(
@@ -826,7 +839,8 @@ export function makeMateEngineConversations(options: {
               ),
             );
             settleClosed(items);
-          });
+          }).pipe(reads.withPermits(1), Effect.ignore, Effect.forkIn(drawing), Effect.asVoid);
+        };
         const handle = (
           frame: EngineConversationFrame,
         ): Effect.Effect<void, StreamFault | Resubscribe> =>
@@ -848,6 +862,7 @@ export function makeMateEngineConversations(options: {
                   sent.clear();
                   unserved.delete(id);
                   following.clear();
+                  era++;
                   const named = new Set<string>(frame.outcomes ?? []);
                   for (const run of frame.runs) if (named.has(run.id)) following.set(run.id, run);
                   const lacked = yield* wholeRuns(
@@ -957,17 +972,14 @@ export function makeMateEngineConversations(options: {
                 });
                 const left = unserved.get(id) ?? [];
                 unserved.delete(id);
+                for (const run of left) following.set(run.id, run);
                 return Effect.forEach(left, (run) => drawOutcome(run, undefined), {
-                  concurrency: RUN_READS_AT_ONCE,
                   discard: true,
                 });
               }
               case "outcome": {
                 const run = following.get(frame.runId);
-                if (run !== undefined) {
-                  following.delete(frame.runId);
-                  return drawOutcome(run, frame);
-                }
+                if (run !== undefined) return drawOutcome(run, frame);
                 const outcome = sent.get(frame.runId);
                 sent.set(frame.runId, {
                   items: [...(outcome?.items ?? []), ...frame.items],
@@ -979,6 +991,7 @@ export function makeMateEngineConversations(options: {
               case "reset":
                 sent.clear();
                 following.clear();
+                era++;
                 forget(key);
                 return Effect.void;
               case "live.open":
@@ -1031,9 +1044,13 @@ export function makeMateEngineConversations(options: {
           handle,
         ).pipe(
           Effect.ensuring(
-            Effect.sync(() => {
-              if (following.size > 0) unserved.set(id, [...following.values()]);
-            }),
+            Scope.close(drawing, Exit.void).pipe(
+              Effect.andThen(
+                Effect.sync(() => {
+                  if (following.size > 0) unserved.set(id, [...following.values()]);
+                }),
+              ),
+            ),
           ),
           Effect.as("ended" as const),
           Effect.catch((error) =>
