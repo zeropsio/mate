@@ -31,7 +31,7 @@ import {
   sendTurn,
   rotateSession,
 } from "./decide.turns.ts";
-import { mergeIn, unattended } from "./decide.land.ts";
+import { answersMessage, mergeIn, unattended } from "./decide.land.ts";
 import { settleLead, reachedLimit, pauseRun } from "./decide.run.ts";
 import { deploy } from "./decide.host.ts";
 import { readClaim } from "./decide.claims.ts";
@@ -587,6 +587,13 @@ export const turnEnded = (b: Builder, task: TaskRecord, ending: Ending): void =>
   const current = b.task(task.id);
   if (current.state === "merging") return mergeIn(b, current);
   if (current.state !== "working") return;
+  // A reader's answer to a person's message is its turn: answered once it ends, report or not, so
+  // no later run carries it on as a piece.
+  if (ending.kind === "completed" && answersMessage(b.member(current.owner), current)) {
+    const answered = step(b, current, { type: "report-done" }, { midway: null });
+    if (answered !== undefined) mergeIn(b, answered);
+    return;
+  }
   switch (ending.kind) {
     case "overflow": {
       const moved = step(

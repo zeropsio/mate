@@ -1366,7 +1366,7 @@ it("CD88: Start fresh pressed while its crewmate is busy clears its conversation
   expect([owed, rotation?.kind === "crew.deliver" ? rotation.principal : null]).toEqual([0, OTHER]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.land.ts | const asked = member.kind === "reader" && task.source === "message"; → const asked = false;
+// witness: apps/server/src/zerops/crew/engine/decide.land.ts | const asked = answersMessage(member, task); → const asked = false;
 it("CD92: A person's message to a reader closes once the reader reports and is free: its answer is in its chat and nothing of it waits to be landed; breaks: every question to a reviewer waits in Needs you as work to review, with nothing to land", () => {
   const w = new CrewWorld();
   w.apply(home(reader("reviewer")));
@@ -3074,6 +3074,20 @@ it("CD138: The lead's message reaches a crewmate on its open piece, into the tur
     "review",
     true,
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | if (ending.kind === "completed" && answersMessage(b.member(current.owner), current)) { → if (false) {
+it("CD-ASKEDONCE: A person's message to a reader is answered once its turn ends, with or without a report, and the next run never carries it on as a piece; breaks: a one-off question runs again in the crew's next run as a plan piece", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), reader("reviewer")));
+  w.press({ _tag: "message", handle: "reviewer", text: "Routing check only.", attachments: [] });
+  w.run("reviewer");
+  w.end("reviewer");
+  const answered = w.task(1).state;
+  const turns = w.turns("reviewer").length;
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  w.quiet();
+  expect([answered, w.turns("reviewer").length - turns]).toEqual(["answered", 0]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | return ended ? "its run ended" : undefined; → return undefined;

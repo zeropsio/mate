@@ -188,6 +188,10 @@ export const seam = (
   );
 };
 
+/** A reader's task a person's message made: a turn answered once, no piece of any plan. */
+export const answersMessage = (member: MemberRecord, task: TaskRecord): boolean =>
+  member.kind === "reader" && task.source === "message";
+
 /**
  * Merges your tree's head into the copy, once nothing else runs the copy's check and a pool tree
  * holds its shared Draft's newest code (`draftHold`).
@@ -198,9 +202,19 @@ export const mergeIn = (b: Builder, task: TaskRecord): void => {
     const clean = step(b, task, { type: "merge-clean" });
     // A person's message to a reader asked for its answer, which its chat already holds: nothing of
     // it lands, so it closes once the reader is free, as if its person had pressed Land.
-    const asked = member.kind === "reader" && task.source === "message";
-    if (clean !== undefined)
-      checkPassed(b, clean, asked ? { landAs: dispatchPrincipal(b.state, task) } : {});
+    // Nobody reviews an answer: it is ready at once.
+    const asked = answersMessage(member, task);
+    if (clean === undefined) return;
+    if (asked) {
+      step(
+        b,
+        clean,
+        { type: "check-passed", reviewed: false },
+        { landAs: dispatchPrincipal(b.state, task) },
+      );
+      return;
+    }
+    checkPassed(b, clean);
     return;
   }
   const pending = Object.values(b.state.effects).some(

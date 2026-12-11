@@ -312,8 +312,12 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
         `${open === undefined ? "" : ` — on #${open.number} ${open.title}`}`
       );
     });
+    // A person's message answered is no piece of the plan: the lead never plans it again.
     const pieces = tasksInOrder(state)
-      .filter((task) => task.state !== "discarded")
+      .filter(
+        (task) =>
+          task.state !== "discarded" && (task.source !== "message" || isOpenTask(task.state)),
+      )
       .map((task) => {
         const done = task.card.doneWhen.trim();
         const after = task.dependsOn.map((id) => `#${state.tasks[id]?.number ?? "?"}`).join(", ");
