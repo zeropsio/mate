@@ -680,6 +680,9 @@ export function useConversationSend(input: ConversationSendInput) {
             prompt: promptTyped,
             detectTrigger: true,
           });
+          // The words that did not go stand selected once they are back: Enter sends them again,
+          // and what the person types replaces them, never joins them.
+          requestAnimationFrame(() => composerRef.current?.selectAll());
         }
       };
       if (composerImagesSnapshot.length > 0 || composerFilesSnapshot.length > 0) {

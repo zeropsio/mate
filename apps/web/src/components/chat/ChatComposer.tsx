@@ -294,6 +294,8 @@ export const readComposerFileDataUrl = readOncePerFile(readFileAsDataUrl);
 export interface ChatComposerHandle {
   focusAtEnd: () => void;
   focusAt: (cursor: number) => void;
+  /** Focuses the prompt with all its text selected: what is typed next replaces it. */
+  selectAll: () => void;
   focusAsk: () => void;
   /** `keepOriginal`: each picture sends its untouched file beside the copy fitted for the agent. */
   /** Settles once every picture is read into the draft, so a send after it carries them. */
@@ -3024,6 +3026,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         trigger.click();
       },
       compactContext: compactThreadContext,
+      selectAll: () => composerEditorRef.current?.selectAll(),
       isModelPickerOpen: () => isComposerModelPickerOpen,
       readSnapshot: () => {
         return readComposerSnapshot();

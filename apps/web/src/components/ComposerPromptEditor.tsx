@@ -48,6 +48,7 @@ import {
   DROP_COMMAND,
   FOCUS_COMMAND,
   $getRoot,
+  $selectAll,
   HISTORY_MERGE_TAG,
   DecoratorNode,
   type LexicalEditor,
@@ -1371,6 +1372,8 @@ export interface ComposerPromptEditorHandle {
   focus: () => void;
   focusAt: (cursor: number) => void;
   focusAtEnd: () => void;
+  /** Focuses the editor with all its text selected: what is typed next replaces it. */
+  selectAll: () => void;
   readSnapshot: () => ComposerEditorSnapshot;
   /**
    * True when a collapsed caret sits on the first ("start") or last ("end")
@@ -2663,6 +2666,14 @@ function ComposerPromptEditorInner({
             snapshotRef.current.value.length,
           ),
         );
+      },
+      selectAll: () => {
+        const rootElement = editor.getRootElement();
+        if (!rootElement) return;
+        rootElement.focus({ preventScroll: true });
+        editor.update(() => {
+          $selectAll();
+        });
       },
       readSnapshot,
       isCaretOnVisualEdge: (edge) => {
