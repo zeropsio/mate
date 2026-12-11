@@ -254,7 +254,7 @@ const shapeOfState = (name: string) => {
 };
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (working) { → if (false) {
-it("CS+1: A person's turn is one card under their message: at work, its card stands live with its working row; ended after work, a settled card with the answer under it; ended with words alone, the worked line over the answer and no card; breaks: a turn draws as loose parts with no card, or a finished card holds its working row", () => {
+it("CS-TURN-CARD: A person's turn is one card under their message: at work, its card stands live with its working row; ended after work, a settled card with the answer under it; ended with words alone, the worked line over the answer and no card; breaks: a turn draws as loose parts with no card, or a finished card holds its working row", () => {
   expect(
     Object.fromEntries(["running", "ended", "wordsOnly"].map((name) => [name, shapeOfState(name)])),
   ).toEqual({
@@ -282,7 +282,7 @@ it("CS+1: A person's turn is one card under their message: at work, its card sta
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | ? queuedBehind(runs, run) → ? undefined
-it("CS+2: A message sent while a run works stands as a line above that run's working card, its words in the card, until a run of that card ended with an answer; then it stands under the answer and its run is a card of its own; breaks: a queued message joins a finished card for good and its work stands above the answer", () => {
+it("CS-QUEUED-LINE: A message sent while a run works stands as a line above that run's working card, its words in the card, until a run of that card ended with an answer; then it stands under the answer and its run is a card of its own; breaks: a queued message joins a finished card for good and its work stands above the answer", () => {
   expect(
     Object.fromEntries(["queuedWaiting", "queuedAfter"].map((name) => [name, shapeOfState(name)])),
   ).toEqual({
@@ -309,7 +309,7 @@ it("CS+2: A message sent while a run works stands as a line above that run's wor
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | answerItemId !== null) answered.add → answerItemId === undefined) answered.add
-it("CS+3: A run woken after its turn answered, by a background command it started, is a card of its own under that answer; breaks: a woken run continues a card that already answered, above its answer", () => {
+it("CS-WOKEN-CARD: A run woken after its turn answered, by a background command it started, is a card of its own under that answer; breaks: a woken run continues a card that already answered, above its answer", () => {
   expect(Object.fromEntries(["woken"].map((name) => [name, shapeOfState(name)]))).toEqual({
     woken: [
       "kind=seam seam=day",
@@ -324,7 +324,7 @@ it("CS+3: A run woken after its turn answered, by a background command it starte
 });
 
 // witness: apps/web/src/components/chat/conversation.logic.ts | (run?.end?.kind === "stopped" || run?.end?.kind === "cut-by-restart") → (run?.end?.kind === "cut-by-restart")
-it("CS+4: A run its person stopped and a run a restart cut both end on the stopped face, unfinished; a run cut at a usage limit is unfinished on the plain face; breaks: a stopped run reads as finished, or a usage limit reads as stopped", () => {
+it("CS-STOPPED-FACE: A run its person stopped and a run a restart cut both end on the stopped face, unfinished; a run cut at a usage limit is unfinished on the plain face; breaks: a stopped run reads as finished, or a usage limit reads as stopped", () => {
   expect(
     Object.fromEntries(
       ["stopped", "restartCut", "limited"].map((name) => [name, shapeOfState(name)]),
@@ -352,7 +352,7 @@ it("CS+4: A run its person stopped and a run a restart cut both end on the stopp
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | run.maintenance && → !run.maintenance &&
-it("CS+5: The engine's own compaction after an answer draws no card: the turn it joined reads as it did when it answered; breaks: the engine's compaction draws an empty card after the answer", () => {
+it("CS-COMPACTION: The engine's own compaction after an answer draws no card: the turn it joined reads as it did when it answered; breaks: the engine's compaction draws an empty card after the answer", () => {
   expect({
     cards: cardsOfState("compaction"),
     ...Object.fromEntries(["compaction"].map((name) => [name, shapeOfState(name)])),
@@ -368,7 +368,7 @@ it("CS+5: The engine's own compaction after an answer draws no card: the turn it
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | day !== lastDay) { → lastDay === null) {
-it("CS+6: A turn on a later day opens with that day's line, and the conversation is dated once at its top; breaks: a turn on another day reads as the same day, or lines of time repeat", () => {
+it("CS-DAY-LINE: A turn on a later day opens with that day's line, and the conversation is dated once at its top; breaks: a turn on another day reads as the same day, or lines of time repeat", () => {
   expect(Object.fromEntries(["nextDay"].map((name) => [name, shapeOfState(name)]))).toEqual({
     nextDay: [
       "kind=seam seam=day",
@@ -435,7 +435,7 @@ const helperShape = (patch: Partial<RuntimeSubagent>, nowSec: number) => {
 };
 
 // witness: apps/web/src/components/chat/helpers.logic.ts | const live = isActiveSubagentStatus(helper.status); → const live = false;
-it("CS+7: A helper's record is live while the helper runs, settled once it ended or failed, and on the stopped face once cancelled, its steps its own; breaks: a helper that ended still reads at work, or a running helper's record reads settled", () => {
+it("CS-HELPER-RECORD: A helper's record is live while the helper runs, settled once it ended or failed, and on the stopped face once cancelled, its steps its own; breaks: a helper that ended still reads at work, or a running helper's record reads settled", () => {
   expect({
     running: helperShape({}, 3),
     ended: helperShape(
@@ -494,7 +494,7 @@ const sentOnly = (working: boolean) => {
 };
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | const starting = engineCard === undefined ? "workspace" : engineStartOf(engineCard); → const starting = engineCard === undefined ? null : engineStartOf(engineCard);
-it("CS+8: A person's message sent before its conversation's record has come has its card say the engine's first step at once, as it will once the record lands, never that the Mate thinks; breaks: the card says Thinking, then steps back to setting up the workspace when the record lands", () => {
+it("CS-FIRST-STEP: A person's message sent before its conversation's record has come has its card say the engine's first step at once, as it will once the record lands, never that the Mate thinks; breaks: the card says Thinking, then steps back to setting up the workspace when the record lands", () => {
   expect({ sending: sentOnly(true), sent: sentOnly(false) }).toEqual({
     sending: [
       "kind=seam seam=day",
@@ -513,7 +513,7 @@ it("CS+8: A person's message sent before its conversation's record has come has 
 });
 
 // witness: apps/web/src/components/chat/conversation.logic.ts | placed.set(span, after); → placed.set(span, Infinity);
-it("CS+9: A settled card the page holds none of yet, its lines to page in as it opens, stands after the card before it in its runs' order, between the rows it came between; breaks: a card whose lines page in later stands at the conversation's top or end, or by its clock", () => {
+it("CS-UNLOADED-CARD: A settled card the page holds none of yet, its lines to page in as it opens, stands after the card before it in its runs' order, between the rows it came between; breaks: a card whose lines page in later stands at the conversation's top or end, or by its clock", () => {
   seq = 0;
   const records = states.unheld!();
   const thread = engineThreadOfRecords(key, records)!;

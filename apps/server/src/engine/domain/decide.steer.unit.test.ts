@@ -291,7 +291,7 @@ it("ED108: A message steered in as its turn ended opens a turn of its own, and t
 });
 
 // witness: apps/server/src/engine/domain/decide.ownTurns.ts | ...(wokenBy === undefined ? {} : { wokenBy: [...wokenBy] }), → ...{},
-it("ED+1: A turn the agent starts itself keeps on its run's trigger the background work whose end woke it, as the bridge named it, and names none where the bridge saw none; breaks: the conversation cannot say what woke a run, or guesses it from when tasks ended", () => {
+it("ED-WOKEN-BY: A turn the agent starts itself keeps on its run's trigger the background work whose end woke it, as the bridge named it, and names none where the bridge saw none; breaks: the conversation cannot say what woke a run, or guesses it from when tasks ended", () => {
   const woken = play([
     ...running,
     turnEnded,

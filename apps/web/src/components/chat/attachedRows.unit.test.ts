@@ -85,7 +85,7 @@ const runOrder = (snapshot: Pick<CrewSnapshot, "run" | "crew">) =>
   );
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         itemId: run.itemId, →         itemId: null,
-it("CS+12: A crew's run for no Board task stands after the item its conversation had last when the run was started, whatever the crew's clock stamped on it, and one whose start named no item at the conversation's end; breaks: a run the crew's clock dates a minute behind the Mate's stands above the words that came before its start", () => {
+it("CS-CREW-RUN-ITEM: A crew's run for no Board task stands after the item its conversation had last when the run was started, whatever the crew's clock stamped on it, and one whose start named no item at the conversation's end; breaks: a run the crew's clock dates a minute behind the Mate's stands above the words that came before its start", () => {
   // Started while Lark's first answer was the last word, the crew's clock in step.
   expect(runOrder(crew("10:10:00", "answer-1"))).toEqual([
     "ask-1",
@@ -138,7 +138,7 @@ const pieceOrder = (
   );
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   for (const piece of own) place(piece, first.get(piece.id)); →   for (const piece of own) place(piece, last.get(piece.id));
-it("CS+13: A builder's own piece stands under the first turn its crew's card opened, whatever the crew's clock stamped on the piece, and a piece the builder was handed at the foot of its card's chapter, before the turn of a card about another piece; a piece whose card is not in the conversation stands nowhere; breaks: a piece the crew dates seconds after its turn began stands under the next piece's turn", () => {
+it("CS-PIECE-BY-CARD: A builder's own piece stands under the first turn its crew's card opened, whatever the crew's clock stamped on the piece, and a piece the builder was handed at the foot of its card's chapter, before the turn of a card about another piece; a piece whose card is not in the conversation stands nowhere; breaks: a piece the crew dates seconds after its turn began stands under the next piece's turn", () => {
   expect(pieceOrder([{ id: "task-1", createdAt: at("10:00:00") }], [])).toEqual([
     "card-1",
     "answer-1",

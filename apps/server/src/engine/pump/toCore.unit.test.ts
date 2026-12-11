@@ -79,7 +79,7 @@ it("PU9: An MCP tool call's record carries no words from its driver's title, whi
 });
 
 // witness: apps/server/src/engine/pump/toCore.ts | const woken = endedBetween.splice(0); → const woken: string[] = [];
-it("PU+1: A turn the agent opens itself names the agent's own work that ended since the last turn closed, in the order it ended, once; work that ended while a turn ran, a helper's own work, and what a turn the engine sent took in are never named; breaks: a woken run cannot say what woke it, or names a task the run before it took in", () => {
+it("PU-WOKEN-BY: A turn the agent opens itself names the agent's own work that ended since the last turn closed, in the order it ended, once; work that ended while a turn ran, a helper's own work, and what a turn the engine sent took in are never named; breaks: a woken run cannot say what woke it, or names a task the run before it took in", () => {
   const session = SessionId.make("s1");
   const core = makeToCore({ selfTurns: true });
   let seq = 0;

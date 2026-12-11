@@ -10,7 +10,7 @@ const mate = ConversationId.make("mate");
 
 // witness: apps/server/src/engine/read/lastDrawn.ts |       WHERE conversation_id = ${conversationId} AND kind IN ('person', 'note') →       WHERE conversation_id = ${conversationId}
 it.effect(
-  "RS+1: The item a conversation drew last is its newest person's message, by the send's id and a resend's by the message's, or its newest note, never a thought or a call drawn inside their turn, and none in a conversation with neither; breaks: a crew run started after the Mate thought stands at the conversation's end, or after a message the page never drew",
+  "RS-LAST-DRAWN: The item a conversation drew last is its newest person's message, by the send's id and a resend's by the message's, or its newest note, never a thought or a call drawn inside their turn, and none in a conversation with neither; breaks: a crew run started after the Mate thought stands at the conversation's end, or after a message the page never drew",
   () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

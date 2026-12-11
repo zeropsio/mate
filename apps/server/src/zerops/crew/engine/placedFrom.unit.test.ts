@@ -12,7 +12,7 @@ const placed = (press: CrewCommand) => placedFrom(press, lastDrawn);
 
 // witness: apps/server/src/zerops/crew/engine/placedFrom.ts |           ...(itemId === undefined ? {} : { itemId }), →           ...{},
 it.effect(
-  "CD+1: A crew run started from a conversation with no card of its own is stamped with the item that conversation drew last, whatever the press said, and keeps it on its run; a start from a card, or from a conversation with no item yet, names none; breaks: a run started from the Board's page, which holds no conversation, has no item to stand after and falls to the conversation's end",
+  "CD-RUN-ITEM: A crew run started from a conversation with no card of its own is stamped with the item that conversation drew last, whatever the press said, and keeps it on its run; a start from a card, or from a conversation with no item yet, names none; breaks: a run started from the Board's page, which holds no conversation, has no item to stand after and falls to the conversation's end",
   () =>
     Effect.gen(function* () {
       // The web said an item of its own: the Mate's last drawn one stands instead.
