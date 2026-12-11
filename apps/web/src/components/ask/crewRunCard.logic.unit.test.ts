@@ -14,7 +14,6 @@ import {
   crewRunCard,
   crewRunCardSharer,
   crewRunNotice,
-  crewRunProgressLine,
 } from "./crewRunCard.logic.ts";
 import { crewRunTell } from "./crewRunAsk.logic.ts";
 import {
@@ -315,15 +314,20 @@ it("AK35: A crew run card counts the lead's own question for the person as what 
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |       phase === "running" || phase === "planning" || phase === "paused" || phase === "limit"; →       phase === "running" || phase === "planning";
-it("AK42: A crew run card offers Stop in its menu while its run waits, paused or at a limit, as while it runs, and none once the run is over; breaks: a run that paused itself because a login it needs is not signed in offers only Resume, and the person cannot end it", () => {
-  const menu = (run: CrewRun) =>
-    crewRunCard(input(crewOn({ run })))?.menu.map((item) => item.label) ?? [];
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     if (stops !== null && input.stops) →     if (stops !== null && !input.stops)
+it("AK42: A crew run card offers Stop while its run waits, paused or at a limit, beside Keep going, as its menu offers it while it runs, and none once the run is over; breaks: a run that paused itself because a login it needs is not signed in offers only Resume, and the person cannot end it", () => {
+  const menu = (run: CrewRun) => {
+    const card = crewRunCard(input(crewOn({ run })));
+    return [
+      ...(card?.menu.map((item) => item.label) ?? []),
+      ...(card?.beside === null || card?.beside === undefined ? [] : [card.beside.label]),
+    ];
+  };
   // What a running run's menu holds is its Stop.
   const [stop] = menu(RUN);
   const stops = (run: CrewRun) => stop !== undefined && menu(run).includes(stop);
   expect({
-    running: menu(RUN).length,
+    running: crewRunCard(input(crewOn({ run: RUN })))?.menu.length,
     paused: stops({ ...RUN, state: "paused", reason: "person" }),
     atLimit: stops({ ...RUN, state: "paused", reason: "budget" }),
     over: stops({ ...RUN, state: "stopped" }),
@@ -392,14 +396,32 @@ it("AK45: A crew run with every piece in and nothing asked is its lead's to fini
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     return card.say !== null && card.say.words === crewRunProgressLine(card)?.state →     return card.say !== null && false
-it("AK-SAIDONCE: A crew run card stopped before any piece was made, its report not in yet, says Stopped once, on its progress line, and no notice repeats it under the line; breaks: the card reads Stopped, then Stopped again", () => {
-  const card = crewRunCard(
-    input(crewOn({ attention: [], run: { ...RUN, state: "stopped" }, board: { tasks: [] } })),
-  );
-  expect(card === null ? null : [crewRunProgressLine(card)?.state, crewRunNotice(card)]).toEqual([
-    "Stopped",
-    null,
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     row: over && card.waits === null && card.reply === null, →     row: over && card.reply === null,
+it("AK-ENDEDROW: A crew run that ended is one row where it happened once nothing of it is left for the reader, saying no line under it, and stays a card while a built piece of it waits for the reader's review, with Review it and Drop it; breaks: a stopped run's card hides the piece that waits for the person behind a folded row, or every old run stands as a whole card", () => {
+  const stopped = { ...RUN, state: "stopped" as const };
+  const landing = FIXTURE.attention.filter((row) => row.kind === "landing-wait");
+  const drawn = (crew: CrewSnapshot) => {
+    const card = crewRunCard(input(crew));
+    return card === null
+      ? null
+      : {
+          row: card.row,
+          notice: crewRunNotice(card) === null,
+          presses: [card.press, card.beside].flatMap((press) =>
+            press?.kind === "review"
+              ? ["review"]
+              : press?.kind === "command"
+                ? [press.command._tag]
+                : [],
+          ),
+        };
+  };
+  expect([
+    drawn(crewOn({ attention: [], run: stopped, board: { tasks: [] } })),
+    drawn(crewOn({ attention: landing, run: stopped })),
+  ]).toEqual([
+    { row: true, notice: true, presses: [] },
+    { row: false, notice: false, presses: ["review", "discard"] },
   ]);
 });
 
@@ -595,4 +617,20 @@ it("AK-SHOWFAILED: A crew run card says, on the row of the piece a builder works
     crewShowFailedWords(failed),
     false,
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/phrases.ts |       !part.reached && part.used !== null && part.used >= CREW_LIMIT_NEAR * (part.stop ?? 1), →       !part.reached && part.used !== null && part.used >= CREW_LIMIT_NEAR,
+it("AK-NEARLIMIT: A crew run under way comes up on its card with a limit only once it nears one — most of its time, its money, or of its plan's use up to where that stops — and says nothing of limits far off or once its run is over; breaks: the card shows every limit at once, or the run hits its plan's stop with no word before it", () => {
+  // Nothing waits on the reader: a limit's line is the card's one line.
+  const tasks = FIXTURE.board.tasks.filter((task) =>
+    ["landed", "working", "queued"].includes(task.state),
+  );
+  const near = (run: CrewRun) =>
+    crewRunCard(input(crewOn({ attention: [], run, board: { tasks } })))?.near != null;
+  expect({
+    far: near(RUN),
+    time: near({ ...RUN, elapsedMs: 460 * 60_000 }),
+    plan: near({ ...RUN, usagePercent: 70 }),
+    over: near({ ...RUN, state: "stopped", elapsedMs: 460 * 60_000 }),
+  }).toEqual({ far: false, time: true, plan: true, over: false });
 });

@@ -129,6 +129,12 @@ export interface CrewRunLimitPart {
   readonly kind: "money" | "plan" | "time";
   /** "$6.40 of $20", "35 % of your Claude plan", "1 h 12 m of 8 h". */
   readonly words: string;
+  /** What it is of, beside its figure: "Time", "Spent", "Claude plan". */
+  readonly label: string;
+  /** Its figure after that label: "1 h 12 m of 8 h", "$6.40 of $20", "35 %". */
+  readonly figure: string;
+  /** Where a plan's use stops, said after its figure: "stops at 80 %"; `null` for none. */
+  readonly stops: string | null;
   /** How far it is, 0 to 1; `null` for a limit it has none of. */
   readonly used: number | null;
   /** Where it stops, 0 to 1, for a limit that stops short of its whole: the plan's. */
@@ -136,6 +142,38 @@ export interface CrewRunLimitPart {
   /** It reached where it stops. */
   readonly reached: boolean;
 }
+
+const LIMIT_LABEL = { money: "Spent", time: "Time" } as const;
+
+/** A plan as a limit's label names it: "your Claude plan" is "Claude plan", "your plan" "Plan". */
+const crewPlanLabel = (plan: string): string => {
+  const bare = plan.replace(/^your /u, "");
+  return bare.charAt(0).toUpperCase() + bare.slice(1);
+};
+
+/**
+ * A limit a run under way nears, said once it has used most of it (`CREW_LIMIT_NEAR` of the
+ * whole, or of where a plan's use stops) and not yet reached it: "Time is nearly up: 7 h 40 m of
+ * 8 h"; `null` while every limit is far, or one was reached (the run's pause says that).
+ */
+export function crewLimitNearWords(parts: ReadonlyArray<CrewRunLimitPart>): string | null {
+  const near = parts.find(
+    (part) =>
+      !part.reached && part.used !== null && part.used >= CREW_LIMIT_NEAR * (part.stop ?? 1),
+  );
+  if (near === undefined) return null;
+  switch (near.kind) {
+    case "time":
+      return `Time is nearly up: ${near.figure}`;
+    case "money":
+      return `The money is nearly spent: ${near.figure}`;
+    case "plan":
+      return `${near.label} is nearly at its stop: ${near.figure}${near.stops === null ? "" : `, ${near.stops}`}`;
+  }
+}
+
+/** The share of a limit used from which the run's card says it nears it. */
+export const CREW_LIMIT_NEAR = 0.8;
 
 /**
  * Where a run stands against its limits, each on its own: what it spent where money means
@@ -158,10 +196,22 @@ export function crewRunLimitParts(
   if (crewShowsMoney(meter) && saysMoney) {
     parts.push(
       budgetUsd === "unlimited"
-        ? { kind: "money", words: `${spent} spent`, used: null, stop: null, reached: false }
+        ? {
+            kind: "money",
+            words: `${spent} spent`,
+            label: LIMIT_LABEL.money,
+            figure: spent,
+            stops: null,
+            used: null,
+            stop: null,
+            reached: false,
+          }
         : {
             kind: "money",
             words: `${spent} of ${dollars(budgetUsd)}`,
+            label: LIMIT_LABEL.money,
+            figure: `${spent} of ${dollars(budgetUsd)}`,
+            stops: null,
             used: run.spentUsd / budgetUsd,
             stop: null,
             reached: run.spentUsd >= budgetUsd,
@@ -172,6 +222,9 @@ export function crewRunLimitParts(
     parts.push({
       kind: "plan",
       words: `${Math.round(run.usagePercent)} % of ${plan}`,
+      label: crewPlanLabel(plan),
+      figure: `${Math.round(run.usagePercent)} %`,
+      stops: stopAtUsagePercent === null ? null : `stops at ${stopAtUsagePercent} %`,
       used: run.usagePercent / 100,
       stop: stopAtUsagePercent === null ? null : stopAtUsagePercent / 100,
       reached: stopAtUsagePercent !== null && run.usagePercent >= stopAtUsagePercent,
@@ -179,10 +232,22 @@ export function crewRunLimitParts(
   }
   parts.push(
     timeLimitHours === "unlimited"
-      ? { kind: "time", words: time, used: null, stop: null, reached: false }
+      ? {
+          kind: "time",
+          words: time,
+          label: LIMIT_LABEL.time,
+          figure: time,
+          stops: null,
+          used: null,
+          stop: null,
+          reached: false,
+        }
       : {
           kind: "time",
           words: `${time} of ${timeLimitHours} h`,
+          label: LIMIT_LABEL.time,
+          figure: `${time} of ${timeLimitHours} h`,
+          stops: null,
           used: elapsedMs / (timeLimitHours * 3_600_000),
           stop: null,
           reached: elapsedMs >= timeLimitHours * 3_600_000,
@@ -335,16 +400,24 @@ export const CREW_RUN_PRESS = {
   startAgain: "Start again",
   startLine: "Opens the run's limits; Start there begins it.",
   stop: "Stop",
+  stopLine: "Ends the run; what the builders made stays in their copies.",
   stopStartLine: "Ends the start; nothing was built yet.",
   /** On a run that stopped or ended with pieces left: a new run on them, its limits picked first. */
   finish: "Start again on what's left…",
   finishLine: "Starts the crew again on what is left; work in the builders' copies carries on.",
-  accept: (pieces: number) => (pieces === 1 ? "Accept…" : `Accept ${pieces} pieces…`),
-  acceptLine: "Opens the first piece's changes; each answer moves to the next.",
+  /** A built piece waits for the person: its sheet, to accept or send back. */
+  review: "Review it",
+  reviewLine: "Opens the piece to accept it or send it back; each answer moves to the next.",
+  /** A built piece of a stopped run: let it go. */
+  drop: "Drop it",
+  dropLine: "Takes the piece off the plan; its work is not added.",
+  /** The lead's plan, or a builder's piece, told to change: its crewmate's conversation. */
+  askToChange: (who: string) => `Ask ${who} to change it`,
+  askToChangeLine: (who: string) => `Opens ${who}'s conversation, where you say what to change.`,
   copyLine: "Asks for its copy of the code once more.",
   resume: "Resume",
   resumeLine: "The crew goes on where it was.",
-  goOn: "Go on…",
+  goOn: "Keep going…",
   goOnLine: "Opens the run's limits to raise them; the crew goes on.",
   changes: "See the changes",
   changesLine: "Opens the change the run made.",
@@ -751,7 +824,8 @@ export const crewPortsAsk = (host: string, ports: ReadonlyArray<number>): string
   `Add crew ${ports.length === 1 ? "port" : "ports"} ${listWords(ports.map(String))} to run.ports of ${host}'s setup in zerops.yaml, then redeploy ${host}, so each of the crew's builders gets a port of its own.`;
 
 /** A crewmate's ask to show its work on the shared dev site, as every list of what waits says it. */
-export const crewShowOnDevAsk = (name: string): string => `${name} wants the shared dev site`;
+export const crewShowOnDevAsk = (name: string): string =>
+  `${name} wants to show its work on the dev site`;
 
 /**
  * What a crewmate's need asks of the reader, by its kind: the phrase every list of what waits says
@@ -895,7 +969,7 @@ export const CREW_ROW_VERBS = {
   reviewWhatItHas: "Review what it has",
   reviewItYourself: "Review it yourself",
   tryIt: "Open its site",
-  letIt: "Let it",
+  letIt: "Show it",
   notNow: "Not now",
   leaveRow: "Not now",
   tryAgain: "Try again",
@@ -1175,7 +1249,7 @@ export const crewSeatTip = (
 
 /**
  * A crew that holds a Board task, as the task's row, sheet and folded Up next row say it: "Check at
- * work", "Check · Accept Theo's work", "Docs · Up next after Check", "Docs · Up next".
+ * work", "Check · Accept Theo's work", "Up next for Docs, after Check", "Up next for Docs".
  */
 export function crewOnTaskWords(
   on:
@@ -1184,12 +1258,10 @@ export function crewOnTaskWords(
 ): string {
   if (on.kind === "works")
     return on.need === null ? `${on.crew} at work` : `${on.crew} · ${on.need}`;
-  return `${on.crew} · ${crewUpNextWord(on.after)}`;
+  return on.after === null
+    ? `${CREW_WORDS_UP_NEXT} for ${on.crew}`
+    : `${CREW_WORDS_UP_NEXT} for ${on.crew}, after ${on.after}`;
 }
-
-/** "Up next after Check", or "Up next" while no crew of the Mate is at work. */
-export const crewUpNextWord = (after: string | null): string =>
-  after === null ? CREW_WORDS_UP_NEXT : `${CREW_WORDS_UP_NEXT} after ${after}`;
 
 const CREW_WORDS_UP_NEXT = "Up next";
 

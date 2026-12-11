@@ -1224,7 +1224,7 @@ export function crewRunPieceWords(
     switch (piece.kind) {
       case "next":
         // On a plan its lead proposed, until the person accepts it.
-        return piece.task.state === "proposed" ? "Proposed" : stopped ? "Left" : "Up next";
+        return piece.task.state === "proposed" ? "Planned" : stopped ? "Not started" : "Up next";
       // A review piece judges another piece: it reviews, never builds.
       case "builds":
         return crewCountsAsPiece(piece.task) ? "Building" : "Reviewing";
@@ -1235,13 +1235,13 @@ export function crewRunPieceWords(
       case "broke":
         return crewBrokeWords(piece.need, piece.task, snapshot, mateName).word;
       case "ready":
-        return "Review";
+        return "Ready";
       case "theirs":
-        return piece.lane === "build" ? "Asks" : "Review";
+        return piece.lane === "build" ? "Asks" : "Ready";
       case "checking":
         return "Checking";
       case "added":
-        return "Added";
+        return "Done";
       case null:
         return "";
     }

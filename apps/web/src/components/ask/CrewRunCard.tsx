@@ -1,26 +1,31 @@
 /**
- * A crew run as its one card in the conversation, a member of the conversation's own card
- * (`ConversationCard`): the lead's face in the mark's place, the run's title and the rest of the
- * crew beside it, ··· with the quiet ways on, and the reader's one press in its last row. Under the
- * title, compact and literal: one row of what waits on the reader — the face of whom it is about
- * and its words — else the one sentence the count cannot say; one line of how far the run is, a
- * meter with its figures and the run's state in a word; then a fold with every piece as a row
- * (its builder's face, its name, where it stands in a word) beside what the run used of its
- * limits while it runs; the press last. It draws `crewRunCard`'s answer and decides nothing; `useCrewRunCard`
- * reads it for a card in a conversation and wires its presses, and `useCrewRunNow` the same for
- * the crew's current run, whose rows, usage and press the conversation's header draws with this
- * file's parts.
+ * A crew's run as its task's one card in the conversation (`ConversationCard`): the task's glyph
+ * and title, the crew on one line under it — its name, its seats each captioned once before its
+ * faces, a ring on whoever works and the one amber dot on whose work waits on the reader — with
+ * the one meter at the line's end, pieces done of pieces planned, which opens every piece and what
+ * the run used of its limits; one line where words add something; the reader's presses last. A run
+ * that ended with nothing left for the reader is one row where it happened. It draws
+ * `crewRunCard`'s answer and decides nothing; `useCrewRunCard` reads it for a card in a
+ * conversation and wires its presses, and `useCrewRunNow` the same for the crew's current run.
  */
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { crewRunOfCard, crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_PROCESS_WORDS, CREW_SETUP_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewCommand, EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
-import type { MateTintId } from "@t3tools/shared/brand";
-import { ChevronDownIcon, ClockIcon, EllipsisIcon, GaugeIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  EllipsisIcon,
+  GaugeIcon,
+  SquareKanbanIcon,
+  XIcon,
+} from "lucide-react";
 import { type ReactNode, use, useMemo, useState } from "react";
 
 import { cn } from "~/lib/utils";
+import { formatShortTimestamp } from "~/timestampFormat";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
@@ -39,86 +44,435 @@ import { crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
 import { useCrewAddPorts } from "~/zerops/crew/useCrewAddPorts";
 import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { Button, InlineButton } from "../ui/button";
+import { Card } from "../ui/card";
+import { Dot } from "../ui/dot";
 import { Failure } from "../ui/failure";
 import { Input } from "../ui/input";
+import { Kbd } from "../ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { Meter } from "../ui/meter";
-import { Row } from "../ui/row";
+import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
 import { MateDot } from "../zerops/MateDot";
 import { MateFace } from "../zerops/primitives";
-import { AskGlyph, ConversationCard } from "./AskCard";
+import { NumberChip } from "../zerops/process/ChangeCard";
+import { ConversationCard } from "./AskCard";
 import { CrewFold, type CrewReportFace, CrewReportGroups, useCrewReportFaces } from "./CrewReport";
 import {
   type CrewRunCard,
   type CrewRunFace,
   type CrewRunMenuItem,
+  type CrewRunMeter,
   type CrewRunPiece,
   type CrewRunPress,
   type CrewRunPressAction,
   type CrewRunNowInput,
   type CrewRunReply,
+  type CrewRunSeatFace,
+  type CrewRunSegment,
   type CrewRunTone,
   type CrewRunViewer,
   crewRunCard,
   crewRunCardSharer,
   crewRunNotice,
   crewRunNow,
-  crewRunProgressLine,
 } from "./crewRunCard.logic";
 
-/** A face's mood from how it stands in the run: at work, needing someone, or at rest. */
-const moodOf = (face: CrewRunFace): "working" | "needs" | "idle" =>
-  face.state === "working"
-    ? "working"
-    : face.state === "asks" || face.state === "broke" || face.state === "late"
-      ? "needs"
-      : "idle";
-
-/** One crewmate's face in the mood of what it is at; a corner mark where it needs someone. */
-function RosterFace({ face }: { readonly face: CrewRunFace }) {
-  const mood = moodOf(face);
+/**
+ * One crewmate on the card's line-up: its face, a ring around it while it works, the one amber dot
+ * where its work waits on the reader, red where it broke. Its name and what it is at on hover.
+ */
+function SeatFace({ face }: { readonly face: CrewRunSeatFace }) {
   return (
     <Tooltip>
       <TooltipTrigger
-        render={
-          <span className={cn("relative flex shrink-0", face.state === "coming" && "opacity-45")} />
-        }
+        render={<span aria-label={face.words} className="relative flex shrink-0" role="img" />}
       >
-        <MateFace size={20} state={mood} tint={face.tint} />
-        {mood === "needs" ? (
+        <MateFace
+          size={20}
+          state={face.corner === "working" ? "working" : face.corner === null ? "idle" : "needs"}
+          tint={face.tint}
+        />
+        {face.corner === "working" ? (
+          // A ring a step out from the face: it works. Still: the face's own eyes move.
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-1 rounded-full border-2 border-status-busy border-e-status-busy/20 border-b-status-busy/20"
+          />
+        ) : face.corner === null ? null : (
           <MateDot
             ground="row"
             place="corner"
-            tone={face.state === "broke" ? "failed" : "attention"}
+            tone={face.corner === "failed" ? "failed" : "attention"}
           />
-        ) : null}
+        )}
       </TooltipTrigger>
       <TooltipPopup className="max-w-xs">{face.words}</TooltipPopup>
     </Tooltip>
   );
 }
 
-/** The rest of the crew as overlapped faces, after the title. */
-function Roster({ faces }: { readonly faces: ReadonlyArray<CrewRunFace> }) {
+/** The crew on one line: its name, then each seat captioned once before its faces. */
+function LineUp({ card }: { readonly card: CrewRunCard }) {
   return (
-    <span className="flex shrink-0 items-center">
-      {faces.map((face, index) => (
-        <span
-          className={index === 0 ? "flex" : "-ms-1 flex"}
-          key={face.handle}
-          style={{ zIndex: faces.length - index }}
-        >
-          <RosterFace face={face} />
+    <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+      {card.crewName === null ? null : (
+        <Text truncate variant="label">
+          {card.crewName}
+        </Text>
+      )}
+      {card.seats.map((seat) => (
+        <span className="flex shrink-0 items-center gap-2" key={seat.kind}>
+          <Text variant="note">{seat.caption}</Text>
+          {seat.faces.map((face) => (
+            <SeatFace face={face} key={face.handle} />
+          ))}
         </span>
       ))}
     </span>
   );
 }
 
-export function Press({
+/** A segment's ink by what its piece is: done blue, building a lighter blue, yours amber. */
+const SEGMENT_INK: Readonly<Record<CrewRunSegment, string>> = {
+  done: "bg-status-busy",
+  building: "bg-status-busy/40",
+  waits: "bg-status-attention",
+  failed: "bg-status-failed",
+  left: "bg-muted-foreground/15",
+};
+
+/** The card's one meter: a segment per piece of work, then pieces done of pieces planned. */
+function PiecesMeter({ meter, words }: { readonly meter: CrewRunMeter; readonly words: string }) {
+  return (
+    <span className="flex shrink-0 items-center gap-2">
+      <span aria-hidden="true" className="flex h-1 w-18 gap-0.5">
+        {meter.segments.map((segment, index) => (
+          <span
+            className={cn(
+              "h-full min-w-0 flex-1 rounded-full transition-colors duration-200 ease-out",
+              SEGMENT_INK[segment],
+            )}
+            // A segment stands for its piece by place; the order says done, yours, then the rest.
+            // oxlint-disable-next-line react/no-array-index-key
+            key={index}
+          />
+        ))}
+      </span>
+      <span className="text-caption whitespace-nowrap text-foreground tabular-nums">{words}</span>
+    </span>
+  );
+}
+
+/** The fold's chevron, turned while open. */
+function FoldChevron({ open }: { readonly open: boolean }) {
+  return (
+    <ChevronDownIcon
+      aria-hidden="true"
+      className={cn(
+        "size-3.5 text-muted-foreground transition-transform duration-150 ease-out-strong motion-reduce:transition-none",
+        open && "rotate-180",
+      )}
+    />
+  );
+}
+
+/** "0 of 2 done": the meter's figures. */
+const doneWords = (meter: CrewRunMeter): string =>
+  `${String(meter.done)} of ${String(meter.total)} done`;
+
+/**
+ * The line-up's end: the meter, which opens the pieces; before a plan, the run's state in a word.
+ */
+function LineEnd({
+  card,
+  open,
+  onFold,
+}: {
+  readonly card: CrewRunCard;
+  readonly open: boolean;
+  readonly onFold: (() => void) | null;
+}) {
+  if (card.meter === null) {
+    const word = card.phase === "refused" ? CREW_CARD_WORDS.notStarted : card.phaseWords;
+    return word === null ? null : (
+      <Text className="shrink-0" variant="note">
+        {word}
+      </Text>
+    );
+  }
+  const meter = <PiecesMeter meter={card.meter} words={doneWords(card.meter)} />;
+  return onFold === null ? (
+    meter
+  ) : (
+    <InlineButton aria-expanded={open} onClick={onFold} tone="plain">
+      {meter}
+      <FoldChevron open={open} />
+    </InlineButton>
+  );
+}
+
+/** A piece's state word, by its tone: waits on the reader amber, broke red. */
+const PLACE_INK: Readonly<Record<NonNullable<CrewRunPiece["tone"]>, string>> = {
+  attention: "font-medium text-status-attention-text",
+  failed: "text-status-failed-text",
+  busy: "",
+  off: "",
+};
+
+/** A piece's mark: building turns, done ticks, dropped crosses, the rest a hollow ring. */
+function PieceMark({ piece }: { readonly piece: CrewRunPiece }) {
+  if (piece.tone === "busy") return <Spinner size="xs" tone="busy" />;
+  if (piece.done) return <CheckIcon aria-hidden="true" className="size-3.5 text-status-ok" />;
+  if (piece.dropped) return <XIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />;
+  return (
+    <Dot
+      hollow={piece.tone !== "attention" && piece.tone !== "failed"}
+      size="md"
+      tone={piece.tone === "attention" ? "warning" : piece.tone === "failed" ? "danger" : "neutral"}
+    />
+  );
+}
+
+/**
+ * One piece as a row: its mark, its title, its builder's face and name, and where it stands in a
+ * word. What it waits for on hover; a press where it opens something.
+ */
+function PieceLine({
+  piece,
+  builder,
+  onPiece,
+}: {
+  readonly piece: CrewRunPiece;
+  readonly builder: CrewRunFace | undefined;
+  readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
+}) {
+  const named = [piece.title, builder?.name, piece.words].filter(Boolean).join(" · ");
+  const body = (
+    <>
+      <span className="flex w-5 justify-center">
+        <PieceMark piece={piece} />
+      </span>
+      <span
+        className={cn(
+          "min-w-0 truncate text-body text-foreground",
+          piece.dropped && "text-muted-foreground line-through",
+        )}
+      >
+        {piece.title}
+      </span>
+      <Text className="flex min-w-0 items-center gap-1.5" render={<span />} variant="note">
+        {builder === undefined ? null : (
+          <>
+            <MateFace size={16} state={piece.busy ? "working" : "idle"} tint={builder.tint} />
+            <span className="truncate">{builder.name}</span>
+          </>
+        )}
+      </Text>
+      <span
+        className={cn(
+          "text-end text-caption whitespace-nowrap text-muted-foreground",
+          piece.tone === null ? undefined : PLACE_INK[piece.tone],
+        )}
+      >
+        {piece.place}
+      </span>
+    </>
+  );
+  const grid =
+    "grid min-h-8 w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_6rem_6.5rem] items-center gap-2.5 text-start";
+  return (
+    <Tooltip disabled={piece.words === null}>
+      <TooltipTrigger
+        render={
+          piece.opens === null ? (
+            <div aria-label={named} className={grid} role="listitem" />
+          ) : (
+            <Button
+              aria-label={named}
+              className="group/piece flex w-full"
+              onClick={(event) => onPiece(piece, event.currentTarget)}
+              role="listitem"
+              variant="bare"
+            />
+          )
+        }
+      >
+        {piece.opens === null ? (
+          body
+        ) : (
+          <span
+            className={cn(
+              grid,
+              "-mx-1.5 rounded-card px-1.5 transition-colors duration-150 ease-out group-hover/piece:bg-item-hover",
+            )}
+          >
+            {body}
+          </span>
+        )}
+      </TooltipTrigger>
+      <TooltipPopup className="max-w-sm" side="top">
+        {piece.words}
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/** The rows the list shows before "N more", which shows them all. */
+const PIECES_SHOWN = 6;
+
+/** Every piece of the run as a row, what waits on the reader first; the first few, then the rest. */
+function PieceList({
+  card,
+  onPiece,
+}: {
+  readonly card: CrewRunCard;
+  readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
+}) {
+  const [whole, setWhole] = useState(false);
+  const all = whole || card.pieces.length <= PIECES_SHOWN + 1;
+  const rows = all ? card.pieces : card.pieces.slice(0, PIECES_SHOWN);
+  return (
+    <div className="grid min-w-0" role="list">
+      {rows.map((piece) => (
+        <PieceLine
+          builder={card.roster.find((face) => face.handle === piece.who)}
+          key={piece.id}
+          onPiece={onPiece}
+          piece={piece}
+        />
+      ))}
+      {all ? null : (
+        <Text className="ps-7.5 pt-1" render={<p />} variant="note">
+          <InlineButton onClick={() => setWhole(true)} tone="muted">
+            {`${String(card.pieces.length - PIECES_SHOWN)} more`}
+          </InlineButton>
+        </Text>
+      )}
+    </div>
+  );
+}
+
+/** Time first, then what it spent, then the plan: how a person reads a run's use. */
+const USED_ORDER = { time: 0, money: 1, plan: 2 } as const;
+
+/** What the run used of its limits, each with its name: Time, Spent, the plan and where it stops. */
+function Used({ card }: { readonly card: CrewRunCard }) {
+  if (card.usage.length === 0) return null;
+  return (
+    <div className="flex min-w-0 flex-wrap gap-x-7 gap-y-1 border-t border-border-subtle pt-2.5 text-caption text-muted-foreground tabular-nums">
+      {card.usage
+        .toSorted((a, b) => USED_ORDER[a.kind] - USED_ORDER[b.kind])
+        .map((part) => (
+          <span className="whitespace-nowrap" key={part.kind}>
+            {`${part.label} `}
+            <span
+              className={cn(
+                "ms-1 font-medium",
+                part.reached ? "text-status-attention-text" : "text-foreground",
+              )}
+            >
+              {part.figure}
+            </span>
+            {part.stops === null ? null : `, ${part.stops}`}
+          </span>
+        ))}
+    </div>
+  );
+}
+
+/** The limits a proposed run keeps, each a figure with what it is of; the whole rule on hover. */
+function Terms({ card, line }: { readonly card: CrewRunCard; readonly line?: ReactNode }) {
+  if (card.terms === null || card.terms.figures.length === 0) return null;
+  return (
+    <Text className="flex flex-wrap items-center gap-x-4 gap-y-1" render={<div />} variant="note">
+      <Tooltip>
+        <TooltipTrigger
+          render={<span className="inline-flex items-center gap-3 align-middle tabular-nums" />}
+        >
+          {card.terms.figures.map((figure) => (
+            <span className="inline-flex items-center gap-1 [&_svg]:size-3.5" key={figure.kind}>
+              {figure.kind === "time" ? (
+                <ClockIcon aria-hidden="true" />
+              ) : (
+                <GaugeIcon aria-hidden="true" />
+              )}
+              {figure.words}
+            </span>
+          ))}
+        </TooltipTrigger>
+        <TooltipPopup className="max-w-xs">{card.terms.rule}</TooltipPopup>
+      </Tooltip>
+      {line}
+    </Text>
+  );
+}
+
+/** A proposal's goal, under its line: what it gives the crew to do. */
+function Goal({ card }: { readonly card: CrewRunCard }) {
+  if (card.goal === null) return null;
+  return (
+    <section className="grid min-w-0 gap-1">
+      <Text render={<h3 />} variant="label">
+        {CREW_SETUP_WORDS.goal}
+      </Text>
+      <p className="line-clamp-3 text-body whitespace-pre-line text-foreground">{card.goal}</p>
+    </section>
+  );
+}
+
+/** A sentence's ink by its tone: what waits on the reader in full ink, a near limit amber. */
+const NOTICE_INK: Readonly<Record<CrewRunTone, string>> = {
+  quiet: "text-muted-foreground",
+  busy: "text-muted-foreground",
+  waiting: "text-foreground",
+  failed: "text-status-failed-text",
+  ok: "text-muted-foreground",
+  held: "text-foreground",
+  near: "text-status-attention-text",
+};
+
+/**
+ * The one line under the line-up (`crewRunNotice`); a stopped run's piece that waits on the reader
+ * says first when the run stopped.
+ */
+function Notice({
+  card,
+  endedAt,
+}: {
+  readonly card: CrewRunCard;
+  readonly endedAt: string | null;
+}) {
+  const notice = crewRunNotice(card);
+  if (notice === null) return null;
+  const over = card.phase === "stopped" || card.phase === "ended";
+  const when =
+    over && card.standing !== null
+      ? `${card.standing}${endedAt === null ? "" : ` ${endedAt}`}. `
+      : "";
+  return (
+    <p className={cn("line-clamp-3 min-w-0 text-body", NOTICE_INK[notice.tone])}>
+      {when}
+      {notice.words}
+    </p>
+  );
+}
+
+/** A run that ended at `at`: today its time, earlier its day. */
+function endedWhen(at: string | null, nowMs: number): string | null {
+  if (at === null) return null;
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toDateString() === new Date(nowMs).toDateString()
+    ? formatShortTimestamp(at, "locale")
+    : DAY.format(date);
+}
+
+const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+
+/** The press's look: the card's one primary press in ink, every other quiet. */
+function Press({
   press,
   onPress,
 }: {
@@ -134,7 +488,7 @@ export function Press({
             disabled={press.disabled}
             onClick={(event) => onPress(press, event.currentTarget)}
             size="md"
-            variant={press.variant}
+            variant={press.variant === "primary" ? "primary" : "ghost"}
           />
         }
       >
@@ -146,8 +500,8 @@ export function Press({
 }
 
 /**
- * A question of the crew's answered on its card, in the press's place: each choice its asker offers
- * a press of its own, else a field for the reader's words and Answer, which Enter presses too.
+ * A question of the crew's answered on its card, as every Mate's question card answers: a press per
+ * choice its asker offers, numbered, then a field for the reader's own words, which Enter sends.
  */
 function Reply({
   reply,
@@ -159,43 +513,51 @@ function Reply({
   readonly onAnswer: (reply: CrewRunReply, text: string) => void;
 }) {
   const [text, setText] = useState("");
-  if (reply.choices.length > 0)
-    return reply.choices.map((choice) => (
-      <Button
-        className="@max-md:flex-1"
-        disabled={disabled}
-        key={choice}
-        onClick={() => onAnswer(reply, choice)}
-        size="md"
-        variant="secondary"
-      >
-        {choice}
-      </Button>
-    ));
   const answer = text.trim();
   return (
-    <form
-      className="flex min-w-0 flex-1 items-center gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (answer.length === 0) return;
-        onAnswer(reply, answer);
-        setText("");
-      }}
-    >
-      <span className="flex min-w-0 flex-1">
-        <Input
-          aria-label={CREW_PROCESS_WORDS.answerField}
+    <div className="grid w-full min-w-0 gap-1.5">
+      {reply.choices.map((choice, index) => (
+        <Button
+          className="justify-start"
           disabled={disabled}
-          onChange={(event) => setText(event.target.value)}
-          placeholder={CREW_PROCESS_WORDS.answerField}
-          value={text}
-        />
-      </span>
-      <Button disabled={disabled || answer.length === 0} size="md" type="submit">
-        {NEED_WORDS.answer}
-      </Button>
-    </form>
+          key={choice}
+          onClick={() => onAnswer(reply, choice)}
+          size="md"
+          variant="secondary"
+        >
+          <Kbd>{String(index + 1)}</Kbd>
+          {choice}
+        </Button>
+      ))}
+      <form
+        className="flex min-w-0 items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (answer.length === 0) return;
+          onAnswer(reply, answer);
+          setText("");
+        }}
+      >
+        <span className="flex min-w-0 flex-1">
+          <Input
+            aria-label={CREW_PROCESS_WORDS.answerField}
+            disabled={disabled}
+            onChange={(event) => setText(event.target.value)}
+            placeholder={
+              reply.choices.length === 0
+                ? CREW_PROCESS_WORDS.answerField
+                : CREW_CARD_WORDS.somethingElse
+            }
+            value={text}
+          />
+        </span>
+        {answer.length === 0 ? null : (
+          <Button disabled={disabled} size="md" type="submit">
+            {NEED_WORDS.answer}
+          </Button>
+        )}
+      </form>
+    </div>
   );
 }
 
@@ -225,369 +587,16 @@ function More({
   );
 }
 
-/** A sentence's ink by its tone: what waits on the reader in full ink, a failure red. */
-const NOTICE_INK: Readonly<Record<CrewRunTone, string>> = {
-  quiet: "text-muted-foreground",
-  busy: "text-muted-foreground",
-  waiting: "text-foreground",
-  failed: "text-status-failed-text",
-  ok: "text-muted-foreground",
-  held: "text-muted-foreground",
-};
+/** The card's words its parts own. */
+const CREW_CARD_WORDS = {
+  notStarted: "Not started",
+  somethingElse: "Something else…",
+  open: "Open the run",
+  fold: "Fold the run",
+} as const;
 
-/**
- * One row: the face of whom it is about, its words, and how long it has waited; `end` holds a press
- * at the row's end where the row's surface has no other seat for it.
- */
-function NoticeRow({
-  face,
-  words,
-  tone,
-  waited = null,
-  end,
-}: {
-  readonly face: { readonly tint: MateTintId; readonly mood: "working" | "needs" | "idle" } | null;
-  readonly words: ReactNode;
-  readonly tone: CrewRunTone;
-  readonly waited?: string | null;
-  readonly end?: ReactNode;
-}) {
-  return (
-    <div className="flex min-w-0 items-center gap-2.5">
-      {face === null ? null : <MateFace size={20} state={face.mood} tint={face.tint} />}
-      <Text className="line-clamp-2 min-w-0 flex-1" render={<p />} variant="remark">
-        <span className={NOTICE_INK[tone]}>{words}</span>
-        {waited === null ? null : <span className="tabular-nums">{` · ${waited}`}</span>}
-      </Text>
-      {end === undefined ? null : <span className="flex shrink-0">{end}</span>}
-    </div>
-  );
-}
-
-/** What waits on the reader, else what the count cannot say: one row, or nothing. */
-function Notice({ card, end }: { readonly card: CrewRunCard; readonly end?: ReactNode }) {
-  const notice = crewRunNotice(card);
-  if (notice === null) return null;
-  const face = card.roster.find((each) => each.handle === notice.face);
-  return (
-    <NoticeRow
-      end={end}
-      face={
-        face === undefined
-          ? null
-          : { tint: face.tint, mood: card.waits === null ? moodOf(face) : "needs" }
-      }
-      tone={notice.tone}
-      waited={card.waits?.waited ?? null}
-      words={notice.words}
-    />
-  );
-}
-
-/**
- * How far the run is, on one line: one meter, its figures and where they are, then the run's state
- * in a word in a seat that stays at the line's end, so nothing moves as the run goes on.
- */
-function ProgressLine({ card }: { readonly card: CrewRunCard }) {
-  const line = crewRunProgressLine(card);
-  if (line === null) return null;
-  const { meter } = line;
-  return (
-    <div className="flex min-w-0 items-center gap-3">
-      {meter === null ? null : (
-        <span className="flex w-24 shrink-0">
-          <Meter
-            label={`${meter.count} ${line.place}`}
-            size="md"
-            tone={
-              meter.inCode === meter.total
-                ? "success"
-                : card.phase === "stopped"
-                  ? "neutral"
-                  : "primary"
-            }
-            value={meter.inCode / meter.total}
-          />
-        </span>
-      )}
-      <Text className="min-w-0 flex-1" render={<p />} truncate variant="remark">
-        {meter === null ? null : (
-          <>
-            <span className="text-foreground tabular-nums">{meter.count}</span>
-            {` ${line.place}`}
-          </>
-        )}
-        {line.state === null ? null : (
-          <span className="tabular-nums">{meter === null ? line.state : ` · ${line.state}`}</span>
-        )}
-      </Text>
-    </div>
-  );
-}
-
-/** A piece's place word, by its tone: waits on the reader amber, broke red, at work in full ink. */
-const PLACE_INK: Readonly<Record<NonNullable<CrewRunPiece["tone"]>, string>> = {
-  attention: "text-status-attention-text",
-  failed: "text-status-failed-text",
-  busy: "text-foreground",
-  off: "text-muted-foreground",
-};
-
-/**
- * One piece as a row: its builder's face, at work while it builds, its name, and where it stands
- * in a word. Its whole title and what it waits for on hover; a press where it opens something.
- */
-export function PieceLine({
-  piece,
-  builder,
-  onPiece,
-}: {
-  readonly piece: CrewRunPiece;
-  readonly builder: CrewRunFace | undefined;
-  readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
-}) {
-  const named = [piece.title, builder?.name, piece.words].filter(Boolean).join(" · ");
-  const row = {
-    "aria-label": named,
-    lead:
-      builder === undefined ? undefined : (
-        <MateFace size={16} state={piece.busy ? "working" : "idle"} tint={builder.tint} />
-      ),
-    meta:
-      piece.place === null ? undefined : (
-        <span className={piece.tone === null ? undefined : PLACE_INK[piece.tone]}>
-          {piece.place}
-        </span>
-      ),
-    role: "listitem",
-    size: "xs",
-    title:
-      piece.tone === "off" ? (
-        <span className="text-muted-foreground">{piece.name}</span>
-      ) : (
-        piece.name
-      ),
-  } as const;
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          piece.opens === null ? (
-            <Row {...row} />
-          ) : (
-            <Row
-              {...row}
-              pressable
-              render={
-                <button onClick={(event) => onPiece(piece, event.currentTarget)} type="button" />
-              }
-            />
-          )
-        }
-      />
-      <TooltipPopup className="max-w-sm" side="top">
-        {piece.words === null ? piece.title : `${piece.title} · ${piece.words}`}
-      </TooltipPopup>
-    </Tooltip>
-  );
-}
-
-/** The rows the list shows before "N more", which shows them all. */
-const PIECES_SHOWN = 6;
-
-/** Every piece of the run as a row, what waits on the reader first; the first few, then the rest. */
-function PieceList({
-  card,
-  onPiece,
-}: {
-  readonly card: CrewRunCard;
-  readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
-}) {
-  const [whole, setWhole] = useState(false);
-  const all = whole || card.pieces.length <= PIECES_SHOWN + 1;
-  const rows = all ? card.pieces : card.pieces.slice(0, PIECES_SHOWN);
-  return (
-    // As wide as a name and its place want, never across a wide card: the place stays by its name.
-    <div className="-mx-1.5 grid min-w-0 max-w-md" role="list">
-      {rows.map((piece) => (
-        <PieceLine
-          builder={card.roster.find((face) => face.handle === piece.who)}
-          key={piece.id}
-          onPiece={onPiece}
-          piece={piece}
-        />
-      ))}
-      {all ? null : (
-        <Text className="ps-6 pt-1" render={<p />} variant="note">
-          <InlineButton onClick={() => setWhole(true)} tone="muted">
-            {`${card.pieces.length - PIECES_SHOWN} more`}
-          </InlineButton>
-        </Text>
-      )}
-    </div>
-  );
-}
-
-/** The limits a proposed run keeps, each a figure with what it is of; the whole rule on hover. */
-function Terms({ card }: { readonly card: CrewRunCard }) {
-  if (card.terms === null || card.terms.figures.length === 0) return null;
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={<span className="inline-flex items-center gap-3 align-middle tabular-nums" />}
-      >
-        {card.terms.figures.map((figure) => (
-          <span className="inline-flex items-center gap-1 [&_svg]:size-3.5" key={figure.kind}>
-            {figure.kind === "time" ? (
-              <ClockIcon aria-hidden="true" />
-            ) : (
-              <GaugeIcon aria-hidden="true" />
-            )}
-            {figure.words}
-          </span>
-        ))}
-      </TooltipTrigger>
-      <TooltipPopup className="max-w-xs">{card.terms.rule}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
-/**
- * Who is on the crew, before any piece exists: a face, a name, the job in a line; on a proposal,
- * under them the goal it gives the crew, as its Details once drew it.
- */
-function CrewList({ card }: { readonly card: CrewRunCard }) {
-  return (
-    <div className="grid min-w-0 gap-4">
-      <div className="grid min-w-0">
-        {card.crew.map((member) => (
-          <div
-            className="grid min-w-0 grid-cols-[1rem_minmax(0,4.5rem)_minmax(0,1fr)] items-center gap-x-2.5 py-1"
-            key={member.handle}
-          >
-            <MateFace size={16} state="idle" tint={member.tint} />
-            <Text truncate variant="remark">
-              <span className="text-foreground">{member.name}</span>
-            </Text>
-            <Text truncate variant="note">
-              {member.tag === null ? member.job : `${member.tag} · ${member.job}`}
-            </Text>
-          </div>
-        ))}
-      </div>
-      {card.goal === null ? null : (
-        <section className="grid min-w-0 gap-1">
-          <Text render={<h3 />} variant="label">
-            {CREW_SETUP_WORDS.goal}
-          </Text>
-          <p className="line-clamp-3 whitespace-pre-line text-body text-foreground">{card.goal}</p>
-        </section>
-      )}
-    </div>
-  );
-}
-
-/**
- * What the run has used of its limits while it runs, on one quiet line: each limit's figure with a
- * small meter, the plan's with a mark where it stops.
- */
-function Usage({ card }: { readonly card: CrewRunCard }) {
-  if (card.usage.length === 0) return null;
-  return (
-    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 align-middle">
-      {card.usage.map((part) => (
-        <span className="inline-flex items-center gap-1.5 tabular-nums" key={part.kind}>
-          {part.used === null ? null : (
-            <span className="flex w-10">
-              <Meter
-                label={part.words}
-                marker={part.stop}
-                size="sm"
-                tone={part.reached ? "warning" : "neutral"}
-                value={Math.min(1, part.used)}
-              />
-            </span>
-          )}
-          {part.words}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/** The disclosure's words: the crew before any piece, else the pieces. */
-function foldWords(card: CrewRunCard): string {
-  return card.fold === "crew" ? `The crew of ${card.crew.length}` : "Pieces";
-}
-
-/** The disclosure's chevron, turned while open. */
-function FoldChevron({ open }: { readonly open: boolean }) {
-  return (
-    <ChevronDownIcon
-      aria-hidden="true"
-      className={cn(
-        "transition-transform duration-150 ease-out-strong motion-reduce:transition-none",
-        open && "rotate-180",
-      )}
-    />
-  );
-}
-
-/**
- * The fold's row — its disclosure, a proposal's limits or what the run used of them — and what it
- * opens: the crew before a plan, every piece after, or how its report left them.
- */
-function Fold({
-  card,
-  line,
-  faces,
-  onOpenChat,
-  onPiece,
-  unfolded,
-}: {
-  readonly card: CrewRunCard;
-  readonly line: ReactNode;
-  readonly faces: ReadonlyArray<CrewReportFace>;
-  readonly onOpenChat?: ((chat: ThreadId) => void) | undefined;
-  readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
-  readonly unfolded: boolean;
-}) {
-  // A hand's choice stands; until one, it stands open where the card asks it to.
-  const [own, setOwn] = useState<boolean | null>(unfolded ? true : null);
-  const open = own ?? card.unfolds;
-  const setOpen = setOwn;
-  if (card.fold === null && card.terms === null && card.usage.length === 0) return null;
-  return (
-    <div className="grid min-w-0">
-      <Text className="flex flex-wrap items-center gap-x-4 gap-y-1" render={<div />} variant="note">
-        {card.fold === null ? null : (
-          <InlineButton aria-expanded={open} onClick={() => setOpen(!open)} tone="muted">
-            {card.fold === "report" ? "Pieces" : foldWords(card)}
-            <FoldChevron open={open} />
-          </InlineButton>
-        )}
-        <Terms card={card} />
-        {card.terms === null ? null : line}
-        <Usage card={card} />
-      </Text>
-      {card.fold === null ? null : (
-        <CrewFold open={open}>
-          <div className="grid min-w-0 pt-2">
-            {card.fold === "report" && card.end !== null ? (
-              <CrewReportGroups end={card.end} faces={faces} onOpenChat={onOpenChat} />
-            ) : card.fold === "pieces" ? (
-              <PieceList card={card} onPiece={onPiece} />
-            ) : (
-              <div className="pt-1">
-                <CrewList card={card} />
-              </div>
-            )}
-          </div>
-        </CrewFold>
-      )}
-    </div>
-  );
-}
+/** A task's glyph, leading the card as it leads every task's card. */
+const TaskGlyph = () => <SquareKanbanIcon />;
 
 export interface CrewRunCardActions {
   readonly onPress: (press: CrewRunPress, from: HTMLElement) => void;
@@ -598,17 +607,26 @@ export interface CrewRunCardActions {
   readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
   /** The title's press: the Crew tab; absent where it cannot open here. */
   readonly onOpen: (() => void) | undefined;
-  /** Each crewmate's face and chat, for a run only its report tells. */
+  /** Each crewmate's face and chat, for a run only its report tells and Ask … to change it. */
   readonly faces: ReadonlyArray<CrewReportFace>;
   readonly onOpenChat?: ((chat: ThreadId) => void) | undefined;
 }
 
+/**
+ * The crew's card for its task: a task's glyph and the task's title; under it the crew on one
+ * line — its name, its seats each captioned once before its faces — and at the line's end the one
+ * meter, pieces done of pieces planned, which opens the pieces and what the run used; then one
+ * line where words add something (what waits on the reader, a limit it nears) and the reader's
+ * presses. A run that ended with nothing left for the reader is one row where it happened: how far
+ * it got, the Draft it went into, when it ended; opened, the same card.
+ */
 export function CrewRunCardView({
   title,
   card,
   line,
   unfolded = false,
   refused = null,
+  endedAt = null,
   onPress,
   onAnswer,
   onMenu,
@@ -625,65 +643,165 @@ export function CrewRunCardView({
   readonly unfolded?: boolean | undefined;
   /** Why the reader's last press did not take, until the next one. */
   readonly refused?: string | null | undefined;
+  /** When the run ended, as its report came; `null` before the report. */
+  readonly endedAt?: string | null | undefined;
 }) {
-  const [lead, ...rest] = card.roster;
+  // A hand's choice stands; until one, the pieces stand open where the plan's Accept is for them.
+  const [own, setOwn] = useState<boolean | null>(unfolded ? true : null);
+  const open = own ?? card.unfolds;
+  const nowMs = useNowMs(false);
+  const when = endedWhen(endedAt, nowMs);
+  // Ask … to change it opens that crewmate's conversation, where it has one here.
+  const chatOf = (handle: string) => faces.find((face) => face.handle === handle)?.chat ?? null;
+  const pressed = (press: CrewRunPress, from: HTMLElement) => {
+    if (press.kind !== "chat") return onPress(press, from);
+    const chat = chatOf(press.handle);
+    if (chat !== null) onOpenChat?.(chat);
+  };
+  const shown = (press: CrewRunPress | null) =>
+    press === null ||
+    (press.kind === "chat" && (onOpenChat === undefined || chatOf(press.handle) === null))
+      ? null
+      : press;
+  const press = shown(card.press);
+  const beside = shown(card.beside);
+  if (card.row && !open)
+    return (
+      <EndedRow
+        card={card}
+        onOpen={() => setOwn(true)}
+        onPress={onPress}
+        title={title}
+        when={when}
+      />
+    );
+  const holds = card.fold !== null && card.fold !== "crew";
   return (
     <ConversationCard
       end={
         card.reply !== null ? (
           <Reply disabled={card.press?.disabled === true} onAnswer={onAnswer} reply={card.reply} />
-        ) : card.press === null ? null : (
+        ) : press === null && beside === null ? null : (
           <>
-            <Press onPress={onPress} press={card.press} />
-            {card.beside === null ? null : <Press onPress={onPress} press={card.beside} />}
+            {press === null ? null : <Press onPress={pressed} press={press} />}
+            {beside === null ? null : <Press onPress={pressed} press={beside} />}
           </>
         )
       }
-      mark={lead === undefined ? <AskGlyph kind="crew" /> : <RosterFace face={lead} />}
-      marks={{
-        role: "group",
-        "aria-label": title,
-      }}
+      lines={
+        <div className="flex min-h-6 min-w-0 items-center gap-2">
+          <LineUp card={card} />
+          <span className="min-w-0 flex-1" />
+          <LineEnd card={card} onFold={holds ? () => setOwn(!open) : null} open={open} />
+        </div>
+      }
+      mark={<TaskGlyph />}
+      marks={{ role: "group", "aria-label": title }}
       onGround={onOpen}
       title={
-        <span className="flex min-w-0 items-center gap-2">
-          {onOpen === undefined ? (
-            <span className="min-w-0">{title}</span>
-          ) : (
-            <InlineButton onClick={onOpen} tone="plain">
-              {title}
-            </InlineButton>
-          )}
-          <Roster faces={rest} />
-          {card.crewName === null ? null : (
-            <Text className="min-w-0" render={<span />} truncate variant="remark">
-              {card.crewName}
-            </Text>
-          )}
-        </span>
+        onOpen === undefined ? (
+          title
+        ) : (
+          <InlineButton onClick={onOpen} tone="plain">
+            {title}
+          </InlineButton>
+        )
       }
       more={card.menu.length === 0 ? undefined : <More menu={card.menu} onMenu={onMenu} />}
       told={false}
-      // What waits on the reader marks the lead, unless the lead's own face already says it needs them.
-      waits={card.waits !== null && (lead === undefined || moodOf(lead) !== "needs")}
     >
-      <Notice card={card} />
-      <ProgressLine card={card} />
+      <Notice card={card} endedAt={when} />
+      <Terms card={card} line={line} />
+      <Goal card={card} />
       {card.watch === null ? null : (
         <Text render={<p />} variant="note">
           {card.watch}
         </Text>
       )}
-      <Fold
-        card={card}
-        faces={faces}
-        line={line}
-        onOpenChat={onOpenChat}
-        onPiece={onPiece}
-        unfolded={unfolded}
-      />
+      {holds ? (
+        <CrewFold open={open}>
+          <div className="grid min-w-0 gap-1.5 border-t border-border-subtle pt-1.5">
+            {card.fold === "report" && card.end !== null ? (
+              <div className="pt-1">
+                <CrewReportGroups end={card.end} faces={faces} onOpenChat={onOpenChat} />
+              </div>
+            ) : (
+              <PieceList card={card} onPiece={onPiece} />
+            )}
+            <Used card={card} />
+          </div>
+        </CrewFold>
+      ) : null}
       {refused === null ? null : <Failure cause={refused} role="alert" size="line" />}
     </ConversationCard>
+  );
+}
+
+/**
+ * A run that ended with nothing left for the reader, folded to one row where it happened: the
+ * task's glyph and title, how far it got, the Draft it went into (a press to its change), and
+ * when it ended; its chevron opens the card.
+ */
+function EndedRow({
+  card,
+  title,
+  when,
+  onOpen,
+  onPress,
+}: {
+  readonly card: CrewRunCard;
+  readonly title: string;
+  readonly when: string | null;
+  readonly onOpen: () => void;
+  readonly onPress: (press: CrewRunPress, from: HTMLElement) => void;
+}) {
+  const ended = card.standing ?? card.end?.verdict ?? card.phaseWords;
+  return (
+    <Card data-crew-run="row" variant="default">
+      <div className="flex min-h-12 min-w-0 items-center gap-3 px-3 py-2 sm:px-4">
+        <span aria-hidden="true" className="flex shrink-0 text-muted-foreground [&_svg]:size-4">
+          <TaskGlyph />
+        </span>
+        <Text className="min-w-0 flex-1" truncate variant="heading">
+          {title}
+        </Text>
+        {card.meter === null ? null : (
+          <PiecesMeter
+            meter={card.meter}
+            words={`${String(card.meter.done)} of ${String(card.meter.total)}`}
+          />
+        )}
+        {card.draft === null ? null : (
+          <Button
+            aria-label={`Draft #${String(card.draft)}`}
+            onClick={(event) =>
+              onPress(
+                {
+                  kind: "changes",
+                  draft: { number: card.draft! },
+                  label: "",
+                  does: "",
+                  variant: "secondary",
+                  disabled: false,
+                },
+                event.currentTarget,
+              )
+            }
+            variant="bare"
+          >
+            <NumberChip number={card.draft} />
+          </Button>
+        )}
+        {ended === null ? null : (
+          <Text className="shrink-0 whitespace-nowrap" variant="note">
+            <span className="text-foreground">{when === null ? ended : `${ended} ${when}`}</span>
+          </Text>
+        )}
+        <Button aria-label={CREW_CARD_WORDS.open} onClick={onOpen} size="icon-sm" variant="ghost">
+          <ChevronDownIcon />
+        </Button>
+      </div>
+    </Card>
   );
 }
 
@@ -933,9 +1051,12 @@ export function useCrewRunCard({
 }): CrewRunCardActions & {
   readonly card: CrewRunCard | null;
   readonly refused: string | null;
+  /** When its run ended, as its report came; `null` before one. */
+  readonly endedAt: string | null;
   readonly dialog: ReactNode;
 } {
-  const report = use(TimelineCrewEndsCtx).get(ask) ?? null;
+  const ended = use(TimelineCrewEndsCtx).get(ask) ?? null;
+  const report = ended?.receipt ?? null;
   const { faces, onOpenChat } = useCrewReportFaces(threadRef.environmentId, threadRef);
   const { after, ...card } = start;
   const surface = useCrewRunSurface({
@@ -946,7 +1067,7 @@ export function useCrewRunCard({
     opensTab: usePanelDraws({ kind: "crew" }),
     derive: (input) => crewRunCard({ ...input, key: ask, proposal, report, draftClosed }),
   });
-  return { ...surface, faces, onOpenChat };
+  return { ...surface, faces, onOpenChat, endedAt: ended?.at ?? null };
 }
 
 /**
