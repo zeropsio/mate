@@ -47,3 +47,13 @@ it('ZV538: A change\'s sheet names under its merge what the change is built on, 
     { kind: "includes", numbers: [21, 22, 23, 24] },
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/baseNote.ts | if (base === undefined && landed !== undefined) → if (base !== undefined && landed !== undefined)
+it("ZV-MOVEDON: A change HQ moved onto main once the change it was built on merged says so where Built on stood, by that change; breaks: Built on vanishes from the sheet and nothing says why its diff shrank", () => {
+  const corePush = { landed: 12 };
+  expect([
+    baseNote({ repos: [{ repo: "api" }, { repo: "web", corePush }] }),
+    baseNote({ base: { number: 12, version: 1 }, repos: [{ repo: "web", corePush }] }),
+    baseNote({ repos: [{ repo: "web" }] }),
+  ]).toEqual([[{ kind: "moved-on", numbers: [12] }], [{ kind: "built-on", numbers: [12] }], []]);
+});

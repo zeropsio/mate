@@ -2,10 +2,18 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 
 type ChangeRelations = {
   readonly [Field in "base" | "holds" | "heldBy" | "without"]?: HqChange[Field] | undefined;
+} & {
+  /** Each repository's HQ restack, where HQ moved it onto main (`corePush`). */
+  readonly repos?:
+    | ReadonlyArray<{
+        readonly repo: string;
+        readonly corePush?: { readonly landed: number } | undefined;
+      }>
+    | undefined;
 };
 
 export interface BaseNote {
-  readonly kind: "built-on" | "base-newer" | "without" | "includes" | "part-of";
+  readonly kind: "built-on" | "moved-on" | "base-newer" | "without" | "includes" | "part-of";
   readonly numbers: ReadonlyArray<number>;
 }
 
@@ -19,9 +27,15 @@ export function baseNote({
   holds,
   heldBy,
   without,
+  repos,
 }: ChangeRelations): ReadonlyArray<BaseNote> {
   const notes: BaseNote[] = [];
   if (base !== undefined) notes.push({ kind: "built-on", numbers: [base.number] });
+  // Built on a change that merged, HQ moved it onto main (its restack, `corePush`): said once, in
+  // the place "Built on" stood, by the change that merged.
+  const landed = repos?.find(({ corePush }) => corePush !== undefined)?.corePush?.landed;
+  if (base === undefined && landed !== undefined)
+    notes.push({ kind: "moved-on", numbers: [landed] });
   if (base?.behind === true) notes.push({ kind: "base-newer", numbers: [base.number] });
   if (without !== undefined && without.length > 0)
     notes.push({ kind: "without", numbers: without });
@@ -58,6 +72,7 @@ export const BASE_NOTE_WORDS: Readonly<
   Record<BaseNote["kind"], { readonly before?: string; readonly after?: string }>
 > = {
   "built-on": { before: "Built on" },
+  "moved-on": { before: "Moved onto main after", after: "merged" },
   "base-newer": { after: "has a newer accepted version" },
   without: { before: "Without", after: "(accepted, not merged)" },
   includes: { before: "Includes" },
@@ -77,6 +92,8 @@ export function baseNoteSummary(notes: ReadonlyArray<BaseNote>): string {
       switch (kind) {
         case "built-on":
           return `Built on ${one}`;
+        case "moved-on":
+          return `Moved onto main after ${one} merged`;
         case "base-newer":
           return `${one} has a newer accepted version`;
         case "without":
