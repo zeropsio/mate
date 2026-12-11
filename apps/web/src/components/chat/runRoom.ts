@@ -374,8 +374,9 @@ export function easeRooms({
    * it, its size alone: it travels from what it showed to its new height.
    */
   const heard = (box: Box, coded: boolean) => {
-    if (box.stale) {
-      // What it showed while nobody saw it is not known: it is simply there.
+    if (box.stale || Number.isNaN(box.rested)) {
+      // What it showed while nobody saw it, or before it was first laid out, is not known: it is
+      // simply there.
       box.stale = false;
       if (box.shown !== null) release(box);
       else box.rested = natural(box);
@@ -468,7 +469,9 @@ export function easeRooms({
       from: 0,
       travel: null,
       target: 0,
-      rested: heightOf(element),
+      // Its height is read once laid out (`sizes`' first word of it), never here: a read here
+      // lays out the page in the middle of the draw that added it, once for every box.
+      rested: Number.NaN,
       stale: false,
     };
     boxes.set(element, box);
