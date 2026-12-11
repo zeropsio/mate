@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off -- the build cache it tests is directories moved by rename.
 import { expect, it } from "vite-plus/test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
