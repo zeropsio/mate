@@ -407,6 +407,13 @@ export const CrewTask = Schema.Struct({
    * and their verdict comes as `review`. Absent otherwise, and from an older server.
    */
   reviewing: Schema.optionalKey(Schema.Array(CrewHandle)),
+  /**
+   * A review piece: the piece it reviews. It is done (`reviewed`) once its reviewer reports, and
+   * nobody lands it: its `verdict` moves that piece. Absent for any other piece.
+   */
+  reviews: Schema.optionalKey(CrewTaskId),
+  /** A review piece's verdict on the piece it reviews, once given. */
+  verdict: Schema.optionalKey(Schema.Struct({ verdict: CrewReviewVerdict, note: Schema.String })),
 });
 export type CrewTask = typeof CrewTask.Type;
 

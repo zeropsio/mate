@@ -192,6 +192,8 @@ export type TaskEvent =
   | { readonly type: "infrastructure-ending" }
   | { readonly type: "rotation-ending" }
   | { readonly type: "merge-clean" }
+  /** A reader's linked review reported: its verdict is in, and it is done (`reviewed`). */
+  | { readonly type: "review-reported" }
   | { readonly type: "merge-conflict" }
   | { readonly type: "merge-empty-base" }
   | { readonly type: "check-passed"; readonly reviewed: boolean }
@@ -483,6 +485,8 @@ export const taskTransition = (task: CrewTask, event: TaskEvent): TaskStep => {
         : to("working", { ...counters, rotations: counters.rotations + 1 });
     case "merge-clean":
       return from === "merging" ? to("checking") : illegal;
+    case "review-reported":
+      return from === "merging" ? to("reviewed") : illegal;
     case "merge-conflict":
       return from === "merging" ? rework() : illegal;
     case "merge-empty-base":

@@ -3195,6 +3195,29 @@ it("CD-APPLYKEEPS: Applying the crew while it works leaves each builder the crew
   expect(w.state.members.backend!.crewPort).toBe(3001);
 });
 
+// witness: apps/server/src/zerops/crew/crewMachines.ts | return from === "merging" ? to("reviewed") : illegal; → return from === "merging" ? to("checking") : illegal;
+it("CD-REVIEWDONE: A review piece is done once its reviewer reports, its verdict on the snapshot, and never waits for the person's Accept; a rejection sends the piece it reviews back to its builder; breaks: the person is offered to accept a review that rejected the work", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend"), reader("reviewer")));
+  w.press({ _tag: "start", ...OPTIONS, landing: "person" }, OTHER);
+  w.quiet();
+  newTask(w, "backend", "Button");
+  w.start("backend");
+  reviewPlanned(w, "#1");
+  finish(w, "backend");
+  w.run("reviewer");
+  w.tool("reviewer", { tool: "review", input: { task: 1, verdict: "reject", note: "Not green." } });
+  w.tool("reviewer", { tool: "report", input: { status: "done", summary: "Rejected." } });
+  w.end("reviewer");
+  const review = crewSnapshotOf(w.state, VIEW).board.tasks.find((task) => task.id === w.task(2).id);
+  expect([review?.state, review?.reviews, review?.verdict, w.task(1).state]).toEqual([
+    "reviewed",
+    w.task(1).id,
+    { verdict: "reject", note: "Not green." },
+    "working",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | return ended ? "its run ended" : undefined; → return undefined;
 it("CD-REVIEWCLOSES: A linked review left open when its run stops closes once its reviewer's turn is over, its reason kept, and the piece it was for waits for the person's Accept; breaks: a stopped run's review holds its piece's Accept forever and rides into the next run as a piece that never finishes", () => {
   const w = new CrewWorld();

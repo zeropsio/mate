@@ -191,6 +191,10 @@ const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
           },
         }),
     ...attemptStart(task),
+    ...(task.reviews === undefined ? {} : { reviews: task.reviews }),
+    ...(task.verdict === undefined
+      ? {}
+      : { verdict: { verdict: task.verdict.verdict, note: task.verdict.note } }),
     ...(task.state === "review" && builtReviewOf(state, task) === "readers"
       ? { reviewing: reviewsUnderWay(state, task).map((review) => review.owner) }
       : {}),

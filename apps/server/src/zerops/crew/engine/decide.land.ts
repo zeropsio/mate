@@ -199,6 +199,12 @@ export const answersMessage = (member: MemberRecord, task: TaskRecord): boolean 
 export const mergeIn = (b: Builder, task: TaskRecord): void => {
   const member = b.member(task.owner);
   if (member.kind !== "writer") {
+    // A linked review is done once reported: its verdict moves the piece it reviews
+    // (`settleReviews`), and nobody lands a review.
+    if (task.reviews !== undefined) {
+      step(b, task, { type: "review-reported" });
+      return;
+    }
     const clean = step(b, task, { type: "merge-clean" });
     // A person's message to a reader asked for its answer, which its chat already holds: nothing of
     // it lands, so it closes once the reader is free, as if its person had pressed Land.
