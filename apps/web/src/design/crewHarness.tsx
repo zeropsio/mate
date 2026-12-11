@@ -1776,6 +1776,7 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
             giving: false,
             onGive: noop,
             onOpenBoard: noop,
+            held: null,
           },
           work: atWork
             ? {

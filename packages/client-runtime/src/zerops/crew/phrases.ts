@@ -1197,6 +1197,19 @@ export const crewAloneWord = (mateName: string): string => `${mateName} alone`;
 export const crewFixCopyAsk = (name: string, reason: string | null): string =>
   `${crewPossessive(name)} copy of the code could not be set up${reason === null ? "." : `: ${reason}`} Fix the crew's set-up so it can be made, then make it again.`;
 
+/**
+ * The ask to the Mate where a start would land in an open Draft: the Mate's own refusal words,
+ * which name the dev service and the Draft, and what to do.
+ */
+export const crewLandingAsk = (refusal: string): string =>
+  `The crew can't start: ${clause(refusal)} Move it off that Draft so the crew can work there.`;
+
+/** The Mate's refusal of a start that would land in an open Draft, as a sentence of its own. */
+export const crewLandingRefusal = (refusal: string): string => sentence(refusal);
+
+/** Its press, beside the refusal under Give it a task. */
+export const crewLandingAskPress = (mateName: string): string => `Ask ${mateName} to move it`;
+
 /** A crew as a crewmate's page names it: by its name, or "the crew" while a new one has none. */
 const crewNamed = (crewName: string | null): string => crewName ?? "the crew";
 

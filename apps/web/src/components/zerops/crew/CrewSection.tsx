@@ -75,6 +75,15 @@ export interface CrewCardPresses {
     readonly onGive: (taskId: string) => void;
     /** The Mate's Board; `null` where its application is not known yet. */
     readonly onOpenBoard: (() => void) | null;
+    /**
+     * Why a start would be refused now, in the Mate's words (`snapshot.landing`), with the ask to
+     * the Mate that clears it; `null` while a task may be given.
+     */
+    readonly held: {
+      readonly words: string;
+      readonly ask: string;
+      readonly onAsk: () => void;
+    } | null;
   };
   /** The task the crew works and how far its pieces are, where its run counts them. */
   readonly work: {
@@ -536,6 +545,24 @@ function GivePress({ off, presses }: { readonly off: boolean; readonly presses: 
       <PopoverTrigger render={press} />
       <PopoverPopup align="start" padding="none" width="lg">
         <div className="flex flex-col gap-4 px-1.5 pt-3 pb-2" data-crew-give="">
+          {/* A start the Mate would refuse says why first, in full, with the ask that clears it. */}
+          {give.held === null ? null : (
+            <div className="flex flex-col items-start gap-2 px-2">
+              <Text render={<p />} variant="description">
+                {give.held.words}
+              </Text>
+              <Button
+                onClick={() => {
+                  setOpen(false);
+                  give.held?.onAsk();
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                {give.held.ask}
+              </Button>
+            </div>
+          )}
           <div className="flex flex-col gap-2">
             <Text className="px-2" variant="label">
               {CREW_WORDS.mayUse}
@@ -567,6 +594,7 @@ function GivePress({ off, presses }: { readonly off: boolean; readonly presses: 
                 {give.tasks.map((task) => (
                   <Button
                     className="group/task flex w-full"
+                    disabled={give.held !== null}
                     key={task.id}
                     onClick={() => {
                       setOpen(false);

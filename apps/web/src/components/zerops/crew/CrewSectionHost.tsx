@@ -54,6 +54,9 @@ import {
   CREW_WORDS,
   crewFixCopyAsk,
   crewLockWords,
+  crewLandingAsk,
+  crewLandingAskPress,
+  crewLandingRefusal,
   crewNamingTheMate,
   crewRemoveConfirm,
   crewRemoveDropsWorkConfirm,
@@ -597,6 +600,7 @@ export function CrewSectionHost({
     commands.errorAt(CREW_ORIGIN.run) ??
     (snapshot?.lastError == null ? null : crewNamingTheMate(snapshot.lastError, mateName));
   const workFrom = run?.from;
+  const landingRefusal = snapshot?.landing?.refusal;
   const workTask = workFrom?.task;
 
   /** A ghost seat's menu: the Mate's crewmates not in this crew, then someone new. */
@@ -662,6 +666,15 @@ export function CrewSectionHost({
               appId === null
                 ? null
                 : () => void navigate({ to: "/group/$groupId/board", params: { groupId: appId } }),
+            // Where a start would land in an open Draft, the Mate's own refusal, before the press.
+            held:
+              landingRefusal == null
+                ? null
+                : {
+                    words: crewNamingTheMate(crewLandingRefusal(landingRefusal), mateName),
+                    ask: crewLandingAskPress(mateName),
+                    onAsk: () => void onAskMate(crewLandingAsk(landingRefusal)).then(setFailure),
+                  },
           },
           work:
             line.kind === "work"

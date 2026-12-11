@@ -1159,20 +1159,22 @@ it("MN502: The Board mounts the project's pill standing on the Board: with the p
   expect(projectPagePill("board", undefined)).toEqual({ bar: "project", here: "board" });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |   crew.current && crew.line.kind === "give" && crew.line.off === null; →   crew.current && crew.line.kind === "give";
-it("MN505: A Backlog task's Take lists under each of the reader's Mates only its crews that can be given a task now, and is a plain press only for one Mate with none; breaks: Take offers a crew with no lead or at work, or hides a free one", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |   crew.current && crew.line.kind === "give" && crew.line.off === null && crew.held === null; →   crew.current && crew.line.kind === "give" && crew.line.off === null;
+it("MN505: A Backlog task's Take lists under each of the reader's Mates only its crews that can be given a task now, never one whose start the Mate would refuse, and is a plain press only for one Mate with none; breaks: Take offers a crew with no lead, at work, or whose work would land in an open Draft, or hides a free one", () => {
   const crew = (
     crewId: string,
     line: TakeCrew["line"],
     more: {
       readonly current?: boolean;
       readonly budget?: number;
+      readonly held?: string;
     } = {},
   ): TakeCrew => ({
     crewId,
     name: `${crewId} crew`,
     line,
     current: more.current ?? true,
+    held: more.held ?? null,
     values: { budgetUsd: more.budget ?? 5, timeLimitHours: 4, asksFirst: true },
     spend: { kind: "pick" },
     showsPlan: false,
@@ -1188,6 +1190,7 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates only its
       crew("setting-up", { kind: "setup", need: null }),
       crew("broken", { kind: "setup-failed", handle: "theo", need: null }),
       crew("stale", free, { current: false }),
+      crew("held", free, { held: "What the crew lands would go into Draft #3" }),
     ],
     quill: [crew("busy", { kind: "work" })],
   };
@@ -1244,6 +1247,7 @@ it("MN-TAKEVALUES: Each crew a Backlog task's Take lists starts with its own val
     name: `${crewId} crew`,
     line: { kind: "give", off: null, need: null },
     current: true,
+    held: null,
     values: { budgetUsd: "unlimited", timeLimitHours: hours, asksFirst: true },
     spend: { kind: "pick" },
     showsPlan: false,

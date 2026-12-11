@@ -44,6 +44,8 @@ export interface TakeCrew {
   readonly current: boolean;
   /** What its task may use, as its card's controls hold them (`useCrewValues`). */
   readonly values: CrewValues;
+  /** Why a start would be refused now, in the Mate's words (`snapshot.landing`); `null` while none. */
+  readonly held: string | null;
   /** How its task's spend is offered (`crewSpendOf`), as its card's controls offer it. */
   readonly spend: CrewSpend;
   readonly showsPlan: boolean;
@@ -117,6 +119,7 @@ export function useBoardTakeCrews(
                     crewmates: snapshot.crewmates,
                   }),
                   current: crew.current,
+                  held: snapshot.landing?.refusal ?? null,
                   values: valuesOf(environmentId, snapshot.run),
                   spend: crewSpendOf(meter, logins, providers),
                   showsPlan: crewShowsPlan(meter),

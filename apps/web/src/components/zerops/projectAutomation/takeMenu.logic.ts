@@ -45,8 +45,10 @@ export type TakeMenu =
       readonly mayUse: { readonly values: CrewValues; readonly showsMoney: boolean } | null;
     };
 
+// A crew whose start the Mate would refuse now (its work would land in an open Draft) is not
+// offered: its Crew tab says why, with the ask that clears it.
 const givable = (crew: TakeCrew): boolean =>
-  crew.current && crew.line.kind === "give" && crew.line.off === null;
+  crew.current && crew.line.kind === "give" && crew.line.off === null && crew.held === null;
 
 export function takeMenu(input: {
   /** The Mates the task's offer may take it into (`takeInto`), in its order. */
