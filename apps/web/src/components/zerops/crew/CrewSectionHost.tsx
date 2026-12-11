@@ -440,14 +440,18 @@ export function CrewSectionHost({
       return;
     }
     const origin = CREW_ORIGIN.crewmate(handle);
+    // The confirm that named its work dropping it already decided its unlanded copy: one press.
+    const dropsWork = dropped.length > 0;
     if (
-      (await commands.send({ _tag: "removeCrewmate", handle, discardUnlanded: false }, origin)) !==
-      null
+      (await commands.send(
+        { _tag: "removeCrewmate", handle, discardUnlanded: dropsWork },
+        origin,
+      )) !== null
     ) {
       setView(null);
       return;
     }
-    if (commands.lastFailure()?.reason !== "unlanded-commits") return;
+    if (dropsWork || commands.lastFailure()?.reason !== "unlanded-commits") return;
     const drop = await requestConfirmDialog(crewRemoveUnlandedConfirm(name, mateName), {
       variant: "destructive",
     });

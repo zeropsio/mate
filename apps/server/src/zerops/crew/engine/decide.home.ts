@@ -282,7 +282,7 @@ export const requireRemovable = (
   const input = b.envelope.input;
   const gone = input._tag === "Press" && input.door.endedCopies?.includes(member.handle);
   if ((member.lane?.stats?.ahead ?? 0) > 0 && !discardUnlanded && !gone) {
-    throw new Rejected("unlanded-commits", `@${member.handle}'s copy has work not landed yet`);
+    throw new Rejected("unlanded-commits", `${member.displayName}'s copy has work not landed yet`);
   }
   if (isWorking(b.state, member.handle))
     throw wrongState(`${member.displayName}'s turn is running`);
