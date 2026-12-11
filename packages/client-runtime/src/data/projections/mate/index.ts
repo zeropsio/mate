@@ -28,7 +28,8 @@ import { menuTree, type MenuMate } from "../menuTree.ts";
 import { mateDeletionOf, mateGoing } from "../mateDeletion.ts";
 import { mateSignIn } from "./mateSignIn.ts";
 import { mateMomentOf } from "./mateMoment.ts";
-import { projectContainers } from "../services.ts";
+import { projectContainers, projectServices } from "../services.ts";
+import { PROJECT_SERVICES } from "../../families/service.ts";
 import type { ProjectServices } from "../../../zerops/projectServices.ts";
 import { placedMateName } from "./mateName.ts";
 import { mateStopStanding } from "./mateState.ts";
@@ -172,6 +173,20 @@ const unplaced = (
  * holds containers alone, until the project's own listing is read; whole from then on.
  */
 export const mateContainers: Projection<MateProjectKey, ProjectServices> = projectContainers;
+
+/**
+ * `Mate.servicesRead` · whether its project's whole service listing has answered; reading it asks
+ * for that listing, which the organization's (containers alone) never holds.
+ */
+export const mateServicesRead: Projection<MateProjectKey, boolean> = {
+  name: "mateServicesRead",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, key) => projectServices.derive(read, key).services !== undefined,
+  equals: Object.is,
+  demand: (_read, { projectId }) => [
+    { family: "service", listing: PROJECT_SERVICES, ownerId: projectId },
+  ],
+};
 
 export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
   name: "mateRow",

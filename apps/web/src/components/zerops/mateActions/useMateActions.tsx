@@ -8,7 +8,7 @@ import {
   operationFailureDetails,
   type AppEnvironmentsRead,
 } from "@t3tools/client-runtime/data";
-import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import { mateServicesRead, orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { NO_MATE_ROWS, rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 /**
  * What can be done to a Mate, from wherever a Mate is listed.
@@ -208,6 +208,8 @@ interface DialogPress {
 const HELD_CHANGED = "held_changed";
 /** A move HQ refused as `held_changed`: the dialog reads where it may go again. */
 class MoveHeldChanged extends Error {}
+const SERVICES_UNREAD = Atom.make(false);
+
 const faceIntent = (orgId: string, projectId: string, face: string) =>
   ({ kind: "update-mate-face", orgId, projectId, face }) as const;
 const NO_FACE_PRESS = Atom.make<RepositoryPressRead | null>(null);
@@ -349,6 +351,15 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
   // "move to" dialog's group choices should read the way the person set up
   // their own list, not a fixed order of their own.
   const projectOrder = useProjectOrderOptions();
+  // What its deletion takes is counted from its project's whole services, asked for while the dialog is open.
+  const deleting = dialog?.kind === "delete" ? dialog.candidate.project.id : null;
+  const deletingRead = useProjection(
+    mateServicesRead,
+    activeOrganization === null || deleting === null
+      ? null
+      : { orgId: activeOrganization.id, projectId: deleting },
+    SERVICES_UNREAD,
+  );
 
   const hqStructure = useAtomValue(hqNavigationAtom);
   const projectPeople = useAtomValue(shownHqProjectPeopleAtom);
@@ -1299,7 +1310,11 @@ export function useMateActions({ levels }: MateActionsInput): MateActions {
           words={deleteMateWords({
             name: rowName(mateRows, dialog.candidate.project.id),
             environment: rowName(mateRows, dialog.candidate.project.id),
-            services: deleteMateServiceCount(dialog.candidate),
+            services: deletingRead
+              ? deleteMateServiceCount(
+                  candidates.find((row) => row.project.id === deleting) ?? dialog.candidate,
+                )
+              : undefined,
             owner: colleagueOf(dialog.candidate),
             stays: mateStays,
           })}

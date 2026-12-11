@@ -1,6 +1,6 @@
 /** Renders the deletion review and HQ's running or stopped operation. */
 import { BoxIcon, GitBranchIcon, GlobeIcon } from "lucide-react";
-import { orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
+import { mateServicesRead, orgMateRows } from "@t3tools/client-runtime/data/projections/mate";
 import { NO_MATE_ROWS, rowTint } from "~/zerops/mateRowFallback";
 import { useEffect, useRef, useState } from "react";
 import { useCanGoBack, useNavigate } from "@tanstack/react-router";
@@ -90,6 +90,7 @@ const PART_STEP: Readonly<Record<DeletionPart["state"], StepNumberState>> = {
   here: "todo",
 };
 const NO_ENVIRONMENTS = Atom.make<AppEnvironmentsRead>({ environments: undefined, unread: [] });
+const SERVICES_UNREAD = Atom.make(false);
 
 const UNREAD_REPOSITORIES = Atom.make<ProjectRepositories>({
   all: undefined,
@@ -453,6 +454,12 @@ export function ZeropsDeletionPageContainer({
   const project = deletionProjectOf(structure, appId, deletion, environmentRead);
   const mateId = deletionPageMate({ project, address });
   const candidate = candidates.find((row) => row.project.id === mateId);
+  // Its count is of its project's whole services, asked for while the page shows it.
+  const servicesRead = useProjection(
+    mateServicesRead,
+    orgId === undefined || mateId === undefined ? null : { orgId, projectId: mateId },
+    SERVICES_UNREAD,
+  );
   const mateNameFor = (id: string) => mateRows[id]?.name ?? "Its Mate";
   const mateName = mateId === undefined ? "Its Mate" : mateNameFor(mateId);
   const mateFacts = mateId === undefined ? undefined : { projectId: mateId, name: mateName };
@@ -485,7 +492,9 @@ export function ZeropsDeletionPageContainer({
           projectId: state.offer.mate.projectId,
           name: state.offer.mate.name,
           services:
-            candidate === undefined || candidate.project.id !== state.offer.mate.projectId
+            !servicesRead ||
+            candidate === undefined ||
+            candidate.project.id !== state.offer.mate.projectId
               ? undefined
               : deleteMateServiceCount(candidate),
         };
