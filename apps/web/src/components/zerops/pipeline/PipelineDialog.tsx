@@ -185,7 +185,7 @@ function PipelineBody({
         : `by ${pipeline.startedBy.name}`,
     pipeline.created === null
       ? null
-      : `started ${formatDayAwareTimestamp(pipeline.created, timestampFormat)}`,
+      : `started ${formatDayAwareTimestamp(pipeline.created, timestampFormat, Date.now(), "within")}`,
   ].filter((fact): fact is string => fact !== null && fact !== "");
   // The output opens on what tells most when the dialog first knows it, and then stays where the
   // person puts it: a step ending never moves it.

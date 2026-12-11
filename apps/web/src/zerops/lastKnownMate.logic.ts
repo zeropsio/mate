@@ -54,7 +54,7 @@ export function lastKnownMateWords(
         activity.snippet === undefined
         ? undefined
         : (messagePreviewText(activity.snippet) ?? undefined);
-  return `Last known ${formatDayAwareTimestamp(held.at, timestampFormat)}: ${words}${preview === undefined ? "" : ` ${preview}`}`;
+  return `Last known ${formatDayAwareTimestamp(held.at, timestampFormat, Date.now(), "within")}: ${words}${preview === undefined ? "" : ` ${preview}`}`;
 }
 
 /** Only a current offline presence establishes when the Mate stopped answering. */
@@ -64,7 +64,7 @@ export function mateUnreachableWords(
   timestampFormat: TimestampFormat = "locale",
   reconnecting = false,
 ): string {
-  return `${name} ${reconnecting ? "is reconnecting" : "isn't answering"}${since === undefined ? "" : ` since ${formatDayAwareTimestamp(since, timestampFormat)}`}.`;
+  return `${name} ${reconnecting ? "is reconnecting" : "isn't answering"}${since === undefined ? "" : ` since ${formatDayAwareTimestamp(since, timestampFormat, Date.now(), "within")}`}.`;
 }
 
 /**

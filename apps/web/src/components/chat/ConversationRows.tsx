@@ -321,7 +321,7 @@ export function Seam({
           : row.seam === "day"
             ? dayLabel(row.createdAt)
             : row.seam === "new"
-              ? `New since ${formatDayAwareTimestamp(row.createdAt, timestampFormat)}`
+              ? `New since ${formatDayAwareTimestamp(row.createdAt, timestampFormat, Date.now(), "within")}`
               : formatDayAwareTimestamp(row.createdAt, timestampFormat);
   // What changed about a crewmate around here is said on the same line, after its date.
   const words = row.notes === undefined ? label : [label, ...row.notes].join(" · ");

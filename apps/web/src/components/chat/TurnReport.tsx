@@ -85,7 +85,7 @@ function rowWhy(row: ResultRow, timestampFormat: TimestampFormat): string | null
   if (row.sub === null) return null;
   return row.sub.kind === "text"
     ? row.sub.text
-    : `Since ${formatDayAwareTimestamp(row.sub.at, timestampFormat)}`;
+    : `Since ${formatDayAwareTimestamp(row.sub.at, timestampFormat, Date.now(), "within")}`;
 }
 
 /** A row's way to what it runs: a quiet link at the line's end, or nothing where none opens. */

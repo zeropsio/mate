@@ -148,6 +148,8 @@ export function formatDayAwareTimestamp(
   isoDate: string,
   timestampFormat: TimestampFormat,
   nowMs: number = Date.now(),
+  /** `within` a sentence ("since yesterday 8:45 PM"), its day word in lower case. */
+  place: "alone" | "within" = "alone",
 ): string {
   const date = parseTimestampDate(isoDate);
   if (!date) return "";
@@ -160,7 +162,7 @@ export function formatDayAwareTimestamp(
   const dayDiff = Math.round((startOfToday - startOfMessageDay) / 86_400_000);
 
   if (dayDiff <= 0) return time;
-  if (dayDiff === 1) return `Yesterday ${time}`;
+  if (dayDiff === 1) return `${place === "within" ? "yesterday" : "Yesterday"} ${time}`;
   const dateFormatter =
     date.getFullYear() === now.getFullYear() ? shortDateFormatter : shortDateWithYearFormatter;
   return `${dateFormatter.format(date)} ${time}`;
