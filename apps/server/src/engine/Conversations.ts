@@ -59,9 +59,10 @@ import {
   type OwnerEvent,
 } from "./owners.ts";
 import {
-  ownersToFold,
+  foldsToRun,
   EngineStore,
   EngineStoreError,
+  type OwnerFold,
   type OwnerStore,
 } from "./store/EngineStore.ts";
 
@@ -111,11 +112,11 @@ export interface ConversationsShape {
    */
   readonly read: (owner: ConversationId) => Effect.Effect<void, EngineStoreError>;
   /**
-   * The owners whose `read` writes: its fold crosses the snapshot cadence (`ownersToFold`),
+   * The owners whose `read` writes, each with the seq its fold starts from and its head: its fold crosses the snapshot cadence (`foldsToRun`),
    * as one with no snapshot of this build's key, or one a staged build folded, does. Reading any other owner writes
    * nothing, so the boot leaves it to its first use.
    */
-  readonly refolds: Effect.Effect<ReadonlyArray<ConversationId>, EngineStoreError>;
+  readonly refolds: Effect.Effect<ReadonlyArray<OwnerFold>, EngineStoreError>;
   /** The kind that owns an id; none when no registered kind does. */
   readonly kindOf: (owner: ConversationId) => OwnerKind | undefined;
   /** A registered kind's typed door: its own commands, state and events. */
@@ -342,7 +343,7 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
       const domain = domainOf(owner);
       return domain === undefined ? Effect.void : Effect.asVoid(storeOf(domain).load(owner));
     },
-    refolds: ownersToFold(domainOf).pipe(
+    refolds: foldsToRun(domainOf).pipe(
       Effect.provideService(SqlClient.SqlClient, sql),
       Effect.mapError((cause) => new EngineStoreError({ operation: "refolds", cause })),
     ),

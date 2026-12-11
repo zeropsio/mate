@@ -49,6 +49,7 @@ import { tailOf } from "./domain/state.ts";
 import { makeEffectWorker } from "./outbox/EffectWorker.ts";
 import { OwnerDomains } from "./owners.ts";
 import { RestartEvidence } from "./ports.ts";
+import { bootFolds, type BootFolds, type FoldRead } from "./bootFolds.ts";
 import { EngineStoreError, dropOtherSnapshots } from "./store/EngineStore.ts";
 import { TurnPump } from "./pump/TurnPump.ts";
 import { makeWakeScheduler } from "./wakes/WakeScheduler.ts";
@@ -63,6 +64,17 @@ export interface BootReport {
   readonly recovered: number;
   /** Conversations that could not be told yet: each is retried on its own. */
   readonly deferred: number;
+  /** What the reads folded, and the slow ones by owner. */
+  readonly folds: BootFolds;
+  /** Each boot step's ms, in order: what a slow boot spent its time on. */
+  readonly ms: {
+    readonly setup: number;
+    readonly receipts: number;
+    readonly plan: number;
+    readonly reads: number;
+    readonly drop: number;
+    readonly reconcile: number;
+  };
 }
 
 /** The booted engine: what its boot did, and its opening, run in the engine's scope. */
@@ -73,6 +85,7 @@ export interface BootedEngine {
 
 export const bootEngine = (bootId: BootId) =>
   Effect.gen(function* () {
+    const startedAt = yield* Clock.currentTimeMillis;
     const pump = yield* TurnPump;
     const conversations = yield* Conversations;
     const restart = yield* RestartEvidence;
@@ -115,30 +128,48 @@ export const bootEngine = (bootId: BootId) =>
       RECOVERED_COMMAND_PREFIX,
       ...[conversationDomain, ...registered].flatMap((domain) => domain.processCommandPrefixes),
     ];
+    const receiptsAt = yield* Clock.currentTimeMillis;
     yield* sql`
       DELETE FROM engine_receipt WHERE ${sql.or(
         processPrefixes.map((prefix) => sql`substr(command_id, 1, ${prefix.length}) = ${prefix}`),
       )}
     `.pipe(Effect.mapError((cause) => new EngineStoreError({ operation: "boot", cause })));
-    const owners = yield* conversations.refolds;
-    for (const owner of owners) {
-      const read = yield* Effect.exit(conversations.read(owner));
+    const planAt = yield* Clock.currentTimeMillis;
+    const folds = yield* conversations.refolds;
+    const readsAt = yield* Clock.currentTimeMillis;
+    const reads: Array<FoldRead> = [];
+    for (const fold of folds) {
+      const readAt = yield* Clock.currentTimeMillis;
+      const read = yield* Effect.exit(conversations.read(fold.owner));
+      reads.push({ fold, ms: (yield* Clock.currentTimeMillis) - readAt });
       if (read._tag === "Failure") {
         yield* Effect.logWarning("engine boot: a record could not be read", {
-          conversation: owner,
+          conversation: fold.owner,
           cause: read.cause,
         });
       }
     }
+    const dropAt = yield* Clock.currentTimeMillis;
     yield* dropOtherSnapshots([conversationDomain, ...registered]).pipe(
       Effect.mapError((cause) => new EngineStoreError({ operation: "boot", cause })),
     );
+    const reconcileAt = yield* Clock.currentTimeMillis;
     const { deferred, ...reconciled } = yield* worker.reconcileAtBoot(restartFor, lastWordsFor);
+    const endedAt = yield* Clock.currentTimeMillis;
     const report = {
       bootId,
-      read: owners.length,
+      read: folds.length,
       ...reconciled,
       deferred: deferred.length,
+      folds: bootFolds(reads),
+      ms: {
+        setup: receiptsAt - startedAt,
+        receipts: planAt - receiptsAt,
+        plan: readsAt - planAt,
+        reads: dropAt - readsAt,
+        drop: reconcileAt - dropAt,
+        reconcile: endedAt - reconcileAt,
+      },
     } satisfies BootReport;
     const open = Effect.gen(function* () {
       yield* pump.start;

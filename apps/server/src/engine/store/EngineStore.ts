@@ -172,11 +172,17 @@ export const dropOtherSnapshots = Effect.fn("dropOtherSnapshots")(function* (
   }
 });
 
+/** An owner whose load writes: it folds from its own key's snapshot (seq 0 with none) to its head. */
+export interface OwnerFold {
+  readonly owner: ConversationId;
+  readonly from: number;
+  readonly head: number;
+}
 /**
  * The owners whose load writes: its fold from its own key's snapshot (or from nothing) crosses the
  * cadence. Owners no domain takes are left out.
  */
-export const ownersToFold = Effect.fn("ownersToFold")(function* (
+export const foldsToRun = Effect.fn("foldsToRun")(function* (
   domainOf: (owner: ConversationId) => Parameters<typeof snapshotKey>[0] | undefined,
 ) {
   const sql = yield* SqlClient.SqlClient;
@@ -189,14 +195,18 @@ export const ownersToFold = Effect.fn("ownersToFold")(function* (
     `,
   ]);
   const seqs = new Map(snapshots.map((row) => [`${row.owner_id}\n${row.key}`, row.seq]));
-  return rows.flatMap((row) => {
+  return rows.flatMap((row): Array<OwnerFold> => {
     const owner = ConversationId.make(row.conversation_id);
     const domain = domainOf(owner);
     if (domain === undefined) return [];
     const from = seqs.get(`${owner}\n${snapshotKey(domain)}`) ?? 0;
-    return crossesSnapshot(from, row.head_seq) ? [owner] : [];
+    return crossesSnapshot(from, row.head_seq) ? [{ owner, from, head: row.head_seq }] : [];
   });
 });
+/** The owners of {@link foldsToRun}. */
+export const ownersToFold = (
+  domainOf: (owner: ConversationId) => Parameters<typeof snapshotKey>[0] | undefined,
+) => Effect.map(foldsToRun(domainOf), (folds) => folds.map((fold) => fold.owner));
 /**
  * A load that folds a long history writes its snapshot every this many events, and once more at
  * the head. Each write stringifies the whole state, so commit's cadence would write a large

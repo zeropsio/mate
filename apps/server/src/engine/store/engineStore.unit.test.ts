@@ -621,7 +621,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/store/EngineStore.ts | return crossesSnapshot(from, row.head_seq) ? [owner] : []; → return [owner];
+// witness: apps/server/src/engine/store/EngineStore.ts | return crossesSnapshot(from, row.head_seq) ? [{ owner, from, head: row.head_seq }] : []; → return [{ owner, from, head: row.head_seq }];
 it.effect(
   "ES-REFOLD: The boot reads exactly the records whose read writes: a snapshot of another state version, or none past the cadence; breaks: every restart folds every conversation's history again, or a stale snapshot is never rewritten",
   () =>
@@ -638,7 +638,7 @@ it.effect(
       );
       // A read is the boot's: what it wrote, and what the boot would read next time.
       const boot = Effect.gen(function* () {
-        const refolds = yield* conversations.refolds;
+        const refolds = (yield* conversations.refolds).map((fold) => fold.owner);
         const before = yield* snapshotOf;
         yield* conversations.read(conversation);
         return { refolds, wrote: (yield* snapshotOf) !== before };
@@ -653,7 +653,7 @@ it.effect(
       const older = yield* boot;
       yield* sql`DELETE FROM engine_snapshot`;
       const none = yield* boot;
-      const after = yield* conversations.refolds;
+      const after = (yield* conversations.refolds).map((fold) => fold.owner);
       expect({ short, current, older, none, after }).toEqual({
         short: { refolds: [], wrote: false },
         current: { refolds: [], wrote: false },

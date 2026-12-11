@@ -124,11 +124,15 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         const booted = yield* bootEngine(bootId);
         yield* Effect.logInfo("Mate engine: booted", booted.report);
         const open = Effect.gen(function* () {
+          const openAt = yield* Clock.currentTimeMillis;
           yield* booted.open;
           if (Option.isSome(usageFeed)) {
             yield* Effect.forkScoped(watchProviderUsage(usageFeed.value));
           }
-          yield* Effect.logInfo("Mate engine: on", { bootId });
+          yield* Effect.logInfo("Mate engine: on", {
+            bootId,
+            openMs: (yield* Clock.currentTimeMillis) - openAt,
+          });
         }).pipe(Effect.provide(context));
         return open;
       }).pipe(Effect.provide(context));
