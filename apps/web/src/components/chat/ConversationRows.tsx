@@ -164,7 +164,8 @@ export function MessageReceipt({
   resetsAt = null,
   timestampFormat = "locale",
 }: {
-  readonly receipt: "sent" | "seen" | "held" | "queued" | "unconfirmed";
+  /** Queued behind the run, the message says so under its bubble instead (`QueuedMessageLine`). */
+  readonly receipt: "sent" | "seen" | "held" | "unconfirmed";
   readonly speaker: ConversationSpeaker;
   /** A held message's reset, when the limit names one. */
   readonly resetsAt?: string | null;
@@ -178,9 +179,7 @@ export function MessageReceipt({
         : `Sends when the limit resets ${spokenUpcoming(resetsAt, timestampFormat)}`
       : receipt === "unconfirmed"
         ? unconfirmedWords(speaker.name)
-        : receipt === "queued"
-          ? `Waiting — ${speaker.name} reads it when this turn ends`
-          : `Not read yet — ${speaker.name} reads it at its next step`;
+        : `Not read yet — ${speaker.name} reads it at its next step`;
   const Icon = receipt === "held" ? PauseIcon : ClockIcon;
   return (
     <Tooltip>
@@ -248,6 +247,28 @@ export function HeldMessageLine({
           : `Sends when the limit resets ${spokenUpcoming(resetsAt, timestampFormat)}`}
       </span>
       {onWithdraw === null ? null : <InlineButton onClick={onWithdraw}>Don't send</InlineButton>}
+    </Text>
+  );
+}
+
+/**
+ * A message the engine queued behind the run at work, under its bubble: the word that says it
+ * waits, and the press that takes it back before the Mate reads it. Once read, the line goes and
+ * the card marks where it was read.
+ */
+export function QueuedMessageLine({ onTakeBack }: { readonly onTakeBack: (() => void) | null }) {
+  return (
+    <Text
+      className="mt-1 flex items-center justify-end gap-3 pe-1.5"
+      render={<p />}
+      variant="note"
+      data-queued-message-line=""
+    >
+      <span className="flex items-center gap-1.5">
+        <ClockIcon aria-hidden="true" className="size-3.5" />
+        Queued
+      </span>
+      {onTakeBack === null ? null : <InlineButton onClick={onTakeBack}>Take it back</InlineButton>}
     </Text>
   );
 }

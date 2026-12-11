@@ -1,9 +1,14 @@
-import { AsteriskIcon, OctagonAlertIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  AsteriskIcon,
+  CornerDownRightIcon,
+  OctagonAlertIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { use, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { MARK_COLUMN, MARK_GAP, type MarkLine, Mark, HelperFace } from "./RunMarks";
 import { AnswerFiles, PersonMark } from "./RunPersonMark";
-import { Bubble } from "./RunBubble";
+import { Bubble, ROW } from "./RunBubble";
 import { NoteBubble, ThoughtBubble } from "./RunWordsBubbles";
 import { questionAskState } from "../ask/QuestionAsk";
 import { StepBubble } from "./RunCallBubbles";
@@ -42,6 +47,16 @@ function ThoughtMark() {
   if (!use(InSlotContext)) return THOUGHT_MARK;
   if (ctx.speaker.helper) return <HelperFace />;
   return <MateFace shape={ctx.speaker.shape} size={20} state="working" tint={ctx.speaker.tint} />;
+}
+
+/** Where a message the person sent into the run reached the Mate: "Read your message". */
+function ReadYourMessage() {
+  const ctx = use(TimelineRowCtx);
+  return (
+    <Bubble kind="person-read" size={ROW} tone="tool">
+      {ctx.asker === undefined ? "Read your message" : `Read ${ctx.asker}'s message`}
+    </Bubble>
+  );
 }
 
 /** Its words' mark: its own face, at rest — who is speaking, beside what it said. */
@@ -114,7 +129,18 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
           mark: <MateMessageRunMark item={other} />,
           markLine: "voice",
         };
-      return { key: item.key, bubble: <PersonMark item={item} />, theirs: true };
+      // An answer to its question stands whole on their side; a message they sent into the run
+      // stands on the page above the card, so its line here marks only where it was read.
+      if (item.words === undefined)
+        return {
+          key: item.key,
+          bubble: <ReadYourMessage />,
+          mark: (
+            <CornerDownRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+          ),
+          markLine: "call",
+        };
+      return { key: item.key, bubble: <PersonMark words={item.words} />, theirs: true };
     }
     case "operation":
       return {

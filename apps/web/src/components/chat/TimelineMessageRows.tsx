@@ -38,7 +38,12 @@ import { TaskQuestionCard } from "../zerops/MateTaskCard";
 import { Separator } from "~/components/ui/separator";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import type { TurnId } from "@t3tools/contracts";
-import { HeldMessageLine, MessageReceipt, UnconfirmedMessageLine } from "./ConversationRows";
+import {
+  HeldMessageLine,
+  MessageReceipt,
+  QueuedMessageLine,
+  UnconfirmedMessageLine,
+} from "./ConversationRows";
 import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
 import { TurnChangeContext } from "../zerops/BareChangeNumber";
 import { ChapterTaskContext, WordsItemContext } from "./chapterTask";
@@ -266,6 +271,8 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
       ? () => ctx.onWithdrawHeldMessage?.(heldRunId)
       : null;
   const held = row.receipt === "held";
+  // Queued behind the run, its line under the bubble says so and takes it back.
+  const queued = row.receipt === "queued";
 
   return (
     <>
@@ -363,7 +370,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
             />
           )}
         </MessageBubble>
-        {row.receipt ? (
+        {row.receipt !== null && row.receipt !== "queued" ? (
           <span className="flex shrink-0 pb-1.5">
             <MessageReceipt
               receipt={row.receipt}
@@ -388,7 +395,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
                 <MessageCopyButton text={displayedUserMessage.copyText} variant="ghost" />
               )}
               {/* Held, Don't send stands in the line under the message. */}
-              {withdrawHeld !== null && !held ? (
+              {withdrawHeld !== null && !held && !queued ? (
                 <Tooltip>
                   <TooltipTrigger
                     render={
@@ -410,6 +417,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
           </div>
         </div>
       </div>
+      {queued ? <QueuedMessageLine onTakeBack={withdrawHeld} /> : null}
       {held ? (
         <HeldMessageLine
           onWithdraw={withdrawHeld}

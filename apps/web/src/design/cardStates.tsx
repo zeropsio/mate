@@ -194,7 +194,6 @@ const RUN: ReadonlyArray<RecordItem> = [
     key: "person:a1",
     at: ago(54),
     words: "Yes, but show no secrets",
-    imageOnly: false,
   },
   step(
     call({

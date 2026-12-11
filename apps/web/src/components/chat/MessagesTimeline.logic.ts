@@ -1058,8 +1058,6 @@ export type RecordItem =
       /** A message sent into the run; an answer has its words instead. */
       readonly message?: ChatMessage;
       readonly words?: string;
-      /** The client's own placeholder stands in for the text: the message is its images. */
-      readonly imageOnly: boolean;
     }
   /** A platform operation, once it settled: one line, its card a click away. */
   | {
@@ -2607,7 +2605,6 @@ function stretchRecord(input: {
             words: work.inputAnswers
               .map((given) => recommendedOption(given.answer).words)
               .join(" · "),
-            imageOnly: false,
           });
         } else if (work.agentSpawn !== undefined) {
           push({ kind: "helpers", key: `helpers:${entry.id}`, at: entry.createdAt, entry: work });
@@ -3889,7 +3886,6 @@ export function deriveMessagesTimelineRows(input: {
           key: `person:${stretch.lead.id}`,
           at: stretch.lead.createdAt,
           message: stretch.lead.message,
-          imageOnly: person.kind === "message" && person.imageOnly,
         });
       }
       const recordInput = {
@@ -4872,7 +4868,7 @@ export function sameRecordItem(a: RecordItem, b: RecordItem): boolean {
     }
     case "person": {
       const bp = b as typeof a;
-      return a.message === bp.message && a.words === bp.words && a.imageOnly === bp.imageOnly;
+      return a.message === bp.message && a.words === bp.words;
     }
     default:
       return sameValue(a, b);

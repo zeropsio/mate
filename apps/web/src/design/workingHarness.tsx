@@ -681,7 +681,6 @@ const SO_FAR: ReadonlyArray<RecordItem> = [
       streaming: false,
       createdAt: ago(90),
     } as ChatMessage,
-    imageOnly: false,
   },
   { kind: "step", key: "step:e1", at: ago(79), step: edits },
   {
@@ -1449,7 +1448,6 @@ function Harness() {
                     kind: "person",
                     key: "person:echo",
                     at: ago(20),
-                    imageOnly: false,
                     message: {
                       ...said(
                         "echo",

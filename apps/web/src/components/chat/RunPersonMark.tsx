@@ -4,8 +4,6 @@ import { useAssetUrls } from "../../assets/assetUrls";
 import { selectMessageImageResources } from "../../session-logic";
 import type { ChatImageAttachment, ChatAttachment } from "../../types";
 import { MessageFilesAbove, useMessageFileUrls } from "./MessageFiles";
-import { echoOfMessage } from "./messagePictures.logic";
-import type { RecordItem } from "./MessagesTimeline.logic";
 import { TimelineRowCtx } from "./timelineContext";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Button } from "~/components/ui/button";
@@ -14,32 +12,14 @@ import { MessageBubble } from "~/components/ui/message-bubble";
 import { Skeleton } from "~/components/ui/skeleton";
 
 /**
- * Where the person's words reached the Mate, on their side, in their bubble:
- * an answer to its question whole — it stands nowhere else; a message they
- * sent into the run in short, one line — the message itself stands on the
- * page above the card (the owner, 2026-09-28) — and its pictures small under
- * it, each opening the viewer: never a picture's label standing in for its
- * words (2026-10-01: "it also swallows the text it had").
+ * The person's answer to the Mate's question, where it reached the Mate: on their side, in their
+ * bubble, whole — it stands nowhere else. A message they sent into the run stands on the page
+ * above the card, and its line in the card only marks where it was read (`itemLine`).
  */
-export function PersonMark({ item }: { readonly item: Extract<RecordItem, { kind: "person" }> }) {
-  if (item.words !== undefined) {
-    return (
-      <MessageBubble className="max-w-4/5" data-chat-kind="person">
-        <p className="whitespace-pre-wrap break-words">{item.words}</p>
-      </MessageBubble>
-    );
-  }
-  // The client's own placeholder for an image-only message is nothing they wrote.
-  const echo = echoOfMessage(
-    item.imageOnly ? "" : (item.message?.text ?? ""),
-    item.message?.attachments ?? [],
-  );
+export function PersonMark({ words }: { readonly words: string }) {
   return (
     <MessageBubble className="max-w-4/5" data-chat-kind="person">
-      <div className="grid min-w-0 gap-2">
-        {echo.line.length > 0 ? <p className="truncate">{echo.line}</p> : null}
-        {echo.pictures.length > 0 ? <PersonPictures pictures={echo.pictures} /> : null}
-      </div>
+      <p className="whitespace-pre-wrap break-words">{words}</p>
     </MessageBubble>
   );
 }
@@ -64,7 +44,7 @@ export function AnswerFiles({
   );
 }
 
-/** The pictures of a message the person sent into the run: a compact strip, each opening the viewer on all of them. */
+/** The pictures of an answer: a compact strip, each opening the viewer on all of them. */
 function PersonPictures({ pictures }: { readonly pictures: ReadonlyArray<ChatImageAttachment> }) {
   const { activeThreadEnvironmentId, onImageExpand } = use(TimelineRowCtx);
   const resources = useMemo(() => selectMessageImageResources(pictures), [pictures]);
