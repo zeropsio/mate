@@ -248,7 +248,9 @@ export const browserApiCorsLayer = Layer.unwrap(
       allowedMethods: browserApiCorsAllowedMethods,
       allowedHeaders: browserApiCorsAllowedHeaders,
       exposedHeaders: ["Server-Timing"],
-      maxAge: 600,
+      // A browser keeps a preflight per URL for at most this long (Chrome caps it at two hours):
+      // a page that opens a conversation again asks none.
+      maxAge: 7200,
     });
   }),
 );
