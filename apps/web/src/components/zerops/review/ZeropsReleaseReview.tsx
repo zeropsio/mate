@@ -1,7 +1,5 @@
-import type { HqProblem } from "@t3tools/shared/hqProblems";
-import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import { HqProblems } from "./HqProblems";
-import { GitDeliveryStatus, gitWhereLine } from "../GitDeliveryStatus";
+import { GitDeliveryStatus } from "../GitDeliveryStatus";
 /**
  * A release's review, and a roll back's (R5, R6), in the work card's anatomy (`WorkCardSheet`).
  *
@@ -25,6 +23,7 @@ import { GitDeliveryStatus, gitWhereLine } from "../GitDeliveryStatus";
 import {
   RELEASE_ASK_PRESS,
   cannotTellWhatRuns,
+  gitWhereLine,
   type GroupFlowAddress,
   releaseReview,
   releaseVersionField,
@@ -67,12 +66,8 @@ import {
 import { DeployLogDetails } from "../ZeropsDeployLog";
 import { Loading } from "~/components/ui/loading";
 import { Skeleton } from "~/components/ui/skeleton";
-import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
 
-import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
 import { keyRenewPress, NOT_RENEWING } from "~/zerops/renewDeployKey.logic";
-import type { FixProblem } from "~/zerops/fixRequest";
-import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import type { ReviewTarget } from "~/zerops/review";
 import { ZeropsReadFailure } from "../ZeropsReadFailure";
 
@@ -95,9 +90,14 @@ import {
   valuesLacking,
   wordsNaming,
   type KeyRenewal,
+  releaseSheetFix,
+  servicePlanUnanswered,
   type ReleaseProgress,
+  type ReleaseSheetFix,
+  type ReleaseSheetProblem,
+  type ReleaseSheetServicePlan,
   type ReleaseValueStep,
-} from "./releaseSheet.logic";
+} from "~/zerops/releaseSheet.logic";
 import { outsideCommitsWords, rollbackListNote, type RollbackSide } from "./ZeropsReview.logic";
 import {
   ReviewSection,
@@ -105,12 +105,7 @@ import {
   useReviewFold,
   type ReviewReleaseRow,
 } from "./ZeropsReviewSurface";
-import { useReviewDeploys } from "../ZeropsDeployAnswer";
-import {
-  deployAnswerSaid,
-  deployKeyTrouble,
-  NOBODY_RELEASES,
-} from "@t3tools/client-runtime/zerops/hq";
+import { deployKeyTrouble, NOBODY_RELEASES } from "@t3tools/client-runtime/zerops/hq";
 import { PressWithSentence } from "../PressWithSentence";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
@@ -123,12 +118,14 @@ import {
 } from "../gitBrowser/GitBrowserLink";
 import { Text } from "~/components/ui/text";
 import {
+  useReleaseDeployAnswer,
   useReleaseSheetData,
   useReleaseSheetRead,
   useRollbackSheetData,
   type OutsideCommits,
   type ReleaseAskView,
   type ReleaseSheetDataProps,
+  type ReleaseSheetGit,
   type ReleaseSheetPlanWait,
   type RollbackList,
   type RollbackSheetDataProps,
@@ -285,7 +282,7 @@ function OutsideCommitsList({
 /** The commits a release carries that no change landed: how many, and their list once asked for. */
 
 export interface ReleaseReviewViewProps {
-  readonly problems?: ReadonlyArray<HqProblem> | undefined;
+  readonly problems?: ReadonlyArray<ReleaseSheetProblem> | undefined;
   /**
    * What the release reads that production's vault lacks: `reading` while its code and
    * production's vault are read (the plan stays, the button waits; `room` holds a value step's
@@ -297,12 +294,12 @@ export interface ReleaseReviewViewProps {
     | ({ readonly state: "known" } & Omit<ReleasePlanValues, "heldBy" | "room">)
     | undefined;
   /** Read from HQ for these exact immutable release inputs, never reconstructed in the browser. */
-  readonly servicePlan?: ReleaseServicePlan | undefined;
+  readonly servicePlan?: ReleaseSheetServicePlan | undefined;
   readonly servicePlanPending?: boolean | undefined;
   /** How long that read has been waited for, as the person saw it wait; just begun where unsaid. */
   readonly servicePlanWait?: ReleaseSheetPlanWait | undefined;
   readonly servicePlanFailure?: string | undefined;
-  readonly servicePlanProblems?: ReadonlyArray<HqProblem> | undefined;
+  readonly servicePlanProblems?: ReadonlyArray<ReleaseSheetProblem> | undefined;
   readonly onRetryServicePlan?: () => void;
   /** What HQ does in production for the release, as its jobs there stand. */
   readonly progress?: ReleaseProgress | undefined;
@@ -335,7 +332,7 @@ export interface ReleaseReviewViewProps {
     | undefined;
   /** Back to the offer, after a release that stopped: the next version's review. */
   readonly onReviewNew?: (() => void) | undefined;
-  readonly git?: ZeropsProjectFlow["release"]["git"];
+  readonly git?: ReleaseSheetGit;
   /** HQ has not said what the release carries: its rows hold their places. */
   readonly changesPending?: boolean | undefined;
   /** The commits no change landed, once the offer counts them. */
@@ -392,7 +389,7 @@ export interface ReleaseReviewViewProps {
   readonly now: number;
   readonly titleId?: string | undefined;
   readonly onRelease: () => void;
-  readonly onFix: (problem: FixProblem) => void;
+  readonly onFix: (problem: ReleaseSheetFix) => void;
   /** A change row pressed: its review, in place. */
   readonly onOpenChange?: ((row: ReviewReleaseRow) => void) | undefined;
   readonly onClose: () => void;
@@ -1045,7 +1042,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       ? press.problems
       : (props.servicePlanProblems ??
         (outcome.kind === "failed" ? outcome.problems : props.problems));
-  const fix = problemsFix(problems ?? NO_PROBLEMS) ?? model.verdict.fix;
+  const fix = releaseSheetFix(problems, model.verdict.fix);
 
   const open = props.production?.addresses[0];
   // HQ's steps once production's rollout is this release's; before, each is still to come.
@@ -1080,7 +1077,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const theirsStopped = stops && presser !== undefined && presser.id === reader.person.id;
   const renewal = props.keyRenewal?.run ?? NOT_RENEWING;
   const onRenew = props.keyRenewal?.onRenew;
-  const fixProblem = (stoppedAt: StoppedStep | undefined): FixProblem =>
+  const fixProblem = (stoppedAt: StoppedStep | undefined): ReleaseSheetFix =>
     fix?.problem ?? {
       what: `Production's release ${tag} failed${stoppedAt?.service === undefined ? "" : ` at ${stoppedAt.service}`}.`,
       ...(stoppedAt?.reason === undefined ? {} : { error: stoppedAt.reason }),
@@ -1143,7 +1140,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
                   : inProductionWords(props.servicePlanFailure, props.environmentName),
               tone: "failed" as const,
               again: {
-                label: props.servicePlanFailure === NO_ANSWER_IN_TIME ? TRY_AGAIN : REVIEW_AGAIN,
+                label: servicePlanUnanswered(props.servicePlanFailure) ? TRY_AGAIN : REVIEW_AGAIN,
                 onPress: () => props.onRetryServicePlan?.(),
               },
             }
@@ -1158,9 +1155,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       ? inProductionWords(model.verdict.why, props.environmentName)
       : undefined;
   // HQ's own note on what it asked for at the press, where it left one.
-  const answer = useReviewDeploys(press);
+  const answer = useReleaseDeployAnswer(press);
   const answerNote = releaseNoteSaid({
-    note: answer === undefined ? undefined : deployAnswerSaid(answer).note,
+    note: answer.note,
     stopped: stopReason,
     reasonGone: renewal.kind === "renewed",
     environmentName: props.environmentName,
@@ -1322,7 +1319,6 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   );
 }
 
-const NO_PROBLEMS: ReadonlyArray<HqProblem> = [];
 const NO_VALUES: ReadonlyArray<ReleaseValueStep> = [];
 const NO_STEPS: ReadonlyArray<RolloutStep> = [];
 
@@ -1516,7 +1512,7 @@ export interface RollbackReviewViewProps {
   readonly press: ReviewPress;
   /** The person's own Mate a roll back that hasn't landed is handed to, the one they used last. */
   readonly fixer?: string | undefined;
-  readonly onFix?: ((problem: FixProblem) => void) | undefined;
+  readonly onFix?: ((problem: ReleaseSheetFix) => void) | undefined;
   /** Where the tag it made stands, once it was made. */
   readonly outcome: ReleaseOutcome;
   /** Who reads the sheet: the roll back's steps are theirs or another's. */
@@ -1602,9 +1598,8 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
       : props.outcome.kind === "failed"
         ? props.outcome.problems
         : undefined;
-  const fix = problemsFix(problems ?? []) ?? model.verdict.fix;
-  const answer = useReviewDeploys(press);
-  const answered = new Set(answer?.jobs.map(({ service }) => service));
+  const fix = releaseSheetFix(problems, model.verdict.fix);
+  const { answer, services: answered } = useReleaseDeployAnswer(press);
   const untold = props.untold.filter((service) => !answered.has(service));
   const releaser = props.permission?.allowed === false ? PROCESS_STEP.releaser(false) : undefined;
   const pressed = press.kind === "running" || press.kind === "done";

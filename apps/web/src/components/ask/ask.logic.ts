@@ -6,6 +6,8 @@
  * words, and a reload draws what the source says: nothing here is remembered by a card.
  */
 
+import { namesWords } from "~/lib/namesWords";
+
 /**
  * The only states an ask stands in, with the words its footer says. `waiting`: the main action
  * and "Not now". `working`: the press under way, as the pressed control (`main`, `notNow`), or as
@@ -114,12 +116,6 @@ export function productionWords(where: AskWhere | null, title: string): string |
 function saysWord(text: string, words: string): boolean {
   const escaped = words.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   return new RegExp(`(^|\\W)${escaped}(\\W|$)`, "iu").test(text);
-}
-
-/** "Petr", "Petr and Jana", "Petr, Jana and Ota". */
-export function namesWords(names: ReadonlyArray<string>): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
 }
 
 /**

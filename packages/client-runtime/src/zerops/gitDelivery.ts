@@ -1,7 +1,7 @@
 /** Git standing has one owner: accepted destinations, frozen entries and confirmed hand-overs. */
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { HqPushCiFailure, HqPushReceipt } from "@t3tools/shared/hqDeploys";
-import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
+import type { HqEnvironmentIdentity, HqEnvironmentTarget } from "@t3tools/shared/hqEnvironment";
 import type { HqGitReleasePreflight, Release, ReleaseRollout } from "@t3tools/shared/hqRelease";
 import type { HqNavigationEnvironment, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqJob } from "./hq/environments.ts";
@@ -361,4 +361,22 @@ export function gitDeliveryOf(
             : ["cancel"],
     },
   };
+}
+
+type GitTarget = Extract<HqEnvironmentTarget, { readonly kind: "git" }>;
+
+export function gitRemoteLabel(url: string): string {
+  const address = new URL(url);
+  return `${address.host}${address.pathname.replace(/\.git\/?$/u, "").replace(/\/$/u, "")}`;
+}
+
+/** The existing stop meta line, with HQ's remote destination rather than a service count. */
+export function gitWhereLine(
+  tier: "stage" | "production",
+  target: GitTarget,
+  remote?: string,
+): string {
+  const from = tier === "production" ? "Moves on release" : "Follows main";
+  if (remote === undefined) return `${from} · repository address not read yet`;
+  return `${from} · ${target.delivery === "direct" ? "pushes to" : "opens a pull request into"} ${gitRemoteLabel(remote)} ${target.branch}`;
 }

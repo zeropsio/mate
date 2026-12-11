@@ -11,7 +11,7 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "../../ui/button";
-import { namesWords } from "../../ask/ask.logic";
+import { namesWords } from "~/lib/namesWords";
 import { dnsZone, recordHost, recordKey } from "./addresses.logic";
 import { CopyButton } from "~/components/ui/copy-button";
 import { Text } from "~/components/ui/text";

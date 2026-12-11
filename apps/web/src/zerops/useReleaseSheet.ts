@@ -44,12 +44,12 @@ import {
   type ProductionRun,
   type ReleaseEntry,
   type ReleaseFacts,
-  type ReleaseCreation,
   type ReleaseReplaces,
   type ReviewPress,
 } from "@t3tools/client-runtime/zerops";
 import type { ReleaseAsk } from "@t3tools/client-runtime/zerops/appOffers";
 import {
+  deployAnswerSaid,
   deployLogTarget,
   deployNoteSaid,
   jobInFlight,
@@ -89,6 +89,8 @@ import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsReviewMates, type ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
+
+import type { ReleaseProgress, ReleaseSheetServicePlan } from "./releaseSheet.logic";
 
 /** Where a change a release carries stands on the stage (`stageMarks`). */
 export type ReleaseStageMark = "on-stage" | "deploying-on-stage" | "failed-on-stage" | "none";
@@ -136,25 +138,7 @@ type ReleasePlanValues = {
   readonly room?: boolean | undefined;
 };
 
-type ReleaseServicePlan = Extract<
-  ReturnType<typeof useReleaseServicePlan>["view"],
-  { readonly kind: "ready" }
->["plan"];
-
-type ReleaseVaultGap = ReleaseServicePlan["vault"]["gaps"][number];
-
-type ReleaseProgress = {
-  readonly creation: ReleaseCreation | undefined;
-  readonly deploys: ReadonlyArray<{
-    readonly service: string;
-    readonly state: HqJob["state"];
-    readonly reason: string | undefined;
-    readonly at: string | undefined;
-    readonly endedAt: string | null;
-    readonly processId?: string | null | undefined;
-    readonly appVersionId?: string | null | undefined;
-  }>;
-};
+type ReleaseVaultGap = ReleaseSheetServicePlan["vault"]["gaps"][number];
 
 /** Rows for HQ's current offer, before the release has a recorded history. */
 export function releaseOfferRows(
@@ -306,6 +290,19 @@ function useReviewDeploys(press: ReviewPress) {
   );
 }
 
+/**
+ * HQ's answer to the press as the sheet says it: the answer, its note, and the services it
+ * answered for.
+ */
+export function useReleaseDeployAnswer(press: ReviewPress) {
+  const answer = useReviewDeploys(press);
+  return {
+    answer,
+    note: answer === undefined ? undefined : deployAnswerSaid(answer).note,
+    services: new Set(answer?.jobs.map(({ service }) => service)),
+  };
+}
+
 /** Who reads a release's sheet: the viewer, by the names their organisation knows, in their clock. */
 export function useReleaseSheetReader() {
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -365,6 +362,9 @@ export type ReleaseSheetValues =
   | undefined;
 
 export type ReleaseSheetPlanWait = ReleasePlanWait;
+
+/** Where the release's code goes in git, as the project's flow says it. */
+export type ReleaseSheetGit = ZeropsProjectFlow["release"]["git"];
 
 export type RollbackList =
   | {
@@ -640,7 +640,7 @@ export function useReleaseSheetData({
         : planWaiting && planWait.stage === "expired"
           ? NO_ANSWER_IN_TIME
           : undefined;
-  const [heldPlan, setHeldPlan] = useState<ReleaseServicePlan>();
+  const [heldPlan, setHeldPlan] = useState<ReleaseSheetServicePlan>();
   const shownPlan = reviewing ? reviewedPlan : heldPlan;
   const reviewedRequest = releaseRequestOf(
     flow.release,

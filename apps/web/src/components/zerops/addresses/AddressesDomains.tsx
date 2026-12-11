@@ -24,7 +24,7 @@ import { Label } from "../../ui/label";
 import { Row } from "../../ui/row";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../../ui/select";
 import { Spinner } from "../../ui/spinner";
-import { namesWords } from "../../ask/ask.logic";
+import { namesWords } from "~/lib/namesWords";
 import {
   atCloudflare,
   dnsProvider,

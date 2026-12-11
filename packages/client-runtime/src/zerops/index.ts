@@ -537,6 +537,8 @@ export {
   gitCiLine,
   gitRequiredChecks,
   gitDeliveryOf,
+  gitRemoteLabel,
+  gitWhereLine,
   type GitDelivery,
   type GitDeliveryEnvironment,
   type GitRepositoryDelivery,

@@ -24,7 +24,7 @@ import { useRef, useState } from "react";
 import { Button } from "~/components/ui/button";
 
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
-import { gitRemoteLabel } from "./GitDeliveryStatus";
+import { gitRemoteLabel } from "@t3tools/client-runtime/zerops";
 import { Failure } from "~/components/ui/failure";
 import { Text } from "~/components/ui/text";
 

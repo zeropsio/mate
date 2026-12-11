@@ -3,7 +3,7 @@ import type { PlaceAddresses, ZeropsAddress } from "@t3tools/client-runtime/data
 import { Row } from "~/components/ui/row";
 import { Switch } from "~/components/ui/switch";
 
-import { namesWords } from "../../ask/ask.logic";
+import { namesWords } from "~/lib/namesWords";
 import { keepsWorking, zeropsSwitch } from "./addresses.logic";
 import type { WebMode } from "./AddressesDomains";
 import {

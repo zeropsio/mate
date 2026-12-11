@@ -11,7 +11,6 @@ import type {
   ReleaseReplaces,
 } from "@t3tools/client-runtime/zerops";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
-import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type {
   ProcessMate,
@@ -19,9 +18,38 @@ import type {
   ReleaseProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 
-import type { KeyRenewal } from "~/zerops/renewDeployKey.logic";
+import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
+import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 
-import { namesWords } from "../../ask/ask.logic";
+import type { FixProblem } from "./fixRequest";
+import type { KeyRenewal } from "./renewDeployKey.logic";
+import type { useReleaseServicePlan } from "./useReleaseServicePlan";
+
+import { namesWords } from "~/lib/namesWords";
+
+/** The service plan HQ answered for the release, as its reader hands it over. */
+export type ReleaseSheetServicePlan = Extract<
+  ReturnType<typeof useReleaseServicePlan>["view"],
+  { readonly kind: "ready" }
+>["plan"];
+
+/** One of HQ's problems that holds the release back. */
+export type ReleaseSheetProblem = Parameters<typeof problemsFix>[0][number];
+
+/** A problem the sheet hands to a Mate to fix. */
+export type ReleaseSheetFix = FixProblem;
+
+/** What the sheet offers to fix: the fix HQ's problems name, else the verdict's own. */
+export function releaseSheetFix(
+  problems: ReadonlyArray<ReleaseSheetProblem> | undefined,
+  verdictFix: ReturnType<typeof problemsFix>,
+): ReturnType<typeof problemsFix> {
+  return problemsFix(problems ?? []) ?? verdictFix;
+}
+
+/** Whether the service plan failed only because HQ gave no answer in time: asking again may. */
+export const servicePlanUnanswered = (failure: string | undefined): boolean =>
+  failure === NO_ANSWER_IN_TIME;
 
 /** Words with the names in them — a service, a version — set apart as code. */
 export type Words = ReadonlyArray<string | { readonly code: string }>;
@@ -39,7 +67,7 @@ export function wordsNaming(sentence: string): Words {
 }
 
 /** The services a plan deploys to, in HQ's order. */
-function planDeploys(plan: ReleaseServicePlan | undefined): ReadonlyArray<string> {
+function planDeploys(plan: ReleaseSheetServicePlan | undefined): ReadonlyArray<string> {
   return plan === undefined
     ? []
     : plan.operations.flatMap((operation) =>
@@ -189,7 +217,7 @@ export function valueStepWords(step: ReleaseValueStep): {
 
 /** The services a release deploys to: HQ's plan, else the services it moves. */
 export function releasePlanned(
-  plan: ReleaseServicePlan | undefined,
+  plan: ReleaseSheetServicePlan | undefined,
   services: ReadonlyArray<string>,
 ): ReadonlyArray<string> {
   const deploys = planDeploys(plan);

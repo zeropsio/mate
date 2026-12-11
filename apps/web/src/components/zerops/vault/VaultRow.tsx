@@ -15,7 +15,7 @@ import type {
   VaultWrite,
 } from "@t3tools/client-runtime/data";
 import { vaultRemovalBreaks } from "@t3tools/client-runtime/data";
-import { namesWords } from "../../ask/ask.logic";
+import { namesWords } from "~/lib/namesWords";
 import {
   ChevronDownIcon,
   CheckIcon,

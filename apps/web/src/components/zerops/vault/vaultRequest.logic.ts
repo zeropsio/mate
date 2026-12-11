@@ -26,9 +26,9 @@ import {
   type AskWhere,
   NOT_NOW,
   answeredWords,
-  namesWords,
   notNowWords,
 } from "../../ask/ask.logic";
+import { namesWords } from "~/lib/namesWords";
 
 export interface VaultAsk {
   readonly key: string;

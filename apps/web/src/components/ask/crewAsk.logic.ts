@@ -34,7 +34,8 @@ import {
   crewLoginOptions,
   crewModelOptions,
 } from "../zerops/crew/CrewEditors.logic";
-import { type AskState, askKeyOf, namesWords } from "./ask.logic";
+import { type AskState, askKeyOf } from "./ask.logic";
+import { namesWords } from "~/lib/namesWords";
 
 /** The roles a fence names, as the crew's kinds: a builder changes files, a reviewer reads. */
 const ROLES: Readonly<Record<string, CrewMemberKind>> = {

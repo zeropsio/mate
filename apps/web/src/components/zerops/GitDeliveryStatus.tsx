@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import {
   gitCiLine,
   gitRemoteExpiry,
+  gitWhereLine,
   type GitDelivery,
   type GitRepositoryDelivery,
 } from "@t3tools/client-runtime/zerops";
@@ -15,22 +16,6 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { Text } from "~/components/ui/text";
 
 type GitTarget = Extract<HqEnvironmentTarget, { readonly kind: "git" }>;
-
-export function gitRemoteLabel(url: string): string {
-  const address = new URL(url);
-  return `${address.host}${address.pathname.replace(/\.git\/?$/u, "").replace(/\/$/u, "")}`;
-}
-
-/** The existing stop meta line, with HQ's remote destination rather than a service count. */
-export function gitWhereLine(
-  tier: "stage" | "production",
-  target: GitTarget,
-  remote?: string,
-): string {
-  const from = tier === "production" ? "Moves on release" : "Follows main";
-  if (remote === undefined) return `${from} · repository address not read yet`;
-  return `${from} · ${target.delivery === "direct" ? "pushes to" : "opens a pull request into"} ${gitRemoteLabel(remote)} ${target.branch}`;
-}
 
 /** A confirmed receipt is the only authority for a host commit link. */
 export function GitCommitLink({ remote, sha }: { readonly remote: string; readonly sha: string }) {

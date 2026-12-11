@@ -22,7 +22,7 @@ import {
   type ReleaseStepTone,
   type ReleaseValueStep,
   type Words,
-} from "./releaseSheet.logic";
+} from "~/zerops/releaseSheet.logic";
 import { Text } from "~/components/ui/text";
 import { List } from "~/components/ui/list";
 

@@ -23,10 +23,7 @@ import {
   type ReleaseAskView,
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
-import type {
-  ReleaseProgress,
-  ReleaseValueWrite,
-} from "~/components/zerops/review/releaseSheet.logic";
+import type { ReleaseProgress, ReleaseValueWrite } from "~/zerops/releaseSheet.logic";
 import type { ChangeReviewStageProps } from "./change-review.fixtures";
 import type states from "./release-review.states";
 import { rollbackCommitFacts } from "./rollback.fixtures";

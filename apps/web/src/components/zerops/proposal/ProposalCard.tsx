@@ -13,7 +13,8 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { CheckIcon, ChevronRightIcon, CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
-import { isProduction, namesWords } from "../../ask/ask.logic";
+import { isProduction } from "../../ask/ask.logic";
+import { namesWords } from "~/lib/namesWords";
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import { MateMark } from "../../MateMark";
 import { DnsRecords } from "../addresses/DnsRecords";

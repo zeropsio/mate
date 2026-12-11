@@ -338,7 +338,7 @@ function TaskCardPress({
   onOpenChange,
 }: {
   readonly take: (() => Promise<unknown>) | null;
-  readonly row: Parameters<typeof ReviewPress>[0]["row"] | null;
+  readonly row: Parameters<typeof ReviewOpenPress>[0]["row"] | null;
   readonly onOpenChange: ((href: string) => void) | undefined;
 }) {
   const [taking, setTaking] = useState(false);
@@ -356,7 +356,7 @@ function TaskCardPress({
         Take
       </Button>
     );
-  return row === null ? null : <ReviewPress onOpenChange={onOpenChange} row={row} />;
+  return row === null ? null : <ReviewOpenPress onOpenChange={onOpenChange} row={row} />;
 }
 
 /**
@@ -380,7 +380,7 @@ function proposalOf(
 }
 
 /** Review, where the task's change waits to be looked at: in Mate, or its pull request on GitHub. */
-function ReviewPress({
+function ReviewOpenPress({
   row,
   onOpenChange,
 }: {

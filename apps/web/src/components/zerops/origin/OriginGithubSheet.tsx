@@ -17,7 +17,7 @@ import {
   DialogPanel,
   DialogTitle,
 } from "../../ui/dialog";
-import { gitRemoteLabel } from "../GitDeliveryStatus";
+import { gitRemoteLabel } from "@t3tools/client-runtime/zerops";
 import type { GitMirrorApps } from "~/zerops/useGitMirrorApps";
 
 import { mirrorGateLine, waitingWords } from "../gitMirror.logic";
