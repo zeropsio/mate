@@ -22,7 +22,7 @@ import * as ZeropsThreadLifecycle from "../persistence/ZeropsThreadLifecycle.ts"
 import { layer as providerInstancesLayer } from "../spi/providerInstances.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { conversationOfThread, MateEngine } from "../engine/MateEngine.ts";
-import { engineLayer } from "../engine/layer.ts";
+import { engineLayer, prefoldEngine } from "../engine/layer.ts";
 import { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.ts";
 import { CrewEngine } from "./crew/CrewEngine.ts";
 import { crewEngineHooks, crewLayer, crewModeOn } from "./crew/crewLayer.ts";
@@ -168,6 +168,12 @@ const CrewEngineHooksLive = crewEngineHooks.pipe(
   Layer.provide(providerInstancesLayer),
   Layer.provide(ProcessRunner.layer),
 );
+
+/**
+ * `mate prefold`'s fold of every owner kind a staged build can run, the crew's whether crew mode
+ * is on or not: the command has no server config to read it from.
+ */
+export const prefoldMate = prefoldEngine.pipe(Effect.provide(ownerDomainsLayer([crewDomain])));
 
 /**
  * The engine's owner kinds besides the conversation: the work HQ hands the Mate (its messages),

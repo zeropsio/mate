@@ -1,6 +1,6 @@
 /**
  * `mate prefold`: a staged build folds this Mate's records into snapshots of its own state shape
- * while the running build serves, so its boot folds only what was written since (`engine/store/prefold`).
+ * while the running build serves, so its boot folds only what was written since (`engine/store/prefold`, `prefoldMate`).
  * zcp runs it from the staged install after its smoke test, under nice. It never creates a
  * database, and it prints one JSON line: what it folded, or why it skipped.
  *
@@ -14,16 +14,10 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { Command } from "effect/cli";
 
 import * as ServerConfig from "../config.ts";
-import { conversationDomain } from "../engine/conversationDomain.ts";
-import { prefold } from "../engine/store/prefold.ts";
 import { resolveBaseDir } from "../os-jank.ts";
 import * as NodeSqliteClient from "../persistence/NodeSqliteClient.ts";
-import { crewDomain } from "../zerops/crew/engine/CrewOwner.ts";
-import { workDomain } from "../zerops/work/WorkOwner.ts";
+import { prefoldMate } from "../zerops/zeropsFeedsLayer.ts";
 import { baseDirFlag } from "./config.ts";
-
-/** Every owner kind a build can run; the conversation last, since it takes every id no other claims. */
-const domains = [workDomain, crewDomain, conversationDomain];
 
 export const prefoldCommand = Command.make("prefold", { baseDir: baseDirFlag }).pipe(
   Command.withDescription(
@@ -44,7 +38,7 @@ export const prefoldCommand = Command.make("prefold", { baseDir: baseDirFlag }).
         const sql = yield* SqlClient.SqlClient;
         // The running server writes the same file: wait out its short transactions.
         yield* sql`PRAGMA busy_timeout = 5000`;
-        return yield* prefold(domains);
+        return yield* prefoldMate;
       }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
       yield* Console.log(JSON.stringify({ ...report, ms: Date.now() - started }));
     }),
