@@ -3600,7 +3600,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             descriptors: composerTraits.descriptors,
                             ultrathinkPromptControlled: composerTraits.ultrathinkPromptControlled,
                           },
-                          choices: (
+                          // An agent that needs a sign-in has no effort or access to choose yet.
+                          choices: zeropsSignInRequired ? null : (
                             <ComposerModelChoices
                               traits={composerTraitsInput}
                               runtimeMode={runtimeMode}
