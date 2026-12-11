@@ -438,9 +438,7 @@ function OpenCard({
                 </TooltipTrigger>
                 <TooltipPopup>{CHANGE_CARD_WORDS.minimise}</TooltipPopup>
               </Tooltip>
-              {number === undefined ? null : (
-                <CardMenu number={number} onCopyLink={onCopyLink} onDrop={onDrop} />
-              )}
+              {number === undefined ? null : <CardMenu onCopyLink={onCopyLink} onDrop={onDrop} />}
             </div>
           </div>
           <Path
@@ -515,11 +513,9 @@ function OpenCard({
 }
 
 function CardMenu({
-  number,
   onCopyLink,
   onDrop,
 }: {
-  readonly number: number;
   readonly onCopyLink?: (() => void) | undefined;
   readonly onDrop?: (() => void) | undefined;
 }) {
@@ -537,7 +533,7 @@ function CardMenu({
         )}
         {onCopyLink === undefined || onDrop === undefined ? null : <MenuSeparator />}
         {onDrop === undefined ? null : (
-          <MenuItem onClick={onDrop}>{CHANGE_CARD_WORDS.drop(number)}</MenuItem>
+          <MenuItem onClick={onDrop}>{CHANGE_CARD_WORDS.drop}</MenuItem>
         )}
       </MenuPopup>
     </Menu>
