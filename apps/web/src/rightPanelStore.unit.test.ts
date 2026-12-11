@@ -138,7 +138,6 @@ it("RP3: Unknown and malformed saved tabs are discarded while every readable tab
     },
     { id: "change:g:1", kind: "change", groupId: "g", number: 1 },
     { id: "draft:g:2", kind: "draft", groupId: "g", number: 2 },
-    { id: "task:g:t", kind: "task", groupId: "g", taskId: "t" },
   ] satisfies RightPanelSurface[];
   const panel = openWithPanel({
     surfaces: [

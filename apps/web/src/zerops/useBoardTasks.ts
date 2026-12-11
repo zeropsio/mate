@@ -1,5 +1,4 @@
 /** The Board's offers, Mate faces and conversation links. */
-import { taskWorkKey } from "@t3tools/shared/hqWork";
 import {
   boardOffers,
   hqMateOverviewAtom,
@@ -16,7 +15,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { findCandidate, heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { EnvironmentId, type ScopedThreadRef, type ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { useRouter } from "@tanstack/react-router";
 import * as Option from "effect/Option";
@@ -26,7 +25,7 @@ import { useCallback, useContext, useMemo } from "react";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
 import { hqPlacementsAtom } from "../state/zerops";
-import { useRightPanelStore } from "../rightPanelStore";
+import { useOpenReview } from "./review";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useAccountOrgId, useProjection } from "./accountData";
 import { matesWorkingAtom } from "./mateActivityAtoms";
@@ -211,33 +210,24 @@ export function useMatesWorking(
 }
 
 /**
- * Opens a task: its sheet beside the conversation `beside` names, as a Draft's row opens its side
- * panel; with none, the task on its project's Board.
+ * Opens a task: its sheet over whatever page is open, as a Draft's sheet opens (the review's
+ * `task`), never a panel that pushes the page aside.
  */
 export function useOpenAskedTask() {
   const placements = useAtomValue(hqPlacementsAtom);
-  const router = useRouter();
+  const openReview = useOpenReview();
   return useCallback(
     (
-      task: { readonly taskId: string; readonly beside?: ScopedThreadRef | null | undefined } & (
+      task: { readonly taskId: string } & (
         | { readonly projectId: string }
         | { readonly appId: string }
       ),
+      from?: HTMLElement | null,
     ) => {
       const appId = "appId" in task ? task.appId : placements?.get(task.projectId)?.appId;
       if (appId == null) return;
-      if (task.beside != null) {
-        useRightPanelStore
-          .getState()
-          .openTask(task.beside, { groupId: appId, taskId: task.taskId });
-        return;
-      }
-      void router.navigate({
-        to: "/group/$groupId/board",
-        params: { groupId: appId },
-        search: { work: taskWorkKey(task.taskId) },
-      });
+      openReview({ kind: "task", groupId: appId, taskId: task.taskId }, { from });
     },
-    [placements, router],
+    [openReview, placements],
   );
 }

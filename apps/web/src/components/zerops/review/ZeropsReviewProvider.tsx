@@ -78,6 +78,9 @@ const ZeropsChangeReview = preloadable(() =>
 const ZeropsCrewTaskReview = preloadable(() =>
   import("./ZeropsCrewTaskReview").then((module) => module.ZeropsCrewTaskReview),
 );
+const TaskReview = preloadable(() =>
+  import("../projectAutomation/TaskSheet").then((module) => module.TaskReview),
+);
 const ZeropsReleaseReview = preloadable(() =>
   import("./ZeropsReleaseReview").then((module) => module.ZeropsReleaseReview),
 );
@@ -235,6 +238,8 @@ function ReviewBody({
       case "release":
       case "rollback":
         return <ZeropsReleaseReview onClose={close} target={target} titleId={titleId} />;
+      case "task":
+        return <TaskReview onClose={close} target={target} />;
       case "crew-task":
         return <ZeropsCrewTaskReview onClose={close} target={target} titleId={titleId} />;
     }

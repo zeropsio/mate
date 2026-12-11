@@ -77,13 +77,6 @@ const changeSurface = <Kind extends "change" | "draft">(kind: Kind) =>
     number: PositiveInt,
   }).check(Schema.makeFilter((surface) => surface.id === changeSurfaceId(kind, surface)));
 
-const TaskSurface = Schema.Struct({
-  id: Schema.TemplateLiteral(["task:", Schema.String]),
-  kind: Schema.Literal("task"),
-  groupId: Schema.NonEmptyString,
-  taskId: Schema.NonEmptyString,
-}).check(Schema.makeFilter(({ id, groupId, taskId }) => id === `task:${groupId}:${taskId}`));
-
 const SingletonSurface = Schema.Union([
   singleton("files"),
   singleton("agents"),
@@ -105,7 +98,6 @@ const Surface = Schema.Union([
   DataSurface,
   changeSurface("change"),
   changeSurface("draft"),
-  TaskSurface,
 ]);
 
 export type RightPanelSurface = typeof Surface.Type;
@@ -162,11 +154,6 @@ interface RightPanelStoreState {
   openChange: (
     ref: ScopedThreadRef,
     change: { readonly groupId: string; readonly number: number },
-  ) => void;
-  /** One Board task's own tab, focused when it is already open. */
-  openTask: (
-    ref: ScopedThreadRef,
-    task: { readonly groupId: string; readonly taskId: string },
   ) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
   openTerminal: (ref: ScopedThreadRef, terminalId: string) => void;
@@ -370,17 +357,6 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               surfaces: [...current.surfaces, surface],
             };
           }),
-        })),
-      openTask: (ref, task) =>
-        set((state) => ({
-          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
-            upsertSurface(current, {
-              id: `task:${task.groupId}:${task.taskId}`,
-              kind: "task",
-              groupId: task.groupId,
-              taskId: task.taskId,
-            }),
-          ),
         })),
       openData: (ref, service) =>
         set((state) => ({

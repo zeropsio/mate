@@ -17,7 +17,6 @@
  * in, each where it stood, Save and Cancel under the brief (⌘Enter saves, Esc cancels), a refusal
  * in HQ's words over them.
  */
-import type { ScopedThreadRef } from "@t3tools/contracts";
 import type {
   ProcessInput,
   ProcessCrew,
@@ -30,7 +29,7 @@ import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3too
 import { SquareKanbanIcon } from "lucide-react";
 import { useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
-import { useRightPanelStore } from "~/rightPanelStore";
+import { useOpenReview } from "~/zerops/review";
 
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
@@ -481,31 +480,37 @@ export function TaskWorkSheet({
 }
 
 /**
- * A task beside the conversation that names it (the side panel's `task` tab): the sheet it opens as
+ * A Board task's sheet over whatever page is open (the review's `task`): the sheet it opens as
  * (`TaskWorkSheet`) over the Board's own read (`useAppBoard`), its change's read as every change's
- * sheet reads it. A task the Board no longer holds says so; the tab closes it.
+ * sheet reads it, overlaying the page as a Draft's does and never pushing it. A task it names
+ * opens in its place; a way into a conversation closes it as the page goes. A task the Board no
+ * longer holds says so.
  */
-export function TaskSheetBeside({
-  groupId,
-  taskId,
-  threadRef,
+export function TaskReview({
+  target,
+  onClose,
 }: {
-  readonly groupId: string;
-  readonly taskId: string;
-  /** The conversation it stands beside: a task it names opens beside it too. */
-  readonly threadRef: ScopedThreadRef;
+  readonly target: { readonly groupId: string; readonly taskId: string };
+  readonly onClose: () => void;
 }) {
+  const { groupId, taskId } = target;
   const { board } = useAppBoard(groupId);
+  const openReview = useOpenReview();
   return (
     <TaskSheetBesideView
       board={{
         ...board,
         onPick: (id) => {
-          useRightPanelStore.getState().openTask(threadRef, { groupId, taskId: id });
+          openReview({ kind: "task", groupId, taskId: id });
+        },
+        onOpen: (route) => {
+          onClose();
+          board.onOpen(route);
         },
       }}
       changeSheet={(change) => (
         <ZeropsChangeReview
+          onClose={onClose}
           target={{
             kind: "change",
             groupId,
@@ -515,27 +520,37 @@ export function TaskSheetBeside({
           titleId={undefined}
         />
       )}
+      onClose={onClose}
       taskId={taskId}
     />
   );
 }
 
-/** A task beside a conversation, drawn from the Board's read and the way its change's sheet is read. */
+/** A task's sheet over the page, drawn from the Board's read and the way its change's sheet is read. */
 export function TaskSheetBesideView({
   board,
   taskId,
   changeSheet,
+  onClose,
 }: {
   readonly board: BoardView;
   readonly taskId: string;
   readonly changeSheet?: ChangeSheet | undefined;
+  readonly onClose?: (() => void) | undefined;
 }) {
   const view: BoardView = { ...board, selected: taskId };
   const rows = boardRows(view);
   const row = rows.get(taskId);
   if (row !== undefined)
     return (
-      <TaskWorkSheet board={view} changeSheet={changeSheet} key={row.id} row={row} rows={rows} />
+      <TaskWorkSheet
+        board={view}
+        changeSheet={changeSheet}
+        key={row.id}
+        onClose={onClose}
+        row={row}
+        rows={rows}
+      />
     );
   const { read } = view;
   return (

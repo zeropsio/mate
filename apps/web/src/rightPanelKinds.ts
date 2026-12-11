@@ -234,7 +234,6 @@ export const RIGHT_PANEL_KIND_META = {
   },
   change: resourcePage,
   draft: resourcePage,
-  task: resourcePage,
 } satisfies Record<RightPanelKind, RightPanelKindMeta>;
 
 export const RIGHT_PANEL_KINDS = Object.keys(RIGHT_PANEL_KIND_META) as readonly RightPanelKind[];

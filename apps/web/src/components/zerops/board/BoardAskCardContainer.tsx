@@ -22,7 +22,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { ArrowUpRightIcon } from "lucide-react";
 
-import { useRightPanelStore } from "~/rightPanelStore";
+import { useOpenReview, type OpenReview } from "~/zerops/review";
 import { useCrewHoldsTaskHere } from "~/zerops/crew/useCrew";
 import { hqPlacementsAtom } from "~/state/zerops";
 import { useThreadDetail } from "~/state/entities";
@@ -63,9 +63,9 @@ import {
 
 type BoardAskPayload = NonNullable<ReturnType<ReturnType<typeof boardAskSelector>>>;
 
-/** Opens a Board task beside the conversation, in its side panel's `task` tab. */
-const openBeside = (threadRef: ScopedThreadRef, task: OpenedTask) => () => {
-  useRightPanelStore.getState().openTask(threadRef, task);
+/** Opens a Board task's sheet over the conversation, as a Draft's opens (the review's `task`). */
+const openSheet = (openReview: OpenReview, task: OpenedTask) => () => {
+  openReview({ kind: "task", ...task });
 };
 
 export function BoardAskCardContainer({
@@ -177,6 +177,7 @@ function BoardAsk({
   const proposer = mateProjectId === undefined ? undefined : faces.get(mateProjectId);
   const proposal = proposalOf(ask.state, state);
   const { row, life, mark, holder } = useTaskCardFace(place, proposal);
+  const openReview = useOpenReview();
   // The editor holds no length cap of its own: a brief past what HQ keeps waits to be cut.
   const ready =
     writes !== null &&
@@ -200,7 +201,7 @@ function BoardAsk({
       onBoard={opens}
       onBrief={setBrief}
       onNotNow={() => void tell({ outcome: "declined" })}
-      onOpenTask={opens === null ? undefined : openBeside(threadRef, opens)}
+      onOpenTask={opens === null ? undefined : openSheet(openReview, opens)}
       onPut={() => void putOnBoard()}
       onTitle={setTitle}
       press={
@@ -250,11 +251,12 @@ export function BoardPutCard({
   threadRef,
 }: {
   readonly taskId: string;
-  readonly threadRef: Parameters<typeof openBeside>[0];
+  readonly threadRef: ScopedThreadRef;
 }) {
   const place = useTaskCardPlace(threadRef.environmentId, taskId);
   const { task, opens } = place;
   const { row, life, mark, holder } = useTaskCardFace(place, null);
+  const openReview = useOpenReview();
   const crewHolds = useCrewHoldsTaskHere(threadRef.environmentId, threadRef.threadId, taskId);
   // A crew holds the task by a run whose card stands here: that card is the task's.
   if (task === null || row === null || crewHolds) return null;
@@ -267,7 +269,7 @@ export function BoardPutCard({
       onBoard={opens}
       onBrief={() => {}}
       onNotNow={() => {}}
-      onOpenTask={opens === null ? undefined : openBeside(threadRef, opens)}
+      onOpenTask={opens === null ? undefined : openSheet(openReview, opens)}
       onPut={() => {}}
       onTitle={() => {}}
       press={<TaskCardPress onOpenChange={task.onOpenChange} row={row} take={place.take} />}
@@ -290,10 +292,7 @@ export function BoardPutCard({
  * the task as the Board follows it and opens beside, and the card's Take into this conversation's
  * Mate where the Board offers that (its `takeInto`, the one rule its rows read too).
  */
-function useTaskCardPlace(
-  environmentId: Parameters<typeof openBeside>[0]["environmentId"],
-  taskId: string | null,
-) {
+function useTaskCardPlace(environmentId: ScopedThreadRef["environmentId"], taskId: string | null) {
   const mate = useKnownMate(environmentId);
   const location = useMateOfEnvironment(environmentId);
   const mateProjectId = location?.projectId ?? mate?.projectId;
@@ -447,7 +446,7 @@ function BoardPlan({
   // The tasks this card put, until the engine took them: a Try again tells the engine, never puts again.
   const [putTaskIds, setPutTaskIds] = useState<ReadonlyArray<string> | null>(null);
   const taskIds = ask.taskIds ?? putTaskIds;
-  const followed = useFollowedTasks(appId, taskIds, threadRef);
+  const followed = useFollowedTasks(appId, taskIds);
 
   const tell = async (
     said: { outcome: "put"; taskIds: ReadonlyArray<string> } | { outcome: "declined" },
@@ -526,12 +525,7 @@ function BoardPlan({
  * by id; a task the Board has not answered is not in it.
  */
 
-function useFollowedTasks(
-  appId: string | null,
-  taskIds: ReadonlyArray<string> | null,
-  /** The conversation the plan's card stands in: each task's title opens it beside it. */
-  threadRef: ScopedThreadRef,
-) {
+function useFollowedTasks(appId: string | null, taskIds: ReadonlyArray<string> | null) {
   const board = useAppTaskSource("hqAppTasks", taskIds === null ? null : appId);
   const released = useReleaseStanding(taskIds === null ? null : appId);
   const setting = board.read.setting;
@@ -541,6 +535,7 @@ function useFollowedTasks(
   const nowMs = useNowMs(setting.state === "known");
   const { answers } = useBoardWaits(appId ?? undefined);
   const placements = useAtomValue(hqPlacementsAtom);
+  const openReview = useOpenReview();
   return useMemo(() => {
     const followed = new Map<
       string,
@@ -570,7 +565,7 @@ function useFollowedTasks(
       const opens = taskBeside(appId, row.id);
       followed.set(row.id, {
         row,
-        onOpen: opens === null ? undefined : openBeside(threadRef, opens),
+        onOpen: opens === null ? undefined : openSheet(openReview, opens),
         face: row.holder === null ? undefined : faces.get(row.holder.projectId),
         question: row.question,
         answer: answers.find((wait) => wait.taskId === row.id),
@@ -582,13 +577,13 @@ function useFollowedTasks(
     appId,
     faces,
     nowMs,
+    openReview,
     personName,
     placements,
     released,
     session?.user?.id,
     setting,
     taskIds,
-    threadRef,
   ]);
 }
 

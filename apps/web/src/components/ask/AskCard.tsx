@@ -101,7 +101,7 @@ interface AskCardProps {
    */
   readonly waits?: boolean | undefined;
   /**
-   * What it became opens beside it (a put task, in the side panel). Its title
+   * What it became opens over it (a put task, its sheet over the page). Its title
    * is that press, named `name` ("Open task …"), and so is the card wherever nothing else is.
    */
   readonly open?: { readonly name: string; readonly onOpen: () => void } | undefined;

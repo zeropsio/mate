@@ -476,7 +476,6 @@ import {
   ZeropsGitSurface,
   ZeropsDataPanel,
   ZeropsChangeDetailPage,
-  TaskSheetPanel,
   CrewPanel,
   ZeropsProjectsPage,
   McpPanel,
@@ -5424,15 +5423,6 @@ function ConversationView(props: ChatViewProps) {
                   <ZeropsChangeDetailPage
                     groupId={activeRightPanelSurface.groupId}
                     number={activeRightPanelSurface.number}
-                  />
-                );
-              case "task":
-                return (
-                  <TaskSheetPanel
-                    groupId={activeRightPanelSurface.groupId}
-                    key={activeRightPanelSurface.id}
-                    taskId={activeRightPanelSurface.taskId}
-                    threadRef={threadRef}
                   />
                 );
               case "files":

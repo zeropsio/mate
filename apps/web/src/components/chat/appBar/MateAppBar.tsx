@@ -648,8 +648,8 @@ export function MateAppBar({
         openThread(pieces.find((piece) => piece.task.id === open.taskId)?.builder.currentThreadId);
         return;
       case "task":
-        // Beside the conversation, as a Draft's row opens its side panel; off one, on the Board.
-        if (groupId !== null) openTask({ taskId: open.taskId, appId: groupId, beside: threadRef });
+        // Its sheet over the page, as a Draft's row opens its own.
+        if (groupId !== null) openTask({ taskId: open.taskId, appId: groupId });
         return;
     }
   };

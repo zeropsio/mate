@@ -40,7 +40,7 @@ import { workedWords } from "~/zerops/taskStatus";
 import { useMateAppId, useTaskSession } from "~/zerops/useTaskSession";
 import { useOpenTaskConversation } from "~/zerops/useBoardTasks";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
-import { useRightPanelStore } from "~/rightPanelStore";
+import { useOpenReview } from "~/zerops/review";
 import { useHqPersonNames, usePersonNames, useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
@@ -289,7 +289,7 @@ export function TaskHeadingEnd({
 
 /**
  * A task taken into this Mate that waits its turn: its folded Up next row (`UpNextRow`) on the
- * column's edges, its title opening the task's sheet beside the conversation: the brief, and Put
+ * column's edges, its title opening the task's sheet over the conversation: the brief, and Put
  * back. Where it was put from is its chapter's to say once its turn starts.
  */
 export function TaskUpNext({
@@ -297,19 +297,17 @@ export function TaskUpNext({
   threadRef,
 }: {
   readonly task: UpNextTask;
-  /** The conversation the sheet opens beside; `null` where none stands. */
+  /** The conversation the sheet opens over; `null` where none stands. */
   readonly threadRef: ScopedThreadRef | null;
 }) {
+  const openReview = useOpenReview();
   return (
     <div className={TEXT_EDGE_OUT} data-waiting-task={task.id}>
       <UpNextRow
         onOpen={
           threadRef === null
             ? undefined
-            : () =>
-                useRightPanelStore
-                  .getState()
-                  .openTask(threadRef, { groupId: task.groupId, taskId: task.id })
+            : () => openReview({ kind: "task", groupId: task.groupId, taskId: task.id })
         }
         crewOn={task.crewOn}
         title={task.title}

@@ -15,7 +15,6 @@ export type PanelTarget = { readonly kind: RightPanelSurface["kind"] };
 export const PANEL_DOORS = {
   // HQ's records, read as the Mate's person reads them.
   change: "read",
-  task: "read",
   // Its sites, at their public addresses.
   browser: "read",
   // What Zerops shows Read only: the Mate's structure and state, not its container.

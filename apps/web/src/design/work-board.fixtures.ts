@@ -9,13 +9,12 @@ import {
   type ChangeSheetKitState,
 } from "@t3tools/client-runtime/data/projections/work/__fixtures__/changeSheet";
 import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { ChangeMetadataResponse, HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqNavigationJob } from "@t3tools/shared/hqStream";
 import type { ComponentProps } from "react";
 
-import type { TaskSheetBeside } from "~/components/zerops/projectAutomation/TaskSheet";
+import type { TaskReview } from "~/components/zerops/projectAutomation/TaskSheet";
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 import type { ProjectBoardProps } from "./project-board.fixtures";
 import {
@@ -41,7 +40,7 @@ import {
 } from "./work-sheet-kit.fixtures";
 
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
-export type TaskBesideProps = ComponentProps<typeof TaskSheetBeside>;
+export type TaskBesideProps = ComponentProps<typeof TaskReview>;
 
 const APP = "plant-shop";
 const APP_NAME = "Plant shop";
@@ -378,17 +377,13 @@ export function workBoard(
   };
 }
 
-/** `task` beside the conversation of Dana's Lark that names it. */
+/** `task`'s sheet over the conversation of Dana's Lark that names it. */
 export function workBeside(task: HqAppTask, live = false): EvidenceFixture<TaskBesideProps> {
   return {
     kind: "evidence",
     props: {
-      groupId: APP,
-      taskId: task.id,
-      threadRef: {
-        environmentId: EnvironmentId.make("p-lark"),
-        threadId: ThreadId.make("lark-footer"),
-      },
+      target: { groupId: APP, taskId: task.id },
+      onClose: () => undefined,
     },
     route: { path: "/group/$groupId/board", entry: `/group/${APP}/board` },
     evidence: plantShop([task], [], live),

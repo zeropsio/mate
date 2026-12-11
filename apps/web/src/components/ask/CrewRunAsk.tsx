@@ -23,7 +23,7 @@ import { withBrief } from "~/zerops/crew/crewHome";
 import type { UseCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
 import { useMateAppId } from "~/zerops/useTaskSession";
-import { useRightPanelStore } from "~/rightPanelStore";
+import { useOpenReview } from "~/zerops/review";
 import { taskBeside } from "../zerops/board/boardAsk.logic";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { InlineButton } from "../ui/button";
@@ -97,6 +97,7 @@ function CrewRunAskCard({
   // A client's thread is its engine conversation, which the run reports to.
   const from = crewRunFrom(threadRef.threadId, chapter, item);
   const opens = taskBeside(useMateAppId(environmentId), chapter?.taskId ?? null);
+  const openReview = useOpenReview();
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const openDrafts = useMateOpenDrafts(mate);
@@ -138,7 +139,7 @@ function CrewRunAskCard({
           opens === null
             ? undefined
             : () => {
-                useRightPanelStore.getState().openTask(threadRef, opens);
+                openReview({ kind: "task", ...opens });
               },
         )}
         title={ask.title}
@@ -150,7 +151,7 @@ function CrewRunAskCard({
 
 /**
  * A proposal's words after its limits: the Board task its run is for — its title the press that
- * opens it beside the conversation, where it is known — then where its work goes.
+ * opens its sheet over the conversation, where it is known — then where its work goes.
  */
 export function crewRunCardLine(
   forTask: string | null,

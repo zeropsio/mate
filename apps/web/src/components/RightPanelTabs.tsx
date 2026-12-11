@@ -1,4 +1,3 @@
-import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import type { ContextMenuItem, ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { addressAtUrl } from "@t3tools/client-runtime/zerops";
@@ -14,7 +13,6 @@ import {
   Laptop,
   LayersIcon,
   Plus,
-  SquareKanbanIcon,
   TerminalSquare,
   Plug,
   Users,
@@ -627,8 +625,6 @@ function surfaceTitle(
       return `#${String(surface.number)}`;
     case "draft":
       return "Draft";
-    case "task":
-      return "Task";
   }
 }
 
@@ -684,8 +680,6 @@ function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "l
       return <GitPullRequestArrow className="size-3 shrink-0" />;
     case "draft":
       return <Globe className="size-3 shrink-0" />;
-    case "task":
-      return <SquareKanbanIcon className="size-3 shrink-0" />;
   }
 }
 
@@ -727,23 +721,6 @@ function ChangeTabFace(props: {
       title={changeTokenWords(face)}
     />
   );
-}
-
-/** A Board task's tab, named by the task's title once the Board's read holds it. */
-function TaskTabFace(props: {
-  readonly surface: Extract<RightPanelSurface, { kind: "task" }>;
-  readonly active: boolean;
-  readonly icon: ReactNode;
-  readonly pending: boolean;
-  readonly onActivate: () => void;
-  readonly onClose: () => void;
-}) {
-  const { setting } = useAppTaskSource("hqAppTasks", props.surface.groupId).read;
-  const title =
-    setting.state === "known"
-      ? setting.held.find((task) => task.id === props.surface.taskId)?.title
-      : undefined;
-  return <SurfaceTabFace {...props} title={title ?? "Task"} />;
 }
 
 /**
@@ -1045,15 +1022,6 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                   <ChangeTabFace
                     active={active}
                     change={drafted}
-                    onActivate={() => props.onActivate(surface)}
-                    onClose={() => props.onCloseSurface(surface)}
-                    pending={pending}
-                  />
-                ) : surface.kind === "task" ? (
-                  <TaskTabFace
-                    surface={surface}
-                    active={active}
-                    icon={<SurfaceIcon surface={surface} theme={resolvedTheme} />}
                     onActivate={() => props.onActivate(surface)}
                     onClose={() => props.onCloseSurface(surface)}
                     pending={pending}

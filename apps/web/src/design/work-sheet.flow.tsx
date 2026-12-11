@@ -1,5 +1,6 @@
+import type { ComponentProps } from "react";
 import { BoardPage } from "~/components/zerops/projectAutomation/BoardPage";
-import { TaskSheetBeside } from "~/components/zerops/projectAutomation/TaskSheet";
+import { TaskReview } from "~/components/zerops/projectAutomation/TaskSheet";
 import { useWorkSheetWide, WorkSheetCard } from "~/components/zerops/review/WorkSheet";
 
 import { defineFlow } from "./mount";
@@ -12,17 +13,21 @@ import {
 
 /**
  * A step's change sheet in its card over the page, beside or opened wide; a task's step as the app
- * draws it: over the Board's page, or beside its conversation in the side panel's width.
+ * draws it: over the Board's page, or its sheet over its conversation.
  */
 function WorkSheetStage(props: WorkSheetStageProps) {
-  if ("taskId" in props)
-    return (
-      <div className="ms-auto flex h-dvh w-full max-w-110 min-w-0 flex-col overflow-hidden border-s border-rule bg-background">
-        <TaskSheetBeside {...props} />
-      </div>
-    );
+  if ("target" in props) return <TaskOverPage {...props} />;
   if ("groupId" in props) return <BoardPage {...props} />;
   return <SheetCard {...props} />;
+}
+
+function TaskOverPage(props: ComponentProps<typeof TaskReview>) {
+  const wide = useWorkSheetWide(props.target.taskId);
+  return (
+    <WorkSheetCard label="Task" wide={wide}>
+      <TaskReview {...props} />
+    </WorkSheetCard>
+  );
 }
 
 function SheetCard({ sheet, label, opensWide, kit }: WorkSheetStateProps) {
