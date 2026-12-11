@@ -1171,11 +1171,6 @@
   },
   {
     "code": "mate_not_connected",
-    "reason": "no-ack",
-    "expires": "refusal-words"
-  },
-  {
-    "code": "mate_not_connected",
     "reason": "no-link",
     "expires": "refusal-words"
   },

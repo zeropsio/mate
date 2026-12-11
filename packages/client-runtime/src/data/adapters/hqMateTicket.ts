@@ -4,7 +4,7 @@
  * per attempt, and HQ's refusal told as what it means for reconnecting. Only HQ saying the person
  * may not open the Mate ends it — their role sees it and may not open it, or the Mate's own live
  * list does not admit them (`read-only`), or HQ has no Mate there for them (`not-found`);
- * everything else — no link, no acknowledgement, a follower, an unreachable HQ, a session being
+ * everything else — no link, a follower, an unreachable HQ, a session being
  * renewed — waits for the next try.
  */
 import * as Effect from "effect/Effect";
@@ -22,15 +22,6 @@ import { accessEnded, SESSION_REFUSED_WORDS } from "../../zerops/hq/accessEnded.
 
 /** HQ's codes when the Mate refuses on the person's role or its own list. */
 const PROJECT_REFUSALS = new Set([ZEROPS_READ_ONLY_DOOR_REASON, "not_in_list"]);
-
-const notConnected = (reason: string | undefined): string => {
-  switch (reason) {
-    case "no-ack":
-      return "Mate did not acknowledge the ticket (no-ack).";
-    default:
-      return "Mate not connected";
-  }
-};
 
 function attemptErrorOf(cause: unknown): ConnectionAttemptError {
   if (!(cause instanceof HqError)) {
@@ -69,7 +60,7 @@ function attemptErrorOf(cause: unknown): ConnectionAttemptError {
   if (cause.code === "mate_not_connected") {
     return new ConnectionTransientError({
       reason: "remote-unavailable",
-      detail: notConnected(cause.reason),
+      detail: "Mate not connected",
     });
   }
   const detail = accessEnded(cause) === "session-ended" ? SESSION_REFUSED_WORDS : cause.message;

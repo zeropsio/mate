@@ -130,7 +130,7 @@ it.effect(
 
       const reads = readsOfState(store.state());
       expect(reads.fact("placement", "future")).toMatchObject({
-        value: { projectId: "future", person: { ownerUserId: "v30" } },
+        value: { projectId: "future", person: { ownerUserId: "v36" } },
       });
       const future = reads.fact("placement", "future");
       expect(future.kind === "known" && future.value.person?.entry).toBeUndefined();
@@ -709,10 +709,11 @@ it.effect(
       const rows = [
         ["hqOrganization", "v9"],
         ["hqStatus", "v9"],
-        ["hqApp", "v4"],
-        ["placement", "v15"],
-        ["hqMate", "v15"],
+        ["hqApp", "v3"],
+        ["placement", "v14"],
+        ["hqMate", "v14"],
         ["placement", "v2"],
+        [matePartsFamily.family, "v2"],
         ["hqAutoUpdatePolicy", "v9"],
         ["hqPersonaTemplates", "v9"],
       ] as const;
@@ -961,10 +962,11 @@ it.effect(
         [
           "org",
           "status",
-          "app:v4",
-          "project:v15",
-          "mate:v15",
+          "app:v3",
+          "project:v14",
+          "mate:v14",
           "project:v2",
+          "mate:v2",
           "auto-update-policy",
           "persona-templates",
         ].toSorted(),
@@ -1128,22 +1130,26 @@ it.effect(
         project: "placement",
         mate: "hqMate",
       };
-      const rows = frame.values.map(({ key }): [Family | undefined, string] => {
+      // A Mate the reader may not observe comes as its parts alone, with no summary.
+      const rows = frame.values.map(({ key, value }): [Family | undefined, string] => {
         const [kind = "", id] = key.split(":");
-        return id === undefined ? [owned[kind], "v265"] : [kinds[kind], id];
+        if (id === undefined) return [owned[kind], "v265"];
+        const partsAlone =
+          kind === "mate" && typeof value === "object" && value !== null && !("presence" in value);
+        return [partsAlone ? matePartsFamily.family : kinds[kind], id];
       });
-      expect(rows).toHaveLength(73);
+      expect(rows).toHaveLength(77);
       const reads = readsOfState(store.state());
       for (const [family, id] of rows) {
         expect.soft(family, id).toBeDefined();
         if (family !== undefined)
           expect.soft(reads.fact(family, id).kind, `${family} ${id}`).toBe("known");
       }
-      expect(reads.fact("hqApp", "v84")).toMatchObject({
-        value: { projectIds: ["v137", "v86"] },
+      expect(reads.fact("hqApp", "v128")).toMatchObject({
+        value: { projectIds: ["v176", "v130"] },
       });
-      expect(reads.fact("placement", "v86")).toMatchObject({ value: { appId: "v84" } });
-      expect(reads.fact("placement", "v72")).toMatchObject({ value: { appId: "v69" } });
+      expect(reads.fact("placement", "v130")).toMatchObject({ value: { appId: "v128" } });
+      expect(reads.fact("placement", "v109")).toMatchObject({ value: { appId: "v106" } });
 
       const scopes = fixture.sent.flatMap(({ request }) =>
         request.type === "subscribe" ? request.scopes.map(({ scope }) => scope) : [],
@@ -1178,7 +1184,10 @@ it.effect(
       yield* fixture.send({
         ...reset,
         commitCursor: "41",
-        values: [...reset.values, { key: "mate:v2", value: summary }],
+        values: [
+          ...reset.values.filter(({ key }) => key !== "mate:v2"),
+          { key: "mate:v2", value: summary },
+        ],
       });
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
       yield* settle;
@@ -1263,7 +1272,10 @@ it.effect(
       yield* fixture.send({
         ...reset,
         commitCursor: "41",
-        values: [...reset.values, { key: "mate:v2", value: { ...summary, ...parts } }],
+        values: [
+          ...reset.values.filter(({ key }) => key !== "mate:v2"),
+          { key: "mate:v2", value: { ...summary, ...parts } },
+        ],
       });
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
       yield* settle;
@@ -1333,7 +1345,10 @@ it.effect(
       yield* fixture.send({
         ...reset,
         commitCursor: "41",
-        values: [...reset.values, { key: "mate:v2", value: summary }],
+        values: [
+          ...reset.values.filter(({ key }) => key !== "mate:v2"),
+          { key: "mate:v2", value: summary },
+        ],
       });
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
       yield* settle;
@@ -1441,12 +1456,12 @@ it.effect(
       yield* fixture.send(reset);
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
       yield* settle;
-      const shop = reset.values.find(({ key }) => key === "app:v5")!.value as object;
+      const shop = reset.values.find(({ key }) => key === "app:v4")!.value as object;
       const delivered = () =>
         fixture.send({
           type: "scope-values",
           scope: { kind: "navigation" },
-          values: [{ key: "app:v5", value: { ...shop, environments: [gitEnvironment] } }],
+          values: [{ key: "app:v4", value: { ...shop, environments: [gitEnvironment] } }],
           removals: [],
         });
       const environments = () =>
@@ -1459,19 +1474,19 @@ it.effect(
         );
       yield* delivered();
       yield* settle;
-      expect(environments()["v5"]).toMatchObject([{ id: gitEnvironment.id }]);
+      expect(environments()["v4"]).toMatchObject([{ id: gitEnvironment.id }]);
 
       link.stop();
       expect(environments()).toEqual({});
       expect(holdsGit()).toBe(false);
 
-      const release = link.demandDetail({ family: "hqAppDetail", ownerId: "v5" });
+      const release = link.demandDetail({ family: "hqAppDetail", ownerId: "v4" });
       yield* delivered();
       yield* settle;
       expect(environments()).toEqual({});
       expect(holdsGit()).toBe(false);
       expect(link.details!()).toEqual([]);
-      expect(streamOf(store.state(), hqAppDetailScope("v265", "v5")).demanded).toBe(false);
+      expect(streamOf(store.state(), hqAppDetailScope("v265", "v4")).demanded).toBe(false);
 
       release();
       yield* Fiber.interrupt(fiber);
@@ -1628,7 +1643,7 @@ it.effect(
       const supervisor = yield* superviseLink({ ...link, store, repairSession: Effect.void });
       const fiber = yield* Effect.forkChild(supervisor.run);
       yield* settle;
-      expect(readsOfState(store.state()).fact("hqApp", "v5").kind).toBe("known");
+      expect(readsOfState(store.state()).fact("hqApp", "v4").kind).toBe("known");
       expect(
         fixture.sent.filter(
           ({ request }) =>

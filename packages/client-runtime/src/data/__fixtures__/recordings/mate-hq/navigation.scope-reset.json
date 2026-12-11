@@ -9,17 +9,17 @@
       "Create an absolute empty directory outside the checkout and run GOTOOLCHAIN=local go run ./cmd/live --prod --profile nonmember --owner-profile test-rw --record-answers \u003cdir\u003e.",
       "The recorder opens one door session of the test organisation as each of the two persons and asks, as the standing low-role person, the first delivery of the navigation scope on the person's stream, the frame whole.",
       "Each substituted Git object ID gets the same lowercase hexadecimal pseudonym of its length throughout the set.",
-      "It writes the public form: booleans, nulls and the kept paths of its answer entry stay as HQ sent them, among them a Mate summary's closed words (its presence, its sections' states and kinds); every other string becomes v1, v2, … and every other number 1, 2, … in the order HQ sent them, the same value the same placeholder in the file; a delivery's key keeps its kind before the first colon and its id becomes that id's placeholder, the keys of id-keyed objects are replaced as values, every other object key stays, and a replaced value is replaced inside kept URLs; it refuses to write when the file still contains the two persons' organisations' ids and names, either person's user id, the HQ host, the Zerops app domain, or the temporary template's id.",
+      "It writes the public form: booleans, nulls and the kept paths of its answer entry stay as HQ sent them, among them a Mate summary's closed words (its presence, its sections' states and kinds) and a release offer's gate and releaser code while it is a code; every other string becomes v1, v2, … and every other number 1, 2, … in the order HQ sent them, the same value the same placeholder in the file; a delivery's key keeps its kind before the first colon and its id becomes that id's placeholder, the keys of id-keyed objects are replaced as values, every other object key stays, and a replaced value is replaced inside kept URLs; it refuses to write when the file still contains the two persons' organisations' ids and names, either person's user id, the HQ host, the Zerops app domain, or the temporary template's id.",
       "It ends both sessions with DELETE /api/session before writing, and writes every answer or none; copy the files to recordings/answers/."
     ],
-    "recordedAt": "2026-12-10T21:15:41Z"
+    "recordedAt": "2026-12-11T13:45:16Z"
   },
   "value": {
     "type": "scope-reset",
     "scope": {
       "kind": "navigation"
     },
-    "commitCursor": "151109",
+    "commitCursor": "171582",
     "values": [
       {
         "key": "org",
@@ -35,7 +35,7 @@
               "projectId": "v2",
               "automated": false,
               "coming": false,
-              "bornAt": "v3",
+              "bornAt": "",
               "chief": true
             }
           ]
@@ -52,42 +52,42 @@
         }
       },
       {
-        "key": "app:v4",
+        "key": "app:v3",
         "value": {
           "draftMode": {
-            "value": "v5",
+            "value": "v4",
             "choices": [
               {
-                "mode": "v5",
+                "mode": "v4",
                 "may": true
               },
               {
-                "mode": "v6",
+                "mode": "v5",
                 "may": false,
-                "reason": "v7"
+                "reason": "v6"
+              },
+              {
+                "mode": "v7",
+                "may": false,
+                "reason": "v6"
               },
               {
                 "mode": "v8",
                 "may": false,
-                "reason": "v7"
-              },
-              {
-                "mode": "v9",
-                "may": false,
-                "reason": "v7"
+                "reason": "v6"
               }
             ],
             "waiting": 1,
             "hint": true
           },
           "automaticSteps": {
-            "value": "v10",
-            "setBy": "v11",
-            "setAt": "v12",
+            "value": "v9",
+            "setBy": "v10",
+            "setAt": "v11",
             "may": false
           },
           "newWorkStart": {
-            "value": "v13"
+            "value": "v12"
           },
           "asks": {},
           "births": [],
@@ -96,34 +96,34 @@
             "empty": false,
             "deletingProjectIds": []
           },
-          "createdAt": "v14",
+          "createdAt": "v13",
           "environments": [],
-          "id": "v4",
+          "id": "v3",
           "intake": null,
           "mates": [
             {
-              "key": "v15",
-              "projectId": "v15",
+              "key": "v14",
+              "projectId": "v14",
               "automated": false,
               "coming": false,
-              "bornAt": "v16"
+              "bornAt": "v15"
             }
           ],
           "mergers": {
             "people": [
-              "v17"
+              "v16"
             ],
-            "setBy": "v11",
-            "setAt": "v18"
+            "setBy": "v10",
+            "setAt": "v17"
           },
-          "name": "v19",
+          "name": "v18",
           "problems": null,
           "projectIds": [
-            "v15"
+            "v14"
           ],
           "releaseOffer": {
             "head": null,
-            "suggestion": "v20",
+            "suggestion": "v19",
             "summary": {
               "subjects": [],
               "total": 0,
@@ -133,7 +133,13 @@
             },
             "gate": {
               "allow": false,
-              "reason": "v21"
+              "reason": "v20",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v20",
+              "code": "first-setup"
             },
             "releasers": [],
             "inFlight": null,
@@ -141,33 +147,68 @@
             "asked": null,
             "fromRoot": false
           },
-          "rollouts": []
+          "rollouts": [
+            {
+              "id": "v21",
+              "note": null,
+              "planned": true
+            },
+            {
+              "id": "v22",
+              "note": null,
+              "planned": true
+            },
+            {
+              "id": "v23",
+              "note": null,
+              "planned": true
+            },
+            {
+              "id": "v24",
+              "note": null,
+              "planned": true
+            },
+            {
+              "id": "v25",
+              "note": null,
+              "planned": true
+            },
+            {
+              "id": "v26",
+              "note": null,
+              "planned": true
+            },
+            {
+              "id": "v27",
+              "note": null,
+              "planned": true
+            }
+          ]
         }
       },
       {
-        "key": "project:v15",
+        "key": "project:v14",
         "value": {
-          "appId": "v4",
-          "everSignedIn": {},
+          "appId": "v3",
           "kind": "mate",
           "mate": {
-            "face": "v22",
-            "madeBy": "v11",
+            "face": "v28",
+            "madeBy": "v10",
             "standupRequestedBy": null,
-            "serviceId": "v23",
-            "bornAt": "v16",
-            "state": "v24",
+            "serviceId": "v29",
+            "bornAt": "v15",
+            "state": "v30",
             "work": {
-              "key": "v25",
-              "state": "v26",
+              "key": "v31",
+              "state": "v32",
               "standing": {
                 "draft": null,
                 "change": {
-                  "kind": "v26",
-                  "reason": "v27"
+                  "kind": "v32",
+                  "reason": "v33"
                 }
               },
-              "title": "v28",
+              "title": "v34",
               "liveTag": null,
               "busy": [],
               "failed": []
@@ -177,22 +218,21 @@
               "checked": []
             }
           },
-          "name": "v29",
+          "name": "v35",
           "person": {
             "chiefProjectId": "v2",
             "entry": "operates",
             "mine": true,
-            "ownerUserId": "v30",
-            "role": "v31",
+            "ownerUserId": "v36",
+            "role": "v37",
             "unseen": null,
             "waitsOnViewer": false
           },
-          "projectId": "v15",
-          "signedInNow": {}
+          "projectId": "v14"
         }
       },
       {
-        "key": "mate:v15",
+        "key": "mate:v14",
         "value": {
           "identity": {},
           "main": null,
@@ -207,48 +247,55 @@
           "logins": {},
           "presence": {
             "online": false,
-            "since": "v32",
+            "since": "v38",
             "overview": "stored"
           },
           "health": null,
           "healthState": "none",
           "attention": null,
-          "attentionState": "none"
+          "attentionState": "none",
+          "signedInNow": {},
+          "everSignedIn": {}
         }
       },
       {
         "key": "project:v2",
         "value": {
           "appId": null,
-          "everSignedIn": {},
           "kind": "mate",
           "mate": {
-            "face": "v33",
-            "madeBy": "v11",
+            "face": "v39",
+            "madeBy": "v10",
             "standupRequestedBy": null,
             "serviceId": null,
-            "bornAt": "v3",
-            "state": "v34"
+            "bornAt": "",
+            "state": "v40"
           },
-          "name": "v35",
+          "name": "v41",
           "person": {
             "chief": "mine",
             "chiefProjectId": "v2",
             "entry": "operates",
             "mine": true,
-            "ownerUserId": "v30",
-            "role": "v31",
+            "ownerUserId": "v36",
+            "role": "v37",
             "unseen": null,
             "waitsOnViewer": false
           },
-          "projectId": "v2",
-          "signedInNow": {}
+          "projectId": "v2"
+        }
+      },
+      {
+        "key": "mate:v2",
+        "value": {
+          "signedInNow": {},
+          "everSignedIn": {}
         }
       },
       {
         "key": "auto-update-policy",
         "value": {
-          "orgId": "v36",
+          "orgId": "v42",
           "enabled": true,
           "revision": 0
         }
@@ -256,7 +303,7 @@
       {
         "key": "persona-templates",
         "value": {
-          "orgId": "v36",
+          "orgId": "v42",
           "templates": []
         }
       }

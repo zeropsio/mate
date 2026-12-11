@@ -51,7 +51,7 @@ it("PJ131: An application's environment, deploy-key, rename and Put it live oper
   > = [
     [answered("environment.ended"), "environment", "none"],
     [answered("deploy-key.ended"), "deploy_key", "none"],
-    [answered("put-live.ended"), "put_live", "none"],
+    [undefined, "put_live", "none"],
     [listed("environment", "accepted"), "deploy_key", "none"],
     [listed("deploy_key", "key_requested"), "environment", "none"],
     [listed("put_live", "release_requested"), "environment", "none"],
@@ -59,9 +59,8 @@ it("PJ131: An application's environment, deploy-key, rename and Put it live oper
     [listed("environment", "project_created"), "environment", "going"],
     [answered("deploy-key.running"), "deploy_key", "going"],
     [listed("deploy_key", "retire_requested"), "deploy_key", "going"],
-    [answered("put-live.running"), "put_live", "going"],
     [listed("put_live", "release_requested"), "put_live", "going"],
-    [answered("put-live.needs-release-review"), "put_live", "needs"],
+    [listed("put_live", "release_requested", { needs: "release_review" }), "put_live", "needs"],
     [answered("app-rename.running"), "app_rename", "going"],
     [answered("app-rename.ended"), "app_rename", "none"],
     [
