@@ -636,6 +636,7 @@ const NavigationChangeRecord = Schema.Struct({
   title: HqChange.from.fields.title,
   state: HqChange.from.fields.state,
   updatedAt: HqChange.from.fields.updatedAt,
+  movedAt: HqChange.from.fields.movedAt,
   /** The newest comment a person left on it; absent while it has none. */
   lastComment: HqChange.from.fields.lastComment,
   checksGivenUp: HqChange.from.fields.checksGivenUp,

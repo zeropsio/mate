@@ -34,7 +34,7 @@ import { changeUrl, type HqChangePress } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
-import { use, useContext, useMemo, useState } from "react";
+import { use, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { JumpToLatestContext } from "./jumpToLatest";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
@@ -494,7 +494,18 @@ function QuietChatChangeCard(props: ChatCardProps) {
   const [unfolded, setUnfolded] = useState(false);
   const { card, change, mateProjectId } = props;
   const { onAct, release } = useChangePresses({ card, change, mateProjectId });
-  if (unfolded) return <PressingChatChangeCard {...props} minimised={false} />;
+  const opened = useRef<HTMLDivElement>(null);
+  // Unfolded at the conversation's end, the card would stand under the composer on a phone: it
+  // scrolls up to the top of the view.
+  useEffect(() => {
+    if (unfolded) opened.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, [unfolded]);
+  if (unfolded)
+    return (
+      <div ref={opened} className="scroll-mt-16">
+        <PressingChatChangeCard {...props} minimised={false} />
+      </div>
+    );
   const accepts = card.process.at === "draft" ? (card.process.accepts ?? []) : [];
   const mayMerge = accepts.some((accept) => accept.act === "accept-merge");
   const unfold = (then: () => void) => () => {

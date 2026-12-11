@@ -754,6 +754,11 @@ const HqChangeRecord = Schema.Struct({
   body: ChangeBody,
   state: ChangeState,
   openedAt: Instant,
+  /**
+   * On an open Draft: when its newest commit was made, as HQ's commit summary at its head reads it.
+   * A conversation places one-draft mode's "Saved to #N" under the turn that made it. Prototype.
+   */
+  movedAt: Schema.optionalKey(Schema.String),
   /** When its last repository merged. */
   mergedAt: Schema.NullOr(Instant),
   closedAt: Schema.NullOr(Instant),

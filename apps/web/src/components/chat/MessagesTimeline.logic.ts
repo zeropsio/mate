@@ -88,6 +88,7 @@ import {
   outcomeDraws,
   turnsAfter,
   conversationWorkPlacement,
+  type DraftMove,
   isImageOnlyPlaceholder,
   isResumePrompt,
   isUserMessageEntry,
@@ -3285,6 +3286,8 @@ export function deriveMessagesTimelineRows(input: {
   handedPieces?: ReadonlyArray<{ readonly id: string; readonly createdAt: string }>;
   /** The tasks whose first card in this conversation is the crew's lead handing them out. */
   leadHandOuts?: ReadonlySet<string>;
+  /** One-draft mode: this Mate's open Drafts by their newest commit (`conversationWorkPlacement`). */
+  draftMoves?: ReadonlyArray<DraftMove>;
   /**
    * What the last derive of this conversation read and drew
    * (`createMessagesTimelineRowsCache`): a run whose reads are the same draws
@@ -3368,11 +3371,15 @@ export function deriveMessagesTimelineRows(input: {
   // Which turn each change's card, and the work no Draft holds yet, stands under.
   const ownByTurn = builderPiecePlacement(structure.turns, input.builderPieces ?? []);
   const handedByTurn = handedPiecePlacement(structure.turns, input.handedPieces ?? []);
-  const placement = conversationWorkPlacement(structure.turns, (turn) => {
-    const card = input.runCards?.[turn.turnId ?? ""];
-    const effort = card === undefined ? turnActivity(turn) : engineCardEffort(card.runs);
-    return effort.some(({ kind }) => kind === "edit");
-  });
+  const placement = conversationWorkPlacement(
+    structure.turns,
+    (turn) => {
+      const card = input.runCards?.[turn.turnId ?? ""];
+      const effort = card === undefined ? turnActivity(turn) : engineCardEffort(card.runs);
+      return effort.some(({ kind }) => kind === "edit");
+    },
+    input.draftMoves,
+  );
   const came = turnsThatCame(entries, input.latestTurn ?? null);
   // Which tasks are the commands they track: a command's words, and no row of their own.
   const tracked = {

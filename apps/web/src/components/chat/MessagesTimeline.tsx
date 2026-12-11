@@ -80,6 +80,7 @@ import { BareChangeNumbersProvider } from "../zerops/BareChangeNumber";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
+import { useDraftMoves } from "~/zerops/useDraftMoves";
 import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
@@ -464,6 +465,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     NO_MATE_ROW,
   ).application?.id;
   const draftlessWork = useChatDraftlessWork(mateProjectId, timelineThread?.threadId).length > 0;
+  const draftMoves = useDraftMoves(appId, mateProjectId);
   const builderPieces = useMemo(
     () => (crew === null ? undefined : ownPieces(crew.tasks, crew.crewmate.handle)),
     [crew],
@@ -531,8 +533,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         ...(builderPieces === undefined ? {} : { builderPieces }),
         ...(handed === undefined ? {} : { handedPieces: handed }),
         ...(leadHandOuts === undefined ? {} : { leadHandOuts }),
+        ...(draftMoves === undefined ? {} : { draftMoves }),
       }),
     [
+      draftMoves,
       builderPieces,
       handed,
       leadHandOuts,

@@ -2733,6 +2733,35 @@ function laterClaims(turns: ReadonlyArray<ConversationTurn>): OutcomeLater {
   };
 }
 
+/** An open Draft and when its newest commit was made (HQ's `movedAt`). */
+export interface DraftMove {
+  readonly number: number;
+  readonly movedAt: string;
+}
+
+/** Each turn's changes, with each moved Draft added to the last turn begun by its newest commit. */
+function movedDrafts(
+  turns: ReadonlyArray<ConversationTurn>,
+  left: ReadonlyArray<ReadonlyArray<ZeropsOperationPullRequest>>,
+  moves: ReadonlyArray<DraftMove>,
+): ReadonlyArray<ReadonlyArray<ZeropsOperationPullRequest>> {
+  if (moves.length === 0) return left;
+  const starts = turns.map((turn) => {
+    const at = turn.stretches[0]?.startedAt;
+    return at === undefined ? Number.NaN : Date.parse(at);
+  });
+  const out = [...left];
+  for (const move of moves) {
+    const at = Date.parse(move.movedAt);
+    const index = starts.findLastIndex((start) => start <= at);
+    if (index < 0) continue;
+    const key = turnChangeKey(move);
+    if (out[index]!.some((pull) => turnChangeKey(pull) === key)) continue;
+    out[index] = [...out[index]!, { number: move.number }];
+  }
+  return out;
+}
+
 /**
  * Where the conversation's work cards stand (`placeWork`): the changes each turn's card carries,
  * by turn, where their work began, and the turn that holds the card of work with no Draft yet.
@@ -2741,6 +2770,12 @@ export function conversationWorkPlacement(
   turns: ReadonlyArray<ConversationTurn>,
   /** Whether the turn changed files: the edits its effort counts, whichever driver ran it. */
   changedFiles: (turn: ConversationTurn) => boolean,
+  /**
+   * One-draft mode: each open Draft of this Mate with when its newest commit was made (HQ's
+   * `movedAt`). The turn that was running then left it, whether or not a zcp call named it: a
+   * held Draft takes the Mate's commits without one.
+   */
+  draftMoves: ReadonlyArray<DraftMove> = [],
 ): {
   readonly cards: ReadonlyMap<string, ReadonlyArray<ZeropsOperationPullRequest>>;
   /** For each turn holding cards, the turn the earliest of their works began: what they took. */
@@ -2753,7 +2788,11 @@ export function conversationWorkPlacement(
    */
   readonly drafts: ReadonlyMap<string, ReadonlyArray<TurnDraft>>;
 } {
-  const left = turns.map((turn) => turnChanges(turn));
+  const left = movedDrafts(
+    turns,
+    turns.map((turn) => turnChanges(turn)),
+    draftMoves,
+  );
   const drafts = new Map<string, ReadonlyArray<TurnDraft>>();
   turns.forEach((turn, index) => {
     const named = turnSubject(openerDraft(turn), [...left[index]!, ...turnRefusedDrafts(turn)]);
