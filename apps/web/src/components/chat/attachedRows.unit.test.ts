@@ -229,6 +229,30 @@ it("CS-LIVE-UNLOADED: A live crew run started at an item of turns not loaded yet
   expect(order).toEqual(["run", "ask-2", "answer-2"]);
 });
 
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (live === false && head < 0 && item < 0) continue; →     if (live === false && head < 0 && item < 0 && itemId !== null) continue;
+it("CS-ENDED-UNPLACED: A crew run that ended, whose item is in turns not loaded yet or which named none, is not drawn among the loaded turns, while a live one stands at their top; breaks: a run stopped hours ago stands under the Mate's latest answer as if it had just happened", () => {
+  const order = (snapshot: Pick<CrewSnapshot, "run" | "crew">) =>
+    deriveMessagesTimelineRows({
+      runCards: turnRunCards(main.slice(2)),
+      isWorking: false,
+      activeTurnStartedAt: null,
+      earlierFrom: at("10:20:00"),
+      timelineEntries: main.slice(2),
+      crewRuns: crewRunsIn([{ crewId: "", snapshot }], "main"),
+    }).flatMap((row) =>
+      row.kind === "crew-run" ? ["run"] : row.kind === "message" ? [row.message.id] : [],
+    );
+  const ended = (state: "stopped" | "finished", itemId?: string) => {
+    const snapshot = crew("10:01:30", itemId);
+    return { ...snapshot, run: { ...snapshot.run!, state } };
+  };
+  expect(order(ended("stopped", "answer-1"))).toEqual(["ask-2", "answer-2"]);
+  // An older Mate's crew named no item.
+  expect(order(ended("stopped"))).toEqual(["ask-2", "answer-2"]);
+  expect(order(ended("finished"))).toEqual(["ask-2", "answer-2"]);
+  expect(order(crew("10:01:30", "answer-1"))).toEqual(["run", "ask-2", "answer-2"]);
+});
+
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         : rows.findLastIndex((other) => other.kind === "record" && other.turnId === card); →         : -1;
 it("CS-UNHELD-ITEM: A crew run or put whose item is a note in a stretch of a card the page holds but not that note yet stands after that card, found by the item's run, whatever its clock says; breaks: the run, its note held by no row, drops to the conversation's end under turns written after its start", () => {
   // Lark's long turn: the page holds its end only, so the note the crew was started at is unheld;

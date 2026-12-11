@@ -3044,7 +3044,10 @@ interface AttachedRow {
   readonly itemId: string | null;
   /** The Board task whose chapter it closes; `null` for none. */
   readonly taskId: string | null;
-  /** It runs or waits on the person: never above the loaded turns' line, so its Stop stays in reach. */
+  /**
+   * A crew run's: it runs or waits on the person, never above the loaded turns' line, so its Stop
+   * stays in reach; `false`, it ended and stands only at its own chapter or item. A put names neither.
+   */
   readonly live?: boolean;
 }
 
@@ -3065,10 +3068,11 @@ function holdsItem(row: MessagesTimelineRow, itemId: string): boolean {
  * task's chapter (before the next task's heading, and the date over it), whatever else the chapter
  * holds; else after the item it was made at, or after the card holding the item's run when the
  * page holds the card but not that item yet, before the first thing that opened after that; one
- * that names neither at the conversation's end, in the order given. One whose item is in the turns
- * not loaded yet stands there, not here, unless it is live: a live one stands no higher than the
- * loaded turns' line (`seam:earlier`), right under it when its item is above. Never inside another
- * card: a card's rows (`cardRanges`) move down under it. No clock places one: HQ's, the crew's,
+ * that names neither at the conversation's end, in the order given, except a run that ended: with
+ * neither held here it is not drawn. One whose item is in the turns not loaded yet stands there,
+ * not here, unless it is live: a live one stands no higher than the loaded turns' line
+ * (`seam:earlier`), right under it when its item is above. Never inside another card: a card's
+ * rows (`cardRanges`) move down under it. No clock places one: HQ's, the crew's,
  * the Mate's and the browser's disagree.
  */
 function placeAttached(
@@ -3094,6 +3098,8 @@ function placeAttached(
     // Not live, it stands among the turns not loaded yet; live, under the load-earlier line, at the
     // top of the loaded turns where that line is drawn over the rows.
     if (above && !live) continue;
+    // Ended, with neither its chapter nor its item held here (or named), it has no place here.
+    if (live === false && head < 0 && item < 0) continue;
     const anchor = above ? floor - 1 : Math.max(head, item);
     const next =
       head >= 0
