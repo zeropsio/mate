@@ -216,7 +216,7 @@ function CrewAskCard({
       after: null,
     },
   });
-  const commands = useCrewCommand(environmentId, mate?.tint, crewId);
+  const commands = useCrewCommand(environmentId, mate?.tint, crewId, true);
   const home = useCrewHome(commands);
   const access = useCrewAccess(environmentId, snapshot);
   const reader = useCrewReader();

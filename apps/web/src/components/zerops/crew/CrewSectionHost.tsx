@@ -193,7 +193,7 @@ export function CrewSectionHost({
 }: CrewSectionHostProps) {
   const navigate = useNavigate();
   const commands = useCrewCommand(environmentId, mate?.tint, crewId);
-  const editorCommands = useCrewCommand(environmentId, mate?.tint, crewId);
+  const editorCommands = useCrewCommand(environmentId, mate?.tint, crewId, true);
   const home = useCrewHome(editorCommands);
   const pools = useCrewPools(environmentId);
   const give = useCrewGive(environmentId, crewId, commands);

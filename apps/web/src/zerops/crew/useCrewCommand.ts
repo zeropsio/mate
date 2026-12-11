@@ -172,14 +172,16 @@ export function useCrewRequests(): (environmentId: EnvironmentId, crewId: string
 /**
  * `mateTint`: the Mate's own face, which an Apply carries so no crewmate given a tint takes it.
  * `crewId`: the crew every press and file names; `""` the Mate's first crew.
+ * `readsFiles`: an editor's; a surface that only presses reads no files.
  */
 export function useCrewCommand(
   environmentId: EnvironmentId | null,
   mateTint?: MateTintId,
   crewId = "",
+  readsFiles = false,
 ): UseCrewCommand {
   const files = useAtomValue(
-    environmentId === null ? UNREAD_FILES : crewFilesAtom(environmentId)(crewId),
+    environmentId === null || !readsFiles ? UNREAD_FILES : crewFilesAtom(environmentId)(crewId),
   );
   const [inFlight, setInFlight] = useState<ReadonlyMap<RequestKey, number>>(new Map());
   const [failure, setFailure] = useState<CrewFailure | null>(null);

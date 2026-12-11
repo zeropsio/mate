@@ -74,6 +74,7 @@ export const MATE_FEED_FAMILIES = {
   mateAgentAuth: spec("mateAgentAuth", "realtime"),
   mateStandUpVerdict: spec("mateStandUpVerdict", "realtime"),
   mateCrew: spec("mateCrew", "realtime"),
-  mateCrewFiles: spec("mateCrewFiles", "sampled"),
+  // Read when an editor mounts, again after its own write or its reload; no timer reads it beside.
+  mateCrewFiles: spec("mateCrewFiles", "once"),
   mateTerminal: spec("mateTerminal", "realtime"),
 };
