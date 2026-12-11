@@ -19,6 +19,7 @@ import { BrowserOverAppHost } from "./MateBrowser";
 
 import { previewFrameNavigation } from "~/zerops/previewFrame";
 import {
+  browserShows,
   browserVersions,
   browserView,
   deviceWidthsFor,
@@ -76,7 +77,7 @@ it("MB1: The browser refuses an explicit host outside the application's known ad
   });
 });
 
-// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (explicit.open) return → if (explicit.answers !== "stopped") return
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (address.open) return → if (address.answers !== "stopped") return
 it("MB2: An explicit address of a known empty Preview shows why nothing runs there and opens no frame.", () => {
   const preview: AppAddress = {
     key: "mika.sprig.example",
@@ -99,6 +100,44 @@ it("MB2: An explicit address of a known empty Preview shows why nothing runs the
       message: "Nothing runs on Mika's Preview yet: nothing accepted yet.",
     });
   }
+});
+
+// witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return address !== undefined && addressView(address).kind !== "closed-address"; → return address !== undefined;
+it("MB-SHOWS: A press offers to open an address beside the chat only where the browser shows it, a page of it or its wake, and an address the browser does not list or that serves nothing opens in a new tab; breaks: a part's tile opens beside the chat onto a browser that shows only why it cannot", () => {
+  const preview: AppAddress = {
+    key: "mika.sprig.example",
+    host: "mika.sprig.example",
+    url: "https://mika.sprig.example",
+    place: "preview",
+    kind: "preview",
+    mate: { projectId: "sprig-mika", name: "Mika" },
+    change: { number: 12 },
+    state: "live",
+    answers: "empty",
+    open: false,
+    listed: false,
+    tab: "In review #12",
+    line: ["In review"],
+    versionKey: undefined,
+  };
+  const asleep: AppAddress = {
+    ...preview,
+    key: "sky.sprig.example",
+    host: "sky.sprig.example",
+    url: "https://sky.sprig.example",
+    answers: "stopped",
+    sleep: "asleep",
+    listed: true,
+  };
+  const listed = [...addresses, preview, asleep];
+  expect(
+    [
+      "https://stage.sprig.example/guestbook",
+      asleep.url,
+      preview.url,
+      "https://appdev-1f2e-3000.prg1.zerops.app",
+    ].map((url) => browserShows(listed, url)),
+  ).toEqual([true, true, false, false]);
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | if (!address.listed) continue; → if (!address.open) continue;

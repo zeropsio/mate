@@ -1,4 +1,4 @@
-import { EnvironmentId, ZeropsUserId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, ZeropsUserId } from "@t3tools/contracts";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import { automaticChangeRecords } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
@@ -330,6 +330,48 @@ export const standupWaitsOnSetupReport: EvidenceFixture<ComponentProps<typeof Tu
       }),
     },
   },
+};
+
+/**
+ * What Wren's conversation's browser shows (`browserAddressList`) beside a turn's report: its docs
+ * dev site and its deployed stage; not search's dev site, whose tile opens a new tab instead.
+ */
+export const reportBrowser = {
+  threadRef: { environmentId: wrenEnvironmentId, threadId: ThreadId.make("design-wren-chat") },
+  addresses: [
+    {
+      key: "docsdev-1df2-3000.prg1.zerops.app",
+      host: "docsdev-1df2-3000.prg1.zerops.app",
+      url: "https://docsdev-1df2-3000.prg1.zerops.app",
+      place: "draft",
+      kind: "dev",
+      mate: { projectId: wrenProjectId, name: "Wren" },
+      part: "docsdev",
+      state: "live",
+      answers: "serves",
+      open: true,
+      listed: true,
+      tab: "Dev · docsdev",
+      line: ["Dev", "docsdev"],
+      versionKey: undefined,
+    },
+    {
+      key: "docsstage-1df2.prg1.zerops.app",
+      host: "docsstage-1df2.prg1.zerops.app",
+      url: "https://docsstage-1df2.prg1.zerops.app",
+      place: "main",
+      kind: "main",
+      mate: { projectId: wrenProjectId, name: "Wren" },
+      part: "docsstage",
+      state: "live",
+      answers: "serves",
+      open: true,
+      listed: true,
+      tab: "Main's preview · Wren",
+      line: ["Main's preview"],
+      versionKey: undefined,
+    },
+  ] satisfies ReadonlyArray<AppAddress>,
 };
 
 /** A turn of Wren's that touched no change: two dev servers it left running and a stage it deployed. */

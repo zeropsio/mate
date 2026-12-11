@@ -4,7 +4,7 @@ import type {
   PreviewSleep,
   VersionsFrom,
 } from "@t3tools/client-runtime/data/projections/place";
-import { addressAt, firstAddress } from "@t3tools/client-runtime/zerops";
+import { addressAt, addressAtUrl, firstAddress } from "@t3tools/client-runtime/zerops/addressFirst";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 
 /**
@@ -83,6 +83,15 @@ function closedAddressMessage(address: AppAddress): string {
   return `Nothing runs at ${address.host} yet.`;
 }
 
+/** What the browser shows of one of its addresses: its page, its wake, or why nothing runs there. */
+function addressView(address: AppAddress): BrowserView {
+  if (address.open) return { kind: "target", target: address };
+  const { sleep } = address;
+  return sleep === undefined
+    ? { kind: "closed-address", message: closedAddressMessage(address) }
+    : { kind: "asleep", target: { ...address, sleep } };
+}
+
 /**
  * What the browser shows for the host it was opened on: that address, why it shows nothing, or,
  * opened on none, the first address for where it was opened from (`firstAddress`).
@@ -95,17 +104,21 @@ export function browserView(
 ): BrowserView {
   if (read === "unavailable") return { kind: "unavailable" };
   const explicit = host === undefined ? undefined : addressAt(addresses, host);
-  if (explicit !== undefined) {
-    if (explicit.open) return { kind: "target", target: explicit };
-    const { sleep } = explicit;
-    return sleep === undefined
-      ? { kind: "closed-address", message: closedAddressMessage(explicit) }
-      : { kind: "asleep", target: { ...explicit, sleep } };
-  }
+  if (explicit !== undefined) return addressView(explicit);
   const target = host === undefined ? firstAddress(addresses, from) : undefined;
   if (target !== undefined) return { kind: "target", target };
   if (read === "reading") return { kind: "reading" };
   return { kind: host === undefined ? "empty" : "unknown-host" };
+}
+
+/**
+ * Whether the browser opened on `url` shows that address: its page, or its wake where its Mate
+ * wakes it (`addressView`). The one rule every press that offers to open an address beside the
+ * chat follows; an address it would not show opens in a new tab instead.
+ */
+export function browserShows(addresses: ReadonlyArray<AppAddress>, url: string): boolean {
+  const address = addressAtUrl(addresses, url);
+  return address !== undefined && addressView(address).kind !== "closed-address";
 }
 
 /** How long an asleep address may stay asleep after a wake HQ took before the browser says so. */

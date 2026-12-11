@@ -10,6 +10,7 @@ import {
   partsRunningReport,
   previewBuildingReport,
   previewFailedReport,
+  reportBrowser,
   resolveReportAddress,
   standupStoppedReport,
   standupWaitsOnSetupReport,
@@ -22,7 +23,7 @@ type ReportProps = ComponentProps<typeof TurnReport>;
 
 function Report(props: ReportProps) {
   return (
-    <ServiceBrowserScope threadRef={null} addresses={[]} resolveDraftAddress={resolveReportAddress}>
+    <ServiceBrowserScope {...reportBrowser} resolveDraftAddress={resolveReportAddress}>
       <TurnReport {...props} />
     </ServiceBrowserScope>
   );

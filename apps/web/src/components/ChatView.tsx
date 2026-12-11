@@ -5587,7 +5587,7 @@ function ConversationView(props: ChatViewProps) {
   const page = (
     <ServiceBrowserScope
       threadRef={activeThreadRef}
-      addresses={appAddresses}
+      addresses={browserAddresses}
       resolveAppLink={resolveAppLink}
       resolveDraftAddress={resolveDraftAddress}
       className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"

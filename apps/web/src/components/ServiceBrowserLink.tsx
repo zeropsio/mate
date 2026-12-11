@@ -1,10 +1,10 @@
 import { createContext, useContext, useCallback, type ComponentProps } from "react";
 import { ExternalLinkIcon, PanelRightIcon } from "lucide-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { addressAtUrl } from "@t3tools/client-runtime/zerops/addressFirst";
 import type { AddressPlace, AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import { useRightPanelStore } from "../rightPanelStore";
+import { browserShows } from "./zerops/mateBrowser/mateBrowser.logic";
 import type { DraftAddressLink, DraftAddressResolver } from "../zerops/useDraftAddresses";
 
 export type ServicePreviewResolver = (url: string) => (() => void) | null;
@@ -177,7 +177,10 @@ export function ServiceBrowserLink({
   );
 }
 
-/** The conversation supplies a single preview policy to cards and message links. */
+/**
+ * The conversation supplies a single preview policy to cards, tiles and message links: an address
+ * opens beside it where its browser shows it (`browserShows`), anything else in a new tab.
+ */
 export function ServiceBrowserScope({
   threadRef,
   addresses,
@@ -187,6 +190,7 @@ export function ServiceBrowserScope({
   ...props
 }: ComponentProps<"div"> & {
   threadRef: ScopedThreadRef | null;
+  /** What the conversation's browser shows (`browserAddressList`). */
   addresses: ReadonlyArray<AppAddress>;
   /** Links this app answers itself — a change's address, above all. */
   resolveAppLink?: AppLinkResolver | undefined;
@@ -195,9 +199,7 @@ export function ServiceBrowserScope({
 }) {
   const resolve = useCallback<ServicePreviewResolver>(
     (url) => {
-      if (threadRef === null) return null;
-      const address = addressAtUrl(addresses, url);
-      if (address?.open !== true) return null;
+      if (threadRef === null || !browserShows(addresses, url)) return null;
       return () => useRightPanelStore.getState().openSite(threadRef, url);
     },
     [addresses, threadRef],

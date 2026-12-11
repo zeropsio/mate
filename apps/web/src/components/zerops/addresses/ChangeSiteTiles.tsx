@@ -77,8 +77,9 @@ function PartWords({ part }: { readonly part: ChangePart }) {
 
 /**
  * One part as a tile: it opens the part beside the chat (waking it where it sleeps), then ↗ opens
- * it in a new tab (`AddressLink`'s part form). Its tooltip says what opening does, how the part
- * stands and its host. A part with no address yet is a flat tile with nothing to press, its
+ * it in a new tab (`AddressLink`'s part form); where the chat's browser would not show it, the
+ * tile itself opens the new tab. Its tooltip says what opening does, how the part stands and its
+ * host. A part with no address yet is a flat tile with nothing to press, its
  * tooltip how it stands.
  */
 function SiteTile({ part }: { readonly part: ChangePart }) {
@@ -111,14 +112,13 @@ function SiteTile({ part }: { readonly part: ChangePart }) {
         opens,
         face: <PartFace part={part} />,
         tip: (
-          <span className="grid gap-0.5">
-            <span>{opens}</span>
+          <>
             <PartWords part={part} />
             {/* In the tooltip's own ink: the mono face already sets it apart. */}
             <span className="font-normal">
               <RealName>{address.host}</RealName>
             </span>
-          </span>
+          </>
         ),
       }}
     />

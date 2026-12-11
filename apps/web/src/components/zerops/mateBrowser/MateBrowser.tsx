@@ -93,7 +93,7 @@ function useWidth(): readonly [number, (element: HTMLElement | null) => () => vo
 }
 
 export interface MateBrowserProps {
-  /** The application's addresses, crew copies after them. */
+  /** The addresses it shows: a conversation's (`browserAddressList`), or the application's. */
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly read: AppAddressesRead;
   /** Where it was opened from, which picks the version shown when none is asked for. */
@@ -464,7 +464,7 @@ function BrowserEmpty({
       {view.kind === "closed-address"
         ? view.message
         : view.kind === "unknown-host"
-          ? "This address isn't one of this application's."
+          ? "This address opens only in a new tab."
           : view.kind === "unavailable"
             ? "This application isn't available."
             : "Nothing of this application runs at an address yet."}

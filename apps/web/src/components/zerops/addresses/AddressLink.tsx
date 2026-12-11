@@ -1,7 +1,8 @@
 import { CHANGE_CARD_WORDS } from "@t3tools/client-runtime/zerops/work/changeCard";
 import { ArrowUpRightIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 
+import { ServiceBrowserLinkContext } from "~/components/ServiceBrowserLink";
 import { Button, InlineButton } from "~/components/ui/button";
 import { RealName } from "~/components/ui/real-name";
 import { StatusMark, type StatusState } from "~/components/ui/status-mark";
@@ -18,12 +19,24 @@ export const ADDRESS_LINK_WORDS = {
 export interface AddressPart {
   /** The part's name, for the presses' accessible names. */
   readonly name: string;
-  /** What opening it does, said to a screen reader: opens beside, or wakes and opens. */
+  /** What opening it beside the chat does: opens beside, or wakes and opens. */
   readonly opens: string;
   /** What the tile shows: how the part stands and its name. */
   readonly face: ReactNode;
-  /** What the tile's tooltip says: what it does, how the part stands, its host. */
+  /** What the tile's tooltip says under what its press does: how the part stands, its host. */
   readonly tip: ReactNode;
+}
+
+/**
+ * How a press opens an address: beside the chat, or, where the conversation's browser would not
+ * show it (`ServiceBrowserScope`'s one rule), in a new tab, its only outcome. Outside a
+ * conversation it opens where `useOpenAddress` says.
+ */
+function useAddressOpening(address: AddressToOpen): (() => void) | null {
+  const conversation = useContext(ServiceBrowserLinkContext);
+  const openBeside = useOpenAddress();
+  if (conversation === null) return () => openBeside(address);
+  return conversation(address.url);
 }
 
 /**
@@ -70,6 +83,9 @@ export function AddressTile({
  * the address as a tile instead (`AddressTile`): the whole tile opens it beside, the ↗ stays, and
  * the host is said only in the tile's tooltip. Its link is copied from the bar of the browser the
  * tile opens, where the address is on show.
+ *
+ * Where the conversation's browser would not show the address (`useAddressOpening`), its one press
+ * opens it in a new tab and says so, and no ↗ repeats it.
  */
 export function AddressLink({
   address,
@@ -84,46 +100,72 @@ export function AddressLink({
   readonly state?: StatusState | undefined;
   readonly part?: AddressPart | undefined;
 } & { readonly [attribute: `data-${string}`]: string | undefined }) {
-  const openBeside = useOpenAddress();
+  const beside = useAddressOpening(address);
   if (part !== undefined) {
+    const does = beside === null ? ADDRESS_LINK_WORDS.window : part.opens;
     return (
       <AddressTile
         {...data}
         end={
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  aria-label={`${ADDRESS_LINK_WORDS.window}: ${part.name}`}
-                  render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
-                  size="icon-xs"
-                  variant="ghost-muted"
-                />
-              }
-            >
-              <ArrowUpRightIcon aria-hidden="true" />
-            </TooltipTrigger>
-            <TooltipPopup>{ADDRESS_LINK_WORDS.window}</TooltipPopup>
-          </Tooltip>
+          // Its press already opens a new tab where the browser would not show it: no second one.
+          beside === null ? undefined : (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    aria-label={`${ADDRESS_LINK_WORDS.window}: ${part.name}`}
+                    render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+                    size="icon-xs"
+                    variant="ghost-muted"
+                  />
+                }
+              >
+                <ArrowUpRightIcon aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipPopup>{ADDRESS_LINK_WORDS.window}</TooltipPopup>
+            </Tooltip>
+          )
         }
         press={
           <Tooltip>
             <TooltipTrigger
               render={
-                <Button
-                  aria-label={`${part.opens}: ${part.name}`}
-                  className="absolute inset-0 size-full"
-                  onClick={() => openBeside(address)}
-                  size="sm"
-                  variant="secondary"
-                />
+                beside === null ? (
+                  <Button
+                    aria-label={`${does}: ${part.name}`}
+                    className="absolute inset-0 size-full"
+                    render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+                    size="sm"
+                    variant="secondary"
+                  />
+                ) : (
+                  <Button
+                    aria-label={`${does}: ${part.name}`}
+                    className="absolute inset-0 size-full"
+                    onClick={beside}
+                    size="sm"
+                    variant="secondary"
+                  />
+                )
               }
             />
-            <TooltipPopup>{part.tip}</TooltipPopup>
+            <TooltipPopup>
+              <span className="grid gap-0.5">
+                <span>{does}</span>
+                {part.tip}
+              </span>
+            </TooltipPopup>
           </Tooltip>
         }
       >
         {part.face}
+        {/* Opening only a new tab, the whole tile is the ↗: its mark rides on the face. */}
+        {beside === null ? (
+          <ArrowUpRightIcon
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
+        ) : null}
       </AddressTile>
     );
   }
@@ -132,31 +174,42 @@ export function AddressLink({
       <Tooltip>
         <TooltipTrigger
           render={
-            <InlineButton
-              className="min-w-0 shrink whitespace-normal text-start"
-              onClick={() => openBeside(address)}
-            />
+            beside === null ? (
+              <InlineButton
+                className="min-w-0 shrink whitespace-normal text-start"
+                render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+              />
+            ) : (
+              <InlineButton
+                className="min-w-0 shrink whitespace-normal text-start"
+                onClick={beside}
+              />
+            )
           }
         >
           <RealName className="min-w-0 [overflow-wrap:anywhere]">{host}</RealName>
         </TooltipTrigger>
-        <TooltipPopup>{ADDRESS_LINK_WORDS.beside}</TooltipPopup>
+        <TooltipPopup>
+          {beside === null ? ADDRESS_LINK_WORDS.window : ADDRESS_LINK_WORDS.beside}
+        </TooltipPopup>
       </Tooltip>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              aria-label={`${ADDRESS_LINK_WORDS.window}: ${host}`}
-              render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
-              size="icon-2xs"
-              variant="ghost-muted"
-            />
-          }
-        >
-          <ArrowUpRightIcon aria-hidden="true" />
-        </TooltipTrigger>
-        <TooltipPopup>{ADDRESS_LINK_WORDS.window}</TooltipPopup>
-      </Tooltip>
+      {beside === null ? null : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-label={`${ADDRESS_LINK_WORDS.window}: ${host}`}
+                render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+                size="icon-2xs"
+                variant="ghost-muted"
+              />
+            }
+          >
+            <ArrowUpRightIcon aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipPopup>{ADDRESS_LINK_WORDS.window}</TooltipPopup>
+        </Tooltip>
+      )}
       {state === undefined ? null : <StatusMark className="ms-1.5" state={state} />}
     </span>
   );
