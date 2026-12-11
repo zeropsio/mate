@@ -104,7 +104,6 @@ export const make = Effect.gen(function* () {
           hop: message.hop,
         });
       yield* send({ type: "message-taken", id: message.id });
-      yield* work.taken;
     }).pipe(
       Effect.catchTags({
         // Not said taken: HQ sends it again on the next link.

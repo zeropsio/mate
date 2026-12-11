@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-import { BootId, CommandId, EffectId, type MateMessage, WakeId } from "@t3tools/contracts";
+import { BootId, CommandId, EffectId, type MateMessage, wakeId } from "@t3tools/contracts";
 
 import {
   decideMessage,
+  dueOf,
+  type MessageMove,
   evolveMessages,
   initialWorkState,
   type MessagePhase,
@@ -62,10 +64,17 @@ const end: WorkCommand = {
   words: "Yes.",
 };
 
+const awaitBackground: WorkCommand = {
+  _tag: "AwaitBackground",
+  messageId: ask.id,
+  dueAt: 5_000,
+};
+
 const phases = {
   absent: after(),
   waiting: after(take),
   sent: after(take, send("conv-a")),
+  armed: after(take, send("conv-a"), awaitBackground),
   ended: after(take, end),
 } as const;
 
@@ -79,65 +88,102 @@ const inputs = {
   End: end,
   Ack: { _tag: "AckMessage", messageId: ask.id },
   Recovered: { _tag: "Recovered", bootId: BootId.make("boot-2"), cutEffects: [] },
-  WakeFired: { _tag: "WakeFired", wakeId: WakeId.make("wake-1") },
+  WakeFired: { _tag: "WakeFired", wakeId: wakeId(MATE_MESSAGES_OWNER, "background", ask.id) },
   EffectSettled: {
     _tag: "EffectSettled",
     effectId: EffectId.make("effect-1"),
     outcome: { kind: "ok" },
   },
+  Wait: { _tag: "WaitMessage", messageId: ask.id, on: "sign-in", instance: null, place: "conv-a" },
+  Await: awaitBackground,
+  Stir: { _tag: "StirMessages", move: { kind: "admission" } },
 } satisfies Record<string, WorkCommand>;
 
 type Phase = keyof typeof phases;
 type Input = keyof typeof inputs;
-/** The outcome, the phase after (absent: the owner holds it no more) and the send attempt after. */
-type Row = readonly [outcome: string, phase: MessagePhase | "absent", attempt: number | null];
+/**
+ * The outcome, the phase after (absent: the owner holds it no more), the send attempt after, and
+ * whether a wake waits on its run's background work.
+ */
+type Row = readonly [
+  outcome: string,
+  phase: MessagePhase | "absent",
+  attempt: number | null,
+  wake: boolean,
+];
 
-const refused = (phase: MessagePhase | "absent", attempt: number | null): Row => [
+const refused = (phase: MessagePhase | "absent", attempt: number | null, wake = false): Row => [
   "unknown",
   phase,
   attempt,
+  wake,
 ];
 
 // One row per phase, one column per input: every pair the owner can meet.
 const table: Record<Phase, Record<Input, Row>> = {
   absent: {
-    Take: ["records", "waiting", 0],
+    Take: ["records", "waiting", 0, false],
     Place: refused("absent", null),
     Hold: refused("absent", null),
     SentSame: refused("absent", null),
     SentOther: refused("absent", null),
     Retry: refused("absent", null),
     End: refused("absent", null),
-    Ack: ["keeps", "absent", null],
-    Recovered: ["keeps", "absent", null],
-    WakeFired: ["wake-not-armed", "absent", null],
-    EffectSettled: ["unknown-effect", "absent", null],
+    Ack: ["keeps", "absent", null, false],
+    Recovered: ["keeps", "absent", null, false],
+    WakeFired: ["wake-not-armed", "absent", null, false],
+    EffectSettled: ["unknown-effect", "absent", null, false],
+    Wait: refused("absent", null),
+    Await: refused("absent", null),
+    Stir: ["keeps", "absent", null, false],
   },
   waiting: {
     Take: refused("waiting", 0),
-    Place: ["records", "waiting", 0],
-    Hold: ["records", "waiting", 1],
-    SentSame: ["records", "sent", 0],
-    SentOther: ["records", "sent", 0],
+    Place: ["records", "waiting", 0, false],
+    Hold: ["records", "waiting", 1, false],
+    SentSame: ["records", "sent", 0, false],
+    SentOther: ["records", "sent", 0, false],
     Retry: refused("waiting", 0),
-    End: ["records", "ended", 0],
+    End: ["records", "ended", 0, false],
     Ack: refused("waiting", 0),
-    Recovered: ["keeps", "waiting", 0],
-    WakeFired: ["wake-not-armed", "waiting", 0],
-    EffectSettled: ["unknown-effect", "waiting", 0],
+    Recovered: ["keeps", "waiting", 0, false],
+    WakeFired: ["wake-not-armed", "waiting", 0, false],
+    EffectSettled: ["unknown-effect", "waiting", 0, false],
+    Wait: ["records", "waiting", 0, false],
+    Await: refused("waiting", 0),
+    Stir: ["records", "waiting", 0, false],
   },
   sent: {
     Take: refused("sent", 0),
     Place: refused("sent", 0),
     Hold: refused("sent", 0),
-    SentSame: ["keeps", "sent", 0],
+    SentSame: ["keeps", "sent", 0, false],
     SentOther: refused("sent", 0),
-    Retry: ["records", "waiting", 1],
-    End: ["records", "ended", 0],
+    Retry: ["records", "waiting", 1, false],
+    End: ["records", "ended", 0, false],
     Ack: refused("sent", 0),
-    Recovered: ["keeps", "sent", 0],
-    WakeFired: ["wake-not-armed", "sent", 0],
-    EffectSettled: ["unknown-effect", "sent", 0],
+    Recovered: ["keeps", "sent", 0, false],
+    WakeFired: ["wake-not-armed", "sent", 0, false],
+    EffectSettled: ["unknown-effect", "sent", 0, false],
+    Wait: refused("sent", 0),
+    Await: ["records", "sent", 0, true],
+    Stir: ["keeps", "sent", 0, false],
+  },
+  armed: {
+    Take: refused("sent", 0, true),
+    Place: refused("sent", 0, true),
+    Hold: refused("sent", 0, true),
+    SentSame: ["keeps", "sent", 0, true],
+    SentOther: refused("sent", 0, true),
+    Retry: ["records", "waiting", 1, false],
+    End: ["records", "ended", 0, false],
+    Ack: refused("sent", 0, true),
+    Recovered: ["keeps", "sent", 0, true],
+    WakeFired: ["records", "sent", 0, false],
+    EffectSettled: ["unknown-effect", "sent", 0, true],
+    Wait: refused("sent", 0, true),
+    Await: ["keeps", "sent", 0, true],
+    Stir: ["keeps", "sent", 0, true],
   },
   ended: {
     Take: refused("ended", 0),
@@ -147,10 +193,124 @@ const table: Record<Phase, Record<Input, Row>> = {
     SentOther: refused("ended", 0),
     Retry: refused("ended", 0),
     End: refused("ended", 0),
-    Ack: ["records", "absent", null],
-    Recovered: ["keeps", "ended", 0],
-    WakeFired: ["wake-not-armed", "ended", 0],
-    EffectSettled: ["unknown-effect", "ended", 0],
+    Ack: ["records", "absent", null, false],
+    Recovered: ["keeps", "ended", 0, false],
+    WakeFired: ["wake-not-armed", "ended", 0, false],
+    EffectSettled: ["unknown-effect", "ended", 0, false],
+    Wait: refused("ended", 0),
+    Await: refused("ended", 0),
+    Stir: ["keeps", "ended", 0, false],
+  },
+};
+
+const notice = (about: Record<string, unknown>) =>
+  ({
+    id: ask.id,
+    kind: "notice",
+    hop: 0,
+    from: { kind: "hq" },
+    words: "The branch moved.",
+    about: { branch: "feature", ...about },
+    sentAt: "2026-12-11T06:00:00.000Z",
+  }) as unknown as MateMessage;
+
+const takeOf = (message: MateMessage): WorkCommand => ({
+  _tag: "TakeMessage",
+  message,
+  ownerUserId: "author",
+});
+const waitOn = (on: "sign-in" | "provider", instance: string | null): WorkCommand => ({
+  _tag: "WaitMessage",
+  messageId: ask.id,
+  on,
+  instance,
+  place: "conv-a",
+});
+
+const records = {
+  "waiting nowhere": after(take),
+  "waiting in conv-a": after(take, waitOn("sign-in", null)),
+  "waiting on p-1": after(take, waitOn("provider", "p-1")),
+  "sent peer": after(take, send("conv-a")),
+  "sent check": after(takeOf(notice({})), send("conv-a")),
+  "sent conflict": after(takeOf(notice({ conflict: { version: 1 } })), send("conv-a")),
+  ended: after(take, end),
+} as const;
+
+const moves = {
+  all: { kind: "all" },
+  admission: { kind: "admission" },
+  standing: { kind: "standing" },
+  "provider p-1": { kind: "provider", instances: ["p-1"] },
+  "provider p-2": { kind: "provider", instances: ["p-2"] },
+  "conv-a": { kind: "conversations", conversations: ["conv-a"] },
+  "conv-b": { kind: "conversations", conversations: ["conv-b"] },
+} satisfies Record<string, MessageMove>;
+
+// One row per open message as the owner holds it, one column per move: whether it comes due.
+const due: Record<keyof typeof records, Record<keyof typeof moves, boolean>> = {
+  "waiting nowhere": {
+    all: true,
+    admission: true,
+    standing: false,
+    "provider p-1": false,
+    "provider p-2": false,
+    "conv-a": true,
+    "conv-b": true,
+  },
+  "waiting in conv-a": {
+    all: true,
+    admission: true,
+    standing: false,
+    "provider p-1": false,
+    "provider p-2": false,
+    "conv-a": true,
+    "conv-b": false,
+  },
+  "waiting on p-1": {
+    all: true,
+    admission: true,
+    standing: false,
+    "provider p-1": true,
+    "provider p-2": false,
+    "conv-a": true,
+    "conv-b": false,
+  },
+  "sent peer": {
+    all: true,
+    admission: false,
+    standing: false,
+    "provider p-1": false,
+    "provider p-2": false,
+    "conv-a": true,
+    "conv-b": false,
+  },
+  "sent check": {
+    all: true,
+    admission: true,
+    standing: false,
+    "provider p-1": false,
+    "provider p-2": false,
+    "conv-a": true,
+    "conv-b": false,
+  },
+  "sent conflict": {
+    all: true,
+    admission: false,
+    standing: true,
+    "provider p-1": false,
+    "provider p-2": false,
+    "conv-a": true,
+    "conv-b": false,
+  },
+  ended: {
+    all: false,
+    admission: false,
+    standing: false,
+    "provider p-1": false,
+    "provider p-2": false,
+    "conv-a": false,
+    "conv-b": false,
   },
 };
 
@@ -164,11 +324,35 @@ describe("the work owner's message lifecycle", () => {
           Object.entries(inputs).map(([input, command]) => {
             const { outcome, state: next } = tell(state, command);
             const record = next.messages[ask.id];
-            return [input, [outcome, record?.phase ?? "absent", record?.attempt ?? null]];
+            return [
+              input,
+              [
+                outcome,
+                record?.phase ?? "absent",
+                record?.attempt ?? null,
+                record?.phase === "sent" && record.wake !== null,
+              ],
+            ];
           }),
         ),
       ]),
     );
     expect(met).toEqual(table);
+  });
+
+  // witness: apps/server/src/zerops/work/messageLifecycle.ts | return record.phase === "waiting" || kind === "check"; → return record.phase === "waiting";
+  it("WM-DUE: Each open message comes due for the moves its table row names: every move of its owner, admission's for a waiting one or a sent check, its provider's snapshot for one waiting on it, HQ's standing for a conflict notice, a commit of the conversation it is sent to or waits in, of any while it waits nowhere; breaks: a sent check is not asked again when a login moves, or a message is looked at for a conversation it does not hang on", () => {
+    const met = Object.fromEntries(
+      Object.entries(records).map(([name, state]) => [
+        name,
+        Object.fromEntries(
+          Object.entries(moves).map(([move, value]) => [
+            move,
+            dueOf(state, value).includes(ask.id),
+          ]),
+        ),
+      ]),
+    );
+    expect(met).toEqual(due);
   });
 });

@@ -8,6 +8,12 @@
  * - **sent:** its run is in a conversation.
  * - **ended:** how its work ended, told HQ until HQ acknowledges it; then it is gone.
  *
+ * What moves a message on is an event too: the worker (`MessageWork.ts`) looks at a message when
+ * it is taken or retried, when `MessagesDue` names it (a move of what it hangs on, its own
+ * deadline's wake), and when a conversation it hangs on commits (`dueOf`). A wait is kept on the
+ * message (`MessageWaits`), so it is said once and its provider snapshot is known; a run's
+ * background work is waited on by the owner's wake, cancelled once the message moves on.
+ *
  * @module zerops/work/messageLifecycle
  */
 import * as Schema from "effect/Schema";
@@ -18,12 +24,21 @@ import {
   MateMessageEnd,
   MateMessageNotAdmittedReason,
   type Rejection,
+  WakeArmed,
+  WakeCancelled,
+  WakeFired,
+  type WakeId,
+  wakeId,
 } from "@t3tools/contracts";
 
 import type { DraftOf, EngineInput, OwnerDecision } from "../../engine/owners.ts";
+import { messageClass } from "../admission/admissionVerdict.ts";
 
 /** Bumped whenever {@link WorkState}'s shape changes. */
-export const WORK_STATE_VERSION = 1;
+export const WORK_STATE_VERSION = 2;
+
+/** The wake that ends a message's wait on its run's background work. */
+const BACKGROUND_WAKE = "background";
 
 const header = {
   v: Schema.Int,
@@ -81,6 +96,27 @@ const MessageAcked = Schema.TaggedStruct("MessageAcked", {
   messageId: Schema.String,
 });
 
+/** What a waiting message waits on: its owner's sign-in, a provider's snapshot, the stand-up, HQ's standing. */
+export const MessageWait = Schema.Literals(["sign-in", "provider", "stand-up", "standing"]);
+export type MessageWait = typeof MessageWait.Type;
+
+/** A waiting message's wait: what it waits on, the instance whose snapshot it needs, where it waits. */
+const MessageWaits = Schema.TaggedStruct("MessageWaits", {
+  ...header,
+  messageId: Schema.String,
+  on: MessageWait,
+  instance: Schema.NullOr(Schema.String),
+  place: Schema.NullOr(Schema.String),
+});
+
+/** Why messages came due: a move told the owner, or a message's own deadline. */
+export const DueMove = Schema.Literals(["all", "admission", "provider", "standing", "deadline"]);
+const MessagesDue = Schema.TaggedStruct("MessagesDue", {
+  ...header,
+  messageIds: Schema.Array(Schema.String),
+  move: DueMove,
+});
+
 export const WorkEvent = Schema.Union([
   MessageTaken,
   MessagePlaced,
@@ -89,6 +125,11 @@ export const WorkEvent = Schema.Union([
   MessageRetried,
   MessageEnded,
   MessageAcked,
+  MessageWaits,
+  MessagesDue,
+  WakeArmed,
+  WakeFired,
+  WakeCancelled,
 ]);
 export type WorkEvent = typeof WorkEvent.Type;
 export type WorkEventDraft = DraftOf<WorkEvent>;
@@ -110,9 +151,30 @@ interface MessageTakenFacts {
   readonly attempt: number;
 }
 
+/** What a waiting message waits on, as it was last said. */
+export interface MessageWaitRecord {
+  readonly on: MessageWait;
+  readonly instance: string | null;
+  readonly place: string | null;
+}
+
+/** The wake armed for a sent message's background work: when it fires, and its arming. */
+export interface MessageWake {
+  readonly dueAt: number;
+  readonly armedSeq: number;
+}
+
 export type MessageRecord =
-  | (MessageTakenFacts & { readonly phase: "waiting"; readonly held: MessageHold | null })
-  | (MessageTakenFacts & { readonly phase: "sent"; readonly sentTo: string })
+  | (MessageTakenFacts & {
+      readonly phase: "waiting";
+      readonly held: MessageHold | null;
+      readonly waits: MessageWaitRecord | null;
+    })
+  | (MessageTakenFacts & {
+      readonly phase: "sent";
+      readonly sentTo: string;
+      readonly wake: MessageWake | null;
+    })
   | (MessageTakenFacts & {
       readonly phase: "ended";
       readonly end: MateMessageEnd;
@@ -157,7 +219,75 @@ export type WorkCommand =
       readonly words: string | null;
     }
   | { readonly _tag: "AckMessage"; readonly messageId: string }
+  | {
+      readonly _tag: "WaitMessage";
+      readonly messageId: string;
+      readonly on: MessageWait;
+      readonly instance: string | null;
+      readonly place: string | null;
+    }
+  | { readonly _tag: "AwaitBackground"; readonly messageId: string; readonly dueAt: number }
+  | { readonly _tag: "StirMessages"; readonly move: StirMove }
   | EngineInput;
+
+/** A move told the owner: everything (its owner changed), admission's inputs, a provider's snapshot, HQ's standing. */
+export type StirMove =
+  | { readonly kind: "all" | "admission" | "standing" }
+  | { readonly kind: "provider"; readonly instances: ReadonlyArray<string> };
+
+/** What may move a message: a move told the owner, or conversations that committed. */
+export type MessageMove =
+  | StirMove
+  | { readonly kind: "conversations"; readonly conversations: ReadonlyArray<string> };
+
+/**
+ * The open messages a move reaches: every one for `all`; a waiting one, or a sent check, when
+ * admission's inputs moved; a waiting one whose provider's snapshot arrived; a conflict notice when
+ * HQ's standing moved; a sent one when its conversation committed, a waiting one when the
+ * conversation it is placed or waits in did (any, where it has none yet).
+ */
+export const dueOf = (state: WorkState, move: MessageMove): ReadonlyArray<string> =>
+  Object.entries(state.messages).flatMap(([id, record]) => (isDue(record, move) ? [id] : []));
+
+const isDue = (record: MessageRecord, move: MessageMove): boolean => {
+  if (record.phase === "ended") return false;
+  const kind = messageClass(record.message);
+  switch (move.kind) {
+    case "all":
+      return true;
+    case "admission":
+      return record.phase === "waiting" || kind === "check";
+    case "standing":
+      return kind === "conflict";
+    case "provider":
+      return (
+        record.phase === "waiting" &&
+        record.waits?.on === "provider" &&
+        record.waits.instance !== null &&
+        move.instances.includes(record.waits.instance)
+      );
+    case "conversations": {
+      if (record.phase === "sent") return move.conversations.includes(record.sentTo);
+      const place = record.place.target ?? record.waits?.place ?? undefined;
+      return place === undefined
+        ? move.conversations.length > 0
+        : move.conversations.includes(place);
+    }
+  }
+};
+
+/** Whether two waits say the same. */
+export const sameWait = (a: MessageWaitRecord, b: MessageWaitRecord): boolean =>
+  a.on === b.on && a.instance === b.instance && a.place === b.place;
+
+const backgroundWake = (state: WorkState, messageId: string): WakeId =>
+  wakeId(state.ownerId, BACKGROUND_WAKE, messageId);
+
+/** The message a background wake is for; none for another wake. */
+const messageOfWake = (state: WorkState, wake: string): string | undefined => {
+  const prefix = `${state.ownerId}/w/${BACKGROUND_WAKE}/`;
+  return wake.startsWith(prefix) ? wake.slice(prefix.length) : undefined;
+};
 
 /**
  * A work refusal as the engine's receipt holds it: the engine's reasons are its own, so it is
@@ -187,9 +317,29 @@ export const decideMessage = (
     rejection: { reason },
   });
   switch (command._tag) {
-    // The work owner arms no wake and queues no effect: one named to it is not its own.
-    case "WakeFired":
-      return refuse("wake-not-armed");
+    // A message's background wait is over: it is looked at again.
+    case "WakeFired": {
+      const id = messageOfWake(state, command.wakeId);
+      const record = id === undefined ? undefined : state.messages[id];
+      if (
+        id === undefined ||
+        record?.phase !== "sent" ||
+        record.wake === null ||
+        (command.armedSeq !== undefined && command.armedSeq !== record.wake.armedSeq)
+      )
+        return refuse("wake-not-armed");
+      return accept([
+        { _tag: "WakeFired", wakeId: command.wakeId, dueAt: record.wake.dueAt },
+        { _tag: "MessagesDue", messageIds: [id], move: "deadline" },
+      ]);
+    }
+    case "StirMessages": {
+      const due = dueOf(state, command.move);
+      return accept(
+        due.length === 0 ? [] : [{ _tag: "MessagesDue", messageIds: due, move: command.move.kind }],
+      );
+    }
+    // The work owner queues no effect: one named to it is not its own.
     case "EffectSettled":
       return refuse("unknown-effect");
     // What it holds is the whole of it: a restart finds every message where it was.
@@ -210,7 +360,47 @@ export const decideMessage = (
     rejection: workRejection(command._tag, record?.phase ?? "absent"),
   });
   const id = command.messageId;
+  // A message that moves on from its run waits on its background work no more.
+  const unwake = (): ReadonlyArray<WorkEventDraft> =>
+    record?.phase === "sent" && record.wake !== null
+      ? [
+          {
+            _tag: "WakeCancelled",
+            wakeId: backgroundWake(state, id),
+            reason: "its message moved on",
+          },
+        ]
+      : [];
   switch (command._tag) {
+    case "WaitMessage": {
+      if (record?.phase !== "waiting") return refused();
+      const waits = { on: command.on, instance: command.instance, place: command.place };
+      if (record.waits !== null && sameWait(record.waits, waits)) return accept([]);
+      return accept([
+        {
+          _tag: "MessageWaits",
+          messageId: id,
+          on: command.on,
+          instance: command.instance,
+          place: command.place,
+        },
+      ]);
+    }
+    case "AwaitBackground":
+      if (record?.phase !== "sent") return refused();
+      if (record.wake !== null) return accept([]);
+      return accept([
+        {
+          _tag: "WakeArmed",
+          wakeId: backgroundWake(state, id),
+          kind: BACKGROUND_WAKE,
+          dueAt: command.dueAt,
+          cron: null,
+          principal: { kind: "engine" },
+          joins: null,
+          text: null,
+        },
+      ]);
     case "PlaceMessage":
       return record?.phase === "waiting"
         ? accept([{ _tag: "MessagePlaced", messageId: id, place: command.place }])
@@ -233,11 +423,12 @@ export const decideMessage = (
         : refused();
     case "RetryMessage":
       return record?.phase === "sent"
-        ? accept([{ _tag: "MessageRetried", messageId: id }])
+        ? accept([...unwake(), { _tag: "MessageRetried", messageId: id }])
         : refused();
     case "EndMessage":
       return record !== undefined && record.phase !== "ended"
         ? accept([
+            ...unwake(),
             {
               _tag: "MessageEnded",
               messageId: id,
@@ -272,8 +463,17 @@ export const evolveMessages = (previous: WorkState, event: WorkEvent): WorkState
       place: {},
       attempt: 0,
       held: null,
+      waits: null,
     };
     return { ...state, messages: { ...state.messages, [event.message.id]: record } };
+  }
+  if (event._tag === "MessagesDue") return state;
+  if (event._tag === "WakeArmed" || event._tag === "WakeFired" || event._tag === "WakeCancelled") {
+    const id = messageOfWake(state, event.wakeId);
+    const sent = id === undefined ? undefined : state.messages[id];
+    if (id === undefined || sent?.phase !== "sent") return state;
+    const wake = event._tag === "WakeArmed" ? { dueAt: event.dueAt, armedSeq: event.seq } : null;
+    return { ...state, messages: { ...state.messages, [id]: { ...sent, wake } } };
   }
   const record = state.messages[event.messageId];
   if (record === undefined) return state;
@@ -292,11 +492,19 @@ export const evolveMessages = (previous: WorkState, event: WorkEvent): WorkState
         phase: "waiting",
         attempt: attempt + 1,
         held: { reason: event.reason, generation: event.generation },
+        waits: record.phase === "waiting" ? record.waits : null,
       });
+    case "MessageWaits":
+      return record.phase === "waiting"
+        ? put({
+            ...record,
+            waits: { on: event.on, instance: event.instance, place: event.place },
+          })
+        : state;
     case "MessageSent":
-      return put({ ...facts, phase: "sent", sentTo: event.sentTo });
+      return put({ ...facts, phase: "sent", sentTo: event.sentTo, wake: null });
     case "MessageRetried":
-      return put({ ...facts, phase: "waiting", attempt: attempt + 1, held: null });
+      return put({ ...facts, phase: "waiting", attempt: attempt + 1, held: null, waits: null });
     case "MessageEnded":
       return put({
         ...facts,
