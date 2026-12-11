@@ -81,7 +81,14 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
     PubSub.shutdown,
   );
   const initialSettings = yield* input.getSettings;
-  const initialSnapshot = yield* input.initialSnapshot(initialSettings);
+  // Until the first probe answers, the driver's own model list is still to come.
+  const initialSnapshot = yield* input
+    .initialSnapshot(initialSettings)
+    .pipe(
+      Effect.map((snapshot): ServerProvider =>
+        snapshot.enabled ? { ...snapshot, inventory: "pending" } : snapshot,
+      ),
+    );
   const snapshotStateRef = yield* Ref.make<ProviderSnapshotState>({
     snapshot: initialSnapshot,
     enrichmentGeneration: 0,

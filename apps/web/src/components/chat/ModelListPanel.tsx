@@ -1,7 +1,8 @@
 /**
- * The model picker's list area for an agent whose models the Mate could not read: what happened and
- * Try again, which has the Mate read them now (it also reads them again on its own). Rendered through
- * `ModelPickerContent`'s `renderInstancePanel`, which makes the agent's rail icon selectable.
+ * The model picker's list area for an agent whose models cannot be shown: that they are still
+ * loading, or that the Mate could not read them and Try again, which has the Mate read them now (it
+ * also reads them again on its own). Rendered through `ModelPickerContent`'s `renderInstancePanel`,
+ * which makes the agent's rail icon selectable.
  */
 import { type ReactNode, useState } from "react";
 
@@ -27,18 +28,22 @@ export function ModelListPanel({
       data-model-list-state={state}
     >
       <LogoTile size="lg">{icon}</LogoTile>
-      <p className="text-body font-medium leading-snug text-foreground">Couldn't reach {name}</p>
-      <Button
-        disabled={trying}
-        onClick={() => {
-          setTrying(true);
-          void onRetry().finally(() => setTrying(false));
-        }}
-        size="sm"
-        variant="primary"
-      >
-        {trying ? "Trying…" : "Try again"}
-      </Button>
+      <p className="text-body font-medium leading-snug text-foreground">
+        {state === "loading" ? `Loading ${name}'s models…` : `Couldn't reach ${name}`}
+      </p>
+      {state === "unreachable" && (
+        <Button
+          disabled={trying}
+          onClick={() => {
+            setTrying(true);
+            void onRetry().finally(() => setTrying(false));
+          }}
+          size="sm"
+          variant="primary"
+        >
+          {trying ? "Trying…" : "Try again"}
+        </Button>
+      )}
     </div>
   );
 }

@@ -549,6 +549,8 @@ export const checkGrokProviderStatus = Effect.fn("checkGrokProviderStatus")(func
       version,
       // A failed metadata probe degrades the model picker, it does not make chats fail.
       status: acpFailed ? "warning" : "ready",
+      // Neither ACP nor `grok models` listed a model: the list is read again.
+      ...(discoveredModels.length === 0 ? { inventory: "unreachable" as const } : {}),
       auth,
       ...(acpFailed
         ? {

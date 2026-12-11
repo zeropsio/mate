@@ -144,11 +144,12 @@ export const ServerProviderAvailability = Schema.Literals(["available", "unavail
 export type ServerProviderAvailability = typeof ServerProviderAvailability.Type;
 
 /**
- * Why `models` holds none of the driver's own list: `unreachable` when its
- * last read failed or timed out. The server reads it again on its own
- * schedule, and a client may ask now (`server.refreshProviders`).
+ * Why `models` may hold none of the driver's own list: `pending` until the
+ * agent's first probe answers, `unreachable` when its last read failed or
+ * timed out. The server reads an unreachable list again on its own schedule,
+ * and a client may ask now (`server.refreshProviders`).
  */
-export const ServerProviderInventory = Schema.Literals(["unreachable"]);
+export const ServerProviderInventory = Schema.Literals(["pending", "unreachable"]);
 export type ServerProviderInventory = typeof ServerProviderInventory.Type;
 
 export const ServerProviderContinuation = Schema.Struct({

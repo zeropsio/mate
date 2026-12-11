@@ -10,14 +10,16 @@ import { useAtomCommand } from "../../state/use-atom-command";
 
 /**
  * What the model picker shows in place of an agent's models, and its settings row says:
- * `unreachable` when the Mate could not read its model list. The Mate reads it again on its own;
- * Try again asks now. `null` when its models are what there is to show.
+ * `unreachable` when the Mate could not read its model list (it reads it again on its own; Try
+ * again asks now), `loading` while its first read has not answered and there are no models to show
+ * yet. `null` when its models are what there is to show.
  */
-export type ModelListState = "unreachable";
+export type ModelListState = "unreachable" | "loading";
 
 export function modelListState(status: ServerProvider): ModelListState | null {
   if (!status.enabled || !status.installed) return null;
-  return status.inventory === "unreachable" ? "unreachable" : null;
+  if (status.inventory === "unreachable") return "unreachable";
+  return status.inventory === "pending" && status.models.length === 0 ? "loading" : null;
 }
 
 /** Try again: has the Mate probe the agent now, its model list included. */

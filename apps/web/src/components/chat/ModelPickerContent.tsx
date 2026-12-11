@@ -993,7 +993,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                   />
                 </ComboboxListVirtualized>
               </div>
-              <ComboboxEmpty>No model matches.</ComboboxEmpty>
+              <ComboboxEmpty>
+                {isSearching ? "No model matches." : "No models to pick from."}
+              </ComboboxEmpty>
             </div>
           </Combobox>
         )}

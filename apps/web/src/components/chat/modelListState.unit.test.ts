@@ -24,7 +24,7 @@ const unreachable: ServerProvider = {
   inventory: "unreachable",
 };
 
-// witness: apps/web/src/components/chat/modelListState.ts | return status.inventory === "unreachable" ? "unreachable" : null; → return status.status === "error" ? "unreachable" : null;
+// witness: apps/web/src/components/chat/modelListState.ts | if (status.inventory === "unreachable") return "unreachable"; → if (status.status === "error") return "unreachable";
 it("CS-UNREACHED: The picker offers Try again in place of an agent's models only when the Mate could not read its model list, never for an agent that is signed out, disabled or not installed", () => {
   expect(modelListState(unreachable)).toBe("unreachable");
   expect(modelListState(reachable)).toBeNull();
@@ -33,4 +33,12 @@ it("CS-UNREACHED: The picker offers Try again in place of an agent's models only
   ).toBeNull();
   expect(modelListState({ ...unreachable, enabled: false, status: "disabled" })).toBeNull();
   expect(modelListState({ ...unreachable, installed: false })).toBeNull();
+});
+
+// witness: apps/web/src/components/chat/modelListState.ts | return status.inventory === "pending" && status.models.length === 0 ? "loading" : null; → return status.inventory === "pending" ? "loading" : null;
+it("CS-MODELSCOMING: A signed-in agent whose first model read has not answered says its models are loading instead of an empty list, and one that already has models to show shows them", () => {
+  const pending: ServerProvider = { ...reachable, models: [], inventory: "pending" };
+  expect(modelListState(pending)).toBe("loading");
+  expect(modelListState({ ...pending, models: reachable.models })).toBeNull();
+  expect(modelListState({ ...reachable, models: [] })).toBeNull();
 });
