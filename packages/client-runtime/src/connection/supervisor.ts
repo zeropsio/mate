@@ -233,6 +233,18 @@ function failureFromExit<A>(
   };
 }
 
+/**
+ * The engine protocol an attempt's progress names before its socket is admitted: a Mate's ticket
+ * carries it (`mateEngine`), so its conversation and its menu ask in the socket's first flight.
+ */
+export function engineNamedBy(
+  progress: ConnectionDriver.ConnectionDriverProgress,
+): Option.Option<Pick<PreparedConnection, "mateEngine">> {
+  return "prepared" in progress && progress.prepared.mateEngine !== undefined
+    ? Option.some({ mateEngine: progress.prepared.mateEngine })
+    : Option.none();
+}
+
 export class EnvironmentSupervisor extends Context.Service<
   EnvironmentSupervisor,
   {
@@ -240,6 +252,13 @@ export class EnvironmentSupervisor extends Context.Service<
     readonly state: SubscriptionRef.SubscriptionRef<SupervisorConnectionState>;
     readonly session: SubscriptionRef.SubscriptionRef<Option.Option<RpcSession.RpcSession>>;
     readonly prepared: SubscriptionRef.SubscriptionRef<Option.Option<PreparedConnection>>;
+    /**
+     * The engine protocol the attempt's evidence names: a Mate's ticket names it before its socket
+     * opens (its HTTP handle stays withheld until admission), the admitted socket's config after.
+     */
+    readonly engine: SubscriptionRef.SubscriptionRef<
+      Option.Option<Pick<PreparedConnection, "mateEngine">>
+    >;
     readonly connect: Effect.Effect<void>;
     readonly disconnect: Effect.Effect<void>;
     readonly retryNow: Effect.Effect<void>;
@@ -293,10 +312,17 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   );
   const session = yield* SubscriptionRef.make<Option.Option<RpcSession.RpcSession>>(Option.none());
   const prepared = yield* SubscriptionRef.make<Option.Option<PreparedConnection>>(Option.none());
+  const engine = yield* SubscriptionRef.make<Option.Option<Pick<PreparedConnection, "mateEngine">>>(
+    Option.none(),
+  );
   const setup = yield* SubscriptionRef.make({ stage: 0, queued: false });
 
   const clearLease = Effect.all(
-    [SubscriptionRef.set(session, Option.none()), SubscriptionRef.set(prepared, Option.none())],
+    [
+      SubscriptionRef.set(session, Option.none()),
+      SubscriptionRef.set(prepared, Option.none()),
+      SubscriptionRef.set(engine, Option.none()),
+    ],
     { discard: true },
   );
 
@@ -328,6 +354,8 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     if ("prepared" in progress && target._tag !== "ZeropsMateConnectionTarget") {
       yield* SubscriptionRef.set(prepared, Option.some(progress.prepared));
     }
+    const named = engineNamedBy(progress);
+    if (Option.isSome(named)) yield* SubscriptionRef.set(engine, named);
     // The open socket takes requests before its config answers (the Mate holds frames behind the
     // ticket until it admits them), so the conversation never waits for the config. A refused or
     // failed attempt clears it with its lease.
@@ -784,6 +812,8 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     const active = establishment.exit.value;
     // The session is already out, since the attempt reported it synchronizing.
     yield* SubscriptionRef.set(prepared, Option.some(active.lease.prepared));
+    const { mateEngine } = active.lease.prepared;
+    yield* SubscriptionRef.set(engine, Option.some(mateEngine === undefined ? {} : { mateEngine }));
     yield* setState({
       desired: true,
       network: currentIntent.network,
@@ -821,6 +851,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   ) {
     const initialGeneration = previousGeneration + 1;
     yield* SubscriptionRef.set(prepared, Option.none());
+    yield* SubscriptionRef.set(engine, Option.none());
     yield* SubscriptionRef.set(setup, { stage: 0, queued: false });
     const initial = yield* forkScopedConnection(attempt, initialGeneration, lastFailure, true);
     // The connection's scope ends with its attempt, however the attempt ends: refused, timed out,
@@ -1195,6 +1226,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     state,
     session,
     prepared,
+    engine,
     connect,
     disconnect,
     retryNow,

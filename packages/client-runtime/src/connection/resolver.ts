@@ -282,6 +282,8 @@ const makeZeropsMateBroker = Effect.fn("clientRuntime.connection.broker.makeZero
         },
         httpAuthorization: { _tag: "Bearer", token: issued.ticket },
         target,
+        // The route before the socket opens; the admitted socket's config replaces it.
+        ...(issued.engine === undefined ? {} : { mateEngine: issued.engine.protocol }),
       } satisfies PreparedConnection;
     });
   },

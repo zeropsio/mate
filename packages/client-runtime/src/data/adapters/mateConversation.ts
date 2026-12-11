@@ -223,7 +223,7 @@ export function createAccountConversationAtoms<R, E>(
     }),
   );
   /**
-   * Where each Mate's conversation is read, from its reported engine protocol: kept
+   * Where each Mate's conversation is read, from the engine protocol its ticket or its door names: kept
    * across reconnects, so a socket that drops never unmounts the conversation; a Mate that comes
    * back on the other path moves it there.
    */
@@ -236,7 +236,7 @@ export function createAccountConversationAtoms<R, E>(
               environmentId as EnvironmentId,
               Stream.unwrap(
                 Effect.map(EnvironmentSupervisor, (supervisor) =>
-                  SubscriptionRef.changes(supervisor.prepared),
+                  SubscriptionRef.changes(supervisor.engine),
                 ),
               ),
             ),
@@ -321,8 +321,9 @@ export function createAccountConversationAtoms<R, E>(
             ...EMPTY_ENVIRONMENT_THREAD_STATE,
             error: Option.some(ENGINE_UPDATE_WORDS),
           });
-        // Before the door answers, the engine's records the account holds already paint it.
+        // Before its ticket or its door names the protocol, nothing is asked.
         case "unknown":
+          return AsyncResult.initial<State, E>(true);
         case "engine": {
           const host = get(engineHolds(encoded));
           return host === null || key.threadId === undefined

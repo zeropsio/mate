@@ -771,6 +771,8 @@ export interface HqMateTicket {
   readonly name?: string;
   readonly face?: string;
   readonly entry?: import("@t3tools/shared/hqStream").HqMateAdmission;
+  /** The engine protocol the same overview names; absent when it names none. */
+  readonly engine?: { readonly protocol: number };
 }
 
 export interface RepoGovernanceEntry {

@@ -85,3 +85,28 @@ it.effect(
       expect(asks).toBe(1);
     }),
 );
+
+/** What the attempt carries when HQ's ticket answer names this engine. */
+const issuedWith = (engine: HqMateTicket["engine"]) =>
+  mateTicketIssuer(() => ({
+    mateTicket: () =>
+      Promise.resolve({
+        ticket: "v3",
+        expiresIn: 60,
+        origin: "https://v4.example",
+        grantSeconds: 3600,
+        serviceId: "v5",
+        ...(engine === undefined ? {} : { engine }),
+      }),
+  })).issue({ orgId: "v1", projectId: "v2" });
+
+// witness: packages/client-runtime/src/data/adapters/hqMateTicket.ts | Number.isInteger(protocol) && protocol > 0 → Number.isInteger(protocol) && protocol >= 0
+it.effect(
+  "AD-TICKETENGINE: A Mate's ticket carries the engine protocol HQ names, and none it cannot",
+  () =>
+    Effect.gen(function* () {
+      expect((yield* issuedWith({ protocol: 1 })).engine).toEqual({ protocol: 1 });
+      expect((yield* issuedWith({ protocol: 0 })).engine).toBeUndefined();
+      expect((yield* issuedWith(undefined)).engine).toBeUndefined();
+    }),
+);

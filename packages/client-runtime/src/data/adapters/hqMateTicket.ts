@@ -144,11 +144,18 @@ interface MateTicketPrimer extends MateTicketIssuerService {
   }) => Promise<TicketNamedMate | null>;
 }
 
+/** The engine protocol HQ names for the Mate; none for a protocol that is no positive integer. */
+const engineOf = (protocol: number | undefined): Pick<IssuedMateTicket, "engine"> =>
+  protocol !== undefined && Number.isInteger(protocol) && protocol > 0
+    ? { engine: { protocol } }
+    : {};
+
 const issuedOf = (issued: HqMateTicket): IssuedMateTicket => ({
   ticket: issued.ticket,
   origin: issued.origin,
   grantSeconds: issued.grantSeconds,
   ...(issued.entry === "operates" || issued.entry === "watches" ? { entry: issued.entry } : {}),
+  ...engineOf(issued.engine?.protocol),
 });
 
 /**
