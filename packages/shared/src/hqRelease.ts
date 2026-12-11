@@ -19,10 +19,13 @@
  *   {@link nextPatch} over every release, listing `:tag`'s entries; `:tag` stays as it was, and an
  *   unknown one is `404 release_not_found`;
  * - `POST /api/apps/:appId/release/ask` (no body) → {@link ReleaseAskAnswer}: a developer the
- *   release permission refuses asks the people who may release to release the offered candidate.
+ *   release permission refuses asks the people who may release to release the offered candidate;
+ * - `POST /api/apps/:appId/releases/:tag/rollback/ask` (no body) → {@link RollbackAskAnswer}: such
+ *   a developer asks them to roll production back to `:tag`; an unknown one is
+ *   `404 release_not_found`.
  *
  * A refusal is `409 conflict` with one of {@link RELEASE_REFUSALS}, an ask's with one of
- * {@link RELEASE_ASK_REFUSALS}; the words are the client's.
+ * {@link RELEASE_ASK_REFUSALS} or {@link ROLLBACK_ASK_REFUSALS}; the words are the client's.
  *
  * @module hqRelease
  */
@@ -82,6 +85,34 @@ export const RELEASE_ASK_REFUSALS = [
   "no_releaser",
 ] as const;
 export type ReleaseAskRefusal = (typeof RELEASE_ASK_REFUSALS)[number];
+
+/**
+ * The ask to roll production back that stands: the release it goes back to, who asked, by Zerops
+ * user id, and when. It stands until a release is made after it.
+ */
+export const HqRollbackAsk = Schema.Struct({
+  tag: ReleaseTag,
+  by: Schema.String,
+  at: Schema.String,
+});
+export type HqRollbackAsk = typeof HqRollbackAsk.Type;
+
+/** HQ's answer to an ask to roll back: the ask that stands. */
+export const RollbackAskAnswer = Schema.Struct({ asked: HqRollbackAsk });
+export type RollbackAskAnswer = typeof RollbackAskAnswer.Type;
+
+/**
+ * Why HQ takes no ask to roll back: the asker may roll back themselves, the release is one a roll
+ * back would refuse (refused, or of another kind of production), or the application's merge limit
+ * names nobody who may roll back now.
+ */
+export const ROLLBACK_ASK_REFUSALS = [
+  "ask_not_needed",
+  "release_not_approved",
+  "production_moved",
+  "no_releaser",
+] as const;
+export type RollbackAskRefusal = (typeof ROLLBACK_ASK_REFUSALS)[number];
 
 const targetFields = {
   target: Schema.optionalKey(Schema.Literals(["zerops", "git"])),

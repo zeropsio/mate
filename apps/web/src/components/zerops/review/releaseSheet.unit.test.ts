@@ -1,3 +1,4 @@
+import type { RollbackAsk } from "@t3tools/client-runtime/zerops/appOffers";
 import { expect, it } from "vite-plus/test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
@@ -230,12 +231,14 @@ it("RV-DEPLOY-KEY: A release stopped in production on its deploy key is told so 
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts |   const pressed = input.press === "running" || input.press === "done"; →   const pressed = input.press === "running";
-it("RV-OFFERS: A release sheet offers another version only until its press, shows a roll back the reader may not make without steps, and offers Roll back… under a live release with an earlier one to go back to; breaks: a release pressed and on its way shows its version field, red", () => {
+it("RV-OFFERS: A release sheet offers another version only until its press, shows a roll back the reader may not make without steps, with the ask to roll back to it, or that the ask for it stands, where they develop, and offers Roll back… under a live release with an earlier one to go back to; breaks: a release pressed and on its way shows its version field, red, or a developer refused a roll back has no way to ask for it", () => {
   const version = { changing: false, invalid: false };
+  const asked = { tag: "v0.1.55", by: "u2", at: "2026-12-11T09:00:00.000Z" };
+  const back = (ask: RollbackAsk) => ({ tag: "v0.1.55", ask });
   const cases = [
     [
       { kind: "release", outcome: "offered", press: "idle", allowed: true, version },
-      { steps: true, version: "another", rollBackOffer: false },
+      { steps: true, version: "another", rollBackOffer: false, ask: null },
     ],
     [
       {
@@ -245,7 +248,7 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: true,
         version: { changing: false, invalid: true },
       },
-      { steps: true, version: "field", rollBackOffer: false },
+      { steps: true, version: "field", rollBackOffer: false, ask: null },
     ],
     [
       {
@@ -255,35 +258,85 @@ it("RV-OFFERS: A release sheet offers another version only until its press, show
         allowed: true,
         version: { changing: true, invalid: true },
       },
-      { steps: true, version: null, rollBackOffer: false },
+      { steps: true, version: null, rollBackOffer: false, ask: null },
     ],
     [
       { kind: "release", outcome: "offered", press: "running", allowed: true, version },
-      { steps: true, version: null, rollBackOffer: false },
+      { steps: true, version: null, rollBackOffer: false, ask: null },
     ],
     [
       { kind: "release", outcome: "releasing", press: "done", allowed: true, version },
-      { steps: true, version: null, rollBackOffer: false },
+      { steps: true, version: null, rollBackOffer: false, ask: null },
     ],
     [
       { kind: "release", outcome: "released", press: "done", allowed: true, rollBackTo: "v0.1.0" },
-      { steps: true, version: null, rollBackOffer: true },
+      { steps: true, version: null, rollBackOffer: true, ask: null },
     ],
     [
       { kind: "release", outcome: "released", press: "idle", allowed: true },
-      { steps: true, version: null, rollBackOffer: false },
+      { steps: true, version: null, rollBackOffer: false, ask: null },
     ],
     [
       { kind: "rollback", outcome: "offered", press: "idle", allowed: false },
-      { steps: false, version: null, rollBackOffer: false },
+      { steps: false, version: null, rollBackOffer: false, ask: null },
+    ],
+    [
+      {
+        kind: "rollback",
+        outcome: "offered",
+        press: "idle",
+        allowed: false,
+        rollback: back({ kind: "ask", asked: null }),
+      },
+      { steps: false, version: null, rollBackOffer: false, ask: "ask" },
+    ],
+    [
+      {
+        kind: "rollback",
+        outcome: "offered",
+        press: "idle",
+        allowed: false,
+        rollback: back({ kind: "ask", asked }),
+      },
+      { steps: false, version: null, rollBackOffer: false, ask: "asked" },
+    ],
+    [
+      {
+        kind: "rollback",
+        outcome: "offered",
+        press: "idle",
+        allowed: false,
+        rollback: back({ kind: "ask", asked: { ...asked, tag: "v0.1.54" } }),
+      },
+      { steps: false, version: null, rollBackOffer: false, ask: "ask" },
+    ],
+    [
+      {
+        kind: "rollback",
+        outcome: "offered",
+        press: "idle",
+        allowed: false,
+        rollback: back({ kind: "none" }),
+      },
+      { steps: false, version: null, rollBackOffer: false, ask: null },
+    ],
+    [
+      {
+        kind: "rollback",
+        outcome: "offered",
+        press: "idle",
+        allowed: true,
+        rollback: back({ kind: "ask", asked }),
+      },
+      { steps: true, version: null, rollBackOffer: false, ask: null },
     ],
     [
       { kind: "rollback", outcome: "offered", press: "idle", allowed: true },
-      { steps: true, version: null, rollBackOffer: false },
+      { steps: true, version: null, rollBackOffer: false, ask: null },
     ],
     [
       { kind: "rollback", outcome: "released", press: "done", allowed: false },
-      { steps: true, version: null, rollBackOffer: false },
+      { steps: true, version: null, rollBackOffer: false, ask: null },
     ],
   ] as const;
   for (const [input, offers] of cases) expect(releaseSheetOffers(input)).toEqual(offers);

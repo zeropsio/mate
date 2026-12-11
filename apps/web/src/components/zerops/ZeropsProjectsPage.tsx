@@ -1496,6 +1496,7 @@ export function ZeropsProjectsContent({
       if (!isSignInAgain(item)) work.add(groupId);
       const review =
         item.kind === "release" ||
+        item.kind === "rollback" ||
         item.kind === "change" ||
         item.kind === "work" ||
         (item.kind === "crew" && item.crew.need.kind === "ready");

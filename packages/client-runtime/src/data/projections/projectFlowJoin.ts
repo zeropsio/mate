@@ -56,7 +56,13 @@ import type {
 } from "../../zerops/groupDeploys.ts";
 import type { Release, HqReleaseTarget } from "@t3tools/shared/hqRelease";
 import type { GitReleaseReviewFacts } from "../../zerops/release.ts";
-import { releaseAskOf, releaseOfferWords, type ReleaseAsk } from "../../zerops/appOffers.ts";
+import {
+  releaseAskOf,
+  releaseOfferWords,
+  rollbackAskOf,
+  type ReleaseAsk,
+  type RollbackAsk,
+} from "../../zerops/appOffers.ts";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 
 type ComparedCommits = MovedCommits & { readonly again?: (() => void) | undefined };
@@ -80,6 +86,14 @@ export interface ZeropsReleaseOffer {
   readonly permission: ReleaseGate | undefined;
   /** What the reader may do about a release HQ does not let them make (`releaseAskOf`). */
   readonly ask: ReleaseAsk;
+  /**
+   * A roll back to an earlier release: HQ's rule for this person rolling back (`releaserOf`), its
+   * refusal in a roll back's words, and what they may ask when it refuses them (`rollbackAskOf`).
+   */
+  readonly rollback: {
+    readonly permission: ReleaseGate | undefined;
+    readonly ask: RollbackAsk;
+  };
   /** The recipe's `main` as read with the offer: what the release tags; HQ refuses one that moved. */
   readonly groupHead: string | undefined;
   /** The next patch, suggested from the newest existing tag. */
@@ -293,6 +307,8 @@ export function joinProjectFlows(input: {
   readonly recipes: ReadonlyMap<string, AppRecipe>;
   /** HQ's rule for this person releasing each group, in its words; absent while it cannot be asked. */
   readonly permissions: ReadonlyMap<string, ReleaseGate | undefined>;
+  /** The same rule for a roll back, said in a roll back's words. */
+  readonly rollbackPermissions: ReadonlyMap<string, ReleaseGate | undefined>;
   /**
    * What a release of each group would put live, as HQ compared it, and the production services
    * whose commit cannot be told; absent while not asked.
@@ -383,6 +399,7 @@ export function joinProjectFlows(input: {
     const repos = input.repos.get(group.groupId);
     const recipe = git ? undefined : input.recipes.get(group.groupId);
     const permission = input.permissions.get(group.groupId);
+    const rollbackPermission = input.rollbackPermissions.get(group.groupId);
     const live = input.live.get(group.groupId) ?? NOT_ASKED;
     const changesFailure = input.changesFailure;
     const releasesRead: ReleasesRead =
@@ -404,6 +421,7 @@ export function joinProjectFlows(input: {
       repos ?? null,
       recipe === undefined ? null : [...recipe.productionRepositories],
       permission ?? null,
+      rollbackPermission ?? null,
       liveKey(live.moved),
       live.untold,
       live.runs === undefined ? null : [...live.runs],
@@ -425,7 +443,16 @@ export function joinProjectFlows(input: {
       flow = projectFlow(
         group,
         { stops, records, releasesRead, changes, changesFailure },
-        { repos, recipe, permission, live, navigationOffer, acceptedRelease, review: input.review },
+        {
+          repos,
+          recipe,
+          permission,
+          rollbackPermission,
+          live,
+          navigationOffer,
+          acceptedRelease,
+          review: input.review,
+        },
         deploy,
         withheld,
       );
@@ -493,6 +520,7 @@ function projectFlow(
     readonly repos: ReadonlyArray<RepoListEntry> | undefined;
     readonly recipe: AppRecipe | undefined;
     readonly permission: ReleaseGate | undefined;
+    readonly rollbackPermission: ReleaseGate | undefined;
     readonly live: ReleaseLive;
     readonly review?: boolean | undefined;
     readonly navigationOffer?: HqNavigationApp["releaseOffer"] | undefined;
@@ -627,6 +655,7 @@ function projectFlow(
             comparisonFailure: live.moved?.state === "failed" ? live.moved : undefined,
             permission,
             ask: releaseAskOf(navigation),
+            rollback: { permission: offered.rollbackPermission, ask: rollbackAskOf(navigation) },
             groupHead: gitTarget ? (navigation?.head ?? undefined) : read?.groupHead,
             ...(gitTarget
               ? {
@@ -652,6 +681,7 @@ function projectFlow(
             gate: { allowed: false, reason: productionWithheld },
             permission,
             ask: releaseAskOf(undefined),
+            rollback: { permission: offered.rollbackPermission, ask: rollbackAskOf(undefined) },
             groupHead: undefined,
             comparison: [],
             entries: [],

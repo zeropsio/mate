@@ -425,6 +425,7 @@ export {
   flowVerbKey,
   flowVerbLabel,
   RELEASE_ASK_PRESS,
+  ROLLBACK_ASK_PRESS,
   pullRequestsByMate,
   agentLastSpokeAt,
   agentNotesFor,

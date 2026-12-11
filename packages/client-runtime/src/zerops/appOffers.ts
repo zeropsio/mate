@@ -3,7 +3,13 @@
  * navigation `releaseOffer`. Drawn, never decided here; HQ decides the write again at the press.
  */
 import { releaseInFlightReason, type ReleaseGate } from "./release.ts";
-import { knownRefusalWords, mergeLimitWords, RELEASE_GATE_WORDS } from "./hq/refusals.ts";
+import {
+  knownRefusalWords,
+  mergeLimitWords,
+  NOT_ROLLBACKER,
+  RELEASE_GATE_WORDS,
+  type LimitedVerb,
+} from "./hq/refusals.ts";
 import type { HqDecision } from "@t3tools/shared/hqOffers";
 
 /**
@@ -33,13 +39,14 @@ export function releaserOf(
     | { readonly releaseOffer?: { readonly releaser?: HqDecision } | null | undefined }
     | undefined,
   { mergers, nameOf }: ReleaseMergers = NOBODY_NAMED,
+  verb: Exclude<LimitedVerb, "merge"> = "release",
 ): ReleaseGate | undefined {
   const releaser = app?.releaseOffer?.releaser;
   if (releaser === undefined) return undefined;
   if (releaser.allow) return { allowed: true };
   return {
     allowed: false,
-    reason: decisionWords(releaser, { mergers, nameOf }),
+    reason: decisionWords(releaser, { mergers, nameOf }, verb),
     refusedBy: "hq",
   };
 }
@@ -80,10 +87,12 @@ export function releaseOfferWords(offer: GatedOffer, mergers?: ReleaseMergers): 
 function decisionWords(
   decision: Extract<HqDecision, { readonly allow: false }>,
   mergers: ReleaseMergers | undefined,
+  verb: Exclude<LimitedVerb, "merge"> = "release",
 ): string {
   const code = codeOf(decision);
   if (code === "not_app_merger" && mergers !== undefined)
-    return mergeLimitWords(mergers.mergers?.people ?? [], mergers.nameOf, "release");
+    return mergeLimitWords(mergers.mergers?.people ?? [], mergers.nameOf, verb);
+  if (code === "not_releaser" && verb === "roll back") return NOT_ROLLBACKER;
   if (Object.hasOwn(RELEASE_GATE_WORDS, code))
     return RELEASE_GATE_WORDS[code as keyof typeof RELEASE_GATE_WORDS];
   return knownRefusalWords({ code: "forbidden", reason: code }) ?? decision.reason;
@@ -126,4 +135,39 @@ export function releaseAskOf(
   if (offer.asked != null) return { kind: "asked", by: offer.asked.by, at: offer.asked.at };
   if (offer.gate.allow || !ASKING_REFUSALS.has(codeOf(offer.gate))) return NO_ASK;
   return offer.releasers?.length === 0 ? { kind: "nobody" } : { kind: "ask" };
+}
+
+/**
+ * What the reader may do about a roll back HQ does not let them make
+ * (`POST /api/apps/:appId/releases/:tag/rollback/ask`), whatever release it goes back to:
+ *
+ * - `ask`: the release permission refuses a developer (`not_releaser`, `not_app_merger`): they may
+ *   ask the people who may roll back; `asked` is the ask that stands, the same to every reader,
+ *   for the release it names, `null` for none.
+ * - `none`: the reader may roll back, is refused for a reason no ask answers, or HQ has not said.
+ *
+ * HQ decides the ask again at the press, `no_releaser` among its refusals.
+ */
+export type RollbackAsk =
+  | { readonly kind: "none" }
+  | {
+      readonly kind: "ask";
+      readonly asked: { readonly tag: string; readonly by: string; readonly at: string } | null;
+    };
+
+export function rollbackAskOf(
+  offer:
+    | {
+        readonly releaser?: HqDecision | undefined;
+        readonly rollbackAsked?:
+          | { readonly tag: string; readonly by: string; readonly at: string }
+          | undefined;
+      }
+    | null
+    | undefined,
+): RollbackAsk {
+  const releaser = offer?.releaser;
+  if (releaser === undefined || releaser.allow || !ASKING_REFUSALS.has(codeOf(releaser)))
+    return { kind: "none" };
+  return { kind: "ask", asked: offer?.rollbackAsked ?? null };
 }

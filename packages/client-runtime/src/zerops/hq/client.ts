@@ -84,6 +84,7 @@ import {
   Release,
   ReleaseAskAnswer,
   ReleaseListResponse,
+  RollbackAskAnswer,
   ReleaseServicePlan,
   type CreateReleaseRequest,
   type ProductionShape,
@@ -1379,6 +1380,8 @@ export interface HqApi {
   readonly release: (appId: string, request: CreateReleaseRequest) => Promise<Asked<Release>>;
   /** Asks the people who may release to release the offered candidate, as the person. */
   readonly askRelease: (appId: string) => Promise<CommittedAnswer<ReleaseAskAnswer>>;
+  /** Asks the people who may roll back to roll production back to `tag`, as the person. */
+  readonly askRollback: (appId: string, tag: string) => Promise<CommittedAnswer<RollbackAskAnswer>>;
   /** Production back to `tag` as the person: a new release listing its entries. */
   readonly rollback: (
     appId: string,
@@ -3468,6 +3471,20 @@ export function makeHqApi(input: {
       return decodeChangeWrite(
         ReleaseAskAnswer,
         "an ask to release",
+      )(response).catch(() => {
+        throw uncertain();
+      });
+    },
+    // As an ask to release: a repeat answers the ask that stands and moves nothing.
+    askRollback: async (appId, tag) => {
+      const response = await authorized(
+        `/api/apps/${encodeURIComponent(appId)}/releases/${encodeURIComponent(tag)}/rollback/ask`,
+        { method: "POST" },
+        true,
+      );
+      return decodeChangeWrite(
+        RollbackAskAnswer,
+        "an ask to roll back",
       )(response).catch(() => {
         throw uncertain();
       });

@@ -35,6 +35,7 @@ import {
   mergersRefusalWords,
   outsideProductionRefusalWords,
   releaseAskRefusalWords,
+  rollbackAskRefusalWords,
 } from "../../../zerops/hq/refusals.ts";
 import { HQ_PROTOCOL_MISMATCH, hqProtocolOf, supportsHqCore } from "../../families/hqProtocol.ts";
 import { observeCredentialId, observeRequestScope } from "../../families/hqObserveCredential.ts";
@@ -61,6 +62,7 @@ type FlowWrites = Pick<
   | "redeploy"
   | "addService"
   | "askRelease"
+  | "askRollback"
   | "acceptRevision"
   | "stopAutomaticMerge"
   | "resumeDraftRule"
@@ -243,6 +245,14 @@ function flowWrite(
         Effect.tryPromise({ try: () => api.askRelease(intent.appId), catch: releaseAskFault }),
         ({ committed, ...answer }) => answered(requestId, intent.appId, answer, committed),
       );
+    case "ask-rollback":
+      return Effect.map(
+        Effect.tryPromise({
+          try: () => api.askRollback(intent.appId, intent.tag),
+          catch: rollbackAskFault,
+        }),
+        ({ committed, ...answer }) => answered(requestId, intent.appId, answer, committed),
+      );
     case "wake-previews":
       return Effect.map(
         write(() => api.wakePreviews(intent.link)),
@@ -383,6 +393,14 @@ function releaseAskFault(cause: unknown): StreamFault | UncertainAcceptance {
   const fault = faultOf(cause, true);
   if (!(cause instanceof HqError) || cause.kind !== "refused") return fault;
   const said = releaseAskRefusalWords(cause);
+  return said === undefined ? fault : { ...fault, message: said };
+}
+
+/** HQ's answer to an ask to roll back as a fault: its refusal in the ask's words. */
+function rollbackAskFault(cause: unknown): StreamFault | UncertainAcceptance {
+  const fault = faultOf(cause, true);
+  if (!(cause instanceof HqError) || cause.kind !== "refused") return fault;
+  const said = rollbackAskRefusalWords(cause);
   return said === undefined ? fault : { ...fault, message: said };
 }
 

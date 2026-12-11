@@ -87,6 +87,16 @@ export interface WaitingRelease {
   readonly tag: string;
 }
 
+/** A developer's ask that the viewer, who may roll back, roll production back to an earlier release. */
+export interface WaitingRollback {
+  readonly groupId: string;
+  readonly name: string;
+  /** The release production would go back to. */
+  readonly tag: string;
+  /** Who asked, as the member list calls them. */
+  readonly by: string;
+}
+
 /** Who on a Mate's crew needs the viewer, as its face shows it. */
 export interface WaitingCrewmate {
   readonly handle: string;
@@ -169,6 +179,7 @@ export type WaitingItem = { readonly stand?: NeedsYouStand | undefined } & (
       readonly need: HqWorkAsk["kind"];
     }
   | { readonly kind: "release"; readonly key: string; readonly release: WaitingRelease }
+  | { readonly kind: "rollback"; readonly key: string; readonly rollback: WaitingRollback }
 );
 
 /** What waits in a Mate's own conversation: its plan, question, error, changes or sign-in. */
@@ -182,6 +193,7 @@ export function isMateWait(item: WaitingItem): item is WaitingMateItem {
 export function waitingProjectId(item: WaitingItem): string | undefined {
   switch (item.kind) {
     case "release":
+    case "rollback":
     case "work":
     case "asked":
     case "held":
@@ -200,6 +212,8 @@ export function waitingGroupId(item: WaitingItem): string | undefined {
   switch (item.kind) {
     case "release":
       return item.release.groupId;
+    case "rollback":
+      return item.rollback.groupId;
     case "asked":
     case "held":
       return item.board.appId;
@@ -234,6 +248,7 @@ export function reviewWork(counts: WaitingReviewCounts | undefined): {
 /** What waits, in its leading words: the menu's line, a card's and a page's say these first. */
 export function waitingPhrase(item: WaitingItem): string {
   if (item.kind === "release") return `Release ${item.release.name} again`;
+  if (item.kind === "rollback") return `Roll ${item.rollback.name} back to ${item.rollback.tag}`;
   if (item.kind === "task") return `Answer ${item.task.name}`;
   if (item.kind === "asked") return `Answer ${crewPossessive(item.board.appName)} task`;
   if (item.kind === "held")
@@ -439,7 +454,7 @@ export function waitingCountWords(
 }
 
 /** Where a Needs-you row goes: the conversation it waits in, the Board, the crew, its sheet. */
-export type NeedsYouOpens = "conversation" | "board" | "crew" | "change" | "release";
+export type NeedsYouOpens = "conversation" | "board" | "crew" | "change" | "release" | "rollback";
 
 /** What a Needs-you row's press does, in one sentence (its tooltip). */
 export const NEEDS_YOU_OPENS_WORDS = {
@@ -448,6 +463,7 @@ export const NEEDS_YOU_OPENS_WORDS = {
   crew: "Show it in the crew",
   change: "Open the change",
   release: "Open the release",
+  rollback: "Open the roll back",
 } as const satisfies Record<NeedsYouOpens, string>;
 
 /**
@@ -551,6 +567,14 @@ export function needsYouRow(item: WaitingItem): NeedsYouRow & { readonly word: s
         opens: "release",
       };
     }
+    case "rollback":
+      return {
+        title: `Roll back to ${item.rollback.tag}`,
+        place: placeOf(item.rollback.name, `${item.rollback.by} asked`),
+        mark: null,
+        word: NEED_WORDS.rollBackAsked,
+        opens: "rollback",
+      };
     case "work":
       return {
         title: item.change.title,

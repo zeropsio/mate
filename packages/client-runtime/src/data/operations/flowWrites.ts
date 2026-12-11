@@ -41,6 +41,7 @@ import {
   releasePlanCreates,
   type ProductionShape,
   type ReleaseAskAnswer,
+  type RollbackAskAnswer,
 } from "@t3tools/shared/hqRelease";
 import type { HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 
@@ -111,6 +112,12 @@ declare module "../model.ts" {
     };
     /** Asks the people who may release to release the offered candidate. */
     readonly "ask-release": { readonly orgId: string; readonly appId: string };
+    /** Asks the people who may roll back to roll production back to the release `tag`. */
+    readonly "ask-rollback": {
+      readonly orgId: string;
+      readonly appId: string;
+      readonly tag: string;
+    };
     readonly "accept-revision": ChangePressTarget &
       ChangeRevisionPin & { readonly wish: AcceptChangeWish };
     readonly "stop-automatic-merge": ChangePressTarget & ChangeVersionPin;
@@ -137,6 +144,8 @@ declare module "../model.ts" {
     readonly "add-service": { readonly deploys: HqDeployAnswer | undefined };
     /** The ask that stands for the offered candidate: perhaps another person's, made first. */
     readonly "ask-release": ReleaseAskAnswer;
+    /** The ask to roll back that stands: perhaps another person's, made first. */
+    readonly "ask-rollback": RollbackAskAnswer;
     readonly "accept-revision": AcceptChangeReceipt;
     readonly "stop-preview-build": StopBuildReceipt;
     readonly "rebuild-version": RebuildChangeReceipt;
@@ -340,6 +349,23 @@ const askReleaseWrite: OperationKind<"ask-release"> = {
   effectHandles: (read, intent) => (releaseAsked(read, intent.appId) ? [intent.appId] : []),
 };
 
+/** Whether HQ's navigation carries an ask to roll the application back to `tag`. */
+const rollbackAsked = (read: ProjectionReads, appId: string, tag: string) => {
+  const app = read.fact("hqApp", appId);
+  return app.kind === "known" && app.value.releaseOffer?.rollbackAsked?.tag === tag;
+};
+
+const askRollbackWrite: OperationKind<"ask-rollback"> = {
+  kind: "ask-rollback",
+  executor: "hq",
+  reflected: (read, intent) => rollbackAsked(read, intent.appId, intent.tag),
+  settledBy: (read, intent) =>
+    rollbackAsked(read, intent.appId, intent.tag) ? { kind: "succeeded" } : null,
+  // After a lost answer: the ask that stands for the tag, whoever's, is the one this press asked for.
+  effectHandles: (read, intent) =>
+    rollbackAsked(read, intent.appId, intent.tag) ? [intent.appId] : [],
+};
+
 const wakePreviewsWrite: OperationKind<"wake-previews"> = {
   kind: "wake-previews",
   executor: "hq",
@@ -414,6 +440,7 @@ export const FLOW_WRITE_KINDS = [
   redeployWrite,
   addServiceWrite,
   askReleaseWrite,
+  askRollbackWrite,
   wakePreviewsWrite,
   ...changePresses,
 ] as const;

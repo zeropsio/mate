@@ -96,6 +96,12 @@ const RELEASE_FAILED: WaitingItem = {
   release: { groupId: "plant-shop", name: "Plant shop", tag: "v0.4.2" },
 };
 
+const ROLLBACK_ASKED: WaitingItem = {
+  kind: "rollback",
+  key: "rb:plant-shop",
+  rollback: { groupId: "plant-shop", name: "Plant shop", tag: "v0.4.1", by: "Ada" },
+};
+
 const EVERY: ReadonlyArray<WaitingItem> = [
   GIFT,
   NEWSLETTER,
@@ -146,6 +152,7 @@ const EVERY: ReadonlyArray<WaitingItem> = [
     },
   },
   RELEASE_FAILED,
+  ROLLBACK_ASKED,
 ];
 
 const fern = { projectId: "fern", name: "Fern", tint: "olive", shape: "hexagon" } as const;
@@ -344,6 +351,7 @@ export const needsYouFixtures = {
   // Merged and ready to release, Lark's work is an offer: only Moss's plan waits.
   "p62-release-ready": head([NEWSLETTER]),
   "p98-release-failed": head([RELEASE_FAILED]),
+  "rollback-asked": head([ROLLBACK_ASKED]),
   "every-kind": head(EVERY),
   "one-mate-newest": head(LARK_NEWEST_FIRST),
   "long-day": head(LONG_DAY, { count: LONG_DAY_PRESSES }),

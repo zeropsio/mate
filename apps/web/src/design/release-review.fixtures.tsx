@@ -22,6 +22,7 @@ import {
   RollbackReviewView,
   type ReleaseSheetProject,
   type ReleaseAskView,
+  type RollbackAskView,
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
 import type { ReleaseProgress, ReleaseValueWrite } from "~/zerops/releaseSheet.logic";
@@ -62,6 +63,23 @@ const NOT_RELEASER = {
     reason: "You need more than Read access to production to release.",
   },
 } as const;
+/** The ask to roll back where HQ does not let the reader roll back (`rollbackAskOf`). */
+const rollbackAsk = (
+  asked: Extract<RollbackAskView["ask"], { kind: "ask" }>["asked"],
+  over: Partial<RollbackAskView> = {},
+): RollbackAskView => ({
+  ask: { kind: "ask", asked },
+  askedBy: asked === null ? null : "you",
+  asking: false,
+  refused: undefined,
+  onAsk: () => {},
+  ...over,
+});
+const NOT_ROLLBACKER = {
+  allowed: false,
+  reason: "You need more than Read access to production to roll back.",
+} as const;
+
 const LIMITED = {
   gate: { allowed: false, reason: releasersOnly(2), refusedBy: "hq" },
   permission: { allowed: false, reason: releasersOnly(2), refusedBy: "hq" },
@@ -106,9 +124,11 @@ function Rollback({
   press = IDLE,
   outcome = OFFERED,
   permission = ALLOWED,
+  ask,
   steps,
 }: {
   readonly permission?: Parameters<typeof RollbackReviewView>[0]["permission"];
+  readonly ask?: RollbackAskView;
   readonly steps?: Parameters<typeof RollbackReviewView>[0]["steps"];
   readonly press?: ReviewPress;
   readonly outcome?: Parameters<typeof RollbackReviewView>[0]["outcome"];
@@ -122,6 +142,7 @@ function Rollback({
       comingBack={comingBack}
       leaving={leaving}
       permission={permission}
+      ask={ask}
       steps={steps}
       nextTag="v0.1.58"
       project={BEVIRO}
@@ -1107,7 +1128,15 @@ export const releaseReviewFixtures = {
     ),
   },
   "rollback-no-access": {
-    sheet: <Rollback permission={NOT_RELEASER.permission} />,
+    sheet: <Rollback ask={rollbackAsk(null)} permission={NOT_ROLLBACKER} />,
+  },
+  "rollback-asked": {
+    sheet: (
+      <Rollback
+        ask={rollbackAsk({ tag: "v0.1.55", by: "you", at: minutesAgo(3) })}
+        permission={NOT_ROLLBACKER}
+      />
+    ),
   },
   "rolled-back": {
     sheet: (

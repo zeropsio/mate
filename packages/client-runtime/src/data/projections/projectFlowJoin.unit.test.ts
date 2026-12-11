@@ -80,6 +80,7 @@ function join(input: {
     repos: input.repos ?? new Map(),
     recipes: input.recipes ?? new Map(),
     permissions: input.permissions ?? new Map(),
+    rollbackPermissions: new Map(),
     live: input.live ?? new Map(),
     changes: null,
     changesFailure: undefined,

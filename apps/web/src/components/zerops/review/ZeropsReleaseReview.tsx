@@ -25,6 +25,7 @@ import { GitDeliveryStatus } from "../GitDeliveryStatus";
  */
 import {
   RELEASE_ASK_PRESS,
+  ROLLBACK_ASK_PRESS,
   cannotTellWhatRuns,
   gitWhereLine,
   type GroupFlowAddress,
@@ -135,11 +136,17 @@ import {
   type ReleaseSheetGit,
   type ReleaseSheetPlanWait,
   type ReleaseSheetProject,
+  type RollbackAskView,
   type RollbackList,
   type RollbackSheetDataProps,
 } from "~/zerops/useReleaseSheet";
 
-export type { ReleaseAskView, ReleaseSheetProject, RollbackList } from "~/zerops/useReleaseSheet";
+export type {
+  ReleaseAskView,
+  ReleaseSheetProject,
+  RollbackAskView,
+  RollbackList,
+} from "~/zerops/useReleaseSheet";
 
 type ReleaseTarget = Extract<ReviewTarget, { readonly kind: "release" | "rollback" }>;
 
@@ -849,6 +856,47 @@ function ReleaseAskFoot({ view }: { readonly view: ReleaseAskView | undefined })
   }
 }
 
+/** That an ask to roll back stands, and when: the reader's own, or whoever made it first. */
+const rollbackAskedWords = (by: "you" | string | null, at: string): string =>
+  `${by === "you" || by === null ? ROLLBACK_ASK_PRESS.asked : `${by} asked`} · ${at}`;
+
+/**
+ * Under a roll back the reader may not make, the ask to roll back (`releaseSheetOffers`): its
+ * press, then in the press's place and height that the ask stands and when.
+ */
+function RollbackAskFoot({
+  offer,
+  view,
+  reader,
+}: {
+  readonly offer: "ask" | "asked" | null;
+  readonly view: RollbackAskView | undefined;
+  readonly reader: ProcessReader;
+}) {
+  if (offer === null || view === undefined) return null;
+  const asked = view.ask.kind === "ask" ? view.ask.asked : null;
+  return (
+    <>
+      <div className="flex min-h-7 items-center" data-rollback-ask={offer}>
+        {offer === "asked" && asked !== null ? (
+          <Text render={<p />} variant="remark">
+            {rollbackAskedWords(view.askedBy, reader.clock(asked.at))}
+          </Text>
+        ) : (
+          <PressWithSentence
+            disabled={view.asking}
+            label={view.asking ? ROLLBACK_ASK_PRESS.running : ROLLBACK_ASK_PRESS.label}
+            onClick={view.onAsk}
+            sentence={ROLLBACK_ASK_PRESS.sentence}
+            size="sm"
+          />
+        )}
+      </div>
+      {view.refused === undefined ? null : <SheetLine tone="failed" words={view.refused} />}
+    </>
+  );
+}
+
 export function ReleaseReviewView(props: ReleaseReviewViewProps) {
   return props.git === undefined ? (
     <ProductionReleaseView {...props} />
@@ -974,6 +1022,8 @@ function ReleaseSheet(props: {
    * (`releaseSheetOffers`), where none of its steps would run.
    */
   readonly alone?: string | undefined;
+  /** Under its one line alone: what the reader may do about it (`RollbackAskFoot`). */
+  readonly aloneFoot?: ReactNode;
   readonly menu?: ReadonlyArray<WorkSheetMenuItem> | undefined;
   readonly titleId: string | undefined;
   readonly onClose: () => void;
@@ -1040,7 +1090,10 @@ function ReleaseSheet(props: {
       }
       foot={
         props.alone !== undefined ? (
-          <SheetLine words={props.alone} />
+          <>
+            <SheetLine words={props.alone} />
+            {props.aloneFoot}
+          </>
         ) : typeof props.foot === "function" ? (
           props.foot(stopped)
         ) : (
@@ -1621,6 +1674,8 @@ export interface RollbackReviewViewProps {
   readonly onOpenChange?: ((row: ReviewReleaseRow) => void) | undefined;
   /** HQ's rule for this person, its refusal in words; `undefined` while it cannot be asked. */
   readonly permission: ReleaseGate | undefined;
+  /** The ask to roll back, where HQ does not let the reader roll back (`rollbackAskOf`). */
+  readonly ask?: RollbackAskView | undefined;
   readonly press: ReviewPress;
   /** The person's own Mate a roll back that hasn't landed is handed to, the one they used last. */
   readonly fixer?: string | undefined;
@@ -1634,6 +1689,8 @@ export interface RollbackReviewViewProps {
   readonly onRollBack: () => void;
   readonly onClose: () => void;
 }
+
+const NO_ROLLBACK_ASK = { kind: "none" } as const;
 
 /** One of a roll back's lists: its changes and how many, or what is said in their place. */
 function RollbackListSection({
@@ -1741,6 +1798,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
     outcome: props.outcome.kind,
     press: press.kind,
     allowed: props.permission?.allowed,
+    rollback: { tag, ask: props.ask?.ask ?? NO_ROLLBACK_ASK },
   });
   // A roll back the reader may not make: HQ's words for why, alone, in the place of its steps.
   const refusal =
@@ -1756,6 +1814,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
   return (
     <ReleaseSheet
       alone={offers.steps ? undefined : refusal}
+      aloneFoot={<RollbackAskFoot offer={offers.ask} reader={reader} view={props.ask} />}
       project={props.project}
       fixer={props.fixer}
       foot={

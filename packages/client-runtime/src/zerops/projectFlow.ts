@@ -760,7 +760,11 @@ export function releaseContentsSummary(
 /** A verb the person runs on the flow, as the surfaces key its progress. */
 export type FlowVerb =
   | { readonly kind: "release" | "ask-release"; readonly groupId: string }
-  | { readonly kind: "roll-back"; readonly groupId: string; readonly tag: string }
+  | {
+      readonly kind: "roll-back" | "ask-rollback";
+      readonly groupId: string;
+      readonly tag: string;
+    }
   /**
    * In the environment `projectId`: a service's deploy asked again in HQ, or a service its tier
    * declares added.
@@ -783,7 +787,8 @@ export function flowVerbKey(verb: FlowVerb): string {
     case "ask-release":
       return `${verb.kind} ${verb.groupId}`;
     case "roll-back":
-      return `roll-back ${verb.groupId} ${verb.tag}`;
+    case "ask-rollback":
+      return `${verb.kind} ${verb.groupId} ${verb.tag}`;
     case "redeploy":
     case "add-service":
       return `${verb.kind} ${verb.groupId}/${verb.projectId}/${verb.service}`;
@@ -797,9 +802,17 @@ export const RELEASE_ASK_PRESS = {
   sentence: "The people who may release see that you asked for this release.",
 } as const;
 
+/** The ask to roll back (`rollbackAskOf`): what its press says, and that the ask stands. */
+export const ROLLBACK_ASK_PRESS = {
+  label: "Ask to roll back",
+  running: "Asking…",
+  sentence: "The people who may roll back see that you asked to go back to this release.",
+  asked: "Asked",
+} as const;
+
 /** The wording of a release or environment press. */
 export function flowVerbLabel(
-  kind: Exclude<FlowVerb["kind"], "ask-release">,
+  kind: Exclude<FlowVerb["kind"], "ask-release" | "ask-rollback">,
   running: boolean,
 ): string {
   switch (kind) {

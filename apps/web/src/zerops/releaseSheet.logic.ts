@@ -12,6 +12,7 @@ import type {
   ReviewPress,
 } from "@t3tools/client-runtime/zerops";
 import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
+import type { RollbackAsk } from "@t3tools/client-runtime/zerops/appOffers";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type {
   ProcessMate,
@@ -346,6 +347,11 @@ export interface ReleaseSheetOffers {
   readonly version: "another" | "field" | null;
   /** Under a live release: Roll back…, to the release before it. */
   readonly rollBackOffer: boolean;
+  /**
+   * Under a roll back the reader may not make, whom the release permission refuses as a developer
+   * (`rollbackAskOf`): the ask to roll back to it, or that one stands for it. Gone once pressed.
+   */
+  readonly ask: "ask" | "asked" | null;
 }
 
 export function releaseSheetOffers(input: {
@@ -361,11 +367,21 @@ export function releaseSheetOffers(input: {
   readonly version?: { readonly changing: boolean; readonly invalid: boolean } | undefined;
   /** The earlier release production may go back to (`rollBackTarget`), where there is one. */
   readonly rollBackTo?: string | undefined;
+  /** A roll back's: the release it goes back to, and what its reader may ask (`rollbackAskOf`). */
+  readonly rollback?: { readonly tag: string; readonly ask: RollbackAsk } | undefined;
 }): ReleaseSheetOffers {
   const pressed = input.press === "running" || input.press === "done";
   const unpressedOffer = input.outcome === "offered" && !pressed;
+  const refusedRollback = input.kind === "rollback" && unpressedOffer && input.allowed === false;
+  const ask = input.rollback?.ask;
   return {
-    steps: !(input.kind === "rollback" && unpressedOffer && input.allowed === false),
+    ask:
+      !refusedRollback || ask?.kind !== "ask"
+        ? null
+        : ask.asked?.tag === input.rollback?.tag
+          ? "asked"
+          : "ask",
+    steps: !refusedRollback,
     version:
       input.kind !== "release" || !unpressedOffer || input.version === undefined
         ? null

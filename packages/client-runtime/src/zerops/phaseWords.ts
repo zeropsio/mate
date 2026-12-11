@@ -209,6 +209,7 @@ export const NEED_WORDS = {
   answer: "Answer",
   fix: "Fix",
   releaseAgain: "Release again",
+  rollBackAsked: "Roll back",
   signIn: "Sign in",
   add: "Add",
   putOnBoard: "Put on board",

@@ -49,7 +49,7 @@ import {
   type ReleaseReplaces,
   type ReviewPress,
 } from "@t3tools/client-runtime/zerops";
-import type { ReleaseAsk } from "@t3tools/client-runtime/zerops/appOffers";
+import type { ReleaseAsk, RollbackAsk } from "@t3tools/client-runtime/zerops/appOffers";
 import {
   deployAnswerSaid,
   deployLogTarget,
@@ -437,6 +437,16 @@ export type RollbackSheetDataProps = ReleaseSheetDataProps & {
 
 export type ReleaseAskView = {
   readonly ask: ReleaseAsk;
+  readonly askedBy: "you" | string | null;
+  readonly asking: boolean;
+  readonly refused: string | undefined;
+  readonly onAsk: () => void;
+};
+
+/** The ask to roll back where HQ does not let the reader roll back (`rollbackAskOf`). */
+export type RollbackAskView = {
+  readonly ask: RollbackAsk;
+  /** Who made the ask that stands: "you", their name, `null` for a name not known. */
   readonly askedBy: "you" | string | null;
   readonly asking: boolean;
   readonly refused: string | undefined;
@@ -1219,6 +1229,21 @@ export function useRollbackSheetData({
   const askMateToFix = useAskMateToFix();
   const now = useNowMs();
   const { readerAt, viewer, nameOf } = useReleaseSheetReader();
+  const [askRefused, setAskRefused] = useState<string>();
+  const rollbackAsk = flow.release.rollback.ask;
+  const askedBy = rollbackAsk.kind === "ask" ? rollbackAsk.asked?.by : undefined;
+  const ask: RollbackAskView = {
+    ask: rollbackAsk,
+    askedBy: askedBy === undefined ? null : askedBy === viewer ? "you" : (nameOf(askedBy) ?? null),
+    asking: verbs.pending.has(flowVerbKey({ kind: "ask-rollback", groupId: flow.groupId, tag })),
+    refused: askRefused,
+    onAsk: () => {
+      setAskRefused(undefined);
+      void verbs.askRollback(flow, tag).then((answer) => {
+        if (!answer.ok) setAskRefused(answer.reason);
+      });
+    },
+  };
   const [press, setPress] = useState<ReviewPress>({ kind: "idle" });
   // When this review's press went: its first step's time until HQ lists the roll back it made.
   const [pressedAt, setPressedAt] = useState<string>();
@@ -1359,7 +1384,8 @@ export function useRollbackSheetData({
     fixer: fixer?.name,
     leaving: listOf("leaving"),
     live: (keep ?? current).live,
-    permission: flow.release.permission,
+    permission: flow.release.rollback.permission,
+    ask,
     started: releaseStarted({ tagged, pressedAt, viewer, nameOf }),
     nextTag: followed ?? suggestion,
     now,

@@ -233,10 +233,11 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     // HQ's rule for this person releasing the application, in its words, with who merges by name
     // where its merge limit holds a release: on every flow, as each door to a release asks it.
     const people = zeropsPeople(read, orgId);
-    const permission = releaserOf(app, {
+    const mergers = {
       mergers: app.mergers ?? undefined,
-      nameOf: (userId) => people.get(userId)?.called,
-    });
+      nameOf: (userId: string) => people.get(userId)?.called,
+    };
+    const permission = releaserOf(app, mergers);
     const flow = joinProjectFlows({
       groups: [{ groupId: appId }],
       navigationOffers: { [appId]: app.releaseOffer },
@@ -248,6 +249,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       recipes: new Map(recipe === undefined ? [] : [[appId, recipe]]),
       review: key.review !== undefined,
       permissions: new Map([[appId, permission]]),
+      rollbackPermissions: new Map([[appId, releaserOf(app, mergers, "roll back")]]),
       live: new Map(key.review === undefined ? [] : [[appId, key.review.live]]),
       changes: changes ?? null,
       changesFailure: unavailable ? HQ_CHANGES_UNANSWERED : undefined,

@@ -47,7 +47,7 @@ import { changeCardId, showAskInConversation } from "../ask/askReveal";
 import { changeAnchor, rowCardAnchors } from "../chat/conversationCards.logic";
 import { BOARD_ROW } from "./projectAutomation/BoardList";
 import { RailTip } from "./SidebarRailTip";
-import { MateFace } from "./primitives";
+import { MateFace, PersonAvatar } from "./primitives";
 
 /** Where the list's rows go: a Mate's conversation, its crew, a task the viewer put, the Board. */
 export interface WaitLabels {
@@ -242,6 +242,9 @@ function WaitingList({
       case "release":
         openReview({ kind: "release", groupId: item.release.groupId });
         return;
+      case "rollback":
+        openReview({ kind: "rollback", groupId: item.rollback.groupId, tag: item.rollback.tag });
+        return;
       case "work":
         openReview({ kind: "change", ...item.change });
         return;
@@ -341,6 +344,12 @@ function leadOf(item: WaitingItem): ReactNode {
   switch (item.kind) {
     case "release":
       return tile(item.release.name);
+    case "rollback":
+      return (
+        <WaitsOnYou>
+          <PersonAvatar name={item.rollback.by} size={20} />
+        </WaitsOnYou>
+      );
     case "work":
       return tile(item.change.title);
     case "asked":

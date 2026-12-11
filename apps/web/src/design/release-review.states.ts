@@ -124,8 +124,9 @@ export default {
     { id: "rollback-uncompared", label: "Roll back, HQ could not compare" },
     {
       id: "rollback-no-access",
-      label: "Roll back · not this person's to press: HQ's words alone, no steps",
+      label: "Roll back · not this person's to press: HQ's words, no steps, the ask to roll back",
     },
+    { id: "rollback-asked", label: "Roll back · asked: the ask stands in the press's place" },
     { id: "rolled-back", label: "Rolled back · what left, and the version it was saved as" },
     { id: "rollback-deploy-answer", label: "Roll back · queued deploy" },
   ],

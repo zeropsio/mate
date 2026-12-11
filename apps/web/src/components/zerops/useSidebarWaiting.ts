@@ -110,7 +110,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
     const rank = new Map(order.map((id, index) => [id, index]));
     const rankOf = (item: NeedsYouItem) =>
       ("projectId" in item && item.projectId !== null ? rank.get(item.projectId) : undefined) ??
-      order.length + Number(item.kind === "release-failed");
+      order.length + Number(item.kind === "release-failed" || item.kind === "rollback-ask");
     const rowOf = (item: NeedsYouItem): WaitingItem => {
       const projectId = "projectId" in item ? item.projectId : null;
       const view = projectId === null ? undefined : viewMates.get(projectId);
@@ -210,6 +210,17 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
           key,
           kind: "release",
           release: { groupId: item.appId, name: appName, tag: item.tag },
+        };
+      if (item.kind === "rollback-ask")
+        return {
+          key,
+          kind: "rollback",
+          rollback: {
+            groupId: item.appId,
+            name: appName,
+            tag: item.tag,
+            by: item.byName ?? "Someone",
+          },
         };
       const ref = workReference(item.sourceKey);
       if (item.kind === "work" && ref.change !== null) {

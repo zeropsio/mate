@@ -22,7 +22,7 @@ import { sameValue } from "../equal.ts";
 import { hqMateOverview } from "../hqMates.ts";
 import { matesAttention } from "../mateAttention.ts";
 import { mateSignIn } from "../mate/mateSignIn.ts";
-import { zeropsViewerId } from "../zeropsPeople.ts";
+import { zeropsPeople, zeropsViewerId } from "../zeropsPeople.ts";
 import { draftMark, type DraftMark } from "../work/index.ts";
 
 type CrewWait = {
@@ -64,7 +64,7 @@ export interface NeedsYouCard {
 /**
  * An owner's key and the evidence needed to open that wait. Only asks wait: an offer (a ready
  * release, a merge another merger may make) is never one. A failed release asks whoever pressed
- * Release.
+ * Release; an ask to roll back asks whoever may roll back.
  */
 export type NeedsYouItem = { readonly sourceKey: string } & (
   | {
@@ -81,6 +81,16 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly appId: string;
       /** The version whose release failed. */
       readonly tag: string;
+    }
+  /** A developer's ask that the reader, who may roll back, roll production back to `tag`. */
+  | {
+      readonly kind: "rollback-ask";
+      readonly appId: string;
+      readonly tag: string;
+      /** Who asked, by Zerops user id and as the member list calls them where it does, and when. */
+      readonly by: string;
+      readonly byName: string | undefined;
+      readonly at: string;
     }
   | {
       readonly kind: "mate";
@@ -122,7 +132,8 @@ export interface NeedsYouRead extends NeedsYouList {
 
 /** When a wait began asking; one that asks now (a question, a crew's need, a sign-in) is newest. */
 function askedAt(item: NeedsYouItem): number {
-  const at = item.kind === "work" ? item.ask.since : undefined;
+  const at =
+    item.kind === "work" ? item.ask.since : item.kind === "rollback-ask" ? item.at : undefined;
   const time = at === undefined ? Number.NaN : Date.parse(at);
   return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
 }
@@ -287,6 +298,22 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           sourceKey,
           ask,
           ...workOf(appId, sourceKey, mark, told),
+        });
+      }
+
+      // An ask to roll back waits on everyone HQ lets roll back, never on whoever may not.
+      const offer = app.releaseOffer;
+      if (offer?.rollbackAsked !== undefined && offer.releaser?.allow === true) {
+        const { tag, by, at } = offer.rollbackAsked;
+        const byName = zeropsPeople(read, orgId).get(by)?.called;
+        items.push({
+          kind: "rollback-ask",
+          appId,
+          sourceKey: `rollback:${tag}`,
+          tag,
+          by,
+          byName,
+          at,
         });
       }
 
