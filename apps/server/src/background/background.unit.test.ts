@@ -1,36 +1,14 @@
 import { assert, it } from "@effect/vitest";
-import {
-  AuthSessionId,
-  RpcClientId,
-  type ClientActivityReportInput,
-  type HostPowerSnapshot,
-} from "@t3tools/contracts";
+import { AuthSessionId, RpcClientId, type ClientActivityReportInput } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as PubSub from "effect/PubSub";
-import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import { ServerSettingsService } from "../serverSettings.ts";
 import * as BackgroundPolicy from "./BackgroundPolicy.ts";
-import * as HostPowerMonitor from "./HostPowerMonitor.ts";
 
 const TEST_NOW = DateTime.makeUnsafe("2026-05-13T00:00:00.000Z");
-
-// What a container reports: no desktop telemetry, so every value is unknown and stale.
-const nominalHostPower: HostPowerSnapshot = {
-  source: "unknown",
-  idle: "unknown",
-  idleSeconds: null,
-  locked: "unknown",
-  suspended: false,
-  onBattery: "unknown",
-  lowPowerMode: "unknown",
-  thermalState: "unknown",
-  stale: true,
-  updatedAt: TEST_NOW,
-};
 
 const vcs = { type: "vcs-status", cwd: "/repo" } as const;
 
@@ -47,27 +25,9 @@ function makeReport(overrides: Partial<ClientActivityReportInput> = {}): ClientA
   };
 }
 
-function makeLayer(
-  hostPower: HostPowerSnapshot,
-  settingsOverrides: Parameters<typeof ServerSettingsService.layerTest>[0] = {},
-) {
-  const hostLayer = Layer.effect(
-    HostPowerMonitor.HostPowerMonitor,
-    Effect.gen(function* () {
-      const changes = yield* PubSub.sliding<HostPowerSnapshot>(1);
-      let snapshot = hostPower;
-      return HostPowerMonitor.HostPowerMonitor.of({
-        snapshot: Effect.sync(() => snapshot),
-        report: (next) =>
-          Effect.sync(() => {
-            snapshot = next;
-          }).pipe(Effect.andThen(PubSub.publish(changes, next)), Effect.asVoid),
-        streamChanges: Stream.fromPubSub(changes),
-      });
-    }),
-  );
+function makeLayer(settingsOverrides: Parameters<typeof ServerSettingsService.layerTest>[0] = {}) {
   return BackgroundPolicy.layer.pipe(
-    Layer.provide(Layer.merge(hostLayer, ServerSettingsService.layerTest(settingsOverrides))),
+    Layer.provide(ServerSettingsService.layerTest(settingsOverrides)),
   );
 }
 
@@ -91,7 +51,7 @@ it.effect(
         const closed = yield* policy.snapshot;
         const runsAfterClose = yield* policy.shouldRunScopeWork(vcs);
         return { open, runsWhileOpen, closed, runsAfterClose };
-      }).pipe(Effect.provide(makeLayer(nominalHostPower)));
+      }).pipe(Effect.provide(makeLayer()));
       assert.equal(quiet.open.leases.length, 1);
       assert.equal(quiet.runsWhileOpen, true);
       assert.deepStrictEqual(quiet.closed.leases, []);
@@ -113,7 +73,7 @@ it.effect(
         );
         yield* policy.removeRpcClient(AuthSessionId.make("session-1"), rpcClientId);
         return yield* policy.snapshot;
-      }).pipe(Effect.provide(makeLayer(nominalHostPower)));
+      }).pipe(Effect.provide(makeLayer()));
       assert.equal(reused.activeForegroundLeaseCount, 1);
       assert.equal(reused.leases[0]?.sessionId, AuthSessionId.make("session-2"));
       assert.equal(reused.leases[0]?.clientId, "client-2");
@@ -153,7 +113,7 @@ it.effect(
         makeReport({ focused: false, idleMs: 0 }),
       );
       assert.equal(yield* policy.shouldRunScopeWork(vcs), true);
-    }).pipe(Effect.provide(makeLayer(nominalHostPower))),
+    }).pipe(Effect.provide(makeLayer())),
 );
 
 // witness: apps/server/src/background/BackgroundPolicy.ts | return lease.visible && (lease.focused || wasRecentlyInteracted(lease, now)); → return lease.focused || wasRecentlyInteracted(lease, now);
@@ -175,7 +135,7 @@ it.effect(
           hasDemand: yield* policy.hasDemand(vcs),
           runs: yield* policy.shouldRunScopeWork(vcs),
         };
-      }).pipe(Effect.provide(makeLayer(nominalHostPower)));
+      }).pipe(Effect.provide(makeLayer()));
       assert.equal(balanced.snapshot.activeForegroundLeaseCount, 0);
       assert.deepStrictEqual(balanced.snapshot.activeScopeKeys, ["vcs-status:/repo"]);
       assert.equal(balanced.hasDemand, true);
@@ -189,9 +149,7 @@ it.effect(
           hidden,
         );
         return yield* policy.shouldRunScopeWork(vcs);
-      }).pipe(
-        Effect.provide(makeLayer(nominalHostPower, { backgroundActivityProfile: "performance" })),
-      );
+      }).pipe(Effect.provide(makeLayer({ backgroundActivityProfile: "performance" })));
       assert.equal(performance, true);
     }),
 );
@@ -218,35 +176,5 @@ it.effect(
       assert.equal(clientIds.length, 16);
       assert.isTrue(clientIds.includes("client-16"));
       assert.isFalse(clientIds.includes("client-0"));
-    }).pipe(Effect.provide(makeLayer(nominalHostPower))),
-);
-
-// witness: apps/server/src/background/BackgroundPolicy.ts | if (hostPower.stale) return false; → if (!hostPower.stale) return false;
-it.effect(
-  "BG5: Host power values marked stale gate no scoped work, however constrained they read",
-  () =>
-    Effect.gen(function* () {
-      const policy = yield* BackgroundPolicy.BackgroundPolicy;
-      yield* policy.reportClientActivity(
-        AuthSessionId.make("session-1"),
-        RpcClientId.make(1),
-        makeReport(),
-      );
-
-      assert.equal(yield* policy.shouldRunScopeWork(vcs), true);
-    }).pipe(
-      Effect.provide(
-        makeLayer(
-          {
-            ...nominalHostPower,
-            locked: "true",
-            onBattery: "true",
-            lowPowerMode: "true",
-            thermalState: "critical",
-            stale: true,
-          },
-          { backgroundActivityProfile: "battery-saver" },
-        ),
-      ),
-    ),
+    }).pipe(Effect.provide(makeLayer())),
 );

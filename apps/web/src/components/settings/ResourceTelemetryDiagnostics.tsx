@@ -5,7 +5,6 @@ import { ProcessSignalActions } from "./ProcessSignalActions";
 import {
   ActivityIcon,
   AlertTriangleIcon,
-  BatteryIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   CpuIcon,
@@ -17,7 +16,6 @@ import {
   RotateCcwIcon,
 } from "lucide-react";
 import type {
-  BackgroundBooleanState,
   EnvironmentId,
   ResourceAttributionEntry,
   ResourceTelemetryAggregate,
@@ -65,7 +63,6 @@ import {
 } from "./ResourceTelemetryDiagnostics.logic";
 import { SettingsSection } from "./settingsLayout";
 import { Badge } from "~/components/ui/badge";
-import { LogoTile } from "~/components/ui/logo-tile";
 import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
 import {
@@ -149,14 +146,6 @@ function categoryLabel(category: ResourceTelemetryProcessCategory): string {
       return "Provider";
     case "terminal-root":
       return "Terminal";
-    case "electron-main":
-      return "Electron main";
-    case "electron-renderer":
-      return "Renderer";
-    case "electron-gpu":
-      return "GPU";
-    case "electron-utility":
-      return "Electron utility";
     case "resource-monitor":
       return "Monitor";
     case "unknown-t3":
@@ -166,7 +155,6 @@ function categoryLabel(category: ResourceTelemetryProcessCategory): string {
 
 function categoryDotClass(category: ResourceTelemetryProcessCategory): string {
   if (category === "resource-monitor") return "bg-warning";
-  if (category.startsWith("electron-")) return "bg-info";
   if (category === "server") return "bg-violet-500";
   return "bg-success";
 }
@@ -182,15 +170,6 @@ function ioSemanticsLabel(semantics: ResourceTelemetryIoSemantics): string {
     case "unavailable":
       return "Unavailable";
   }
-}
-
-function booleanStateLabel(
-  value: BackgroundBooleanState,
-  labels: { readonly true: string; readonly false: string },
-): string {
-  if (value === "true") return labels.true;
-  if (value === "false") return labels.false;
-  return "Unknown";
 }
 
 function sourceStatusTone(status: ResourceTelemetrySourceStatus): "success" | "warning" | "danger" {
@@ -991,19 +970,10 @@ export function ResourceTelemetryDiagnostics({ environmentId }: { environmentId:
       });
   }, [retryTelemetry]);
 
-  const speedLimit = snapshot ? Option.getOrNull(snapshot.speedLimitPercent) : null;
   const collectorNeedsRetry = shouldShowResourceMonitorRetry({
     nativeStatus: snapshot?.health.native.status ?? null,
     error: telemetry.error,
   });
-  const hasHostPowerSignal =
-    snapshot !== null &&
-    (snapshot.power.onBattery !== "unknown" ||
-      snapshot.power.lowPowerMode !== "unknown" ||
-      snapshot.power.idle !== "unknown" ||
-      snapshot.power.locked !== "unknown" ||
-      snapshot.power.thermalState !== "unknown");
-
   return (
     <>
       <SettingsSection
@@ -1045,8 +1015,7 @@ export function ResourceTelemetryDiagnostics({ environmentId }: { environmentId:
                 Zerops Mate system footprint
               </div>
               <p className="mt-1 max-w-xl text-caption leading-relaxed text-muted-foreground">
-                Live native counters for the server, providers, terminals, desktop processes, and
-                the monitor itself.
+                Live native counters for the server, providers, terminals, and the monitor itself.
               </p>
             </div>
             <div className="flex items-center text-3xs text-muted-foreground/65">
@@ -1097,15 +1066,6 @@ export function ResourceTelemetryDiagnostics({ environmentId }: { environmentId:
                     : "default"
               }
             />
-            <IconStat
-              icon={<GaugeIcon className="size-3.5" />}
-              label="CPU speed limit"
-              value={
-                snapshot ? (speedLimit === null ? "Unknown" : `${speedLimit.toFixed(0)}%`) : null
-              }
-              detail={snapshot ? `${snapshot.power.thermalState} thermal state` : undefined}
-              tone={speedLimit !== null && speedLimit < 80 ? "warning" : "default"}
-            />
           </div>
           {telemetry.error ? (
             <Alert edge="bottom" icon={<AlertTriangleIcon />} surface="band" variant="error">
@@ -1115,16 +1075,11 @@ export function ResourceTelemetryDiagnostics({ environmentId }: { environmentId:
           {snapshot ? (
             <>
               <Separator />
-              <div className="grid bg-muted/10 md:grid-cols-3">
+              <div className="grid bg-muted/10 md:grid-cols-2">
                 <AggregateCard
                   label="Backend + agents"
                   accentClass="bg-success/80"
                   aggregate={snapshot.groups.backend}
-                />
-                <AggregateCard
-                  label="Desktop"
-                  accentClass="bg-info/80"
-                  aggregate={snapshot.groups.electron}
                 />
                 <AggregateCard
                   label="Monitor overhead"
@@ -1138,7 +1093,7 @@ export function ResourceTelemetryDiagnostics({ environmentId }: { environmentId:
       </SettingsSection>
 
       <SettingsSection
-        title="Host & collection"
+        title="Collection health"
         icon={<GaugeIcon className="size-4 text-muted-foreground" />}
         headerAction={
           collectorNeedsRetry ? (
@@ -1150,124 +1105,45 @@ export function ResourceTelemetryDiagnostics({ environmentId }: { environmentId:
         }
       >
         <Card className="overflow-hidden">
-          <div className="grid md:grid-cols-2 md:divide-x md:divide-border/60">
-            <div className="px-4 py-4 sm:px-5">
-              <div className="mb-3 flex items-center gap-2 text-3xs font-semibold uppercase tracking-widest text-muted-foreground/70">
-                <LogoTile size="sm">
-                  <BatteryIcon />
-                </LogoTile>
-                Host state
-              </div>
-              {hasHostPowerSignal && snapshot ? (
-                <List>
-                  <DetailRow
-                    label="Power source"
-                    value={booleanStateLabel(snapshot.power.onBattery, {
-                      true: "Battery",
-                      false: "External power",
-                    })}
-                  />
-                  <DetailRow
-                    label="Low power mode"
-                    value={booleanStateLabel(snapshot.power.lowPowerMode, {
-                      true: "Enabled",
-                      false: "Disabled",
-                    })}
-                  />
-                  <DetailRow
-                    label="Idle"
-                    value={`${booleanStateLabel(snapshot.power.idle, {
-                      true: "Idle",
-                      false: "Active",
-                    })}${
-                      snapshot.power.idleSeconds === null
-                        ? ""
-                        : ` · ${Math.round(snapshot.power.idleSeconds)}s`
-                    }`}
-                  />
-                  <DetailRow
-                    label="Session"
-                    value={
-                      snapshot.power.suspended
-                        ? "Suspended"
-                        : booleanStateLabel(snapshot.power.locked, {
-                            true: "Locked",
-                            false: "Unlocked",
-                          })
-                    }
-                  />
-                  <DetailRow
-                    label="Thermal"
-                    value={snapshot.power.thermalState}
-                    valueClassName={
-                      snapshot.power.thermalState === "serious" ||
-                      snapshot.power.thermalState === "critical"
-                        ? "text-status-failed-text"
-                        : undefined
-                    }
-                  />
-                </List>
-              ) : (
-                <Card variant="slot">
-                  <div className="px-4 py-5">
-                    <Text render={<div />} variant="heading">
-                      Desktop host signals not connected
-                    </Text>
-                    <p className="mt-1.5 max-w-sm text-2xs leading-relaxed text-muted-foreground/70">
-                      Power, idle, lock, and thermal state are supplied by the desktop host. Process
-                      telemetry remains fully active in this browser session.
-                    </p>
-                  </div>
-                </Card>
-              )}
-            </div>
-            <div className="border-t border-border/60 px-4 py-4 md:border-t-0 sm:px-5">
-              <div className="mb-3 flex items-center gap-2 text-3xs font-semibold uppercase tracking-widest text-muted-foreground/70">
-                <LogoTile size="sm">
-                  <GaugeIcon />
-                </LogoTile>
-                Collection health
-              </div>
-              {snapshot ? (
-                <List>
-                  <HealthSource label="Native process monitor" health={snapshot.health.native} />
-                  <HealthSource label="Electron main process" health={snapshot.health.desktop} />
-                  <DetailRow
-                    label="Collection time"
-                    value={formatDurationMicros(snapshot.health.collectionDurationMicros)}
-                  />
-                  <DetailRow
-                    label="Process scan"
-                    value={`${snapshot.health.retainedProcessCount}/${snapshot.health.scannedProcessCount} retained`}
-                  />
-                  <DetailRow
-                    label="Inaccessible"
-                    value={String(snapshot.health.inaccessibleProcessCount)}
-                    valueClassName={
-                      snapshot.health.inaccessibleProcessCount > 0
-                        ? "text-warning-foreground"
-                        : undefined
-                    }
-                  />
-                  <DetailRow
-                    label="Sidecar"
-                    value={Option.match(snapshot.health.sidecarVersion, {
-                      onNone: () => "Unavailable",
-                      onSome: (version) =>
-                        `${version}${Option.match(snapshot.health.sidecarPid, {
-                          onNone: () => "",
-                          onSome: (pid) => ` · PID ${pid}`,
-                        })}`,
-                    })}
-                  />
-                  <DetailRow label="Restarts" value={String(snapshot.health.restartCount)} />
-                </List>
-              ) : (
-                <Text className="py-4" render={<div />} variant="note">
-                  Waiting for collector health.
-                </Text>
-              )}
-            </div>
+          <div className="px-4 py-4 sm:px-5">
+            {snapshot ? (
+              <List>
+                <HealthSource label="Native process monitor" health={snapshot.health.native} />
+                <DetailRow
+                  label="Collection time"
+                  value={formatDurationMicros(snapshot.health.collectionDurationMicros)}
+                />
+                <DetailRow
+                  label="Process scan"
+                  value={`${snapshot.health.retainedProcessCount}/${snapshot.health.scannedProcessCount} retained`}
+                />
+                <DetailRow
+                  label="Inaccessible"
+                  value={String(snapshot.health.inaccessibleProcessCount)}
+                  valueClassName={
+                    snapshot.health.inaccessibleProcessCount > 0
+                      ? "text-warning-foreground"
+                      : undefined
+                  }
+                />
+                <DetailRow
+                  label="Sidecar"
+                  value={Option.match(snapshot.health.sidecarVersion, {
+                    onNone: () => "Unavailable",
+                    onSome: (version) =>
+                      `${version}${Option.match(snapshot.health.sidecarPid, {
+                        onNone: () => "",
+                        onSome: (pid) => ` · PID ${pid}`,
+                      })}`,
+                  })}
+                />
+                <DetailRow label="Restarts" value={String(snapshot.health.restartCount)} />
+              </List>
+            ) : (
+              <Text className="py-4" render={<div />} variant="note">
+                Waiting for collector health.
+              </Text>
+            )}
           </div>
         </Card>
       </SettingsSection>

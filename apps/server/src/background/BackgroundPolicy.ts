@@ -4,7 +4,6 @@ import type {
   BackgroundScope,
   ClientActivityLease,
   ClientActivityReportInput,
-  HostPowerSnapshot,
   RpcClientId,
 } from "@t3tools/contracts";
 import {
@@ -21,7 +20,6 @@ import * as Ref from "effect/Ref";
 
 import { ServerSettingsService } from "../serverSettings.ts";
 import { ServerCommandReadiness } from "../spi/serverCommandReadiness.ts";
-import * as HostPowerMonitor from "./HostPowerMonitor.ts";
 
 export class BackgroundPolicy extends Context.Service<
   BackgroundPolicy,
@@ -127,26 +125,6 @@ function leaseHasScope(lease: ClientActivityLease, scope: BackgroundScope): bool
   return lease.scopes.some((leaseScope) => scopeKey(leaseScope) === key);
 }
 
-function hasThermalPressure(hostPower: HostPowerSnapshot): boolean {
-  return hostPower.thermalState === "serious" || hostPower.thermalState === "critical";
-}
-
-function isHostConstrained(
-  hostPower: HostPowerSnapshot,
-  settings: ResolvedBackgroundActivitySettings,
-): boolean {
-  if (hostPower.stale) return false;
-  if (
-    hostPower.suspended ||
-    (settings.pauseWhenHostLocked && hostPower.locked === "true") ||
-    hasThermalPressure(hostPower)
-  ) {
-    return true;
-  }
-  if (settings.pauseWhenHostLowPower && hostPower.lowPowerMode === "true") return true;
-  return settings.pauseWhenOnBattery && hostPower.onBattery === "true";
-}
-
 function isClientConstrained(
   lease: ClientActivityLease,
   settings: ResolvedBackgroundActivitySettings,
@@ -171,7 +149,6 @@ function leaseMayRunScopedWork(
 }
 
 function computeSnapshot(input: {
-  readonly hostPower: HostPowerSnapshot;
   readonly leases: ReadonlyMap<string, ClientActivityLease>;
   readonly now: DateTime.Utc;
   readonly settings: ResolvedBackgroundActivitySettings;
@@ -187,20 +164,18 @@ function computeSnapshot(input: {
   }
 
   return {
-    hostPower: input.hostPower,
     leases: activeLeases,
     activeForegroundLeaseCount: foregroundLeases.length,
     activeScopeKeys: [...activeScopeKeys].toSorted(),
-    shouldRunOpportunisticWork:
-      foregroundLeases.some((lease) => !isClientConstrained(lease, input.settings)) &&
-      !isHostConstrained(input.hostPower, input.settings),
+    shouldRunOpportunisticWork: foregroundLeases.some(
+      (lease) => !isClientConstrained(lease, input.settings),
+    ),
     updatedAt: input.updatedAt,
   };
 }
 
 /** @public Service construction is part of the canonical Effect module API. */
 export const make = Effect.fn("background.policy.make")(function* () {
-  const hostPowerMonitor = yield* HostPowerMonitor.HostPowerMonitor;
   const serverSettings = yield* ServerSettingsService;
   const leasesRef = yield* Ref.make(new Map<string, ClientActivityLease>());
   const readiness = yield* Effect.serviceOption(ServerCommandReadiness);
@@ -211,13 +186,12 @@ export const make = Effect.fn("background.policy.make")(function* () {
   );
 
   const snapshot = Effect.gen(function* () {
-    const [hostPower, leases, now, settings] = yield* Effect.all([
-      hostPowerMonitor.snapshot,
+    const [leases, now, settings] = yield* Effect.all([
       Ref.get(leasesRef),
       DateTime.now,
       backgroundActivitySettings,
     ]);
-    return computeSnapshot({ hostPower, leases, now, settings, updatedAt: now });
+    return computeSnapshot({ leases, now, settings, updatedAt: now });
   });
 
   const reportClientActivity: BackgroundPolicy["Service"]["reportClientActivity"] = (
@@ -267,9 +241,6 @@ export const make = Effect.fn("background.policy.make")(function* () {
   const shouldRunScopeWork: BackgroundPolicy["Service"]["shouldRunScopeWork"] = (scope) =>
     Effect.gen(function* () {
       const [current, settings] = yield* Effect.all([snapshot, backgroundActivitySettings]);
-      if (isHostConstrained(current.hostPower, settings)) {
-        return false;
-      }
       return current.leases.some((lease) =>
         leaseMayRunScopedWork(lease, scope, current.updatedAt, settings),
       );

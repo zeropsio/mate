@@ -123,8 +123,6 @@ export class ServerConfig extends Context.Service<
     readonly zeropsCrew: boolean;
     readonly noBrowser: boolean;
     readonly startupPresentation: StartupPresentation;
-    readonly desktopTelemetryFd?: number | undefined;
-    readonly desktopTelemetryControlFd?: number | undefined;
     readonly autoBootstrapProjectFromCwd: boolean;
     readonly logWebSocketEvents: boolean;
   }
@@ -266,8 +264,6 @@ const makeTest = Effect.fn("ServerConfig.makeTest")(function* (
     logWebSocketEvents: false,
     port: 0,
     host: undefined,
-    desktopTelemetryFd: undefined,
-    desktopTelemetryControlFd: undefined,
     staticDir: undefined,
     devUrl,
     devAllowedOrigins: [],

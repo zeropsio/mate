@@ -393,8 +393,6 @@ table keeps the decisions.
     - The screen-reader activity announcer.
   - _Open security candidates:_
     - Antigravity's check-then-write race, which is inherent while the agent has a shell anyway.
-    - The desktop telemetry descriptors (`desktopTelemetryFd`, `DesktopTelemetryReceiver`) are
-      never set in a Mate and can go with their host-power and resource-telemetry readers.
 - `c3a330d8342f0825293b56c0fd22b20c6ef3206c` (`upstream/main`, 2026-11-22)
   - _Date:_ 2026-11-22
   - _Decisions:_ 2,925 upstream commits since row 7 (upstream v0.1.10–v0.1.12 nightlies); 1,246

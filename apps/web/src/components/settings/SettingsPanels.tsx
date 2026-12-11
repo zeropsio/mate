@@ -164,25 +164,18 @@ const BACKGROUND_ACTIVITY_PROFILE_OPTION_LABELS: Record<BackgroundActivityProfil
 };
 
 const BACKGROUND_ACTIVITY_PROFILE_DESCRIPTIONS: Record<BackgroundActivityProfile, string> = {
-  balanced:
-    "Pauses background probes when clients are idle, the host is locked, or low power mode is active.",
+  balanced: "Pauses background probes when clients are idle or in low power mode.",
   performance: "Allows scoped background probes while any subscribed client remains connected.",
-  "battery-saver": "Also pauses background probes when the host or client is on battery.",
+  "battery-saver": "Also pauses background probes when the client is on battery.",
 };
 
 const ADVANCED_BACKGROUND_ACTIVITY_DESCRIPTION =
-  "Uses custom background intervals with the selected shared power policy.";
+  "Uses custom background intervals with the selected client power policy.";
 
 const BACKGROUND_ACTIVITY_BOOLEAN_OVERRIDES: ReadonlyArray<{
-  readonly key:
-    | "pauseWhenHostLocked"
-    | "pauseWhenHostLowPower"
-    | "pauseWhenClientLowPower"
-    | "pauseWhenOnBattery";
+  readonly key: "pauseWhenClientLowPower" | "pauseWhenOnBattery";
   readonly label: string;
 }> = [
-  { key: "pauseWhenHostLocked", label: "Pause when host is locked" },
-  { key: "pauseWhenHostLowPower", label: "Pause on host low power" },
   { key: "pauseWhenClientLowPower", label: "Pause on client low power" },
   { key: "pauseWhenOnBattery", label: "Pause on battery" },
 ];
@@ -580,12 +573,6 @@ function BackgroundActivityAdvancedDialog({
   const providerHealthRefreshIntervalSeconds = durationToSeconds(
     resolvedBackgroundActivity.providerHealthRefreshInterval,
   );
-  const hostPowerMonitorActiveIntervalSeconds = durationToSeconds(
-    resolvedBackgroundActivity.hostPowerMonitorActiveInterval,
-  );
-  const hostPowerMonitorIdleIntervalSeconds = durationToSeconds(
-    resolvedBackgroundActivity.hostPowerMonitorIdleInterval,
-  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -593,7 +580,7 @@ function BackgroundActivityAdvancedDialog({
         <DialogHeader>
           <DialogTitle>Background Activity</DialogTitle>
           <DialogDescription>
-            Tune the shared power policy and the background intervals that feed it.
+            Tune the client power policy and its background intervals.
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -707,82 +694,6 @@ function BackgroundActivityAdvancedDialog({
                       <NumberFieldDecrement aria-label="Decrease provider health interval" />
                       <NumberFieldInput aria-label="Provider health interval in seconds" />
                       <NumberFieldIncrement aria-label="Increase provider health interval" />
-                    </NumberFieldGroup>
-                  </NumberField>
-                  <Text variant="note">seconds</Text>
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 space-y-1">
-                  <div className="text-body font-medium">Host power monitor</div>
-                  <p className="text-caption leading-relaxed text-muted-foreground">
-                    Poll host power state while clients are active.
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <NumberField
-                    value={hostPowerMonitorActiveIntervalSeconds}
-                    min={5}
-                    step={5}
-                    size="sm"
-                    className="w-32"
-                    onValueChange={(value) =>
-                      updateSettings(
-                        backgroundActivityOverrideSettings(
-                          settings.backgroundActivity,
-                          resolvedBackgroundActivity,
-                          {
-                            hostPowerMonitorActiveInterval: Duration.seconds(
-                              normalizeIntervalSeconds(value, 5),
-                            ),
-                          },
-                        ),
-                      )
-                    }
-                  >
-                    <NumberFieldGroup>
-                      <NumberFieldDecrement aria-label="Decrease active host power interval" />
-                      <NumberFieldInput aria-label="Active host power interval in seconds" />
-                      <NumberFieldIncrement aria-label="Increase active host power interval" />
-                    </NumberFieldGroup>
-                  </NumberField>
-                  <Text variant="note">seconds</Text>
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 space-y-1">
-                  <div className="text-body font-medium">Idle host monitor</div>
-                  <p className="text-caption leading-relaxed text-muted-foreground">
-                    Poll host power state when no foreground client is active.
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <NumberField
-                    value={hostPowerMonitorIdleIntervalSeconds}
-                    min={5}
-                    step={30}
-                    size="sm"
-                    className="w-32"
-                    onValueChange={(value) =>
-                      updateSettings(
-                        backgroundActivityOverrideSettings(
-                          settings.backgroundActivity,
-                          resolvedBackgroundActivity,
-                          {
-                            hostPowerMonitorIdleInterval: Duration.seconds(
-                              normalizeIntervalSeconds(value, 5),
-                            ),
-                          },
-                        ),
-                      )
-                    }
-                  >
-                    <NumberFieldGroup>
-                      <NumberFieldDecrement aria-label="Decrease idle host power interval" />
-                      <NumberFieldInput aria-label="Idle host power interval in seconds" />
-                      <NumberFieldIncrement aria-label="Increase idle host power interval" />
                     </NumberFieldGroup>
                   </NumberField>
                   <Text variant="note">seconds</Text>

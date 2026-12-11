@@ -19,7 +19,6 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
-import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as ServerConfig from "../config.ts";
 import { inertMateEngine } from "../engine/testing/inertEngine.ts";
 import { OrchestrationProjectionSnapshotQueryLive } from "../orchestration/Layers/ProjectionSnapshotQuery.ts";
@@ -347,7 +346,6 @@ it.effect(
       }).pipe(
         Effect.provide(
           BackgroundPolicy.layer.pipe(
-            Layer.provide(Layer.effect(HostPowerMonitor.HostPowerMonitor, HostPowerMonitor.make())),
             Layer.provideMerge(
               Layer.merge(ServerCommandReadiness.layer, ServerSettingsService.layerTest()),
             ),
