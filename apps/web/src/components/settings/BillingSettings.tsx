@@ -14,9 +14,7 @@ import {
   joinSpend,
   listedProjectAtom,
   organizationBillingAtom,
-  stopSentence,
   type OrganizationBilling,
-  type ProjectStop,
 } from "@t3tools/client-runtime/data";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { ExternalLinkIcon } from "lucide-react";
@@ -281,7 +279,12 @@ function BalanceCard({
                 </AlertDescription>
               </Alert>
             ) : null}
-            {billing.soonest === null ? null : <SoonestStop stop={billing.soonest} />}
+            {billing.soonest === null ? null : (
+              <SoonestStop
+                projectId={billing.soonest.projectId}
+                sentence={billing.soonest.sentence}
+              />
+            )}
           </div>
         </>
       )}
@@ -349,12 +352,18 @@ function Split({ credit, promo }: { readonly credit: number; readonly promo: num
 const PROMO_COLOR = "color-mix(in oklab, var(--color-spend-compute) 55%, transparent)";
 
 /** The project Zerops stopped, or stops soonest, for lack of credit: its own name, in Zerops's hours. */
-function SoonestStop({ stop }: { readonly stop: ProjectStop }): JSX.Element {
-  const project = useAtomValue(listedProjectAtom(stop.projectId));
+function SoonestStop({
+  projectId,
+  sentence,
+}: {
+  readonly projectId: string;
+  readonly sentence: string;
+}): JSX.Element {
+  const project = useAtomValue(listedProjectAtom(projectId));
   return (
     <Alert variant="warning">
       <AlertDescription>
-        {project?.name ?? "A project"} {stopSentence(stop)}
+        {project?.name ?? "A project"} {sentence}
       </AlertDescription>
     </Alert>
   );

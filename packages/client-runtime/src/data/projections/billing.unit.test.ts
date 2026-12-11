@@ -239,12 +239,14 @@ it("PJ-STOPLISTED: A project's stop is said only for a project Zerops still list
   const read = stopsWith();
   const billing = organizationBilling.derive(read, ORG);
   const listed = { kind: "credit", projectId: "listed", hoursLeft: 40 };
-  expect([billing.soonest, billing.tone]).toEqual([listed, "low"]);
+  expect([billing.soonest, billing.tone]).toMatchObject([listed, "low"]);
   expect(projectsCredit.derive(read, { orgId: ORG, projectIds: ["gone"] }).stop).toBeNull();
-  expect(projectsCredit.derive(read, { orgId: ORG, projectIds: ["listed", "gone"] })).toEqual({
-    stop: listed,
-    tone: "low",
-  });
+  expect(projectsCredit.derive(read, { orgId: ORG, projectIds: ["listed", "gone"] })).toMatchObject(
+    {
+      stop: listed,
+      tone: "low",
+    },
+  );
 });
 
 const running = {
@@ -256,22 +258,31 @@ const running = {
   stopped: false,
 };
 
+const limited = { ...running, remainingCredit: 3, creditLimit: 20 };
+
 // witness: packages/client-runtime/src/data/projections/billing.ts | const byLimit = left !== null && left !== 0 && total !== null && total > left; → const byLimit = false;
-// witness: packages/client-runtime/src/data/projections/billing.ts | if (input.stopped || (hoursLeft !== null && hoursLeft <= 0)) { → if (input.stopped) {
-it("PJ-STOPRULE: A project's stop is read by the Zerops GUI's rule: its daily cost limit where that binds first, else its credit, stopped at zero hours or by its status, never a stop by hand; breaks: a project near its daily limit is told to top up, or a stopped one is said to stop in under 2 hours", () => {
-  const limited = { ...running, remainingCredit: 3, creditLimit: 20 };
-  expect(projectStop(running)).toEqual({ kind: "credit", projectId: "p", hoursLeft: 5 });
-  expect(projectStop(limited)).toEqual({ kind: "limit", projectId: "p", hoursLeft: 5, limit: 20 });
+it("PJ-STOPLIMIT: A running project's stop is read by the Zerops GUI's rule: its daily cost limit where that binds first, else its credit, each only while near; breaks: a project near its daily limit is told to top up", () => {
+  expect(projectStop(running)).toMatchObject({ kind: "credit", projectId: "p", hoursLeft: 5 });
+  expect(projectStop(limited)).toMatchObject({
+    kind: "limit",
+    projectId: "p",
+    hoursLeft: 5,
+    limit: 20,
+  });
   expect(projectStop({ ...limited, total: 2 })?.kind).toBe("credit");
   expect(projectStop({ ...limited, hoursLeft: 20 })).toBeNull();
   expect(projectStop({ ...running, hoursLeft: 100 })).toBeNull();
-  expect(projectStop({ ...running, hoursLeft: 0 })).toEqual({
+});
+
+// witness: packages/client-runtime/src/data/projections/billing.ts | if (input.stopped || (hoursLeft !== null && hoursLeft <= 0)) { → if (input.stopped) {
+it("PJ-STOPPED: A project is stopped at zero hours or by its own status, for its limit or its credit, never one stopped by hand; breaks: a stopped project is said to stop in under 2 hours", () => {
+  expect(projectStop({ ...running, hoursLeft: 0 })).toMatchObject({
     kind: "stopped",
     projectId: "p",
     why: "credit",
     limit: null,
   });
-  expect(projectStop({ ...limited, hoursLeft: -1, remainingCredit: 0 })).toEqual({
+  expect(projectStop({ ...limited, hoursLeft: -1, remainingCredit: 0 })).toMatchObject({
     kind: "stopped",
     projectId: "p",
     why: "limit",
@@ -283,6 +294,7 @@ it("PJ-STOPRULE: A project's stop is read by the Zerops GUI's rule: its daily co
   );
 });
 
+// witness: packages/client-runtime/src/data/projections/billing.ts | const within = stop.hoursLeft <= 2 ? "2 hours" : "8 hours"; → const within = "8 hours";
 it("PJ-STOPWORDS: A stop says its own way out: a top-up for credit, a higher limit in Zerops for a daily cost limit; breaks: a project at its limit is told it lacks credit", () => {
   expect(stopSentence({ kind: "credit", projectId: "p", hoursLeft: 30 })).toBe(
     "stops in about a day: not enough credit.",

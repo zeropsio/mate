@@ -48,7 +48,7 @@ export type CostRead =
  * with its own words and action. The GUI also drops a limit warning when the day ends first; this
  * holds no clock, so a limit is said as what may come. A project stopped by hand is not billing's.
  */
-export type ProjectStop =
+type BareStop =
   | { readonly kind: "credit"; readonly projectId: string; readonly hoursLeft: number }
   | {
       readonly kind: "limit";
@@ -134,8 +134,10 @@ function costRead(read: ProjectionReads, orgId: string): CostRead {
     : { kind: "reading" };
 }
 
-/** One project's stop by the GUI's rule (`ProjectStop`); `null` while none is near. */
-export function projectStop(input: {
+/** A stop with what it says after the project's name and whether a top-up is its way out. */
+export type ProjectStop = BareStop & { readonly sentence: string; readonly topUp: boolean };
+
+interface StopInput {
   readonly projectId: string;
   readonly hoursLeft: number | null;
   readonly remainingCredit: number | null;
@@ -144,7 +146,15 @@ export function projectStop(input: {
   readonly total: number | null;
   /** The project's own status says stopped. */
   readonly stopped: boolean;
-}): ProjectStop | null {
+}
+
+/** One project's stop by the GUI's rule (`ProjectStop`); `null` while none is near. */
+export function projectStop(input: StopInput): ProjectStop | null {
+  const stop = stopKind(input);
+  return stop === null ? null : { ...stop, sentence: stopSentence(stop), topUp: forCredit(stop) };
+}
+
+function stopKind(input: StopInput): BareStop | null {
   const { projectId, hoursLeft, remainingCredit: left, creditLimit: limit, total } = input;
   const byLimit = left !== null && left !== 0 && total !== null && total > left;
   const byCredit = left === null || (left !== 0 && total !== null && total <= left);
@@ -165,7 +175,7 @@ export function projectStop(input: {
 const stopRank = (stop: ProjectStop) => (stop.kind === "stopped" ? -1 : stop.hoursLeft);
 
 /** Whether the organization's credit is what stops it: a top-up is the way out. */
-export const forCredit = (stop: ProjectStop) =>
+const forCredit = (stop: BareStop) =>
   stop.kind === "credit" || (stop.kind === "stopped" && stop.why === "credit");
 
 /** The organization's credit and promo credit, `null` until billing answered it. */
@@ -323,7 +333,7 @@ export const projectsCredit: Projection<
  * What a project's stop says after its name, and the way out: a top-up for its credit, a higher
  * daily cost limit in Zerops for its limit.
  */
-export function stopSentence(stop: ProjectStop): string {
+export function stopSentence(stop: BareStop): string {
   const limit = (limit: number | null) =>
     limit === null ? "its daily cost limit" : `its daily cost limit of $${limit.toFixed(2)}`;
   if (stop.kind === "credit") return `stops ${stopWords(stop.hoursLeft)}: not enough credit.`;

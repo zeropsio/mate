@@ -6,12 +6,7 @@
  * all is well, and nothing to anyone but the organization's owners and admins (`mayReadBilling`).
  */
 import { useAtomValue } from "@effect/atom-react";
-import {
-  forCredit,
-  listedProjectAtom,
-  projectsCreditAtom,
-  stopSentence,
-} from "@t3tools/client-runtime/data";
+import { listedProjectAtom, projectsCreditAtom } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import type { JSX } from "react";
 
@@ -53,8 +48,8 @@ export function ProjectCreditLine({
       data-tone={credit.tone}
       data-zerops-surface="project-credit"
     >
-      {project?.name ?? "A project"} {stopSentence(stop)}{" "}
-      {!forCredit(stop) ? null : addCredit && orgId !== null ? (
+      {project?.name ?? "A project"} {stop.sentence}{" "}
+      {!stop.topUp ? null : addCredit && orgId !== null ? (
         <InlineButton render={<a href={hqCreditUrl(orgId)} rel="noreferrer" target="_blank" />}>
           Top up in HQ
         </InlineButton>
