@@ -598,6 +598,7 @@ const STATES: ReadonlyArray<ResultState> = [
     facts: {
       crew: {
         environmentId: EnvironmentId.make("environment-local"),
+        crewId: "crew",
         tasks: new Map([[12, { id: "task-12", state: "ready", owner: "rules" }]]),
       },
     },

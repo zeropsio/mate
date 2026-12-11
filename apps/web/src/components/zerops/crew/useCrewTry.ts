@@ -20,7 +20,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { crewCopyAddress } from "@t3tools/client-runtime/zerops";
-import { crewMenuFailureWord } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewMenuFailureWord, crewTryOffWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewCommand, EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useParams } from "@tanstack/react-router";
@@ -55,17 +55,23 @@ interface CrewTryControl {
   readonly offered: boolean;
   /** It runs a site that answers now: a press opens it. */
   readonly opens: boolean;
+  /** Why a press does nothing now, in the person's words; `null` where it does something. */
+  readonly off: string | null;
   readonly press: () => void;
   /** *Stop its app*, while its own app runs and the viewer runs it; `null` otherwise. */
   readonly stop: (() => void) | null;
 }
 
-/** `null` for a crewmate with no copy of the code, or a crew not read yet. */
+/**
+ * `null` for a crewmate with no copy of the code, or a crew not read yet. `crewId`: the crew that
+ * seats it, read and pressed by name: the Mate takes a press that names no crew for its first.
+ */
 export function useCrewTry(
   environmentId: EnvironmentId | null,
+  crewId: string,
   handle: string | null,
 ): CrewTryControl | null {
-  const { snapshot, view, current } = useCrew(environmentId);
+  const { snapshot, view, current } = useCrew(environmentId, crewId);
   const access = useCrewAccess(environmentId, snapshot);
   const mate = useAtomValue(zeropsMatesAtom, (directory) =>
     environmentId === null ? undefined : directory.get(environmentId),
@@ -100,8 +106,9 @@ export function useCrewTry(
           ),
     [crewmate, current, inventory, mateName, projectId, routes, snapshot],
   );
-  const action =
+  const pressed =
     copy === null || row === undefined ? null : crewTryPress(copy.tries, row.working, copy.address);
+  const action = pressed?.kind === "off" ? null : pressed;
 
   // A press waiting on the work opens it once the feed says it can — once:
   // the wait it answered is marked answered, and lapses with its time.
@@ -125,7 +132,10 @@ export function useCrewTry(
     async (command: CrewCommand, press: "try" | "stop"): Promise<boolean> => {
       if (environmentId === null) return false;
       setPending(true);
-      const result = await runCommand({ environmentId, input: command });
+      const result = await runCommand({
+        environmentId,
+        input: crewId === "" ? command : { ...command, crewId },
+      });
       setPending(false);
       if (result._tag === "Success") return true;
       if (!isAtomCommandInterrupted(result)) {
@@ -139,7 +149,7 @@ export function useCrewTry(
       }
       return false;
     },
-    [environmentId, name, runCommand],
+    [crewId, environmentId, name, runCommand],
   );
 
   if (copy === null || handle === null) return null;
@@ -153,6 +163,10 @@ export function useCrewTry(
     enabled: action !== null && current && !pending && !waitingHere && !access.reading,
     offered: runs || onlyOpens,
     opens: action?.kind === "open",
+    off:
+      pressed?.kind === "off"
+        ? crewTryOffWords(pressed.why, row?.crewmate.displayName ?? handle)
+        : null,
     press: () => {
       if (action === null || !(runs || onlyOpens)) return;
       switch (action.kind) {

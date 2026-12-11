@@ -240,15 +240,19 @@ function useCrewmatePresses({
   readonly watching: boolean;
   readonly onPage: ((handle: string, crewId: string) => void) | null;
 }): CrewPopoverCrewmate | null {
-  const { snapshot, current } = useCrew(environmentId);
+  // The crewmate's own crew, read and pressed by name: a press naming none reaches the first.
+  const { snapshot, current } = useCrew(environmentId, crewId ?? "");
   const access = useCrewAccess(environmentId, snapshot);
-  const tries = useCrewTry(environmentId, handle);
+  const tries = useCrewTry(environmentId, crewId ?? "", handle);
   const runCommand = useAtomCommand(crewCommands.command, { reportFailure: false });
   const [clearing, setClearing] = useState(false);
   if (handle === null || crewId === null) return null;
   const clear = async () => {
     setClearing(true);
-    const result = await runCommand({ environmentId, input: { _tag: "startFresh", handle } });
+    const result = await runCommand({
+      environmentId,
+      input: { _tag: "startFresh", handle, crewId },
+    });
     setClearing(false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       toastManager.add(

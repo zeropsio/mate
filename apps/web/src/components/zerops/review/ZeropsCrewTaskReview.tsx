@@ -71,7 +71,7 @@ export function ZeropsCrewTaskReview({
   readonly titleId: string;
   readonly onClose: () => void;
 }) {
-  const sheet = useCrewTaskSheet(target.environmentId, target.taskId);
+  const sheet = useCrewTaskSheet(target.environmentId, target.crewId, target.taskId);
   if (sheet === null) {
     return (
       <WorkSheet
@@ -84,6 +84,7 @@ export function ZeropsCrewTaskReview({
   }
   return (
     <CrewTaskData
+      crewId={target.crewId}
       environmentId={target.environmentId}
       onClose={onClose}
       sheet={sheet}
@@ -94,16 +95,18 @@ export function ZeropsCrewTaskReview({
 
 function CrewTaskData({
   environmentId,
+  crewId,
   sheet,
   titleId,
   onClose,
 }: {
   readonly environmentId: Parameters<typeof useCrewTaskPress>[0];
+  readonly crewId: string;
   readonly sheet: CrewTaskSheet;
   readonly titleId: string;
   readonly onClose: () => void;
 }) {
-  const presses = useCrewTaskPress(environmentId, sheet.task, onClose);
+  const presses = useCrewTaskPress(environmentId, crewId, sheet.task, onClose);
   return <CrewTaskReviewView {...sheet} {...presses} onClose={onClose} titleId={titleId} />;
 }
 

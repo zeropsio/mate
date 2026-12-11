@@ -62,35 +62,44 @@ export function crewTryOf(
 }
 
 /**
+ * Why nothing can be opened now, said beside the press that is off: its work answers at no address
+ * yet, dev shows another crewmate's work, or — showing on dev being a turn of the crewmate's own —
+ * its turn is running.
+ */
+export type CrewTryOff = "no-address" | "dev-taken" | "working";
+
+/**
  * What a press does: open the address, run the app or show the copy on dev
- * and open it once it can, or wait for a copy already on its way. `null`
- * where nothing can be opened: no address yet, another's work on dev, or —
- * showing on dev being a turn of the crewmate's own — its turn running.
+ * and open it once it can, or wait for a copy already on its way; `off` with
+ * why where nothing can be opened.
  */
 type CrewTryPress =
   | { readonly kind: "open"; readonly address: AppAddress }
   | { readonly kind: "run" }
   | { readonly kind: "show" }
-  | { readonly kind: "wait" };
+  | { readonly kind: "wait" }
+  | { readonly kind: "off"; readonly why: CrewTryOff };
 
 export function crewTryPress(
   tries: CrewTry,
   working: boolean,
   address: AppAddress | undefined,
-): CrewTryPress | null {
+): CrewTryPress {
   const { state } = tries;
   switch (state.kind) {
     case "running":
     case "shown":
-      return address?.open === true ? { kind: "open", address } : null;
+      return address?.open === true
+        ? { kind: "open", address }
+        : { kind: "off", why: "no-address" };
     case "stopped":
       return { kind: "run" };
     case "showing":
       return { kind: "wait" };
     case "show":
-      return working ? null : { kind: "show" };
+      return working ? { kind: "off", why: "working" } : { kind: "show" };
     case "taken":
-      return null;
+      return { kind: "off", why: "dev-taken" };
   }
 }
 

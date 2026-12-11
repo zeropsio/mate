@@ -30,10 +30,12 @@ export type ReviewTarget =
   | { readonly kind: "release"; readonly groupId: string }
   /** Production back to an earlier release, named by its tag. */
   | { readonly kind: "rollback"; readonly groupId: string; readonly tag: string }
-  /** A crew task ready to land into its Mate's work. */
+  /** A crew task ready to land into its Mate's work, in the crew that holds it. */
   | {
       readonly kind: "crew-task";
       readonly environmentId: EnvironmentId;
+      /** The crew that holds the task: its reads and presses reach that crew, never the Mate's first. */
+      readonly crewId: string;
       readonly taskId: string;
     };
 
@@ -116,6 +118,6 @@ export function reviewTargetKey(target: ReviewTarget): string {
     case "rollback":
       return `rollback:${target.groupId}:${target.tag}`;
     case "crew-task":
-      return `crew-task:${target.environmentId}:${target.taskId}`;
+      return `crew-task:${target.environmentId}:${target.crewId}:${target.taskId}`;
   }
 }

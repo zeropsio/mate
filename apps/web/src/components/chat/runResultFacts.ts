@@ -29,6 +29,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { createContext, useContext, useMemo, useState } from "react";
 
+import { crewOfThread } from "../../zerops/crew/crewTab";
 import { useCrew } from "../../zerops/crew/useCrew";
 import { useMateRow } from "../../zerops/useMateRow";
 import { useDetailDemand, useProjectServices } from "../../zerops/ZeropsAccountData";
@@ -53,6 +54,7 @@ export function readRunResultFacts(input: {
   readonly changes: ResultFacts["changes"];
   readonly crew: {
     readonly environmentId: EnvironmentId;
+    readonly crewId: string;
     readonly tasks: ReadonlyArray<{
       readonly id: string;
       readonly number: number;
@@ -85,6 +87,7 @@ export function readRunResultFacts(input: {
       : {
           crew: {
             environmentId: input.crew.environmentId,
+            crewId: input.crew.crewId,
             tasks: new Map(
               input.crew.tasks.map((task) => [
                 task.number,
@@ -186,9 +189,13 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
   const cards = outcome?.cards;
   const shown = useMemo(() => (cards ?? []).map(({ number }) => number), [cards]);
   const changes = useMateWork(groupId, projectId, shown);
-  // The crew's feed only for a run that worked a crew task.
-  const crew = useCrew((outcome?.crewTask ?? null) === null ? null : environmentId);
+  // The crew's feed only for a run that worked a crew task: the crew of the crewmate's conversation.
+  const crew = useCrew(
+    (outcome?.crewTask ?? null) === null ? null : environmentId,
+    crewOfThread(row?.threadRef?.threadId ?? "") ?? "",
+  );
   const tasks = crew.snapshot?.board.tasks;
+  const crewId = crew.snapshot?.crewId;
   // The asks' records and the vault only for a run that asked the person for a value.
   const asked = (outcome?.asks?.length ?? 0) > 0;
   const askProject = asked ? (projectId ?? null) : null;
@@ -214,11 +221,14 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
         groupId,
         services,
         changes,
-        crew: environmentId === null || tasks === undefined ? null : { environmentId, tasks },
+        crew:
+          environmentId === null || tasks === undefined || crewId === undefined
+            ? null
+            : { environmentId, crewId, tasks },
       }),
       ...(asks === undefined ? {} : { asks }),
     }),
-    [asks, changes, environmentId, groupId, projectId, services, tasks],
+    [asks, changes, crewId, environmentId, groupId, projectId, services, tasks],
   );
   return handed ?? read;
 }

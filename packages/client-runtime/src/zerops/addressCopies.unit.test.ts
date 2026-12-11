@@ -226,7 +226,10 @@ it("ZV441: A crewmate can open the shared dev route once its own copy is confirm
     },
   });
   const other = crewCopyAddress(identity, sharing, reading("another"), undefined);
-  expect(other && crewTryPress(other.tries, false, other.address)).toBeNull();
+  expect(other && crewTryPress(other.tries, false, other.address)).toEqual({
+    kind: "off",
+    why: "no-address",
+  });
   const own = crewCopyAddress(identity, sharing, reading(writer.handle), undefined);
   expect(own && crewTryPress(own.tries, false, own.address)).toMatchObject({
     kind: "open",

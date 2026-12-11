@@ -54,9 +54,10 @@ export interface CrewTaskSheet {
 /** The piece's sheet, or `null` while its crew is still being read. */
 export function useCrewTaskSheet(
   environmentId: EnvironmentId,
+  crewId: string,
   taskId: string,
 ): CrewTaskSheet | null {
-  const { snapshot, view } = useCrew(environmentId);
+  const { snapshot, view } = useCrew(environmentId, crewId);
   const access = useCrewAccess(environmentId, snapshot);
   const mate = useZeropsMate(environmentId);
   const row = view?.tasks.find((candidate) => candidate.task.id === taskId);
@@ -188,6 +189,7 @@ export function crewTaskSheetVerdict({
 /** The sheet's presses: Add, and a crew command it sends, with how the last one went. */
 export function useCrewTaskPress(
   environmentId: EnvironmentId,
+  crewId: string,
   task: CrewTask,
   onClose: () => void,
 ): {
@@ -197,7 +199,7 @@ export function useCrewTaskPress(
   readonly onLand: () => void;
   readonly onAsk: (command: CrewCommand) => void;
 } {
-  const crewCommand = useCrewCommand(environmentId);
+  const crewCommand = useCrewCommand(environmentId, undefined, crewId);
   const [press, setPress] = useState<ReviewPress>({ kind: "idle" });
   // The task's state when Land was pressed: the engine answers before the snapshot moves.
   const [pressedAt, setPressedAt] = useState<string | undefined>(undefined);

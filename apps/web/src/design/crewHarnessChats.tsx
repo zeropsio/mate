@@ -319,6 +319,7 @@ export function CrewChat({
     seat === null
       ? null
       : {
+          crewId: crew.snapshot?.crewId ?? "crew",
           firstCardId: entries.find((entry) => entry.id.includes("-card-"))?.id ?? null,
           origin: null,
           tasks,

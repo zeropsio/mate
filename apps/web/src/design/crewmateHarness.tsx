@@ -510,6 +510,7 @@ function Pane({ current }: { readonly current: HarnessState }) {
     seat === null
       ? null
       : {
+          crewId: "crew",
           firstCardId: null,
           origin: crewCardOrigin({
             stints: profile?.stints ?? [],

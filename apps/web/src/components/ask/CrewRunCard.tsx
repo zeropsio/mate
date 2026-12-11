@@ -742,8 +742,11 @@ function useCrewRunSurface({
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const mateName = mate?.name ?? MATE_WORD;
   const { snapshot, view, current } = useCrew(environmentId, crewId);
+  // The crew the feed answered for (by default the one at work): every press names it, since the
+  // Mate takes a press that names no crew for its first.
+  const shownCrewId = snapshot?.crewId ?? crewId;
   const access = useCrewAccess(environmentId, snapshot);
-  const commands = useCrewCommand(environmentId, undefined, crewId);
+  const commands = useCrewCommand(environmentId, undefined, shownCrewId);
   const cost = useCrewMeter(environmentId, snapshot);
   const openReview = useOpenReview();
   const appId = useMateAppId(environmentId);
@@ -845,7 +848,10 @@ function useCrewRunSurface({
         setDialog({ mode: "resume", after: null });
         return;
       case "review":
-        openReview({ kind: "crew-task", environmentId, taskId: press.taskId }, { from });
+        openReview(
+          { kind: "crew-task", environmentId, crewId: shownCrewId, taskId: press.taskId },
+          { from },
+        );
         return;
       case "changes":
         if (appId !== null)
@@ -874,7 +880,10 @@ function useCrewRunSurface({
     onMenu: (item) => act(item.action, null),
     onPiece: (piece, from) => {
       if (piece.opens !== null)
-        openReview({ kind: "crew-task", environmentId, taskId: piece.opens.taskId }, { from });
+        openReview(
+          { kind: "crew-task", environmentId, crewId: shownCrewId, taskId: piece.opens.taskId },
+          { from },
+        );
     },
     dialog: (
       <CrewRunDialog

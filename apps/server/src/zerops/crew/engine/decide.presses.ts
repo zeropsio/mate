@@ -350,7 +350,7 @@ export const pressed = (
       return answer(b, press.handle, press.taskId, press.text, as);
     case "showOnDev": {
       const member = b.member(press.handle);
-      if (member.host === null) throw wrongState(`@${member.handle} has no copy of the code`);
+      if (member.host === null) throw wrongState(`${member.displayName} has no copy of the code`);
       requestClaim(b, member, null);
       return grantClaim(b, member.host, as);
     }
@@ -394,7 +394,7 @@ export const pressed = (
     case "appStop": {
       const member = b.member(press.handle);
       if (member.kind !== "writer" || member.runCommand === null) {
-        throw wrongState(`@${member.handle} has no app to run`);
+        throw wrongState(`${member.displayName} has no app to run`);
       }
       if (press._tag === "appRun") return runApp(b, member, member.runCommand);
       b.effect(

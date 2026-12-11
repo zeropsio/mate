@@ -13,13 +13,16 @@ import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { cardStanding } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import { EnvironmentId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { handedChanges } from "../../design/handed-work.fixtures";
+import type { OutcomeModel } from "./conversation.logic";
 import {
   changeRow,
   chatStandingRow,
   replyPictures,
+  resultRows,
   type ResultFacts,
   type ResultPicture,
 } from "./runResult.logic";
@@ -234,4 +237,36 @@ it("CS30: A reply whose run left a change draws no page its run checked under it
   const keys = (rows: Parameters<typeof replyPictures>[1]) =>
     replyPictures(pictures, rows).map(({ key }) => key);
   expect([keys([draft]), keys([])]).toEqual([["file-1"], ["take-1", "file-1"]]);
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts |       ? { tryIt: { environmentId: crew.environmentId, crewId: crew.crewId, handle: now.owner } } →       ? { tryIt: { environmentId: crew.environmentId, crewId: "", handle: now.owner } }
+it("CS-CREWPIECE: A builder's finished piece in its own conversation offers Review and Try it on the crew that holds it, by name; breaks: on a Mate with several crews, Try it and the sheet's Accept reach the Mate's first crew, which has no such crewmate or piece, and refuse", () => {
+  const outcome: OutcomeModel = {
+    key: "run-1",
+    turnKey: "turn-1",
+    live: [],
+    landed: [],
+    checks: null,
+    pictures: [],
+    created: [],
+    notDone: [],
+    planLeft: [],
+    changes: [],
+    crewTask: { number: 1, title: "Gift wrap" },
+    activity: [],
+    later: { services: [], tasks: [], pages: [], views: [], files: [], answered: false },
+  };
+  const [row] = resultRows(outcome, {
+    crew: {
+      environmentId: EnvironmentId.make("env-opal"),
+      crewId: "docs",
+      tasks: new Map([[1, { id: "task-1", state: "ready", owner: "theo" }]]),
+    },
+  });
+  expect([
+    row?.action?.kind === "review" && row.action.target.kind === "crew-task"
+      ? row.action.target.crewId
+      : null,
+    row?.tryIt?.crewId,
+  ]).toEqual(["docs", "docs"]);
 });

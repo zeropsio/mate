@@ -189,6 +189,7 @@ export function CrewmateEmptyState({
               >
                 <div className="flex flex-col px-4 py-3">
                   <CrewmateWork
+                    crewId={crew.crewId}
                     environmentId={environmentId}
                     more={model.more}
                     onShowAll={readOlder}
@@ -353,7 +354,9 @@ function CrewmateWork({
   more,
   onShowAll,
   environmentId,
+  crewId,
 }: {
+  readonly crewId: string;
   readonly work: ReadonlyArray<CrewmateWorkRow>;
   /** More of it is past the engine's board: how much is not known until it is read. */
   readonly more: boolean;
@@ -387,7 +390,7 @@ function CrewmateWork({
                       <button
                         onClick={(event) =>
                           openReview(
-                            { kind: "crew-task", environmentId, taskId: row.taskId },
+                            { kind: "crew-task", environmentId, crewId, taskId: row.taskId },
                             { from: event.currentTarget },
                           )
                         }

@@ -239,6 +239,7 @@ function ResultBox({
           {action?.kind === "restart" ? <RestartAction services={action.services} /> : null}
           {tryIt === undefined ? null : (
             <CrewTryIt
+              crewId={tryIt.crewId}
               environmentId={tryIt.environmentId}
               handle={tryIt.handle}
               title={row.title}

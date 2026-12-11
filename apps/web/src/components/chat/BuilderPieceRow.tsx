@@ -77,7 +77,9 @@ export function BuilderPieceRow({
   const directory = useZeropsMateDirectory();
   const session = useZeropsSessionOptional();
   const person = useHqPersonNames(session?.activeOrganization?.id);
-  const commands = useCrewCommand(environmentId);
+  // The conversation's own crew, pressed by name: a press naming none reaches the Mate's first.
+  const crewId = crew?.crewId ?? "";
+  const commands = useCrewCommand(environmentId, undefined, crewId);
   const openReview = useOpenReview();
   const [mounted] = useState(() => Date.now());
   const task = crew?.tasks.find((entry) => entry.id === piece.taskId);
@@ -104,7 +106,7 @@ export function BuilderPieceRow({
   const builder = crew?.crewmate.profile ?? null;
   // Work's time moves on by the second while the piece builds.
   const nowMs = useSecondsNowMs(task !== undefined && builderPieceBuilds(task));
-  const { snapshot } = useCrewValue(environmentId);
+  const { snapshot } = useCrewValue(environmentId, crewId);
   const door = useCrewAccess(environmentId, snapshot);
   // The Mate's open Draft that carries its own piece, as the conversation holds its application.
   const openDrafts = useHeldHqAppDetail(groupId ?? null).openChanges;
@@ -163,7 +165,7 @@ export function BuilderPieceRow({
   const project = useEnvironmentProjectRef(environmentId);
   const owner = zeropsMateOwnerOf(useHqProjectPerson(project?.projectId ?? "")?.owner, userId);
   if (task === undefined || builder === null || environmentId === null) return null;
-  const openSheet = () => openReview({ kind: "crew-task", environmentId, taskId: task.id });
+  const openSheet = () => openReview({ kind: "crew-task", environmentId, crewId, taskId: task.id });
   if (handed) {
     // Whoever may run the crew accepts its pieces; one who reads along watches.
     const land = crewLandCommand(task);

@@ -52,6 +52,8 @@ import { ChapterCaption, ChapterHeading, useChapterBrief } from "../MateTaskCard
 import { TaskBrief } from "../TaskBrief";
 
 export interface CrewTimeline {
+  /** The crew whose crewmate's conversation this is: its pieces' presses and sheets reach it. */
+  readonly crewId: string;
   /** The timeline row of the stint's first card, while the conversation is loaded from its start. */
   readonly firstCardId: string | null;
   /** Why this stint began, and the stint before it; `null` for a crewmate's first conversation. */

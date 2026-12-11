@@ -1275,7 +1275,8 @@ export const crewNamingTheMate = (words: string, mateName: string): string =>
  */
 export function crewRefusalSentence(reason: CrewRefusalReason, detail: string | null): string {
   const said = detail?.trim() ?? "";
-  if (said === "") return `${REFUSALS[reason]}.`;
+  // An unknown crewmate's detail is only its handle: plumbing, never the person's words.
+  if (said === "" || reason === "unknown-crewmate") return `${REFUSALS[reason]}.`;
   if (reason === "copy-refused") return said;
   if (reason === "invalid-definition") return `${REFUSALS[reason]}: ${sentence(said)}`;
   return sentence(said);
@@ -1652,6 +1653,18 @@ export function crewJobSentence(jobFirstLine: string, name: string): string {
 
 /** A finished piece's result row, beside *Review*: its work tried before it goes in. */
 export const CREW_TRY_IT_WORD = "Try it";
+
+/** Why *Try it* is off, beside it, in the person's words: what stands in the way and what frees it. */
+export function crewTryOffWords(why: "no-address" | "dev-taken" | "working", name: string): string {
+  switch (why) {
+    case "no-address":
+      return `${name}'s work has no address to open yet: it opens here once its app answers.`;
+    case "dev-taken":
+      return "Dev shows another crewmate's work now: try this once that's done.";
+    case "working":
+      return `${name} is working: try it once ${name}'s turn ends.`;
+  }
+}
 
 /** A refused press of a crewmate's menu, as its toast is titled. */
 export function crewMenuFailureWord(press: "try" | "stop" | "clear", name: string): string {

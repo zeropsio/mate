@@ -130,6 +130,8 @@ export interface ResultFacts {
   readonly crew?:
     | {
         readonly environmentId: EnvironmentId;
+        /** The crew that holds the tasks: a task row's Review and Try it reach it by name. */
+        readonly crewId: string;
         readonly tasks: ReadonlyMap<number, ResultTask>;
       }
     | undefined;
@@ -196,7 +198,11 @@ export interface ResultRow {
    * *Try it* beside *Review*: a crew task ready to land, its crewmate's work
    * tried before it lands (`useCrewTry`). Absent on every other row.
    */
-  readonly tryIt?: { readonly environmentId: EnvironmentId; readonly handle: string };
+  readonly tryIt?: {
+    readonly environmentId: EnvironmentId;
+    readonly crewId: string;
+    readonly handle: string;
+  };
   /**
    * The two lines of a change box name the work and then give its current status; what happened to
    * it unfolds under them (`changeHistory`, over these facts).
@@ -789,10 +795,15 @@ function taskRow(outcome: OutcomeModel, facts: ResultFacts): ResultRow | null {
     url: null,
     action: {
       kind: "review",
-      target: { kind: "crew-task", environmentId: crew.environmentId, taskId: now.id },
+      target: {
+        kind: "crew-task",
+        environmentId: crew.environmentId,
+        crewId: crew.crewId,
+        taskId: now.id,
+      },
     },
     ...(now.state === "ready"
-      ? { tryIt: { environmentId: crew.environmentId, handle: now.owner } }
+      ? { tryIt: { environmentId: crew.environmentId, crewId: crew.crewId, handle: now.owner } }
       : {}),
   };
 }

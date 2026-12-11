@@ -4113,6 +4113,7 @@ function ConversationView(props: ChatViewProps) {
           )
         : undefined;
     return {
+      crewId: crew.snapshot?.crewId ?? crewOfThread(threadId) ?? "",
       firstCardId: firstCard?.id ?? null,
       origin: crewCardOrigin({
         stints: activeCrewmate?.crewmate.stints ?? [],
