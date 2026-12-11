@@ -587,6 +587,8 @@ export const CREW_PROCESS_WORDS = {
   acceptPieceTip: (builder: string) =>
     `Adds this piece to the task's work. ${builder} moves to the next piece.`,
   changePieceTip: (builder: string) => `Write what to change. ${builder} keeps working on it.`,
+  /** A piece its reviewer sent back, back with its builder: added as it stands, against the verdict. */
+  acceptAnyway: "Accept it anyway",
   /** What Ask <builder> to change it leaves in that crewmate's composer, for the person to finish. */
   changeAbout: (piece: string) => `In "${piece}", change: `,
   /** A question the crew's lead asks the person. */
@@ -802,7 +804,25 @@ export function crewBrokeWords(
   }
 }
 
-/** A reviewer's verdict on a piece, as its sheet says it: "Theo accepts it: tidy.", "You sent it back." */
+/**
+ * A reviewer's verdict as the reviewed piece's sheet heads its box with it: what the reviewer did,
+ * "Wren checked it." or "Wren sent it back.", then its note as a sentence of its own.
+ */
+export function crewReviewVerdict(
+  review: { readonly verdict: "accept" | "reject"; readonly note: string },
+  reviewer: string | null,
+): { readonly head: string; readonly note: string | null; readonly sentBack: boolean } {
+  const who = reviewer ?? "You";
+  const sentBack = review.verdict === "reject";
+  const note = review.note.trim();
+  return {
+    head: sentBack ? `${who} sent it back.` : `${who} checked it.`,
+    note: note === "" ? null : sentence(note),
+    sentBack,
+  };
+}
+
+/** A reviewer's verdict on a piece, as its run's line says it: "Theo accepts it: tidy.", "You sent it back." */
 export function crewReviewVerdictWords(
   review: { readonly verdict: "accept" | "reject"; readonly note: string },
   reviewer: string | null,

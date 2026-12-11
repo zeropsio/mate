@@ -27,6 +27,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { MateMarkState, MateTintId } from "@t3tools/shared/brand";
+import { CheckIcon, Undo2Icon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -63,6 +64,9 @@ const VERDICT_TONE = {
   done: "default",
   quiet: "default",
 } as const satisfies Record<ReviewTone, "default" | "ok" | "busy" | "attention" | "failed">;
+
+/** The states a reviewer's verdict decides what comes next in: passed and waiting, or sent back. */
+const JUDGED_STATES: ReadonlySet<string> = new Set(["review", "ready", "rework"]);
 
 /** What a check's state reads as beside its dot. */
 const CHECK_WORD = { passed: "Passed", failed: "Failed", running: "Running" } as const;
@@ -177,8 +181,8 @@ interface CrewTaskReviewViewProps {
   readonly tryIt?: ReactNode;
   /** Why its Accept waits (`CrewTaskSheet.acceptWaits`); none where it may be pressed. */
   readonly acceptWaits?: CrewTaskSheet["acceptWaits"] | undefined;
-  /** Its reviewer's verdict (`CrewTaskSheet.reviewWords`). */
-  readonly reviewWords?: string | null | undefined;
+  /** Its reviewer's verdict and notes (`CrewTaskSheet.review`). */
+  readonly review?: CrewTaskSheet["review"] | undefined;
   /** Why its builder's copy did not start on dev (`CrewTaskSheet.showFailed`). */
   readonly showFailed?: string | null | undefined;
   /** A review piece's piece (`CrewTaskSheet.reviews`): its verdict links there. */
@@ -216,6 +220,62 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
   const onPress = (pressed: ProcessPress) => {
     if (pressed.act === "accept-piece") props.onLand();
   };
+  // A piece its reviewer judged says that verdict first, its box and the presses that follow from
+  // it: Accept, Try it, Ask to change it where it passed; Accept it anyway where it went back.
+  const review = props.review ?? null;
+  const judged = review !== null && JUDGED_STATES.has(task.state) ? review : null;
+  const notesFold = useReviewFold();
+  const reviewPresses =
+    at === "review" && primary !== undefined ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {/* Its Accept waits while its reviewers judge it or its builder works: why, in its place. */}
+        {waits === null ? (
+          <StepPress
+            onPress={onPress}
+            press={{
+              act: "accept-piece",
+              label: WORK_PRESS_WORDS.accept,
+              tip: CREW_PROCESS_WORDS.acceptPieceTip(face.name),
+              look: "primary",
+              target: task.id,
+            }}
+          />
+        ) : (
+          <Text variant="description">{waits}</Text>
+        )}
+        {props.tryIt}
+        {props.onChange == null ? null : (
+          <Tooltip>
+            <TooltipTrigger render={<Button onClick={props.onChange} size="sm" variant="ghost" />}>
+              {WORK_PRESS_WORDS.change(face.name)}
+            </TooltipTrigger>
+            <TooltipPopup className="max-w-xs">
+              {CREW_PROCESS_WORDS.changePieceTip(face.name)}
+            </TooltipPopup>
+          </Tooltip>
+        )}
+      </div>
+    ) : null;
+  // Sent back, it is with its builder again: what it has goes in only against the verdict.
+  const anyway =
+    judged?.sentBack === true && primary !== undefined ? (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              disabled={!primary.enabled || press.kind === "running"}
+              onClick={props.onLand}
+              size="sm"
+              variant="secondary"
+            />
+          }
+        >
+          {press.kind === "running" ? <Spinner size="xs" /> : null}
+          {CREW_PROCESS_WORDS.acceptAnyway}
+        </TooltipTrigger>
+        <TooltipPopup className="max-w-xs">{model.consequence}</TooltipPopup>
+      </Tooltip>
+    ) : null;
   const reportFold = useReviewFold(true);
   const changesFold = useReviewFold();
   const checksFold = useReviewFold();
@@ -251,7 +311,30 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
         </>
       }
       now={
-        at === undefined ? (
+        judged !== null ? (
+          <div className="flex min-w-0 flex-col gap-3">
+            <Card size="sm" tone={judged.sentBack ? "failed" : "ok"} variant="wash">
+              <div className="flex min-w-0 items-start gap-2">
+                {judged.sentBack ? (
+                  <Undo2Icon aria-hidden="true" className="mt-0.75 size-3.5 shrink-0" />
+                ) : (
+                  <CheckIcon aria-hidden="true" className="mt-0.75 size-3.5 shrink-0" />
+                )}
+                <Text render={<p />} variant="description">
+                  <span className="font-medium text-foreground">{judged.head}</span>
+                  {judged.note === null ? null : ` ${judged.note}`}
+                </Text>
+              </div>
+            </Card>
+            {judged.sentBack ? (
+              anyway === null ? null : (
+                <div className="flex items-center gap-2">{anyway}</div>
+              )
+            ) : (
+              reviewPresses
+            )}
+          </div>
+        ) : at === undefined ? (
           <Card size="sm" tone={VERDICT_TONE[model.verdict.tone]} variant="wash">
             <Text render={<p />} variant="description">
               <span className="font-medium text-foreground">{model.verdict.title}</span>
@@ -272,66 +355,27 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
             reader={props.reader}
             writing={press.kind === "running"}
             // The reader's Review offers Accept where the piece is theirs to add.
-            yours={
-              at === "review" && primary !== undefined ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* Its Accept waits while its reviewers judge it or its builder works: why, in its place. */}
-                  {waits === null ? (
-                    <StepPress
-                      onPress={onPress}
-                      press={{
-                        act: "accept-piece",
-                        label: WORK_PRESS_WORDS.accept,
-                        tip: CREW_PROCESS_WORDS.acceptPieceTip(face.name),
-                        look: "primary",
-                        target: task.id,
-                      }}
-                    />
-                  ) : (
-                    <Text variant="description">{waits}</Text>
-                  )}
-                  {props.tryIt}
-                  {props.onChange == null ? null : (
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={<Button onClick={props.onChange} size="sm" variant="ghost" />}
-                      >
-                        {WORK_PRESS_WORDS.change(face.name)}
-                      </TooltipTrigger>
-                      <TooltipPopup className="max-w-xs">
-                        {CREW_PROCESS_WORDS.changePieceTip(face.name)}
-                      </TooltipPopup>
-                    </Tooltip>
-                  )}
-                </div>
-              ) : null
-            }
+            yours={reviewPresses}
           />
         )
       }
       nowFoot={
         <>
-          {press.kind === "refused" ? (
-            <Failure cause={press.reason} role="alert" size="line" />
-          ) : null}
           {props.showFailed == null ? null : <Failure cause={props.showFailed} size="line" />}
-          {props.reviewWords == null ? null : (
-            <Text render={<p />} variant="remark">
-              {props.reviewWords}
-            </Text>
-          )}
           {/* A review piece is done with its verdict: it links to the piece that verdict moved. */}
           {props.reviews == null || props.onOpenReviewed === undefined ? null : (
             <InlineButton onClick={props.onOpenReviewed} tone="muted">
               {props.reviews.name}
             </InlineButton>
           )}
-          {at !== undefined && !withheld ? null : (
+          {(at !== undefined || judged !== null) && !withheld ? null : (
             <Text render={<p />} variant="remark">
               {withheld && lock !== null ? crewLockWords(lock.ownership) : model.consequence}
             </Text>
           )}
-          {at !== undefined || (primary === undefined && ask === undefined) ? null : (
+          {at !== undefined ||
+          judged !== null ||
+          (primary === undefined && ask === undefined) ? null : (
             <div className="flex flex-wrap items-center gap-2">
               {primary === undefined ? null : (
                 <Button
@@ -363,6 +407,13 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
       title={task.title}
       titleId={props.titleId}
     >
+      {review?.notes == null ? null : (
+        <ReviewSection fold={notesFold} title={review.notes.title}>
+          <p className="text-body leading-5.5 text-pretty whitespace-pre-line">
+            {review.notes.report}
+          </p>
+        </ReviewSection>
+      )}
       {task.report === null || task.report.trim() === "" ? null : (
         <ReviewSection fold={reportFold} title="Report">
           <p className="text-body leading-5.5 text-pretty whitespace-pre-line">{task.report}</p>

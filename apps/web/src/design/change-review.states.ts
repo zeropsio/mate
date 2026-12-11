@@ -24,5 +24,7 @@ export default {
     { id: "comment-read-only", label: "Conversation, read only" },
     { id: "crew-ready", label: "Crew task, ready to land" },
     { id: "crew-conflict", label: "Crew task, conflicts" },
+    { id: "crew-passed", label: "Crew piece its reviewer checked" },
+    { id: "crew-sent-back", label: "Crew piece its reviewer sent back" },
   ],
 } as const;

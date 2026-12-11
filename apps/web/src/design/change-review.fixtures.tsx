@@ -129,16 +129,34 @@ function Change({
 
 const NO_CONFLICTS: ReadonlyArray<string> = [];
 
+/** A reviewer's verdict on Juno's piece, as the sheet heads it, and Wren's notes folded under it. */
+const reviewed = (sentBack: boolean) => ({
+  head: sentBack ? "Wren sent it back." : "Wren checked it.",
+  note: sentBack
+    ? "The camera still jumps when the sky changes."
+    : "The camera eases between seasons, and the sky follows.",
+  sentBack,
+  notes: {
+    title: "Wren's notes",
+    report: sentBack
+      ? "Switched seasons ten times at 60 fps: the camera jumps on every sky change."
+      : "Switched seasons ten times at 60 fps: no jump, and the sky blends in 400 ms.",
+  },
+});
+
 function Crew({
   over,
   conflicts = NO_CONFLICTS,
+  review,
 }: {
   readonly over?: Partial<CrewTask>;
   readonly conflicts?: ReadonlyArray<string>;
+  readonly review?: ReturnType<typeof reviewed>;
 }) {
   return (
     <CrewTaskReviewView
       conflicts={conflicts}
+      review={review}
       face={{ name: "Juno", tint: "sky", face: "idle" }}
       history={[]}
       mateName="Fen"
@@ -293,6 +311,10 @@ export const changeReviewFixtures = {
   "comment-read-only": { sheet: <Change /> },
   "crew-ready": { sheet: <Crew /> },
   "crew-conflict": { sheet: <Crew conflicts={["src/components/CameraRig.tsx"]} /> },
+  "crew-passed": { sheet: <Crew over={{ state: "review" }} review={reviewed(false)} /> },
+  "crew-sent-back": {
+    sheet: <Crew over={{ state: "rework", reason: "Sent back" }} review={reviewed(true)} />,
+  },
 } satisfies Record<
   (typeof states.states)[number]["id"],
   ChangeReviewStageProps | EvidenceFixture<ChangeReviewStageProps>

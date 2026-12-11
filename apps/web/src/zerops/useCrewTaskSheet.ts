@@ -28,7 +28,8 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   CREW_PROCESS_WORDS,
   crewAcceptWaitsWords,
-  crewReviewVerdictWords,
+  crewPossessive,
+  crewReviewVerdict,
   crewShowFailedWords,
   crewTaskName,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
@@ -76,8 +77,16 @@ export interface CrewTaskSheet {
   readonly history: ReadonlyArray<{ readonly words: string; readonly at: string }>;
   /** Why its Accept waits (`crewAcceptWaits`): its reviewers, or its builder's turn. */
   readonly acceptWaits: CrewAcceptWaits | null;
-  /** Its reviewer's verdict, where one judged it. */
-  readonly reviewWords: string | null;
+  /**
+   * Its reviewer's verdict, where one judged it (`crewReviewVerdict`), and the reviewer's notes: the
+   * report of the review piece that judged it, folded under the verdict as "Wren's notes".
+   */
+  readonly review: {
+    readonly head: string;
+    readonly note: string | null;
+    readonly sentBack: boolean;
+    readonly notes: { readonly title: string; readonly report: string } | null;
+  } | null;
   /** Why its builder's copy did not start on dev at its last Show on dev (`crewShowFailedWords`). */
   readonly showFailed: string | null;
   /** A review piece's piece (`task.reviews`), by its name and id; `null` for any other piece. */
@@ -137,16 +146,24 @@ export function useCrewTaskSheet(
         working: row.working,
       })),
     ),
-    reviewWords:
-      task.review === null
-        ? null
-        : crewReviewVerdictWords(
-            task.review,
-            task.review.by === null
-              ? null
-              : (view.crewmates.find((row) => row.crewmate.handle === task.review?.by)?.crewmate
-                  .displayName ?? task.review.by),
-          ),
+    review: (() => {
+      if (task.review === null) return null;
+      const by = task.review.by;
+      const reviewer =
+        by === null
+          ? null
+          : (view.crewmates.find((row) => row.crewmate.handle === by)?.crewmate.displayName ?? by);
+      const report = snapshot.board.tasks
+        .findLast((other) => other.reviews === task.id && other.owner === by)
+        ?.report?.trim();
+      return {
+        ...crewReviewVerdict(task.review, reviewer),
+        notes:
+          reviewer === null || report === undefined || report === ""
+            ? null
+            : { title: `${crewPossessive(reviewer)} notes`, report },
+      };
+    })(),
     conflicts: paths.length > 0 ? paths : laneConflicts ? ["the files it changed"] : [],
     builtMs: story.builtMs,
     builderThread: owner?.crewmate.currentThreadId ?? null,

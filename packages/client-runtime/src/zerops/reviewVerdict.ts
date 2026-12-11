@@ -6,6 +6,7 @@ import { problemsFix } from "./hq/problems.ts";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 
 import { changePressWords } from "./applicationLadder.ts";
+import { WORK_PRESS_WORDS } from "./phaseWords.ts";
 import type { AppDeployRollout } from "./hq/deployHandover.logic.ts";
 import type { MovedCommits } from "./releaseCompare.ts";
 import {
@@ -972,7 +973,12 @@ export function crewTaskReview(input: CrewTaskReviewInput): ReviewModel {
         fix: undefined,
       },
       consequence,
-      primary: { label, enabled: true, safe: false },
+      // Pressed again, it is the press it was: a built piece's Accept keeps its name.
+      primary: {
+        label: state === "review" || state === "ready" ? WORK_PRESS_WORDS.accept : label,
+        enabled: true,
+        safe: false,
+      },
     };
   }
   if (state === "parked") {
