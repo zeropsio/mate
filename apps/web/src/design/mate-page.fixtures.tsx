@@ -58,7 +58,6 @@ function signIn(watching = false) {
     canSignIn,
     waitsOnViewer: canSignIn,
     need: "first-sign-in",
-    line: watching ? "Waiting for sign-in" : "Waiting for your sign-in",
   };
   const localDraft = watching ? null : draft;
   return fixture(

@@ -82,7 +82,6 @@ export const mateSignIn: Projection<
     const standing = mateSignInStanding({
       viewer: key.viewer,
       entry: person?.entry,
-      ownerUserId: person?.ownerUserId,
       mine: person?.mine,
       signers: signedInNow,
       everSignedIn: Object.keys(everSignedIn ?? {}).length > 0,

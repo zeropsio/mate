@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import { ACCEPTANCE_MODE_WORDS } from "./standingTable.ts";
 import { repoListWords } from "./mergeRefusal.ts";
 import { statusLabel } from "./statusWords.ts";
+import { SIGN_IN_WORDS } from "./signInWords.ts";
 
 export const CHECKING_WORD = "Checking";
 export const WORK_ENDED_WORD = statusLabel("done");
@@ -211,7 +212,7 @@ export const NEED_WORDS = {
   fix: "Fix",
   releaseAgain: "Release again",
   rollBackAsked: "Roll back",
-  signIn: "Sign in",
+  signIn: SIGN_IN_WORDS.press,
   add: "Add",
   putOnBoard: "Put on board",
 } as const;

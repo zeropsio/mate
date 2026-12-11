@@ -119,7 +119,7 @@ const rowStates = [
   {
     state: "no login on the Mate's computer",
     row: { state: "reconnect", providerAuth: "unknown", credPresent: false, flagToken: false },
-    expected: { label: "No login on Amos’s computer", tone: "attention", action: "sign-in-again" },
+    expected: { label: "Needs sign-in", tone: "attention", action: "sign-in-again" },
   },
   {
     state: "sign-in ran out",
@@ -129,7 +129,7 @@ const rowStates = [
       credPresent: true,
       flagToken: false,
     },
-    expected: { label: "Sign-in ran out", tone: "attention", action: "sign-in-again" },
+    expected: { label: "Needs sign-in", tone: "attention", action: "sign-in-again" },
   },
   {
     state: "the project's API key",
@@ -159,9 +159,7 @@ const rowStates = [
 // witness: packages/client-runtime/src/zerops/agentLogin.ts | if (state === "authorized" && agent.flagToken) → if (state === "authorized" && agent.state === "authorized-token")
 it("ZV555: An agent's own standing answers each sign-in state its card row shows with the row's label, tone and action, so a lapsed login asks to be signed in again rather than recorded and the project's API key is never a personal sign-in", () => {
   for (const { state, row, expected } of rowStates) {
-    const standing = agentSignInStanding({ agentId: "claude-code", ...row }, undefined, {
-      mateName: "Amos",
-    });
+    const standing = agentSignInStanding({ agentId: "claude-code", ...row });
     expect(standing, state).toMatchObject(expected);
   }
 });

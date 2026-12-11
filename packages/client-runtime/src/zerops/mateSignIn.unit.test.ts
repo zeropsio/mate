@@ -14,7 +14,6 @@ const signedIn = { signIn: "not-needed", runsWithoutSignIn: false } as const;
 const input = {
   viewer: "owner",
   entry: "operates",
-  ownerUserId: "owner",
   mine: true,
   signers: undefined,
   everSignedIn: false,
@@ -160,18 +159,17 @@ it("ZV573: No agent is signed in to a Mate while it waits for a sign-in, or whil
   expect(mateNoAgentSignedIn({ kind: "unknown" })).toBe(false);
 });
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | const waitsOnViewer = input.mine === true; → const waitsOnViewer = input.viewer !== undefined && input.ownerUserId === input.viewer;
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | const waitsOnViewer = input.mine === true; → const waitsOnViewer = input.entry === "operates";
 it("ZV390: A first sign-in is offered to an operator and waits on the reader only where HQ says the Mate is theirs", () => {
   const rows = [
-    ["operates", "owner", true, true, true],
-    ["operates", "owner", false, true, false],
-    ["operates", "colleague", false, true, false],
-    ["watches", "owner", true, false, true],
-    ["read_only", "colleague", false, false, false],
+    ["operates", true, true, true],
+    ["operates", false, true, false],
+    ["watches", true, false, true],
+    ["read_only", false, false, false],
   ] as const;
-  for (const [entry, ownerUserId, mine, canSignIn, waitsOnViewer] of rows) {
+  for (const [entry, mine, canSignIn, waitsOnViewer] of rows) {
     expect(
-      mateSignInStanding({ ...input, entry, ownerUserId, mine, logins: { codex: signedOut } }),
+      mateSignInStanding({ ...input, entry, mine, logins: { codex: signedOut } }),
     ).toMatchObject({
       kind: "needs-sign-in",
       need: "first-sign-in",

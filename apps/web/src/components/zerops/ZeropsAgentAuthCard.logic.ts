@@ -32,7 +32,6 @@ export interface AgentRowView {
 interface AgentRowOptions {
   readonly viewer: ZeropsUserId | undefined;
   readonly nameOf?: ((subject: string) => string | undefined) | undefined;
-  readonly mateName: string | null;
   readonly writable: boolean;
   readonly canSignOut: boolean;
   readonly canAddLogin: boolean;
@@ -68,8 +67,8 @@ export function recordedAgentRows(
 
 /** Shape the feed's credential and attempt evidence into one line and one control. */
 export function agentRowView(agent: ZeropsAgentAuth, options: AgentRowOptions): AgentRowView {
-  const { viewer, nameOf, mateName, writable, canSignOut, canAddLogin, loginCount } = options;
-  const standing = agentSignInStanding(agent, agent.login, { mateName });
+  const { viewer, nameOf, writable, canSignOut, canAddLogin, loginCount } = options;
+  const standing = agentSignInStanding(agent, agent.login);
   const signer = resolveAgentAuthorizer(agent, viewer);
   const ownership = resolveAgentOwnership({
     credPresent: agent.credPresent,

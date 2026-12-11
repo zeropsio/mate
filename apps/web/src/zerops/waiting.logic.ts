@@ -23,6 +23,7 @@ import {
   type SharedHold,
 } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
+import { SIGN_IN_WORDS } from "@t3tools/client-runtime/zerops/signInWords";
 
 export type WaitingKind = "plan" | "question" | "failed" | "change" | "sign-in";
 
@@ -307,7 +308,7 @@ export function changeNeedPhrase(item: WaitingItem, what: string): string {
 export const SIGN_INS_SHOWN = 3;
 
 /** The line over the Mates whose coding agent needs them to sign in again: their need, once. */
-export const SIGN_IN_AGAIN_LINE = "Sign in again";
+export const SIGN_IN_AGAIN_LINE = SIGN_IN_WORDS.needs;
 
 /**
  * One press Needs you owes, as its row: one thing that waits, or the changes of a project one

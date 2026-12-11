@@ -49,7 +49,6 @@ export function ZeropsAgentSettings({
   environmentId,
   projectId,
   orgId,
-  mateName = null,
   writable,
   section = false,
   signInDemanded = false,
@@ -58,7 +57,6 @@ export function ZeropsAgentSettings({
   readonly environmentId: EnvironmentId | null;
   readonly projectId?: string | undefined;
   readonly orgId?: string | undefined;
-  readonly mateName?: string | null;
   readonly writable: boolean;
   readonly section?: boolean;
   readonly signInDemanded?: boolean;
@@ -171,7 +169,6 @@ export function ZeropsAgentSettings({
         logins={logins.rowsOf(snapshot)}
         viewer={viewer}
         nameOf={nameOf}
-        mateName={mateName}
         actions={actions}
         signInDemanded={signInDemanded}
         conversationAgentId={preferred}

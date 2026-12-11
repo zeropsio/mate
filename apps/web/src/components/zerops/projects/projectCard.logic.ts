@@ -60,6 +60,7 @@ import {
   type WaitingMate,
 } from "~/zerops/waiting.logic";
 import { mergedChangeWords, type MergedChangeWhere } from "../system/ChangeRow.logic";
+import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
 
 /**
  * One thing in a project that waits on the viewer, beside its release: a Mate of theirs that asks
@@ -158,7 +159,7 @@ export function projectWaitWords(wait: ProjectWait): {
     case "failed":
       return { text: `${name} failed`, verb };
     case "sign-in":
-      return { text: `${name} waits for your sign-in`, verb };
+      return { text: needsSignIn(name), verb };
   }
 }
 

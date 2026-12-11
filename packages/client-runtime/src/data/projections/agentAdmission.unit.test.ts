@@ -43,9 +43,7 @@ it("PJ68: Only a proved failed provider login asks for sign-in: an unknown or an
         mateName: "Wren",
       }).attention?.text ?? null;
     expect(words).toBe(
-      providerAuth === "unauthenticated"
-        ? "Wren's Codex login no longer works. Sign in again to continue."
-        : null,
+      providerAuth === "unauthenticated" ? "Wren needs a sign-in to Codex." : null,
     );
   }
 });
@@ -296,13 +294,12 @@ it("PJ103: An automated Mate never asks a person to sign in: it runs on an agent
 });
 
 // witness: packages/client-runtime/src/data/projections/agentAdmission.ts | return standing.need === "first-sign-in"; → return standing.need !== "first-sign-in";
-it("PJ-SIGNEDOUT: A Mate whose agent lost its sign-in is told it is signed out of that agent, and only a Mate never signed in is told it is new", () => {
+it("PJ-SIGNEDOUT: A Mate whose agent lost its sign-in is told it needs a sign-in to that agent, and only a Mate never signed in is told it is new", () => {
   const needs = (need: "first-sign-in" | "sign-in-again") =>
     ({
       kind: "needs-sign-in",
       canSignIn: true,
       waitsOnViewer: true,
-      line: "Waiting for your sign-in",
       need,
     }) as const;
   const cases = [
@@ -331,7 +328,7 @@ it("PJ-SIGNEDOUT: A Mate whose agent lost its sign-in is told it is signed out o
     }).attention;
     expect({ text: attention?.text, press: attention?.actionLabel }).toEqual(
       signedOut
-        ? { text: "Ada is signed out of Claude Code.", press: "Sign in" }
+        ? { text: "Ada needs a sign-in to Claude Code.", press: "Sign in" }
         : {
             text: "Your new Mate needs an AI subscription to get started.",
             press: "Connect AI subscription",

@@ -18,6 +18,7 @@ import { mateStartQuestion } from "../../../zerops/mateNextStep.ts";
 import { mateNoAgentSignedIn, type MateSignInStanding } from "../../../zerops/mateSignIn.ts";
 import type { MateStopStanding } from "./index.ts";
 import { NEEDS_YOU_WORD } from "../../../zerops/phaseWords.ts";
+import { SIGN_IN_WORDS } from "../../../zerops/signInWords.ts";
 import { statusLabel } from "../../../zerops/statusWords.ts";
 
 /** How the reader's settings say a time; the surface that knows its format hands it in. */
@@ -471,10 +472,11 @@ function placedStateChip({
       cannotWork: true,
     });
   }
-  if (signIn.kind === "signing-in") return mateNotice({ label: "Signing in", tone: "info" });
+  if (signIn.kind === "signing-in")
+    return mateNotice({ label: SIGN_IN_WORDS.signingIn, tone: "info" });
   if (signIn.kind === "needs-sign-in") {
     return mateNotice({
-      label: "Needs sign-in",
+      label: SIGN_IN_WORDS.needs,
       kind: "sign-in",
       tone: "warning",
       cannotWork: true,

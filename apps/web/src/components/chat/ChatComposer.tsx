@@ -27,6 +27,7 @@ import {
 import type { ComposerWaits } from "@t3tools/client-runtime/zerops/composer/facts";
 import { readOncePerFile } from "@t3tools/client-runtime/zerops/composer/fileReads";
 import { sendAway, sendHeld } from "@t3tools/client-runtime/zerops/composer/footerActions";
+import { SIGN_IN_WORDS } from "@t3tools/client-runtime/zerops/signInWords";
 import {
   compactRefusal,
   composerInputClosed,
@@ -3112,7 +3113,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       "choose-option": "Choose an option above",
       "own-answer": "Or write your own answer…",
       "choose-project": "Choose a project above to start a thread",
-      "sign-in": "Sign this Mate in to start",
+      "sign-in": SIGN_IN_WORDS.needs,
       "enable-provider": "Enable a provider in Settings to send a message",
       idle: idlePlaceholder,
       connected: connectedPlaceholder,
@@ -3629,7 +3630,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         keybindings={keybindings}
                         modelOptionsByInstance={modelOptionsByInstance}
                         {...(zeropsSignInRequired
-                          ? { triggerLabelOverride: "Sign this Mate in" }
+                          ? { triggerLabelOverride: SIGN_IN_WORDS.press }
                           : {})}
                         renderInstancePanel={renderInstancePanel}
                         terminalOpen={terminalOpen}

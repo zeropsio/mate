@@ -15,6 +15,7 @@ import {
 } from "@t3tools/shared/zeropsAgentAuth";
 
 import { AGENT_SIGN_IN_LABELS, ZEROPS_AGENT_NAMES } from "./agentSignIn.ts";
+import { SIGN_IN_WORDS } from "./signInWords.ts";
 import {
   knownPresentation,
   type Known,
@@ -67,11 +68,16 @@ export interface AgentSignInStanding extends SignInPresentation<
 type UnavailableAuth = Exclude<ZeropsLoginState, "authorized">;
 type RefusalWords = (name: string, extra?: LoginIdentity) => string;
 
+/**
+ * Each state's label (the one vocabulary, `SIGN_IN_WORDS`) and its `reason`: the refusal a Mate's
+ * server sends as its provider's message, which admission matches word for word against these
+ * (`configAuthKind`), so a reason changes only together with every Mate that sends it.
+ */
 const UNAVAILABLE_STANDING: Readonly<
   Record<UnavailableAuth, SignInPresentation & { readonly reason: RefusalWords }>
 > = {
   "not-authorized": {
-    label: "Not signed in",
+    label: SIGN_IN_WORDS.needs,
     badge: "Action required",
     tone: "attention",
     action: "sign-in",
@@ -81,22 +87,20 @@ const UNAVAILABLE_STANDING: Readonly<
         : `${name} is not signed in on this project. Sign it in to use it.`,
   },
   reconnect: {
-    label: "This container has no login for it — sign in again",
+    label: SIGN_IN_WORDS.needs,
     badge: "Action required",
     tone: "attention",
     action: "sign-in",
-    actionLabel: "Sign in again",
     reason: (name, extra) =>
       extra === undefined
         ? `${name} is signed in on this project, but this container has no login for it (it was rebuilt). Sign in again.`
         : `${name}'s login on this project no longer works. Sign in again.`,
   },
   "needs-reauth": {
-    label: "Its login no longer works — sign in again",
+    label: SIGN_IN_WORDS.needs,
     badge: "Action required",
     tone: "attention",
     action: "sign-in",
-    actionLabel: "Sign in again",
     reason: (name) => `${name}'s login on this project no longer works. Sign in again.`,
   },
   registering: {
@@ -135,11 +139,10 @@ const CHECK_AGAIN = {
   actionLabel: "Check again",
 } as const;
 
-/** An agent's own row: what the card lists for it, the Mate's computer named where it is known. */
+/** An agent's own row: what the card lists for it. */
 function agentAuthPresentation(
   agent: AgentAuthFields,
   state: ZeropsLoginState,
-  mateName: string | null,
 ): SignInPresentation {
   if (agent.verification?.status === "checking")
     return {
@@ -160,14 +163,8 @@ function agentAuthPresentation(
     };
   if (state === "registering" && agent.registration?.status === "accepted")
     return { label: "Registration accepted", tone: "off", action: "registering" };
-  if (state === "reconnect")
-    return {
-      ...AUTH_STANDING.reconnect,
-      label: mateName === null ? "No login on this computer" : `No login on ${mateName}’s computer`,
-      action: "sign-in-again",
-    };
-  if (state === "needs-reauth")
-    return { ...AUTH_STANDING["needs-reauth"], label: "Sign-in ran out", action: "sign-in-again" };
+  if (state === "reconnect" || state === "needs-reauth")
+    return { ...AUTH_STANDING[state], action: "sign-in-again" };
   if (state === "authorized" && agent.flagToken)
     return { ...AUTH_STANDING.authorized, label: "The project's API key" };
   if (state === "authorized" && agent.credPresent && !agent.authorizedBy?.subject)
@@ -187,16 +184,13 @@ function extraLoginPresentation(login: LoginStandingFields): SignInPresentation 
   if (login.state === "registering") return { label: "Checking", tone: "busy", action: "none" };
   if (login.state === "authorized")
     return { ...AUTH_STANDING.authorized, label: login.kind === "apiKey" ? "Added" : "Authorized" };
-  const { label, tone, actionLabel } = AUTH_STANDING[login.state];
+  const { label, tone } = AUTH_STANDING[login.state];
   const canSignIn = login.kind === "subscription" && login.verification?.status !== "unknown";
   return {
-    label:
-      login.kind === "apiKey" && login.state === "not-authorized"
-        ? "No key"
-        : (actionLabel ?? label),
+    label: login.kind === "apiKey" && login.state === "not-authorized" ? "No key" : label,
     tone: login.state === "not-authorized" ? "off" : tone,
     action: canSignIn ? "sign-in" : "none",
-    ...(canSignIn ? { actionLabel: "Sign in" } : {}),
+    ...(canSignIn ? { actionLabel: SIGN_IN_WORDS.press } : {}),
   };
 }
 
@@ -239,12 +233,10 @@ const SESSION_STANDING: Readonly<
 
 /**
  * A finished attempt yields to newer credential evidence. A success with its check still unanswered is confirming.
- * An agent's own row names the Mate's computer (`mateName`) where its login is missing there.
  */
 export function agentSignInStanding(
   agent: SignInSubject,
   session?: Pick<ZeropsAgentLoginState, "phase" | "message">,
-  { mateName = null }: { readonly mateName?: string | null } = {},
 ): AgentSignInStanding {
   const login = "agent" in agent ? agent : undefined;
   const agentId = "agentId" in agent ? agent.agentId : agent.agent;
@@ -257,7 +249,7 @@ export function agentSignInStanding(
         : classifyZeropsAgentAuth(agent).kind;
   const base =
     rawAgent !== undefined
-      ? agentAuthPresentation(rawAgent, state, mateName)
+      ? agentAuthPresentation(rawAgent, state)
       : login !== undefined
         ? extraLoginPresentation(login)
         : AUTH_STANDING[state];

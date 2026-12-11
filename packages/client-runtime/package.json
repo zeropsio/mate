@@ -360,6 +360,7 @@
       "default": "./src/zerops/projectAccess.ts"
     },
     "./zerops/mateSignIn": "./src/zerops/mateSignIn.ts",
+    "./zerops/signInWords": "./src/zerops/signInWords.ts",
     "./zerops/mateAccess": {
       "types": "./src/zerops/mateAccess.ts",
       "default": "./src/zerops/mateAccess.ts"

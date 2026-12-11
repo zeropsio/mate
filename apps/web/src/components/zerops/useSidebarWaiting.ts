@@ -26,6 +26,7 @@ import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useMateRows } from "~/zerops/useMateRows";
+import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
 import {
   needsYouList,
   waitingKindOf,
@@ -154,10 +155,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
       if (item.kind === "sign-in") {
         const signIn = mate("sign-in");
         const name = signIn.name;
-        const text =
-          item.need === "sign-in-again"
-            ? `${name}'s coding agent needs you to sign in again.`
-            : `${name} needs a sign-in to start.`;
+        const text = `${needsSignIn(name)}.`;
         return {
           key,
           kind: "sign-in",

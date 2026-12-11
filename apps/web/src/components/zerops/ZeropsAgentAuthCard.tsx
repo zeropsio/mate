@@ -3,6 +3,7 @@ import {
   ZEROPS_AGENT_NAMES,
 } from "@t3tools/client-runtime/zerops/agentSignIn";
 import { agentSignInStanding } from "@t3tools/client-runtime/zerops/agentLogin";
+import { SIGN_IN_WORDS } from "@t3tools/client-runtime/zerops/signInWords";
 import { crewLoginRunsWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { mateLoginSignerLine, type MateLoginRow } from "@t3tools/client-runtime/zerops/logins";
 import type {
@@ -67,7 +68,6 @@ export function ZeropsAgentAuthCard({
   logins = NO_LOGINS,
   viewer,
   nameOf,
-  mateName = null,
   signInDemanded = false,
   conversationAgentId,
   actions,
@@ -79,7 +79,6 @@ export function ZeropsAgentAuthCard({
   readonly logins?: ReadonlyArray<MateLoginRow>;
   readonly viewer?: ZeropsUserId | undefined;
   readonly nameOf?: ((subject: string) => string | undefined) | undefined;
-  readonly mateName?: string | null;
   readonly signInDemanded?: boolean;
   readonly conversationAgentId?: ZeropsAgentId | undefined;
   readonly actions?: AgentSettingsActions | undefined;
@@ -96,7 +95,6 @@ export function ZeropsAgentAuthCard({
     const options = {
       viewer,
       nameOf,
-      mateName,
       writable: actions !== undefined,
       canSignOut: actions?.signOut !== undefined,
       canAddLogin: actions?.addLogin !== undefined,
@@ -212,9 +210,9 @@ export function ZeropsAgentAuthCard({
 }
 
 const ACTION_WORDS = {
-  "sign-in": ["Sign in", "secondary"],
-  "sign-in-again": ["Sign in again", "secondary"],
-  "record-sign-in": ["Sign in", "secondary"],
+  "sign-in": [SIGN_IN_WORDS.press, "secondary"],
+  "sign-in-again": [SIGN_IN_WORDS.press, "secondary"],
+  "record-sign-in": [SIGN_IN_WORDS.press, "secondary"],
   "use-my-account": [AGENT_OWNERSHIP_RECOVERY_LABEL, "secondary"],
   continue: ["Continue sign-in", "secondary"],
   cancel: ["Cancel", "secondary"],

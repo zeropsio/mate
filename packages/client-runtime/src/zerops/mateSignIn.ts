@@ -2,6 +2,8 @@ import { ZeropsAgentId, type ZeropsLoginState } from "@t3tools/contracts";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
 import type { OverviewIdentity } from "@t3tools/shared/mateLink";
 
+import { needsSignIn, SIGN_IN_WORDS } from "./signInWords.ts";
+
 interface MateSignInLogin {
   readonly state?: ZeropsLoginState | undefined;
   readonly token: boolean;
@@ -39,7 +41,6 @@ export function recordedAgentSignIns(
 interface SignInStandingBase {
   readonly canSignIn: boolean;
   readonly waitsOnViewer: boolean;
-  readonly line: string;
 }
 
 /** The agents a person signed in, and those that run on an API key, which is nobody's sign-in. */
@@ -75,7 +76,6 @@ export const UNKNOWN_MATE_SIGN_IN: MateSignInStanding = { kind: "unknown" };
 export function mateSignInStanding(input: {
   readonly viewer: string | undefined;
   readonly entry: HqMateEntry | undefined;
-  readonly ownerUserId: string | null | undefined;
   readonly mine: boolean | undefined;
   readonly signers: MateSigners | undefined;
   readonly everSignedIn: boolean;
@@ -123,24 +123,19 @@ export function mateSignInStanding(input: {
     canSignIn,
     waitsOnViewer,
     need,
-    line: waitsOnViewer
-      ? "Waiting for your sign-in"
-      : input.ownerUserId == null
-        ? "Nobody has signed in yet"
-        : "Waiting for sign-in",
   };
 }
 
 export function mateSignInNeeded(
   standing: MateSignInStanding,
-): standing is Extract<MateSignInStanding, { readonly line: string }> {
+): standing is Extract<MateSignInStanding, { readonly kind: "signing-in" | "needs-sign-in" }> {
   return standing.kind === "needs-sign-in" || standing.kind === "signing-in";
 }
 
 /** A first sign-in takes the row's second line while no ask has taken it. */
 export function mateSignInLine(standing: MateSignInStanding, asked: boolean): string | undefined {
   return mateSignInNeeded(standing) && (!asked || standing.need !== "first-sign-in")
-    ? standing.line
+    ? SIGN_IN_WORDS.needs
     : undefined;
 }
 
@@ -162,15 +157,11 @@ export function mateNoAgentSignedIn(standing: MateSignInStanding): boolean {
 /** The reason this Mate asks for a sign-in in places that show what needs the person's attention. */
 export function mateSignInAttention(standing: MateSignInStanding, name: string) {
   if (!mateSignInNeeded(standing) || !standing.waitsOnViewer) return null;
-  const text =
-    standing.need === "sign-in-again"
-      ? `${name}'s coding agent needs you to sign in again.`
-      : `${name} needs a sign-in to start.`;
   return {
     key: standing.need,
     severity: "attention" as const,
-    text,
-    summary: standing.kind === "signing-in" ? "Finish sign-in" : "Sign in",
+    text: `${needsSignIn(name)}.`,
+    summary: standing.kind === "signing-in" ? "Finish sign-in" : SIGN_IN_WORDS.press,
     actionLabel: "Open",
   };
 }

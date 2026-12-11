@@ -114,7 +114,6 @@ it("PJ375: A Mate's card offers the fix its state names: Start for a stopped Mat
           need: "sign-in-again",
           canSignIn: true,
           waitsOnViewer: true,
-          line: "Sign in again",
         },
       },
       "signIn",

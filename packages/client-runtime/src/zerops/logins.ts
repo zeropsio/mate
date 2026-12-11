@@ -30,6 +30,7 @@ import { zeropsLoginTitle } from "@t3tools/shared/zeropsAgentAuth";
 
 import { zeropsLoginUnavailableReason } from "./agentLogin.ts";
 import { resolveOwnedAgentId } from "./agentOwnership.ts";
+import { SIGN_IN_WORDS } from "./signInWords.ts";
 
 export interface MateLoginRow extends ZeropsLogin {
   /** "Claude Code", "Claude Code · work", "Claude API key". */
@@ -80,7 +81,7 @@ export function mateLoginSignerLine(
   const signer = login.signedInBy;
   if (signer === undefined) {
     if (login.state === "not-authorized") {
-      return login.kind === "apiKey" ? "No key stored" : "Not signed in";
+      return login.kind === "apiKey" ? "No key stored" : SIGN_IN_WORDS.needs;
     }
     return login.kind === "apiKey" ? "Key not recorded" : "Sign-in not recorded";
   }

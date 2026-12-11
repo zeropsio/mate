@@ -28,6 +28,7 @@ import {
 } from "@t3tools/shared/zeropsAgentAuth";
 
 import { mateSignInNeeded, type MateSignInStanding } from "../../zerops/mateSignIn.ts";
+import { needsSignIn, SIGN_IN_WORDS } from "../../zerops/signInWords.ts";
 import {
   zeropsAgentAvailabilityIsRunnable,
   zeropsAgentAuthReads,
@@ -191,9 +192,9 @@ export function agentAdmission(input: {
               : zeropsLoginTitle(login),
           action,
         });
-  const needsSignIn =
+  const signInHolds =
     input.empty === true && input.mateSignIn !== undefined && mateSignInNeeded(input.mateSignIn);
-  const holdsComposer = input.standUpHolds === true || needsSignIn;
+  const holdsComposer = input.standUpHolds === true || signInHolds;
   const refusal =
     input.operate === false
       ? MATE_READ_ACCESS_LINE
@@ -205,8 +206,8 @@ export function agentAdmission(input: {
       ? null
       : input.standUpHolds === true
         ? standUpHoldReason(input.mateName)
-        : needsSignIn
-          ? `Sign ${input.mateName} in to start.`
+        : signInHolds
+          ? `${needsSignIn(input.mateName)}.`
           : null;
   return {
     attention,
@@ -337,11 +338,9 @@ function admissionAttention(input: {
         ? `Another project member started ${input.mateName}'s ${agentName} sign-in. Open Settings to manage this login.`
         : cause === "sign-in-in-progress"
           ? `${input.mateName}'s ${agentName} sign-in is not finished. Continue authorization to use it.`
-          : cause === "expired-login"
-            ? `${input.mateName}'s ${agentName} login no longer works. Sign in again to continue.`
-            : first
-              ? "Your new Mate needs an AI subscription to get started."
-              : `${input.mateName} is signed out of ${agentName}.`;
+          : first && cause !== "expired-login"
+            ? "Your new Mate needs an AI subscription to get started."
+            : `${needsSignIn(input.mateName, agentName)}.`;
   const { firstSignIn: _first, ...attention } = input;
   return {
     ...attention,
@@ -354,7 +353,7 @@ function admissionAttention(input: {
         ? "API key required"
         : cause === "sign-in-in-progress"
           ? "Finish sign-in"
-          : "Sign in",
+          : SIGN_IN_WORDS.press,
     actionLabel:
       action === "manage-api-key"
         ? "Manage API key"
@@ -368,7 +367,7 @@ function admissionAttention(input: {
                 ? "Register again"
                 : cause === "missing-sign-in" && first
                   ? "Connect AI subscription"
-                  : "Sign in",
+                  : SIGN_IN_WORDS.press,
   };
 }
 
