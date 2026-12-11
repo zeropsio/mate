@@ -51,6 +51,7 @@ import {
 } from "./crewDraft.ts";
 import { laneBranch, laneDirectory, seatOfLane } from "./crewLanes.ts";
 import {
+  CREW_GIT_IDENTITY,
   CrewGitError,
   CrewShell,
   field,
@@ -136,6 +137,11 @@ export type LandOutcome =
   | { readonly _tag: "refused"; readonly refusal: LandingRefusal }
   /** The copy is not the tree its check passed on. */
   | { readonly _tag: "unchecked"; readonly tip: string }
+  /**
+   * The copy holds commits your tree lacks that the engine did not make: another branch's work,
+   * which would go in with the piece. Nothing landed.
+   */
+  | { readonly _tag: "foreign"; readonly commits: ReadonlyArray<string> }
   | LaneNotReady;
 
 export interface RefChange {
@@ -229,6 +235,17 @@ export interface CrewIntegrationService {
 export class CrewIntegration extends Context.Service<CrewIntegration, CrewIntegrationService>()(
   "t3/zerops/crew/CrewIntegration",
 ) {}
+
+/**
+ * The commits a copy holds that your tree lacks and the engine did not make, from `git log`'s
+ * `<sha> <committer email>` lines: every turn's save and merge-in is committed as the crew, so any
+ * other is another branch's work that would go in with the piece.
+ */
+export const foreignCommits = (lines: ReadonlyArray<string>): ReadonlyArray<string> =>
+  lines.flatMap((line) => {
+    const [sha = "", committer = ""] = line.split(" ");
+    return sha === "" || committer === CREW_GIT_IDENTITY.email ? [] : [sha];
+  });
 
 /** The refs a lane's turn has no business moving (CONCEPT §3.2 *Ref policing*). */
 const POLICED_PREFIXES = ["refs/heads/", "refs/t3/crew/", "refs/t3/crew-state/", "refs/tags/"];
@@ -353,6 +370,15 @@ export const make = Effect.gen(function* () {
       const row = yield* store.requireLane(input.crew, input.handle);
       if (row.frozenSince !== null) return { _tag: "frozen" } satisfies LandOutcome;
       const branch = `refs/heads/${laneBranch(seatOfLane(row))}`;
+      // A landing carries the copy's own work alone (`foreignCommits`): read before it lands.
+      const ahead = yield* run(
+        row.host,
+        "land",
+        `H=$(${git("integration", ["rev-parse", "--verify", "HEAD^{commit}"])}) || exit 1\n` +
+          `${git("integration", ["log", "--format=commit\t%H %ce", branch, "--not", H])} 2>/dev/null || true\n`,
+      );
+      const foreign = foreignCommits(fieldsOf(ahead, "commit"));
+      if (foreign.length > 0) return { _tag: "foreign", commits: foreign } satisfies LandOutcome;
       const anchor = landingAnchor(input.assignment);
       const message = landingMessage(input.title, row.lane, input.assignment);
       const out = yield* run(

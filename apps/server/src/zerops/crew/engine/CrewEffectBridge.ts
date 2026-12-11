@@ -578,6 +578,11 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
               _tag: value._tag,
               commit: value.commit,
             } as const);
+          case "foreign":
+            return Effect.succeed({
+              _tag: "park",
+              detail: `its copy holds ${value.commits.length === 1 ? "a commit" : `${value.commits.length} commits`} from another branch that would go in with it; nothing landed`,
+            });
           case "refused": {
             const { refusal } = value;
             switch (refusal.kind) {
