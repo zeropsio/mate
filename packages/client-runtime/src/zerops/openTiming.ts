@@ -1,6 +1,7 @@
 /**
  * **openTiming** times each conversation open of the page: from its start (the page's own start for
- * the conversation the page loads on, else the route change) to the first paint of its messages,
+ * the conversation the page loads on, a door's press for the conversation the Mate's page hands
+ * over to, else the route change) to the first paint of its messages,
  * with the Mate's ticket, its dial and the conversation's synchronized history on the way, and
  * tells each finished open once. HQ writes it as its `conversation opened` line
  * (`zeropsio/mate-hq:docs/operations/logging.md`), whose daily query gives open p50 and p90 by kind.
@@ -15,6 +16,8 @@ export type OpenMark =
   | { readonly kind: "page"; readonly load: "cold" | "warm"; readonly at: OpenPlace | null }
   /** The page moved to a conversation, or away from any. */
   | { readonly kind: "route"; readonly at: OpenPlace | null }
+  /** A door pressed for a Mate that is up, opening its conversation through the Mate's page. */
+  | { readonly kind: "door"; readonly projectId: string }
   | { readonly kind: "ticket"; readonly environmentId: string }
   | {
       readonly kind: "connected";
@@ -51,11 +54,25 @@ type Open = OpenPlace & {
   readonly syncAt?: number;
 };
 
+/** A press whose conversation the Mate's page names later: its start and the legs on the way. */
+type Door = {
+  readonly projectId: string;
+  readonly kind: HqOpenKind;
+  readonly start: number;
+  /** Each environment's first ticket since the press: which is this Mate's shows at its dial. */
+  readonly tickets: ReadonlyMap<string, number>;
+  readonly dialAt?: number;
+  /** The first conversation whose history synchronized since the press, which its page hands over to. */
+  readonly synced?: OpenPlace & { readonly at: number };
+};
+
 export type OpenTimingState = {
   /** Where the page is: the conversation shown, or none. */
   readonly at: OpenPlace | null;
   /** The open being timed, until its paint. */
   readonly open: Open | null;
+  /** The door pressed, until the page routes to a conversation or elsewhere. */
+  readonly door: Door | null;
   /** Each Mate the page reached, by environment, and those linked now. */
   readonly reached: ReadonlyMap<string, Mate>;
   readonly linked: ReadonlySet<string>;
@@ -67,6 +84,7 @@ export const OPEN_MAX_MS = 600_000;
 export const OPEN_TIMING_START: OpenTimingState = {
   at: null,
   open: null,
+  door: null,
   reached: new Map(),
   linked: new Set(),
 };
@@ -77,6 +95,29 @@ const samePlace = (a: OpenPlace | null, b: OpenPlace | null) =>
 /** An open made in the page: its Mate still linked, linked before, or never linked. */
 const inPageKind = (state: OpenTimingState, environmentId: string): HqOpenKind =>
   state.linked.has(environmentId) ? "held" : state.reached.has(environmentId) ? "back" : "first";
+
+/** The environment the page reached a project's Mate in, if it did. */
+function environmentOf(state: OpenTimingState, projectId: string): string | undefined {
+  for (const [environmentId, mate] of state.reached)
+    if (mate.projectId === projectId) return environmentId;
+  return undefined;
+}
+
+/** The open a door started, once the page reaches the conversation of the door's Mate. */
+function fromDoor(state: OpenTimingState, door: Door, place: OpenPlace): Open | null {
+  if (state.reached.get(place.environmentId)?.projectId !== door.projectId) return null;
+  const ticketAt = door.kind === "held" ? door.start : door.tickets.get(place.environmentId);
+  const dialAt = door.kind === "held" ? door.start : door.dialAt;
+  const syncAt = samePlace(door.synced ?? null, place) ? door.synced?.at : undefined;
+  return {
+    ...place,
+    kind: door.kind,
+    start: door.start,
+    ...(ticketAt === undefined ? {} : { ticketAt }),
+    ...(dialAt === undefined ? {} : { dialAt }),
+    ...(syncAt === undefined ? {} : { syncAt }),
+  };
+}
 
 function begin(state: OpenTimingState, place: OpenPlace, kind: HqOpenKind, start: number): Open {
   // A Mate linked when the open starts needs no ticket or dial: both legs are 0.
@@ -106,23 +147,40 @@ export function openStep(
         },
         told: null,
       };
-    case "route":
+    case "route": {
       if (samePlace(state.at, mark.at)) return same;
+      // The Mate's own page a door passes keeps the door; any conversation ends it.
+      if (mark.at === null) return { state: { ...state, at: null, open: null }, told: null };
+      const doored = state.door === null ? null : fromDoor(state, state.door, mark.at);
       return {
         state: {
           ...state,
           at: mark.at,
-          open:
-            mark.at === null
-              ? null
-              : begin(state, mark.at, inPageKind(state, mark.at.environmentId), now),
+          door: null,
+          open: doored ?? begin(state, mark.at, inPageKind(state, mark.at.environmentId), now),
         },
         told: null,
       };
-    case "ticket":
+    }
+    case "door": {
+      const environmentId = environmentOf(state, mark.projectId);
+      const kind = environmentId === undefined ? "first" : inPageKind(state, environmentId);
+      const door = { projectId: mark.projectId, kind, start: now, tickets: new Map() };
+      return { state: { ...state, open: null, door }, told: null };
+    }
+    case "ticket": {
+      const door = state.door;
+      const doorTicket =
+        door === null || door.tickets.has(mark.environmentId)
+          ? door
+          : { ...door, tickets: new Map(door.tickets).set(mark.environmentId, now) };
       if (open === null || open.environmentId !== mark.environmentId || open.ticketAt !== undefined)
-        return same;
-      return { state: { ...state, open: { ...open, ticketAt: now } }, told: null };
+        return doorTicket === door ? same : { state: { ...state, door: doorTicket }, told: null };
+      return {
+        state: { ...state, door: doorTicket, open: { ...open, ticketAt: now } },
+        told: null,
+      };
+    }
     case "connected": {
       const reached = new Map(state.reached).set(mark.environmentId, {
         orgId: mark.orgId,
@@ -133,7 +191,13 @@ export function openStep(
         open !== null && open.environmentId === mark.environmentId && open.dialAt === undefined
           ? { ...open, dialAt: now }
           : open;
-      return { state: { ...state, reached, linked, open: dialed }, told: null };
+      const door =
+        state.door !== null &&
+        state.door.projectId === mark.projectId &&
+        state.door.dialAt === undefined
+          ? { ...state.door, dialAt: now }
+          : state.door;
+      return { state: { ...state, reached, linked, open: dialed, door }, told: null };
     }
     case "disconnected": {
       if (!state.linked.has(mark.environmentId)) return same;
@@ -142,6 +206,10 @@ export function openStep(
       return { state: { ...state, linked }, told: null };
     }
     case "synchronized":
+      if (state.door !== null && state.door.synced === undefined) {
+        const synced = { environmentId: mark.environmentId, threadId: mark.threadId, at: now };
+        return { state: { ...state, door: { ...state.door, synced } }, told: null };
+      }
       if (!samePlace(open, mark) || open === null || open.syncAt !== undefined) return same;
       return { state: { ...state, open: { ...open, syncAt: now } }, told: null };
     case "paint": {
@@ -167,7 +235,9 @@ export function openStep(
       };
     }
     case "hidden":
-      return open === null ? same : { state: { ...state, open: null }, told: null };
+      return open === null && state.door === null
+        ? same
+        : { state: { ...state, open: null, door: null }, told: null };
   }
 }
 

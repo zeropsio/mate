@@ -98,3 +98,47 @@ it("ZV-OPENDROP: An open is told only when its own conversation paints in sight,
     ]),
   ).toEqual([{ orgId: "o1", projectId: "p1", kind: "held", ms: 400, ticketMs: 0, dialMs: 0 }]);
 });
+
+// witness: packages/client-runtime/src/zerops/openTiming.ts | const doored = state.door === null ? null : fromDoor(state, state.door, mark.at); → const doored = null;
+it("ZV-OPENDOOR: A door pressed for a Mate that is up times its open from the press, through the Mate's page, to its conversation's first paint, first, back or held as its Mate was at the press, with the ticket, dial and synchronized history its page waited on; a conversation of another Mate starts its own open; breaks: a menu open reads as a held switch of a few hundred ms while the person waited for the link", () => {
+  expect(
+    told([
+      [{ kind: "page", load: "cold", at: null }, 0],
+      [linked("e1", "p1"), 50],
+      [{ kind: "door", projectId: "p2" }, 1000],
+      [{ kind: "route", at: null }, 1010],
+      [{ kind: "ticket", environmentId: "e2" }, 1100],
+      [linked("e2", "p2"), 1400],
+      [{ kind: "synchronized", ...D }, 1450],
+      [{ kind: "route", at: D }, 1500],
+      [{ kind: "paint", ...D }, 1700],
+      [{ kind: "door", projectId: "p1" }, 3000],
+      [{ kind: "route", at: null }, 3010],
+      [{ kind: "route", at: A }, 3200],
+      [{ kind: "paint", ...A }, 3300],
+      [{ kind: "door", projectId: "p3" }, 4000],
+      [{ kind: "route", at: B }, 4100],
+      [{ kind: "paint", ...B }, 4150],
+      [{ kind: "disconnected", environmentId: "e2" }, 4500],
+      [{ kind: "door", projectId: "p2" }, 5000],
+      [{ kind: "route", at: null }, 5010],
+      [{ kind: "ticket", environmentId: "e2" }, 5050],
+      [linked("e2", "p2"), 5300],
+      [{ kind: "route", at: D }, 5400],
+      [{ kind: "paint", ...D }, 5600],
+    ]),
+  ).toEqual([
+    {
+      orgId: "o1",
+      projectId: "p2",
+      kind: "first",
+      ms: 700,
+      ticketMs: 100,
+      dialMs: 400,
+      syncMs: 450,
+    },
+    { orgId: "o1", projectId: "p1", kind: "held", ms: 300, ticketMs: 0, dialMs: 0 },
+    { orgId: "o1", projectId: "p1", kind: "held", ms: 50, ticketMs: 0, dialMs: 0 },
+    { orgId: "o1", projectId: "p2", kind: "back", ms: 600, ticketMs: 50, dialMs: 300 },
+  ]);
+});

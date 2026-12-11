@@ -62,6 +62,7 @@ import {
   type OpeningEvidence,
 } from "./matePageOpening";
 import { newMateView } from "./newMate";
+import { openTiming } from "@t3tools/client-runtime/zerops/openTiming";
 import { useZeropsDetailCandidates } from "./useZeropsCandidates";
 import { zeropsMatesAtom } from "./useZeropsMates";
 import { useZeropsSession } from "./ZeropsSessionProvider";
@@ -161,8 +162,12 @@ export function useOpenMate(): OpenMate {
           break;
         }
         case "page": {
-          // It waits there for its conversation, and tells `then` once it hands over.
+          // It waits there for its conversation, and tells `then` once it hands over. Its open is
+          // timed from this press; a Mate still being born is a birth, not an open.
           awaitMateConversation(projectId, then);
+          const births = personId === undefined ? null : registry.get(sharedBirthsAtom(personId));
+          if (births === null || mateBirthReadOf(births, projectId).kind !== "open")
+            openTiming.mark({ kind: "door", projectId });
           const view = newMateView(projectId);
           if (router.buildLocation(view).pathname !== router.state.location.pathname)
             void router.navigate(view);
