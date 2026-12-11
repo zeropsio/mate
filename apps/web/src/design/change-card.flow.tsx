@@ -1,8 +1,10 @@
+import type { ChangePart } from "@t3tools/client-runtime/zerops/changeSites";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type { WorkProcess } from "@t3tools/client-runtime/zerops/work/processSteps";
 
 import { ChangeCard } from "~/components/zerops/process/ChangeCard";
 
+import { organizationEvidence } from "./add-mate.fixtures";
 import { defineFlow } from "./mount";
 import { at, crew, dana, hqStep, lark, readerAt } from "./work.fixtures";
 import states from "./change-card.states";
@@ -30,6 +32,34 @@ interface CardState {
   /** Its side panel is open. */
   readonly picked?: boolean;
 }
+
+/** Where a part runs for it, at a made-up address of its Mate's. */
+const part = (
+  name: string,
+  host: string | undefined,
+  extra: Partial<Pick<ChangePart, "mark" | "words">> = {},
+): ChangePart => ({
+  key: `${name}:${host ?? "none"}`,
+  name,
+  mark: "running",
+  words: "Running",
+  ...extra,
+  ...(host === undefined
+    ? {}
+    : { address: { url: `https://${host}`, host, groupId: "weather", mateProjectId: lark.id } }),
+});
+
+const ASLEEP = { mark: "asleep", words: "Asleep" } as const;
+const BUILDING = { mark: "busy", words: "Building" } as const;
+/** Parts a change changed, with none running as on main beside them. */
+const changed = (...parts: ReadonlyArray<ChangePart>) => ({ changed: parts, unchanged: [] });
+
+/** An address opens beside the conversation through the viewer's session: the state hands one in. */
+const signedIn = (state: CardState) => ({
+  kind: "evidence" as const,
+  evidence: organizationEvidence,
+  props: state,
+});
 
 /** The other Draft a card may name. */
 const OTHER = { number: 1, title: "Show opening hours" };
@@ -212,6 +242,74 @@ export default defineFlow(states, {
       },
     },
     checked: { process: checked },
+    "try-draft": signedIn({
+      process: ready,
+      facts: facts({ sites: changed(part("web", "webpool-2-1df2-3000.prg1.zerops.app")) }),
+    }),
+    "try-draft-asleep": signedIn({
+      process: ready,
+      facts: facts({
+        sites: changed(part("web", "webpool-2-1df2-3000.prg1.zerops.app", ASLEEP)),
+      }),
+    }),
+    "try-checking": signedIn({
+      process: {
+        ...work,
+        step: hqStep("making", "checking · 1 of 2", { tone: "busy" }),
+        at: "checking",
+        accepted: { by: dana, at: at("16:39") },
+        check: [
+          { name: "api", state: "done" },
+          { name: "web", state: "running" },
+        ],
+      },
+      facts: facts({
+        checkUsualMs: 300_000,
+        sites: changed(
+          part("api", "apipool-1-1df2-8080.prg1.zerops.app"),
+          part("web", "webpool-2-1df2-3000.prg1.zerops.app"),
+        ),
+      }),
+    }),
+    "try-preview": signedIn({
+      process: checked,
+      facts: facts({
+        sites: {
+          changed: [part("api", "apic2-1df2-8080.prg1.zerops.app")],
+          unchanged: [part("web", "webc2-1df2-3000.prg1.zerops.app", ASLEEP)],
+        },
+      }),
+    }),
+    "try-preview-building": signedIn({
+      process: checked,
+      facts: facts({
+        sites: {
+          changed: [part("api", undefined, BUILDING)],
+          unchanged: [part("web", "webc2-1df2-3000.prg1.zerops.app")],
+        },
+      }),
+    }),
+    "try-preview-many": signedIn({
+      process: checked,
+      facts: facts({
+        sites: {
+          changed: [
+            part("api", "apic2-1df2-8080.prg1.zerops.app"),
+            part("worker", "workerc2-1df2.prg1.zerops.app"),
+            part("billing", undefined, BUILDING),
+          ],
+          unchanged: [
+            part("web", "webc2-1df2-3000.prg1.zerops.app"),
+            part("admin", "adminc2-1df2-3000.prg1.zerops.app", ASLEEP),
+            part("auth", "authc2-1df2-8080.prg1.zerops.app"),
+            part("search", "searchc2-1df2-7700.prg1.zerops.app", ASLEEP),
+            part("mail", "mailc2-1df2-8025.prg1.zerops.app"),
+            part("docs", "docsc2-1df2.prg1.zerops.app", ASLEEP),
+            part("cron", "cronc2-1df2.prg1.zerops.app"),
+          ],
+        },
+      }),
+    }),
     "main-failed": { process: checked, facts: facts({ mainFailed: { parts: ["api"] } }) },
     "main-failed-draft": {
       process: { ...watched, owner: { id: "rhea", name: "Rhea" } },

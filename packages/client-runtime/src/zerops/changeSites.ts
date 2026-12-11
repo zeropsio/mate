@@ -1,0 +1,102 @@
+/**
+ * Where a change runs, part by part, as its Mate's runs report says (zcp `docs/spec-mate.md`
+ * §2.8e): its Draft's dev copies, or its previews, whichever HQ's `open` says the change offers
+ * (one, never both), and none where it offers none (merged, closed, nothing running); from an HQ
+ * that names no `open`, its dev copies until it has an Accepted version. A preview names the parts
+ * the change changed and those that run as on main beside them (`caller`). Its card and its sheet
+ * list them, each opening where every address opens, where opening an asleep one wakes it.
+ */
+import type { HqChange, HqRun } from "@t3tools/shared/hqChanges";
+
+import { partName } from "./recipeTier.ts";
+
+/** How a part's run stands, as its mark draws it: serving, asleep, starting up, or not built. */
+export type ChangePartMark = "running" | "asleep" | "busy" | "failed" | "unknown";
+
+/** One part a change runs on: its name, how it stands and where. */
+export interface ChangePart {
+  readonly key: string;
+  /** The part as people read it (`partName`). */
+  readonly name: string;
+  readonly mark: ChangePartMark;
+  /** How it stands, in words beside its mark; none where nothing reports it. */
+  readonly words?: string;
+  /** Where it serves, while it serves one: its Mate's, in its application. */
+  readonly address?: {
+    readonly url: string;
+    readonly host: string;
+    readonly groupId: string;
+    readonly mateProjectId: string;
+  };
+}
+
+/**
+ * The parts a change runs on: those it changed, and those it leaves as on main that run beside
+ * them (`caller`), which a card offers only on asking.
+ */
+export interface ChangeSites {
+  readonly changed: ReadonlyArray<ChangePart>;
+  readonly unchanged: ReadonlyArray<ChangePart>;
+}
+
+export const CHANGE_SITES_WORDS = {
+  wakeAndOpen: "Wakes and opens beside the chat",
+  unchanged: (count: number) => `+${count} unchanged`,
+} as const;
+
+const MARK: Readonly<
+  Record<HqRun["state"], { readonly mark: ChangePartMark; readonly words?: string }>
+> = {
+  running: { mark: "running", words: "Running" },
+  unknown: { mark: "unknown" },
+  asleep: { mark: "asleep", words: "Asleep" },
+  waking: { mark: "busy", words: "Waking" },
+  building: { mark: "busy", words: "Building" },
+  failed: { mark: "failed", words: "Didn't build" },
+};
+
+const hostOf = (url: string): string | undefined => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The parts a change runs on, those it changed apart from the rest; none where HQ offers no address. */
+export function changeSites(
+  runs: ReadonlyArray<HqRun> | undefined,
+  change: Pick<HqChange, "appId" | "mateProjectId" | "number" | "open"> & {
+    readonly acceptedVersion?: { readonly number: number } | undefined;
+  },
+): ChangeSites | undefined {
+  if (change.open === null || change.open?.slot === "main") return undefined;
+  const slot = change.open?.slot ?? (change.acceptedVersion === undefined ? "dev" : "preview");
+  const changed: Array<ChangePart> = [];
+  const unchanged: Array<ChangePart> = [];
+  for (const run of runs ?? []) {
+    if (run.slot !== slot || run.change !== change.number) continue;
+    const host = run.address === undefined ? undefined : hostOf(run.address);
+    const { mark, words } = MARK[run.state];
+    // A run with no address that is not on its way to one offers nothing to try.
+    if (host === undefined && (mark === "running" || mark === "unknown")) continue;
+    (run.role === "caller" ? unchanged : changed).push({
+      key: run.host,
+      name: partName(run.part),
+      mark,
+      ...(words === undefined ? {} : { words }),
+      ...(run.address === undefined || host === undefined
+        ? {}
+        : {
+            address: {
+              url: run.address,
+              host,
+              groupId: change.appId,
+              mateProjectId: change.mateProjectId,
+            },
+          }),
+    });
+  }
+  if (changed.length + unchanged.length === 0) return undefined;
+  return { changed, unchanged };
+}

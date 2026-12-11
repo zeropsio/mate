@@ -18,6 +18,7 @@ import { acceptingPreviewBuild } from "../../../../zerops/__fixtures__/accepting
 import { draftModeLiterals } from "../../../../zerops/__fixtures__/draftModes.ts";
 import { minutesAgo } from "../../../../zerops/__fixtures__/kitClock.ts";
 import type { HqJob } from "../../../../zerops/hq/index.ts";
+import type { ChangeSites } from "../../../../zerops/changeSites.ts";
 import type { MainPreviewFailure } from "../../../../zerops/mainPreview.ts";
 import { reviewPreviewOf } from "../../../../zerops/partLook.ts";
 import {
@@ -123,6 +124,8 @@ export type ChangeSheetKitState = {
   readonly stageUnread?: true;
   /** Its Mate's main's previews that did not build (`mainPreviewFailed`). */
   readonly mainFailed?: MainPreviewFailure;
+  /** Where it runs, part by part, as its sources hand it in. */
+  readonly sites?: ChangeSites;
 };
 
 const B = standingLiterals;
@@ -194,6 +197,40 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
     id: "B-main-failed",
     answer: B.mergeableAuthor,
     mainFailed: { parts: ["api"] },
+  },
+  {
+    id: "B-try-preview",
+    answer: B.mergeableAuthor,
+    sites: {
+      changed: [
+        {
+          key: "webc7",
+          name: "web",
+          mark: "running",
+          words: "Running",
+          address: {
+            url: "https://webc7-1df2-3000.prg1.zerops.app",
+            host: "webc7-1df2-3000.prg1.zerops.app",
+            groupId: "kit-app",
+            mateProjectId: "kit-mate",
+          },
+        },
+      ],
+      unchanged: [
+        {
+          key: "apic7",
+          name: "api",
+          mark: "asleep",
+          words: "Asleep",
+          address: {
+            url: "https://apic7-1df2-8080.prg1.zerops.app",
+            host: "apic7-1df2-8080.prg1.zerops.app",
+            groupId: "kit-app",
+            mateProjectId: "kit-mate",
+          },
+        },
+      ],
+    },
   },
   {
     id: "B-mergeable-other",
@@ -435,6 +472,7 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
     case "B-mergeable":
     case "B-main-moved":
     case "B-main-failed":
+    case "B-try-preview":
       return {
         ...WEB_PREVIEW_BUILD,
         state: "passed",
@@ -696,6 +734,7 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
     releasesEnded: [],
     atWork: state.atWork === true,
     mainFailed: state.mainFailed,
+    sites: state.sites,
     pausedRepos: [],
     related: [layout, ...[...HELD_TITLES].map(([number, title]) => ({ number, title }))],
     crew: host.crew,

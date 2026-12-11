@@ -13,13 +13,14 @@
  */
 import { changeWaitsOnYou } from "@t3tools/client-runtime/data";
 import { mainPreviewFailed } from "@t3tools/client-runtime/data/projections/mate";
-import { previewCheckUsual } from "@t3tools/client-runtime/data/projections/work";
+import { changeSitesOf, previewCheckUsual } from "@t3tools/client-runtime/data/projections/work";
 import { changeReviewActions, reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import {
   MAIN_PREVIEW_WORDS,
   type MainPreviewFailure,
 } from "@t3tools/client-runtime/zerops/mainPreview";
+import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import type { ChangeCardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type {
   ProcessPart,
@@ -65,6 +66,7 @@ type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 const NOT_WAITING = Atom.make(false);
 const NOT_TIMED = Atom.make<number | undefined>(undefined);
 const MAIN_BUILT = Atom.make<MainPreviewFailure | undefined>(undefined);
+const NO_SITES = Atom.make<ChangeSites | undefined>(undefined);
 
 type PressMap = Partial<Record<ProcessPress["act"], ReadonlyArray<HqChangePress>>>;
 
@@ -166,7 +168,7 @@ function targetOf(change: ChangeOfRow): ChangeTarget {
 
 /**
  * An open change's presses, as its review sheet acts: Accept and Merge through HQ (`CARD_PRESSES`
- * maps each act to HQ's), Stop, Drop, "Ask <Mate> to change it", its sites and Reconnect GitHub.
+ * maps each act to HQ's), Stop, Drop, "Ask <Mate> to change it", its live site and Reconnect GitHub.
  */
 function useChangePresses({
   card,
@@ -201,13 +203,7 @@ function useChangePresses({
     };
   }, [addresses, detail, work]);
   const conversation = timeline?.threadRef;
-  const draft = reviewed?.sites.draft;
   const live = reviewed?.sites.live;
-  const openSite = (site: { readonly url: string } | undefined) =>
-    conversation == null || site === undefined
-      ? undefined
-      : () => openSiteInPanel(conversation, site.url);
-  const openDraftSite = openSite(draft);
   const write = (offered: ReadonlyArray<HqChangePress>) => {
     const action = reviewed?.actions.find(
       (candidate) => offered.includes(candidate.press as HqChangePress) && "write" in candidate,
@@ -218,8 +214,11 @@ function useChangePresses({
     }
     void operation.press(action);
   };
-  // The live site opens beside the chat as its Draft's does; its review while it is not known.
-  const openLiveSite = openSite(live);
+  // The live site opens beside the chat as every address does; its review while it is not known.
+  const openLiveSite =
+    conversation == null || live === undefined
+      ? undefined
+      : () => openSiteInPanel(conversation, live.url);
   // Aims the composer at the Draft: the aim says which, so the words are the person's, or the
   // failed check's request to fix it.
   const askAbout = (failedCheck?: { readonly reason: string | undefined }) =>
@@ -252,8 +251,6 @@ function useChangePresses({
         return askAbout();
       case "ask-to-fix":
         return askAbout({ reason: hold?.reason });
-      case "open-draft-site":
-        return openDraftSite?.();
       case "open-site":
         return openLiveSite === undefined ? openReview(target) : openLiveSite();
       case "what-changed":
@@ -342,6 +339,13 @@ function useChangeCardFacts(
     NOT_TIMED,
   );
   const mainFailed = useProjection(mainPreviewFailed, mateProjectId ?? null, MAIN_BUILT);
+  const sites = useProjection(
+    changeSitesOf,
+    orgId === null || mateProjectId === undefined
+      ? null
+      : { orgId, appId: link.appId, mateProjectId, number: link.number },
+    NO_SITES,
+  );
   return useMemo(
     () => ({
       number: link.number,
@@ -349,8 +353,9 @@ function useChangeCardFacts(
       production,
       ...(checkUsualMs === undefined ? {} : { checkUsualMs }),
       ...(mainFailed === undefined ? {} : { mainFailed }),
+      ...(sites === undefined ? {} : { sites }),
     }),
-    [app, checkUsualMs, link.number, mainFailed, production],
+    [app, checkUsualMs, link.number, mainFailed, production, sites],
   );
 }
 

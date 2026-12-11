@@ -2,8 +2,8 @@
  * A change's moment, assembled once from HQ's record of it: its card in the conversation, its
  * task's head and its sheet all read this one answer. Each surface hands over HQ's record, its
  * standing (`changeWorkStep`'s step, `changeWorkPeople`, the presses HQ offers the reader) and
- * what only that surface knows (the crew that built it, a Merge this tab pressed, the Draft's site
- * it can open); none builds the moment's facts itself.
+ * what only that surface knows (the crew that built it, a Merge this tab pressed); none builds the
+ * moment's facts itself.
  */
 import type { HqChange, HqChangePress, HqMergeRoute } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
@@ -83,8 +83,6 @@ export interface ChangeWorkLocal {
   readonly mergeSays?: string | undefined;
   /** This tab pressed its Merge. */
   readonly merging?: boolean | undefined;
-  /** The offer to open its Draft's site during Accept. */
-  readonly site?: WorkChangeFacts["site"];
   /** Its Mate is at work on it (`draftAtWork`), though it has pushed nothing HQ knows of yet. */
   readonly atWork?: boolean | undefined;
 }
@@ -191,7 +189,6 @@ export function changeWorkProcess(
       mateName: reader.mateName,
     }),
     ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),
-    ...(local.site === undefined ? {} : { site: local.site }),
     mayDrop: presses.includes("drop"),
     mayTryAgain: presses.includes("try-again"),
     mayStop: presses.includes("stop"),

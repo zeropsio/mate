@@ -8,6 +8,7 @@
 import type { ProcessMate } from "../../../zerops/work/processSteps.ts";
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
+import { changeSites, type ChangeSites } from "../../../zerops/changeSites.ts";
 import type { ChangePlacement } from "../../../zerops/changeStatus.ts";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
 import type { MateMessageAbout } from "@t3tools/contracts";
@@ -158,9 +159,44 @@ export const changeSheet: Projection<ChangeSheetKey, ChangeSheetSources> = {
   derive: (read, key) => ({
     ...changeSheetSourcesOf(read, key),
     nextRelease: read.derived(nextRelease, { orgId: key.orgId, appId: key.appId }),
+    sites: read.derived(changeSitesOf, {
+      orgId: key.orgId,
+      appId: key.appId,
+      mateProjectId: key.mateProjectId,
+      number: key.number,
+    }),
   }),
   equals: sameValue,
   demand: (read, { orgId, appId }) => nextRelease.demand?.(read, { orgId, appId }) ?? [],
+};
+
+/** One change of one application, and the Mate whose runs report says where it runs. */
+export interface ChangeSitesKey {
+  readonly orgId: string;
+  readonly appId: string;
+  readonly mateProjectId: string;
+  readonly number: number;
+}
+
+/**
+ * Where a change runs, part by part (`changeSites`): its record in the application's detail says
+ * which runs it offers, its Mate's runs report what runs. Its card and its sheet read this one
+ * answer; none until both are read. Holds the application's detail.
+ */
+export const changeSitesOf: Projection<ChangeSitesKey, ChangeSites | undefined> = {
+  name: "changeSitesOf",
+  keyOf: ({ orgId, appId, mateProjectId, number }) =>
+    JSON.stringify([orgId, appId, mateProjectId, number]),
+  derive: (read, { orgId, appId, mateProjectId, number }) => {
+    const change = read
+      .derived(hqAppDetail, { orgId, appId })
+      .changes?.find((candidate) => candidate.number === number);
+    const placement = read.fact("placement", mateProjectId);
+    if (change === undefined || placement.kind !== "known") return undefined;
+    return changeSites(placement.value.mate?.runs?.runs, change);
+  },
+  equals: sameValue,
+  demand: (_read, { appId }) => [{ family: "hqAppDetail", ownerId: appId }],
 };
 
 /** One Mate's changes in its application, as a reader asks for them. */

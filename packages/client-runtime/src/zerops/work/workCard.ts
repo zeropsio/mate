@@ -598,8 +598,6 @@ export interface WorkChangeFacts {
   readonly accepts?: ReadonlyArray<ProcessAccept> | undefined;
   /** The Draft that holds it (HQ's `heldBy`): its work was combined into that one. */
   readonly heldBy?: number | undefined;
-  /** The offer to open its site during Accept, once it serves at an address. */
-  readonly site?: Extract<WorkProcess, { at: "draft" }>["site"];
   /** HQ offers the reader Drop on it (`may`). */
   readonly mayDrop?: boolean | undefined;
   /** HQ offers the reader Let it try again on it. */
@@ -672,7 +670,6 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
             draft: change.number,
             ...(change.accepts === undefined ? {} : { accepts: change.accepts }),
             ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),
-            ...(change.site === undefined ? {} : { site: change.site }),
             ...(change.mayDrop === true ? { mayDrop: true } : {}),
             ...(change.mayTryAgain === true ? { mayTryAgain: true } : {}),
             ...(change.changing === true ? { changing: true } : {}),

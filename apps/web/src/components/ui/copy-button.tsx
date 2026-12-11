@@ -17,6 +17,7 @@ function CopyButton({
   value,
   label,
   disabled = false,
+  size = "icon-sm",
   className,
 }: {
   /**
@@ -27,6 +28,8 @@ function CopyButton({
   /** What it copies, after "Copy": "the command", "zerops.yaml". */
   readonly label: string;
   readonly disabled?: boolean;
+  /** `icon-xs`: beside the 24 px presses of a dense line (a change's sites). */
+  readonly size?: "icon-xs" | "icon-sm";
   readonly className?: string;
 }) {
   const { copyToClipboard, isCopied } = useCopyToClipboard({ target: label });
@@ -41,7 +44,7 @@ function CopyButton({
         if (value === null) return;
         copyToClipboard(typeof value === "function" ? value() : value, undefined);
       }}
-      size="icon-sm"
+      size={size}
       variant="ghost-muted"
     >
       {isCopied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}

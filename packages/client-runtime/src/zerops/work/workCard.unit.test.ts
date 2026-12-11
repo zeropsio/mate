@@ -879,7 +879,6 @@ it("WSA137: Where HQ offers a Draft's reader both Accept and Accept and merge, t
       step: hq("making"),
       check: [],
       merger: { kind: "person", person: dana },
-      site: "open-draft-site",
       accepts: draftAccepts(["accept-merge", "drop", "accept"], {}),
     },
   );
@@ -890,7 +889,6 @@ it("WSA137: Where HQ offers a Draft's reader both Accept and Accept and merge, t
   ).toEqual([
     ["accept-merge", "Accept and merge", "primary"],
     ["accept-draft", "Accept only", "secondary"],
-    ["open-draft-site", "Open the Draft's site", "site"],
   ]);
 });
 

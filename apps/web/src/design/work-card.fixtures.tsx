@@ -169,7 +169,6 @@ const draft = {
   ...work,
   step: hqStep("making", "ready to accept", { waits: true }),
   at: "draft",
-  site: "open-draft-site",
 } as const;
 
 export const workCardStates = {

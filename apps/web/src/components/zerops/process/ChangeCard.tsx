@@ -7,9 +7,9 @@
  * where it did not build, with Ask <Mate> to fix it; its presses, each saying in a
  * tooltip what it does while hovering (or, on a phone, long-pressing) Accept or Merge draws an arrow
  * from where the card stands to where the press takes it, the stops it moves through in one tinted
- * band; and its check running in the card at the line's size. No picture: one rarely stands for
- * the work, and a Draft has no site of its own to open. A hover only paints: nothing on the card
- * moves or changes size.
+ * band; its check running in the card at the line's size; and under its path, where it runs, a
+ * tile per part (`ChangeSiteTiles`). No picture: one rarely stands for the work. A hover only
+ * paints: nothing on the card moves or changes size.
  * Minimised, it is one row. What a press does is the caller's.
  */
 import {
@@ -60,6 +60,7 @@ import { StopGlyph, type StopGlyphTone, type StopIndex } from "~/components/ui/s
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
+import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
 import { MateFace } from "../primitives";
 
 /** How long a finger rests on a press before it shows where the press takes the card. */
@@ -450,6 +451,8 @@ function OpenCard({
             waits={waits && !model.mateAtIt}
           />
         </div>
+        {/* Where it runs, a group of its own: the parts to open, before what happens next. */}
+        {model.sites === undefined ? null : <ChangeSiteTiles sites={model.sites} />}
         {/* What happens next, a group of its own. */}
         {!hasNext ? null : (
           <div className="grid min-w-0 content-start gap-2.5">
@@ -1060,7 +1063,8 @@ function PhaseTipBody({ tip }: { readonly tip: PhaseTip }) {
 
 /**
  * The card in its expanded mode, as its sheet draws it under the head: its path at the sheet's
- * scale, `note` under it and its Mate's main's preview where it did not build, then its line grown into `steps`, handed the check the card runs and
+ * scale, `note` under it, where it runs part by part and its Mate's main's preview where it did not
+ * build, then its line grown into `steps`, handed the check the card runs and
  * the card's own presses (`null`: none), so the reader's step offers what the card does.
  */
 export function ChangeCardExpanded({
@@ -1117,6 +1121,7 @@ export function ChangeCardExpanded({
         waits={waits && !model.mateAtIt}
       />
       {note}
+      {model.sites === undefined ? null : <ChangeSiteTiles sites={model.sites} />}
       {model.mainFailed === undefined ? null : (
         <MainFailedNote failed={model.mainFailed} onFix={onFixMain} />
       )}

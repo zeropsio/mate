@@ -275,7 +275,6 @@ const ROLLOUT_STEP_WORDS = {
 
 /** The steps' own presses, each with what happens on click. */
 export const PROCESS_PRESS_WORDS = {
-  openDraftSite: { label: "Open the Draft's site", tip: "Opens the Draft's own site." },
   openSite: { label: "Open its site", tip: "Opens its site." },
   whatChanged: {
     label: "Description",

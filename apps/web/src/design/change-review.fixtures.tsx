@@ -110,6 +110,7 @@ function Change({
         releasesEnded: [],
         atWork: false,
         mainFailed: undefined,
+        sites: undefined,
         pausedRepos: [],
         related: [],
       }}

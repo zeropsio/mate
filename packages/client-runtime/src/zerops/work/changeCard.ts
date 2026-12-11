@@ -9,6 +9,7 @@
  * stood and the stop `cardStanding` gave it; the card draws this answer and decides nothing.
  */
 import { changePressWords } from "../applicationLadder.ts";
+import type { ChangeSites } from "../changeSites.ts";
 import { MAIN_PREVIEW_WORDS, type MainPreviewFailure } from "../mainPreview.ts";
 import { CHECKING_WORD, PLACE_WORDS, PROCESS_PRESS_WORDS, STOP_WORDS } from "../phaseWords.ts";
 import {
@@ -107,6 +108,8 @@ export interface ChangeCardModel {
   readonly relation?: ChangeCardRelation | undefined;
   /** Its Mate's main's preview did not build: a line under its own (`mainFailedLine`). */
   readonly mainFailed?: ChangeCardMainFailed | undefined;
+  /** Where it runs, part by part, each to open, copy or open in a new window (`changeSites`). */
+  readonly sites?: ChangeSites | undefined;
   /**
    * Who built it, named after the title: the crew whose work it is (`crewNameOf`), or the builder
    * whose own piece it carries.
@@ -139,6 +142,8 @@ export interface ChangeCardFacts {
   readonly checkUsualMs?: number | undefined;
   /** Its Mate's main's previews that did not build (`mainPreviewFailed`); none while all built. */
   readonly mainFailed?: MainPreviewFailure | undefined;
+  /** Where it runs, part by part (`changeSitesOf`); none before its record and runs are read. */
+  readonly sites?: ChangeSites | undefined;
 }
 
 const numbersOf = (drafts: ReadonlyArray<ProcessNamedDraft>): string =>
@@ -375,7 +380,7 @@ function draftPresses(
   return presses;
 }
 
-type CardState = Omit<ChangeCardModel, "tips" | "rowPress" | "mateAtIt" | "mainFailed">;
+type CardState = Omit<ChangeCardModel, "tips" | "rowPress" | "mateAtIt" | "mainFailed" | "sites">;
 
 /**
  * Main's preview failing, said on a Draft and on an accepted change short of its merge: each is
@@ -567,6 +572,7 @@ export function changeCard(
     ...model,
     ...(rowPress === undefined ? {} : { rowPress }),
     ...(mainFailed === undefined ? {} : { mainFailed }),
+    ...(facts.sites === undefined ? {} : { sites: facts.sites }),
     tips: phaseTips(process, at, facts, model.presses),
     mateAtIt: process.at === "draft" && process.changing === true && process.hold === undefined,
   };

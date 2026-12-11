@@ -15,6 +15,7 @@ import type { ChangeBasePress } from "../../../zerops/standingTable.ts";
 import { changeLiveRelease } from "../../../zerops/changeHistory.ts";
 import { changeReadoutOfRecord } from "../../../zerops/changeReadout.ts";
 import { changeReviewLook } from "../../../zerops/draftLook.ts";
+import type { ChangeSites } from "../../../zerops/changeSites.ts";
 import type { MainPreviewFailure } from "../../../zerops/mainPreview.ts";
 import type { ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
 import { previewBuildParts, previewCheckUsualMs } from "../../../zerops/partLook.ts";
@@ -82,6 +83,8 @@ export interface ChangeSheetSources {
   readonly atWork: boolean;
   /** Its Mate's main's previews that did not build (`mainPreviewFailed`). */
   readonly mainFailed: MainPreviewFailure | undefined;
+  /** Where it runs, part by part (`changeSitesOf`), as its card lists it. */
+  readonly sites: ChangeSites | undefined;
   /** How long its first repository's Preview check usually takes, as its card's check is paced. */
   readonly checkUsualMs?: number | undefined;
   /** The application's repositories whose GitHub mirror is paused. */
@@ -295,7 +298,7 @@ export type ChangeSheetRead = ReturnType<typeof changeSheetOf>;
 export function changeSheetSourcesOf(
   read: ProjectionReads,
   { orgId, appId, mateProjectId, number, viewer }: ChangeSheetKey,
-): Omit<ChangeSheetSources, "nextRelease"> {
+): Omit<ChangeSheetSources, "nextRelease" | "sites"> {
   const row = read.derived(mateRow, { orgId, projectId: mateProjectId });
   const people: Record<string, string> = {};
   const pictures: Record<string, string> = {};

@@ -123,8 +123,6 @@ type WorkMoment =
       readonly accepts?: ReadonlyArray<ProcessAccept> | undefined;
       /** The Draft that holds it (HQ's `heldBy`): its work was combined into that one. */
       readonly heldBy?: number | undefined;
-      /** The press for its Draft's site, once that address is known. */
-      readonly site?: DraftSiteAct | undefined;
       /** HQ offers the reader Drop on it: the Accept step offers it last, quiet. */
       readonly mayDrop?: true | undefined;
       /** HQ offers the reader Let it try again, where its rule stopped its automatic Accept. */
@@ -380,7 +378,6 @@ export interface ProcessHold {
 export type ProcessAct =
   | "accept-draft"
   | "accept-merge"
-  | "open-draft-site"
   | "ask-to-change"
   | "drop"
   | "ask-to-fix"
@@ -397,8 +394,6 @@ export type ProcessAct =
   | "open-release"
   | "reconnect-github"
   | "rebuild-copy";
-
-type DraftSiteAct = "open-draft-site";
 
 /**
  * A press: what it does, its label and what happens on click. `primary` is the step's one filled
@@ -610,11 +605,6 @@ function dropPress(look: ProcessPress["look"]): ProcessPress {
   return { act: "drop", label, tip: sentence, look };
 }
 
-/** An openable Draft names its own site; nothing else stands for it, a Preview least of all. */
-export function draftSiteAct(hasDraft: boolean): DraftSiteAct | undefined {
-  return hasDraft ? "open-draft-site" : undefined;
-}
-
 type DraftWork = Extract<WorkProcess, { readonly at: "draft" }>;
 
 /**
@@ -650,7 +640,7 @@ const heldDraftWords = (by: number): string => baseNoteSummary(baseNote({ heldBy
 
 /**
  * The Accept step on a Draft, by who takes it (`draftAcceptor`): the reader's block with HQ's
- * Accepts (Accept and merge beside Accept where HQ offers both), its site beside them and, quiet,
+ * Accepts (Accept and merge beside Accept where HQ offers both) and, quiet,
  * asking `changer` to change it, then Drop where HQ offers it; anyone else's a waiting row naming
  * them; a held Draft's a waiting row that says its holder; nobody's a waiting row naming nobody.
  */
@@ -675,13 +665,6 @@ function acceptDraft(work: DraftWork, reader: ProcessReader, changer: string): P
     tip: accept.sentence,
     look: index === 0 ? "primary" : "secondary",
   }));
-  if (work.site !== undefined) {
-    accepts.push({
-      act: work.site,
-      ...PROCESS_PRESS.openDraftSite,
-      look: "site",
-    });
-  }
   return personsStep("accept", accepts[0]?.label ?? plain, reader.person, reader, {
     presses: accepts,
     quiet: [

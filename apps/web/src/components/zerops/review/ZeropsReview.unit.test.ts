@@ -6,11 +6,7 @@ import reviewFlow from "~/design/review.flow";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
 import { carriedMoved, changePressWords } from "@t3tools/client-runtime/zerops";
-import {
-  draftSiteAct,
-  type ProcessAct,
-  type ProcessStepView,
-} from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { ProcessAct, ProcessStepView } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
 import {
@@ -670,12 +666,6 @@ it("RV7: A renewal HQ ended at its retire step is told as a kept key whose previ
   expect(keyRenewFailureWords(owner)).not.toBe(operationFailureWords(owner));
   expect(keyRenewFailureWords(other)).not.toBe(operationFailureWords(other));
   expect(keyRenewFailureWords(key)).toBe(operationFailureWords(key));
-});
-
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | return hasDraft ? "open-draft-site" : undefined; → return "open-draft-site";
-it("RV35: The Draft's site press is offered only for its own serving address, and work served only by its Mate's Preview offers no site press; breaks: a change opens the Preview as its site.", () => {
-  expect(draftSiteAct(true)).toBe("open-draft-site");
-  expect(draftSiteAct(false)).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return { whatChanged: !facts.walking, files: facts.draft && !facts.walking }; → return { whatChanged: !facts.walking, files: facts.draft };

@@ -17,6 +17,8 @@ import {
 } from "~/components/zerops/review/ZeropsChangeReview";
 import type { ReviewDiffState } from "~/components/zerops/review/ZeropsReviewSurface";
 
+import { organizationEvidence } from "./add-mate.fixtures";
+import type { EvidenceFixture } from "./mount";
 import type states from "./review.states";
 import { NOW } from "./time.fixtures";
 
@@ -90,6 +92,17 @@ export function KitChangeSheetStage(props: ChangeSheetKit) {
   );
 }
 
+/** An address opens beside the conversation through the viewer's session: a state with one hands it in. */
+const SIGNED_IN = { viewer: organizationEvidence.viewer };
+
 export const reviewFixtures = Object.fromEntries(
-  CHANGE_SHEET_KIT.map((state) => [state.id, changeSheetKit(state)]),
-) as Readonly<Record<(typeof states.states)[number]["id"], ChangeSheetKit>>;
+  CHANGE_SHEET_KIT.map((state) => {
+    const props = changeSheetKit(state);
+    return [
+      state.id,
+      state.sites === undefined ? props : { kind: "evidence" as const, evidence: SIGNED_IN, props },
+    ];
+  }),
+) as Readonly<
+  Record<(typeof states.states)[number]["id"], ChangeSheetKit | EvidenceFixture<ChangeSheetKit>>
+>;

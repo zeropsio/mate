@@ -21,6 +21,12 @@ export default {
     { id: "rechecking", label: "Checked again because main moved: timed from the recheck" },
     { id: "checking-first", label: "Accepted, a first check: no usual time, no bar" },
     { id: "checked", label: "Checked: Merge is the one press" },
+    { id: "try-draft", label: "Ready, its Draft runs on one part" },
+    { id: "try-draft-asleep", label: "Ready, its Draft's copy asleep: opening wakes it" },
+    { id: "try-checking", label: "Accepted, its check runs: its Draft's two parts to try" },
+    { id: "try-preview", label: "Checked: its preview, one unchanged part asleep beside it" },
+    { id: "try-preview-building", label: "Checked: one part of its preview building again" },
+    { id: "try-preview-many", label: "Checked: three changed parts of ten, seven unchanged" },
     {
       id: "main-failed",
       label: "Checked, its Mate's main's preview did not build: Ask it to fix it",
