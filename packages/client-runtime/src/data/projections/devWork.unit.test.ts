@@ -56,7 +56,11 @@ const ready = (list: ReadonlyArray<AppAddress>): DevAddresses => ({ read: "ready
 // witness: packages/client-runtime/src/data/projections/work/devWork.ts | address.place === "draft" && address.open && sameChange(address, draft.number), → address.place === "draft" && sameChange(address, draft.number),
 it("PJ322: A Draft whose pool address answers carries its host, and one whose address is routed but does not answer carries none; breaks: an address that answers nothing is offered as Try it", () => {
   const work = devWorkOf(
-    { mates: [ann], drafts: [draft("mate-ann", 11, READY), draft("mate-ann", 9, READY)] },
+    {
+      mates: [ann],
+      drafts: [draft("mate-ann", 11, READY), draft("mate-ann", 9, READY)],
+      started: [],
+    },
     ready([
       address("webpool-4003.zerops.app", {
         place: "draft",
@@ -87,6 +91,7 @@ it("PJ323: Every open Draft appears once, under its own Mate, in the Mates' orde
   const work = devWorkOf(
     {
       mates: [bo, ann],
+      started: [],
       drafts: [
         draft("mate-ann", 3, READY),
         draft("mate-bo", 4, READY),
@@ -105,7 +110,11 @@ it("PJ323: Every open Draft appears once, under its own Mate, in the Mates' orde
 
 // witness: packages/client-runtime/src/data/projections/work/devWork.ts | const several = first !== undefined && drafts.length > 1; → const several = first !== undefined;
 it("PJ324: What every Draft shares is said once for the list only when there are several and all share it, never for one Draft; breaks: a lone Draft's standing moves out of its row, or a mixed list claims one standing", () => {
-  const facts = (...drafts: ReadonlyArray<ReturnType<typeof draft>>) => ({ mates: [ann], drafts });
+  const facts = (...drafts: ReadonlyArray<ReturnType<typeof draft>>) => ({
+    mates: [ann],
+    drafts,
+    started: [],
+  });
   const two = devWorkOf(
     facts(draft("mate-ann", 1, CANT_MERGE), draft("mate-ann", 2, CANT_MERGE)),
     ready([]),
@@ -127,7 +136,7 @@ it("PJ324: What every Draft shares is said once for the list only when there are
 // witness: packages/client-runtime/src/data/projections/work/devWork.ts | part: address.part, → part: undefined,
 it("PJ325: A Preview of a many-part application names its part and what it runs; breaks: four Previews of one Mate read the same", () => {
   const work = devWorkOf(
-    { mates: [ann], drafts: [] },
+    { mates: [ann], drafts: [], started: [] },
     ready([
       address("deckstage-328a.zerops.app", {
         place: "preview",
@@ -153,13 +162,38 @@ it("PJ325: A Preview of a many-part application names its part and what it runs;
 
 // witness: packages/client-runtime/src/data/projections/work/devWork.ts | facts.drafts === undefined → false
 it("PJ326: Dev says no Draft is open only once HQ's Drafts are read, and no Mates yet where the project has none, never a guess; breaks: Dev says no Draft is open while its Drafts are read", () => {
-  expect(devWorkOf({ mates: [ann, bo], drafts: undefined }, ready([]))?.line).toBe("2 Mates");
-  expect(devWorkOf({ mates: [ann], drafts: [] }, ready([]))?.line).toBe("1 Mate · No Draft open");
-  expect(devWorkOf({ mates: [], drafts: [] }, ready([]))?.line).toBe("No Mates yet");
+  expect(devWorkOf({ mates: [ann, bo], drafts: undefined, started: [] }, ready([]))?.line).toBe(
+    "2 Mates",
+  );
+  expect(devWorkOf({ mates: [ann], drafts: [], started: [] }, ready([]))?.line).toBe(
+    "1 Mate · No Draft open",
+  );
+  expect(devWorkOf({ mates: [], drafts: [], started: [] }, ready([]))?.line).toBe("No Mates yet");
 });
 
 // witness: packages/client-runtime/src/data/projections/work/devWork.ts | !== undefined ? {} : UNREAD_DRAFTS → !== undefined ? UNREAD_DRAFTS : {}
 it("PJ367: Dev's work says its Drafts are unread until HQ lists them, so a page waits for them rather than growing by each Draft when it lands; breaks: the Overview draws Dev's row without its Drafts and pushes every block below it down when they arrive", () => {
-  expect(devWorkOf({ mates: [ann, bo], drafts: undefined }, ready([]))?.draftsUnread).toBe(true);
-  expect(devWorkOf({ mates: [ann], drafts: [] }, ready([]))?.draftsUnread).toBeUndefined();
+  expect(
+    devWorkOf({ mates: [ann, bo], drafts: undefined, started: [] }, ready([]))?.draftsUnread,
+  ).toBe(true);
+  expect(
+    devWorkOf({ mates: [ann], drafts: [], started: [] }, ready([]))?.draftsUnread,
+  ).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/work/devWork.ts | if (task.mateProjectId === mate.projectId) → if (task.mateProjectId !== mate.projectId)
+it("PJ-STARTED: A Mate's page lists each task it started with no Draft yet, as its app bar and menu row count it, and claims no work only once those tasks are read; breaks: the bar counts a work in progress while the Mate's page says no Draft is open", () => {
+  const started = [
+    { mateProjectId: "mate-ann", key: "t:task-1", title: "Gift wrap at checkout" },
+    { mateProjectId: "mate-bo", key: "t:task-2", title: "Order history export" },
+  ];
+  const work = devWorkOf({ mates: [ann, bo], drafts: [], started }, ready([]), "mate-ann");
+  expect(work?.started.map(({ key, title, mate }) => [key, title, mate.name])).toEqual([
+    ["t:task-1", "Gift wrap at checkout", "Ann"],
+  ]);
+  expect(work?.draftsUnread).toBeUndefined();
+  expect(
+    devWorkOf({ mates: [ann], drafts: [], started: undefined }, ready([]), "mate-ann")
+      ?.draftsUnread,
+  ).toBe(true);
 });

@@ -55,6 +55,7 @@ const kanboard: DevWorkRead = {
       "kanboardpool-318e-4003.prg1.zerops.app",
     ),
   ],
+  started: [],
   previews: [
     preview(
       KANBOARD_TAM,
@@ -86,6 +87,7 @@ const mateweb: DevWorkRead = {
       "webpool-3b62-5742.prg1.zerops.app",
     ),
   ],
+  started: [],
   previews: [
     preview(
       MATEWEB_BEX,
@@ -113,6 +115,7 @@ const XYZ_GAEL = mate("xyz-gael", "Gael", "rose", "seal");
 const xyz: DevWorkRead = {
   line: "3 Mates · No Draft open",
   drafts: [],
+  started: [],
   previews: [
     preview(XYZ_TOBY, "main as first built", "appstage-2fec-3000.prg1.zerops.app"),
     preview(XYZ_LUX, "main as first built", "appstage-385c-3000.prg1.zerops.app"),
@@ -158,6 +161,7 @@ const nebius: DevWorkRead = {
       moving: false,
     }),
   ],
+  started: [],
   previews: [
     preview(NEBIUS_MIRA, "main as first built", "appstage-29f-3000.ny1.zerops.app"),
     preview(
@@ -181,6 +185,7 @@ const ZIT_THEO = mate("zit-theo", "Theo", "violet", "gem");
 const zit: DevWorkRead = {
   line: "1 Mate · No Draft open",
   drafts: [],
+  started: [],
   previews: [
     preview(ZIT_THEO, "main as first built", "weatherstage-2ff3-3000.prg1.zerops.app", "weather"),
     preview(ZIT_THEO, "main as first built", "zitstage-2ff3.prg1.zerops.app", "zit"),
@@ -191,6 +196,7 @@ const zit: DevWorkRead = {
 const p2red: DevWorkRead = {
   line: "1 Mate · No Draft open",
   drafts: [],
+  started: [],
   previews: [],
   together: NONE_TOGETHER,
 };
@@ -211,6 +217,7 @@ const p2team: DevWorkRead = {
       moving: false,
     }),
   ],
+  started: [],
   previews: [],
   together: { state: undefined, noAddress: true },
 };
@@ -218,6 +225,7 @@ const p2team: DevWorkRead = {
 const p2empty: DevWorkRead = {
   line: "No Mates yet",
   drafts: [],
+  started: [],
   previews: [],
   together: NONE_TOGETHER,
 };
@@ -248,6 +256,7 @@ const noibit: DevWorkRead = {
       { word: "Ready to try", tone: "info", moving: false },
     ),
   ],
+  started: [],
   previews: [
     preview(NOIBIT_EMIL, "main as first built", "webstage-3dad-3000.prg1.zerops.app"),
     preview(

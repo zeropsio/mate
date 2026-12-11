@@ -26,9 +26,9 @@ import { draftAtWork } from "../../../zerops/work/turnSubject.ts";
 import type { WorkRungTone } from "../../../zerops/work/workLadder.ts";
 import { releaseMeter, rolloutStepsOf } from "../../../zerops/work/releaseSteps.ts";
 import { hqAppsScope, placementsScope } from "../../families/hqNavigation.ts";
-import type { Projection } from "../../store.ts";
+import type { Projection, ProjectionReads } from "../../store.ts";
 import { appEnvironments } from "../appEnvironments.ts";
-import { appWork } from "../appWork.ts";
+import { appWork, appWorkIsReading, appWorkRows } from "../appWork.ts";
 import { sameValue } from "../equal.ts";
 import { hqAppDetail } from "../hqAppDetail.ts";
 import { mateRow, projectMatesInOrder, readerReach } from "../mate/index.ts";
@@ -307,10 +307,39 @@ export const openDrafts: Projection<
 };
 
 /**
+ * Each Mate's started tasks with no Draft yet, from the task keys of its open Work HQ holds In
+ * progress and In review (`mate.open`; HQ leaves a task its Mate has not started out), titled by
+ * HQ's Work rows; unread while HQ has not answered for a Mate or listed the application's Work.
+ */
+function startedTasks(
+  read: ProjectionReads,
+  key: { readonly orgId: string; readonly appId: string },
+  projectIds: ReadonlyArray<string>,
+): DevWorkFacts["started"] {
+  const work = read.derived(appWork, key);
+  if (appWorkIsReading(work)) return undefined;
+  const started: Array<NonNullable<DevWorkFacts["started"]>[number]> = [];
+  for (const mateProjectId of projectIds) {
+    const placement = read.fact("placement", mateProjectId);
+    if (placement.kind !== "known") return undefined;
+    const open = placement.value.mate?.open;
+    if (open === undefined) return undefined;
+    const keys = [...open.making, ...open.checked].filter(
+      (each) => workReference(each).task !== null,
+    );
+    for (const row of appWorkRows(work, keys))
+      started.push({ mateProjectId, key: row.key, title: row.title });
+  }
+  return started;
+}
+
+/**
  * `dev.work` (its store half) · HQ's Mates of the application in their list order
  * (`projectMatesInOrder`), each one's name and face, whether the reader's Zerops role reads its
- * project, and the application's open Drafts as their work cards stand them (`openDrafts`) · what
- * `devWorkOf` joins the application's addresses to; unread while HQ's Mates are.
+ * project, the application's open Drafts as their work cards stand them (`openDrafts`), and each
+ * Mate's started tasks with no Draft yet: the task keys of its open Work (`mate.open`, the count its
+ * app bar and menu row draw), titled by HQ's Work rows · what `devWorkOf` joins the application's
+ * addresses to; unread while HQ's Mates are.
  */
 export const devWork: Projection<DevWorkKey, DevWorkFacts | undefined> = {
   name: "devWork",
@@ -334,6 +363,11 @@ export const devWork: Projection<DevWorkKey, DevWorkFacts | undefined> = {
         ];
       }),
       drafts: read.derived(openDrafts, { orgId, appId: groupId }),
+      started: startedTasks(
+        read,
+        { orgId, appId: groupId },
+        members.flatMap(({ projectId }) => (projectId === null ? [] : [projectId])),
+      ),
     };
   },
   equals: sameValue,

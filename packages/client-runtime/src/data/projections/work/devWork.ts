@@ -5,8 +5,8 @@
  * their part and what they run; and what every Draft of the list shares, said once in its head.
  *
  * Two stages, because the addresses are composed outside the store (`appAddresses` over each
- * Mate's routes, leases and copies): the projection (`devWork`) reads HQ's Mates and open Drafts
- * and whether the reader reads each Mate's project; `devWorkOf` joins the application's addresses
+ * Mate's routes, leases and copies): the projection (`devWork`) reads HQ's Mates, open Drafts and
+ * started tasks and whether the reader reads each Mate's project; `devWorkOf` joins the application's addresses
  * to them. No surface words a Draft's standing, host or the list's shared line itself.
  *
  * @module data/projections/work/devWork
@@ -50,6 +50,16 @@ export interface DevDraft {
   readonly host: DevHost;
 }
 
+/**
+ * A task its Mate started that HQ holds as its open Work with no Draft yet: a row of its app bar's
+ * work list and of its menu row's count (`mate.open`), so its page lists it too.
+ */
+export interface DevStarted {
+  readonly key: string;
+  readonly mate: DevWorkMate;
+  readonly title: string;
+}
+
 export interface DevPreview {
   readonly key: string;
   readonly mate: DevWorkMate;
@@ -66,7 +76,12 @@ export interface DevWorkRead {
   readonly line: string;
   /** Every open Draft once, in the Mates' order, then HQ's. */
   readonly drafts: ReadonlyArray<DevDraft>;
-  /** Present while HQ's Drafts are unread: `drafts` is then empty for want of an answer, not of Drafts. */
+  /** Every started task with no Draft yet, in the Mates' order. */
+  readonly started: ReadonlyArray<DevStarted>;
+  /**
+   * Present while HQ's Drafts or started tasks are unread: `drafts` and `started` are then empty
+   * for want of an answer, not of work.
+   */
   readonly draftsUnread?: true;
   readonly previews: ReadonlyArray<DevPreview>;
   /** What every Draft shares, said once in the list's head and left out of the rows. */
@@ -90,6 +105,18 @@ export interface DevWorkFacts {
         readonly number: number;
         readonly title: string;
         readonly standing: WorkStanding | undefined;
+      }>
+    | undefined;
+  /**
+   * Each Mate's started tasks with no Draft yet: the task keys of the open Work HQ holds for it In
+   * progress and In review (`mate.open`), titled by HQ's Work rows. Unread (undefined) until HQ has
+   * answered for every Mate and listed the application's Work.
+   */
+  readonly started:
+    | ReadonlyArray<{
+        readonly mateProjectId: string;
+        readonly key: string;
+        readonly title: string;
       }>
     | undefined;
 }
@@ -154,8 +181,8 @@ function previewRuns(address: AppAddress) {
 
 /**
  * Dev's work: each Mate's open Drafts as HQ lists them, each with its first open pool address of
- * its own change (an address routed but not answering is never offered), then each Mate's open
- * Previews; the line; what every Draft of several shares. Unread while HQ's Mates are. With
+ * its own change (an address routed but not answering is never offered), then its started tasks
+ * with no Draft yet, then each Mate's open Previews; the line; what every Draft of several shares. Unread while HQ's Mates are. With
  * `onlyMate` (a Mate's project) it is that one Mate's work alone, as its page lists it.
  */
 export function devWorkOf(
@@ -165,6 +192,7 @@ export function devWorkOf(
 ): DevWorkRead | undefined {
   if (facts === undefined) return undefined;
   const drafts: Array<DevDraft> = [];
+  const started: Array<DevStarted> = [];
   const previews: Array<DevPreview> = [];
   const listed =
     onlyMate === undefined
@@ -192,6 +220,10 @@ export function devWorkOf(
               ? { kind: "none" }
               : { kind: "unknown" },
       });
+    }
+    for (const task of facts.started ?? []) {
+      if (task.mateProjectId === mate.projectId)
+        started.push({ key: task.key, mate, title: task.title });
     }
     for (const address of own) {
       if (address.place !== "preview" || !address.open) continue;
@@ -230,7 +262,8 @@ export function devWorkOf(
   return {
     line,
     drafts,
-    ...(facts.drafts !== undefined ? {} : UNREAD_DRAFTS),
+    started,
+    ...(facts.drafts !== undefined && facts.started !== undefined ? {} : UNREAD_DRAFTS),
     previews,
     together: {
       state: shared === undefined ? undefined : { ...shared, word: togetherWord(shared.word) },

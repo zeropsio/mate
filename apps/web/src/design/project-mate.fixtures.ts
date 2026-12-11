@@ -55,6 +55,7 @@ const workStopped = (name: string, offered: boolean): MateCardState => ({
 const NO_WORK: DevWorkRead = {
   line: "1 Mate · No Draft open",
   drafts: [],
+  started: [],
   previews: [],
   together: { state: undefined, noAddress: false },
 };

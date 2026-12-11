@@ -1,6 +1,7 @@
 import type { DevWorkRead } from "@t3tools/client-runtime/data/devWork";
 import type { MateCardState } from "@t3tools/client-runtime/data/mateCard";
-import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
+import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
+import { ChevronRightIcon, EllipsisIcon, SquareKanbanIcon } from "lucide-react";
 import { Fragment, type ReactElement, type ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -105,7 +106,7 @@ export interface MatePageViewProps {
   readonly menu: ReadonlyArray<MatePageMenuGroup<MatePagePress & { readonly id: string }>>;
   /** A press that refused, in its own words. */
   readonly trouble?: string | null | undefined;
-  /** Its own Drafts and Previews (`devWork` for this Mate); none while read or not reached. */
+  /** Its own Drafts, started tasks and Previews (`devWork` for this Mate); none while read or not reached. */
   readonly work: DevWorkRead | undefined;
   /** Its own public addresses, its stable Preview first (`MateSitesList`); none before it has a project. */
   readonly addresses?: ReactNode;
@@ -219,11 +220,16 @@ export function MatePageView(props: MatePageViewProps) {
   );
 }
 
-/** Its open Drafts and Previews; what every Draft shares said once in the head. */
+/**
+ * Its open Drafts, the tasks it started with no Draft yet (as its app bar lists them) and its
+ * Previews; what every Draft shares said once in the head. It claims no Draft only once its work is
+ * read.
+ */
 function MateWork({ groupId, work }: { readonly groupId: string; readonly work: DevWorkRead }) {
+  const none = work.drafts.length === 0 && work.started.length === 0;
   return (
     <Section
-      count={work.drafts.length + work.previews.length}
+      count={work.drafts.length + work.started.length + work.previews.length}
       line={
         work.together.state === undefined && !work.together.noAddress ? undefined : (
           <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-1.5">
@@ -235,9 +241,21 @@ function MateWork({ groupId, work }: { readonly groupId: string; readonly work: 
     >
       <Card size="rows">
         <List>
-          {work.drafts.length === 0 ? <EmptyState size="row">No Draft open.</EmptyState> : null}
+          {none && work.draftsUnread !== true ? (
+            <EmptyState size="row">No Draft open.</EmptyState>
+          ) : null}
           {work.drafts.map((draft) => (
             <DraftRow draft={draft} groupId={groupId} key={draft.key} together={work.together} />
+          ))}
+          {work.started.map((task) => (
+            <Row
+              key={task.key}
+              lead={<SquareKanbanIcon aria-hidden="true" />}
+              line={MATE_BAR_WORDS.noDraft}
+              size="sm"
+              title={task.title}
+              titleWraps
+            />
           ))}
           {work.previews.map((preview) => (
             <PreviewRow groupId={groupId} key={preview.key} preview={preview} />
