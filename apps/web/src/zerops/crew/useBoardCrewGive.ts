@@ -4,7 +4,12 @@
  * press. Where each give stands is kept by task for the page, so the task's row and its panel say
  * the same while the brief, the start and HQ's take run, and what refused it after.
  */
-import { crewShowsMoney, crewShowsPlan } from "@t3tools/client-runtime/zerops/crew/crewMeter";
+import {
+  crewMetered,
+  crewShowsPlan,
+  crewSpendOf,
+  type CrewSpend,
+} from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   crewCopies,
@@ -12,7 +17,6 @@ import {
   type CrewTabLine,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import type { CrewValues } from "@t3tools/client-runtime/zerops/crew/crewValues";
-import { crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import type { CrewCommand, EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -41,7 +45,8 @@ export interface TakeCrew {
   readonly values: CrewValues;
   /** When its last run started; `null` for a crew that never ran. */
   readonly ranAt: string | null;
-  readonly showsMoney: boolean;
+  /** How its task's spend is offered (`crewSpendOf`), as its card's controls offer it. */
+  readonly spend: CrewSpend;
   readonly showsPlan: boolean;
 }
 
@@ -94,10 +99,9 @@ export function useBoardTakeCrews(
               if (snapshot === null || snapshot.status !== "applied" || snapshot.crew === null)
                 return [];
               if (!filesRead.has(`${environmentId}\n${crewId}`)) return [];
-              const meter = crewMetered(
-                snapshot.crewmates.map((row) => row.login.id),
-                configs.get(environmentId)?.providers,
-              );
+              const logins = snapshot.crewmates.map((row) => row.login.id);
+              const providers = configs.get(environmentId)?.providers;
+              const meter = crewMetered(logins, providers);
               return [
                 {
                   crewId,
@@ -116,7 +120,7 @@ export function useBoardTakeCrews(
                   current: crew.current,
                   values: valuesOf(environmentId, snapshot.run),
                   ranAt: snapshot.run?.startedAt ?? null,
-                  showsMoney: crewShowsMoney(meter),
+                  spend: crewSpendOf(meter, logins, providers),
                   showsPlan: crewShowsPlan(meter),
                 },
               ];

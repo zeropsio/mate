@@ -30,8 +30,8 @@ import {
 import { crewLineUp, type CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import {
   crewMetered,
-  crewShowsMoney,
   crewShowsPlan,
+  crewSpendOf,
 } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import type { CrewAccess, CrewLoginLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
@@ -321,7 +321,7 @@ export function CrewSectionHost({
       CREW_DEFAULT_LOGIN,
   );
   const meter = created ? cost.meter : crewMetered(logins, providers);
-  const showsMoney = crewShowsMoney(meter);
+  const spend = crewSpendOf(meter, logins, providers);
 
   /** Create crew: its whole home, each builder placed, then the Mate applies it. */
   const create = async (name: string) => {
@@ -426,7 +426,7 @@ export function CrewSectionHost({
     setGiving(true);
     const start = crewStartOf(values, {
       hasLead,
-      showsMoney,
+      spend,
       showsPlan: crewShowsPlan(meter),
     });
     const given = await give.give(taskId, start);
@@ -593,7 +593,7 @@ export function CrewSectionHost({
           busy: busy || (upNextTask !== undefined && putBack === null),
           mateName,
           give: {
-            limits: { values, showsMoney, onPick: pick },
+            limits: { values, spend, onPick: pick },
             tasks: give.tasks,
             giving,
             onGive: (taskId) => void giveTask(taskId),

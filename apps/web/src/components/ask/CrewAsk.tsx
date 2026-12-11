@@ -13,7 +13,7 @@ import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { resolveZeropsProviderAvailability } from "@t3tools/client-runtime/data";
 import {
   crewMetered,
-  crewShowsMoney,
+  crewSpendOf,
   crewShowsPlan,
 } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import {
@@ -145,7 +145,9 @@ function CrewAskCard({
 }) {
   const { environmentId } = threadRef;
   const whoLivesHere = useZeropsMate(environmentId);
-  const providers = useServerConfigs().get(environmentId)?.providers ?? NO_PROVIDERS;
+  // `undefined` until the Mate's agents are read: a spend limit is offered until then.
+  const catalog = useServerConfigs().get(environmentId)?.providers;
+  const providers = catalog ?? NO_PROVIDERS;
   const agentAuth = useZeropsAgentAuth(environmentId);
   // Which logins may run, as the model picker reads them: an installed agent signed out may not.
   const availability = useMemo(
@@ -294,14 +296,13 @@ function CrewAskCard({
     mateTint: mate?.tint,
     mateHas: new Set(seated.flat().map((row) => row.handle)),
   });
-  const meter = crewMetered(
-    definition.members.map((member) => member.login ?? CREW_DEFAULT_LOGIN),
-    providers,
-  );
+  const logins = definition.members.map((member) => member.login ?? CREW_DEFAULT_LOGIN);
+  const meter = crewMetered(logins, providers);
+  const spend = crewSpendOf(meter, logins, catalog);
   const startOf = (hasLead: boolean) =>
     crewStartOf(values, {
       hasLead,
-      showsMoney: crewShowsMoney(meter),
+      spend,
       showsPlan: crewShowsPlan(meter),
     });
   const plan = (() => {
@@ -378,7 +379,7 @@ function CrewAskCard({
         )}
         createOff={plan?.kind !== "ready" || draft?.closed === true}
         jobs={step.kind === "propose" ? crewCardJobs(definition.members, providers) : null}
-        limits={{ values, showsMoney: crewShowsMoney(meter), onPick: pickValues }}
+        limits={{ values, spend, onPick: pickValues }}
         line={step.kind === "propose" ? crewCardLine({ kind: "waiting" }, draft) : undefined}
         mateName={mateName}
         onOpen={setOpened}

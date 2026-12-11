@@ -612,6 +612,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     wireTypes: ["CrewDigest"],
   },
   {
+    concept: "crew spend limit",
+    owner: [`${RUNTIME}/crew/crewMeter.ts`],
+    answer: ["crewSpendOf", "CrewSpend"],
+    derive: [],
+    read: "`crewSpendOf` from `@t3tools/client-runtime/zerops/crew/crewMeter`, which judges by the Mate's own `crewSilentSpender`",
+  },
+  {
     concept: "Mate settings address",
     owner: [`${WEB}/components/settingsNext/mates/useMateSettingsLocation.ts`],
     answer: ["useMateSettingsLocation"],

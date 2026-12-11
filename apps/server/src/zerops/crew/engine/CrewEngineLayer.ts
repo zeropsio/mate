@@ -50,6 +50,7 @@ import {
   type ZeropsLogin,
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
+import { crewNoBudgetWords, crewSilentSpender } from "@t3tools/shared/crewSpend";
 import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
 import {
   CREW_HOME_FILE,
@@ -141,13 +142,6 @@ import {
   seatOf,
   type CrewState,
 } from "./state.ts";
-
-/**
- * Why a dollar budget can't be kept, when an agent a crewmate runs on doesn't
- * report what its turns cost: the run's spend would leave its turns out.
- */
-const noSpendWords = (agent: string): string =>
-  `${agent} doesn't report what it spends, so this crew can't keep a budget`;
 
 /* ------------------------------------------------------------ the link */
 
@@ -1071,15 +1065,17 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           return main === undefined ? {} : { mate: ConversationId.make(main) };
         });
 
-        /** The first of `logins` whose agent doesn't report what it spends, by its agent's name. */
+        /** The first of `logins` whose agent doesn't report what it spends (`crewSilentSpender`). */
         const silentSpender = (logins: ReadonlyArray<string>) =>
-          Effect.gen(function* () {
-            for (const login of logins) {
-              const agent = yield* agentOf(login);
-              if (agent?.threadProfile?.reportsSpend !== true) return agent?.displayName ?? login;
-            }
-            return undefined;
-          });
+          Effect.map(
+            Effect.forEach(logins, (login) =>
+              Effect.map(agentOf(login), (agent) => [login, agent] as const),
+            ),
+            (agents) => {
+              const byLogin = new Map(agents);
+              return crewSilentSpender(logins, (login) => byLogin.get(login));
+            },
+          );
 
         /**
          * A dollar budget is kept only when every crewmate's agent reports what it spends (V1's
@@ -1106,8 +1102,11 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   ? membersInOrder(current).map((member) => member.login)
                   : (definition?.members ?? []).map((member) => member.login ?? DEFAULT_CREW_LOGIN),
               );
-              if (silent !== undefined) {
-                return yield* refuse("wrong-state", `${noSpendWords(silent)}: choose No limit.`);
+              if (silent !== null) {
+                return yield* refuse(
+                  "wrong-state",
+                  `${crewNoBudgetWords(silent)}: choose No limit.`,
+                );
               }
               return;
             }
@@ -1121,10 +1120,10 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             );
             for (const member of reached) {
               const silent = yield* silentSpender([member.login ?? DEFAULT_CREW_LOGIN]);
-              if (silent !== undefined) {
+              if (silent !== null) {
                 return yield* refuse(
                   "invalid-definition",
-                  `${noSpendWords(silent)}: give @${member.handle} another login, or keep the run going with No limit.`,
+                  `${crewNoBudgetWords(silent)}: give @${member.handle} another login, or keep the run going with No limit.`,
                 );
               }
             }

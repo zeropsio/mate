@@ -1759,7 +1759,7 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
           busy: false,
           mateName: OPAL.name,
           give: {
-            limits: { values: crewValuesOf(null), showsMoney: true, onPick: noop },
+            limits: { values: crewValuesOf(null), spend: { kind: "pick" }, onPick: noop },
             tasks: give ? GIVE_TASKS : [],
             giving: false,
             onGive: noop,

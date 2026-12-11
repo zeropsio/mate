@@ -459,6 +459,10 @@
       "types": "./src/crewHome.ts",
       "import": "./src/crewHome.ts"
     },
+    "./crewSpend": {
+      "types": "./src/crewSpend.ts",
+      "import": "./src/crewSpend.ts"
+    },
     "./crewTemplates": {
       "types": "./src/crewTemplates.ts",
       "import": "./src/crewTemplates.ts"

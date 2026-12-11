@@ -27,7 +27,6 @@ import type {
   CrewRun,
   CrewRunDraftKey,
   CrewRunFrom,
-  ServerProvider,
 } from "@t3tools/contracts";
 
 /** A limit is an amount or *No limit*; the amount keeps its text while *No limit* is picked. */
@@ -71,7 +70,7 @@ export function crewLandingOptions(
 
 /**
  * The choices the dialog shows and starts: a crew that can't keep a budget (a crewmate's agent
- * reports no spend, `crewSpendBlocker`) reads No limit, the one spend choice that starts it, until
+ * reports no spend, `crewSpendOf`) reads No limit, the one spend choice that starts it, until
  * the person picks a spend themself — whether that is known as the dialog opens or a moment later,
  * once the crew's agents are read.
  */
@@ -120,25 +119,6 @@ function limitOf(kind: CrewLimitKind, typed: string): number | "unlimited" | nul
   const text = typed.trim();
   const amount = Number(text);
   return text === "" || !Number.isFinite(amount) || amount <= 0 ? null : amount;
-}
-
-/**
- * Why this crew can't keep a dollar budget, when a crewmate's agent doesn't
- * report what it spends (`threadProfile.reportsSpend`); `null` when every one
- * does, or the catalog isn't read yet — the server refuses such a budget itself.
- */
-export function crewSpendBlocker(
-  loginIds: ReadonlyArray<string>,
-  providers: ReadonlyArray<ServerProvider> | undefined,
-): string | null {
-  if (providers === undefined) return null;
-  for (const loginId of loginIds) {
-    const provider = providers.find((candidate) => candidate.instanceId === loginId);
-    if (provider !== undefined && provider.threadProfile?.reportsSpend !== true) {
-      return `${provider.displayName ?? loginId} doesn't report what it spends, so this crew can't keep a budget.`;
-    }
-  }
-  return null;
 }
 
 /**

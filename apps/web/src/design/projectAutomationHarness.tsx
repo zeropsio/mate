@@ -409,7 +409,7 @@ const LARK_CREWS: ReadonlyArray<TakeCrew> = [
     current: true,
     values: { budgetUsd: "unlimited", timeLimitHours: 8, asksFirst: true },
     ranAt: ago(60 * 26),
-    showsMoney: true,
+    spend: { kind: "pick" },
     showsPlan: true,
   },
   {
@@ -419,7 +419,7 @@ const LARK_CREWS: ReadonlyArray<TakeCrew> = [
     current: true,
     values: { budgetUsd: 20, timeLimitHours: 4, asksFirst: true },
     ranAt: ago(60 * 3),
-    showsMoney: true,
+    spend: { kind: "pick" },
     showsPlan: true,
   },
   {
@@ -429,7 +429,7 @@ const LARK_CREWS: ReadonlyArray<TakeCrew> = [
     current: true,
     values: { budgetUsd: 10, timeLimitHours: 2, asksFirst: false },
     ranAt: ago(20),
-    showsMoney: true,
+    spend: { kind: "pick" },
     showsPlan: true,
   },
 ];

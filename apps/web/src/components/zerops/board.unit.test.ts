@@ -1176,7 +1176,7 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates only its
     current: more.current ?? true,
     values: { budgetUsd: more.budget ?? 5, timeLimitHours: 4, asksFirst: true },
     ranAt: more.ranAt ?? null,
-    showsMoney: true,
+    spend: { kind: "pick" },
     showsPlan: false,
   });
   const free = { kind: "give", off: null, need: null } as const;

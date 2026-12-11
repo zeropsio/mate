@@ -1,7 +1,7 @@
 import { ProviderInstanceId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import { crewLoginMeter, crewMetered } from "./crewMeter.ts";
+import { crewLoginMeter, crewMetered, crewSpendOf } from "./crewMeter.ts";
 import { crewRunLimitParts } from "./phrases.ts";
 
 /** Each login's provider instance as the Mate reports its account: Claude Max, an API key, Codex on ChatGPT, Cursor naming none. */
@@ -71,4 +71,32 @@ it("CA11: A run's limits show what it spent wherever money may mean something, e
     money(0, "unlimited", "metered"),
     money(0, "unlimited", "mixed"),
   ]).toEqual([false, false, true, true, true, true]);
+});
+
+// witness: packages/shared/src/crewSpend.ts | for (const login of logins) { → for (const login of logins.slice(0, 1)) {
+it("CA-SPEND: A crew offers a dollar budget only where the Mate would keep it: every crewmate's agent reports what it spends; one whose agent doesn't, or that the Mate has no agent for, holds the spend at No limit; a crew on plans alone offers no spend, and agents not read yet offer the pick; breaks: Give it a task offers $10 to a crew with a Codex builder and the Mate refuses the press", () => {
+  const agents = [
+    {
+      instanceId: ProviderInstanceId.make("claude-api-key"),
+      displayName: "Claude",
+      threadProfile: { tools: true, reportsSpend: true },
+    },
+    {
+      instanceId: ProviderInstanceId.make("codex"),
+      displayName: "Codex",
+      threadProfile: { tools: true, reportsSpend: false },
+    },
+  ];
+  const kindOf = (
+    meter: "metered" | "unknown" | "plan",
+    logins: ReadonlyArray<string>,
+    catalog?: typeof agents,
+  ) => crewSpendOf(meter, logins, catalog).kind;
+  expect([
+    kindOf("metered", ["claude-api-key"], agents),
+    kindOf("unknown", ["claude-api-key", "codex"], agents),
+    kindOf("unknown", ["claude-api-key", "gone"], agents),
+    kindOf("plan", ["codex"], agents),
+    kindOf("unknown", ["codex"]),
+  ]).toEqual(["pick", "unkept", "unkept", "none", "pick"]);
 });

@@ -1334,7 +1334,7 @@ function CrewSetUp() {
                 step.kind === "use"
                   ? { budgetUsd: 20, timeLimitHours: 4, asksFirst: true }
                   : { budgetUsd: "unlimited", timeLimitHours: 2, asksFirst: true },
-              showsMoney: true,
+              spend: { kind: "pick" },
               onPick: NOTHING,
             }}
             line={

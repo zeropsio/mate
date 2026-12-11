@@ -35,7 +35,7 @@ export type TakeMenu =
   | { readonly kind: "press"; readonly mate: TakeMenuMate }
   /**
    * *Take it into*: each Mate, its crews under it; `mayUse`: what a crew's task may use, where a
-   * crew is listed (`showsMoney`: one of them spends money, so its budget is said).
+   * crew is listed (`showsMoney`: one of them may keep a dollar budget, so its budget is said).
    */
   | {
       readonly kind: "menu";
@@ -72,7 +72,7 @@ export function takeMenu(input: {
       name: crew.name,
       start: crewStartOf(chosen?.values ?? crew.values, {
         hasLead: true,
-        showsMoney: crew.showsMoney,
+        spend: crew.spend,
         showsPlan: crew.showsPlan,
       }),
     })),
@@ -86,7 +86,7 @@ export function takeMenu(input: {
     mayUse:
       chosen === undefined
         ? null
-        : { values: chosen.values, showsMoney: crews.some((crew) => crew.showsMoney) },
+        : { values: chosen.values, showsMoney: crews.some((crew) => crew.spend.kind === "pick") },
   };
 }
 

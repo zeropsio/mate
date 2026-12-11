@@ -7,6 +7,7 @@
  */
 import type { CrewCommand, CrewRun } from "@t3tools/contracts";
 
+import type { CrewSpend } from "./crewMeter.ts";
 import { CREW_RUN_DEFAULT_LIMITS } from "./crewRunStanding.ts";
 
 export interface CrewValues {
@@ -51,16 +52,17 @@ export function crewValuesOf(lastRun: CrewRun | null): CrewValues {
 }
 
 /**
- * A run's options from the values: a crew on plans alone keeps no dollar budget and stops at its
- * plan's usage limit instead (`stopAtUsagePercent`); each finished piece waits for the person.
+ * A run's options from the values: a dollar budget only where it is a pick (`crewSpendOf`), so a
+ * crew on plans alone, or one that can't keep a budget, starts on No limit; a crew on a plan stops
+ * at its plan's usage limit (`stopAtUsagePercent`); each finished piece waits for the person.
  */
 export function crewStartOf(
   values: CrewValues,
-  input: { readonly hasLead: boolean; readonly showsMoney: boolean; readonly showsPlan: boolean },
+  input: { readonly hasLead: boolean; readonly spend: CrewSpend; readonly showsPlan: boolean },
 ): Extract<CrewCommand, { readonly _tag: "start" }> {
   return {
     _tag: "start",
-    budgetUsd: input.showsMoney ? values.budgetUsd : "unlimited",
+    budgetUsd: input.spend.kind === "pick" ? values.budgetUsd : "unlimited",
     timeLimitHours: values.timeLimitHours,
     stopAtUsagePercent: input.showsPlan ? CREW_RUN_DEFAULT_LIMITS.stopAtUsagePercent : null,
     landing: "person",

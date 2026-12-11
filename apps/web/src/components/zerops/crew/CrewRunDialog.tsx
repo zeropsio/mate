@@ -31,6 +31,7 @@ import {
 import {
   crewShowsMoney,
   crewShowsPlan,
+  crewSpendOf,
   type CrewMeter,
 } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import type {
@@ -72,7 +73,6 @@ import {
   crewResumeDraft,
   crewDraftShown,
   crewRunDraft,
-  crewSpendBlocker,
   crewStartBlocker,
   crewStartCommand,
   crewRunFromMain,
@@ -125,11 +125,13 @@ export function CrewRunDialog({
   const from = crewRunFromMain(useMateMainConversation(environmentId));
   const fromMain = from === undefined ? {} : { from };
   const providers = useServerConfigs().get(environmentId)?.providers;
-  const spendBlocker = crewSpendBlocker(
+  const { meter, plan } = useCrewMeter(environmentId, snapshot);
+  const spend = crewSpendOf(
+    meter,
     (snapshot?.crewmates ?? []).map((crewmate) => crewmate.login.id),
     providers,
   );
-  const { meter, plan } = useCrewMeter(environmentId, snapshot);
+  const spendBlocker = spend.kind === "unkept" ? spend.why : null;
   const run = snapshot?.run ?? null;
   const phase = run === null ? null : crewRunPhase(run);
   const resuming = ask?.mode === "resume" && (phase === "paused" || phase === "limit") ? run : null;

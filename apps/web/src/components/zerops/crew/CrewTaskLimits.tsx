@@ -1,7 +1,9 @@
 /**
  * What a task given to a crew may use: its spend, its time, and whether its lead asks before it
- * starts a plan. Three quiet controls on one row, wherever a task is given.
+ * starts a plan. Three quiet controls on one row, wherever a task is given. A crew that can't keep
+ * a budget (`crewSpendOf`) holds its spend at No limit, the picker off, and says why under the row.
  */
+import type { CrewSpend } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import {
   CREW_BUDGET_CHOICES,
   CREW_HOURS_CHOICES,
@@ -20,29 +22,32 @@ import type { ReactNode } from "react";
 import { Button } from "../../ui/button";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../../ui/menu";
 import { Switch } from "../../ui/switch";
+import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 
-/** What each task holds, as the row's pickers change it; `showsMoney` where a login costs money. */
+/** What each task holds, as the row's pickers change it; `spend`: how its spend is offered. */
 export interface CrewValuesRow {
   readonly values: CrewValues;
-  readonly showsMoney: boolean;
+  readonly spend: CrewSpend;
   readonly onPick: ((values: Partial<CrewValues>) => void) | null;
 }
 
 /** The three values on one row: two pickers and a switch, never a button. */
-export function CrewTaskLimits({ values, showsMoney, onPick }: CrewValuesRow) {
-  return (
+export function CrewTaskLimits({ values, spend, onPick }: CrewValuesRow) {
+  const row = (
     <div className="-ms-2 flex min-w-0 items-center gap-0.5">
-      {showsMoney ? (
+      {spend.kind === "none" ? null : (
         <Picker
           choices={CREW_BUDGET_CHOICES}
           icon={<DollarSignIcon aria-hidden="true" />}
-          onPick={onPick === null ? null : (budgetUsd) => onPick({ budgetUsd })}
+          onPick={
+            onPick === null || spend.kind === "unkept" ? null : (budgetUsd) => onPick({ budgetUsd })
+          }
           tip={crewBudgetTip}
-          value={values.budgetUsd}
+          value={spend.kind === "unkept" ? "unlimited" : values.budgetUsd}
           word={crewBudgetWord}
         />
-      ) : null}
+      )}
       <Picker
         choices={CREW_HOURS_CHOICES}
         icon={<ClockIcon aria-hidden="true" />}
@@ -66,6 +71,13 @@ export function CrewTaskLimits({ values, showsMoney, onPick }: CrewValuesRow) {
         </TooltipTrigger>
         <TooltipPopup>{CREW_WORDS.asksFirstTip}</TooltipPopup>
       </Tooltip>
+    </div>
+  );
+  if (spend.kind !== "unkept") return row;
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      {row}
+      <Text variant="description">{spend.why}</Text>
     </div>
   );
 }
