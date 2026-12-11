@@ -216,19 +216,25 @@ function ProviderSettingsPanelContent(target: ProviderSettingsTarget) {
   const mates = useZeropsMateDirectory();
   const openMate = useOpenMate();
   // Only the Mates the app is connected to: a tab never wakes one to read
-  // its agents. Each is called by its Mate's name, never its server's address.
-  const options = useMemo(
-    () =>
-      buildProviderEnvironmentOptions(
+  // its agents (the root holds the one a link to this page names). Each is called by its
+  // Mate's name, never its server's address.
+  const { options, targetNamed } = useMemo(() => {
+    const mateOf = (environmentId: NonNullable<ProviderSettingsTarget["environmentId"]>) =>
+      zeropsMateAt(mates, environmentId);
+    return {
+      options: buildProviderEnvironmentOptions(
         environments
           .filter((environment) => environment.connection.phase === "connected")
           .map((environment) =>
-            namedProviderEnvironment(environment, zeropsMateAt(mates, environment.environmentId)),
+            namedProviderEnvironment(environment, mateOf(environment.environmentId)),
           ),
         primaryEnvironmentId,
       ),
-    [environments, mates, primaryEnvironmentId],
-  );
+      // A Mate the listing names that is not connected yet is on its way, never unavailable.
+      targetNamed:
+        target.environmentId !== undefined && mateOf(target.environmentId).kind === "mate",
+    };
+  }, [environments, mates, primaryEnvironmentId, target.environmentId]);
   // Raw user intent; the effective selection is re-derived every render so a
   // device that drops out of the list (it leaves the catalog, or its socket
   // closes) falls back without erasing the pick — if it reappears the
@@ -240,6 +246,16 @@ function ProviderSettingsPanelContent(target: ProviderSettingsTarget) {
     target.environmentId !== undefined &&
     selectedEnvironmentId === target.environmentId &&
     !options.some((environment) => environment.environmentId === target.environmentId);
+  const targetPhase = environments.find(
+    (environment) => environment.environmentId === target.environmentId,
+  )?.connection.phase;
+  const targetDialing =
+    targetEnvironmentMissing &&
+    (targetPhase === undefined
+      ? !isReady || targetNamed
+      : targetPhase === "connecting" ||
+        targetPhase === "reconnecting" ||
+        targetPhase === "available");
   const effectiveEnvironmentId = targetEnvironmentMissing
     ? target.environmentId
     : resolveSelectedProviderEnvironmentId(options, selectedEnvironmentId, primaryEnvironmentId);
@@ -309,10 +325,17 @@ function ProviderSettingsPanelContent(target: ProviderSettingsTarget) {
       {targetEnvironmentMissing ? (
         <SettingsSection {...searchableSetting("providers")}>
           {deviceTabs}
-          <SettingsRow
-            title="Device unavailable"
-            description="Reconnect this device to set up its provider, or select another device."
-          />
+          {targetDialing ? (
+            <SettingsRow
+              title="Connecting…"
+              description="This Mate's providers show once it answers."
+            />
+          ) : (
+            <SettingsRow
+              title="Device unavailable"
+              description="Reconnect this device to set up its provider, or select another device."
+            />
+          )}
         </SettingsSection>
       ) : null}
       {options.length === 0 && !targetEnvironmentMissing ? (

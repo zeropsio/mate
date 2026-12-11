@@ -28,6 +28,7 @@ import {
   createRootRoute,
   type ErrorComponentProps,
   useLocation,
+  useSearch,
   useNavigate,
   useRouter,
   useRouterState,
@@ -201,8 +202,11 @@ function SignedInRootRouteView() {
   );
   // A draft names no environment in its address, so no route lease holds its Mate: the draft holds
   // it instead, or a Mate left for a while is parked under it and never comes back — its sign-in
-  // inert, its models never read, after a reload too.
-  useMateHeld(door.shell === "bare" ? null : draftEnvironmentId);
+  // inert, its models never read, after a reload too. A link to a Mate's providers names it in its
+  // search, no conversation: the link holds it the same, so the page dials the Mate it names.
+  const linkedEnvironmentId =
+    useSearch({ from: "/settings/providers", shouldThrow: false })?.environmentId ?? null;
+  useMateHeld(door.shell === "bare" ? null : (draftEnvironmentId ?? linkedEnvironmentId));
   // A draft is its environment's conversation too, and C1b suppresses it with the thread's.
   const conversation = useRouteConversation(door.shell === "bare" ? null : openMate.environmentId);
   const gate = selectRouteGate(gateInputs.target);
