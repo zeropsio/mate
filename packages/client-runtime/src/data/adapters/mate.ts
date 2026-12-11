@@ -1388,7 +1388,13 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
     presence: (key, presence) =>
       enqueue(() => {
         const entry = entries.get(key);
-        if (entry !== undefined) transition(entry, { type: "HQ", presence });
+        if (entry === undefined) return;
+        const linked = presence === "live" && entry.container.hq !== "live";
+        transition(entry, { type: "HQ", presence });
+        // HQ's word that the Mate's link is live again releases a link waiting out a backoff,
+        // whatever its container reads: the ticket it asks for is one HQ can now give.
+        if (linked && entry.environment.link.phase === "backoff")
+          step(entry, { type: "USER_RETRY" });
       }),
     intend: (key, intent) => {
       const entry = entries.get(key);

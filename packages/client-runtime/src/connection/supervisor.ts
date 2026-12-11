@@ -380,8 +380,15 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         Stream.runHead,
         Effect.map(Option.getOrThrow),
       );
+      // A Mate's ticket is HQ's to answer: HQ holds the ask while the Mate relinks and answers when
+      // its link opens or its relink grace ends, so that stage runs on no patience of ours.
+      const patience =
+        target._tag === "ZeropsMateConnectionTarget" &&
+        current.stage === SETUP_STAGE_ORDER.preparing
+          ? Effect.never
+          : Effect.sleep(CONNECTION_SETUP_PATIENCE);
       const expired = yield* Effect.raceFirst(
-        Effect.sleep(CONNECTION_SETUP_PATIENCE).pipe(Effect.as(true)),
+        patience.pipe(Effect.as(true)),
         SubscriptionRef.changes(setup).pipe(
           Stream.filter((progress) => progress.queued || progress.stage > current.stage),
           Stream.runHead,
@@ -1148,12 +1155,15 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     let failureCount = 0;
     let latestFailure: ConnectionAttemptError | null = null;
     let pendingRetry = Option.none<PendingRetryTrace>();
-    /** A new ticket was already asked at once for a Mate's `4401`, since the ladder last reset. */
-    let mateAccessEndedAnswered = false;
+    /**
+     * The one attempt since the ladder last reset made without a wait was already made: after a
+     * link that was up ended, or a Mate's `4401` took back its ticket.
+     */
+    let askedAtOnce = false;
     const resetRetryLadder = () => {
       failureCount = 0;
       pendingRetry = Option.none();
-      mateAccessEndedAnswered = false;
+      askedAtOnce = false;
     };
     // Set after a long resume ends an attempt or a session. The fresh attempt
     // runs even while the network reports offline: the report is often wrong,
@@ -1277,10 +1287,12 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         continue;
       }
 
-      // A Mate's `4401` takes back this ticket and says nothing else: the next attempt asks HQ for
-      // a new one without a wait, once, and HQ's answer decides. A second `4401` is on the ladder.
-      const asksAtOnce = error.reason === "mate-access-ended" && !mateAccessEndedAnswered;
-      if (asksAtOnce) mateAccessEndedAnswered = true;
+      // A link that was up and ended, or a Mate's `4401` taking back its ticket, says nothing of
+      // the next attempt: it is made without a wait, once since the ladder last reset, and what HQ
+      // or the Mate answers decides. A second such end in a row is on the ladder.
+      const asksAtOnce =
+        (outcome.established || error.reason === "mate-access-ended") && !askedAtOnce;
+      if (asksAtOnce) askedAtOnce = true;
       else failureCount += 1;
       const delayMs = asksAtOnce
         ? 0

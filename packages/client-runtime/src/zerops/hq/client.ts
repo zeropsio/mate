@@ -1391,6 +1391,12 @@ const HQ_SESSION_ENDED_CLOSE = 4401;
 
 /** How long a read waits for HQ's answer: the bound on every screen's *Reading…*. */
 const CALL_TIMEOUT_MS = 20_000;
+/**
+ * How long a Mate's ticket ask waits for HQ. HQ holds the ask while its Mate relinks, up to the
+ * relink grace (60 s), then waits for the Mate's acknowledgement (5 s): HQ's answer ends the ask,
+ * and this bound only a transport that never answers.
+ */
+const MATE_TICKET_TIMEOUT_MS = 70_000;
 /** A read HQ left unanswered past {@link CALL_TIMEOUT_MS}. */
 const HQ_TAKING_LONG = "HQ is taking long to answer.";
 /**
@@ -2252,7 +2258,10 @@ export function makeHqApi(input: {
       json<HqMateTicket>(
         await authorized(`/api/mates/${encodeURIComponent(projectId)}/ticket`, {
           method: "POST",
-          ...(signal === undefined ? {} : { signal }),
+          signal:
+            signal === undefined
+              ? AbortSignal.timeout(MATE_TICKET_TIMEOUT_MS)
+              : AbortSignal.any([signal, AbortSignal.timeout(MATE_TICKET_TIMEOUT_MS)]),
           ...(options?.extend === true ? { body: JSON.stringify({ extend: true }) } : {}),
         }),
       ),
