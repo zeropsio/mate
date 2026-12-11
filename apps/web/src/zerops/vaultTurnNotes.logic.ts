@@ -25,6 +25,18 @@ export const vaultChangeIdOf = (change: Pick<VaultChange, "scope" | "key" | "kin
   `${vaultValueIdOf(change)}\u0000${change.kind}\u0000${change.at}`;
 
 /**
+ * The project whose process history the note holds: only while it has a change to tell, since the
+ * history answers only what a told change needs (has its reader started since). An open with
+ * nothing to tell reads none.
+ */
+export function vaultNoteHistoryOf(
+  projectId: string | null,
+  changes: ReadonlyArray<unknown>,
+): string | null {
+  return changes.length > 0 ? projectId : null;
+}
+
+/**
  * The changes to tell, oldest first: per value the platform's word where it has one (its times are
  * the platform's), else the person's own write; none already sent.
  */

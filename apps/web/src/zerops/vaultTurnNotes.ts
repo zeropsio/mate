@@ -28,6 +28,7 @@ import {
   heldWrites,
   vaultAsksAnswered,
   vaultChangeIdOf,
+  vaultNoteHistoryOf,
   vaultTurnChanges,
   vaultValueIdOf,
 } from "./vaultTurnNotes.logic";
@@ -85,7 +86,8 @@ interface VaultTurnNotes {
 
 /**
  * The vault note for a Mate's conversation: holds the project's vault while it is drawn, so the
- * note knows what changed even with the Vault panel closed. `spokeAt` is when the agent last spoke
+ * note knows what changed even with the Vault panel closed, and its process history only while
+ * there is a change to tell. `spokeAt` is when the agent last spoke
  * (`agentLastSpokeAt`); before it has, only the person's own writes are told.
  */
 export function useVaultTurnNotes(
@@ -96,7 +98,6 @@ export function useVaultTurnNotes(
   const projectId = useZeropsEnvironmentProject(environmentId)?.projectId ?? null;
   useDetailDemand("projectVariables", undefined, projectId);
   useDetailDemand("serviceVariable", undefined, projectId);
-  useDetailDemand("process", "history", projectId);
   const since = useAtomValue(
     useMemo(
       () =>
@@ -136,6 +137,8 @@ export function useVaultTurnNotes(
           }),
     [answered, hidden, own, projectId, since, threadKey],
   );
+  // Whether each told change's reader has started since: read only while there is one to tell.
+  useDetailDemand("process", "history", vaultNoteHistoryOf(projectId, changes));
   const note = useMemo(() => vaultNote(changes), [changes]);
   const told = useCallback(
     (sent: ReadonlyArray<VaultChange>) => {
