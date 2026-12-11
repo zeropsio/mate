@@ -114,7 +114,6 @@ import {
   formatDiagnosticsDescription,
   getChangedTypographySettingLabels,
   normalizeIntervalSeconds,
-  PROVIDER_HEALTH_INTERVAL_STEP_SECONDS,
   hasChangedBackgroundActivitySettings,
   resolveBackgroundActivityProfileOption,
 } from "./SettingsPanels.logic";
@@ -535,7 +534,6 @@ export function useSettingsRestore(onRestored?: () => void) {
       backgroundActivity: DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
       backgroundActivityProfile: DEFAULT_UNIFIED_SETTINGS.backgroundActivityProfile,
       automaticGitFetchInterval: DEFAULT_UNIFIED_SETTINGS.automaticGitFetchInterval,
-      providerHealthRefreshInterval: DEFAULT_UNIFIED_SETTINGS.providerHealthRefreshInterval,
       addProjectBaseDirectory: DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory,
       confirmQuit: DEFAULT_UNIFIED_SETTINGS.confirmQuit,
       fontFamilySans: DEFAULT_UNIFIED_SETTINGS.fontFamilySans,
@@ -569,9 +567,6 @@ function BackgroundActivityAdvancedDialog({
   const activeProfile = resolvedBackgroundActivity.profile;
   const automaticGitFetchIntervalSeconds = durationToSeconds(
     resolvedBackgroundActivity.automaticGitFetchInterval,
-  );
-  const providerHealthRefreshIntervalSeconds = durationToSeconds(
-    resolvedBackgroundActivity.providerHealthRefreshInterval,
   );
 
   return (
@@ -656,44 +651,6 @@ function BackgroundActivityAdvancedDialog({
                       <NumberFieldDecrement aria-label="Decrease Git fetch interval" />
                       <NumberFieldInput aria-label="Git fetch interval in seconds" />
                       <NumberFieldIncrement aria-label="Increase Git fetch interval" />
-                    </NumberFieldGroup>
-                  </NumberField>
-                  <Text variant="note">seconds</Text>
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 space-y-1">
-                  <div className="text-body font-medium">Provider health interval</div>
-                  <p className="text-caption leading-relaxed text-muted-foreground">
-                    Refresh provider availability, versions, auth state, and model metadata.
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <NumberField
-                    value={providerHealthRefreshIntervalSeconds}
-                    min={0}
-                    step={PROVIDER_HEALTH_INTERVAL_STEP_SECONDS}
-                    size="sm"
-                    className="w-32"
-                    onValueChange={(value) =>
-                      updateSettings(
-                        backgroundActivityOverrideSettings(
-                          settings.backgroundActivity,
-                          resolvedBackgroundActivity,
-                          {
-                            providerHealthRefreshInterval: Duration.seconds(
-                              normalizeIntervalSeconds(value),
-                            ),
-                          },
-                        ),
-                      )
-                    }
-                  >
-                    <NumberFieldGroup>
-                      <NumberFieldDecrement aria-label="Decrease provider health interval" />
-                      <NumberFieldInput aria-label="Provider health interval in seconds" />
-                      <NumberFieldIncrement aria-label="Increase provider health interval" />
                     </NumberFieldGroup>
                   </NumberField>
                   <Text variant="note">seconds</Text>
@@ -1855,8 +1812,8 @@ export function GeneralSettingsPanel() {
             <span className="inline-flex items-center gap-1.5">
               Background activity
               <PolicyTooltip>
-                This shared policy gates background work such as Git refreshes and provider health
-                probes after their individual intervals elapse.
+                This shared policy gates background work such as Git refreshes after its interval
+                elapses.
               </PolicyTooltip>
             </span>
           }

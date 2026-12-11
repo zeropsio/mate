@@ -20,10 +20,7 @@ import * as Equal from "effect/Equal";
 export function hasChangedBackgroundActivitySettings(
   settings: Pick<
     UnifiedSettings,
-    | "backgroundActivity"
-    | "backgroundActivityProfile"
-    | "automaticGitFetchInterval"
-    | "providerHealthRefreshInterval"
+    "backgroundActivity" | "backgroundActivityProfile" | "automaticGitFetchInterval"
   >,
 ): boolean {
   return (
@@ -32,10 +29,6 @@ export function hasChangedBackgroundActivitySettings(
     !Equal.equals(
       settings.automaticGitFetchInterval,
       DEFAULT_UNIFIED_SETTINGS.automaticGitFetchInterval,
-    ) ||
-    !Equal.equals(
-      settings.providerHealthRefreshInterval,
-      DEFAULT_UNIFIED_SETTINGS.providerHealthRefreshInterval,
     )
   );
 }
@@ -84,7 +77,6 @@ export function resolveBackgroundActivityProfileOption(
     baseProfile: resolved.profile,
     overrides: {
       automaticGitFetchInterval: resolved.automaticGitFetchInterval,
-      providerHealthRefreshInterval: resolved.providerHealthRefreshInterval,
       idleClientTtl: resolved.idleClientTtl,
       pauseWhenClientLowPower: resolved.pauseWhenClientLowPower,
       pauseWhenOnBattery: resolved.pauseWhenOnBattery,
@@ -204,10 +196,7 @@ export function buildProviderInstanceUpdatePatch(input: {
 }
 
 // ── Background-activity interval helpers ─────────────────────────────
-// Shared by the General panel's interval rows and the Providers panel's
-// health-check row.
-
-export const PROVIDER_HEALTH_INTERVAL_STEP_SECONDS = 30;
+// Used by the General panel's interval rows.
 
 type BackgroundActivityOverridePatch = Partial<{
   [K in keyof BackgroundActivitySettings["overrides"]]:
@@ -233,7 +222,6 @@ export function backgroundActivityOverrideSettings(
 ) {
   const nextOverrides: BackgroundActivityOverridePatch = {
     automaticGitFetchInterval: resolved.automaticGitFetchInterval,
-    providerHealthRefreshInterval: resolved.providerHealthRefreshInterval,
     idleClientTtl: resolved.idleClientTtl,
     pauseWhenClientLowPower: resolved.pauseWhenClientLowPower,
     pauseWhenOnBattery: resolved.pauseWhenOnBattery,

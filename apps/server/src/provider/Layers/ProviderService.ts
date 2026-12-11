@@ -32,6 +32,7 @@ import {
   type ProviderSession,
 } from "@t3tools/contracts";
 import { causeErrorTag } from "@t3tools/shared/observability";
+import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -242,6 +243,8 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
     readonly event: ProviderRuntimeEvent;
   }>();
   const barrierChanges = yield* PubSub.sliding<void>(1);
+  /** An instance whose session did not start: its status is in doubt until it is probed again. */
+  const startFailures = yield* PubSub.unbounded<ProviderInstanceId>();
   let publishedEvents = 0;
   let processingEvents = 0;
   const pendingCompactions = new Map<ThreadId, PendingCompaction>();
@@ -591,6 +594,7 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
 
       return yield* startRecorded({
         adapter,
+        instanceId: bindingInstanceId,
         threadId: input.binding.threadId,
         start: adapter.startSession({
           threadId: input.binding.threadId,
@@ -685,6 +689,7 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
    */
   const startRecorded = <A, E, R, E2, R2>(input: {
     readonly adapter: ProviderAdapterShape<ProviderAdapterError>;
+    readonly instanceId: ProviderInstanceId;
     readonly threadId: ThreadId;
     readonly start: Effect.Effect<ProviderSession, E, R>;
     readonly record: (session: ProviderSession) => Effect.Effect<A, E2, R2>;
@@ -710,6 +715,11 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
       );
       return yield* Effect.uninterruptibleMask((restore) =>
         restore(input.start).pipe(
+          Effect.tapCause((cause) =>
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.void
+              : PubSub.publish(startFailures, input.instanceId),
+          ),
           Effect.flatMap((session) => restore(input.record(session))),
           Effect.onError(() => stopOpened),
         ),
@@ -853,6 +863,7 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
         const adapter = yield* registry.getByInstance(resolvedInstanceId);
         return yield* startRecorded({
           adapter,
+          instanceId: resolvedInstanceId,
           threadId,
           start: adapter.startSession({
             ...input,
@@ -1599,6 +1610,9 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
     // independently receive all runtime events.
     get streamEvents(): ProviderServiceMethod<"streamEvents"> {
       return Stream.fromPubSub(runtimeEventPubSub).pipe(Stream.map(({ event }) => event));
+    },
+    get streamStartFailures(): ProviderServiceMethod<"streamStartFailures"> {
+      return Stream.fromPubSub(startFailures);
     },
   } satisfies ProviderService.ProviderService["Service"];
 });

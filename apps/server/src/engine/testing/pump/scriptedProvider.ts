@@ -387,6 +387,7 @@ export const makeScriptedProvider = (options: ScriptedProviderOptions) =>
           [...sessions.values()].filter((session) => session.alive).map(providerSession),
         ),
       streamEvents: Stream.fromPubSub(pubsub).pipe(Stream.map(({ event }) => event)),
+      streamStartFailures: Stream.empty,
       eventBarrier: {
         events: Stream.fromPubSub(pubsub),
         position: Effect.sync(() => ({ published, processing: 0 })),

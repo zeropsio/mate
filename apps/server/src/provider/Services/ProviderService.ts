@@ -150,6 +150,9 @@ export interface ProviderServiceShape {
    * Fan-out is owned by ProviderService (not by a standalone event-bus service).
    */
   readonly streamEvents: Stream.Stream<ProviderRuntimeEvent>;
+
+  /** The instance of each session that failed to start (a spawn or sign-in failure), as it fails. */
+  readonly streamStartFailures: Stream.Stream<ProviderInstanceId>;
 }
 
 /**

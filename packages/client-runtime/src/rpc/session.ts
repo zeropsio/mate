@@ -360,6 +360,9 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
               revision: wireEvent.revision,
               config: wireEvent.config,
             });
+          } else if (wireEvent.type === "snapshotHeld" && held !== undefined) {
+            // A replayed config was dialled now too: it moves to the kept end of the bound.
+            holdConfig(connection.environmentId, held);
           }
           const event = yield* receivedServerConfigEvent(wireEvent, held);
           const buffered = yield* Ref.modify(serverConfigState, (current) => {

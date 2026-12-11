@@ -330,7 +330,6 @@ it.effect(
           haveSettingsChanged: () => false,
           initialSnapshot: () => Effect.succeed({ ...claudeAnswer, status: "warning" }),
           checkProvider: Effect.succeed(claudeAnswer),
-          refreshOnInterval: false,
         });
         for (let turn = 0; turn < 50; turn++) yield* Effect.yieldNow;
         assert.equal(yield* provider.probe, "pending");

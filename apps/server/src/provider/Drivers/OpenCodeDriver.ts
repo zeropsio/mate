@@ -12,6 +12,7 @@
  *
  * @module provider/Drivers/OpenCodeDriver
  */
+import * as NodeOS from "node:os";
 import { OpenCodeSettings, ProviderDriverKind } from "@t3tools/contracts";
 import { HostProcessPlatform } from "@t3tools/shared/hostProcess";
 import { mergePathValues } from "@t3tools/shared/shell";
@@ -37,6 +38,7 @@ import {
 } from "../Layers/OpenCodeProvider.ts";
 import { ProviderEventLoggers } from "../Layers/ProviderEventLoggers.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
+import { watchProviderFiles } from "../providerFileWatch.ts";
 import {
   OpenCodeRuntime,
   loadOpenCodeCommands,
@@ -246,14 +248,30 @@ export const OpenCodeDriver: ProviderDriver<OpenCodeSettings, OpenCodeDriverEnv>
             );
 
       const snapshotSettings = makeProviderSnapshotSettingsSource(effectiveConfig, serverSettings);
+      const fileChanges = yield* watchProviderFiles({
+        binaryPath: effectiveConfig.binaryPath,
+        environment: processEnv,
+        credentialFiles: (path) => [
+          path.join(
+            processEnv.XDG_DATA_HOME ||
+              path.join(
+                processEnv.HOME || processEnv.USERPROFILE || NodeOS.homedir(),
+                ".local",
+                "share",
+              ),
+            "opencode",
+            "auth.json",
+          ),
+        ],
+      });
       const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<OpenCodeSettings>>(
         {
           resolveMaintenance,
           getSettings: snapshotSettings.getSettings,
           streamSettings: snapshotSettings.streamSettings,
+          fileChanges,
           haveSettingsChanged: haveProviderSnapshotSettingsChanged,
           checkProviderOnSettingsChange: () => false,
-          refreshOnInterval: false,
           initialSnapshot: (settings) =>
             makePendingOpenCodeProvider(settings.provider).pipe(Effect.map(stampIdentity)),
           checkProvider,

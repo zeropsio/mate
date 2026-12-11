@@ -46,6 +46,7 @@ import * as ModelManifest from "./provider/ModelManifest.ts";
 import * as ResetCreditCoordinator from "./provider/Layers/resetCreditCoordinator.ts";
 import * as ProviderEventLoggers from "./provider/Layers/ProviderEventLoggers.ts";
 import { ProviderServiceLive } from "./provider/Layers/ProviderService.ts";
+import { ProviderStatusTriggersLive } from "./provider/Layers/ProviderStatusTriggers.ts";
 import { ProviderUsageLimitsIngestionLive } from "./provider/Layers/ProviderUsageLimitsIngestion.ts";
 import * as OpenCodeRuntime from "./provider/opencodeRuntime.ts";
 import * as ZeropsWorkspaceObserver from "./zerops/ZeropsWorkspaceObserver.ts";
@@ -306,12 +307,12 @@ const AuthLayerLive = Layer.unwrap(
   }),
 ).pipe(Layer.provideMerge(ZeropsConnectionsLive));
 
-const ProviderRuntimeLayerLive = ProviderUsageLimitsIngestionLive.pipe(
+const ProviderRuntimeLayerLive = Layer.mergeAll(
   // Subscribes to `account.rate-limits.updated` so usage bars track live
   // telemetry instead of waiting for the next status probe.
-  Layer.provideMerge(ProviderLayerLive),
-  Layer.provideMerge(OrchestrationLayerLive),
-);
+  ProviderUsageLimitsIngestionLive,
+  ProviderStatusTriggersLive,
+).pipe(Layer.provideMerge(ProviderLayerLive), Layer.provideMerge(OrchestrationLayerLive));
 
 /** What a server is built from: production boots `BUILT_IN_DRIVERS`, a scenario Mate its scripted driver. */
 export interface ServerLayerOptions {

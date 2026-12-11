@@ -1,3 +1,4 @@
+import * as NodeOS from "node:os";
 import { GrokSettings, ProviderDriverKind } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -20,6 +21,7 @@ import {
 import { ProviderEventLoggers } from "../Layers/ProviderEventLoggers.ts";
 import { readGrokAccount } from "../Layers/grokUsageLimits.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
+import { watchProviderFiles } from "../providerFileWatch.ts";
 import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
@@ -155,10 +157,22 @@ export const GrokDriver: ProviderDriver<GrokSettings, GrokDriverEnv> = {
       );
 
       const snapshotSettings = makeProviderSnapshotSettingsSource(effectiveConfig, serverSettings);
+      const fileChanges = yield* watchProviderFiles({
+        binaryPath: effectiveConfig.binaryPath,
+        environment: processEnv,
+        credentialFiles: (path) => [
+          path.join(
+            processEnv.GROK_HOME?.trim() ||
+              path.join(processEnv.HOME || processEnv.USERPROFILE || NodeOS.homedir(), ".grok"),
+            "auth.json",
+          ),
+        ],
+      });
       const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<GrokSettings>>({
         resolveMaintenance,
         getSettings: snapshotSettings.getSettings,
         streamSettings: snapshotSettings.streamSettings,
+        fileChanges,
         haveSettingsChanged: haveProviderSnapshotSettingsChanged,
         initialSnapshot: (settings) =>
           buildInitialGrokProviderSnapshot(settings.provider).pipe(Effect.map(stampIdentity)),

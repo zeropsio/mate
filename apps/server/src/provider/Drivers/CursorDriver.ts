@@ -7,6 +7,7 @@
  *
  * @module provider/Drivers/CursorDriver
  */
+import * as NodeOS from "node:os";
 import { CursorSettings, ProviderDriverKind } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -31,6 +32,7 @@ import {
 } from "../Layers/CursorProvider.ts";
 import { ProviderEventLoggers } from "../Layers/ProviderEventLoggers.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
+import { watchProviderFiles } from "../providerFileWatch.ts";
 import { makeWorkspaceCommandCatalog } from "../workspaceSnapshots.ts";
 import {
   defaultProviderContinuationIdentity,
@@ -155,12 +157,25 @@ export const CursorDriver: ProviderDriver<CursorSettings, CursorDriverEnv> = {
       );
 
       const snapshotSettings = makeProviderSnapshotSettingsSource(effectiveConfig, serverSettings);
+      const fileChanges = yield* watchProviderFiles({
+        binaryPath: effectiveConfig.binaryPath,
+        environment: processEnv,
+        credentialFiles: (path, platform) => {
+          const home = processEnv.HOME || processEnv.USERPROFILE || NodeOS.homedir();
+          const directory =
+            platform === "darwin"
+              ? path.join(home, ".cursor")
+              : path.join(processEnv.XDG_CONFIG_HOME || path.join(home, ".config"), "cursor");
+          return [path.join(directory, "auth.json"), path.join(directory, "cli-config.json")];
+        },
+      });
       const managedSnapshot = yield* makeManagedServerProvider<
         ProviderSnapshotSettings<CursorSettings>
       >({
         resolveMaintenance,
         getSettings: snapshotSettings.getSettings,
         streamSettings: snapshotSettings.streamSettings,
+        fileChanges,
         haveSettingsChanged: haveProviderSnapshotSettingsChanged,
         initialSnapshot: (settings) =>
           buildInitialCursorProviderSnapshot(settings.provider).pipe(Effect.map(stampIdentity)),

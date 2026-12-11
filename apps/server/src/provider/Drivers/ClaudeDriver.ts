@@ -46,6 +46,7 @@ import {
   scopeClaudeModelCatalogToVersion,
 } from "../ClaudeModelCatalog.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
+import { watchProviderFiles } from "../providerFileWatch.ts";
 import { makeWorkspaceCommandCatalog } from "../workspaceSnapshots.ts";
 import * as ModelManifest from "../ModelManifest.ts";
 import {
@@ -232,12 +233,18 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
       );
 
       const snapshotSettings = makeProviderSnapshotSettingsSource(effectiveConfig, serverSettings);
+      const fileChanges = yield* watchProviderFiles({
+        binaryPath: effectiveConfig.binaryPath,
+        environment: processEnv,
+        credentialFiles: (path) => [path.join(configDir, ".credentials.json")],
+      });
       const managedSnapshot = yield* makeManagedServerProvider<
         ProviderSnapshotSettings<ClaudeSettings>
       >({
         resolveMaintenance,
         getSettings: snapshotSettings.getSettings,
         streamSettings: snapshotSettings.streamSettings,
+        fileChanges,
         haveSettingsChanged: haveProviderSnapshotSettingsChanged,
         initialSnapshot: (settings) =>
           modelManifest.current.pipe(

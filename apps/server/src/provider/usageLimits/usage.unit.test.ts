@@ -10,6 +10,11 @@ import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientResponse } from "effect/http";
+import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
+import { ProviderInstanceId, type ProviderRuntimeEvent } from "@t3tools/contracts";
 
 import * as ClaudeResetCredits from "../Layers/claudeResetCredits.ts";
 import {
@@ -24,6 +29,11 @@ import {
 import * as ResetCreditCoordinator from "../Layers/resetCreditCoordinator.ts";
 import { applyUsageLimitsUpdate, resolveUsageLimitsAfterProbe } from "../providerUsageLimits.ts";
 import { makeCliproxyApi } from "../../usage/cliproxyApi.ts";
+import { UsageLimitSources } from "../../usage/UsageLimitSources.ts";
+import { coalesced, ProviderStatusTriggersLive } from "../Layers/ProviderStatusTriggers.ts";
+import { binaryFiles, watchProviderFiles } from "../providerFileWatch.ts";
+import { ProviderRegistry } from "../Services/ProviderRegistry.ts";
+import { ProviderService } from "../Services/ProviderService.ts";
 
 const session = {
   id: "five_hour",
@@ -565,4 +575,129 @@ it.effect(
       expect(result[1]?.usageLimits.windows[0]?.usedPercent).toBe(12);
       expect(encodeJson(result)).not.toContain("do-not-publish");
     }),
+);
+
+// witness: apps/server/src/provider/Layers/ProviderStatusTriggers.ts | Stream.filter((event) => STATUS_MOVES.has(event.type)), → Stream.filter((event) => RUN_ENDS.has(event.type)),
+it.effect(
+  "US-REPROBE: An agent is probed again when its session exits, reports an error, ends a run or fails to start, never on a clock or on a run's other events, and a run's end also reads the usage sources again",
+  () =>
+    Effect.gen(function* () {
+      const events = yield* Queue.unbounded<ProviderRuntimeEvent>();
+      const startFailures = yield* Queue.unbounded<ProviderInstanceId>();
+      const probed = yield* Queue.unbounded<ProviderInstanceId>();
+      const usageReads = yield* Queue.unbounded<void>();
+      const event = (type: string, instance: string) =>
+        ({
+          type,
+          providerInstanceId: ProviderInstanceId.make(instance),
+        }) as unknown as ProviderRuntimeEvent;
+      yield* Layer.build(
+        ProviderStatusTriggersLive.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              Layer.succeed(ProviderService, {
+                streamEvents: Stream.fromQueue(events),
+                streamStartFailures: Stream.fromQueue(startFailures),
+              } as unknown as ProviderService["Service"]),
+              Layer.succeed(ProviderRegistry, {
+                refreshInstance: (instanceId: ProviderInstanceId) =>
+                  Queue.offer(probed, instanceId).pipe(Effect.as([])),
+              } as unknown as ProviderRegistry["Service"]),
+              Layer.succeed(UsageLimitSources, {
+                refresh: Queue.offer(usageReads, undefined).pipe(Effect.asVoid),
+              } as unknown as UsageLimitSources["Service"]),
+            ),
+          ),
+        ),
+      );
+      yield* Queue.offer(events, event("content.delta", "quiet"));
+      yield* Queue.offer(events, event("session.exited", "exited"));
+      expect(yield* Queue.take(probed)).toBe("exited");
+      yield* Queue.offer(events, event("runtime.error", "failing"));
+      expect(yield* Queue.take(probed)).toBe("failing");
+      yield* Queue.offer(events, event("turn.completed", "finished"));
+      expect(yield* Queue.take(probed)).toBe("finished");
+      yield* Queue.take(usageReads);
+      yield* Queue.offer(startFailures, ProviderInstanceId.make("unstarted"));
+      expect(yield* Queue.take(probed)).toBe("unstarted");
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/provider/Layers/ProviderStatusTriggers.ts | const asks = yield* Queue.sliding<void>(1); → const asks = yield* Queue.unbounded<void>();
+it.effect(
+  "US-COALESCE: Asks for a probe while one runs leave exactly one more probe after it, so a burst of runs ending costs at most two probes",
+  () =>
+    Effect.gen(function* () {
+      const started = yield* Queue.unbounded<void>();
+      const gate = yield* Deferred.make<void>();
+      const runs = yield* Ref.make(0);
+      const ask = yield* coalesced(
+        yield* Effect.scope,
+        Ref.update(runs, (n) => n + 1).pipe(
+          Effect.andThen(Queue.offer(started, undefined)),
+          Effect.andThen(Deferred.await(gate)),
+        ),
+      );
+      yield* ask;
+      yield* Queue.take(started);
+      for (let i = 0; i < 5; i++) yield* ask;
+      yield* Deferred.succeed(gate, undefined);
+      yield* Queue.take(started);
+      for (let i = 0; i < 20; i++) yield* Effect.yieldNow;
+      expect(yield* Ref.get(runs)).toBe(2);
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/provider/providerFileWatch.ts | return [...new Set(directories)].map((dir) => path.join(path.resolve(dir), command)); → return directories.map((dir) => path.join(path.resolve(dir), command));
+it.effect(
+  "US-BINARY: An agent's binary is watched where it can be: a bare name once in each PATH directory, a path as itself, nothing when no binary is set",
+  () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      expect(binaryFiles("claude", { PATH: "/opt/a:/opt/b:/opt/a" }, path, "linux")).toEqual([
+        "/opt/a/claude",
+        "/opt/b/claude",
+      ]);
+      expect(binaryFiles("/usr/local/bin/codex", { PATH: "/opt/a" }, path, "linux")).toEqual([
+        "/usr/local/bin/codex",
+      ]);
+      expect(binaryFiles("  ", { PATH: "/opt/a" }, path, "linux")).toEqual([]);
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/provider/providerFileWatch.ts | Stream.filter((event) => names.has(path.basename(event.path))), → Stream.filter(() => true),
+it.effect(
+  "US-WATCH: A burst of writes to an agent's sign-in file or binary asks one probe, and a write to another file beside them asks none",
+  () =>
+    Effect.gen(function* () {
+      const changesFor = (written: ReadonlyArray<string>) =>
+        Effect.gen(function* () {
+          const fileSystem = FileSystem.makeNoop({
+            watch: (directory) =>
+              Stream.fromIterable(
+                written
+                  .filter((file) => file.startsWith(directory + "/"))
+                  .map((file) => ({ _tag: "Update" as const, path: file })),
+              ),
+          });
+          const changes = yield* watchProviderFiles({
+            binaryPath: "/opt/bin/claude",
+            environment: {},
+            credentialFiles: (path) => [path.join("/home/agent/.claude", ".credentials.json")],
+          }).pipe(Effect.provideService(FileSystem.FileSystem, fileSystem));
+          const collecting = yield* Stream.runCollect(changes).pipe(Effect.forkChild);
+          yield* TestClock.adjust("5 seconds");
+          return (yield* Fiber.join(collecting)).length;
+        });
+      expect(
+        yield* changesFor([
+          "/home/agent/.claude/.credentials.json",
+          "/home/agent/.claude/.credentials.json",
+          "/opt/bin/claude",
+        ]),
+      ).toBe(1);
+      expect(
+        yield* changesFor(["/home/agent/.claude/history.jsonl", "/opt/bin/claude-helper"]),
+      ).toBe(0);
+    }).pipe(Effect.provide(NodeServices.layer)),
 );
