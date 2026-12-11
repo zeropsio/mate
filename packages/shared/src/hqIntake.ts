@@ -492,6 +492,15 @@ export const HqAppTask = Schema.Struct({
   forMate: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** Whether its put made it urgent: in line before every task that is not. */
   urgent: Schema.optionalKey(Schema.Boolean),
+  /**
+   * While `stopped`: the Zerops user id of the person whose press stopped it (a stop, a dismissal,
+   * a hand to another Mate); `null` where no person did (mate-hq `spec/automation.md`, Stopped by).
+   */
+  stoppedBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** While `stopped`: the task put in its place, where one replaced it; `null`: none. */
+  stoppedFor: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ kind: Schema.String, task: Schema.String })),
+  ),
 });
 export type HqAppTask = typeof HqAppTask.Type;
 

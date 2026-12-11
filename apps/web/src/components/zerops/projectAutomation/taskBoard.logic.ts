@@ -499,6 +499,18 @@ export interface TakenConversationAt {
 
 const nobody = () => undefined;
 
+/**
+ * Why a task ended, as its row says it: a person's stop by who pressed it, "You" for the reader (HQ's
+ * own sentence names them for the place the task came from); otherwise HQ's reason.
+ */
+function endWords(task: HqAppTask, context: BoardContext): string | null {
+  const by = task.state === "stopped" ? task.stoppedBy : null;
+  if (by == null) return task.detail;
+  const who = personWords(by, context);
+  const said = `${who.charAt(0).toUpperCase()}${who.slice(1)}`;
+  return task.stoppedFor == null ? `${said} stopped it.` : `${said} put a new task in its place.`;
+}
+
 /** "you", their name, or "someone" where the member list does not name them. */
 function personWords(userId: string, context: BoardContext): string {
   if (userId === context.viewerId) return "you";
@@ -780,7 +792,7 @@ export function boardOf(
       ...(status === "unreleased" && context.onStage?.(task) === true ? { onStage: true } : {}),
       why:
         status === "failed" || status === "stopped" || status === "closed" || status === "done"
-          ? task.detail
+          ? endWords(task, context)
           : null,
       // A task whose need broke asks nothing: it waits on its putter to drop the need or stop it.
       question: status === "waiting" ? task.detail : null,
