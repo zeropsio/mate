@@ -38,10 +38,23 @@ class PreferredEditorUnavailableError extends Schema.TaggedError<PreferredEditor
   }
 }
 
-export function usePreferredEditor(availableEditors: ReadonlyArray<EditorId>) {
+class PreferredEditorUnreadError extends Schema.TaggedError<PreferredEditorUnreadError>()(
+  "PreferredEditorUnreadError",
+  {
+    targetPath: Schema.String,
+  },
+) {
+  override get message(): string {
+    return `Cannot open ${this.targetPath} yet: the Mate has not said which editors it has.`;
+  }
+}
+
+/** `availableEditors` is `undefined` while the Mate's config is not read: no editor is preferred yet. */
+export function usePreferredEditor(availableEditors: ReadonlyArray<EditorId> | undefined) {
   const [lastEditor, setLastEditor] = lastEditorPreference.useValue();
 
   const effectiveEditor = useMemo(() => {
+    if (availableEditors === undefined) return null;
     if (lastEditor && availableEditors.includes(lastEditor)) return lastEditor;
     return EDITORS.find((editor) => availableEditors.includes(editor.id))?.id ?? null;
   }, [lastEditor, availableEditors]);
@@ -60,9 +73,10 @@ export function resolveAndPersistPreferredEditor(
   return editor ?? null;
 }
 
+/** `availableEditors` is `undefined` while the Mate's config is not read; an open then says so. */
 export function useOpenInPreferredEditor(
   environmentId: EnvironmentId | null,
-  availableEditors: readonly EditorId[],
+  availableEditors: readonly EditorId[] | undefined,
 ) {
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, {
     reportFailure: false,
@@ -77,6 +91,7 @@ export function useOpenInPreferredEditor(
         EditorId,
         | OpenInEditorError
         | PreferredEditorEnvironmentRequiredError
+        | PreferredEditorUnreadError
         | PreferredEditorUnavailableError
       >
     > => {
@@ -88,6 +103,9 @@ export function useOpenInPreferredEditor(
             }),
           ),
         );
+      }
+      if (availableEditors === undefined) {
+        return AsyncResult.failure(Cause.fail(new PreferredEditorUnreadError({ targetPath })));
       }
       const editor = resolveAndPersistPreferredEditor(availableEditors);
       if (!editor) {

@@ -74,3 +74,16 @@ it("PJ20: A service whose container leaves a usage figure unsaid has unknown use
     s2: { containers: 1, ...SHARED },
   });
 });
+
+// witness: packages/client-runtime/src/data/projections/usage.ts | return facts.every(isKnown) ? facts.map((fact) => fact.value) : null; → return facts.filter(isKnown).map((fact) => fact.value);
+it("PJ-USEUNREAD: A listed container whose use is not read leaves the project's use unread; breaks: the use shown is the sum of the other containers, less than the project uses", () => {
+  const inputs = answered(USAGE, [container("c2", "s2")]).map((input) =>
+    input.kind === "baseline-commit" ? { ...input, members: ["c1", "c2"] } : input,
+  );
+  const usage = projectUsage.derive(readsOfState(apply(emptyAccount, inputs)), {
+    orgId: ORG,
+    owner: OWNER,
+  });
+  expect(usage.read).toBe(false);
+  expect(usage.byService).toEqual({});
+});

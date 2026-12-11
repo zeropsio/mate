@@ -521,7 +521,7 @@ export function TerminalViewport({
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const openInPreferredEditor = useOpenInPreferredEditor(
     environmentId,
-    serverConfig?.availableEditors ?? [],
+    serverConfig?.availableEditors,
   );
   const openTerminalPath = useEffectEvent((target: string) => openInPreferredEditor(target));
   const readServerHostname = useEffectEvent(() => serverConfig?.hostname);

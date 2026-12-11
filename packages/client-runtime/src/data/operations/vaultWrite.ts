@@ -51,7 +51,16 @@ function heldIn(
   if (scope.kind === "shared") {
     if (read.coverage(projectVariablesScope(orgId, projectId)) === "unknown") return null;
     const fact = read.fact("projectVariables", projectId);
-    return fact.kind === "known" ? fact.value.rows : [];
+    // Only a read or a vault said gone is evidence; an unread or withheld one settles nothing.
+    switch (fact.kind) {
+      case "known":
+        return fact.value.rows;
+      case "deleted":
+        return [];
+      case "unknown":
+      case "withheld":
+        return null;
+    }
   }
   const listing = serviceVariablesScope(orgId, projectId);
   if (read.coverage(listing) === "unknown") return null;

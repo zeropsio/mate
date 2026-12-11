@@ -243,7 +243,14 @@ export const databaseSession: Projection<
         status: "unavailable",
         ...(stream.fault === null ? {} : { reason: stream.fault.message }),
       };
-    return fact.kind === "known" ? fact.value : undefined;
+    switch (fact.kind) {
+      case "known":
+        return fact.value;
+      // Not known now: the web reads it as the session not yet answered (UNKNOWN_SESSION).
+      case "unknown":
+      case "deleted":
+        return undefined;
+    }
   },
   equals: sameValue,
 };

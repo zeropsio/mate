@@ -186,6 +186,31 @@ const byKey = <T extends { readonly key: string }>(left: T, right: T) =>
 const FAILING: ReadonlySet<string> = new Set(["refused", "recovering", "stale"]);
 const failing = (read: ProjectionReads, key: ScopeKey | LinkKey) => FAILING.has(read.phase(key));
 
+const NO_ROWS: ReadonlyArray<VariableRow> = [];
+
+/**
+ * The project's shared values: read, said gone (none), or not answered now. An unread or withheld
+ * project's values keep the vault unread or failed, so an absence never reads as none.
+ */
+function sharedRowsOf(
+  read: ProjectionReads,
+  projectId: string,
+):
+  | { readonly rows: ReadonlyArray<VariableRow>; readonly complete: boolean }
+  | "unknown"
+  | "withheld" {
+  const fact = read.fact("projectVariables", projectId);
+  switch (fact.kind) {
+    case "known":
+      return fact.value;
+    case "deleted":
+      return { rows: NO_ROWS, complete: true };
+    case "unknown":
+    case "withheld":
+      return fact.kind;
+  }
+}
+
 /**
  * One project's variables as references see them (`RefWorld`), with each service's rows sorted
  * into values, entries and what Zerops made, and how far the reads behind them answered.
@@ -200,26 +225,25 @@ function vaultWorldOf(read: ProjectionReads, { orgId, projectId }: VaultKey) {
     read.coverage(variablesScope),
     read.coverage(projectServicesScope(orgId, projectId)),
   ];
+  const shared = sharedRowsOf(read, projectId);
   const status: VaultView["status"] =
     failing(read, linkKeys.zerops(orgId)) ||
     failing(read, sharedScope) ||
-    failing(read, variablesScope)
+    failing(read, variablesScope) ||
+    shared === "withheld"
       ? "failed"
-      : coverage.includes("unknown")
+      : coverage.includes("unknown") || shared === "unknown"
         ? "unread"
         : "ready";
   // Refused is final until access changes; recovering and stale are tried again by themselves.
   const refused = [linkKeys.zerops(orgId), sharedScope, variablesScope].some(
     (key) => read.phase(key) === "refused",
   );
-  const projectFact = read.fact("projectVariables", projectId);
   // An absence proves nothing until both answers are whole: nothing is "unread" or "missing".
   const whole =
-    coverage.every((each) => each === "complete") &&
-    (projectFact.kind !== "known" || projectFact.value.complete);
+    coverage.every((each) => each === "complete") && typeof shared !== "string" && shared.complete;
 
-  const sharedRows: ReadonlyArray<VariableRow> =
-    projectFact.kind === "known" ? projectFact.value.rows : [];
+  const sharedRows: ReadonlyArray<VariableRow> = typeof shared === "string" ? NO_ROWS : shared.rows;
   const sharedValues = sharedRows.filter((row) => isUser(row) && !isMateOwned(row.key));
 
   const rowsByService = new Map<string, Held[]>();

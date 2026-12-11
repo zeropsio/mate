@@ -214,6 +214,13 @@ const servicesAnswer = answered(SERVICES_SCOPE, "serviceVariable", SERVICE_ROWS)
 const valueOf = (view: VaultView, id: string, key: string) =>
   view.scopes.find((each) => each.id === id)!.values.find((each) => each.key === key)!;
 
+// witness: packages/client-runtime/src/data/projections/vault.ts | : coverage.includes("unknown") || shared === "unknown" → : coverage.includes("unknown")
+it("PJ-VAULTUNREAD: A project whose shared values are not read leaves the vault unread; breaks: the vault says ready and shows the project as holding no shared values", () => {
+  const view = viewOf(base, committed(SHARED_SCOPE, []), servicesAnswer);
+  expect(view.status).toBe("unread");
+  expect(view.complete).toBe(false);
+});
+
 // witness: packages/client-runtime/src/data/families/projectVariables.ts | const sensitive = row.sensitive === true; → const sensitive = row.sensitive === false;
 it("PJ54: The vault never holds a sensitive value", () => {
   const ready = viewOf(base, sharedAnswer, servicesAnswer);

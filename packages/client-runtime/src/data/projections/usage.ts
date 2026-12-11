@@ -8,7 +8,7 @@
 import type { ZeropsServiceUsage } from "../../zerops/topology.ts";
 import { usageScope, type ContainerUsage, type StatPair } from "../families/usage.ts";
 import { usageHistoryScope, type UsageBucket } from "../families/usageHistory.ts";
-import type { ScopeKey } from "../model.ts";
+import type { PublicRead, ScopeKey } from "../model.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 
@@ -32,17 +32,21 @@ export interface ProjectUsage {
   readonly failure: string | undefined;
 }
 
-/** The known values of a scope's members. */
+/**
+ * A scope's members' values, or `null` while one listed member is not read: a sum over part of
+ * them would read as less use than there is.
+ */
 function membersOf<F extends "usage" | "usageHistory">(
   read: ProjectionReads,
   family: F,
   scope: ScopeKey,
 ) {
-  return read.members(scope).ids.flatMap((id) => {
-    const fact = read.fact(family, id);
-    return fact.kind === "known" ? [fact.value] : [];
-  });
+  const facts = read.members(scope).ids.map((id) => read.fact(family, id));
+  return facts.every(isKnown) ? facts.map((fact) => fact.value) : null;
 }
+
+const isKnown = <T>(fact: PublicRead<T>): fact is Extract<PublicRead<T>, { kind: "known" }> =>
+  fact.kind === "known";
 
 const add = (total: StatPair | null, pair: StatPair | null): StatPair | null =>
   total === null || pair === null
@@ -99,14 +103,18 @@ export const projectUsage: Projection<UsageKey, ProjectUsage> = {
   derive: (read, { orgId, owner }) => {
     const usage = usageScope(orgId, owner);
     const hours = usageHistoryScope(orgId, owner);
+    const failure = failureOf(read, usage) ?? failureOf(read, hours);
+    const containers = membersOf(read, "usage", usage);
+    const buckets = membersOf(read, "usageHistory", hours);
+    // A listed member not read yet leaves the whole use unread: part of it would read as less.
+    if (read.coverage(usage) === "unknown" || containers === null || buckets === null)
+      return { read: false, byService: {}, history: [], failure };
     return {
-      read: read.coverage(usage) !== "unknown",
-      byService: useByService(membersOf(read, "usage", usage)),
+      read: true,
+      byService: useByService(containers),
       // Corrections arrive out of order; a chart's points stay chronological.
-      history: membersOf(read, "usageHistory", hours).sort(
-        (left, right) => Date.parse(left.from) - Date.parse(right.from),
-      ),
-      failure: failureOf(read, usage) ?? failureOf(read, hours),
+      history: buckets.sort((left, right) => Date.parse(left.from) - Date.parse(right.from)),
+      failure,
     };
   },
   equals: sameValue,

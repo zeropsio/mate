@@ -4029,7 +4029,8 @@ function ConversationView(props: ChatViewProps) {
       : crewRunsOnWord(crewRunsOn(activeCrewmate.crewmate, providerStatuses));
   // The lead's chat names crewmates on `@`; no other chat does (PRD §5.3).
   const crewMentions = useMemo(
-    () => crewComposerMentions(activeCrewmate, crew.snapshot?.crewmates ?? []),
+    () =>
+      crewComposerMentions(activeCrewmate, crew.snapshot === null ? null : crew.snapshot.crewmates),
     [activeCrewmate, crew.snapshot],
   );
   // A crewmate's chat is written to the crewmate (PRD §4.5).

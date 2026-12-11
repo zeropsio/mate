@@ -41,8 +41,9 @@ export function crewMessageCommand(
  */
 export function crewComposerMentions(
   row: Pick<CrewmateView, "crewmate"> | null,
-  crewmates: ReadonlyArray<Crewmate>,
+  /** `null` while the crew is not read: no list is offered rather than an empty one. */
+  crewmates: ReadonlyArray<Crewmate> | null,
 ): ReadonlyArray<Crewmate> | undefined {
-  if (row === null || row.crewmate.kind !== "lead") return undefined;
+  if (row === null || row.crewmate.kind !== "lead" || crewmates === null) return undefined;
   return crewmates.filter((mate) => mate.handle !== row.crewmate.handle);
 }
