@@ -85,6 +85,12 @@ export type AcpSessionRuntimeEvent =
 const defaultSessionLoadTimeout = Duration.seconds(90);
 const defaultSessionLoadReplayIdleGap = Duration.seconds(2);
 const defaultCancelTimeout = Duration.seconds(15);
+/**
+ * How long an agent may take to confirm its sign-in. A signed-in agent answers at once; one that
+ * is not starts a sign-in of its own that nobody can finish from here and never answers
+ * (measured: Grok Build 2.0.15's `authenticate`), so the start fails instead of waiting forever.
+ */
+const authenticateTimeout = Duration.seconds(20);
 const maxStartupMetadataUpdates = 32;
 // Antigravity can emit an accepted 16 KiB Google authorization URL on stderr.
 const maxStderrChunkLength = 32_768;
@@ -796,7 +802,20 @@ export const make = (
       yield* runLoggedRequest(
         "authenticate",
         authenticatePayload,
-        acp.agent.authenticate(authenticatePayload),
+        acp.agent.authenticate(authenticatePayload).pipe(
+          Effect.timeoutOption(authenticateTimeout),
+          Effect.flatMap(
+            Effect.fromOption(
+              () =>
+                new EffectAcpErrors.AcpTransportError({
+                  operation: "call-rpc",
+                  method: "authenticate",
+                  detail: "authenticate timed out waiting for the agent response.",
+                  cause: undefined,
+                }),
+            ),
+          ),
+        ),
       );
 
       let sessionId: string;

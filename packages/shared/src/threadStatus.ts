@@ -241,6 +241,17 @@ export function agentStoppedUnexpectedly(provider: ProviderDriverKind | string):
   return `${agentNameOf(provider) ?? "The agent"} stopped unexpectedly. ${PICK_UP_NEXT}`;
 }
 
+/**
+ * What the conversation says when an agent never confirmed its sign-in as its session started:
+ * it is not signed in, and the person signs it in again.
+ */
+export function agentSignInUnanswered(provider: ProviderDriverKind | string): string {
+  const agent = agentNameOf(provider);
+  return agent === null
+    ? "The agent did not confirm its sign-in. Sign this Mate in again, then send your message."
+    : `${agent} did not confirm its sign-in. Sign this Mate in with ${agent} again, then send your message.`;
+}
+
 /** What the conversation says of a picture the agent could not be given. */
 export const ATTACHED_PICTURE_UNREADABLE =
   "A picture you attached could not be read. Attach it again and send.";
