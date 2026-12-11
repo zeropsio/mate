@@ -35,12 +35,31 @@ it("CS-UNREACHED: The picker offers Try again in place of an agent's models only
   expect(modelListState({ ...unreachable, installed: false })).toBeNull();
 });
 
-// witness: apps/web/src/components/chat/modelListState.ts | return status.inventory === "pending" && status.models.length === 0 ? "loading" : null; → return status.inventory === "pending" ? "loading" : null;
+// witness: apps/web/src/components/chat/modelListState.ts | if (status.inventory === "pending") return "loading"; → if (status.inventory !== "pending") return "loading";
 it("CS-MODELSCOMING: A signed-in agent whose first model read has not answered says its models are loading instead of an empty list, and one that already has models to show shows them", () => {
   const pending: ServerProvider = { ...reachable, models: [], inventory: "pending" };
   expect(modelListState(pending)).toBe("loading");
   expect(modelListState({ ...pending, models: reachable.models })).toBeNull();
-  expect(modelListState({ ...reachable, models: [] })).toBeNull();
+});
+
+// witness: apps/web/src/components/chat/modelListState.ts |   return status.status === "ready" ? "none" : null; →   return null;
+it("CS-SAYSWHY: An agent that cannot be used says why in place of its models: one the Mate updates says it is updating, and one signed in whose list answered empty offers Check again, never an empty list with nothing to press; breaks: a signed-in agent with no models reads No model matches", () => {
+  expect(modelListState({ ...reachable, models: [] })).toBe("none");
+  expect(
+    modelListState({
+      ...reachable,
+      status: "error",
+      auth: { status: "unauthenticated" },
+      models: [],
+    }),
+  ).toBeNull();
+  const update = { startedAt: null, finishedAt: null, message: null, output: null };
+  expect(modelListState({ ...reachable, updateState: { ...update, status: "running" } })).toBe(
+    "updating",
+  );
+  expect(modelListState({ ...reachable, updateState: { ...update, status: "succeeded" } })).toBe(
+    null,
+  );
 });
 
 // witness: apps/web/src/components/chat/modelListState.ts | return status.status === "ready" && status.availability !== "unavailable" ? "usable" : "unusable"; → return status.status !== "error" && status.availability !== "unavailable" ? "usable" : "unusable";

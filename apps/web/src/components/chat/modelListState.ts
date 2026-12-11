@@ -10,17 +10,23 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 /**
- * What the model picker shows in place of an agent's models, and its settings row says:
- * `unreachable` when the Mate could not read its model list (it reads it again on its own; Try
- * again asks now), `loading` while its first read has not answered and there are no models to show
- * yet. `null` when its models are what there is to show.
+ * What the model picker shows in place of an agent's models, and its settings row says, so an
+ * agent that cannot be used says why: `updating` while the Mate updates it; `unreachable` when the
+ * Mate could not read its model list (it reads it again on its own; Try again asks now); `loading`
+ * while its first read has not answered and there are no models to show yet; `none` when it is
+ * signed in and its list answered empty (Check again asks now). `null` when its models are what
+ * there is to show, or it is not signed in, which its own panel says.
  */
-export type ModelListState = "unreachable" | "loading";
+export type ModelListState = "updating" | "unreachable" | "loading" | "none";
 
 export function modelListState(status: ServerProvider): ModelListState | null {
   if (!status.enabled || !status.installed) return null;
+  const update = status.updateState?.status;
+  if (update === "queued" || update === "running") return "updating";
   if (status.inventory === "unreachable") return "unreachable";
-  return status.inventory === "pending" && status.models.length === 0 ? "loading" : null;
+  if (status.models.length > 0) return null;
+  if (status.inventory === "pending") return "loading";
+  return status.status === "ready" ? "none" : null;
 }
 
 /**

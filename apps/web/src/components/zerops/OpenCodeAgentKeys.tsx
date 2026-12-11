@@ -41,18 +41,26 @@ export function OpenCodeAgentRow({
   const line =
     models === "unreachable"
       ? "Couldn't reach OpenCode"
-      : models === "unusable"
-        ? "No models"
-        : keyNames.length > 0
-          ? keyNames.join(", ")
-          : models === "usable"
-            ? `${modelCount} ${modelCount === 1 ? "model" : "models"}`
-            : undefined;
+      : models === "updating"
+        ? "Updating"
+        : models === "unusable" || models === "none"
+          ? "No models"
+          : keyNames.length > 0
+            ? keyNames.join(", ")
+            : models === "usable"
+              ? `${modelCount} ${modelCount === 1 ? "model" : "models"}`
+              : undefined;
   return (
     <AgentSettingsRow
       agentId="opencode"
       line={line}
-      tone={models === "unreachable" ? "danger" : models === "unusable" ? "warning" : undefined}
+      tone={
+        models === "unreachable"
+          ? "danger"
+          : models === "unusable" || models === "none"
+            ? "warning"
+            : undefined
+      }
       control={manage}
     />
   );

@@ -62,9 +62,15 @@ export function ModelListPanel({
     >
       <LogoTile size="lg">{icon}</LogoTile>
       <p className="text-body font-medium leading-snug text-foreground">
-        {state === "loading" ? `Loading ${name}'s models…` : `Couldn't reach ${name}`}
+        {state === "loading"
+          ? `Loading ${name}'s models…`
+          : state === "updating"
+            ? `Updating ${name}…`
+            : state === "none"
+              ? `${name} is signed in, but lists no models`
+              : `Couldn't reach ${name}`}
       </p>
-      {state === "unreachable" && (
+      {(state === "unreachable" || state === "none") && (
         <Button
           disabled={trying}
           onClick={() => {
@@ -74,7 +80,7 @@ export function ModelListPanel({
           size="sm"
           variant="primary"
         >
-          {trying ? "Trying…" : "Try again"}
+          {trying ? "Checking…" : state === "none" ? "Check again" : "Try again"}
         </Button>
       )}
     </div>
