@@ -27,8 +27,14 @@ import { Button, InlineButton } from "../../ui/button";
 import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
 import { Skeleton } from "../../ui/skeleton";
+import { Spinner } from "../../ui/spinner";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
-import { ENVIRONMENT_NOT_ADDED, firstAddress } from "@t3tools/client-runtime/zerops";
+import {
+  ENVIRONMENT_NOT_ADDED,
+  firstAddress,
+  PRODUCTION_SETTING_UP,
+  STAGE_SETTING_UP,
+} from "@t3tools/client-runtime/zerops";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { ComingMateFace, drawn, matesOf, type FlowMateEntry } from "../projects/flowSteps";
 import {
@@ -95,6 +101,8 @@ export interface ProjectPageFacts {
   readonly release: ReleaseOffer;
   /** HQ or this account is setting up an environment of this application. */
   readonly addingBlocked?: boolean | undefined;
+  /** The tier being added, from its press on until HQ holds it: its row says so in place of Add. */
+  readonly adding?: Parameters<ProjectPageFacts["onAdd"]>[0] | undefined;
   /** *Add stage* or *Put it live*, pressed on a missing tier. */
   readonly onAdd: (tier: EnvironmentRow["tier"]) => void;
   /** *Finish setup*, pressed on a half-made environment, by its project. */
@@ -407,7 +415,9 @@ function ProjectPlaces<T>({
     (slot) => slot !== productionSlot && slot !== stageSlot,
   );
   const placeCard = (slot: EnvironmentSlotRow) => {
-    if (slot.kind === "slot")
+    if (slot.kind === "slot") {
+      // Its press went: the slot says it is being set up from then on, never Add again.
+      const adding = facts.adding === slot.tier;
       return (
         <PlaceCard data-zerops-place={slot.tier} key={slot.tier}>
           <PlaceLine
@@ -416,13 +426,19 @@ function ProjectPlaces<T>({
               projectId: undefined,
               kind: slot.tier,
               name: slot.name,
-              dot: "none",
-              words: [slot.tier === "stage" ? STAGE_IS_FOR : slot.line],
+              dot: adding ? "releasing" : "none",
+              words: [
+                adding
+                  ? settingUpWords(slot.tier)
+                  : slot.tier === "stage"
+                    ? STAGE_IS_FOR
+                    : slot.line,
+              ],
               trouble: false,
               addresses: [],
             }}
             trailing={
-              slot.add ? (
+              slot.add && !adding ? (
                 <Button
                   disabled={facts.addingBlocked}
                   onClick={() => {
@@ -439,6 +455,7 @@ function ProjectPlaces<T>({
           {slot.tier === "production" ? props.renderProductionRun?.(entry) : null}
         </PlaceCard>
       );
+    }
     if (slot.kind === "devstage" || slot.kind === "creating" || slot.kind === "half-made") {
       const tier = slot.kind === "devstage" ? "stage" : slot.tier;
       return (
@@ -525,6 +542,7 @@ function ProjectPlaces<T>({
       {productionSlot?.kind === "slot" ? (
         <GoingLive
           addingBlocked={facts.addingBlocked}
+          addingStage={facts.adding === "stage"}
           name={entry.group.name}
           onAdd={facts.onAdd}
           outside={facts.outside}
@@ -594,6 +612,7 @@ function ProjectPlaces<T>({
  */
 function GoingLive({
   addingBlocked,
+  addingStage,
   name,
   production,
   stage,
@@ -603,6 +622,8 @@ function GoingLive({
   productionOutside,
 }: {
   readonly addingBlocked: ProjectPageFacts["addingBlocked"];
+  /** Its stage is being added: the optional row says so in place of its Add. */
+  readonly addingStage: boolean;
   readonly name: string;
   readonly production: Extract<EnvironmentSlotRow, { kind: "slot" }>;
   readonly stage: Extract<EnvironmentSlotRow, { kind: "slot" }> | undefined;
@@ -682,11 +703,21 @@ function GoingLive({
               render={<div />}
               variant="remark"
             >
-              <span>
-                <strong className="font-medium text-foreground">{stage.name}</strong> · optional ·{" "}
-                {STAGE_IS_FOR.toLocaleLowerCase()}
-              </span>
-              {stage.add ? (
+              {addingStage ? (
+                <span className="flex min-w-0 items-center gap-2">
+                  <Spinner size="sm" tone="busy" />
+                  <span>
+                    <strong className="font-medium text-foreground">{stage.name}</strong> ·{" "}
+                    {settingUpWords("stage").toLocaleLowerCase()}
+                  </span>
+                </span>
+              ) : (
+                <span>
+                  <strong className="font-medium text-foreground">{stage.name}</strong> · optional ·{" "}
+                  {STAGE_IS_FOR.toLocaleLowerCase()}
+                </span>
+              )}
+              {stage.add && !addingStage ? (
                 <Button
                   disabled={addingBlocked}
                   onClick={() => {
@@ -717,6 +748,10 @@ function PlaceHeld() {
 
 /** What a stage is for, where the project has none yet. */
 const STAGE_IS_FOR = "A place to try a change before production";
+
+/** A tier's slot from its press on, until HQ holds what it adds. */
+const settingUpWords = (tier: NonNullable<ProjectPageFacts["adding"]>) =>
+  tier === "stage" ? STAGE_SETTING_UP : PRODUCTION_SETTING_UP;
 
 /** What production runs, as its version names it. */
 function liveVersion<T>(entry: ProjectsFlowGroup<T>): string | undefined {

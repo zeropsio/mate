@@ -289,7 +289,7 @@ function useProjectPageFacts(
   const firstDeployOf = useStageFirstDeploys(flow);
   const environmentFacts = useApplicationEnvironmentFacts();
   const openAddStage = useOpenAddStage();
-  const { blocked: creationsBlocked } = useEnvironmentCreationActivity();
+  const { blocked: creationsBlocked, adding } = useEnvironmentCreationActivity();
   const openPutLive = useOpenPutLive();
   const { listing } = useZeropsCandidates();
   const { halfMade, finishing } = useEnvironmentSetup(
@@ -342,6 +342,7 @@ function useProjectPageFacts(
     slots,
     release,
     addingBlocked: creationsBlocked.has(groupId),
+    adding: adding.get(groupId),
     onAdd: (tier) => {
       if (tier === "production") openPutLive(groupId);
       else openAddStage(groupId);

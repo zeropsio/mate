@@ -54,14 +54,24 @@ const activityAtom = Atom.make((get) => {
   const orgId = get(accountReadsAtom)?.orgId;
   const submitting = orgId == null ? noSubmissions : get(submissionsAtom(orgId));
   const blocked = new Set(submitting.keys());
+  const adding = new Map(submitting);
   for (const [appId, operation] of get(applicationOperationsAtom)) {
     const { kind } = hqOperationOf(operation, "environment");
-    if (kind === "going" || kind === "waiting") blocked.add(appId);
+    if (kind !== "going" && kind !== "waiting") continue;
+    blocked.add(appId);
+    if (operation.tier !== undefined) adding.set(appId, operation.tier);
   }
-  return { submitting, blocked: blocked as ReadonlySet<string> };
+  return {
+    submitting,
+    blocked: blocked as ReadonlySet<string>,
+    adding: adding as ReadonlyMap<string, SubmissionTier>,
+  };
 });
 
-/** Local form submissions and HQ's open environment operations, by application. */
+/**
+ * Local form submissions and HQ's open environment operations, by application: whether one blocks
+ * another start, and the tier being added, from the press on until HQ holds it.
+ */
 export function useEnvironmentCreationActivity() {
   return useAtomValue(activityAtom);
 }

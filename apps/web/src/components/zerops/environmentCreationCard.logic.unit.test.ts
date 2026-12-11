@@ -52,7 +52,7 @@ it("MN25: A stage or a production submitted from Projects in this account offers
   registry.dispose();
 });
 
-// witness: apps/web/src/zerops/useEnvironmentCreation.ts | if (kind === "going" || kind === "waiting") blocked.add(appId); → if (kind === "waiting") blocked.add(appId);
+// witness: apps/web/src/zerops/useEnvironmentCreation.ts | if (kind !== "going" && kind !== "waiting") continue; → if (kind !== "waiting") continue;
 it("MN467: Add stage and production stay disabled when Projects is mounted again while HQ sets up the stage; breaks: opening a Mate and returning offers a second Add while HQ runs the first", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
