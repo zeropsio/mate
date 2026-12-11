@@ -24,6 +24,9 @@ permissions:
 jobs:
   release:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    # A newer run replaces one still pending but never the one running: runs start in the order
+    # CI ends, not the order of their commits, and each tags its own commit, so cancelling a
+    # running release could drop a newer commit's tag. The builds it supersedes are cancelled below.
     concurrency:
       group: release-web
       cancel-in-progress: false
@@ -69,3 +72,15 @@ jobs:
           if [[ -z "$tag" ]]; then echo "no new tag: alfa keeps its web"; exit 0; fi
           gh workflow run deploy-alfa-web.yml --repo "$GITHUB_REPOSITORY" --ref "$tag"
           echo "dispatched Deploy alfa web at $tag"
+
+      # Production's Zerops git trigger builds every web-v* tag, one pipeline at a time, so tags cut
+      # minutes apart queue though only the newest is served: the new tag supersedes the builds of
+      # older tags still waiting or running, and they are cancelled.
+      - name: Cancel production builds the new tag supersedes
+        env:
+          ZEROPS_TOKEN: ${{ secrets.ZEROPS_PROD_BUILD_TOKEN }}
+          WEB_SERVICE: ${{ vars.ZEROPS_PROD_WEB_SERVICE }}
+        run: |
+          tag=$(sed -n 's/^RELEASED \(web-v[0-9.]*\) .*/\1/p' "$RUNNER_TEMP/release-web.log")
+          if [[ -z "$tag" ]]; then echo "no new tag: no build superseded"; exit 0; fi
+          node scripts/cancel-superseded-web-builds.ts --tag "$tag" --service "$WEB_SERVICE"
