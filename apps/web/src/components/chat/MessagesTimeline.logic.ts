@@ -3119,22 +3119,16 @@ function placeAttached(
 
 /**
  * The crew's end reports a run's card already says, so the run says itself once: a report naming
- * the card whose press started the run (that card draws it), and one standing right under its own
- * run's card with nothing but dated lines and rules between. Apart from its run's card (turns
- * between, or no card of its run here), a report is a card of its own.
+ * the card whose press started the run (that card draws it), and one whose run's card stands in
+ * the conversation, wherever. With no card of its run here, a report is a card of its own.
  */
 function reportsToldByRunCard(rows: ReadonlyArray<MessagesTimelineRow>): ReadonlySet<number> {
+  const runCards = new Set(rows.flatMap((row) => (row.kind === "crew-run" ? [row.run.runId] : [])));
   const told = new Set<number>();
   rows.forEach((row, index) => {
     const receipt = row.kind === "crew-card" ? row.task.typed?.runEnd : undefined;
     if (receipt === undefined) return;
-    let over = index - 1;
-    while (over >= 0 && (rows[over]!.kind === "seam" || isCrewRule(rows[over]!))) over -= 1;
-    const card = rows[over];
-    if (
-      receipt.ask !== undefined ||
-      (card?.kind === "crew-run" && receipt.run !== undefined && card.run.runId === receipt.run)
-    )
+    if (receipt.ask !== undefined || (receipt.run !== undefined && runCards.has(receipt.run)))
       told.add(index);
   });
   return told;

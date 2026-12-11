@@ -133,8 +133,8 @@ const report = (id: string, time: string, run: string): TimelineEntry => ({
   },
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       (card?.kind === "crew-run" && receipt.run !== undefined && card.run.runId === receipt.run) →       (card?.kind === "crew-run" && receipt.run !== undefined && card.run.runId !== receipt.run)
-it("CS11: A crew run's end report standing right under its own run's card, with nothing but dated lines between, is that card's one line, and a report with a turn between it and its run's card, or with no card of its run here, is a card of its own; breaks: a finished run says itself twice in a row, as its card and as its report", () => {
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (receipt.ask !== undefined || (receipt.run !== undefined && runCards.has(receipt.run))) →     if (receipt.ask !== undefined)
+it("CS11: A crew run's end report whose run's card stands in the conversation, right under it or with a turn between, is that card's one line, and a report with no card of its run here is a card of its own; breaks: a stopped run says itself as its card and again as a report card further down", () => {
   const told = (timelineEntries: ReadonlyArray<TimelineEntry>, runs: boolean) =>
     deriveMessagesTimelineRows({
       runCards: turnRunCards(timelineEntries),
@@ -187,7 +187,7 @@ it("CS11: A crew run's end report standing right under its own run's card, with 
       ],
       true,
     ),
-  ).toEqual(["run", "gap", false]);
+  ).toEqual(["run", "gap", true]);
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     const floor = live === true ? rows.findIndex((other) => other.id === EARLIER_SEAM_ID) + 1 : 0; →     const floor = 0;
