@@ -6,6 +6,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   formatReconcileReport,
   loadCompletedPhases,
+  todayUtc,
   loadExceptionLedger,
   parseFindingMessage,
   normalizeFingerprint,
@@ -861,7 +862,7 @@ export const checkGuardExceptions = <E, R>(options: GuardExceptionCheckOptions<E
     const completedPhases = yield* tryDriverOperation(
       "guard exceptions",
       "failed to load completed phases",
-      () => loadCompletedPhases(options.directory),
+      () => loadCompletedPhases(options.directory, todayUtc()),
     );
     const reports: Array<string> = [];
     let problemCount = 0;

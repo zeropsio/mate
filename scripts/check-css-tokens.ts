@@ -8,6 +8,7 @@ import {
   cssDeclarationFingerprint,
   formatReconcileReport,
   loadCompletedPhases,
+  todayUtc,
   loadExceptionLedger,
   reconcileExceptions,
   type ExceptionFinding,
@@ -436,7 +437,7 @@ export const reconcileCssTokenFindings = ({
     ruleName: RULE_NAME,
     entries: ledger.entries,
     findings: reconciledFindings,
-    completedPhases: loadCompletedPhases(directory),
+    completedPhases: loadCompletedPhases(directory, todayUtc()),
     scope: "css",
   });
   const problemCount =

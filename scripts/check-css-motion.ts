@@ -7,6 +7,7 @@ import {
   cssDeclarationFingerprint,
   formatReconcileReport,
   loadCompletedPhases,
+  todayUtc,
   loadExceptionLedger,
   reconcileExceptions,
   type ExceptionFinding,
@@ -501,7 +502,7 @@ export const checkCssMotion = Effect.fn("checkCssMotion")(function* ({
   readonly sources: ReadonlyArray<CssSource>;
 }) {
   const completedPhases = yield* Effect.try({
-    try: () => loadCompletedPhases(directory),
+    try: () => loadCompletedPhases(directory, todayUtc()),
     catch: (cause) => new CssMotionCheckError({ operation: "loading the ledger", cause }),
   });
   const reports: Array<string> = [];

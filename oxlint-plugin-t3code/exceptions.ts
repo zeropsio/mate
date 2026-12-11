@@ -221,10 +221,10 @@ export const loadExceptionLedger = (
  * The ended `expires` values: the completed phases, the migrations whose day has come, and `never`,
  * which names no end (a base from before the migrations still decodes).
  */
-export const loadCompletedPhases = (
-  directory: string = DEFAULT_EXCEPTION_DIRECTORY,
-  today: string = DateTime.formatIsoDateUtc(DateTime.nowUnsafe()),
-): ReadonlySet<string> => {
+/** Today's UTC day, read once by a check's entry point and passed to `loadCompletedPhases`. */
+export const todayUtc = (): string => DateTime.formatIsoDateUtc(DateTime.nowUnsafe());
+
+export const loadCompletedPhases = (directory: string, today: string): ReadonlySet<string> => {
   const filePath = NodePath.join(directory, "phases.json");
   const ended = ["never", ...endedMigrations(today)];
   if (!NodeFS.existsSync(filePath)) return new Set(ended);
