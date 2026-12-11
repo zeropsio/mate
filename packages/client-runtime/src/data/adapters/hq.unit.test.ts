@@ -259,6 +259,7 @@ it.effect(
               expiresIn: 60,
               origin: "https://mate.example",
               grantSeconds: 3600,
+              serviceId: "s",
               entry: "operates",
             });
           if (path.endsWith("/tasks")) return Response.json({ tasks: [] });

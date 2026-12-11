@@ -110,17 +110,16 @@ const TICKET_LIFE_MS = 60_000;
 
 /**
  * Which Mate HQ's ticket answer says serves the project (HQ owns it): the origin to dial and the
- * Zerops service its record names, null where the answer names none.
+ * Zerops service its hello named.
  */
 export interface TicketNamedMate {
   readonly origin: string;
-  readonly serviceId: string | null;
+  readonly serviceId: string;
 }
 
 const namedOf = (ticket: HqMateTicket): TicketNamedMate => ({
   origin: ticket.origin,
-  serviceId:
-    typeof ticket.serviceId === "string" && ticket.serviceId !== "" ? ticket.serviceId : null,
+  serviceId: ticket.serviceId,
 });
 
 interface MateTicketPrimer extends MateTicketIssuerService {

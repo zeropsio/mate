@@ -767,7 +767,7 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     void asked.then((named) => {
       if (closed || ticketed?.state !== "asking" || ticketed.projectId !== projectId) return;
       ticketed =
-        named?.serviceId != null && origin(named.origin) !== null
+        named !== null && origin(named.origin) !== null
           ? {
               state: "named",
               projectId,
