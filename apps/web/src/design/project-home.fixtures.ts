@@ -1011,8 +1011,26 @@ function wizzardReleasing(search: SettingsSearch = {}): EvidenceFixture<HomeProp
   });
 }
 
+/** A page whose Mates spent tokens on a model HQ has no price for: the spend is a floor. */
+function unpricedTokens(fixture: EvidenceFixture<HomeProps>): EvidenceFixture<HomeProps> {
+  const { account } = fixture.evidence;
+  if (account === undefined || fixture.kind !== "evidence") return fixture;
+  const day = new Date(NOW).toISOString().slice(0, 10);
+  const tokens = { ...usageTotals, tokens: "120000", records: "3" };
+  const usageReport = {
+    ...noTokenSpend,
+    totals: tokens,
+    pricing: { ...noTokenSpend.pricing, costUsdNanos: null, unpricedModelEntries: "3" },
+    groups: [
+      { key: day, period: day, totals: tokens, costUsdNanos: null, unpricedModelEntries: "3" },
+    ],
+  };
+  return { ...fixture, evidence: { ...fixture.evidence, account: { ...account, usageReport } } };
+}
+
 export const projectHomeFixtures = {
   "overview-wizzard": wizzard({}),
+  "overview-unpriced": unpricedTokens(wizzard({})),
   "overview-harbor": stoppedOverview(),
   // Finch's settings in a project whose current Mate is otherwise Juno, the viewer's own.
   "mate-harbor": stoppedOverview({ tab: "mates", mate: "harbor-finch" }),

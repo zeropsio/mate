@@ -224,8 +224,10 @@ export interface SpendSeries {
   readonly tokensUsd: number;
   /** Whether model tokens were read: where they were not, no figure names them, not even $0.00. */
   readonly tokensRead: boolean;
+  /** Some tokens read have no price in HQ: the totals are a floor, said "at least". */
+  readonly tokensUnpriced: boolean;
   readonly totalUsd: number;
-  /** The total in money words, as every surface says a spend: "$64.30", "<$0.01". */
+  /** The total in money words, as every surface says a spend: "$64.30", "<$0.01", "at least $3.20". */
   readonly total: string;
   /** The total over the window's days. */
   readonly averageUsd: number;
@@ -277,6 +279,13 @@ export function tokenSpendQuery(
   };
 }
 
+/**
+ * Whether a report line holds tokens HQ has no price for: its cost is then a floor, never the
+ * whole, and a figure made from it says "at least".
+ */
+const unpriced = (group: UsageReport["groups"][number]): boolean =>
+  group.costUsdNanos === null || Number(group.unpricedModelEntries ?? 0) > 0;
+
 /** A report's priced cost by day, every provider of a day added; an unpriced line adds nothing. */
 function tokensByDay(report: UsageReport): ReadonlyMap<SpendDay, number> {
   const byDay = new Map<SpendDay, number>();
@@ -317,14 +326,17 @@ export function automatedMonthQuery(
 /**
  * What each automated Mate spent, by its project, from `automatedMonthQuery`'s report; `undefined`
  * while it reads, where it cannot be read, or where HQ hides costs from this reader: no figure is
- * then shown, never a zero.
+ * then shown, never a zero. A Mate whose tokens HQ cannot all price is `null`: its figure is unknown.
  */
 export function automatedSpendByMate(
   read: AgentUsageRead,
-): ReadonlyMap<string, number> | undefined {
+): ReadonlyMap<string, number | null> | undefined {
   if (read.kind !== "read" || usageCostsHidden(read.report)) return undefined;
   return new Map(
-    read.report.groups.map((group) => [group.key, Number(group.costUsdNanos ?? 0) / 1e9] as const),
+    read.report.groups.map(
+      (group) =>
+        [group.key, unpriced(group) ? null : Number(group.costUsdNanos ?? 0) / 1e9] as const,
+    ),
   );
 }
 
@@ -333,6 +345,7 @@ export function joinSpend(
   compute: { readonly days: ReadonlyArray<SpendDay>; readonly usd: ReadonlyArray<number> },
   tokens: ReadonlyMap<SpendDay, number> | null,
   today: SpendDay,
+  tokensUnpriced = false,
 ): SpendSeries {
   const days = compute.days.map((day, at) => {
     const computeUsd = compute.usd[at] ?? 0;
@@ -347,8 +360,9 @@ export function joinSpend(
     computeUsd: sum((row) => row.computeUsd),
     tokensUsd: sum((row) => row.tokensUsd),
     tokensRead: tokens !== null,
+    tokensUnpriced,
     totalUsd,
-    total: formatUsd(totalUsd),
+    total: `${tokensUnpriced ? "at least " : ""}${formatUsd(totalUsd)}`,
     averageUsd: days.length === 0 ? 0 : totalUsd / days.length,
     maxUsd: days.reduce((max, row) => Math.max(max, row.totalUsd), 0),
     todayIndex: compute.days.indexOf(today),
@@ -365,7 +379,13 @@ export function spendState(
   if (compute.kind === "reading" || tokens.kind === "reading") return { kind: "loading" };
   // Token costs HQ hides from this reader are no zero: the spend is not known to them.
   if (usageCostsHidden(tokens.report)) return { kind: "unknown" };
-  return { kind: "loaded", series: joinSpend(compute, tokensByDay(tokens.report), today) };
+  const series = joinSpend(
+    compute,
+    tokensByDay(tokens.report),
+    today,
+    tokens.report.groups.some(unpriced),
+  );
+  return { kind: "loaded", series };
 }
 
 /** The Zerops projects a project is made of, by what each is: its production, its stages, its Mates'. */

@@ -77,3 +77,15 @@ export function automatedMatesLine(names: ReadonlyArray<string>): string {
 export function automatedMateSpent(usd: number): string {
   return `${costWords(usd)} this month`;
 }
+
+/**
+ * An automated Mate's month from the report by project (`automatedSpendByMate`): one the report
+ * holds nothing of spent nothing; no report, or tokens HQ cannot price (`null`), no figure.
+ */
+export function mateSpent(
+  spent: ReadonlyMap<string, number | null> | undefined,
+  projectId: string,
+): string | undefined {
+  const usd = spent?.get(projectId);
+  return spent === undefined || usd === null ? undefined : automatedMateSpent(usd ?? 0);
+}

@@ -325,7 +325,7 @@ export function SpendBars({
 export function useAutomatedSpend(
   appId: string,
   shown: boolean,
-): ReadonlyMap<string, number> | undefined {
+): ReadonlyMap<string, number | null> | undefined {
   const orgId = useAccountOrgId();
   const timeZone = useMemo(() => new Intl.DateTimeFormat().resolvedOptions().timeZone, []);
   // The moment the screen opened on: a new month's window comes with the next screen.
@@ -379,19 +379,25 @@ function SpendLegend({ series }: { readonly series: SpendSeries }) {
 interface SpendPart {
   readonly label: string;
   readonly usd: number;
+  /** It holds tokens HQ has no price for: a floor, said "at least". */
+  readonly atLeast?: boolean;
 }
 
 /**
  * Where the 30 days' spend went: production's compute, the stages', and the Mates' compute with
  * every model token, so the parts add up to the figure; none where only the Mates spent.
  */
-function spendSplit(places: PlaceTotals | undefined): ReadonlyArray<SpendPart> | undefined {
+function spendSplit(
+  places: PlaceTotals | undefined,
+  /** The Mates' tokens hold some HQ has no price for. */
+  atLeast: boolean,
+): ReadonlyArray<SpendPart> | undefined {
   if (places === undefined) return undefined;
   const named: Array<SpendPart> = [];
   if (places.productionUsd > 0) named.push({ label: "Production", usd: places.productionUsd });
   if (places.stagesUsd > 0) named.push({ label: "Stages", usd: places.stagesUsd });
   if (named.length === 0) return undefined;
-  return [...named, { label: "Mates", usd: places.devUsd }];
+  return [...named, { label: "Mates", usd: places.devUsd, atLeast }];
 }
 
 /**
@@ -430,6 +436,7 @@ export function ProjectSpendRowView({
       ) : (
         <>
           <p className="flex h-7 min-w-0 flex-wrap items-baseline gap-x-2">
+            {series.tokensUnpriced ? <Text variant="meta">at least</Text> : null}
             <Money usd={series.totalUsd} />
             <Text variant="meta">{spendDaily(series.averageUsd, series.days.length)}</Text>
           </p>
@@ -443,6 +450,7 @@ export function ProjectSpendRowView({
                     {part.label}
                   </Text>
                   <dd className="m-0 text-body leading-5 tabular-nums text-foreground">
+                    {part.atLeast === true ? "at least " : ""}
                     {formatUsd(part.usd)}
                   </dd>
                 </div>
@@ -458,5 +466,6 @@ export function ProjectSpendRowView({
 /** The project page's Spend panel, on the project's own read (`useProjectSpend`). */
 export function ProjectSpendRow(input: ProjectSpendInput) {
   const { state, places } = useProjectSpend(input);
-  return <ProjectSpendRowView split={spendSplit(places)} state={state} />;
+  const atLeast = state.kind === "loaded" && state.series.tokensUnpriced;
+  return <ProjectSpendRowView split={spendSplit(places, atLeast)} state={state} />;
 }

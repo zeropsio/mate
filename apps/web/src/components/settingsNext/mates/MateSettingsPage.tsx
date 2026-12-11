@@ -25,7 +25,7 @@ import { AutomatedAgentSettingsRow } from "~/components/zerops/AutomatedAgentSet
 import { ZeropsAgentSettings } from "~/components/zerops/ZeropsAgentSettings";
 import { PlaceAddressesPage } from "~/components/zerops/addresses/PlaceAddressesPage";
 import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
-import { automatedMateSpent } from "~/components/zerops/project/projectPage.logic";
+import { mateSpent } from "~/components/zerops/project/projectPage.logic";
 import { useAutomatedSpend } from "~/components/zerops/projects/ProjectSpend";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
 import { ProjectVaultPanel, useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
@@ -411,9 +411,7 @@ function ExistingMatePage({
               <AutomatedAgentSettingsRow
                 organization={automatedKey.organization}
                 outOfCredit={mateOutOfCredit(chip.reportedError)}
-                spent={
-                  spent === undefined ? undefined : automatedMateSpent(spent.get(projectId) ?? 0)
-                }
+                spent={mateSpent(spent, projectId)}
               />
             </Card>
           </Section>

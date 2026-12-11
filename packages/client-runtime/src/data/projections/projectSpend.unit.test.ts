@@ -11,7 +11,10 @@ import { organizationMonthSpendScope } from "../families/organizationMonthSpend.
 import { emptyAccount, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
+import type { UsageReport } from "@t3tools/contracts";
+
 import {
+  automatedSpendByMate,
   computeSpend,
   joinSpend,
   monthSpend,
@@ -19,6 +22,7 @@ import {
   placeTotals,
   spendPartsOf,
   spendProjectIdsOf,
+  spendState,
 } from "./projectSpend.ts";
 import { placeSpend } from "./place/index.ts";
 
@@ -459,4 +463,41 @@ it('PJ-SPENDTOKENS: A spend joined without its model tokens says they were not r
     joinSpend(compute, null, "2026-12-07").tokensRead,
     joinSpend(compute, new Map(), "2026-12-07").tokensRead,
   ]).toEqual([false, true]);
+});
+
+/** HQ's report of tokens: one line it priced, one whose model it has no price for. */
+const tokenReport = (unpricedCost: string | null) =>
+  ({
+    nativeCosts: {},
+    groups: [
+      { key: "2026-12-10", period: "2026-12-10", costUsdNanos: "1000000000" },
+      { key: "2026-12-11", period: "2026-12-11", costUsdNanos: unpricedCost },
+    ],
+  }) as unknown as UsageReport;
+const twoDays = {
+  kind: "read",
+  days: ["2026-12-10", "2026-12-11"],
+  usd: [2, 3],
+  byProjectUsd: {},
+} as const;
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | tokens.report.groups.some(unpriced), → false,
+it("PJ-UNPRICEDTOTAL: Tokens HQ has no price for make a project's 30 days a floor, said at least; breaks: their tokens count as nothing in a figure said as the whole", () => {
+  const of = (cost: string | null) => {
+    const state = spendState(
+      twoDays,
+      { kind: "read", report: tokenReport(cost), stale: false },
+      "2026-12-11",
+    );
+    return state.kind === "loaded" ? [state.series.tokensUnpriced, state.series.total] : state.kind;
+  };
+  expect(of(null)).toEqual([true, "at least $6.00"]);
+  expect(of("500000000")).toEqual([false, "$6.50"]);
+});
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | unpriced(group) ? null → false ? null
+it("PJ-UNPRICEDMATE: An automated Mate whose tokens HQ cannot all price has no month figure, never the priced part as its whole; breaks: a Mate on an unpriced model reads $0.00 this month", () => {
+  const spent = automatedSpendByMate({ kind: "read", report: tokenReport(null), stale: false });
+  expect(spent?.get("2026-12-10")).toBe(1);
+  expect(spent?.get("2026-12-11")).toBeNull();
 });

@@ -60,7 +60,7 @@ import {
   type ProjectPageSetup,
 } from "./project/ProjectPageBody";
 import { SetupRow } from "./project/SetupCard";
-import { automatedMateSpent, liveBrought } from "./project/projectPage.logic";
+import { liveBrought, mateSpent } from "./project/projectPage.logic";
 import type {
   ProjectPageSlot,
   ProjectsFlowGroup,
@@ -242,9 +242,7 @@ function useProjectAutomated(groupId: string): ProjectPageAutomated | undefined 
         spend={limits.read.setting.state === "known" ? spendLine(limits.read.setting.held) : null}
       />
     ),
-    // A Mate the month's report holds nothing of spent nothing; no report, no figure.
-    spentOf: (projectId) =>
-      spent === undefined ? undefined : automatedMateSpent(spent.get(projectId) ?? 0),
+    spentOf: (projectId) => mateSpent(spent, projectId),
   };
 }
 
