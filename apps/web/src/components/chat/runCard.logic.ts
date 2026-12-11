@@ -1111,7 +1111,8 @@ export function cardHeadLine(line: NowLine): NowLine {
 export function underHeadWords(line: NowLine, thought: string | null): string | null {
   switch (line.kind) {
     case "step":
-      return line.step.kind === "command" && line.step.words !== null
+      // A command that described itself is named as one; one said plainly says so already.
+      return line.step.kind === "command" && line.step.words !== null && line.step.phrase === null
         ? `Running a command: ${line.step.words}`
         : stepNowWords(line.step);
     case "operation":

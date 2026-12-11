@@ -42,8 +42,8 @@ export interface WorkStep {
   readonly kind: StepKind;
   /**
    * The step in words: the call's own description, or the call said plainly
-   * ("Read chapters.tsx"); null for a command that said nothing of itself —
-   * its command is its words.
+   * ("Read chapters.tsx", a command by its program: `commandWords`); null only for a command
+   * whose code has not streamed in yet.
    */
   readonly words: string | null;
   /** Its words in parts, where the call was said plainly; null where it described itself. */
@@ -200,6 +200,42 @@ export function commandShown(command: string): string {
   const line = (value: string) => (value.split("\n")[0] ?? "").replace(/\s+/g, " ").trim();
   const shown = line(rest);
   return shown.length > 0 ? shown : line(command);
+}
+
+/** Programs that print a file, and so read it. */
+const READS_FILE: ReadonlySet<string> = new Set(["cat", "head", "tail", "sed", "nl", "less", "wc"]);
+/** Programs that search the code. */
+const SEARCHES: ReadonlySet<string> = new Set(["grep", "rg", "ag", "egrep"]);
+/** A word that ends one command and starts another. */
+const CHAIN = /^(?:\||\|\||&&|;)$/u;
+/** Programs that list files. */
+const LISTS: ReadonlySet<string> = new Set(["ls", "find", "tree", "fd"]);
+
+/**
+ * A command that said nothing of itself, said plainly by the program it runs (its code stays
+ * behind the words, as a command that described itself keeps it): "Read index.html", "Used git",
+ * "Searched the code", else "Ran a command". Codex and Grok describe no command.
+ */
+export function commandWords(shown: string, running: boolean): string {
+  const say = (now: string, then: string) => (running ? now : then);
+  const words = shown.split(/\s+/u).filter((word) => word.length > 0);
+  // zcp runs git on a dev copy: `zcp git <copy> …`.
+  const program = (words[0] === "zcp" ? words[1] : words[0])?.replace(/^.*\//u, "") ?? "";
+  if (program === "git") return say("Using git", "Used git");
+  if (SEARCHES.has(program)) return say("Searching the code", "Searched the code");
+  if (LISTS.has(program)) return say("Looking for files", "Looked for files");
+  if (READS_FILE.has(program)) {
+    // The file it reads: its last word naming one, before any pipe or chain.
+    const chain = words.findIndex((word, index) => index > 0 && CHAIN.test(word));
+    const file = words
+      .slice(1, chain < 0 ? undefined : chain)
+      .map((word) => word.replace(/^['"]|['"]$/gu, ""))
+      .findLast((word) => !word.startsWith("-") && /[\w-]\.\w+$/u.test(word));
+    return file === undefined
+      ? say("Reading a file", "Read a file")
+      : say(`Reading ${basename(file)}`, `Read ${basename(file)}`);
+  }
+  return say("Running a command", "Ran a command");
 }
 
 /** A command whole, as a bubble draws it: its preamble dropped, every line kept. */
@@ -850,15 +886,22 @@ export function stepOf(
       : `Using ${presented}`;
   const ofJob =
     kind === "read" && described === null ? spilledReadPhrase(entry, tracked, running) : null;
+  const plainCommand = described === null && code !== null ? commandWords(code, running) : null;
   return {
     key: entry.id,
     kind,
     words:
       described ??
+      plainCommand ??
       (ofJob === null
         ? plainWords(entry, kind, running)
         : [ofJob.verb, ...ofJob.targets].join(" ")),
-    phrase: described !== null ? null : (ofJob ?? plainPhrase(entry, kind, running)),
+    phrase:
+      described !== null
+        ? null
+        : plainCommand !== null
+          ? { verb: plainCommand, targets: [], more: 0, code: false }
+          : (ofJob ?? plainPhrase(entry, kind, running)),
     code,
     script,
     codeLines: script === null ? 0 : script.split("\n").length,

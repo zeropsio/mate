@@ -233,9 +233,6 @@ export function StepBubble({
 }) {
   const inSlot = use(InSlotContext);
   const script = step.kind === "command" ? (step.script ?? step.code) : null;
-  // A command that said nothing of itself is its own title (K4): its first
-  // line, in mono, and the whole of it under it when it runs on.
-  const bare = script !== null && step.words === null;
   const disclosure = useDisclosure(false, "open");
   const outputs = stepOutput(step);
   const writeCalls = stepWriteCalls(step);
@@ -244,7 +241,7 @@ export function StepBubble({
   // Its job runs on in the background: its row ticks the job's clock, the one place it ticks.
   const job = step.background?.state === "running" ? step.background : null;
   const time = job === null ? stepTime(step) : <ElapsedSince since={job.startedAt} />;
-  const showsCode = script !== null && (!bare || step.codeLines > 1);
+  const showsCode = script !== null;
   // In the log its code is one line: a script of several, or a line that runs
   // past the row, opens onto the whole of it.
   const [linesPast, setLinesPast] = useState(false);
@@ -264,14 +261,8 @@ export function StepBubble({
       timeTone={failure === "broken" ? "failed" : "muted"}
     >
       {step.kind === "command" ? (
-        step.words === null && step.code === null ? (
-          // Its input not streamed in yet: what it does, never an empty row (run 5).
-          <span>{running ? stepNowWords(step) : title}</span>
-        ) : step.words === null ? (
-          <span className="font-mono text-line">{step.code}</span>
-        ) : (
-          <span>{step.words}</span>
-        )
+        // Its input not streamed in yet: what it does, never an empty row (run 5).
+        <span>{step.words ?? (running ? stepNowWords(step) : title)}</span>
       ) : step.phrase !== null ? (
         <PhraseWords phrase={step.phrase} />
       ) : (

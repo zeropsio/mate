@@ -102,8 +102,7 @@ function RunTicker({ status }: { readonly status: RunStatus }) {
 
 /**
  * A step as the now line says it, sweeping while it runs: its own words and a
- * command's code after them, a command that said nothing of itself as its
- * code, a call said plainly with the names it took in mono.
+ * command's code after them, a call said plainly with the names it took in mono.
  */
 function StepNowWords({
   step,
@@ -116,17 +115,6 @@ function StepNowWords({
   /** A command's first line after its words — not where its whole stands under them. */
   readonly codeAfter?: boolean;
 }) {
-  if (step.kind === "command" && step.words === null) {
-    return (
-      <RunShimmer
-        className="font-medium font-mono text-body leading-none text-foreground"
-        inline
-        sweeps={sweeps}
-      >
-        {step.code}
-      </RunShimmer>
-    );
-  }
   if (step.kind !== "command" && step.phrase !== null) {
     return (
       <RunShimmer className={RUN_NOW_VERB} inline sweeps={sweeps}>

@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import type { WorkStep } from "~/zerops/runSteps/steps";
+import { stepOf, type WorkStep } from "~/zerops/runSteps/steps";
 import type { RecordItem, RunStatus } from "./MessagesTimeline.logic";
 import { failureStanding, recoveredFailures, workedMeta } from "./runCard.logic";
 
@@ -77,4 +77,35 @@ it("CS-SAID-NOTHING: A run over that made no call and wrote nothing says it wrot
   expect(workedMeta(ended)).toBe("thought 2m and wrote nothing");
   expect(workedMeta({ ...ended, wrote: true })).toBe("wrote 2m");
   expect(workedMeta({ ...ended, worked: true })).toBe("worked 2m");
+});
+
+// witness: apps/web/src/zerops/runSteps/steps.ts |   const plainCommand = described === null && code !== null ? commandWords(code, running) : null; →   const plainCommand = null;
+it("CS-COMMANDTITLE: A command its agent described nothing of (Codex, Grok) is titled in words by the program it runs, its code kept behind the title as a described command's is; breaks: the step's title is the raw shell line, globs and paths", () => {
+  const command = (raw: string) =>
+    stepOf(
+      {
+        id: raw,
+        createdAt: "2026-12-11T18:32:00.000Z",
+        label: "Ran command",
+        tone: "tool",
+        itemType: "command_execution",
+        command: raw,
+        toolLifecycleStatus: "completed",
+      },
+      undefined,
+      false,
+    );
+  const said = (raw: string) => {
+    const { words, code } = command(raw);
+    return { words, code };
+  };
+  expect(said("sed -n '184,191p' /var/www/appdev/client/index.html")).toEqual({
+    words: "Read index.html",
+    code: "sed -n '184,191p' /var/www/appdev/client/index.html",
+  });
+  expect(said("zcp git appdev status --short && zcp git appdev fetch origin").words).toBe(
+    "Used git",
+  );
+  expect(said("rg -n 'Codex e2e' client").words).toBe("Searched the code");
+  expect(said("bun test").words).toBe("Ran a command");
 });
