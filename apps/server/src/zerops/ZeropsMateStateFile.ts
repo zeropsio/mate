@@ -23,6 +23,12 @@ const MateStateDocument = Schema.Struct({
    * or its time moves while true.
    */
   turn: Schema.optionalKey(Schema.Struct({ running: Schema.Boolean, at: Schema.String })),
+  /**
+   * The Chief value the server holds from its link: the project of the Chief this Mate answers to,
+   * `null` for none; written once the server holds one, kept or heard. `zcp serve` reads it at start
+   * and asks HQ only while the file carries none.
+   */
+  chief: Schema.optionalKey(Schema.NullOr(Schema.Struct({ projectId: Schema.String }))),
 });
 type MateStateDocument = typeof MateStateDocument.Type;
 
@@ -46,6 +52,9 @@ const turnOf = ({ running, at }: Turn) => ({
   running,
   at: DateTime.formatIso(DateTime.makeUnsafe(at)),
 });
+
+/** The file's `chief` for HQ's Chief value: its project, or `null` for none. */
+const chiefOf = (projectId: string | null) => (projectId === null ? null : { projectId });
 
 /** A wake HQ delivered: its delivery and the change whose previews or dev copies it wakes. */
 export type MateWake = MateStateDocument["wake"][number];
@@ -77,6 +86,8 @@ export interface MateStateFile {
   readonly wake: (wake: MateWake) => Effect.Effect<boolean>;
   /** Whether a run works in the Mate now and when that last changed, as the engine dates it. */
   readonly turn: (turn: Turn) => Effect.Effect<void>;
+  /** HQ's Chief value now: the project of the Chief this Mate answers to, `null` for none. */
+  readonly chief: (projectId: string | null) => Effect.Effect<void>;
 }
 
 /**
@@ -84,11 +95,17 @@ export interface MateStateFile {
  * wakes HQ delivered, and whether a turn works, in the one file zcp reads (zcp `docs/spec-mate.md`
  * §2.8): `{link, reason?, builds, merged, ended, closed, wake, turn}`, replaced whole in one rename,
  * so zcp never reads half of one. zcp asks HQ when a list names an id it did not ask on; a link's
- * opening or end changes only `link` and `reason`, and a turn only `turn`, so neither wakes a read.
+ * opening or end changes only `link` and `reason`, a turn only `turn` and a Chief only `chief`, so none
+ * of them wakes a read.
  * The file is replaced only when its contents move. A start writes `not-linked`, `starting` and the
- * turn it is made with; the scope's end writes `stopped`.
+ * turn it is made with, and the Chief value the server kept from an earlier link (`undefined`: it
+ * holds none, and the file names none until HQ sends one); the scope's end writes `stopped`.
  */
-export const makeMateStateFile = (at: string, firstTurn: Turn | undefined) =>
+export const makeMateStateFile = (
+  at: string,
+  firstTurn: Turn | undefined,
+  keptChief: string | null | undefined = undefined,
+) =>
   Effect.gen(function* () {
     const writes = yield* Semaphore.make(1);
     const fileServices = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
@@ -102,6 +119,7 @@ export const makeMateStateFile = (at: string, firstTurn: Turn | undefined) =>
     let closed: ReadonlyArray<string> = [];
     let wake: ReadonlyArray<MateWake> = [];
     let turn = firstTurn === undefined ? undefined : turnOf(firstTurn);
+    let chief = keptChief === undefined ? undefined : chiefOf(keptChief);
     let written: string | undefined;
 
     /** Replaces the file with what it names now unless it names that already; whether it does. */
@@ -114,6 +132,7 @@ export const makeMateStateFile = (at: string, firstTurn: Turn | undefined) =>
         closed,
         wake,
         ...(turn === undefined ? {} : { turn }),
+        ...(chief === undefined ? {} : { chief }),
       });
       if (json === written) return true;
       yield* writeFileStringAtomically({
@@ -175,6 +194,10 @@ export const makeMateStateFile = (at: string, firstTurn: Turn | undefined) =>
       turn: (next) =>
         replace(() => {
           turn = turnOf(next);
+        }).pipe(Effect.asVoid),
+      chief: (projectId) =>
+        replace(() => {
+          chief = chiefOf(projectId);
         }).pipe(Effect.asVoid),
     } satisfies MateStateFile;
   });

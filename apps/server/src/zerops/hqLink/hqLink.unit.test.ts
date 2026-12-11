@@ -220,6 +220,7 @@ const rig = (
     readonly run?: string;
     readonly signIns?: Parameters<typeof makeZeropsHqLink>[0]["signIns"];
     readonly mateState?: Parameters<typeof makeZeropsHqLink>[0]["mateState"];
+    readonly chief?: Parameters<typeof makeZeropsHqLink>[0]["chief"];
     readonly automation?: Parameters<typeof makeZeropsHqLink>[0]["automation"];
     readonly mateRecord?: Parameters<typeof makeZeropsHqLink>[0]["mateRecord"];
     readonly usage?: UsageLink;
@@ -300,6 +301,7 @@ const rig = (
       run: options.run ?? RUN,
       ...(options.signIns === undefined ? {} : { signIns: options.signIns }),
       ...(options.mateState === undefined ? {} : { mateState: options.mateState }),
+      ...(options.chief === undefined ? {} : { chief: options.chief }),
       ...(options.automation === undefined ? {} : { automation: options.automation }),
       ...(options.mateRecord === undefined ? {} : { mateRecord: options.mateRecord }),
       ...(options.usage === undefined ? {} : { usage: options.usage }),
@@ -1734,6 +1736,7 @@ const stateFile = () => {
       closed: (delivery: string) => wrote(`closed ${delivery}`),
       wake: ({ delivery, number }: MateWake) => wrote(`wake #${number} ${delivery}`),
       turn: () => Effect.void,
+      chief: (projectId: string | null) => Effect.asVoid(wrote(`chief ${projectId ?? "none"}`)),
     },
   };
 };
@@ -1789,6 +1792,33 @@ it.effect(
             acks: [{ type: "delivery-ack", id: deliveryIdOf(7) }],
           },
         );
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | return (options.mateState?.chief(projectId) ?? Effect.void).pipe( → return Effect.void.pipe(
+it.effect(
+  "HL-CHIEFFIRST: A Chief value HQ sends is named in state.json before the server rotates its sessions on it; breaks: a rotated session's zcp reads the old Chief from the file and serves the wrong surface until the next rotation",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { file, mateState } = stateFile();
+        const { sockets } = yield* rig({
+          mateState,
+          chief: (_version, projectId) =>
+            Effect.sync(() => void file.writes.push(`rotated ${projectId ?? "none"}`)),
+        });
+        const socket = yield* linked(sockets, 0);
+        socket.hear({ type: "chief", version: 2, chief: { projectId: "chief-project" } });
+        socket.hear({ type: "chief", version: 3, chief: null });
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(file.writes, [
+          "linked",
+          "chief chief-project",
+          "rotated chief-project",
+          "chief none",
+          "rotated none",
+        ]);
       }),
     ),
 );
@@ -1998,6 +2028,38 @@ it.effect(
               { delivery: deliveryIdOf(2), number: 4 },
               { delivery: deliveryIdOf(1), number: 15 },
             ],
+          },
+        );
+      }),
+    ).pipe(Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsMateStateFile.ts | ...(chief === undefined ? {} : { chief }), → ...{},
+it.effect(
+  "HL-CHIEFFILE: state.json carries the Chief value the server holds from its first write, kept from an earlier link, and names each one HQ sends, null for none, while a server that holds none names none; breaks: every zcp serve start reads the Mate's whole state from HQ to learn its Chief, or a zcp started before the link opens reads no Chief and a Chief serves the single-project surface",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const dir = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+        const chiefIn = (path: string) =>
+          Effect.map(stateAt(path), (state) => (state as { readonly chief?: unknown }).chief);
+        const none = yield* makeMateStateFile(`${dir}/none.json`, FIRST_TURN);
+        const kept = yield* makeMateStateFile(`${dir}/kept.json`, FIRST_TURN, "p-kept");
+        const before = {
+          none: yield* chiefIn(`${dir}/none.json`),
+          kept: yield* chiefIn(`${dir}/kept.json`),
+        };
+        yield* none.chief("p-heard");
+        yield* kept.chief(null);
+        const after = {
+          none: yield* chiefIn(`${dir}/none.json`),
+          kept: yield* chiefIn(`${dir}/kept.json`),
+        };
+        assert.deepStrictEqual(
+          { before, after },
+          {
+            before: { none: undefined, kept: { projectId: "p-kept" } },
+            after: { none: { projectId: "p-heard" }, kept: null },
           },
         );
       }),

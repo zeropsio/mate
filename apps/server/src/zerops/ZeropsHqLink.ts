@@ -1086,8 +1086,10 @@ export const makeZeropsHqLink = (
               .pipe(Effect.andThen(options.owner?.(frame.userId) ?? Effect.void));
           case "chief": {
             const projectId = frame.chief?.projectId ?? null;
-            // Rotated first: a stop between the two rotates again, never misses it.
-            return (options.chief?.(frame.version, projectId) ?? Effect.void).pipe(
+            // Named in the file, then rotated, then held: each rotated session's zcp reads the new
+            // Chief, and a stop before the hold rotates again, never misses it.
+            return (options.mateState?.chief(projectId) ?? Effect.void).pipe(
+              Effect.andThen(options.chief?.(frame.version, projectId) ?? Effect.void),
               Effect.andThen(values.holdChief(frame.version, projectId)),
             );
           }
@@ -1548,6 +1550,7 @@ export const layer = (
           : yield* makeMateStateFile(
               zerops.mateStateFile,
               turn === undefined ? undefined : yield* turn,
+              linkValues.kept.chief?.projectId,
             );
       if (mateState !== undefined && turn !== undefined)
         // Read once more as it subscribes: a run that started or settled since the first read.
