@@ -28,6 +28,7 @@ import { turnRefusal } from "@t3tools/shared/zeropsAgentAuth";
 
 import type { HqStanding } from "./ZeropsHqLink.ts";
 import type { ProjectSigners } from "./ZeropsProjectSigners.ts";
+import type { RuntimesState, StandUpState, ZcpProcess, ZcpStatus } from "./ZeropsZcpStatus.ts";
 
 /* ------------------------------------------------------------ the stand-up */
 
@@ -113,67 +114,6 @@ export const standUpDecision = (input: {
 };
 
 /* ------------------------------------------------------------ zcp's status file */
-
-export type RuntimesState = "none" | "pending" | "importing" | "done" | "failed";
-export type StandUpState = "idle" | "running" | "done" | "failed";
-export type StandUpServiceStep = "build" | "deploy" | "verify";
-export type StandUpServiceState = "pending" | "running" | "done" | "failed";
-
-export interface StandUpService {
-  readonly hostname: string;
-  readonly step: StandUpServiceStep;
-  readonly state: StandUpServiceState;
-  readonly processId: string;
-  readonly at: string;
-  readonly error: string;
-}
-
-/**
- * The zcp MCP server running a stand-up: its PID and its start time, which tells it from a later
- * process under the same PID (`/proc/<pid>/stat`'s field 22; empty where zcp could not read it).
- */
-export interface ZcpProcess {
-  readonly pid: number;
-  readonly start: string;
-}
-
-/** `ZCP_STATUS_FILE`, version 1, as far as this build reads it. */
-export interface ZcpStatus {
-  /** The copy sets zcp has read, independent of any conversation. */
-  readonly copies?: ZeropsCopyStatus | undefined;
-  /**
-   * What runs for the Mate's application, as zcp composed it (spec-mate §1.0a, §2.8e);
-   * `undefined` where zcp has not said, or said it unreadably.
-   */
-  readonly runs?: ReadonlyArray<HqRun> | undefined;
-  readonly runtimes:
-    | {
-        /** A state this build does not know reads as `undefined`. */
-        readonly state: RuntimesState | undefined;
-        readonly startedAt: string;
-        readonly endedAt: string;
-      }
-    | undefined;
-  readonly standup:
-    | {
-        readonly state: StandUpState | undefined;
-        readonly phase: string;
-        readonly startedAt: string;
-        /**
-         * When the call now running it began: a later call's start for a section it goes on
-         * with (the stage call's); `startedAt` from a zcp that stamps none.
-         */
-        readonly callStartedAt: string;
-        readonly endedAt: string;
-        readonly error: string;
-        readonly services: ReadonlyArray<StandUpService>;
-        /** Its process; `undefined` from a zcp that names none. */
-        readonly process: ZcpProcess | undefined;
-        /** The pooled stand-up's verdict; `undefined` where zcp wrote none (no pooled part). */
-        readonly verdict: StandUpVerdict | undefined;
-      }
-    | undefined;
-}
 
 /** zcp's runs once `status` was read: the ones it gives, else the ones `held` (spec-mate §1.0a). */
 export const heldRuns = (

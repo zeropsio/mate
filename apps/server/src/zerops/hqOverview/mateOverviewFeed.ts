@@ -19,7 +19,8 @@ import { combineAgentAuth, type ZeropsAgentLogin } from "../ZeropsAgentLogin.ts"
 import type { ZeropsConnections } from "../ZeropsConnections.ts";
 import type { ZeropsLogins } from "../ZeropsLogins.ts";
 import type { ZeropsMateUpdate } from "../ZeropsMateUpdate.ts";
-import { heldRuns, type ZcpStatus } from "../zeropsSetupSteps.ts";
+import { heldRuns } from "../zeropsSetupSteps.ts";
+import type { ZcpStatus } from "../ZeropsZcpStatus.ts";
 import { mateOperatorOf, mateOverviewOf } from "./zeropsHqOverview.ts";
 
 /** What one look at the Mate gives its link: each part goes up its own way. */

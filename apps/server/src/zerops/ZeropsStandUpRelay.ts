@@ -24,8 +24,8 @@ import * as Stream from "effect/Stream";
 import { MateEngine } from "../engine/MateEngine.ts";
 import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
 import { ZeropsSetup } from "./ZeropsSetup.ts";
-import { ZeropsZcpStatus } from "./ZeropsZcpStatus.ts";
-import { SECTION_SKEW_MS, type ZcpStatus } from "./zeropsSetupSteps.ts";
+import { ZeropsZcpStatus, type ZcpStatus } from "./ZeropsZcpStatus.ts";
+import { SECTION_SKEW_MS } from "./zeropsSetupSteps.ts";
 
 /** The stand-up tool, as the event's tool call names it (its `mcp__…__` prefix stripped). */
 export const STAND_UP_TOOL_NAME = "zerops_standup";

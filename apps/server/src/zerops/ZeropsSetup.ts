@@ -77,7 +77,7 @@ import { ZeropsHqLink, type HqStanding } from "./ZeropsHqLink.ts";
 import { ZeropsMateState } from "./ZeropsMateState.ts";
 import { ZeropsProjectSigners, type ProjectSigners } from "./ZeropsProjectSigners.ts";
 import { ZeropsStandUpReceipt } from "./ZeropsStandUpReceipt.ts";
-import { ZeropsZcpStatus } from "./ZeropsZcpStatus.ts";
+import { ZeropsZcpStatus, type ZcpProcess, type ZcpStatus } from "./ZeropsZcpStatus.ts";
 import { hasSetupMarker, readServiceVariableKeys } from "./zeropsSetupMarker.ts";
 import { isTaskConversation } from "./ZeropsTasks.ts";
 import { subscribeChanges } from "./zeropsChanges.ts";
@@ -96,8 +96,6 @@ import {
   type GitAccess,
   type SetupDocument,
   type StandUpCall,
-  type ZcpProcess,
-  type ZcpStatus,
 } from "./zeropsSetupSteps.ts";
 
 /**

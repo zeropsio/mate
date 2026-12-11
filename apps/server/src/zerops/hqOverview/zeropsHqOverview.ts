@@ -58,7 +58,7 @@ import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation"
 
 import type { EngineChat } from "../engineOverview.ts";
 import { extraLoginAgent } from "../zeropsLoginIds.ts";
-import type { ZcpStatus } from "../zeropsSetupSteps.ts";
+import type { ZcpStatus } from "../ZeropsZcpStatus.ts";
 import type { ConnectionCounts } from "../ZeropsConnections.ts";
 
 export interface MateOverviewInput {
