@@ -930,8 +930,8 @@ export const KeyLinkDown = Schema.Union([
     delivery: DeliveryId,
   }),
   /**
-   * A delivery: `main` of the application's repository `repo` moved to `sha`. It names nothing
-   * else; what moved is read from HQ.
+   * A delivery: `main` of the application's repository `repo` moved to `sha`, the value zcp moves
+   * its `main` to.
    */
   Schema.Struct({
     type: Schema.Literal("merged"),
@@ -941,7 +941,7 @@ export const KeyLinkDown = Schema.Union([
   }),
   /**
    * A delivery: the Mate's change #`number` left `open` (`merged` or `closed`); zcp deletes
-   * its previews and releases its dev copies, reading what moved from HQ.
+   * its previews and releases its dev copies.
    */
   Schema.Struct({
     type: Schema.Literal("change-ended"),
@@ -961,11 +961,14 @@ export const KeyLinkDown = Schema.Union([
   }),
   /**
    * A delivery: a person opened the open change #`number`'s asleep previews; zcp starts every
-   * stopped preview of the change.
+   * stopped preview of the change. `previews` and `branch` are the change's previews word and
+   * branch HQ read with the wake (an HQ before them sends neither).
    */
   Schema.Struct({
     type: Schema.Literal("wake"),
     number: Schema.Number,
+    previews: Schema.optionalKey(Schema.String),
+    branch: Schema.optionalKey(Schema.String),
     delivery: DeliveryId,
   }),
   Schema.Struct({

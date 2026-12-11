@@ -17,6 +17,40 @@ const MateStateDocument = Schema.Struct({
   /** Written always, empty or not: zcp puts previews to sleep only while the key is there. */
   wake: Schema.Array(Schema.Struct({ delivery: Schema.String, number: Schema.Number })),
   /**
+   * Every delivery the lists above name, with the value HQ delivered it with, in the order they
+   * arrived: zcp acts on each value in this order and reads nothing from HQ for it.
+   */
+  deliveries: Schema.Array(
+    Schema.Union([
+      Schema.Struct({ delivery: Schema.String, type: Schema.Literal("build"), id: Schema.String }),
+      Schema.Struct({
+        delivery: Schema.String,
+        type: Schema.Literal("merged"),
+        repo: Schema.String,
+        sha: Schema.String,
+      }),
+      Schema.Struct({
+        delivery: Schema.String,
+        type: Schema.Literal("change-ended"),
+        number: Schema.Number,
+        state: Schema.String,
+      }),
+      Schema.Struct({
+        delivery: Schema.String,
+        type: Schema.Literal("preview-closed"),
+        number: Schema.Number,
+        version: Schema.Number,
+      }),
+      Schema.Struct({
+        delivery: Schema.String,
+        type: Schema.Literal("wake"),
+        number: Schema.Number,
+        previews: Schema.optionalKey(Schema.String),
+        branch: Schema.optionalKey(Schema.String),
+      }),
+    ]),
+  ),
+  /**
    * Whether a run works in the Mate now (on and not waiting on its person) and when that last
    * changed (RFC 3339 UTC), written from the first write on unless the Mate's runs could not be
    * read. zcp puts dev pools to sleep only while the key is there, and wakes them when it turns true
@@ -37,6 +71,9 @@ const encodeDocument = Schema.encodeEffect(Schema.fromJsonString(MateStateDocume
 /** How many delivered ids each list names: the latest; zcp reads what they name from HQ. */
 const IDS_NAMED = 32;
 
+/** How many deliveries `deliveries` carries: the latest, a list for every kind together. */
+const DELIVERIES_CARRIED = 64;
+
 /** `ids` with `id` the latest, named once, capped to the latest `IDS_NAMED`. */
 const named = (ids: ReadonlyArray<string>, id: string) =>
   [...ids.filter((held) => held !== id), id].slice(-IDS_NAMED);
@@ -56,8 +93,20 @@ const turnOf = ({ running, at }: Turn) => ({
 /** The file's `chief` for HQ's Chief value: its project, or `null` for none. */
 const chiefOf = (projectId: string | null) => (projectId === null ? null : { projectId });
 
-/** A wake HQ delivered: its delivery and the change whose previews or dev copies it wakes. */
-export type MateWake = MateStateDocument["wake"][number];
+/** A delivery HQ sent, with the value zcp acts on. */
+export type MateDelivery = MateStateDocument["deliveries"][number];
+
+/** A wake HQ delivered: its delivery, its change, and that change's previews and branch HQ read with it. */
+export type MateWake = Omit<Extract<MateDelivery, { type: "wake" }>, "type">;
+
+/**
+ * `deliveries` with `delivered` the latest, unless it carries that delivery already: a delivery
+ * told again keeps its place, so a late repeat never moves an older value past a newer one.
+ */
+const carried = (deliveries: ReadonlyArray<MateDelivery>, delivered: MateDelivery) =>
+  deliveries.some(({ delivery }) => delivery === delivered.delivery)
+    ? deliveries
+    : [...deliveries, delivered].slice(-DELIVERIES_CARRIED);
 
 /** Why the Mate is not linked now that a link ended, was refused, or could not be dialled. */
 export type MateLinkEnd =
@@ -72,13 +121,28 @@ export interface MateStateFile {
   readonly linked: Effect.Effect<void>;
   readonly notLinked: (reason: MateLinkEnd) => Effect.Effect<void>;
   /** HQ delivered the Preview build `id`; whether the file now names it. */
-  readonly build: (id: string) => Effect.Effect<boolean>;
-  /** HQ delivered a merge as `delivery`; whether the file now names it. */
-  readonly merged: (delivery: string) => Effect.Effect<boolean>;
-  /** HQ delivered a change leaving `open` as `delivery`; whether the file now names it. */
-  readonly ended: (delivery: string) => Effect.Effect<boolean>;
-  /** HQ delivered a change's previews stopping as `delivery`; whether the file now names it. */
-  readonly closed: (delivery: string) => Effect.Effect<boolean>;
+  readonly build: (build: {
+    readonly id: string;
+    readonly delivery: string;
+  }) => Effect.Effect<boolean>;
+  /** HQ delivered that `main` of `repo` moved to `sha`; whether the file now names it. */
+  readonly merged: (merged: {
+    readonly delivery: string;
+    readonly repo: string;
+    readonly sha: string;
+  }) => Effect.Effect<boolean>;
+  /** HQ delivered change #`number` leaving `open` as `state`; whether the file now names it. */
+  readonly ended: (ended: {
+    readonly delivery: string;
+    readonly number: number;
+    readonly state: string;
+  }) => Effect.Effect<boolean>;
+  /** HQ delivered the previews of change #`number`'s `version` stopping; whether the file now names it. */
+  readonly closed: (closed: {
+    readonly delivery: string;
+    readonly number: number;
+    readonly version: number;
+  }) => Effect.Effect<boolean>;
   /**
    * HQ delivered a wake of a change's previews or its Draft's dev copies; whether the file now
    * names it.
@@ -93,8 +157,10 @@ export interface MateStateFile {
 /**
  * How the Mate's link stands, the Preview builds, merges, ended changes, closed previews and
  * wakes HQ delivered, and whether a turn works, in the one file zcp reads (zcp `docs/spec-mate.md`
- * §2.8): `{link, reason?, builds, merged, ended, closed, wake, turn}`, replaced whole in one rename,
- * so zcp never reads half of one. zcp asks HQ when a list names an id it did not ask on; a link's
+ * §2.8): `{link, reason?, builds, merged, ended, closed, wake, deliveries, turn}`, replaced whole in
+ * one rename, so zcp never reads half of one. `deliveries` carries each delivery's value, which zcp
+ * acts on without a read; the id lists stay for a zcp that asks HQ when a list names an id it did
+ * not ask on; a link's
  * opening or end changes only `link` and `reason`, a turn only `turn` and a Chief only `chief`, so none
  * of them wakes a read.
  * The file is replaced only when its contents move. A start writes `not-linked`, `starting` and the
@@ -117,7 +183,8 @@ export const makeMateStateFile = (
     let merged: ReadonlyArray<string> = [];
     let ended: ReadonlyArray<string> = [];
     let closed: ReadonlyArray<string> = [];
-    let wake: ReadonlyArray<MateWake> = [];
+    let wake: MateStateDocument["wake"] = [];
+    let deliveries: ReadonlyArray<MateDelivery> = [];
     let turn = firstTurn === undefined ? undefined : turnOf(firstTurn);
     let chief = keptChief === undefined ? undefined : chiefOf(keptChief);
     let written: string | undefined;
@@ -131,6 +198,7 @@ export const makeMateStateFile = (
         ended,
         closed,
         wake,
+        deliveries,
         ...(turn === undefined ? {} : { turn }),
         ...(chief === undefined ? {} : { chief }),
       });
@@ -168,28 +236,33 @@ export const makeMateStateFile = (
         replace(() => {
           link = { link: "not-linked", reason };
         }).pipe(Effect.asVoid),
-      build: (id) =>
+      build: (build) =>
         replace(() => {
-          builds = named(builds, id);
+          builds = named(builds, build.id);
+          deliveries = carried(deliveries, { type: "build", ...build });
         }),
-      merged: (delivery) =>
+      merged: (delivered) =>
         replace(() => {
-          merged = named(merged, delivery);
+          merged = named(merged, delivered.delivery);
+          deliveries = carried(deliveries, { type: "merged", ...delivered });
         }),
-      ended: (delivery) =>
+      ended: (delivered) =>
         replace(() => {
-          ended = named(ended, delivery);
+          ended = named(ended, delivered.delivery);
+          deliveries = carried(deliveries, { type: "change-ended", ...delivered });
         }),
-      closed: (delivery) =>
+      closed: (delivered) =>
         replace(() => {
-          closed = named(closed, delivery);
+          closed = named(closed, delivered.delivery);
+          deliveries = carried(deliveries, { type: "preview-closed", ...delivered });
         }),
       wake: (delivered) =>
         replace(() => {
           wake = [
             ...wake.filter(({ delivery }) => delivery !== delivered.delivery),
-            delivered,
+            { delivery: delivered.delivery, number: delivered.number },
           ].slice(-IDS_NAMED);
+          deliveries = carried(deliveries, { type: "wake", ...delivered });
         }),
       turn: (next) =>
         replace(() => {

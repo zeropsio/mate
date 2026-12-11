@@ -1126,37 +1126,59 @@ export const makeZeropsHqLink = (
           case "build":
             // Named in the file first: the new id wakes zcp to take the build; one the file
             // could not name is told again on the next link.
-            return (options.mateState?.build(frame.id) ?? Effect.succeed(true)).pipe(
-              Effect.flatMap((named) => (named ? ackDelivery(frame.delivery) : Effect.void)),
-            );
+            return (
+              options.mateState?.build({ id: frame.id, delivery: frame.delivery }) ??
+              Effect.succeed(true)
+            ).pipe(Effect.flatMap((named) => (named ? ackDelivery(frame.delivery) : Effect.void)));
           case "merged":
             // Named in the file first: what moved is HQ's to answer, which zcp, woken by the new
             // id, asks, and so does a conflict notice; one the file could not name is told again.
-            return (options.mateState?.merged(frame.delivery) ?? Effect.succeed(true)).pipe(
+            return (
+              options.mateState?.merged({
+                delivery: frame.delivery,
+                repo: frame.repo,
+                sha: frame.sha,
+              }) ?? Effect.succeed(true)
+            ).pipe(
               Effect.tap(() => messages?.standingChanged ?? Effect.void),
               Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)),
             );
           case "change-ended":
             // Named in the file first: zcp's preview pass, woken by the new id, deletes the change's
             // previews and releases its copies; one the file could not name is told again.
-            return (options.mateState?.ended(frame.delivery) ?? Effect.succeed(true)).pipe(
+            return (
+              options.mateState?.ended({
+                delivery: frame.delivery,
+                number: frame.number,
+                state: frame.state,
+              }) ?? Effect.succeed(true)
+            ).pipe(
               Effect.tap(() => messages?.standingChanged ?? Effect.void),
               Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)),
             );
           case "preview-closed":
             // Named in the file first: zcp's preview pass, woken by the new id, stops the change's
             // previews; one the file could not name is told again.
-            return (options.mateState?.closed(frame.delivery) ?? Effect.succeed(true)).pipe(
-              Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)),
-            );
+            return (
+              options.mateState?.closed({
+                delivery: frame.delivery,
+                number: frame.number,
+                version: frame.version,
+              }) ?? Effect.succeed(true)
+            ).pipe(Effect.flatMap((woken) => (woken ? ackDelivery(frame.delivery) : Effect.void)));
           case "wake": {
             // Named in the file first: zcp's preview pass, woken by the new delivery, starts the
             // change's asleep previews or its Draft's asleep dev pools; one the file could not name
             // is told again.
-            const { number, delivery } = frame;
-            return (options.mateState?.wake({ delivery, number }) ?? Effect.succeed(true)).pipe(
-              Effect.flatMap((woken) => (woken ? ackDelivery(delivery) : Effect.void)),
-            );
+            const { number, delivery, previews, branch } = frame;
+            return (
+              options.mateState?.wake({
+                delivery,
+                number,
+                ...(previews === undefined ? {} : { previews }),
+                ...(branch === undefined ? {} : { branch }),
+              }) ?? Effect.succeed(true)
+            ).pipe(Effect.flatMap((woken) => (woken ? ackDelivery(delivery) : Effect.void)));
           }
           case "acked":
             // Another run's versions name nothing this run sent.
