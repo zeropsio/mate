@@ -1011,16 +1011,52 @@ export function resultPictures(outcome: OutcomeModel): ReadonlyArray<ResultPictu
 /**
  * The pictures under a reply's words. A run that left a change leaves its site to that change's
  * card, whose preview is the site's one picture: the pages it checked stand there, and only the
- * files the Mate looked at stand under the words. Layout only: which block draws the site, over
- * the rows the reply already holds.
+ * files the Mate looked at stand under the words. Whether it left one is the run's own record
+ * (`cards`), known as the reply is first drawn, not HQ's answer, which comes later: a page drawn
+ * and then handed to the card would be taken back under the reader. Only once HQ, read, lists none
+ * of its changes does the reply keep its pages.
  */
 export function replyPictures<Picture extends { readonly kind: "check" | "file" }>(
   pictures: ReadonlyArray<Picture>,
+  /** The run's own record of the changes it left (`OutcomeModel.cards`). */
+  outcome: { readonly cards?: ReadonlyArray<unknown> | undefined },
+  /** HQ's changes, `undefined` while unread (`ResultFacts.changes`). */
+  facts: { readonly changes?: unknown },
   rows: ReadonlyArray<{ readonly change?: object }>,
 ): ReadonlyArray<Picture> {
-  return rows.some((row) => row.change !== undefined)
-    ? pictures.filter((picture) => picture.kind === "file")
-    : pictures;
+  const leftChange =
+    (outcome.cards?.length ?? 0) > 0 &&
+    (facts.changes === undefined || rows.some((row) => row.change !== undefined));
+  return leftChange ? pictures.filter((picture) => picture.kind === "file") : pictures;
+}
+
+/**
+ * A run's report still reads a fact it draws from outside the run, so it is not drawn at its own
+ * height yet: the services, where it lists one left running (a service since deleted goes); HQ's
+ * changes, where the run recorded a change (its card comes with them); the Mate's runs report,
+ * where it draws part tiles (their states come with it). Outside a Zerops project it reads nothing.
+ */
+export function resultReading(
+  /** What the run left, as its outcome records it (`OutcomeModel`). */
+  outcome: {
+    readonly cards?: ReadonlyArray<unknown> | undefined;
+    readonly live: ReadonlyArray<{ readonly hostname: string }>;
+    readonly later: { readonly services: ReadonlyArray<string> };
+  },
+  /** What it read outside the run, each `undefined` while unread (`ResultFacts`). */
+  facts: { readonly mate?: unknown; readonly services?: unknown; readonly changes?: unknown },
+  /** It draws part tiles, and the Mate's runs report is read. */
+  parts: { readonly drawn: boolean; readonly read: boolean },
+): boolean {
+  if (facts.mate === undefined) return false;
+  const listsLive = outcome.live.some(
+    (service) => !outcome.later.services.includes(service.hostname),
+  );
+  return (
+    (listsLive && facts.services === undefined) ||
+    ((outcome.cards?.length ?? 0) > 0 && facts.changes === undefined) ||
+    (parts.drawn && !parts.read)
+  );
 }
 
 /**

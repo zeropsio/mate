@@ -11,7 +11,7 @@
  * Arriving while the person watched, it rises in once (T5).
  */
 import { useImageIntent } from "~/assets/MateImages";
-import { turnPartsOf } from "@t3tools/client-runtime/data/projections/mate";
+import { matePartsRead, turnPartsOf } from "@t3tools/client-runtime/data/projections/mate";
 import type { ChangePart, TurnService } from "@t3tools/client-runtime/zerops/changeSites";
 import { Atom } from "effect/reactivity";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
@@ -41,6 +41,7 @@ import type { OutcomeModel } from "./conversation.logic";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import {
   replyPictures,
+  resultReading,
   resultPictures,
   stripShowsFiles,
   resultRows,
@@ -54,6 +55,7 @@ import { useRunResultFacts } from "./runResultFacts";
 import { useProjection } from "../../zerops/accountData";
 import { publishStripFiles } from "./resultStripFiles";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
+import { useTimelineRowReading } from "./timelineRowReads";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
 import { PictureFrame } from "~/components/ui/picture-frame";
@@ -70,6 +72,8 @@ import { PressWithSentence } from "../zerops/PressWithSentence";
 type MateOfRun = ResultFacts["mate"];
 
 const NO_PARTS = Atom.make<ReadonlyArray<ChangePart>>([]);
+/** Outside an account (a harness handing its facts) no runs report comes: nothing to wait for. */
+const NO_RUNS_REPORT = Atom.make(true);
 
 /** A row's state after its title: "Dev server running · 227b804 · both checks passed". */
 function rowSaid(row: ResultRow): string {
@@ -615,6 +619,16 @@ function Report({
       : { projectId: now.mate?.projectId, groupId: now.mate?.groupId, services },
     NO_PARTS,
   );
+  const partsRead = useProjection(
+    matePartsRead,
+    services.length === 0 ? null : (now.mate?.projectId ?? null),
+    NO_RUNS_REPORT,
+  );
+  // Drawn before the facts it draws from are read, it would grow or shrink under the reader once
+  // they come: the conversation is placed out of sight until they do (`resultReading`).
+  useTimelineRowReading(
+    resultReading(outcome, now, { drawn: services.length > 0, read: partsRead }),
+  );
   // The pictures the run took, once: none where its words show the ones the Mate chose, and only
   // the files the Mate looked at where the run left a change, whose card draws its site (`replyPictures`).
   const hasWorkspace = files !== null;
@@ -623,9 +637,11 @@ function Report({
     const all = resultPictures(outcome);
     return replyPictures(
       hasWorkspace ? all : all.filter((picture) => picture.kind === "check"),
+      outcome,
+      now,
       rows,
     );
-  }, [hasWorkspace, outcome, part, rows, wordsShowPictures]);
+  }, [hasWorkspace, now, outcome, part, rows, wordsShowPictures]);
   // What the result draws of them, for the work's steps to leave to it (`resultStripFiles`).
   const drawn = useMemo(() => stripShowsFiles(pictures), [pictures]);
   useEffect(() => {

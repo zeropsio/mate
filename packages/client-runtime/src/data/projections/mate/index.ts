@@ -642,3 +642,14 @@ export const turnPartsOf: Projection<TurnPartsKey, ReadonlyArray<ChangePart>> = 
   },
   equals: sameValue,
 };
+
+/**
+ * `mate.parts` read: whether HQ's runs report for a Mate has come (`mateParts`), the one a turn's
+ * report draws its part tiles' states from (`turnPartsOf`); it waits for it before it is shown.
+ */
+export const matePartsRead: Projection<string, boolean> = {
+  name: "matePartsRead",
+  keyOf: (projectId) => projectId,
+  derive: (read, projectId) => read.fact("mateParts", projectId).kind !== "unknown",
+  equals: Object.is,
+};

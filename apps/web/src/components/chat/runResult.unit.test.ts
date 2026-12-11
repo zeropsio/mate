@@ -22,6 +22,7 @@ import {
   changeRow,
   chatStandingRow,
   replyPictures,
+  resultReading,
   resultRows,
   type ResultFacts,
   type ResultPicture,
@@ -212,7 +213,7 @@ it("CS32: A Draft whose rule stopped its automatic Accept is no failed check: it
   });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts |   return rows.some((row) => row.change !== undefined) →   return rows.some((row) => row.change === undefined)
+// witness: apps/web/src/components/chat/runResult.logic.ts |     (outcome.cards?.length ?? 0) > 0 && →     (outcome.cards?.length ?? 0) === 0 &&
 it("CS30: A reply whose run left a change draws no page its run checked under its words, only the files the Mate looked at: the change's card under it carries the site's one picture; breaks: the reply draws a small picture of the Draft's site and the card right under it draws the same site again", () => {
   const draft = chatStandingRow(
     navigationStandingLiteral(2, "Weather dashboard", standingLiterals.ready),
@@ -234,9 +235,63 @@ it("CS30: A reply whose run left a change draws no page its run checked under it
     },
     { kind: "file", key: "file-1", path: "shots/home.png", name: "home.png", label: "home.png" },
   ];
-  const keys = (rows: Parameters<typeof replyPictures>[1]) =>
-    replyPictures(pictures, rows).map(({ key }) => key);
-  expect([keys([draft]), keys([])]).toEqual([["file-1"], ["take-1", "file-1"]]);
+  const read = handedOf([
+    navigationStandingLiteral(2, "Weather dashboard", standingLiterals.ready),
+  ]);
+  const keys = (cards: ReadonlyArray<{ readonly number: number }>, rows: ReadonlyArray<object>) =>
+    replyPictures(pictures, { cards }, { changes: read }, rows).map(({ key }) => key);
+  expect([keys([{ number: 2 }], [draft]), keys([], [])]).toEqual([
+    ["file-1"],
+    ["take-1", "file-1"],
+  ]);
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts |     (facts.changes === undefined || rows.some((row) => row.change !== undefined)); →     (facts.changes !== undefined && rows.some((row) => row.change !== undefined));
+it("CS-PICTUREFIRST: A reply whose run recorded a change leaves the pages it checked to the change's card from its first paint, before HQ answers, and keeps them only once HQ, read, lists none of its changes; breaks: a reloaded reply shows the check's screenshot under its words and takes it back when HQ's answer names the change", () => {
+  const pictures = [
+    { kind: "check", key: "take-1" },
+    { kind: "file", key: "file-1" },
+  ] as const;
+  const keys = (changes: ResultFacts["changes"]) =>
+    replyPictures(pictures, { cards: [{ number: 2 }] }, { changes }, []).map(({ key }) => key);
+  expect([keys(undefined), keys(handedOf([]))]).toEqual([["file-1"], ["take-1", "file-1"]]);
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts |     ((outcome.cards?.length ?? 0) > 0 && facts.changes === undefined) || →     ((outcome.cards?.length ?? 0) > 0 && facts.changes !== undefined) ||
+it("CS-REPORTREADS: A run's report reads until the facts it draws are read — the services where it lists one left running, HQ's changes where it recorded a change, the Mate's runs report where it draws part tiles — and reads nothing outside a Zerops project or once they are read; breaks: a reloaded report is drawn, then grows a change card or drops a deleted service under the reader", () => {
+  const mate = { projectId: "opal", groupId: "app" };
+  const service: OutcomeModel["live"][number] = {
+    hostname: "appdev",
+    tone: "ok",
+    word: "Dev server running",
+    version: null,
+    url: null,
+    at: "2026-12-01T10:00:00Z",
+    failure: null,
+  };
+  const later: OutcomeModel["later"] = {
+    services: [],
+    tasks: [],
+    pages: [],
+    views: [],
+    files: [],
+    answered: false,
+  };
+  const services = new Map();
+  const changes = handedOf([]);
+  const tiles = { drawn: true, read: false };
+  const none = { drawn: false, read: false };
+  expect([
+    resultReading({ live: [service], later }, { mate }, none),
+    resultReading({ live: [service], later }, { mate, services }, none),
+    resultReading({ live: [service], later: { ...later, services: ["appdev"] } }, { mate }, none),
+    resultReading({ live: [], later, cards: [{ number: 2 }] }, { mate }, none),
+    resultReading({ live: [], later, cards: [{ number: 2 }] }, { mate, changes }, none),
+    resultReading({ live: [], later }, { mate }, none),
+    resultReading({ live: [], later }, { mate }, tiles),
+    resultReading({ live: [], later }, { mate }, { drawn: true, read: true }),
+    resultReading({ live: [service], later, cards: [{ number: 2 }] }, {}, tiles),
+  ]).toEqual([true, false, false, true, false, false, true, false, false]);
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |       ? { tryIt: { environmentId: crew.environmentId, crewId: crew.crewId, handle: now.owner } } →       ? { tryIt: { environmentId: crew.environmentId, crewId: "", handle: now.owner } }
