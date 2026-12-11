@@ -60,11 +60,10 @@ it("PJ5: An organization's cost reads each period, and its daily rate is a thirt
     }),
   ).toEqual({
     organization: { ...noOther, today: 3, thisMonth: 90, last30Days: 120, perDay: 4 },
-    projects: { p1: { ...noOther, today: 3, thisMonth: 40, last30Days: 120, perDay: 4 } },
   });
 });
 
-// witness: packages/client-runtime/src/data/families/organizationCost.ts | ? null → ? { organization: periodOf(undefined), projects: {} }
+// witness: packages/client-runtime/src/data/families/organizationCost.ts | ? null → ? { organization: periodOf(undefined) }
 it("PJ6: A cost answer without the organization reads as unread, never as nothing spent", () => {
   expect(readOrganizationCost({ project: [] })).toBeNull();
 });

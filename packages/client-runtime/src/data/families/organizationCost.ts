@@ -28,8 +28,6 @@ export interface PeriodCost {
 
 export interface OrganizationCostValue {
   readonly organization: PeriodCost;
-  /** Each project the read names, by its id. */
-  readonly projects: Readonly<Record<string, PeriodCost>>;
 }
 
 declare module "../model.ts" {
@@ -48,10 +46,7 @@ const Period = Schema.Struct({
   last30days: Money,
 });
 const Entry = Schema.Struct({ id: Schema.String, periodCost: Schema.optionalKey(Period) });
-const Answer = Schema.Struct({
-  client: Schema.optionalKey(Entry),
-  project: Schema.optionalKey(Schema.Array(Entry)),
-});
+const Answer = Schema.Struct({ client: Schema.optionalKey(Entry) });
 const decodeAnswer = Schema.decodeUnknownOption(Answer);
 
 const periodOf = (period: typeof Period.Type | undefined): PeriodCost => ({
@@ -69,15 +64,8 @@ const periodOf = (period: typeof Period.Type | undefined): PeriodCost => ({
 export function readOrganizationCost(answer: unknown): OrganizationCostValue | null {
   return Option.match(decodeAnswer(answer), {
     onNone: () => null,
-    onSome: ({ client, project }) =>
-      client === undefined
-        ? null
-        : {
-            organization: periodOf(client.periodCost),
-            projects: Object.fromEntries(
-              (project ?? []).map((entry) => [entry.id, periodOf(entry.periodCost)]),
-            ),
-          },
+    onSome: ({ client }) =>
+      client === undefined ? null : { organization: periodOf(client.periodCost) },
   });
 }
 

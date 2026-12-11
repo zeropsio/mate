@@ -27,7 +27,8 @@ import {
   type ProjectSpendValue,
   type SpendDay,
 } from "../families/projectSpend.ts";
-import type { Projection } from "../store.ts";
+import { monthBefore, organizationMonthSpendScope } from "../families/organizationMonthSpend.ts";
+import type { Projection, ProjectionReads } from "../store.ts";
 import type { AgentUsageRead } from "./agentUsage.ts";
 import { sameValue } from "./equal.ts";
 
@@ -105,35 +106,82 @@ export const computeSpend: Projection<ComputeSpendKey, ProjectsComputeRead> = {
 };
 
 /**
- * What the whole organization cost on Zerops each of the last 30 days: the organization's own spend
- * read (its Billing page's need) summed over every project it names. Unknown where the read was
- * refused or failed with nothing held, or answered only part of its rows.
+ * The organization's Billing page's spending, every figure on the viewer's one clock: its last 30
+ * days as bars, today the last (today, the last 7 and 30 days, and the 30 days' cost a day, which
+ * the dashed line and its caption both say, are those bars' sums), and this month and last, each
+ * project's month apart, from the month read cut in the same zone. Unknown where a read failed
+ * with nothing held, answered only part of its rows, or the two reads were made on either side of
+ * a month's turn; refused where billing refuses the viewer.
  */
-export const organizationComputeSpend: Projection<string, ComputeSpendRead> = {
-  name: "organizationComputeSpend",
-  keyOf: (orgId) => orgId,
-  equals: sameValue,
-  derive: (read, orgId) => {
-    const fact = read.fact("projectSpend", orgId);
-    if (fact.kind !== "known") {
-      return fact.kind === "withheld" || read.stream(projectSpendScope(orgId, orgId)).fault !== null
-        ? { kind: "unknown" }
-        : { kind: "reading" };
-    }
-    const spend = fact.value;
-    if (!spend.complete) return { kind: "unknown" };
-    const days = Array.from({ length: SPEND_DAYS }, (_, at) =>
-      addDays(spend.lastDay, at + 1 - SPEND_DAYS),
-    );
-    // Every project's days, and what cost something outside any project.
-    const sources = [...Object.values(spend.byProject), spend.outsideProjects];
-    return {
-      kind: "read",
-      days,
-      usd: days.map((day) => sources.reduce((sum, byDay) => sum + (byDay[day] ?? 0), 0)),
+export type OrganizationSpending =
+  | { readonly kind: "reading" }
+  | { readonly kind: "unknown" }
+  | { readonly kind: "refused" }
+  | {
+      readonly kind: "read";
+      /** The window's days, oldest first, today last. */
+      readonly days: ReadonlyArray<SpendDay>;
+      /** Each day's cost, in dollars, aligned with `days`. */
+      readonly usd: ReadonlyArray<number>;
+      readonly today: number;
+      readonly last7Days: number;
+      readonly last30Days: number;
+      /** The last 30 days' cost a day. */
+      readonly perDay: number;
+      /** This month and the one before, by their first days. */
+      readonly month: SpendDay;
+      readonly previousMonth: SpendDay;
+      readonly thisMonth: number;
+      readonly lastMonth: number;
+      /** What each project the month read names cost this month, by its id. */
+      readonly projects: Readonly<Record<string, number>>;
     };
-  },
-};
+
+/** The organization's spending as its Billing page says it (`OrganizationBilling`'s `spending`). */
+export function organizationSpendingOf(read: ProjectionReads, orgId: string): OrganizationSpending {
+  const scopes = [projectSpendScope(orgId, orgId), organizationMonthSpendScope(orgId)];
+  if (scopes.some((scope) => read.stream(scope).phase === "refused")) return { kind: "refused" };
+  const daily = read.fact("projectSpend", orgId);
+  const months = read.fact("organizationMonthSpend", orgId);
+  if (daily.kind !== "known" || months.kind !== "known") {
+    return daily.kind === "withheld" ||
+      months.kind === "withheld" ||
+      scopes.some((scope) => read.stream(scope).fault !== null)
+      ? { kind: "unknown" }
+      : { kind: "reading" };
+  }
+  const spend = daily.value;
+  const { month } = months.value;
+  if (!spend.complete || !months.value.complete || spendMonthStart(spend.lastDay) !== month)
+    return { kind: "unknown" };
+  const days = Array.from({ length: SPEND_DAYS }, (_, at) =>
+    addDays(spend.lastDay, at + 1 - SPEND_DAYS),
+  );
+  // Every project's days, and what cost something outside any project.
+  const sources = [...Object.values(spend.byProject), spend.outsideProjects];
+  const usd = days.map((day) => sources.reduce((sum, byDay) => sum + (byDay[day] ?? 0), 0));
+  const last = (count: number) => usd.slice(-count).reduce((sum, day) => sum + day, 0);
+  const monthSources = [...Object.values(months.value.byProject), months.value.outsideProjects];
+  const monthOf = (first: SpendDay) =>
+    monthSources.reduce((sum, byMonth) => sum + (byMonth[first] ?? 0), 0);
+  const previousMonth = monthBefore(month);
+  return {
+    kind: "read",
+    days,
+    usd,
+    today: usd.at(-1) ?? 0,
+    last7Days: last(7),
+    last30Days: last(SPEND_DAYS),
+    perDay: last(SPEND_DAYS) / SPEND_DAYS,
+    month,
+    previousMonth,
+    thisMonth: monthOf(month),
+    lastMonth: monthOf(previousMonth),
+    projects: Object.fromEntries(
+      Object.entries(months.value.byProject).map(([id, byMonth]) => [id, byMonth[month] ?? 0]),
+    ),
+  };
+}
 
 export interface SpendDayRow {
   readonly day: SpendDay;

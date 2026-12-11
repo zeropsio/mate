@@ -302,6 +302,7 @@ const BILLING_READING: OrganizationBilling = {
   live: false,
   total: null,
   cost: { kind: "reading" },
+  spending: { kind: "reading" },
   daysLeft: null,
   soonest: null,
   verification: "unread",

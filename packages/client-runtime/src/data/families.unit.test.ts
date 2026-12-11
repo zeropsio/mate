@@ -14,6 +14,7 @@ import { mateAttentionFamily } from "./families/mateAttention.ts";
 import { mateHealthFamily } from "./families/mateHealth.ts";
 import { assetUrlExpired } from "./families/mateWorkspace.ts";
 import { projectFamily, projectsScope } from "./families/project.ts";
+import { monthWindow, organizationMonthSpendFamily } from "./families/organizationMonthSpend.ts";
 import { midnightIn, projectSpendFamily } from "./families/projectSpend.ts";
 import { publicRoutingFamily, routingsScope } from "./families/publicRouting.ts";
 import { serviceFamily } from "./families/service.ts";
@@ -419,6 +420,37 @@ it("ST87: A Zerops project's spend is asked of billing for that project alone, a
     complete: true,
   });
   expect(answer?.byProject["project-a"]?.["2026-12-08"]).toBeCloseTo(0.017723, 6);
+});
+
+// witness: packages/client-runtime/src/data/families/organizationMonthSpend.ts | const next = spendMonthStart(addDays(month, 31)); → const next = spendMonthStart(addDays(month, 28));
+it("ST-MONTHSPEND: The organization's months are asked by calendar month in the viewer's zone, from the first of last month to the first of next, and a month's bucket reads as its first day; breaks: This month or Last month is cut on another clock than the page's days", () => {
+  const read = organizationMonthSpendFamily.sampled!;
+  const search = read.search!({ orgId: "org-a", ownerId: "org-a" });
+  expect([search.groupBy, search.timeGroupBy]).toEqual(["projectId", "1M"]);
+  expect([
+    monthWindow(Date.parse("2026-12-11T05:00:00.000Z"), "Europe/Prague"),
+    monthWindow(Date.parse("2027-02-28T23:30:00.000Z"), "Europe/Prague"),
+  ]).toEqual([
+    { from: "2026-10-31T23:00:00.000Z", till: "2026-12-31T23:00:00.000Z" },
+    { from: "2027-01-31T23:00:00.000Z", till: "2027-03-31T22:00:00.000Z" },
+  ]);
+  expect(
+    read.decode({
+      items: [
+        { projectId: "p1", from: "2026-11-01T00:00:00+01:00", sumTotalPrice: 347.2361 },
+        { projectId: "p1", from: "2026-12-01T00:00:00+01:00", sumTotalPrice: 89.24 },
+        { projectId: null, from: "2026-12-01T00:00:00+01:00", sumTotalPrice: 0.7 },
+      ],
+      totalHits: 3,
+      from: "2026-10-31T23:00:00.000Z",
+      till: "2026-12-31T23:00:00.000Z",
+    }),
+  ).toEqual({
+    month: "2026-12-01",
+    byProject: { p1: { "2026-11-01": 347.2361, "2026-12-01": 89.24 } },
+    outsideProjects: { "2026-12-01": 0.7 },
+    complete: true,
+  });
 });
 
 // witness: packages/client-runtime/src/data/families/usage.ts | body: ({ ownerId }) => ({ search: projectSearchOf(ownerId ?? ""), groupBy: "containerId" }) → body: ({ orgId, ownerId }) => ({ search: projectSearchOf(`${orgId}/${ownerId?.split("/")[1]}`), groupBy: "containerId" })

@@ -7,6 +7,7 @@ import {
   projectSpendScope,
   type ProjectSpendValue,
 } from "../families/projectSpend.ts";
+import { organizationMonthSpendScope } from "../families/organizationMonthSpend.ts";
 import { emptyAccount, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
@@ -14,6 +15,7 @@ import {
   computeSpend,
   joinSpend,
   monthSpend,
+  organizationSpendingOf,
   placeTotals,
   spendPartsOf,
   spendProjectIdsOf,
@@ -297,4 +299,120 @@ it("PJ361: Dev's cost on Places names its Mates' computers, each as its card say
     devCents: places?.devCents,
     cards: cards.reduce((sum, cents) => sum + cents, 0),
   }).toEqual({ devCents: { total: 201, computers: 200, tokens: 1 }, cards: 200 });
+});
+
+/** The organization's own reads: its days grouped by project, and its months, as billing answers them. */
+const organizationReads = (
+  days: Readonly<Record<string, Readonly<Record<string, number>>>>,
+  months: Readonly<Record<string, Readonly<Record<string, number>>>>,
+  { lastDay = "2026-12-11", month = "2026-12-01", outsideDays = {}, outsideMonths = {} } = {},
+): ReadonlyArray<AccountInput> => [
+  {
+    kind: "baseline-commit",
+    scope: projectSpendScope(ORG, ORG),
+    generation: 0,
+    via: "zerops-read",
+    members: [ORG],
+    rows: [
+      {
+        family: "projectSpend",
+        id: ORG,
+        value: {
+          lastDay,
+          complete: true,
+          byProject: days,
+          outsideProjects: outsideDays,
+          byService: {},
+          outsideServices: 0,
+        },
+        revision: { kind: "zerops", version: null },
+      },
+    ],
+  },
+  {
+    kind: "baseline-commit",
+    scope: organizationMonthSpendScope(ORG),
+    generation: 0,
+    via: "zerops-read",
+    members: [ORG],
+    rows: [
+      {
+        family: "organizationMonthSpend",
+        id: ORG,
+        value: { month, complete: true, byProject: months, outsideProjects: outsideMonths },
+        revision: { kind: "zerops", version: null },
+      },
+    ],
+  },
+];
+const spendingOf = (inputs: ReadonlyArray<AccountInput>) =>
+  organizationSpendingOf(
+    readsOfState(inputs.reduce((state, input) => reduceAccount(state, input).state, emptyAccount)),
+    ORG,
+  );
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | last7Days: last(7), → last7Days: last(8),
+it("PJ-SPENDDAYS: The Billing page's today, last 7 and 30 days and its cost a day are sums of its 30 bars, today the last of them, outside any project included; breaks: Today so far says another clock's day than the Today bar, or the dashed line and its caption say another rate than the bars", () => {
+  const spending = spendingOf(
+    organizationReads(
+      {
+        tea: { "2026-12-11": 1, "2026-12-05": 2, "2026-12-04": 4, "2026-11-12": 8 },
+        raya: { "2026-11-11": 100 },
+      },
+      { tea: { "2026-12-01": 7 } },
+      { outsideDays: { "2026-12-11": 0.5 } },
+    ),
+  );
+  expect(
+    spending.kind === "read"
+      ? [
+          spending.today,
+          spending.last7Days,
+          spending.last30Days,
+          spending.perDay,
+          spending.usd.length,
+        ]
+      : spending,
+  ).toEqual([1.5, 3.5, 15.5, 15.5 / 30, 30]);
+});
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | const previousMonth = monthBefore(month); → const previousMonth = month;
+it("PJ-SPENDMONTHS: This month, last month and each project's month are the month read's buckets in the viewer's zone, outside any project in the months only; breaks: December so far counts November's last day, or a project's row is another month's cost", () => {
+  const spending = spendingOf(
+    organizationReads(
+      { tea: { "2026-12-11": 1 } },
+      {
+        tea: { "2026-11-01": 347.2361, "2026-12-01": 89.24 },
+        raya: { "2026-11-01": 2 },
+      },
+      { outsideMonths: { "2026-12-01": 0.7 } },
+    ),
+  );
+  expect(
+    spending.kind === "read"
+      ? {
+          months: [spending.month, spending.previousMonth],
+          thisMonth: spending.thisMonth,
+          lastMonth: spending.lastMonth,
+          projects: spending.projects,
+        }
+      : spending,
+  ).toEqual({
+    months: ["2026-12-01", "2026-11-01"],
+    thisMonth: 89.94,
+    lastMonth: 349.2361,
+    projects: { tea: 89.24, raya: 0 },
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/projectSpend.ts | spendMonthStart(spend.lastDay) !== month) → spendMonthStart(spend.lastDay) === "")
+it("PJ-SPENDCLOCKS: Days and months read on either side of a month's turn give no figure; breaks: January so far says December's cost beside January's bars", () => {
+  const split = organizationReads(
+    { tea: { "2027-01-01": 1 } },
+    { tea: { "2026-12-01": 9 } },
+    {
+      lastDay: "2027-01-01",
+    },
+  );
+  expect(spendingOf(split).kind).toBe("unknown");
 });

@@ -14,19 +14,15 @@ import {
   joinSpend,
   listedProjectAtom,
   organizationBillingAtom,
-  organizationComputeSpend,
   stopWords,
-  type ComputeSpendRead,
   type OrganizationBilling,
-  type PeriodCost,
 } from "@t3tools/client-runtime/data";
 import { formatUsd } from "@t3tools/shared/usageFormat";
-import { Atom } from "effect/reactivity";
 import { ExternalLinkIcon } from "lucide-react";
 import { useMemo, useState, type JSX } from "react";
 
 import { cn } from "~/lib/utils";
-import { useAccountDataOptional, useDetailDemand, useProjection } from "~/zerops/accountData";
+import { useAccountDataOptional, useDetailDemand } from "~/zerops/accountData";
 import { hqCreditUrl } from "~/zerops/hqCredit";
 import { useCreditOffers } from "~/zerops/usePlatformCapabilities";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
@@ -92,17 +88,13 @@ function OrganizationBillingPage({
   // The data layer reads the organization a render after the session names it: until then the
   // page reads, and nothing is asked of the organization left behind.
   const observed = useAccountDataOptional()?.orgId === orgId ? orgId : null;
-  useDetailDemand("organizationCost", undefined, observed);
-  useDetailDemand("organizationCredit", undefined, observed);
-  useDetailDemand("projectSpend", undefined, observed);
+  useDetailDemand(BILLING_READS, undefined, observed);
   const billing = useAtomValue(organizationBillingAtom(orgId));
-  const daily = useProjection(organizationComputeSpend, observed, READING_DAYS);
   const { addCredit } = useCreditOffers();
   return (
     <BillingPageView
       addCredit={addCredit}
       billing={billing}
-      daily={daily}
       hq={hqCreditUrl(orgId)}
       organizationName={organizationName}
     />
@@ -116,13 +108,11 @@ function OrganizationBillingPage({
 export function BillingPageView({
   organizationName,
   billing,
-  daily,
   addCredit,
   hq,
 }: {
   readonly organizationName: string;
   readonly billing: OrganizationBilling;
-  readonly daily: ComputeSpendRead;
   readonly addCredit: boolean;
   /** HQ's billing page for the organization. */
   readonly hq: string;
@@ -143,8 +133,8 @@ export function BillingPageView({
         hq={hq}
         organizationName={organizationName}
       />
-      <SpendingSection billing={billing} daily={daily} />
-      <ProjectsSection billing={billing} />
+      <SpendingSection spending={billing.spending} />
+      <ProjectsSection spending={billing.spending} />
       <Card render={<section />} variant="inset">
         <div className="flex flex-col items-start justify-between gap-3 px-5 py-4 sm:flex-row sm:items-center">
           <Text render={<p />} variant="description">
@@ -159,7 +149,16 @@ export function BillingPageView({
   );
 }
 
-const READING_DAYS = Atom.make<ComputeSpendRead>({ kind: "reading" });
+/**
+ * What the page reads while it is drawn: the cost (the runway's rate), the organization's record
+ * (verified or not), and its spending by day and by month.
+ */
+const BILLING_READS = [
+  "organizationCost",
+  "organizationCredit",
+  "projectSpend",
+  "organizationMonthSpend",
+] as const;
 
 function HqButton({
   href,
@@ -372,40 +371,37 @@ const PERIODS: ReadonlyArray<{ readonly id: Period; readonly label: string }> = 
   { id: "lastMonth", label: "Last month" },
 ];
 
-const MONTH = new Intl.DateTimeFormat("en-US", { month: "long" });
+/** A month by its first day: "December". */
+const monthName = (first: string): string =>
+  new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(
+    Date.parse(`${first}T12:00:00.000Z`),
+  );
+
+type Spending = OrganizationBilling["spending"];
+type SpendingRead = Extract<Spending, { readonly kind: "read" }>;
 
 /** What the figure covers, in words: "Last 30 days · $41.20 a day on average". */
-function periodWords(period: Period, cost: PeriodCost): string {
-  const now = new Date();
+function periodWords(period: Period, spending: SpendingRead): string {
   switch (period) {
     case "today":
       return "Today so far";
     case "last7Days":
-      return `Last 7 days · ${formatUsd(cost.last7Days / 7)} a day on average`;
+      return `Last 7 days · ${formatUsd(spending.last7Days / 7)} a day on average`;
     case "last30Days":
-      return `Last 30 days · ${formatUsd(cost.perDay)} a day on average`;
+      return `Last 30 days · ${formatUsd(spending.perDay)} a day on average`;
     case "thisMonth":
-      return `${MONTH.format(now)} so far`;
+      return `${monthName(spending.month)} so far`;
     case "lastMonth":
-      return MONTH.format(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+      return monthName(spending.previousMonth);
   }
 }
 
-function SpendingSection({
-  billing,
-  daily,
-}: {
-  readonly billing: OrganizationBilling;
-  readonly daily: ComputeSpendRead;
-}): JSX.Element {
+function SpendingSection({ spending }: { readonly spending: Spending }): JSX.Element {
   const [period, setPeriod] = useState<Period>("last30Days");
-  const cost = billing.cost;
   const series = useMemo(
     () =>
-      daily.kind === "read"
-        ? joinSpend(daily, new Map(), daily.days[daily.days.length - 1] ?? "")
-        : null,
-    [daily],
+      spending.kind === "read" ? joinSpend(spending, new Map(), spending.days.at(-1) ?? "") : null,
+    [spending],
   );
   return (
     <section
@@ -416,16 +412,20 @@ function SpendingSection({
       <div className="flex flex-col gap-4 px-1 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex min-w-0 flex-col gap-1">
           <h2 className="font-medium text-muted-foreground text-body">Spending</h2>
-          {cost.kind === "known" ? (
+          {spending.kind === "read" ? (
             <>
-              <Figure size="title" usd={cost.value.organization[period]} />
+              <Figure size="title" usd={spending[period]} />
               <Text render={<p />} variant="note">
-                {periodWords(period, cost.value.organization)}
+                {periodWords(period, spending)}
               </Text>
             </>
-          ) : cost.kind === "refused" ? (
+          ) : spending.kind === "refused" ? (
             <Text render={<p />} variant="description">
               Spending isn't shared with you.
+            </Text>
+          ) : spending.kind === "unknown" ? (
+            <Text render={<p />} variant="description">
+              Zerops didn't give the spending. It shows once Zerops answers.
             </Text>
           ) : (
             <>
@@ -451,15 +451,15 @@ function SpendingSection({
         </ToggleGroup>
       </div>
       <figure className="flex flex-col gap-2 px-1">
-        {series === null ? (
-          daily.kind === "reading" ? (
+        {series === null || spending.kind !== "read" ? (
+          spending.kind === "reading" ? (
             <Skeleton className="w-full" style={{ height: PAGE_BARS.height }} />
           ) : null
         ) : (
           <>
             <div className="relative">
               <SpendBars geometry={PAGE_BARS} series={series} />
-              <AverageLine averageUsd={series.averageUsd} maxUsd={series.maxUsd} />
+              <AverageLine averageUsd={spending.perDay} maxUsd={series.maxUsd} />
             </div>
             <ChartAxis labels={["30 days ago", "Today"]} />
           </>
@@ -497,19 +497,14 @@ function AverageLine({
 /** The gap the bars keep between a day's two segments, which their height leaves out. */
 const BAR_SEGMENT_GAP = 2;
 
-function ProjectsSection({
-  billing,
-}: {
-  readonly billing: OrganizationBilling;
-}): JSX.Element | null {
+function ProjectsSection({ spending }: { readonly spending: Spending }): JSX.Element | null {
   const [all, setAll] = useState(false);
-  const cost = billing.cost;
-  if (cost.kind !== "known") return null;
-  const projects = Object.entries(cost.value.projects)
-    .filter(([, period]) => period.thisMonth > 0)
-    .sort(([, left], [, right]) => right.thisMonth - left.thisMonth);
-  const month = cost.value.organization.thisMonth;
-  const top = projects[0]?.[1].thisMonth ?? 0;
+  if (spending.kind !== "read") return null;
+  const projects = Object.entries(spending.projects)
+    .filter(([, usd]) => usd > 0)
+    .sort(([, left], [, right]) => right - left);
+  const month = spending.thisMonth;
+  const top = projects[0]?.[1] ?? 0;
   const shown = all ? projects : projects.slice(0, PROJECTS_SHOWN);
   return (
     <section
@@ -531,14 +526,8 @@ function ProjectsSection({
         </Text>
       ) : (
         <List className="flex flex-col" render={<ol />}>
-          {shown.map(([projectId, period]) => (
-            <ProjectRow
-              key={projectId}
-              month={month}
-              projectId={projectId}
-              top={top}
-              usd={period.thisMonth}
-            />
+          {shown.map(([projectId, usd]) => (
+            <ProjectRow key={projectId} month={month} projectId={projectId} top={top} usd={usd} />
           ))}
         </List>
       )}

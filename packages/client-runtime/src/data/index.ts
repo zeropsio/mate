@@ -220,7 +220,6 @@ export {
   computeSpend,
   joinSpend,
   monthSpend,
-  organizationComputeSpend,
   placeTotals,
   spendPartsOf,
   spendProjectIdsOf,

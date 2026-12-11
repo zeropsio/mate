@@ -1,7 +1,7 @@
 /**
  * An organization's money as Mate shows it, every action on it staying in Zerops: its balance as
  * Zerops' billing answers it and whether that answer stands, how long it lasts at the last 30
- * days' rate, the project Zerops will stop soonest for insufficient funds, and the one tone the menu's figure and a project's line share.
+ * days' rate, the project Zerops will stop soonest for insufficient funds, the one tone the menu's figure and a project's line share, and what it spent (`organizationSpendingOf`).
  * Zerops is the authority on when a project stops (`projectStatus` hours); the days are only the
  * balance over its rate, shown where no automatic top-up refills it.
  *
@@ -15,6 +15,7 @@ import {
 } from "../families/organizationBalance.ts";
 import { organizationCostScope, type OrganizationCostValue } from "../families/organizationCost.ts";
 import { listedStatuses, statusOfProject } from "../families/projectStatus.ts";
+import { organizationSpendingOf, type OrganizationSpending } from "./projectSpend.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { liveOrHeld } from "../streamMachine.ts";
 import { sameValue } from "./equal.ts";
@@ -47,6 +48,8 @@ export interface OrganizationBilling {
   readonly total: number | null;
   /** The cost read: known, still reading, or refused to this account. */
   readonly cost: CostRead;
+  /** What it spent by day and by month, on the viewer's one clock. */
+  readonly spending: OrganizationSpending;
   /** How many days the total lasts at the last 30 days' rate; `null` with nothing to divide. */
   readonly daysLeft: number | null;
   /** The project Zerops will stop soonest for insufficient funds, where it says one. */
@@ -143,6 +146,7 @@ export const organizationBilling: Projection<string, OrganizationBilling> = {
         live: false,
         total: null,
         cost,
+        spending: organizationSpendingOf(read, orgId),
         daysLeft: null,
         soonest,
         verification,
@@ -161,6 +165,7 @@ export const organizationBilling: Projection<string, OrganizationBilling> = {
       live,
       total,
       cost,
+      spending: organizationSpendingOf(read, orgId),
       daysLeft,
       soonest,
       verification,

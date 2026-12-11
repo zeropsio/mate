@@ -1,8 +1,4 @@
-import type {
-  ComputeSpendRead,
-  OrganizationBilling,
-  PeriodCost,
-} from "@t3tools/client-runtime/data";
+import type { OrganizationBilling, PeriodCost } from "@t3tools/client-runtime/data";
 import type { ComponentProps } from "react";
 
 import { BillingPageView } from "~/components/settings/BillingSettings";
@@ -27,10 +23,27 @@ const DAYS = [
   ...Array.from({ length: 23 }, (_, at) => `2026-11-${String(8 + at).padStart(2, "0")}`),
   ...Array.from({ length: 7 }, (_, at) => `2026-12-0${String(1 + at)}`),
 ];
-const daily: ComputeSpendRead = {
+const usd = DAYS.map((_, at) => (at === 29 ? 0.42 : 1.1 + ((at * 7) % 5) * 0.18));
+const since = (at: number) => usd.slice(at).reduce((sum, day) => sum + day, 0);
+/** December's 7 days are the bars' last 7. */
+const thisMonth = since(-7);
+const spending: OrganizationBilling["spending"] = {
   kind: "read",
   days: DAYS,
-  usd: DAYS.map((_, at) => (at === 29 ? 0.42 : 1.1 + ((at * 7) % 5) * 0.18)),
+  usd,
+  today: 0.42,
+  last7Days: since(-7),
+  last30Days: since(0),
+  perDay: since(0) / 30,
+  month: "2026-12-01",
+  previousMonth: "2026-11-01",
+  thisMonth,
+  lastMonth: 41.3,
+  projects: {
+    "weather-production": thisMonth * 0.56,
+    "weather-stage": thisMonth * 0.21,
+    "weather-mate": thisMonth * 0.23,
+  },
 };
 
 const balance = {
@@ -47,15 +60,9 @@ const known: OrganizationBilling = {
   total: 152.3,
   cost: {
     kind: "known",
-    value: {
-      organization: period(1.46, 0.42),
-      projects: {
-        "weather-production": period(0.82, 0.24),
-        "weather-stage": period(0.31, 0.09),
-        "weather-mate": period(0.33, 0.09),
-      },
-    },
+    value: { organization: period(1.46, 0.42) },
   },
+  spending,
   daysLeft: 104,
   soonest: null,
   verification: "verified",
@@ -73,7 +80,7 @@ export default defineFlow<
   view: BillingPageView,
   frame: "page",
   states: {
-    known: { ...base, billing: known, daily },
+    known: { ...base, billing: known },
     "lasts-short": {
       ...base,
       billing: {
@@ -85,13 +92,9 @@ export default defineFlow<
         lastsShort: true,
         tone: "low",
       },
-      daily,
     },
-    "not-live": {
-      ...base,
-      billing: { ...known, live: false },
-      daily,
-    },
+    "not-live": { ...base, billing: { ...known, live: false } },
+    "spending-unknown": { ...base, billing: { ...known, spending: { kind: "unknown" } } },
     reading: {
       ...base,
       billing: {
@@ -100,18 +103,22 @@ export default defineFlow<
         live: false,
         total: null,
         cost: { kind: "reading" },
+        spending: { kind: "reading" },
         daysLeft: null,
         soonest: null,
         verification: "unread",
         lastsShort: false,
         tone: "quiet",
       },
-      daily: { kind: "reading" },
     },
     refused: {
       ...base,
-      billing: { ...known, kind: "refused", cost: { kind: "refused" } },
-      daily: { kind: "unknown" },
+      billing: {
+        ...known,
+        kind: "refused",
+        cost: { kind: "refused" },
+        spending: { kind: "refused" },
+      },
     },
   },
 });

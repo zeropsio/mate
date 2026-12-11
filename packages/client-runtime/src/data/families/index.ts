@@ -91,6 +91,7 @@ import { mateAttentionFamily } from "./mateAttention.ts";
 import { organizationBalanceFamily } from "./organizationBalance.ts";
 import { clientStatusFamily } from "./clientStatus.ts";
 import { organizationCostFamily } from "./organizationCost.ts";
+import { organizationMonthSpendFamily } from "./organizationMonthSpend.ts";
 import { projectStatusFamily } from "./projectStatus.ts";
 import { pipelineFamily } from "./pipeline.ts";
 import { pipelineConfigFamily } from "./pipelineConfig.ts";
@@ -223,6 +224,7 @@ export const FAMILIES = defineFamilies([
   organizationBalanceFamily,
   clientStatusFamily,
   organizationCostFamily,
+  organizationMonthSpendFamily,
   projectStatusFamily,
   pipelineFamily,
   pipelineConfigFamily,

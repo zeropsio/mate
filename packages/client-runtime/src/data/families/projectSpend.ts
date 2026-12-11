@@ -112,7 +112,7 @@ export function midnightIn(day: SpendDay, timeZone: string): number {
 export const spendMonthStart = (day: SpendDay): SpendDay => `${day.slice(0, 7)}-01`;
 
 /** Billing answers today's partial bucket when the window reaches the start of tomorrow. */
-function spendWindow(now: number, timeZone: string) {
+function spendWindow(now: number, timeZone: string): SpendWindow {
   const today = dayIn(now, timeZone);
   return {
     from: new Date(midnightIn(addDays(today, 1 - SPEND_DAYS), timeZone)).toISOString(),
@@ -146,7 +146,7 @@ const decodeItem = Schema.decodeUnknownOption(Item);
  * The answer as a screen needs it. A bucket's day is the date its `from` names as Zerops wrote it,
  * in the zone asked (`2026-09-18T00:00:00+02:00` is the 18th), never that instant's UTC date.
  */
-function decodeProjectSpend(answer: unknown): ProjectSpendValue | null {
+export function decodeProjectSpend(answer: unknown): ProjectSpendValue | null {
   return Option.match(decodeAnswer(answer), {
     onNone: () => null,
     onSome: (listing) => {
@@ -184,13 +184,22 @@ function decodeProjectSpend(answer: unknown): ProjectSpendValue | null {
   });
 }
 
+/** A read's instants, `from` the first bucket's start `till` the last one's end. */
+export interface SpendWindow {
+  readonly from: string;
+  readonly till: string;
+}
+
 /**
- * A billing spend read over the last 30 days, by day in the viewer's time zone (`clientId` is
- * required): of the one Zerops project its owner names, grouped by service, or of the whole
- * organization grouped by project where the owner is the organization itself.
+ * A billing spend read cut in the viewer's time zone (`clientId` is required), by day or by
+ * calendar month over the window it names: of the one Zerops project its owner names, grouped by
+ * service, or of the whole organization grouped by project where the owner is the organization
+ * itself.
  */
-function spendSource<Value>(read: {
+export function spendSource<Value>(read: {
   readonly subscriptionName: string;
+  readonly timeGroupBy: "1d" | "1M";
+  readonly window: (now: number, timeZone: string) => SpendWindow;
   readonly decode: (answer: unknown) => Value | null;
 }): SampledSource<Value> {
   return {
@@ -205,9 +214,9 @@ function spendSource<Value>(read: {
         receiverId: orgId,
         subscriptionName: read.subscriptionName,
         groupBy: ownerId === orgId ? "projectId" : "stackId",
-        timeGroupBy: "1d",
+        timeGroupBy: read.timeGroupBy,
         timeZone,
-        ...spendWindow(Date.now(), timeZone),
+        ...read.window(Date.now(), timeZone),
       };
     },
     decode: read.decode,
@@ -221,6 +230,8 @@ export const projectSpendFamily: FamilySpec<"projectSpend"> = {
   scope: { source: "zerops", suffix: "project-spend", leaving: "removed", demand: "detail" },
   sampled: spendSource({
     subscriptionName: "project-spend",
+    timeGroupBy: "1d",
+    window: spendWindow,
     decode: decodeProjectSpend,
   }),
 };

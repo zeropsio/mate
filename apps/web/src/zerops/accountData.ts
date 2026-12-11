@@ -155,16 +155,22 @@ export function useDetailReadAsOpened(
 
 /**
  * Holds a detail for an owner while the caller is drawn with one: one of a family's detail
- * listings, or with no `listing` a detail family's own scope.
+ * listings, or with no `listing` a detail family's own scope; a list of families (a constant,
+ * held as long as the caller) holds each family's own scope.
  */
 export function useDetailDemand(
-  family: DetailDemand["family"],
+  family: DetailDemand["family"] | ReadonlyArray<DetailDemand["family"]>,
   listing: string | undefined,
   ownerId: string | null,
 ): void {
   const demandDetail = useAtomValue(accountReadsAtom)?.demandDetail;
   useEffect(() => {
     if (demandDetail === undefined || ownerId === null) return;
-    return demandDetail({ family, ...(listing === undefined ? {} : { listing }), ownerId });
+    const releases = (typeof family === "string" ? [family] : family).map((one) =>
+      demandDetail({ family: one, ...(listing === undefined ? {} : { listing }), ownerId }),
+    );
+    return () => {
+      for (const release of releases) release();
+    };
   }, [demandDetail, family, listing, ownerId]);
 }
