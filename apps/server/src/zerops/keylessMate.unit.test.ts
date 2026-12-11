@@ -51,3 +51,23 @@ it("RH22: A Mate made to stand itself up whose container holds no key yet says i
     code: "key_refused",
   });
 });
+
+// witness: apps/server/src/zerops/zeropsSetupSteps.ts | if (facts.record === "unread") return { id: "standup", state: "unknown", at: "" }; → if (facts.record === "unread") return { id: "standup", state: "waiting", at: "" };
+it("RH-STANDUPUNREAD: A Mate that cannot read its stand-up record now says its stand-up is unknown, not waiting, and says waiting again once the record reads as none; breaks: a Mate whose database read failed shows its stand-up as pending, as if nobody had started it", () => {
+  const standUpOf = (record: "unread" | undefined) =>
+    setupDocument({
+      now: "2026-12-11T12:00:00Z",
+      startedAt: "2026-12-11T11:59:00Z",
+      git: { state: "waiting" },
+      status: undefined,
+      requestedBy: undefined,
+      standUpWait: undefined,
+      signinAt: undefined,
+      record,
+      standUpTurn: undefined,
+      standUpProcessGone: false,
+      sectionTurn: undefined,
+    }).steps.find((step) => step.id === "standup");
+  expect(standUpOf("unread")).toEqual({ id: "standup", state: "unknown", at: "" });
+  expect(standUpOf(undefined)).toEqual({ id: "standup", state: "waiting", at: "" });
+});

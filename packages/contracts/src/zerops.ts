@@ -1123,7 +1123,8 @@ export type ZeropsBrowserStreamEvent = typeof ZeropsBrowserStreamEvent.Type;
  * Mac does not answer over the VPN. `no-app`: no app opened yet, or it is not
  * running or has no window. `no-helper`: the Mac has no view helper (a
  * pairing older than the view, or macOS not letting it record).
- * `connecting`: reaching the Mac. `live`: frames are flowing.
+ * `connecting`: reaching the Mac. `live`: frames are flowing. `unreadable`: the Mate cannot read
+ * its pairing or the app to show now, so it cannot say whether a Mac is paired; it reads again.
  */
 export const ZeropsMacStreamStatus = Schema.Literals([
   "not-paired",
@@ -1132,6 +1133,7 @@ export const ZeropsMacStreamStatus = Schema.Literals([
   "no-helper",
   "connecting",
   "live",
+  "unreadable",
 ]);
 export type ZeropsMacStreamStatus = typeof ZeropsMacStreamStatus.Type;
 

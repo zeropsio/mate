@@ -1,4 +1,9 @@
-import type { CrewSnapshot, ModelSelection, ZeropsUserId } from "@t3tools/contracts";
+import type {
+  CrewSnapshot,
+  ModelSelection,
+  ServerSettingsError,
+  ZeropsUserId,
+} from "@t3tools/contracts";
 import type { HqRun } from "@t3tools/shared/hqChanges";
 import type { MateOperator, MateOverview, OverviewIdentity } from "@t3tools/shared/mateLink";
 import {
@@ -41,8 +46,11 @@ export interface OverviewSources {
   readonly serverVersion: string;
   readonly providers?: {
     readonly probes: Effect.Effect<ReadonlyArray<ProviderProbeSnapshot>>;
-    /** The Mate's default model, whose choice of OpenCode's free models signs it in. */
-    readonly defaultModel: Effect.Effect<ModelSelection | null>;
+    /**
+     * The Mate's default model, whose choice of OpenCode's free models signs it in. Unread, the
+     * report is unread too: HQ is never told no model was chosen.
+     */
+    readonly defaultModel: Effect.Effect<ModelSelection | null, ServerSettingsError>;
     /** The providers' changes and the settings'. */
     readonly changes: Stream.Stream<unknown>;
   };

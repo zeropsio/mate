@@ -31,6 +31,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
@@ -55,6 +56,7 @@ import {
   macViewStreamCommand,
 } from "./mac/MacHost.ts";
 import { type FileWatch, watchFiles, type WatchFiles } from "./fileWatch.ts";
+import { readKept } from "./keptFile.ts";
 import { makeMacViewParser, type MacViewMessage } from "./mac/macViewWire.ts";
 
 /** One running stream from the Mac: its stdout, then how it exited (255: ssh could not connect). */
@@ -68,10 +70,13 @@ export interface ZeropsMacStreamOptions {
   readonly pairCommands: ReadonlyArray<string>;
   /** The commands that disconnect the paired Mac, handed to the person in every state a Mac is paired. */
   readonly removeCommands: ReadonlyArray<string>;
-  /** The pairing, read fresh on every attempt; `undefined` when no Mac is paired. */
-  readonly readRecord: Effect.Effect<MacHostRecord | undefined>;
-  /** The app to show, read fresh on every attempt and at each change while streaming. */
-  readonly readView: Effect.Effect<MacViewRecord | undefined>;
+  /**
+   * The pairing, read fresh on every attempt; `undefined` when no Mac is paired, `"unreadable"`
+   * when its file is there and cannot be read now.
+   */
+  readonly readRecord: Effect.Effect<MacHostRecord | undefined | typeof MAC_UNREADABLE>;
+  /** The app to show, read fresh on every attempt and at each change while streaming; as above. */
+  readonly readView: Effect.Effect<MacViewRecord | undefined | typeof MAC_UNREADABLE>;
   /** A watch on the pairing's and the app's files: both are read again at its change. */
   readonly watch: WatchFiles;
   /** Drops the pairing and the app to show, as `mac unpair` does. */
@@ -104,6 +109,17 @@ export class ZeropsMacStream extends Context.Service<
     readonly forget: Effect.Effect<void>;
   }
 >()("t3/zerops/ZeropsMacStream") {}
+
+/** A pairing or view file that is there and cannot be read now: never taken for no Mac or no app. */
+export const MAC_UNREADABLE = "unreadable";
+
+/** A pairing or view file: absent is no Mac or no app; there and unreadable (or not one) is neither. */
+export const readMacFile = <A>(file: string, decode: (json: string) => A | undefined) =>
+  readKept(file, (json) => Option.fromNullishOr(decode(json))).pipe(
+    Effect.map((read) =>
+      read.kind === "absent" ? undefined : read.kind === "read" ? read.value : MAC_UNREADABLE,
+    ),
+  );
 
 const DEFAULT_RETRY_DELAYS_MS = [500, 1000, 2000, 5000] as const;
 // Above the helper's slowest step (a 12 s capture), so a slow frame is never taken for a dead Mac.
@@ -174,7 +190,12 @@ export const make = (options: ZeropsMacStreamOptions) =>
         } = { ...current, ...patch };
         // With no Mac paired there is no Mac's name or app to carry over.
         const { macName: _macName, app: _app, ...unpaired } = merged;
-        const rest = merged.status === "not-paired" ? unpaired : merged;
+        // An unreadable pairing is no Mac known either; an unreadable view names its Mac.
+        const rest =
+          merged.status === "not-paired" ||
+          (merged.status === "unreadable" && patch.macName === undefined)
+            ? unpaired
+            : merged;
         // Only a step for the person on the Mac comes with the commands for it, and only a
         // paired Mac with the way to disconnect it.
         const next: ZeropsMacStateEvent = {
@@ -249,7 +270,8 @@ export const make = (options: ZeropsMacStreamOptions) =>
             while (true) {
               yield* changes.next;
               const current = yield* options.readView;
-              if (current?.app !== view.app) return { kind: "view-changed" };
+              if (current === MAC_UNREADABLE || current?.app !== view.app)
+                return { kind: "view-changed" };
             }
           });
           return yield* Effect.raceAll([consume, stalled, viewChanged]);
@@ -262,6 +284,12 @@ export const make = (options: ZeropsMacStreamOptions) =>
       let attempt = 0;
       while (true) {
         const record = yield* options.readRecord;
+        // Unreadable, the view says so and reads again at the file's next change or shortly.
+        if (record === MAC_UNREADABLE) {
+          yield* publishState({ status: "unreadable", inUse: false });
+          yield* Effect.raceFirst(changes.next, Effect.sleep(Duration.millis(delays.at(-1)!)));
+          continue;
+        }
         if (record === undefined) {
           yield* publishState({ status: "not-paired", inUse: false });
           yield* changes.next;
@@ -269,6 +297,11 @@ export const make = (options: ZeropsMacStreamOptions) =>
         }
         const macName = record.name;
         const view = yield* options.readView;
+        if (view === MAC_UNREADABLE) {
+          yield* publishState({ status: "unreadable", macName, inUse: false });
+          yield* Effect.raceFirst(changes.next, Effect.sleep(Duration.millis(delays.at(-1)!)));
+          continue;
+        }
         if (view === undefined) {
           yield* publishState({ status: "no-app", macName, inUse: false });
           yield* changes.next;
@@ -278,7 +311,11 @@ export const make = (options: ZeropsMacStreamOptions) =>
         // A retry keeps saying what the last attempt found; only a first try or a new app connects.
         if (current.app !== view.app || current.macName !== macName) {
           yield* publishState({ status: "connecting", macName, app: view.app });
-        } else if (current.status === "not-paired" || current.status === "no-app") {
+        } else if (
+          current.status === "not-paired" ||
+          current.status === "no-app" ||
+          current.status === "unreadable"
+        ) {
           yield* publishState({ status: "connecting" });
         }
         const startedAt = yield* Clock.currentTimeMillis;
@@ -363,7 +400,7 @@ export const make = (options: ZeropsMacStreamOptions) =>
       inputMutex.withPermits(1)(
         Effect.gen(function* () {
           const record = yield* options.readRecord;
-          if (record === undefined) return;
+          if (record === undefined || record === MAC_UNREADABLE) return;
           let args: ReadonlyArray<string>;
           if (input.kind === "click") {
             const frame = yield* Ref.get(latestFrame);
@@ -405,10 +442,7 @@ export const layer = Layer.effect(
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const paths = macHostPaths(config.baseDir);
     const readDecoded = <A>(file: string, decode: (json: string) => A | undefined) =>
-      fs.readFileString(file).pipe(
-        Effect.map(decode),
-        Effect.orElseSucceed(() => undefined),
-      );
+      readMacFile(file, decode).pipe(Effect.provideService(FileSystem.FileSystem, fs));
     const ssh = (record: MacHostRecord, remoteCommand: string) =>
       spawner.spawn(ChildProcess.make("ssh", [...macSshArgs(record, paths, remoteCommand)]));
     return yield* make({

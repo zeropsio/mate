@@ -1610,10 +1610,9 @@ export const layer = (
       const feed = yield* mateOverviewFeed({
         providers: {
           probes: providers.probes,
-          // Unread, nothing was chosen: the Mate is told to wait for its person's sign-in.
+          // Unread, the overview is not sent: never a Mate told to wait for its person's sign-in.
           defaultModel: settings.getSettings.pipe(
             Effect.map((current) => current.defaultModelSelection),
-            Effect.catch(() => Effect.succeed(null)),
           ),
           changes: Stream.mergeAll<unknown, never, never>(
             [providers.changes, providers.probeChanges, settings.streamChanges],

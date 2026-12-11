@@ -7,6 +7,7 @@ import {
   ZeropsAgentAuthSnapshot,
   type ZeropsLogin,
   ZeropsUserId,
+  ServerSettingsError,
 } from "@t3tools/contracts";
 import {
   KeyLinkUp,
@@ -229,6 +230,45 @@ it.effect(
             : undefined;
         expect(identity, scenario).toStrictEqual({ ...IDENTITY, engine, ...answer });
       }
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/hqOverview/mateOverviewFeed.ts | const defaultModel = yield* sources.providers.defaultModel; → const defaultModel = yield* Effect.orElseSucceed(sources.providers.defaultModel, () => null);
+it.effect(
+  "HO-MODELUNREAD: While the Mate cannot read its default model it sends HQ no overview, and sends one again once the model reads; breaks: HQ shows a Mate whose settings could not be read as one with no model chosen, waiting on its person's sign-in",
+  () =>
+    Effect.gen(function* () {
+      const readable = yield* Ref.make(false);
+      const feed = yield* mateOverviewFeed({
+        environmentId: IDENTITY.environmentId,
+        serverVersion: IDENTITY.serverVersion,
+        providers: {
+          probes: Effect.succeed([]),
+          defaultModel: Effect.flatMap(Ref.get(readable), (read) =>
+            read
+              ? Effect.succeed(null)
+              : Effect.fail(
+                  new ServerSettingsError({
+                    settingsPath: "settings.json",
+                    operation: "read-file",
+                    cause: "unread",
+                  }),
+                ),
+          ),
+          changes: Stream.empty,
+        },
+        chats: Effect.succeed({ threads: [], conversations: [] }),
+        engine: { protocol: 1 },
+        crew: { snapshot: () => Stream.empty },
+        agentAuth: { latest: Effect.succeed(NO_LOGINS), changes: Stream.empty },
+        agentLogin: { latest: Effect.succeed({}), changes: Stream.empty },
+        logins: { latest: Effect.succeed([]), changes: Stream.empty },
+        update: { current: Effect.undefined, changes: Stream.empty },
+        domainEvents: Stream.empty,
+      });
+      expect(Option.isNone(yield* feed.report)).toBe(true);
+      yield* Ref.set(readable, true);
+      expect(Option.isSome(yield* feed.report)).toBe(true);
     }).pipe(Effect.scoped),
 );
 

@@ -12,7 +12,7 @@
  *                        "reason": "no_hq|refused", "code": "…" },
  *   { "id": "runtimes",  "state": "none|waiting|running|done|failed|unknown", "at": "" },
  *   { "id": "signin",    "state": "waiting|done", "at": "" },
- *   { "id": "standup",   "state": "none|waiting|running|done|failed", "at": "",
+ *   { "id": "standup",   "state": "none|waiting|running|done|failed|unknown", "at": "",
  *                        "reason": "send_failed|process_gone|stage_not_built" } ] }
  * ```
  *
@@ -20,6 +20,8 @@
  * one failure the server's manual retry is for); the process running it stopped
  * (`process_gone`); its turn ended before the previews were built (`stage_not_built`) —
  * development stands.
+ *
+ * A stand-up whose server cannot read its own record now says `unknown`, never `waiting`.
  *
  * A step that has not run is never `done`: a Mate nobody asked a stand-up of (a New project's
  * first) says `none`, as its runtimes do with nothing to import.
@@ -70,7 +72,7 @@ export interface MateSetup {
    * `send_failed` offers the server's manual retry.
    */
   readonly standupFailure?: MateSetupStandUpFailure;
-  readonly standup?: "none" | "waiting" | "running" | "done" | "failed";
+  readonly standup?: "none" | "waiting" | "running" | "done" | "failed" | "unknown";
 }
 
 const STATES: { readonly [Id in MateSetupStepId]: ReadonlySet<string> } = {
@@ -78,7 +80,7 @@ const STATES: { readonly [Id in MateSetupStepId]: ReadonlySet<string> } = {
   git: new Set(["waiting", "done", "failed"]),
   runtimes: new Set(["none", "waiting", "running", "done", "failed", "unknown"]),
   signin: new Set(["waiting", "done"]),
-  standup: new Set(["none", "waiting", "running", "done", "failed"]),
+  standup: new Set(["none", "waiting", "running", "done", "failed", "unknown"]),
 };
 
 const isStepId = (id: unknown): id is MateSetupStepId =>

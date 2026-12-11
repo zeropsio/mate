@@ -10,6 +10,7 @@ import type { ScopedThreadRef, ZeropsMacInput } from "@t3tools/contracts";
 import {
   ArrowUpRightIcon,
   ChevronDownIcon,
+  CircleHelpIcon,
   LaptopIcon,
   LinkIcon,
   MoonIcon,
@@ -228,7 +229,9 @@ function macGlyph(status: MacWaitKind) {
         ? LinkIcon
         : status === "no-helper"
           ? RefreshCwIcon
-          : undefined;
+          : status === "unreadable"
+            ? CircleHelpIcon
+            : undefined;
   return (
     <LogoTile className="relative mb-4" size="xl">
       <LaptopIcon strokeWidth={1.5} />
@@ -236,7 +239,9 @@ function macGlyph(status: MacWaitKind) {
         <span
           className={cn(
             "absolute -end-1.25 -bottom-1.25 grid size-6 place-items-center rounded-full bg-background inset-ring inset-ring-border",
-            status === "unreachable" ? "text-status-attention-text" : "text-muted-foreground",
+            status === "unreachable" || status === "unreadable"
+              ? "text-status-attention-text"
+              : "text-muted-foreground",
           )}
         >
           <Badge className="size-3.25" />
@@ -247,7 +252,13 @@ function macGlyph(status: MacWaitKind) {
 }
 
 /** The panel's states with nothing to show: each its glyph, its headline and its one line. */
-type MacWaitKind = "not-paired" | "unreachable" | "no-helper" | "no-app" | "unavailable";
+type MacWaitKind =
+  | "not-paired"
+  | "unreachable"
+  | "no-helper"
+  | "no-app"
+  | "unreadable"
+  | "unavailable";
 
 /**
  * The way out of a pairing, folded away at the panel's foot: the Mac's setup removed (which also
@@ -360,7 +371,17 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
                     title: `Pair ${macName} again`,
                     line: "It was paired before the live view, so nothing shows here yet.",
                   }
-                : null;
+                : live.status === "unreadable"
+                  ? {
+                      kind: "unreadable",
+                      // Never "Pair a Mac" or "Nothing open": the Mate cannot tell which right now.
+                      title:
+                        live.macName === undefined
+                          ? "Can't tell which Mac is set up here"
+                          : `Can't read what's open on ${macName}`,
+                      line: "The Mate tries again on its own.",
+                    }
+                  : null;
   const line =
     live?.status === "live" && live.inUse
       ? `Someone is using ${macName} right now. Clicks and typing here still reach the app.`

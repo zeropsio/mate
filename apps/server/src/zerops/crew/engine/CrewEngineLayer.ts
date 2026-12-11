@@ -25,6 +25,7 @@ import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Random from "effect/Random";
 import * as Semaphore from "effect/Semaphore";
+import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
@@ -156,6 +157,15 @@ import {
 } from "./state.ts";
 
 /* ------------------------------------------------------------ the link */
+
+/**
+ * A crew's epoch: when its log's first event was written. Clients order revisions by it first, so
+ * a failed read fails: a stand-in 0 would rank every newer revision below one a client holds.
+ */
+export const crewEpochOf = (sql: SqlClient.SqlClient, ownerId: string) =>
+  sql<{ readonly at: number }>`
+    SELECT at FROM engine_event WHERE conversation_id = ${ownerId} AND seq = 1
+  `.pipe(Effect.map((rows) => rows[0]?.at ?? 0));
 
 /** What the crew's front answers the engine's hooks once it runs. */
 export interface CrewFront {
@@ -706,11 +716,10 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         /* ------------------------------------------------------- the feed */
 
         const landsRead = yield* SubscriptionRef.make(Option.none<LandsRead>());
-        const epoch = yield* sql<{ readonly at: number }>`
-      SELECT at FROM engine_event WHERE conversation_id = ${ownerId} AND seq = 1
-    `.pipe(
-          Effect.map((rows) => rows[0]?.at ?? 0),
-          Effect.orElseSucceed(() => 0),
+        // Read again a few times, then refused as the crew's state is: never a stand-in epoch.
+        const epoch = yield* crewEpochOf(sql, ownerId).pipe(
+          Effect.retry({ times: 5, schedule: Schedule.exponential("100 millis") }),
+          Effect.orDie,
         );
 
         /**

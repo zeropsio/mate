@@ -283,9 +283,11 @@ interface SetupFacts {
   readonly signinAt: string | undefined;
   /**
    * The durable record of the stand-up: `ran`, started here or by a browser;
-   * else settled as never due (nobody asked, or the conversation was under way).
+   * else settled as never due (nobody asked, or the conversation was under way); `"unread"` when
+   * the server cannot read it now: then the stand-up says `unknown`, never waiting.
    */
   readonly record:
+    | "unread"
     | {
         readonly startedAt: string;
         readonly ran: boolean;
@@ -369,7 +371,8 @@ const zcpStandUpState = (facts: SetupFacts): ZcpStandUp | undefined => {
   )
     return { state: "failed", short: "stage_not_built" };
   const halvesLeft = standup!.services.some((service) => service.state === "pending");
-  const ownTurnRuns = facts.record?.ran === true && facts.standUpTurn === "running";
+  const ownTurnRuns =
+    facts.record !== "unread" && facts.record?.ran === true && facts.standUpTurn === "running";
   return { state: state === "done" && halvesLeft && ownTurnRuns ? "running" : state };
 };
 
@@ -402,6 +405,7 @@ const standUpStep = (facts: SetupFacts): SetupStep | null => {
   const standup = facts.status?.standup;
   // zcp's own stand-up says itself; the server's record and its turns are not its.
   if (standup?.verdict !== undefined) return verdictStep(standup.verdict, standup);
+  if (facts.record === "unread") return { id: "standup", state: "unknown", at: "" };
   if (facts.record?.failed === true)
     return { id: "standup", state: "failed", at: facts.record.startedAt, reason: "send_failed" };
   const zcp = zcpStandUpState(facts);

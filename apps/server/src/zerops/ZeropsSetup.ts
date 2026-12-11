@@ -197,7 +197,7 @@ export class ZeropsSetup extends Context.Service<
   }
 >()("t3/zerops/ZeropsSetup") {}
 
-interface StandUpRow {
+export interface StandUpRow {
   readonly threadId: string;
   readonly commandId: string;
   readonly startedAt: string;
@@ -205,6 +205,32 @@ interface StandUpRow {
   readonly source: string;
   readonly userId: ZeropsUserId;
 }
+
+/**
+ * A project's stand-up record: read, and claimed unless one is recorded (whether this call
+ * recorded it). Neither ever answers absent or not-claimed for a read or a write that failed.
+ */
+export const standUpRecord = (sql: SqlClient.SqlClient, projectId: string) => ({
+  recordOf: sql<{
+    readonly threadId: string;
+    readonly commandId: string;
+    readonly startedAt: string;
+    readonly source: string;
+    readonly userId: ZeropsUserId;
+  }>`
+    SELECT thread_id AS "threadId", command_id AS "commandId", started_at AS "startedAt",
+      source, user_id AS "userId"
+    FROM zerops_stand_ups WHERE project_id = ${projectId}
+  `.pipe(Effect.map((rows): StandUpRow | undefined => rows[0])),
+  claim: (row: StandUpRow) =>
+    sql`
+      INSERT INTO zerops_stand_ups
+        (project_id, thread_id, command_id, user_id, source, started_at)
+      VALUES (${projectId}, ${row.threadId}, ${row.commandId}, ${row.userId}, ${row.source}, ${row.startedAt})
+      ON CONFLICT (project_id) DO NOTHING
+      RETURNING project_id
+    `.pipe(Effect.map((inserted) => inserted.length === 1)),
+});
 
 /**
  * A record's source. `server:claimed`: a send on its way, resumed after a restart (its ids make
@@ -249,32 +275,19 @@ export const makeZeropsSetup = Effect.gen(function* () {
 
   /* ---------------------------------------------------------- the record */
 
-  const recordOf = sql<{
-    readonly threadId: string;
-    readonly commandId: string;
-    readonly startedAt: string;
-    readonly source: string;
-    readonly userId: ZeropsUserId;
-  }>`
-    SELECT thread_id AS "threadId", command_id AS "commandId", started_at AS "startedAt",
-      source, user_id AS "userId"
-    FROM zerops_stand_ups WHERE project_id = ${projectId}
-  `.pipe(
-    Effect.map((rows): StandUpRow | undefined => rows[0]),
-    Effect.catch(() => Effect.succeed(undefined)),
-  );
+  const records = standUpRecord(sql, projectId);
+  const recordOf = records.recordOf;
+  // A claim whose write failed leaves the stand-up unknown until a write or a read succeeds.
+  const claimUnwritten = yield* Ref.make(false);
 
-  /** Records a stand-up unless one is recorded; whether this call recorded it. */
+  /**
+   * Records a stand-up unless one is recorded; whether this call recorded it. A failed write fails:
+   * the look that made it ends unsettled and looks again at the next change.
+   */
   const claim = (row: StandUpRow) =>
-    sql`
-      INSERT INTO zerops_stand_ups
-        (project_id, thread_id, command_id, user_id, source, started_at)
-      VALUES (${projectId}, ${row.threadId}, ${row.commandId}, ${row.userId}, ${row.source}, ${row.startedAt})
-      ON CONFLICT (project_id) DO NOTHING
-      RETURNING project_id
-    `.pipe(
-      Effect.map((inserted) => inserted.length === 1),
-      Effect.catch(() => Effect.succeed(false)),
+    records.claim(row).pipe(
+      Effect.tap(() => Ref.set(claimUnwritten, false)),
+      Effect.tapError(() => Ref.set(claimUnwritten, true)),
     );
 
   /** A send that failed is final until its asker explicitly tries again. */
@@ -364,12 +377,17 @@ export const makeZeropsSetup = Effect.gen(function* () {
       (yield* Clock.currentTimeMillis) - startedAtMs,
     );
     const marked = variables !== undefined && hasSetupMarker(variables);
-    const record = yield* Effect.flatMap(recordOf, seenOnEngine);
+    // A record the server cannot read now, or could not write, says the stand-up is unknown, never
+    // pending.
+    const read = yield* Effect.result(Effect.flatMap(recordOf, seenOnEngine));
+    const record = read._tag === "Failure" ? undefined : read.success;
+    const unread =
+      read._tag === "Failure" || (record === undefined && (yield* Ref.get(claimUnwritten)));
     const ran = record !== undefined && RAN.has(record.source);
     const signedInAt = yield* Ref.get(signinAt);
     // Only a marked Mate whose stand-up is still pending says why it waits: a Mate made before
     // has no stand-up of the server's, and a settled one has its record.
-    const pending = marked && record === undefined;
+    const pending = marked && !unread && record === undefined;
     const hq = pending ? standing : undefined;
     // Who asked, from HQ, where a marked Mate's record cannot say it: a stand-up still pending,
     // or — settled as never due — a sign-in not seen yet. One that ran has its sign-in in its
@@ -402,8 +420,9 @@ export const makeZeropsSetup = Effect.gen(function* () {
       requestedBy,
       standUpWait: hq === undefined ? undefined : standUpWaitOf(hq),
       signinAt: yield* latch(signinAt, signedIn),
-      record:
-        record === undefined
+      record: unread
+        ? "unread"
+        : record === undefined
           ? undefined
           : {
               startedAt: record.startedAt,
@@ -419,7 +438,7 @@ export const makeZeropsSetup = Effect.gen(function* () {
       sectionTurn: yield* sectionStateOf(zcpStatus),
       unknown: [
         ...(signinKnown ? [] : (["signin"] as const)),
-        ...(marked || record !== undefined || zcpStatus?.standup?.verdict !== undefined
+        ...(marked || unread || record !== undefined || zcpStatus?.standup?.verdict !== undefined
           ? []
           : (["standup"] as const)),
       ],
@@ -630,9 +649,10 @@ export const makeZeropsSetup = Effect.gen(function* () {
     }).pipe(
       Effect.catchCause(() =>
         Effect.gen(function* () {
-          const held = yield* recordOf;
-          if (held?.source !== "server:claimed") return false;
-          yield* fail(held.commandId);
+          // Unread now, the claim is looked at again at the next change.
+          const read = yield* Effect.result(recordOf);
+          if (read._tag === "Failure" || read.success?.source !== "server:claimed") return false;
+          yield* fail(read.success.commandId);
           return true;
         }),
       ),
