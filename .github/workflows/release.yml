@@ -82,6 +82,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          # Every v* tag and its history, for the release order check.
+          fetch-depth: 0
 
       - name: Restore pnpm metadata
         uses: actions/cache/restore@v4
@@ -147,6 +150,15 @@ jobs:
           PNPM_CONFIG_CACHE_DIR: ${{ runner.temp }}/pnpm-metadata
           PNPM_CONFIG_TRUST_LOCKFILE: ${{ github.event_name == 'push' }}
         run: vp install --frozen-lockfile
+
+      # Every path that cuts or publishes a Mate release applies one order rule (release-tag-order.ts):
+      # a tag whose source lacks the newest release before it is never built or published, whoever
+      # cut it (12-11: 565, cut from an older main 7 s after 564, took every Mate back).
+      - name: Refuse a release behind the newest one
+        if: github.event_name == 'push'
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: node scripts/release-tag-order.ts --tag "$RELEASE_TAG"
 
       - name: Build server bundle
         run: node apps/server/scripts/cli.ts build
@@ -350,12 +362,52 @@ jobs:
           # A failed attempt can leave the release record as a draft. A retry completes and publishes it.
           if gh release view "$RELEASE_TAG" --json tagName > /dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" release-assets/* --clobber
-            gh release edit "$RELEASE_TAG" --draft=false --latest
+            gh release edit "$RELEASE_TAG" --draft=false --latest=false
           else
             # Notes start at the release before this one. A release commit stands beside main, so
             # no earlier tag is its ancestor: unstarted, GitHub writes the whole history's notes
             # inside the create call, 6-8 s that end in a 502 or 504 when GitHub is slow.
             previous="$(gh release view --json tagName --jq .tagName)"
             gh release create "$RELEASE_TAG" release-assets/* --generate-notes \
-              --notes-start-tag "$previous" --verify-tag --latest
+              --notes-start-tag "$previous" --verify-tag --latest=false
           fi
+
+  # Latest is the highest published release, set after every publication by one job at a time: each
+  # run reads after the previous one wrote, so two publications seconds apart cannot leave Latest on
+  # the lower one. A pending run replaced by a later one loses nothing: the later run lists every
+  # release published before it. A lower tag published last never takes Latest.
+  latest:
+    name: Make the highest published release Latest
+    if: github.event_name == 'push'
+    needs: [release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: mate-release-latest
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            /package.json
+            /scripts/release-tag-order.ts
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+
+      - name: Make the highest published release Latest
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          published="$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName')"
+          highest="$(node scripts/release-tag-order.ts --highest "$published")"
+          gh release edit "$highest" --latest
+          echo "Latest: $highest"

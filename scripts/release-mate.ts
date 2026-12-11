@@ -25,6 +25,7 @@ import * as Effect from "effect/Effect";
 import { readReleaseSource, VERSIONED_RELEASE_PACKAGES } from "@t3tools/shared/releaseSource";
 import { githubApi, releaseVerdict, type WorkflowRun } from "./ci-blame.ts";
 import { serverArtifactInputs } from "./lib/server-artifact-inputs.ts";
+import { isAncestor, orderRefusal, previousTag } from "./release-tag-order.ts";
 
 /** The release workflow checks server == desktop and tag == server; web moves with them. */
 export const VERSIONED_PACKAGES = VERSIONED_RELEASE_PACKAGES;
@@ -47,12 +48,11 @@ const formatVersion = (version: Version) => version.join(".");
 export function lastPublishedTag(
   releases: ReadonlyArray<{ tag_name: string; draft: boolean; prerelease: boolean }>,
 ): string | undefined {
-  return releases
-    .filter((release) => !release.draft && !release.prerelease)
-    .map((release) => release.tag_name)
-    .filter((tag) => parseVersion(tag) !== undefined)
-    .toSorted((a, b) => compare(parseVersion(a)!, parseVersion(b)!))
-    .at(-1);
+  return previousTag(
+    releases
+      .filter((release) => !release.draft && !release.prerelease)
+      .map((release) => release.tag_name),
+  );
 }
 
 /** The highest `vX.Y.Z` in `git ls-remote --tags` output; peeled `^{}` refs and other names don't count. */
@@ -446,6 +446,18 @@ async function main(args: ReadonlySet<string>): Promise<void> {
         throw new Error(`the three versions differ: ${versions.join(", ")}`);
       }
       const published = highestTag(git(tree, "ls-remote", "--tags", "origin", "refs/tags/v*"));
+      // The newest tag on origin, whoever cut it, must be in this source: a clone cutting from an
+      // older main would take every Mate back (12-11: 565 cut 7 s after 564 lacked its commits).
+      if (published !== undefined) {
+        git(repo, "fetch", "--quiet", "origin", "--tags");
+        const newest = `v${published}`;
+        const refusal = orderRefusal(
+          { tag: newest, source: sourceOf(repo, newest) },
+          source,
+          isAncestor,
+        );
+        if (refusal !== undefined) throw new Error(`refused: ${refusal}; nothing cut`);
+      }
       const next = nextVersion(current, published, args.has("--minor") ? "minor" : "patch");
       const range = lastSource === undefined ? "HEAD" : `${lastSource}..HEAD`;
       const notes = releaseNotes(
