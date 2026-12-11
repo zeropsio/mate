@@ -205,7 +205,7 @@ it("AK26: A crew run card offers one press, for what waits on its reader first �
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (devAsk !== undefined) →     if (devAsk === null)
-it("AK-DEVASK: A crewmate's ask to show its work on the shared dev site, which names no piece, is what waits on the run card's reader: its line says who wants the dev site, Let it is the press and Not now waits in the menu, each naming the dev service; breaks: the ask shows a face waiting and no press anywhere, and the builder waits for nothing", () => {
+it("AK-DEVASK: A crewmate's ask to show its work on the shared dev site, which names no piece, is what waits on the run card's reader: its line says who wants the dev site, Let it is the press and Not now stands beside it, each naming the dev service; breaks: the ask shows a face waiting and no press anywhere, and the builder waits for nothing", () => {
   const ask: CrewAttention = {
     id: "show-on-dev:appdev",
     kind: "show-on-dev",
@@ -222,11 +222,11 @@ it("AK-DEVASK: A crewmate's ask to show its work on the shared dev site, which n
   expect({
     waits: card?.waits?.kind,
     press: commandOf(card?.press ?? undefined),
-    menu: card?.menu.map((item) => commandOf(item.action)).filter((command) => command !== null),
+    beside: commandOf(card?.beside ?? undefined),
   }).toEqual({
     waits: "dev",
     press: { _tag: "claimGrant", host: "appdev" },
-    menu: expect.arrayContaining([{ _tag: "claimDeny", host: "appdev" }]),
+    beside: { _tag: "claimDeny", host: "appdev" },
   });
 });
 
@@ -491,5 +491,26 @@ it("AK-LAPSED: A crew run card says once a builder's ask to show its work on the
   expect([said?.words.includes(theo.displayName), said?.words.includes("Add pagination")]).toEqual([
     true,
     true,
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (noPort?.noCrewPort !== undefined) →     if (false)
+it("AK-NOPORT: A crew run card says a builder at work has no crew port, naming its dev service and how many crew ports it has, and offers Add crew ports on that service; breaks: a builder's app can't run with no word why, and nothing offers the ports that would let it", () => {
+  const card = crewRunCard(
+    input(
+      crewOn({
+        attention: [],
+        crewmates: FIXTURE.crewmates.map((crewmate) =>
+          crewmate.handle === "backend"
+            ? { ...crewmate, noCrewPort: { host: "appdev", ports: 2 } }
+            : crewmate,
+        ),
+        board: { tasks: FIXTURE.board.tasks.filter((task) => task.id === "task-12") },
+      }),
+    ),
+  );
+  expect([card?.waits?.kind, card?.press?.kind === "addPorts" ? card.press.host : null]).toEqual([
+    "port",
+    "appdev",
   ]);
 });

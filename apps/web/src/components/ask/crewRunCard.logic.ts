@@ -125,7 +125,9 @@ export type CrewRunPressAction =
   | {
       readonly kind: "changes";
       readonly draft: { readonly number: number };
-    };
+    }
+  /** Crew ports reserved on a dev service, and the Mate asked to declare them (`addCrewPorts`). */
+  | { readonly kind: "addPorts"; readonly host: string };
 
 /** The card's one press. */
 export type CrewRunPress = CrewRunPressAction & {
@@ -196,6 +198,8 @@ export interface CrewRunCard {
   /** What waits on this reader first; `null` for nothing, and for a reader who may not act. */
   readonly waits: CrewRunWait | null;
   readonly press: CrewRunPress | null;
+  /** A second press beside it, where what waits offers two (Let it, Not now); `null` for none. */
+  readonly beside: CrewRunPress | null;
   /** A question of the crew's this reader answers here, in the press's place; `null` for none. */
   readonly reply: CrewRunReply | null;
   /** The quiet ways on, behind ···. */
@@ -310,6 +314,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     say: null,
     waits: null,
     press: null,
+    beside: null,
     reply: null,
     menu: [],
     crew: members,
@@ -433,13 +438,19 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
         // A question is answered by its own reply, in the press's place.
         case "asks":
           return null;
-        // Let it, its row's first act; Not now waits behind ···.
+        // Let it, its row's first act; Not now stands beside it (`besidePress`).
         case "dev": {
           const [allow] = devActs();
           return allow === undefined
             ? null
             : press(allow.label, allow.line, { kind: "command", command: allow.command });
         }
+        // A builder with no crew port: its service gets more, which its Mate declares.
+        case "port":
+          return press(CREW_RUN_PRESS.addPorts, CREW_RUN_PRESS.addPortsLine(waits.host), {
+            kind: "addPorts",
+            host: waits.host,
+          });
         case "review":
           return waits.taskId === null
             ? null
@@ -507,15 +518,6 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       phase === "running" || phase === "planning" || phase === "paused" || phase === "limit";
     const menu: ReadonlyArray<CrewRunMenuItem> = stoppable
       ? [
-          // A dev service's ask: its acts after the first, Not now among them.
-          ...(waits?.kind === "dev"
-            ? devActs()
-                .slice(1)
-                .map((act) => ({
-                  label: act.label,
-                  action: { kind: "command" as const, command: act.command },
-                }))
-            : []),
           // Should its lead not finish a run with every piece in, the reader may.
           ...(allIn && leads && runs
             ? [{ label: CREW_PROCESS_WORDS.finishRun, action: finishRun }]
@@ -553,6 +555,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       say,
       waits,
       press: thePress,
+      beside: besidePress(),
       reply: replyOf(),
       menu,
       fold: placed.length === 0 ? "crew" : "pieces",
@@ -562,6 +565,15 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       standing: finished ? phaseWords : null,
       end,
     };
+  }
+
+  /** What stands beside the press: a dev service's ask's second act, Not now. */
+  function besidePress(): CrewRunPress | null {
+    if (waits?.kind !== "dev") return null;
+    const [, notNow] = devActs();
+    return notNow === undefined
+      ? null
+      : press(notNow.label, notNow.line, { kind: "command", command: notNow.command }, "secondary");
   }
 
   /** The question that waits on this reader, as its reply answers it. */

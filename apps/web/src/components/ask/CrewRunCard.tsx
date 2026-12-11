@@ -36,6 +36,7 @@ import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { usePanelDraws } from "../chat/conversationWatch";
 import { crewModePressLock } from "../zerops/crew/CrewHead.logic";
 import { crewPressFailedWords } from "~/zerops/crew/useCrewCommand";
+import { useCrewAddPorts } from "~/zerops/crew/useCrewAddPorts";
 import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { Button, InlineButton } from "../ui/button";
 import { Failure } from "../ui/failure";
@@ -632,7 +633,10 @@ export function CrewRunCardView({
         card.reply !== null ? (
           <Reply disabled={card.press?.disabled === true} onAnswer={onAnswer} reply={card.reply} />
         ) : card.press === null ? null : (
-          <Press onPress={onPress} press={card.press} />
+          <>
+            <Press onPress={onPress} press={card.press} />
+            {card.beside === null ? null : <Press onPress={onPress} press={card.beside} />}
+          </>
         )
       }
       mark={lead === undefined ? <AskGlyph kind="crew" /> : <RosterFace face={lead} />}
@@ -756,6 +760,7 @@ function useCrewRunSurface({
   const owner = zeropsMateOwnerOf(people?.owner, viewerSubject);
   const [dialog, setDialog] = useState<CrewRunDialogAsk | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
+  const addPorts = useCrewAddPorts(environmentId, shownCrewId, mate?.projectId, threadRef);
   const send = (command: CrewCommand) => {
     setRefused(null);
     void commands.send(command).then((result) => {
@@ -866,6 +871,11 @@ function useCrewRunSurface({
         return;
       case "command":
         send(press.command);
+        return;
+      case "addPorts":
+        // One press: the Mate reserves a port, and the ask to declare it is written here.
+        setRefused(null);
+        void addPorts(press.host).then(setRefused);
         return;
     }
   };

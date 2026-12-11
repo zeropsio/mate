@@ -327,6 +327,10 @@ export const CREW_MODE_PRESS_LINES = {
 
 /** The crew run card's presses: each label, and what it does as its tooltip says it. */
 export const CREW_RUN_PRESS = {
+  /** A builder with no crew port: its service gets more, which the Mate declares. */
+  addPorts: "Add crew ports",
+  addPortsLine: (host: string) =>
+    `Reserves a crew port on ${host} and asks your Mate to add it to run.ports in zerops.yaml; ${host} needs a redeploy before a builder can use it.`,
   start: "Start the crew…",
   startAgain: "Start again",
   startLine: "Opens the run's limits; Start there begins it.",
@@ -734,6 +738,17 @@ export const crewClaimLapsedWords = (name: string, next: string | null): string 
   `${crewPossessive(name)} ask to show on the shared dev site lapsed${
     next === null ? "." : `: it carries on with ${crewTaskName(next)}.`
   }`;
+
+/** A builder at work with no crew port: "No port for Theo: appdev has 2 crew ports". */
+export const crewNoPortWords = (name: string, host: string, ports: number): string =>
+  `No port for ${name}: ${host} has ${ports} crew ${ports === 1 ? "port" : "ports"}`;
+
+/**
+ * The ask to the Mate that declares the crew ports *Add crew ports* reserved: each in run.ports of
+ * the service's zerops.yaml setup, then a redeploy, which a builder's app needs before it can use one.
+ */
+export const crewPortsAsk = (host: string, ports: ReadonlyArray<number>): string =>
+  `Add crew ${ports.length === 1 ? "port" : "ports"} ${listWords(ports.map(String))} to run.ports of ${host}'s setup in zerops.yaml, then redeploy ${host}, so each of the crew's builders gets a port of its own.`;
 
 /** A crewmate's ask to show its work on the shared dev site, as every list of what waits says it. */
 export const crewShowOnDevAsk = (name: string): string => `${name} wants the shared dev site`;

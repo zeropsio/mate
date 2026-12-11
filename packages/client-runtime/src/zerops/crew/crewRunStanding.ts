@@ -55,6 +55,7 @@ import {
   crewStoppedWords,
   formatCrewDuration,
   crewClaimLapsedWords,
+  crewNoPortWords,
   crewShowOnDevAsk,
 } from "./phrases.ts";
 
@@ -137,7 +138,9 @@ type WaitAbout =
   | { readonly kind: "review"; readonly pieces: number }
   | { readonly kind: "asks"; readonly who: string }
   /** A crewmate asks to show its work on the shared dev site; no piece needs to stand for it. */
-  | { readonly kind: "dev"; readonly who: string };
+  | { readonly kind: "dev"; readonly who: string }
+  /** A builder at work with no crew port: its service's crew ports are all held. */
+  | { readonly kind: "port"; readonly who: string; readonly host: string; readonly ports: number };
 
 type WaitTarget = {
   readonly face?: string | null | undefined;
@@ -362,6 +365,8 @@ function waitWords(wait: WaitAbout): string {
       return `${wait.who} asks`;
     case "dev":
       return crewShowOnDevAsk(wait.who);
+    case "port":
+      return crewNoPortWords(wait.who, wait.host, wait.ports);
     case "fails":
       return "A check fails";
     case "stuck":
@@ -807,6 +812,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
           : { face: leadAsks.handle, need: leadAsks };
   const failures = onPlan.filter((piece) => piece.kind === "broke");
   const failure = failures[0];
+  // A builder at work with no crew port of its service left to it.
+  const noPort = snapshot?.crewmates.find((crewmate) => crewmate.noCrewPort !== undefined);
   // A builder whose ask to show its work on the shared dev site lapsed unanswered.
   const lapsed = snapshot?.crewmates.find((crewmate) => crewmate.claimLapsed !== undefined);
   /** What a builder goes on with: its open piece's title; `null` for none. */
@@ -827,7 +834,8 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       Number(leadAsks !== undefined) +
       failures.length +
       Number(brokenCopy !== undefined) +
-      Number(devAsk !== undefined),
+      Number(devAsk !== undefined) +
+      Number(noPort !== undefined),
   );
   const since = (at: string | null | undefined) =>
     at == null ? null : formatCrewDuration(Math.max(0, nowMs - Date.parse(at)));
@@ -878,6 +886,16 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
       return wait(
         { kind: "dev", who: nameOf(devAsk.handle ?? "") },
         { face: devAsk.handle, need: devAsk },
+      );
+    if (noPort?.noCrewPort !== undefined)
+      return wait(
+        {
+          kind: "port",
+          who: nameOf(noPort.handle),
+          host: noPort.noCrewPort.host,
+          ports: noPort.noCrewPort.ports,
+        },
+        { face: noPort.handle },
       );
     return brokenCopy === undefined ? null : wait({ kind: "copy" }, { face: brokenCopy.handle });
   }
