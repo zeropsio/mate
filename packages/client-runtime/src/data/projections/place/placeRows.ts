@@ -287,7 +287,7 @@ function placeRow(facts: PlaceRowFacts, kind: "stage" | "production"): PlaceRowR
     when: facts.served === undefined ? undefined : (facts.release?.at ?? facts.since),
     why:
       back !== undefined
-        ? rolledBackDescription(back, "").primary
+        ? rolledBackDescription(back)
         : !production && calm && change === undefined && facts.chip?.git === undefined
           ? PLACE_ROW_WORDS.runsMerged
           : undefined,

@@ -165,17 +165,17 @@ function ReleaseRow({
   // new: it says what it went back to.
   const back = rolledBackTo(release, releases);
   const titled = releaseTitle(release, every);
-  // `names`: the line that is the release's services and their commits, real names both, which
-  // stand in the face of names.
+  // A release says what it carried in words: its services' commits are no words for a person,
+  // and a release whose changes were not recorded says nothing of them — opened, it lists its
+  // commits.
   const description: {
-    readonly primary: string;
+    readonly primary: string | undefined;
     readonly secondary: string | undefined;
-    readonly names?: "primary" | "secondary";
   } =
     release.verdict === "refused" && release.detail !== undefined
-      ? { primary: release.detail, secondary: release.line, names: "secondary" }
+      ? { primary: release.detail, secondary: by }
       : back !== undefined
-        ? { ...rolledBackDescription(back, release.line), names: "secondary" }
+        ? { primary: rolledBackDescription(back), secondary: by }
         : release.history !== undefined
           ? {
               // A release of commits that belong to no change is titled by what it carried, never
@@ -196,16 +196,11 @@ function ReleaseRow({
                 .join(" · "),
             }
           : carried?.onExpandedChange === undefined
-            ? (described(releaseDescription(moved, release.line, now, carried?.names)) ?? {
-                primary: release.line,
+            ? (described(releaseDescription(moved, now, carried?.names)) ?? {
+                primary: undefined,
                 secondary: by,
-                names: "primary",
               })
-            : {
-                primary: release.line,
-                secondary: "Which changes it carried was not recorded",
-                names: "primary",
-              };
+            : { primary: undefined, secondary: by };
   const tone = releaseRowTone(release);
   const rollingBack = pending.has(flowVerbKey({ kind: "roll-back", groupId, tag: release.tag }));
   // Only a state that is not calm says its word, after the title: Live, Releasing, Didn't go
@@ -290,31 +285,25 @@ function ReleaseRow({
         <span className="flex min-w-0 flex-col gap-0.5">
           {/* The title, then its state on the same line; too narrow for both, the state under it. */}
           <span className="flex min-w-0 flex-col items-start gap-1 @lg/releases:flex-row @lg/releases:items-center @lg/releases:gap-3.5">
-            <span
-              className={cn(
-                // A phone reads it whole, on two lines where one cuts it.
-                "max-w-full min-w-0 truncate max-sm:line-clamp-2 max-sm:whitespace-normal",
-                // A step under the title's size, so the mono face reads no larger than a title.
-                description.names === "primary" ? "font-mono text-body" : "text-body",
-                // The same changes again are no news: said, and quiet.
-                titled?.kind === "again" ? "text-muted-foreground" : "text-foreground",
-              )}
-              data-zerops-surface="release-description"
-            >
-              {description.primary}
-            </span>
+            {description.primary === undefined ? null : (
+              <span
+                className={cn(
+                  // A phone reads it whole, on two lines where one cuts it.
+                  "max-w-full min-w-0 truncate text-body max-sm:line-clamp-2 max-sm:whitespace-normal",
+                  // The same changes again are no news: said, and quiet.
+                  titled?.kind === "again" ? "text-muted-foreground" : "text-foreground",
+                )}
+                data-zerops-surface="release-description"
+              >
+                {description.primary}
+              </span>
+            )}
             {pill}
           </span>
           {description.secondary === undefined || description.secondary === "" ? null : (
-            <span
-              className={cn(
-                "min-w-0 truncate text-muted-foreground",
-                description.names === "secondary" ? "font-mono text-2xs leading-4" : "text-caption",
-              )}
-              data-zerops-surface="release-byline"
-            >
+            <Text className="min-w-0" data-zerops-surface="release-byline" truncate variant="note">
               {description.secondary}
-            </span>
+            </Text>
           )}
         </span>
         <span

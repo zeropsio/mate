@@ -15,26 +15,23 @@ import { historyLine } from "./groupHistory.ts";
 import { shortCommit } from "./release.ts";
 import { movedCount, type Moved } from "./releaseCompare.ts";
 
-/** A release row's two lines: what it carried, over who, when and the shas. */
+/** A release row's two lines: what it carried, over who wrote it and when. */
 interface ReleaseDescription {
   readonly primary: string;
-  readonly secondary: string;
+  readonly secondary: string | undefined;
 }
 
 /**
  * What a release row says it carried: the newest commit's subject, the service it moved only
  * where it moved more than one repository, and how many more commits came with it — HQ's count,
- * past what it listed; under it, who wrote that commit and how long ago, then the per-service
- * shas the row said before (`line`).
+ * past what it listed; under it, who wrote that commit and how long ago.
  *
- * `undefined` where nothing carried is known — the row keeps its shas alone. The author goes
+ * `undefined` where nothing carried is known. The author goes
  * through {@link historyLine}, so a Mate's change is its name here exactly as it is in the
  * history.
  */
 export function releaseDescription(
   carried: ReadonlyArray<Moved>,
-  /** `FlowReleaseRow.line`: the per-service shas. */
-  line: string,
   now: number,
   names?: {
     readonly mateNames?: ReadonlyMap<string, string> | undefined;
@@ -64,7 +61,7 @@ export function releaseDescription(
     now,
     names,
   );
-  return { primary, secondary: byline === undefined ? line : `${byline} · ${line}` };
+  return { primary, secondary: byline };
 }
 
 /** What a release row's chevron does, for a screen reader. */
@@ -72,9 +69,9 @@ export function releaseCarriedToggleLabel(tag: string, open: boolean): string {
   return `${open ? "Hide" : "Show"} what ${tag} carried`;
 }
 
-/** A roll back's row: the release it went back to, over its shas. */
-export function rolledBackDescription(tag: string, line: string): ReleaseDescription {
-  return { primary: `Rolled back to ${tag}`, secondary: line };
+/** What a roll back says of itself wherever its release is named: the release it went back to. */
+export function rolledBackDescription(tag: string): string {
+  return `Rolled back to ${tag}`;
 }
 
 /**
