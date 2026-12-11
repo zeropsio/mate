@@ -692,7 +692,7 @@ it("MN234: A task whose change runs in production stands under Live, between Mer
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | week === null || picked !== undefined ? null : weekly ? Math.max(week, RECENT_SHOWN) : week; → week === null || picked !== undefined ? null : week;
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const fold = week === null ? null : Math.max(week, RECENT_SHOWN); → const fold = week === null ? null : week;
 it("MN343: A Merged or Live lane that merged nothing this week still shows its latest five, its heading counting them all and the rest behind Show earlier; breaks: the Board draws a lane heading over nothing but a Show 8 earlier", () => {
   const board = boardOf(
     Array.from({ length: 8 }, (_, index) =>
@@ -711,8 +711,8 @@ it("MN343: A Merged or Live lane that merged nothing this week still shows its l
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | (lane.id === "done" || lane.id === "stopped") && more ? countRecent(endedRows, nowMs) : null; → null;
-it("MN491: A Done lane past its latest five says in its heading how many of its tasks ended this week, or no figure where none did, and offers the rest behind Show earlier; breaks: its heading counts the ended tasks the Board holds, a figure that stays the same however many tasks are marked done", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | (lane.id === "done" || lane.id === "stopped") && more ? week : null; → null;
+it("MN491: A Done lane past its latest five says in its heading how many of its tasks ended this week, or no figure where none did, shows every task of the week and offers only earlier ones behind Show earlier; breaks: its heading counts the ended tasks the Board holds, a figure that stays the same however many tasks are marked done, or says 7 this week over five rows with this week's last two behind Show earlier", () => {
   const done = (ended: ReadonlyArray<string>) => {
     const board = boardOf(
       ended.map((endedAt, index) =>
@@ -734,10 +734,15 @@ it("MN491: A Done lane past its latest five says in its heading how many of its 
     done(earlier),
     done([...earlier.slice(0, 6), "2026-11-26T12:00:00Z", "2026-11-27T09:00:00Z"]),
     done(earlier.slice(0, 3)),
+    done([
+      earlier[0] ?? "",
+      ...Array.from({ length: 7 }, (_, index) => `2026-11-2${String(index + 1)}T12:00:00Z`),
+    ]),
   ]).toEqual([
     { shown: 5, count: undefined, earlier: 3 },
     { shown: 5, count: "2 this week", earlier: 3 },
     { shown: 3, count: "3", earlier: 0 },
+    { shown: 7, count: "7 this week", earlier: 1 },
   ]);
 });
 

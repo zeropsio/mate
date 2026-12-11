@@ -1076,37 +1076,31 @@ export function boardLanes(
     const saysHold = !holdSaid && rows.some((item) => item.kind === "change" && item.heldByLane);
     if (saysHold) holdSaid = true;
     if (items.length === 0 && picked === undefined) return [];
-    const weekly = picked === undefined && (lane.id === "merged" || lane.id === "live");
     const endedRows = [...tasks, ...landed.map(({ at }) => ({ endedAt: at }))];
-    // Merged and Live hold what merged this week, and never fewer than their latest few: a lane
-    // that merged nothing this week still shows its last merges, never a heading over a Show more.
+    // An ended lane holds what ended this week, and never fewer than its latest few: one that ended
+    // nothing this week still shows its last, never a heading over a Show more; what it folds is
+    // always earlier than the week.
     const week =
-      read.state !== "known" || !isEndedLane(lane.id)
+      read.state !== "known" || !isEndedLane(lane.id) || picked !== undefined
         ? null
-        : weekly
-          ? countRecent(endedRows, nowMs)
-          : RECENT_SHOWN;
-    const fold =
-      week === null || picked !== undefined ? null : weekly ? Math.max(week, RECENT_SHOWN) : week;
+        : countRecent(endedRows, nowMs);
+    const fold = week === null ? null : Math.max(week, RECENT_SHOWN);
     const more = fold !== null && items.length > fold;
-    // HQ's read holds only the tasks that ended last, so Done's heading never counts its rows once
-    // it folds: it says how many ended this week, or nothing.
-    const endedThisWeek =
-      (lane.id === "done" || lane.id === "stopped") && more ? countRecent(endedRows, nowMs) : null;
+    // Merged and Live count every change they hold. HQ's read holds only the tasks that ended last,
+    // so Done's and Stopped's headings never count their rows once they fold: they say how many
+    // ended this week, or nothing.
+    const endedThisWeek = (lane.id === "done" || lane.id === "stopped") && more ? week : null;
     return [
       {
         ...lane,
-        // Merged and Live say how many merged this week while they hold earlier ones too.
         count:
-          weekly && more && week !== null && week > 0
-            ? `${String(week)} this week`
-            : endedThisWeek !== null
-              ? endedThisWeek > 0
-                ? `${String(endedThisWeek)} this week`
-                : undefined
-              : items.length === 0
-                ? undefined
-                : String(items.length),
+          endedThisWeek !== null
+            ? endedThisWeek > 0
+              ? `${String(endedThisWeek)} this week`
+              : undefined
+            : items.length === 0
+              ? undefined
+              : String(items.length),
         items: more ? rows.slice(0, fold) : rows,
         // Past its latest few, the rest, opened in place while the reader asked for them (`open`).
         rest: more ? rows.slice(fold) : [],
