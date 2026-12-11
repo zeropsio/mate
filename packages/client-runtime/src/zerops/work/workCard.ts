@@ -35,21 +35,21 @@ import {
 import { BUILD_PHASE_WORDS } from "../buildWords.ts";
 import { partName } from "../recipeTier.ts";
 import { standingRungTone, workLiveStop, type WorkRungTone } from "./workLadder.ts";
-import {
-  type ProcessAccept,
-  type ProcessCheckPart,
-  type ProcessPullRequest,
-  type ProcessStage,
-  type ProcessCrew,
-  type ProcessMate,
-  type ProcessNamedDraft,
-  type ProcessPerson,
-  type ProcessHold,
-  type ProcessWho,
-  type ProcessPress,
-  type ProcessReader,
-  type ProcessWorkStep,
-  type WorkProcess,
+import type {
+  ProcessAccept,
+  ProcessCheckPart,
+  ProcessPullRequest,
+  ProcessStage,
+  ProcessCrew,
+  ProcessMate,
+  ProcessNamedDraft,
+  ProcessPerson,
+  ProcessHold,
+  ProcessWho,
+  ProcessPress,
+  ProcessReader,
+  ProcessWorkStep,
+  WorkProcess,
 } from "./processSteps.ts";
 
 export type { WorkStop } from "../phaseWords.ts";

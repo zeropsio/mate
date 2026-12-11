@@ -7,7 +7,7 @@ import {
   deriveZeropsCandidates,
   type ZeropsCandidate,
 } from "@t3tools/client-runtime/zerops/candidates";
-import { type ScopeAuthority } from "@t3tools/client-runtime/zerops/data";
+import type { ScopeAuthority } from "@t3tools/client-runtime/zerops/data";
 import type { ConversationAccess } from "@t3tools/client-runtime/zerops/environments";
 import { knownPresentation, type KnownSurface } from "@t3tools/client-runtime/zerops/knowledge";
 

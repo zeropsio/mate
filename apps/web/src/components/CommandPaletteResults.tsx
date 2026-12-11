@@ -1,10 +1,10 @@
-import { type ResolvedKeybindingsConfig } from "@t3tools/contracts";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { ChevronRightIcon } from "lucide-react";
 import { shortcutLabelForCommand } from "../keybindings";
-import {
-  type CommandPaletteActionItem,
-  type CommandPaletteGroup,
-  type CommandPaletteSubmenuItem,
+import type {
+  CommandPaletteActionItem,
+  CommandPaletteGroup,
+  CommandPaletteSubmenuItem,
 } from "./CommandPalette.logic";
 import {
   CommandCollection,

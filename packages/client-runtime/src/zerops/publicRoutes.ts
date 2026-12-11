@@ -13,8 +13,8 @@
  */
 
 import { servicePortOrigin } from "./containerAddress.ts";
-import { type ZeropsProject } from "./api/project.ts";
-import { type ZeropsService } from "./api/service.ts";
+import type { ZeropsProject } from "./api/project.ts";
+import type { ZeropsService } from "./api/service.ts";
 import { isZcpService } from "./candidates.ts";
 
 export interface ZeropsPublicRoute {

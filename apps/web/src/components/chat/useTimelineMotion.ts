@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import { type LegendListRef } from "@legendapp/list/react";
+import type { LegendListRef } from "@legendapp/list/react";
 import { createEndFollow, type EndFollow, type OwnScroll } from "./timelineEndFollow";
 import { foldTimelineWork } from "./timelineFold";
 

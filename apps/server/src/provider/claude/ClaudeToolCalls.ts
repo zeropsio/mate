@@ -1,4 +1,4 @@
-import { type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { TurnId } from "@t3tools/contracts";
 import { claudeToolUseMeta } from "@t3tools/shared/toolActivity";
 import * as Effect from "effect/Effect";

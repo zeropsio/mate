@@ -1,4 +1,4 @@
-import { type ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
+import type { ProviderInstanceId, ServerProvider } from "@t3tools/contracts";
 import { formatProviderDriverKindLabel } from "../../providerModels";
 
 /**

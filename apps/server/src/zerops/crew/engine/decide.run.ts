@@ -42,11 +42,11 @@ import {
   reviewCard,
   type SentCard,
 } from "./cards.ts";
-import {
-  type CrewEffectPayload,
-  type CrewEffectValues,
-  type CrewPieceHead,
-  type MateChangesRead,
+import type {
+  CrewEffectPayload,
+  CrewEffectValues,
+  CrewPieceHead,
+  MateChangesRead,
 } from "./command.ts";
 import {
   isFree,

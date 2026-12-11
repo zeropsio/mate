@@ -3,10 +3,10 @@
  *
  * @module crew/engine/decide.land
  */
-import { type Principal } from "@t3tools/contracts";
+import type { Principal } from "@t3tools/contracts";
 import { builderDraftAsk } from "../crewCards.ts";
 import { type DeliverCommand, taskAssignment } from "./command.ts";
-import { type TaskPatch } from "./events.ts";
+import type { TaskPatch } from "./events.ts";
 import {
   copyBusy,
   copyWriting,

@@ -1,9 +1,9 @@
 import { crewSavedLine } from "@t3tools/client-runtime/zerops/crew/phrases";
-import {
-  type EngineCardPaging,
-  type EngineLiveCall,
-  type EngineRunCard,
-  type MateLimit,
+import type {
+  EngineCardPaging,
+  EngineLiveCall,
+  EngineRunCard,
+  MateLimit,
 } from "@t3tools/client-runtime/data";
 import { isUsageLimitError } from "@t3tools/client-runtime/data";
 import {

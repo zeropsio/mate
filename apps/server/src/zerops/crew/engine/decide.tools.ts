@@ -14,7 +14,7 @@ import type {
   CrewReviewInput,
 } from "../crewSeams.ts";
 import { messageCard } from "./cards.ts";
-import { type CrewToolCall } from "./command.ts";
+import type { CrewToolCall } from "./command.ts";
 import {
   appAddressOf,
   copyWriting,

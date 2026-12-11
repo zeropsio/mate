@@ -1,6 +1,6 @@
-import { type ZeropsGroupPendingMember } from "@t3tools/client-runtime/zerops";
+import type { ZeropsGroupPendingMember } from "@t3tools/client-runtime/zerops";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { type MateTintId } from "@t3tools/shared/brand";
+import type { MateTintId } from "@t3tools/shared/brand";
 import { PauseIcon } from "lucide-react";
 import { useState } from "react";
 import { cn } from "~/lib/utils";
@@ -8,7 +8,7 @@ import { formatUpcomingTimestamp } from "~/timestampFormat";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateWorkingTime } from "./SidebarMateWorkingTime";
 import { SidebarMateAge } from "./SidebarMateAge";
-import { type MateRowSlot } from "./SidebarMateRow.logic";
+import type { MateRowSlot } from "./SidebarMateRow.logic";
 import { TIME_CLASS } from "./MateRowBox";
 
 /** One place in a project's run of Mates: a Mate, one being created, or the quiet ones' fold. */

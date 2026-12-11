@@ -19,13 +19,13 @@ import {
   TerminalSquare,
   Trash2,
 } from "lucide-react";
-import {
-  type ContextMenuItem,
-  type ResolvedKeybindingsConfig,
-  type ScopedThreadRef,
-  type EnvironmentId,
-  type TerminalSessionInput,
-  type ThreadId,
+import type {
+  ContextMenuItem,
+  ResolvedKeybindingsConfig,
+  ScopedThreadRef,
+  EnvironmentId,
+  TerminalSessionInput,
+  ThreadId,
 } from "@t3tools/contracts";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
 import {
@@ -49,12 +49,12 @@ import { Row } from "~/components/ui/row";
 import { Tab, TabPress } from "~/components/ui/tab-strip";
 import { readTextFromClipboard, writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { cn } from "~/lib/utils";
-import { type TerminalContextSelection } from "~/lib/terminalContext";
+import type { TerminalContextSelection } from "~/lib/terminalContext";
 import type {
   GhosttyTerminalSurface,
   GhosttyTerminalSurfaceOptions,
 } from "~/terminal/ghostty/surface";
-import { type GhosttyColor, type GhosttyTheme } from "~/terminal/ghostty/core";
+import type { GhosttyColor, GhosttyTheme } from "~/terminal/ghostty/core";
 import { useOpenInPreferredEditor } from "../editorPreferences";
 import { isTerminalUrl, resolveTerminalLinkTarget } from "../terminal-links";
 import {

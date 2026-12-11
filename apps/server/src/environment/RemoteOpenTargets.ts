@@ -6,7 +6,7 @@
  * hostname for mDNS. Whether a given name resolves from the viewer's machine
  * is inherently client-side.
  */
-import { type RemoteOpenTarget } from "@t3tools/contracts";
+import type { RemoteOpenTarget } from "@t3tools/contracts";
 import { HostProcessHostname } from "@t3tools/shared/hostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import * as Context from "effect/Context";

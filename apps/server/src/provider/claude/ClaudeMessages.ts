@@ -1,4 +1,4 @@
-import { type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { RuntimeTaskId, type TaskRunHandles } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -24,11 +24,11 @@ import {
   taskLinkageFor,
 } from "./ClaudeTasks.ts";
 import { normalizeClaudeActiveTokenUsage } from "./ClaudeTokenUsage.ts";
-import { type ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
-import { type ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
-import { type ClaudeAssistantText } from "./ClaudeAssistantText.ts";
-import { type ClaudeToolCalls } from "./ClaudeToolCalls.ts";
-import { type ClaudeTurns } from "./ClaudeTurns.ts";
+import type { ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
+import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
+import type { ClaudeAssistantText } from "./ClaudeAssistantText.ts";
+import type { ClaudeToolCalls } from "./ClaudeToolCalls.ts";
+import type { ClaudeTurns } from "./ClaudeTurns.ts";
 
 /** The SDK's user and assistant messages: tool results, replies, plans and helpers. */
 export const makeClaudeMessages = Effect.fn("makeClaudeMessages")(function* (

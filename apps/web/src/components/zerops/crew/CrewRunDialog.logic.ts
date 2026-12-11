@@ -21,13 +21,13 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_RUN_WORDS, crewLandingWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 
-import {
-  type CrewCommand,
-  type CrewLandingMode,
-  type CrewRun,
-  type CrewRunDraftKey,
-  type CrewRunFrom,
-  type ServerProvider,
+import type {
+  CrewCommand,
+  CrewLandingMode,
+  CrewRun,
+  CrewRunDraftKey,
+  CrewRunFrom,
+  ServerProvider,
 } from "@t3tools/contracts";
 
 /** A limit is an amount or *No limit*; the amount keeps its text while *No limit* is picked. */

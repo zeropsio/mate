@@ -1,4 +1,4 @@
-import { type ReviewDiffFileStat, type VcsRef } from "@t3tools/contracts";
+import type { ReviewDiffFileStat, VcsRef } from "@t3tools/contracts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
 import { parseRemoteRefWithRemoteNames } from "../git/remoteRefs.ts";
 

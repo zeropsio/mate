@@ -9,7 +9,7 @@
  * local creation holds the ask until HQ's navigation places its birth with a project. Retrying
  * submits the same ask under the same id.
  */
-import { type CreationRead } from "@t3tools/client-runtime/data";
+import type { CreationRead } from "@t3tools/client-runtime/data";
 import {
   appProjectName,
   recipeTierServices,

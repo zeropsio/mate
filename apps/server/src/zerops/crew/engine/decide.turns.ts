@@ -3,12 +3,12 @@
  *
  * @module crew/engine/decide.turns
  */
-import {
-  type ChatAttachment,
-  type CrewSessionReason,
-  type EffectId,
-  type Principal,
-  type RunId,
+import type {
+  ChatAttachment,
+  CrewSessionReason,
+  EffectId,
+  Principal,
+  RunId,
 } from "@t3tools/contracts";
 import { stintReasonWords } from "../crewCards.ts";
 import { CHECKED_STATES } from "../crewMachines.ts";

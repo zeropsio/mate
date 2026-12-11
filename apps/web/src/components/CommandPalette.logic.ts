@@ -12,10 +12,10 @@ import { toneIdForKind, viewerThreadKind, type ThreadStatus } from "@t3tools/sha
 import type { SidebarThreadSortOrder } from "@t3tools/contracts/settings";
 import * as Arr from "effect/Array";
 import * as Result from "effect/Result";
-import { type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { getThreadSortTimestamp, sortThreads } from "../lib/threadSort";
 import { agoWords } from "@t3tools/shared/timeWords";
-import { type Project, type SidebarThreadSummary, type Thread } from "../types";
+import type { Project, SidebarThreadSummary, Thread } from "../types";
 
 export const RECENT_THREAD_LIMIT = 12;
 export const ITEM_ICON_CLASS = "size-4 text-icon-muted";

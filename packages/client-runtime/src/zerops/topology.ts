@@ -12,12 +12,12 @@
  */
 import type { ActivityProcess } from "./activity/dto.ts";
 import { servicePortOrigin } from "./containerAddress.ts";
-import { type ZeropsProject } from "./api/project.ts";
-import {
-  type ZeropsService,
-  type ZeropsServicePort,
-  type ZeropsStatHistoryItem,
-  type ZeropsStatPair,
+import type { ZeropsProject } from "./api/project.ts";
+import type {
+  ZeropsService,
+  ZeropsServicePort,
+  ZeropsStatHistoryItem,
+  ZeropsStatPair,
 } from "./api/service.ts";
 import {
   isPoolOrSandboxServiceType,

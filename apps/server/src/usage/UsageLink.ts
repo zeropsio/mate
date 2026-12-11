@@ -1,7 +1,7 @@
 /** Live Mate turns are captured independently of HQ connectivity and browser demand. */
 import { AGENT_USAGE_CAPTURE_PROTOCOL, UsageProviderKind } from "@t3tools/contracts";
-import { type KeyLinkDown, type LinkUsageSender, type MateLinkUp } from "@t3tools/shared/mateLink";
-import { type UsageLinkUp, type UsageLinkDown } from "@t3tools/shared/agentUsage";
+import type { KeyLinkDown, LinkUsageSender, MateLinkUp } from "@t3tools/shared/mateLink";
+import type { UsageLinkUp, UsageLinkDown } from "@t3tools/shared/agentUsage";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";

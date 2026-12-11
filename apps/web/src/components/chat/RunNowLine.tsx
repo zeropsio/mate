@@ -21,7 +21,7 @@ import { TypingDots } from "./RunTypingDots";
 import { MateFace } from "../zerops/primitives";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import type { TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
-import { type BrokeOff, type OutcomeModel } from "./conversation.logic";
+import type { BrokeOff, OutcomeModel } from "./conversation.logic";
 import { DraftChip } from "./DraftChip";
 import { Button } from "../ui/button";
 import { Text } from "../ui/text";
@@ -48,7 +48,7 @@ import {
 import { useEngineLiveNow } from "./useEngineLiveMessage";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
 import { operationNowWords, stepNowWords } from "~/zerops/runSteps/nowWords";
-import { type WorkStep } from "~/zerops/runSteps/steps";
+import type { WorkStep } from "~/zerops/runSteps/steps";
 
 // ---------------------------------------------------------------------------
 // The now line

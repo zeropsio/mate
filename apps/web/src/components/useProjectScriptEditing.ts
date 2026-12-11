@@ -28,7 +28,7 @@ import {
   projectScriptIdFromCommand,
 } from "~/projectScripts";
 import { projectScriptKeybindingWrites } from "./ChatView.logic";
-import { type NewProjectScriptInput } from "./ProjectScriptsControl";
+import type { NewProjectScriptInput } from "./ProjectScriptsControl";
 
 /** Adding, changing and deleting the active project's actions, with their keybindings (`ConversationView`'s action editor). */
 export function useProjectScriptEditing({

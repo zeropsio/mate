@@ -3,9 +3,9 @@
  *
  * @module crew/engine/decide.wakes
  */
-import { type WakeId } from "@t3tools/contracts";
-import { type CrewState } from "./state.ts";
-import { type Builder } from "./decide.step.ts";
+import type { WakeId } from "@t3tools/contracts";
+import type { CrewState } from "./state.ts";
+import type { Builder } from "./decide.step.ts";
 import { checkLimits, startStillWaits } from "./decide.run.ts";
 import { endRequest, releaseClaim } from "./decide.claims.ts";
 

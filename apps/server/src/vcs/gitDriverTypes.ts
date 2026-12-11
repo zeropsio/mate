@@ -1,5 +1,5 @@
 import * as Data from "effect/Data";
-import { type VcsRef } from "@t3tools/contracts";
+import type { VcsRef } from "@t3tools/contracts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
 
 export class StatusRemoteRefreshCacheKey extends Data.Class<{

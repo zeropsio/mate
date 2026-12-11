@@ -3,12 +3,12 @@ import { taskTitle, type ConversationTask } from "../../zerops/automatedMate.log
 import { useMateRow } from "~/zerops/useMateRow";
 import { MateLinkMarker } from "../zerops/MateLinkMarker";
 import { useTryMateAgain } from "../../zerops/accountEnvironments";
-import {
-  type EnvironmentId,
-  type EditorId,
-  type ProjectScript,
-  type ResolvedKeybindingsConfig,
-  type ThreadId,
+import type {
+  EnvironmentId,
+  EditorId,
+  ProjectScript,
+  ResolvedKeybindingsConfig,
+  ThreadId,
 } from "@t3tools/contracts";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {

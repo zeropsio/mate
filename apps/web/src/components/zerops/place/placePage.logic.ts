@@ -6,10 +6,10 @@
  * Pure: no React.
  */
 import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
-import {
-  type FlowPullRequest,
-  type FlowReleaseRow,
-  type GroupEnvironmentTier,
+import type {
+  FlowPullRequest,
+  FlowReleaseRow,
+  GroupEnvironmentTier,
 } from "@t3tools/client-runtime/zerops";
 
 import { flowWorkStep } from "@t3tools/client-runtime/zerops";

@@ -1,7 +1,7 @@
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
-import { type ApprovalRequestId } from "@t3tools/contracts";
+import type { ApprovalRequestId } from "@t3tools/contracts";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type PendingUserInput } from "../../session-logic";
+import type { PendingUserInput } from "../../session-logic";
 import {
   derivePendingUserInputProgress,
   type PendingUserInputDraftAnswer,

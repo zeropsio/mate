@@ -7,7 +7,7 @@
  *
  * @module mcpAgentPaths
  */
-import { type ProviderInstanceConfig, type ServerSettings } from "@t3tools/contracts";
+import type { ProviderInstanceConfig, ServerSettings } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 

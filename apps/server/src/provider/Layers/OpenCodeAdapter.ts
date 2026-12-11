@@ -69,7 +69,7 @@ import {
   openCodeTurnProfile,
   readOpenCodeThreadPolicies,
 } from "../../spi/openCodeThreadProfile.ts";
-import { type OpenCodeAdapterShape } from "../Services/OpenCodeAdapter.ts";
+import type { OpenCodeAdapterShape } from "../Services/OpenCodeAdapter.ts";
 import {
   buildOpenCodePermissionRules,
   OpenCodeRuntime,

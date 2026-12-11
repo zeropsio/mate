@@ -1,7 +1,7 @@
-import {
-  type ComposerPathSearchEntry,
-  type ComposerPathSearchState,
-  type ComposerPathSearchTarget,
+import type {
+  ComposerPathSearchEntry,
+  ComposerPathSearchState,
+  ComposerPathSearchTarget,
 } from "@t3tools/client-runtime/state/threads";
 import { useMemo } from "react";
 

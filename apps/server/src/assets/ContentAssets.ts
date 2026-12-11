@@ -12,7 +12,10 @@ import {
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { mediaMimeTypeFromExtension } from "@t3tools/shared/filePreview";
-import sharp, { type Metadata } from "sharp";
+import type { Metadata } from "sharp";
+
+/** sharp loads libvips (about 80 ms of CPU on a one-core Mate): first use pays it, not the server start. */
+const loadSharp = () => import("sharp").then((module) => module.default);
 
 const decodeOccurrence = Schema.decodeUnknownSync(OccurrenceSchema);
 const decodePageOccurrence = Schema.decodeUnknownSync(PageOccurrenceSchema);
@@ -175,7 +178,7 @@ export class ContentAssets {
   ): Promise<AssetRepresentation> {
     let info: Partial<Metadata> = {};
     try {
-      info = await sharp(bytes).metadata();
+      info = await (await loadSharp())(bytes).metadata();
     } catch {
       if (preview || !mimeHint?.startsWith("image/")) throw new ContentAssetError("unsupported");
     }
@@ -649,6 +652,7 @@ export class ContentAssets {
         /* A disposable representation can be regenerated. */
       }
       try {
+        const sharp = await loadSharp();
         const resized = sharp(original.path).resize(w, h, {
           fit: "inside",
           withoutEnlargement: true,

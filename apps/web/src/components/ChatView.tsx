@@ -67,7 +67,7 @@ import {
   RuntimeMode,
   TerminalOpenInput,
 } from "@t3tools/contracts";
-import { type CodexFeedbackSubmission } from "@t3tools/client-runtime/state/threads";
+import type { CodexFeedbackSubmission } from "@t3tools/client-runtime/state/threads";
 import {
   parseScopedThreadKey,
   scopedThreadKey,
@@ -128,7 +128,7 @@ import {
   keptZeropsThreadModel,
 } from "./chat/conversationDerivations";
 import { isLatestTurnSettled } from "@t3tools/shared/orchestrationTiming";
-import { type LegendListRef } from "@legendapp/list/react";
+import type { LegendListRef } from "@legendapp/list/react";
 import {
   getAnchoredTurnMetrics,
   readTimelinePosition,
@@ -208,7 +208,7 @@ import {
 } from "./chat/ComposerRoom.logic";
 import { ZeropsReadOnlyConversationFooter } from "./zerops/ZeropsReadOnlyConversationFooter";
 import { CrewLeadPlan } from "./zerops/crew/CrewLeadPlan";
-import { type CrewTimeline } from "./zerops/crew/CrewTaskCard";
+import type { CrewTimeline } from "./zerops/crew/CrewTaskCard";
 import { crewCardOrigin } from "./zerops/crew/CrewTaskCard.logic";
 import { crewRunsOn } from "./zerops/crew/CrewEditors.logic";
 import { crewChatNotices } from "./zerops/crew/crewChatNotices";
@@ -304,7 +304,7 @@ import {
 } from "../composerDraftStore";
 import type { DraftId } from "../composerDraftId";
 import { createConversationSendFlights } from "../lib/conversationSendFlights";
-import { type TerminalContextDraft, type TerminalContextSelection } from "../lib/terminalContext";
+import type { TerminalContextDraft, TerminalContextSelection } from "../lib/terminalContext";
 import {
   isQueuedMessageDue,
   latestCompletedToolActivityId,
@@ -354,7 +354,7 @@ import { mateRow, mateSigners, readerReach } from "@t3tools/client-runtime/data/
 import { useMateStandUp } from "~/zerops/useMateStandUp";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
 import { ExpandedImageDialog } from "./chat/ExpandedImageDialog";
-import { type TimelinePersonInput } from "./chat/useTimelinePersonInput";
+import type { TimelinePersonInput } from "./chat/useTimelinePersonInput";
 import { ConversationTranscript } from "./chat/ConversationTranscript";
 import { OpenMateProvider } from "./zerops/MateMessageRow";
 import { useStableHandlers } from "../hooks/useStableHandlers";
@@ -371,7 +371,7 @@ import { resolveTimelineIsAtEnd, type MateAway } from "./chat/MessagesTimeline.l
 import { ChatHeader, headerLead } from "./chat/ChatHeader";
 import { useAlsoWorkingHint } from "./chat/alsoWorking";
 import { PanelLayoutControls, RightPanelMaximizeControl } from "./chat/PanelLayoutControls";
-import { type ExpandedImagePreview } from "./chat/ExpandedImagePreview";
+import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { useOptimisticMessages } from "./chat/useOptimisticMessages";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";

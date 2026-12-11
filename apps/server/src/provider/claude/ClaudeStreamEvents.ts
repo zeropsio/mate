@@ -1,4 +1,4 @@
-import { type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import * as Effect from "effect/Effect";
 import {
   PROVIDER,
@@ -25,9 +25,9 @@ import {
 } from "./ClaudeToolItems.ts";
 import { extractPlanStepsFromTodoInput, trimmedString, helperOfCall } from "./ClaudeTasks.ts";
 import { normalizeClaudeActiveTokenUsage } from "./ClaudeTokenUsage.ts";
-import { type ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
-import { type ClaudeAssistantText } from "./ClaudeAssistantText.ts";
-import { type ClaudeTurns } from "./ClaudeTurns.ts";
+import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
+import type { ClaudeAssistantText } from "./ClaudeAssistantText.ts";
+import type { ClaudeTurns } from "./ClaudeTurns.ts";
 
 /** The SDK's partial stream: text, thinking and tool input as they arrive. */
 export const makeClaudeStreamEvents = (

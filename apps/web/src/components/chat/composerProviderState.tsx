@@ -1,7 +1,7 @@
-import {
-  type ProviderDriverKind,
-  type ProviderOptionSelection,
-  type ServerProviderModel,
+import type {
+  ProviderDriverKind,
+  ProviderOptionSelection,
+  ServerProviderModel,
 } from "@t3tools/contracts";
 import {
   buildExplicitProviderOptionSelectionsFromDescriptors,

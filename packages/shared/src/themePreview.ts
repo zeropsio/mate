@@ -1,4 +1,4 @@
-import { type ThemeAppearance } from "./themePalettes.ts";
+import type { ThemeAppearance } from "./themePalettes.ts";
 
 export type ThemePreviewColors = Readonly<{
   canvas: string;

@@ -5,7 +5,7 @@
 import { ArrowUpRightIcon, CheckIcon, CopyIcon } from "lucide-react";
 import { useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 
-import { type AppAddress } from "@t3tools/client-runtime/zerops/placeAddresses";
+import type { AppAddress } from "@t3tools/client-runtime/zerops/placeAddresses";
 
 import { Button } from "../../ui/button";
 import { Loading } from "../../ui/loading";

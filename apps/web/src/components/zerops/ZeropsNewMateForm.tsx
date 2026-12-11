@@ -47,10 +47,10 @@ import {
   offeredBotName,
   READING_RECIPE,
 } from "./ZeropsEnvironmentCreationDialog.logic";
-import {
-  type NewMateDoorAction,
-  type NewMateDoorClosed,
-  type NewMateRecipe,
+import type {
+  NewMateDoorAction,
+  NewMateDoorClosed,
+  NewMateRecipe,
 } from "@t3tools/client-runtime/zerops/newMateDoor";
 import { NewMatePersona } from "../persona/NewMatePersona";
 import { MateFaceRing } from "./MateFacePicker";

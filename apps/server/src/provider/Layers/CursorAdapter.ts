@@ -90,7 +90,7 @@ import {
   acpTurnProfile,
   readAcpThreadPolicies,
 } from "../../spi/acpThreadProfile.ts";
-import { type CursorAdapterShape } from "../Services/CursorAdapter.ts";
+import type { CursorAdapterShape } from "../Services/CursorAdapter.ts";
 import { resolveCursorAcpBaseModelId } from "./CursorProvider.ts";
 import { type EventNdjsonLogger, makeEventNdjsonLogger } from "./EventNdjsonLogger.ts";
 import {

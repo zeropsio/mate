@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from "react";
 import { scrollOwn } from "./timelineEndFollow";
 import { FOLLOW_TAU_MS, approach } from "./runMotion.logic";
-import { type LegendListRef } from "@legendapp/list/react";
+import type { LegendListRef } from "@legendapp/list/react";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 /**

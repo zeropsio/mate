@@ -1,4 +1,4 @@
-import { type MateTaskSource } from "@t3tools/contracts";
+import type { MateTaskSource } from "@t3tools/contracts";
 import type { ChatImageAttachment } from "~/types";
 import { use } from "react";
 import { PublishedPage } from "./PublishedPage";

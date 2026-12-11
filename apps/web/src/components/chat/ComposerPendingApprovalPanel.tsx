@@ -1,6 +1,6 @@
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { memo, type ReactNode } from "react";
-import { type PendingApproval } from "../../session-logic";
+import type { PendingApproval } from "../../session-logic";
 import { cn } from "~/lib/utils";
 
 import { AskDock } from "../ask/AskCard";

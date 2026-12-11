@@ -57,7 +57,7 @@ import {
 import type { AccountStore } from "../store.ts";
 import { accountReadsAtom } from "../reads.ts";
 import { organizationProjects } from "../projections/projects.ts";
-import { type IntentRequest, type IntentStorage } from "../../zerops/environments/exchange.ts";
+import type { IntentRequest, IntentStorage } from "../../zerops/environments/exchange.ts";
 import {
   indexDescriptors,
   resolveEnvironment,

@@ -3,7 +3,7 @@ import { cn } from "~/lib/utils";
 import { Spinner } from "../ui/spinner";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { type HqOutage } from "~/zerops/hqNavigation";
+import type { HqOutage } from "~/zerops/hqNavigation";
 
 /**
  * What the account says (`accountFootLine`) — its lapse, or its inventory's lasting trouble — as

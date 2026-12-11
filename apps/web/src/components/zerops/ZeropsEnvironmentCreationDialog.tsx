@@ -41,9 +41,9 @@ import {
   type CreationFormErrors,
   type CreationRecipe,
 } from "./ZeropsEnvironmentCreationDialog.logic";
-import {
-  type NewMateDoorAction,
-  type NewMateDoorClosed,
+import type {
+  NewMateDoorAction,
+  NewMateDoorClosed,
 } from "@t3tools/client-runtime/zerops/newMateDoor";
 import { ZeropsNewMateForm } from "./ZeropsNewMateForm";
 import type { ProjectAccessSlot } from "./projects/ProjectAccessChips";

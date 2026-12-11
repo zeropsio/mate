@@ -1,4 +1,4 @@
-import { type SDKMessage, type SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 import {
   type ProviderRuntimeTurnStatus,
   type ThreadTokenUsageSnapshot,
@@ -23,10 +23,10 @@ import {
   normalizeClaudeActiveTokenUsage,
 } from "./ClaudeTokenUsage.ts";
 import { resultEndsAnotherTurn, resultOutcome } from "./ClaudeFailures.ts";
-import { type ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
-import { type ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
-import { type ClaudeAssistantText } from "./ClaudeAssistantText.ts";
-import { type ClaudeToolCalls } from "./ClaudeToolCalls.ts";
+import type { ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
+import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
+import type { ClaudeAssistantText } from "./ClaudeAssistantText.ts";
+import type { ClaudeToolCalls } from "./ClaudeToolCalls.ts";
 
 /** A turn's end, a turn Claude starts by itself, and the result that ends one. */
 export const makeClaudeTurns = (

@@ -1,8 +1,8 @@
-import { type EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
-import { type MateStandUpStopped } from "~/zerops/mateStandUp";
-import { type ArrivalOffer } from "~/zerops/mateArrival";
+import type { MateStandUpStopped } from "~/zerops/mateStandUp";
+import type { ArrivalOffer } from "~/zerops/mateArrival";
 import { ZeropsMateEmptyState } from "../zerops/ZeropsMateEmptyState";
 
 /**

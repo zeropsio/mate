@@ -7,7 +7,7 @@
  */
 import { ZeropsApiError } from "../errors.ts";
 import { ZeropsApiClient, type FetchImplementation, type ZeropsApiClientOptions } from "../api.ts";
-import { type ZeropsUser } from "../api/account.ts";
+import type { ZeropsUser } from "../api/account.ts";
 import { requiresZeropsTwoFactor, type ZeropsSession } from "../session.ts";
 
 /** What `user/info` said about a session. */

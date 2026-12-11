@@ -11,8 +11,8 @@ import {
   type OrchestrationThreadActivity,
 } from "@t3tools/contracts";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { type ComponentProps } from "react";
-import { type ConversationTranscript } from "~/components/chat/ConversationTranscript";
+import type { ComponentProps } from "react";
+import type { ConversationTranscript } from "~/components/chat/ConversationTranscript";
 import type { TimelineEntry } from "~/session-logic";
 import type { ChatMessage } from "~/types";
 import { fixtureMateLink, fixtureTimeline, type EvidenceFixture, type FlowEvidence } from "./mount";

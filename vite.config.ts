@@ -180,6 +180,9 @@ export default defineConfig({
       "typescript/restrict-template-expressions": "off",
       "typescript/unbound-method": "off",
       "eslint/no-restricted-imports": ["error", { paths: RESTRICTED_IMPORT_PATHS }],
+      // verbatimModuleSyntax keeps `import { type A } from "m"` as `import "m"`: a module that a file
+      // reads only for types would still load and run with it.
+      "typescript/no-import-type-side-effects": "error",
       "eslint/no-unused-vars": "error",
       "t3code/no-environment-as-project": "error",
       "t3code/no-failure-to-empty": "error",

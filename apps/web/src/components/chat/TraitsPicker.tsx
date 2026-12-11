@@ -1,10 +1,10 @@
-import {
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type ProviderOptionDescriptor,
-  type ProviderOptionSelection,
-  type ScopedThreadRef,
-  type ServerProviderModel,
+import type {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ProviderOptionDescriptor,
+  ProviderOptionSelection,
+  ScopedThreadRef,
+  ServerProviderModel,
 } from "@t3tools/contracts";
 import {
   applyClaudePromptEffortPrefix,

@@ -1,4 +1,4 @@
-import { type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import {
   claudeRateLimitEventToUpdate,
   claudeUsageLimitBlock,
@@ -31,10 +31,10 @@ import {
 } from "./ClaudeTokenUsage.ts";
 import { toMessage } from "./ClaudeFailures.ts";
 import type { ClaudeAdapterLiveOptions } from "../Layers/ClaudeAdapter.ts";
-import { type ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
-import { type ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
-import { type ClaudeToolCalls } from "./ClaudeToolCalls.ts";
-import { type ClaudeMessages } from "./ClaudeMessages.ts";
+import type { ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
+import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
+import type { ClaudeToolCalls } from "./ClaudeToolCalls.ts";
+import type { ClaudeMessages } from "./ClaudeMessages.ts";
 
 /** The SDK's system and telemetry messages: init, status, tasks, workflows, compaction, limits. */
 export const makeClaudeSystemMessages = (

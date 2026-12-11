@@ -11,7 +11,7 @@
  * "what does the platform currently say".
  */
 import type { ActivityAppVersion, ActivityProcess } from "./dto.ts";
-import { type BuildLogQuery } from "./buildLog.ts";
+import type { BuildLogQuery } from "./buildLog.ts";
 import { type PipelineState, getPipelineState, pipelineTerminalOutcome } from "./pipelineState.ts";
 import type { AttributionResult } from "./attribution.ts";
 

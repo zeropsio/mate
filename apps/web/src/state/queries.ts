@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
+import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
 import {
   makeThreadSearchKey,
   type EnvironmentThreadSearchMatch,
 } from "@t3tools/client-runtime/state/thread-search";
-import { type VcsRefTarget } from "@t3tools/client-runtime/state/vcs";
+import type { VcsRefTarget } from "@t3tools/client-runtime/state/vcs";
 import type { EnvironmentPresentation } from "@t3tools/client-runtime/connection";
 import type {
   EnvironmentId,

@@ -7,12 +7,7 @@ import { useMateUpNext } from "./useMateUpNext";
 import { useCrewRunsIn } from "~/zerops/crew/useCrew";
 import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
 import { selectedTimelineRowSpan, useSelectedTimelineRowIds } from "./useSelectedTimelineRows";
-import {
-  type EnvironmentId,
-  type MessageId,
-  type ServerProviderSkill,
-  type TurnId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, MessageId, ServerProviderSkill, TurnId } from "@t3tools/contracts";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { AgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -26,7 +21,7 @@ const EMPTY_ORIGIN_ASKS: ReadonlyArray<OriginAskPlace> = [];
 const EMPTY_MIRROR_ASKS: ReadonlyArray<MirrorAskPlace> = [];
 const EMPTY_BOARD_ASKS: ReadonlyArray<BoardAskPlace> = [];
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
-import { type TimelineScrollDirection } from "@t3tools/client-runtime/zerops/timelineFollow";
+import type { TimelineScrollDirection } from "@t3tools/client-runtime/zerops/timelineFollow";
 import { conversationBegins, historyAbove } from "@t3tools/client-runtime/zerops/timelineHistory";
 import {
   handedPieces,
@@ -61,7 +56,7 @@ import { useTimelineScrollReading } from "./useTimelineScrollReading";
 import { useTimelinePlacing } from "./useTimelinePlacing";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import { deriveTimelineEntries } from "../../session-logic";
-import { type QueuedComposerMessage } from "../../queuedMessageStore";
+import type { QueuedComposerMessage } from "../../queuedMessageStore";
 import { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { type RememberedTimelinePosition, readTimelinePosition } from "./timelineScrollAnchoring";
 import {
@@ -96,7 +91,7 @@ import { useMateStandUpAskLine } from "~/zerops/useMateStandUp";
 import { useMatePersonaAsk } from "../persona/useMatePersonaAsk";
 import { useEngineLiveStructure } from "./useEngineLiveMessage";
 import { useEngineCardSnapshots, useEngineRunCards } from "./useEngineCardPaging";
-import { type TimestampFormat } from "@t3tools/contracts/settings";
+import type { TimestampFormat } from "@t3tools/contracts/settings";
 
 import { dockDraws } from "./ConversationWorking";
 import { useEndingsHeld } from "./useEndingsHeld";
@@ -143,11 +138,11 @@ import {
 import { CrewTimelineContext } from "../zerops/crew/CrewTaskCard";
 import { CrewmateEmptyState } from "../zerops/crew/CrewmateEmptyState";
 import { NewestReleaseAskContext } from "../zerops/proposal/ProposalCardContainer";
-import { type MirrorAskPlace } from "../zerops/mirror/mirrorAsk.logic";
+import type { MirrorAskPlace } from "../zerops/mirror/mirrorAsk.logic";
 import type { StartAskPlace } from "../ask/startAsk.logic";
-import { type BoardAskPlace } from "../zerops/board/boardAsk.logic";
+import type { BoardAskPlace } from "../zerops/board/boardAsk.logic";
 import { useBoardPutsHere } from "~/zerops/useComposerTask";
-import { type OriginAskPlace } from "../zerops/origin/originAsk.logic";
+import type { OriginAskPlace } from "../zerops/origin/originAsk.logic";
 import { type TimelinePersonInput, useTimelinePersonInput } from "./useTimelinePersonInput";
 
 /** The rows above keep their place as rows arrive and change size under them. */

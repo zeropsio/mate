@@ -25,7 +25,7 @@ import {
   type ProjectReach,
 } from "@t3tools/shared/zeropsRoles";
 import { zeropsClientsFromUser } from "../../zerops/api.ts";
-import { type ZeropsOrganization } from "../../zerops/api/account.ts";
+import type { ZeropsOrganization } from "../../zerops/api/account.ts";
 import { projectsScope } from "../families/project.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { platformAccess } from "./platformAccess.ts";

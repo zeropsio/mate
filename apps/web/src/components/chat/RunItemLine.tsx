@@ -21,11 +21,11 @@ import { MateMessageRunLine, MateMessageRunMark } from "../zerops/MateMessageRow
 import { echoOfMessage } from "./messagePictures.logic";
 import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
-import { type RecordItem } from "./MessagesTimeline.logic";
+import type { RecordItem } from "./MessagesTimeline.logic";
 import { TimelineRowCtx } from "./timelineContext";
 import { stepOf } from "~/zerops/runSteps/steps";
 import { ChatLineContext, InSlotContext, useRisesIn } from "./runCardContext";
-import { type ChatLine } from "./runChatLine";
+import type { ChatLine } from "./runChatLine";
 
 /** A thought's mark: a small asterisk, fainter than a call's. */
 export const THOUGHT_MARK = (

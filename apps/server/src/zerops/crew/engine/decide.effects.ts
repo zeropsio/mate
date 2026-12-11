@@ -8,7 +8,7 @@ import { ConversationId, type EffectId, type Principal } from "@t3tools/contract
 import { CHECKED_STATES, EDITED_AFTER_CHECK, MOVED_AFTER_CHECK } from "../crewMachines.ts";
 import { crewDeliveryFailed } from "../crewCards.ts";
 import { taskCard } from "./cards.ts";
-import { type CrewEffectPayload, type CrewEffectValues, type CrewInput } from "./command.ts";
+import type { CrewEffectPayload, CrewEffectValues, CrewInput } from "./command.ts";
 import {
   openTaskOf,
   type AttentionRecord,

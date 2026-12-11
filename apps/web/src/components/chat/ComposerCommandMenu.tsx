@@ -5,11 +5,11 @@ import {
   resolveProviderSkillSourceKind,
   type ProviderSkillSourceKind,
 } from "@t3tools/client-runtime/providerSkills";
-import {
-  type ProjectEntry,
-  type ProviderDriverKind,
-  type ServerProviderSkill,
-  type ServerProviderSlashCommand,
+import type {
+  ProjectEntry,
+  ProviderDriverKind,
+  ServerProviderSkill,
+  ServerProviderSlashCommand,
 } from "@t3tools/contracts";
 import type { ComposerPathSearchTarget } from "@t3tools/client-runtime/state/threads";
 import type { DataMentionEntry } from "@t3tools/client-runtime/zerops/dataConsole";
@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 
-import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
+import type { ComposerSlashCommand, ComposerTriggerKind } from "../../composer-logic";
 import { Badge } from "../ui/badge";
 import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";

@@ -68,7 +68,7 @@ import { recordStatus } from "@t3tools/client-runtime/zerops/work/taskWork";
 
 import { lineChangeKey } from "../system/projectLine.logic";
 import { withWorkBuilds } from "@t3tools/client-runtime/zerops/work/workStep";
-import { type BoardChangeOverview, type BoardChangeRow, type WorkRows } from "./boardChanges.logic";
+import type { BoardChangeOverview, BoardChangeRow, WorkRows } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import {

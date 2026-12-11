@@ -20,9 +20,9 @@
  */
 import type { JSX, ReactNode } from "react";
 
-import {
-  type PipelineReadoutStep,
-  type PipelineSpokenState,
+import type {
+  PipelineReadoutStep,
+  PipelineSpokenState,
 } from "@t3tools/client-runtime/zerops/activity/pipelineReadout";
 import { elapsedWords } from "@t3tools/shared/timeWords";
 

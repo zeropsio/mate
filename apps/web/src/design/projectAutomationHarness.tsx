@@ -18,7 +18,7 @@ const PLACES = { draft: "Draft", preview: "Preview", stage: "Stage", production:
  * Fixtures only. Nothing here ships — `design-project-automation.html` is not `index.html`, and no
  * route imports this module.
  */
-import { type AppIntakeRead, type TaskSourceSettingValue } from "@t3tools/client-runtime/data";
+import type { AppIntakeRead, TaskSourceSettingValue } from "@t3tools/client-runtime/data";
 import {
   changeNextWords,
   type ChangeStatus,

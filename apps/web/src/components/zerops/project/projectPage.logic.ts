@@ -4,7 +4,7 @@
  * elsewhere. Pure: no React.
  */
 import type { AppWorkRead } from "@t3tools/client-runtime/data";
-import { type EnvironmentSlotRow, type GroupFlow } from "@t3tools/client-runtime/zerops";
+import type { EnvironmentSlotRow, GroupFlow } from "@t3tools/client-runtime/zerops";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 

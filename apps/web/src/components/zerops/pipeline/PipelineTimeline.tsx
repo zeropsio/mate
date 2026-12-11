@@ -10,10 +10,10 @@ import {
   processFailureWords,
   type ActivityProcess,
 } from "@t3tools/client-runtime/zerops/activity/dto";
-import {
-  type PipelineReadout,
-  type PipelineReadoutStep,
-  type PipelineSpokenState,
+import type {
+  PipelineReadout,
+  PipelineReadoutStep,
+  PipelineSpokenState,
 } from "@t3tools/client-runtime/zerops/activity/pipelineReadout";
 import { elapsedWords } from "@t3tools/shared/timeWords";
 import type { JSX } from "react";

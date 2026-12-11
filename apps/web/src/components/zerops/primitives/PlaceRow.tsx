@@ -1,6 +1,6 @@
-import {
-  type PlaceRowRead as PlaceRowAnswer,
-  type PlaceRowAction,
+import type {
+  PlaceRowRead as PlaceRowAnswer,
+  PlaceRowAction,
 } from "@t3tools/client-runtime/data/projections/place";
 import { ChevronRightIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";

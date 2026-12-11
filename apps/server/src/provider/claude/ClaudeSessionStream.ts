@@ -1,4 +1,4 @@
-import { type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { RuntimeTaskId, ThreadId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -25,13 +25,13 @@ import {
 import { sdkMessageType, describeUnknownSdkMessage } from "./ClaudeSdkMessages.ts";
 import { adoptHelperLaunch, taskLinkageFor } from "./ClaudeTasks.ts";
 import { STREAM_FAILED_DETAIL, isClaudeInterruptedCause } from "./ClaudeFailures.ts";
-import { type ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
-import { type ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
-import { type ClaudeToolCalls } from "./ClaudeToolCalls.ts";
-import { type ClaudeTurns } from "./ClaudeTurns.ts";
-import { type ClaudeStreamEvents } from "./ClaudeStreamEvents.ts";
-import { type ClaudeMessages } from "./ClaudeMessages.ts";
-import { type ClaudeSystemMessages } from "./ClaudeSystemMessages.ts";
+import type { ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
+import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
+import type { ClaudeToolCalls } from "./ClaudeToolCalls.ts";
+import type { ClaudeTurns } from "./ClaudeTurns.ts";
+import type { ClaudeStreamEvents } from "./ClaudeStreamEvents.ts";
+import type { ClaudeMessages } from "./ClaudeMessages.ts";
+import type { ClaudeSystemMessages } from "./ClaudeSystemMessages.ts";
 
 /** One session's SDK stream: each message to its handler, the stream's end, the session's stop. */
 export const makeClaudeSessionStream = (

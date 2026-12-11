@@ -4,7 +4,7 @@
  *
  * @module crew/engine/decide.observed
  */
-import { type EffectId, type KnownEngineEvent, type RunId } from "@t3tools/contracts";
+import type { EffectId, KnownEngineEvent, RunId } from "@t3tools/contracts";
 import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
 import { NO_REPORT, attemptEndingOf } from "../crewMachines.ts";
 import { deliveryOfCommand } from "./command.ts";

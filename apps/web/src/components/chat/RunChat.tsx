@@ -93,7 +93,7 @@ import { TimelineRowCtx } from "./timelineContext";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { WaitLine } from "../zerops/WaitLine";
-import { type WorkStep } from "~/zerops/runSteps/steps";
+import type { WorkStep } from "~/zerops/runSteps/steps";
 import {
   type Carried,
   CarriedOpenContext,
@@ -101,7 +101,7 @@ import {
   ResultPicturesContext,
   useHoldReading,
 } from "./runCardContext";
-import { type ChatLine, type RecordRow, type RunMotion } from "./runChatLine";
+import type { ChatLine, RecordRow, RunMotion } from "./runChatLine";
 
 // ---------------------------------------------------------------------------
 // What the Mate is on now

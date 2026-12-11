@@ -8,7 +8,7 @@
  */
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { type FamilySpec } from "./spec.ts";
+import type { FamilySpec } from "./spec.ts";
 
 interface ProjectIpv4Addon {
   readonly projectId: string;

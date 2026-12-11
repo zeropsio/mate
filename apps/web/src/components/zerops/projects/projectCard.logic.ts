@@ -36,11 +36,11 @@ import {
 import type { MateAttentionQuestion } from "@t3tools/contracts";
 
 import type { PlaceLineRead, ProductionChip } from "@t3tools/client-runtime/data/projections/place";
-import {
-  type MateRowAskLine,
-  type MateRowReply,
-  type MateRowSecond,
-  type MateRowView,
+import type {
+  MateRowAskLine,
+  MateRowReply,
+  MateRowSecond,
+  MateRowView,
 } from "../SidebarMateRow.logic";
 import { NO_CONTAINER_LINE, NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
 import {

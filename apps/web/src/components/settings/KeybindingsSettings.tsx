@@ -22,11 +22,11 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  type KeybindingCommand,
-  type KeybindingWhenNode,
-  type ServerRemoveKeybindingInput,
-  type ServerUpsertKeybindingInput,
+import type {
+  KeybindingCommand,
+  KeybindingWhenNode,
+  ServerRemoveKeybindingInput,
+  ServerUpsertKeybindingInput,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import {

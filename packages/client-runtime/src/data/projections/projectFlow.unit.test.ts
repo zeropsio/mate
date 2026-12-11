@@ -4,7 +4,7 @@ import { expect, it } from "vite-plus/test";
 
 import { changeNoticeLiterals } from "../../zerops/standingLiterals.ts";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
-import { type CanonicalHqEnvironment, type HqJob } from "../../zerops/hq/environments.ts";
+import type { CanonicalHqEnvironment, HqJob } from "../../zerops/hq/environments.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { hqAppFamily, hqAppsScope } from "../families/hqNavigation.ts";

@@ -6,12 +6,7 @@
  *
  * @module data/operations/receipts
  */
-import {
-  type OperationIntent,
-  type OperationReceipt,
-  type OperationRecord,
-  type Unobservable,
-} from "../model.ts";
+import type { OperationIntent, OperationReceipt, OperationRecord, Unobservable } from "../model.ts";
 
 /** A release HQ accepted is on its way until its rollout answers, even after its tag is listed. */
 export function acceptedReleaseOf(record: OperationRecord | undefined) {

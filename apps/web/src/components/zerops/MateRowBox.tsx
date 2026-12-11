@@ -1,5 +1,5 @@
 import { LayoutDashboardIcon, SettingsIcon } from "lucide-react";
-import { type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { cn } from "~/lib/utils";
 import { mateSettingsLocation } from "../settingsNext/mates/mates.logic";
 import { useOptionalSidebar } from "../ui/sidebar";

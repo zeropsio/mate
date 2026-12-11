@@ -5,7 +5,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { ChildProcessSpawner } from "effect/process";
 
-import { type CursorSettings, type ModelSelection } from "@t3tools/contracts";
+import type { CursorSettings, ModelSelection } from "@t3tools/contracts";
 import { extractJsonObject } from "@t3tools/shared/schemaJson";
 
 import { TextGenerationError } from "@t3tools/contracts";

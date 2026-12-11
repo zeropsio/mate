@@ -1,4 +1,4 @@
-import { type ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts";
 
 /**
  * `kind` absent means a terminal selection — the original shape, where the

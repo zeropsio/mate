@@ -2,7 +2,7 @@
 import { mateActionCommand, mateFeedAtom, readMateFeed } from "@t3tools/client-runtime/data";
 import type { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
 import { createRuntimeCommand } from "@t3tools/client-runtime/state/runtime";
-import { type EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { connectionAtomRuntime } from "~/connection/runtime";
 /** A crew's home files; `""` the Mate's first crew. */

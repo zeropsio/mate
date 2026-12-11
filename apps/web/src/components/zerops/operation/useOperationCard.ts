@@ -21,7 +21,7 @@ import {
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import type { ObservedKind } from "@t3tools/client-runtime/zerops/activity/attribution";
-import { type BuildLogQuery } from "@t3tools/client-runtime/zerops/activity/buildLog";
+import type { BuildLogQuery } from "@t3tools/client-runtime/zerops/activity/buildLog";
 import {
   buildLogFor,
   type Observation,

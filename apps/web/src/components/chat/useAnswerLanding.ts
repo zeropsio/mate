@@ -7,14 +7,14 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
-import { type LegendListRef } from "@legendapp/list/react";
-import { type MessagesTimelineRow } from "./MessagesTimeline.logic";
-import { type useTimelineMotion } from "./useTimelineMotion";
+import type { LegendListRef } from "@legendapp/list/react";
+import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { useTimelineMotion } from "./useTimelineMotion";
 import { scrollOwn } from "./timelineEndFollow";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { headStoodJustNow, type WordsStood } from "./wordsLanding";
 import { landingHolds } from "./answerLanding.logic";
-import { type TimelineRowSharedState } from "./timelineContext";
+import type { TimelineRowSharedState } from "./timelineContext";
 import { foldTimelineWork } from "./timelineFold";
 
 /** How far a held head goes up for the view to stand at the conversation's end, `room` aside. */

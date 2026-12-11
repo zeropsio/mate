@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { type LegendListRef } from "@legendapp/list/react";
+import type { LegendListRef } from "@legendapp/list/react";
 import { earlierTurnsHold, type MessagesTimelineRow } from "./MessagesTimeline.logic";
 
 /** What hands the page back to the person while earlier turns are being placed. */

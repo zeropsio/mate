@@ -19,7 +19,7 @@
  *
  * @module crew/engine/decide
  */
-import { type CrewDecision, type CrewEnvelope, type CrewInput } from "./command.ts";
+import type { CrewDecision, CrewEnvelope, CrewInput } from "./command.ts";
 import { frozenHosts, type CrewState } from "./state.ts";
 import { Rejected, Builder } from "./decide.step.ts";
 import { settle } from "./decide.advance.ts";

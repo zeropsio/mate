@@ -49,7 +49,7 @@ import { SquareKanbanIcon } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import { MateDraftWords } from "./SidebarMateDraftWords";
-import { type MateDraftOf, type MateRowAskLine, type MateRowReply } from "./SidebarMateRow.logic";
+import type { MateDraftOf, MateRowAskLine, MateRowReply } from "./SidebarMateRow.logic";
 
 /** The third line's inks: the answer in the third ink, unread in the second ink, a question in ink, an error red. */
 const REPLY_TONE_CLASS: Record<"muted" | "ink-2" | "ink" | "failed" | "attention", string> = {

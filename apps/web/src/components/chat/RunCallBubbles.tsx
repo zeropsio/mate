@@ -41,7 +41,7 @@ import {
   ListedContext,
   ResultPicturesContext,
 } from "./runCardContext";
-import { type ChatLine } from "./runChatLine";
+import type { ChatLine } from "./runChatLine";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";

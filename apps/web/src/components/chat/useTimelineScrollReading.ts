@@ -6,7 +6,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
-import { type LegendListRef } from "@legendapp/list/react";
+import type { LegendListRef } from "@legendapp/list/react";
 import {
   classifyTimelineScroll,
   jumpedAway,
@@ -22,9 +22,9 @@ import {
   resolveTimelineMinimapCurrentIndex,
   type MessagesTimelineRow,
 } from "./MessagesTimeline.logic";
-import { type TimelineMinimapItem } from "./timelineMinimapItems";
-import { type useTimelineMotion } from "./useTimelineMotion";
-import { type useTimelinePersonInput } from "./useTimelinePersonInput";
+import type { TimelineMinimapItem } from "./timelineMinimapItems";
+import type { useTimelineMotion } from "./useTimelineMotion";
+import type { useTimelinePersonInput } from "./useTimelinePersonInput";
 
 /** Each scroll of the list, read: whose it was, whether it left the end, where the person reads, the minimap's marks. */
 export function useTimelineScrollReading({

@@ -5,13 +5,13 @@ import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ProviderAdapterRequestError, ProviderAdapterValidationError } from "../Errors.ts";
-import { type ClaudeAdapterShape } from "../Services/ClaudeAdapter.ts";
+import type { ClaudeAdapterShape } from "../Services/ClaudeAdapter.ts";
 import { spawnAndCollect } from "../providerSnapshot.ts";
 import { PROVIDER } from "./ClaudeSessionState.ts";
 import { toRequestError } from "./ClaudeFailures.ts";
 import type { ClaudeAdapterLiveOptions } from "../Layers/ClaudeAdapter.ts";
-import { type ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
-import { type ClaudeSessionStream } from "./ClaudeSessionStream.ts";
+import type { ClaudeResumeCursor } from "./ClaudeResumeCursor.ts";
+import type { ClaudeSessionStream } from "./ClaudeSessionStream.ts";
 
 export const encodeHistoryArgs = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 export const decodeHistoryFork = Schema.decodeSync(

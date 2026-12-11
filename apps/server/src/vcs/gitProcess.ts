@@ -21,7 +21,7 @@ import {
   gitProcesses,
 } from "./gitDriverLimits.ts";
 import { makeGitSpawn } from "./gitSpawn.ts";
-import { type ExecuteGitOptions, type GitRepositoryPaths } from "./gitDriverTypes.ts";
+import type { ExecuteGitOptions, GitRepositoryPaths } from "./gitDriverTypes.ts";
 
 /** Runs one Git command: the spawned process, its limits, trace and diagnostics, under the shared-config lock of its repository, whose paths it resolves and caches. */
 export const makeGitProcess = Effect.fnUntraced(function* () {

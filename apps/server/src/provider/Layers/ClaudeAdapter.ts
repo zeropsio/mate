@@ -7,17 +7,17 @@
  * @module ClaudeAdapterLive
  */
 
-import {
-  type getSessionMessages,
-  type forkSession,
-  type Options as ClaudeQueryOptions,
-  type PermissionMode,
-  type SettingSource,
-  type SDKUserMessage,
-  type Query as ClaudeSdkQuery,
+import type {
+  getSessionMessages,
+  forkSession,
+  Options as ClaudeQueryOptions,
+  PermissionMode,
+  SettingSource,
+  SDKUserMessage,
+  Query as ClaudeSdkQuery,
 } from "@anthropic-ai/claude-agent-sdk";
 import { parseCliArgs } from "@t3tools/shared/cliArgs";
-import { type ClaudeScopedLimitNames } from "./claudeUsageLimits.ts";
+import type { ClaudeScopedLimitNames } from "./claudeUsageLimits.ts";
 import {
   ApprovalRequestId,
   CLAUDE_DEFAULT_AUTO_COMPACT_WINDOW,
@@ -90,7 +90,7 @@ import {
   ProviderAdapterValidationError,
 } from "../Errors.ts";
 import { makeStderrTail } from "../claudeStreamFailure.ts";
-import { type ClaudeAdapterShape } from "../Services/ClaudeAdapter.ts";
+import type { ClaudeAdapterShape } from "../Services/ClaudeAdapter.ts";
 import { type EventNdjsonLogger, makeEventNdjsonLogger } from "./EventNdjsonLogger.ts";
 import {
   PROVIDER,

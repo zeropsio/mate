@@ -82,7 +82,7 @@ import { MateLinkLineView, MateLinkProcessesView } from "~/components/zerops/Mat
 import { MateEmptyStateView, type MateEmptyComing } from "~/components/zerops/ZeropsMateEmptyState";
 import type { Spoken } from "~/components/zerops/MateLinkLine";
 import { mateArrivalNotice, mateNoticeVoice } from "~/zerops/mateNoticeVoice";
-import { type ArrivalService } from "~/zerops/mateArrival";
+import type { ArrivalService } from "~/zerops/mateArrival";
 import { askAgainLabel } from "@t3tools/client-runtime/zerops/environments";
 import {
   mateArrival,

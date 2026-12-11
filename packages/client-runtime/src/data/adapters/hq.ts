@@ -62,7 +62,7 @@ import {
   supportsHqCore,
 } from "../families/hqProtocol.ts";
 import { FAMILIES, forgottenOnRelease, scopeSpec } from "../families/index.ts";
-import { type PlacementValue } from "../families/hqNavigation.ts";
+import type { PlacementValue } from "../families/hqNavigation.ts";
 import {
   scopeOf,
   type AnyFamilySpec,

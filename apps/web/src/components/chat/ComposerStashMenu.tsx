@@ -5,7 +5,7 @@ import { memo, useEffect, useRef, useState } from "react";
 
 import { agoWords } from "@t3tools/shared/timeWords";
 import { stripInlinePicturePlaceholders } from "../../lib/composerPictures";
-import { type PromptStashEntry } from "../../promptStashStore";
+import type { PromptStashEntry } from "../../promptStashStore";
 import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
 import { Button } from "../ui/button";
 

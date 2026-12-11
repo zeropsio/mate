@@ -9,9 +9,9 @@ import {
   EnvironmentHttpInternalServerError,
   EnvironmentHttpUnauthorizedError,
 } from "@t3tools/contracts";
-import {
-  type RelayEnvironmentLinkResponse as RelayEnvironmentLinkResponseType,
-  type RelayProtectedError as RelayProtectedErrorType,
+import type {
+  RelayEnvironmentLinkResponse as RelayEnvironmentLinkResponseType,
+  RelayProtectedError as RelayProtectedErrorType,
 } from "@t3tools/contracts/relay";
 import { findErrorTraceId } from "@t3tools/client-runtime/errors";
 import { ManagedRelay } from "@t3tools/client-runtime/relay";

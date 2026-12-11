@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from "react";
-import { type LegendListRef } from "@legendapp/list/react";
+import type { LegendListRef } from "@legendapp/list/react";
 import { scrollOwn } from "./timelineEndFollow";
 
 /** The keys that scroll a list: pressed, a fold's carry gives way. */

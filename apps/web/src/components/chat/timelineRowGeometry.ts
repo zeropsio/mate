@@ -1,4 +1,4 @@
-import { type MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
 // LegendList estimates unmeasured rows from the running average size of their
 // type. One type for every assistant reply lets a few very long replies, or

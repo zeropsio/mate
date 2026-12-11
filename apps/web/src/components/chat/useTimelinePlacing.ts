@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { type LegendListRef } from "@legendapp/list/react";
-import { type ChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
-import { type MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { LegendListRef } from "@legendapp/list/react";
+import type { ChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
+import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import {
   judgeTimelinePlacing,
   type RememberedTimelinePosition,
@@ -10,8 +10,8 @@ import {
   resolveTimelineRestoreTarget,
 } from "./timelineScrollAnchoring";
 import { scrollOwn } from "./timelineEndFollow";
-import { type makeTimelineRowReads } from "./timelineRowReads";
-import { type useTimelineMotion } from "./useTimelineMotion";
+import type { makeTimelineRowReads } from "./timelineRowReads";
+import type { useTimelineMotion } from "./useTimelineMotion";
 
 /** Placing the list out of sight until it stands where it stays: a reading position put back, or the end reached. */
 export function useTimelinePlacing({

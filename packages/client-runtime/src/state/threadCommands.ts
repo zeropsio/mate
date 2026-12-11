@@ -12,18 +12,18 @@ import {
   createEnvironmentCommand,
   createEnvironmentRpcCommand,
 } from "./runtime.ts";
-import {
-  type ArchiveThreadInput,
-  type CreateThreadInput,
-  type InterruptThreadTurnInput,
-  type RespondToThreadApprovalInput,
-  type RespondToThreadUserInputInput,
-  type DismissThreadUserInputInput,
-  type SetThreadInteractionModeInput,
-  type SetThreadRuntimeModeInput,
-  type StartThreadTurnInput,
-  type UnarchiveThreadInput,
-  type UpdateThreadMetadataInput,
+import type {
+  ArchiveThreadInput,
+  CreateThreadInput,
+  InterruptThreadTurnInput,
+  RespondToThreadApprovalInput,
+  RespondToThreadUserInputInput,
+  DismissThreadUserInputInput,
+  SetThreadInteractionModeInput,
+  SetThreadRuntimeModeInput,
+  StartThreadTurnInput,
+  UnarchiveThreadInput,
+  UpdateThreadMetadataInput,
 } from "../operations/commands.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import {

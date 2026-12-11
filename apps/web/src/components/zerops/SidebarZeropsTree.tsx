@@ -16,7 +16,7 @@ import { mateWorkMarks, type MateWorkMark } from "@t3tools/client-runtime/data/p
 import { KeptGitQuestions } from "./KeptGitQuestions";
 import { chipWords, menuMateKeys, shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { useCodeStandings } from "../../zerops/useCodeStandings";
-import { type AddMateDoor } from "../../zerops/addMateDoor";
+import type { AddMateDoor } from "../../zerops/addMateDoor";
 import { useNavigate } from "@tanstack/react-router";
 import { codeStandingLine } from "@t3tools/client-runtime/zerops";
 import { readMenuRowsMemory, writeMenuRowsMemory } from "~/zerops/mateIdentityMemory";
@@ -92,7 +92,7 @@ import { cn } from "~/lib/utils";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { changeStandingLine } from "@t3tools/client-runtime/zerops";
 import { formatShortTimestamp } from "~/timestampFormat";
-import { type SharedBirthRow } from "./SidebarComingEnds";
+import type { SharedBirthRow } from "./SidebarComingEnds";
 import type { SidebarMateActions } from "./mateActions/useSidebarMateActions";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";

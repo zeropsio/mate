@@ -19,9 +19,9 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
-import {
-  type ProcessCheckPart,
-  type ProcessPress,
+import type {
+  ProcessCheckPart,
+  ProcessPress,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { previewCheckSteps } from "@t3tools/client-runtime/zerops/work/workCard";
 import { DROP_WORK, workDropConfirmation } from "@t3tools/client-runtime/zerops/work/workDrop";
@@ -49,7 +49,7 @@ import { useOfficialHq } from "~/zerops/accountHq";
 import { useAccountDataOptional } from "~/zerops/accountData";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { useChangeReviewPress } from "~/zerops/changeActs";
-import {} from "@t3tools/client-runtime/data/projections/project";
+import type {} from "@t3tools/client-runtime/data/projections/project";
 import { useProjection } from "~/zerops/ZeropsAccountData";
 import { reviewTargetKey, useOpenReview, useReviewQueue, type ReviewTarget } from "~/zerops/review";
 import { queuedKey, reviewQueueAfterPress, reviewQueueView } from "~/zerops/reviewQueue.logic";

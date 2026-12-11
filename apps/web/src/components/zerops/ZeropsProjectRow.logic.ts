@@ -31,7 +31,7 @@ import {
   mateHasNoContainer,
   type ZeropsCandidate,
 } from "@t3tools/client-runtime/zerops/candidates";
-import { type HqMateOfferStates, type HqStructure } from "@t3tools/client-runtime/zerops/hq";
+import type { HqMateOfferStates, HqStructure } from "@t3tools/client-runtime/zerops/hq";
 import { RESTARTING_PHRASE } from "@t3tools/client-runtime/zerops/environments";
 import type { CandidatePresence } from "@t3tools/client-runtime/zerops/projections";
 import {

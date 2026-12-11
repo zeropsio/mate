@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useProposalDecisionsRead } from "../../zerops/proposalRecord";
-import { type MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
 /** The conversation's proposals: their decisions read from HQ, and the newest release ask. */
 export function useTimelineProposals(stableRows: MessagesTimelineRow[]) {

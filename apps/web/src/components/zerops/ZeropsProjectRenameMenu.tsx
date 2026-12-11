@@ -1,4 +1,4 @@
-import { type CanonicalGroup } from "@t3tools/client-runtime/zerops";
+import type { CanonicalGroup } from "@t3tools/client-runtime/zerops";
 import { useState } from "react";
 
 import { useOrgOffers } from "~/zerops/useHqOffers";

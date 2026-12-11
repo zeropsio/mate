@@ -1,8 +1,8 @@
-import {
-  type CanUseTool,
-  type Options as ClaudeQueryOptions,
-  type PermissionResult,
-  type PermissionUpdate,
+import type {
+  CanUseTool,
+  Options as ClaudeQueryOptions,
+  PermissionResult,
+  PermissionUpdate,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
   ApprovalRequestId,
@@ -17,7 +17,7 @@ import {
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
-import { type ClaudeAdapterShape } from "../Services/ClaudeAdapter.ts";
+import type { ClaudeAdapterShape } from "../Services/ClaudeAdapter.ts";
 import {
   PROVIDER,
   type PendingApproval,
@@ -35,7 +35,7 @@ import {
 } from "./ClaudeToolItems.ts";
 import { helperOfCall } from "./ClaudeTasks.ts";
 import { finiteNonNegativeInteger } from "./ClaudeTokenUsage.ts";
-import { type ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
+import type { ClaudeRuntimeEmit } from "./ClaudeRuntimeEmit.ts";
 
 /**
  * Permission updates applied for an "Always allow this session" decision.

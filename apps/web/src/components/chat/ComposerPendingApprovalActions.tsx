@@ -1,7 +1,7 @@
-import {
-  type ApprovalRequestId,
-  type ProviderApprovalDecision,
-  type ProviderApprovalOption,
+import type {
+  ApprovalRequestId,
+  ProviderApprovalDecision,
+  ProviderApprovalOption,
 } from "@t3tools/contracts";
 import { memo } from "react";
 import { EllipsisIcon, TriangleAlertIcon } from "lucide-react";

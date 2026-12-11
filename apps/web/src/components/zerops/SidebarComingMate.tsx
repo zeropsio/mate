@@ -1,4 +1,4 @@
-import { type ZeropsGroupPendingMember } from "@t3tools/client-runtime/zerops";
+import type { ZeropsGroupPendingMember } from "@t3tools/client-runtime/zerops";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import { cn } from "~/lib/utils";
 import { StoppedCreationDialog, type SharedBirthRow } from "./SidebarComingEnds";
@@ -19,7 +19,7 @@ import {
   ownerBadge,
   type BadgeSeat,
 } from "./SidebarMateRow.logic";
-import { type MateRowKeys } from "./sidebarRowKeys";
+import type { MateRowKeys } from "./sidebarRowKeys";
 import { MateSettingsMark, ROW_BOX, TITLE_END, rowBoxStyle } from "./MateRowBox";
 
 /**

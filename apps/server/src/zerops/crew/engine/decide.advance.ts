@@ -3,7 +3,7 @@
  *
  * @module crew/engine/decide.advance
  */
-import { type Principal } from "@t3tools/contracts";
+import type { Principal } from "@t3tools/contracts";
 import { continueCard, fixCard, nudgeCard, resolveCard, reworkCard } from "./cards.ts";
 import {
   handsOver,

@@ -3,11 +3,11 @@
  *
  * @module crew/engine/decide.claims
  */
-import { type Principal } from "@t3tools/contracts";
+import type { Principal } from "@t3tools/contracts";
 import { claimTransition, type ClaimEvent } from "../crewMachines.ts";
 import { claimAnswerCard, claimReleaseCard, claimStartCard, type ClaimEnding } from "./cards.ts";
 import { copyWorkDir } from "../crewShowOnDev.ts";
-import { type CrewEffectPayload, type CrewEffectValues } from "./command.ts";
+import type { CrewEffectPayload, CrewEffectValues } from "./command.ts";
 import {
   openTaskOf,
   runningRun,

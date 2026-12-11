@@ -1,11 +1,11 @@
-import { type ServerProviderSkill } from "@t3tools/contracts";
+import type { ServerProviderSkill } from "@t3tools/contracts";
 import { Fragment, memo, use, useState, type ReactNode } from "react";
 import { ReviewCommentDiff } from "./ReviewCommentDiff";
 import ChatMarkdown, { MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { TerminalContextInlineChip } from "./TerminalContextInlineChip";
-import { type ParsedTerminalContextEntry } from "~/lib/terminalContext";
+import type { ParsedTerminalContextEntry } from "~/lib/terminalContext";
 import { cn } from "~/lib/utils";
 import {
   buildInlineTerminalContextText,

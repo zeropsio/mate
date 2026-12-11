@@ -49,12 +49,12 @@ import {
   zeropsTypeShort,
 } from "@t3tools/client-runtime/zerops/serviceMap";
 import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
-import {
-  type EnvironmentId,
-  type ScopedThreadRef,
-  type ZeropsDataConsoleColumn,
-  type ZeropsDataConsoleNode,
-  type ZeropsDataConsolePath,
+import type {
+  EnvironmentId,
+  ScopedThreadRef,
+  ZeropsDataConsoleColumn,
+  ZeropsDataConsoleNode,
+  ZeropsDataConsolePath,
 } from "@t3tools/contracts";
 import { Maximize2Icon, Minimize2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";

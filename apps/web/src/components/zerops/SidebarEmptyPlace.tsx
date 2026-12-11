@@ -2,7 +2,7 @@ import { PlusIcon } from "lucide-react";
 import { useId } from "react";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
-import { type MenuEmptyOffer } from "./SidebarZeropsTree.logic";
+import type { MenuEmptyOffer } from "./SidebarZeropsTree.logic";
 
 /**
  * The menu's empty place, once its list is complete: one quiet line on the menu's own left edge,

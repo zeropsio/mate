@@ -1,9 +1,9 @@
-import {
-  type ModelCapabilities,
-  type OpenCodeSettings,
-  type ServerProviderModel,
-  type ServerProviderSkill,
-  type ServerProviderSlashCommand,
+import type {
+  ModelCapabilities,
+  OpenCodeSettings,
+  ServerProviderModel,
+  ServerProviderSkill,
+  ServerProviderSlashCommand,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";

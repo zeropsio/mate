@@ -1,10 +1,10 @@
-import {
-  type EnvironmentId,
-  type OrchestrationShellSnapshot,
-  type OrchestrationThreadDetailSnapshot,
-  type ServerConfig,
-  type ThreadId,
-  type VcsListRefsResult,
+import type {
+  EnvironmentId,
+  OrchestrationShellSnapshot,
+  OrchestrationThreadDetailSnapshot,
+  ServerConfig,
+  ThreadId,
+  VcsListRefsResult,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

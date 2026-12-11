@@ -6,7 +6,7 @@ import {
   useCallback,
   useEffect,
 } from "react";
-import { type MessageId } from "@t3tools/contracts";
+import type { MessageId } from "@t3tools/contracts";
 import { revokeBlobPreviewUrl } from "./ChatView.logic";
 
 /** The picture that draws the Mate's copy of a sent picture releases its local preview once that copy is fully shown. */

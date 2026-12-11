@@ -1,4 +1,4 @@
-import { type MateHealth } from "@t3tools/contracts";
+import type { MateHealth } from "@t3tools/contracts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import type { MateProjectKey } from "./mateAttention.ts";

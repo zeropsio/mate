@@ -1,6 +1,6 @@
 import { Atom } from "effect/reactivity";
 /** Explicitly opened commit history, keyed by the displayed head and main. */
-import { type ChangeReadoutCommit } from "@t3tools/client-runtime/zerops";
+import type { ChangeReadoutCommit } from "@t3tools/client-runtime/zerops";
 import { changeReadOwner, hqChangeCommits } from "@t3tools/client-runtime/data";
 import type { ReadoutPart, ZeropsChangeDetailRequest } from "./useZeropsChangeDetail";
 import { useCallback, useMemo } from "react";

@@ -7,10 +7,10 @@ import {
   makeWorkspaceExecutor,
   type WorkspaceMutationWire,
 } from "../operations/executors/mateWorkspace.ts";
-import {
-  type WorkspaceMutation,
-  type MutationTarget,
-  type MutationValue,
+import type {
+  WorkspaceMutation,
+  MutationTarget,
+  MutationValue,
 } from "../operations/mateWorkspace.ts";
 import { operationResult, type OperationIntent } from "../model.ts";
 import type { AccountStore } from "../store.ts";

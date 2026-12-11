@@ -37,7 +37,7 @@ import {
   type PlaceLine,
 } from "../projects/projectCard.logic";
 import { changeRowLine } from "./ChangeRow.logic";
-import { type NextReleaseView } from "./NextRelease.logic";
+import type { NextReleaseView } from "./NextRelease.logic";
 
 /** A word of the line: muted unless toned; in full, a version in mono and a name in ink. */
 export interface LineWord {

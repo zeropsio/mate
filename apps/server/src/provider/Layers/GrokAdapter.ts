@@ -100,7 +100,7 @@ import {
   acpTurnProfile,
   readAcpThreadPolicies,
 } from "../../spi/acpThreadProfile.ts";
-import { type GrokAdapterShape } from "../Services/GrokAdapter.ts";
+import type { GrokAdapterShape } from "../Services/GrokAdapter.ts";
 import { type EventNdjsonLogger, makeEventNdjsonLogger } from "./EventNdjsonLogger.ts";
 
 const encodeUnknownJsonStringExit = Schema.encodeUnknownExit(Schema.fromJsonString(Schema.Unknown));

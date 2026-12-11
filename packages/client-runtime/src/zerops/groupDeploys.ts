@@ -31,7 +31,7 @@ import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
 import type { ReleaseRollout, TierStop } from "@t3tools/shared/hqRelease";
 import type { HqGitNavigationEnvironment } from "@t3tools/shared/hqStream";
 
-import { type GroupEnvironment, type GroupEnvironmentTier } from "./groupEnvironments.ts";
+import type { GroupEnvironment, GroupEnvironmentTier } from "./groupEnvironments.ts";
 import { deployedCommit, type EnvironmentServiceState, type GroupRowTone } from "./groupRows.ts";
 import type { ZeropsEnvironmentRole } from "./groups.ts";
 import {

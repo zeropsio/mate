@@ -15,7 +15,7 @@ import { savedSeamWords } from "../crewCards.ts";
 import { assignCrewPorts, ownContainerPorts } from "../crewPorts.ts";
 import { versionsAfterSave } from "../crewVersions.ts";
 import { CREW_ROTATE_AFTER_DEFAULT, type RotationReason } from "../rotationDecision.ts";
-import { type CrewEffectValues, type HostRead } from "./command.ts";
+import type { CrewEffectValues, HostRead } from "./command.ts";
 import {
   DEFAULT_CREW_LOGIN,
   crewmateConversationId,

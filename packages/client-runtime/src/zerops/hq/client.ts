@@ -174,7 +174,7 @@ import {
 import { fileSize } from "../gitBrowse/blob.ts";
 import { heldType } from "../gitBrowse/raw.ts";
 
-import { type FetchImplementation, type ZeropsAccess, type ZeropsAccessAsk } from "../api.ts";
+import type { FetchImplementation, ZeropsAccess, ZeropsAccessAsk } from "../api.ts";
 import type { CanonicalHqEnvironment } from "./environments.ts";
 import {
   GIT_BOX_UNAVAILABLE,

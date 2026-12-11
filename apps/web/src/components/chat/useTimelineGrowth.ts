@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
-import { type LegendListProps, type LegendListRef } from "@legendapp/list/react";
+import type { LegendListProps, LegendListRef } from "@legendapp/list/react";
 import {
   historicalInsertions,
   endArrivals,
   carriedRowGrowth,
   type MessagesTimelineRow,
 } from "./MessagesTimeline.logic";
-import { type useTimelineMotion } from "./useTimelineMotion";
+import type { useTimelineMotion } from "./useTimelineMotion";
 
 /** What moves the end as the rows grow: rows arriving, history joining above, the viewport resizing, a row measured. */
 export function useTimelineGrowth({

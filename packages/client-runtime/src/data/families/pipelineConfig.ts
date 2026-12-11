@@ -1,4 +1,4 @@
-import { type FamilySpec } from "./spec.ts";
+import type { FamilySpec } from "./spec.ts";
 
 export interface PipelineConfigValue {
   /** The name the deploy was given, e.g. a zcli version name or a Mate's `<repo> <sha>`. */

@@ -36,7 +36,7 @@ import {
   decodeProjectScriptKeybindingRule,
   keybindingValueForCommand,
 } from "../lib/projectScriptKeybindings";
-import { type ComposerImageAttachment, type DraftThreadState } from "../composerDraftStore";
+import type { ComposerImageAttachment, DraftThreadState } from "../composerDraftStore";
 import * as Schema from "effect/Schema";
 import {
   reconcileInlinePicturePlaceholders,
