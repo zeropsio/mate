@@ -1453,9 +1453,11 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         const hostReads = (definition: CrewDefinition) =>
           Effect.gen(function* () {
             const hosts: Record<string, HostRead> = {};
+            // A port is held by a crew at work; a stopped crew's apps are stopped with it.
             const otherCrews: Array<MemberRecord> = [];
             for (const [id, front] of fronts) {
-              if (id !== crewId) otherCrews.push(...membersInOrder(yield* front.state));
+              const other = yield* front.state;
+              if (id !== crewId && isAtWork(other)) otherCrews.push(...membersInOrder(other));
             }
             for (const member of definition.members) {
               if (

@@ -21,6 +21,7 @@ import {
   crewmateConversationId,
   isFree,
   isWorking,
+  isAtWork,
   membersInOrder,
   openTaskOf,
   type CrewState,
@@ -377,12 +378,20 @@ export const applyHome = (
   ];
   // A crew port each writer keeps while its service still declares it; the rest take the free.
   const assigned = new Map<string, number | null>();
+  // While the crew works, its crewmates keep the ports they work on: a run's start parts them.
+  const working = isAtWork(b.state);
   for (const [host, read] of Object.entries(hosts ?? {})) {
     const writers = ordered.filter((spec) => spec.kind === "writer" && spec.host === host);
+    const held = working
+      ? writers.flatMap((spec) => {
+          const port = b.state.members[spec.handle]?.crewPort ?? null;
+          return port === null ? [] : [port];
+        })
+      : [];
     for (const [handle, port] of assignCrewPorts(
       writers.some((spec) => spec.pool !== undefined)
         ? ownContainerPorts(read.crewPorts)
-        : read.crewPorts,
+        : [...new Set([...read.crewPorts, ...held])],
       writers.map((spec) => ({
         handle: spec.handle,
         crewPort: b.state.members[spec.handle]?.crewPort ?? null,

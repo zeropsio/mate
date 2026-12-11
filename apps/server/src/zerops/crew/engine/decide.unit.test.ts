@@ -3175,6 +3175,26 @@ it("CD-PORTSATSTART: A run's start moves a builder off a crew port another crew 
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts | : [...new Set([...read.crewPorts, ...held])], → : read.crewPorts,
+it("CD-APPLYKEEPS: Applying the crew while it works leaves each builder the crew port it works on, even one another crew now holds, until the next run's start parts them; breaks: a rename mid-run takes a running builder's port away and leaves it blocked with none", () => {
+  const w = new CrewWorld();
+  const apply = (crewPorts: ReadonlyArray<number>) =>
+    w.tell({
+      _tag: "Press",
+      press: { _tag: "apply" },
+      door: { refusal: null },
+      home: home(lead(), writer("backend")),
+      hosts: { appdev: { crewPorts, integration: null } },
+    });
+  apply([3001]);
+  w.quiet();
+  w.settleAll("crew.lane.create", () => true, { _tag: "ready" });
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  w.quiet();
+  apply([]);
+  expect(w.state.members.backend!.crewPort).toBe(3001);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | return ended ? "its run ended" : undefined; → return undefined;
 it("CD-REVIEWCLOSES: A linked review left open when its run stops closes once its reviewer's turn is over, its reason kept, and the piece it was for waits for the person's Accept; breaks: a stopped run's review holds its piece's Accept forever and rides into the next run as a piece that never finishes", () => {
   const w = new CrewWorld();
