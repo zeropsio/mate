@@ -37,6 +37,7 @@ import type {
 import { isCardAsk } from "@t3tools/contracts";
 
 import type { AwaitedAnswer } from "./mateAsks.ts";
+import type { Take } from "./takeTable.ts";
 
 /** How many ended runs the state keeps. */
 export const KEPT_ENDED_RUNS = 16;
@@ -65,9 +66,10 @@ export const KEPT_ENDED_RUNS = 16;
  * crew report's card, the crew whose run it reports (`card.runEnd.crew`). 42 keeps the task of
  * the conversation's chapter (`chapter`), so it outlives its brief's run. 43 keeps on a run the
  * language of the person's app it was sent with (`locale`). 44 names the change a person's message
- * is about by its number alone (`about`, no `repo`).
+ * is about by its number alone (`about`, no `repo`). 45 keeps each Board task taken into it as one
+ * take with its state (`takes`), in place of `takenTasks` and `chapter`.
  */
-export const STATE_VERSION = 44;
+export const STATE_VERSION = 45;
 
 export interface RunRecord {
   readonly id: RunId;
@@ -418,15 +420,10 @@ export interface ConversationState {
   /**
    * The tasks of the Board a person took for this Mate into this conversation (each brief's
    * `taskId`, in a conversation that is not the Mate's tasks one), in the order of their latest
-   * Take, from the Take on: a brief still queued behind a turn is listed.
+   * Take, from the Take on: a brief still queued behind a turn is listed. Each moves along its
+   * table (`takeTable.ts`); the one in state `chapter` is the task each turn names.
    */
-  readonly takenTasks: ReadonlyArray<string>;
-  /**
-   * The Board task whose chapter the conversation stands in: the task of the latest run sent with
-   * one, kept after that run leaves the state, until HQ stops the task or puts it back. None before
-   * the first Take and in the Mate's tasks conversation.
-   */
-  readonly chapter: ChapterTask | null;
+  readonly takes: ReadonlyArray<Take>;
   /**
    * A usage limit holds the queue until then; `"unknown"` until a probe or a known reset ends it,
    * or the person writes again.
@@ -490,8 +487,7 @@ export const initialState = (conversationId: ConversationId): ConversationState 
   brief: null,
   lastNativeRef: null,
   sessionTask: null,
-  takenTasks: [],
-  chapter: null,
+  takes: [],
   pausedUntil: null,
   heldBy: null,
   usageLimit: null,
@@ -508,12 +504,6 @@ export const initialState = (conversationId: ConversationId): ConversationState 
 
 export const activeRun = (state: ConversationState): RunRecord | undefined =>
   state.activeRunId === null ? undefined : state.runs[state.activeRunId];
-
-/** A Board task whose chapter a run's turn stands in, and its title where its brief says. */
-export interface ChapterTask {
-  readonly id: string;
-  readonly title: string | null;
-}
 
 /**
  * A lease bound to the conversation, with the task whose run acquired it, if any.

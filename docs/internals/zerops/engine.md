@@ -45,6 +45,10 @@ settle an outcome. Store the context given to the agent without storing vault se
 - The engine reserves one brief per Board take when it commits the Send. A release withdraws the
   run if it is still waiting to reach the agent, and only the next take from HQ can open another
   hold. The row's `takenTasks` keeps the historical links to the conversation.
+- Each Board task taken into a conversation is one take keyed by its task id (`ConversationState.takes`),
+  moved only along its table (`takeTable.ts`): taken by its brief, in its chapter once a run of it reaches
+  the agent, stepped back when another task's run does, released when HQ stops it or puts it back. The
+  take in its chapter is the task each turn names to the agent; the row's `takenTasks` lists the takes.
 
 The inventory sent to HQ takes its live writers from the engine's runs and the crew's copy and task observations.
 

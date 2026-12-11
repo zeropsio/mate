@@ -18,9 +18,10 @@ import {
 
 import type { Envelope, EventDraft } from "./command.ts";
 import type { RunPreparedValue } from "./decide.effects.ts";
-import { chapterTask } from "./decide.taskChange.ts";
+import { takesOnSend } from "./decide.taskChange.ts";
 import { answerHeard, asksAfter, outlivedBy } from "./mateAsks.ts";
 import { RUN_MOVES } from "./runTable.ts";
+import { takeBriefed, takeReleased } from "./takeTable.ts";
 import {
   KEPT_ENDED_RUNS,
   contentDigest,
@@ -83,7 +84,7 @@ const said = (
 
 /**
  * A taken task's brief, in a conversation that is not the Mate's tasks one, takes the task into it,
- * last of `takenTasks`, where a second Take of it moves it.
+ * last of `takes`, where a second Take of it moves it.
  */
 const takenInto = (
   state: ConversationState,
@@ -91,8 +92,7 @@ const takenInto = (
 ): ConversationState => {
   const taskId = body.taskId;
   if (taskId === undefined || isMateTaskConversation(state.conversationId)) return state;
-  if (state.takenTasks.at(-1) === taskId) return state;
-  return { ...state, takenTasks: [...state.takenTasks.filter((id) => id !== taskId), taskId] };
+  return { ...state, takes: takeBriefed(state.takes, taskId) };
 };
 
 /** What a question asked by message asks, by question id: its answer's message names each. */
@@ -192,7 +192,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       // The task this send tells the agent is the conversation's chapter from now on.
       const sent = state.runs[event.runId];
       const chaptered: ConversationState =
-        sent === undefined ? holding : { ...holding, chapter: chapterTask(holding, sent) };
+        sent === undefined ? holding : { ...holding, takes: takesOnSend(holding, sent) };
       return withRun(withTurn(chaptered, event.runId, event.runId), event.runId, (run) => ({
         ...run,
         state: RUN_MOVES.RunSending.to,
@@ -222,7 +222,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       return state;
     case "TaskTakeReleased":
       // HQ stopped the task or put it back: it is no longer this Mate's to name on a Draft.
-      return state.chapter?.id === event.taskId ? { ...state, chapter: null } : state;
+      return { ...state, takes: takeReleased(state.takes, event.taskId) };
     case "RunWaiting":
       return withRun(state, event.runId, (run) => ({
         ...run,

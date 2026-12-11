@@ -141,7 +141,7 @@ export interface ConversationView {
   readonly awaits: ReadonlyArray<AwaitedAnswer>;
   /**
    * The Board tasks a person took into it, in the order of their latest Take
-   * (`ConversationState.takenTasks`). Absent: none.
+   * (`ConversationState.takes`). Absent: none.
    */
   readonly takenTasks?: ReadonlyArray<string>;
   /** The agent's latest words, once said whole. */
@@ -452,7 +452,7 @@ export const readConversationView = (conversationId: ConversationId) =>
       latestAsk: asks.said,
       // Waited on for at most a day; the fold drops one a later run a message started outlived.
       awaits: state.awaits.filter((awaited) => now - awaited.at < MATE_ANSWER_WAIT_MS),
-      ...(state.takenTasks.length === 0 ? {} : { takenTasks: state.takenTasks }),
+      ...(state.takes.length === 0 ? {} : { takenTasks: state.takes.map(({ taskId }) => taskId) }),
       lastAgent: yield* textOf(yield* item({ kind: "note", open: false, by: "mate" })),
       liveCall:
         callBody?.kind === "call" && call !== undefined

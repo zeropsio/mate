@@ -1,3 +1,4 @@
+// @effect-diagnostics globalConsole:off -- the printed take table is ED-TAKE-TABLE's receipt in its output.
 import { expect, it } from "vite-plus/test";
 import {
   CommandId,
@@ -17,6 +18,7 @@ import type { Command, EffectDraft } from "./command.ts";
 import { decide } from "./decide.ts";
 import { fold, stampEvents } from "./evolve.ts";
 import { initialState, KEPT_ENDED_RUNS, type ConversationState } from "./state.ts";
+import { TAKE_MOVES, type TakeEvent, type TakeState } from "./takeTable.ts";
 
 const ana: Principal = { kind: "person", subject: "ana" };
 const T0 = 1_000_000_000;
@@ -453,7 +455,7 @@ it("ED153: HQ is told a taken task's start, in its conversation, when its brief 
   });
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | return { ...state, takenTasks: [...state.takenTasks.filter((id) => id !== taskId), taskId] }; → return { ...state, takenTasks: [...state.takenTasks, taskId] };
+// witness: apps/server/src/engine/domain/takeTable.ts | ...takes.filter((each) => each.taskId !== taskId), → ...takes,
 it("ED151: A task taken into a conversation under way joins the tasks taken into it from the Take on, queued or not, and a task taken into it again comes last, listed once; breaks: a Take into the Mate's main conversation is refused, a queued Take is stranded, or a task taken twice stands twice on its conversation's row", () => {
   const conversationId = ConversationId.make("ana-chat");
   const chat = atWork(conversationId, { _tag: "Send", text: "Cache the menu." }, [
@@ -462,7 +464,10 @@ it("ED151: A task taken into a conversation under way joins the tasks taken into
     { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(conversationId, 2) },
     { ...take("task-7"), takenFromHq: true },
   ]);
-  expect({ takenTasks: chat.state.takenTasks, refused: chat.refused }).toEqual({
+  expect({
+    takenTasks: chat.state.takes.map(({ taskId }) => taskId),
+    refused: chat.refused,
+  }).toEqual({
     takenTasks: ["task-8", "task-7"],
     refused: [],
   });
@@ -476,7 +481,7 @@ const chapterTaskIds = (effects: ReadonlyArray<EffectDraft>) =>
       (effect) => /\(id ([^)]+)\)/u.exec((effect.payload as { text: string }).text)?.[1] ?? null,
     );
 
-// witness: apps/server/src/engine/domain/evolve.ts | { ...holding, chapter: chapterTask(holding, sent) } → { ...holding, chapter: sent.taskId === null ? null : chapterTask(holding, sent) }
+// witness: apps/server/src/engine/domain/decide.taskChange.ts | const chapter = chapterOf(takesOnSend(state, run)); → const chapter = run.taskId === null ? undefined : chapterOf(takesOnSend(state, run));
 it("ED187: Each turn of a taken task's chapter tells the agent that task's id, from its brief's turn until another task's brief reaches the agent, however many turns later; a turn before the conversation's first Take, and every turn of the Mate's tasks conversation, names none; breaks: a Draft opened for unrelated work after a task's answer is linked to that task, or a Draft doing the task's work, opened many turns after its brief, never names it", () => {
   const chat = ConversationId.make("ana-chat");
   const follow = (text: string): Command => ({ _tag: "Send", text });
@@ -522,7 +527,7 @@ it("ED187: Each turn of a taken task's chapter tells the agent that task's id, f
   });
 });
 
-// witness: apps/server/src/engine/domain/evolve.ts | return state.chapter?.id === event.taskId ? { ...state, chapter: null } : state; → return state;
+// witness: apps/server/src/engine/domain/evolve.ts | return { ...state, takes: takeReleased(state.takes, event.taskId) }; → return state;
 it("ED188: A taken task HQ stops or puts back ends its chapter: later turns name no task until a task's brief, the same task's again included, reaches the agent, and a stop of a task other than the chapter's leaves the chapter as it is; breaks: the agent names on its Draft a task that is no longer its Mate's, and HQ refuses to open the Draft", () => {
   const chat = ConversationId.make("ana-chat");
   const follow = (text: string): Command => ({ _tag: "Send", text });
@@ -548,4 +553,92 @@ it("ED188: A taken task HQ stops or puts back ends its chapter: later turns name
     ...started(chat, 5),
   ]);
   expect(chapterTaskIds(effects)).toEqual(["task-7", "task-7", null, "task-7", "task-7"]);
+});
+
+// witness: apps/server/src/engine/domain/takeTable.ts | if (take === undefined || TAKE_MOVES.sent[take.state] !== "chapter") return takes; → if (take === undefined) return takes;
+it("ED-TAKE-TABLE: Every state of a take meets every event that befalls its task as the take table declares: its brief, a run of it reaching the agent, another task's run reaching the agent, and HQ releasing it; breaks: a rule outside the table moves a take, as a continuation of a released task's run naming that task to the agent again", () => {
+  const chat = ConversationId.make("ana-chat");
+  const look: Command = { _tag: "Send", text: "Look at the menu." };
+  const release = (ordinal: number): Command => ({
+    _tag: "ReleaseTaskTake",
+    taskId: "task-7",
+    runId: runId(chat, ordinal),
+  });
+  // A continuation of the conversation's first run carries its task without the brief.
+  const continued = (next: number): ReadonlyArray<Command> => [
+    {
+      _tag: "ArmWake",
+      kind: "restart-continuation",
+      key: "resume",
+      dueAt: T0,
+      joins: runId(chat, 1),
+      text: "Continue.",
+    },
+    { _tag: "WakeFired", wakeId: wakeId(chat, "restart-continuation", "resume") },
+    ...started(chat, next),
+  ];
+  const ended = turnEnded(chat, 1);
+  // Each cell: the conversation's first message, what brings task-7's take to the column's state,
+  // then the event, all played on a first run at work.
+  type Cell = readonly [Command, ReadonlyArray<Command>, ReadonlyArray<Command>];
+  const cells: {
+    readonly [E in TakeEvent]: { readonly [S in keyof (typeof TAKE_MOVES)[E]]: Cell };
+  } = {
+    briefed: {
+      none: [look, [ended], [take("task-7")]],
+      taken: [take("task-8"), [take("task-7")], [take("task-7")]],
+      chapter: [take("task-7"), [ended], [take("task-7")]],
+      released: [take("task-7"), [ended, release(1)], [take("task-7")]],
+    },
+    sent: {
+      taken: [take("task-8"), [take("task-7")], [ended, ...started(chat, 2)]],
+      chapter: [take("task-7"), [ended], continued(2)],
+      released: [take("task-7"), [ended, release(1)], continued(2)],
+    },
+    overtaken: {
+      taken: [look, [take("task-8"), take("task-7")], [ended, ...started(chat, 2)]],
+      chapter: [take("task-7"), [ended], [take("task-8"), ...started(chat, 2)]],
+      released: [take("task-7"), [ended, release(1)], [take("task-8"), ...started(chat, 2)]],
+    },
+    released: {
+      taken: [take("task-8"), [take("task-7")], [release(2)]],
+      chapter: [take("task-7"), [ended], [release(1)]],
+      released: [take("task-7"), [ended, release(1)], [release(1)]],
+    },
+  };
+  const states = ["none", "taken", "chapter", "released"] as const;
+  const takeOf = (first: Command, rest: ReadonlyArray<Command>) => {
+    const played = atWork(chat, first, rest);
+    const state = played.state.takes.find(({ taskId }) => taskId === "task-7")?.state ?? "none";
+    return played.refused.length > 0 ? `refused ${state}` : state;
+  };
+  const undeclared: Array<string> = [];
+  const rows = (Object.keys(TAKE_MOVES) as ReadonlyArray<TakeEvent>).map((event) => [
+    event,
+    ...states.map((state) => {
+      const moves = TAKE_MOVES[event] as Partial<Record<TakeState | "none", TakeState>>;
+      const cell = (cells[event] as Partial<Record<TakeState | "none", Cell>>)[state];
+      const declared = moves[state];
+      if (declared === undefined && cell === undefined) return "-";
+      if (cell === undefined) return `${declared ?? "-"}, never played`;
+      const [first, before, then] = cell;
+      const reached = takeOf(first, before);
+      const seen = takeOf(first, [...before, ...then]);
+      if (reached !== state || seen !== declared)
+        undeclared.push(
+          `${event} in ${state}: reached ${reached}, declared ${declared ?? "nothing"}, moved to ${seen}`,
+        );
+      return seen;
+    }),
+  ]);
+  const table = [["event \\ take", ...states], ...rows];
+  const widths = table[0]!.map((_, column) => Math.max(...table.map((row) => row[column]!.length)));
+  console.log(
+    [
+      ...table.map((row) => row.map((cell, column) => cell.padEnd(widths[column]!)).join(" | ")),
+      ...undeclared,
+      `undeclared pairs: ${undeclared.length}`,
+    ].join("\n"),
+  );
+  expect(undeclared).toEqual([]);
 });

@@ -7,7 +7,8 @@
  */
 import { isMateTaskConversation } from "@t3tools/contracts";
 
-import type { ChapterTask, ConversationState, RunRecord } from "./state.ts";
+import type { ConversationState, RunRecord } from "./state.ts";
+import { chapterOf, takeSent, type Take } from "./takeTable.ts";
 import type { StepBuilder } from "./decide.step.ts";
 
 /** What a `task.started` effect tells HQ: `taskId`'s brief reached the agent in `conversationId`. */
@@ -44,22 +45,30 @@ export const tellTaskStarted = (b: StepBuilder, run: RunRecord): void => {
 };
 
 /**
- * The task of the run's chapter: its taken brief's, else the one whose brief last reached the agent
- * (`ConversationState.chapter`) — a person's follow-up goes on with the task taken last, as the
- * conversation draws it under that task's heading, until another task's brief reaches the agent,
- * however many turns later, or HQ stops that task or puts it back. None before the conversation's
- * first Take, or in the Mate's tasks conversation.
+ * The takes once `run`'s turn reaches the agent: a run of a taken task (its brief, or a
+ * continuation, which carries its task without the brief) enters that task's chapter; a person's
+ * follow-up goes on in the chapter it finds, as the conversation draws it under that task's
+ * heading.
  */
-export const chapterTask = (state: ConversationState, run: RunRecord): ChapterTask | null => {
-  if (isMateTaskConversation(state.conversationId)) return null;
-  if (run.taskId === null) return state.chapter;
-  // A continuation carries its task without the brief: the chapter it goes on with names it.
+export const takesOnSend = (state: ConversationState, run: RunRecord): ReadonlyArray<Take> => {
+  if (run.taskId === null) return state.takes;
   const brief = run.personBody?.task;
-  const title =
-    brief !== undefined && "title" in brief
-      ? brief.title
-      : state.chapter?.id === run.taskId
-        ? state.chapter.title
-        : null;
-  return { id: run.taskId, title };
+  return takeSent(
+    state.takes,
+    run.taskId,
+    brief !== undefined && "title" in brief ? brief.title : undefined,
+  );
+};
+
+/**
+ * The task of the run's chapter, which its turn tells the agent: until another task's run reaches
+ * the agent, however many turns later, or HQ stops that task or puts it back. None before the
+ * conversation's first Take, or in the Mate's tasks conversation, which takes no task in.
+ */
+export const chapterTask = (
+  state: ConversationState,
+  run: RunRecord,
+): { readonly id: string; readonly title: string | null } | null => {
+  const chapter = chapterOf(takesOnSend(state, run));
+  return chapter === undefined ? null : { id: chapter.taskId, title: chapter.title };
 };
