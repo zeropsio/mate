@@ -1301,6 +1301,7 @@ export function useRollbackSheetData({
     pressing: false,
     tag: followed ?? suggestion,
     clockMs,
+    rolling: follows.rolling,
   });
   // What production ran as it was offered, held from the press: once it lands, production runs
   // the roll back's own tag.

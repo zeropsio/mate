@@ -1849,7 +1849,11 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
       }
       tag={tag}
       titleId={props.titleId}
-      why={props.outcome.kind === "failed" ? model.verdict.why : undefined}
+      why={
+        props.outcome.kind === "failed" || props.outcome.kind === "superseded"
+          ? model.verdict.why
+          : undefined
+      }
       writing={model.primary?.enabled !== true || press.kind === "running"}
     >
       <RollbackListSection

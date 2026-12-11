@@ -299,7 +299,7 @@ export const RELEASE_SHEET_WORDS = {
         : `Release ${tag}`
       : tag === undefined
         ? "Roll back"
-        : outcome?.kind === "released"
+        : outcome !== undefined && wentOut(outcome)
           ? `Rolled back to ${tag}`
           : `Roll back to ${tag}`,
   /** Its changes' list: what goes out, said past once it went out. */

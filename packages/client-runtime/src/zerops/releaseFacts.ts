@@ -124,6 +124,8 @@ export function releaseFollows(input: {
   readonly tag: string;
   readonly tagged: FlowReleaseRow | undefined;
   readonly releasing: boolean;
+  /** HQ still moves it to production (`productionRolloutOf`): it is not out yet, whatever runs. */
+  readonly rolling: boolean;
   /**
    * HQ ended its follow and it is neither live nor failed: the review says HQ's words for why, or
    * that its outcome is unknown where HQ has none (`releaseFailure`).
@@ -163,6 +165,7 @@ export function releaseFollows(input: {
     tag,
     tagged,
     releasing,
+    rolling: input.inFlight === tag,
     stalled,
     superseded,
     ticking: releasing && tagged?.standing === undefined && !stalled && superseded === undefined,
@@ -251,10 +254,15 @@ export function releaseOutcomeOf(input: {
    * new version a moment before HQ's job ends, and the sheet says released with its Where row.
    */
   readonly deploying?: boolean | undefined;
+  /**
+   * HQ's rollout of it is still open (`releaseFollows`): production may already name its commits
+   * while HQ deploys and checks them, and it is released only once HQ says so.
+   */
+  readonly rolling?: boolean | undefined;
 }): ReleaseOutcome {
   const { tagged } = input;
   const failure = tagged === undefined ? undefined : releaseFailure(tagged, input.reads);
-  if (tagged?.standing === "live" && input.deploying !== true)
+  if (tagged?.standing === "live" && input.deploying !== true && input.rolling !== true)
     return { kind: "released", at: tagged.taggedAt };
   if (tagged !== undefined && failure !== undefined && failure.kind !== "stalled") {
     const { services } = failure;
@@ -470,6 +478,7 @@ export function releaseStep(input: {
     tag: follows.tag,
     clockMs: input.clockMs,
     deploying: input.deploying,
+    rolling: follows.rolling,
   });
   const current = input.read(follows.tag);
   const held = holdReleaseFacts({ held: input.held, current, press, outcome });

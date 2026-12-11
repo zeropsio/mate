@@ -205,3 +205,32 @@ it("ZV-ROLLEDBACK: A finished roll back keeps saying what it took out of product
     { leaving: { state: "known", changes: [six] }, comingBack: { state: "known", changes: [] } },
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts |   if (tagged?.standing === "live" && input.deploying !== true && input.rolling !== true) →   if (tagged?.standing === "live" && input.deploying !== true)
+it("ZV-ROLLING-NOT-OUT: A release HQ still rolls out reads on its way, even where production already names its commits, and released once HQ's rollout of it ends; breaks: a sheet opened on a deploying release offers Roll back and says What went out", () => {
+  const follows = (inFlight: string | undefined) =>
+    releaseFollows({
+      made: undefined,
+      held: { tag: "v0.1.18" },
+      press: { kind: "idle" },
+      inFlight,
+      stalled: undefined,
+      suggestion: "v0.1.19",
+      releases: [row("v0.1.18", "live"), row("v0.1.17", undefined)],
+    });
+  const outcome = (inFlight: string | undefined) => {
+    const follow = follows(inFlight);
+    return releaseOutcomeOf({
+      tagged: follow.tagged,
+      releasing: follow.releasing,
+      stalled: follow.stalled,
+      superseded: follow.superseded,
+      reads: { environmentInputs: [], stalled: undefined },
+      pressing: false,
+      tag: follow.tag,
+      clockMs: Date.parse(TAGGED),
+      rolling: follow.rolling,
+    }).kind;
+  };
+  expect([outcome("v0.1.18"), outcome(undefined)]).toEqual(["releasing", "released"]);
+});
