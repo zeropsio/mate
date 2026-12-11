@@ -12,7 +12,7 @@ import { Text } from "~/components/ui/text";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ChangeName, changeTokenWords } from "./ChangeToken";
 import { PreviewWake } from "./mateBrowser/PreviewWake";
-import { useDraftChange } from "./review/reviewReads";
+import { useDraftChange } from "~/zerops/useDraftChange";
 import { unheldDraftFace, type DraftPaneFace } from "./DraftPanel.logic";
 
 type DraftSurface = Extract<RightPanelSurface, { kind: "draft" }>;

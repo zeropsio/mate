@@ -32,6 +32,7 @@
 - GA40 — A tooltip that only says its press's visible words again, in any case or spacing, is refused, while one that says where the press leads, adds its key, stands over an icon press whose name only a screen reader reads, or opens on its owner's own condition passes; breaks: the pill's Board press lands a tooltip that says "board" over its word Board
 - GA41 — A raw name's count in UI files may not rise against the base; breaks: an old file adds one more read of a raw atom, or a file split counts as a rise
 - GA42 — A raw name the base does not hold is refused; breaks: a new component imports a wire type and passes
+- GA-DOOR-ONLY — A raw name in a door-only surface is refused whatever the base holds; breaks: a listed sheet imports a raw atom the base already counts and passes
 - GA43 — A file that contains JSX is a UI file wherever it is; a mobile file is a UI file; breaks: a component outside the web's screen folders or a mobile screen reads raw data unseen
 - GA44 — Of the session's and the verbs' modules only the named exports are free; breaks: a session module's data hook passes as free, or a free name that is no export hides a typo
 - GA46 — A module outside an object's directory that reads its family is refused and told who owns it; breaks: a second projection works out the project's repositories from HQ's records and passes the gate

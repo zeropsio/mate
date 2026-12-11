@@ -379,3 +379,20 @@ it("GA62: A Ratchet-grows trailer lets grow only the ledger or check it names, a
     ]),
   ).toEqual(["scripts/check-owner-map.ts"]);
 });
+
+// witness: scripts/check-owner-map.ts | if (doorOnly.some((entry) => path === entry || path.startsWith(`${entry}/`))) → if (false)
+it("GA-DOOR-ONLY: A raw name in a door-only surface is refused whatever the base holds; breaks: a listed sheet imports a raw atom the base already counts and passes", () => {
+  const sheet = "apps/web/src/components/ChangeSheet.tsx";
+  const reads = rawReadsOf([
+    [
+      sheet,
+      `import { hqMateVersionsAtom } from "${toStore}";
+export function ChangeSheet() { return <p>{hqMateVersionsAtom.rows.length}</p>; }`,
+    ],
+  ]);
+  const base = { hqMateVersionsAtom: 5 };
+  expect(checkRawReads(reads, base)).toEqual([]);
+  expect(checkRawReads(reads, base, ["apps/web/src/components"])).toHaveLength(1);
+  expect(checkRawReads(reads, base, [sheet])).toHaveLength(1);
+  expect(checkRawReads(reads, base, ["apps/web/src/components/Change"])).toEqual([]);
+});

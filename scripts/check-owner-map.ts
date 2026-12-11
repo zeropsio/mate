@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off -- Repository gate over source and Git.
 import {
+  DOOR_ONLY,
   FREE_NAMES,
   OBJECTS,
   OWNER_MAP,
@@ -882,12 +883,22 @@ export function checkDoors(
   return problems;
 }
 
-/** The refusals: a count above the base's, a name the base does not hold. */
+/**
+ * The refusals: a count above the base's, a name the base does not hold, and any raw name in a
+ * door-only surface (`doorOnly`, files and directories).
+ */
 export function checkRawReads(
   reads: RawReads,
   base: Readonly<Record<string, number>>,
+  doorOnly: ReadonlyArray<string> = [],
 ): ReadonlyArray<string> {
   const problems = [...reads.problems];
+  for (const [name, uses] of reads.uses)
+    for (const [path] of uses)
+      if (doorOnly.some((entry) => path === entry || path.startsWith(`${entry}/`)))
+        problems.push(
+          `${path} reads raw name ${name}, under a door-only surface: read its answer from its object's door.`,
+        );
   for (const [name, total] of reads.counts) {
     const allowed = Object.hasOwn(base, name) ? base[name]! : undefined;
     if (allowed !== undefined && total <= allowed) continue;
@@ -1100,7 +1111,7 @@ function run(root: string, args: ReadonlyArray<string>): number {
   const grownAt = ratchetGrownAt(root, base, "HEAD", ratchetName);
   const growth = (now: Inspected, then: Inspected) => [
     ...checkOwnerMap(now.inspection, baselineOf(then.inspection)),
-    ...checkRawReads(now.rawReads, Object.fromEntries(then.rawReads.counts)),
+    ...checkRawReads(now.rawReads, Object.fromEntries(then.rawReads.counts), DOOR_ONLY),
   ];
   const baseTree = inspectTree(commitTree(root, base));
   const problems = [

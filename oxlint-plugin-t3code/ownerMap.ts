@@ -105,6 +105,19 @@ export const FREE_NAMES: ReadonlyArray<FreeName> = [
   { kind: "verb", module: `${WEB}/zerops/useOpenMate.ts`, names: ["useOpenMate"] },
 ];
 
+/**
+ * Surfaces that read the account store only through doors and their owners' answers: a raw name
+ * used in a file or under a directory listed here is refused whatever the base holds, with no
+ * count. The list grows as each surface moves; `components/zerops/review` joins whole once its
+ * release and crew task sheets do.
+ */
+export const DOOR_ONLY: ReadonlyArray<string> = [
+  `${WEB}/components/zerops/review/ZeropsChangeReview.tsx`,
+  `${WEB}/components/zerops/review/ZeropsChangeReview.logic.ts`,
+  `${WEB}/components/zerops/review/WorkSheet.tsx`,
+  `${WEB}/components/zerops/review/ReviewCommits.tsx`,
+];
+
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     // A folder's commands and skills as the Mate states them: absent, marked pending, or complete.
@@ -254,16 +267,35 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "change sheet",
-    owner: [`${PROJECTIONS}/work/changeSheet.ts`, `${PROJECTIONS}/work/index.ts`],
+    owner: [
+      `${PROJECTIONS}/work/changeSheet.ts`,
+      `${PROJECTIONS}/work/index.ts`,
+      `${WEB}/zerops/useChangeSheet.ts`,
+    ],
     answer: [
       "changeSheet",
       "changeSheetOf",
       "ChangeSheetRead",
       "ChangeSheetSources",
       "ChangeSheetKey",
+      "ChangeSheetDetail",
+      "ChangeSheetWrite",
+      "ChangeSheetLink",
+      "UNREAD_CHANGE_SHEET",
+      "useChangeSheetKey",
+      "useChangeSheetRead",
+      "useChangeSheetSide",
+      "ChangeSheetSideAsk",
+      "useChangeReviewRead",
+      "useReviewFiles",
+      "useSheetClock",
+      "ChangeSheetTarget",
+      "ChangeSheetPress",
+      "ChangeSheetFiles",
+      "ChangeSheetComments",
     ],
     derive: [],
-    read: "`changeSheet` from the work door, joined with the tab's ask through `changeSheetOf`",
+    read: "`changeSheet` from the work door, joined with the tab's ask through `changeSheetOf`; on the web its surface reads its record and everything beside it through `useChangeSheetRead` and `useChangeSheetSide`",
   },
   {
     concept: "repository lines",

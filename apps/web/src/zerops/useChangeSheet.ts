@@ -1,0 +1,476 @@
+/**
+ * A change's sheet on the web: what its surface reads beside the work door's `changeSheet`. The
+ * held record of the change (`useChangeReviewRead`) and its presses (`useChangeSheetRead`), and
+ * everything the sheet reads beside its record (`useChangeSheetSide`): its files, commits and
+ * discussion, its Mate's conversation, the reader, the review queue and where its presses lead.
+ * The sheet's surface draws what these answer and reads nothing of the account itself.
+ *
+ * @module zerops/useChangeSheet
+ */
+import { useAtomValue } from "@effect/atom-react";
+import {
+  changeReadOwner,
+  draftModeHintWrite,
+  hqChangeMetadata,
+  shownHqNavigationAtom,
+  type HqChangeMetadata,
+} from "@t3tools/client-runtime/data";
+import type { ChangeSheetDetail, ChangeSheetLink } from "@t3tools/client-runtime/data/changeSheet";
+import {
+  changeSheet,
+  type ChangeSheetSources,
+} from "@t3tools/client-runtime/data/projections/work";
+import { changeReadoutOfCompare, changeReadoutOfRecord } from "@t3tools/client-runtime/zerops";
+import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
+import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
+import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
+import type { ProcessPress } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { repoUrl } from "@t3tools/shared/hqChanges";
+import { useRouter } from "@tanstack/react-router";
+import { Atom } from "effect/reactivity";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useClientSettings } from "~/hooks/useSettings";
+import { buildThreadRouteParams } from "~/threadRoutes";
+import { formatDayAwareTimestamp } from "~/timestampFormat";
+import { useOfficialHq } from "~/zerops/accountHq";
+import { useAccountDataOptional } from "~/zerops/accountData";
+import { useAccountOperationsOptional } from "~/zerops/accountOperations";
+import { useChangeReviewPress } from "~/zerops/changeActs";
+import { reviewTargetKey, useOpenReview, useReviewQueue, type ReviewTarget } from "~/zerops/review";
+import { queuedKey, reviewQueueAfterPress, reviewQueueView } from "~/zerops/reviewQueue.logic";
+import { useAskMate } from "~/zerops/useAskMate";
+import { useChangeDiscussion } from "~/zerops/useChangeDiscussion";
+import { useGitBrowseReads } from "~/zerops/useGitBrowse";
+import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
+import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
+import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
+import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
+import { useZeropsChangeRun } from "~/zerops/useZeropsChangeRun";
+import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
+import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
+import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
+
+/** A change's sheet, as a review opens it. */
+export type ChangeSheetTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
+/** Its presses on their way to HQ, and what HQ said of the last. */
+export type ChangeSheetPress = ReturnType<typeof useChangeReviewPress>;
+/** Its files as the shown repository holds them (`useReviewFiles`). */
+export type ChangeSheetFiles = ReturnType<typeof useReviewFiles>;
+/** Its discussion on HQ. */
+export type ChangeSheetComments = ReturnType<typeof useChangeDiscussion>;
+
+const QUEUE_BEAT_MS = 1200;
+
+/** What a sheet reads beside its change before the account has said: no one named, nothing delivered. */
+export const UNREAD_CHANGE_SHEET: ChangeSheetSources = {
+  mate: { id: "", name: "Mate", tint: "violet" },
+  people: {},
+  pictures: {},
+  delivery: undefined,
+  nextRelease: undefined,
+  releasesEnded: [],
+  atWork: false,
+  mainFailed: undefined,
+  pausedRepos: [],
+  related: [],
+};
+const UNREAD_SHEET = Atom.make<ChangeSheetSources>(UNREAD_CHANGE_SHEET);
+
+/** The sheet's identity: a new organization or change opens a new sheet. */
+export function useChangeSheetKey(target: ChangeSheetTarget): string {
+  const account = useAccountDataOptional();
+  return JSON.stringify([account?.orgId, reviewTargetKey(target)]);
+}
+
+/** The reader's clock as their settings say times. */
+export function useSheetClock(): (iso: string) => string {
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  return useCallback(
+    (iso: string) => formatDayAwareTimestamp(iso, timestampFormat),
+    [timestampFormat],
+  );
+}
+
+/**
+ * A sheet's held record of its change at the version and repository the reader chose, and its
+ * presses: a chosen version reads that version, a press in flight keeps it.
+ */
+export function useChangeSheetRead(target: ChangeSheetTarget, initialVersion: number | undefined) {
+  const [version, setVersion] = useState(initialVersion);
+  const [cursor, setCursor] = useState<string | undefined>();
+  // The repository its files and history are read in, where it touches several.
+  const [repo, setRepo] = useState<string>();
+  const link = { appId: target.groupId, number: target.number };
+  const { read, readAgain, openChanges } = useChangeReviewRead(link, version, undefined, repo);
+  const operation = useChangeReviewPress(read);
+  const reread = operation.reread;
+  const select = (next: number | undefined) => {
+    if (operation.changing) return;
+    setVersion(next);
+    setCursor(undefined);
+  };
+  return {
+    read,
+    readAgain,
+    /** Reads the change again once a press moved it under the reader. */
+    readMoved:
+      reread === undefined
+        ? undefined
+        : () => {
+            reread();
+            readAgain();
+          },
+    openChanges,
+    operation,
+    version,
+    select,
+    cursor,
+    setCursor,
+    repo,
+    setRepo,
+  };
+}
+
+/** What `useChangeSheetSide` reads a read sheet with. */
+export interface ChangeSheetSideAsk {
+  readonly target: ChangeSheetTarget;
+  readonly detail: ChangeSheetDetail;
+  /** It is a dialog over the page: its queue walks, a base opens in another dialog. */
+  readonly dialog: boolean;
+  readonly version: number | undefined;
+  readonly repo: string | undefined;
+  readonly openChanges: ReturnType<typeof useChangeReviewRead>["openChanges"];
+  readonly operation: ChangeSheetPress;
+  /** Its commits fold is open: the commits HQ did not record are read. */
+  readonly commitsOpen: boolean;
+  readonly onClose: (() => void) | undefined;
+  readonly onCursor: (cursor: string | undefined) => void;
+}
+
+/**
+ * Everything a read sheet draws beside its record: its files and their diffs, its commits, its
+ * discussion, the work door's `changeSheet`, its Mates' names, the reader and whether they only
+ * watch its Mate, the draft mode hint, the review queue and where each press leads.
+ */
+export function useChangeSheetSide({
+  target,
+  detail,
+  dialog,
+  version,
+  repo: askedRepo,
+  openChanges,
+  operation,
+  commitsOpen,
+  onClose,
+  onCursor,
+}: ChangeSheetSideAsk) {
+  const { review, change } = detail;
+  const look = changeReviewLook(change, version, false);
+  const files = useReviewFiles(detail, look, askedRepo);
+  const { shown } = files;
+  const link = { appId: change.appId, number: change.number };
+  const router = useRouter();
+  const openReview = useOpenReview();
+  const askMate = useAskMate({ onNavigate: onClose });
+  const hqAddress = useOfficialHq()?.address;
+  const session = useZeropsSessionOptional();
+  const orgId = useAccountDataOptional()?.orgId;
+  const operations = useAccountOperationsOptional();
+  const hint = useAtomValue(
+    shownHqNavigationAtom,
+    (read) => read.structure?.apps.find((app) => app.id === change.appId)?.draftMode?.hint === true,
+  );
+  const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
+  const person = useHqProjectPerson(change.mateProjectId);
+  const conversation = useMateConversationOffers(null, person?.entry);
+  const watching = conversation.read && !conversation.write;
+  const showHint = !watching && hint && look.draft && change.standing?.draft?.kind === "ready";
+  useEffect(() => {
+    if (!hqLive || !showHint || orgId == null || operations === null) return;
+    const seen = draftModeHintWrite({ orgId, appId: change.appId });
+    // The account coordinator folds every showing of this application hint into one send.
+    void operations.submit(seen.intent, seen.requestId).catch(() => undefined);
+  }, [change.appId, hqLive, operations, orgId, showHint]);
+  const viewer = session?.activeOrganization ?? undefined;
+  const mates = useZeropsReviewMates(change.appId);
+  const sheetKey = useMemo(
+    () =>
+      orgId == null
+        ? null
+        : {
+            orgId,
+            appId: change.appId,
+            mateProjectId: change.mateProjectId,
+            number: change.number,
+            viewer,
+          },
+    [change.appId, change.mateProjectId, change.number, orgId, viewer],
+  );
+  // What its sheet reads beside its record, as its card in the conversation reads it.
+  const sources = useProjection(changeSheet, sheetKey, UNREAD_SHEET);
+  const mainFailed = sources.mainFailed;
+  // HQ chooses the working discussion until the reader explicitly selects a version.
+  const comments = useChangeDiscussion({ ...link, ...(version === undefined ? {} : { version }) });
+  const ref = shown.ref ?? undefined;
+  const readout = files.readout;
+  const diffs = useZeropsChangeFileDiffs({
+    appId: change.appId,
+    repo: shown.repo,
+    base: readout.diffBase,
+    head: shown.head ?? undefined,
+  });
+  const commits = useZeropsChangeCommits(
+    commitsOpen && review.commits === null
+      ? {
+          link,
+          ...(askedRepo === undefined ? {} : { repo: askedRepo }),
+          head: shown.head ?? undefined,
+          version: look.version?.number,
+          main: undefined,
+        }
+      : null,
+  );
+  const shownCommits =
+    review.commits === null
+      ? commits.readout.kind === "read"
+        ? { kind: "read" as const, value: commits.readout.value.commits }
+        : commits.readout
+      : { kind: "read" as const, value: readout.commits };
+  const run = useZeropsChangeRun(look.draft ? change : null);
+  const runRef = run.threadRef;
+  const reviewQueue = useReviewQueue();
+  const queue = dialog ? reviewQueue : null;
+  const reviewingTogether = queue !== null;
+  const open = useMemo(
+    () =>
+      !reviewingTogether || openChanges === undefined
+        ? undefined
+        : new Set(openChanges.map(({ number }) => queuedKey({ number }))),
+    [openChanges, reviewingTogether],
+  );
+  const acknowledged = operation.acknowledged?.write;
+  const confirmed =
+    acknowledged?.kind === "merge-reviewed-change" &&
+    change.standing?.change?.kind === "merged" &&
+    ("expectedVersion" in acknowledged
+      ? change.acceptedVersion?.number === acknowledged.expectedVersion
+      : change.repos.some(({ landedHead }) => landedHead === acknowledged.expectedHead))
+      ? "merged"
+      : acknowledged?.kind === "ask-version-merge" &&
+          change.acceptedVersion?.number === acknowledged.expectedVersion &&
+          change.asked?.userId === acknowledged.userId
+        ? "asked"
+        : undefined;
+  const recorded = queue?.queue.done.has(queuedKey(target)) === true;
+  const markDone = queue?.pressed;
+  useEffect(() => {
+    if (!recorded && confirmed !== undefined) markDone?.(target, confirmed);
+  }, [confirmed, markDone, recorded, target]);
+
+  const next = queue === null ? undefined : reviewQueueAfterPress(queue.queue, open);
+  const go = queue?.go;
+  useEffect(() => {
+    if (go === undefined || next === undefined || operation.changing) return;
+    // Keep the confirmed answer visible for the queue's usual beat before changing sheets.
+    const timer = setTimeout(() => go(next), QUEUE_BEAT_MS);
+    return () => clearTimeout(timer);
+  }, [go, next, operation.changing]);
+  const queueView = queue === null ? undefined : reviewQueueView(queue.queue, open);
+  const queueLine =
+    queue === null || queueView === undefined
+      ? undefined
+      : {
+          words: queueView.words,
+          arrived: queue.queue.arrived,
+          onPrevious:
+            queueView.previous === undefined ? undefined : queue.go.bind(null, queueView.previous),
+          onNext: queueView.next === undefined ? undefined : queue.go.bind(null, queueView.next),
+        };
+
+  // Asks the Mate about a change in the conversation of its branch, aimed at it off main: the branch
+  // one name in each of its repositories.
+  const askAbout = (
+    mateProjectId: string,
+    prompt: string,
+    subject: { readonly appId: string; readonly number: number },
+    options: {
+      readonly branch: string | undefined;
+      readonly send: boolean;
+      readonly failedCheck?: { readonly reason: string | undefined } | undefined;
+    },
+  ) =>
+    askMate(mateProjectId, prompt, {
+      branch: options.branch,
+      repositoryUrls:
+        hqAddress === undefined
+          ? undefined
+          : change.repos.map(({ repo }) => repoUrl(hqAddress, subject.appId, repo)),
+      about:
+        options.branch === "main"
+          ? undefined
+          : {
+              kind: "change",
+              number: subject.number,
+              ...(shown.head === null ? {} : { head: shown.head }),
+            },
+      send: options.send,
+      failedCheck: options.failedCheck,
+    });
+  const asks = conversation.write && person?.mine === true && change.mateGone !== true;
+
+  return {
+    change,
+    link,
+    files,
+    sources,
+    comments,
+    commits: shownCommits,
+    retryCommits: commits.retry,
+    diffs,
+    code: ref === undefined ? undefined : { appId: change.appId, repo: shown.repo, sha: ref },
+    previewVersions: reviewPreviewOf(change),
+    viewerId: session?.user?.id,
+    watching,
+    /** The draft mode hint stands under its standing: the reader may choose how its Drafts merge. */
+    modeHint: showHint,
+    mateNameOf: (id: string) => mates.get(id)?.name,
+    queue: queueLine,
+    onAskMate:
+      asks && operations !== null && orgId != null
+        ? (
+            mateProjectId: string,
+            prompt: string,
+            subject: ChangeSheetLink,
+            branch = change.branch,
+          ) =>
+            operations.sendBaseRepair(orgId, () =>
+              askAbout(mateProjectId, prompt, subject, { branch, send: true }),
+            )
+        : undefined,
+    onFixMain:
+      mainFailed !== undefined && asks
+        ? () => askMate(change.mateProjectId, MAIN_PREVIEW_WORDS.ask(mainFailed), { send: false })
+        : undefined,
+    onAskChange: asks
+      ? (press: ProcessPress, reason: string | undefined) =>
+          askAbout(change.mateProjectId, "", change, {
+            branch: change.branch,
+            send: false,
+            failedCheck: press.act === "ask-to-fix" ? { reason } : undefined,
+          })
+      : undefined,
+    onViewBase: (base: ChangeSheetLink, from: HTMLElement) => {
+      if (dialog) {
+        openReview({ kind: "change", groupId: base.appId, number: base.number }, { from });
+        return;
+      }
+      void router.navigate({
+        to: "/change/$groupId/$number",
+        params: { groupId: base.appId, number: String(base.number) },
+      });
+    },
+    onOpenRun:
+      runRef === undefined
+        ? undefined
+        : () => {
+            onClose?.();
+            void router.navigate({
+              to: "/$environmentId/$threadId",
+              params: buildThreadRouteParams(runRef),
+            });
+          },
+    onOlderVersions:
+      change.versionsNext === undefined ? undefined : () => onCursor(change.versionsNext),
+  };
+}
+
+const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
+
+/**
+ * The held metadata read follows the change while the sheet is open: its review of `repo`, the
+ * change's first repository where none is chosen.
+ */
+export function useChangeReviewRead(
+  link: ChangeSheetLink,
+  version?: number,
+  versionsAfter?: string,
+  repo?: string,
+) {
+  const account = useAccountDataOptional();
+  const app = useHqAppDetail(link.appId);
+  const snapshot = {
+    ...(repo === undefined ? {} : { repo }),
+    ...(version === undefined ? {} : { version }),
+  };
+  const owner = changeReadOwner({
+    link,
+    ...(Object.keys(snapshot).length === 0 ? {} : { snapshot }),
+    ...(versionsAfter === undefined ? {} : { versionsAfter }),
+  });
+  useDetailDemand("hqChangeMetadata", undefined, owner);
+  const read = useProjection(
+    hqChangeMetadata,
+    account?.orgId == null ? null : { orgId: account.orgId, owner },
+    UNREAD_CHANGE,
+  );
+  const retryDetail = account?.retryDetail;
+  const readAgain = useCallback(
+    () => retryDetail?.({ family: "hqChangeMetadata", ownerId: owner }),
+    [owner, retryDetail],
+  );
+  return {
+    read,
+    readAgain,
+    openChanges: app.openChanges,
+    changes: app.changes,
+    releases: app.releases,
+    repos: app.repos,
+  };
+}
+
+/**
+ * Files that HQ hasn't recorded can be compared at the displayed ref when asked, in the repository
+ * the review reads (`shown`): the one asked for, else the change's first, with its head in the view
+ * shown and the Accepted version's frozen refs there.
+ */
+export function useReviewFiles(
+  detail: ChangeSheetDetail,
+  look: ChangeReviewLook,
+  askedRepo: string | undefined,
+) {
+  const { repos } = detail.change;
+  const repo = repos.find((entry) => entry.repo === askedRepo)?.repo ?? repos[0]?.repo ?? "";
+  const version = look.version?.repos.find((entry) => entry.repo === repo);
+  const head = look.heads[repo] ?? null;
+  const shown = { repo, head, version, ref: version?.headRef ?? head };
+  const { ref } = shown;
+  const [askedRef, setAskedRef] = useState<string>();
+  const waiting = detail.review.files === null;
+  const asked = waiting && ref !== null && askedRef === ref;
+  const { views, again } = useGitBrowseReads(
+    asked
+      ? [
+          {
+            appId: detail.change.appId,
+            repo: shown.repo,
+            read: "compare",
+            params: { base: shown.version?.main ?? "main", head: ref },
+          },
+        ]
+      : [],
+    true,
+  );
+  const compared = views[0];
+  const recorded = changeReadoutOfRecord(detail.change, detail.review);
+  return {
+    shown,
+    readout:
+      compared?.state === "known" ? changeReadoutOfCompare(recorded, compared.answer) : recorded,
+    show: waiting && ref !== null && !asked ? () => setAskedRef(ref) : undefined,
+    loading: asked && (compared === undefined || compared.state === "unread"),
+    reason:
+      compared?.state === "failed" || compared?.state === "refused" ? compared.words : undefined,
+    retry: again,
+  };
+}

@@ -1,42 +1,38 @@
 import { RECONNECT_GITHUB } from "@t3tools/client-runtime/zerops/standingTable";
-import { useAtomValue } from "@effect/atom-react";
 import {
-  draftModeHintWrite,
-  shownHqNavigationAtom,
-  type HqAppDetailRead,
-} from "@t3tools/client-runtime/data";
-import { changeSheetOf, type ChangeSheetRead } from "@t3tools/client-runtime/data/changeSheet";
+  changeSheetOf,
+  type ChangeSheetDetail,
+  type ChangeSheetLink,
+  type ChangeSheetRead,
+  type ChangeSheetSources,
+  type ChangeSheetWrite,
+} from "@t3tools/client-runtime/data/changeSheet";
 import {
-  actOnBasePress,
+  UNREAD_CHANGE_SHEET,
+  useChangeReviewRead,
+  useChangeSheetKey,
+  useChangeSheetRead,
+  useChangeSheetSide,
+  useSheetClock,
+  type ChangeSheetComments,
+  type ChangeSheetFiles,
+  type ChangeSheetPress,
+  type ChangeSheetSideAsk,
+  type ChangeSheetTarget,
+} from "~/zerops/useChangeSheet";
+import {
   BASE_NOTE_WORDS,
-  baseNote,
-  mergeNotes,
-  changeReadoutOfRecord,
-  reviewChangeVersion,
   type BaseNote,
   type ConversationReader,
-  type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
-import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
-import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import type {
   ProcessCheckPart,
   ProcessPress,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { previewCheckSteps } from "@t3tools/client-runtime/zerops/work/workCard";
-import { DROP_WORK, workDropConfirmation } from "@t3tools/client-runtime/zerops/work/workDrop";
-import { reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
-import { repoUrl, type ChangeLink, type ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
-import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Atom } from "effect/reactivity";
-import {
-  changeSheet,
-  type ChangeSheetSources,
-} from "@t3tools/client-runtime/data/projections/work";
+import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useMemo, useState, type ReactNode } from "react";
 
-import { useClientSettings } from "~/hooks/useSettings";
-import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Stops } from "~/components/ui/stops";
@@ -44,26 +40,8 @@ import { Text } from "~/components/ui/text";
 import { Textarea } from "~/components/ui/textarea";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { PressWithSentence } from "../PressWithSentence";
-import { buildThreadRouteParams } from "~/threadRoutes";
-import { useOfficialHq } from "~/zerops/accountHq";
-import { useAccountDataOptional } from "~/zerops/accountData";
-import { useAccountOperationsOptional } from "~/zerops/accountOperations";
-import { useChangeReviewPress } from "~/zerops/changeActs";
-import type {} from "@t3tools/client-runtime/data/projections/project";
-import { useProjection } from "~/zerops/ZeropsAccountData";
-import { reviewTargetKey, useOpenReview, useReviewQueue, type ReviewTarget } from "~/zerops/review";
-import { queuedKey, reviewQueueAfterPress, reviewQueueView } from "~/zerops/reviewQueue.logic";
-import { useChangeDiscussion, type ChangeDiscussion } from "~/zerops/useChangeDiscussion";
-import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useProjectName } from "~/zerops/projectDoor";
-import { useAskMate } from "~/zerops/useAskMate";
-import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
-import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
-import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
-import { useZeropsChangeRun } from "~/zerops/useZeropsChangeRun";
-import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
-import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import {
   GitBrowserLink,
@@ -79,7 +57,6 @@ import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
-import { useChangeReviewRead, useReviewFiles } from "./reviewReads";
 import { PullRequestLinks } from "../system/ChangeRow";
 import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
@@ -101,26 +78,12 @@ import {
   type ReviewQueueLine,
 } from "./ZeropsReviewSurface";
 
-type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
-type WriteAction = Extract<ReviewAction, { readonly write: unknown }>;
-const QUEUE_BEAT_MS = 1200;
+type WriteAction = ChangeSheetWrite;
 /** What a sheet reads beside its change before the account has said: no one named, nothing delivered. */
-const UNREAD_SOURCES: ChangeSheetSources = {
-  mate: { id: "", name: "Mate", tint: "violet" },
-  people: {},
-  pictures: {},
-  delivery: undefined,
-  nextRelease: undefined,
-  releasesEnded: [],
-  atWork: false,
-  mainFailed: undefined,
-  pausedRepos: [],
-  related: [],
-};
-const UNREAD_SHEET = Atom.make<ChangeSheetSources>(UNREAD_SOURCES);
+const UNREAD_SOURCES = UNREAD_CHANGE_SHEET;
 
 interface ChangeReviewProps {
-  readonly target: ChangeTarget;
+  readonly target: ChangeSheetTarget;
   readonly frame?: ReviewFrame;
   readonly trail?: ReactNode;
   readonly titleId: string | undefined;
@@ -134,13 +97,7 @@ interface ChangeReviewProps {
 }
 
 export function ZeropsChangeReview(props: ChangeReviewProps) {
-  const account = useAccountDataOptional();
-  return (
-    <LinkedChangeReview
-      key={JSON.stringify([account?.orgId, reviewTargetKey(props.target)])}
-      {...props}
-    />
-  );
+  return <LinkedChangeReview key={useChangeSheetKey(props.target)} {...props} />;
 }
 
 function LinkedChangeReview({
@@ -149,51 +106,33 @@ function LinkedChangeReview({
   initialVersion,
   ...props
 }: ChangeReviewProps) {
-  const [version, setVersion] = useState(initialVersion);
-  const [cursor, setCursor] = useState<string | undefined>();
-  // The repository its files and history are read in, where it touches several.
-  const [repo, setRepo] = useState<string>();
-  const link = { appId: target.groupId, number: target.number };
-  const { read, readAgain, openChanges } = useChangeReviewRead(link, version, undefined, repo);
-  const operation = useChangeReviewPress(read);
-  const reread = operation.reread;
+  const sheet = useChangeSheetRead(target, initialVersion);
+  const { read, version } = sheet;
   useReviewHold(read.kind === "reading");
-  const select = (action: Extract<ReviewAction, { press: "review" }>) => {
-    if (operation.changing) return;
-    setVersion(action.version);
-    setCursor(undefined);
-  };
   if (read.kind !== "read")
     return (
       <ChangeReviewView
         {...props}
         frame={frame}
         reading={read.kind === "reading"}
-        onReadAgain={read.kind === "reading" ? undefined : readAgain}
+        onReadAgain={read.kind === "reading" ? undefined : sheet.readAgain}
       />
     );
 
   return (
     <AdmittedChangeReview
       {...props}
-      cursor={cursor}
+      cursor={sheet.cursor}
       detail={read.detail}
       frame={frame}
       key={version ?? "latest"}
-      onCursor={setCursor}
-      onReadAgain={
-        reread === undefined
-          ? undefined
-          : () => {
-              reread();
-              readAgain();
-            }
-      }
-      onSelect={select}
-      openChanges={openChanges}
-      operation={operation}
-      repo={repo}
-      onRepo={setRepo}
+      onCursor={sheet.setCursor}
+      onReadAgain={sheet.readMoved}
+      onSelect={sheet.select}
+      openChanges={sheet.openChanges}
+      operation={sheet.operation}
+      repo={sheet.repo}
+      onRepo={sheet.setRepo}
       target={target}
       version={version}
     />
@@ -209,202 +148,57 @@ function AdmittedChangeReview({
   onSelect,
   openChanges,
   operation,
-  repo: askedRepo,
+  repo,
   onRepo,
   target,
   version,
   ...props
 }: ChangeReviewProps & {
-  readonly openChanges: HqAppDetailRead["openChanges"];
-  readonly detail: ChangeMetadataResponse;
+  readonly openChanges: ChangeSheetSideAsk["openChanges"];
+  readonly detail: ChangeSheetDetail;
   readonly frame: ReviewFrame;
   readonly version: number | undefined;
   readonly cursor: string | undefined;
   readonly onCursor: (cursor: string | undefined) => void;
-  readonly onSelect: (action: Extract<ReviewAction, { press: "review" }>) => void;
+  readonly onSelect: (version: number | undefined) => void;
   readonly onReadAgain: (() => void) | undefined;
-  readonly operation: ReturnType<typeof useChangeReviewPress>;
+  readonly operation: ChangeSheetPress;
   readonly repo: string | undefined;
   readonly onRepo: (repo: string) => void;
 }) {
-  const { review } = detail;
-  const change = detail.change;
-  const look = changeReviewLook(change, version, false);
-  const files = useReviewFiles(detail, look, askedRepo);
-  const { shown } = files;
-  const link = { appId: change.appId, number: change.number };
-  const router = useRouter();
-  const openReview = useOpenReview();
-  const askMate = useAskMate({ onNavigate: props.onClose });
-  const hqAddress = useOfficialHq()?.address;
-  const session = useZeropsSessionOptional();
-  const orgId = useAccountDataOptional()?.orgId;
-  const operations = useAccountOperationsOptional();
-  const hint = useAtomValue(
-    shownHqNavigationAtom,
-    (read) => read.structure?.apps.find((app) => app.id === change.appId)?.draftMode?.hint === true,
-  );
-  const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
-  const person = useHqProjectPerson(change.mateProjectId);
-  const conversation = useMateConversationOffers(null, person?.entry);
-  const watching = conversation.read && !conversation.write;
-  const showHint = !watching && hint && look.draft && change.standing?.draft?.kind === "ready";
-  useEffect(() => {
-    if (!hqLive || !showHint || orgId == null || operations === null) return;
-    const seen = draftModeHintWrite({ orgId, appId: change.appId });
-    // The account coordinator folds every showing of this application hint into one send.
-    void operations.submit(seen.intent, seen.requestId).catch(() => undefined);
-  }, [change.appId, hqLive, operations, orgId, showHint]);
-  const viewerId = session?.user?.id;
-  const viewer = session?.activeOrganization ?? undefined;
-  const mates = useZeropsReviewMates(change.appId);
-  const sheetKey = useMemo(
-    () =>
-      orgId == null
-        ? null
-        : {
-            orgId,
-            appId: change.appId,
-            mateProjectId: change.mateProjectId,
-            number: change.number,
-            viewer,
-          },
-    [change.appId, change.mateProjectId, change.number, orgId, viewer],
-  );
-  // What its sheet reads beside its record, as its card in the conversation reads it.
-  const sources = useProjection(changeSheet, sheetKey, UNREAD_SHEET);
-  const mainFailed = sources.mainFailed;
-  const previewVersions = reviewPreviewOf(change);
-
   const commitsFold = useReviewFold();
   const conversationFold = useReviewFold();
-  // HQ chooses the working discussion until the reader explicitly selects a version.
-  const comments = useChangeDiscussion({ ...link, ...(version === undefined ? {} : { version }) });
-
-  const ref = shown.ref ?? undefined;
-  const readout = files.readout;
-  const diffs = useZeropsChangeFileDiffs({
-    appId: change.appId,
-    repo: shown.repo,
-    base: readout.diffBase,
-    head: shown.head ?? undefined,
+  const side = useChangeSheetSide({
+    target,
+    detail,
+    dialog: frame === "dialog",
+    version,
+    repo,
+    openChanges,
+    operation,
+    commitsOpen: commitsFold.open,
+    onClose: props.onClose,
+    onCursor,
   });
-  const commits = useZeropsChangeCommits(
-    commitsFold.open && review.commits === null
-      ? {
-          link,
-          ...(askedRepo === undefined ? {} : { repo: askedRepo }),
-          head: shown.head ?? undefined,
-          version: look.version?.number,
-          main: undefined,
-        }
-      : null,
-  );
-  const shownCommits =
-    review.commits === null
-      ? commits.readout.kind === "read"
-        ? { kind: "read" as const, value: commits.readout.value.commits }
-        : commits.readout
-      : { kind: "read" as const, value: readout.commits };
-  const at: GitRepoAt = { appId: change.appId, repo: shown.repo };
-  const code = ref === undefined ? undefined : { ...at, sha: ref };
-  const run = useZeropsChangeRun(look.draft ? change : null);
-  const runRef = run.threadRef;
-  const reviewQueue = useReviewQueue();
-  const queue = frame === "dialog" ? reviewQueue : null;
-  const reviewingTogether = queue !== null;
-  const open = useMemo(
-    () =>
-      !reviewingTogether || openChanges === undefined
-        ? undefined
-        : new Set(openChanges.map(({ number }) => queuedKey({ number }))),
-    [openChanges, reviewingTogether],
-  );
-  const acknowledged = operation.acknowledged?.write;
-  const confirmed =
-    acknowledged?.kind === "merge-reviewed-change" &&
-    change.standing?.change?.kind === "merged" &&
-    ("expectedVersion" in acknowledged
-      ? change.acceptedVersion?.number === acknowledged.expectedVersion
-      : change.repos.some(({ landedHead }) => landedHead === acknowledged.expectedHead))
-      ? "merged"
-      : acknowledged?.kind === "ask-version-merge" &&
-          change.acceptedVersion?.number === acknowledged.expectedVersion &&
-          change.asked?.userId === acknowledged.userId
-        ? "asked"
-        : undefined;
-  const recorded = queue?.queue.done.has(queuedKey(target)) === true;
-  const markDone = queue?.pressed;
-  useEffect(() => {
-    if (!recorded && confirmed !== undefined) markDone?.(target, confirmed);
-  }, [confirmed, markDone, recorded, target]);
-
-  const next = queue === null ? undefined : reviewQueueAfterPress(queue.queue, open);
-  const go = queue?.go;
-  useEffect(() => {
-    if (go === undefined || next === undefined || operation.changing) return;
-    // Keep the confirmed answer visible for the queue's usual beat before changing sheets.
-    const timer = setTimeout(() => go(next), QUEUE_BEAT_MS);
-    return () => clearTimeout(timer);
-  }, [go, next, operation.changing]);
-  const queueView = queue === null ? undefined : reviewQueueView(queue.queue, open);
-  const queueLine =
-    queue === null || queueView === undefined
-      ? undefined
-      : {
-          words: queueView.words,
-          arrived: queue.queue.arrived,
-          onPrevious:
-            queueView.previous === undefined ? undefined : queue.go.bind(null, queueView.previous),
-          onNext: queueView.next === undefined ? undefined : queue.go.bind(null, queueView.next),
-        };
-
-  // Asks the Mate about a change in the conversation of its branch, aimed at it off main: the branch
-  // one name in each of its repositories.
-  const askAbout = (
-    mateProjectId: string,
-    prompt: string,
-    subject: { readonly appId: string; readonly number: number },
-    options: {
-      readonly branch: string | undefined;
-      readonly send: boolean;
-      readonly failedCheck?: { readonly reason: string | undefined } | undefined;
-    },
-  ) =>
-    askMate(mateProjectId, prompt, {
-      branch: options.branch,
-      repositoryUrls:
-        hqAddress === undefined
-          ? undefined
-          : change.repos.map(({ repo }) => repoUrl(hqAddress, subject.appId, repo)),
-      about:
-        options.branch === "main"
-          ? undefined
-          : {
-              kind: "change",
-              number: subject.number,
-              ...(shown.head === null ? {} : { head: shown.head }),
-            },
-      send: options.send,
-      failedCheck: options.failedCheck,
-    });
-
-  const reviewView = (
+  const { change } = side;
+  return (
     <ChangeReviewView
       {...props}
       builtMs={target.builtMs}
-      comments={comments}
-      commits={shownCommits}
+      comments={side.comments}
+      commits={side.commits}
       commitsFold={commitsFold}
       conversationFold={conversationFold}
       detail={{ ...detail, change }}
-      sources={sources}
-      diffs={diffs}
-      files={files}
+      sources={side.sources}
+      diffs={side.diffs}
+      files={side.files}
       frame={frame}
-      repoChoice={change.repos.length < 2 ? undefined : { value: shown.repo, onChange: onRepo }}
+      repoChoice={
+        change.repos.length < 2 ? undefined : { value: side.files.shown.repo, onChange: onRepo }
+      }
       modeHintLink={
-        showHint ? (
+        side.modeHint ? (
           <InlineButton
             onClick={props.onClose}
             render={<Link params={{ groupId: change.appId }} to="/group/$groupId/settings" />}
@@ -413,88 +207,39 @@ function AdmittedChangeReview({
           </InlineButton>
         ) : undefined
       }
-      mateNameOf={(id) => mates.get(id)?.name}
-      onAskMate={
-        conversation.write &&
-        person?.mine === true &&
-        change.mateGone !== true &&
-        operations !== null &&
-        orgId != null
-          ? (mateProjectId, prompt, subject, branch = change.branch) =>
-              operations.sendBaseRepair(orgId, () =>
-                askAbout(mateProjectId, prompt, subject, { branch, send: true }),
-              )
-          : undefined
-      }
-      onFixMain={
-        mainFailed !== undefined &&
-        conversation.write &&
-        person?.mine === true &&
-        change.mateGone !== true
-          ? () => askMate(change.mateProjectId, MAIN_PREVIEW_WORDS.ask(mainFailed), { send: false })
-          : undefined
-      }
-      onAskChange={
-        conversation.write && person?.mine === true && change.mateGone !== true
-          ? (press, reason) =>
-              askAbout(change.mateProjectId, "", change, {
-                branch: change.branch,
-                send: false,
-                failedCheck: press.act === "ask-to-fix" ? { reason } : undefined,
-              })
-          : undefined
-      }
-      onViewBase={(base, from) => {
-        if (frame === "dialog") {
-          openReview({ kind: "change", groupId: base.appId, number: base.number }, { from });
-          return;
-        }
-        void router.navigate({
-          to: "/change/$groupId/$number",
-          params: { groupId: base.appId, number: String(base.number) },
-        });
-      }}
-      onOpenRun={
-        runRef === undefined
-          ? undefined
-          : () => {
-              props.onClose?.();
-              void router.navigate({
-                to: "/$environmentId/$threadId",
-                params: buildThreadRouteParams(runRef),
-              });
-            }
-      }
+      mateNameOf={side.mateNameOf}
+      onAskMate={side.onAskMate}
+      onFixMain={side.onFixMain}
+      onAskChange={side.onAskChange}
+      onViewBase={side.onViewBase}
+      onOpenRun={side.onOpenRun}
       onPress={operation.press}
       onReadAgain={onReadAgain}
       onRetry={operation.retry}
-      onRetryCommits={commits.retry}
+      onRetryCommits={side.retryCommits}
       onSelect={onSelect}
       operation={operation}
-      previewVersions={previewVersions}
-      queue={queueLine}
+      previewVersions={side.previewVersions}
+      queue={side.queue}
       selectedVersion={version}
-      onOlderVersions={
-        change.versionsNext === undefined ? undefined : () => onCursor(change.versionsNext)
-      }
+      onOlderVersions={side.onOlderVersions}
       versionsPager={
         cursor === undefined ? undefined : (
           <ReviewVersionPages
             cursor={cursor}
-            link={link}
+            link={side.link}
             onCursor={onCursor}
             onSelect={onSelect}
             selectedVersion={version}
-            previewVersions={previewVersions}
+            previewVersions={side.previewVersions}
           />
         )
       }
-      viewerId={viewerId}
-      watching={watching}
-      code={code}
+      viewerId={side.viewerId}
+      watching={side.watching}
+      code={side.code}
     />
   );
-  return reviewView;
 }
 
 /** A relation under the change's path: its words around the changes it names, each by its token. */
@@ -601,7 +346,7 @@ function ReviewVersionPages({
 
 type Commits = Parameters<typeof ReviewCommits>[0]["commits"];
 export interface ChangeReviewViewProps {
-  readonly detail?: ChangeMetadataResponse | undefined;
+  readonly detail?: ChangeSheetDetail | undefined;
   /** What the sheet reads beside its change (`changeSheet`): its Mate, its people, its delivery. */
   readonly sources?: ChangeSheetSources | undefined;
   readonly watching?: boolean;
@@ -637,13 +382,13 @@ export interface ChangeReviewViewProps {
       }
     | undefined;
   readonly commits?: Commits | undefined;
-  readonly files?: ReturnType<typeof useReviewFiles> | undefined;
+  readonly files?: ChangeSheetFiles | undefined;
   readonly diffs?:
     | { readonly diffOf: (path: string) => ReviewDiffState; readonly ask?: (path: string) => void }
     | undefined;
   readonly commitsFold?: ReviewFoldState | undefined;
   readonly conversationFold?: ReviewFoldState | undefined;
-  readonly comments?: ChangeDiscussion | undefined;
+  readonly comments?: ChangeSheetComments | undefined;
   /**
    * Which of the change's repositories its files and history show, where it touches several: the
    * shown one, and the choice of another, which reads that repository's review again.
@@ -663,13 +408,14 @@ export interface ChangeReviewViewProps {
     | ((
         mateProjectId: string,
         prompt: string,
-        link: ChangeLink,
+        link: ChangeSheetLink,
         branch?: string,
       ) => string | undefined)
     | undefined;
-  readonly onViewBase?: ((link: ChangeLink, from: HTMLElement) => void) | undefined;
+  readonly onViewBase?: ((link: ChangeSheetLink, from: HTMLElement) => void) | undefined;
   readonly onPress?: ((action: WriteAction) => void) | undefined;
-  readonly onSelect?: ((action: Extract<ReviewAction, { press: "review" }>) => void) | undefined;
+  /** Shows a version, or the latest with none. */
+  readonly onSelect?: ((version: number | undefined) => void) | undefined;
   readonly onReadAgain?: (() => void) | undefined;
   readonly onRetry?: (() => void) | undefined;
   readonly onRetryCommits?: (() => void) | undefined;
@@ -760,7 +506,7 @@ export function ChangeReviewView({
   );
   const clock = useNowMs(props.now === undefined && detail !== undefined);
   const now = props.now ?? clock;
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const timeOf = useSheetClock();
   const navigate = useNavigate();
   const [confirmation, setConfirmation] = useState<OfferedWrite | null>(null);
   // Send back's note field: open once its press is pressed, closed again by Cancel or the send.
@@ -823,7 +569,7 @@ export function ChangeReviewView({
     selectedVersion: props.selectedVersion,
     viewerId: props.viewerId,
     now,
-    clock: (iso) => formatDayAwareTimestamp(iso, timestampFormat),
+    clock: timeOf,
     watching: props.watching,
     asksMate: props.onAskMate !== undefined,
     asksChange: props.onAskChange !== undefined,
@@ -843,14 +589,10 @@ export function ChangeReviewView({
     hold,
     process,
   } = verdict;
-  const titleOf = (number: number) => verdict.relatedChange(number)?.title;
-  const relations = mergeNotes(baseNote(change));
+  const relations = verdict.relations;
   const { basePresses, firstAccept, writes } = copy;
   // While the check shows its progress under Now, the fold holds none of it.
-  const checkRows = reviewCheckRows(
-    copy.previewProgress === undefined ? previewCheckSteps(change.previewBuild) : [],
-    githubCheck,
-  );
+  const checkRows = reviewCheckRows(verdict.checkSteps, githubCheck);
   const checkCount = checkRows.length;
   // A build shows its running checks once per build.
   const buildId = change.previewBuild?.id;
@@ -881,18 +623,12 @@ export function ChangeReviewView({
     offeredDrop === undefined
       ? undefined
       : (confirmation ?? (initialConfirm ? offeredDrop : undefined));
-  const dropConfirmation =
-    drop === undefined
-      ? undefined
-      : workDropConfirmation({ action: drop, change, title: look.title, mateName });
-  const readout = props.files?.readout ?? changeReadoutOfRecord(change, detail.review);
+  const dropConfirmation = drop === undefined ? undefined : verdict.dropConfirmation(drop);
+  const readout = props.files?.readout ?? verdict.readout;
   const repoAt = props.code;
   const writeDisabled = props.operation?.blocked === true;
   const selected = props.selectedVersion;
-  const latest =
-    props.onSelect === undefined
-      ? undefined
-      : () => props.onSelect?.(reviewChangeVersion(undefined));
+  const latest = props.onSelect === undefined ? undefined : () => props.onSelect?.(undefined);
   const onProcessPress = (press: ProcessPress) => {
     if (writeDisabled) return;
     const write = stepPressWrite(press.act, writes, firstAccept);
@@ -1036,10 +772,7 @@ export function ChangeReviewView({
                 variant={index === 0 ? "primary" : "secondary"}
                 onClick={(event) => {
                   const from = event.currentTarget;
-                  actOnBasePress(change, press, {
-                    mate: mateName,
-                    title: `"${look.title}"`,
-                    titleOf,
+                  verdict.actOnBase(press, {
                     askMate: (mateProjectId, prompt, subject) =>
                       setBaseRefusal(props.onAskMate?.(mateProjectId, prompt, subject)),
                     view: (base) => props.onViewBase?.(base, from),
@@ -1353,7 +1086,7 @@ function VersionList({
   readonly onSelect: ChangeReviewViewProps["onSelect"];
   readonly previewVersions: ReadonlyArray<number>;
   readonly selectedVersion: number | undefined;
-  readonly versions: ChangeReviewLook["versions"];
+  readonly versions: ChangeSheetRead["look"]["versions"];
 }) {
   return versions.length === 0 ? (
     <p>No versions yet.</p>
@@ -1363,7 +1096,7 @@ function VersionList({
         <li className="flex flex-wrap items-center gap-1" key={version.number}>
           <Button
             aria-current={selectedVersion === version.number ? "true" : undefined}
-            onClick={() => onSelect?.(reviewChangeVersion(version.number))}
+            onClick={() => onSelect?.(version.number)}
             size="sm"
             variant="ghost"
           >
@@ -1389,7 +1122,7 @@ const CHECK_GLYPH = {
  * opening on its reason, then GitHub's checks where its pull request has them.
  */
 function reviewCheckRows(
-  steps: ReturnType<typeof previewCheckSteps>,
+  steps: ChangeSheetRead["checkSteps"],
   github: ChangeSheetRead["githubCheck"],
 ): ReadonlyArray<ProcessSubRow> {
   return [

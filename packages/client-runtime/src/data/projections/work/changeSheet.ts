@@ -9,7 +9,11 @@
  */
 import type { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
+import { baseNote, mergeNotes } from "../../../zerops/baseNote.ts";
+import { actOnBasePress } from "../../../zerops/changeAct.ts";
+import type { ChangeBasePress } from "../../../zerops/standingTable.ts";
 import { changeLiveRelease } from "../../../zerops/changeHistory.ts";
+import { changeReadoutOfRecord } from "../../../zerops/changeReadout.ts";
 import { changeReviewLook } from "../../../zerops/draftLook.ts";
 import type { MainPreviewFailure } from "../../../zerops/mainPreview.ts";
 import type { ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
@@ -30,7 +34,12 @@ import {
   type ProcessReader,
 } from "../../../zerops/work/processSteps.ts";
 import { sheetFootPresses } from "../../../zerops/work/sheetPresses.ts";
-import { changeWorkPeople, type WorkNextRelease } from "../../../zerops/work/workCard.ts";
+import {
+  changeWorkPeople,
+  previewCheckSteps,
+  type WorkNextRelease,
+} from "../../../zerops/work/workCard.ts";
+import { workDropConfirmation, type ChangeWrite } from "../../../zerops/work/workDrop.ts";
 import { workLine } from "../../../zerops/work/workLadder.ts";
 import { changeWorkStep } from "../../../zerops/work/workStep.ts";
 import { changeWorkTitle } from "../../../zerops/work/workTitle.ts";
@@ -106,11 +115,18 @@ export interface ChangeSheetAsk {
   readonly builtMs: number | undefined;
 }
 
+/** A change's record as HQ answers its sheet: the change, its versions and its review. */
+export type ChangeSheetDetail = ChangeMetadataResponse;
+
+/** A press the sheet sends HQ for its change. */
+export type ChangeSheetWrite = ChangeWrite;
+
+/** A change named beside the sheet's own: its application and its number there. */
+export type ChangeSheetLink = Pick<ChangeSheetKey, "appId" | "number">;
+
 /** The sheet's own reading of a change, for its tab. */
 export function changeSheetOf(
-  detail: Pick<ChangeMetadataResponse, "change"> & {
-    readonly review: Pick<ChangeMetadataResponse["review"], "conflictPaths">;
-  },
+  detail: Pick<ChangeSheetDetail, "change" | "review">,
   sources: ChangeSheetSources,
   ask: ChangeSheetAsk,
 ) {
@@ -244,6 +260,29 @@ export function changeSheetOf(
     // why.
     heading: steps.some((item) => item.key === "hold") ? undefined : words.title,
     footPresses: sheetFootPresses(writes, { unmapped, steps }),
+    /** What its path says of the changes it was built on or clashes with, each once. */
+    relations: mergeNotes(baseNote(change)),
+    /** Its check phase by phase for the Checks fold; none while the check shows its progress under Now. */
+    checkSteps: words.previewProgress === undefined ? previewCheckSteps(change.previewBuild) : [],
+    /** Its files and history as HQ recorded them, where no comparison was read. */
+    readout: changeReadoutOfRecord(change, detail.review),
+    /** Drop's question and consequences for the drop the reader pressed. */
+    dropConfirmation: (action: ChangeSheetWrite) =>
+      workDropConfirmation({ action, change, title: look.title, mateName }),
+    /** Acts on a press under its path: opens the change it names, or asks its Mate to repair it. */
+    actOnBase: (
+      press: ChangeBasePress,
+      to: {
+        readonly askMate: (mateProjectId: string, prompt: string, link: ChangeSheetLink) => void;
+        readonly view: (link: ChangeSheetLink) => void;
+      },
+    ) =>
+      actOnBasePress(change, press, {
+        mate: mateName,
+        title: `"${look.title}"`,
+        titleOf: (number) => relatedChange(number)?.title,
+        ...to,
+      }),
   };
 }
 
