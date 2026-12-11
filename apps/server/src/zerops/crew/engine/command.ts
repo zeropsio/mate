@@ -447,7 +447,13 @@ export type CrewEffectPayload =
       readonly host: string;
       readonly command: string;
     } & LaneEnvironment)
-  | { readonly kind: "crew.app.stop"; readonly handle: string; readonly host: string }
+  | {
+      readonly kind: "crew.app.stop";
+      readonly handle: string;
+      readonly host: string;
+      /** Its crew port: what listens there from its copy is stopped too. */
+      readonly port: number | null;
+    }
   | { readonly kind: "crew.deploy.poll"; readonly host: string }
   | {
       readonly kind: "crew.recover";

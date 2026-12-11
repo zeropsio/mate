@@ -296,6 +296,16 @@ export const attemptsOf = (task: TaskRecord): number => (task.started ? task.cou
 export const statsSet = (stats: LaneStatsValue | undefined, member: MemberRecord) =>
   stats === undefined || member.lane === null ? {} : { lane: { ...member.lane, stats } };
 
+/** A writer's own app stopped, and whatever listens on its crew port from its copy. */
+export const stopApp = (b: Builder, member: MemberRecord): void => {
+  if (member.host === null) return;
+  b.effect(
+    { kind: "crew.app.stop", handle: member.handle, host: member.host, port: member.crewPort },
+    member.handle,
+    { handle: member.handle },
+  );
+};
+
 /** What a writer's setup, check and app run with: its crew port and the crew home's `env:`. */
 export const laneEnvironmentOf = (state: CrewState, member: MemberRecord): LaneEnvironment => ({
   crewPort: member.crewPort,

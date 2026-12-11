@@ -63,6 +63,7 @@ import {
   readLane,
   settleError,
   type AppRunPayload,
+  type AppStopPayload,
   type AppRunValue,
   type CheckPayload,
   type CheckpointPayload,
@@ -641,11 +642,12 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     },
   );
 
-  const appStop = bridged<"crew.app.stop", { host: string; handle: string }, AppRunValue>(
+  const appStop = bridged<"crew.app.stop", AppStopPayload, AppRunValue>(
     "crew.app.stop",
     handlerOf(HANDLER_KINDS.appStop),
     {
-      payload: (asked) => Effect.succeed({ host: asked.host, handle: asked.handle }),
+      payload: (asked) =>
+        Effect.succeed({ host: asked.host, handle: asked.handle, port: asked.port }),
       verdict: (value) => Effect.succeed(appState(value)),
     },
   );

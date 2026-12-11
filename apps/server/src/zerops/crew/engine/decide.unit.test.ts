@@ -3119,6 +3119,29 @@ it("CD-REVIEWAFTER: A review the lead planned to come after the piece it reviews
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (member.kind === "writer" && member.crewPort !== null) stopApp(b, member); → if (false) stopApp(b, member);
+it("CD-STOPAPPS: A run that stops stops its builders' apps on their crew ports, what each ran itself from its copy included, so a stopped crew holds no port another crew's reviewer could open; breaks: a stopped crew's builder still serves on the crew port and another crew's review judges the wrong app", () => {
+  const w = new CrewWorld();
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "apply" },
+    door: { refusal: null },
+    home: home(lead(), writer("backend")),
+    hosts: { appdev: { crewPorts: [3001], integration: null } },
+  });
+  w.quiet();
+  w.settleAll("crew.lane.create", () => true, { _tag: "ready" });
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  w.quiet();
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  expect(w.pending("crew.app.stop", "backend")?.payload).toEqual({
+    kind: "crew.app.stop",
+    handle: "backend",
+    host: "appdev",
+    port: 3001,
+  });
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | return ended ? "its run ended" : undefined; → return undefined;
 it("CD-REVIEWCLOSES: A linked review left open when its run stops closes once its reviewer's turn is over, its reason kept, and the piece it was for waits for the person's Accept; breaks: a stopped run's review holds its piece's Accept forever and rides into the next run as a piece that never finishes", () => {
   const w = new CrewWorld();

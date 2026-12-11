@@ -72,7 +72,14 @@ import {
   type StartingRun,
   type TaskRecord,
 } from "./state.ts";
-import { wrongState, type Builder, userOf, crewAs, dispatchPrincipal } from "./decide.step.ts";
+import {
+  wrongState,
+  type Builder,
+  userOf,
+  crewAs,
+  dispatchPrincipal,
+  stopApp,
+} from "./decide.step.ts";
 import {
   RUN_PAUSED,
   STOPPED_MIDWAY,
@@ -1273,6 +1280,10 @@ export const stopRun = (b: Builder, runId: string): void => {
   clearDraftRows(b);
   b.cancel("run-time", run.id, "the run stopped");
   interruptCrew(b);
+  // A stopped crew holds no crew port: its builders' apps stop, those they ran themselves too.
+  for (const member of membersInOrder(b.state)) {
+    if (member.kind === "writer" && member.crewPort !== null) stopApp(b, member);
+  }
   const tasks = pieceTasks(b.state, run);
   reportRun(b, run, tasks, decidePieceEnd(tasks, [], true), "stopped");
 };

@@ -44,6 +44,7 @@ import {
   attemptsOf,
   requireApplied,
   requireFreeCopy,
+  stopApp,
 } from "./decide.step.ts";
 import { deliver, sendTurn, rotateSession, startTask, continueTask } from "./decide.turns.ts";
 import { reviewTask, landPress, landNow } from "./decide.land.ts";
@@ -403,11 +404,7 @@ export const pressed = (
         }
         return runApp(b, member, member.runCommand);
       }
-      b.effect(
-        { kind: "crew.app.stop", handle: member.handle, host: member.host! },
-        member.handle,
-        { handle: member.handle },
-      );
+      stopApp(b, member);
       return;
     }
     case "thawHost": {
@@ -780,6 +777,8 @@ const takeOffCrew = (b: Builder, member: MemberRecord, discardUnlanded: boolean)
     if (!CREW_FINISHED_TASK_STATES.has(task.state)) step(b, task, { type: "discard" });
   }
   if (member.kind === "writer") {
+    // Its app goes with it: no crew's port is held by a crewmate that left.
+    stopApp(b, member);
     removeLane(b, member, discardUnlanded);
   }
   deliver(

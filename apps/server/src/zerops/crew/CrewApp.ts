@@ -52,6 +52,11 @@ export interface AppLane extends CrewSeat {
   readonly host: string;
 }
 
+/** A crewmate's app to stop: on its crew port, where it has one, whatever listens from its copy. */
+export interface AppStop extends AppLane {
+  readonly port: number | null;
+}
+
 export interface AppRun extends AppLane {
   readonly command: string;
   readonly port: number;
@@ -76,21 +81,46 @@ const LANE_MISSING = "crew-app-lane-missing";
 const LANE_APP = "crew-app-from-lane";
 
 /**
- * Prints `LANE_APP\t<pid>` and exits when a process whose working directory is in the copy listens
- * on its crew port: the listening socket's inode from `/proc/net/tcp{,6}`, the process holding it,
- * that process's `cwd`. Nothing is signalled; a process of another user is not read.
+ * Sets `$listeners` to the processes whose working directory is in the copy and that listen on its
+ * crew port: the listening socket's inode from `/proc/net/tcp{,6}`, the process holding it, that
+ * process's `cwd` (a copy removed meanwhile reads ` (deleted)` behind it). The copy's path is the
+ * service root's own, not a `cd` into it, so a removed copy still matches. A process of another
+ * user is not read.
  */
-const LANE_APP_RUNNING = (directory: string, port: number) =>
-  `lane=$(cd ${shellQuote(directory)} && pwd -P) || exit 1\n` +
+const LANE_LISTENERS = (directory: string, port: number) =>
+  `lane="$(pwd -P)/${directory}"\n` +
+  `listeners=\n` +
   `for inode in $(awk -v p=":${port.toString(16).toUpperCase().padStart(4, "0")}" ` +
   `'toupper(substr($2, length($2) - 4)) == p && $4 == "0A" { print $10 }' /proc/net/tcp /proc/net/tcp6 2>/dev/null); do\n` +
   `  for pid in $(ls -l /proc/[0-9]*/fd 2>/dev/null | awk -v s="socket:[$inode]" ` +
   `'/^\\/proc\\/[0-9]+\\/fd:$/ { split($0, part, "/"); pid = part[3] } index($0, s) { print pid }'); do\n` +
   `    case "$(readlink /proc/$pid/cwd 2>/dev/null)" in\n` +
-  `      "$lane" | "$lane"/*) printf '%s\\t%s\\n' ${LANE_APP} "$pid"; exit 0 ;;\n` +
+  `      "$lane" | "$lane"/* | "$lane (deleted)" | "$lane"/*" (deleted)") listeners="$listeners $pid" ;;\n` +
   `    esac\n` +
   `  done\n` +
   `done\n`;
+
+/** Prints `LANE_APP\t<pid>` and exits when the copy's own app listens on its crew port. */
+const LANE_APP_RUNNING = (directory: string, port: number) =>
+  LANE_LISTENERS(directory, port) +
+  `for pid in $listeners; do printf '%s\\t%s\\n' ${LANE_APP} "$pid"; exit 0; done\n`;
+
+/**
+ * Stops every process of the copy listening on its crew port, the app its crewmate ran itself
+ * included: TERM, then KILL after the stop's grace.
+ */
+const LANE_APP_STOP = (directory: string, port: number) =>
+  LANE_LISTENERS(directory, port) +
+  `[ -z "$listeners" ] && exit 0\n` +
+  `kill -s TERM $listeners 2>/dev/null\n` +
+  `n=0\n` +
+  `while [ "$n" -lt ${STOP_GRACE_TENTHS} ]; do\n` +
+  `  alive=; for pid in $listeners; do kill -0 "$pid" 2>/dev/null && alive=1; done\n` +
+  `  [ -z "$alive" ] && exit 0\n` +
+  `  sleep 0.1; n=$((n + 1))\n` +
+  `done\n` +
+  `kill -s KILL $listeners 2>/dev/null\n` +
+  `exit 0\n`;
 
 export const appLogPath = (seat: CrewSeat): string => `${laneDirectory(seat)}.run.log`;
 export const appPidPath = (seat: CrewSeat): string => `${laneDirectory(seat)}.run.pid`;
@@ -119,7 +149,8 @@ const decodeAnswer = Schema.decodeUnknownOption(Schema.fromJsonString(Supervisor
 export interface CrewAppService {
   /** Starts the app unless it already runs as asked; either way, its status. */
   readonly run: (input: AppRun) => Effect.Effect<AppStatus, CrewShellError | CrewGitError>;
-  readonly stop: (lane: AppLane) => Effect.Effect<AppStatus, CrewShellError | CrewGitError>;
+  /** Stops the app and everything listening on its crew port from its copy. */
+  readonly stop: (lane: AppStop) => Effect.Effect<AppStatus, CrewShellError | CrewGitError>;
 }
 
 export class CrewApp extends Context.Service<CrewApp, CrewAppService>()("t3/zerops/crew/CrewApp") {}
@@ -261,16 +292,31 @@ export const make = Effect.gen(function* () {
   };
 
   // Once the supervisor forgot the entry, nothing of the app's runs.
+  // What its crewmate left listening on the crew port from its copy goes too.
+  const stopListeners = (lane: AppStop) =>
+    typeof lane.port !== "number"
+      ? Effect.void
+      : Effect.flatMap(
+          shell.run(lane.host, script(LANE_APP_STOP(laneDirectory(lane), lane.port)), {
+            timeout: APP_SCRIPT_TIMEOUT,
+          }),
+          (result) =>
+            result.code === 0 ? Effect.void : Effect.fail(failed(lane.host, "appStop", result)),
+        );
+
   const stop: CrewAppService["stop"] = (lane) =>
     Effect.flatMap(
       shell.run(lane.host, script(ctl(["rm", appEntryName(lane)])), {
         timeout: APP_SCRIPT_TIMEOUT,
       }),
       (result): Effect.Effect<AppStatus, CrewShellError | CrewGitError> => {
-        if (result.code === CTL_NO_SUPERVISOR) return setsidStop(lane);
-        return result.code === 0 || result.code === CTL_UNKNOWN_NAME
-          ? Effect.succeed({ state: "stopped" })
-          : Effect.fail(failed(lane.host, "appStop", result));
+        const entry: Effect.Effect<AppStatus, CrewShellError | CrewGitError> =
+          result.code === CTL_NO_SUPERVISOR
+            ? setsidStop(lane)
+            : result.code === 0 || result.code === CTL_UNKNOWN_NAME
+              ? Effect.succeed({ state: "stopped" })
+              : Effect.fail(failed(lane.host, "appStop", result));
+        return Effect.tap(entry, () => stopListeners(lane));
       },
     );
 
