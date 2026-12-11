@@ -30,6 +30,7 @@ import {
   releaseFacts,
   releaseFollows,
   releaseOutcomeOf,
+  releaseStarted,
   releaseStep,
   releaseVersionField,
   releaseVersionSuggestions,
@@ -448,6 +449,8 @@ export function useReleaseSheetData({
   const askMateToFix = useAskMateToFix();
   const now = useNowMs();
   const [press, setPress] = useState<ReviewPress>({ kind: "idle" });
+  // When this review's press went: its first step's time until HQ lists the release it made.
+  const [pressedAt, setPressedAt] = useState<string>();
   const [receipt, setReceipt] = useState<{
     readonly requestId: string;
     readonly press: Extract<ReviewPress, { kind: "done" }>;
@@ -755,6 +758,7 @@ export function useReleaseSheetData({
     setSubmittedRows(currentRows);
     setHeld({ ...facts, tag: chosen.tag });
     setMade(chosen.tag);
+    setPressedAt(new Date().toISOString());
     setPress({ kind: "running" });
     const answer = await verbs.release(flow, chosen.tag, reviewedPlan, candidate, plan.request);
     if (answer.ok) {
@@ -834,14 +838,6 @@ export function useReleaseSheetData({
     }),
     [answered, follows.tag, jobs, production?.releaseCreations],
   );
-  const startedBy =
-    follows.tagged?.by === undefined
-      ? press.kind === "running" || press.kind === "done"
-        ? "you"
-        : undefined
-      : follows.tagged.by === viewer
-        ? "you"
-        : nameOf(follows.tagged.by);
 
   return {
     values,
@@ -858,7 +854,7 @@ export function useReleaseSheetData({
     },
     progress,
     steps: rolloutStepsOf(production?.release, follows.tag),
-    started: { at: follows.tagged?.taggedAt, by: startedBy },
+    started: releaseStarted({ tagged: follows.tagged, pressedAt, viewer, nameOf }),
     logOf: (service: string) => {
       const job = jobs.find((entry) => entry.service === service)?.job;
       const target = job === undefined ? undefined : deployLogTarget(job);
@@ -869,6 +865,7 @@ export function useReleaseSheetData({
     expected: releaseAnswer?.carries?.length,
     onReviewNew: () => {
       setPress({ kind: "idle" });
+      setPressedAt(undefined);
       setMade(undefined);
       setHeld(undefined);
       setHeldPlan(undefined);
@@ -1125,8 +1122,10 @@ export function useRollbackSheetData({
   const mates = useZeropsReviewMates(flow.groupId);
   const askMateToFix = useAskMateToFix();
   const now = useNowMs();
-  const { readerAt } = useReleaseSheetReader();
+  const { readerAt, viewer, nameOf } = useReleaseSheetReader();
   const [press, setPress] = useState<ReviewPress>({ kind: "idle" });
+  // When this review's press went: its first step's time until HQ lists the roll back it made.
+  const [pressedAt, setPressedAt] = useState<string>();
   // The release the roll back made — HQ's answer, not the flow's guess — which the review follows
   // through HQ's record of it and production's deploy, as a release's.
   const [made, setMade] = useState<string | undefined>(undefined);
@@ -1243,6 +1242,7 @@ export function useRollbackSheetData({
   });
   const rollBack = async () => {
     setAsked({ runs: flow.release.runs, tag: flow.release.suggestion });
+    setPressedAt(new Date().toISOString());
     setPress({ kind: "running" });
     const answer = await sendRollback(flow, tag);
     setPress(
@@ -1251,7 +1251,10 @@ export function useRollbackSheetData({
         : { kind: "refused", reason: answer.reason, problems: answer.problems },
     );
     if (answer.ok) setMade(answer.tag);
-    else setAsked(undefined);
+    else {
+      setAsked(undefined);
+      setPressedAt(undefined);
+    }
   };
   return {
     comingBack: listOf("comingBack"),
@@ -1259,6 +1262,7 @@ export function useRollbackSheetData({
     leaving: listOf("leaving"),
     live: (keep ?? current).live,
     permission: flow.release.permission,
+    started: releaseStarted({ tagged, pressedAt, viewer, nameOf }),
     nextTag: followed ?? suggestion,
     now,
     reader: readerAt(now),

@@ -114,6 +114,11 @@ function Rollback({
       onRollBack={noop}
       outcome={outcome}
       press={press}
+      started={
+        press.kind === "running" || press.kind === "done"
+          ? { at: new Date(NOW).toISOString(), by: "you" }
+          : undefined
+      }
       untold={untold}
       appId="beviro"
     />

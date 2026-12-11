@@ -31,6 +31,7 @@ import {
 import { changeCard } from "./changeCard.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
 import { changeWorkStep } from "./workStep.ts";
+import { acceptingPreviewBuild } from "../__fixtures__/acceptingPreviewBuild.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
 const rhea: ProcessPerson = { id: "rhea", name: "Rhea" };
@@ -1334,4 +1335,28 @@ it("WSA-NEWHEAD: A change whose recheck failed, and whose Mate then pushed a new
     cell: "D3",
     accepts: true,
   });
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | build?.origin === "accept" && version.number !== undefined && build.version === version.number → false
+it("WSA-ACCEPTEDAT: An accepted change's Accepted step reads when its Accept was pressed, by the build that press made, not when that build passed and HQ recorded the version; breaks: Accepted reads the check's end, a minute after the press", () => {
+  const moment = (version: number) =>
+    workMoment(
+      { mate: lark, owner: dana },
+      {
+        number: 9,
+        step: hq("checked", "accepted by Dana", { summary: "ready to merge", waits: true }),
+        record: {
+          acceptedVersion: { number: 1, acceptedAt: "2026-12-11T10:18:40Z" },
+          previewBuild: { ...acceptingPreviewBuild, version, at: "2026-12-11T10:17:07Z" },
+        },
+        check: [],
+        merger: { kind: "person", person: dana },
+      },
+    );
+  const acceptedAt = (version: number) => {
+    const process = moment(version);
+    return process !== null && "accepted" in process ? process.accepted.at : undefined;
+  };
+  // Its own Accept's build, then a later recheck's build of another version: HQ's record stands.
+  expect([acceptedAt(1), acceptedAt(2)]).toEqual(["2026-12-11T10:17:07Z", "2026-12-11T10:18:40Z"]);
 });

@@ -385,6 +385,7 @@ export {
   releaseFailureLine,
   releaseFailureOf,
   releaseFollows,
+  releaseStarted,
   releaseOutcomeOf,
   releaseStep,
   rollbackOnItsWay,

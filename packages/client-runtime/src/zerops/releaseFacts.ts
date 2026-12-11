@@ -169,6 +169,36 @@ export function releaseFollows(input: {
 }
 
 /**
+ * When a release or a roll back was started, and by whom ("you", or a person's name): its own
+ * record's time and asker, as HQ made it; until HQ lists it, this review's own press, at the moment
+ * it was pressed. Never the time it is drawn: its step's time stays where the step happened.
+ */
+export function releaseStarted(input: {
+  readonly tagged: Pick<FlowReleaseRow, "taggedAt" | "by"> | undefined;
+  /** When this review's press went, held from that moment. */
+  readonly pressedAt: string | undefined;
+  readonly viewer: string | undefined;
+  readonly nameOf: (userId: string) => string | undefined;
+}): { readonly at: string | undefined; readonly by: string | undefined } {
+  const { tagged } = input;
+  if (tagged !== undefined)
+    return {
+      at: tagged.taggedAt,
+      by:
+        tagged.by === undefined
+          ? input.pressedAt === undefined
+            ? undefined
+            : "you"
+          : tagged.by === input.viewer
+            ? "you"
+            : input.nameOf(tagged.by),
+    };
+  return input.pressedAt === undefined
+    ? { at: undefined, by: undefined }
+    : { at: input.pressedAt, by: "you" };
+}
+
+/**
  * Whether HQ ended a tag's deploy to production with neither a landing nor a failure: a job of it
  * refused, skipped or superseded, a service it left out never running its commit. One HQ says
  * landed waits for production's own word, never stalls; a release HQ has not listed has not ended.

@@ -1,7 +1,12 @@
 import { expect, it } from "vite-plus/test";
 
 import type { FlowReleaseRow } from "./release.ts";
-import { releaseFailure, releaseFollows, releaseOutcomeOf } from "./releaseFacts.ts";
+import {
+  releaseFailure,
+  releaseFollows,
+  releaseOutcomeOf,
+  releaseStarted,
+} from "./releaseFacts.ts";
 
 const TAGGED = "2026-11-01T08:00:00Z";
 
@@ -150,4 +155,21 @@ it("ZV584: A release whose deploys failed says each failed service's reason as i
     error: "api: build: npm ci exited 1; web: deploy: port 3000 closed",
     services: ["api", "web"],
   });
+});
+
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts | at: tagged.taggedAt, → at: input.pressedAt ?? tagged.taggedAt,
+it("ZV-STARTEDAT: A release or roll back reads as started when HQ made it, by whom it names, and before HQ lists it at this review's press; breaks: Roll back started reads the time the sheet was last drawn, after the later steps", () => {
+  const nameOf = (id: string) => (id === "u2" ? "Rhea" : undefined);
+  const made = { taggedAt: "2026-12-11T11:00:39Z", by: "u1" };
+  expect([
+    releaseStarted({ tagged: made, pressedAt: "2026-12-11T11:00:41Z", viewer: "u1", nameOf }),
+    releaseStarted({ tagged: { ...made, by: "u2" }, pressedAt: undefined, viewer: "u1", nameOf }),
+    releaseStarted({ tagged: undefined, pressedAt: "2026-12-11T11:00:38Z", viewer: "u1", nameOf }),
+    releaseStarted({ tagged: undefined, pressedAt: undefined, viewer: "u1", nameOf }),
+  ]).toEqual([
+    { at: "2026-12-11T11:00:39Z", by: "you" },
+    { at: "2026-12-11T11:00:39Z", by: "Rhea" },
+    { at: "2026-12-11T11:00:38Z", by: "you" },
+    { at: undefined, by: undefined },
+  ]);
 });

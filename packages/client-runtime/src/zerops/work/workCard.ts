@@ -535,6 +535,8 @@ export interface WorkChangeRecord {
     | undefined;
   readonly acceptedVersion?:
     | {
+        /** Its number: the Accept build that made it carries it (`previewBuild.version`). */
+        readonly number?: number | undefined;
         readonly acceptedBy?: string | undefined;
         readonly byRule?: boolean | undefined;
         readonly acceptedAt: string;
@@ -802,14 +804,18 @@ function acceptedOf(
 ): { readonly by?: ProcessPerson | undefined; readonly at: string } | undefined {
   if (change.standing?.change?.kind === "newer-work") return undefined;
   const version = change.acceptedVersion;
-  if (version !== undefined)
-    return version.acceptedBy === undefined || version.byRule === true
-      ? { at: version.acceptedAt }
-      : {
-          by: namedPerson(version.acceptedBy, names),
-          at: version.acceptedAt,
-        };
   const build = change.previewBuild;
+  if (version !== undefined) {
+    // The Accept's own time: the build its press made, made at the press, while it is this
+    // version's. HQ's `acceptedAt` is when that build passed and the version was recorded.
+    const at =
+      build?.origin === "accept" && version.number !== undefined && build.version === version.number
+        ? build.at
+        : version.acceptedAt;
+    return version.acceptedBy === undefined || version.byRule === true
+      ? { at }
+      : { by: namedPerson(version.acceptedBy, names), at };
+  }
   return change.standing?.draft?.kind === "accepting" && build?.origin === "accept"
     ? { at: build.at }
     : undefined;
