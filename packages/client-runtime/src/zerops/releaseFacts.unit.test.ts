@@ -80,6 +80,35 @@ it("ZV148: A release HQ stopped following without landing reads unknown with its
   expect(refused.ticking).toBe(true);
 });
 
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts | input.inFlight === tag || → input.inFlight === input.made ||
+it("ZV-ONITSWAY: A release on its way that this review did not press, opened from production's line, a reload or another window, is followed on its way by its tag, even while the version offered next still names that tag; breaks: See progress on a first release shows its start form and judges its version against itself", () => {
+  const follows = releaseFollows({
+    made: undefined,
+    held: undefined,
+    press: { kind: "idle" },
+    inFlight: "v0.1.0",
+    stalled: undefined,
+    suggestion: "v0.1.0",
+    releases: [row("v0.1.0", undefined)],
+  });
+  expect({ tag: follows.tag, releasing: follows.releasing }).toEqual({
+    tag: "v0.1.0",
+    releasing: true,
+  });
+  expect(
+    releaseOutcomeOf({
+      tagged: follows.tagged,
+      releasing: follows.releasing,
+      stalled: follows.stalled,
+      superseded: follows.superseded,
+      reads: { environmentInputs: [], stalled: undefined },
+      pressing: false,
+      tag: follows.tag,
+      clockMs: Date.parse(TAGGED) + 5_000,
+    }).kind,
+  ).toBe("releasing");
+});
+
 // witness: packages/client-runtime/src/zerops/releaseFacts.ts | [entries.length === 1 ? reason : `${service}: ${reason}`] → [reason]
 it("ZV584: A release whose deploys failed says each failed service's reason as its production rollout recorded it, whatever job the service ran since; breaks: Production says the release didn't go live with no Zerops error", () => {
   const sha = "b".repeat(40);

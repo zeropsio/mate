@@ -472,7 +472,7 @@ export function useReleaseSheetData({
   const [reopened, setReopened] = useState<string | null | undefined>(undefined);
   if (reopened === undefined && flow.releasesRead === "answered")
     setReopened(
-      flow.release.git !== undefined || releaseAnswer?.inFlight != null || made !== undefined
+      flow.release.git !== undefined || flow.release.inFlight !== undefined || made !== undefined
         ? null
         : failed,
     );
@@ -481,7 +481,10 @@ export function useReleaseSheetData({
     made: made ?? stoppedBefore,
     held: held ?? (stoppedBefore === undefined ? undefined : { tag: stoppedBefore }),
     press,
-    inFlight: releaseAnswer?.inFlight ?? undefined,
+    // The release on its way is the flow's one reading of it, the one production's line says
+    // (`ZeropsProjectFlow.release.inFlight`): HQ's offer, Work's answer included, can lag a
+    // release HQ already recorded and rolls out.
+    inFlight: flow.release.inFlight,
     stalled: flow.release.stalled,
     suggestion: chosen.tag ?? suggestion,
     releases: flow.releases,

@@ -24,6 +24,7 @@ import { comingKeyOf } from "~/zerops/projectsInventory";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import { Button, InlineButton } from "../../ui/button";
+import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
 import { Skeleton } from "../../ui/skeleton";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
@@ -320,13 +321,17 @@ function ProjectPlaces<T>({
       !drawn(props.renderReleaseVerb(entry)))
       ? null
       : nextInput;
+  // Production's line says the release on its way and who started it: the bar under it would say
+  // that sentence again, so its one press stands at the line's end instead.
+  const progressOnLine = (line: PlaceLineData | undefined) =>
+    view.kind === "releasing" && line?.kind === "production" && line.dot === "releasing";
   /** Production's own lines below its place line: what it brought, then what goes next. */
   const productionTail = (line: PlaceLineData | undefined, note: string | undefined) => (
     <>
       {line === undefined || line.trouble ? null : (
         <Brought brought={facts.brought} version={liveVersion(entry)} />
       )}
-      {next === null ? (
+      {progressOnLine(line) ? null : next === null ? (
         <>
           {note === undefined ? null : <p className={PAGE_WORDS}>{note}</p>}
           {props.renderProductionRun?.(entry)}
@@ -352,9 +357,25 @@ function ProjectPlaces<T>({
       </Button>
     );
   };
-  /** A place line's end: its fix where it is not well, then its doors, Sites and Vault. */
+  const progressVerb = (line: PlaceLineData) =>
+    view.kind !== "releasing" || !progressOnLine(line) ? undefined : (
+      <Button
+        data-zerops-primary-action={REVIEW_RELEASE_LABEL}
+        onClick={(event) => {
+          facts.release.onReview(event.currentTarget);
+        }}
+        size="sm"
+        variant="secondary"
+      >
+        {view.verb}
+      </Button>
+    );
+  /**
+   * A place line's end: its fix where it is not well, or the release on its way's progress, then
+   * its doors, Sites and Vault.
+   */
   const placeEnd = (line: PlaceLineData) => {
-    const fix = fixVerb(line);
+    const fix = fixVerb(line) ?? progressVerb(line);
     const open = props.openPlaceVault;
     const vault = open === undefined ? undefined : placeVaultOf(line);
     const sites = placeSitesOf(line, groupId);
