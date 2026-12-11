@@ -373,7 +373,9 @@ export const makeServerConfigFeed = ({
               )
             : Stream.empty;
 
-        return Stream.concat(Stream.make(opening), Stream.merge(catalogs, liveUpdates));
+        // The live changes go after the whole snapshot, never before it: one read before it
+        // would be put back by its older read. They are subscribed already, so none is lost.
+        return Stream.make(opening).pipe(Stream.concat(catalogs), Stream.concat(liveUpdates));
       }),
     );
 
