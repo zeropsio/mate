@@ -5,9 +5,10 @@
  * press, as the side panel is the Mate's (`pillParts`).
  *
  * The project and the Mate each open a card under the pointer: the project's holds its page,
- * Production's version, Release and the Board; the Mate's holds its page and its work. Their press
- * goes to their page (the Mate's own conversation from a crewmate's or off its conversation); where
- * nothing hovers, a tap opens the card and its head goes there. While a release is on its way the
+ * Production's version, Release and the Board; the Mate's holds its settings and its work. Their
+ * press goes to their page, the Mate's its own conversation from wherever it is pressed; where
+ * nothing hovers, a tap opens the card and its head goes to the project's page or the Mate's
+ * settings. While a release is on its way the
  * project's press opens its sheet instead, with no card; after one failed, its press opens that
  * release's sheet and its card still opens under the pointer (`projectPartOpens`). The crews' cluster opens the crews' card
  * the same way, and its press holds it open. As its column narrows the pill gives up room in one
@@ -116,8 +117,8 @@ export interface AppBarViewProps {
   /** The Mate's work list, under its card's head. */
   readonly matePopover: ReactNode;
   /**
-   * The Mate's settings, where its card's head and, in its conversation, its press go; `null`
-   * where its project's Mates do not list it: its head only names it.
+   * The Mate's settings, where its card's head goes; `null` where its project's Mates do not list
+   * it: its head only names it.
    */
   readonly onSettings?: (() => void) | null | undefined;
   /**
@@ -634,12 +635,11 @@ export function AppBarView({
     const waits =
       bar.inProgress?.some((row) => row.waits) === true ||
       bar.inReview?.some((row) => row.waits) === true;
-    // In its conversation its press opens its settings; from anywhere else, its own conversation.
-    const press = part.here
-      ? onSettings === null
-        ? null
-        : { said: MATE_BAR_WORDS.openSettings(current.name), go: onSettings }
-      : { said: MATE_BAR_WORDS.back(current.name), go: onMate ?? null };
+    // Its press goes to its own conversation, from anywhere, as the project's goes to its page;
+    // its settings are its card's head. In that conversation it marks where the person stands.
+    const said = part.here
+      ? MATE_BAR_WORDS.mateSaid(current.name)
+      : MATE_BAR_WORDS.back(current.name);
     return (
       <CardPart
         align="start"
@@ -656,8 +656,9 @@ export function AppBarView({
           </div>
         }
         defaultOpen={open === "mate"}
-        label={press?.said ?? MATE_BAR_WORDS.mateSaid(current.name)}
-        onPress={press?.go ?? null}
+        here={part.here}
+        label={said}
+        onPress={onMate ?? null}
         surface="app-bar-mate"
       >
         <span
