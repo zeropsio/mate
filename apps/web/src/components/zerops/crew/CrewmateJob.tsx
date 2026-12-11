@@ -13,7 +13,7 @@
  * run is not saved onto a crewmate (D6): the edit is refused, saying why.
  */
 import type { CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
-import { crewLockWords } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewLockWords, crewShowFailedWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
   CrewDevHost,
@@ -220,6 +220,7 @@ export function CrewmateJob({
   return (
     <CrewmatePage
       need={need}
+      showFailed={standing === undefined ? null : crewShowFailedWords(standing)}
       busy={adding || commands.pending}
       catalog={catalog}
       modelListPanel={modelListPanel}

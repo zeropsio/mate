@@ -15,6 +15,7 @@
  */
 import type { CrewHost, Crewmate } from "@t3tools/contracts";
 import type { AppAddress } from "../placeAddresses.ts";
+import { crewAppFailedWords, crewShowFailedWords } from "./phrases.ts";
 
 /** Where a crewmate's work stands for trying. */
 export type CrewTryState =
@@ -106,4 +107,20 @@ export function crewTryPress(
 /** *Stop its app*: offered only while its own app runs. */
 export function crewTryStops(tries: CrewTry): boolean {
   return tries.where === "own" && tries.state.kind === "running";
+}
+
+/**
+ * Why its last start did not serve its work, in the person's words: its own app's start that
+ * failed, or its copy that dev did not serve at its last Show on dev; `null` where neither stands.
+ * A press waiting on the work settles with it, rather than waiting out the engine's wait.
+ */
+export function crewTryFailedWords(
+  tries: CrewTry,
+  crewmate: Pick<Crewmate, "displayName" | "app" | "showFailure">,
+): string | null {
+  if (tries.where === "dev") return crewShowFailedWords(crewmate);
+  const app = crewmate.app;
+  return app?.state === "stopped" && app.failure !== undefined
+    ? crewAppFailedWords(crewmate.displayName, app.failure)
+    : null;
 }

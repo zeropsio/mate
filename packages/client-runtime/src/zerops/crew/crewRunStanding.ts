@@ -60,6 +60,7 @@ import {
   crewShowOnDevAsk,
   crewAcceptWaitsWords,
   crewReviewVerdictWords,
+  crewShowFailedWords,
 } from "./phrases.ts";
 
 export type CrewRunPhase =
@@ -1159,6 +1160,13 @@ export function crewRunPieceWords(
 
   /** What a piece's row in the fold adds to its group's name; `null` where the group says it all. */
   function pieceWords(): string | null {
+    // Its builder's copy did not start on dev at its last Show on dev: why, beside the piece it
+    // works on, until its next ask.
+    const builder = snapshot.crewmates.find(
+      (crewmate) => crewmate.handle === piece.task.owner && crewmate.openTaskId === piece.task.id,
+    );
+    const showFailed = builder === undefined ? null : crewShowFailedWords(builder);
+    if (showFailed !== null) return showFailed;
     const after = piece.after === undefined ? null : crewTaskName(piece.after.title);
     switch (piece.kind) {
       case "ready":

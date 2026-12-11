@@ -179,6 +179,8 @@ interface CrewTaskReviewViewProps {
   readonly acceptWaits?: CrewTaskSheet["acceptWaits"] | undefined;
   /** Its reviewer's verdict (`CrewTaskSheet.reviewWords`). */
   readonly reviewWords?: string | null | undefined;
+  /** Why its builder's copy did not start on dev (`CrewTaskSheet.showFailed`). */
+  readonly showFailed?: string | null | undefined;
   /** A review piece's piece (`CrewTaskSheet.reviews`): its verdict links there. */
   readonly reviews?: CrewTaskSheet["reviews"] | undefined;
   /** Opens the sheet of the piece a review piece reviews; absent where nothing opens it. */
@@ -312,6 +314,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
           {press.kind === "refused" ? (
             <Failure cause={press.reason} role="alert" size="line" />
           ) : null}
+          {props.showFailed == null ? null : <Failure cause={props.showFailed} size="line" />}
           {props.reviewWords == null ? null : (
             <Text render={<p />} variant="remark">
               {props.reviewWords}

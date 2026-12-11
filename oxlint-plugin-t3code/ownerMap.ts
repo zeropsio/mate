@@ -728,6 +728,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useCrewAddPorts` from `zerops/crew/useCrewAddPorts.ts`: the run card's Add crew ports",
   },
   {
+    concept: "why a crewmate's last start did not serve its work",
+    owner: [`${RUNTIME}/crew/crewTry.ts`],
+    answer: ["crewTryFailedWords"],
+    derive: [],
+    read: "`crewTryFailedWords` from `zerops/crew/crewTry.ts`: Try it's wait settles with it",
+  },
+  {
     concept: "crew spend limit",
     owner: [`${RUNTIME}/crew/crewMeter.ts`],
     answer: ["crewSpendOf", "CrewSpend"],

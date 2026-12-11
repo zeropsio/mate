@@ -86,6 +86,8 @@ export interface CrewmatePageProps {
   readonly onOpenConversation: () => void;
   /** What of its crew waits on the reader at it, as a press to where it is answered; `null` for nothing. */
   readonly need: ReactNode;
+  /** Why its copy did not start on dev at its last Show on dev; `null` where none stands. */
+  readonly showFailed: string | null;
   readonly onClear: () => void;
   readonly onRemove: () => void;
   readonly onAdd: () => void;
@@ -182,6 +184,7 @@ export function CrewmatePage(props: CrewmatePageProps) {
             ) : null}
           </div>
           {props.need === null ? null : <div className="-ms-2.5 flex min-w-0">{props.need}</div>}
+          {props.showFailed === null ? null : <Failure cause={props.showFailed} size="line" />}
         </div>
       </div>
       <label className="mt-7 grid min-w-0 gap-2">

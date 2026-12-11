@@ -20,6 +20,7 @@ import { crewRunTell } from "./crewRunAsk.logic.ts";
 import {
   crewAcceptWaitsWords,
   crewReviewVerdictWords,
+  crewShowFailedWords,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 
 const KEY = "card-a";
@@ -565,5 +566,33 @@ it("AK-REVIEWROW: A crew run card counts only the pieces of work, never a review
         ["task-review", crewReviewVerdictWords(verdict, "Erik")],
       ],
     },
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     if (showFailed !== null) return showFailed; →     if (false) return showFailed;
+it("AK-SHOWFAILED: A crew run card says, on the row of the piece a builder works on, why its copy did not start on dev at its last Show on dev, until its next ask; breaks: Show on dev fails and the card says nothing while Try it waits", () => {
+  const built: CrewTask = { ...taskOf("task-12"), state: "ready" };
+  const backend = FIXTURE.crewmates.find((crewmate) => crewmate.handle === built.owner)!;
+  const failed = {
+    ...backend,
+    openTaskId: built.id,
+    showFailure: { host: "appdev", reason: "port 3000 is busy" },
+  };
+  const words = (crewmate: CrewSnapshot["crewmates"][number]) =>
+    crewRunCard(
+      input(
+        crewOn({
+          crewmates: FIXTURE.crewmates.map((each) =>
+            each.handle === crewmate.handle ? crewmate : each,
+          ),
+          board: { tasks: [built] },
+          attention: [],
+        }),
+      ),
+    )?.pieces.find((piece) => piece.id === built.id)?.words ?? null;
+  const shown = words(failed);
+  expect([shown, words({ ...backend, openTaskId: built.id }) === shown]).toEqual([
+    crewShowFailedWords(failed),
+    false,
   ]);
 });

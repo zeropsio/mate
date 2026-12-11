@@ -4,7 +4,8 @@
  * popover in its conversation offers *Open its site* while it opens one. An address it can open now opens
  * at once; a stopped app is run, and a copy not on dev is shown there, and the
  * address opens once the crew's feed says it can — for as long as the engine
- * waits on a Show-on-dev request, then the wait is dropped.
+ * waits on a Show-on-dev request, then the wait is dropped; a start that did
+ * not serve it settles the press at once with why (`crewTryFailedWords`).
  *
  * The application address rule supplies the copy and the press opens it in
  * the conversation or the Versions window. A refused command says so in a
@@ -20,11 +21,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { crewCopyAddress } from "@t3tools/client-runtime/zerops";
-import {
-  crewAppFailedWords,
-  crewMenuFailureWord,
-  crewTryOffWords,
-} from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewMenuFailureWord, crewTryOffWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewCommand, EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useParams } from "@tanstack/react-router";
@@ -38,6 +35,7 @@ import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import { crewCommands } from "~/zerops/crew/crewCommands";
 import {
+  crewTryFailedWords,
   crewTryPress,
   crewTryStops,
   type CrewTry,
@@ -141,20 +139,22 @@ export function useCrewTry(
         ...(description === undefined ? {} : { description }),
       }),
     );
-  // A start that failed answers the wait in its own words. The press clears the last start's
-  // reason, so only a reason that came after the press clearing it is this press's answer.
-  const failure = crewmate?.app?.state === "stopped" ? crewmate.app.failure : undefined;
+  // A start that failed, its own app's or its copy's on dev, answers the wait in its own words. The
+  // press clears the last start's reason, so only a reason that came after the press clearing it is
+  // this press's answer.
+  const failure =
+    copy === null || crewmate === undefined ? null : crewTryFailedWords(copy.tries, crewmate);
   const cleared = useRef<object | null>(null);
   useEffect(() => {
     if (!waitingHere || waiting === null) return;
-    if (failure === undefined) {
+    if (failure === null) {
       cleared.current = waiting;
       return;
     }
     if (cleared.current !== waiting) return;
     setWaiting(null);
-    say(crewAppFailedWords(name, failure));
-  }, [failure, name, say, waiting, waitingHere]);
+    say(failure);
+  }, [failure, say, waiting, waitingHere]);
   const send = useCallback(
     async (command: CrewCommand, press: "try" | "stop"): Promise<boolean> => {
       if (environmentId === null) return false;

@@ -40,6 +40,7 @@ const catalog = [
 const theo: Props = {
   crewName: "Guestbook crew",
   need: null,
+  showFailed: null,
   model: {
     fresh: false,
     conversation: "open",

@@ -29,6 +29,7 @@ import {
   CREW_PROCESS_WORDS,
   crewAcceptWaitsWords,
   crewReviewVerdictWords,
+  crewShowFailedWords,
   crewTaskName,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { useNavigate } from "@tanstack/react-router";
@@ -77,6 +78,8 @@ export interface CrewTaskSheet {
   readonly acceptWaits: CrewAcceptWaits | null;
   /** Its reviewer's verdict, where one judged it. */
   readonly reviewWords: string | null;
+  /** Why its builder's copy did not start on dev at its last Show on dev (`crewShowFailedWords`). */
+  readonly showFailed: string | null;
   /** A review piece's piece (`task.reviews`), by its name and id; `null` for any other piece. */
   readonly reviews: { readonly taskId: string; readonly name: string } | null;
 }
@@ -116,6 +119,7 @@ export function useCrewTaskSheet(
         : (nameOf(task.createdBy) ?? "someone"),
   });
   return {
+    showFailed: owner == null ? null : crewShowFailedWords(owner.crewmate),
     reviews: (() => {
       const reviewed =
         task.reviews === undefined

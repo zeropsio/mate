@@ -1784,6 +1784,21 @@ export const CREW_TRY_IT_WORD = "Try it";
 export const crewAppFailedWords = (name: string, failure: string): string =>
   `${crewPossessive(name)} app couldn't start: ${clause(failure)}`;
 
+/**
+ * A builder's last Show on dev that did not serve its copy, beside it wherever it stands (its run's
+ * card, its piece's sheet, its page) and as *Try it*'s answer: "Theo's copy didn't start on appdev:
+ * port 3000 is busy." `null` where none stands; the Mate drops it at the builder's next ask.
+ */
+export function crewShowFailedWords(crewmate: {
+  readonly displayName: string;
+  readonly showFailure?: { readonly host: string; readonly reason: string } | undefined;
+}): string | null {
+  const failure = crewmate.showFailure;
+  return failure === undefined
+    ? null
+    : `${crewPossessive(crewmate.displayName)} copy didn't start on ${failure.host}: ${clause(failure.reason)}`;
+}
+
 /** Why *Try it* is off, beside it, in the person's words: what stands in the way and what frees it. */
 export function crewTryOffWords(why: "no-address" | "dev-taken" | "working", name: string): string {
   switch (why) {
