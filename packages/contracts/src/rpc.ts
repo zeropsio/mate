@@ -699,8 +699,8 @@ export const WsSubscribeServerConfigRpc = Rpc.make(WS_METHODS.subscribeServerCon
     providerChanges: Schema.optional(Schema.Boolean),
     /**
      * Whether this client takes the catalogs (each provider's slash commands and skills, and the
-     * keybindings) after the snapshot, as a `catalogs` event: a snapshot it is sent is marked
-     * `later` and carries none. They are half of a 60-100 KB snapshot that went out ahead of the
+     * keybindings) after the snapshot: the first snapshot it is sent is marked `later` and carries
+     * none, and the whole snapshot follows. They are half of a 60-100 KB snapshot that went out ahead of the
      * conversation a page opens, and nothing on its first paint reads them.
      */
     catalogsLater: Schema.optional(Schema.Boolean),

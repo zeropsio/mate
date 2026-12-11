@@ -5,6 +5,7 @@ import type {
   EditorId,
   FileManagerRevealKind,
   KeybindingsConfigError,
+  ServerSettingsError,
   MateHqKey,
   ServerConfig as ServerConfigSnapshot,
   ServerConfigProvidersChangedPayload,
@@ -104,7 +105,7 @@ export function openingConfigEvent(
 }
 
 /**
- * How long a `later` snapshot's catalogs wait: the conversation a page opens is asked on the same
+ * How long the whole snapshot after a `later` one waits: the conversation a page opens is asked on the same
  * socket at once and is drawn within a few hundred milliseconds (web-trace: first chunk median
  * 155 ms, complete 281), so they go out behind it.
  */
@@ -149,19 +150,15 @@ export const makeServerConfigFeed = ({
 }: ServerConfigFeedDeps) => {
   // Only clients that answer /usage-limits themselves see it in the catalogs;
   // an older client would send the injected command to the provider.
-  const loadProviders = (options: { readonly usageLimitsCommand: boolean }) =>
-    Effect.gen(function* () {
-      const currentProviders = yield* providerRegistry.getProviders.pipe(
-        Effect.flatMap(withZeropsAgentAuth),
-      );
-      return options.usageLimitsCommand
-        ? withUsageLimitsCommands(currentProviders, yield* usageLimitSources.current)
-        : currentProviders;
-    });
   const loadServerConfig = (options: { readonly usageLimitsCommand: boolean }) =>
     Effect.gen(function* () {
       const keybindingsConfig = yield* keybindings.loadConfigState;
-      const providers = yield* loadProviders(options);
+      const currentProviders = yield* providerRegistry.getProviders.pipe(
+        Effect.flatMap(withZeropsAgentAuth),
+      );
+      const providers = options.usageLimitsCommand
+        ? withUsageLimitsCommands(currentProviders, yield* usageLimitSources.current)
+        : currentProviders;
       const settings = ServerSettings.redactServerSettingsForClient(
         yield* serverSettings.getSettings,
       );
@@ -361,23 +358,18 @@ export const makeServerConfigFeed = ({
           input.heldRevision,
           input.catalogsLater === true,
         );
-        // Read when they go, so they are the current ones, not the snapshot's.
-        const catalogs: Stream.Stream<ServerConfigWireEvent, KeybindingsConfigError> =
+        // Read when it goes: the config as it is then, whole, under its own revision, so the
+        // client holds exactly what that revision names.
+        const catalogs: Stream.Stream<
+          ServerConfigWireEvent,
+          KeybindingsConfigError | ServerSettingsError
+        > =
           opening.type === "snapshot" && opening.later === true
             ? Stream.fromEffect(
-                Effect.gen(function* () {
-                  yield* Effect.sleep(CATALOGS_AFTER);
-                  const keybindingsConfig = yield* keybindings.loadConfigState;
-                  return {
-                    version: 1 as const,
-                    type: "catalogs" as const,
-                    payload: {
-                      providers: yield* loadProviders({ usageLimitsCommand }),
-                      keybindings: keybindingsConfig.keybindings,
-                      issues: keybindingsConfig.issues,
-                    },
-                  };
-                }),
+                Effect.sleep(CATALOGS_AFTER).pipe(
+                  Effect.andThen(loadServerConfig({ usageLimitsCommand })),
+                  Effect.map((whole) => openingConfigEvent(whole, undefined)),
+                ),
               )
             : Stream.empty;
 
