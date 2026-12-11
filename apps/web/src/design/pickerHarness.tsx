@@ -107,9 +107,11 @@ function claudeModel(
 
 const CLAUDE_MODELS: ReadonlyArray<ServerProviderModel> = [
   claudeModel("claude-opus-5-5", "Claude Opus 5.5"),
-  claudeModel("claude-fable-5-1", "Claude Fable 5.1"),
+  claudeModel("claude-fable-5-2", "Claude Fable 5.2"),
   claudeModel("claude-sonnet-5-5", "Claude Sonnet 5.5"),
+  claudeModel("claude-haiku-5-5", "Claude Haiku 5.5"),
   ...[
+    ["claude-fable-5-1", "Claude Fable 5.1"],
     ["claude-opus-5", "Claude Opus 5"],
     ["claude-sonnet-5", "Claude Sonnet 5"],
     ["claude-fable-5", "Claude Fable 5"],
@@ -131,10 +133,21 @@ const CODEX_MODELS: ReadonlyArray<ServerProviderModel> = [
     capabilities: null,
   },
   ...[
-    ["gpt-6-sol", "GPT-6 Sol"],
+    ["gpt-6.2-sol", "GPT-6.2 Sol"],
+    ["gpt-6.1-terra", "GPT-6.1 Terra"],
     ["gpt-6-luna", "GPT-6 Luna"],
-    ["gpt-6-astra", "GPT-6 Astra"],
   ].map(([slug, name]) => ({ slug: slug!, name: name!, isCustom: false, capabilities: null })),
+  ...[
+    ["gpt-6.2-astra", "GPT-6.2 Astra"],
+    ["gpt-6-astra", "GPT-6 Astra"],
+    ["gpt-6-sol", "GPT-6 Sol"],
+  ].map(([slug, name]) => ({
+    slug: slug!,
+    name: name!,
+    isCustom: false,
+    isLegacy: true,
+    capabilities: null,
+  })),
 ];
 
 function provider(

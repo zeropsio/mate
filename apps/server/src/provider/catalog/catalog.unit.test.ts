@@ -32,6 +32,7 @@ import {
   classifyModels,
   encodeManifestCache,
   make,
+  reclassifyProvider,
   resolveProviderCatalog,
   type ModelManifestData,
 } from "../ModelManifest.ts";
@@ -264,7 +265,6 @@ it("MC4: A built-in model the manifest does not list as current is marked legacy
       [model({ slug: "openai.gpt-test", isLegacy: true }), model({ slug: "openai.gpt-old" })],
       qualified,
       CODEX,
-      0,
     ).map((entry) => [entry.slug, entry.isLegacy ?? false]),
     [
       ["openai.gpt-test", false],
@@ -282,10 +282,7 @@ it("MC4: A built-in model the manifest does not list as current is marked legacy
     model({ slug: "my-own-model", isCustom: true }),
   ];
   assert.deepStrictEqual(
-    classifyModels(models, manifest, CODEX, 0).map((entry) => [
-      entry.slug,
-      entry.isLegacy ?? false,
-    ]),
+    classifyModels(models, manifest, CODEX).map((entry) => [entry.slug, entry.isLegacy ?? false]),
     [
       ["current-a", false],
       ["current-b", false],
@@ -296,32 +293,46 @@ it("MC4: A built-in model the manifest does not list as current is marked legacy
 });
 
 // witness: apps/server/src/provider/ModelManifest.ts | return sinceMs >= 0 && sinceMs < NEW_MODEL_MS; → return sinceMs >= 0;
-it("MC-NEW-BADGE: A built-in model is new for two weeks from the day the manifest says it came out, a qualified Codex id by its family, while an undated model, an older one and a custom model carry no new mark", () => {
+it("MC-NEW-BADGE: A held snapshot's built-in model is new for two weeks from the day the manifest says it came out, a qualified Codex id by its family, and loses the mark when the two weeks end, while an undated model, an older one and a custom model carry none and a driver the manifest does not know keeps its own legacy marks", () => {
   const manifest: ModelManifestData = {
     version: 1,
-    currentModels: {},
+    currentModels: { codex: ["gpt-fresh", "gpt-old", "gpt-undated"] },
     releasedOn: { codex: { "gpt-fresh": "2026-12-11", "gpt-old": "2026-11-20" } },
   };
-  assert.deepStrictEqual(
-    classifyModels(
-      [
-        model({ slug: "gpt-fresh" }),
-        model({ slug: "openai.gpt-fresh" }),
-        model({ slug: "gpt-old", badge: "new" }),
-        model({ slug: "gpt-undated", badge: "new" }),
-        model({ slug: "gpt-fresh", isCustom: true }),
-      ],
-      manifest,
-      CODEX,
-      Date.parse("2026-12-24T12:00:00Z"),
-    ).map((entry) => [entry.slug, entry.badge ?? null]),
-    [
-      ["gpt-fresh", "new"],
-      ["openai.gpt-fresh", "new"],
-      ["gpt-old", null],
-      ["gpt-undated", null],
-      ["gpt-fresh", null],
+  const held = {
+    driver: CODEX,
+    models: [
+      model({ slug: "gpt-fresh", isLegacy: true }),
+      model({ slug: "openai.gpt-fresh" }),
+      model({ slug: "gpt-old", badge: "new" }),
+      model({ slug: "gpt-undated", badge: "new" }),
+      model({ slug: "gpt-fresh", isCustom: true }),
     ],
+  };
+  const marks = (nowIso: string) =>
+    reclassifyProvider(held, manifest, Date.parse(nowIso)).models.map((entry) => [
+      entry.slug,
+      entry.badge ?? null,
+      entry.isLegacy ?? false,
+    ]);
+  assert.deepStrictEqual(marks("2026-12-24T12:00:00Z"), [
+    ["gpt-fresh", "new", false],
+    ["openai.gpt-fresh", "new", false],
+    ["gpt-old", null, false],
+    ["gpt-undated", null, false],
+    ["gpt-fresh", null, false],
+  ]);
+  assert.deepStrictEqual(
+    marks("2026-12-25T00:00:00Z").map(([, badge]) => badge),
+    [null, null, null, null, null],
+  );
+  const unknown = {
+    driver: ProviderDriverKind.make("synthetic"),
+    models: [model({ slug: "x", isLegacy: true })],
+  };
+  assert.deepStrictEqual(
+    reclassifyProvider(unknown, manifest, Date.parse("2026-12-24T12:00:00Z")).models[0]?.isLegacy,
+    true,
   );
 });
 

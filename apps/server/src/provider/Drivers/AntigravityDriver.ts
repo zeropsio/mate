@@ -92,7 +92,11 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
       // model it does not mark legacy is current, never folded as legacy for
       // being new.
       const classifyModels = (draft: ServerProviderDraft) =>
-        ModelManifest.classifyDraft(modelManifest, draft, DRIVER).pipe(Effect.map(stampIdentity));
+        modelManifest.current.pipe(
+          Effect.map((manifest) =>
+            stampIdentity(ModelManifest.applyModelManifest(draft, manifest, DRIVER)),
+          ),
+        );
 
       const makeRuntime = Effect.fn("AntigravityDriver.makeRuntime")(function* ({
         runtimeMode,

@@ -257,19 +257,62 @@ function isNewModel(
 }
 
 /**
- * Reclassifies every built-in model on a snapshot draft against the manifest
- * at `nowMs`. Custom models are user-defined and never reclassified.
+ * Marks a built-in model New while `isNewModel` holds at `nowMs`, and clears
+ * the mark otherwise. The provider registry applies it to every snapshot it
+ * serves, so a kept or cached answer loses the mark when its two weeks end.
+ */
+export function markNewModels<
+  P extends {
+    readonly driver: ProviderDriverKind;
+    readonly models: ReadonlyArray<ServerProviderModel>;
+  },
+>(provider: P, manifest: ModelManifestData, nowMs: number): P {
+  return {
+    ...provider,
+    models: provider.models.map((model) => {
+      if (model.isCustom) return model;
+      const isNew = isNewModel(manifest, provider.driver, model.slug, nowMs);
+      if (isNew) return model.badge === "new" ? model : { ...model, badge: "new" as const };
+      if (model.badge === undefined) return model;
+      const { badge: _badge, ...rest } = model;
+      return rest;
+    }),
+  };
+}
+
+/**
+ * Reclassifies a published snapshot at `nowMs`: legacy by the manifest where
+ * the manifest knows the driver, and New by its release days. The registry
+ * runs it on every snapshot it holds, cached and kept ones included.
+ */
+export function reclassifyProvider<
+  P extends {
+    readonly driver: ProviderDriverKind;
+    readonly models: ReadonlyArray<ServerProviderModel>;
+  },
+>(provider: P, manifest: ModelManifestData, nowMs: number): P {
+  const knowsDriver =
+    manifest.providers?.[provider.driver]?.models !== undefined ||
+    manifest.currentModels[provider.driver] !== undefined;
+  const classified = knowsDriver
+    ? { ...provider, models: classifyModels(provider.models, manifest, provider.driver) }
+    : provider;
+  return markNewModels(classified, manifest, nowMs);
+}
+
+/**
+ * Reclassifies every built-in model on a snapshot draft against the manifest.
+ * Custom models are user-defined and never reclassified.
  */
 export function applyModelManifest(
   draft: ServerProviderDraft,
   manifest: ModelManifestData,
   driverKind: ProviderDriverKind,
-  nowMs: number,
 ): ServerProviderDraft {
   return {
     ...draft,
     models: applyManifestDefault(
-      classifyModels(draft.models, manifest, driverKind, nowMs),
+      classifyModels(draft.models, manifest, driverKind),
       manifest,
       driverKind,
     ),
@@ -328,28 +371,17 @@ export function classifyModels(
   models: ReadonlyArray<ServerProviderModel>,
   manifest: ModelManifestData,
   driverKind: ProviderDriverKind,
-  nowMs: number,
 ): ReadonlyArray<ServerProviderModel> {
   return models.map((model) => {
     if (model.isCustom) return model;
-    const { isLegacy: _isLegacy, badge: _badge, ...rest } = model;
-    return {
-      ...rest,
-      ...(isLegacyModel(manifest, driverKind, model.slug) ? { isLegacy: true } : {}),
-      ...(isNewModel(manifest, driverKind, model.slug, nowMs) ? { badge: "new" as const } : {}),
-    };
+    if (isLegacyModel(manifest, driverKind, model.slug)) {
+      return model.isLegacy ? model : { ...model, isLegacy: true };
+    }
+    if (!model.isLegacy) return model;
+    const { isLegacy: _isLegacy, ...rest } = model;
+    return rest;
   });
 }
-
-/** `applyModelManifest` with the manifest in memory, at the current time. */
-export const classifyDraft = (
-  modelManifest: ModelManifest["Service"],
-  draft: ServerProviderDraft,
-  driverKind: ProviderDriverKind,
-): Effect.Effect<ServerProviderDraft> =>
-  Effect.all([modelManifest.current, Clock.currentTimeMillis]).pipe(
-    Effect.map(([manifest, nowMs]) => applyModelManifest(draft, manifest, driverKind, nowMs)),
-  );
 
 export class ModelManifest extends Context.Service<
   ModelManifest,

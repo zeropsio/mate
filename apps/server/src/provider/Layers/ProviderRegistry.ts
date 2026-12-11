@@ -32,6 +32,7 @@ import {
   type ServerProviderUpdateState,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -388,17 +389,22 @@ export const ProviderRegistryLive = Layer.effect(
       ),
     );
     const initialManifest = yield* manifestService.current;
+    // Every snapshot the registry holds, cached and kept ones too, is
+    // reclassified here, so a model's legacy and New marks follow the current
+    // manifest and clock rather than the probe that produced the snapshot.
     const classifyCompatibility = (
       provider: ServerProvider,
       manifest: ModelManifest.ModelManifestData,
+      nowMs: number,
     ) =>
       applyProviderCompatibility(
-        provider,
+        ModelManifest.reclassifyProvider(provider, manifest, nowMs),
         manifest.compatibility,
         ModelManifest.BUNDLED_MODEL_MANIFEST.compatibility,
       );
+    const bootMs = yield* Clock.currentTimeMillis;
     const providersRef = yield* Ref.make<ReadonlyArray<ServerProvider>>(
-      cachedProviders.map((provider) => classifyCompatibility(provider, initialManifest)),
+      cachedProviders.map((provider) => classifyCompatibility(provider, initialManifest, bootMs)),
     );
     const workspaceScans = yield* makeWorkspaceScanClaims<ProviderInstance>();
     const maintenanceActionStatesRef = yield* Ref.make<
@@ -475,6 +481,7 @@ export const ProviderRegistryLive = Layer.effect(
       },
     ) {
       const manifest = yield* manifestService.current;
+      const nowMs = yield* Clock.currentTimeMillis;
       const nextProvidersWithUpdateState = yield* Effect.forEach(
         nextProviders,
         applyProviderUpdateState,
@@ -503,7 +510,7 @@ export const ProviderRegistryLive = Layer.effect(
 
           const providers = orderProviderSnapshots(
             [...mergedProviders.values()].map((provider) =>
-              classifyCompatibility(provider, manifest),
+              classifyCompatibility(provider, manifest, nowMs),
             ),
           );
           const providersToPersist = providers.filter((provider) =>
@@ -871,6 +878,13 @@ export const ProviderRegistryLive = Layer.effect(
     // Read again: an agent that took its kept answer serves it, not its pending fallback, so the
     // kept answer is neither shown nor written over as pending.
     yield* upsertProviders(yield* loadProviders(bootSources), { publish: false });
+    // A model's New mark ends with the clock, not with a probe: reclassify the
+    // held snapshots every hour and publish only when a mark changed.
+    yield* Effect.sleep("1 hour").pipe(
+      Effect.andThen(upsertProviders([], { persist: false })),
+      Effect.forever,
+      Effect.forkIn(serviceScope),
+    );
     // Subscribe to registry mutations BEFORE running the initial sync.
     // `subscribeChanges` acquires the dequeue synchronously in this
     // fibre; the subscription is active the instant this `yield*`
