@@ -90,6 +90,7 @@ import {
   setRunFold,
 } from "./runCard.logic";
 import { TimelineRowCtx } from "./timelineContext";
+import { useTimelineRowReading } from "./timelineRowReads";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { WaitLine } from "../zerops/WaitLine";
@@ -178,6 +179,9 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   const ctx = use(TimelineRowCtx);
   // An engine run too long to read whole: its effort from its summary, its lines a page at a time.
   const paging = row.paging;
+  // A run its snapshot did not carry whole still reads what its result draws: drawn now, its rows
+  // would grow under the reader once they come, so its conversation is placed out of sight until then.
+  useTimelineRowReading(paging?.outcomeUnread === true);
   const pages = useEngineCardPages(paging);
   const outcome = row.outcome;
   const hold = useHoldReading();
