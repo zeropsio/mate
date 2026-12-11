@@ -100,6 +100,8 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   items: ComposerCommandItem[];
   resolvedTheme: "light" | "dark";
   isLoading: boolean;
+  /** Said while the workspace's commands and skills are still loading. */
+  pendingNote?: string | undefined;
   triggerKind: ComposerTriggerKind | null;
   emptyStateText?: string;
   activeItemId: string | null;
@@ -159,21 +161,32 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
         ) : (
           <div className="px-5 pt-3.5 pb-7">
             <p className="text-secondary-label text-caption">
-              {props.isLoading
-                ? props.triggerKind === "skill"
-                  ? "Searching workspace skills..."
-                  : "Searching workspace files..."
-                : (props.emptyStateText ??
-                  (props.triggerKind === "skill"
-                    ? "No skills found. Try / to browse provider commands."
-                    : props.triggerKind === "path"
-                      ? "No matching files or folders."
-                      : props.triggerKind === "crewmate"
-                        ? "No crewmate or file by that name."
-                        : "No matching command."))}
+              {props.pendingNote !== undefined
+                ? props.pendingNote
+                : props.isLoading
+                  ? props.triggerKind === "skill"
+                    ? "Searching workspace skills..."
+                    : "Searching workspace files..."
+                  : (props.emptyStateText ??
+                    (props.triggerKind === "skill"
+                      ? "No skills found. Try / to browse provider commands."
+                      : props.triggerKind === "path"
+                        ? "No matching files or folders."
+                        : props.triggerKind === "crewmate"
+                          ? "No crewmate or file by that name."
+                          : "No matching command."))}
             </p>
           </div>
         )}
+        {props.pendingNote !== undefined && props.items.length > 0 ? (
+          <p
+            className="text-secondary-label text-caption border-t border-border px-5 pt-2.5 pb-3"
+            data-composer-menu-pending="true"
+            aria-live="polite"
+          >
+            {props.pendingNote}
+          </p>
+        ) : null}
       </div>
     </Command>
   );

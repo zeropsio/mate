@@ -27,9 +27,6 @@ import { useComposerPathSearch } from "../../state/queries";
 import type { ComposerCommandItem } from "./ComposerCommandPopover";
 import { matchesSlashSkillQuery } from "./composerSlashSkillSearch";
 
-/** How long after a conversation opens its composer waits before asking for a workspace scan. */
-const WORKSPACE_SCAN_AFTER_OPEN_MS = 4_000;
-
 function composerSelectionAtEnd(draftMessage: string): ComposerEditorSelection {
   return { start: draftMessage.length, end: draftMessage.length };
 }
@@ -209,38 +206,11 @@ export function useComposerCommandMenu({
     selectedProviderStatus,
     projectCwd,
   );
-  const trigger = useMemo(() => {
-    if (!enabled || selection.start !== selection.end) {
-      return null;
-    }
-    return detectComposerTrigger(draftMessage, selection.end);
-  }, [draftMessage, enabled, selection]);
-  const pathSearch = useComposerPathSearch({
-    environmentId,
-    cwd: trigger?.kind === "path" ? projectCwd : null,
-    query: trigger?.kind === "path" ? trigger.query : null,
-  });
-
-  // One ask per workspace while its snapshot is not complete, once the opening has
-  // settled or when the menu opens first: the scan never rides a conversation's
-  // opening. Never repeated; the server completes a scan that came back pending.
-  const menuOpen = trigger !== null;
-  const openKey = `${environmentId ?? ""}:${projectCwd ?? ""}`;
-  const [settledKey, setSettledKey] = useState<string | null>(null);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettledKey(openKey), WORKSPACE_SCAN_AFTER_OPEN_MS);
-    return () => clearTimeout(timer);
-  }, [openKey]);
-  const openSettled = settledKey === openKey;
+  // One ask per workspace while its snapshot is not complete: the composer's
+  // demand, never repeated. The server completes a scan that came back pending.
   const askedWorkspaceKeysRef = useRef(new Set<string>());
   useEffect(() => {
-    if (
-      (!menuOpen && !openSettled) ||
-      !environmentId ||
-      !projectCwd ||
-      !selectedProviderInstanceId ||
-      hasWorkspaceSnapshot
-    ) {
+    if (!environmentId || !projectCwd || !selectedProviderInstanceId || hasWorkspaceSnapshot) {
       return;
     }
     const key = [environmentId, selectedProviderInstanceId, projectCwd].join(":");
@@ -256,9 +226,19 @@ export function useComposerCommandMenu({
     projectCwd,
     refreshProviders,
     selectedProviderInstanceId,
-    menuOpen,
-    openSettled,
   ]);
+
+  const trigger = useMemo(() => {
+    if (!enabled || selection.start !== selection.end) {
+      return null;
+    }
+    return detectComposerTrigger(draftMessage, selection.end);
+  }, [draftMessage, enabled, selection]);
+  const pathSearch = useComposerPathSearch({
+    environmentId,
+    cwd: trigger?.kind === "path" ? projectCwd : null,
+    query: trigger?.kind === "path" ? trigger.query : null,
+  });
 
   const items = useMemo<ComposerCommandItem[]>(() => {
     if (!trigger) return [];

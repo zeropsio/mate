@@ -211,6 +211,7 @@ import { ComposerQuestionAttachments } from "./ComposerQuestionAttachments";
 import { isInsideComposerFloatingLayer } from "./composerFloatingLayer";
 import { syncTerminalContextsByIds, terminalContextIdListsEqual } from "./composerTerminalContexts";
 import { useWorkspaceSnapshotRefresh } from "./useWorkspaceSnapshotRefresh";
+import { workspaceMenuPendingNote } from "./workspaceSnapshotRefresh.logic";
 import { ComposerFoldedPromptRow } from "./ComposerFoldedPromptRow";
 import { useComposerPersona, type ComposerPersonaInput } from "../persona/useComposerPersona";
 import { Failure } from "../ui/failure";
@@ -1329,10 +1330,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
 
   const composerMenuOpen = Boolean(composerTrigger);
-  useWorkspaceSnapshotRefresh({
+  const workspaceSnapshotComplete = useWorkspaceSnapshotRefresh({
     environmentId,
     gitCwd,
     menuOpen: composerMenuOpen,
+    conversationIn: !props.threadDetailLoading,
     selectedProviderEntry,
     selectedProviderStatus,
   });
@@ -1441,6 +1443,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const isComposerMenuLoading =
     composerTriggerKind === "path" && pathTriggerQuery.length > 0 && workspaceEntries.isPending;
+  const composerMenuPendingNote = workspaceMenuPendingNote({
+    triggerKind: composerTriggerKind,
+    instanceId: selectedProviderEntry?.instanceId,
+    cwd: gitCwd,
+    snapshotComplete: workspaceSnapshotComplete,
+  });
   const composerMenuEmptyState = useMemo(() => {
     if (composerTriggerKind === "skill") {
       return "No skills found. Try / to browse provider commands.";
@@ -3325,6 +3333,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       items={composerMenuItems}
                       resolvedTheme={resolvedTheme}
                       isLoading={isComposerMenuLoading}
+                      pendingNote={composerMenuPendingNote}
                       triggerKind={composerTriggerKind}
                       emptyStateText={composerMenuEmptyState}
                       activeItemId={activeComposerMenuItem?.id ?? null}
