@@ -1005,7 +1005,7 @@ it.effect(
 );
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | const reason = refusal?.reasonCode ?? refusal?.reason; → const reason = refusal?.reason;
-it("ZV-REASON-CODE: A refusal HQ says as a sentence with its code beside it (a release 409's reasonCode) reaches the web as that code in the web's words, and one with no code beside keeps its reason; breaks: a release whose plan changed reads HQ's sentence where the web has words for its code", async () => {
+it("OP-REASON-CODE: A refusal HQ says as a sentence with its code beside it (a release 409's reasonCode) reaches the web as that code in the web's words, and one with no code beside keeps its reason; breaks: a release whose plan changed reads HQ's sentence where the web has words for its code", async () => {
   const refused = (body: object) =>
     hqDoor(async () => Response.json(body, { status: 409 }))
       .startEnvironment(shop.id, { id: "stage-1", tier: "stage" })
@@ -1029,7 +1029,7 @@ it("ZV-REASON-CODE: A refusal HQ says as a sentence with its code beside it (a r
 });
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts |       hqSentence ?? →       undefined ??
-it("ZV-REASON-CODE-NEW: A code beside HQ's sentence that this build has no words for (a newer HQ's) is said in HQ's sentence, never as the bare code; breaks: a Mate's web not yet updated reads HQ refused this (release_x)", async () => {
+it("OP-REASON-CODE-NEW: A code beside HQ's sentence that this build has no words for (a newer HQ's) is said in HQ's sentence, never as the bare code; breaks: a Mate's web not yet updated reads HQ refused this (release_x)", async () => {
   const error = await hqDoor(async () =>
     Response.json(
       { code: "conflict", reason: "Something new stops this release.", reasonCode: "release_x" },

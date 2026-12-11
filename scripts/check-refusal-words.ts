@@ -2,7 +2,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off -- Repository ledger and Git baseline CLI.
 /**
  * Holds `packages/client-runtime/src/zerops/refusalWords.unworded.json`, the codes and reasons the
- * pinned HQ refuses with that the web has no words for yet (ZV-REFUSALS-WORDED reads it). It is the
+ * pinned HQ refuses with that the web has no words for yet (ZV-REFUSALS-WORDED reads it; GA-LEDGER-SHRINKS holds this check). It is the
  * `refusal-words` migration's ledger (`oxlint-plugin-t3code/migrations.ts`): each row names it in
  * `expires`, and from its day on every row left is a problem. Against the base it only shrinks: a
  * pair HQ starts sending gets words in the same change, not a row; only a commit whose

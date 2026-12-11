@@ -155,7 +155,7 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
 });
 
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts | ...(job.deployKey === undefined ? {} : { deployKey: job.deployKey }), → ...{},
-it("RV+1: A release stopped in production on its deploy key is told so by the key HQ's job names, its creation's or its deploy's, and never by HQ's words alone; breaks: the release sheet offers no Renew for a key renewing repairs, or offers it where renewing changes nothing", () => {
+it("RV-DEPLOY-KEY: A release stopped in production on its deploy key is told so by the key HQ's job names, its creation's or its deploy's, and never by HQ's words alone; breaks: the release sheet offers no Renew for a key renewing repairs, or offers it where renewing changes nothing", () => {
   const said =
     "acme-production's deploy token reaches more than its project; renew it in Zerops Mate";
   const creation: HqJob = {

@@ -7,7 +7,7 @@ const on = (today: string) => loadCompletedPhases("/nonexistent", today);
 const row = { code: "busy", reason: "", expires: "refusal-words" };
 
 // witness: scripts/check-refusal-words.ts |     .filter((row) => !held.has(key(row))) →     .filter(() => false)
-it("RW-LEDGER-SHRINKS: A code and reason the base's unworded list did not hold is refused, one it held passes, and a row whose migration's day has passed or that names no end is refused; breaks: HQ adds a reason, the builder lists it as unworded, and a person reads HQ refused this (code)", () => {
+it("GA-LEDGER-SHRINKS: A code and reason the base's unworded list did not hold is refused, one it held passes, and a row whose migration's day has passed or that names no end is refused; breaks: HQ adds a reason, the builder lists it as unworded, and a person reads HQ refused this (code)", () => {
   expect(growthProblems([row], [row])).toEqual([]);
   expect(growthProblems([row, { ...row, code: "new_refusal" }], [row])).toEqual([
     'new_refusal <- "" is new: give it words in hq/refusals.ts instead',
