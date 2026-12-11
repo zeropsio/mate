@@ -991,6 +991,64 @@ const STANDUP_READINGS: ReadonlyMap<string, StandupReading> = new Map(
   STANDUP_STATES.map((state, index) => [`op:standup-${index}`, standupReadingOf(state.rows)]),
 );
 
+/** A new Mate's setup at its second step: looked at, creating its parts, then finishing. */
+function setupOp(steps: ZeropsOperation["steps"]): ZeropsOperation {
+  return {
+    key: "op:setup",
+    kind: "bootstrap",
+    phase: "running",
+    anchorAt: ago(12 * 60 + 21),
+    anchorActivityId: "op:setup",
+    turnId: "turn-1",
+    subject: "api, web",
+    kicker: "New services · 2",
+    voice: "Setting up api and web.",
+    voiceSource: "mate",
+    statusWord: "Setting up",
+    steps,
+    links: [],
+    callIds: ["op:setup"],
+    hasResult: false,
+  };
+}
+
+const setupStep = (
+  id: string,
+  label: string,
+  state: ZeropsOperation["steps"][number]["state"],
+): ZeropsOperation["steps"][number] => ({
+  id,
+  label,
+  state,
+  stateLabel: { queued: "Waiting", running: "Running", done: "Done", failed: "Failed" }[state],
+});
+
+function SetupStates() {
+  const operation = setupOp([
+    setupStep("discover", "Look at the project", "done"),
+    setupStep("provision", "Create the parts", "running"),
+    setupStep("close", "Finish the setup", "queued"),
+  ]);
+  return (
+    <State
+      label="Setting up"
+      note="A new Mate's first turn while it sets itself up: its steps are the tray's own row, so they never scroll away with the notes."
+    >
+      <Card>
+        {/* Between its calls: the Mate writes its notes, the setup stands in the tray. */}
+        <RunChat row={record({ turnKey: "setup", items: SO_FAR.slice(0, 3) })} />
+        <ConversationWorking
+          dock={{ ...EMPTY_DOCK, operations: [operation] }}
+          environmentId={null}
+          incidents={[]}
+          onOpenAgents={() => undefined}
+          threadRef={null}
+        />
+      </Card>
+    </State>
+  );
+}
+
 function StandupStates() {
   return (
     <StandupReadings value={STANDUP_READINGS}>
@@ -1189,6 +1247,7 @@ function Harness() {
   return (
     <div className="min-h-screen bg-background px-6 py-8">
       <div className="mx-auto grid w-full max-w-3xl gap-16">
+        <SetupStates />
         <StandupStates />
         <CardStates />
         <State

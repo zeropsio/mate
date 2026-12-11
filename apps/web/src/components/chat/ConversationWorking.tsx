@@ -431,7 +431,12 @@ function useShutWhenItStopsOpening(open: boolean, opens: boolean, onShut: () => 
   });
 }
 
-/** A deploy's row: the step it is on, its service, how long. */
+/**
+ * A deploy's row: the step it is on, its service, how long. A new Mate setting itself up is the
+ * setup's own line: Setting up, then its steps in a row (looked at, created, finished), each with
+ * its mark, the one under way in the foreground ink. The tray keeps it while the setup runs, so
+ * its steps never scroll away with the notes.
+ */
 function DeployInstrument({
   operation,
   environmentId,
@@ -455,7 +460,9 @@ function DeployInstrument({
   const lines = operation.kind === "import" ? importLines(operation) : null;
   const words = (lines === null ? null : settledOperationWords(operation, lines)) ?? reading.words;
   const failed = lines === null ? reading.failed : lines.some((line) => line.state === "failed");
-  const subject = operationSubject(operation);
+  const steps = operation.kind === "bootstrap" ? operation.steps : [];
+  const at = steps.find((step) => step.state === "running" || step.state === "failed");
+  const subject = steps.length === 0 ? operationSubject(operation) : SETTING_UP;
   const opens = opensOnto({
     control: "operation",
     lines: detailLines(operation, null, observedLinesOf(reading.regions.observed)),
@@ -479,12 +486,31 @@ function DeployInstrument({
             formatWorkDuration(settledMs)
           ) : null
         }
-        label={`${subject}: ${words}.${opens ? ` ${shown ? "Hide" : "Show"} ${lines === null ? "the pipeline" : "each service"}` : ""}`}
+        label={`${subject}: ${at?.label ?? words}.${opens ? ` ${shown ? "Hide" : "Show"} ${lines === null ? "the pipeline" : "each service"}` : ""}`}
         mark={reading.mark}
         onToggle={opens ? onToggle : null}
         open={shown}
         subject={subject}
-        words={words}
+        words={
+          steps.length === 0 ? (
+            words
+          ) : (
+            <span className="flex min-w-0 items-center gap-4" data-setup-steps="">
+              {steps.map((step) => (
+                <span
+                  className={cn(
+                    "flex min-w-0 items-center gap-1.5",
+                    step === at ? "text-foreground" : "text-muted-foreground",
+                  )}
+                  key={step.id}
+                >
+                  <StepGlyph state={SETUP_STEP_GLYPH[step.state]} />
+                  <span className="truncate">{step.label}</span>
+                </span>
+              ))}
+            </span>
+          )
+        }
       />
       {shown ? <InstrumentDetail>{detail}</InstrumentDetail> : null}
     </>
@@ -540,6 +566,17 @@ function StandupInstrument({
     </>
   );
 }
+
+/** A new Mate's setup, as its row names it. */
+const SETTING_UP = "Setting up";
+
+/** A setup step's mark, as every step list draws it (`StepGlyph`). */
+const SETUP_STEP_GLYPH = {
+  queued: "waiting",
+  running: "running",
+  done: "done",
+  failed: "failed",
+} as const;
 
 /** A row arriving: it opens its room, once, when it arrived live. */
 function Arriving({ children }: { readonly children: ReactNode }) {
