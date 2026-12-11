@@ -47,6 +47,20 @@ it("ST85: Members with identical names have distinct conversation and ownership 
   expect(people.get("bea-two")?.called).toContain("b123456");
 });
 
+// witness: packages/client-runtime/src/data/projections/zeropsPeople.ts |           : handle(email); →           : email;
+it("ST-EMAIL-HANDLE: Members with identical names told apart by their e-mail are labelled by the address's name part where that part tells them apart, never by the whole address; breaks: a colleague's e-mail address stands beside their name on every release row", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  seedMembers(store, "org", {
+    "kai-one": { name: "Kai Moss", email: "kai.moss@shop.example" },
+    "kai-two": { name: "Kai Moss", email: "kmoss@mill.example" },
+  });
+  const people = zeropsPeople(readsOfState(store.state()), "org");
+  expect([people.get("kai-one")?.called, people.get("kai-two")?.called]).toEqual([
+    "Kai Moss (kai.moss)",
+    "Kai Moss (kmoss)",
+  ]);
+});
+
 // witness: packages/client-runtime/src/data/account.ts | stopStanding ??= holdStandingDemands({ → stopStanding &&= holdStandingDemands({
 it.effect("ST25: An open operation's detail stays read without any screen holding it", () =>
   Effect.gen(function* () {

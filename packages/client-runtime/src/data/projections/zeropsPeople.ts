@@ -42,6 +42,9 @@ export function zeropsViewerId(read: ProjectionReads, orgId: string): ZeropsUser
 const text = (value: string | null | undefined) =>
   value !== null && value !== undefined && value.length > 0 ? value : undefined;
 
+/** An e-mail address's name part: `ada` of `ada@shop.example`. */
+const handle = (email: string | undefined) => email?.split("@")[0];
+
 function trackName(index: Map<string, Set<string>>, name: string, userId: string): void {
   const key = name.toLocaleLowerCase();
   index.set(key, (index.get(key) ?? new Set()).add(userId));
@@ -78,7 +81,7 @@ export function peopleOfMembers(
     const name = mateMemberName(member);
     if (userId === undefined || name === undefined) return [];
     const first = text(member.user?.firstName?.trim()) ?? name.split(/\s+/u)[0] ?? name;
-    const email = text(member.user?.email?.trim());
+    const email = text(member.user?.email?.trim())?.toLowerCase();
     const lastInitial = [...(member.user?.lastName?.trim() ?? "")][0]?.toLocaleUpperCase();
     return [{ member, userId, name, first, email, lastInitial }];
   });
@@ -99,11 +102,11 @@ export function peopleOfMembers(
     if (peers.length > 0) {
       if (lastInitial !== undefined && !peers.some((peer) => peer.lastInitial === lastInitial))
         qualifier = `${lastInitial}.`;
-      else if (
-        email !== undefined &&
-        !peers.some((peer) => peer.email?.toLowerCase() === email.toLowerCase())
-      )
-        qualifier = email;
+      else if (email !== undefined && !peers.some((peer) => peer.email === email))
+        // The address's name part tells them apart where it can: a whole address is no name.
+        qualifier = peers.some((peer) => handle(peer.email) === handle(email))
+          ? email
+          : handle(email);
       else qualifier = shortMemberId(member.id, peers);
     }
     const label = qualifier === undefined ? name : `${name} (${qualifier})`;
