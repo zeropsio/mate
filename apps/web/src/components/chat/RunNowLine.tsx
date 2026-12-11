@@ -338,13 +338,12 @@ export function NowLine({
       : undefined;
   const interruptedWords =
     restarted !== undefined && status.interruption !== undefined
-      ? status.interruption.continuation === "automatic"
-        ? `${restarted} · continuation scheduled`
-        : status.interruption.continuation === "requested"
-          ? `${restarted} · continuation requested`
-          : status.interruption.continuation === "continued"
-            ? `${restarted} · continued automatically`
-            : `Interrupted — ${restarted}`
+      ? status.interruption.continuation === "automatic" ||
+        status.interruption.continuation === "requested"
+        ? `${restarted} · carries on in a moment`
+        : status.interruption.continuation === "continued"
+          ? `${restarted} · carried on where it stopped`
+          : `Interrupted — ${restarted}`
       : null;
   const latest: NowLineModel =
     interruptedWords === null
