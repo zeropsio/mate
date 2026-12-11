@@ -13,6 +13,8 @@ import {
   type CrewRunViewer,
   crewRunCard,
   crewRunCardSharer,
+  crewRunNotice,
+  crewRunProgressLine,
 } from "./crewRunCard.logic.ts";
 import { crewRunTell } from "./crewRunAsk.logic.ts";
 
@@ -379,5 +381,16 @@ it("AK45: A crew run with every piece in and nothing asked is its lead's to fini
       menu: ["Finish", "Stop"],
     },
     { say: null, press: "finish", menu: ["Stop"] },
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     return card.say !== null && card.say.words === crewRunProgressLine(card)?.state →     return card.say !== null && false
+it("AK-SAIDONCE: A crew run card stopped before any piece was made, its report not in yet, says Stopped once, on its progress line, and no notice repeats it under the line; breaks: the card reads Stopped, then Stopped again", () => {
+  const card = crewRunCard(
+    input(crewOn({ attention: [], run: { ...RUN, state: "stopped" }, board: { tasks: [] } })),
+  );
+  expect(card === null ? null : [crewRunProgressLine(card)?.state, crewRunNotice(card)]).toEqual([
+    "Stopped",
+    null,
   ]);
 });

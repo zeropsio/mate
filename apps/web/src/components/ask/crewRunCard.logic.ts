@@ -707,6 +707,10 @@ export function crewRunProgressLine(card: CrewRunCard): CrewRunProgressLine | nu
  */
 export function crewRunNotice(card: CrewRunCard): CrewRunSay | null {
   const waits = card.waits;
-  if (waits === null) return card.say;
+  // Said once: a sentence the progress line already ends in is not said again under it.
+  if (waits === null)
+    return card.say !== null && card.say.words === crewRunProgressLine(card)?.state
+      ? null
+      : card.say;
   return { tone: "waiting", words: waits.detail ?? waits.words, face: waits.face };
 }
