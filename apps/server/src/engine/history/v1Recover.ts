@@ -45,6 +45,7 @@ import { ServerConfig } from "../../config.ts";
 import { callRecord } from "../../spi/callRecord.ts";
 import type { EventDraft } from "../domain/command.ts";
 import { EngineStore } from "../store/EngineStore.ts";
+import { tallyItem } from "../store/runTally.ts";
 import { keepPictures } from "./pictures.ts";
 import { readV1Thread, v1EventThreads, workspaceRootOf, type V1Thread } from "./V1Events.ts";
 import {
@@ -144,7 +145,16 @@ const projectImported = (sql: SqlClient.SqlClient, event: ImportedEvent) => {
         )
       `.pipe(Effect.asVoid);
     case "ItemImported":
-      return sql`
+      return tallyItem(sql, c, e.runId, e.itemId, () => ({
+        item_id: e.itemId,
+        kind: e.body.kind,
+        state: "closed",
+        by_json: JSON.stringify(e.by),
+        body_json: JSON.stringify(e.body),
+        opened_seq: e.seq,
+      })).pipe(
+        Effect.andThen(
+          sql`
         INSERT INTO engine_item (
           item_id, conversation_id, run_id, kind, state, by_json, body_json, opened_seq, rev, at,
           closed_seq
@@ -153,7 +163,10 @@ const projectImported = (sql: SqlClient.SqlClient, event: ImportedEvent) => {
           ${JSON.stringify(e.by)}, ${JSON.stringify(e.body)}, ${e.seq}, ${e.seq},
           ${e.happenedAt}, ${e.seq}
         )
-      `.pipe(Effect.asVoid);
+      `,
+        ),
+        Effect.asVoid,
+      );
     case "RequestImported":
       return sql`
         INSERT INTO engine_request (

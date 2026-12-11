@@ -26,6 +26,7 @@ import {
 
 import { ITEM_TEXT_LIMIT } from "../pump/toCore.ts";
 import { turnStateOf } from "../read/runState.ts";
+import { EMPTY_TALLY, tallyOf } from "../store/runTally.ts";
 
 const decodeRun = Schema.decodeUnknownEffect(RunRecord);
 const decodeItem = Schema.decodeUnknownEffect(Item);
@@ -147,25 +148,6 @@ const readable = <Row, A, E>(rows: ReadonlyArray<Row>, read: (row: Row) => Effec
   ).pipe(Effect.map((all) => all.flat()));
 
 /**
- * The files a run's edits changed, each once, and one for each edit naming none: what V1's card
- * counts as "files edited" (`activityCounts`).
- */
-const editedOf = (
-  rows: ReadonlyArray<{ readonly item_id: string; readonly path: string | null }>,
-): number => {
-  const files = new Set<string>();
-  const named = new Set<string>();
-  const edits = new Set<string>();
-  for (const row of rows) {
-    edits.add(row.item_id);
-    if (row.path === null || row.path.trim() === "") continue;
-    files.add(row.path.trim());
-    named.add(row.item_id);
-  }
-  return files.size + (edits.size - named.size);
-};
-
-/**
  * The tools a call failed with in a card's runs (the runs a card draws together): a failure a
  * card's face says, and the calls that may have recovered from it.
  *
@@ -242,92 +224,32 @@ export const cardOf = (
 export const makeRecords = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 
-  /** The runs with what they hold counted: items, calls by step, the agent's answer. */
+  /** The runs with what they hold counted, as their tallies were folded at commit. */
   const withSummaries = (rows: ReadonlyArray<RunRow>) =>
     Effect.gen(function* () {
       if (rows.length === 0) return [];
-      const ids = rows.map((row) => row.run_id);
-      const counts = yield* sql<{
-        readonly run_id: string;
-        readonly items: number;
-        readonly last_seq: number;
-      }>`
-        SELECT run_id, COUNT(*) AS items, MAX(opened_seq) AS last_seq FROM engine_item
-        WHERE ${sql.in("run_id", ids)} GROUP BY run_id
+      const stored = yield* sql<{ readonly run_id: string; readonly tally_json: string }>`
+        SELECT run_id, tally_json FROM engine_run_tally
+        WHERE ${sql.in(
+          "run_id",
+          rows.map((row) => row.run_id),
+        )}
       `;
-      // A run's own calls: what its helpers ran is the helpers' (their card counts it), never the
-      // Mate's (a reload read "15 commands" of a run whose Mate ran 7). Each own call's body is
-      // parsed once (`own`, materialized), however long its result: counted by step, the generic
-      // and MCP ones by tool, each in the order its group sorts in; and the files an edit names
-      // where V1's row reads them (`collectChangedFiles`' keys), and where Claude's Write and Edit
-      // name theirs (`file_path`, a notebook's `notebook_path`), a row for each edit naming none.
-      const tallies = yield* sql<{
-        readonly what: "calls" | "edits" | "tools";
-        readonly run_id: string;
-        readonly key: string | null;
-        readonly n: number | null;
-        readonly item_id: string | null;
-      }>`
-        WITH own AS MATERIALIZED (
-          SELECT run_id, item_id, step, tool,
-            CASE WHEN step = 'edit' THEN body_json END AS edit_json
-          FROM (
-            SELECT run_id, item_id, json_extract(body_json, '$.step') AS step,
-              json_extract(body_json, '$.tool.name') AS tool, body_json
-            FROM engine_item
-            WHERE ${sql.in("run_id", ids)} AND kind = 'call'
-              AND json_extract(by_json, '$.kind') IS NOT 'helper'
-          )
-        )
-        SELECT 'calls' AS what, run_id, step AS key, COUNT(*) AS n, NULL AS item_id FROM own
-        GROUP BY run_id, step
-        UNION ALL
-        SELECT 'tools', run_id, tool, COUNT(*), NULL FROM own
-        WHERE step IN ('tool', 'mcp') GROUP BY run_id, tool
-        UNION ALL
-        SELECT 'edits', own.run_id, tree.value, NULL, own.item_id FROM own
-        LEFT JOIN json_tree(own.edit_json, '$.shows') AS tree
-          ON tree.type = 'text' AND tree.key IN (
-            'path', 'filePath', 'file_path', 'notebook_path', 'relativePath', 'filename',
-            'newPath', 'oldPath'
-          )
-        WHERE own.step = 'edit'
-        ORDER BY what, run_id, key
-      `;
-      const calls = tallies.filter((row) => row.what === "calls");
-      const tools = tallies.filter((row) => row.what === "tools");
-      const edits = tallies.flatMap((row) =>
-        row.what === "edits" && row.item_id !== null
-          ? [{ run_id: row.run_id, item_id: row.item_id, path: row.key }]
-          : [],
-      );
-      const answers = yield* sql<{ readonly run_id: string; readonly item_id: string }>`
-        SELECT run_id, item_id FROM engine_item
-        WHERE ${sql.in("run_id", ids)} AND kind = 'note' AND state = 'closed'
-          AND json_extract(by_json, '$.kind') = 'mate'
-        ORDER BY opened_seq
-      `;
+      const tallies = new Map(stored.map((row) => [row.run_id, tallyOf(row.tally_json)]));
+      const sorted = (counts: Readonly<Record<string, number>>) =>
+        Object.fromEntries(Object.entries(counts).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
       const summaryOf = (id: string, endJson: string | null) => {
-        const count = counts.find((row) => row.run_id === id);
+        const tally = tallies.get(id) ?? EMPTY_TALLY;
         // A run a usage limit or a restart cut has not answered: its last words are cut words, and
         // the ask's answer is the one its continuation gives (the owner's B5, 2026-10-12).
         const cut = CUT_ENDS.has(endKindOf(endJson));
-        const answer = cut ? undefined : answers.findLast((row) => row.run_id === id);
         return {
-          items: count?.items ?? 0,
-          calls: Object.fromEntries(
-            calls
-              .filter((row) => row.run_id === id)
-              .map((row) => [row.key ?? "tool", row.n ?? 0] as const),
-          ),
-          tools: Object.fromEntries(
-            tools
-              .filter((row) => row.run_id === id)
-              .map((row) => [row.key ?? "tool", row.n ?? 0] as const),
-          ),
-          edited: editedOf(edits.filter((row) => row.run_id === id)),
-          answerItemId: answer === undefined ? null : ItemId.make(answer.item_id),
-          lastItemSeq: count?.last_seq ?? null,
+          items: tally.items,
+          calls: sorted(tally.calls),
+          tools: sorted(tally.tools),
+          edited: Object.keys(tally.editPaths).length + tally.unnamedEdits,
+          answerItemId: cut || tally.answer === null ? null : ItemId.make(tally.answer.itemId),
+          lastItemSeq: tally.lastItemSeq,
         };
       };
       return yield* readable(rows, (row) =>

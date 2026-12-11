@@ -11,6 +11,7 @@ import type { KnownEngineEvent, RunId } from "@t3tools/contracts";
 
 import type { ConversationState } from "../domain/state.ts";
 import { releaseTaskTake } from "./takenTaskHolds.ts";
+import { tallyItem } from "./runTally.ts";
 
 const json = (value: unknown): string | null => (value === null ? null : JSON.stringify(value));
 
@@ -80,7 +81,16 @@ const projectWith = (
       // Reserved before the step was committed, in this same transaction.
       return Effect.void;
     case "ItemOpened":
-      return sql`
+      return tallyItem(sql, c, event.runId, event.itemId, () => ({
+        item_id: event.itemId,
+        kind: event.body.kind,
+        state: "open",
+        by_json: JSON.stringify(event.by),
+        body_json: JSON.stringify(event.body),
+        opened_seq: event.seq,
+      })).pipe(
+        Effect.andThen(
+          sql`
         INSERT INTO engine_item (
           item_id, conversation_id, run_id, kind, state, by_json, body_json, opened_seq, rev, at
         ) VALUES (
@@ -88,19 +98,38 @@ const projectWith = (
           ${JSON.stringify(event.by)}, ${JSON.stringify(event.body)}, ${event.seq}, ${event.seq},
           ${event.at}
         )
-      `.pipe(Effect.asVoid);
+      `,
+        ),
+        Effect.asVoid,
+      );
     case "ItemUpdated":
-      return sql`
-        UPDATE engine_item SET kind = ${event.body.kind}, body_json = ${JSON.stringify(event.body)},
-          rev = ${event.seq}
-        WHERE item_id = ${event.itemId}
-      `.pipe(Effect.asVoid);
     case "ItemClosed":
-      return sql`
-        UPDATE engine_item SET kind = ${event.body.kind}, body_json = ${JSON.stringify(event.body)},
-          state = 'closed', closed_seq = ${event.seq}, rev = ${event.seq}
-        WHERE item_id = ${event.itemId}
-      `.pipe(Effect.asVoid);
+      return tallyItem(sql, c, event.runId, event.itemId, (before) =>
+        before === undefined
+          ? undefined
+          : {
+              ...before,
+              kind: event.body.kind,
+              state: event._tag === "ItemClosed" ? "closed" : before.state,
+              body_json: JSON.stringify(event.body),
+            },
+      ).pipe(
+        Effect.andThen(
+          event._tag === "ItemClosed"
+            ? sql`
+                UPDATE engine_item SET kind = ${event.body.kind},
+                  body_json = ${JSON.stringify(event.body)}, state = 'closed',
+                  closed_seq = ${event.seq}, rev = ${event.seq}
+                WHERE item_id = ${event.itemId}
+              `
+            : sql`
+                UPDATE engine_item SET kind = ${event.body.kind},
+                  body_json = ${JSON.stringify(event.body)}, rev = ${event.seq}
+                WHERE item_id = ${event.itemId}
+              `,
+        ),
+        Effect.asVoid,
+      );
     case "RequestOpened":
       return sql`
         INSERT INTO engine_request (
