@@ -4059,13 +4059,16 @@ export function deriveMessagesTimelineRows(input: {
     // HQ's notice opens its run the same way: quoted inside the card, or its own row with no card.
     const noticeQuoted = noticeLead !== null && carded && chatted;
     if (noticeLead !== null && !noticeQuoted) rows.push(noticeLead.row);
-    const named = placement.drafts.get(turn.key);
     const runWoke: RunWoke | null =
       noticeQuoted && noticeLead !== null
         ? { kind: "notice", about: noticeLead.about }
         : quoted && wokeFacts !== null
           ? backgroundWoke(wokeFacts)
           : null;
+    // The Drafts its head names; the one HQ's notice quoted under the head is named there, once.
+    const named = placement.drafts
+      .get(turn.key)
+      ?.filter((draft) => runWoke?.kind !== "notice" || draft.number !== runWoke.about.number);
     rows.push(...exchanges);
     const { personMs, ...waited } = waitedOn(turn);
     const engineRan = engineCard === undefined ? undefined : engineRanSoFar(engineCard.runs);
@@ -4219,7 +4222,7 @@ export function deriveMessagesTimelineRows(input: {
           answering: answer !== null,
           status,
           outcome,
-          ...(named === undefined ? {} : { drafts: named }),
+          ...(named === undefined || named.length === 0 ? {} : { drafts: named }),
         };
         const compacting = source.live && (input.isCompacting ?? false);
         const messages = [
