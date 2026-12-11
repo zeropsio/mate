@@ -285,6 +285,8 @@ function messageOf(
     case "person": {
       // Refused before anything of its run ran (admission): its words go back to its sender.
       if (item.delivery.state === "refused" && refusedAtAdmission(item.runId)) return null;
+      // An answer to a question asked by message stands on that question, as every agent's does.
+      if (item.from.kind === "answer") return null;
       // Its own run started: it waits no more, whatever its delivery says yet (it lags the run's
       // start by a moment). A Board brief into an idle Mate stood for 3 s as "Up next" under its own
       // run's card, then jumped above it.

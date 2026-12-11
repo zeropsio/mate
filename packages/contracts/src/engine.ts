@@ -652,7 +652,7 @@ export type ItemTaskSource = typeof ItemTaskSource.Type;
  */
 export const ItemFrom = forwardCompatibleUnion({
   key: "kind",
-  known: ["person", "aimed", "task", "task-message", "mate"],
+  known: ["person", "aimed", "task", "task-message", "mate", "answer"],
   members: [
     /** Typed by the person, nothing else with it: the only message a queue folds into another. */
     Schema.Struct({ kind: Schema.Literal("person") }),
@@ -710,6 +710,11 @@ export const ItemFrom = forwardCompatibleUnion({
      * as the person's. Its words are the sending Mate's.
      */
     Schema.Struct({ kind: Schema.Literal("mate"), message: MateMessageItem }),
+    /**
+     * The person's answer to a question its agent asked by message: the answer stands on that
+     * question's record, as one given on its card does, and the message draws nothing of its own.
+     */
+    Schema.Struct({ kind: Schema.Literal("answer"), request: RequestId }),
   ],
   fallback: unknownKind,
   toFallback: toUnknownKind,
@@ -1514,7 +1519,10 @@ export const RequestAnswered = event("RequestAnswered", {
    * request is answered once that message reaches the agent, and opens again if it never does.
    */
   bySend: Schema.optionalKey(RunId),
-  /** A question's answer, by question id, and the pictures attached to each: what the record shows. */
+  /**
+   * A question's answer, by question id, and the pictures attached to each: what the record shows,
+   * whether the person answered on its card or by message.
+   */
   answers: Schema.optionalKey(ProviderUserInputAnswers),
   attachmentsByQuestionId: Schema.optionalKey(UserInputAttachments),
   /** Work proposed for the Board, put: HQ's id of the task the person's client put there. */

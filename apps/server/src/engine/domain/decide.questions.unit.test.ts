@@ -264,6 +264,24 @@ it("ED70: The answer to a question asked by message goes as the person's message
   ]);
 });
 
+// witness: apps/server/src/engine/domain/decide.questions.ts | ...given, → ...{},
+it("ED-ANSWERKEPT: A question asked by message keeps its answer and pictures on its record, as one answered on its card does, and the message carrying the answer names that question, in the turn that asked and in a run of its own", () => {
+  const kept = {
+    requestId: requestId(r(1), 1),
+    answers: { "0": "pnpm", "1": "api" },
+    attachmentsByQuestionId: { "1": [preview] },
+  };
+  for (const scene of [
+    play([...afterTurn, answeredByMessage]),
+    play([...whileAsking, answeredByMessage]),
+  ]) {
+    expect(scene.events.find((e) => e._tag === "RequestAnswered")).toMatchObject(kept);
+    expect(scene.events.find((e) => e._tag === "ItemOpened")).toMatchObject({
+      body: { kind: "person", from: { kind: "answer", request: requestId(r(1), 1) } },
+    });
+  }
+});
+
 // witness: apps/server/src/engine/domain/decide.effects.ts | } else reopenCarried(b, answered, `The answer did not reach the agent: ${failure}`); → } else if (outcome.kind === "failed") reopenCarried(b, answered, `The answer did not reach the agent: ${failure}`);
 it("ED71: A question asked by message is answered once the agent took the answer into its turn, never before, and opens again when the agent did not take it, did not say in time, or a restart cut it", () => {
   const scene = play([...whileAsking, answeredByMessage]);

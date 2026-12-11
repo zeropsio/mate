@@ -65,7 +65,7 @@ export const answer = (b: StepBuilder, command: Extract<Command, { _tag: "Answer
 /**
  * A question asked by message (Codex's async question) takes its answer as V1 gives it: the
  * person's message, each question with its answer and the names of the files attached to it, the
- * pictures beside it. The driver has no call waiting for it. The request is answered once that
+ * pictures beside it; the question's record keeps the answer, as one answered on its card does. The driver has no call waiting for it. The request is answered once that
  * message reaches the agent (`markStarted`), and opens again if it never does (`endRun`).
  */
 const answerByMessage = (
@@ -89,13 +89,16 @@ const answerByMessage = (
   // The message carries every attachment as V1's does: pictures and files, each also named.
   const attachments = Object.values(byQuestion).flat();
   const text = replies.join("\n\n");
-  // The person's message shows the answer, so the question's record keeps its summary alone.
+  // The question's record keeps the answer, as one given on its card does: every agent's answered
+  // question draws the same. The message carrying it names the question and draws nothing.
+  const from = { kind: "answer", request: request.id } as const;
   const answered = {
     _tag: "RequestAnswered",
     runId: request.runId,
     requestId: request.id,
     by: b.envelope.principal,
     summary: command.summary,
+    ...given,
   } as const;
   const asking = b.state.runs[request.runId];
   const session = b.state.session;
@@ -107,7 +110,7 @@ const answerByMessage = (
   ) {
     // The agent waits inside the turn that asked (Codex sleeps until the input comes): the
     // answer goes into that turn, as V1's turn start does, measured on Codex 0.161.0.
-    const effect = steerInto(b, asking, session.id, text, attachments);
+    const effect = steerInto(b, asking, session.id, text, attachments, text, from);
     b.emit({ ...answered, effectId: effect });
     b.result = { ...b.result, requestId: request.id, runId: asking.id };
     return;
@@ -118,6 +121,7 @@ const answerByMessage = (
     _tag: "Send",
     text,
     attachments,
+    from,
     ...(b.state.interactionMode === null ? {} : { interactionMode: b.state.interactionMode }),
   });
   b.emit({ ...answered, bySend: carrier });
