@@ -554,8 +554,14 @@ export function crewAskWords(
   }
 }
 
-/** A Needs-you item as its row says it (`NeedsYouRow`). */
-export function needsYouRow(item: WaitingItem): NeedsYouRow & { readonly word: string } {
+/**
+ * A Needs-you item as its row says it (`NeedsYouRow`). `broke`: a held task's needs that broke, in
+ * a few words (`brokenWords`), said before its project where its Board was read.
+ */
+export function needsYouRow(
+  item: WaitingItem,
+  broke?: string | undefined,
+): NeedsYouRow & { readonly word: string } {
   const mark = markOf(item.stand, changeOf(item)?.number);
   switch (item.kind) {
     case "release": {
@@ -602,7 +608,7 @@ export function needsYouRow(item: WaitingItem): NeedsYouRow & { readonly word: s
     case "held":
       return {
         title: item.board.title,
-        place: item.board.appName,
+        place: placeOf(broke, item.board.appName),
         mark,
         word: workNeedWord(item.need),
         opens: "board",

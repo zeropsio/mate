@@ -1,9 +1,14 @@
+import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled";
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { WaitingItem } from "~/zerops/waiting.logic";
 import { SidebarCreateButton, SidebarOverviewLink } from "~/components/sidebar/SidebarChrome";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
 import { SidebarScopeButton } from "~/components/zerops/SidebarScopeButton";
 import { SidebarWaitingCount } from "~/components/zerops/SidebarWaiting";
+
+import { appTasksRead } from "./project-board.fixtures";
+import { projectApp, projectEvidence } from "./project-page.fixtures";
 
 const ignore = () => {};
 const VERBS = {
@@ -346,6 +351,52 @@ const head = (
   },
 });
 
+/** A Board task as HQ answers it, put on the Plant shop's Board an hour ago. */
+const boardTask = (
+  id: string,
+  title: string,
+  state: HqAppTask["state"],
+  more: Partial<HqAppTask> = {},
+): HqAppTask => ({
+  id,
+  title,
+  state,
+  label: `shop#${id}`,
+  url: null,
+  mate: null,
+  requestedBy: "dana",
+  createdAt: "2026-12-06T08:00:00Z",
+  startedAt: null,
+  endedAt: state === "failed" ? "2026-12-06T08:40:00Z" : null,
+  spentUsd: null,
+  workedMs: null,
+  detail: null,
+  change: null,
+  pullRequest: null,
+  link: null,
+  ...hqFiled(id, title, state),
+  ...more,
+});
+
+/** The held task's Board, its need on the address book failed: what its row says broke. */
+const HELD_BOARD = [
+  boardTask("addresses", "Save addresses to the account", "failed"),
+  boardTask("wrap", "Remember the last address at checkout", "held", {
+    needs: [{ taskId: "addresses", state: "broken", title: "Save addresses to the account" }],
+  }),
+];
+const HELD = EVERY.find((item) => item.kind === "held")!;
+
+/** The list over the Plant shop's Board as HQ answers it, so a held row reads its Board. */
+const overBoard = (items: ReadonlyArray<WaitingItem>) => ({
+  ...head(items),
+  kind: "evidence" as const,
+  evidence: projectEvidence({
+    apps: [projectApp("plant-shop", "Plant shop")],
+    commits: [appTasksRead(HELD_BOARD, "plant-shop")],
+  }),
+});
+
 export const needsYouFixtures = {
   "p73-across-mates": head([GIFT, NEWSLETTER]),
   // Merged and ready to release, Lark's work is an offer: only Moss's plan waits.
@@ -353,6 +404,7 @@ export const needsYouFixtures = {
   "p98-release-failed": head([RELEASE_FAILED]),
   "rollback-asked": head([ROLLBACK_ASKED]),
   "every-kind": head(EVERY),
+  "held-broken": overBoard([HELD, GIFT]),
   "one-mate-newest": head(LARK_NEWEST_FIRST),
   "long-day": head(LONG_DAY, { count: LONG_DAY_PRESSES }),
   "long-day-opened": head(LONG_DAY, { count: LONG_DAY_PRESSES, foldsOpen: true }),

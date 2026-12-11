@@ -46,18 +46,19 @@ const detailScope = `hq:${projectFixtureOrg}:hq-app-detail:${appId}`;
 const automation = { projectId: "pax", name: "Pax", owner: null };
 const boardScopeId = JSON.stringify([projectFixtureOrg, appId]);
 
-/** HQ's answer for the Board's tasks: a Board without it stays on its loading rows. */
-function appTasksRead(tasks: ReadonlyArray<HqAppTask>): Commit {
+/** HQ's answer for an application's Board tasks: a Board without it stays on its loading rows. */
+export function appTasksRead(tasks: ReadonlyArray<HqAppTask>, app: string = appId): Commit {
+  const scopeId = JSON.stringify([projectFixtureOrg, app]);
   return {
     generation: 0,
     method: "read",
     via: "hq-stream",
     kind: "rows",
-    scope: `hq:${projectFixtureOrg}:app-tasks:${boardScopeId}`,
+    scope: `hq:${projectFixtureOrg}:app-tasks:${scopeId}`,
     rows: [
       {
         family: "hqAppTasks",
-        id: boardScopeId,
+        id: scopeId,
         revision: { kind: "mate-link", sequence: 1 },
         value: tasks,
       },

@@ -1641,6 +1641,19 @@ function endedWord(task: HqAppTask | undefined): string | null {
   }
 }
 
+/**
+ * A held task's needs that broke, as its Board row holds them (`BoardRow.broken`), from its Board's
+ * tasks: what a list naming the task says broke.
+ */
+export function brokenNeedsOf(
+  task: HqAppTask,
+  tasks: ReadonlyArray<HqAppTask>,
+): ReadonlyArray<BoardNeed> {
+  return needsOf(task, new Map(tasks.map((each) => [each.id, each] as const))).filter(
+    (need) => need.state === "broken",
+  );
+}
+
 /** A task's needs in the Board's words: each task it needs by title, as HQ names it or the read holds it. */
 function needsOf(task: HqAppTask, byId: ReadonlyMap<string, HqAppTask>): ReadonlyArray<BoardNeed> {
   return (task.needs ?? []).map((need) => {
