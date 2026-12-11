@@ -18,6 +18,7 @@ message, a wire type, an endpoint, a launch argument.
 - **Version rules come from the spec.** A seam keeps exactly the version rules its owning spec
   states, and no others. Inside one released part there is no compatibility code
   (engineering rules §3).
-- **Recordings hold the contract.** Each side tests the typed contract on recordings written
-  against the real system and decoded through the consumer's real schema
+- **The producer's gate writes the contract and the consumer's gate reads it.** The producer's
+  gate records its real handlers and decodes the recordings strictly by the spec's types; the
+  consumer copies them at a pin and its gate decodes them strictly by its own real types
   ([testing rules](testing-rules.md)).

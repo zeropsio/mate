@@ -54,12 +54,17 @@ all of them.
   existing code.
 - **One owner per fact.** Before storing anything, find who already owns that fact. A second
   table, column, file or cache for an owned fact is a defect, in whichever system it sits; readers
-  go through the owner.
+  go through the owner. A fact lives on the object whose lifetime equals its own: one that must be
+  copied out to survive has the wrong owner.
+- **Nothing derivable is committed.** What a check can compute from the tree or its merge base (a
+  number, a count, a copy, a list) it computes at both commits and compares; it stores only a
+  person's decision, with its reason.
 - **One derivation per verdict.** A domain answer (an owner, a role, an access decision, the state
   of a change) is computed by the one function that answers it from the object's key and reads its
-  own inputs; a formula fed with inputs its caller picked is not an owner. Every fact a screen
-  shows has such an owner: surfaces read it, none recomputes it, and a check refuses a second
-  derivation.
+  own inputs; a formula fed with inputs its caller picked is not an owner. **The owner answers,
+  the receiver draws:** a verdict crosses a boundary as one closed state with its since and its
+  reason, never as the flags it was computed from, and a surface is drawn from one snapshot its
+  object's owner answers.
 - **One responsibility.** A function, action or component answers for what it does and nothing
   outside it. It never prepares for, guards against or recovers from what another part's action or
   a person's own choice leads to (a reload, a deploy, a restart, a press): what must hold
@@ -73,8 +78,8 @@ all of them.
 - **One pattern per kind of problem.** Before building one of these, read its full definition in
   the [pattern rules](pattern-rules.md); a problem that fits none gets its pattern named there
   first, in the same change.
-  - A lifecycle: one explicit state machine, never a state implied by flags, proven over every
-    state, event and crash point.
+  - A lifecycle: one closed state stored as one value and one transition table its guards read,
+    proven by one test over every state, event and crash point; never a state implied by flags.
   - A role or access answer, or what a surface offers: one pure decision function, tested on a
     table of literals.
   - An asynchronous flow: events with typed receipts; a waiter never sleeps or polls.
@@ -87,7 +92,7 @@ all of them.
   - A list across many owners: one projection of their keys, codes and times; no decision reads
     it.
   - A message between systems: a typed contract in its owning spec, tested on recordings.
-  - A screen: a view of domain answers, with no decision inside a component.
+  - A screen: drawn from one snapshot of domain answers, with no decision inside a component.
 
 ## 3. The change itself
 
@@ -133,14 +138,20 @@ all of them.
   every place on the old way found by search, the steps in order, each shipping complete with the
   product working, and what each step deletes. It ends when the search finds no place on the old
   way. Any other change touches only its own part.
+- **An expansion lands with its cut.** A second way (a wire member, a generation, a harness, a
+  ledger) enters only with the search that finds the old way and the change that deletes it,
+  landed with it or, across a seam, named as the cut after the move. A ledger is the countdown of
+  one refactoring, never a rule.
 - **No compatibility code for our own data and deployments.** No branch for old rows or old state,
   no backfill job, no code for old and new instances side by side. When a change gives existing
   data a shape the new code does not accept, its description lists that data and the new shape,
   and maintainers bring the data over by hand when it goes live, stopping the service if they
   must. Releases move forward only: a bad one is repaired by the next, never rolled back over
   what people wrote since.
-- **Modules with defined interfaces**, so parallel changes do not collide; a very long file is
-  split along its responsibilities.
+- **Stated levels.** Each repository's `AGENTS.md` states its levels and imports go only down: a
+  read goes straight to the owner, an effect goes up as an event. A boundary is a package or an
+  `exports` list, and wiring is constructors with required parameters. A very long file is split
+  along its responsibilities.
 - **Atomic commits.** Each compiles, runs and makes sense on its own. English, a conventional
   plain-language title, reasons and reversals in the body, no `Co-Authored-By` trailer.
 

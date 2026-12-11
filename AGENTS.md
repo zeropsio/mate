@@ -46,10 +46,10 @@ before the first edit: they bind every change. Claude Code loads them through `C
 - Bound waits across HQ, containers, Zerops and providers: show the real state and recover when
   the dependency returns. Watch WebSocket payload size, list rerenders and continuous repaints on
   high-refresh displays.
-- Important invariants get deterministic checks with an exception ledger that may only shrink.
-  Only a revert a maintainer decided may grow one: its commit carries
-  `Ratchet-grows: <ledger path> - <reason>` per ledger, or the check's path for a check that
-  counts the tree itself (`scripts/check-owner-map.ts`).
+- A check with an exception ledger is allowed only as a dated migration with its end named in each
+  row's `expires`. Only a revert a maintainer decided may grow its ledger: its commit carries
+  `Ratchet-grows: <ledger path> - <reason>` per ledger, or the check's path for a check that counts
+  the tree itself (`scripts/check-owner-map.ts`).
 - Prefer inferred types and avoid `any`. Keep comments about use with the code they describe.
   Apply security rules to dev and maintainer features as well.
 - Carry a change to every surface it has: Settings, the command palette and keybindings for chat
@@ -105,6 +105,8 @@ Get consent before using the person's desktop.
 - Terminal renderers → `docs/architecture/terminal-renderers.md`. Instrumentation rules →
   `docs/operations/observability.md`. Runbooks → `docs/operations/`.
 - `apps/web/src/styles/` holds foundation styles and `motion-*.css` keyframes; draw surfaces with
-  the kit and utilities in the component (design system R13). `packages/contracts` holds schemas
-  only; `packages/shared` exports by subpath.
+  the kit and utilities in the component (design system R13). Levels, lowest first:
+  `packages/contracts` (schemas only), `packages/shared` (exports by subpath),
+  `packages/client-runtime`, the apps (`apps/server` above `apps/web`, whose build it serves);
+  the `packages/effect-*` libraries import none of ours.
 - Scratch files → the gitignored `.plans/`. Write paragraph-sized doc entries as list items.

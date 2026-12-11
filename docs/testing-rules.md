@@ -28,7 +28,8 @@ or test machinery.
 - **Inputs and expectations.** Literals or recordings go in; expected values come from the spec or
   the task, never from running the code. Never assert copy, pixels, class names, mock call counts,
   unread state, harness glue, or the behaviour of a library or the platform.
-- **Where a test lives follows the code:** a decision is tested on literals; our own store on the
+- **Where a test lives follows the code:** a decision is tested on literals, a decision over
+  closed sets on one table over their product, where a bug adds a row; our own store on the
   repository's one store fixture; a seam to something we do not own on recordings of the real
   thing, written by a live contract; the composed system by a short, capped list of live journeys.
   A journey is kept and reused by every later check; one whose failure would hurt nobody is

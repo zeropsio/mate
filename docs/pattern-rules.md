@@ -5,10 +5,10 @@ Part of the [engineering rules](engineering-rules.md) (§2) for `zeropsio/mate`,
 a reader knows the shape before reading the code. Read the entry before building one of its kind.
 A problem that fits none gets its pattern named here, in the same change, before its code.
 
-- **A thing with a lifecycle:** one explicit state machine (a closed set of states, the allowed
-  transitions, one writer per transition), never a state implied by a mix of flags. Its transition
-  function is proven over its whole state space (every state, event and crash point) by a table or
-  an exhaustive test, never by sampled scenarios.
+- **A thing with a lifecycle:** one closed state stored as one value, one transition table its
+  guards read and one writer per transition, never a state implied by a mix of flags. A new kind of
+  such thing is a row in one registry. One test walks every state by every event and crash point,
+  never sampled scenarios.
 - **A role or access answer, or what a surface offers:** one pure decision function over its
   inputs, tested on a table of literals; surfaces render its answer.
 - **An asynchronous flow:** events with typed receipts; a waiter waits on the receipt, never
@@ -28,4 +28,4 @@ A problem that fits none gets its pattern named here, in the same change, before
   and no decision reads it. A projection is not a second owner.
 - **A message between systems:** a typed contract in its owning spec, tested on recordings
   ([seam rules](seam-rules.md)).
-- **A screen:** a view of domain answers; no decision inside a component.
+- **A screen:** drawn from one snapshot of domain answers; no decision inside a component.
