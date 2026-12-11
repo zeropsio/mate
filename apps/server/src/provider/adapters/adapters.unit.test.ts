@@ -1,9 +1,18 @@
 import type { OpencodeClient } from "@opencode-ai/sdk/v2";
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
+import {
+  ClaudeSettings,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+} from "@t3tools/contracts";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as RegExpUtils from "effect/RegExp";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+
+import { probeClaudeWorkspaceSnapshot } from "../Layers/ClaudeProvider.ts";
 
 import { routeCodexChildNotification } from "../Layers/CodexSessionRuntime.ts";
 import {
@@ -275,3 +284,33 @@ it("PA-KEPT: A client's ask for a folder's commands takes the kept answer, pendi
   expect(workspaceScanWanted(pending, "fresh")).toBe(true);
   expect(workspaceScanWanted(complete, "fresh")).toBe(true);
 });
+
+// witness: apps/server/src/provider/Layers/ClaudeProvider.ts | if (!folderThere) return { ...machineSnapshot, slashCommandsPending: false }; → if (false) return { ...machineSnapshot, slashCommandsPending: false };
+it.effect(
+  "PA-GONE: A folder that no longer exists gets the machine's Claude commands, settled, without starting Claude",
+  () =>
+    Effect.gen(function* () {
+      const claudeSettings = yield* Schema.decodeEffect(ClaudeSettings)({});
+      const machine: ServerProvider = {
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        driver: ProviderDriverKind.make("claudeAgent"),
+        enabled: true,
+        installed: true,
+        version: "2.1.341",
+        status: "ready",
+        auth: { status: "authenticated" },
+        checkedAt: "2026-12-11T09:00:00.000Z",
+        models: [],
+        slashCommands: [{ name: "compact" }, { name: "review" }],
+        skills: [],
+      };
+      const answer = yield* probeClaudeWorkspaceSnapshot(
+        claudeSettings,
+        machine,
+        "/var/www/a-service-folder-that-is-gone",
+        {},
+      );
+      expect(answer.slashCommandsPending).toBe(false);
+      expect(answer.slashCommands).toEqual(machine.slashCommands);
+    }).pipe(Effect.provide(NodeServices.layer)),
+);

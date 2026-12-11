@@ -491,6 +491,13 @@ export const probeClaudeWorkspaceSnapshot = Effect.fn("probeClaudeWorkspaceSnaps
   environment?: NodeJS.ProcessEnv,
 ): Effect.fn.Return<ProviderWorkspaceSnapshot, never, FileSystem.FileSystem | Path.Path> {
   if (!claudeSettings.enabled) return machineSnapshot;
+  // A folder that is gone (a removed service's mount) cannot hold commands of
+  // its own, and the SDK's spawn there fails with ENOENT, which it reports as
+  // "native binary not found". Answer the machine's commands, settled, so no
+  // later ask spawns Claude for it again.
+  const fileSystem = yield* FileSystem.FileSystem;
+  const folderThere = yield* fileSystem.exists(cwd).pipe(Effect.orElseSucceed(() => true));
+  if (!folderThere) return { ...machineSnapshot, slashCommandsPending: false };
   const skills = yield* discoverClaudeSkills(claudeSettings, cwd, environment);
   const capabilities = yield* probeClaudeCapabilities(claudeSettings, environment, cwd, false);
   return {
