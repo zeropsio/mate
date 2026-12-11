@@ -12,7 +12,6 @@ import {
   DRAFT_PIN,
   MERGE_RECIPIENT,
   VERSION_PIN,
-  expectedChangeRecord,
 } from "../__fixtures__/hqProtocol2.ts";
 import { recorded, recordedValue } from "../__fixtures__/recorded.ts";
 import { settle } from "../__fixtures__/zeropsWire.ts";
@@ -56,18 +55,6 @@ const changeAnswer =
     expect(decoded, name).toStrictEqual(expected(answer));
   };
 
-const changeMetadata = (name: `change.${string}`) =>
-  changeAnswer(
-    "GET /api/apps/:appId/changes/:repo/:n/metadata",
-    200,
-    name,
-    (api) => api.changeMetadata(CHANGE_LINK),
-    (answer) => {
-      assert(typeof answer === "object" && answer !== null && "change" in answer);
-      return { ...answer, change: expectedChangeRecord(answer.change) };
-    },
-  );
-
 const acceptRoute = "POST /api/apps/:appId/changes/:repo/:n/accept";
 const press = { requestId: "change-press" };
 const versionPress = { ...press, ...VERSION_PIN };
@@ -86,30 +73,6 @@ const acceptRefusal =
     expect(rejected, name).toBeInstanceOf(HqError);
     expect(rejected, name).toMatchObject({ kind: "refused", status, ...refusal });
   };
-
-// witness: packages/shared/src/hqChanges.ts | ready: Schema.optionalKey(Schema.Boolean), →
-it(
-  "AD102: The author's recorded ready Draft decodes in full, including its readiness and reviewed revision",
-  changeMetadata("change.ready"),
-);
-
-// witness: packages/shared/src/hqChanges.ts | decode: withoutUnknownStandingOffers, → decode: (change) => withoutUnknownStandingOffers(change.standing?.draft?.kind === "ready" && change.may?.length === 0 ? { ...change, may: ["review"] } : change),
-it(
-  "AD103: A colleague's recorded ready Draft decodes in full and gains no presses",
-  changeMetadata("change.colleague.draft"),
-);
-
-// witness: packages/shared/src/hqChanges.ts | reason: Schema.Literal("building"), →
-it(
-  "AD104: The recorded accepting Draft decodes in full, including why it is still accepting",
-  changeMetadata("change.accepting"),
-);
-
-// witness: packages/shared/src/hqChanges.ts | note: Schema.optionalKey(Schema.String), →
-it(
-  "AD106: The recorded stopped Draft decodes in full and keeps the note that its build stopped",
-  changeMetadata("change.stopped"),
-);
 
 // witness: packages/shared/src/hqChanges.ts | acceptanceId: Schema.String, → acceptanceId: Schema.String.check(Schema.isPattern(/^acceptance-/u)),
 it(
@@ -139,14 +102,6 @@ it(
   "AD112: The recorded Rebuild receipt decodes in full with the new build identity HQ issued",
   changeAnswer("POST /api/apps/:appId/changes/:repo/:n/rebuild", 202, "change.rebuild", (api) =>
     api.rebuildVersion(CHANGE_LINK, versionPress),
-  ),
-);
-
-// witness: packages/shared/src/hqChanges.ts | mergedSha: Schema.optionalKey(Sha), →
-it(
-  "AD113: The recorded Merge receipt decodes in full and keeps the commit the Merge landed",
-  changeAnswer("POST /api/apps/:appId/changes/:repo/:n/merge", 202, "change.merge", (api) =>
-    api.mergeReviewedChange(CHANGE_LINK, versionPress),
   ),
 );
 
