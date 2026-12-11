@@ -6,6 +6,7 @@
  * HQ owns it. A reader asks at the moment that needs it (the crew at a start or a finish in a
  * Draft, the stand-up while it is not settled, the link while the Mate holds no word on whether it
  * is automated, a conflict notice whose change left its branch): `GET {hqOrigin}/api/mate/state`
+ * with the parts they use ({@link STATE_PARTS})
  * under the Mate's own key (mate-hq `spec/protocol.md`, "Mate link"). The Mate keeps no copy: HQ
  * silent — no key, no answer within {@link STATE_WAIT}, anything but a `200` or a body this build
  * cannot read — answers `null`, which each reader words as HQ being unreachable, never a stale
@@ -24,12 +25,46 @@ import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 
 import * as ServerConfig from "../config.ts";
-import { requestWithMateKey, ZeropsMateKey } from "./ZeropsMateKey.ts";
+import { requestWithMateKey, ZeropsMateKey, type ZeropsMateKeyReader } from "./ZeropsMateKey.ts";
 
 /** How long one ask waits on HQ. */
 export const STATE_WAIT = Duration.seconds(10);
 
 const decodeStateAnswer = Schema.decodeUnknownOption(MateStateAnswer);
+
+/**
+ * The parts of HQ's state the readers use beside the Mate's own record (its stand-up's asker and
+ * persona, whether it is automated): the application and its changes. HQ reads no other part
+ * (previews, inventory, problems, the Chief, starting candidates) for them.
+ */
+export const STATE_PARTS = "app,changes";
+
+/** One ask of HQ for the Mate's state under its key; `null` while HQ does not answer. */
+export const askState = (
+  http: HttpClient.HttpClient,
+  mateKey: ZeropsMateKeyReader,
+  hqOrigin: string,
+): Effect.Effect<HqMateState | null> =>
+  requestWithMateKey(mateKey, (key) =>
+    http.get(`${hqOrigin}/api/mate/state?parts=${STATE_PARTS}`, {
+      headers: { authorization: `Project ${key}`, accept: "application/json" },
+    }),
+  ).pipe(
+    Effect.flatMap(({ response }) =>
+      response?.status === 200
+        ? Effect.map(response.json, (body) =>
+            Option.match(decodeStateAnswer(body), {
+              onNone: () => null,
+              onSome: (answer) => answer.mate,
+            }),
+          )
+        : Effect.succeed(null),
+    ),
+    // A failed ask is HQ's silence, a read state of its own.
+    Effect.result,
+    Effect.map(Result.match({ onFailure: () => null, onSuccess: (state) => state })),
+    Effect.timeoutOrElse({ duration: STATE_WAIT, orElse: () => Effect.succeed(null) }),
+  );
 
 export class ZeropsMateState extends Context.Service<
   ZeropsMateState,
@@ -44,28 +79,7 @@ export const make = Effect.gen(function* () {
   const mateKey = yield* ZeropsMateKey;
   const http = yield* HttpClient.HttpClient;
   const current: Effect.Effect<HqMateState | null> =
-    zerops === undefined
-      ? Effect.succeed(null)
-      : requestWithMateKey(mateKey, (key) =>
-          http.get(`${zerops.hqOrigin}/api/mate/state`, {
-            headers: { authorization: `Project ${key}`, accept: "application/json" },
-          }),
-        ).pipe(
-          Effect.flatMap(({ response }) =>
-            response?.status === 200
-              ? Effect.map(response.json, (body) =>
-                  Option.match(decodeStateAnswer(body), {
-                    onNone: () => null,
-                    onSome: (answer) => answer.mate,
-                  }),
-                )
-              : Effect.succeed(null),
-          ),
-          // A failed ask is HQ's silence, a read state of its own.
-          Effect.result,
-          Effect.map(Result.match({ onFailure: () => null, onSuccess: (state) => state })),
-          Effect.timeoutOrElse({ duration: STATE_WAIT, orElse: () => Effect.succeed(null) }),
-        );
+    zerops === undefined ? Effect.succeed(null) : askState(http, mateKey, zerops.hqOrigin);
   return ZeropsMateState.of({ current });
 });
 
