@@ -30,6 +30,7 @@ import { pressed, upNextGoes } from "./decide.presses.ts";
 import { settled } from "./decide.effects.ts";
 import { boardTaskStopped, releaseOnceStarted, tellTaskProgress } from "./decide.run.ts";
 import { wakeFired } from "./decide.wakes.ts";
+import { crewNeedsYou } from "./project.ts";
 
 export const decideCrew = (state: CrewState, envelope: CrewEnvelope, now: number): CrewDecision => {
   const b = new Builder(state, envelope, now);
@@ -37,7 +38,7 @@ export const decideCrew = (state: CrewState, envelope: CrewEnvelope, now: number
     handle(b, envelope.input);
     if (b.state.applied !== null) settle(b);
     releaseOnceStarted(b);
-    tellTaskProgress(b, state);
+    tellTaskProgress(b, state, (at) => crewNeedsYou(at, now).length > 0);
   } catch (error) {
     if (error instanceof Rejected) {
       return { _tag: "Reject", rejection: { reason: error.reason, detail: error.detail } };

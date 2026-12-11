@@ -193,7 +193,7 @@ const choicesOf = (choices: ReadonlyArray<string> | undefined): Pick<CrewAttenti
 const taskAttention = (
   state: CrewState,
   task: TaskRecord,
-  view: CrewView,
+  nowMs: number,
 ): CrewAttention | undefined => {
   const row = (
     kind: CrewAttention["kind"],
@@ -214,7 +214,7 @@ const taskAttention = (
       // The lead takes the question first; the person sees it once the lead passes it on, or after 15 minutes.
       return leadAnswers(state) &&
         state.lead.escalated[questionKey(task)] === undefined &&
-        view.nowMs - (task.askedAt ?? task.updatedAt) < QUESTION_TO_PERSON_MS
+        nowMs - (task.askedAt ?? task.updatedAt) < QUESTION_TO_PERSON_MS
         ? undefined
         : {
             ...row("question", { text: task.report?.question ?? null }),
@@ -240,7 +240,7 @@ const taskAttention = (
     case "working": {
       // Its queue waits behind it: after a few idle minutes the person sees why.
       const stopped = task.midway;
-      return stopped === null || view.nowMs - stopped.since < UNATTENDED_MS
+      return stopped === null || nowMs - stopped.since < UNATTENDED_MS
         ? undefined
         : row("stalled", { text: stopped.why, at: iso(stopped.since) });
     }
@@ -250,7 +250,7 @@ const taskAttention = (
         state.lead.serving?.taskId === task.id && lead !== undefined && lead.active !== null;
       // The lead waits for a review it planned (`reviewUnderWay`): that review's own row says what
       // holds it (its question to you, its plan to start), never a second need here.
-      return reviewing || reviewUnderWay(state, task) || view.nowMs - task.updatedAt < UNATTENDED_MS
+      return reviewing || reviewUnderWay(state, task) || nowMs - task.updatedAt < UNATTENDED_MS
         ? undefined
         : row("review-wait");
     }
@@ -543,6 +543,33 @@ export const nextCrewFrame = (
 };
 
 /** One frame of the crew feed. */
+/**
+ * What the crew waits on its person for at `nowMs`, one row each, in board order: its tasks', its
+ * lead's, its dev-address claims', its own. The frame's *Needs you* and the run's progress on its
+ * Board task (`runProgress`) both read this list, so the Board never says a crew is at work while
+ * the menu says it waits on you.
+ */
+export const crewNeedsYou = (state: CrewState, nowMs: number): ReadonlyArray<CrewAttention> => {
+  const all = tasksInOrder(state);
+  return [
+    ...all.flatMap((task) => taskAttention(state, task, nowMs) ?? []),
+    ...leadAttention(state, all),
+    ...Object.entries(state.claims)
+      .filter(([, claim]) => claim.state === "requested")
+      .map(([host, claim]): CrewAttention => ({
+        id: `show-on-dev:${host}`,
+        kind: "show-on-dev",
+        handle: claim.handle,
+        taskId: null,
+        text: claim.reason,
+        paths: [],
+        host,
+        at: iso(claim.requestedAt),
+      })),
+    ...crewAttention(state),
+  ];
+};
+
 export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot => {
   const revision = { epoch: view.epoch, seq: state.headSeq };
   const applied = state.applied;
@@ -573,18 +600,6 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
   const all = tasksInOrder(state);
   const members = membersInOrder(state);
   const tints = crewTints(members);
-  const claimAttention = Object.entries(state.claims)
-    .filter(([, claim]) => claim.state === "requested")
-    .map(([host, claim]): CrewAttention => ({
-      id: `show-on-dev:${host}`,
-      kind: "show-on-dev",
-      handle: claim.handle,
-      taskId: null,
-      text: claim.reason,
-      paths: [],
-      host,
-      at: iso(claim.requestedAt),
-    }));
   return {
     crewId,
     crews: view.crews,
@@ -628,12 +643,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
     board: { tasks: tasks.map((task) => toTask(state, task)) },
     run: toRun(state, view.nowMs),
     ...(state.starting === null ? {} : { starting: startingOf(state, state.starting) }),
-    attention: [
-      ...all.flatMap((task) => taskAttention(state, task, view) ?? []),
-      ...leadAttention(state, all),
-      ...claimAttention,
-      ...crewAttention(state),
-    ],
+    attention: crewNeedsYou(state, view.nowMs),
     operations: state.attention.flatMap((entry) => operationOf(state, entry) ?? []),
     devHosts: devHostsOf(view),
     landedNotDelivered: all.filter((task) => shipped(task) === false).length,

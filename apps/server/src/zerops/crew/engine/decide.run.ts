@@ -1317,10 +1317,14 @@ export interface RunProgress {
 /**
  * A run's progress on its Board task. `total` counts the run's pieces, proposed ones excluded;
  * `done` those landed or, for a reader, reported done (as the run's end counts them,
- * `pieceTasks`). An ended run says how it ended; one still on waits on its person while the crew's
- * attention holds a row, and is otherwise at work, or paused.
+ * `pieceTasks`). An ended run says how it ended; one still on waits on its person while
+ * `waitsOnPerson` (the frame's *Needs you*, `crewNeedsYou`), and is otherwise at work, or paused.
  */
-export const runProgress = (state: CrewState, run: RunRecord): RunProgress => {
+export const runProgress = (
+  state: CrewState,
+  run: RunRecord,
+  waitsOnPerson: boolean,
+): RunProgress => {
   const pieces = runTasks(state, run).filter((task) => task.state !== "proposed");
   const done = pieces.filter((task) => {
     const piece = pieceOf(state, run, task);
@@ -1329,7 +1333,7 @@ export const runProgress = (state: CrewState, run: RunRecord): RunProgress => {
   const progress =
     run.state === "finished" || run.state === "stopped"
       ? run.state
-      : state.attention.length > 0
+      : waitsOnPerson
         ? "waiting"
         : run.state === "paused"
           ? "paused"
@@ -1373,13 +1377,18 @@ export const boardTaskStopped = (b: Builder, task: string): void => {
  * tells nothing. Its `seq` is the crew log's head, which only rises, so HQ keeps the latest word
  * whatever order the words reach it in.
  */
-export const tellTaskProgress = (b: Builder, before: CrewState): void => {
+export const tellTaskProgress = (
+  b: Builder,
+  before: CrewState,
+  waitsOnPerson: (state: CrewState) => boolean,
+): void => {
   const run = b.state.run;
   const from = run?.from;
   const taskId = from?.task;
   if (run == null || from === undefined || taskId === undefined) return;
-  const now = runProgress(b.state, run);
-  const was = before.run?.id === run.id ? runProgress(before, before.run) : null;
+  const now = runProgress(b.state, run, waitsOnPerson(b.state));
+  const was =
+    before.run?.id === run.id ? runProgress(before, before.run, waitsOnPerson(before)) : null;
   if (was !== null && was.state === now.state && was.done === now.done && was.total === now.total) {
     return;
   }

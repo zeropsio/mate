@@ -2828,7 +2828,7 @@ it("CD116: A crew run started for a Board task tells HQ its progress once per mo
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | const pieces = runTasks(state, run).filter((task) => task.state !== "proposed"); → const pieces = runTasks(state, run);
-it("CD117: A run's progress counts its pieces but the proposed ones, done the landed ones and a reader's reported done, and waits on its person while the crew's attention holds a row; breaks: the Board counts a plan nobody approved, or says the crew works while it waits on you", () => {
+it("CD117: A run's progress counts its pieces but the proposed ones, done the landed ones and a reader's reported done, and waits on its person while its Needs you holds a row; breaks: the Board counts a plan nobody approved, or says the crew works while it waits on you", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend"), reader("reviewer")));
   w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
@@ -2848,22 +2848,40 @@ it("CD117: A run's progress counts its pieces but the proposed ones, done the la
     },
     working: { ...piece, id: "working", state: "working" },
   } as const;
-  const row = { id: "row", handle: null, taskId: null, text: "a copy failed", at: w.now };
-  const table: ReadonlyArray<readonly [Partial<CrewState>, CrewState["run"]]> = [
-    [{ tasks }, run],
-    [{ tasks, attention: [row] }, run],
-    [{ tasks }, { ...run, state: "paused" }],
-    [
-      { tasks, attention: [row] },
-      { ...run, state: "finished" },
-    ],
+  const table: ReadonlyArray<readonly [CrewState["run"], boolean]> = [
+    [run, false],
+    [run, true],
+    [{ ...run, state: "paused" }, false],
+    [{ ...run, state: "finished" }, true],
   ];
-  expect(table.map(([set, at]) => runProgress({ ...base, ...set, run: at }, at!))).toEqual([
+  expect(table.map(([at, waits]) => runProgress({ ...base, tasks, run: at }, at!, waits))).toEqual([
     { state: "working", done: 2, total: 3 },
     { state: "waiting", done: 2, total: 3 },
     { state: "paused", done: 2, total: 3 },
     { state: "finished", done: 2, total: 3 },
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.ts | tellTaskProgress(b, state, (at) => crewNeedsYou(at, now).length > 0); → tellTaskProgress(b, state, (at) => at.attention.length > 0);
+it("CD-NEEDS: A run for a Board task tells HQ it waits on its person once a piece waits for the person's Accept, the same row the crew's Needs you shows; breaks: the Board row says the crew works, no needs-you mark, while the menu says Accept the builder's work", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  newTask(w, "backend", "Build it");
+  w.start("backend");
+  w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
+  w.quiet();
+  finish(w, "backend");
+  const view = {
+    crews: [],
+    nowMs: w.now,
+    epoch: 1,
+    logins: {},
+    devHosts: {},
+    memory: {},
+    context: {},
+  };
+  const needs = crewSnapshotOf(w.state, view).attention.map((row) => row.kind);
+  expect([needs, progressWords(w).at(-1)?.state]).toEqual([["ready-to-land"], "waiting"]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/effects/taskProgress.ts | if (answer.outcome === "unreachable") { → if (answer.outcome === "refused") {

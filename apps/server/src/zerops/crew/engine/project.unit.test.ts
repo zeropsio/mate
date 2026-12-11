@@ -133,7 +133,7 @@ it("CD28: A change the crew shows reaches a client that subscribed late: a frame
   expect(nextCrewFrame(moved!, next)?.revision).toEqual({ epoch: 4, seq: 13 });
 });
 
-// witness: apps/server/src/zerops/crew/engine/project.ts | view.nowMs - stopped.since < UNATTENDED_MS → view.nowMs - stopped.since <= UNATTENDED_MS
+// witness: apps/server/src/zerops/crew/engine/project.ts | nowMs - stopped.since < UNATTENDED_MS → nowMs - stopped.since <= UNATTENDED_MS
 it("CD29: A working task whose turn stopped waits on you once it has stood unattended for the set time, and a task in review that nobody reviews after the same time; not before, and not while the lead's turn reviews it", () => {
   const since = Date.parse("2026-09-27T09:55:00.000Z");
   const working = withTasks(applied(), [
@@ -308,7 +308,7 @@ it("CD34: A crewmate's copy reads as being made, set up, frozen by a redeploy, g
   expect(laneOf(withLane(applied(), { state: "failed", detail: "lost" }))).toBe("failed");
 });
 
-// witness: apps/server/src/zerops/crew/engine/project.ts | return reviewing || reviewUnderWay(state, task) || view.nowMs - task.updatedAt < UNATTENDED_MS → return reviewing || view.nowMs - task.updatedAt < UNATTENDED_MS
+// witness: apps/server/src/zerops/crew/engine/project.ts | return reviewing || reviewUnderWay(state, task) || nowMs - task.updatedAt < UNATTENDED_MS → return reviewing || nowMs - task.updatedAt < UNATTENDED_MS
 it("CD89: Work waiting for the lead's review raises no need of its own while a review the lead planned of it is under way, its question to the person included; once that review is over, an unattended wait shows again; breaks: one question to the person shows as two crewmates needing them", () => {
   const since = AT - UNATTENDED;
   const built = task("t-1", 1, { state: "review", started: true, updatedAt: since });
