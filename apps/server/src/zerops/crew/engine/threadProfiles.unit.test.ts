@@ -157,6 +157,32 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/spi/acpThreadProfile.ts | typeof rawInput.tool_name === "string" ? mcpToolOfTitle(rawInput.tool_name) : undefined; → undefined;
+it.effect(
+  "CD-USETOOL: A Grok crewmate's MCP call made through its use_tool reaches the crew's gate as that tool with the tool's own arguments, never as use_tool with the wrapper; breaks: a Grok crew lead is refused describing its Draft",
+  () =>
+    Effect.gen(function* () {
+      const { calls, profile } = recording(() => Effect.succeed({ kind: "allow" }));
+      const useTool: AcpCall = {
+        kind: "other",
+        title: "use_tool",
+        rawInput: {
+          tool_name: "zerops__zerops_workflow",
+          tool_input: { action: "describe-change", draft: 3 },
+          variant: "UseTool",
+        },
+      };
+      expect(yield* acpAnswer(profile, useTool)).toBe("once");
+      expect(calls).toEqual([
+        {
+          toolName: "mcp__zerops__zerops_workflow",
+          input: { action: "describe-change", draft: 3 },
+          toolUseId: "call-1",
+        },
+      ]);
+    }),
+);
+
 // witness: apps/server/src/spi/threadToolPolicy.ts | profiled ? "approval-required" : mode; → profiled && mode !== "full-access" ? "approval-required" : mode;
 it("CD41: A crewmate on an agent whose gate is its own permission ask runs in the asking mode whatever mode its thread names, and a person's thread keeps its own", () => {
   const modes: ReadonlyArray<RuntimeMode> = [

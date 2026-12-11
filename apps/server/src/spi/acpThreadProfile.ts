@@ -173,17 +173,29 @@ const mcpToolName = (title: string | null | undefined): string | undefined => {
 };
 
 /**
- * An MCP call its input names whole, as Antigravity asks for a configured server's tool
- * (`call_mcp_tool`, of kind `execute`): its server, tool and arguments (measured, agy 1.5.18).
+ * An MCP call its input names whole: its server, tool and arguments. Antigravity asks for a
+ * configured server's tool as `call_mcp_tool`, of kind `execute`, `{ServerName, ToolName,
+ * Arguments}` (measured, agy 1.5.18); Grok through its `use_tool`, `{tool_name, tool_input}`
+ * with the tool by its catalog key `server__tool` (as `toolCall.ts` reads it), so the gate judges
+ * the tool's own arguments, never the wrapper.
  */
 const namedMcpCall = (
   rawInput: unknown,
-): { readonly server: string; readonly tool: string; readonly input: unknown } | undefined =>
-  isRecord(rawInput) &&
-  typeof rawInput.ServerName === "string" &&
-  typeof rawInput.ToolName === "string"
-    ? { server: rawInput.ServerName, tool: rawInput.ToolName, input: rawInput.Arguments ?? {} }
-    : undefined;
+): { readonly server: string; readonly tool: string; readonly input: unknown } | undefined => {
+  if (!isRecord(rawInput)) return undefined;
+  if (typeof rawInput.ServerName === "string" && typeof rawInput.ToolName === "string") {
+    return {
+      server: rawInput.ServerName,
+      tool: rawInput.ToolName,
+      input: rawInput.Arguments ?? {},
+    };
+  }
+  const keyed =
+    typeof rawInput.tool_name === "string" ? mcpToolOfTitle(rawInput.tool_name) : undefined;
+  return keyed?.server === undefined
+    ? undefined
+    : { server: keyed.server, tool: keyed.tool, input: rawInput.tool_input ?? {} };
+};
 
 /** The object a fenced JSON block of a call's content holds. */
 const fencedJsonOf = (content: AcpToolCall["content"]): Record<string, unknown> | undefined => {
