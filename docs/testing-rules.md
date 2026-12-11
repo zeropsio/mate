@@ -7,13 +7,12 @@ or test machinery.
 
 - **A test is a sentence.** A case's title is `"<id>: <sentence>"`: a product sentence, or a
   wire, persistence or security invariant. A unit's sentence list is printed from its cases'
-  titles, never committed (`zeropsio/mate-hq` still commits its lists). One test per id,
+  titles, never committed. One test per id,
   and a new test is a new sentence a maintainer can refuse. A suite that is not a
   unit gets no new case unless a maintainer asks for it; an area becomes units only on a
   maintainer's word. An id is the unit's own prefix and a word its author chooses (`<PREFIX>-<WORD>`),
   so no shared counter makes two branches claim one id; two branches that choose the same word
-  are refused at the second landing (`is also the id of`) and its author renames. Where ids are still numbered
-  (`zeropsio/mate-hq`), a branch writes `<prefix>+<k>` and the landing numbers it. A case whose
+  are refused at the second landing and its author renames; an older numbered id keeps its number. A case whose
   title is no sentence fails the static check.
 - **One witness per case.** Above the case stands `witness: <product file> | <old> → <new>`: a
   one-line change of product code that turns the case red on an assertion, never on a compile
