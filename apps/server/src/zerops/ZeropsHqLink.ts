@@ -826,7 +826,6 @@ export const makeZeropsHqLink = (
         ...(Option.isSome(observeFingerprint)
           ? { observeFingerprint: observeFingerprint.value }
           : {}),
-        heldSessionIds: [],
       });
       // The Mate ends this link itself: its key changed, or HQ sent a ticket under a dead key.
       const ending = yield* Deferred.make<LinkClose>();

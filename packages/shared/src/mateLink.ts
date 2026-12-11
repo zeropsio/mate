@@ -783,11 +783,6 @@ export const KeyLinkUp = Schema.Union([
     acked: LinkVersions,
     /** What the Observe credential the Mate holds is, never its secret: HQ mints none while it names a live one. */
     observeFingerprint: Schema.optionalKey(CredentialFingerprint),
-    /**
-     * Always empty: HQ leaves each session's close as a delivery for the Mates it ticketed, so the
-     * Mate reports no sessions. HQ refuses a hello without the member until it stops reading it.
-     */
-    heldSessionIds: Schema.Tuple([]),
   }),
   ...MateLinkUp.members,
   Schema.Struct({ type: Schema.Literal("ticket-ack"), ticket: Ticket }),

@@ -16,7 +16,6 @@
     "serviceId": "svc-mate",
     "origin": "https://mate-1234.prg1.zerops.app",
     "run": "3f9b2c1e-7a4d-4e8f-9b6a-2d1c0e5f4a3b",
-    "acked": {},
-    "heldSessionIds": []
+    "acked": {}
   }
 }

@@ -172,8 +172,7 @@ const deliveryIdOf = (n: number) => `6d0c2f4e-3b1a-4c8d-9e7f-${String(n).padStar
 
 /**
  * The hello a link opens with: the project's key, the service it is labelled by, the Mate's public
- * origin, its run, the down values it holds (none unless a test names them) and the empty list of
- * held sessions HQ still requires.
+ * origin, its run and the down values it holds (none unless a test names them).
  */
 const hello = (key: string, acked: Readonly<Record<string, number>> = {}) => ({
   type: "hello",
@@ -182,7 +181,6 @@ const hello = (key: string, acked: Readonly<Record<string, number>> = {}) => ({
   origin: "https://mate-1234.prg1.zerops.app",
   run: RUN,
   acked,
-  heldSessionIds: [],
 });
 
 /** HQ's `acked` on a link: what it holds of the run `run`'s up values. */
@@ -578,7 +576,6 @@ const storeHello = (key: string) => ({
   origin: "https://mate.test",
   run: RUN,
   acked: {},
-  heldSessionIds: [],
 });
 
 /** A link whose key and its refusals come from the env store's reader, its first socket open. */
