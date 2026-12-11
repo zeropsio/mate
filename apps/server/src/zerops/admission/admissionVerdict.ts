@@ -160,8 +160,7 @@ export function limitedAnswer(
  * A run for somebody away refused because HQ could not say their standing now: the engine asks
  * again, patiently, before the run fails with these words (`RunRefused.undetermined`).
  */
-const ACCESS_UNCONFIRMED =
-  "Could not confirm that the person this turn runs for still has access to this project. Try again in a moment.";
+const ACCESS_UNCONFIRMED = "Couldn't check access to this project. Try again in a moment.";
 
 /**
  * A run for another Mate's message on a login its owner did not sign in here (a project token, an
@@ -247,7 +246,7 @@ function turnVerdict({
         return {
           _tag: "Refuse",
           kind: "access-lost",
-          message: "The person this turn runs for no longer has access to this project.",
+          message: "Whoever started this work no longer has access to this project.",
         };
       case "may":
         break;

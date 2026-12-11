@@ -10,6 +10,7 @@ import {
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
+import { QUESTION_WAITS } from "../domain/decide.restart.ts";
 import { attributedLine, conversationRowOf, restartLine } from "./conversationRow.ts";
 import type { ConversationView, ViewRequest, ViewRun } from "./conversationView.ts";
 
@@ -482,8 +483,8 @@ it("RS14: Answering a request takes the row from waiting straight to working, ne
   }
 });
 
-// witness: apps/server/src/engine/read/conversationRow.ts | return end.notContinued === undefined → return end.continuedBy !== null
-it("RS15: A run a restart cut says what the platform said and that it carries on while its continuation runs, or, when it was not continued, why, as the row's failure; without the platform's words it says the Mate restarted", () => {
+// witness: apps/server/src/engine/read/conversationRow.ts | return end.notContinued === QUESTION_WAITS → return end.notContinued !== QUESTION_WAITS
+it("RS15: A run a restart cut says what the platform said and that it carries on while its continuation runs, or, when it was not continued, what goes on with it as the row's failure (the answer its question waits for, else a message); without the platform's words it says the Mate restarted", () => {
   expect(restartLine(cut({ continuedBy: runId(c, 2) }))).toBe(
     "Fen was restarted by Ana at 2026-10-07T10:00:00.000Z. The run was cut and carries on where it stopped.",
   );
@@ -494,9 +495,11 @@ it("RS15: A run a restart cut says what the platform said and that it carries on
   expect(stateOf({ lastEnded: ended(1, cut({ notContinued: "a newer person message" })) })).toEqual(
     {
       kind: "failed",
-      errorLine:
-        "Fen was restarted by Ana at 2026-10-07T10:00:00.000Z. The run was cut and not continued (a newer person message): send a message to go on.",
+      errorLine: "Fen was restarted by Ana at 2026-10-07T10:00:00.000Z. Send a message to go on.",
     },
+  );
+  expect(restartLine(cut({ notContinued: QUESTION_WAITS }))).toBe(
+    "Fen was restarted by Ana at 2026-10-07T10:00:00.000Z. Answer its question to go on.",
   );
 
   expect(restartLine({ kind: "cut-by-restart", continuedBy: null })).toBe(

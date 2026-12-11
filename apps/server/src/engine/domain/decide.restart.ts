@@ -39,6 +39,9 @@ const cutsInARow = (state: ConversationState, run: RunRecord): number => {
   return cuts;
 };
 
+/** Why a cut run waiting on its person's answer is not continued: their answer goes on with it. */
+export const QUESTION_WAITS = "its question waits for your answer";
+
 /** Why a cut run is not continued, or null when every guard passes. */
 export const continuationRefusal = (state: ConversationState, run: RunRecord): string | null => {
   if (state.archived) return "archived";
@@ -47,7 +50,7 @@ export const continuationRefusal = (state: ConversationState, run: RunRecord): s
   if (run.maintenance) return "a maintenance turn";
   if (state.lastPersonSeq > run.sinceSeq) return "a newer person message";
   // The person's answer goes on with it, as their message: a continuation would go on without it.
-  if (waitsOnQuestion(state, run)) return "its question waits for your answer";
+  if (waitsOnQuestion(state, run)) return QUESTION_WAITS;
   return null;
 };
 

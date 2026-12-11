@@ -23,6 +23,7 @@ import {
 import { maskSecrets, messagePreviewText, messageWords } from "@t3tools/shared/messagePreview";
 import { attachmentsLabel, userAskOf, type UserAskSource } from "@t3tools/shared/userAsk";
 
+import { QUESTION_WAITS } from "../domain/decide.restart.ts";
 import { runStatusOf, turnStateOf } from "./runState.ts";
 
 import type { ConversationView, ViewRequest, ViewRun } from "./conversationView.ts";
@@ -55,13 +56,16 @@ const subjectOf = (person: UserAskSource): string | null => {
 
 /**
  * A run a restart cut, for the person: what the platform said happened, and whether the run
- * carries on by itself or waits for them.
+ * carries on by itself or waits for them, and then for what: the answer its question card asks,
+ * else any message.
  */
 export const restartLine = (end: Extract<RunEnd, { readonly kind: "cut-by-restart" }>): string => {
   const words = end.words ?? "The Mate restarted.";
-  return end.notContinued === undefined
-    ? `${words} The run was cut and carries on where it stopped.`
-    : `${words} The run was cut and not continued (${end.notContinued}): send a message to go on.`;
+  if (end.notContinued === undefined)
+    return `${words} The run was cut and carries on where it stopped.`;
+  return end.notContinued === QUESTION_WAITS
+    ? `${words} Answer its question to go on.`
+    : `${words} Send a message to go on.`;
 };
 
 /** Why a run broke off, in the words a row shows; none for an end that is no failure. */
