@@ -69,9 +69,8 @@ function SiteTile({ part }: { readonly part: ChangePart }) {
           <span className="grid gap-0.5">
             <span>{opens}</span>
             {words}
-            <span className="text-muted-foreground">
-              <RealName>{address.host}</RealName>
-            </span>
+            {/* In the tooltip's own ink: the mono face already sets it apart. */}
+            <RealName>{address.host}</RealName>
           </span>
         ),
       }}
