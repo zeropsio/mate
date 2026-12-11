@@ -162,6 +162,8 @@ export function primaryAgentSignIn(
   rows: ReadonlyArray<{ readonly id: ZeropsAgentId; readonly view: AgentRowView }>,
   conversationAgent: ZeropsAgentId | undefined,
 ): ZeropsAgentId | undefined {
-  const offers = rows.filter(({ view }) => view.action === "sign-in");
+  const offers = rows.filter(
+    ({ view }) => view.action === "sign-in" || view.action === "sign-in-again",
+  );
   return (offers.find(({ id }) => id === conversationAgent) ?? offers[0])?.id;
 }

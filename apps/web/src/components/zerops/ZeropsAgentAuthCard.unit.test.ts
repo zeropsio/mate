@@ -22,7 +22,6 @@ it("MN501: Agent settings show a colleague's signer while giving only a writer t
   const options = {
     viewer: agentViewer,
     nameOf: (id: string) => (id === agentColleague ? "Jonah" : undefined),
-    mateName: "Amos",
     canSignOut: true,
     canAddLogin: true,
     loginCount: 1,
@@ -54,6 +53,23 @@ it("MN501: Agent settings show a colleague's signer while giving only a writer t
       (agent) => agentRowView(agent, { ...options, writable: true }).action,
     ),
   ).toEqual(["use-my-account", "sign-in-again", undefined, "continue", "sign-in"]);
+});
+
+// witness: apps/web/src/components/zerops/ZeropsAgentAuthCard.logic.ts | ({ view }) => view.action === "sign-in" || view.action === "sign-in-again", → ({ view }) => view.action === "sign-in",
+it("MN-RUNS-ON: The agent a Mate runs on gets the primary Sign in when its sign-in lapsed, not another agent nobody signed in", () => {
+  const rows = agentRowStates.agents.map((agent) => ({
+    id: agent.agentId,
+    view: agentRowView(agent, {
+      viewer: agentViewer,
+      writable: true,
+      canSignOut: true,
+      canAddLogin: true,
+      loginCount: 1,
+    }),
+  }));
+  const lapsed = rows.find(({ view }) => view.action === "sign-in-again")!;
+  expect(rows.some(({ view }) => view.action === "sign-in")).toBe(true);
+  expect(primaryAgentSignIn(rows, lapsed.id)).toBe(lapsed.id);
 });
 
 // witness: apps/web/src/components/zerops/ZeropsAgentAuthCard.logic.ts | return { line: standing.label, tone: "danger", action: "retry-sign-in", ...signOut }; → return { line: standing.label, tone: "danger", action: "retry-sign-in" };
