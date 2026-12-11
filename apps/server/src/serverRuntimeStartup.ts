@@ -204,7 +204,7 @@ const runStartupPhase = <A, E, R>(phase: string, effect: Effect.Effect<A, E, R>)
   );
 
 /**
- * The conversation's roots: the engine in `reactorScope`. Its boot reads every record and
+ * The conversation's roots: the engine in `reactorScope`. Its boot rewrites every stale record and
  * reconciles the restart before startup goes on, so a boot that cannot read this Mate's state fails
  * before command readiness. The engine's opening acts outward and cannot fail.
  */

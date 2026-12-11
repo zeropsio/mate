@@ -128,6 +128,13 @@ export class EngineStore extends Context.Service<EngineStore, EngineStoreShape>(
 
 /** Snapshot the state every K events. */
 const SNAPSHOT_EVERY = 100;
+
+/**
+ * Whether a fold from `fromSeq` to `headSeq` writes a snapshot: it crosses the cadence. A commit
+ * folds from its head; a load from its snapshot when that is of this state version, else from 0.
+ */
+export const crossesSnapshot = (fromSeq: number, headSeq: number): boolean =>
+  Math.floor(headSeq / SNAPSHOT_EVERY) > Math.floor(fromSeq / SNAPSHOT_EVERY);
 const DEFAULT_EVENTS_PAGE = 1000;
 
 interface EventRow {
@@ -389,7 +396,7 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
       // A step that recorded nothing (a no-op command) is no activity: the conversation keeps the
       // time it last moved, which its row's `at` and the menu's order read.
       const moved = events.length > 0 || step.effects.length > 0 ? 1 : 0;
-      const snapshot = Math.floor(newHead / SNAPSHOT_EVERY) > Math.floor(head / SNAPSHOT_EVERY);
+      const snapshot = crossesSnapshot(head, newHead);
       if (snapshot) {
         const snapshotJson = jsonText({ v: domain.stateVersion, state: next });
         yield* sql`
@@ -468,9 +475,7 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
           const page = yield* readEvents(owner, state.headSeq, DEFAULT_EVENTS_PAGE);
           for (const event of page) state = domain.evolve(state, event);
           yield* folded;
-          if (
-            Math.floor(state.headSeq / SNAPSHOT_EVERY) > Math.floor(snapshotSeq / SNAPSHOT_EVERY)
-          ) {
+          if (crossesSnapshot(snapshotSeq, state.headSeq)) {
             yield* sql`
               UPDATE engine_conversation
               SET snapshot_json = ${jsonText({ v: domain.stateVersion, state })},

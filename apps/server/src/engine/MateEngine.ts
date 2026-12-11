@@ -129,8 +129,8 @@ export interface RunOutcome {
 export interface MateEngineService {
   readonly updateDrain?: MateUpdateDrain;
   /**
-   * The engine's boot (`EngineBoot`), in the startup's reactor scope: reads every record and
-   * reconciles the restart, acting on nothing outside the state directory. Its failure is the
+   * The engine's boot (`EngineBoot`), in the startup's reactor scope: rewrites every stale record
+   * and reconciles the restart, acting on nothing outside the state directory. Its failure is the
    * server's failed boot: a server whose engine is off never serves. It returns the engine's
    * opening, which cannot fail: SPI ingestion, the outbox's effects and wakes, run in that scope.
    */

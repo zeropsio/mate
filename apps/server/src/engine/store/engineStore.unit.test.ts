@@ -32,7 +32,9 @@ import {
   turn,
 } from "../testing/fixtures.ts";
 import { makeRecords } from "../wire/records.ts";
-import { makeEngineStore } from "./EngineStore.ts";
+import { Conversations } from "../Conversations.ts";
+import { engineLayer } from "../testing/world.ts";
+import { EngineStore, makeEngineStore } from "./EngineStore.ts";
 
 /** Each engine table's row count, by name. */
 const counts = Effect.gen(function* () {
@@ -571,4 +573,53 @@ it.effect(
         cause: { _tag: "SchemaError" },
       });
     }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
+// witness: apps/server/src/engine/Conversations.ts | return crossesSnapshot(from, row.head_seq) ? [owner] : []; → return [owner];
+it.effect(
+  "ES-REFOLD: The boot reads exactly the records whose read writes: a snapshot of another state version, or none past the cadence; breaks: every restart folds every conversation's history again, or a stale snapshot is never rewritten",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const store = yield* EngineStore;
+      const conversations = yield* Conversations;
+      const snapshotOf = Effect.map(
+        sql<{ readonly snapshot_json: string | null }>`
+          SELECT snapshot_json FROM engine_conversation WHERE conversation_id = ${conversation}
+        `,
+        (rows) => rows[0]?.snapshot_json ?? null,
+      );
+      // A read is the boot's: what it wrote, and what the boot would read next time.
+      const boot = Effect.gen(function* () {
+        const refolds = yield* conversations.refolds;
+        const before = yield* snapshotOf;
+        yield* conversations.read(conversation);
+        return { refolds, wrote: (yield* snapshotOf) !== before };
+      });
+      let state = initialState(conversation);
+      ({ state } = yield* drive(store, state, runCycle(1)));
+      const short = yield* boot;
+      for (let n = 2; state.headSeq < 120; n++)
+        ({ state } = yield* drive(store, state, runCycle(n)));
+      const current = yield* boot;
+      yield* sql`
+        UPDATE engine_conversation
+        SET snapshot_json = json_set(snapshot_json, '$.v', ${STATE_VERSION - 1})
+        WHERE conversation_id = ${conversation}
+      `;
+      const older = yield* boot;
+      yield* sql`
+        UPDATE engine_conversation SET snapshot_json = NULL, snapshot_seq = NULL
+        WHERE conversation_id = ${conversation}
+      `;
+      const none = yield* boot;
+      const after = yield* conversations.refolds;
+      expect({ short, current, older, none, after }).toEqual({
+        short: { refolds: [], wrote: false },
+        current: { refolds: [], wrote: false },
+        older: { refolds: [conversation], wrote: true },
+        none: { refolds: [conversation], wrote: true },
+        after: [],
+      });
+    }).pipe(Effect.provide(engineLayer(":memory:", new Map()))),
 );

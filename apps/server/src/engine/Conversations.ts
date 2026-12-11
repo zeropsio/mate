@@ -21,13 +21,13 @@ import * as PubSub from "effect/PubSub";
 import * as RcMap from "effect/RcMap";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
-import type {
-  CommandResult,
+import {
+  type CommandResult,
   ConversationId,
-  EngineEvent,
-  KnownEngineEvent,
-  OwnerKind,
-  Rejection,
+  type EngineEvent,
+  type KnownEngineEvent,
+  type OwnerKind,
+  type Rejection,
 } from "@t3tools/contracts";
 import { WORK_ALIVE } from "@t3tools/contracts";
 
@@ -58,7 +58,12 @@ import {
   type OwnerEnvelope,
   type OwnerEvent,
 } from "./owners.ts";
-import { EngineStore, EngineStoreError, type OwnerStore } from "./store/EngineStore.ts";
+import {
+  crossesSnapshot,
+  EngineStore,
+  EngineStoreError,
+  type OwnerStore,
+} from "./store/EngineStore.ts";
 
 /** One owner kind's typed door into the registry. */
 export interface OwnerHandle<S, C, E> {
@@ -102,10 +107,15 @@ export interface ConversationsShape {
   ) => Stream.Stream<EngineEvent, EngineStoreError>;
   /**
    * Reads an owner's record as an actor's first use would (a snapshot of another state version is
-   * rewritten) and keeps nothing: the boot's proof, before anything is told, that this version
-   * reads every record. An owner no registered kind takes is not read.
+   * rewritten) and keeps nothing. An owner no registered kind takes is not read.
    */
   readonly read: (owner: ConversationId) => Effect.Effect<void, EngineStoreError>;
+  /**
+   * The owners whose `read` writes: its fold crosses the snapshot cadence (`crossesSnapshot`),
+   * as one whose snapshot is of another state version does. Reading any other owner writes
+   * nothing, so the boot leaves it to its first use.
+   */
+  readonly refolds: Effect.Effect<ReadonlyArray<ConversationId>, EngineStoreError>;
   /** The kind that owns an id; none when no registered kind does. */
   readonly kindOf: (owner: ConversationId) => OwnerKind | undefined;
   /** A registered kind's typed door: its own commands, state and events. */
@@ -332,6 +342,30 @@ export const makeConversations = Effect.fn("makeConversations")(function* (
       const domain = domainOf(owner);
       return domain === undefined ? Effect.void : Effect.asVoid(storeOf(domain).load(owner));
     },
+    refolds: sql<{
+      readonly conversation_id: string;
+      readonly head_seq: number;
+      readonly snapshot_seq: number | null;
+      readonly snapshot_v: number | null;
+    }>`
+      SELECT conversation_id, head_seq, snapshot_seq,
+        CASE WHEN json_valid(snapshot_json) THEN json_extract(snapshot_json, '$.v') END AS snapshot_v
+      FROM engine_conversation ORDER BY conversation_id
+    `.pipe(
+      Effect.map((rows) =>
+        rows.flatMap((row) => {
+          const owner = ConversationId.make(row.conversation_id);
+          const domain = domainOf(owner);
+          if (domain === undefined) return [];
+          const from =
+            row.snapshot_v === domain.stateVersion && row.snapshot_seq !== null
+              ? row.snapshot_seq
+              : 0;
+          return crossesSnapshot(from, row.head_seq) ? [owner] : [];
+        }),
+      ),
+      Effect.mapError((cause) => new EngineStoreError({ operation: "refolds", cause })),
+    ),
     kindOf: (owner) => domainOf(owner)?.kind,
     owner: (domain) => handleFor(domain as AnyDomain),
   });

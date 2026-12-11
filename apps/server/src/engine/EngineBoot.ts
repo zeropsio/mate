@@ -7,8 +7,9 @@
  *    sender of a server process tells (a boot's `Recovered`, each kind's `processCommandPrefixes`)
  *    are deleted: every such sender ended with the previous process and none can tell its
  *    command again. A receipt another sender can ask about after a restart stays.
- * 2. Every owner's record is read as this version folds it, so a snapshot of another state version
- *    is rewritten now (`EngineStore.load`): a record this version cannot read is found at boot.
+ * 2. Every owner's record whose read writes is read now (`Conversations.refolds`): a snapshot of
+ *    another state version is rewritten as this version folds it (`EngineStore.load`). Any other
+ *    record's read writes nothing, so it is read at its first use and costs the start nothing.
  * 3. Replay-safe work another boot was running goes back to its queue (an admission, an import).
  * 4. Every conversation the restart touched — process-bound work left behind, a live run, a
  *    session still open — is told `Recovered`, with typed platform restart evidence: what was
@@ -117,11 +118,8 @@ export const bootEngine = (bootId: BootId) =>
         processPrefixes.map((prefix) => sql`substr(command_id, 1, ${prefix.length}) = ${prefix}`),
       )}
     `.pipe(Effect.mapError((cause) => new EngineStoreError({ operation: "boot", cause })));
-    const owners = yield* sql<{ readonly conversation_id: string }>`
-      SELECT conversation_id FROM engine_conversation ORDER BY conversation_id
-    `.pipe(Effect.mapError((cause) => new EngineStoreError({ operation: "boot", cause })));
-    for (const row of owners) {
-      const owner = ConversationId.make(row.conversation_id);
+    const owners = yield* conversations.refolds;
+    for (const owner of owners) {
       const read = yield* Effect.exit(conversations.read(owner));
       if (read._tag === "Failure") {
         yield* Effect.logWarning("engine boot: a record could not be read", {
