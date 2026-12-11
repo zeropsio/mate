@@ -712,8 +712,8 @@ const ProviderKeysDown = Schema.Struct({
 /*
  * The keys model's link (mate-hq `spec/protocol.md`, "Mate link"): the Mate dials
  * HQ with nothing in the URL and proves itself with its project key in the first frame; HQ sends
- * its state. No ticket rides on it: the Mate's `hello` says it redeems each ticket a browser
- * presents at HQ's Mate door ({@link TicketRedeemed}). It tells HQ nothing of the organisation's
+ * its state. No ticket rides on it: the Mate redeems each ticket a browser presents at HQ's
+ * Mate door ({@link TicketRedeemed}). It tells HQ nothing of the organisation's
  * members, and an older HQ's `access` frame is no frame of this union. The frames of tasks, usage
  * and the update policy ride on it.
  */
@@ -834,8 +834,6 @@ export const KeyLinkUp = Schema.Union([
     acked: LinkVersions,
     /** What the Observe credential the Mate holds is, never its secret: HQ mints none while it names a live one. */
     observeFingerprint: Schema.optionalKey(CredentialFingerprint),
-    /** The Mate redeems each presented ticket at HQ ({@link TicketRedeemed}): HQ sends it none. */
-    redeems: Schema.Literal(true),
   }),
   ...MateLinkUp.members,
   Schema.Struct({

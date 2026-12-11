@@ -584,6 +584,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "HQ's `ReleaseRollout.steps` through `rolloutStepsOf` or `releaseMeter` from `@t3tools/client-runtime/zerops/work/releaseSteps`",
   },
   {
+    // Who a page draws as signed in: Zerops' answer, and until it comes the person this browser
+    // keeps for the account the session host opened. The session provider draws from this answer.
+    concept: "the person a page draws",
+    owner: [`${WEB}/zerops/personMemory.ts`],
+    answer: ["drawnPerson", "rememberPerson"],
+    derive: [],
+  },
+  {
     concept: "browser-stored state",
     owner: [`${WEB}/lib/storedState.ts`],
     answer: ["storedStore", "storedValue"],

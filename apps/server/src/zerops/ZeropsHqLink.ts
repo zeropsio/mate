@@ -807,7 +807,6 @@ export const makeZeropsHqLink = (
         ...(Option.isSome(observeFingerprint)
           ? { observeFingerprint: observeFingerprint.value }
           : {}),
-        redeems: true,
       });
       // The Mate ends this link itself: its key changed.
       const ending = yield* Deferred.make<LinkClose>();

@@ -53,6 +53,9 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   // The first frame names the account's Mates as its last visit had HQ name them, until HQ's
   // answer replaces them: a reload paints nothing it takes back (the owner's rule).
   "apps/web/src/zerops/mateIdentityMemory.ts",
+  // The first frame draws the person as their last visit had Zerops name them, on the session
+  // host's answer and until Zerops' answer replaces them; it opens nothing (the owner's rule).
+  "apps/web/src/zerops/personMemory.ts",
   "apps/mobile/src/features/zerops/storage.ts",
   "apps/mobile/src/persistence/mobile-secure-storage.ts",
   // Drafts: unsent composer text and stashed prompts.

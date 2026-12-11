@@ -1,20 +1,36 @@
 import { expect, it } from "vite-plus/test";
 
 import type { ZeropsUser } from "./api/account.ts";
-import type { ZeropsSession } from "./session.ts";
-import { makeZeropsSessionDriver } from "./account/session.ts";
+import {
+  makeZeropsSessionDriver,
+  zeropsSessionDrawn,
+  type ZeropsHostSession,
+} from "./account/session.ts";
+import type { ZeropsPrincipalVerdict } from "./data/zeropsSession.ts";
 
-/** The logins whose kept HQ sessions a load's first answer ends, the owner record naming `a`. */
-async function endedOnLoad(stored: ZeropsSession | null, principal: string): Promise<string[]> {
+type Ports = Parameters<typeof makeZeropsSessionDriver>[0];
+
+const person = (id: string): ZeropsUser => ({ id, email: `${id}@example.test` }) as ZeropsUser;
+const sessionOf = (userId: string, accessToken = "t"): ZeropsHostSession => ({
+  accessToken,
+  expiresAt: "2026-12-11T12:00:00.000Z",
+  userId,
+});
+/** A read of the person that Zerops has not answered. */
+const out = new Promise<ZeropsPrincipalVerdict>(() => undefined);
+
+/** A tab whose session host answers `hosted`, and what the tab did to the account, in order. */
+function tab(hosted: ZeropsHostSession | null, ports: Partial<Ports> = {}) {
+  const account: string[] = [];
   const ended: string[] = [];
   const driver = makeZeropsSessionDriver({
-    loadStored: async () => stored,
-    verify: async () => ({ kind: "user", user: { id: principal, email: "" } as ZeropsUser }),
+    loadStored: async () => hosted,
+    verify: () => out,
     probe: async () => ({ kind: "unauthorized" }),
     adopt: () => undefined,
     forgetSession: () => undefined,
-    openAccount: () => undefined,
-    closeAccount: () => undefined,
+    openAccount: (userId) => account.push(`open ${userId}`),
+    closeAccount: () => account.push("close"),
     endKeptSessionsOf: (userId) => ended.push(userId),
     owner: { read: () => ({ userId: "a", loginGeneration: "g" }), write: () => undefined },
     withRefreshLock: (work) => work(),
@@ -24,22 +40,97 @@ async function endedOnLoad(stored: ZeropsSession | null, principal: string): Pro
     awake: () => true,
     newGeneration: () => "g2",
     reauth: () => undefined,
+    ...ports,
   });
-  const answered = new Promise<void>((resolve) =>
-    driver.subscribe(() => {
-      if (driver.state().status !== "verifying") resolve();
-    }),
-  );
-  const stop = driver.start();
-  await answered;
-  stop();
-  return ended;
+  /** Resolves once the tab's state is `status`, or, for `"answered"`, once Zerops answered its read. */
+  const reached = (status: string) =>
+    new Promise<void>((resolve) => {
+      const there = () =>
+        status === "answered"
+          ? !["booting", "verifying"].includes(driver.state().status)
+          : driver.state().status === status;
+      if (there()) return resolve();
+      const stop = driver.subscribe(() => {
+        if (!there()) return;
+        stop();
+        resolve();
+      });
+    });
+  driver.start();
+  return { driver, account, ended, reached };
 }
 
 // witness: packages/client-runtime/src/zerops/account/session.ts | if (owner !== null && owner.userId !== effect.principal) → if (owner !== null && owner.userId === effect.principal)
 it("ZV-STALE-OWNER: A load whose first answer names nobody, or a person other than the one the owner record names, ends that recorded login's kept HQ sessions; a load that names the recorded person keeps them; breaks: a Zerops sign-out or account switch made while no Mate tab was open leaves the previous person's HQ session live in this browser for up to six hours", async () => {
-  const session = { accessToken: "t", expiresAt: "2026-12-11T12:00:00.000Z" };
-  expect(await endedOnLoad(null, "a")).toEqual(["a"]);
-  expect(await endedOnLoad(session, "b")).toEqual(["a"]);
-  expect(await endedOnLoad(session, "a")).toEqual([]);
+  const nobody = tab(null);
+  await nobody.reached("signed-out");
+  expect(nobody.ended).toEqual(["a"]);
+  const other = tab(sessionOf("b"));
+  await other.reached("verifying");
+  expect(other.ended).toEqual(["a"]);
+  const recorded = tab(sessionOf("a"));
+  await recorded.reached("verifying");
+  expect(recorded.ended).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/account/session.ts | const same = accountOf(from) === session.userId; → const same = accountOf(from) !== session.userId;
+it("ZV-HOST-OPENS: The account of the person the session host names opens on the host's answer, while the tab's own read of that person from Zerops is still out; breaks: every load waits for one more Zerops read before the account opens", async () => {
+  const { account, reached } = tab(sessionOf("a"));
+  await reached("verifying");
+  expect(account).toEqual(["open a"]);
+});
+
+// witness: packages/client-runtime/src/zerops/account/session.ts | return kept !== null && kept.id === accountOf(state) ? kept : null; → return kept !== null && kept.id !== accountOf(state) ? kept : null;
+it("ZV-KEPT-PERSON: While the tab's read of the person is out or unanswered, the tab draws the person this browser keeps for the account the session host opened, never one kept for another person, and Zerops' answer replaces the kept record; breaks: a returning person waits on a blank page for one more Zerops read, or sees another person's name over their account", async () => {
+  let answer: (verdict: ZeropsPrincipalVerdict) => void = () => undefined;
+  const kept = { ...person("a"), fullName: "Kept" };
+  const read = { ...person("a"), fullName: "Read" };
+  const { driver, reached } = tab(sessionOf("a"), {
+    verify: () => new Promise((resolve) => (answer = resolve)),
+  });
+  expect(zeropsSessionDrawn(driver.state(), kept)).toBeNull();
+  await reached("verifying");
+  expect(zeropsSessionDrawn(driver.state(), kept)).toEqual(kept);
+  expect(zeropsSessionDrawn(driver.state(), person("b"))).toBeNull();
+  answer({ kind: "user", user: read });
+  await reached("signed-in");
+  expect(zeropsSessionDrawn(driver.state(), kept)).toEqual(read);
+});
+
+// witness: packages/client-runtime/src/zerops/account/session.ts | if (verdict.kind !== "unavailable") → if (verdict.kind === "unavailable")
+it("ZV-UNANSWERED-KEEPS: A read of the person that Zerops does not answer closes nothing: the account stays open, the kept person stays drawn and the read is asked again; breaks: a Zerops outage puts out a person who was already let in", async () => {
+  const kept = person("a");
+  const { driver, account, reached } = tab(sessionOf("a"), {
+    verify: async () => ({ kind: "unavailable" }),
+  });
+  await reached("answered");
+  expect(driver.state().status).toBe("unavailable");
+  expect(account).toEqual(["open a"]);
+  expect(zeropsSessionDrawn(driver.state(), kept)).toEqual(kept);
+});
+
+// witness: packages/client-runtime/src/zerops/account/session.ts | ...(options.closeAccount && accountOf(state) !== null → ...(options.closeAccount && state.status === "signed-in"
+it("ZV-HOST-OTHER: When the session host names another person while the first person's read is out, the first account closes before the other's opens; breaks: one person's kept data stays open under another person's session", async () => {
+  const { driver, account, reached } = tab(sessionOf("a"));
+  await reached("verifying");
+  driver.send({ type: "STORAGE_CHANGED", next: sessionOf("b", "t2"), held: false });
+  expect(account).toEqual(["open a", "close", "open b"]);
+});
+
+// witness: packages/client-runtime/src/zerops/account/session.ts | ...leaving(from, { closeAccount: !same }), → ...leaving(from, { closeAccount: true }),
+it("ZV-RENEWED-STAYS: A renewed token the session host hands over for the same person neither closes nor reopens their account; breaks: every token renewal during a slow read drops what the person has open", async () => {
+  const { driver, account, reached } = tab(sessionOf("a"));
+  await reached("verifying");
+  driver.send({ type: "STORAGE_CHANGED", next: sessionOf("a", "t2"), held: false });
+  expect(account).toEqual(["open a"]);
+});
+
+// witness: packages/client-runtime/src/zerops/account/session.ts | if (verdict.kind === "user" && verdict.user.id === state.session.userId) → if (verdict.kind === "user")
+it("ZV-READ-OTHER: A read that Zerops answers for another person than the session host named signs the tab out and closes the account it opened; breaks: the page draws one person's record over another person's account", async () => {
+  const { driver, account, reached } = tab(sessionOf("a"), {
+    verify: async () => ({ kind: "user", user: person("b") }),
+  });
+  await reached("answered");
+  expect(driver.state().status).toBe("signed-out");
+  expect(account).toEqual(["open a", "close"]);
 });

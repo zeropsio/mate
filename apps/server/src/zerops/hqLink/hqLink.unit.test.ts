@@ -194,7 +194,6 @@ const hello = (key: string, acked: Readonly<Record<string, number>> = {}) => ({
   origin: "https://mate-1234.prg1.zerops.app",
   run: RUN,
   acked,
-  redeems: true,
 });
 
 /** HQ's `acked` on a link: what it holds of the run `run`'s up values. */
@@ -590,7 +589,6 @@ const storeHello = (key: string) => ({
   origin: "https://mate.test",
   run: RUN,
   acked: {},
-  redeems: true,
 });
 
 /** A link whose key and its refusals come from the env store's reader, its first socket open. */

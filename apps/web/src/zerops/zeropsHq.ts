@@ -16,7 +16,7 @@ import {
 import { DeviceLoginError, type DeviceLoginProgress } from "@zerops/session/session.device-login";
 import type { SessionView } from "@zerops/session/session.model";
 import type { FrameSizes } from "@zerops/session/session.protocol";
-import type { ZeropsSession } from "@t3tools/client-runtime/zerops";
+import type { ZeropsHostSession } from "@t3tools/client-runtime/zerops/account";
 
 import { zeropsHqOrigin, zeropsLoginAppCode } from "./signInMode";
 
@@ -33,7 +33,7 @@ export function makeZeropsHqClient(apiBase: string): ZeropsSessionClient {
 }
 
 /** What Mate's client holds of HQ's session. */
-export function zeropsSessionOf(view: SessionView): ZeropsSession {
+export function zeropsSessionOf(view: SessionView): ZeropsHostSession {
   return {
     accessToken: view.accessToken,
     expiresAt: view.expiresAt,

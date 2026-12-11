@@ -46,6 +46,7 @@ import { rememberBootFrame } from "./bootFrame";
 import { browserPlatformSignals } from "./browserSignals";
 // Its account hooks hold the account open and end its kept sessions: loaded before any account opens.
 import { endKeptSessionsOf } from "./keptSessions";
+import { drawnPerson, rememberPerson } from "./personMemory";
 import {
   useCallback,
   useEffect,
@@ -108,6 +109,8 @@ function leaveForSignIn(): void {
 
 /** What a page reads of the session machine's state. */
 function statusOf(state: ZeropsSessionState): ZeropsSessionStatus {
+  // A kept person is drawn while Zerops' read of them is out or unanswered.
+  if (drawnPerson(state) !== null) return "signed-in";
   switch (state.status) {
     case "booting":
       return "loading";
@@ -227,7 +230,7 @@ function makeSession(storage: ZeropsStorageAdapter) {
     probe: (session) => probeZeropsPrincipal({ fetch, baseUrl: client.baseUrl }, session),
     adopt: (session) => client.adoptRenewedSession(session),
     forgetSession: () => client.forgetSession(),
-    openAccount: (user) => openAccountLifetime(user.id),
+    openAccount: openAccountLifetime,
     closeAccount: closeAccountLifetime,
     endKeptSessionsOf: (userId) => void endKeptSessionsOf(userId),
     owner,
@@ -268,7 +271,7 @@ function makeSession(storage: ZeropsStorageAdapter) {
   const watchHq = () =>
     hq.changes((view) => {
       const next = view === null ? null : zeropsSessionOf(view);
-      const ended = next === null && driver.state().status === "signed-in" && !signingOut;
+      const ended = next === null && statusOf(driver.state()) === "signed-in" && !signingOut;
       driver.send({
         type: "STORAGE_CHANGED",
         next,
@@ -316,7 +319,7 @@ export function ZeropsSessionProvider({
   const machine = useSyncExternalStore(driver.subscribe, driver.state);
   const status = statusOf(machine);
   const retrying = machine.status === "verifying" && machine.retry === true;
-  const user = machine.status === "signed-in" ? machine.user : null;
+  const user = drawnPerson(machine);
 
   useEffect(() => {
     const stopHq = startHq();
@@ -333,8 +336,11 @@ export function ZeropsSessionProvider({
   // page (mate-dev's Look) reads to tell signed in from signed out on every route.
   useEffect(() => {
     const remember = () => {
-      const status = statusOf(driver.state());
+      const state = driver.state();
+      const status = statusOf(state);
       rememberBootFrame(status);
+      // The person as Zerops answered them, for their next load (`personMemory.ts`).
+      if (state.status === "signed-in") rememberPerson(state.user);
       document.documentElement.dataset.zeropsSession = status;
     };
     remember();
@@ -364,7 +370,17 @@ export function ZeropsSessionProvider({
     };
   }, [driver]);
 
-  const organizations = useMemo(() => (user ? zeropsClientsFromUser(user) : []), [user]);
+  const userId = user?.id ?? null;
+  // One list while the memberships read the same: a record that changes only the person's name
+  // chooses no organization again.
+  const organizationsJson = useMemo(
+    () => JSON.stringify(user ? zeropsClientsFromUser(user) : []),
+    [user],
+  );
+  const organizations = useMemo(
+    () => JSON.parse(organizationsJson) as ReadonlyArray<ZeropsOrganization>,
+    [organizationsJson],
+  );
   const activeOrganization = useMemo(
     () =>
       organizations.find((organization) => organization.membershipId === selectedMembershipId) ??
@@ -377,14 +393,14 @@ export function ZeropsSessionProvider({
   // remembered membership that left (the person removed) moves to their next
   // organization.
   useEffect(() => {
-    if (!user) {
+    if (userId === null) {
       setSelectedMembershipId(null);
       setOrganizationStatus("idle");
       return;
     }
     let cancelled = false;
     setOrganizationStatus("loading");
-    void loadZeropsSelection(storage, user.id).then(async (selection) => {
+    void loadZeropsSelection(storage, userId).then(async (selection) => {
       if (cancelled) return;
       const selected = resolveActiveZeropsOrganization(organizations, {
         preferredClientId: null,
@@ -394,7 +410,7 @@ export function ZeropsSessionProvider({
       setOrganizationStatus(selected ? "selected" : "needs-selection");
       if (selected) {
         await saveZeropsSelection(storage, {
-          userId: user.id,
+          userId,
           clientUserId: selected.membershipId,
           clientId: selected.id,
         });
@@ -403,11 +419,11 @@ export function ZeropsSessionProvider({
     return () => {
       cancelled = true;
     };
-  }, [organizations, storage, user]);
+  }, [organizations, storage, userId]);
 
   const selectOrganization = useCallback(
     async (membershipId: string) => {
-      if (!user) return;
+      if (userId === null) return;
       const selected = organizations.find(
         (organization) => organization.membershipId === membershipId,
       );
@@ -415,12 +431,12 @@ export function ZeropsSessionProvider({
       setSelectedMembershipId(selected.membershipId);
       setOrganizationStatus("selected");
       await saveZeropsSelection(storage, {
-        userId: user.id,
+        userId,
         clientUserId: selected.membershipId,
         clientId: selected.id,
       });
     },
-    [organizations, storage, user],
+    [organizations, storage, userId],
   );
 
   const updateVerifiedMemberships = useCallback(

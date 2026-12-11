@@ -3,11 +3,16 @@
  * `transitionZeropsSession(state, event, ctx) → { state, effects }`, and the
  * driver that runs its effects over a tab's ports.
  *
- * - A tab opens the account only on a principal the platform named
- *   (`user/info`), never on one read from storage.
+ * - Zerops' session host names who is signed in. A tab opens that person's
+ *   account on the host's answer. The tab's own `user/info` reads the
+ *   person's record for its screens: it opens nothing, and one Zerops does
+ *   not answer closes nothing. Until it answers, the tab draws the person as
+ *   this browser keeps them (`zeropsSessionDrawn`). Only a session Zerops
+ *   refuses, or answers for another person than the host named, signs the
+ *   tab out.
  * - The owner record `{userId, loginGeneration}` sits beside the session key.
- *   A tab's own sign-in writes it with a new generation; a tab that verified a
- *   stored session creates it once, under the refresh lock, only while it is
+ *   A tab's own sign-in writes it with a new generation; a tab whose read of
+ *   the person Zerops answered creates it once, under the refresh lock, only while it is
  *   missing. A refresh never changes it.
  * - A session another tab stores is adopted only after a probe with that
  *   session names this tab's principal and the owner record still carries
@@ -30,6 +35,9 @@ import {
   type RetryTrigger,
 } from "../knowledge/retryPolicy.ts";
 import type { ZeropsSession } from "../session.ts";
+
+/** A session as Zerops' session host hands it over: it names its person. */
+export type ZeropsHostSession = ZeropsSession & { readonly userId: string };
 
 export const ZEROPS_SESSION_OWNER_STORAGE_KEY = "zerops-mate.zerops-session-owner.v1";
 
@@ -61,7 +69,7 @@ export type ZeropsTokenState =
   | { readonly status: "current" }
   | {
       readonly status: "adopting";
-      readonly next: ZeropsSession;
+      readonly next: ZeropsHostSession;
       readonly backoff: Backoff;
       /** When the next probe is due after one failed; `null` while one is in flight. */
       readonly retryAt: number | null;
@@ -74,14 +82,14 @@ export type ZeropsSessionState =
   | { readonly status: "second-factor" }
   | {
       readonly status: "verifying";
-      readonly session: ZeropsSession;
+      readonly session: ZeropsHostSession;
       readonly backoff: Backoff;
       /** A timed, online or visible retry of a failed check: the failure stays shown meanwhile. */
       readonly retry?: true;
     }
   | {
       readonly status: "unavailable";
-      readonly session: ZeropsSession;
+      readonly session: ZeropsHostSession;
       readonly backoff: Backoff;
       readonly retryAt: number;
     }
@@ -97,15 +105,15 @@ export type ZeropsSessionState =
 export type ZeropsSessionWake = "tick" | "online" | "visible";
 
 type ZeropsSessionEvent =
-  | { readonly type: "LOADED"; readonly session: ZeropsSession | null }
+  | { readonly type: "LOADED"; readonly session: ZeropsHostSession | null }
   | {
       readonly type: "VERIFIED";
-      readonly session: ZeropsSession;
+      readonly session: ZeropsHostSession;
       readonly verdict: ZeropsPrincipalVerdict;
     }
   | {
       readonly type: "PROBED";
-      readonly session: ZeropsSession;
+      readonly session: ZeropsHostSession;
       readonly verdict: ZeropsPrincipalVerdict;
       /** The owner record as it stood when the probe answered. */
       readonly owner: ZeropsSessionOwner | null;
@@ -115,7 +123,7 @@ type ZeropsSessionEvent =
   /** Another tab wrote the session key; `held` when this tab's client already holds `next`. */
   | {
       readonly type: "STORAGE_CHANGED";
-      readonly next: ZeropsSession | null;
+      readonly next: ZeropsHostSession | null;
       readonly held: boolean;
     }
   /** This tab's own sign-in, 2FA, hand-over or registration completed. */
@@ -134,22 +142,22 @@ type ZeropsSessionEvent =
 
 type ZeropsSessionEffect =
   /** Hold `session` in the client and read `user/info` with it, refreshing on a 401. */
-  | { readonly kind: "verify"; readonly session: ZeropsSession }
+  | { readonly kind: "verify"; readonly session: ZeropsHostSession }
   /** One `user/info` with `session`, nothing else; its answer is never rendered. */
-  | { readonly kind: "probe"; readonly session: ZeropsSession }
+  | { readonly kind: "probe"; readonly session: ZeropsHostSession }
   /** Hold `session` in place of the current token, for the same login. */
-  | { readonly kind: "adopt"; readonly session: ZeropsSession }
+  | { readonly kind: "adopt"; readonly session: ZeropsHostSession }
   /** The client drops the session another tab removed. */
   | { readonly kind: "forget-session" }
-  | { readonly kind: "open-account"; readonly user: ZeropsUser }
+  | { readonly kind: "open-account"; readonly userId: string }
   | { readonly kind: "close-account" }
-  /** Under the refresh lock: take the record for `userId`, or create it when missing. */
   /**
-   * A load's first answer named `principal` (`null`: nobody signed in, or a login the platform
+   * The session host named `principal` (`null`: nobody signed in, or a login the platform
    * refused): an owner record naming anyone else is a login that ended or changed while no tab was
    * open, and that login's kept HQ sessions end, at HQ and here.
    */
   | { readonly kind: "end-stale-owner"; readonly principal: string | null }
+  /** Under the refresh lock: take the record for `userId`, or create it when missing. */
   | { readonly kind: "claim-owner"; readonly userId: string }
   | { readonly kind: "write-owner"; readonly owner: ZeropsSessionOwner }
   | { readonly kind: "schedule"; readonly at: number }
@@ -193,20 +201,55 @@ function leaving(
 ): ZeropsSessionEffect[] {
   return [
     ...(waitsForRetry(state) ? [{ kind: "cancel-schedule" } as const] : []),
-    ...(options.closeAccount && state.status === "signed-in"
+    ...(options.closeAccount && accountOf(state) !== null
       ? [{ kind: "close-account" } as const]
       : []),
   ];
 }
 
-function verify(
-  from: ZeropsSessionState,
-  session: ZeropsSession,
-  backoff: Backoff = INITIAL_BACKOFF,
-): ZeropsSessionTransition {
+/** The person whose account `state` holds open: the one the session host named. */
+function accountOf(state: ZeropsSessionState): string | null {
+  switch (state.status) {
+    case "verifying":
+    case "unavailable":
+      return state.session.userId;
+    case "signed-in":
+      return state.user.id;
+    default:
+      return null;
+  }
+}
+
+/**
+ * The person `state` draws: as Zerops answered the tab's read of them, or, until it answers, as
+ * this browser keeps the person whose account is open (`kept`); nobody while no account is open.
+ */
+export function zeropsSessionDrawn(
+  state: ZeropsSessionState,
+  kept: ZeropsUser | null,
+): ZeropsUser | null {
+  if (state.status === "signed-in") return state.user;
+  return kept !== null && kept.id === accountOf(state) ? kept : null;
+}
+
+/**
+ * The session host named the person of `session`: their account opens, unless `from` holds it
+ * open already, and the tab reads their record from Zerops.
+ */
+function open(from: ZeropsSessionState, session: ZeropsHostSession): ZeropsSessionTransition {
+  const same = accountOf(from) === session.userId;
   return {
-    state: { status: "verifying", session, backoff },
-    effects: [...leaving(from, { closeAccount: true }), { kind: "verify", session }],
+    state: { status: "verifying", session, backoff: INITIAL_BACKOFF },
+    effects: [
+      ...leaving(from, { closeAccount: !same }),
+      ...(same
+        ? []
+        : [
+            { kind: "end-stale-owner", principal: session.userId } as const,
+            { kind: "open-account", userId: session.userId } as const,
+          ]),
+      { kind: "verify", session },
+    ],
   };
 }
 
@@ -225,7 +268,7 @@ function onWake(
 
 function onStorageChanged(
   state: ZeropsSessionState,
-  next: ZeropsSession | null,
+  next: ZeropsHostSession | null,
   held: boolean,
 ): ZeropsSessionTransition {
   if (next === null) {
@@ -247,14 +290,14 @@ function onStorageChanged(
     case "booting":
     case "signed-out":
     case "second-factor":
-      return verify(state, next);
+      return open(state, next);
     case "unavailable":
       // The same stored session failing again is no news: its retry is already armed.
-      return next.accessToken === state.session.accessToken ? stay(state) : verify(state, next);
+      return next.accessToken === state.session.accessToken ? stay(state) : open(state, next);
     case "verifying":
       return held || next.accessToken === state.session.accessToken
         ? stay(state)
-        : verify(state, next);
+        : open(state, next);
     case "signed-in":
       if (
         held ||
@@ -306,7 +349,7 @@ function onProbed(
       effects: [...cancel, { kind: "schedule", at: retryAt }],
     };
   }
-  if (!isSameLogin(state, verdict, owner)) return verify(state, token.next);
+  if (!isSameLogin(state, verdict, owner)) return open(state, token.next);
   return {
     state: signedIn(state.user, state.generation ?? owner?.loginGeneration ?? null),
     effects: [...cancel, { kind: "adopt", session: token.next }],
@@ -318,13 +361,13 @@ function onOwnSignIn(
   user: ZeropsUser,
   generation: string,
 ): ZeropsSessionTransition {
-  const sameAccount = state.status === "signed-in" && state.user.id === user.id;
+  const sameAccount = accountOf(state) === user.id;
   const owner = { userId: user.id, loginGeneration: generation };
   return {
     state: signedIn(user, generation),
     effects: [
       ...leaving(state, { closeAccount: !sameAccount }),
-      ...(sameAccount ? [] : [{ kind: "open-account", user } as const]),
+      ...(sameAccount ? [] : [{ kind: "open-account", userId: user.id } as const]),
       { kind: "write-owner", owner },
     ],
   };
@@ -400,25 +443,28 @@ function transitionZeropsSession(
             state: { status: "signed-out" },
             effects: [{ kind: "end-stale-owner", principal: null }],
           }
-        : verify(state, event.session);
+        : open(state, event.session);
     case "VERIFIED": {
       if (state.status !== "verifying" || state.session.accessToken !== event.session.accessToken)
         return stay(state);
       const { verdict } = event;
-      if (verdict.kind === "user")
+      // Zerops answered for the person the host named: the record is theirs.
+      if (verdict.kind === "user" && verdict.user.id === state.session.userId)
         return {
           state: signedIn(verdict.user, null),
-          effects: [
-            { kind: "end-stale-owner", principal: verdict.user.id },
-            { kind: "open-account", user: verdict.user },
-            { kind: "claim-owner", userId: verdict.user.id },
-          ],
+          effects: [{ kind: "claim-owner", userId: verdict.user.id }],
         };
-      if (verdict.kind === "unauthorized")
+      // Refused, or answered for another person: the session is not the one the host named.
+      if (verdict.kind !== "unavailable")
         return {
           state: { status: "signed-out" },
-          effects: [{ kind: "end-stale-owner", principal: null }, { kind: "reauth" }],
+          effects: [
+            ...leaving(state, { closeAccount: true }),
+            { kind: "end-stale-owner", principal: null },
+            { kind: "reauth" },
+          ],
         };
+      // No answer decides nothing: the account stays open and the read is asked again.
       const { retryAtMs, backoff } = scheduleRetry(state.backoff, ctx.nowMs, ctx.random);
       // A Retry-After is a floor the ladder never undercuts.
       const retryAt = Math.max(retryAtMs, ctx.nowMs + (verdict.retryAfterMs ?? 0));
@@ -478,14 +524,15 @@ function transitionZeropsSession(
 
 /** What the driver needs from a tab. */
 interface ZeropsSessionPorts {
-  readonly loadStored: () => Promise<ZeropsSession | null>;
+  /** The session host's answer: the session of the person signed in, or `null` for nobody. */
+  readonly loadStored: () => Promise<ZeropsHostSession | null>;
   /** The `verify` effect; it answers a verdict and never rejects. */
-  readonly verify: (session: ZeropsSession) => Promise<ZeropsPrincipalVerdict>;
+  readonly verify: (session: ZeropsHostSession) => Promise<ZeropsPrincipalVerdict>;
   /** The `probe` effect; it answers a verdict and never rejects. */
-  readonly probe: (session: ZeropsSession) => Promise<ZeropsPrincipalVerdict>;
-  readonly adopt: (session: ZeropsSession) => void;
+  readonly probe: (session: ZeropsHostSession) => Promise<ZeropsPrincipalVerdict>;
+  readonly adopt: (session: ZeropsHostSession) => void;
   readonly forgetSession: () => void;
-  readonly openAccount: (user: ZeropsUser) => void;
+  readonly openAccount: (userId: string) => void;
   readonly closeAccount: () => void;
   /** The `end-stale-owner` effect: `userId`'s kept HQ sessions end, at HQ and here. */
   readonly endKeptSessionsOf: (userId: string) => void;
@@ -511,7 +558,7 @@ interface ZeropsSessionPorts {
 export interface ZeropsSessionDriver {
   readonly state: () => ZeropsSessionState;
   readonly subscribe: (listener: () => void) => () => void;
-  /** Loads the stored session and verifies it. The returned stop drops every later answer. */
+  /** Asks the session host who is signed in. The returned stop drops every later answer. */
   readonly start: () => () => void;
   readonly send: (event: ZeropsSessionEvent) => void;
   /** This tab's own sign-in completed: a new login generation. */
@@ -578,7 +625,7 @@ export function makeZeropsSessionDriver(ports: ZeropsSessionPorts): ZeropsSessio
         ports.forgetSession();
         return;
       case "open-account":
-        ports.openAccount(effect.user);
+        ports.openAccount(effect.userId);
         return;
       case "close-account":
         ports.closeAccount();
