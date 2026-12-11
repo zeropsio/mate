@@ -94,7 +94,7 @@ import {
 } from "../../ZeropsTurnAdmission.ts";
 import { ZeropsWorkspaceObserver } from "../../ZeropsWorkspaceObserver.ts";
 import { crewLane } from "../CrewDefinition.ts";
-import { proposeCrewPorts, readDeclaredPorts } from "../crewPorts.ts";
+import { portsLeftFor, proposeCrewPorts, readDeclaredPorts } from "../crewPorts.ts";
 import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { subscribeUpdateChanges } from "../../../update/subscribeChanges.ts";
 import { CrewEngine, type CrewEngineService } from "../CrewEngine.ts";
@@ -144,6 +144,7 @@ import {
   seatOf,
   diffSourceOf,
   type CrewState,
+  type MemberRecord,
 } from "./state.ts";
 
 /* ------------------------------------------------------------ the link */
@@ -1394,10 +1395,17 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             return { branches, changes: yield* mateChanges };
           });
 
-        /** Each writer's service as *Apply* reads it: its declared crew ports, your tree there. */
+        /**
+         * Each writer's service as *Apply* reads it: the crew ports it declares that no other crew
+         * of the Mate holds there (`portsLeftFor`), your tree there.
+         */
         const hostReads = (definition: CrewDefinition) =>
           Effect.gen(function* () {
             const hosts: Record<string, HostRead> = {};
+            const otherCrews: Array<MemberRecord> = [];
+            for (const [id, front] of fronts) {
+              if (id !== crewId) otherCrews.push(...membersInOrder(yield* front.state));
+            }
             for (const member of definition.members) {
               if (
                 member.kind !== "writer" ||
@@ -1415,7 +1423,11 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                 Effect.orElseSucceed(() => null),
               );
               hosts[host] = {
-                crewPorts: yaml === undefined ? [] : (readDeclaredPorts(yaml, host)?.crew ?? []),
+                crewPorts: portsLeftFor(
+                  yaml === undefined ? [] : (readDeclaredPorts(yaml, host)?.crew ?? []),
+                  host,
+                  otherCrews,
+                ),
                 integration,
               };
             }

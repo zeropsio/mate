@@ -87,6 +87,19 @@ export const assignCrewPorts = (
   );
 };
 
+/**
+ * The crew ports of `host` a crew may assign: those its service declares that no other crew of the
+ * Mate holds there. A Mate's crews share its dev services, and two apps never share a port.
+ */
+export const portsLeftFor = (
+  declared: ReadonlyArray<number>,
+  host: string,
+  otherCrews: ReadonlyArray<{ readonly host: string | null; readonly crewPort: number | null }>,
+): ReadonlyArray<number> =>
+  declared.filter(
+    (port) => !otherCrews.some((member) => member.host === host && member.crewPort === port),
+  );
+
 /** The next `count` ports from 3001 that the service declares for nothing. */
 export const proposeCrewPorts = (
   declared: DeclaredPorts | undefined,

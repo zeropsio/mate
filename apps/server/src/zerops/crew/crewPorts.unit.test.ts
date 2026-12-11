@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { assignCrewPorts, proposeCrewPorts, readDeclaredPorts } from "./crewPorts.ts";
+import { assignCrewPorts, portsLeftFor, proposeCrewPorts, readDeclaredPorts } from "./crewPorts.ts";
 
 const yaml = (setups: string) => `zerops:\n${setups}`;
 
@@ -55,4 +55,17 @@ it("CM30: Each crewmate on a service keeps a crew port it has that is still decl
 it("CM31: Add crew ports proposes the next ports from 3001 that the service declares for nothing", () => {
   expect(proposeCrewPorts({ main: 3000, crew: [3001, 3003] }, 3)).toEqual([3002, 3004, 3005]);
   expect(proposeCrewPorts(undefined, 2)).toEqual([3001, 3002]);
+});
+
+// witness: apps/server/src/zerops/crew/crewPorts.ts | (port) => !otherCrews.some((member) => member.host === host && member.crewPort === port), → (port) => !otherCrews.some((member) => member.crewPort === port),
+it("CM-PORTSAPART: A crew assigns only the crew ports of a service no other crew of the Mate holds on that same service; a port another crew holds elsewhere stays free here; breaks: two crews' builders both run their apps on 3001 of one dev service", () => {
+  const otherCrews = [
+    { host: "appdev", crewPort: 3001 },
+    { host: "apidev", crewPort: 3002 },
+    { host: null, crewPort: null },
+  ];
+  expect([
+    portsLeftFor([3001, 3002, 3003], "appdev", otherCrews),
+    portsLeftFor([3001, 3002], "apidev", otherCrews),
+  ]).toEqual([[3002, 3003], [3001]]);
 });
