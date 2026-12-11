@@ -10,10 +10,8 @@ const changed = { cwd: "/var/www", hostname: "mate-2" } as unknown as ServerConf
 // witness: apps/server/src/serverConfigFeed.ts | heldRevision === revision → heldRevision !== revision
 it("AW-HELD: A config subscription that names the revision of the current config is told it holds it instead of being sent the snapshot again, and a changed config is sent whole under a new revision", () => {
   const first = openingConfigEvent(config, undefined);
-  if (first.type !== "snapshot" || first.revision === undefined) {
-    throw new Error(`expected a snapshot with its revision, got ${first.type}`);
-  }
-  expect(first.config).toBe(config);
+  expect(first).toMatchObject({ type: "snapshot", config, revision: expect.any(String) });
+  if (first.type !== "snapshot") return;
 
   expect(openingConfigEvent(config, first.revision)).toEqual({ version: 1, type: "snapshotHeld" });
 
