@@ -7,6 +7,7 @@ import {
   releaseOutcomeOf,
   releaseStarted,
 } from "./releaseFacts.ts";
+import { rollbackFromHistories } from "./releaseRecorded.ts";
 
 const TAGGED = "2026-11-01T08:00:00Z";
 
@@ -171,5 +172,32 @@ it("ZV-STARTEDAT: A release or roll back reads as started when HQ made it, by wh
     { at: "2026-12-11T11:00:39Z", by: "Rhea" },
     { at: "2026-12-11T11:00:38Z", by: "you" },
     { at: undefined, by: undefined },
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/releaseRecorded.ts | if (made !== undefined) → if (made === null)
+it("ZV-ROLLEDBACK: A finished roll back keeps saying what it took out of production and what it brought back, from its own release's history, as it said before the press; breaks: the sheet turns to Not known yet the moment the roll back lands", () => {
+  const history = (changes: ReadonlyArray<{ number: number; title: string }>) => ({
+    ranges: [],
+    changes,
+    commitCount: changes.length,
+    outsideCommitCount: 0,
+  });
+  const six = { number: 6, title: "Opening hours" };
+  const releases = [
+    {
+      tag: "v0.1.3",
+      state: "approved",
+      rollbackOf: "v0.1.1",
+      history: { ...history([]), removed: [six] },
+    },
+    { tag: "v0.1.2", state: "approved", rollbackOf: null, history: history([six]) },
+    { tag: "v0.1.1", state: "approved", rollbackOf: null, history: history([]) },
+  ] as const;
+  const before = rollbackFromHistories({ releases, live: "v0.1.2", target: "v0.1.1" });
+  const after = rollbackFromHistories({ releases, live: "v0.1.3", target: "v0.1.1" });
+  expect([before, after]).toEqual([
+    { leaving: { state: "known", changes: [six] }, comingBack: { state: "known", changes: [] } },
+    { leaving: { state: "known", changes: [six] }, comingBack: { state: "known", changes: [] } },
   ]);
 });

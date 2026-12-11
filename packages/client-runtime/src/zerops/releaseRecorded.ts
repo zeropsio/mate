@@ -139,7 +139,8 @@ const UNRECORDED: RecordedSide = { state: "unrecorded" };
  * back, from the releases' recorded histories (each lists what it carried over the one before it).
  * Going to an older release, what leaves is what the releases between carried and nothing comes
  * back; to a newer one, the reverse. A roll back in between makes the line no line: its
- * membership is not what its tag lists, so neither side is told.
+ * membership is not what its tag lists, so neither side is told. Once production runs the roll
+ * back to `target`, its own history says both sides.
  */
 export function rollbackFromHistories(input: {
   /** Newest first, as HQ lists them. */
@@ -148,6 +149,18 @@ export function rollbackFromHistories(input: {
   readonly target: string;
 }): { readonly leaving: RecordedSide; readonly comingBack: RecordedSide } {
   const deployed = input.releases.filter((release) => release.state === "approved");
+  // Production runs the roll back to `target` itself: what it took out and brought back is its own
+  // record, HQ's history of it (`removed` left production, `changes` came back).
+  const made = deployed.find(
+    (release) => release.tag === input.live && release.rollbackOf === input.target,
+  );
+  if (made !== undefined)
+    return made.history === undefined
+      ? { leaving: UNRECORDED, comingBack: UNRECORDED }
+      : {
+          leaving: { state: "known", changes: made.history.removed ?? [] },
+          comingBack: { state: "known", changes: made.history.changes },
+        };
   const liveAt = deployed.findIndex((release) => release.tag === input.live);
   const targetAt = deployed.findIndex((release) => release.tag === input.target);
   if (liveAt < 0 || targetAt < 0) return { leaving: UNRECORDED, comingBack: UNRECORDED };
