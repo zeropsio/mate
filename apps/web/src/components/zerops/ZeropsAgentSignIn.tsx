@@ -453,10 +453,14 @@ function OpenCard({
         : steps.kind,
   );
 
-  // Once its address is printed the page opens by itself, while the press that opened this card
-  // still lets the browser open a tab (its user activation, a few seconds); past that the press
-  // waits in the card. Tried once per address, so a page the person closed is not opened again.
-  const readyUrl = steps.kind === "steps" && steps.page.state === "ready" ? steps.page.url : null;
+  // Once its address is printed the page opens by itself where it may (`opensByItself`), while
+  // the press that opened this card still lets the browser open a tab (its user activation, a few
+  // seconds); past that the press waits in the card. Tried once per address, so a page the person
+  // closed is not opened again.
+  const readyUrl =
+    steps.kind === "steps" && steps.page.state === "ready" && steps.page.opensByItself
+      ? steps.page.url
+      : null;
   const triedUrl = useRef<string | null>(null);
   useEffect(() => {
     if (readyUrl === null || !available || triedUrl.current === readyUrl) return;

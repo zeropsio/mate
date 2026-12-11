@@ -74,10 +74,11 @@ export const ZEROPS_AGENT_NAMES = {
 /**
  * How an agent's sign-in finishes once its page is open (`ZEROPS_AGENT_LOGIN_COMMANDS`):
  * - `paste` — the page shows a code the person pastes back (Claude Code, Antigravity);
- * - `code` — the person confirms the code the sign-in shows on the page (Codex, Grok);
+ * - `type` — the person types the code the sign-in shows into the page (Codex);
+ * - `confirm` — the page arrives with that code filled in, and the person confirms it (Grok);
  * - `approve` — the person approves on the page and the agent sees it by itself (Cursor).
  */
-export type AgentSignInFlow = "paste" | "code" | "approve";
+export type AgentSignInFlow = "paste" | "type" | "confirm" | "approve";
 
 /** Each agent as the sign-in introduces it: its name, whose account it needs, its provider's page. */
 export const AGENT_SIGN_IN_CARDS = {
@@ -93,7 +94,7 @@ export const AGENT_SIGN_IN_CARDS = {
     account: "Connect with your ChatGPT account",
     site: "OpenAI",
     brand: "ChatGPT",
-    flow: "code",
+    flow: "type",
   },
   antigravity: {
     name: "Antigravity",
@@ -107,7 +108,7 @@ export const AGENT_SIGN_IN_CARDS = {
     account: "Connect with your Grok account",
     site: "xAI",
     brand: "Grok",
-    flow: "code",
+    flow: "confirm",
   },
   cursor: {
     name: "Cursor",

@@ -134,7 +134,16 @@ export function currentAttempt(
  */
 export type SignInPageStep =
   | { readonly state: "preparing" }
-  | { readonly state: "ready"; readonly url: string }
+  | {
+      readonly state: "ready";
+      readonly url: string;
+      /**
+       * It opens by itself while the person's press still lets the browser open a tab: not where
+       * they type the card's code into it (OpenAI's device page), which a page opened at once would
+       * cover before they could copy the code.
+       */
+      readonly opensByItself: boolean;
+    }
   | { readonly state: "opened"; readonly url: string };
 
 /**
@@ -184,14 +193,15 @@ export function agentSignInSteps(input: {
     return { kind: "failed", why: why.length > 0 ? sentence(why) : SIGN_IN_FAILED_LINE };
   }
   const url = login?.url;
+  const { flow } = AGENT_SIGN_IN_CARDS[agentId];
   const page: SignInPageStep =
     url === undefined
       ? { state: "preparing" }
       : opened
         ? { state: "opened", url }
-        : { state: "ready", url };
-  const { flow } = AGENT_SIGN_IN_CARDS[agentId];
-  if (flow === "code") return { kind: "steps", page, second: { kind: "type", code: login?.code } };
+        : { state: "ready", url, opensByItself: flow !== "type" };
+  if (flow === "type" || flow === "confirm")
+    return { kind: "steps", page, second: { kind: "type", code: login?.code } };
   if (flow === "approve") return { kind: "steps", page, second: { kind: "approve" } };
   const second: SignInSecondStep =
     login?.phase === "verifying-code" || sent !== undefined
@@ -215,7 +225,7 @@ export function abbreviatedCode(code: string): string {
 
 /** The words of an open card's steps, the Mate's name in them where it has one. */
 export function agentSignInWords(agentId: ZeropsAgentId, mateName: string | null) {
-  const { site, brand, name } = AGENT_SIGN_IN_CARDS[agentId];
+  const { site, brand, name, flow } = AGENT_SIGN_IN_CARDS[agentId];
   const it = mateName ?? "It";
   const them = mateName ?? "the sign-in";
   return {
@@ -245,9 +255,9 @@ export function agentSignInWords(agentId: ZeropsAgentId, mateName: string | null
     pasteHint: `${it} signs in as soon as you paste it.`,
     checking: "Checking",
     terminal: "Paste the code into the terminal below.",
-    // Grok's page arrives with the code filled in: the person checks it matches and confirms.
+    // A page that arrives with the code filled in asks only to check it matches and confirm.
     type:
-      agentId === "grok"
+      flow === "confirm"
         ? `Confirm this code on ${site}'s page.`
         : `Type this code on ${site}'s page.`,
     typeHint: `${it} signs in by itself once you do.`,
