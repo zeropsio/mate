@@ -8,17 +8,12 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
 
 export const BackgroundBooleanState = Schema.Literals(["true", "false", "unknown"]);
 export type BackgroundBooleanState = typeof BackgroundBooleanState.Type;
 
 export const BackgroundScope = Schema.Union([
   Schema.Struct({ type: Schema.Literal("server-config") }),
-  Schema.Struct({
-    type: Schema.Literal("provider-status"),
-    instanceId: Schema.optionalKey(ProviderInstanceId),
-  }),
   Schema.Struct({ type: Schema.Literal("vcs-status"), cwd: Schema.String }),
   Schema.Struct({ type: Schema.Literal("git-refs"), cwd: Schema.String }),
   Schema.Struct({ type: Schema.Literal("diagnostics") }),

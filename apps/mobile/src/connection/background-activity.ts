@@ -1,11 +1,6 @@
 import { connectedArrivals, EnvironmentRegistry } from "@t3tools/client-runtime/connection";
 import { EnvironmentRpcSubscriptionObserver, request } from "@t3tools/client-runtime/rpc";
-import {
-  type BackgroundScope,
-  type ClientActivityReportInput,
-  type EnvironmentId,
-  WS_METHODS,
-} from "@t3tools/contracts";
+import { type ClientActivityReportInput, type EnvironmentId, WS_METHODS } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -21,8 +16,6 @@ import {
   onRetainedMobileBackgroundScopesChange,
   retainedMobileBackgroundScopes,
 } from "./background-activity-scopes";
-
-const BASELINE_SCOPES: ReadonlyArray<BackgroundScope> = [{ type: "provider-status" }];
 
 function normalizeAppState(
   state: AppStateStatus,
@@ -63,7 +56,7 @@ export const mobileBackgroundActivityReporterLayer = Layer.effectDiscard(
             visible: active,
             focused: active,
             appState: normalizeAppState(appState),
-            scopes: [...BASELINE_SCOPES, ...retainedMobileBackgroundScopes(environmentId)],
+            scopes: retainedMobileBackgroundScopes(environmentId),
             observedAt: DateTime.makeUnsafe(observedAtMs),
           }),
         );

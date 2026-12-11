@@ -4,7 +4,7 @@ import { activityWord } from "./activityReport.logic.ts";
 const SHOWN = {
   visible: true,
   focused: true,
-  scopes: [{ type: "provider-status" }],
+  scopes: [{ type: "diagnostics" }],
   idleMs: 7_411,
   observedAtMs: 7_411,
 };

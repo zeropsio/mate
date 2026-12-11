@@ -33,8 +33,6 @@ const clientIdPreference = storedValue.browserText(
 );
 /** A later interaction is reported once the last one the server heard of is this old. */
 const INTERACTION_REPORT_SPACING_MS = 15_000;
-const BASELINE_SCOPES: ReadonlyArray<BackgroundScope> = [{ type: "provider-status" }];
-
 interface RetainedScope {
   readonly environmentId: EnvironmentId;
   readonly scope: BackgroundScope;
@@ -59,8 +57,6 @@ function stableScopeKey(environmentId: EnvironmentId, scope: BackgroundScope): s
     case "server-config":
     case "diagnostics":
       return JSON.stringify([environmentId, scope.type]);
-    case "provider-status":
-      return JSON.stringify([environmentId, scope.type, scope.instanceId ?? null]);
     case "vcs-status":
     case "git-refs":
       return JSON.stringify([environmentId, scope.type, scope.cwd]);
@@ -113,7 +109,7 @@ function createActivityReport(
   idleMs: number,
   observedAtMs: number,
 ): ClientActivityReportInput {
-  const scopes = [...BASELINE_SCOPES];
+  const scopes: BackgroundScope[] = [];
   for (const entry of retainedScopes.values()) {
     if (entry.environmentId === environmentId) {
       scopes.push(entry.scope);

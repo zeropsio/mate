@@ -58,8 +58,6 @@ function scopeKey(scope: BackgroundScope): string {
     case "server-config":
     case "diagnostics":
       return scope.type;
-    case "provider-status":
-      return scope.instanceId ? `${scope.type}:${scope.instanceId}` : scope.type;
     case "vcs-status":
     case "git-refs":
       return `${scope.type}:${scope.cwd}`;
