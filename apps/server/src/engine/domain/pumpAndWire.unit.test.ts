@@ -309,6 +309,23 @@ it("ED-FACTS: A closed card's call carries its result's facts: each long text cu
   expect(factsItem(short)).toEqual(short);
 });
 
+// witness: apps/server/src/engine/wire/budget.ts | Array.isArray(document) → document !== null
+it("ED-FACTS-TOOL: A closed card's facts leave out zcp's envelope its card never reads, whichever name the tool came by; breaks: each closed card carries the project's state again", () => {
+  const envelope = {
+    project: { id: "p1" },
+    services: [{ hostname: "app", note: "n".repeat(900) }],
+  };
+  const resultText = JSON.stringify({ processes: [{ status: "FINISHED" }], envelope });
+  const facts = factsItem(
+    itemCall(1, { result: { toolName: "mcp__zerops__zerops_import", resultText } }),
+  );
+  if (facts.kind !== "call") throw new Error(facts.kind);
+  expect(JSON.parse(facts.result?.resultText ?? "null")).toEqual({
+    processes: [{ status: "FINISHED" }],
+  });
+  expect(facts.cut).toEqual({ part: "facts", total: resultText.length });
+});
+
 // witness: apps/server/src/engine/wire/budget.ts | const SHOWS_SPARED = ["item", "result", "rawOutput", "files", "command", "input"] as const; → const SHOWS_SPARED = ["input", "item", "result", "rawOutput", "files", "command"] as const;
 it("ED120: What a call's row shows stays within the item's budget, its input's long values left out first and the short ones that say what the call is left out last", () => {
   const shows = {

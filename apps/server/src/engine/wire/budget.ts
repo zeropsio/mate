@@ -13,6 +13,7 @@ import {
   type Request,
   type RunRecord,
 } from "@t3tools/contracts";
+import { closedCardDocument } from "@t3tools/client-runtime/zerops/model";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -319,11 +320,11 @@ const factsOfValue = (value: unknown): unknown => {
  * Which reading of facts a run's kept cards were made by (`records.keepCards`): any change to
  * `factsItem` or the budgets it reads moves it, and cards kept by another are read again.
  */
-export const FACTS_VERSION = 1;
+export const FACTS_VERSION = 2;
 
 /**
  * An item as a closed card draws it (`RunSummary.cards`): a call's result as its facts, its
- * document with each long text and list shortened, a result that is no document its first words;
+ * document as the card reads it (`closedCardDocument`) with each long text and list shortened, a result that is no document its first words;
  * `cut.part: "facts"` names it, with the whole's length, read as its card opens. A result the
  * facts leave as it was is whole, within the item's budget as anywhere.
  */
@@ -339,7 +340,16 @@ export const factsItem = (item: Item): Item => {
   const facts =
     document === undefined || typeof document !== "object" || document === null
       ? cutUtf8(whole, ENGINE_WIRE_BUDGETS.factsWordsBytes)
-      : JSON.stringify(factsOfValue(document));
+      : JSON.stringify(
+          factsOfValue(
+            Array.isArray(document)
+              ? document
+              : closedCardDocument(
+                  item.result.toolName.split("__").at(-1) ?? item.result.toolName,
+                  document as Record<string, unknown>,
+                ),
+          ),
+        );
   if (facts === whole || (document !== undefined && facts === JSON.stringify(document)))
     return fitItem(item);
   const fitted = fitItem({ ...item, result: { ...item.result, resultText: facts } });

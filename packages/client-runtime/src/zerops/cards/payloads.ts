@@ -571,6 +571,53 @@ function devServersOf(
   return leaseUrl === undefined ? {} : { leaseUrl };
 }
 
+/**
+ * A tool's result as a closed card reads it (`RunSummary.cards`' facts, cut on the server): zcp's
+ * `envelope` — the project's state every result carries, which the conversation's lifecycle reads,
+ * never a card — left out but for the dev servers a dev-server card names (`devServersOf`); a
+ * workflow step's guidance (`current`, the stacks it offers) left out but for the plan and the
+ * attestations a bootstrap reads. Its card is the whole result's card (`decodeZeropsCard`).
+ */
+export function closedCardDocument(
+  toolName: string,
+  document: Record<string, unknown>,
+): Record<string, unknown> {
+  const { envelope, ...kept }: Record<string, unknown> = document;
+  if (toolName === "zerops_dev_server" && envelope !== undefined) {
+    const read = readRecord(envelope);
+    const hostname = readString(document.hostname);
+    const services = readRecordArray(read?.services).flatMap((entry) =>
+      hostname !== undefined && readString(entry.hostname) === hostname
+        ? [{ hostname, devServers: entry.devServers }]
+        : [],
+    );
+    // `leaseDevServersIn` reads the lease whose alias the call named.
+    const leases = readRecordArray(read?.leases).filter(
+      (lease) => hostname !== undefined && readString(lease.alias) === hostname,
+    );
+    kept.envelope = {
+      ...(leases.length === 0 ? {} : { leases }),
+      ...(services.length === 0 ? {} : { services }),
+    };
+  }
+  if (toolName === "zerops_workflow") {
+    delete kept.availableStacks;
+    const current = readRecord(document.current);
+    const prior = current === undefined ? undefined : readRecord(current.priorContext);
+    if (current !== undefined)
+      kept.current =
+        prior === undefined
+          ? {}
+          : {
+              priorContext: {
+                ...(prior.plan === undefined ? {} : { plan: prior.plan }),
+                ...(prior.attestations === undefined ? {} : { attestations: prior.attestations }),
+              },
+            };
+  }
+  return kept;
+}
+
 const stepError = (error: string | undefined): string | undefined => {
   const line = error?.split("\n")[0];
   return line === undefined ? undefined : said(line, BROWSER_STEP_ERROR_LIMIT) || undefined;

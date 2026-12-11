@@ -20,6 +20,7 @@ export {
   reduceZeropsOperations,
 } from "./operations.ts";
 export { standupRunsOn } from "./builders/standup.ts";
+export { closedCardDocument } from "../cards/payloads.ts";
 export {
   mateAnswerWaitLine,
   mateMessageAskedLine,
