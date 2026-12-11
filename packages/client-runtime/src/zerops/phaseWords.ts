@@ -565,11 +565,14 @@ export const WORK_CELLS = {
       "not on the Preview yet",
       `${mate} built it before the Preview existed. Accept puts it there.`,
     ),
-  /** Checked on a `main` that moved since, and no check runs again: Merge waits for one. */
+  /**
+   * Checked on a `main` that moved since, and no check runs again: Merge waits for one, which the
+   * card's Check again starts where HQ offers it to the reader.
+   */
   "C10-main-moved": ({ moved }) =>
     quiet(
-      "main moved",
-      `${moved === undefined ? "Main" : `${moved}’s main`} moved since the check. Check again before it merges.`,
+      "needs a new check",
+      `Other work reached ${moved === undefined ? "main" : `${moved}`} since its check. It needs a new check before it merges.`,
     ),
   "C10-unavailable": () =>
     failed("couldn’t be checked", "The build service didn’t answer. Nothing changed."),
