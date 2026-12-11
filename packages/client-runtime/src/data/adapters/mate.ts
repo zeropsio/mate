@@ -362,6 +362,11 @@ interface Entry {
   readingFlag: boolean;
   /** The target's Mate socket is connected. */
   socket: boolean;
+  /**
+   * The origin whose descriptor is read once the socket connects: its exchange answered from the
+   * Mate ticket, not from the descriptor (`descriptorAfterLink`); null when none is owed.
+   */
+  descriptorOwed: string | null;
   /** Whether the last probe found its Mate answering; undefined before one. */
   answering: boolean | undefined;
   /** Edges of the environment machine that read the container once as they rise. */
@@ -443,6 +448,7 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
       known: { project: "", service: null },
       readingFlag: false,
       socket: false,
+      descriptorOwed: null,
       answering: undefined,
       edges: { failing: false },
       written: null,
@@ -540,7 +546,14 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
             signal: controller.signal,
           })
           .then(
-            (answer) => enqueue(() => answered(entry, attempt, sentAt, answer)),
+            (answer) =>
+              enqueue(() => {
+                answered(entry, attempt, sentAt, answer);
+                if (entries.get(entry.key) !== entry) return;
+                entry.descriptorOwed =
+                  answer.ok && answer.descriptorAfterLink === true ? op.origin : null;
+                if (entry.socket) readOwedDescriptor(entry);
+              }),
             () =>
               enqueue(() =>
                 answered(entry, attempt, sentAt, {
@@ -573,6 +586,21 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
         ports.retire(key, op.environmentId);
         return;
     }
+  };
+
+  /**
+   * The descriptor an exchange answered from the Mate ticket did not read, read now that the
+   * Mate's socket is open: its identity check and update enter the machine as `DESCRIPTOR`.
+   */
+  const readOwedDescriptor = (entry: Entry): void => {
+    const origin = entry.descriptorOwed;
+    if (origin === null) return;
+    entry.descriptorOwed = null;
+    ports.readDescriptor(origin, new AbortController().signal).then(
+      (descriptor) => enqueue(() => step(entry, { type: "DESCRIPTOR", descriptor })),
+      // Unread, it is read as any descriptor is: the next probe or reread.
+      () => undefined,
+    );
   };
 
   /** Feeds one event to one target's environment machine, then runs its effects. */
@@ -656,6 +684,8 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
    * answer found the container unreachable.
    */
   const readAtDoor = (entry: Entry, sentAt: Instant, answer: ExchangeAnswer<C>) => {
+    // A ticket's facts read nothing of the container: its socket proves it up.
+    if (answer.ok && answer.descriptorAfterLink === true) return;
     const reading: ProbeReading | null =
       answer.descriptor !== null
         ? {
@@ -987,6 +1017,7 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
       if (socket !== entry.socket) {
         entry.socket = socket;
         prove(entry);
+        if (socket) readOwedDescriptor(entry);
       }
       const edge = (name: keyof Entry["edges"], now: boolean, ask: ProbeAsk) => {
         if (now && !entry.edges[name]) requestFor(entry, ask);

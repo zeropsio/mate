@@ -17,6 +17,7 @@ import {
 import type { IssuedMateTicket, MateTicketIssuerService } from "../../platform/capabilities.ts";
 import { HqError, type HqApi, type HqMateTicket } from "../../zerops/hq/client.ts";
 import { ZEROPS_READ_ONLY_DOOR_REASON } from "../../zerops/mateAccess.ts";
+import type { TicketIdentity } from "../../zerops/identityExchange.ts";
 import { accessEnded, SESSION_REFUSED_WORDS } from "../../zerops/hq/accessEnded.ts";
 
 /** HQ's codes when the Mate refuses on the person's role or its own list. */
@@ -112,15 +113,20 @@ const TICKET_LIFE_MS = 60_000;
  * Which Mate HQ's ticket answer says serves the project (HQ owns it): the origin to dial and the
  * Zerops service its hello named.
  */
-export interface TicketNamedMate {
-  readonly origin: string;
+export interface TicketNamedMate extends TicketIdentity {
   readonly serviceId: string;
 }
 
-const namedOf = (ticket: HqMateTicket): TicketNamedMate => ({
-  origin: ticket.origin,
-  serviceId: ticket.serviceId,
-});
+const namedOf = (ticket: HqMateTicket): TicketNamedMate => {
+  const label = ticket.name || ticket.face;
+  return {
+    origin: ticket.origin,
+    serviceId: ticket.serviceId,
+    ...(ticket.environmentId === undefined ? {} : { environmentId: ticket.environmentId }),
+    ...(ticket.serverVersion === undefined ? {} : { serverVersion: ticket.serverVersion }),
+    ...(label ? { label } : {}),
+  };
+};
 
 interface MateTicketPrimer extends MateTicketIssuerService {
   /**

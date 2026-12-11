@@ -761,6 +761,15 @@ export interface HqMateTicket {
    * Mate's target, known before any Zerops read lists it.
    */
   readonly serviceId: string;
+  /**
+   * The environment and server version the Mate's overview on the link the ticket went down
+   * names, absent before that overview; with its name (absent for none) and face, the web
+   * registers the Mate without reading its descriptor first.
+   */
+  readonly environmentId?: string;
+  readonly serverVersion?: string;
+  readonly name?: string;
+  readonly face?: string;
   readonly entry?: import("@t3tools/shared/hqStream").HqMateAdmission;
 }
 

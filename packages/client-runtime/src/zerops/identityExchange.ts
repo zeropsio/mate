@@ -15,7 +15,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { ZeropsMateConnectionRegistration } from "../connection/catalog.ts";
 import { ZeropsMateConnectionTarget } from "../connection/model.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
-import { zeropsMateBaseUrl } from "./candidates.ts";
+import { normalizeOrigin, zeropsMateBaseUrl } from "./candidates.ts";
 import { diagnosticFailure, mateDiagnostics, type IdentityExchangeReason } from "./diagnostics.ts";
 import type { ReadMateDescriptor } from "./environments/descriptor.ts";
 import type { DescriptorFacts, ExchangeFailure } from "./environments/environmentMachine.ts";
@@ -49,6 +49,11 @@ export type ExchangeAnswer<C> =
       readonly ok: true;
       readonly environmentId: EnvironmentId;
       readonly descriptor: DescriptorFacts;
+      /**
+       * The facts are the Mate ticket's, its descriptor not read: the Mate's own descriptor (its
+       * identity check, its update) is read once its socket opens and enters as `DESCRIPTOR`.
+       */
+      readonly descriptorAfterLink?: true;
       /** What installing the answer needs; never installed here. */
       readonly credential: C;
     }
@@ -76,6 +81,41 @@ export function descriptorFacts(descriptor: ReadMateDescriptor): DescriptorFacts
   };
 }
 
+/** What a Mate ticket names of its Mate (`mate-hq:spec/sign-in.md`). */
+export interface TicketIdentity {
+  readonly origin: string;
+  readonly environmentId?: string;
+  readonly serverVersion?: string;
+  readonly label?: string;
+}
+
+/**
+ * The descriptor facts a ticket names for the Mate at `containerOrigin`: null unless it names that
+ * origin, the environment, the server version and a label. Its identity check and update are not
+ * known until the descriptor is read.
+ */
+function ticketFacts(
+  ticket: TicketIdentity | null,
+  containerOrigin: string,
+): { readonly descriptor: DescriptorFacts; readonly label: string } | null {
+  if (ticket === null) return null;
+  const { environmentId, serverVersion, label } = ticket;
+  if (environmentId === undefined || serverVersion === undefined || label === undefined)
+    return null;
+  const named = normalizeOrigin(ticket.origin);
+  if (named === null || named !== normalizeOrigin(containerOrigin)) return null;
+  return {
+    descriptor: {
+      environmentId: environmentId as EnvironmentId,
+      serverVersion,
+      update: { read: "pending" },
+      identity: "unknown",
+      identityCheckedAt: null,
+    },
+    label,
+  };
+}
+
 /**
  * One exchange for the environment machine: the Mate's descriptor, judged (DESIGN §4.4), and the
  * registration that opens it through HQ. A Mate that cannot answer for the person
@@ -86,6 +126,12 @@ export async function exchangeAtMate(
   deps: {
     /** `/.well-known/t3/environment` at the Mate's base URL. */
     readonly readDescriptor: (httpBaseUrl: string) => Promise<ReadMateDescriptor>;
+    /**
+     * The Mate ticket asked for this connection: where it names the Mate's environment, server
+     * version and label at this origin, the exchange answers from it without reading the
+     * descriptor first. A ticket HQ refused answers null here; the attempt hears the refusal.
+     */
+    readonly ticket?: Promise<TicketIdentity | null>;
   },
   containerOrigin: string,
   options: {
@@ -112,18 +158,27 @@ export async function exchangeAtMate(
   let descriptor: DescriptorFacts;
   let projectId: string | undefined;
   let label: string;
-  try {
-    const read = await deps.readDescriptor(httpBaseUrl);
-    descriptor = descriptorFacts(read);
-    projectId = read.zerops?.projectId;
-    label = read.label;
-  } catch (cause) {
-    return fail(
-      retryableFailure({ kind: "descriptor-unreachable" }),
-      null,
-      diagnosticFailure(cause),
-    );
-  }
+  const ticketed = ticketFacts(
+    deps.ticket === undefined ? null : await deps.ticket,
+    containerOrigin,
+  );
+  if (ticketed !== null) {
+    // HQ asked this project's Mate for the ticket: its project is the one asked for.
+    ({ descriptor, label } = ticketed);
+    projectId = options.projectId;
+  } else
+    try {
+      const read = await deps.readDescriptor(httpBaseUrl);
+      descriptor = descriptorFacts(read);
+      projectId = read.zerops?.projectId;
+      label = read.label;
+    } catch (cause) {
+      return fail(
+        retryableFailure({ kind: "descriptor-unreachable" }),
+        null,
+        diagnosticFailure(cause),
+      );
+    }
   if (mateServerCompatibility(descriptor.serverVersion) === "too-old") {
     return fail(refusalFailure({ kind: "version" }), descriptor, { code: "server-too-old" });
   }
@@ -142,6 +197,7 @@ export async function exchangeAtMate(
     ok: true,
     environmentId: descriptor.environmentId,
     descriptor,
+    ...(ticketed === null ? {} : { descriptorAfterLink: true as const }),
     credential: new ZeropsMateConnectionRegistration({
       target: new ZeropsMateConnectionTarget({
         environmentId: descriptor.environmentId,

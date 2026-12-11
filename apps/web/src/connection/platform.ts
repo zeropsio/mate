@@ -125,9 +125,10 @@ export function reportMateOpened(mate: {
 }
 
 /**
- * Asks HQ for the Mate's next connection ticket now, beside the descriptor read the door makes
- * before that connection: the ticket and the descriptor take one round trip between them, not two
- * in a row. A ticket no attempt presents ends unused (one use, 60 s).
+ * Asks HQ for the Mate's next connection ticket now. Its answer names the Mate's environment and
+ * server version, so the door answers from it and the Mate's descriptor is read once its socket is
+ * open; a ticket that names neither leaves the door to read the descriptor first. A ticket no
+ * attempt presents ends unused (one use, 60 s).
  */
 export function primeMateTicket(mate: {
   readonly orgId: string;

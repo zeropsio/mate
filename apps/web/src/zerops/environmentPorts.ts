@@ -231,12 +231,16 @@ export function webEnvironmentPorts(registry: AtomRegistry.AtomRegistry): Accoun
       exchange: async (request) => {
         // The connection the person asked for — its route, its Connect — presents a ticket HQ is
         // asked for now, while the descriptor is read: one-use, so one never presented ends unused.
-        if (request.asked)
-          void primeMateTicket({ orgId: request.organizationId, projectId: request.projectId });
+        // Where its answer names the Mate's environment and version, the exchange answers from
+        // it and the descriptor is read once the Mate's socket is open.
+        const ticket = request.asked
+          ? primeMateTicket({ orgId: request.organizationId, projectId: request.projectId })
+          : undefined;
         const answer = await exchangeAtMate(
           {
             readDescriptor: (httpBaseUrl) =>
               mateDescriptors.descriptor(httpBaseUrl, request.signal),
+            ...(ticket === undefined ? {} : { ticket }),
           },
           request.origin,
           {
