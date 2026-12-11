@@ -98,6 +98,7 @@ function Press({ press, onPress }: { readonly press: ProcessPress; readonly onPr
       variant={look.variant}
     >
       {press.look === "site" ? <GlobeIcon /> : null}
+      {press.act === "stop-check" ? <SquareIcon className="fill-current" /> : null}
       {press.label}
       {press.look === "more" ? <ChevronRightIcon className="size-3.5" /> : null}
     </Button>

@@ -495,7 +495,7 @@ function OpenCard({
                 {onStop === undefined || !model.stoppable ? null : (
                   <Text className="flex shrink-0 items-center" render={<span />} variant="remark">
                     <InlineButton onClick={onStop} tone="muted">
-                      <SquareIcon /> {CHANGE_CARD_WORDS.stop}
+                      <SquareIcon className="fill-current" /> {CHANGE_CARD_WORDS.stop}
                     </InlineButton>
                   </Text>
                 )}
@@ -802,7 +802,7 @@ function PathStopMark({
         }
       >
         <span
-          className={cn("flex items-center gap-1 rounded-full px-1.5 py-0.5", MOVE, BAND)}
+          className={cn("flex items-center gap-1.5 rounded-full px-1.5 py-0.5", MOVE, BAND)}
           data-band={band}
         >
           <span

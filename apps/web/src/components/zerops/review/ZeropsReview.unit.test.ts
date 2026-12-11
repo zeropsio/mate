@@ -556,7 +556,7 @@ it("RV32: Accept and Try show their running check in the sheet's steps, part by 
   for (const id of ["B-accepting", "B-rebuilding"]) {
     const markup = renderChangeState(id);
     const stopId = markup.match(
-      /<button\b[^>]*aria-describedby="([^"]+)"[^>]*>Stop<\/button>/u,
+      /<button\b[^>]*aria-describedby="([^"]+)"[^>]*>(?:<svg\b.*?<\/svg>)?Stop<\/button>/u,
     )?.[1];
     expect(stopId, id).toBeDefined();
     expect(markup, id).toContain(
