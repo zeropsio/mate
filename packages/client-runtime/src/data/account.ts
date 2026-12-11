@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 
 import type { ZeropsUser } from "../zerops/api/account.ts";
-import { hqNavigationLink, type HqMoveOffers, type HqWire } from "./adapters/hq.ts";
+import { hqNavigationLink, type HqMoveOffers, type HqOpened, type HqWire } from "./adapters/hq.ts";
 import { zeropsNavigationLink, type ZeropsWire } from "./adapters/zerops.ts";
 import { detailScopeOf, type DetailDemand } from "./demand.ts";
 import { familySpec } from "./families/index.ts";
@@ -98,6 +98,8 @@ interface RunningHq extends Omit<RunningLink, "revalidate" | "owedRead" | "renew
   readonly compare: (ask: CompareAsk) => Promise<CompareResponse>;
   /** Tells HQ the reader saw these results of a Mate. */
   readonly seen: (projectId: string, resultIds: ReadonlyArray<string>) => void;
+  /** Tells HQ a conversation open the page timed. */
+  readonly opened: (open: HqOpened) => void;
   /** The person's access moved on these projects, or their membership alone: HQ reads again. */
   readonly accessChanged: (projects: ReadonlyArray<string>) => void;
 }
@@ -130,6 +132,7 @@ function startHqNavigation(options: {
         Effect.catch(link.compare(ask), (fault) => Effect.die(new Error(fault.message))),
       ),
     seen: (projectId, resultIds) => void Effect.runFork(link.seen(projectId, resultIds)),
+    opened: (open) => void Effect.runFork(link.opened(open)),
     accessChanged: link.accessChanged,
     rewire: link.rewire,
     stop: () => {
@@ -166,6 +169,8 @@ export interface AccountObservation {
   readonly compare: (ask: CompareAsk) => Promise<CompareResponse>;
   /** Tells the shown organization's HQ the reader saw these results of a Mate. */
   readonly seen: (projectId: string, resultIds: ReadonlyArray<string>) => void;
+  /** Tells the shown organization's HQ a conversation open the page timed; none without one. */
+  readonly opened: (open: HqOpened) => void;
   /**
    * A screen's hold on a detail while it is drawn, whichever organization is shown: held before
    * one is, it is read once one is; a switch reads it again under the new one.
@@ -366,6 +371,7 @@ export function observeAccount(options: {
         ? Promise.reject(new Error("No HQ is observed for the organization shown."))
         : hq.compare(ask),
     seen: (projectId, resultIds) => hq?.seen(projectId, resultIds),
+    opened: (open) => hq?.opened(open),
     demandDetail: (demand) => {
       const source = familySpec(demand.family).scope.source === "hq" ? "hq" : "zerops";
       const hold: Hold = { demand, source, release: null };

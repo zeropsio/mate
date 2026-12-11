@@ -372,6 +372,10 @@
       "types": "./src/zerops/diagnostics.ts",
       "default": "./src/zerops/diagnostics.ts"
     },
+    "./zerops/openTiming": {
+      "types": "./src/zerops/openTiming.ts",
+      "default": "./src/zerops/openTiming.ts"
+    },
     "./zerops/mateWord": {
       "types": "./src/zerops/mateWord.ts",
       "default": "./src/zerops/mateWord.ts"

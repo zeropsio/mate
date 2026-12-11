@@ -77,6 +77,11 @@ import { readsOfState, type AccountStore } from "../store.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import type { LinkOptions } from "../supervisor.ts";
 
+/** A conversation open the page timed, as its `opened` frame tells HQ. */
+export type HqOpened = Omit<Extract<HqStreamRequest, { readonly type: "opened" }>, "type">;
+/** The opens kept while no socket is open, the newest. */
+const OPENS_UNTOLD_MAX = 8;
+
 const WORK_READ_INCOMPLETE: StreamFault = {
   outcome: "definitive-refusal",
   message: "HQ's Work answer was incomplete. Read Work again.",
@@ -233,6 +238,8 @@ export function hqNavigationLink(options: {
   ) => Effect.Effect<CompareResponse, StreamFault>;
   /** Tells HQ the reader saw these results of a Mate: on the open socket, else on the next. */
   readonly seen: (projectId: string, resultIds: ReadonlyArray<string>) => Effect.Effect<void>;
+  /** Tells HQ a conversation open the page timed: on the open socket, else on the next. */
+  readonly opened: (open: HqOpened) => Effect.Effect<void>;
   /** Ends the link: every scope it holds is let go and forgotten. */
   readonly stop: () => void;
   /** The same HQ reached anew (its session's API again): the next socket opens over it. */
@@ -357,6 +364,15 @@ export function hqNavigationLink(options: {
       yield* segment.send({ type: "seen" as const, projectId, resultIds: unsent });
       for (const id of unsent) pending.delete(id);
       if (pending.size === 0) untold.delete(projectId);
+    });
+  /** Opens timed but not yet sent to HQ, the newest few. */
+  const untoldOpens: HqOpened[] = [];
+  const tellOpens = (segment: HqSegment) =>
+    Effect.gen(function* () {
+      while (open === segment && untoldOpens.length > 0) {
+        yield* segment.send({ type: "opened" as const, ...untoldOpens[0]! });
+        untoldOpens.shift();
+      }
     });
   /** The asks sent on the open socket that HQ has not answered yet, by request id. */
   const pendingOffers = new Map<string, Deferred.Deferred<unknown, StreamFault>>();
@@ -1028,6 +1044,7 @@ export function hqNavigationLink(options: {
               yield* subscribe(opened, resumed);
             }
             for (const projectId of untold.keys()) yield* tellSeen(opened, projectId);
+            yield* tellOpens(opened);
             wake();
             const watching = Effect.forever(
               Effect.gen(function* () {
@@ -1159,6 +1176,12 @@ export function hqNavigationLink(options: {
         return open === null
           ? Effect.void
           : tellSeen(open, projectId).pipe(Effect.catch(() => Effect.void));
+      }),
+    opened: (timed) =>
+      Effect.suspend(() => {
+        untoldOpens.push(timed);
+        if (untoldOpens.length > OPENS_UNTOLD_MAX) untoldOpens.shift();
+        return open === null ? Effect.void : tellOpens(open).pipe(Effect.catch(() => Effect.void));
       }),
     rewire: (next) => {
       wire = next;

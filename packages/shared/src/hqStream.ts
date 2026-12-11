@@ -146,6 +146,13 @@ export type HqSubscription = typeof HqSubscription.Type;
  * whose frame names more as malformed (`1007`), so a longer list is sent as several frames.
  */
 export const HQ_STREAM_FRAME_SCOPES = 128;
+/**
+ * A conversation open the web timed (`opened`): a page's first load (`cold`) or reload
+ * (`warm`), and in the page a conversation whose Mate it never linked (`first`), linked before
+ * (`back`) or still holds linked (`held`).
+ */
+export const HqOpenKind = Schema.Literals(["cold", "warm", "first", "back", "held"]);
+export type HqOpenKind = typeof HqOpenKind.Type;
 export const HqStreamRequest = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("retry"),
@@ -178,6 +185,15 @@ export const HqStreamRequest = Schema.Union([
     appId: Schema.String,
     repo: RepoName,
     ...CompareQuery.fields,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("opened"),
+    projectId: Schema.String,
+    kind: HqOpenKind,
+    ms: Schema.Number,
+    ticketMs: Schema.optionalKey(Schema.Number),
+    dialMs: Schema.optionalKey(Schema.Number),
+    syncMs: Schema.optionalKey(Schema.Number),
   }),
   Schema.Struct({ type: Schema.Literal("pong") }),
 ]);

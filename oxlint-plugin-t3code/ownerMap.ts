@@ -107,6 +107,14 @@ export const FREE_NAMES: ReadonlyArray<FreeName> = [
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // A conversation open's timing for HQ's open line: the page, the connection and the timeline
+    // mark it; the timer alone decides an open's kind and legs.
+    concept: "conversation open timing",
+    owner: [`${RUNTIME}/openTiming.ts`, `${WEB}/zerops/openMarks.ts`],
+    answer: ["openTiming", "markOpens"],
+    derive: [],
+  },
+  {
     concept: "work state words",
     owner: [`${RUNTIME}/work/workStep.ts`, `${RUNTIME}/phaseWords.ts`],
     answer: ["workStep", "WORK_CELLS", "workBuildFailed", "withWorkBuilds"],

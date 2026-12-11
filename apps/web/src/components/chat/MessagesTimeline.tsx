@@ -1,5 +1,6 @@
 import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
+import { openTiming } from "@t3tools/client-runtime/zerops/openTiming";
 import { chapterTaskKey, type ConversationTask } from "../../zerops/automatedMate.logic";
 import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
 import { useChatDraftlessWork } from "./runResultFacts";
@@ -1163,14 +1164,16 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     // alone is not visibility: the list hides while restoring its reading position.
     const frame = requestAnimationFrame(() => {
       paintedThread.current = routeThreadKey;
+      const threadId = routeThreadKey.startsWith(`${activeThreadEnvironmentId}:`)
+        ? routeThreadKey.slice(activeThreadEnvironmentId.length + 1)
+        : routeThreadKey;
       mateDiagnostics.record({
         kind: "history-stage",
         environmentId: activeThreadEnvironmentId,
-        threadId: routeThreadKey.startsWith(`${activeThreadEnvironmentId}:`)
-          ? routeThreadKey.slice(activeThreadEnvironmentId.length + 1)
-          : routeThreadKey,
+        threadId,
         stage: "paint",
       });
+      openTiming.mark({ kind: "paint", environmentId: activeThreadEnvironmentId, threadId });
     });
     return () => cancelAnimationFrame(frame);
   }, [standing, showsList, kept?.shown, routeThreadKey, activeThreadEnvironmentId]);

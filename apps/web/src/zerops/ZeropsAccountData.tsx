@@ -46,6 +46,7 @@ import {
 } from "./accountOperations";
 import { hqProjectIdOf, hqWritesOf } from "./hqWrites";
 import { useMateResultsSeen } from "./mateAttentionLinks";
+import { openTiming } from "@t3tools/client-runtime/zerops/openTiming";
 import { useZeropsSession, type ZeropsSessionValue } from "./ZeropsSessionProvider";
 
 import { AccountDataContext, AccountStoreContext } from "./accountData";
@@ -180,6 +181,14 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
   );
   // What the person saw of each Mate's results, to HQ.
   useMateResultsSeen(store, orgId, observation.seen);
+  // Each conversation open the page timed, to the HQ of the organization its Mate is in.
+  useEffect(
+    () =>
+      openTiming.tell(({ orgId: openOrg, ...open }) => {
+        if (openOrg === orgId) observation.opened(open);
+      }),
+    [observation, orgId],
+  );
   // The operations are built here, over the store this mount owns: no screen reaches its writer.
   const operations = useMemo(() => {
     let byClient = coordinators.get(store);

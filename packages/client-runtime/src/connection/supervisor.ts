@@ -30,6 +30,7 @@ import * as RpcSession from "../rpc/session.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
 import * as ConnectionWakeups from "./wakeups.ts";
 import { reconnectWaitMs } from "./reconnectSchedule.logic.ts";
+import { openTiming } from "../zerops/openTiming.ts";
 
 const RETRY_BASE_DELAY_MS = 1_000;
 /**
@@ -307,6 +308,14 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     next: SupervisorConnectionState,
   ) {
     yield* SubscriptionRef.set(state, next);
+    // A Mate's link, for the page's open timer: what an open waited on, and whose project it is.
+    if (target._tag !== "ZeropsMateConnectionTarget") return;
+    const { environmentId, orgId, projectId } = target;
+    openTiming.mark(
+      next.phase === "connected"
+        ? { kind: "connected", environmentId, orgId, projectId }
+        : { kind: "disconnected", environmentId },
+    );
   });
 
   const signal = Effect.fn("EnvironmentSupervisor.signal")(function* (next: SupervisorSignal) {

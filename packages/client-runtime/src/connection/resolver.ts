@@ -36,6 +36,7 @@ import type {
 } from "./model.ts";
 import { ConnectionBlockedError, type ConnectionAttemptError } from "./model.ts";
 import * as ConnectionProfileStore from "./profileStore.ts";
+import { openTiming } from "../zerops/openTiming.ts";
 
 export class ConnectionResolver extends Context.Service<
   ConnectionResolver,
@@ -263,6 +264,7 @@ const makeZeropsMateBroker = Effect.fn("clientRuntime.connection.broker.makeZero
     ) {
       const mate = { orgId: target.orgId, projectId: target.projectId };
       const issued = yield* issuer.issue(mate);
+      openTiming.mark({ kind: "ticket", environmentId: target.environmentId });
       const { httpBaseUrl, socketUrl } = zeropsMateSocketAddress(
         issued.origin,
         presentation.metadata,

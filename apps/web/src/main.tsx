@@ -18,6 +18,7 @@ import { staleChunkRecovery } from "./lib/staleChunk";
 import { warmAppChunksAfterSettling } from "./lib/appChunks";
 import { appBasePath } from "./basePath";
 import { keepChatLinkCode } from "./zerops/chatLinkCode";
+import { markOpens } from "./zerops/openMarks";
 import { preloadChatView } from "./components/ChatViewBoundary";
 import { appShellWorkerMode, startAppShellWorker } from "./appShell/appShellClient";
 import { isHostedStaticApp } from "./hostedPairing";
@@ -34,6 +35,8 @@ if (!isElectron && window.location.pathname.replace(/\/+$/u, "") === `${appBaseP
 const history = isElectron ? createHashHistory() : createBrowserHistory();
 
 const router = getRouter(history);
+// Each conversation open, timed from here to its painted messages, for HQ's open line.
+markOpens(router);
 
 // Once the first frame has painted, load conversation code on every address, and the project's Board
 // and settings, which every conversation's pill opens in one press: without their code here the

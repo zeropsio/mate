@@ -62,6 +62,7 @@ import { earlierOf } from "../projections/mateEngine.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import { superviseLink } from "../supervisor.ts";
+import { openTiming } from "../../zerops/openTiming.ts";
 
 /**
  * How long a released conversation is kept, so a return resubscribes from its cursor and takes
@@ -860,6 +861,11 @@ export function makeMateEngineConversations(options: {
               }
               case "synchronized": {
                 if (cursor === undefined) return Effect.fail(RESUBSCRIBE);
+                openTiming.mark({
+                  kind: "synchronized",
+                  environmentId: key.environmentId,
+                  threadId: key.conversationId,
+                });
                 // A header that came alone (a restart's epoch, nothing newer) is the head's.
                 if (splitHeader !== undefined) {
                   const pending = splitHeader.header;
