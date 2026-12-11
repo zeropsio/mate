@@ -810,6 +810,6 @@ function PressWords({ press }: { readonly press: RowPress }) {
 function stopQuestion(row: BoardRow, holder: string | null): string {
   if (row.lane === "queued" || row.status === "held")
     return "Stop this task? Nobody has taken it yet.";
-  if (row.holder?.kind === "person") return "Stop this task? It leaves the Board.";
+  if (row.holder?.kind === "person") return "Stop this task? It moves to Stopped.";
   return `Stop this task? ${holder ?? "Its Mate"} stops where it got to.`;
 }
