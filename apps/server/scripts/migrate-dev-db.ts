@@ -233,8 +233,45 @@ const ensureNotInUse = Effect.fn("ensureDevDbNotInUse")(function* (databasePath:
   }
 });
 
+/** The prune of a store with no V1 thread tables: projects by recency; the engine's rows stay. */
+const pruneEngineSnapshot = Effect.fn("pruneDevDbEngineSnapshot")(function* (
+  input: RunMigrateDevDbInput,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql.withTransaction(
+    Effect.gen(function* () {
+      yield* sql`DELETE FROM projection_projects
+        WHERE project_id NOT IN (
+          SELECT project_id FROM projection_projects WHERE deleted_at IS NULL
+          ORDER BY updated_at DESC LIMIT ${input.projects}
+        )`;
+      yield* sql`DELETE FROM orchestration_events
+        WHERE aggregate_kind = 'project'
+          AND stream_id NOT IN (SELECT project_id FROM projection_projects)`;
+      yield* sql`DELETE FROM orchestration_command_receipts`;
+      yield* sql`DELETE FROM provider_session_runtime`;
+      yield* sql`DELETE FROM auth_sessions`;
+      yield* sql`DELETE FROM auth_pairing_links`;
+    }),
+  );
+  const keptProjects = yield* sql<{ title: string; threads: number }>`
+    SELECT p.title, 0 AS threads FROM projection_projects p ORDER BY p.updated_at DESC`;
+  const [events] = yield* sql<{ count: number }>`
+    SELECT COUNT(*) AS count FROM orchestration_events`;
+  return {
+    projects: keptProjects as ReadonlyArray<KeptProject>,
+    eventCount: events?.count ?? 0,
+  };
+});
+
 const pruneSnapshot = Effect.fn("pruneDevDbSnapshot")(function* (input: RunMigrateDevDbInput) {
   const sql = yield* SqlClient.SqlClient;
+
+  // A Mate whose V1 threads went into the engine has no V1 thread tables: keep its most recent
+  // projects whole.
+  const [v1Threads] = yield* sql<{ n: number }>`
+    SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'projection_threads'`;
+  if (v1Threads === undefined || v1Threads.n === 0) return yield* pruneEngineSnapshot(input);
 
   // The shared db can carry monitor_json from a branch build even though no
   // migration in this checkout creates it, so filter it only when present.

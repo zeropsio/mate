@@ -61,6 +61,7 @@ import * as EffectOutboxModule from "./outbox/EffectOutbox.ts";
 import * as TurnPumpModule from "./pump/TurnPump.ts";
 import * as EngineStoreModule from "./store/EngineStore.ts";
 import { runEngineMigrations } from "./store/migrations.ts";
+import { drainV1ThreadsAtStart } from "./history/v1Drain.ts";
 import { watchProviderUsage } from "./usageWatch.ts";
 import { makeEngineWire, type EngineWireOptions } from "./wire/EngineWire.ts";
 
@@ -647,6 +648,8 @@ export const engineRuntimeLayer = (options: LiveEngineOptions = {}) =>
         LiveBusModule.layer,
       ),
     ),
+    // V1's last threads come into the engine before any conversation loads (engine/history/v1Drain).
+    Layer.provideMerge(Layer.effectDiscard(drainV1ThreadsAtStart)),
     Layer.provideMerge(Layer.mergeAll(EngineStoreModule.layer, EngineSignalsModule.layer)),
     // The engine cannot run on tables it could not migrate: the server stops there.
     Layer.provideMerge(Layer.orDie(Layer.effectDiscard(runEngineMigrations()))),

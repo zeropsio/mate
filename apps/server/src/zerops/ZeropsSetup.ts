@@ -330,32 +330,6 @@ export const makeZeropsSetup = Effect.gen(function* () {
     return process === undefined ? Effect.succeed(false) : reads.processGone(process);
   };
 
-  /** A turn's state as the stand-up reads it: running, or how it ended; not found, unread. */
-  const turnState = (rows: ReadonlyArray<{ readonly state: string }>) => {
-    const state = rows[0]?.state;
-    if (state === undefined) return undefined;
-    return state === "running" || state === "pending"
-      ? "running"
-      : state === "completed"
-        ? "done"
-        : "failed";
-  };
-
-  /**
-   * The recorded stand-up's own turn — the one its ask started, found by its message (its ids
-   * are the command's) — never the thread's latest, which a later message would make another's.
-   * Asked and not started yet, it runs; not found (its thread gone), it is not read.
-   */
-  const turnOf = (record: StandUpRow) =>
-    sql<{ readonly state: string }>`
-        SELECT state FROM projection_turns
-        WHERE thread_id = ${record.threadId} AND pending_message_id = ${record.commandId}
-        ORDER BY row_id DESC LIMIT 1
-      `.pipe(
-      Effect.map(turnState),
-      Effect.orElseSucceed(() => undefined),
-    );
-
   /** The stand-up calls this server's agents started, the latest last; a few are enough. */
   const calls = yield* Ref.make<ReadonlyArray<StandUpCall>>([]);
   const noteStandUpCall = (call: StandUpCall) =>
@@ -377,21 +351,11 @@ export const makeZeropsSetup = Effect.gen(function* () {
             : ("failed" as const),
     );
 
-  /**
-   * A stand-up V1 ran before the flip: how its turn ended, read once from V1's projection; one
-   * V1 still says runs was cut by the flip (V1 runs nothing now).
-   */
-  const v1TurnAtFlip = (record: StandUpRow) =>
-    Effect.map(turnOf(record), (state) => (state === "running" ? ("failed" as const) : state));
-
-  /** The stand-up's own run on the engine; a stand-up V1 ran before the flip, its turn. */
+  /** The stand-up's own run on the engine. */
   const standUpTurnOf = (record: StandUpRow) =>
-    Effect.flatMap(
-      engineTurnState({
-        wakeId: standUpWakeIdOf(ConversationId.make(record.threadId), "standup", record.commandId),
-      }),
-      (state) => (state === undefined ? v1TurnAtFlip(record) : Effect.succeed(state)),
-    );
+    engineTurnState({
+      wakeId: standUpWakeIdOf(ConversationId.make(record.threadId), "standup", record.commandId),
+    });
 
   /** The turn zcp's section waits on: the engine's run that turn went into. */
   const sectionStateOf = (read: ZcpStatus | undefined) =>
@@ -526,12 +490,7 @@ export const makeZeropsSetup = Effect.gen(function* () {
     Effect.gen(function* () {
       if (record?.source !== "server") return record;
       const run = yield* recordedRun(record);
-      // A stand-up V1 was running at the flip was cut by the switch: its asker may try again.
-      if (run === undefined) {
-        return (yield* turnOf(record)) === "running"
-          ? { ...record, source: "server:failed" }
-          : record;
-      }
+      if (run === undefined) return record;
       // Only a stand-up that provably never reached the agent is a failed send: one whose
       // delivery is unknown may be in the agent already, and V1 never sends one twice.
       return run.end?.kind === "failed" && run.reachedAgent === false

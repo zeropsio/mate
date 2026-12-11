@@ -10,9 +10,7 @@ import type {
   OrchestrationProject,
   OrchestrationProjectShell,
   OrchestrationShellSnapshot,
-  OrchestrationThreadShell,
   ProjectId,
-  ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import type * as Option from "effect/Option";
@@ -48,13 +46,6 @@ export interface ProjectionSnapshotQueryShape {
   readonly getProjectShellById: (
     projectId: ProjectId,
   ) => Effect.Effect<Option.Option<OrchestrationProjectShell>, ProjectionRepositoryError>;
-
-  /**
-   * Read a single active thread shell row by id.
-   */
-  readonly getThreadShellById: (
-    threadId: ThreadId,
-  ) => Effect.Effect<Option.Option<OrchestrationThreadShell>, ProjectionRepositoryError>;
 }
 
 /**

@@ -153,7 +153,6 @@ it.effect(
               }),
             ),
           getProjectShellById: () => Effect.die("unused"),
-          getThreadShellById: () => Effect.die("unused"),
         }),
         Effect.provideService(ProjectionProjectRepository, recordingProjects(written)),
         Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
