@@ -1,7 +1,7 @@
 import type {
   RelayEnvironmentLinkProofPayload,
   RelayEnvironmentLinkRequest,
-  RelayManagedEndpoint,
+  RelayEnvironmentEndpoint,
 } from "@t3tools/contracts/relay";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -52,7 +52,7 @@ export class EnvironmentLinks extends Context.Service<
       readonly userId: string;
       readonly request: RelayEnvironmentLinkRequest;
       readonly proof: RelayEnvironmentLinkProofPayload;
-      readonly endpoint: RelayManagedEndpoint;
+      readonly endpoint: RelayEnvironmentEndpoint;
     }) => Effect.Effect<void, EnvironmentLinkUpsertPersistenceError>;
     readonly listDeliveryUsersForEnvironment: (input: {
       readonly environmentId: string;
@@ -100,7 +100,6 @@ const make = Effect.gen(function* () {
           environmentPublicKey: proof.environmentPublicKey,
           endpointHttpBaseUrl: endpoint.httpBaseUrl,
           endpointWsBaseUrl: endpoint.wsBaseUrl,
-          endpointProviderKind: endpoint.providerKind,
           zeropsProjectId: proof.zeropsProjectId,
           notificationsEnabled: request.notificationsEnabled,
           liveActivitiesEnabled: request.liveActivitiesEnabled,
@@ -116,7 +115,6 @@ const make = Effect.gen(function* () {
             environmentLabel: proof.descriptor.label,
             endpointHttpBaseUrl: endpoint.httpBaseUrl,
             endpointWsBaseUrl: endpoint.wsBaseUrl,
-            endpointProviderKind: endpoint.providerKind,
             zeropsProjectId: proof.zeropsProjectId,
             notificationsEnabled: request.notificationsEnabled,
             liveActivitiesEnabled: request.liveActivitiesEnabled,

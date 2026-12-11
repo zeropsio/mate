@@ -103,42 +103,27 @@ export const RelayAgentActivityAggregateState = Schema.Struct({
 });
 export type RelayAgentActivityAggregateState = typeof RelayAgentActivityAggregateState.Type;
 
-export const RelayManagedEndpointProviderKind = Schema.Literals([
-  "manual",
-  "cloudflare_tunnel",
-  "t3_relay",
-]);
-export type RelayManagedEndpointProviderKind = typeof RelayManagedEndpointProviderKind.Type;
-
-export const RelayManagedEndpoint = Schema.Struct({
+/** Where clients reach an environment: its own public origin. */
+export const RelayEnvironmentEndpoint = Schema.Struct({
   httpBaseUrl: TrimmedNonEmptyString,
   wsBaseUrl: TrimmedNonEmptyString,
-  providerKind: RelayManagedEndpointProviderKind,
 });
-export type RelayManagedEndpoint = typeof RelayManagedEndpoint.Type;
+export type RelayEnvironmentEndpoint = typeof RelayEnvironmentEndpoint.Type;
 
-export const RelayManagedEndpointOrigin = Schema.Struct({
+export const RelayEnvironmentEndpointOrigin = Schema.Struct({
   localHttpHost: TrimmedNonEmptyString,
   localHttpPort: Schema.Int.check(
     Schema.isGreaterThanOrEqualTo(1),
     Schema.isLessThanOrEqualTo(65_535),
   ),
 });
-export type RelayManagedEndpointOrigin = typeof RelayManagedEndpointOrigin.Type;
-
-export const RelayManagedEndpointRuntimeConfig = Schema.Struct({
-  providerKind: RelayManagedEndpointProviderKind,
-  connectorToken: TrimmedNonEmptyString,
-  tunnelId: Schema.optional(TrimmedNonEmptyString),
-  tunnelName: Schema.optional(TrimmedNonEmptyString),
-});
-export type RelayManagedEndpointRuntimeConfig = typeof RelayManagedEndpointRuntimeConfig.Type;
+export type RelayEnvironmentEndpointOrigin = typeof RelayEnvironmentEndpointOrigin.Type;
 
 export const RelayLinkProofRequest = Schema.Struct({
   challenge: Schema.String,
   relayIssuer: Schema.String,
-  endpoint: RelayManagedEndpoint,
-  origin: RelayManagedEndpointOrigin,
+  endpoint: RelayEnvironmentEndpoint,
+  origin: RelayEnvironmentEndpointOrigin,
 });
 export type RelayLinkProofRequest = typeof RelayLinkProofRequest.Type;
 
@@ -148,7 +133,6 @@ export const RelayEnvironmentConfigRequest = Schema.Struct({
   cloudUserId: Schema.String,
   environmentCredential: Schema.String,
   cloudMintPublicKey: Schema.String,
-  endpointRuntime: Schema.NullOr(RelayManagedEndpointRuntimeConfig),
 });
 export type RelayEnvironmentConfigRequest = typeof RelayEnvironmentConfigRequest.Type;
 
@@ -189,8 +173,8 @@ export const RelayEnvironmentLinkProofPayload = Schema.Struct({
   descriptor: ExecutionEnvironmentDescriptor,
   environmentId: EnvironmentId,
   environmentPublicKey: TrimmedNonEmptyString,
-  endpoint: RelayManagedEndpoint,
-  origin: RelayManagedEndpointOrigin,
+  endpoint: RelayEnvironmentEndpoint,
+  origin: RelayEnvironmentEndpointOrigin,
   scopes: Schema.Array(RelayEnvironmentLinkScope),
   /** The Zerops project this environment claims to run in — verified against the caller's own Zerops token, never trusted bare. */
   zeropsProjectId: TrimmedNonEmptyString,
@@ -237,7 +221,7 @@ export const RelayEnvironmentLinkResponse = Schema.Struct({
   ok: Schema.Boolean,
   cloudUserId: TrimmedNonEmptyString,
   environmentId: EnvironmentId,
-  endpoint: RelayManagedEndpoint,
+  endpoint: RelayEnvironmentEndpoint,
   relayIssuer: TrimmedNonEmptyString,
   environmentCredential: TrimmedNonEmptyString,
   cloudMintPublicKey: TrimmedNonEmptyString,

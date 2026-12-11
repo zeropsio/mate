@@ -105,13 +105,8 @@ import * as ReplayMarkers from "./auth/replayMarkers.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as AssetSigningKey from "./assets/AssetSigningKey.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
-import {
-  connectHttpApiLayer,
-  reconcileDesiredCloudLink,
-  releaseManagedTunnelOnShutdown,
-} from "./cloud/http.ts";
+import { connectHttpApiLayer, reconcileDesiredCloudLink } from "./cloud/http.ts";
 import { serverRelayBrokerTracingLayer } from "./cloud/relayTracing.ts";
-import * as CloudManagedEndpointRuntime from "./cloud/ManagedEndpointRuntime.ts";
 import * as CloudCliTokenManager from "./cloud/CliTokenManager.ts";
 import * as CloudCliState from "./cloud/CliState.ts";
 import * as ProcessDiagnostics from "./diagnostics/ProcessDiagnostics.ts";
@@ -420,14 +415,6 @@ const AuthLayerLive = Layer.unwrap(
   }),
 ).pipe(Layer.provideMerge(ZeropsConnectionsLive));
 
-const CloudManagedEndpointRuntimeLive = Layer.mergeAll(
-  RelayClientLive,
-  CloudManagedEndpointRuntime.layer.pipe(
-    Layer.provide(ServerSecretStore.layer),
-    Layer.provide(RelayClientLive),
-  ),
-);
-
 const ProviderRuntimeLayerLive = ProviderUsageLimitsIngestionLive.pipe(
   // Subscribes to `account.rate-limits.updated` so usage bars track live
   // telemetry instead of waiting for the next status probe.
@@ -500,7 +487,7 @@ const makeRuntimeCoreDependencies = (options: ServerLayerOptions) =>
           Layer.provide(ServerSecretStore.layer),
           Layer.provide(ExternalLauncher.layer),
         ),
-        CloudManagedEndpointRuntimeLive,
+        RelayClientLive,
       ),
     ),
   );
@@ -656,22 +643,8 @@ export const makeServerLayer = (options: ServerLayerOptions) =>
             yield* Deferred.succeed(cloudLinkParked, undefined).pipe(Effect.orDie);
             return;
           }
-          const releaseManagedTunnel = releaseManagedTunnelOnShutdown().pipe(
-            Effect.timeout("10 seconds"),
-            Effect.tap((released) =>
-              released ? Effect.logInfo("Released the managed tunnel on shutdown") : Effect.void,
-            ),
-            Effect.catchCause((cause) =>
-              Effect.logWarning(
-                "Failed to release the managed tunnel on shutdown; the next link reuses it",
-                { cause },
-              ),
-            ),
-            Effect.asVoid,
-          );
           yield* forkParked(
             Effect.gen(function* () {
-              yield* Effect.addFinalizer(() => releaseManagedTunnel);
               if (!(yield* CloudCliState.readCliDesiredCloudLink)) return;
               const server = yield* HttpServer.HttpServer;
               const address = server.address;

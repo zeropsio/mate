@@ -69,7 +69,6 @@ export const relayEnvironmentLinks = pgTable(
     environmentPublicKey: text("environment_public_key").notNull(),
     endpointHttpBaseUrl: text("endpoint_http_base_url").notNull(),
     endpointWsBaseUrl: text("endpoint_ws_base_url").notNull(),
-    endpointProviderKind: varchar("endpoint_provider_kind", { length: 32 }).notNull(),
     // The Zerops project this environment was proven to belong to at link
     // time (ZeropsProjectBinding.verify) — the environment's own claim,
     // verified against the linking user's Zerops token.

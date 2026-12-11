@@ -3,7 +3,7 @@ import {
   EnvironmentId,
   type ExecutionEnvironmentDescriptor,
 } from "@t3tools/contracts";
-import type { RelayManagedEndpoint } from "@t3tools/contracts/relay";
+import type { RelayEnvironmentEndpoint } from "@t3tools/contracts/relay";
 import {
   exchangeRemoteDpopAccessToken,
   type RemoteEnvironmentAuthError,
@@ -40,7 +40,7 @@ import {
 
 export interface RelayEnvironmentAuthorization {
   readonly environmentId: EnvironmentId;
-  readonly endpoint: RelayManagedEndpoint;
+  readonly endpoint: RelayEnvironmentEndpoint;
   readonly credential: string;
 }
 

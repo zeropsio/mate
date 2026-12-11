@@ -125,7 +125,6 @@ export interface CloudflaredRelayClientOptions {
 }
 
 export interface RelayClientShape {
-  readonly resolve: Effect.Effect<RelayClientStatus>;
   readonly install: Effect.Effect<AvailableRelayClient, RelayClientInstallError>;
   readonly installWithProgress: (
     report: (event: RelayClientInstallProgressEvent) => Effect.Effect<void>,
@@ -224,7 +223,7 @@ export const makeCloudflaredRelayClient = Effect.fn("cloudflared.make")(function
     return null;
   });
 
-  const resolve: RelayClientShape["resolve"] = Effect.gen(function* () {
+  const resolve: Effect.Effect<RelayClientStatus> = Effect.gen(function* () {
     const config = yield* loadCloudflaredConfig;
     if (Option.isSome(config.executableOverride)) {
       return (yield* isExecutableFile(config.executableOverride.value))
@@ -471,7 +470,7 @@ export const makeCloudflaredRelayClient = Effect.fn("cloudflared.make")(function
     );
   const install = installWithProgress(() => Effect.void);
 
-  return RelayClient.of({ resolve, install, installWithProgress });
+  return RelayClient.of({ install, installWithProgress });
 });
 
 export const layerCloudflared = (options: CloudflaredRelayClientOptions) =>

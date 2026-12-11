@@ -3,7 +3,6 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { HttpClient } from "effect/http";
 import {
-  EnvironmentCloudEndpointUnavailableError,
   EnvironmentHttpBadRequestError,
   EnvironmentHttpConflictError,
   EnvironmentHttpForbiddenError,
@@ -13,7 +12,6 @@ import {
 import {
   type RelayEnvironmentLinkResponse as RelayEnvironmentLinkResponseType,
   type RelayProtectedError as RelayProtectedErrorType,
-  type RelayManagedEndpointProviderKind,
 } from "@t3tools/contracts/relay";
 import { findErrorTraceId } from "@t3tools/client-runtime/errors";
 import { ManagedRelay } from "@t3tools/client-runtime/relay";
@@ -40,12 +38,8 @@ const isEnvironmentCloudApiError = Schema.is(
     EnvironmentHttpForbiddenError,
     EnvironmentHttpConflictError,
     EnvironmentHttpInternalServerError,
-    EnvironmentCloudEndpointUnavailableError,
   ]),
 );
-
-const MANAGED_ENDPOINT_PROVIDER_KIND =
-  "cloudflare_tunnel" satisfies RelayManagedEndpointProviderKind;
 
 function cloudEnvironmentLinkError(message: string) {
   return (cause: unknown) => {
@@ -157,17 +151,11 @@ function endpointOrigin(httpBaseUrl: string) {
 
 function ensureLinkedEnvironmentMatches(input: {
   readonly expectedEnvironmentId: string;
-  readonly expectedProviderKind: RelayManagedEndpointProviderKind;
   readonly link: RelayEnvironmentLinkResponseType;
 }): Effect.Effect<void, CloudEnvironmentLinkError> {
   if (input.link.environmentId !== input.expectedEnvironmentId) {
     return new CloudEnvironmentLinkError({
       message: "Relay returned credentials for a different environment.",
-    });
-  }
-  if (input.link.endpoint.providerKind !== input.expectedProviderKind) {
-    return new CloudEnvironmentLinkError({
-      message: "Relay returned credentials for a different endpoint provider.",
     });
   }
   return Effect.void;
@@ -232,7 +220,6 @@ export function linkEnvironmentToCloudWithPreference(
           endpoint: {
             httpBaseUrl: input.connection.httpBaseUrl,
             wsBaseUrl: input.connection.wsBaseUrl,
-            providerKind: MANAGED_ENDPOINT_PROVIDER_KIND,
           },
           origin: endpointOrigin(input.connection.httpBaseUrl),
         },
@@ -255,7 +242,6 @@ export function linkEnvironmentToCloudWithPreference(
       );
     yield* ensureLinkedEnvironmentMatches({
       expectedEnvironmentId: input.connection.environmentId,
-      expectedProviderKind: MANAGED_ENDPOINT_PROVIDER_KIND,
       link,
     });
 
@@ -268,10 +254,6 @@ export function linkEnvironmentToCloudWithPreference(
           cloudUserId: link.cloudUserId,
           environmentCredential: link.environmentCredential,
           cloudMintPublicKey: link.cloudMintPublicKey,
-          // The relay no longer provisions a managed tunnel as part of the link
-          // response (RelayEnvironmentLinkResponse dropped `endpointRuntime`);
-          // a Zerops-native environment is reached directly, never through one.
-          endpointRuntime: null,
         },
       })
       .pipe(

@@ -4,7 +4,6 @@ import {
   AuthRelayReadScope,
   AuthRelayWriteScope,
   AuthStandardClientScopes,
-  EnvironmentCloudEndpointUnavailableError,
   EnvironmentCloudLinkStateResult,
   EnvironmentCloudRelayConfigResult,
   EnvironmentHttpApi,
@@ -28,8 +27,7 @@ import {
   RelayEnvironmentLinkProof,
   RelayEnvironmentLinkProofPayload,
   RelayLinkProofRequest,
-  RelayManagedEndpointOrigin,
-  RelayOkResponse,
+  RelayEnvironmentEndpointOrigin,
 } from "@t3tools/contracts/relay";
 import { withRelayClientTracing } from "@t3tools/shared/relayTracing";
 import {
@@ -60,23 +58,16 @@ import { requireEnvironmentScope } from "../auth/http.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as AgentAwarenessRelay from "../relay/AgentAwarenessRelay.ts";
-import * as ManagedEndpointRuntime from "./ManagedEndpointRuntime.ts";
 import {
-  CLOUD_ENDPOINT_RUNTIME_CONFIG,
   CLOUD_LINKED_USER_ID,
   CLOUD_MINT_PUBLIC_KEY,
-  encodeEndpointRuntimeConfigJson,
   PUBLISH_AGENT_ACTIVITY_SECRET,
   RELAY_ENVIRONMENT_CREDENTIAL_SECRET,
   RELAY_ISSUER_SECRET,
   RELAY_URL_SECRET,
 } from "./config.ts";
 import { relayUrlConfig } from "./publicConfig.ts";
-import {
-  readCliDesiredCloudLink,
-  readCliDesiredLinkMode,
-  setCliDesiredCloudLink,
-} from "./CliState.ts";
+import { setCliDesiredCloudLink } from "./CliState.ts";
 import * as CliTokenManager from "./CliTokenManager.ts";
 import { getOrCreateEnvironmentKeyPairFromSecretStore } from "./environmentKeys.ts";
 import { traceRelayRequest } from "./traceRelayRequest.ts";
@@ -299,7 +290,7 @@ function endpointRequestPort(url: URL): number {
 }
 
 function isAllowedEndpointOrigin(input: {
-  readonly origin: RelayManagedEndpointOrigin;
+  readonly origin: RelayEnvironmentEndpointOrigin;
   readonly requestUrl: string;
 }): boolean {
   if (!isLoopbackHostname(input.origin.localHttpHost)) {
@@ -314,21 +305,8 @@ function isAllowedEndpointOrigin(input: {
   return input.origin.localHttpPort === endpointRequestPort(url);
 }
 
-// A managed (Cloudflare tunnel) endpoint is provisioned by the relay and must
-// point at a loopback origin. A manual endpoint is reached out of band (e.g.
-// a private network) or not advertised at all for publish-only links, so it
-// is not tied to the managed-tunnel scope.
-function isSupportedLinkProviderKind(request: RelayLinkProofRequest): boolean {
-  return (
-    request.endpoint.providerKind === "cloudflare_tunnel" ||
-    request.endpoint.providerKind === "manual"
-  );
-}
-
-// The relay's RelayEnvironmentLinkScope shrank to this single scope once
-// managed-tunnel provisioning left the relay (every environment now reaches
-// it over its own public origin) — there is no longer a scope distinction by
-// provider kind.
+// The relay's RelayEnvironmentLinkScope has this single scope: every
+// environment reaches the relay over its own public origin.
 function linkProofScopes(): RelayEnvironmentLinkProofPayload["scopes"] {
   return ["agent_activity_notifications"];
 }
@@ -417,7 +395,6 @@ interface CloudHttpDependencies {
   readonly secrets: ServerSecretStore.ServerSecretStore["Service"];
   readonly environment: ServerEnvironment.ServerEnvironment["Service"];
   readonly config: ServerConfig.ServerConfig["Service"];
-  readonly endpointRuntime: ManagedEndpointRuntime.CloudManagedEndpointRuntime["Service"];
   readonly environmentAuth: EnvironmentAuth.EnvironmentAuth["Service"];
   readonly cliTokenManager: CliTokenManager.CloudCliTokenManager["Service"];
   readonly httpClient: HttpClient.HttpClient;
@@ -429,7 +406,6 @@ const cloudHttpDependencies = Effect.gen(function* () {
     secrets: yield* ServerSecretStore.ServerSecretStore,
     environment: yield* ServerEnvironment.ServerEnvironment,
     config: yield* ServerConfig.ServerConfig,
-    endpointRuntime: yield* ManagedEndpointRuntime.CloudManagedEndpointRuntime,
     environmentAuth: yield* EnvironmentAuth.EnvironmentAuth,
     cliTokenManager: yield* CliTokenManager.CloudCliTokenManager,
     httpClient: yield* HttpClient.HttpClient,
@@ -444,15 +420,9 @@ const makeCloudLinkProof = Effect.fn("environment.cloud.makeLinkProof")(function
   endpointOrigin: string,
 ) {
   const keyPair = yield* getOrCreateEnvironmentKeyPairFromSecretStore(dependencies.secrets);
-  if (
-    !isSupportedLinkProviderKind(request) ||
-    !isAllowedEndpointOrigin({
-      origin: request.origin,
-      requestUrl,
-    })
-  ) {
+  if (!isAllowedEndpointOrigin({ origin: request.origin, requestUrl })) {
     return yield* new EnvironmentHttpBadRequestError({
-      message: "Invalid managed endpoint origin.",
+      message: "Invalid endpoint origin.",
     });
   }
   // Every environment-link proof is now project-bound (the relay's
@@ -507,7 +477,7 @@ const cloudLinkProofHandler = Effect.fn("environment.cloud.linkProof")(
     const requestUrl = requestAbsoluteUrl(httpRequest);
     if (requestUrl === null || hasForwardedAuthorityHeaders(httpRequest)) {
       return yield* new EnvironmentHttpBadRequestError({
-        message: "Invalid managed endpoint origin.",
+        message: "Invalid endpoint origin.",
       });
     }
     const zerops = dependencies.config.zerops;
@@ -544,18 +514,6 @@ const applyCloudRelayConfig = Effect.fn("environment.cloud.applyRelayConfig")(fu
     cloudUserId: payload.cloudUserId,
   });
   yield* validateCloudMintPublicKey(payload.cloudMintPublicKey);
-  const endpointRuntimeStatus = yield* dependencies.endpointRuntime.applyConfig(
-    payload.endpointRuntime,
-  );
-  const ok =
-    endpointRuntimeStatus.status === "disabled" || endpointRuntimeStatus.status === "running";
-  if (!ok) {
-    return yield* new EnvironmentCloudEndpointUnavailableError({
-      message: "Managed endpoint runtime could not be started.",
-      endpointRuntimeStatus,
-    });
-  }
-
   yield* dependencies.secrets.set(RELAY_URL_SECRET, stringToBytes(payload.relayUrl));
   yield* dependencies.secrets.set(
     RELAY_ISSUER_SECRET,
@@ -568,16 +526,7 @@ const applyCloudRelayConfig = Effect.fn("environment.cloud.applyRelayConfig")(fu
   );
   yield* dependencies.secrets.set(CLOUD_MINT_PUBLIC_KEY, stringToBytes(payload.cloudMintPublicKey));
   yield* dependencies.awarenessRelay.requestCatchUp();
-  if (payload.endpointRuntime) {
-    const endpointRuntimeJson = yield* encodeEndpointRuntimeConfigJson(payload.endpointRuntime);
-    yield* dependencies.secrets.set(
-      CLOUD_ENDPOINT_RUNTIME_CONFIG,
-      stringToBytes(endpointRuntimeJson),
-    );
-  } else {
-    yield* dependencies.secrets.remove(CLOUD_ENDPOINT_RUNTIME_CONFIG);
-  }
-  return { ok, endpointRuntimeStatus } satisfies EnvironmentCloudRelayConfigResult;
+  return { ok: true } satisfies EnvironmentCloudRelayConfigResult;
 });
 
 const cloudRelayConfigHandler = Effect.fn("environment.cloud.relayConfig")(
@@ -592,11 +541,6 @@ const cloudRelayConfigHandler = Effect.fn("environment.cloud.relayConfig")(
     ServerSecretStore.isSecretStoreError,
     failEnvironmentCloudInternalError("Could not persist environment relay configuration."),
   ),
-  Effect.catchTags({
-    SchemaError: failEnvironmentCloudInternalError(
-      "Could not persist environment relay configuration.",
-    ),
-  }),
 );
 
 const relayClientRequest = <A>(
@@ -661,8 +605,6 @@ const reconcileDesiredCloudLinkWith = Effect.fn("environment.cloud.reconcileDesi
           "This environment is not running on Zerops; no environment link proof can be issued.",
       });
     }
-    const mode = yield* readCliDesiredLinkMode;
-    const managedTunnelsEnabled = mode !== "publish_only";
     const relayUrl = yield* requireRelayUrl;
     const challenge = yield* relayClientRequest(dependencies, {
       url: `${relayUrl}/v1/client/environment-link-challenges`,
@@ -670,7 +612,6 @@ const reconcileDesiredCloudLinkWith = Effect.fn("environment.cloud.reconcileDesi
       payload: {
         notificationsEnabled: true,
         liveActivitiesEnabled: true,
-        managedTunnelsEnabled,
       },
       schema: RelayEnvironmentLinkChallengeResponse,
     });
@@ -686,7 +627,6 @@ const reconcileDesiredCloudLinkWith = Effect.fn("environment.cloud.reconcileDesi
         endpoint: {
           httpBaseUrl: localOrigin,
           wsBaseUrl: localWsOrigin,
-          providerKind: managedTunnelsEnabled ? "cloudflare_tunnel" : "manual",
         },
         origin: {
           localHttpHost: localUrl.hostname,
@@ -703,21 +643,16 @@ const reconcileDesiredCloudLinkWith = Effect.fn("environment.cloud.reconcileDesi
         proof,
         notificationsEnabled: true,
         liveActivitiesEnabled: true,
-        managedTunnelsEnabled,
       },
       schema: RelayEnvironmentLinkResponse,
     });
-    yield* setCliDesiredCloudLink(true, mode);
-    // The relay no longer provisions managed tunnels (every environment
-    // reaches it over its own public origin), so a link response no longer
-    // carries an endpoint runtime to apply.
+    yield* setCliDesiredCloudLink(true);
     return yield* applyCloudRelayConfig(dependencies, {
       relayUrl,
       relayIssuer: link.relayIssuer,
       cloudUserId: link.cloudUserId,
       environmentCredential: link.environmentCredential,
       cloudMintPublicKey: link.cloudMintPublicKey,
-      endpointRuntime: null,
     });
   },
   Effect.catchIf(
@@ -739,94 +674,23 @@ export const reconcileDesiredCloudLink = Effect.fn("environment.cloud.reconcileD
   },
 );
 
-// Cloudflare bills per provisioned tunnel, so an environment that goes offline
-// must not leave its tunnel behind. Releasing deletes only the tunnel — the
-// relay keeps the link and its hostname reservation, and the next startup's
-// link reconcile provisions a replacement tunnel under the same URL.
-export const releaseManagedTunnelOnShutdown = Effect.fn(
-  "environment.cloud.releaseManagedTunnelOnShutdown",
-)(function* () {
-  const dependencies = yield* cloudHttpDependencies;
-  // Only a managed link stores a runtime config; publish-only links have no
-  // tunnel to release.
-  const runtimeConfig = yield* dependencies.secrets.get(CLOUD_ENDPOINT_RUNTIME_CONFIG);
-  if (Option.isNone(runtimeConfig)) {
-    return false;
-  }
-  // Only CLI-desired managed links release on shutdown, because the startup
-  // reconcile that provisions the replacement tunnel only runs for them. A
-  // link installed by a web/mobile client comes back after a restart by
-  // reapplying the stored connector token — it has no boot-time re-provision
-  // path — so its tunnel must survive the restart. (Unlink still deletes it.)
-  if (!(yield* readCliDesiredCloudLink) || (yield* readCliDesiredLinkMode) !== "managed") {
-    return false;
-  }
-  const token = yield* dependencies.cliTokenManager.getExisting;
-  if (Option.isNone(token)) {
-    return false;
-  }
-  // The link belongs to the relay it was installed against, so target the
-  // persisted URL: T3CODE_RELAY_URL may have changed since the link was made.
-  const relayUrl = yield* dependencies.secrets.get(RELAY_URL_SECRET);
-  if (Option.isNone(relayUrl)) {
-    return false;
-  }
-  const environmentId = yield* dependencies.environment.getEnvironmentId;
-  // Stop the local connector before the relay deletes the tunnel it serves.
-  yield* dependencies.endpointRuntime.applyConfig(null);
-  const response = yield* HttpClientRequest.delete(
-    `${bytesToString(relayUrl.value)}/v1/client/environment-links/${encodeURIComponent(environmentId)}/tunnel`,
-  ).pipe(
-    HttpClientRequest.bearerToken(token.value.accessToken),
-    dependencies.httpClient.execute,
-    Effect.flatMap(HttpClientResponse.filterStatusOk),
-    Effect.flatMap(HttpClientResponse.schemaBodyJson(RelayOkResponse)),
-    withRelayClientTracing,
-  );
-  // ok:false means the relay skipped deletion because a concurrent provision
-  // owns the recorded tunnel now — leave the stored config alone.
-  if (!response.ok) {
-    return false;
-  }
-  // The connector token died with the tunnel. Drop the stored config so the
-  // next start waits for the link reconcile instead of respawning the relay
-  // client with a dead token. Kept when the release request fails: the tunnel
-  // still exists, so the stored token keeps working across the restart.
-  // Only dropped while it is still the config this shutdown released — a fast
-  // restart may already have reconciled and stored a fresh config for its
-  // replacement tunnel, and that one must survive this finalizer.
-  const storedConfig = yield* dependencies.secrets.get(CLOUD_ENDPOINT_RUNTIME_CONFIG);
-  if (
-    Option.isSome(storedConfig) &&
-    bytesToString(storedConfig.value) === bytesToString(runtimeConfig.value)
-  ) {
-    yield* dependencies.secrets.remove(CLOUD_ENDPOINT_RUNTIME_CONFIG);
-  }
-  return true;
-});
-
 const readCloudLinkState = Effect.fn("environment.cloud.readLinkState")(function* (
   dependencies: CloudHttpDependencies,
 ) {
-  const [cloudUserId, relayUrl, relayIssuer, endpointRuntimeConfig, publishAgentActivity] =
-    yield* Effect.all(
-      [
-        dependencies.secrets.get(CLOUD_LINKED_USER_ID),
-        dependencies.secrets.get(RELAY_URL_SECRET),
-        dependencies.secrets.get(RELAY_ISSUER_SECRET),
-        dependencies.secrets.get(CLOUD_ENDPOINT_RUNTIME_CONFIG),
-        dependencies.secrets.get(PUBLISH_AGENT_ACTIVITY_SECRET),
-      ],
-      { concurrency: 5 },
-    );
+  const [cloudUserId, relayUrl, relayIssuer, publishAgentActivity] = yield* Effect.all(
+    [
+      dependencies.secrets.get(CLOUD_LINKED_USER_ID),
+      dependencies.secrets.get(RELAY_URL_SECRET),
+      dependencies.secrets.get(RELAY_ISSUER_SECRET),
+      dependencies.secrets.get(PUBLISH_AGENT_ACTIVITY_SECRET),
+    ],
+    { concurrency: 4 },
+  );
   return {
     linked: Option.isSome(cloudUserId),
     cloudUserId: Option.isSome(cloudUserId) ? bytesToString(cloudUserId.value) : null,
     relayUrl: Option.isSome(relayUrl) ? bytesToString(relayUrl.value) : null,
     relayIssuer: Option.isSome(relayIssuer) ? bytesToString(relayIssuer.value) : null,
-    // The managed tunnel runtime config is only stored for managed links; a
-    // publish-only link leaves it absent.
-    managedTunnelActive: Option.isSome(endpointRuntimeConfig),
     publishAgentActivity: Option.isSome(publishAgentActivity)
       ? bytesToString(publishAgentActivity.value) === "true"
       : false,
@@ -847,7 +711,6 @@ const cloudLinkStateHandler = Effect.fn("environment.cloud.linkState")(
 const cloudUnlinkHandler = Effect.fn("environment.cloud.unlink")(
   function* (dependencies: CloudHttpDependencies) {
     yield* requireEnvironmentScope(AuthRelayWriteScope);
-    const endpointRuntimeStatus = yield* dependencies.endpointRuntime.applyConfig(null);
     yield* Effect.all(
       [
         dependencies.secrets.remove(CLOUD_LINKED_USER_ID),
@@ -855,13 +718,12 @@ const cloudUnlinkHandler = Effect.fn("environment.cloud.unlink")(
         dependencies.secrets.remove(RELAY_ISSUER_SECRET),
         dependencies.secrets.remove(RELAY_ENVIRONMENT_CREDENTIAL_SECRET),
         dependencies.secrets.remove(CLOUD_MINT_PUBLIC_KEY),
-        dependencies.secrets.remove(CLOUD_ENDPOINT_RUNTIME_CONFIG),
         dependencies.secrets.remove(PUBLISH_AGENT_ACTIVITY_SECRET),
       ],
-      { concurrency: 7 },
+      { concurrency: 6 },
     );
     yield* setCliDesiredCloudLink(false);
-    return { ok: true, endpointRuntimeStatus } satisfies EnvironmentCloudRelayConfigResult;
+    return { ok: true } satisfies EnvironmentCloudRelayConfigResult;
   },
   Effect.catchIf(
     ServerSecretStore.isSecretStoreError,
