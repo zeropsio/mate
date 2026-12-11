@@ -9,6 +9,8 @@ import {
   crewPieceStory,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { pieceAt } from "@t3tools/client-runtime/zerops/work/pieceProcess";
+import { crewPieceFiles } from "@t3tools/client-runtime/zerops/crew/crewPieceDiff";
+import type { GitCommitFile } from "@t3tools/shared/hqGitBrowse/commit";
 import {
   crewAcceptWaits,
   type CrewAcceptWaits,
@@ -40,7 +42,7 @@ import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { crewmateFace, type CrewmateFace } from "~/zerops/crew/crewmateFace";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
-import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
+import { crewPressFailedWords, useCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
@@ -330,4 +332,40 @@ export function useCrewTaskPress(
         : press,
     pressedAt,
   };
+}
+
+/** Review's read of a piece's change: not read, on its way, read, or why it could not be. */
+export type CrewPieceDiffRead =
+  | { readonly kind: "unread" }
+  | { readonly kind: "reading" }
+  | {
+      readonly kind: "read";
+      readonly files: ReadonlyArray<GitCommitFile>;
+      readonly truncated: boolean;
+    }
+  | { readonly kind: "failed"; readonly words: string };
+
+/**
+ * A piece's change as Review draws it, read from its builder's copy on the Mate (`pieceDiff`)
+ * when Review is opened, and read again on Try again.
+ */
+export function useCrewPieceDiff(
+  environmentId: EnvironmentId,
+  crewId: string,
+  taskId: string,
+): { readonly read: CrewPieceDiffRead; readonly load: () => void } {
+  const commands = useCrewCommand(environmentId, undefined, crewId);
+  const [read, setRead] = useState<CrewPieceDiffRead>({ kind: "unread" });
+  const load = () => {
+    if (read.kind === "reading") return;
+    setRead({ kind: "reading" });
+    void commands.send({ _tag: "pieceDiff", taskId }).then((answer) => {
+      setRead(
+        answer?._tag === "pieceDiff"
+          ? { kind: "read", files: crewPieceFiles(answer.diff), truncated: answer.diff.truncated }
+          : { kind: "failed", words: crewPressFailedWords(commands.lastFailure()) },
+      );
+    });
+  };
+  return { read, load };
 }

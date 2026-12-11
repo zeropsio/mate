@@ -612,6 +612,10 @@
       "types": "./src/zerops/crew/crewWork.ts",
       "default": "./src/zerops/crew/crewWork.ts"
     },
+    "./zerops/crew/crewPieceDiff": {
+      "types": "./src/zerops/crew/crewPieceDiff.ts",
+      "default": "./src/zerops/crew/crewPieceDiff.ts"
+    },
     "./zerops/crew/crewMeter": {
       "types": "./src/zerops/crew/crewMeter.ts",
       "default": "./src/zerops/crew/crewMeter.ts"

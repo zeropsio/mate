@@ -38,9 +38,11 @@ import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useOpenReview, type ReviewTarget } from "~/zerops/review";
+import { GitChangedFiles, GitDiffFiles } from "../gitBrowser/GitDiffFiles";
 import {
   crewTaskSheetVerdict,
   type CrewTaskSheet,
+  useCrewPieceDiff,
   useCrewTaskPress,
   useCrewTaskSheet,
 } from "~/zerops/useCrewTaskSheet";
@@ -49,7 +51,7 @@ import { CrewTryIt } from "../crew/CrewTryIt";
 import { MateFace, STATUS_BADGE_TONE } from "../primitives";
 import { ProcessLine, StepPress } from "../process/ProcessLine";
 import { useReviewWide, WorkSheet, WorkSheetChecksPassed, WorkSheetHistory } from "./WorkSheet";
-import { ReviewSection, useReviewFold } from "./ZeropsReviewSurface";
+import { ReviewFailed, ReviewSection, useReviewFold } from "./ZeropsReviewSurface";
 
 /** A verdict's tone as the card under Now washes it. */
 const VERDICT_TONE = {
@@ -111,6 +113,7 @@ function CrewTaskData({
   readonly onClose: () => void;
 }) {
   const presses = useCrewTaskPress(environmentId, crewId, sheet.task, sheet.builderThread, onClose);
+  const changes = useCrewPieceDiff(environmentId, crewId, sheet.task.id);
   const openReview = useOpenReview();
   const { task } = sheet;
   const reviewed = sheet.reviews;
@@ -118,6 +121,7 @@ function CrewTaskData({
     <CrewTaskReviewView
       {...sheet}
       {...presses}
+      changes={changes}
       onClose={onClose}
       onOpenReviewed={
         reviewed === null
@@ -179,6 +183,8 @@ interface CrewTaskReviewViewProps {
   readonly reviews?: CrewTaskSheet["reviews"] | undefined;
   /** Opens the sheet of the piece a review piece reviews; absent where nothing opens it. */
   readonly onOpenReviewed?: (() => void) | undefined;
+  /** What the piece changes, read when Changes opens (`useCrewPieceDiff`); absent in a harness. */
+  readonly changes?: ReturnType<typeof useCrewPieceDiff> | undefined;
   /** *Ask <builder> to change it* beside Accept; `null` where its builder has no conversation yet. */
   readonly onChange?: (() => void) | null;
   /** Sends a crew command from the sheet: a conflict or a failed check handed back, Drop it. */
@@ -209,6 +215,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
     if (pressed.act === "accept-piece") props.onLand();
   };
   const reportFold = useReviewFold(true);
+  const changesFold = useReviewFold();
   const checksFold = useReviewFold();
   const briefFold = useReviewFold();
   const historyFold = useReviewFold();
@@ -358,6 +365,25 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
           <p className="text-body leading-5.5 text-pretty whitespace-pre-line">{task.report}</p>
         </ReviewSection>
       )}
+      {props.changes === undefined || task.diffStat === null ? null : (
+        <ReviewSection
+          count={
+            props.changes.read.kind === "read" ? String(props.changes.read.files.length) : undefined
+          }
+          fold={{
+            open: changesFold.open,
+            onToggle: () => {
+              const read = props.changes?.read.kind;
+              if (!changesFold.open && (read === "unread" || read === "failed"))
+                props.changes?.load();
+              changesFold.onToggle();
+            },
+          }}
+          title="Changes"
+        >
+          <PieceChanges changes={props.changes} taskId={task.id} />
+        </ReviewSection>
+      )}
       {task.check === null ? null : (
         <ReviewSection
           count={task.check.state === "passed" ? <WorkSheetChecksPassed count={1} /> : "1"}
@@ -390,3 +416,50 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
     </WorkSheet>
   );
 }
+
+/** The piece's change, file by file, as a commit's page draws one; bounded where the Mate cut it. */
+function PieceChanges({
+  changes,
+  taskId,
+}: {
+  readonly changes: ReturnType<typeof useCrewPieceDiff>;
+  readonly taskId: string;
+}) {
+  const { read, load } = changes;
+  if (read.kind === "failed")
+    return <ReviewFailed onRetry={load} reason={read.words} what="The changes couldn't be read." />;
+  if (read.kind !== "read")
+    return (
+      <Text render={<p />} variant="description">
+        Reading the changes…
+      </Text>
+    );
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {read.truncated ? (
+        <Text render={<p />} variant="note">
+          Too large to show whole: the last files are left out.
+        </Text>
+      ) : null}
+      <GitDiffFiles
+        className="h-[60vh] min-h-0"
+        files={read.files}
+        later={NO_LATER}
+        onAgain={load}
+        onLoad={() => {}}
+        renderHeader={(jump) => (
+          <GitChangedFiles
+            files={read.files}
+            filesTruncated={read.truncated}
+            onJump={jump}
+            totalFiles={read.files.length}
+          />
+        )}
+        sha={`crew-piece:${taskId}`}
+      />
+    </div>
+  );
+}
+
+/** No hunks are left for later: the Mate answers each file whole. */
+const NO_LATER: Parameters<typeof GitDiffFiles>[0]["later"] = new Map();

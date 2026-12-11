@@ -435,6 +435,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "crewTaskSheetVerdict",
       "useCrewTaskPress",
       "useCrewTaskSheet",
+      "useCrewPieceDiff",
+      "CrewPieceDiffRead",
       "writePieceChangeAsk",
     ],
     derive: [],
