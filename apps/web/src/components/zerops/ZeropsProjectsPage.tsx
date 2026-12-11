@@ -2013,7 +2013,12 @@ export function ZeropsProjectsContent({
           withCards={painted && keptGroups.length > 0}
         />
       ) : null}
-      {project === undefined && search.show !== undefined && keptGroups.length === 0 ? (
+      {/* Said once what it says is read: HQ's projects, and for Mine whose Mates are the viewer's. */}
+      {project === undefined &&
+      search.show !== undefined &&
+      keptGroups.length === 0 &&
+      projectFlow.groupsRead &&
+      (search.show !== "mine" || mineView !== undefined) ? (
         <OverviewFilterEmpty onShow={onShow} show={search.show} />
       ) : null}
       <ZeropsProjectsFlow
