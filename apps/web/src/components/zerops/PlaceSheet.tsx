@@ -36,9 +36,9 @@ export const STOP_LINE = "text-body leading-4.5 text-muted-foreground text-prett
 
 const LIST = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
 
-/** "Bun 1.4, PostgreSQL 18 and Object storage · billed by Zerops". */
+/** Each part by its name and what it runs: "api (Bun 1.4) and db (PostgreSQL 18) · billed by Zerops". */
 const createsLine = (services: ReadonlyArray<PutLiveService>) =>
-  `${LIST.format(services.map((service) => service.kind))} · billed by Zerops`;
+  `${LIST.format(services.map((service) => `${service.hostname} (${service.kind})`))} · billed by Zerops`;
 
 export function PlaceSheet({
   surface,
