@@ -104,16 +104,22 @@ export type PlaceMoment = (at: string | undefined, prefix?: string) => string | 
 const hasWord = (word: string | undefined): word is string => word !== undefined && word !== "";
 
 /**
- * A place's version in words after its place's name: a Stage's merge (or `main`), its label and
- * when it merged; Production's label and since when, or that it runs outside Mate. The title
- * keeps the first position so a surface can draw it apart.
+ * A place's version in words after its place's name: a Stage's merge and when it merged, or
+ * `main` and its label where no merge names it (a Stage of several parts runs a commit in each,
+ * so one part's commit never stands beside the merge that names them all); Production's label and
+ * since when, or that it runs outside Mate. The title keeps the first position so a surface can
+ * draw it apart.
  */
 export function placeVersionParts(
   version: StageVersion | ProductionVersion,
   formatMoment: PlaceMoment,
 ): ReadonlyArray<string | undefined> {
-  if (version.role === "stage")
-    return [version.title?.trim() || "main", version.label, formatMoment(version.at, "merged ")];
+  if (version.role === "stage") {
+    const title = version.title?.trim();
+    return title
+      ? [title, formatMoment(version.at, "merged ")]
+      : ["main", version.label, formatMoment(version.at, "merged ")];
+  }
   return version.outside ? [undefined, "outside Mate"] : [version.label, formatMoment(version.at)];
 }
 

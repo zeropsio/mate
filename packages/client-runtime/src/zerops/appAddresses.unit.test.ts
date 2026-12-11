@@ -142,12 +142,12 @@ it("ZV446: A Stage building a new merge names the version its address still serv
       projectId: stageRead.project.id,
       answers: "serves",
       versionKey: activeSha,
-      line: ["Merged", "Show notes by tag", "13d1c00", "merged 14:02"],
+      line: ["Merged", "Show notes by tag", "merged 14:02"],
     },
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeVersion.ts | return [version.title?.trim() || "main", version.label, formatMoment(version.at, "merged ")]; → return [version.title?.trim(), version.label, formatMoment(version.at, "merged ")];
+// witness: packages/client-runtime/src/data/projections/place/placeVersion.ts | : ["main", version.label, formatMoment(version.at, "merged ")]; → : [title, version.label, formatMoment(version.at, "merged ")];
 it("ZV447: A Stage with an active commit and no matching merge says main even without a public address", () => {
   const places = appPlaceStops(
     {

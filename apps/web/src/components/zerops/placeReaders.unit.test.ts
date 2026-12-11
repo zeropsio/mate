@@ -5,6 +5,7 @@ import {
   type GroupFlow,
   type GroupFlowStop,
 } from "@t3tools/client-runtime/zerops";
+import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { expect, it } from "vite-plus/test";
 
 import { placeLines } from "./projects/projectCard.logic.ts";
@@ -58,7 +59,7 @@ const evidence = {
 } as const;
 
 // witness: packages/client-runtime/src/data/projections/place/placeVersion.ts | const version = stop.served; → const version = stop.activeWhileDeploying === undefined ? stop.served : undefined;
-it("MN519: For one Stage still serving its previous merge while the next one builds, Places, the Overview and the project's addresses write the running version's one label, and Places and the Overview say the one standing the Stage standing owner gives; breaks: one surface names the building commit or words the Stage on its own", () => {
+it("MN519: For one Stage still serving its previous merge while the next one builds, Places, the Overview and the project's addresses name the running merge and its one label, and Places and the Overview say the one standing the Stage standing owner gives; breaks: one surface names the building merge or commit, or words the Stage on its own", () => {
   const running = "13d1c00";
   const places = appPlaceStops(
     { groupFlow, flow: evidence, productionSince: undefined },
@@ -71,7 +72,7 @@ it("MN519: For one Stage still serving its previous merge while the next one bui
     services: {},
     formatMoment,
   });
-  expect(addresses.map(({ line }) => line[2])).toEqual([running]);
+  expect(addresses.map(({ line }) => line[1])).toEqual([WORK_CARD_WORDS.change(1)]);
   expect(versions.map(({ label }) => label)).toEqual([running]);
   // The Overview's card line, which Places reads too.
   const [overview] = placeLines({ flow: groupFlow, addresses, versions });

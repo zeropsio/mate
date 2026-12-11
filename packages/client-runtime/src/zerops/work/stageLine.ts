@@ -283,9 +283,7 @@ export function stageLine(
             ? !state.runsMain
               ? `${workCount(count ?? 1)} on Stage`
               : count === undefined || state.liveTag === undefined || count === 0
-                ? state.first
-                  ? "runs main. The app has no Production yet."
-                  : "runs main"
+                ? "runs main"
                 : `runs main, ${count} ahead of production`
             : state.together && count !== undefined
               ? `${workCount(count)} ${count === 1 ? "runs" : "run together"} on Stage.`
