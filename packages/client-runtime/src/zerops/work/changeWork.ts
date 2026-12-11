@@ -97,6 +97,31 @@ export interface ChangeWorkMoment {
 }
 
 /**
+ * Whether its Mate is at work on a change, the one answer its card and Needs you read: its Mate's
+ * turn works on it (`draftAtWork`), before any push, so nobody accepts what is still being worked
+ * on. Where HQ asks nobody for its next step, also HQ's word: its Mate pushes to its Draft, a
+ * watcher sees it at work that is not ready yet, or its standing says a failed check is being
+ * revised. Where HQ asks someone (a failed check's fix, say), that ask stands until a turn of its
+ * Mate takes it up: a standing left over from the notice its Mate took and set aside is no work.
+ */
+export function changeBeingChanged(input: {
+  readonly atWork: boolean;
+  readonly cell: WorkStep["cell"];
+  readonly readyDraft: boolean;
+  readonly hold: ProcessHold | undefined;
+  readonly revising: boolean;
+}): boolean {
+  if (input.atWork) return true;
+  if (input.hold?.press !== undefined) return false;
+  return (
+    input.cell === "D1" ||
+    input.cell === "D10" ||
+    (input.cell === "D9" && !input.readyDraft) ||
+    (input.hold?.failed === true && input.revising)
+  );
+}
+
+/**
  * The one moment a change stands at, for its Mate and the reader: its Accepts as HQ offers them in
  * HQ's order, its pull request, its Preview check, its hold, its merge, Stage and release.
  */
@@ -158,15 +183,13 @@ export function changeWorkProcess(
     mayTryAgain: presses.includes("try-again"),
     mayStop: presses.includes("stop"),
     mayMerge: presses.includes("merge"),
-    // Its Mate pushes to its Draft, or a watcher sees it at work that is not ready yet; a failed
-    // check's step outranks the push, which HQ's standing still says. Its Mate at work on it holds
-    // it too, before any push: nobody accepts what is still being worked on.
-    changing:
-      local.atWork === true ||
-      step.cell === "D1" ||
-      step.cell === "D10" ||
-      (step.cell === "D9" && step.readyDraft !== true) ||
-      (hold?.failed === true && workRevisionInProgress(change.standing)),
+    changing: changeBeingChanged({
+      atWork: local.atWork === true,
+      cell: step.cell,
+      readyDraft: step.readyDraft === true,
+      hold,
+      revising: workRevisionInProgress(change.standing),
+    }),
     ...(includes === undefined ? {} : { includes: includes.numbers.map(named) }),
     ...(waitsOn === undefined ? {} : { waitsOn: named(waitsOn) }),
   };

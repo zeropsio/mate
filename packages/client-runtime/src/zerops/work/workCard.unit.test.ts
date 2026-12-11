@@ -29,7 +29,7 @@ import {
   previewCheck,
 } from "./workCard.ts";
 import { changeCard } from "./changeCard.ts";
-import { changeWorkProcess } from "./changeWork.ts";
+import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
 import { changeWorkStep } from "./workStep.ts";
 
 const dana: ProcessPerson = { id: "dana", name: "Dana" };
@@ -1154,7 +1154,7 @@ it('WSA173: An accepted change HQ never checked on the Preview, brought over bef
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeWork.ts | local.atWork === true || → local.atWork === false ||
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts | atWork: local.atWork === true, → atWork: local.atWork === false,
 it("WSA175: A ready Draft whose Mate is at work on it reads that its Mate is changing it, In progress and nobody's turn, with no Accept on its card or in its side panel's steps, and offers HQ's Accept again once its Mate stops; breaks: a person accepts a Draft its Mate is still fixing, or a Draft keeps saying it is being changed after its Mate stopped", () => {
   const change = {
     ...navigationStandingLiteral(15, "Opening hours", {
@@ -1237,4 +1237,31 @@ it("WSA205: A change's card says its Mate's main's preview did not build while i
   expect([said(draft, dana), said(checked, dana), said(checked, rhea), said(merged, dana)]).toEqual(
     ["line and ask", "line and ask", "line", "none"],
   );
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts | if (input.hold?.press !== undefined) return false; → if (input.hold?.press === null) return false;
+it("WSA-ASKSTANDS: A change whose failed check HQ asks someone to have fixed waits on them, as Needs you lists it, though its standing still says it is being revised, until a turn of its Mate works on it; breaks: the card says its Mate is fixing it, with no press, while the Mate waits for the person to ask", () => {
+  const hold = (asks: boolean) => ({
+    word: "Check failed",
+    failed: true,
+    who: { kind: "person" as const, person: dana },
+    ...(asks
+      ? {
+          press: {
+            act: "ask-to-fix" as const,
+            label: "Ask Lark to fix it",
+            look: "primary" as const,
+          },
+        }
+      : {}),
+  });
+  const being = (asks: boolean, atWork: boolean) =>
+    changeBeingChanged({
+      atWork,
+      cell: "C10",
+      readyDraft: false,
+      hold: hold(asks),
+      revising: true,
+    });
+  expect([being(true, false), being(true, true), being(false, false)]).toEqual([false, true, true]);
 });
