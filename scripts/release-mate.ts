@@ -43,6 +43,18 @@ export function parseVersion(text: string): Version | undefined {
 const compare = (a: Version, b: Version) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 const formatVersion = (version: Version) => version.join(".");
 
+/** The highest `vX.Y.Z` of the published releases; drafts, prereleases and other names don't count. */
+export function lastPublishedTag(
+  releases: ReadonlyArray<{ tag_name: string; draft: boolean; prerelease: boolean }>,
+): string | undefined {
+  return releases
+    .filter((release) => !release.draft && !release.prerelease)
+    .map((release) => release.tag_name)
+    .filter((tag) => parseVersion(tag) !== undefined)
+    .toSorted((a, b) => compare(parseVersion(a)!, parseVersion(b)!))
+    .at(-1);
+}
+
 /** The highest `vX.Y.Z` in `git ls-remote --tags` output; peeled `^{}` refs and other names don't count. */
 export function highestTag(lsRemote: string): string | undefined {
   const versions = lsRemote.split("\n").flatMap((line) => {
@@ -388,24 +400,14 @@ async function main(args: ReadonlySet<string>): Promise<void> {
       const verdict = releaseVerdict(api, REPOSITORY, source);
       if ("refusal" in verdict) throw new Error(verdict.refusal);
     }
-    const releases: PublishedRelease[] = [];
-    for (let page = 1; ; page++) {
-      const batch = api<PublishedRelease[]>(
-        `repos/${REPOSITORY}/releases?per_page=100&page=${page}`,
+    // GitHub lists releases newest first, so the last published one is on the first page: one
+    // call. Paging every release (11 pages, 12-11) spent the shared token's hourly limit.
+    const lastTag = lastPublishedTag(
+      api<PublishedRelease[]>(
+        `repos/${REPOSITORY}/releases?per_page=100`,
         "[.[] | {tag_name, draft, prerelease}]",
-      );
-      releases.push(
-        ...batch.filter(
-          (release) =>
-            !release.draft && !release.prerelease && parseVersion(release.tag_name) !== undefined,
-        ),
-      );
-      if (batch.length < 100) break;
-    }
-    const lastTag = releases
-      .map((release) => release.tag_name)
-      .toSorted((a, b) => compare(parseVersion(a)!, parseVersion(b)!))
-      .at(-1);
+      ),
+    );
     const lastSource = lastTag === undefined ? undefined : sourceOf(repo, lastTag);
     if (lastSource !== undefined) git(repo, "merge-base", "--is-ancestor", lastSource, source);
     // Every release restarts every Mate; one whose artifact carries nothing new is not cut. A

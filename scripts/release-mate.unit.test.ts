@@ -1,5 +1,19 @@
 import { expect, it } from "vite-plus/test";
-import { pushOrWaitForRelease } from "./release-mate.ts";
+import { lastPublishedTag, pushOrWaitForRelease } from "./release-mate.ts";
+
+// witness: scripts/release-mate.ts | .filter((release) => !release.draft && !release.prerelease) → .filter(() => true)
+it("GA67: the last release is the highest published version of one page, newest first", () => {
+  const page = [
+    { tag_name: "v0.16.560", draft: true, prerelease: false },
+    { tag_name: "v0.17.0-rc.1", draft: false, prerelease: true },
+    { tag_name: "web-v0.1.1020", draft: false, prerelease: false },
+    { tag_name: "v0.16.558", draft: false, prerelease: false },
+    { tag_name: "v0.16.559", draft: false, prerelease: false },
+    { tag_name: "v0.16.99", draft: false, prerelease: false },
+  ];
+  expect(lastPublishedTag(page)).toBe("v0.16.559");
+  expect(lastPublishedTag([])).toBeUndefined();
+});
 
 // witness: scripts/release-mate.ts | await waitForPublication(release); → void waitForPublication(release);
 it("GA12: a release that finds another clone's tag waits for that tag's publication", async () => {
