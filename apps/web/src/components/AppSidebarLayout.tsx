@@ -49,17 +49,30 @@ import { useWholeWindowClaimed } from "./wholeWindow";
 
 const MACOS_TRAFFIC_LIGHTS_LEFT_INSET = "var(--desktop-window-controls-inset, 90px)";
 
+// The window's width as its last resize left it. Reading `innerWidth` lays the page out first, so a
+// render that read it (every render of the layout, through useSyncExternalStore) laid out the page
+// in the middle of a draw: it is read once, then only when the window resizes.
+let viewportWidth: number | undefined;
+const viewportWidthListeners = new Set<() => void>();
+
 function subscribeToViewportWidth(onChange: () => void): () => void {
-  window.addEventListener("resize", onChange);
-  return () => window.removeEventListener("resize", onChange);
+  viewportWidthListeners.add(onChange);
+  return () => viewportWidthListeners.delete(onChange);
 }
 
 function readViewportWidth(): number {
-  return window.innerWidth;
+  if (viewportWidth === undefined) {
+    viewportWidth = window.innerWidth;
+    window.addEventListener("resize", () => {
+      viewportWidth = window.innerWidth;
+      for (const onChange of viewportWidthListeners) onChange();
+    });
+  }
+  return viewportWidth;
 }
 
 function readInitialThreadSidebarWidth(): number {
-  return resolveInitialThreadSidebarWidth(threadSidebarWidthPreference.read(), window.innerWidth);
+  return resolveInitialThreadSidebarWidth(threadSidebarWidthPreference.read(), readViewportWidth());
 }
 
 function SidebarControl({ rail }: { readonly rail: boolean }) {
