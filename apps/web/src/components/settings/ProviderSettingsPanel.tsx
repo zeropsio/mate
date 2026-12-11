@@ -4,7 +4,10 @@ import { collectionPresentation, useEnvironmentQuery } from "../../state/query";
 import { usePlatformCapabilities } from "../../zerops/usePlatformCapabilities";
 import { useEnvironmentProjectRef } from "../../zerops/useZeropsFeeds";
 import { zeropsMateAt } from "../../zerops/mateIdentities";
-import { useOpenMate } from "../../zerops/useOpenMate";
+import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
+import { Atom } from "effect/reactivity";
+import { useAccountOrgId, useProjection } from "../../zerops/accountData";
+import { useZeropsSession } from "../../zerops/sessionContext";
 import { useZeropsMateDirectory } from "../../zerops/useZeropsMates";
 import {
   connectionStatusText,
@@ -115,12 +118,14 @@ function withoutProviderInstanceFavorites(
   return favorites.filter((favorite) => favorite.provider !== instanceId);
 }
 
-/** Each Mate has its own coding agents: with none open, the way on is to open one. */
+const NO_SIGN_INS = Atom.make<ReturnType<typeof matesWaitingForSignIn.derive>>({});
+
+/** Each Mate has its own coding agents: with none open, the ones that wait for a sign-in. */
 const PROVIDERS_WITHOUT_OPEN_MATE: NoOpenMateWords = {
   finding: "Each Mate has its own coding agents.",
   connecting: "Their coding agents show here once connected.",
-  none: "Each Mate has its own coding agents. Make a Mate from the menu first.",
-  notOpen: "Each Mate has its own coding agents. Open one to set them up.",
+  none: "Each Mate's coding agents are on its own page.",
+  some: "Open one to sign in its coding agent.",
 };
 
 const PROVIDER_SETTINGS = DRIVER_OPTIONS.map((definition) => ({
@@ -214,7 +219,13 @@ function ProviderSettingsPanelContent(target: ProviderSettingsTarget) {
   const { environments, isReady } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const mates = useZeropsMateDirectory();
-  const openMate = useOpenMate();
+  const orgId = useAccountOrgId();
+  const viewer = useZeropsSession().user?.id;
+  const signIns = useProjection(
+    matesWaitingForSignIn,
+    orgId === null || viewer === undefined ? null : { orgId, viewer },
+    NO_SIGN_INS,
+  );
   // Only the Mates the app is connected to: a tab never wakes one to read
   // its agents (the root holds the one a link to this page names). Each is called by its
   // Mate's name, never its server's address.
@@ -346,8 +357,8 @@ function ProviderSettingsPanelContent(target: ProviderSettingsTarget) {
             isReady,
             phases: environments.map((environment) => environment.connection.phase),
             directory: mates,
+            signIns,
           })}
-          onOpen={(projectId) => openMate({ projectId })}
         />
       ) : null}
 
