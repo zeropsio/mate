@@ -92,7 +92,7 @@ import {
   wholeOutcomeResults,
 } from "./budget.ts";
 import { cardOf, makeRecords } from "./records.ts";
-import type { MessagePictures } from "../ports.ts";
+import { WindowPins, type MessagePictures } from "../ports.ts";
 
 /** Who calls, and the revision their records carry: the Mate's environment and start epoch. */
 export interface WireCaller {
@@ -365,6 +365,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
     const snapshotBytes = options.snapshotBytes ?? ENGINE_WIRE_BUDGETS.snapshotBytes;
     const changesBytes = options.changesBytes ?? ENGINE_WIRE_BUDGETS.changesBytes;
     const providers = yield* Effect.serviceOption(ProviderService);
+    const pins = yield* Effect.serviceOption(WindowPins);
 
     /** An instance's driver and the key its sessions resume by; null when this Mate has none. */
     const instanceOf = (instanceId: string) =>
@@ -395,9 +396,12 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       Effect.gen(function* () {
         const all = yield* records.groups(conversation);
         let count = Math.min(Math.max(1, groupsAsked), ENGINE_WIRE_BUDGETS.earlierGroupsMax);
+        // A live crew run's card stays in view until its run ends, wherever its run is.
+        const pinned = Option.isSome(pins) ? yield* pins.value.itemsIn(conversation) : [];
         const narrow = yield* records.windowsOf(
           conversation,
           records.pickGroups(all, count).runIds,
+          pinned,
         );
         const sizer = frameSizer();
         for (;;) {

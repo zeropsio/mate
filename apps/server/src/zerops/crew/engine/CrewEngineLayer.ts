@@ -72,7 +72,7 @@ import {
 import type { Conversations } from "../../../engine/Conversations.ts";
 import { EngineEffectExtensions } from "../../../engine/effects/index.ts";
 import { conversationOfThread, MateEngine } from "../../../engine/MateEngine.ts";
-import { WorkspaceUnavailable, type WorkspaceSetup } from "../../../engine/ports.ts";
+import { WindowPins, WorkspaceUnavailable, type WorkspaceSetup } from "../../../engine/ports.ts";
 import { ClaudeThreadExtensionRegistry } from "../../../spi/claudeThreadProfile.ts";
 import { ProviderInstances } from "../../../spi/providerInstances.ts";
 import { ThreadToolPolicyRegistry } from "../../../spi/threadToolPolicy.ts";
@@ -165,6 +165,8 @@ export interface CrewFront {
   readonly agentOf: CrewDeliveryContextShape["agentOf"];
   readonly acquireCopy: CrewDeliveryContextShape["acquireCopy"];
   readonly mateCopies: CrewDeliveryContextShape["mateCopies"];
+  /** The cards in a conversation that live runs of the Mate's crews were started from. */
+  readonly cardItemsIn: (conversationId: ConversationId) => Effect.Effect<ReadonlyArray<string>>;
 }
 
 /** The engine's hooks and the crew's front, joined once the front is built. */
@@ -283,6 +285,13 @@ export const crewEngineHooksLayer = Layer.effectContext(
       // Read without waiting: a front not up yet fails the open, which the worker tries again
       // later rather than holding its fiber.
       Context.add(CrewWorkspaceDirectory, { workspaceOf: crewWorkspaceOf(frontNow) }),
+      // A window read before the front is up pins nothing: the next read does.
+      Context.add(WindowPins, {
+        itemsIn: (conversationId) =>
+          Effect.flatMap(frontNow, (found) =>
+            Option.isSome(found) ? found.value.cardItemsIn(conversationId) : Effect.succeed([]),
+          ),
+      }),
     );
   }),
 );
@@ -2042,6 +2051,19 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         fronts.get(input.crew)?.acquireCopy(input) ??
         Effect.succeed({ _tag: "failed", detail: "the crew is gone" } as const),
       mateCopies,
+      cardItemsIn: (conversationId) =>
+        Effect.gen(function* () {
+          const items: Array<string> = [];
+          for (const front of fronts.values()) {
+            const current = yield* front.state;
+            const run = current.starting?.run ?? current.run;
+            if (run === null || !isAtWork(current)) continue;
+            if (run.from?.conversationId === conversationId && run.from.item !== undefined) {
+              items.push(run.from.item);
+            }
+          }
+          return items;
+        }),
     });
 
     /* ------------------------------------------------------- boot */

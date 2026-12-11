@@ -274,3 +274,14 @@ export class WorkWhere extends Context.Service<
     readonly read: (leases: ReadonlyArray<string>) => Effect.Effect<string | null>;
   }
 >()("t3/engine/ports/WorkWhere") {}
+
+/**
+ * Items a conversation's window keeps in view whatever runs it holds: the card a live crew run was
+ * started from, until that run ends. Absent where no crew runs: a window keeps only its runs.
+ */
+export class WindowPins extends Context.Service<
+  WindowPins,
+  {
+    readonly itemsIn: (conversationId: ConversationId) => Effect.Effect<ReadonlyArray<string>>;
+  }
+>()("t3/engine/ports/WindowPins") {}

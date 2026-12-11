@@ -450,6 +450,7 @@ export const startRun = (
           from: {
             conversationId: ConversationId.make(from.conversationId),
             ...(from.task === undefined ? {} : { task: from.task }),
+            ...(from.item === undefined ? {} : { item: from.item }),
           },
         }),
   };

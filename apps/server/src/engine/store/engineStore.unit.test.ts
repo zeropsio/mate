@@ -503,6 +503,37 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
+// witness: apps/server/src/engine/wire/records.ts | const ofRequest = new Set([...asked, ...pins].map((row) => row.item_id)); → const ofRequest = new Set(asked.map((row) => row.item_id));
+it.effect(
+  "ES-PINNED: A conversation's window keeps a pinned item in view though the run it belongs to is outside the window, as it keeps the card of a live crew run; breaks: a live crew run's card and its Stop hide behind Load earlier turns",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      yield* drive(store, initialState(conversation), [
+        send("Plan it"),
+        prepared(1),
+        opened(1),
+        sent(1),
+        ended(1),
+        send("and go"),
+        prepared(2),
+        sent(2),
+        ended(2),
+      ]);
+      const records = yield* makeRecords;
+      const both = yield* records.windowsOf(conversation, [r(1), r(2)]);
+      const card = both([r(1), r(2)], { oldestOrdinal: 1, earlier: false }).items.find(
+        (item) => item.runId === r(1),
+      )!.id;
+      const narrow = yield* records.windowsOf(conversation, [r(2)], [card]);
+      const shown = narrow([r(2)], { oldestOrdinal: 2, earlier: true });
+      expect(shown.items.map((item) => [item.runId, item.kind])).toEqual([
+        [r(1), "person"],
+        [r(2), "person"],
+      ]);
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
 // witness: apps/server/src/engine/domain/decide.send.ts | const from = command.from ?? TYPED; → const from = command.from?.kind === "mate" && command.from.message.kind === "notice" ? TYPED : (command.from ?? TYPED);
 it.effect(
   "ES11: A conflict notice opens one visible notice item and one repair turn after the active turn ends, even when HQ repeats it; breaks: the author waits on a Mate that was never told",

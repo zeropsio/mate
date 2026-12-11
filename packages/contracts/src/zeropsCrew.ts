@@ -454,6 +454,11 @@ export type CrewRunReason = typeof CrewRunReason.Type;
 export const CrewRunFrom = Schema.Struct({
   conversationId: TrimmedNonEmptyString,
   task: Schema.optionalKey(TrimmedNonEmptyString),
+  /**
+   * The conversation's item the run's card stands in: the conversation keeps it in view while the
+   * run lives. Absent where the press came from no card.
+   */
+  item: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type CrewRunFrom = typeof CrewRunFrom.Type;
 

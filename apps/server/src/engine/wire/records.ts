@@ -457,7 +457,8 @@ export const makeRecords = Effect.gen(function* () {
   /**
    * What a window shows of its runs: the runs, every person message, crew card, request and
    * answer, every page published above an answer, every open request (wherever it was asked), the
-   * newest items of each run not ended, and the items loose of any run since its oldest run began.
+   * newest items of each run not ended, the items loose of any run since its oldest run began, and
+   * every item `pinned` (`WindowPins`: a live crew run's card), wherever its run is.
    * A crew card opens its run as a person's message does, so it paints with the conversation.
    *
    * Read once for the widest window a read may send (`runIds`), then narrowed in memory to the
@@ -465,7 +466,11 @@ export const makeRecords = Effect.gen(function* () {
    * A narrower window holds exactly what reading it alone would: each record is there for a run
    * it holds, an open request, or its oldest run's floor, and each run's summary is its own.
    */
-  const windowsOf = (conversation: ConversationId, runIds: ReadonlyArray<string>) =>
+  const windowsOf = (
+    conversation: ConversationId,
+    runIds: ReadonlyArray<string>,
+    pinned: ReadonlyArray<string> = [],
+  ) =>
     Effect.gen(function* () {
       const runs = yield* runsById(conversation, runIds);
       const answers = runs.flatMap((run) =>
@@ -505,6 +510,13 @@ export const makeRecords = Effect.gen(function* () {
                   openRequests.map((row) => row.request_id),
                 )}
             `;
+      const pins =
+        pinned.length === 0
+          ? []
+          : yield* sql<ItemRow>`
+              SELECT * FROM engine_item WHERE conversation_id = ${conversation}
+                AND ${sql.in("item_id", pinned)}
+            `;
       const tails: Array<ItemRow> = [];
       for (const run of runs) {
         if (run.state === "ended") continue;
@@ -535,9 +547,9 @@ export const makeRecords = Effect.gen(function* () {
           : [];
       // Why each item is there: for its run (shown, a live tail), an open request, or loose.
       const ofRun = new Set([...shown, ...tails].map((row) => row.item_id));
-      const ofRequest = new Set(asked.map((row) => row.item_id));
+      const ofRequest = new Set([...asked, ...pins].map((row) => row.item_id));
       const unique = new Map<string, ItemRow>();
-      for (const row of [...shown, ...asked, ...tails, ...loose, ...beforeFirstRun])
+      for (const row of [...shown, ...asked, ...pins, ...tails, ...loose, ...beforeFirstRun])
         unique.set(row.item_id, row);
       const requestRows = new Map<string, RequestRow>();
       for (const row of [...runRequests, ...openRequests]) requestRows.set(row.request_id, row);
