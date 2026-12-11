@@ -23,7 +23,9 @@ import {
   MateMessage,
   MateMessageEnd,
   MateMessageNotAdmittedReason,
+  isProviderAvailable,
   type Rejection,
+  type ServerProvider,
   WakeArmed,
   WakeCancelled,
   WakeFired,
@@ -274,6 +276,20 @@ const isDue = (record: MessageRecord, move: MessageMove): boolean => {
         : move.conversations.includes(place);
     }
   }
+};
+
+/**
+ * The instances a provider snapshot holds available, and of them those that were not available in
+ * the snapshot before: only an instance that becomes available moves a message waiting on it.
+ */
+export const arrivedProviders = (
+  before: ReadonlyArray<string>,
+  providers: ReadonlyArray<ServerProvider>,
+): { readonly available: ReadonlyArray<string>; readonly arrived: ReadonlyArray<string> } => {
+  const available = providers.flatMap((provider) =>
+    isProviderAvailable(provider) ? [provider.instanceId as string] : [],
+  );
+  return { available, arrived: available.filter((id) => !before.includes(id)) };
 };
 
 /** Whether two waits say the same. */

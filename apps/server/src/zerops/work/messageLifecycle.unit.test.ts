@@ -1,7 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
-import { BootId, CommandId, EffectId, type MateMessage, wakeId } from "@t3tools/contracts";
+import {
+  BootId,
+  CommandId,
+  EffectId,
+  type MateMessage,
+  type ServerProvider,
+  wakeId,
+} from "@t3tools/contracts";
 
 import {
+  arrivedProviders,
   decideMessage,
   dueOf,
   type MessageMove,
@@ -354,5 +362,38 @@ describe("the work owner's message lifecycle", () => {
       ]),
     );
     expect(met).toEqual(due);
+  });
+
+  // witness: apps/server/src/zerops/work/messageLifecycle.ts | available.filter((id) => !before.includes(id)) → available.filter(() => true)
+  it("WM-ARRIVE: A provider instance moves the messages waiting on it only when a snapshot shows it available and the snapshot before did not (absent or unavailable then); breaks: every snapshot of an instance already available records the messages due again", () => {
+    const snapshot = (availability: "absent" | "unavailable" | "available") =>
+      availability === "absent"
+        ? []
+        : [
+            {
+              instanceId: "p-1",
+              availability,
+            } as unknown as ServerProvider,
+          ];
+    const states = ["absent", "unavailable", "available"] as const;
+    const met = Object.fromEntries(
+      states.map((before) => [
+        before,
+        Object.fromEntries(
+          states.map((now) => [
+            now,
+            arrivedProviders(
+              arrivedProviders([], snapshot(before)).available,
+              snapshot(now),
+            ).arrived.includes("p-1"),
+          ]),
+        ),
+      ]),
+    );
+    expect(met).toEqual({
+      absent: { absent: false, unavailable: false, available: true },
+      unavailable: { absent: false, unavailable: false, available: true },
+      available: { absent: false, unavailable: false, available: false },
+    });
   });
 });

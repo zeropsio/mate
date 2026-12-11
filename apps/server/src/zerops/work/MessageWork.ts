@@ -101,6 +101,7 @@ import { ZeropsProjectSigners } from "../ZeropsProjectSigners.ts";
 import { ZeropsStandUpReceipt } from "../ZeropsStandUpReceipt.ts";
 import { ZeropsTurnAdmission } from "../ZeropsTurnAdmission.ts";
 import {
+  arrivedProviders,
   dueOf,
   type MessageMove,
   type MessagePlace,
@@ -934,10 +935,18 @@ export const makeMessageWork = Effect.gen(function* () {
       () => stir({ kind: "admission" }),
     ),
   );
-  // A provider's snapshot arrived: the messages waiting for it.
+  // An instance became available: the messages waiting for its snapshot. A snapshot that leaves
+  // every instance as it was moves nothing.
   yield* Effect.forkScoped(
-    Stream.runForEach(instances.snapshots, (providers) =>
-      stir({ kind: "provider", instances: providers.map((provider) => provider.instanceId) }),
+    instances.snapshots.pipe(
+      Stream.mapAccum(
+        (): ReadonlyArray<string> => [],
+        (before, providers) => {
+          const { available, arrived } = arrivedProviders(before, providers);
+          return [available, arrived.length === 0 ? [] : [arrived]] as const;
+        },
+      ),
+      Stream.runForEach((arrived) => stir({ kind: "provider", instances: arrived })),
     ),
   );
   // Another owner reaches a message waiting to be sent and one sent whose run is still queued.
