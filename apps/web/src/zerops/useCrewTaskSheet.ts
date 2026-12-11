@@ -2,11 +2,17 @@
  * A crew piece's sheet, read on the web: the piece, its crewmate and lead as faces, what happened to
  * it, who reads it and what its presses send. The sheet's view only draws what this answers.
  */
-import type { ReviewPress } from "@t3tools/client-runtime/zerops";
+import { crewTaskReview, type ReviewPress } from "@t3tools/client-runtime/zerops";
 import type { CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import { crewPieceStory } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { pieceAt } from "@t3tools/client-runtime/zerops/work/pieceProcess";
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
-import type { CrewCommand, CrewTask, EnvironmentId } from "@t3tools/contracts";
+import {
+  CREW_FINISHED_TASK_STATES,
+  type CrewCommand,
+  type CrewTask,
+  type EnvironmentId,
+} from "@t3tools/contracts";
 import { useState } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
@@ -116,6 +122,66 @@ export function crewLandCommand(task: { readonly id: string; readonly state: str
   return {
     _tag: task.state === "working" || task.state === "rework" ? "landNow" : "land",
     taskId: task.id,
+  };
+}
+
+/**
+ * What a crew piece's sheet offers its reader, from its verdict (`crewTaskReview`): its Add and its
+ * ask back to the crewmate, both withheld where the crewmate is not the reader's to run (its foot
+ * then says why, `withheld`); where the piece stands on its line (`at`); and Drop it (`discard`),
+ * while the piece is not finished and is the reader's to run.
+ */
+export function crewTaskSheetVerdict({
+  task,
+  ownerName,
+  mateName,
+  conflicts,
+  press,
+  pressedAt,
+  lock,
+}: {
+  readonly task: CrewTask;
+  readonly ownerName: string;
+  readonly mateName: string;
+  readonly conflicts: ReadonlyArray<string>;
+  readonly press: ReviewPress;
+  readonly pressedAt: string | undefined;
+  readonly lock: CrewLock | null;
+}) {
+  const model = crewTaskReview({
+    ownerName,
+    mateName,
+    state: task.state,
+    check: task.check,
+    diffStat: task.diffStat,
+    conflicts,
+    waitingOn: task.waitingOn,
+    landedCommit: task.landedCommit,
+    reason: task.reason,
+    press,
+    pressedAt,
+  });
+  const fix = lock === null ? model.verdict.fix : undefined;
+  const primary = lock === null ? model.primary : undefined;
+  const ask: CrewCommand | undefined =
+    fix === undefined
+      ? undefined
+      : model.verdict.state === "land-conflict"
+        ? { _tag: "askResolve", taskId: task.id }
+        : { _tag: "askFix", taskId: task.id };
+  const discard: CrewCommand | undefined =
+    lock !== null || CREW_FINISHED_TASK_STATES.has(task.state)
+      ? undefined
+      : { _tag: "discard", taskId: task.id };
+  return {
+    model,
+    fix,
+    primary,
+    // Work that went in offers nothing to anybody: its foot says so in its own words.
+    withheld: lock !== null && (model.primary !== undefined || model.verdict.fix !== undefined),
+    ask,
+    at: pieceAt(model.verdict.state, { offered: primary?.enabled === true }),
+    discard,
   };
 }
 

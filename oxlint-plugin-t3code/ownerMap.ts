@@ -108,15 +108,9 @@ export const FREE_NAMES: ReadonlyArray<FreeName> = [
 /**
  * Surfaces that read the account store only through doors and their owners' answers: a raw name
  * used in a file or under a directory listed here is refused whatever the base holds, with no
- * count. The list grows as each surface moves; `components/zerops/review` joins whole once its
- * release and crew task sheets do.
+ * count. The list grows as each surface moves; `components/zerops/review` stands in it whole.
  */
-export const DOOR_ONLY: ReadonlyArray<string> = [
-  `${WEB}/components/zerops/review/ZeropsChangeReview.tsx`,
-  `${WEB}/components/zerops/review/ZeropsChangeReview.logic.ts`,
-  `${WEB}/components/zerops/review/WorkSheet.tsx`,
-  `${WEB}/components/zerops/review/ReviewCommits.tsx`,
-];
+export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/review`];
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
@@ -357,12 +351,55 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "the web release and rollback surfaces read their application, flow, operations and prepared view through `useReleaseSheetRead`, `useReleaseSheetData` and `useRollbackSheetData`",
   },
   {
+    concept: "HQ findings",
+    owner: [`${RUNTIME}/hq/problems.ts`],
+    answer: ["problemPresentation", "problemSaid", "problemsFix", "unverifiedStops"],
+    derive: [],
+    read: "HQ's findings on a rollout are said through `problemSaid`, one statement each with who acts next; a sheet's fix comes from `problemsFix`",
+  },
+  {
+    concept: "change conversation",
+    owner: [`${RUNTIME}/changeConversation.ts`, `${WEB}/zerops/useChangeDiscussion.ts`],
+    answer: [
+      "ChangeDiscussion",
+      "changeAskLabel",
+      "changeHandedPrompt",
+      "conversationRows",
+      "useChangeDiscussion",
+    ],
+    derive: [],
+    read: "a change's comments are read through `useChangeDiscussion` and drawn as `conversationRows`, the reader's own marked",
+  },
+  {
+    concept: "HQ picture",
+    owner: [`${WEB}/zerops/useProjectedHqPicture.ts`],
+    answer: [
+      "ChangePictureState",
+      "HqPictureSource",
+      "addressOrigin",
+      "descriptionPicture",
+      "useHqPictureSource",
+      "useProjectedHqPicture",
+      "useProjectedTaskPicture",
+    ],
+    derive: [],
+    read: "a picture HQ keeps is read as the person through `useProjectedHqPicture`; whether a description's picture is HQ's comes from `descriptionPicture`",
+  },
+  {
+    concept: "work sheet facts",
+    owner: [`${WEB}/components/zerops/board/taskLife.logic.ts`],
+    answer: ["SheetFacts", "SheetSubject", "pullRequestLink", "sheetFacts"],
+    derive: [],
+    read: "a work sheet's facts under its stops come from `sheetFacts`, a task's and a change's alike",
+  },
+  {
     concept: "crew task sheet",
     owner: [`${WEB}/zerops/useCrewTaskSheet.ts`, `${WEB}/zerops/crew/crewmateFace.ts`],
     answer: [
       "CrewTaskSheet",
       "CrewmateFace",
       "crewLandCommand",
+      "crewTaskSheetVerdict",
       "useCrewTaskPress",
       "useCrewTaskSheet",
     ],

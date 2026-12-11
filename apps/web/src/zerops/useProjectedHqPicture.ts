@@ -114,3 +114,40 @@ function useProjectedPicture(
       ? read
       : { kind: "reading" };
 }
+
+/**
+ * Where one of a description's pictures is read from. A change's picture at the organization's
+ * official HQ (`parseAttachmentUrl`) is read as the person and shown from its bytes: HQ answers
+ * nobody without a session, and a page's own `<img>` carries none. A picture anywhere else — HQ's
+ * other addresses among them — stays a plain link, never read with the person's session; one
+ * inline or scripted is nothing.
+ */
+type DescriptionPicture =
+  | { readonly kind: "hq"; readonly url: string }
+  | { readonly kind: "elsewhere"; readonly url: string }
+  | { readonly kind: "none" };
+
+export function descriptionPicture(src: string, hqAddress: string | undefined): DescriptionPicture {
+  let url: URL;
+  try {
+    // Written without its host, it is read against the HQ — and with no HQ known it is no
+    // address at all.
+    url = new URL(src, addressOrigin(hqAddress) ?? undefined);
+  } catch {
+    return { kind: "none" };
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return { kind: "none" };
+  return hqAddress !== undefined && parseAttachmentUrl(url.href, hqAddress) !== null
+    ? { kind: "hq", url: url.href }
+    : { kind: "elsewhere", url: url.href };
+}
+
+/** An address's origin; `null` for none, or for what is no address. */
+export function addressOrigin(address: string | undefined): string | null {
+  if (address === undefined) return null;
+  try {
+    return new URL(address).origin;
+  } catch {
+    return null;
+  }
+}

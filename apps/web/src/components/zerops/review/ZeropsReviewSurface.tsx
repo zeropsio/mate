@@ -6,7 +6,6 @@
  */
 import type { ChangeDiffFile } from "@t3tools/client-runtime/zerops";
 import { changeFileParts } from "@t3tools/client-runtime/zerops";
-import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -506,7 +505,7 @@ export function ReviewWhere({
   answer,
 }: {
   readonly rows?: ReadonlyArray<DeployWhereRow> | undefined;
-  readonly answer?: HqDeployAnswer | undefined;
+  readonly answer?: Parameters<typeof ZeropsDeployAnswer>[0]["answer"];
 }) {
   return <ZeropsDeployAnswer answer={answer} rows={rows} />;
 }

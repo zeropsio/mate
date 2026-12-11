@@ -1,5 +1,4 @@
 import { problemSaid } from "@t3tools/client-runtime/zerops/hq";
-import type { HqProblem } from "@t3tools/shared/hqProblems";
 import { TriangleAlertIcon } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
@@ -13,7 +12,7 @@ import { FailureDetails } from "~/components/ui/failure";
 export function HqProblems({
   problems,
 }: {
-  readonly problems: ReadonlyArray<HqProblem> | undefined;
+  readonly problems: ReadonlyArray<Parameters<typeof problemSaid>[0]> | undefined;
 }) {
   if (problems === undefined || problems.length === 0) return null;
   return (

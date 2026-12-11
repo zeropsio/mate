@@ -1,5 +1,5 @@
 import type { ReviewPrimary } from "@t3tools/client-runtime/zerops";
-import { parseAttachmentUrl } from "@t3tools/shared/hqChanges";
+import { addressOrigin } from "~/zerops/useProjectedHqPicture";
 
 export { crewLandCommand } from "~/zerops/useCrewTaskSheet";
 
@@ -128,18 +128,6 @@ export function descriptionHeads(text: string, label: string): boolean {
   return false;
 }
 
-/**
- * Where one of a description's pictures is read from. A change's picture at the organization's
- * official HQ (`parseAttachmentUrl`) is read as the person and shown from its bytes: HQ answers
- * nobody without a session, and a page's own `<img>` carries none. A picture anywhere else — HQ's
- * other addresses among them — stays a plain link, never read with the person's session; one
- * inline or scripted is nothing.
- */
-type DescriptionPicture =
-  | { readonly kind: "hq"; readonly url: string }
-  | { readonly kind: "elsewhere"; readonly url: string }
-  | { readonly kind: "none" };
-
 /** The tallest a description's picture stands (its `max-h` in `ReviewDescription`). */
 const REVIEW_PICTURE_MAX_HEIGHT = 560;
 
@@ -169,30 +157,6 @@ function pictureSize(value: string | number | undefined): number | null {
   return Number.isInteger(size) && size > 0 && size <= PICTURE_SIZE_MAX ? size : null;
 }
 
-export function descriptionPicture(src: string, hqAddress: string | undefined): DescriptionPicture {
-  let url: URL;
-  try {
-    // Written without its host, it is read against the HQ — and with no HQ known it is no
-    // address at all.
-    url = new URL(src, originOf(hqAddress) ?? undefined);
-  } catch {
-    return { kind: "none" };
-  }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return { kind: "none" };
-  return hqAddress !== undefined && parseAttachmentUrl(url.href, hqAddress) !== null
-    ? { kind: "hq", url: url.href }
-    : { kind: "elsewhere", url: url.href };
-}
-
-function originOf(address: string | undefined): string | null {
-  if (address === undefined) return null;
-  try {
-    return new URL(address).origin;
-  } catch {
-    return null;
-  }
-}
-
 /** `](/…)` in Markdown, and `src="/…"` or `href="/…"` in its HTML: an address with no host. */
 const HOSTLESS_ADDRESS = /(\]\(\s*<?|\b(?:src|href)\s*=\s*["']?)\/(?!\/)/gu;
 /** A line that opens or closes a fenced block of code. */
@@ -204,7 +168,7 @@ const FENCE = /^\s{0,3}(?:```|~~~)/u;
  * left as it was written.
  */
 export function absoluteDescription(text: string, hqAddress: string | undefined): string {
-  const hq = originOf(hqAddress);
+  const hq = addressOrigin(hqAddress);
   if (hq === null) return text;
   let inCode = false;
   return text

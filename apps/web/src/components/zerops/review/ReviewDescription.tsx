@@ -35,6 +35,7 @@ import {
 } from "~/components/ui/dialog";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import {
+  descriptionPicture,
   useHqPictureSource,
   useProjectedHqPicture,
   type HqPictureSource,
@@ -46,7 +47,6 @@ import { gitFileLink, useGitLinkProps, type GitRepoAt } from "../gitBrowser/GitB
 import {
   absoluteDescription,
   descriptionHeads,
-  descriptionPicture,
   keyStaysInReview,
   reviewDescription,
   reviewPictureBox,

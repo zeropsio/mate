@@ -11,15 +11,13 @@
  * who may not run the task's crewmate (D6) reads it all, and its foot says why nothing is
  * offered — no *Add to Fen's code*, no ask to fix.
  */
-import { crewTaskReview, type ReviewPress } from "@t3tools/client-runtime/zerops";
+import type { ReviewPress } from "@t3tools/client-runtime/zerops";
 import type { ReviewTone } from "@t3tools/client-runtime/zerops/reviewVerdict";
-import { pieceAt } from "@t3tools/client-runtime/zerops/work/pieceProcess";
 import type {
   ProcessMate,
   ProcessPress,
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import type { CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
   CREW_PROCESS_WORDS,
   CREW_ROW_VERBS,
@@ -27,12 +25,6 @@ import {
   crewRowVerbLine,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import {
-  CREW_FINISHED_TASK_STATES,
-  type CrewCommand,
-  type CrewTask,
-  type EnvironmentId,
-} from "@t3tools/contracts";
 import type { MateMarkState, MateTintId } from "@t3tools/shared/brand";
 
 import { Badge } from "~/components/ui/badge";
@@ -43,7 +35,12 @@ import { Loading } from "~/components/ui/loading";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import type { ReviewTarget } from "~/zerops/review";
-import { type CrewTaskSheet, useCrewTaskPress, useCrewTaskSheet } from "~/zerops/useCrewTaskSheet";
+import {
+  crewTaskSheetVerdict,
+  type CrewTaskSheet,
+  useCrewTaskPress,
+  useCrewTaskSheet,
+} from "~/zerops/useCrewTaskSheet";
 
 import { MateFace, STATUS_BADGE_TONE } from "../primitives";
 import { ProcessLine, StepPress } from "../process/ProcessLine";
@@ -101,7 +98,7 @@ function CrewTaskData({
   titleId,
   onClose,
 }: {
-  readonly environmentId: EnvironmentId;
+  readonly environmentId: Parameters<typeof useCrewTaskPress>[0];
   readonly sheet: CrewTaskSheet;
   readonly titleId: string;
   readonly onClose: () => void;
@@ -111,7 +108,7 @@ function CrewTaskData({
 }
 
 interface CrewTaskReviewViewProps {
-  readonly task: CrewTask;
+  readonly task: CrewTaskSheet["task"];
   /** The crewmate whose work it is. */
   readonly face: {
     readonly name: string;
@@ -126,7 +123,7 @@ interface CrewTaskReviewViewProps {
   /** The task's state when *Add to Fen's code* was pressed. */
   readonly pressedAt?: string | undefined;
   /** The task's crewmate is not this viewer's to run (D6): nothing is offered, and the foot says why. */
-  readonly lock?: CrewLock | null;
+  readonly lock?: CrewTaskSheet["lock"];
   readonly titleId?: string | undefined;
   /** The crew's lead, who handed the piece out. */
   readonly lead?: CrewTaskReviewViewProps["face"] | undefined;
@@ -140,38 +137,22 @@ interface CrewTaskReviewViewProps {
   readonly history: ReadonlyArray<{ readonly words: string; readonly at: string }>;
   readonly onLand: () => void;
   /** Sends a crew command from the sheet: a conflict or a failed check handed back, Drop it. */
-  readonly onAsk: (command: CrewCommand) => void;
+  readonly onAsk: ReturnType<typeof useCrewTaskPress>["onAsk"];
   readonly onClose: () => void;
 }
 
 export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
   const { task, face, press } = props;
-  const model = crewTaskReview({
+  const lock = props.lock ?? null;
+  const { model, fix, primary, withheld, ask, at, discard } = crewTaskSheetVerdict({
+    task,
     ownerName: face.name,
     mateName: props.mateName,
-    state: task.state,
-    check: task.check,
-    diffStat: task.diffStat,
     conflicts: props.conflicts,
-    waitingOn: task.waitingOn,
-    landedCommit: task.landedCommit,
-    reason: task.reason,
     press,
     pressedAt: props.pressedAt,
+    lock,
   });
-  const lock = props.lock ?? null;
-  const fix = lock === null ? model.verdict.fix : undefined;
-  const primary = lock === null ? model.primary : undefined;
-  // Work that went in offers nothing to anybody: its foot says so in its own words.
-  const withheld =
-    lock !== null && (model.primary !== undefined || model.verdict.fix !== undefined);
-  const ask: CrewCommand | undefined =
-    fix === undefined
-      ? undefined
-      : model.verdict.state === "land-conflict"
-        ? { _tag: "askResolve", taskId: task.id }
-        : { _tag: "askFix", taskId: task.id };
-  const at = pieceAt(model.verdict.state, { offered: primary?.enabled === true });
   const builder: ProcessMate = {
     id: task.owner,
     name: face.name,
@@ -185,9 +166,8 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
   const historyFold = useReviewFold();
   const wide = useReviewWide();
   // What ends it, in its ··· menu: Drop it, while it is not finished and is this reader's to run.
-  const discard: CrewCommand = { _tag: "discard", taskId: task.id };
   const menu =
-    lock !== null || CREW_FINISHED_TASK_STATES.has(task.state)
+    discard === undefined
       ? undefined
       : [
           {
@@ -257,7 +237,7 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
           ) : null}
           {at !== undefined && !withheld ? null : (
             <Text render={<p />} variant="remark">
-              {withheld ? crewLockWords(lock.ownership) : model.consequence}
+              {withheld && lock !== null ? crewLockWords(lock.ownership) : model.consequence}
             </Text>
           )}
           {at !== undefined || (primary === undefined && ask === undefined) ? null : (

@@ -3,7 +3,6 @@ import {
   conversationRows,
   historyAge,
   type ConversationReader,
-  type ConversationRow,
 } from "@t3tools/client-runtime/zerops";
 
 import { PersonAvatar } from "../primitives";
@@ -45,7 +44,7 @@ function Remarks({
   rows,
 }: {
   readonly now: number;
-  readonly rows: ReadonlyArray<ConversationRow>;
+  readonly rows: ReturnType<typeof conversationRows>;
 }) {
   return (
     <ol className="mb-3.5 grid gap-3.5">
