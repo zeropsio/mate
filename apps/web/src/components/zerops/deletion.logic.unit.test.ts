@@ -2199,3 +2199,16 @@ it("MN-REFUSEDCODE: The delete page's Code part shows a refused or failed applic
   });
   expect(deletionCodeRead(holdings, "stale reason")).toEqual({ kind: "read", holdings });
 });
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | : actionGone.length === 0 && place !== "gone" → : actionGone.length === 0
+it("MN-NOTHINGLEFT: An application with nothing left to list (its projects deleted by hand, no code) still deletes: the application itself goes; breaks: the page says Nothing is set to go and Delete never opens, so the application stays in the menu forever", () => {
+  const done = review(
+    bakery({ placements: [], environments: [] }),
+    undefined,
+    choice(),
+    applicationHoldings([], []),
+  );
+  expect(done.missing).toBeNull();
+  expect(done.becomes.place).toBe("gone");
+  expect(done.start?.kind).toBe("start-app-deletion");
+});

@@ -929,7 +929,7 @@ export function deletionReview(input: {
       ? `HQ is setting up or deleting ${busy.name}. Delete opens once it is done.`
       : holdings === undefined
         ? "Reading what HQ holds."
-        : actionGone.length === 0
+        : actionGone.length === 0 && place !== "gone"
           ? "Nothing is set to go."
           : asked?.slide !== undefined
             ? asked.slide.missing
